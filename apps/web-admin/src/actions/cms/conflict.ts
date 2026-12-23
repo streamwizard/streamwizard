@@ -28,7 +28,7 @@ export async function keepBothAction(raw: KeepBothRequest): Promise<KeepBothResu
   try {
     const actor = await requireCmsAdmin();
     const { id, type, draft, contentVersion } = parseCmsInput(keepBothSchema, raw, BAD_DRAFT);
-    const { args } = storedDraft(type, draft as ContentDraft);
+    const { args } = await storedDraft(type, draft as ContentDraft);
     const { error } = await keepBothCmsDrafts(supabaseAdmin, { contentId: id, actorId: actor, contentVersion, ...args });
     if (error) {
       const { kind: why } = classifyContentError(error);

@@ -104,6 +104,14 @@ export const listPublishedCmsContentByIds = withMetrics(
     client.from("cms_content_published").select(CARD_COLUMNS).in("content_id", ids),
 );
 
+/** Where these posts live on the site, for the links to them. One that isn't live is left out. */
+export const listPublishedCmsAddresses = withMetrics(
+  "cms_content_published",
+  "select",
+  async (client: DBClient, ids: string[]) =>
+    client.from("cms_content_published").select("content_id, type, slug").in("content_id", ids),
+);
+
 /** Every published URL, who wrote it and what it is about, for the sitemap. */
 export const listPublishedCmsSitemap = withMetrics("cms_content_published", "select", async (client: DBClient) =>
   client

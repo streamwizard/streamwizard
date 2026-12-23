@@ -82,6 +82,8 @@ function markNotes(was: DocMark[], now: DocMark[]): ChangeNote[] {
       if (before && after) return [{ text: "Link changed", from: href(before), to: href(after) }];
       return after ? [{ text: `Link added to ${href(after)}` }] : [{ text: `Link removed, it went to ${href(before)}` }];
     }
+    if (type === "link" && before?.attrs?.postId !== after?.attrs?.postId)
+      return [{ text: `Link goes to another post now, at the same address: ${href(after)}` }];
     if (before && after) return [{ text: UNKNOWN }];
     return [{ text: `${name} ${after ? "added" : "removed"}` }];
   });

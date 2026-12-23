@@ -5695,10 +5695,16 @@ export type Database = {
         }[]
       }
       cms_content_snapshot: { Args: { p_content_id: string }; Returns: Json }
-      cms_doc_hrefs: { Args: { p_doc: Json }; Returns: string[] }
       cms_delete_asset_from_versions: {
         Args: { p_asset_id: string }
         Returns: string
+      }
+      cms_doc_links: {
+        Args: { p_doc: Json }
+        Returns: {
+          href: string
+          post_id: string
+        }[]
       }
       cms_href_path: {
         Args: { p_href: string; p_site_host: string }
@@ -6022,6 +6028,7 @@ export type Database = {
         }
         Returns: Json
       }
+      cms_same_version: { Args: { p_a: Json; p_b: Json }; Returns: boolean }
       cms_save_draft: {
         Args: {
           p_actor: string

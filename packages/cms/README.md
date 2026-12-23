@@ -37,6 +37,11 @@ have their own entry point.
   `profileLinks`: the stored ones the site may link to.
 - `docLinks`, `linkAddress`: the links in a body, and which post an address belongs
   to. `checkAccessibility` reads the same links.
+- `withPostIds`, `withPostPaths`, `withoutNewPostIds`, `withKnownPostIds`: the id of
+  the post in a link to one of ours. It decides where the link goes, the stored
+  address is what is left when that post isn't live. `fillPostIds` from
+  `@repo/cms/publish/fill-post-ids` looks them up for a save, server only.
+  Compare two versions with `withoutNewPostIds`, or an id alone looks like an edit.
 - The publish checks: `publishReadiness` from `@repo/cms/publish/readiness` says
   what blocks a post and what is only worth fixing, from a draft and what was
   looked up for it. Its parts (`link-check`, `slug-use`, `too-long`, `tone`) are

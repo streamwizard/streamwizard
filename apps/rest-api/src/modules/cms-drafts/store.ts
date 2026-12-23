@@ -1,3 +1,4 @@
+import { fillPostIds } from "@repo/cms/publish/fill-post-ids";
 import { loadLinkTargets } from "@repo/cms/publish/load-link-targets";
 import { loadSlugUse } from "@repo/cms/publish/load-slug-use";
 import { linksToCheck } from "@repo/cms/publish/link-check";
@@ -20,6 +21,7 @@ const PAGE_SIZE = 50;
 const USED_EVERY_MS = 5 * 60 * 1000;
 /** For a text that isn't a post yet, so no post is "itself". */
 const NO_POST = "00000000-0000-0000-0000-000000000000";
+const SITE_HOST = env.CMS_SITE_URL ? new URL(env.CMS_SITE_URL).host : null;
 
 export async function findAgentKey(publicId: string): Promise<StoredAgentKey | null> {
   const { data, error } = await findCmsAgentKey(supabase, publicId);
@@ -56,8 +58,9 @@ export const draftStore: DraftStore = {
     return ids.filter((id) => !there.has(id));
   },
   slugUse: (type, slug) => loadSlugUse(supabase, NO_POST, type, slug),
-  links: (type, draft) =>
-    loadLinkTargets(supabase, env.CMS_SITE_URL ? new URL(env.CMS_SITE_URL).host : null, linksToCheck(type, draft)),
+  links: (type, draft) => loadLinkTargets(supabase, SITE_HOST, linksToCheck(type, draft)),
+  withPostIds: (type, draft) =>
+    fillPostIds(supabase, SITE_HOST, type, draft, (error) => reportError(error, "cms-drafts.fill-post-ids")),
   async create(keyId, type, { fields, sections }) {
     const { data, error } = await createCmsAgentDraft(supabase, { keyId, type, fields, sections });
     if (!error) return { kind: "created", id: data };

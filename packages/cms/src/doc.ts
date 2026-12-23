@@ -248,9 +248,12 @@ function sanitizeMarks(raw: unknown, path: string, issues: SanitizeIssue[]): Doc
     if (!MARK_TYPES.includes(mark.type)) {
       issues.push({ code: "unknown_mark", path, detail: `Unknown mark "${mark.type}" removed.` });
     } else if (mark.type === "link") {
-      const href = sanitizeHref(isRecord(mark.attrs) ? mark.attrs.href : undefined);
+      const attrs = isRecord(mark.attrs) ? mark.attrs : {};
+      const href = sanitizeHref(attrs.href);
       if (href) {
-        marks.push({ type: "link", attrs: { href } });
+        // Which links can have one is up to withPostIds, which a save goes through.
+        const postId = isGuid(attrs.postId) ? { postId: attrs.postId.toLowerCase() } : {};
+        marks.push({ type: "link", attrs: { href, ...postId } });
         seen.add("link");
       } else {
         issues.push({

@@ -1,3 +1,4 @@
+import { isGuid } from "@repo/schemas/ids";
 import { CONTENT_TYPE_IDS, type ContentType } from "./content-types";
 import { type Doc, type DocNode, walk } from "./doc";
 import { inlineTextParts } from "./inline-text";
@@ -6,33 +7,54 @@ import { CONTENT_BASE_PATHS } from "./paths";
 // The links in a stored body, and which post an address belongs to. Pure:
 // whether a post lives there is up to whoever asks the database.
 
-export interface LinkRun {
+export interface PostLink {
   href: string;
+  /** The post it goes to, wherever that lives now. Only links to our own posts have one, once a save filled it in. */
+  postId?: string;
+}
+
+/** One link, as a string to look it up by. */
+export function linkKey({ href, postId }: PostLink): string {
+  return postId ? `${postId} ${href}` : href;
+}
+
+export function readLinkKey(key: string): PostLink {
+  const [postId, ...rest] = key.split(" ");
+  return rest.length > 0 && isGuid(postId) ? { postId, href: rest.join(" ") } : { href: key };
+}
+
+/** The link with another path. The site, ?query and #heading stay. */
+export function hrefAt(href: string, path: string): string {
+  return href.replace(/^(https?:\/\/[^/]+)?[^?#]*/i, `$1${path}`);
+}
+
+export interface LinkRun extends PostLink {
   text: string;
   /** Index of its first text node in the container. */
   start: number;
 }
 
-function linkHref(node: DocNode): string | null {
-  const link = node.type === "text" ? node.marks?.find((mark) => mark.type === "link") : undefined;
-  return typeof link?.attrs?.href === "string" && link.attrs.href ? link.attrs.href : null;
+function linkOf(node: DocNode): PostLink | null {
+  const { href, postId } = (node.type === "text" && node.marks?.find((mark) => mark.type === "link")?.attrs) || {};
+  if (typeof href !== "string" || !href) return null;
+  return typeof postId === "string" && postId ? { href, postId } : { href };
 }
 
-/** The links of a paragraph or heading. Consecutive text nodes with the same href are one link on the page. */
+/** The links of a paragraph or heading. Consecutive text nodes with the same link are one link on the page. */
 export function linkRuns(container: DocNode): LinkRun[] {
   const runs: LinkRun[] = [];
   let previous: string | null = null;
   container.content?.forEach((child, index) => {
-    const href = linkHref(child);
-    if (href && href === previous) runs.at(-1)!.text += child.text ?? "";
-    else if (href) runs.push({ href, text: child.text ?? "", start: index });
-    previous = href;
+    const link = linkOf(child);
+    const key = link && linkKey(link);
+    if (link && key === previous) runs.at(-1)!.text += child.text ?? "";
+    else if (link) runs.push({ ...link, text: child.text ?? "", start: index });
+    previous = key;
   });
   return runs;
 }
 
-export interface DocLink {
-  href: string;
+export interface DocLink extends PostLink {
   text: string;
   /** Typed into a challenge block's field as [text](href), so it isn't a link mark. */
   inField: boolean;
@@ -54,8 +76,8 @@ function fieldLinks(value: unknown): Pick<DocLink, "href" | "text">[] {
 export function docLinks(doc: Doc): DocLink[] {
   const links: DocLink[] = [];
   walk(doc, (node, path) => {
-    for (const { href, text, start } of linkRuns(node))
-      links.push({ href, text, inField: false, path: [...path, start], node: "text" });
+    for (const { start, ...link } of linkRuns(node))
+      links.push({ ...link, inField: false, path: [...path, start], node: "text" });
     if (node.type.startsWith("challenge"))
       links.push(...fieldLinks(node.attrs).map((link) => ({ ...link, inField: true, path, node: node.type })));
   });

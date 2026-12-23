@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import type { Editor } from "@tiptap/react";
 import { toast } from "sonner";
-import { normaliseHref } from "@repo/cms";
+import { normaliseHref, type PostLink } from "@repo/cms";
 import { Button, Input } from "@repo/ui";
 import {
   ResponsiveDialog,
@@ -15,7 +15,7 @@ import {
 } from "@/components/shared/responsive-dialog";
 import { useLinkTargets } from "@/components/content/editor/editor-workspace";
 import { FormField } from "@/components/content/form-field";
-import { looksLikeAddress, matchTargets } from "@/lib/cms/editor/links";
+import { currentHref, linkToAddress, looksLikeAddress, matchTargets, type LinkTarget } from "@/lib/cms/editor/links";
 import { insertLink, linkPlace, removeLink, setLink } from "@/lib/cms/editor/link-edits";
 import { cn } from "@/lib/utils";
 import { focusText } from "@/components/content/editor/toolbar/focus-text";
@@ -25,7 +25,8 @@ export function LinkDialog({ editor, onClose }: { editor: Editor; onClose: () =>
   const targets = useLinkTargets();
   const uid = useId();
   const [place] = useState(() => linkPlace(editor.state));
-  const [href, setHref] = useState(place.href ?? "");
+  const [current] = useState(() => (place.href === null ? "" : currentHref({ ...place, href: place.href }, targets)));
+  const [href, setHref] = useState(current);
   const [text, setText] = useState("");
   /** Which result Enter picks. The best one is on top, so that is where it starts. */
   const [picked, setPicked] = useState(0);
@@ -39,18 +40,22 @@ export function LinkDialog({ editor, onClose }: { editor: Editor; onClose: () =>
     if (matchId) document.getElementById(matchId)?.scrollIntoView({ block: "nearest" });
   }, [matchId]);
 
-  const link = (typed: string, title?: string) => {
+  const link = (to: PostLink, title: string) => {
+    if (place.needsText) insertLink(editor, to, text.trim() || title);
+    else setLink(editor, to);
+    onClose();
+  };
+  const linkToTarget = ({ href: address, postId, label }: LinkTarget) => link({ href: address, postId }, label);
+  const linkToTyped = (typed: string) => {
     const clean = normaliseHref(typed);
     if (!clean) return void toast.error("Use a full https:// link, an email address, a site link like /pricing, or #section.");
-    if (place.needsText) insertLink(editor, clean, text.trim() || title || typed);
-    else setLink(editor, clean);
-    onClose();
+    link(linkToAddress(clean, targets), typed);
   };
   // Words that match a page link to it; anything else is taken as typed.
   const apply = () => {
-    if (match) return link(match.href, match.label);
-    if (query) return link(query);
-    if (place.href !== null) removeLink(editor);
+    if (match) return linkToTarget(match);
+    if (query && query !== current) return linkToTyped(query);
+    if (!query && place.href !== null) removeLink(editor);
     onClose();
   };
 
@@ -115,7 +120,7 @@ export function LinkDialog({ editor, onClose }: { editor: Editor; onClose: () =>
                   role="option"
                   tabIndex={-1}
                   aria-selected={position === index}
-                  onClick={() => link(target.href, target.label)}
+                  onClick={() => linkToTarget(target)}
                   className={cn(
                     "flex min-h-11 w-full items-center justify-between gap-3 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted md:min-h-8",
                     position === index && "bg-muted",

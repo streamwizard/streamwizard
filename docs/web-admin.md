@@ -139,6 +139,10 @@ Unpublish, archive and trash first list the posts that link to the one that goes
 
 The Checks look up where a post's own links to our posts lead (`@repo/cms/publish/load-link-targets`), in the editor and again on the server when publishing or scheduling. A link to a post that doesn't exist blocks. One to a draft, a scheduled, archived or trashed post is a warning, and so is an old address, which *Update link* replaces in the text. The scheduler checks them once more right before a scheduled post or a planned update goes live. Posts that are due together go live one by one, and a link between two of them is at most a warning. Both apps need the same `CMS_SITE_URL` to recognise links to our posts that are written as a full address.
 
+A link to one of our posts also stores the post's id (`postId`), next to its address. Every save looks the ids up and fills them in (`@repo/cms/publish/fill-post-ids`): autosave, *Keep both*, a taken proposal and a draft from an agent. The site and the preview write the address from the id, so after a rename every link has the new one, without a redirect and without a save of the posts that link. The site only looks at live posts: a link to one that isn't live keeps its stored address, and the Checks warn about it. Checks, the link bar and *Linked from* go by the id first too. A link from before this has no id until its post is saved again, and works by its address until then. Links in the text of a challenge step are Markdown, and always go by their address.
+
+An id that a save filled in isn't an edit. It gives no *Unpublished changes*, no marks in the margin, no conflict and no line in the history (`withoutNewPostIds` in `@repo/cms`, `cms_same_version` in the database). The same address with the id of another post is one.
+
 ## Environment (Doppler, per config)
 
 | Var | Required | Purpose |

@@ -42,6 +42,20 @@ describe("fields", () => {
     expect(merge({ title: "" }, { title: "Theirs" }).clashes).toEqual([{ kind: "field", field: "title" }]);
   });
 
+  test("the id a save fills in for a link is no change of theirs", () => {
+    const linking = (postId?: string) => {
+      const marks = [{ type: "link", attrs: { href: "/blog/a", ...(postId && { postId }) } }];
+      return { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "this", marks }] }] } as ContentDraft["body"];
+    };
+    const result = mergeDrafts({
+      ...{ type: "guide", base: guideOf({ body: linking() }), sent: [] },
+      mine: guideOf({ body: doc("Rewritten") }),
+      theirs: guideOf({ body: linking(id(1)), title: "Theirs" }),
+    });
+    expect(result.clashes).toEqual([]);
+    expect(result.mine).toMatchObject({ title: "Theirs", body: doc("Rewritten") });
+  });
+
   test("what a save writes down by itself is no change of theirs", () => {
     const mine = { body: { type: "doc", content: [{ type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Setup" }] }] } } as const;
     const stored = structuredClone(mine) as unknown as { body: ContentDraft["body"] };

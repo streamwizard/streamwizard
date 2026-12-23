@@ -1,15 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import { describeLink, looksLikeAddress, matchTargets, type LinkTarget } from "./links";
+import { currentHref, describeLink, linkToAddress, looksLikeAddress, matchTargets, type LinkTarget } from "./links";
 
 const SITE = "https://site.test";
 const TARGETS: LinkTarget[] = [
   { label: "Set up audio", href: "#set-up-audio", hint: "On this page" },
-  { label: "OBS setup guide", href: "/guides/obs-setup", hint: "Guide", live: true },
-  { label: "Clip tips", href: "/blog/clip-tips", hint: "Blog post · not live", live: false },
+  { label: "OBS setup guide", href: "/guides/obs-setup", hint: "Guide", live: true, postId: "obs" },
+  { label: "Clip tips", href: "/blog/clip-tips", hint: "Blog post · not live", live: false, postId: "clips" },
 ];
 
 describe("describeLink", () => {
-  const describe = (href: string) => describeLink(href, TARGETS, SITE);
+  const describe = (href: string) => describeLink({ href }, TARGETS, SITE);
 
   test("one of our pages has its title, and opens on the site", () => {
     expect(describe("/guides/obs-setup")).toEqual({
@@ -36,13 +36,35 @@ describe("describeLink", () => {
     expect(describe("#set-up-audio")).toEqual({ title: "Set up audio", note: "On this page", open: null });
     expect(describe("mailto:sam@example.com")).toMatchObject({ title: "sam@example.com", note: "Email" });
     expect(describe("/pricing")).toMatchObject({ title: "/pricing", open: "https://site.test/pricing" });
-    expect(describeLink("/pricing", TARGETS, null).open).toBeNull();
+    expect(describeLink({ href: "/pricing" }, TARGETS, null).open).toBeNull();
+  });
+
+  test("a link that has the post's id is about that post, whatever its address says", () => {
+    const byId = (href: string, postId: string) => describeLink({ href, postId }, TARGETS, SITE);
+    const setup = { title: "OBS setup guide", note: null, open: "https://site.test/guides/obs-setup#audio" };
+    expect(byId("/guides/old-name#audio", "obs")).toEqual(setup);
+    expect(byId("https://site.test/guides/old-name#audio", "obs")).toEqual(setup);
+    expect(byId("/guides/obs-setup", "clips")).toEqual({ title: "Clip tips", note: "Not live yet", open: null });
+    // Not in the list: archived, or in the trash.
+    expect(byId("/guides/obs-setup", "gone").title).toBe("OBS setup guide");
   });
 
   test("an address that can't be read never breaks the bar", () => {
     expect(describe("javascript:alert(1)")).toMatchObject({ open: null });
     expect(describe("mailto:100%@example.com").title).toBe("100%@example.com");
   });
+});
+
+test("the address of a link is the one its post has now, when that is live", () => {
+  expect(currentHref({ href: "/guides/old?a=1#audio", postId: "obs" }, TARGETS)).toBe("/guides/obs-setup?a=1#audio");
+  expect(currentHref({ href: "/blog/old", postId: "clips" }, TARGETS)).toBe("/blog/old");
+  expect(currentHref({ href: "/blog/old" }, TARGETS)).toBe("/blog/old");
+});
+
+test("a typed address knows the post that lives there", () => {
+  expect(linkToAddress("/guides/obs-setup#audio", TARGETS)).toEqual({ href: "/guides/obs-setup#audio", postId: "obs" });
+  expect(linkToAddress("#set-up-audio", TARGETS).postId).toBeUndefined();
+  expect(linkToAddress("https://obsproject.com/", TARGETS).postId).toBeUndefined();
 });
 
 test("an address is told apart from words to search for", () => {

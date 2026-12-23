@@ -93,6 +93,7 @@ export function DraftOverview({
         href: post.path,
         hint: `${CONTENT_TYPE_LABELS[post.type].name}${post.live ? "" : " · not live"}`,
         live: post.live,
+        postId: post.id,
       })),
     ],
     [toc, linkablePosts],

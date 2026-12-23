@@ -20,17 +20,19 @@ export function fakeCmsLinks(tables: () => CmsLinkTables, onQuery: (table: Table
   return {
     from: (table: TableName) => {
       onQuery(table);
-      const { cms_content: posts, [table]: all = [], error: failure, broken } = tables();
+      const { cms_content: posts, cms_content_published: live, [table]: all = [], error: failure, broken } = tables();
       let rows = all;
       let error = broken === table ? new Error(`${table} is down`) : null;
       const answer = () => ({
         data: error
           ? null
           : rows.map((row) =>
-              // The aliases of the queries on old slugs.
+              // The aliases of the queries on old slugs, and of listCmsLinkedPosts.
               table === "cms_slug_redirects"
                 ? { ...row, slug: row.old_slug, post: posts.find((post) => post.id === row.content_id) }
-                : row,
+                : table === "cms_content"
+                  ? { ...row, published: live.find((published) => published.content_id === row.id) ?? null }
+                  : row,
             ),
         error,
       });
@@ -40,8 +42,8 @@ export function fakeCmsLinks(tables: () => CmsLinkTables, onQuery: (table: Table
       };
       const query = {
         select: (columns?: string) => {
-          // What listCmsLiveSlugs reads, the first lookup of the links.
-          if (columns === "slug") error ??= failure ?? null;
+          // What listCmsLiveSlugs reads, the first lookup of links without an id.
+          if (columns === "content_id, slug") error ??= failure ?? null;
           return query;
         },
         order: () => query,
