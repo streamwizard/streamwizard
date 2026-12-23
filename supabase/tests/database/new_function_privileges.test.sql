@@ -1,5 +1,5 @@
 -- A new function starts with EXECUTE for its owner and, in public, the service
--- role; every other role is granted by name (20270118100200).
+-- role; every other role is granted by name (20270218100200).
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;

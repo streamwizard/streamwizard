@@ -1,5 +1,5 @@
 -- Signed-in users hold a grant exactly where a row policy covers the action,
--- and a new table starts with no browser access (20270118100000, 20270118100100).
+-- and a new table starts with no browser access (20270218100000, 20270218100100).
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
