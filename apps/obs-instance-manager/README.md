@@ -240,7 +240,7 @@ docker run \
   --publish=8080:8080 \
   --detach=true \
   --name=cadvisor \
-  gcr.io/cadvisor/cadvisor:latest
+  gcr.io/cadvisor/cadvisor:v0.55.1@sha256:3de2bd5203120b866d74a9b283b2ffb8ec382fbf9dc321814700c6ea6f44ec57
 ```
 
 Set `CADVISOR_URL` (default `http://localhost:8080`) if it's reachable somewhere other than localhost.
