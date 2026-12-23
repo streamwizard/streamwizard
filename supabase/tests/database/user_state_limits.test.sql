@@ -1,5 +1,5 @@
 -- user_states: the 200-key cap counts new keys only, and a value is limited by
--- the length of its text (20261230150000).
+-- the length of its text (20261231170000).
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
