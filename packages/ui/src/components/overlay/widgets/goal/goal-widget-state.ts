@@ -134,13 +134,16 @@ export function carryOverGoals(state: GoalWidgetState, read: GoalWidgetState, no
   return next;
 }
 
-/** The goal to draw: the first of `types` that has one. */
+/** The goal to draw: the first of `types` that is running, else the one that ended last. */
 export function pickGoal(state: GoalWidgetState, types: readonly TwitchGoalType[]): GoalSnapshot | null {
+  let lastEnded: GoalSnapshot | null = null;
   for (const type of types) {
     const goal = state[type];
-    if (goal) return goal;
+    if (!goal) continue;
+    if (!goal.ended) return goal;
+    if (!lastEnded?.ended || goal.ended.at > lastEnded.ended.at) lastEnded = goal;
   }
-  return null;
+  return lastEnded;
 }
 
 /** 0–1 fill. A zero or negative target reads as done once anything counts. */
