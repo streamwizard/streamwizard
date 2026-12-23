@@ -12,6 +12,7 @@
   "dependencies": {
     "@repo/alerting": "workspace:*",
     "@repo/sentry": "workspace:*",
+    "@repo/work-loop": "workspace:*",
     "@sentry/bun": "^10.78.2",
     "zod": "^4.6.7"
   },

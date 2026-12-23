@@ -4,7 +4,7 @@ import { trackAction } from "@/lib/tracking/track-action";
 import { Button, Separator, SidebarTrigger, useSidebar } from "@repo/ui";
 import { EditorAudioProvider, EditorPreviewValuesProvider, normalizeLabelWidgetConfig } from "@repo/ui/overlay";
 import { useEditorStateData } from "@/components/shared/demo/editor-state-data";
-import { Database } from "@repo/supabase";
+import type { Database } from "@repo/supabase/types/supabase";
 import { useDemoFire } from "@/hooks/overlays/use-demo-fire";
 import {
   ArrowLeft,

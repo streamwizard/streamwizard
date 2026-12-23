@@ -10,3 +10,13 @@ export const NO_CLOUD_OBS_PLAN = "Your Cloud OBS plan isn't active.";
 export function getCloudObsAccess(supabase: Parameters<typeof getProductAccess>[0]): Promise<ProductAccess> {
   return getProductAccess(supabase, "cloud_obs");
 }
+
+/**
+ * True when the plan's max_instances leaves no room for another instance. A
+ * plan that names no limit has room. The database holds new instances to the
+ * same limit; this is what lets the launch action say so in plain words.
+ */
+export function instanceLimitReached(plan: ProductAccess["plan"], instanceCount: number): boolean {
+  const max = plan?.limits.max_instances;
+  return typeof max === "number" && instanceCount >= max;
+}
