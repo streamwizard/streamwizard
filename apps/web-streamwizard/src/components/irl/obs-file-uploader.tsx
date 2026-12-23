@@ -169,7 +169,13 @@ export function ObsFileUploader({ apiUrl, instanceId, isRunning }: Props) {
       >
         <Upload className={cn("h-8 w-8 transition-colors", dragging ? "text-primary" : "text-muted-foreground")} />
         <div className="text-center">
-          <p className="text-sm font-medium">Drop files here or click to browse</p>
+          {/* No handler of its own: the click goes up to the drop zone. */}
+          <button
+            type="button"
+            className="mx-auto block cursor-pointer rounded-sm text-sm font-medium outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            Drop files here or click to browse
+          </button>
           <p className="text-xs text-muted-foreground mt-1">Uploads go to your OBS media folder</p>
         </div>
         <input

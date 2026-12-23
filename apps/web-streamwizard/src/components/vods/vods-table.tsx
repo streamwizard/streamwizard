@@ -9,6 +9,7 @@ import { Badge } from "@repo/ui";
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle, EmptyDescription } from "@repo/ui";
 import { Video } from "lucide-react";
 import { Button } from "@repo/ui";
+import Link from "next/link";
 
 interface VodsTableProps {
   videos: TwitchVideo[];
@@ -108,14 +109,19 @@ export function VodsTable({ videos, selectedIds, onSelectionChange, onVideoClick
                 </div>
               </TableCell>
               <TableCell>
-                <span className="line-clamp-2 font-medium">
+                {/* The link is the row for a keyboard; the row around it is a bigger target for a mouse. */}
+                <Link
+                  href={`/dashboard/vods/${video.id}`}
+                  onClick={(e) => e.stopPropagation()}
+                  className="line-clamp-2 rounded-sm font-medium outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+                >
                   {video.title}{" "}
                   {video.is_live && (
                     <Badge variant="destructive" className="ml-2">
                       Live
                     </Badge>
                   )}
-                </span>
+                </Link>
               </TableCell>
               <TableCell className="text-muted-foreground">{video.duration}</TableCell>
               <TableCell className="text-muted-foreground">{formatViewCount(video.view_count)}</TableCell>

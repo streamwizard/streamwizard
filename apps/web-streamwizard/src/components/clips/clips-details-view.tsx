@@ -66,6 +66,7 @@ function ClipDetailsRow({ clip }: { clip: ClipWithFolders }) {
   const { OpenClip } = useClipCardActions(clip);
 
   return (
+    // The buttons in the row have no handler of their own: their click goes up to the row.
     <div
       onClick={OpenClip}
       className={cn(
@@ -75,7 +76,6 @@ function ClipDetailsRow({ clip }: { clip: ClipWithFolders }) {
     >
       <button
         type="button"
-        onClick={OpenClip}
         className="relative h-10 w-16 shrink-0 cursor-pointer overflow-hidden rounded border border-border bg-muted"
         aria-label={`Play clip: ${clip.title}`}
       >
@@ -93,7 +93,6 @@ function ClipDetailsRow({ clip }: { clip: ClipWithFolders }) {
 
       <button
         type="button"
-        onClick={OpenClip}
         className="min-w-0 cursor-pointer truncate text-left text-sm font-medium hover:underline"
         title={clip.title ?? undefined}
       >

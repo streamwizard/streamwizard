@@ -263,6 +263,7 @@ function GroupLayerRow({
       {({ attributes, listeners }) => (
         <div className="space-y-0.5">
           <GroupContextMenu group={group} onRename={() => rename.start(group.id, group.label)}>
+            {/* The name is the row's button. It has no click handler of its own: the click goes up to the row. */}
             <div
               className={cn(
                 "flex items-center gap-1 rounded-md pl-0.5 pr-2 py-1.5 cursor-pointer text-sm transition-colors group",
@@ -315,16 +316,18 @@ function GroupLayerRow({
                   className="h-5 flex-1 text-xs px-1"
                 />
               ) : (
-                <span
-                  className="flex-1 min-w-0 truncate text-xs font-medium"
+                <button
+                  type="button"
+                  className="flex-1 min-w-0 truncate rounded-sm text-left text-xs font-medium cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   title={group.label}
+                  aria-pressed={isSelected}
                   onDoubleClick={(e) => {
                     e.stopPropagation();
                     rename.start(group.id, group.label);
                   }}
                 >
                   {group.label}
-                </span>
+                </button>
               )}
 
               <div className="flex items-center gap-0.5 shrink-0">
@@ -413,6 +416,7 @@ function ItemLayerRow({ item, rename }: { item: OverlayItem; rename: RenameState
               rename.start(item.id, item.label);
             }}
           >
+            {/* As on a group's row: the click on the name goes up to the row. */}
             <div
               className={`
               flex items-center gap-1 rounded-md pl-0.5 pr-2 py-1.5 cursor-pointer text-sm
@@ -464,16 +468,18 @@ function ItemLayerRow({ item, rename }: { item: OverlayItem; rename: RenameState
                   className="h-5 flex-1 text-xs px-1"
                 />
               ) : (
-                <span
-                  className="flex-1 min-w-0 truncate text-xs"
+                <button
+                  type="button"
+                  className="flex-1 min-w-0 truncate rounded-sm text-left text-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   title={item.label}
+                  aria-pressed={isParentRowSelected}
                   onDoubleClick={(e) => {
                     e.stopPropagation();
                     rename.start(item.id, item.label);
                   }}
                 >
                   {item.label}
-                </span>
+                </button>
               )}
 
               {/*
