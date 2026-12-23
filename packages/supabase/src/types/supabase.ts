@@ -5801,8 +5801,9 @@ export type Database = {
           user_id: string
         }[]
       }
+      // Hand-edited for 20270111100000_reader_comment_decision_names_the_comment (a full gen-types run pulls in unrelated drift)
       moderate_reader_comment: {
-        Args: { p_action: string; p_actor: string; p_expected: string; p_id: string }
+        Args: { p_action: string; p_actor: string; p_expected: string; p_id: string; p_posted_at: string }
         Returns: string
       }
       post_reader_comment: { Args: { p_body: string; p_content_id: string; p_id: string }; Returns: string }

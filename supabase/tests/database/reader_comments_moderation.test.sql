@@ -4,7 +4,7 @@
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(92);
+SELECT plan(105);
 
 CREATE FUNCTION pg_temp.u(n int) RETURNS uuid LANGUAGE sql IMMUTABLE AS $$
   SELECT ('a7080000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
@@ -87,17 +87,21 @@ CREATE FUNCTION pg_temp.events(p_type text) RETURNS SETOF public.platform_events
 CREATE FUNCTION pg_temp.wait(n int, p_time interval) RETURNS void LANGUAGE sql AS $$
   UPDATE public.reader_commenters SET recent_posts = ARRAY(SELECT t - p_time FROM unnest(recent_posts) t) WHERE user_id = pg_temp.u(n) $$;
 
--- An admin's decision, through web-admin's service role.
-CREATE FUNCTION pg_temp.moderate(p_comment int, p_action text, p_expected text) RETURNS text LANGUAGE plpgsql AS $$
+-- An admin's decision, through web-admin's service role, about the comment that
+-- was posted at p_posted_at.
+CREATE FUNCTION pg_temp.moderate_seen(p_comment int, p_action text, p_expected text, p_posted_at timestamptz) RETURNS text LANGUAGE plpgsql AS $$
 DECLARE r text;
 BEGIN
   PERFORM pg_temp.become(NULL);
   SET LOCAL ROLE service_role;
   r := public.moderate_reader_comment(('c7080000-0000-4000-8000-' || lpad(p_comment::text, 12, '0'))::uuid, p_action, p_expected,
-    'a7080000-0000-4000-8000-000000000009');
+    p_posted_at, 'a7080000-0000-4000-8000-000000000009');
   RESET ROLE;
   RETURN r;
 END $$;
+-- The same from a page loaded just now: it has the comment as it is.
+CREATE FUNCTION pg_temp.moderate(p_comment int, p_action text, p_expected text) RETURNS text LANGUAGE sql AS $$
+  SELECT pg_temp.moderate_seen(p_comment, p_action, p_expected, (SELECT created_at FROM public.reader_comments WHERE id = pg_temp.c(p_comment))) $$;
 CREATE FUNCTION pg_temp.block(n int, p_blocked boolean) RETURNS boolean LANGUAGE sql AS $$
   SELECT public.set_reader_blocked(pg_temp.u(n), p_blocked, pg_temp.u(9)) $$;
 CREATE FUNCTION pg_temp.review(p_view text) RETURNS text LANGUAGE sql AS $$
@@ -242,6 +246,36 @@ SELECT is(pg_temp.sees(NULL, 2), '20 visible', 'and nobody else''s, also not wha
 SELECT is(pg_temp.post(4, 23, 2), 'signed_out', 'a session it still has is worth nothing');
 DELETE FROM public.cms_content WHERE id = pg_temp.e(2);
 SELECT is((SELECT count(*)::int FROM public.reader_comments WHERE content_id = pg_temp.e(2)), 0, 'a post deleted for good takes its comments along');
+
+-- The comment on the admin's screen ------------------------------------------------------------------------------
+-- Post 5 is live and the only one left. Everyone starts over.
+DELETE FROM public.reader_comments;
+UPDATE public.reader_commenters SET trusted_at = NULL, blocked_at = NULL, blocked_by = NULL, recent_posts = '{}';
+SELECT is(public.set_reader_comments_open(pg_temp.e(5), true, pg_temp.u(9)), 'done', 'an admin opens the last post');
+SELECT is(pg_temp.post(1, 30, 5, 'Nice post'), 'waiting', 'a first comment waits');
+-- A minute later an admin opens the list. Every call here is in one transaction,
+-- so the clock stands still: the comment is moved back instead.
+UPDATE public.reader_comments SET created_at = now() - interval '1 minute' WHERE id = pg_temp.c(30);
+CREATE TEMP TABLE seen AS SELECT id, body, posted_at FROM public.list_reader_comments_for_review('waiting');
+SELECT is((SELECT body FROM seen WHERE id = pg_temp.c(30)), 'Nice post', 'the admin reads it');
+SELECT is(pg_temp.remove(1, 30) || ' ' || pg_temp.post(1, 30, 5, 'Something else'), 'true waiting',
+  'its writer deletes it and posts another text under the same id');
+SELECT is((SELECT string_agg(pg_temp.moderate_seen(30, a, 'waiting', (SELECT posted_at FROM seen WHERE id = pg_temp.c(30))), ' ' ORDER BY a)
+  FROM unnest(ARRAY['approve', 'delete', 'hide']) a), 'gone gone gone', 'no decision about the first one reaches the second');
+SELECT is((SELECT body || ' ' || status || ' ' || (moderated_by IS NULL) FROM public.reader_comments WHERE id = pg_temp.c(30)),
+  'Something else waiting true', 'which still waits, as it was');
+SELECT is(pg_temp.sees(NULL, 5), '', 'and isn''t on the site');
+SELECT is((SELECT trusted_at FROM public.reader_commenters WHERE user_id = pg_temp.u(1)), NULL, 'its writer is as unknown as before');
+SELECT is(pg_temp.moderate_seen(30, 'approve', 'waiting', NULL), 'gone', 'a decision that doesn''t say which comment it read changes nothing either');
+SELECT is(pg_temp.moderate(30, 'approve', 'waiting') || ' ' || pg_temp.sees(NULL, 5), 'done 30 visible', 'the admin who read the second one approves it');
+SELECT is(pg_temp.moderate_seen(30, 'hide', 'visible', (SELECT posted_at FROM seen WHERE id = pg_temp.c(30))) || ' ' || pg_temp.sees(NULL, 5),
+  'gone 30 visible', 'and the old page still can''t touch it');
+SELECT hasnt_function('public', 'moderate_reader_comment', ARRAY['uuid', 'text', 'text', 'uuid'], 'there is no way to decide without saying which comment');
+SELECT ok(
+  has_function_privilege('service_role', 'public.moderate_reader_comment(uuid, text, text, timestamptz, uuid)', 'EXECUTE')
+  AND NOT has_function_privilege('authenticated', 'public.moderate_reader_comment(uuid, text, text, timestamptz, uuid)', 'EXECUTE')
+  AND NOT has_function_privilege('anon', 'public.moderate_reader_comment(uuid, text, text, timestamptz, uuid)', 'EXECUTE'),
+  'and only web-admin''s server can decide');
 
 SELECT * FROM finish();
 ROLLBACK;

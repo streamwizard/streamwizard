@@ -6,8 +6,8 @@ type DBClient = SupabaseClient<Database>;
 type Functions = Database["public"]["Functions"];
 
 // What an admin does with reader comments. Service role only: the caller checks
-// that the person behind it is an admin. The rules are in migration
-// 20261228160000.
+// that the person behind it is an admin. The rules are in migrations
+// 20261228160000 and 20270111100000.
 
 export type ReaderCommentForReview = Functions["list_reader_comments_for_review"]["Returns"][number];
 export type BlockedReader = Functions["list_blocked_readers"]["Returns"][number];
@@ -36,6 +36,11 @@ export interface ReaderCommentDecision {
   action: "approve" | "hide" | "delete";
   /** The status the admin was looking at. Another one by now: "changed", and nothing happens. */
   expected: string;
+  /**
+   * When the comment the admin was looking at was posted: `posted_at` exactly as the review list returned it.
+   * Another comment under this id by now: "gone", and nothing happens.
+   */
+  postedAt: string;
   actorId: string;
 }
 
@@ -47,6 +52,7 @@ export const moderateReaderComment = withMetrics(
       p_id: input.id,
       p_action: input.action,
       p_expected: input.expected,
+      p_posted_at: input.postedAt,
       p_actor: input.actorId,
     }),
 );
