@@ -4,7 +4,7 @@ import { Hono } from "hono";
 
 // What a node asks about its running sessions: GET /sessions/:id every minute
 // (a 404 with `revoked: true` ends the stream, any other failure lets it go
-// on).
+// on). And what rest-api reports when a session can't open.
 
 mock.module("@repo/supabase", () => ({ supabase: {} }));
 mock.module("@/env", () => ({ env: { NODE_TOKEN_PUBLIC_JWKS: undefined, WS_SERVER_URL: "ws://ws.test" } }));
@@ -13,6 +13,7 @@ const nodeQueries = await import("@repo/supabase/queries/ingest/nodes");
 const ingestQueries = await import("@repo/supabase/queries/ingest/ingest");
 const sessionQueries = await import("@repo/supabase/queries/ingest/node-sessions");
 const sentry = await import("@repo/sentry");
+const wsServer = await import("@/lib/ws-server");
 
 const NODE = "aaaaaaaa-0000-4000-8000-000000000011";
 const NODE_KEY = `ingest-recheck-node-${randomBytes(8).toString("hex")}`;
@@ -24,12 +25,20 @@ const newKeyId = () => crypto.randomUUID();
 let app: Hono;
 let valid: ReturnType<typeof spyOn<typeof sessionQueries, "getValidIngestSession">>;
 let outputKeys: ReturnType<typeof spyOn<typeof ingestQueries, "getOutputKeysForKey">>;
+let endOne: ReturnType<typeof spyOn<typeof ingestQueries, "endIngestSession">>;
+let insert: ReturnType<typeof spyOn<typeof ingestQueries, "insertIngestSession">>;
+let owner: ReturnType<typeof spyOn<typeof ingestQueries, "getStreamKeyOwner">>;
 let report: ReturnType<typeof spyOn<typeof sentry, "reportError">>;
 
 beforeAll(async () => {
   spyOn(nodeQueries, "lookupIngestNodeByApiKeyHash").mockResolvedValue(NODE);
+  spyOn(ingestQueries, "touchStreamKey").mockResolvedValue(undefined);
+  spyOn(wsServer, "registerIngestSessionOnWs").mockResolvedValue(undefined);
   valid = spyOn(sessionQueries, "getValidIngestSession");
   outputKeys = spyOn(ingestQueries, "getOutputKeysForKey");
+  endOne = spyOn(ingestQueries, "endIngestSession");
+  insert = spyOn(ingestQueries, "insertIngestSession");
+  owner = spyOn(ingestQueries, "getStreamKeyOwner");
   report = spyOn(sentry, "reportError");
 
   const { ingestNodeRoutes } = await import("@/modules/ingest-nodes/routes");
@@ -40,8 +49,11 @@ afterAll(() => mock.restore());
 
 beforeEach(() => {
   report.mockReset().mockReturnValue(undefined);
+  endOne.mockReset().mockResolvedValue({ user_id: USER, endedNow: true });
   outputKeys.mockReset().mockResolvedValue({ data: [{ output_key: "out-1" }, { output_key: "out-2" }], error: null });
   valid.mockReset();
+  insert.mockReset().mockResolvedValue({ data: { id: SESSION }, error: null } as never);
+  owner.mockReset();
 });
 
 const call = (method: string, path: string, body?: unknown, key: string | null = NODE_KEY) =>
@@ -100,5 +112,51 @@ describe("GET /sessions/:id", () => {
   it("needs a node API key", async () => {
     expect((await call("GET", `/sessions/${SESSION}`, undefined, null)).status).toBe(401);
     expect(valid).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /sessions that can't open", () => {
+  const open = () => call("POST", "/sessions", { protocol: "srt", stream_key: "good-key" });
+  /** The owner of a key of its own. */
+  function ownKey() {
+    const keyId = newKeyId();
+    owner.mockResolvedValue({ user_id: USER, key_id: keyId, label: "Camera 1", key_prefix: "good-key" });
+    return keyId;
+  }
+
+  it("reports output keys that can't be read with the key and user, once while the encoder retries", async () => {
+    const keyId = ownKey();
+    const error = new Error("no key for this id");
+    outputKeys.mockResolvedValue({ data: null, error });
+    expect((await open()).status).toBe(500);
+    expect((await open()).status).toBe(500);
+    expect(report.mock.calls).toEqual([
+      [error, "ingest-nodes.open-session", { nodeId: NODE, sessionId: SESSION, userId: USER, keyId }],
+    ]);
+    // Neither attempt leaves an open session behind.
+    expect(endOne.mock.calls.map((args) => args[1])).toEqual([SESSION, SESSION]);
+  });
+
+  it("reports a session row that can't be written", async () => {
+    const keyId = ownKey();
+    const error = { message: "insert refused" };
+    insert.mockResolvedValue({ data: null, error } as never);
+    expect((await open()).status).toBe(500);
+    expect(report.mock.calls).toEqual([[error, "ingest-nodes.open-session", { nodeId: NODE, userId: USER, keyId }]]);
+  });
+
+  it("reports a session that stays open because ending it failed", async () => {
+    const keyId = ownKey();
+    outputKeys.mockResolvedValue({ data: null, error: new Error("no key for this id") });
+    const error = new Error("update refused");
+    endOne.mockRejectedValue(error);
+    expect((await open()).status).toBe(500);
+    expect(report).toHaveBeenCalledTimes(2);
+    expect(report).toHaveBeenCalledWith(error, "ingest-nodes.open-session", {
+      nodeId: NODE,
+      sessionId: SESSION,
+      userId: USER,
+      keyId,
+    });
   });
 });

@@ -97,13 +97,18 @@ export async function openSession(
     }),
     getOutputKeysForKey(supabase, owner.key_id),
   ]);
+  const ids = { nodeId, userId: owner.user_id, keyId: owner.key_id };
   if (inserted.error || !inserted.data) {
+    reportSessionError(inserted.error, context, ids);
     return { ok: false, reason: "failed" };
   }
   const sessionId = inserted.data.id;
   if (outputs.error) {
+    reportSessionError(outputs.error, context, { ...ids, sessionId });
     // Don't leave an open session behind for a stream the node will reject.
-    await endIngestSession(supabase, sessionId, nodeId, null).catch(() => {});
+    await endIngestSession(supabase, sessionId, nodeId, null).catch((err) =>
+      reportSessionError(err, context, { ...ids, sessionId }),
+    );
     return { ok: false, reason: "failed" };
   }
 
