@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, type ReactNode } from "react";
-import type { Json } from "@repo/supabase";
+import type { Json } from "@repo/supabase/types/supabase";
 import type { DiscordTicketMessage } from "@repo/supabase/queries/tickets/tickets";
 import { Badge } from "@repo/ui";
 import { LocalTime } from "@/components/shared/local-time";
