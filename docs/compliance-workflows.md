@@ -76,7 +76,7 @@ The database deletes logs, ingest history and feedback after a fixed period (`pu
 | `system_events` | 30 days | when it was created |
 | `platform_events`, delivered or skipped | 30 days | when it was created |
 | `platform_events`, failed | 90 days | when it was created |
-| `platform_events`, pending | never deleted | |
+| `platform_events`, pending | not deleted while pending; one that can't be posted becomes failed after 12 attempts | |
 | `ingest_sessions` | 90 days | end of the session, or its start without one |
 | `stream_events` | 180 days | when it was created |
 | `alert_events` | 90 days | when it was created |
