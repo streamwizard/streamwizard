@@ -28,6 +28,10 @@ export async function getMarketingConsent(client: DBClient, userId: string): Pro
  * Records an answer. Service role only (the table gives users no write
  * access), after the caller authenticated the user: the time is set here, on
  * the server, never taken from the browser.
+ *
+ * The row holds the current answer. The database appends every answer saved
+ * here to `marketing_consent_events`, so earlier answers stay on record; no
+ * caller writes that table.
  */
 export async function saveMarketingConsent(
   client: DBClient,
