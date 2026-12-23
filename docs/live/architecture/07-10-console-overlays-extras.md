@@ -76,7 +76,7 @@ and "Starting soon", each one tap on the live rail:
   video keeps flowing (no audio-only). The preview shows the camera, with a
   "Viewers see: …" pill.
 - Both covers mute the mic. Turning the cover off restores the mute state
-  from before.
+  from before, or the last mute or unmute by hand during the cover.
 - When the stage is bypassed or missing, `CoverFrameGate` drops all video
   captured after the tap until an encoder with the stage runs. A cover with
   no stage pauses video rather than stream the camera.
