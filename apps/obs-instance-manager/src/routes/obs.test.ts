@@ -127,11 +127,12 @@ test("validateObsCommands accepts the full whitelist and passes params through",
     { request: "GetCurrentProgramScene" },
     { request: "GetSceneList" },
     { request: "GetSceneItemList", params: { sceneUuid: "u-1" } },
+    { request: "GetGroupSceneItemList", params: { sceneName: "Overlay group" } },
     { request: "SetSceneItemEnabled", params: { sceneUuid: "u-1", sceneItemId: 3, sceneItemEnabled: false } },
     { request: "GetStreamStatus" },
     { request: "StopStream" },
   ]);
-  expect(cmds).toHaveLength(7);
+  expect(cmds).toHaveLength(8);
   expect(cmds[0]!.params).toEqual({ sceneUuid: "u-1" });
 });
 

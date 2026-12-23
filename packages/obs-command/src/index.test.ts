@@ -11,7 +11,7 @@ mock.module("@repo/supabase/queries/obs-nodes/node-api-keys", () => ({
   getNodeCommandKeyEncrypted: async () => ({ key_ciphertext: "a", key_iv: "b", key_tag: "c" }),
 }));
 
-const { invalidateInstanceCache, ObsNotRunningError, sendObsCommands } = await import("./index");
+const { invalidateInstanceCache, ObsNotRunningError, ObsRequestNotAllowedError, sendObsCommands } = await import("./index");
 const COMMANDS = [{ request: "GetSceneList" }];
 const realFetch = globalThis.fetch;
 let calls: { url: string; auth: string | null }[] = [];
@@ -50,6 +50,11 @@ test("says when nothing is running, whether the database or the node knows", asy
   found = [instance];
   answer(409);
   await expect(sendObsCommands("u", COMMANDS)).rejects.toBeInstanceOf(ObsNotRunningError);
+});
+
+test("says when the node doesn't know a request", async () => {
+  answer(400);
+  await expect(sendObsCommands("u", COMMANDS)).rejects.toBeInstanceOf(ObsRequestNotAllowedError);
 });
 
 test("tries once more only when the instance moved", async () => {

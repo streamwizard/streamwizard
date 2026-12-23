@@ -4,7 +4,7 @@ import { getInstanceSecrets } from "@/services/cache/instance-secrets-cache";
 import { debug, log } from "@/utils/logger";
 import type { Instance } from "@/types";
 
-// Only the requests the auto-switcher needs. Everything else is rejected
+// Only the requests the auto-switcher and workflows need. Everything else is rejected
 // even though the caller is trusted — the blast radius of a leaked service
 // key stays "can switch scenes", not "can reconfigure OBS".
 const ALLOWED_REQUESTS = new Set([
@@ -12,6 +12,7 @@ const ALLOWED_REQUESTS = new Set([
   "GetCurrentProgramScene",
   "GetSceneList",
   "GetSceneItemList",
+  "GetGroupSceneItemList",
   "SetSceneItemEnabled",
   "GetStreamStatus",
   "StopStream",

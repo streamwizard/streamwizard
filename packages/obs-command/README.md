@@ -8,12 +8,14 @@ the node's `obs_command` key with a service-role client and
 - `sendObsCommands(userId, commands)`: runs a batch and returns one result per
   command (`ok: false` with OBS's own error and `code` when OBS refused it,
   without a `code` when no answer came and OBS may still have done it). Throws
-  `ObsNotRunningError` when the user has no running instance, and another error
-  when the node can't be reached.
+  `ObsNotRunningError` when the user has no running instance,
+  `ObsRequestNotAllowedError` when the node doesn't know a request (an older
+  node), and another error when the node can't be reached. At most
+  `MAX_COMMANDS` per batch.
 - `invalidateInstanceCache(userId)`: forgets where a user's OBS runs.
 
-The node only accepts a short list of requests (scenes, showing a source, the
-stream's status and stopping it). Used by the workflow engine.
+The node only accepts a short list of requests (scenes and their groups, showing a source,
+the stream's status and stopping it). Used by the workflow engine.
 
 Env: `SUPABASE_URL`, `SUPABASE_SECRET_KEY` and `TOKEN_ENCRYPTION_KEY`, all read
 by `@repo/supabase`.
