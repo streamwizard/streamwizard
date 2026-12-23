@@ -15,6 +15,7 @@ const waiting: StepJob = {
   version: 1,
   nodeId: "wf",
   seq: 3,
+  trigger: "twitch.raid",
   stepsTaken: 2,
   tries: 0,
   chainDepth: 0,

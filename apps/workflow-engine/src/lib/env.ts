@@ -45,6 +45,12 @@ const schema = z.object({
   INFLUXDB_TOKEN: z.string().min(1).optional(),
   INFLUXDB_ORG: z.string().min(1).optional(),
 
+  // PostHog (@repo/posthog reads these): how often workflows run. Off without a key.
+  POSTHOG_KEY: z.string().min(1).optional(),
+  POSTHOG_HOST: z.url().optional(),
+  // Comma-separated account ids that objected; nothing is sent for them.
+  POSTHOG_OPT_OUT_USER_IDS: z.string().optional(),
+
   // Sentry (read by src/sentry.ts before this file loads; listed so a typo fails at boot)
   SENTRY_DSN: z.url().optional(),
   SENTRY_DSN_WORKFLOW_ENGINE: z.url().optional(),

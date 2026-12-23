@@ -35,7 +35,7 @@ async function drive(step: { type: string; config: Record<string, unknown> }, tw
   });
   const log: string[] = [];
   let status = "";
-  let next: StepJob | null = StepJobSchema.parse({ runId: ID, workflowId: ID, userId: ID, version: 1, nodeId: "a", seq: 1, chainDepth: 0, test: false, event: twitchRaid.sample, outputs: {} });
+  let next: StepJob | null = StepJobSchema.parse({ runId: ID, workflowId: ID, userId: ID, version: 1, trigger: "twitch.raid", nodeId: "a", seq: 1, chainDepth: 0, test: false, event: twitchRaid.sample, outputs: {} });
   const executor = createExecutor({
     workflow: async () => ({ id: ID, user_id: ID, enabled: true, current_version: 1 }),
     definition: async () => ({ ok: true, definition }),
@@ -52,6 +52,7 @@ async function drive(step: { type: string; config: Record<string, unknown> }, tw
     hasProduct: async () => true,
     grantedScopes: async () => ["user:write:chat", "moderator:manage:shoutouts", "channel:edit:commercial", "channel:manage:ads"],
     notify: () => {},
+    counts: { ran: () => {}, step: () => {}, skipped: () => {} },
     services: servicesWith({ chat: { sendMessage: async () => ({ data: [{ message_id: "m", is_sent: true }] }), ...(twitch.chat as object) }, ads: twitch.ads }),
   });
   while (next) {

@@ -191,7 +191,9 @@ function NormalContent() {
           ID under legitimate interest, whether or not you
           accepted analytics. For a workflow they say what starts it and which
           kinds of steps it has, never its name, your texts or settings, or
-          anything about your viewers. Those server-side events carry your
+          anything about your viewers. While your workflows are switched on, we
+          also count how often they run, which kinds of steps run, and how
+          often that works, fails or is skipped. Those server-side events carry your
           browser&apos;s user-agent string (so PostHog can tell them apart from
           automated traffic) but never your IP address or location. A few of
           them are milestones for your account: signing up or signing in,
@@ -941,7 +943,9 @@ function GenZContent() {
           clips, starting Cloud OBS, an overlay of urs loading in OBS) so
           we know what actually gets used. that happens whether u said yes to cookies or not. it&apos;s tied to ur account ID, never ur IP
           or location. for workflows we note what starts it + which kinds of
-          steps are in it, never the name, ur texts or ur viewers. for a few
+          steps are in it, never the name, ur texts or ur viewers. we also
+          count how often ur workflows and their steps run, and if it worked.
+          for a few
           big moments (signing up, syncing clips, ur first overlay going live in
           OBS, making an overlay or a clip folder, linking Discord) we keep a PostHog profile with ur account
           ID + email + Twitch display name (so emails can say hey to u by

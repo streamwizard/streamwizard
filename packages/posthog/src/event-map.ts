@@ -161,6 +161,20 @@ export interface EventMap {
   // downgrade), or a save with too many steps. The page already disables "new"
   // at the limit, so who used all of theirs shows in `workflow_created`.
   workflow_limit_hit: { limit: "workflows" | "enabled_workflows" | "steps" };
+  // From the workflow engine, added up per five minutes: `count` in one event.
+  // Real runs only, no tests. `cancelled`: switched off or deleted halfway.
+  workflow_ran: { workflow_id: string; trigger: string; outcome: "succeeded" | "failed" | "cancelled"; count: number };
+  // The steps in those runs, per account. `skipped`: it couldn't do its work
+  // and the run went on (a permission missing, Twitch said not now).
+  workflow_steps_ran: { step_type: string; outcome: "ok" | "skipped" | "failed"; count: number };
+  // Something started a workflow, but it didn't run. `rate_limited`: over the
+  // plan's runs per minute. Someone who may not use a command isn't in here.
+  workflow_run_skipped: {
+    workflow_id: string;
+    trigger: string;
+    reason: "rate_limited" | "too_late" | "chain_too_deep" | "check_failed" | "definition_invalid";
+    count: number;
+  };
 
   // Media library.
   media_uploaded: { mime_type: string; size_kb: number };

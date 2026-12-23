@@ -62,6 +62,8 @@ function harness(opts: Opts = {}) {
   let startFailures = opts.failStart ?? 0;
   const queued: { job: StepJob; jobId: string }[] = [];
   const told: WorkflowRunMessage[] = [];
+  /** What analytics counted: "twitch.raid rate_limited". */
+  const counted: string[] = [];
   let enqueueFailures = opts.failEnqueue ?? 0;
   const intake = createIntake({
     isOwnMessage: async () => opts.own ?? false,
@@ -126,10 +128,14 @@ function harness(opts: Opts = {}) {
     },
     runId: (wf, evt) => `${wf}|${evt}`,
     notify: (_userId, message) => void told.push(message),
+    counts: {
+      ran: (run, outcome) => void counted.push(`${run.trigger} ${outcome}`),
+      skipped: (run, reason) => void counted.push(`${run.trigger} ${reason}`),
+    },
     // The samples' own time.
     now: () => Date.parse(opts.now ?? twitchRaid.sample.occurredAt),
   });
-  return { intake, runs, queued, told };
+  return { intake, runs, queued, told, counted };
 }
 
 const raidJob: EventJob = { event: twitchRaid.sample, userId: USER, chainDepth: 0, test: false };
@@ -139,7 +145,9 @@ describe("intake", () => {
     const h = harness();
     const out = await h.intake.handle(raidJob);
     expect(out.started).toEqual([`${WF}|evt_twitch_sample`]);
-    expect(h.queued[0]).toMatchObject({ jobId: stepJobId(`${WF}|evt_twitch_sample`, 1), job: { nodeId: "n", seq: 1, version: 3 } });
+    expect(h.queued[0]).toMatchObject({ jobId: stepJobId(`${WF}|evt_twitch_sample`, 1), job: { nodeId: "n", seq: 1, version: 3, trigger: "twitch.raid" } });
+    // The steps count the run when it ends.
+    expect(h.counted).toEqual([]);
   });
 
   test("a duplicate event starts nothing once the run has moved on", async () => {
@@ -163,6 +171,8 @@ describe("intake", () => {
     expect((await h.intake.handle({ ...raidJob, event: { ...raidJob.event, id: "another-raid" } })).skipped).toEqual([{ workflowId: WF, reason: "rate_limited" }]);
     expect(h.runs).toHaveLength(1);
     expect(h.queued).toEqual([]);
+    // Analytics counts every one of them.
+    expect(h.counted).toEqual(["twitch.raid rate_limited", "twitch.raid rate_limited"]);
   });
 
   test("loop guard: our own chat messages are ignored", async () => {
@@ -209,6 +219,7 @@ describe("intake", () => {
     const mods = harness({ chatConfig: { who: { roles: ["moderator"] } } });
     expect((await mods.intake.handle(chatJob)).skipped).toEqual([{ workflowId: WF, reason: "not_allowed" }]);
     expect(mods.runs).toEqual([]);
+    expect(mods.counted).toEqual([]);
 
     const cooling = harness({ cooldownOpen: false });
     expect((await cooling.intake.handle(chatJob)).started).toEqual([]);
@@ -302,7 +313,9 @@ describe("camera triggers", () => {
     const h = harness({ liveFails: true });
     await expect(h.intake.handle(lost)).rejects.toThrow("db blip");
     expect(h.runs).toEqual([]);
+    expect(h.counted).toEqual([]);
     await expect(h.intake.handle(lost, true)).rejects.toThrow("db blip");
     expect(h.runs[0]?.finished).toEqual({ status: "skipped", error: "Skipped: we couldn't check whether this may run now." });
+    expect(h.counted).toEqual(["camera.lost check_failed"]);
   });
 });

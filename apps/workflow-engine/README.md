@@ -43,6 +43,9 @@ workflow-maintenance worker ──► daily retention purge and orphaned-run cle
   past `MAX_CHAIN_DEPTH` the run is skipped with one history line.
 - **Scopes are checked at run time:** a step whose Twitch scopes the streamer
   hasn't granted is skipped with "Reconnect Twitch to use this step."
+- **Runs are counted for analytics** (`modules/counts`): how runs and steps
+  ended, and runs that never started, added up per five minutes and sent to
+  PostHog. Test runs aren't counted.
 - **Test runs** (Try it, replay) come in over the control feed, only for a
   workflow the user owns, skip the audience and cooldown checks, and push
   their progress to the user's room as `workflow.run` messages.
@@ -63,6 +66,7 @@ src/
     runs/            step executor and its worker
     steps/           one handler per catalog action (twitch/, flow/, overlay/)
     definitions/     cached revisions and active triggers
+    counts/          run and step totals for PostHog
     limits/          plan limits, per-minute run cap, loop guard
     maintenance/     retention, orphaned-run and plan-limit jobs
     health/          GET /health
@@ -111,4 +115,5 @@ for a real channel point redemption. Those two test the bot → engine path.
 | `WS_SERVICE_SIGNING_JWK` | The engine's own ws-server service key (scopes `broadcast`, `consumer`); optional (off without it) |
 | `WORKER_CONCURRENCY` | Jobs per queue per process (default 20) |
 | `INFLUXDB_URL`, `INFLUXDB_TOKEN`, `INFLUXDB_ORG` | Metrics (bucket `workflow-engine`), optional |
+| `POSTHOG_KEY`, `POSTHOG_HOST`, `POSTHOG_OPT_OUT_USER_IDS` | Run counts to PostHog, optional; only sent when `NODE_ENV` (or `APP_ENV`) is `staging` or `production` |
 | `SENTRY_DSN_WORKFLOW_ENGINE` or `SENTRY_DSN`, `SENTRY_RELEASE` | Sentry, optional |
