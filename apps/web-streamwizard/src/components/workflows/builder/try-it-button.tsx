@@ -75,20 +75,24 @@ export function TryItButton({ disabled, onRun }: TryItButtonProps) {
           <FlaskConical className="h-4 w-4" /> Try it
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-80 space-y-3" collisionPadding={8}>
-        <div className="space-y-1">
-          <p className="text-sm font-medium">Try it with these values</p>
-          <p className="text-muted-foreground text-xs">Change any of them to test a path. "You" is your own Twitch account; type a name to use that real Twitch account. Actions are real, chat messages are tagged [test].</p>
-        </div>
-        {fields.map((field) => (
-          <div key={field.key} className="space-y-1">
-            <Label htmlFor={`try-${field.key}`} className="text-xs">
-              {field.label}
-            </Label>
-            <SampleInput field={field} value={edits[field.key] ?? field.value} onChange={(value) => setEdits((e) => ({ ...e, [field.key]: value }))} />
+      {/* No taller than the room under the button: the values scroll, Run stays in sight. */}
+      <PopoverContent align="end" className="flex max-h-(--radix-popover-content-available-height) w-80 flex-col gap-3" collisionPadding={8}>
+        {/* The padding keeps a box's focus ring from being cut off. */}
+        <div className="-m-1 min-h-0 space-y-3 overflow-y-auto p-1">
+          <div className="space-y-1">
+            <p className="text-sm font-medium">Try it with these values</p>
+            <p className="text-muted-foreground text-xs">Change any of them to test a path. "You" is your own Twitch account; type a name to use that real Twitch account. Actions are real, chat messages are tagged [test].</p>
           </div>
-        ))}
-        <Button type="button" className="w-full" onClick={run}>
+          {fields.map((field) => (
+            <div key={field.key} className="space-y-1">
+              <Label htmlFor={`try-${field.key}`} className="text-xs">
+                {field.label}
+              </Label>
+              <SampleInput field={field} value={edits[field.key] ?? field.value} onChange={(value) => setEdits((e) => ({ ...e, [field.key]: value }))} />
+            </div>
+          ))}
+        </div>
+        <Button type="button" className="w-full shrink-0" onClick={run}>
           Run
         </Button>
       </PopoverContent>
