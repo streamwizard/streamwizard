@@ -12,7 +12,8 @@ import { CmsError, parseCmsInput, requireCmsAdmin, toCmsActionError, type CmsAct
 import { cmsIdSchema } from "@/schemas/cms";
 
 // What admins decide about comments readers leave on the site. The rules are in
-// the database (migration 20261228160000); here is what the admin is told.
+// the database (migrations 20261228160000 and 20270211100000); here is what the
+// admin is told.
 // The site picks a change up within about a minute.
 
 const COMMENT_GONE = "That comment is gone. Its writer may have deleted it.";
@@ -24,6 +25,8 @@ const decisionSchema = z.object({
   action: z.enum(["approve", "hide", "delete"]),
   /** The status on the admin's screen. */
   expected: z.enum(["waiting", "visible", "hidden"]),
+  /** When the comment on the admin's screen was posted, as the list gave it. Says which comment they read. */
+  postedAt: z.iso.datetime({ offset: true, error: COMMENT_GONE }),
 });
 const blockSchema = z.object({ userId: cmsIdSchema("That account is gone."), blocked: z.boolean() });
 const openSchema = z.object({ contentId: cmsIdSchema(POST_GONE), open: z.boolean() });
