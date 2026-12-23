@@ -1,6 +1,6 @@
 import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
-import { countActiveObsInstancesForNode, deleteObsInstanceForNode, getObsInstanceByIdForNode, insertObsInstance, listObsInstancesByNode, listRunningObsInstancesByNode, sumAllocatedVramForNode, updateObsInstanceByContainerIdForNode, updateObsInstanceForNode } from "@repo/supabase/queries/obs-nodes/instances";
+import { countActiveObsInstancesForNode, deleteObsInstanceForNode, getObsInstanceByIdForNode, insertObsInstance, isObsInstanceLimitError, listObsInstancesByNode, listRunningObsInstancesByNode, sumAllocatedVramForNode, updateObsInstanceByContainerIdForNode, updateObsInstanceForNode } from "@repo/supabase/queries/obs-nodes/instances";
 import {
   getUserActiveSubscriptionId,
   isActiveSubscriptionOfUser,
@@ -48,7 +48,7 @@ export async function getInstance(nodeId: string, id: string, userId?: string) {
 export type CreateInstanceResult =
   | { ok: true; instance: Awaited<ReturnType<typeof insertObsInstance>> }
   | { ok: false; reason: "create_token"; tokenCheck: Extract<CreateTokenCheck, { ok: false }> }
-  | { ok: false; reason: "subscription_inactive" | "failed" };
+  | { ok: false; reason: "subscription_inactive" | "instance_limit" | "failed" };
 
 export async function createInstance(input: {
   nodeId: string;
@@ -100,6 +100,8 @@ export async function createInstance(input: {
     });
     return { ok: true, instance };
   } catch (err) {
+    // The plan's max_instances, held by the database: an expected refusal.
+    if (isObsInstanceLimitError(err)) return { ok: false, reason: "instance_limit" };
     // Never the raw DB error: a constraint name or detail would tell the node
     // whether an id exists on another node.
     reportError(err, "obs-nodes.instances.create", { nodeId });

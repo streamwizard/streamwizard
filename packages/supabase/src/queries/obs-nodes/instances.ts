@@ -181,6 +181,26 @@ export async function getObsInstanceByIdForNode(client: DBClient, instanceId: st
   return data;
 }
 
+/** What the obs_instances_plan_limit trigger raises when the owner's plan allows no more instances. */
+const OBS_INSTANCE_LIMIT_MESSAGE = "obs_instance_limit_reached";
+
+/** True for the error insertObsInstance throws when the plan's max_instances is reached. */
+export function isObsInstanceLimitError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const { code, message } = error as { code?: unknown; message?: unknown };
+  return code === "P0001" && message === OBS_INSTANCE_LIMIT_MESSAGE;
+}
+
+/** How many instances the user has, whatever their status: what a plan's max_instances counts. */
+export async function countObsInstancesForUser(client: DBClient, userId: string): Promise<number> {
+  const { count, error } = await client
+    .from("obs_instances")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId);
+  if (error) throw error;
+  return count ?? 0;
+}
+
 export async function insertObsInstance(client: DBClient, fields: ObsInstanceInsert): Promise<NodeObsInstance> {
   const { data, error } = await client.from("obs_instances").insert(fields).select(NODE_INSTANCE_COLUMNS).single();
   if (error) throw error;
