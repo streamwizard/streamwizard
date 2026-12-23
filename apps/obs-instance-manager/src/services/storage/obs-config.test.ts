@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { existsSync, renameSync, symlinkSync } from "node:fs";
 import { mkdtemp, mkdir, readdir, rm, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -173,6 +174,28 @@ describe("pushObsConfig", () => {
     resetOps();
     await pushObsConfig(USER, ID);
     expect(ops.put).toEqual([`${OVERLAY}user.ini`]);
+  });
+
+  test("a folder swapped for a link during a push: nothing from behind the link is uploaded", async () => {
+    // More files than are uploaded at once, so some are opened after the swap.
+    const names = Array.from({ length: 20 }, (_, i) => `Scene ${i}.json`);
+    const outside = await mkdtemp(join(tmpdir(), "obs-config-outside-"));
+    for (const name of names) {
+      await writeLocal(join(cfgDir, "basic/scenes", name), "scene");
+      await writeLocal(join(outside, name), "not ours");
+    }
+    failPut = () => {
+      if (!existsSync(join(cfgDir, "basic/moved"))) {
+        renameSync(join(cfgDir, "basic/scenes"), join(cfgDir, "basic/moved"));
+        symlinkSync(outside, join(cfgDir, "basic/scenes"));
+      }
+      return false;
+    };
+
+    await expect(pushObsConfig(USER, ID, { deletes: false })).rejects.toThrow("failed to sync");
+    expect(ops.put.length).toBeGreaterThan(0);
+    expect(ops.put.filter((key) => text(key) !== "scene")).toEqual([]);
+    await rm(outside, { recursive: true });
   });
 
   test("does nothing when the local dir is gone", async () => {

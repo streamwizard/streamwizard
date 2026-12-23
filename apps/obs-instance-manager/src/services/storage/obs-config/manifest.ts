@@ -63,8 +63,8 @@ export async function writeManifest(dir: string, manifest: SyncManifest): Promis
   await rename(tmp, path);
 }
 
-export async function hashFile(path: string): Promise<string> {
+export async function hashStream(content: ReadableStream<Uint8Array>): Promise<string> {
   const hasher = new Bun.CryptoHasher("sha256");
-  for await (const chunk of Bun.file(path).stream()) hasher.update(chunk);
+  for await (const chunk of content) hasher.update(chunk);
   return hasher.digest("hex");
 }

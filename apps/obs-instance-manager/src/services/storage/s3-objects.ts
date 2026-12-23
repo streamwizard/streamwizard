@@ -9,6 +9,7 @@ import { Upload } from "@aws-sdk/lib-storage";
 import { mkdir, rename, rm } from "node:fs/promises";
 import { dirname } from "node:path";
 import { s3ForKey, S3_BUCKET } from "@/clients/s3";
+import type { ContainedFile } from "@/services/storage/contained-file";
 
 // Object-level helpers shared by the config/media sync (obs-config/) and the
 // plugin mirror (plugins.ts). Everything here streams: files are never held in
@@ -74,14 +75,15 @@ export async function downloadToFile(key: string, localPath: string): Promise<bo
   return true;
 }
 
-export async function uploadFile(key: string, localPath: string, size: number): Promise<void> {
-  const file = Bun.file(localPath);
-  if (size <= SINGLE_PUT_MAX_BYTES) {
+// Takes an opened file, not a path: the content sent is that of the file the
+// caller checked (and hashed).
+export async function uploadFile(key: string, file: ContainedFile): Promise<void> {
+  if (file.size <= SINGLE_PUT_MAX_BYTES) {
     await s3ForKey(key).send(
       new PutObjectCommand({
         Bucket: S3_BUCKET,
         Key: key,
-        Body: new Uint8Array(await file.arrayBuffer()),
+        Body: new Uint8Array(await new Response(file.stream()).arrayBuffer()),
       })
     );
     return;
