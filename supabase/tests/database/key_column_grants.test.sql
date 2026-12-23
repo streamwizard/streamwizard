@@ -88,7 +88,9 @@ SELECT is_empty('SELECT id FROM public.ingest_stream_keys', 'another user reads 
 SELECT is_empty('SELECT id FROM public.ingest_output_keys', 'another user reads no output keys');
 
 -- Admin with a TOTP-verified session --------------------------------------------
-SET LOCAL "request.jwt.claims" TO '{"sub":"71600000-0000-4000-8000-0000000000c1","role":"authenticated","aal":"aal2"}';
+SELECT set_config('request.jwt.claims', format(
+  '{"sub":"71600000-0000-4000-8000-0000000000c1","role":"authenticated","aal":"aal2","amr":[{"method":"totp","timestamp":%s}]}',
+  floor(extract(epoch FROM now()))), true);
 
 SELECT results_eq(
   $$SELECT node_id, type FROM public.obs_node_api_keys WHERE id = '71600000-0000-4000-8000-0000000000d2'$$,
