@@ -59,7 +59,30 @@ Published to GHCR by `.github/workflows/obs-node-images.yml`:
 ghcr.io/streamwizard/obs-cloud-container:latest       # production branch
 ghcr.io/streamwizard/obs-cloud-container:edge         # staging branch
 ghcr.io/streamwizard/obs-cloud-container:sha-<commit>
+ghcr.io/streamwizard/obs-cloud-container:weekly-test  # every Monday, staging branch
 ```
+
+The first three reuse layers. `obs-image-weekly.yml` builds the image every
+Monday without a cache, so with that day's OBS, browser and Ubuntu packages,
+and pushes it as `weekly-test` only. A failed build opens an issue. The run's
+summary names the OBS version.
+
+To put a weekly build live:
+
+1. On a test node, set `OBS_INSTANCE_IMAGE` in `.env` to the
+   `weekly-test` image and recreate the `api` container. Start an instance,
+   open a page in the browser dock, add a browser source and go live.
+2. Make that image `latest`, with an account that may push the package. New
+   and restarted instances get it:
+
+   ```bash
+   docker buildx imagetools create \
+     --tag ghcr.io/streamwizard/obs-cloud-container:latest \
+     ghcr.io/streamwizard/obs-cloud-container:weekly-test
+   ```
+
+   A later release that changes this folder builds `latest` again, from
+   cached layers. Do this again after it.
 
 ## Licence
 

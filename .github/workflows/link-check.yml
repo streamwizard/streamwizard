@@ -123,17 +123,8 @@ jobs:
         if: steps.report.outputs.broken == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          TITLE: Broken links on the live site
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          printf '\n[Workflow run](%s)\n' "$RUN_URL" >> report.md
-          number=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title \
-            --jq "map(select(.title == \"$TITLE\")) | .[0].number // empty")
-          if [[ -n "$number" ]]; then
-            gh issue comment "$number" --body-file report.md
-          else
-            gh issue create --title "$TITLE" --body-file report.md
-          fi
+        run: .github/scripts/report-issue.sh "Broken links on the live site" report.md
 
       - name: Fail on broken internal links
         if: steps.report.outputs.broken == 'true'

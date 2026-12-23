@@ -1,0 +1,71 @@
+name: Weekly OBS Image
+
+# Builds the Cloud OBS image every week without a cache, so with that day's OBS,
+# browser and Ubuntu packages. obs-node-images.yml, which publishes the image,
+# reuses layers.
+#
+# It only pushes the tag `weekly-test`. No node uses that by itself: someone
+# tries it first, and then makes it `latest`
+# (infra/obs-cloud-container/README.md).
+on:
+  schedule:
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: obs-image-weekly
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  build:
+    name: Build without cache & push weekly-test
+    runs-on: ubuntu-latest
+    environment: node-images
+    permissions:
+      contents: read
+      packages: write
+      issues: write
+    env:
+      IMAGE: ghcr.io/streamwizard/obs-cloud-container:weekly-test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GHCR_PUSH_TOKEN || secrets.GITHUB_TOKEN }}
+
+      # --pull and --no-cache: the base image and every package from today. The
+      # limit is on this step and not on the job: a job that runs out of time is
+      # cancelled, and then nothing reports it.
+      - name: Build
+        timeout-minutes: 60
+        run: docker build --pull --no-cache --tag "$IMAGE" infra/obs-cloud-container
+
+      - name: Push
+        run: docker push "$IMAGE"
+
+      - name: What is in it
+        run: |
+          {
+            echo "Pushed \`$IMAGE\` with:"
+            echo '```'
+            docker run --rm --entrypoint dpkg-query "$IMAGE" --show obs-studio
+            docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Report a failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          echo "The weekly build of the Cloud OBS image failed, so \`weekly-test\` is not from this week." > report.md
+          .github/scripts/report-issue.sh "The weekly Cloud OBS image build fails" report.md
