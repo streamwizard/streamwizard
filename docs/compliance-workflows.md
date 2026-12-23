@@ -19,7 +19,7 @@ Users signed in to StreamWizard can delete their account at:
 
 **Dashboard → Settings → Account → Delete my account**
 
-Server flow (`apps/web-streamwizard/src/actions/auth/delete-account.ts`). Revoking StreamWizard on Twitch runs the same cleanup through rest-api (`apps/rest-api/src/modules/eventsub/handlers/user-authorization-revoke.ts`), minus the Twitch steps. When that deletion fails, the webhook answers 503 and Twitch sends the event again; a run that stopped after the data was deleted is picked up from the `user.deleted` event. An account that was signed in to again after the revoke is kept, and when that can't be checked nothing is deleted until the next delivery.
+Server flow (`apps/web-streamwizard/src/actions/auth/delete-account.ts`). Revoking StreamWizard on Twitch runs the same cleanup through rest-api (`apps/rest-api/src/modules/eventsub/handlers/user-authorization-revoke.ts`), minus the Twitch steps.
 
 1. Revoke the Twitch token and delete the channel's EventSub subscriptions.
 2. Remove the Verified Member role in our Discord server.
@@ -34,6 +34,8 @@ Comments on the blog and guides (`reader_comments`), the reports someone made an
 Steps 1 to 4 are best-effort and reported to Sentry when they fail. Leftovers are swept: rest-api's hourly asset reconciler removes media under `assets/` with no row, and its daily Cloud OBS storage sweep (`modules/obs-nodes/storage-sweeper.ts`) removes instance folders with no `obs_instances` row (only where `OBS_STORAGE_SWEEP_ENABLED` is `true`).
 
 Migrations reach staging and production through CI on merge (see `.claude/rules/architecture/database.md`); never apply them by hand.
+
+When the deletion after a Twitch revoke fails, the webhook answers 503 and Twitch sends the event again; a run that stopped after the data was deleted is picked up from the `user.deleted` event. An account that was signed in to again after the revoke is kept, and when that can't be checked nothing is deleted until the next delivery.
 
 ### 1.1 Automatic deletion of inactive accounts
 
