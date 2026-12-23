@@ -75,6 +75,7 @@ The rulebook only holds if machines check it. Every rule a tool can check should
   | `production` | `main` | the owner | `PROD_DEPLOY_TOKEN`, `DOPPLER_TOKEN`, `BACKUP_*` ([going-back.md](../../../docs/going-back.md)) |
   | `production-build` | `main` | no | `DOPPLER_TOKEN` of a config with only what `next build` reads |
   | `node-images` | `staging`, `production` | no | `GHCR_PUSH_TOKEN` |
+  | `deploy-check` | `staging`, `production` | no | `PRODUCTION_HEALTH_URLS`, `STAGING_HEALTH_URLS` (both optional) |
   | `staging` | `staging` | no | `DOPPLER_TOKEN` |
 
 - **A gitleaks false positive** gets a `gitleaks:allow` comment on the line; a whole class of them goes in `.github/gitleaks.toml`. A real hit means the secret is already public: rotate it first, then clean up.

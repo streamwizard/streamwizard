@@ -25,7 +25,7 @@ All three use the Next.js App Router (Next 16, which differs from older docs: re
 - **Shared backend endpoints go in `apps/rest-api`, not in a Next app:** webhooks (Twitch EventSub, Proxmox, ...), anything another service, a node or a third party calls, and any endpoint more than one app uses. If you're unsure where an endpoint belongs, it belongs in rest-api.
 - **A Next app keeps a route handler (`src/app/.../route.ts`) only when it belongs to that app itself:**
   - its own sign-in callbacks (OAuth / Supabase auth callback, Discord account link)
-  - its own `/api/health` probe
+  - its own `/api/health` probe (which names the running commit, see [backend-services.md](backend-services.md))
   - endpoints its own pages poll or read in parallel (web-admin metrics panels, overlay widget state in web-overlay)
   - streaming responses, uploads and downloads for its own UI
   - fire-and-forget writes that must not queue behind other actions (the `/api/activity` analytics relay)

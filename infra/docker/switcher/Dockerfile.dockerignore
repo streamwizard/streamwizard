@@ -5,6 +5,9 @@
 !Cargo.toml
 !Cargo.lock
 !crates/
+!.git/HEAD
+!.git/refs/heads/
+!scripts/docker/source-commit.sh
 **/target/
 **/.env*
 **/.secrets/

@@ -50,6 +50,35 @@ In the build log, check the context transfer near the top:
 - ❌ Wrong (app folder): `transferring context: ~68 kB` and `.dockerignore`
   shows `2B`: the context is the app directory and `packages/` is missing.
 
+## Which version runs
+
+Every app's health answer names the commit its image was built from:
+
+```bash
+curl https://streamwizard.org/api/health   # {"ok":true,"commit":"1664447f…"}
+```
+
+The build reads it from the checkout (`scripts/docker/source-commit.sh`), so
+Dokploy needs no setting for it. `"unknown"` means the build got no git data.
+
+After each push to `production`, the workflow **Check Deploy** waits up to an
+hour until the apps answer with the new commit. It turns red and names the app
+when one keeps running an older version: look at that app's last build here in
+Dokploy. To check staging, start the workflow by hand on the branch `staging`.
+
+It knows the addresses of the site, the overlays and the admin app. Other apps
+that can be reached from the internet are added in the GitHub environment
+`deploy-check`, in the secret `PRODUCTION_HEALTH_URLS` (or
+`STAGING_HEALTH_URLS`), one per line:
+
+```
+rest-api https://…/health
+ws-server https://…/health
+```
+
+Apps without an address are listed in the run as not checked. The addresses are
+never printed.
+
 ## Server actions key (web-streamwizard, web-admin, web-overlay)
 
 `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` keeps Next.js server action ids the same

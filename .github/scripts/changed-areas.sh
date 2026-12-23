@@ -35,4 +35,4 @@ area android "$ci|$cargo|^mobile/android/|^crates/(protocol|sender|phone-ffi)/|^
 area obs_container "$ci|^infra/obs-cloud-container/|^plugins/obs/SUPPORTED_OBS$|^\.github/workflows/obs-container-check\.yml$"
 area obs_plugin "$ci|$cargo|^plugins/obs/|^crates/(protocol|feed-client|ffi|plugin-auth)/|^\.github/workflows/obs-plugin-check\.yml$"
 area backup "$ci|^infra/supabase-backup/|^\.github/workflows/backup-check\.yml$"
-area scripts "$ci|^\.github/(scripts|workflows)/|^infra/supabase-backup/release/"
+area scripts "$ci|^\.github/(scripts|workflows)/|^infra/supabase-backup/release/|^scripts/docker/|^\.dockerignore$|^apps/[^/]+/Dockerfile$"

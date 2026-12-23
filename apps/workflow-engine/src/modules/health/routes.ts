@@ -1,3 +1,4 @@
+import { commit } from "@repo/sentry/commit";
 import { Hono } from "hono";
 
 /**
@@ -7,6 +8,6 @@ import { Hono } from "hono";
  */
 export function healthRoutes(isRunning: () => boolean) {
   return new Hono().get("/health", (c) =>
-    isRunning() ? c.json({ ok: true }) : c.json({ ok: false, error: "workers stopped" }, 503),
+    isRunning() ? c.json({ ok: true, commit }) : c.json({ ok: false, commit, error: "workers stopped" }, 503),
   );
 }

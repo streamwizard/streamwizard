@@ -21,7 +21,7 @@ Old apps can run on the new database when the migrations only added things. Read
 
 1. Open the last merged pull request named **Deploy: main → production** and press **Revert**. That opens a pull request into `production`.
 2. Merge it with a merge commit. Dokploy builds and starts the old version, as with any release.
-3. Check the site, the admin app and one overlay.
+3. The workflow **Check Deploy** turns green when the apps it can reach run that commit. Then look at the site, the admin app and one overlay yourself.
 
 `production` now differs from `main` on purpose. The next release stops before it changes anything until `main` knows about it:
 

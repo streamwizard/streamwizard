@@ -27,13 +27,13 @@ describe("internal app /health", () => {
   test("answers 200 with no auth configured", async () => {
     const res = await createInternalApp(client(true), unconfigured).request("/health");
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, ready: true });
+    expect(await res.json()).toEqual({ ok: true, commit: "unknown", ready: true });
   });
 
   test("stays 200 while the gateway is not ready", async () => {
     const res = await createInternalApp(client(false), withSecret("s".repeat(16))).request("/health");
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, ready: false });
+    expect(await res.json()).toEqual({ ok: true, commit: "unknown", ready: false });
   });
 });
 
