@@ -11,7 +11,7 @@ import { answerLost } from "./once";
 import { cancelRaidHandler } from "./raid";
 import { redemptionStatusHandler, rewardDeleteHandler } from "./rewards";
 import { cancelScheduledHandler, scheduleStreamHandler } from "./schedule";
-import { ctx, httpError, noAnswer, scope, servicesWith } from "./test-kit";
+import { ctx, findIn, httpError, noAnswer, scope, servicesWith } from "./test-kit";
 
 /* Twitch did the work, but we never heard so: the next try must not do more, nor say it wasn't done. */
 
@@ -88,7 +88,7 @@ describe("a step that looks first", () => {
       sent = segment.start_time;
       return create();
     };
-    const services = servicesFor({ schedule: { getUpcomingSegments: async () => segments, createSegment } });
+    const services = servicesFor({ schedule: { findSegment: findIn(segments), createSegment } });
     const config = { when: { days: [1], time: "19:00", timeZone: "Europe/Amsterdam" }, minutes: 60, recurring: false, title: "", category: "" };
     expect(await twice(() => scheduleStreamHandler.run({ config, scope, ctx, services }))).toMatchObject({ ok: true, outputs: { segmentId: "s1" } });
   });
@@ -106,7 +106,7 @@ describe("a step that would do more the second time", () => {
       if (segment) segment.canceled_until = segment.start_time;
       throw noAnswer();
     };
-    const services = servicesFor({ schedule: { getUpcomingSegments: async () => segments, cancelSegment } });
+    const services = servicesFor({ schedule: { findSegment: findIn(segments), cancelSegment } });
     const result = await cancelScheduledHandler.run({ config: { titleHas: "" }, scope, ctx, services });
     expect(result).toEqual({ skip: expect.stringContaining("may not have happened") });
     expect(segments[1]?.canceled_until).toBeNull();

@@ -8,7 +8,7 @@ import { labelChanges, parseTags } from "./channel-info";
 import { parseVodTime, vodSeconds } from "./clip";
 import { percentOf, randomChatterHandler } from "./lookups";
 import { cancelScheduledHandler } from "./schedule";
-import { BROADCASTER, ctx, httpError, scope, servicesWith } from "./test-kit";
+import { BROADCASTER, ctx, findIn, httpError, scope, servicesWith } from "./test-kit";
 
 describe("new Twitch steps", () => {
   test("ban and unban act on the person, never on you; a mod or not-banned is a skip", async () => {
@@ -44,7 +44,7 @@ describe("new Twitch steps", () => {
   test("a blocked term is removed by its text, case aside", async () => {
     const removed: string[] = [];
     const services = servicesWith({
-      moderation: { getBlockedTerms: async () => [{ id: "t1", text: "BadWord" }], removeBlockedTerm: async (id: string) => void removed.push(id) },
+      moderation: { findBlockedTerm: async (text: string) => (text.toLowerCase() === "badword" ? { id: "t1", text: "BadWord" } : null), removeBlockedTerm: async (id: string) => void removed.push(id) },
     });
     await blockedTermHandler.run({ config: { term: "badword", state: "remove" }, scope, ctx, services });
     expect(removed).toEqual(["t1"]);
@@ -57,7 +57,7 @@ describe("new Twitch steps", () => {
     const services = servicesWith({
       users: { updateDescription: async (bio: string) => void calls.push(`bio:${bio}`) },
       schedule: {
-        getUpcomingSegments: async () => [{ id: "s1", title: "Any stream", start_time: "2999-01-01T00:00:00Z", canceled_until: null }],
+        findSegment: findIn([{ id: "s1", title: "Any stream", start_time: "2999-01-01T00:00:00Z", canceled_until: null }]),
         cancelSegment: async (id: string) => void calls.push(`cancel:${id}`),
       },
     });

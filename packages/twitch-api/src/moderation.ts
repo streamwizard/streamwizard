@@ -149,18 +149,19 @@ export class TwitchModerationClient extends TwitchApiBaseClient {
     return term;
   }
 
-  /** The channel's blocked terms, up to `limit`. Needs moderator:manage:blocked_terms (or read). */
-  async getBlockedTerms(limit = 1000): Promise<HelixBlockedTerm[]> {
-    const terms: HelixBlockedTerm[] = [];
+  /** The channel's blocked term with this text, capitals aside, or null. Needs moderator:manage:blocked_terms (or read). */
+  async findBlockedTerm(text: string): Promise<HelixBlockedTerm | null> {
     let after: string | undefined;
     do {
       const response = await this.clientApi().get("/moderation/blocked_terms", {
         params: { broadcaster_id: this.broadcaster_id, moderator_id: this.broadcaster_id, first: 100, ...(after ? { after } : {}) },
       });
-      terms.push(...(response.data?.data ?? []));
+      const terms: HelixBlockedTerm[] = response.data?.data ?? [];
+      const found = terms.find((term) => term.text.toLowerCase() === text.toLowerCase());
+      if (found) return found;
       after = response.data?.pagination?.cursor || undefined;
-    } while (after && terms.length < limit);
-    return terms;
+    } while (after);
+    return null;
   }
 
   /** Removes one blocked term by id. Needs moderator:manage:blocked_terms. */
