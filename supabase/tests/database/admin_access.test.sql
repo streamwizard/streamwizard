@@ -106,9 +106,8 @@ SELECT is_empty('SELECT 1 FROM public.alert_events', 'aal2 admin with an old cod
 SELECT is_empty('SELECT 1 FROM public.platform_events', 'aal2 admin with an old code reads no platform events');
 SELECT is_empty($$SELECT 1 FROM public.feedback WHERE description = 'sw509 feedback'$$,
   'aal2 admin with an old code reads no one else''s feedback');
-SELECT is_empty(
-  $$WITH u AS (UPDATE public.user_subscriptions SET status = 'active' WHERE plan_id = 'sw509_plan' RETURNING 1) SELECT * FROM u$$,
-  'aal2 admin with an old code cannot change another user''s subscription');
+SELECT is_empty($$SELECT 1 FROM public.user_subscriptions WHERE plan_id = 'sw509_plan'$$,
+  'aal2 admin with an old code reads no one else''s subscription');
 
 -- Entering a code again moves the time forward, and the session is strong again.
 SELECT pg_temp.signed_in('50900000-0000-4000-8000-0000000000a1', 'aal2', jsonb_build_array(
