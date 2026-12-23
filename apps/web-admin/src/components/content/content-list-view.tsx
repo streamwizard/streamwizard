@@ -241,6 +241,7 @@ export function ContentListView({
       setCreating(null);
       return void toast.error(result.error ?? "Couldn't create the draft.");
     }
+    if (result.note) toast.warning(result.note, { duration: 10_000 });
     // Back goes to the list, not to the template picker it opened with.
     router[startNew ? "replace" : "push"](`/content/${result.id}`);
   };

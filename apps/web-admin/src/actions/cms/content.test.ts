@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { DOC_VERSION } from "@repo/cms";
 import { emptyDraft } from "@/lib/cms/draft";
 import type { TheirVersion } from "@/types/cms";
@@ -22,6 +22,9 @@ let revision: unknown;
 let refused: { message: string } | null = null;
 let counted: string[] = [];
 let check: Record<string, unknown> = {};
+/** All of what cms_save_draft got. */
+let sent: Record<string, unknown> = {};
+let reported: unknown[] = [];
 
 /** draft_saved_at, readable at the lock version the save left (5). Null: someone moved the post on since. */
 let savedAt: { draft_saved_at: string | null } | null = null;
@@ -40,6 +43,7 @@ const fakeClient = {
   }),
   rpc: async (name: string, args: { p_fields: Record<string, unknown>; p_revision: unknown } & Record<string, unknown>) => {
     rpcs.push(name);
+    sent = args;
     fields = args.p_fields;
     revision = args.p_revision;
     check = Object.fromEntries(Object.entries(args).filter(([key]) => /_version$|_editor_id$|_number$/.test(key)));
@@ -59,13 +63,17 @@ mock.module("@repo/supabase/next/admin", () => ({
   createAdminClient: () => fakeClient,
 }));
 const realSentry = await import("@repo/sentry");
-mock.module("@repo/sentry", () => ({ ...realSentry, reportError: () => {} }));
+mock.module("@repo/sentry", () => ({ ...realSentry, reportError: (error: unknown) => void reported.push(error) }));
 
 const realMetrics = await import("@repo/metrics");
 mock.module("@repo/metrics", () => ({ ...realMetrics, trackCmsEvent: (event: string) => void counted.push(event) }));
 
+const realCache = await import("next/cache");
+mock.module("next/cache", () => ({ ...realCache, revalidatePath: () => {} }));
+
 const theirVersion = await import("@/lib/cms/their-version");
-const { saveContentDraftAction, saveDraftAction } = await import("./content");
+const contentQueries = await import("@repo/supabase/queries/cms/content");
+const { createContentAction, saveContentDraftAction, saveDraftAction } = await import("./content");
 const linkQueries = await import("@repo/supabase/queries/cms/links");
 
 const save = () => saveContentDraftAction(POST, "guide", 4, { ...emptyDraft(), title: "Hi", slug: "hi" }, "autosave");
@@ -86,6 +94,8 @@ beforeEach(() => {
   leftOut = undefined;
   refused = null;
   counted = [];
+  sent = {};
+  reported = [];
   admin = () => ACTOR;
 });
 
@@ -233,5 +243,63 @@ describe("saveDraftAction", () => {
     expect(await saveDraftAction({ ...request, editorId: "me" })).toMatchObject({ conflict: false, final: true });
     stored = { data: { ...stamp(DOC_VERSION + 1), sections: [] }, error: null };
     expect(await saveDraftAction(request)).toMatchObject({ conflict: false, final: true });
+  });
+});
+
+describe("createContentAction", () => {
+  const AUTHOR = "dddddddd-0000-4000-8000-000000000004";
+  let author: { data: { id: string } | null; error: unknown };
+  const insert = spyOn(contentQueries, "insertCmsContent");
+  const lookUp = spyOn(contentQueries, "selectCmsAuthorForUser");
+  beforeAll(() => {
+    insert.mockImplementation((async () => ({ data: { id: POST }, error: null })) as never);
+    lookUp.mockImplementation((async () => author) as never);
+  });
+  beforeEach(() => {
+    insert.mockClear();
+    author = { data: { id: AUTHOR }, error: null };
+  });
+  afterAll(() => {
+    insert.mockRestore();
+    lookUp.mockRestore();
+  });
+
+  test("a template's sections go into the new post, each with its own link, and its writer is the author", async () => {
+    expect(await createContentAction("guide", "how-to")).toEqual({ error: null, id: POST, note: null });
+    expect(rpcs).toEqual(["cms_save_draft"]);
+    expect(sent).toMatchObject({ p_content_id: POST, p_expected_lock_version: 0, p_author_ids: [AUTHOR], p_revision: "none" });
+    const sections = sent.p_sections as { title: string; anchor: string }[];
+    expect(sections.length).toBeGreaterThan(1);
+    expect(sections.every(({ title, anchor }) => title && anchor)).toBe(true);
+    expect(new Set(sections.map(({ anchor }) => anchor)).size).toBe(sections.length);
+  });
+
+  test("a challenge has its fields from the start, other posts have none", async () => {
+    await createContentAction("challenge");
+    await createContentAction("blog");
+    const challenges = insert.mock.calls.map(([, input]) => input.challenge);
+    expect(challenges).toEqual([expect.objectContaining({ commands: [], settings: [] }), null]);
+  });
+
+  test("a blank post by someone without an author profile is just the new post", async () => {
+    author = { data: null, error: null };
+    expect(await createContentAction("blog")).toEqual({ error: null, id: POST, note: null });
+    expect(rpcs).toEqual([]);
+  });
+
+  test("makes nothing when the author can't be looked up", async () => {
+    author = { data: null, error: new Error("down") };
+    expect(await createContentAction("blog")).toEqual({ error: "Couldn't create the draft. Try again?", id: null, note: null });
+    expect([insert.mock.calls.length, reported]).toEqual([0, [author.error]]);
+  });
+
+  test("opens the post and says so when it couldn't be filled in", async () => {
+    refused = { message: "canceling statement due to statement timeout" };
+    expect(await createContentAction("guide", "how-to")).toEqual({
+      error: null,
+      id: POST,
+      note: "Your draft is here, but the template or your byline may be missing. If so, start a new one.",
+    });
+    expect(reported).toEqual([refused]);
   });
 });
