@@ -77,7 +77,8 @@ SELECT throws_ok(
   $$UPDATE public.clip_folders SET href = repeat('a', 8193) WHERE id = 'c5100000-0000-4000-8000-0000000000a3'$$,
   '23514', NULL, 'a folder href stops at 8192 characters');
 
--- Pending clips
+-- Pending clips (server only)
+SET LOCAL ROLE service_role;
 SELECT lives_ok(
   $$INSERT INTO public.pending_clips (clip_id, broadcaster_id) VALUES (repeat('a', 128), '9951000001')$$,
   'a pending clip with the longest Twitch clip id is stored');
@@ -87,6 +88,8 @@ SELECT throws_ok(
 SELECT throws_ok(
   $$INSERT INTO public.pending_clips (clip_id, broadcaster_id, error_message) VALUES ('size-clip', '9951000001', repeat('a', 2001))$$,
   '23514', NULL, 'a pending clip error message stops at 2000 characters');
+
+SET LOCAL ROLE authenticated;
 
 -- Linked Discord account: the link takes the name and avatar from the identity
 SELECT lives_ok(
