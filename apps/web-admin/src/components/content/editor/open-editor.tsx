@@ -3,6 +3,7 @@
 import { useCallback, useState, type ComponentProps } from "react";
 import { useRouter } from "next/navigation";
 import { useDraftReplacement } from "@/hooks/use-draft-replacement";
+import { PostPresence } from "@/providers/post-presence";
 import { ReplacingDialog } from "../replacing-dialog";
 import { ContentEditor } from "./content-editor";
 
@@ -29,7 +30,7 @@ export function OpenEditor(props: Omit<ComponentProps<typeof ContentEditor>, Own
   }
 
   return (
-    <>
+    <PostPresence contentId={props.id}>
       <ContentEditor
         key={key}
         {...props}
@@ -41,6 +42,6 @@ export function OpenEditor(props: Omit<ComponentProps<typeof ContentEditor>, Own
         setFocused={setFocused}
       />
       <ReplacingDialog replacement={replacement} />
-    </>
+    </PostPresence>
   );
 }
