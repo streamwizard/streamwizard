@@ -75,6 +75,7 @@ An overlay stays open in OBS for hours with nobody there to refresh it:
 - **Every load retries by itself** through `loadWithRetry` and `fetchOk` (`packages/ui/src/lib/load-with-retry.ts`): capped backoff with jitter, and a longer wait after a 429. Don't write another retry loop. A loop with its own schedule takes its waits from `retryDelayMs`.
 - **State kept up to date by WebSocket events goes through `useLiveWidgetState`,** which reads again after a reconnect and lets a state end when its end event was missed.
 - **A failed load shows nothing.** No error text and no background: the overlay sits on top of the stream. Details go to the console, and to Sentry from the server. Server actions say whether asking again can help, so "nothing there" and "failed" never look the same.
+- **A message is only for a person.** An overlay that was deleted, reset or switched off shows nothing in OBS or a streaming app, and explains itself in a normal browser: `isPersonsBrowser` (`src/lib/overlay-client.ts`) decides, and says no when it can't tell.
 
 `LiveOverlayCanvas` lays what workflows changed (`overlay_item_live_states`) over the design while the overlay is open (`useLiveOverlay` in `packages/ui/src/components/overlay/live/`). Hidden elements are never sent to the page, which is public; when one is shown, the page asks `/api/overlay/live` with its subscriber token. That is a route, not a server action, because an overlay stays open in OBS across deploys.
 
