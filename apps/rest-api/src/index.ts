@@ -25,6 +25,7 @@ import { contentStats } from "@/modules/cms/content-stats/live";
 import { endedPreviewLinks } from "@/modules/cms/ended-preview-links";
 import { replacedCmsFiles } from "@/modules/cms/replaced-files";
 import { unfinishedCmsUploads } from "@/modules/cms/unfinished-uploads";
+import { purgedTicketFiles } from "@/modules/discord-tickets/purged-files";
 import { socialStatsSync } from "@/modules/social-stats/jobs";
 
 initMetrics(BUCKETS.restApi);
@@ -72,6 +73,9 @@ const jobs = [
   unfinishedCmsUploads,
   // The old files of images that were replaced, 30 days later. Needs the R2 env vars.
   replacedCmsFiles,
+  // Image copies of Discord tickets whose conversation was purged after 12
+  // months. Needs the R2 env vars.
+  purgedTicketFiles,
   // Blog and guide preview links that ended a while ago. Always on.
   endedPreviewLinks,
   // Blog and guide drafts nobody put anything in, to the trash after a day. Always on.

@@ -15,6 +15,7 @@ export function createTestClient(tables: Partial<Record<TableName, TestRow[]>>):
     const filters: ((row: TestRow) => boolean)[] = [];
     let update: TestRow | null = null;
     let remove = false;
+    let max = Number.POSITIVE_INFINITY;
 
     const where = (matches: (row: TestRow) => boolean) => {
       filters.push(matches);
@@ -22,7 +23,7 @@ export function createTestClient(tables: Partial<Record<TableName, TestRow[]>>):
     };
     const run = () => {
       const rows = tables[table] ?? [];
-      const matched = rows.filter((row) => filters.every((matches) => matches(row)));
+      const matched = rows.filter((row) => filters.every((matches) => matches(row))).slice(0, max);
       if (update) for (const row of matched) Object.assign(row, update);
       if (remove) tables[table] = rows.filter((row) => !matched.includes(row));
       return { data: matched.map((row) => ({ ...row })), count: matched.length, error: null };
@@ -31,6 +32,10 @@ export function createTestClient(tables: Partial<Record<TableName, TestRow[]>>):
     const query = {
       select: () => query,
       order: () => query,
+      limit: (count: number) => {
+        max = count;
+        return query;
+      },
       update: (values: TestRow) => {
         update = values;
         return query;
@@ -42,6 +47,8 @@ export function createTestClient(tables: Partial<Record<TableName, TestRow[]>>):
       eq: (column: string, value: unknown) => where((row) => row[column] === value),
       neq: (column: string, value: unknown) => where((row) => row[column] !== value),
       is: (column: string, value: null) => where((row) => row[column] === value),
+      // Only `not(column, "is", null)`.
+      not: (column: string, operator: "is", value: null) => where((row) => row[column] !== value),
       in: (column: string, values: unknown[]) => where((row) => values.includes(row[column])),
       // Timestamps only: null is never later than anything, as in SQL.
       gt: (column: string, value: string) =>

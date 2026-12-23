@@ -2687,6 +2687,8 @@ export type Database = {
           closed_by_name: string | null
           opener_name: string | null
           transcript_message_count: number | null
+          // Hand-edited for 20270105100000_discord_ticket_files_purged_at (a full gen-types run pulls in unrelated drift)
+          transcript_files_purged_at: string | null
           transcript_purged_at: string | null
           transcript_saved_at: string | null
           category: string
@@ -2729,6 +2731,8 @@ export type Database = {
           closed_by_name?: string | null
           opener_name?: string | null
           transcript_message_count?: number | null
+          // Hand-edited for 20270105100000_discord_ticket_files_purged_at (a full gen-types run pulls in unrelated drift)
+          transcript_files_purged_at?: string | null
           transcript_purged_at?: string | null
           transcript_saved_at?: string | null
           category: string
@@ -2771,6 +2775,8 @@ export type Database = {
           closed_by_name?: string | null
           opener_name?: string | null
           transcript_message_count?: number | null
+          // Hand-edited for 20270105100000_discord_ticket_files_purged_at (a full gen-types run pulls in unrelated drift)
+          transcript_files_purged_at?: string | null
           transcript_purged_at?: string | null
           transcript_saved_at?: string | null
           category?: string
