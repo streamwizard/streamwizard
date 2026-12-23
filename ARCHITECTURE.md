@@ -1,6 +1,6 @@
 # StreamWizard Architecture
 
-StreamWizard is a Bun and TypeScript monorepo managed with Turborepo (`bun@1.3.5`, workspaces `apps/*` and `packages/*`). It contains the streamer-facing web app, an internal admin app, browser-source overlays, backend services and shared packages. Apps share code through `@repo/*` workspace packages.
+StreamWizard is a Bun and TypeScript monorepo managed with Turborepo (`bun@1.4.2`, workspaces `apps/*` and `packages/*`). It contains the streamer-facing web app, an internal admin app, browser-source overlays, backend services and shared packages. Apps share code through `@repo/*` workspace packages.
 
 It also contains StreamWizard Live: a Cargo workspace (`crates/`), the Android app (`mobile/android`) and an OBS plugin (`plugins/obs`). Turborepo and Cargo don't know about each other; Gradle and CMake call Cargo themselves. The index of that design is [docs/live/architecture.md](docs/live/architecture.md).
 

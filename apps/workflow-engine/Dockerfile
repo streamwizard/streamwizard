@@ -8,7 +8,7 @@
 # ============================================
 # A stage of its own, so a commit that changes nothing in the build context
 # leaves the install below cached: only /commit differs.
-FROM oven/bun:1.3.12 AS source
+FROM oven/bun:1.4.2 AS source
 
 WORKDIR /app
 
@@ -24,7 +24,7 @@ RUN sh scripts/docker/source-commit.sh > /commit && rm -rf .git
 # Note: do NOT pass --production here. Combined with --frozen-lockfile, Bun
 # re-resolves the tree without devDependencies, which no longer matches the
 # committed lockfile and fails with "lockfile had changes, but lockfile is frozen".
-FROM oven/bun:1.3.12 AS deps
+FROM oven/bun:1.4.2 AS deps
 
 WORKDIR /app
 
@@ -35,7 +35,7 @@ RUN --mount=type=cache,target=/root/.bun/install/cache \
 # ============================================
 # Stage 3: Runner
 # ============================================
-FROM oven/bun:1.3.12 AS runner
+FROM oven/bun:1.4.2 AS runner
 
 WORKDIR /app
 

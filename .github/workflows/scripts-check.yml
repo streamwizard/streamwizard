@@ -2,7 +2,7 @@ name: CI Scripts Check
 
 # Tests the scripts in .github/scripts that decide what is checked, what is
 # released and whether it runs, the start scripts of the local stacks, and how
-# the server's Telegraf names the apps.
+# the server's Telegraf names the apps. Compares the Dockerfiles of the apps.
 # Called by ci.yml. Needs no secrets and calls no outside service.
 on:
   workflow_call:
@@ -21,6 +21,9 @@ jobs:
 
       - name: shellcheck
         run: shellcheck -x -P SCRIPTDIR .github/scripts/*.sh infra/supabase-backup/*.sh infra/supabase-backup/release/*.sh infra/docker/full-stack/*.test.sh scripts/docker/*.sh scripts/influx-setup.sh
+
+      - name: Every app is built the same way, on one Bun version
+        run: .github/scripts/check-app-images.sh
 
       - name: Tests
         run: |

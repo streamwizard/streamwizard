@@ -76,7 +76,7 @@ const fake = Bun.serve({
   },
 });
 fakePort = fake.port!;
-// Not awaited: on Bun 1.3.12 (CI) this promise never settles here and the hook times out.
+// Not awaited: on Bun 1.3.12 this promise never settled here and the hook timed out.
 afterAll(() => {
   void fake.stop(true);
 });
