@@ -70,6 +70,11 @@ export async function selectOverlayWidgetRuntime(client: DBClient, id: string, u
   return client.from("overlay_widgets").select(OVERLAY_WIDGET_RUNTIME_COLUMNS).eq("id", id).eq("user_id", userId).single();
 }
 
+/** Everything a widget's author wrote that can name an event. */
+export async function selectOverlayWidgetCode(client: DBClient, userId: string, ids: string[]) {
+  return client.from("overlay_widgets").select("html, js, fields").eq("user_id", userId).in("id", ids);
+}
+
 export async function selectOverlayWidgetsByIds(client: DBClient, userId: string, ids: string[]) {
   return client.from("overlay_widgets").select("*").eq("user_id", userId).in("id", ids);
 }

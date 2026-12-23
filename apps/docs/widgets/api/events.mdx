@@ -22,6 +22,35 @@ Events prefixed `channel.` and `stream.` are Twitch EventSub payloads,
 relayed as-is. Events prefixed `streamwizard.` come from StreamWizard itself
 (GPS, ingest stats, and other IRL data).
 
+## Events you have to name
+
+A few events are for you and your moderators, or about your account. On stream,
+your widget only gets those when its code has the full name written out, like
+`listener === 'channel.moderate'`. A name you build in pieces doesn't count.
+Refresh the browser source in OBS after you add one. These are the ones:
+
+- `automod.message.hold`
+- `automod.message.update`
+- `automod.settings.update`
+- `automod.terms.update`
+- `channel.chat.user_message_hold`
+- `channel.chat.user_message_update`
+- `channel.moderate`
+- `channel.shield_mode.begin`
+- `channel.shield_mode.end`
+- `channel.suspicious_user.message`
+- `channel.suspicious_user.update`
+- `channel.unban_request.create`
+- `channel.unban_request.resolve`
+- `channel.warning.acknowledge`
+- `channel.warning.send`
+- `user.authorization.grant`
+- `user.authorization.revoke`
+- `user.update`
+- `user.whisper.message`
+
+Everything else arrives whether you name it or not.
+
 ## `streamwizard.geo`
 
 ```ts
@@ -1080,7 +1109,7 @@ type ChannelPointsCustomRewardRedemptionAddEvent = {
     user_login: string;
     user_name: string;
     user_input: string;
-    status: "unfulfilled" | "fulfilled" | "canceled";
+    status: "unknown" | "unfulfilled" | "fulfilled" | "canceled";
     reward: {
         id: string;
         title: string;
@@ -1103,7 +1132,7 @@ type ChannelPointsCustomRewardRedemptionUpdateEvent = {
     user_login: string;
     user_name: string;
     user_input: string;
-    status: "unfulfilled" | "fulfilled" | "canceled";
+    status: "unknown" | "unfulfilled" | "fulfilled" | "canceled";
     reward: {
         id: string;
         title: string;

@@ -15,6 +15,7 @@ cargo run -p switcher
 | `WS_SERVER_URL` | Address of `ws-server`. Required |
 | `REST_API_URL` | Address of `rest-api`. Required |
 | `WS_SERVICE_SIGNING_JWK` | The key of this service (secret). Required |
+| `NODE_ENV` | `staging` or `production`: goes into every token, so the other environment refuses it |
 | `SWITCHER_DRY_RUN` | On by default: it only logs what it would do. Set to `0` to really switch scenes |
 | `SWITCHER_HEALTH_LISTEN` | Where the health check answers. Default `127.0.0.1:8097` |
 

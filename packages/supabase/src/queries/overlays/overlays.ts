@@ -339,9 +339,18 @@ export async function getOverlayItemWidgetAuth(client: DBClient, itemId: string,
     .maybeSingle();
 }
 
-/** ws-server re-check: which of these subscriber tokens still exist, and whose they are. */
-export async function selectSceneOwnersByTokens(client: DBClient, tokens: string[]) {
-  return client.from("overlay_scenes").select("subscriber_token, user_id").in("subscriber_token", tokens);
+/** What an open overlay link is checked against: whose scene it is, and which elements are in it. */
+const OVERLAY_ROOM_COLUMNS =
+  "id, user_id, subscriber_token, items:overlay_items!overlay_items_scene_id_fkey(type, widget_id:config->>widget_id)" as const;
+
+/** ws-server, when an overlay link opens: its scene, or null for a link that isn't one. */
+export async function getOverlayRoom(client: DBClient, token: string) {
+  return client.from("overlay_scenes").select(OVERLAY_ROOM_COLUMNS).eq("subscriber_token", token).maybeSingle();
+}
+
+/** ws-server's re-check of open overlay links: the scenes of the ones that still exist. */
+export async function selectOverlayRooms(client: DBClient, tokens: string[]) {
+  return client.from("overlay_scenes").select(OVERLAY_ROOM_COLUMNS).in("subscriber_token", tokens);
 }
 
 export async function getLatestSubscriberToken(client: DBClient, userId: string) {

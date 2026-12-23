@@ -1,3 +1,4 @@
+import { overlayGets } from "@repo/schemas/widgets/overlay-events";
 import type { ServerWebSocket } from "bun";
 import { MAX_SOCKETS_PER_OVERLAY, MAX_SOCKETS_PER_USER } from "@/lib/limits";
 import type { ConnectionData } from "@/types/connections";
@@ -19,9 +20,11 @@ export function isRoomFull(userId: string, sceneId?: string): boolean {
   return ofOverlay >= MAX_SOCKETS_PER_OVERLAY;
 }
 
+/** Whether a subscriber asked for this type and, for an overlay link, whether a widget there uses it. */
 export function shouldReceive(ws: ServerWebSocket<ConnectionData>, eventType: string): boolean {
-  const ch = ws.data.channels;
-  return ch.size === 0 || ch.has(eventType);
+  const { channels, overlay } = ws.data;
+  if (overlay && !overlayGets(overlay.events, eventType)) return false;
+  return channels.size === 0 || channels.has(eventType);
 }
 
 /**

@@ -1,6 +1,6 @@
 # @repo/service-token
 
-Short-lived tokens our own services use to prove who they are to each other. A token works for 60 seconds and for one kind of action.
+Short-lived tokens our own services use to prove who they are to each other. A token works for 60 seconds, for one kind of action and in one environment.
 
 ## What you can import
 
@@ -24,6 +24,7 @@ Every service has its own key. Use new keys for every environment. Which service
 | Variable | What it is |
 |---|---|
 | `WS_SERVICE_SIGNING_JWK` | The private key of this service (secret). A different value in each service |
+| `APP_ENV` or `NODE_ENV` | `staging` or `production` goes into every token, and a service there refuses a token of the other. `APP_ENV` wins |
 
 Put `serviceSigningJwkEnv(process.env.APP_ENV || process.env.NODE_ENV)` in the env schema of a service that sends. In production it then doesn't start without the key; a web app starts, but answers 500 to everything, its health check too. On staging and on your own machine it does start, and [`@repo/ws-client`](../ws-client) logs an error every ten minutes and reports it to Sentry once.
 

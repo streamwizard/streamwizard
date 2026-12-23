@@ -8,7 +8,9 @@ import { decodeProtectedHeader, errors, importJWK, jwtVerify, SignJWT } from "jo
 // handles that action (its audience, from SCOPE_AUDIENCE). The receiving
 // service holds only public keys, knows which service each key belongs to,
 // and checks the action against SERVICE_POLICY. A leaked key is limited to
-// that service's actions, and no receiver holds a secret at all.
+// that service's actions, and no receiver holds a secret at all. The token also
+// names the environment it is for, so staging and production refuse each
+// other's.
 
 export const SERVICE_TOKEN_ISSUER = "streamwizard-service-token";
 export const SERVICE_TOKEN_TTL_SECONDS = 60;
@@ -42,7 +44,7 @@ export { createServiceAuth, type ServiceAuth, type ServiceAuthConfig, type Servi
 export type ServiceTokenClaims = Record<string, string>;
 
 /** Claims the token format owns; extra claims can't replace them. */
-const RESERVED_CLAIMS = new Set(["iss", "aud", "sub", "iat", "exp", "nbf", "jti", "scope"]);
+const RESERVED_CLAIMS = new Set(["iss", "aud", "sub", "iat", "exp", "nbf", "jti", "scope", "env"]);
 
 /** Scopes whose tokens must name something, and which claim does it. */
 const REQUIRED_CLAIM: Partial<Record<ServiceScope, string>> = { "ingest-node": "node" };
@@ -52,6 +54,17 @@ function checkRequiredClaim(scope: ServiceScope, claims: ServiceTokenClaims): vo
   if (name && !(typeof claims[name] === "string" && claims[name].length > 0)) {
     throw new Error(`a ${scope} token needs a non-empty ${name} claim`);
   }
+}
+
+/**
+ * The environment this process signs and checks tokens for: `APP_ENV ||
+ * NODE_ENV`, the name Sentry uses as well. Undefined outside staging and
+ * production: a token from a developer's machine names none, and nothing
+ * there checks it.
+ */
+function tokenEnvironment(): string | undefined {
+  const name = process.env.APP_ENV || process.env.NODE_ENV;
+  return name === "staging" || name === "production" ? name : undefined;
 }
 
 // ── Signing (the calling services) ──────────────────────────────────────────
@@ -92,7 +105,7 @@ export async function signServiceToken(scope: ServiceScope, claims: ServiceToken
   }
   checkRequiredClaim(scope, claims);
   const { key, kid, service } = await loadSigningKey(raw);
-  return new SignJWT({ ...claims, scope })
+  return new SignJWT({ ...claims, scope, env: tokenEnvironment() })
     .setProtectedHeader({ alg: "EdDSA", kid, typ: "JWT" })
     .setIssuer(SERVICE_TOKEN_ISSUER)
     .setAudience(SCOPE_AUDIENCE[scope])
@@ -135,8 +148,9 @@ export type ServiceTokenVerifier = (token: string, scope: ServiceScope) => Promi
  * key set ({ keys: ServiceJwk[] }, e.g. WS_SERVICE_JWKS). It returns the
  * calling service and the token's extra claims, or throws when the token is
  * invalid or addressed to another service, the key is not bound to the
- * service in `sub`, the token was signed for another action, the service may
- * not do this action, or a claim the action needs is missing.
+ * service in `sub`, the token was signed for another action or another
+ * environment, the service may not do this action, or a claim the action needs
+ * is missing.
  */
 export function createServiceTokenVerifier(jwks: { keys: ServiceJwk[] }, audience: ServiceAudience): ServiceTokenVerifier {
   const byKid = new Map<string, { jwk: ServiceJwk; key: Promise<CryptoKey | Uint8Array> }>();
@@ -166,6 +180,11 @@ export function createServiceTokenVerifier(jwks: { keys: ServiceJwk[] }, audienc
     const service = entry.jwk.svc;
     if (payload.sub !== service) throw new errors.JWTClaimValidationFailed("key belongs to another service", payload, "sub");
     if (payload.scope !== scope) throw new errors.JWTClaimValidationFailed("token is for another action", payload, "scope");
+    // TODO(SW-869, 2026-12-23): refuse a token without `env` too, one production release after this one.
+    const environment = tokenEnvironment();
+    if (environment && payload.env !== undefined && payload.env !== environment) {
+      throw new errors.JWTClaimValidationFailed("token is for another environment", payload, "env");
+    }
     if (!serviceMay(service, scope)) {
       throw new errors.JWTClaimValidationFailed(`${service} may not ${scope}`, payload, "scope");
     }

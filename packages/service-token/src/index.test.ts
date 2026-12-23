@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { calculateJwkThumbprint, decodeJwt, exportJWK, generateKeyPair, SignJWT } from "jose";
 import {
   createServiceTokenVerifier,
@@ -100,6 +100,53 @@ describe("sign and verify", () => {
   test("the verifier refuses a private key in its key set", () => {
     const priv = JSON.parse(restApi.signing) as ServiceJwk;
     expect(() => createServiceTokenVerifier({ keys: [priv] }, "ws-server")).toThrow("public keys only");
+  });
+});
+
+describe("the environment in a token", () => {
+  const before = { APP_ENV: process.env.APP_ENV, NODE_ENV: process.env.NODE_ENV };
+  function runAs(env: { APP_ENV?: string; NODE_ENV?: string }) {
+    for (const name of ["APP_ENV", "NODE_ENV"] as const) {
+      if (env[name] === undefined) delete process.env[name];
+      else process.env[name] = env[name];
+    }
+  }
+  afterEach(() => runAs(before));
+
+  test("staging and production refuse each other's tokens and take their own", async () => {
+    for (const [here, there] of [["staging", "production"], ["production", "staging"]] as const) {
+      runAs({ NODE_ENV: here });
+      const token = await signServiceToken("broadcast");
+      expect(await verify(token, "broadcast")).toEqual({ service: "rest-api", claims: {} });
+      runAs({ NODE_ENV: there });
+      await expect(verify(token, "broadcast")).rejects.toThrow("another environment");
+    }
+  });
+
+  test("a web app's APP_ENV wins over the NODE_ENV its server sets", async () => {
+    runAs({ APP_ENV: "staging", NODE_ENV: "production" });
+    const token = await signServiceToken("broadcast");
+    runAs({ NODE_ENV: "staging" });
+    expect((await verify(token, "broadcast")).service).toBe("rest-api");
+  });
+
+  test("a token that names no environment is still accepted", async () => {
+    runAs({ NODE_ENV: "development" });
+    const token = await signServiceToken("broadcast");
+    expect(decodeJwt(token)).not.toHaveProperty("env");
+    runAs({ NODE_ENV: "production" });
+    expect((await verify(token, "broadcast")).service).toBe("rest-api");
+  });
+
+  test("a developer's machine doesn't check it", async () => {
+    runAs({ NODE_ENV: "production" });
+    const token = await signServiceToken("broadcast");
+    runAs({ NODE_ENV: "development" });
+    expect((await verify(token, "broadcast")).service).toBe("rest-api");
+  });
+
+  test("a caller can't set it", async () => {
+    await expect(signServiceToken("broadcast", { env: "production" })).rejects.toThrow("reserved");
   });
 });
 

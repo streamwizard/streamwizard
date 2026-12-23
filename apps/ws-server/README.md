@@ -60,13 +60,38 @@ the registry correct, not an optimisation: a restart empties the map while
 nodes keep streaming, and with more than one replica a registration only
 reaches one of them.
 
+### What an overlay gets
+
+An overlay link gets the events its saved widgets use, and nothing else. A
+scene with one chat box gets chat; it never hears about a raid or an AutoMod
+hold. Which widget uses what is one list, `@repo/schemas/widgets/overlay-events`:
+
+- **Built-in widgets** get exactly the events in that list.
+- **Custom widgets** get every event, except the ones for the streamer and their
+  moderators. Those arrive when the widget's code has their full name in it.
+- **A widget type this server doesn't know yet** gets everything, so a new widget
+  works before ws-server is updated.
+
+It is worked out when the overlay connects, and again within a minute of a
+widget being added (`src/modules/rooms/overlay-events.ts`). Someone who connects
+with their Supabase JWT gets everything in their own room; that includes the
+overlay editor.
+
+### When a connection ends early
+
+Resetting an overlay key, deleting a scene, a ban and deleting an account close
+the open sockets right away, through `/internal/revoke`. Once a minute the server
+also checks every open socket: overlay links that stopped working and dashboards
+whose user signed out are closed with code 4001. Signing out on one device leaves
+the others connected.
+
 ### Connection URL
 
 ```
 ws://<host>/ws?role=<publisher|subscriber|bot>&token=<token>&channels=<comma-separated-event-types>
 ```
 
-`channels` is optional for subscribers: leave it off to receive every event type.
+`channels` is optional for subscribers: leave it off to receive every event type you may get.
 
 Event types are Twitch EventSub strings (`channel.follow`, `channel.subscribe`, `channel.raid`, …) plus internal ones (`streamwizard.geo`, `streamwizard.status`). Role auth is in [`.claude/rules/architecture/auth-and-security.md`](../../.claude/rules/architecture/auth-and-security.md); message shapes live in `@repo/types`.
 
@@ -97,7 +122,7 @@ src/
   middleware/              rate-limit.ts (dials per address), service-auth.ts (service tokens)
   modules/
     connections/           upgrade.ts (handshake + role auth), socket.ts (open/message/close), keepalive.ts
-    rooms/                 per-user room membership and fan-out
+    rooms/                 per-user room membership and fan-out, overlay-events.ts (what an overlay link gets)
     consumers/             trusted firehose consumers
     broadcast/             route-broadcast.ts (one routing path), socket.ts (bot messages), routes.ts (/internal/broadcast)
     revoke/                credential revocation, routes.ts (/internal/revoke, node revoke), jobs.ts (sweep)

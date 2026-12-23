@@ -1,7 +1,8 @@
 //! Service tokens in `@repo/service-token`'s format: a 60 s EdDSA JWT,
 //! signed with the Ed25519 private JWK in `WS_SERVICE_SIGNING_JWK`
 //! (`kty` OKP, `crv` Ed25519, `d`, `x`, `kid`, `svc`). One fresh token per
-//! socket dial and per rest-api call, for exactly one scope.
+//! socket dial and per rest-api call, for exactly one scope. On staging and in
+//! production it also names that environment.
 //!
 //! Signing is `jsonwebtoken` on aws-lc-rs. The seed `d` goes in as the
 //! fixed RFC 8410 PKCS#8 v1 framing (encoding, not crypto). At load the
@@ -78,6 +79,8 @@ pub struct Claims {
     pub exp: u64,
     pub jti: String,
     pub scope: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub env: Option<String>,
 }
 
 /// Holds the key; `Debug` shows only the kid.
@@ -86,6 +89,7 @@ pub struct Signer {
     x: String,
     kid: String,
     svc: String,
+    env: Option<String>,
 }
 
 impl std::fmt::Debug for Signer {
@@ -120,12 +124,20 @@ impl Signer {
             x: jwk.x,
             kid: jwk.kid,
             svc: jwk.svc,
+            env: None,
         };
         let token = signer.sign(Scope::Consumer)?;
         signer
             .verify(&token, Scope::Consumer)
             .map_err(|_| TokenError::Mismatch)?;
         Ok(signer)
+    }
+
+    /// Names the environment in every token (`tokenEnvironment` in
+    /// index.ts). Any other name than `staging` and `production` is left out.
+    pub fn for_environment(mut self, name: &str) -> Self {
+        self.env = matches!(name, "staging" | "production").then(|| name.to_owned());
+        self
     }
 
     /// The service the key belongs to (`sub`).
@@ -145,6 +157,7 @@ impl Signer {
             exp: iat + TTL_S,
             jti: uuid::Uuid::new_v4().to_string(),
             scope: scope.as_str().into(),
+            env: self.env.clone(),
         };
         let mut header = Header::new(Algorithm::EdDSA);
         header.kid = Some(self.kid.clone());
@@ -197,6 +210,20 @@ mod tests {
         assert!(s.verify(&t, Scope::Consumer).is_err(), "scope is checked");
         assert!(s.verify(&t, Scope::AutoSwitcher).is_err(), "audience too");
         assert_ne!(*s.sign(Scope::Bot).unwrap(), *t, "a new token per call");
+    }
+
+    #[test]
+    fn names_staging_and_production_and_nothing_else() {
+        let env_of = |name: &str| {
+            let s = Signer::from_jwk(TEST_JWK).unwrap().for_environment(name);
+            s.verify(&s.sign(Scope::Bot).unwrap(), Scope::Bot)
+                .unwrap()
+                .env
+        };
+        assert_eq!(env_of("staging").as_deref(), Some("staging"));
+        assert_eq!(env_of("production").as_deref(), Some("production"));
+        assert_eq!(env_of("development"), None);
+        assert_eq!(env_of(""), None);
     }
 
     #[test]

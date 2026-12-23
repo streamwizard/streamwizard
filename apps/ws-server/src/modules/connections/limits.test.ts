@@ -14,12 +14,13 @@ const BAD_LINK = "f".repeat(64);
 
 mock.module("@repo/supabase", () => ({ supabase: {} }));
 mock.module("@repo/supabase/queries/overlays/overlays", () => ({
-  getOverlaySceneBySubscriberToken: async (_client: unknown, token: string) => {
+  getOverlayRoom: async (_client: unknown, token: string) => {
     if (token === BAD_LINK) return { data: null };
     const [owner, overlay] = Buffer.from(token, "hex").toString().replaceAll("\0", "").split(":");
-    return { data: { id: `${owner}-overlay-${overlay}`, user_id: owner } };
+    // A widget type this server doesn't know, so the "test" events below arrive.
+    return { data: { id: `${owner}-overlay-${overlay}`, user_id: owner, items: [{ type: "test_widget", widget_id: null }] } };
   },
-  selectSceneOwnersByTokens: async () => ({ data: [], error: null }),
+  selectOverlayRooms: async () => ({ data: [], error: null }),
 }));
 
 const { fetch: handle, websocket } = await import("@/app");

@@ -7331,6 +7331,10 @@ export type Database = {
           warned_at: string
         }[]
       }
+      list_live_auth_sessions: {
+        Args: { p_session_ids: string[] }
+        Returns: string[]
+      }
       list_overlay_live_states: {
         Args: { p_scene_id: string }
         Returns: Json[]

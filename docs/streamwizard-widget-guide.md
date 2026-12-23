@@ -371,6 +371,8 @@ schema. Groups may nest up to five levels deep.
 
 These are the exact strings to use in `if (listener === '...')` checks.
 
+Write them out in full. On stream, `automod.*`, `user.*`, `channel.moderate`, `channel.warning.*`, `channel.suspicious_user.*`, `channel.unban_request.*`, `channel.shield_mode.*` and `channel.chat.user_message_*` only reach a widget whose code has that exact name in it.
+
 ### Channel — core
 | Listener string | Description |
 |----------------|-------------|
