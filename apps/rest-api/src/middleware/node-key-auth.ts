@@ -1,17 +1,33 @@
 import { createHash } from "crypto";
 import type { ContextVariableMap, MiddlewareHandler } from "hono";
 import { readBearerToken } from "@repo/service-token/bearer";
-import type { TtlCache } from "@repo/ttl-cache";
+import { TtlCache } from "@repo/ttl-cache";
 
 /** Context variables that hold a node id (string-valued keys only). */
 type NodeIdVar = {
   [K in keyof ContextVariableMap]: ContextVariableMap[K] extends string ? K : never;
 }[keyof ContextVariableMap];
 
+/**
+ * How long a key's node id is remembered before the next lookup, so a node's
+ * poll loop costs one Supabase request a minute instead of one per request.
+ * It is also how long a key keeps working on this process after its node is
+ * deleted or stops being linked: the lookup only knows keys of linked nodes.
+ */
+const NODE_KEY_TTL_MS = 60 * 1000;
+/** Shorter, so a wrong key retried in a loop can't amplify, but a node that
+ *  just finished /claim isn't locked out for a minute. */
+const NODE_KEY_NEGATIVE_TTL_MS = 5 * 1000;
+
+/** Key hash -> node id, with the TTLs every node key space shares. */
+export function createNodeKeyCache(now?: () => number): TtlCache<string> {
+  return new TtlCache<string>({ ttlMs: NODE_KEY_TTL_MS, negativeTtlMs: NODE_KEY_NEGATIVE_TTL_MS, now });
+}
+
 export interface NodeKeyAuthOptions {
-  /** Key hash -> node id. One instance per key space, so two can never collide. */
+  /** From `createNodeKeyCache()`. One instance per key space, so two can never collide. */
   cache: TtlCache<string>;
-  /** Finds the node that owns this SHA-256 key hash, or null. */
+  /** Finds the linked node that owns this SHA-256 key hash, or null. Throws when the read fails. */
   lookup: (keyHash: string) => Promise<string | null>;
   /** Where the node id goes on success (`c.var[varName]`). */
   varName: NodeIdVar;
@@ -20,8 +36,9 @@ export interface NodeKeyAuthOptions {
 /**
  * Builds the middleware that authenticates a node by its per-node API key:
  * `Authorization: Bearer <key>`, matched by SHA-256 hash, with the lookup
- * cached in `cache`. The OBS and ingest node guards share this so they can't
- * drift apart.
+ * cached in `cache`. A lookup that throws is not cached and not answered as a
+ * wrong key: it reaches the app's error handler. The OBS and ingest node
+ * guards share this so they can't drift apart.
  */
 export function createNodeKeyAuth({ cache, lookup, varName }: NodeKeyAuthOptions): () => MiddlewareHandler {
   return () => async (c, next) => {

@@ -37,6 +37,7 @@ CREATE FUNCTION pg_temp.is_queued(p_step text) RETURNS boolean LANGUAGE sql AS $
 $$;
 
 -- Everything below is called as the role web-admin uses.
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA pg_temp TO service_role;
 SET LOCAL ROLE service_role;
 
 -- Categories ---------------------------------------------------------------------

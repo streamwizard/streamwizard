@@ -203,8 +203,9 @@ export async function insertIngestNodeApiKey(
   if (error) throw error;
 }
 
-/** Returns the node_id for the given key hash, or null if not found. Used
- *  by ingestNodeAuth. Throws on a failed read: null is cached and answered as a
+/** Returns the node_id for the given key hash, or null when there is no such
+ *  key or its node is not linked (pending or disabled). Used by
+ *  ingestNodeAuth. Throws on a failed read: null is cached and answered as a
  *  wrong key. */
 export async function lookupIngestNodeByApiKeyHash(
   client: DBClient,
@@ -212,8 +213,9 @@ export async function lookupIngestNodeByApiKeyHash(
 ): Promise<string | null> {
   const { data, error } = await client
     .from("ingest_node_api_keys")
-    .select("node_id")
+    .select("node_id, ingest_nodes!inner(status)")
     .eq("key_hash", keyHash)
+    .eq("ingest_nodes.status", "linked")
     .maybeSingle();
   if (error) throw error;
   return data?.node_id ?? null;

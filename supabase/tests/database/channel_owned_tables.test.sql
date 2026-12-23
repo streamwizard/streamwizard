@@ -41,6 +41,9 @@ INSERT INTO public.custom_commands (id, command, message) VALUES
   ('51400000-0000-4000-8000-0000000001a2', '!sw514a', 'a'),
   ('51400000-0000-4000-8000-0000000001a3', '!sw514a2', 'a2'),
   ('51400000-0000-4000-8000-0000000001b2', '!sw514b', 'b');
+-- A signed-in user adds default commands only; custom ones are written by the service role.
+INSERT INTO public.default_chat_commands (id, command, message) VALUES
+  ('51400000-0000-4000-8000-0000000001d1', '!sw514d', 'd');
 INSERT INTO public.commands (id, channel_id, custom_command_id, enabled) VALUES
   ('51400000-0000-4000-8000-0000000001a4', '9514000001', '51400000-0000-4000-8000-0000000001a2', true),
   ('51400000-0000-4000-8000-0000000001b4', '9514000002', '51400000-0000-4000-8000-0000000001b2', true);
@@ -89,10 +92,10 @@ SELECT results_eq($$SELECT id FROM public.commands$$,
   ARRAY['51400000-0000-4000-8000-0000000001a4'::uuid], 'the owner reads their channel''s commands only');
 
 SELECT lives_ok(
-  $$INSERT INTO public.commands (id, channel_id, custom_command_id) VALUES ('51400000-0000-4000-8000-0000000001a5', '9514000001', '51400000-0000-4000-8000-0000000001a3')$$,
+  $$INSERT INTO public.commands (channel_id, default_command_id) VALUES ('9514000001', '51400000-0000-4000-8000-0000000001d1')$$,
   'the owner adds a command to their channel');
 SELECT throws_ok(
-  $$INSERT INTO public.commands (channel_id, custom_command_id) VALUES ('9514000002', '51400000-0000-4000-8000-0000000001a3')$$,
+  $$INSERT INTO public.commands (channel_id, default_command_id) VALUES ('9514000002', '51400000-0000-4000-8000-0000000001d1')$$,
   '42501', NULL, 'the owner cannot add a command to another channel');
 SELECT results_eq(
   $$WITH u AS (UPDATE public.commands SET enabled = false WHERE id = '51400000-0000-4000-8000-0000000001a4' RETURNING enabled) SELECT * FROM u$$,
@@ -104,8 +107,8 @@ SELECT throws_ok(
   $$UPDATE public.commands SET channel_id = '9514000002' WHERE id = '51400000-0000-4000-8000-0000000001a4'$$,
   '42501', NULL, 'the owner cannot move a command to another channel');
 SELECT results_eq(
-  $$WITH d AS (DELETE FROM public.commands WHERE id = '51400000-0000-4000-8000-0000000001a5' RETURNING id) SELECT * FROM d$$,
-  ARRAY['51400000-0000-4000-8000-0000000001a5'::uuid], 'the owner deletes their own command');
+  $$WITH d AS (DELETE FROM public.commands WHERE default_command_id = '51400000-0000-4000-8000-0000000001d1' RETURNING channel_id) SELECT * FROM d$$,
+  ARRAY['9514000001'], 'the owner deletes their own command');
 SELECT is_empty(
   $$WITH d AS (DELETE FROM public.commands WHERE id = '51400000-0000-4000-8000-0000000001b4' RETURNING 1) SELECT * FROM d$$,
   'the owner cannot delete another channel''s command');
@@ -143,7 +146,7 @@ SELECT is_empty('SELECT 1 FROM public.system_events', 'a user without a channel 
 SELECT is_empty('SELECT 1 FROM public.pending_clips', 'a user without a channel reads no pending clips');
 SELECT is_empty('SELECT 1 FROM public.commands', 'a user without a channel reads no commands');
 SELECT throws_ok(
-  $$INSERT INTO public.commands (channel_id, custom_command_id) VALUES ('9514000001', '51400000-0000-4000-8000-0000000001a3')$$,
+  $$INSERT INTO public.commands (channel_id, default_command_id) VALUES ('9514000001', '51400000-0000-4000-8000-0000000001d1')$$,
   '42501', NULL, 'a user without a channel cannot add a command');
 SELECT is_empty(
   $$WITH u AS (UPDATE public.commands SET enabled = false RETURNING 1) SELECT * FROM u$$,

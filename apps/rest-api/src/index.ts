@@ -9,6 +9,7 @@ import { isAnalyticsOptedOut } from "@repo/supabase/queries/users/analytics-opt-
 import { isMetricsEnabled, initMetrics, BUCKETS } from "@repo/metrics";
 import { createApp } from "@/app";
 import { backgroundWork } from "@/lib/background-work";
+import { unsetNodeInfluxTokens } from "@/lib/node-influx";
 import { kidsWithoutSigner } from "@/lib/node-token-jwks";
 import { createShutdown } from "@/lib/shutdown";
 import { viewerCountPoller } from "@/modules/streams/viewer-count-poller";
@@ -25,6 +26,7 @@ import { contentStats } from "@/modules/cms/content-stats/live";
 import { endedPreviewLinks } from "@/modules/cms/ended-preview-links";
 import { replacedCmsFiles } from "@/modules/cms/replaced-files";
 import { unfinishedCmsUploads } from "@/modules/cms/unfinished-uploads";
+import { purgedTicketFiles } from "@/modules/discord-tickets/purged-files";
 import { socialStatsSync } from "@/modules/social-stats/jobs";
 
 initMetrics(BUCKETS.restApi);
@@ -72,6 +74,9 @@ const jobs = [
   unfinishedCmsUploads,
   // The old files of images that were replaced, 30 days later. Needs the R2 env vars.
   replacedCmsFiles,
+  // Image copies of Discord tickets whose conversation was purged after 12
+  // months. Needs the R2 env vars.
+  purgedTicketFiles,
   // Blog and guide preview links that ended a while ago. Always on.
   endedPreviewLinks,
   // Blog and guide drafts nobody put anything in, to the trash after a day. Always on.
@@ -105,6 +110,10 @@ if (!inactiveAccounts && env.INACTIVE_ACCOUNT_DELETION_ENABLED === "true") {
   console.warn("[inactive-accounts] off: set POSTHOG_PROJECT_ID and POSTHOG_MESSAGING_API_KEY to send the warnings");
 }
 console.log(`[metrics] ${isMetricsEnabled() ? "active — sending to " + env.INFLUXDB_URL : "disabled — set INFLUXDB_* env vars to enable"}`);
+const unsetNodeTokens = unsetNodeInfluxTokens();
+if (unsetNodeTokens.length > 0) {
+  console.warn(`[metrics] ${unsetNodeTokens.join(" and ")} not set: nodes claimed now get no metrics settings`);
+}
 
 // Without a signal handler the container is killed outright on deploy, and
 // running work and queued Sentry events die with it.

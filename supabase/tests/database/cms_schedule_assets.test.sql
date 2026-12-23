@@ -12,8 +12,22 @@ INSERT INTO cms_content_authors (content_id, author_id) VALUES
   ('e2000000-0000-4000-8000-000000000001', 'b2000000-0000-4000-8000-000000000001'),
   ('e2000000-0000-4000-8000-000000000002', 'b2000000-0000-4000-8000-000000000001');
 
+-- The scheduler's two steps in one go, as when the checks rest-api runs in
+-- between pass.
+CREATE FUNCTION pg_temp.run_scheduler(p_limit integer DEFAULT 20)
+RETURNS TABLE (content_id uuid, scheduled_by uuid, ok boolean, result jsonb, error text, detail text, retry_at timestamptz)
+LANGUAGE plpgsql AS $$
+DECLARE
+  due record;
+BEGIN
+  FOR due IN SELECT d.content_id AS id, d.lock_version AS version FROM public.cms_due_scheduled(p_limit) d LOOP
+    RETURN QUERY SELECT * FROM public.cms_finish_scheduled(due.id, due.version, 'passed');
+  END LOOP;
+END;
+$$;
+
 -- Scheduler -----------------------------------------------------------------
-CREATE TEMP TABLE claimed AS SELECT * FROM cms_claim_due_scheduled(20);
+CREATE TEMP TABLE claimed AS SELECT * FROM pg_temp.run_scheduler(20);
 
 SELECT is((SELECT count(*)::int FROM claimed), 2, 'both due posts handled, the future one not');
 SELECT is((SELECT ok FROM claimed WHERE content_id = 'e2000000-0000-4000-8000-000000000001'), true, 'due post published');
@@ -23,7 +37,7 @@ SELECT is((SELECT ok FROM claimed WHERE content_id = 'e2000000-0000-4000-8000-00
 SELECT is((SELECT status FROM cms_content WHERE id = 'e2000000-0000-4000-8000-000000000003'), 'draft', 'broken post back to draft');
 SELECT is((SELECT schedule_error FROM cms_content WHERE id = 'e2000000-0000-4000-8000-000000000003'), 'no_author', 'and says why');
 SELECT is((SELECT status FROM cms_content WHERE id = 'e2000000-0000-4000-8000-000000000002'), 'scheduled', 'future post untouched');
-SELECT is_empty('SELECT * FROM cms_claim_due_scheduled(20)', 'a second tick finds nothing');
+SELECT is_empty('SELECT * FROM pg_temp.run_scheduler(20)', 'a second tick finds nothing');
 
 -- Asset ids in JSON -----------------------------------------------------------
 SELECT results_eq(

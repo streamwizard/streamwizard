@@ -37,7 +37,7 @@ function ReaderComment({ comment }: { comment: ReaderCommentRow }) {
       else toast.success(done);
     });
   const decide = (action: "approve" | "hide" | "delete", done: string) =>
-    run(() => moderateReaderCommentAction({ id: comment.id, action, expected: status }), done);
+    run(() => moderateReaderCommentAction({ id: comment.id, action, expected: status, postedAt: comment.posted_at }), done);
 
   return (
     <li>

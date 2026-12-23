@@ -29,6 +29,7 @@ CREATE FUNCTION pg_temp.make(p_fields jsonb DEFAULT '{}', p_type text DEFAULT 'g
 $$;
 
 -- A draft ----------------------------------------------------------------------
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA pg_temp TO anon, authenticated, cms_agent, service_role;
 SET LOCAL ROLE service_role;
 -- Everything that would put it on the site, or say who sees it, asked for at once.
 INSERT INTO made SELECT pg_temp.make('{
@@ -133,7 +134,7 @@ SELECT is_empty(
       AND has_function_privilege('cms_agent', p.oid, 'EXECUTE')
       AND EXISTS (SELECT 1 FROM aclexplode(p.proacl) a WHERE a.grantee = 'cms_agent'::regrole)
       AND p.proname NOT IN ('cms_agent_key_works', 'cms_content_snapshot', 'cms_asset_id_array', 'cms_jsonb_asset_ids',
-        'cms_is_valid_slug', 'cms_agent_begin_write')$$,
+        'cms_is_valid_slug', 'cms_agent_begin_write', 'cms_post_version')$$,
   'it was given no function that publishes, schedules or deletes');
 
 -- pgTAP lives in this schema.

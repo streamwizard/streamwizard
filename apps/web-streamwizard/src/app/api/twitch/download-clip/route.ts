@@ -3,6 +3,15 @@ import { getClipDownloadUrl } from "@/server/twitch/clip-download";
 import { createClient } from "@repo/supabase/next/server";
 import { reportError } from "@repo/sentry";
 import { track } from "@/lib/tracking/track";
+import { twitchClipIdSchema } from "@repo/schemas/ids";
+import { z } from "zod";
+
+// The client also sends broadcaster_id; it is dropped. The channel is looked
+// up on the server from the clip id and the signed-in user.
+const bodySchema = z.object({
+  clipId: twitchClipIdSchema,
+  layout: z.enum(["landscape", "portrait"]),
+});
 
 export async function POST(request: NextRequest) {
   try {
@@ -17,16 +26,14 @@ export async function POST(request: NextRequest) {
       );
     }
     
-    // Get request body
-    const body = await request.json();
-    const { clipId, layout } = body;
-
-    if (!clipId || !layout) {
+    const parsed = bodySchema.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: "Missing clipId or layout" },
+        { error: "Missing or invalid clipId or layout" },
         { status: 400 }
       );
     }
+    const { clipId, layout } = parsed.data;
 
     // Get the download URL
     const urlResult = await getClipDownloadUrl(clipId, user.id);
@@ -57,7 +64,7 @@ export async function POST(request: NextRequest) {
     // A ranged request is a player seeking through the same file, not
     // another download.
     if (!range) {
-      await track("clip_downloaded", { orientation: layout === "landscape" ? "landscape" : "portrait" }, user);
+      await track("clip_downloaded", { orientation: layout }, user);
     }
 
     const videoResponse = await fetch(downloadUrl, {

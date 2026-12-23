@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { createAgentKey } from "@repo/cms/agent/key";
 import { withPostIds } from "@repo/cms";
 import type { EditorRow } from "@repo/cms/draft/draft-row";
-import { refusal, type CreateResult, type DraftStore } from "@/modules/cms-drafts/drafts";
+import { createRefusal, refusal, type CreateResult, type DraftStore } from "@/modules/cms-drafts/drafts";
 import { proposalRefusal, type ProposeResult, type StoredProposal } from "@/modules/cms-drafts/proposals";
 import { createCmsDraftRoutes } from "@/modules/cms-drafts/routes";
 
@@ -230,6 +230,13 @@ describe("a new draft", () => {
     expect((await call("POST", "/", blog)).status).toBe(401);
   });
 
+  test("says when fifty drafts of the key wait for a read", async () => {
+    answer = { kind: "too_many_drafts" };
+    const { status, body } = await call("POST", "/", blog);
+    expect(status).toBe(409);
+    expect(body.error).toBe("50 drafts from this key wait for a read. An admin has to read some first.");
+  });
+
   test("has to be JSON, and not too large", async () => {
     expect((await call("POST", "/", "{ nope")).status).toBe(422);
     expect((await call("POST", "/", { ...blog, body: "a ".repeat(300_000) })).status).toBe(413);
@@ -241,6 +248,10 @@ test("the database's refusals are told apart from its failures", () => {
   expect(refusal({ message: "cms_agent_key_refused" })).toEqual({ kind: "key_refused" });
   expect(refusal({ message: "cms_agent_too_many_writes", details: "1800" })).toEqual({ kind: "too_many_writes", retryAfterS: 1800 });
   expect(refusal({ message: "deadlock detected" })).toBeNull();
+  expect(refusal({ message: "cms_agent_too_many_drafts" })).toBeNull();
+  expect(createRefusal({ message: "cms_agent_too_many_drafts" })).toEqual({ kind: "too_many_drafts" });
+  expect(createRefusal({ message: "cms_agent_key_refused" })).toEqual({ kind: "key_refused" });
+  expect(createRefusal({ message: "deadlock detected" })).toBeNull();
 });
 
 test("a check stores nothing and says what a person still has to do", async () => {

@@ -1,13 +1,15 @@
 -- Media library rows are read-only for users (20261003120000); uploads reserve
--- quota through reserve_user_asset, service role only (20261003120100).
+-- quota through reserve_user_asset and are confirmed through
+-- confirm_user_asset, both service role only (20261003120100, 20270213120000).
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(18);
+SELECT plan(42);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('50900000-0000-4000-8000-0000000008a1', 'sw509-assets-a@test.local', '{"provider":"email"}', '{}'),
-  ('50900000-0000-4000-8000-0000000008b1', 'sw509-assets-b@test.local', '{"provider":"email"}', '{}');
+  ('50900000-0000-4000-8000-0000000008b1', 'sw509-assets-b@test.local', '{"provider":"email"}', '{}'),
+  ('50900000-0000-4000-8000-0000000008c1', 'sw509-assets-c@test.local', '{"provider":"email"}', '{}');
 -- A ready 600-byte asset: the usage trigger counts it.
 INSERT INTO public.user_assets (id, user_id, key, file_name, mime_type, size_bytes, kind, status) VALUES
   ('50900000-0000-4000-8000-0000000008a2', '50900000-0000-4000-8000-0000000008a1', 'assets/sw509/a/one.png', 'one.png', 'image/png', 600, 'image', 'ready');
@@ -19,6 +21,20 @@ SELECT ok(NOT has_function_privilege('authenticated', 'public.reserve_user_asset
   'authenticated cannot execute reserve_user_asset (it takes any user id and quota)');
 SELECT ok(has_function_privilege('service_role', 'public.reserve_user_asset(uuid, uuid, text, text, text, bigint, text, bigint, timestamptz)', 'EXECUTE'),
   'the service role can execute reserve_user_asset');
+
+SELECT ok(NOT has_function_privilege('anon', 'public.confirm_user_asset(uuid, uuid, bigint, timestamptz)', 'EXECUTE'),
+  'anon cannot execute confirm_user_asset');
+SELECT ok(NOT has_function_privilege('authenticated', 'public.confirm_user_asset(uuid, uuid, bigint, timestamptz)', 'EXECUTE'),
+  'authenticated cannot execute confirm_user_asset (it takes any user id and quota)');
+SELECT ok(has_function_privilege('service_role', 'public.confirm_user_asset(uuid, uuid, bigint, timestamptz)', 'EXECUTE'),
+  'the service role can execute confirm_user_asset');
+SELECT is(
+  (SELECT array_agg(p.proname::text ORDER BY p.proname) FROM pg_proc p
+   WHERE p.oid IN ('public.reserve_user_asset(uuid, uuid, text, text, text, bigint, text, bigint, timestamptz)'::regprocedure,
+                   'public.confirm_user_asset(uuid, uuid, bigint, timestamptz)'::regprocedure)
+     AND p.prosecdef AND p.proconfig @> ARRAY['search_path=""']),
+  ARRAY['confirm_user_asset', 'reserve_user_asset'],
+  'both run as definer with an empty search_path');
 
 -- Quota behaviour (as the service role, like the upload action) ------------------
 SET LOCAL ROLE service_role;
@@ -40,6 +56,62 @@ SELECT ok(public.reserve_user_asset('50900000-0000-4000-8000-0000000008a1', '509
 SELECT ok(public.reserve_user_asset('50900000-0000-4000-8000-0000000008b1', '50900000-0000-4000-8000-0000000008b2',
   'assets/sw509/b/one.png', 'one.png', 'image/png', 900, 'image', 1000, now() - interval '1 hour'),
   'quota is per user');
+
+-- Input the reservation cannot check is refused, and writes nothing.
+SELECT throws_ok($$SELECT public.reserve_user_asset('50900000-0000-4000-8000-0000000008b1', '50900000-0000-4000-8000-0000000008b3',
+  'assets/sw509/b/neg.png', 'neg.png', 'image/png', -500, 'image', 1000, now() - interval '1 hour')$$,
+  '22023', NULL, 'a size below zero is refused');
+SELECT throws_ok($$SELECT public.reserve_user_asset('50900000-0000-4000-8000-0000000008b1', '50900000-0000-4000-8000-0000000008b3',
+  'assets/sw509/b/zero.png', 'zero.png', 'image/png', 0, 'image', 1000, now() - interval '1 hour')$$,
+  '22023', NULL, 'a size of zero is refused');
+SELECT throws_ok($$SELECT public.reserve_user_asset('50900000-0000-4000-8000-0000000008b1', '50900000-0000-4000-8000-0000000008b3',
+  'assets/sw509/b/nullquota.png', 'nullquota.png', 'image/png', 50, 'image', NULL, now() - interval '1 hour')$$,
+  '22004', NULL, 'a missing quota is refused');
+SELECT throws_ok($$SELECT public.reserve_user_asset('50900000-0000-4000-8000-0000000008b1', '50900000-0000-4000-8000-0000000008b3',
+  'assets/sw509/b/negquota.png', 'negquota.png', 'image/png', 50, 'image', -1, now() - interval '1 hour')$$,
+  '22023', NULL, 'a negative quota is refused');
+SELECT throws_ok($$SELECT public.reserve_user_asset('50900000-0000-4000-8000-0000000008b1', '50900000-0000-4000-8000-0000000008b3',
+  'assets/sw509/b/nullcutoff.png', 'nullcutoff.png', 'image/png', 50, 'image', 1000, NULL)$$,
+  '22004', NULL, 'a missing cutoff is refused');
+SELECT throws_ok($$SELECT public.reserve_user_asset('50900000-0000-4000-8000-0000000008b1', '50900000-0000-4000-8000-0000000008b3',
+  'assets/sw509/b/nullsize.png', 'nullsize.png', 'image/png', NULL, 'image', 1000, now() - interval '1 hour')$$,
+  '22004', NULL, 'a missing size is refused');
+SELECT is_empty($$SELECT 1 FROM public.user_assets WHERE id = '50900000-0000-4000-8000-0000000008b3'$$,
+  'a refused call writes nothing');
+SELECT throws_ok(
+  $$INSERT INTO public.user_assets (user_id, key, file_name, mime_type, kind) VALUES ('50900000-0000-4000-8000-0000000008b1', 'assets/sw509/b/nosize.png', 'nosize.png', 'image/png', 'image')$$,
+  '23514', NULL, 'a row without a size is refused by the table itself');
+
+-- Confirming an upload ---------------------------------------------------------
+-- User C has a quota of 1000 and two uploads of 700: one reserved two hours
+-- ago, one just now. The reservation window is one hour.
+INSERT INTO public.user_assets (id, user_id, key, file_name, mime_type, size_bytes, kind, status, created_at) VALUES
+  ('50900000-0000-4000-8000-0000000008c2', '50900000-0000-4000-8000-0000000008c1', 'assets/sw509/c/old.png', 'old.png', 'image/png', 700, 'image', 'pending', now() - interval '2 hours');
+SELECT ok(public.reserve_user_asset('50900000-0000-4000-8000-0000000008c1', '50900000-0000-4000-8000-0000000008c3',
+  'assets/sw509/c/new.png', 'new.png', 'image/png', 700, 'image', 1000, now() - interval '1 hour'),
+  'a reservation that ran out no longer holds room, so a new upload fits');
+SELECT is(public.confirm_user_asset('50900000-0000-4000-8000-0000000008c1', '50900000-0000-4000-8000-0000000008c2', 1000, now() - interval '1 hour'),
+  'no_room', 'an upload whose reservation ran out is not confirmed on top of a live reservation');
+SELECT results_eq($$SELECT status FROM public.user_assets WHERE id = '50900000-0000-4000-8000-0000000008c2'$$,
+  ARRAY['pending'], 'it stays pending');
+SELECT is(public.confirm_user_asset('50900000-0000-4000-8000-0000000008c1', '50900000-0000-4000-8000-0000000008c3', 1000, now() - interval '1 hour'),
+  'ready', 'an upload inside its reservation window is confirmed');
+SELECT results_eq($$SELECT used_bytes FROM public.user_storage_usage WHERE user_id = '50900000-0000-4000-8000-0000000008c1'$$,
+  ARRAY[700::bigint], 'and counts towards usage');
+SELECT is(public.confirm_user_asset('50900000-0000-4000-8000-0000000008c1', '50900000-0000-4000-8000-0000000008c2', 1000, now() - interval '1 hour'),
+  'no_room', 'nor is it confirmed on top of ready bytes');
+SELECT results_eq($$SELECT used_bytes FROM public.user_storage_usage WHERE user_id = '50900000-0000-4000-8000-0000000008c1'$$,
+  ARRAY[700::bigint], 'usage never passes the quota');
+SELECT is(public.confirm_user_asset('50900000-0000-4000-8000-0000000008c1', '50900000-0000-4000-8000-0000000008c2', 1400, now() - interval '1 hour'),
+  'ready', 'an upload whose reservation ran out is confirmed when it still fits');
+SELECT is(public.confirm_user_asset('50900000-0000-4000-8000-0000000008c1', '50900000-0000-4000-8000-0000000008c2', 0, now() - interval '1 hour'),
+  'ready', 'confirming a ready upload again changes nothing');
+SELECT results_eq($$SELECT used_bytes FROM public.user_storage_usage WHERE user_id = '50900000-0000-4000-8000-0000000008c1'$$,
+  ARRAY[1400::bigint], 'each upload is counted once');
+SELECT is(public.confirm_user_asset('50900000-0000-4000-8000-0000000008b1', '50900000-0000-4000-8000-0000000008c3', 1000, now() - interval '1 hour'),
+  'missing', 'another user''s upload cannot be confirmed');
+SELECT throws_ok($$SELECT public.confirm_user_asset('50900000-0000-4000-8000-0000000008c1', '50900000-0000-4000-8000-0000000008c2', NULL, now())$$,
+  '22004', NULL, 'confirming without a quota is refused');
 RESET ROLE;
 
 -- Owner ------------------------------------------------------------------------
@@ -55,9 +127,8 @@ SELECT throws_ok(
   $$INSERT INTO public.user_assets (user_id, key, file_name, mime_type, size_bytes, kind) VALUES ('50900000-0000-4000-8000-0000000008a1', 'assets/sw509/a/x.png', 'x.png', 'image/png', 1, 'image')$$,
   '42501', NULL, 'the owner cannot insert assets directly');
 SELECT throws_ok($$DELETE FROM public.user_assets$$, '42501', NULL, 'the owner cannot delete asset rows directly');
-SELECT is_empty(
-  $$WITH u AS (UPDATE public.user_storage_usage SET used_bytes = 0 RETURNING 1) SELECT * FROM u$$,
-  'the owner cannot reset their storage usage');
+SELECT throws_ok($$UPDATE public.user_storage_usage SET used_bytes = 0$$,
+  '42501', NULL, 'the owner cannot reset their storage usage');
 
 -- Another signed-in user -------------------------------------------------------
 SET LOCAL "request.jwt.claims" TO '{"sub":"50900000-0000-4000-8000-0000000008b1","role":"authenticated","aal":"aal1"}';

@@ -42,7 +42,13 @@ SELECT throws_ok($$DELETE FROM public.user_subscriptions$$,
   '42501', NULL, 'a user cannot delete a subscription');
 
 -- A strong-session admin, and the same admin without the second factor ------------------------
-SET LOCAL "request.jwt.claims" TO '{"sub":"5a200000-0000-4000-8000-0000000000c1","role":"authenticated","aal":"aal2"}';
+-- The session carries the TOTP entry an aal2 token has, verified just now.
+DO $claims$ BEGIN
+  PERFORM set_config('request.jwt.claims', jsonb_build_object(
+    'sub', '5a200000-0000-4000-8000-0000000000c1', 'role', 'authenticated', 'aal', 'aal2',
+    'amr', jsonb_build_array(jsonb_build_object('method', 'totp', 'timestamp', floor(extract(epoch FROM now()))))
+  )::text, true);
+END $claims$;
 
 SELECT results_eq($$SELECT status FROM public.user_subscriptions WHERE plan_id = 'sw_subs_plan' ORDER BY status$$,
   ARRAY['active', 'past_due'], 'a strong-session admin reads every subscription');

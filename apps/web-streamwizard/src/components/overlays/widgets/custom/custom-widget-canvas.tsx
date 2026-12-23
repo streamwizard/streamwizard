@@ -199,6 +199,7 @@ function CustomWidgetCanvasInner({ item, scene }: OverlayCanvasProps) {
         updateStateData((data) => applyEditorStateWrite(data, item.id, write));
       }}
       subscriberToken={scene.subscriber_token}
+      sceneId={scene.id}
       // Without it the widget knows there is no saved state to read yet.
       overlayItemId={isStored ? item.id : undefined}
       className="w-full h-full"

@@ -8,6 +8,13 @@ import { z } from "zod";
 // with no surprise transformation in between.
 const hostnamePattern = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 
+/** True when a URL carries no sign-in details, query string or fragment. */
+function isBaseAddress(value: string): boolean {
+  if (/[?#]/.test(value) || !URL.canParse(value)) return false;
+  const url = new URL(value);
+  return url.username === "" && url.password === "";
+}
+
 export const obsNodeCapacitySchema = z.object({
   name: z
     .string()
@@ -20,9 +27,15 @@ export const obsNodeCapacitySchema = z.object({
   // Optional: a blank field becomes null and the node fills it in itself
   // (http://<tailscale_ip>:3000) when it links. Set it here only to override
   // that, e.g. with a Cloudflare Tunnel hostname for browsers off the tailnet.
+  // Callers append their own paths to it, so it is the node's base address:
+  // http or https, a host, and an optional port and path.
   api_url: z.preprocess(
-    (v) => (typeof v === "string" && v.trim() === "" ? null : v),
-    z.string().url("Must be a valid URL").nullable(),
+    (v) => (typeof v === "string" ? (v.trim() === "" ? null : v.trim()) : v),
+    z
+      .url({ protocol: /^https?$/, error: "Must be a valid http:// or https:// URL" })
+      .max(2048, "Must be 2048 characters or fewer")
+      .refine(isBaseAddress, "Use the node's address only: no username, password, query or fragment")
+      .nullable(),
   ),
   max_instances: z.number().int().min(1, "Must be at least 1"),
 });

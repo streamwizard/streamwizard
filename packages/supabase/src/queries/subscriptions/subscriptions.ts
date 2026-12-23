@@ -19,8 +19,10 @@ export interface CloudObsPlanLimits {
 
 /**
  * Highest asset-storage quota (media library, R2) granted by any of the user's
- * active subscriptions, from plans.limits->storage->asset_quota_mb. Null when
- * no active plan grants one; callers fall back to the free default.
+ * subscriptions that still give access (get_product_access's can_access:
+ * active, trialing or past_due, period not over), from
+ * plans.limits->storage->asset_quota_mb. Null when no such plan grants one;
+ * callers fall back to the free default.
  */
 export async function getUserAssetQuotaMb(
   supabase: SupabaseClient<Database>,
@@ -30,7 +32,8 @@ export async function getUserAssetQuotaMb(
     .from("user_subscriptions")
     .select("plans(limits)")
     .eq("user_id", userId)
-    .in("status", ["active", "trialing", "past_due"]);
+    .in("status", ["active", "trialing", "past_due"])
+    .or(periodNotOverFilter());
   let max: number | null = null;
   for (const row of data ?? []) {
     const plan = Array.isArray(row.plans) ? row.plans[0] : row.plans;

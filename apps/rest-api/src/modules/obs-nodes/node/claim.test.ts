@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
 import { randomBytes } from "crypto";
 import { Hono } from "hono";
 
@@ -47,6 +47,7 @@ mock.module("@repo/supabase/queries/obs-nodes/node-api-keys", () => ({
 mock.module("@/lib/tailscale", () => ({ mintTailscaleAuthKey: async () => null }));
 
 const { claimObsNode } = await import("./claim");
+const mockedEnv = (await import("@/env")).env as Record<string, unknown>;
 const { obsNodeRoutes } = await import("@/modules/obs-nodes/routes");
 const app = new Hono().route("/", obsNodeRoutes);
 
@@ -128,5 +129,47 @@ describe("claimObsNode", () => {
     const result = await claimObsNode(input);
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.credentials).toMatchObject({ node_id: NODE_ID, hostname: "gpu-box-1" });
+  });
+});
+
+describe("metrics settings in an OBS node claim", () => {
+  const input = { token: "claim-token", gpu_bus_id: "PCI:0:1:0" };
+  const INFLUX = {
+    INFLUXDB_URL: "http://influx.test",
+    INFLUXDB_ORG: "org-test",
+    INFLUXDB_TOKEN: "rest-api-metrics-token-must-not-leave-rest-api",
+    INFLUXDB_OBS_NODE_TOKEN: "obs-node-metrics-token",
+    INFLUXDB_INGEST_NODE_TOKEN: "ingest-node-metrics-token",
+  };
+  const claimed = async () => {
+    const result = await claimObsNode(input);
+    if (!result.ok) throw new Error("claim failed");
+    return result.credentials as Record<string, unknown>;
+  };
+
+  afterEach(() => {
+    for (const key of Object.keys(INFLUX)) delete mockedEnv[key];
+  });
+
+  it("hands the node the OBS node token and no other", async () => {
+    Object.assign(mockedEnv, INFLUX);
+    const credentials = await claimed();
+    expect(credentials).toMatchObject({
+      INFLUXDB_URL: "http://influx.test",
+      INFLUXDB_ORG: "org-test",
+      INFLUXDB_TOKEN: "obs-node-metrics-token",
+    });
+    const raw = JSON.stringify(credentials);
+    expect(raw).not.toContain(INFLUX.INFLUXDB_TOKEN);
+    expect(raw).not.toContain(INFLUX.INFLUXDB_INGEST_NODE_TOKEN);
+  });
+
+  it("leaves the metrics settings out when there is no OBS node token", async () => {
+    Object.assign(mockedEnv, { ...INFLUX, INFLUXDB_OBS_NODE_TOKEN: undefined });
+    const credentials = await claimed();
+    for (const key of ["INFLUXDB_URL", "INFLUXDB_ORG", "INFLUXDB_TOKEN"]) expect(credentials).not.toHaveProperty(key);
+    const raw = JSON.stringify(credentials);
+    expect(raw).not.toContain(INFLUX.INFLUXDB_TOKEN);
+    expect(raw).not.toContain(INFLUX.INFLUXDB_INGEST_NODE_TOKEN);
   });
 });
