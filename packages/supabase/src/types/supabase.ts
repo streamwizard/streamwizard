@@ -6414,7 +6414,7 @@ export type Database = {
       }
       get_stream_data: { Args: { p_video_id: string }; Returns: Json }
       get_user_twitch_ids: { Args: never; Returns: string[] }
-      // Hand-edited for 20270108120000_role_change_actor (a full gen-types run pulls in unrelated drift)
+      // Hand-edited for 20270208120000_role_change_actor (a full gen-types run pulls in unrelated drift)
       grant_user_role: { Args: { p_actor: string; p_role: string; p_user_id: string }; Returns: string }
       increment_daily_activity: {
         Args: {
@@ -6453,7 +6453,7 @@ export type Database = {
         Returns: number
       }
       release_platform_event_locks: { Args: never; Returns: number }
-      // Hand-edited for 20270108120000_role_change_actor (a full gen-types run pulls in unrelated drift)
+      // Hand-edited for 20270208120000_role_change_actor (a full gen-types run pulls in unrelated drift)
       revoke_user_role: { Args: { p_actor: string; p_role_id: string }; Returns: undefined }
       remove_clip_from_folder: {
         Args: { p_clip_id: string; p_folder_id: string }

@@ -1,6 +1,6 @@
 -- Role changes made from the dashboard go through grant_user_role and
 -- revoke_user_role, which take the acting admin; the role change event names
--- that admin (20270108120000). Both are service role only.
+-- that admin (20270208120000). Both are service role only.
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
