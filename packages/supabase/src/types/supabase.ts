@@ -6373,6 +6373,34 @@ export type Database = {
           vod_offset: number
         }[]
       }
+      // Hand-edited for 20270114100500_clips_with_folders_scoped (a full gen-types run pulls in unrelated drift)
+      get_clips_with_folders: {
+        Args: { p_broadcaster_id?: string; p_limit?: number }
+        Returns: {
+          broadcaster_id: string
+          broadcaster_name: string
+          created_at: string
+          created_at_twitch: string
+          creator_id: string
+          creator_name: string
+          duration: number
+          embed_url: string
+          folders: Json
+          game_id: string
+          game_name: string
+          id: string
+          is_featured: boolean
+          language: string
+          thumbnail_url: string
+          title: string
+          twitch_clip_id: string
+          url: string
+          user_id: string
+          video_id: string
+          view_count: number
+          vod_offset: number
+        }[]
+      }
       get_product_access: {
         Args: { p_product_id: string }
         Returns: {
