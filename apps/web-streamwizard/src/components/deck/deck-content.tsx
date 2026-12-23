@@ -20,7 +20,6 @@ import {
   cn,
 } from "@repo/ui";
 import { AlertTriangle, Loader2, MonitorOff, Radio, Square, Wifi, WifiOff } from "lucide-react";
-import { getMyLatestInstanceAction } from "@/actions/obs/nodes";
 import { setSceneOverride } from "@/actions/irl/auto-switcher";
 import type { AutoSwitcherConfigRow } from "@repo/supabase/queries/irl/auto-switcher";
 import { toggleInstance } from "@/lib/obs/instance-actions";
@@ -30,6 +29,7 @@ import { useObsInstanceSession } from "@/hooks/obs/use-obs-instance-session";
 import { useObsReconnectOnWake } from "@/hooks/obs/use-obs-reconnect-on-wake";
 import { useDeckTabs } from "@/hooks/deck/use-deck-tabs";
 import { ObsBootProgress } from "@/components/shared/obs/obs-boot-progress";
+import { ObsLoadError } from "@/components/shared/obs/obs-load-error";
 import { ObsOfflineState } from "@/components/shared/obs/obs-offline-state";
 import { ObsLifecycleBanner } from "@/components/shared/obs/obs-lifecycle-banner";
 import { FeatureDisabledBanner } from "@/components/shared/feature-disabled-banner";
@@ -100,6 +100,7 @@ export function DeckContent({
     containerStatus,
     setContainerStatus,
     loadError,
+    retryLoad,
     obs,
     awaitingConnectRef,
     selfInitiatedRef,
@@ -311,6 +312,8 @@ export function DeckContent({
               ? "Connecting…"
               : containerStatus === "running"
               ? "Disconnected"
+              : containerStatus === "unknown"
+              ? "Status unknown"
               : "Offline"}
           </Badge>
         </div>
@@ -341,12 +344,7 @@ export function DeckContent({
             actionsRef={saveBarActionsRef}
           />
         ) : loadError ? (
-          <Card>
-            <CardContent className="flex flex-col items-center gap-3 py-10 text-center">
-              <AlertTriangle className="h-6 w-6 text-destructive" />
-              <p className="text-sm">{loadError}</p>
-            </CardContent>
-          </Card>
+          <ObsLoadError message={loadError} onRetry={retryLoad} />
         ) : containerStatus === "unknown" ? (
           <Card>
             <CardContent className="flex items-center justify-center py-12">

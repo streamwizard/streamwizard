@@ -16,10 +16,8 @@ export function useCloudObsInstance() {
   const session = useObsInstanceSession();
   const {
     instanceId,
-    setInstanceId,
     apiUrl,
-    setApiUrl,
-    setObsWsPassword,
+    trackInstance,
     containerStatus,
     setContainerStatus,
     obs,
@@ -47,9 +45,7 @@ export function useCloudObsInstance() {
         return;
       }
       awaitingConnectRef.current = true;
-      setInstanceId(data.instance.id);
-      setApiUrl(data.apiUrl);
-      setObsWsPassword(data.password);
+      trackInstance({ id: data.instance.id, apiUrl: data.apiUrl, password: data.password });
       setContainerStatus("running");
       toast.success("Cloud OBS launched", {
         description: "Your container is booting. Give it a few seconds.",
@@ -83,6 +79,7 @@ export function useCloudObsInstance() {
         toast.success("Starting your container", { description: "OBS is booting up." });
       } else {
         awaitingConnectRef.current = false;
+        obs.disconnect();
         toast.success("Container stopped");
       }
     } catch (err) {
@@ -109,6 +106,8 @@ export function useCloudObsInstance() {
     instanceId,
     apiUrl,
     containerStatus,
+    loadError: session.loadError,
+    retryLoad: session.retryLoad,
     obs,
     launching,
     launchError,
