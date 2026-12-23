@@ -1,6 +1,6 @@
 -- Media library rows are read-only for users (20261003120000); uploads reserve
 -- quota through reserve_user_asset and are confirmed through
--- confirm_user_asset, both service role only (20261003120100, 20270113120000).
+-- confirm_user_asset, both service role only (20261003120100, 20270213120000).
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
