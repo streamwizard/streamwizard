@@ -26,6 +26,7 @@ const raidFlow = readDefinition({
 
 type Opts = {
   allow?: boolean;
+  maxPerMinute?: number;
   exists?: boolean;
   /** The run in the database is still running with nothing in its history. */
   noSteps?: boolean;
@@ -58,7 +59,7 @@ type Opts = {
 
 function harness(opts: Opts = {}) {
   const skipLines = new Set<string>();
-  const runs: { id: string; finished?: unknown }[] = [];
+  const runs: { id: string; finished?: { status: string; error: string | null } }[] = [];
   let startFailures = opts.failStart ?? 0;
   const queued: { job: StepJob; jobId: string }[] = [];
   const told: WorkflowRunMessage[] = [];
@@ -113,7 +114,7 @@ function harness(opts: Opts = {}) {
       if (opts.liveFails) throw new Error("db blip");
       return opts.live ?? true;
     },
-    maxRunsPerMinute: async () => (opts.limits ? 1 : 30),
+    maxRunsPerMinute: async () => opts.maxPerMinute ?? (opts.limits ? 1 : 30),
     allowRun: opts.limits?.allowRun ?? (async () => opts.allow ?? true),
     startRun: async (run) => {
       if (startFailures-- > 0) throw new Error("db blip");
@@ -173,6 +174,22 @@ describe("intake", () => {
     expect(h.queued).toEqual([]);
     // Analytics counts every one of them.
     expect(h.counted).toEqual(["twitch.raid rate_limited", "twitch.raid rate_limited"]);
+  });
+
+  test("a minute full of chat commands leaves a raid its run, and the other way around", async () => {
+    const limits = createRateLimits(memoryStore(), () => 0);
+    let events = 0;
+    const starts = async (event: EventJob["event"], times: number) => {
+      const h = harness({ limits, maxPerMinute: 30 });
+      let started = 0;
+      for (let i = 0; i < times; i++) started += (await h.intake.handle({ ...raidJob, event: { ...event, id: `event-${++events}` } })).started.length;
+      return { started, skipped: h.runs.flatMap((run) => run.finished?.error ?? []) };
+    };
+    expect(await starts(twitchChatMessage.sample, 31)).toEqual({ started: 30, skipped: ["Skipped: chat started more than 30 runs in one minute."] });
+    expect(await starts(twitchRaid.sample, 1)).toEqual({ started: 1, skipped: [] });
+
+    expect((await starts(twitchRaid.sample, 40)).started).toBe(29);
+    expect((await starts(twitchChatMessage.sample, 1)).started).toBe(0);
   });
 
   test("loop guard: our own chat messages are ignored", async () => {

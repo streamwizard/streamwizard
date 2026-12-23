@@ -26,8 +26,10 @@ workflow-maintenance worker ──► daily retention purge and orphaned-run cle
 - **Job ids are deterministic** (`@repo/workflows/queues`), so a repeated
   event or step is a no-op instead of a second run.
 - **Limits:** steps per run and runs per minute come from
-  `workflow_plan_limits` (cached 60 s); the per-minute counter and the loop
-  guard (ids of chat messages we sent, chain depth) live in Redis.
+  `workflow_plan_limits` (cached 60 s). Chat has its own runs per minute, as
+  many as all other events together get, so neither can use up the other's.
+  The counters and the loop guard (ids of chat messages we sent, chain depth)
+  live in Redis.
 - **Chat triggers** check "who can use this" (`@repo/workflows/audience`)
   and the cooldowns before a run is made. A message that doesn't pass is
   dropped without a history row; badge facts come first, follow age and sub
