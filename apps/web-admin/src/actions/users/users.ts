@@ -22,7 +22,7 @@ import { PERMANENT_BAN, type BanNote } from "@/lib/users/user-auth";
 import { helixConfigured, loadUserEventSub } from "@/lib/users/user-eventsub-server";
 import { userDisplayName } from "@/lib/users/users";
 import { revokeWsSockets } from "@/lib/ws-revoke";
-import type { ModerationResult } from "@/types/users";
+import type { ResultWithWarnings } from "@/types/users";
 
 // Admin actions on one user (/users/[id]). Plan grants live in
 // actions/users/subscriptions.ts. Role and Discord changes are logged to
@@ -267,7 +267,7 @@ async function removeUserTotp(actorId: string, userId: string, factorId: string)
 
 // ── Ban, unban, delete ──────────────────────────────────────────────────────
 
-const failure = (error: string | null): ModerationResult => ({ error, warnings: [] });
+const failure = (error: string | null): ResultWithWarnings => ({ error, warnings: [] });
 
 /** Admins can't be banned or deleted from here: take the role away first, on purpose. */
 async function guardTarget({ userId: actorId, adminClient }: AdminContext, userId: string) {
@@ -288,7 +288,7 @@ async function deleteAllEventSub(twitchUserId: string): Promise<number> {
 export async function banUserAction(
   userId: string,
   options: { reason: string; banDiscord: boolean; stopEventSub: boolean },
-): Promise<ModerationResult> {
+): Promise<ResultWithWarnings> {
   try {
     const ctx = await requireAdminContext();
     const parsed = banSchema.safeParse({ userId, ...options });
@@ -300,7 +300,7 @@ export async function banUserAction(
   }
 }
 
-async function banUser(ctx: AdminContext, options: z.infer<typeof banSchema>): Promise<ModerationResult> {
+async function banUser(ctx: AdminContext, options: z.infer<typeof banSchema>): Promise<ResultWithWarnings> {
   const { userId, reason } = options;
   const actorId = ctx.userId;
   const { error: guardError, user } = await guardTarget(ctx, userId);
@@ -381,7 +381,7 @@ async function banUser(ctx: AdminContext, options: z.infer<typeof banSchema>): P
   return { error: null, warnings };
 }
 
-export async function unbanUserAction(userId: string, options: { unbanDiscord: boolean }): Promise<ModerationResult> {
+export async function unbanUserAction(userId: string, options: { unbanDiscord: boolean }): Promise<ResultWithWarnings> {
   try {
     const ctx = await requireAdminContext();
     const parsed = unbanSchema.safeParse({ userId, ...options });
@@ -392,7 +392,7 @@ export async function unbanUserAction(userId: string, options: { unbanDiscord: b
   }
 }
 
-async function unbanUser({ userId: actorId, adminClient }: AdminContext, options: z.infer<typeof unbanSchema>): Promise<ModerationResult> {
+async function unbanUser({ userId: actorId, adminClient }: AdminContext, options: z.infer<typeof unbanSchema>): Promise<ResultWithWarnings> {
   const { userId } = options;
   const user = await getAdminUser(adminClient, userId);
   if (!user) return failure("User not found.");
@@ -454,7 +454,7 @@ async function unbanUser({ userId: actorId, adminClient }: AdminContext, options
 export async function deleteUserAction(
   userId: string,
   options: { confirmation: string; banDiscord: boolean },
-): Promise<ModerationResult> {
+): Promise<ResultWithWarnings> {
   try {
     const ctx = await requireAdminContext();
     const parsed = deleteSchema.safeParse({ userId, ...options });
@@ -465,7 +465,7 @@ export async function deleteUserAction(
   }
 }
 
-async function deleteUser(ctx: AdminContext, options: z.infer<typeof deleteSchema>): Promise<ModerationResult> {
+async function deleteUser(ctx: AdminContext, options: z.infer<typeof deleteSchema>): Promise<ResultWithWarnings> {
   const { userId } = options;
   const { userId: actorId, adminClient: client } = ctx;
   const { error: guardError, user } = await guardTarget(ctx, userId);

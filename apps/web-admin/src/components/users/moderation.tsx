@@ -26,7 +26,7 @@ import {
   removeUserTotpAction,
   unbanUserAction,
 } from "@/actions/users/users";
-import type { ModerationResult } from "@/types/users";
+import { reportResult } from "@/components/users/report-result";
 import {
   ResponsiveDialog,
   ResponsiveDialogContent,
@@ -45,17 +45,6 @@ interface Controlled {
 
 // Primary button on top in the phone drawer, like the desktop footer puts it last.
 const FOOTER = "max-md:flex-col-reverse";
-
-/** Toasts the outcome; side-step failures show as one warning so nothing is silently skipped. */
-function report(result: ModerationResult, done: string): boolean {
-  if (result.error) {
-    toast.error(result.error, { description: result.warnings.join(" ") || undefined });
-    return false;
-  }
-  if (result.warnings.length) toast.warning(done, { description: result.warnings.join(" ") });
-  else toast.success(done);
-  return true;
-}
 
 function CheckRow({
   id,
@@ -103,7 +92,7 @@ export function BanUserDialog({
   const submit = () => {
     startTransition(async () => {
       const result = await banUserAction(userId, { reason, banDiscord: hasDiscord && banDiscord, stopEventSub: hasTwitch && stopEventSub });
-      if (!report(result, `${name} is banned.`)) return;
+      if (!reportResult(result, `${name} is banned.`)) return;
       onOpenChange(false);
       setReason("");
       router.refresh();
@@ -180,7 +169,7 @@ export function UnbanDialog({
     event.preventDefault();
     startTransition(async () => {
       const result = await unbanUserAction(userId, { unbanDiscord: discordBanned && unbanDiscord });
-      if (!report(result, `${name} can sign in again.`)) return;
+      if (!reportResult(result, `${name} can sign in again.`)) return;
       onOpenChange(false);
       router.refresh();
     });
@@ -241,7 +230,7 @@ export function DeleteUserDialog({
   const submit = () => {
     startTransition(async () => {
       const result = await deleteUserAction(userId, { confirmation, banDiscord: hasDiscord && banDiscord });
-      if (!report(result, `${name}'s account is deleted.`)) return;
+      if (!reportResult(result, `${name}'s account is deleted.`)) return;
       onOpenChange(false);
       router.push("/users");
     });
