@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 
 const ACTOR = "aaaaaaaa-0000-4000-8000-000000000001";
 const TARGET = "bbbbbbbb-0000-4000-8000-000000000002";
@@ -15,6 +15,8 @@ let listFactorsFails = false;
 let deleteFactorFails = false;
 let discordSignIn: "removed" | "none" | "last_method" = "removed";
 let linkedDiscordId: string | null = null;
+/** The admin log: action, whom it is about, result. */
+let logRows: string[] = [];
 
 const userRoles = {
   select: () => userRoles,
@@ -110,6 +112,11 @@ mock.module("@repo/supabase/queries/workflows/shared", () => ({ ...realShared, s
 const realEvents = await import("@repo/supabase/queries/platform/events");
 mock.module("@repo/supabase/queries/platform/events", () => ({ ...realEvents, logPlatformEvent: async () => {} }));
 
+const insertLog = spyOn(await import("@repo/supabase/queries/platform/admin-actions"), "insertAdminAction").mockImplementation(async (_client, row) => {
+  logRows.push(`${row.action} ${row.subject_user_id} ${row.result}`);
+});
+afterAll(() => insertLog.mockRestore());
+
 const { banUserAction, deleteUserAction, removeUserTotpAction, resyncEventSubAction, setAdminRoleAction, unlinkDiscordAction } =
   await import("./users");
 
@@ -124,6 +131,7 @@ beforeEach(() => {
   deleteFactorFails = false;
   discordSignIn = "removed";
   linkedDiscordId = null;
+  logRows = [];
 });
 
 describe("removeUserTotpAction", () => {
@@ -220,11 +228,13 @@ describe("unlinkDiscordAction", () => {
     linkedDiscordId = "500000000000000001";
     expect(await unlinkDiscordAction(TARGET)).toEqual({ error: null });
     expect(calls).toEqual([`remove-discord-sign-in ${TARGET}`, `delete-discord-link ${TARGET}`]);
+    expect(logRows).toEqual([`users.unlink-discord ${TARGET} done`]);
   });
 
-  test("removes a sign-in that was left without a link", async () => {
+  test("removes a sign-in that was left without a link, and that is in the admin log too", async () => {
     expect(await unlinkDiscordAction(TARGET)).toEqual({ error: null });
     expect(calls).toEqual([`remove-discord-sign-in ${TARGET}`]);
+    expect(logRows).toEqual([`users.unlink-discord ${TARGET} done`]);
   });
 
   test("keeps everything when Discord is their only way to sign in", async () => {
@@ -232,6 +242,7 @@ describe("unlinkDiscordAction", () => {
     discordSignIn = "last_method";
     expect((await unlinkDiscordAction(TARGET)).error).toContain("only way to sign in");
     expect(calls).toEqual([`remove-discord-sign-in ${TARGET}`]);
+    expect(logRows).toEqual([`users.unlink-discord ${TARGET} failed`]);
   });
 
   test("says so when there is no Discord at all", async () => {

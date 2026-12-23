@@ -182,40 +182,40 @@ async function setAdminRole(ctx: AdminContext, userId: string, admin: boolean): 
 }
 
 export async function unlinkDiscordAction(userId: string): Promise<Result> {
-  const failed = "Couldn't unlink Discord. Try again?";
   try {
     const { adminClient: client, userId: actorId } = await requireAdminContext();
     const id = guidSchema.safeParse(userId);
     if (!id.success) return { error: NO_USER };
 
-    // The sign-in first: while it is there, that Discord account still opens this one.
-    const signIn = await removeDiscordSignIn(client, id.data);
-    if (signIn === "last_method") return { error: "Discord is their only way to sign in, so it can't be unlinked." };
-
-    const discordUserId = await getDiscordUserIdByUserId(client, id.data);
-    if (!discordUserId) {
-      if (signIn === "none") return { error: "This user has no Discord account linked." };
-      revalidateUser(id.data);
-      return { error: null };
-    }
-
-    // Best effort, like the user's own unlink: take back the Verified Member
-    // role. A Discord failure must not block the unlink itself.
-    const discord = getDiscordContext();
-    if (discord) {
-      try {
-        await removeVerifiedRole(client, discord, discordUserId);
-      } catch (error) {
-        reportError(error, "users.unlink-discord-role");
-      }
-    }
-
-    await logged(actorId, "users.unlink-discord", { userId: id.data }, () => deleteDiscordIntegration(client, id.data));
-    revalidateUser(id.data);
-    return { error: null };
+    const result = await logged(actorId, "users.unlink-discord", { userId: id.data }, () => unlinkDiscord(client, id.data));
+    if (!result.error) revalidateUser(id.data);
+    return result;
   } catch (error) {
-    return toActionError(error, "users.unlink-discord", failed);
+    return toActionError(error, "users.unlink-discord", "Couldn't unlink Discord. Try again?");
   }
+}
+
+async function unlinkDiscord(client: AdminContext["adminClient"], userId: string): Promise<Result> {
+  // The sign-in first: while it is there, that Discord account still opens this one.
+  const signIn = await removeDiscordSignIn(client, userId);
+  if (signIn === "last_method") return { error: "Discord is their only way to sign in, so it can't be unlinked." };
+
+  const discordUserId = await getDiscordUserIdByUserId(client, userId);
+  if (!discordUserId) return { error: signIn === "none" ? "This user has no Discord account linked." : null };
+
+  // Best effort, like the user's own unlink: take back the Verified Member
+  // role. A Discord failure must not block the unlink itself.
+  const discord = getDiscordContext();
+  if (discord) {
+    try {
+      await removeVerifiedRole(client, discord, discordUserId);
+    } catch (error) {
+      reportError(error, "users.unlink-discord-role");
+    }
+  }
+
+  await deleteDiscordIntegration(client, userId);
+  return { error: null };
 }
 
 /**

@@ -48,6 +48,7 @@ const ACTIONS = {
   // Alerts
   "alerts.silence": { label: "silenced an alert" },
   "alerts.unsilence": { label: "ended an alert's silence" },
+  "alerts.close": { label: "closed an alert" },
   "alerts.save-notifications": { label: "changed where alerts go" },
   "alerts.test-notification": { label: "sent a test alert" },
   "alerts.save-rule": { label: "changed an alert rule" },
