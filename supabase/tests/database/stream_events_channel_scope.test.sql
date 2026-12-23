@@ -1,6 +1,6 @@
 -- stream_events is written by the server only, an event belongs to a stream of
 -- its own channel, and a user reads the live status of their own channel
--- (20261230121100).
+-- (20261231120100).
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
