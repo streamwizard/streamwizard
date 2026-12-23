@@ -113,8 +113,10 @@ export async function unlinkDiscord() {
   // Best-effort: a failure here must not block the disconnect itself.
   await revokeVerifiedRole(supabase, user.id);
 
+  // Service role: users cannot delete the row themselves, so the role above
+  // is always taken back first. The id comes from the session.
   try {
-    await deleteDiscordIntegration(supabase, user.id);
+    await deleteDiscordIntegration(supabaseAdmin, user.id);
   } catch (error) {
     reportAndRedirect(error, "/error");
   }

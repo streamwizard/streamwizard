@@ -6394,15 +6394,18 @@ export type Database = {
         Returns: boolean
       }
       jwt_broadcaster_id: { Args: never; Returns: string }
-      link_discord_integration: {
-        Args: {
-          p_avatar: string
-          p_discord_user_id: string
-          p_discord_username: string
-          p_email: string
-        }
-        Returns: undefined
-      }
+      // Hand-edited for 20270119120100_link_discord_from_identity (a full gen-types run pulls in unrelated drift)
+      link_discord_integration:
+        | { Args: { p_discord_user_id: string }; Returns: undefined }
+        | {
+            Args: {
+              p_avatar: string
+              p_discord_user_id: string
+              p_discord_username: string
+              p_email: string
+            }
+            Returns: undefined
+          }
       next_ticket_number: { Args: { p_guild_id: string }; Returns: number }
       record_guild_member_join: {
         Args: { p_guild_id: string; p_member_count: number; p_user_id: string }

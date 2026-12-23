@@ -145,25 +145,18 @@ export async function getAllDiscordIntegrations(client: DBClient) {
   return data ?? [];
 }
 
-export async function linkDiscordIntegration(
-  client: DBClient,
-  profile: {
-    discord_user_id: string;
-    discord_username: string;
-    avatar: string | null;
-    email: string | null;
-  },
-) {
-  const { error } = await client.rpc("link_discord_integration", {
-    p_discord_user_id: profile.discord_user_id,
-    p_discord_username: profile.discord_username,
-    p_avatar: profile.avatar ?? "",
-    p_email: profile.email ?? "",
-  });
+/**
+ * Links one of the signed-in user's own Discord identities (RLS client: the
+ * function reads the caller from the session). The name and picture are read
+ * from that identity in the database, so only the id is passed.
+ */
+export async function linkDiscordIntegration(client: DBClient, discordUserId: string) {
+  const { error } = await client.rpc("link_discord_integration", { p_discord_user_id: discordUserId });
 
   if (error) throw error;
 }
 
+/** Service-role client: signed-in users cannot delete the row themselves. */
 export async function deleteDiscordIntegration(client: DBClient, userId: string) {
   const { error } = await client.from("integrations_discord").delete().eq("user_id", userId);
   if (error) throw error;
