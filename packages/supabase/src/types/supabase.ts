@@ -2688,6 +2688,8 @@ export type Database = {
           closed_by_name: string | null
           opener_name: string | null
           transcript_message_count: number | null
+          // Hand-edited for 20270205100000_discord_ticket_files_purged_at (a full gen-types run pulls in unrelated drift)
+          transcript_files_purged_at: string | null
           transcript_purged_at: string | null
           transcript_saved_at: string | null
           category: string
@@ -2730,6 +2732,8 @@ export type Database = {
           closed_by_name?: string | null
           opener_name?: string | null
           transcript_message_count?: number | null
+          // Hand-edited for 20270205100000_discord_ticket_files_purged_at (a full gen-types run pulls in unrelated drift)
+          transcript_files_purged_at?: string | null
           transcript_purged_at?: string | null
           transcript_saved_at?: string | null
           category: string
@@ -2772,6 +2776,8 @@ export type Database = {
           closed_by_name?: string | null
           opener_name?: string | null
           transcript_message_count?: number | null
+          // Hand-edited for 20270205100000_discord_ticket_files_purged_at (a full gen-types run pulls in unrelated drift)
+          transcript_files_purged_at?: string | null
           transcript_purged_at?: string | null
           transcript_saved_at?: string | null
           category?: string
@@ -6292,6 +6298,11 @@ export type Database = {
         Args: { p_actor_user_id?: string; p_reason?: string; p_twitch_user_id: string }
         Returns: string
       }
+      // Hand-edited for 20270204100200_delete_user_data_by_user_id (a full gen-types run pulls in unrelated drift)
+      delete_user_data_by_user_id: {
+        Args: { p_actor_user_id?: string; p_reason?: string; p_user_id: string }
+        Returns: string
+      }
       overlay_widget_source_snapshot: {
         Args: { p_widget_id: string }
         Returns: Json
@@ -6414,6 +6425,8 @@ export type Database = {
       }
       get_stream_data: { Args: { p_video_id: string }; Returns: Json }
       get_user_twitch_ids: { Args: never; Returns: string[] }
+      // Hand-edited for 20270208120000_role_change_actor (a full gen-types run pulls in unrelated drift)
+      grant_user_role: { Args: { p_actor: string; p_role: string; p_user_id: string }; Returns: string }
       increment_daily_activity: {
         Args: {
           p_date: string
@@ -6451,6 +6464,8 @@ export type Database = {
         Returns: number
       }
       release_platform_event_locks: { Args: never; Returns: number }
+      // Hand-edited for 20270208120000_role_change_actor (a full gen-types run pulls in unrelated drift)
+      revoke_user_role: { Args: { p_actor: string; p_role_id: string }; Returns: undefined }
       remove_clip_from_folder: {
         Args: { p_clip_id: string; p_folder_id: string }
         Returns: undefined

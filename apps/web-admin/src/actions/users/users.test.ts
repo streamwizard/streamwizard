@@ -18,17 +18,18 @@ const userRoles = {
   select: () => userRoles,
   eq: () => userRoles,
   maybeSingle: async () => ({ data: roleRow, error: null }),
-  insert: () => {
-    calls.push("insert-role");
-    return { select: () => ({ single: async () => ({ data: { id: "role-1" }, error: null }) }) };
-  },
-  delete: () => ({
-    eq: async () => {
-      calls.push("delete-role");
-      return { error: null };
-    },
-  }),
 };
+
+// Role writes go through the database functions that take the acting admin.
+async function roleRpc(name: string) {
+  dbCalls++;
+  if (name === "grant_user_role") {
+    calls.push("insert-role");
+    return { data: "role-1", error: null };
+  }
+  calls.push("delete-role");
+  return { data: null, error: null };
+}
 
 // Spread the real exports: bun shares module mocks across test files.
 const realAssertAdmin = await import("@/lib/auth/assert-admin");
@@ -52,6 +53,7 @@ mock.module("@repo/supabase/next/admin", () => ({
       dbCalls++;
       return userRoles;
     },
+    rpc: roleRpc,
   }),
   supabaseAdmin: {
     auth: {

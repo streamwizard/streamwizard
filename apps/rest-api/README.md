@@ -47,6 +47,7 @@ src/
     cms/          the check and publishing of a scheduled post that is due, cleanup of blog and guide images (uploads that were never finished, files that were replaced) and of ended preview links, content-stats/ (how posts are read), monthly message about old posts
     cms-drafts/   the API for an admin's AI agent: routes.ts, schemas.ts, drafts.ts (what it can do), new-draft.ts (from its text to a draft), proposals.ts (a change to a post), store.ts (the database)
     discord-live/ go-live posts, live role, role sweeper
+    discord-tickets/ purged-files.ts (image copies of tickets whose conversation was purged)
     eventsub/     routes.ts (webhook mount), handler registry, handlers/
     obs-nodes/
       routes.ts   every /api/obs-nodes route, /instances included
@@ -97,6 +98,10 @@ It doesn't look for files under `cms/` without a row. The key doesn't say which 
 ## Replaced image files
 
 `modules/cms/replaced-files.ts` deletes the old file of a blog or guide image that got another file in web-admin, 30 days after the replacement. Until then cached pages, share cards and open editors can still load it. Every hour (first pass 4 minutes after boot) it takes at most 100 files from `cms_replaced_files`; `cms_replaced_files_to_delete` leaves out a file that an image or a live post still uses. The file goes first and its row last, so a file that couldn't be deleted is tried again. It needs the four `R2_*` variables and logs like the one above, as `[cms-replaced-files]`. Both share `modules/cms/file-sweeper.ts`.
+
+## Files of purged Discord tickets
+
+`modules/discord-tickets/purged-files.ts` deletes the image copies of a Discord ticket once the database has purged its conversation, 12 months after it closed (`purge_old_discord_ticket_transcripts`, pg_cron, nightly). The bot keeps those copies under `discord-tickets/<guild id>/<ticket id>/`. Every 6 hours (first pass 7 minutes after boot) it takes at most 100 tickets that are purged and not yet stamped, deletes the ticket's folder and then sets `discord_tickets.transcript_files_purged_at`. A folder that couldn't be deleted leaves the ticket unstamped, so the next pass tries again. It needs the four `R2_*` variables; when it runs, the log says `[discord-ticket-files] active`, and a pass that did something logs how much.
 
 ## Ended preview links
 

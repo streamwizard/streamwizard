@@ -28,6 +28,9 @@ out that `NODE_ID`, along with the rest of the node's `.env`, during linking.
    `http://<tailscale-ip>:3000` once it has joined Tailscale (step 5). Set it
    by hand only to override that, e.g. with a Cloudflare Tunnel hostname when
    browsers outside the tailnet need to reach the node.
+   When set, it is the node's base address: `http://` or `https://`, a host,
+   and an optional port and path, with no username, password, query or
+   fragment.
 
    Everything else about the physical node — `gpu_bus_id`, `total_vram_mb`,
    `ram_total_mb`, `cpu_cores`, `gpu_model`, `storage_total_mb`, `hostname`,
@@ -113,8 +116,10 @@ out that `NODE_ID`, along with the rest of the node's `.env`, during linking.
    { "tailscale_ip": "100.64.0.10" }
    ```
 
-   rest-api stores `tailscale_ip` on the row and, if `api_url` is still
-   blank, sets it to `http://<tailscale_ip>:3000`. An admin-set `api_url` is
+   `tailscale_ip` is the node's tailnet IPv4 address (`tailscale ip -4`,
+   inside `100.64.0.0/10`); any other value gets a 400. rest-api stores it on
+   the row and, if `api_url` is still blank, sets it to
+   `http://<tailscale_ip>:3000`. An admin-set `api_url` is
    never overwritten. The node then **writes `.env`** from the claim response
    (including `TAILSCALE_IP`) and **sets its own hostname** to the returned
    `hostname` (`hostnamectl set-hostname`, `/etc/hosts`' `127.0.1.1` line, and
