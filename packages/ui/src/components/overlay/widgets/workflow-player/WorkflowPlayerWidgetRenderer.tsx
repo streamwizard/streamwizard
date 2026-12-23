@@ -52,8 +52,8 @@ export function WorkflowPlayerWidgetRenderer({ item, scene, isEditor = false }: 
     });
   }, [token, wsUrl, item.id]);
 
-  const nextScreen = useCallback(() => setLines((l) => ({ ...l, screen: advanceQueue(l.screen) })), []);
-  const nextSound = useCallback(() => setLines((l) => ({ ...l, sound: advanceQueue(l.sound) })), []);
+  const nextScreen = useCallback((done: ScreenCommand) => setLines((l) => ({ ...l, screen: advanceQueue(l.screen, done) })), []);
+  const nextSound = useCallback((done: SoundCommand) => setLines((l) => ({ ...l, sound: advanceQueue(l.sound, done) })), []);
 
   const { current } = lines.screen;
   const playingSound = lines.sound.current;

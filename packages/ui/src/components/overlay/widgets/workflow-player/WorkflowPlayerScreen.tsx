@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useEditorAudioMuted } from "../../hooks/use-editor-audio";
 import { getDesignSize } from "../../lib/item-scale";
 import type { OverlayItem } from "../../types/item";
@@ -161,14 +161,15 @@ function Media({ command, cfg, radius, onDone }: { command: ScreenCommand; cfg: 
  * time, and leaves with the exit effect before `onGone`. Keyed by the command,
  * so each one starts fresh.
  */
-export function WorkflowPlayerScreen({ command, cfg, item, onGone }: { command: ScreenCommand; cfg: Config; item: OverlayItem; onGone(): void }) {
+export function WorkflowPlayerScreen({ command, cfg, item, onGone }: { command: ScreenCommand; cfg: Config; item: OverlayItem; onGone(command: ScreenCommand): void }) {
   const [leaving, setLeaving] = useState(false);
   const [leave] = useState(() => () => setLeaving(true));
+  const gone = useCallback(() => onGone(command), [command, onGone]);
   const exitMs = cfg.animationOut === "none" ? 0 : cfg.animationOutSeconds * 1000;
 
   // A video says itself when it's done.
   useTimeUp(leaving || command.command === "play_video" ? null : command.maxDurationMs, leave);
-  useTimeUp(leaving ? exitMs : null, onGone);
+  useTimeUp(leaving ? exitMs : null, gone);
 
   const effect = leaving ? alertEffectStyle(cfg.animationOut, exitMs) : alertEffectStyle(cfg.animationIn, cfg.animationInSeconds * 1000);
   return (
@@ -190,7 +191,8 @@ export function WorkflowPlayerScreen({ command, cfg, item, onGone }: { command: 
 }
 
 /** One sound, heard next to whatever is on screen. */
-export function WorkflowPlayerSound({ command, onGone }: { command: SoundCommand; onGone(): void }) {
+export function WorkflowPlayerSound({ command, onGone }: { command: SoundCommand; onGone(command: SoundCommand): void }) {
+  const gone = useCallback(() => onGone(command), [command, onGone]);
   const muted = useEditorAudioMuted();
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const mutedRef = useRef(muted);
@@ -205,22 +207,22 @@ export function WorkflowPlayerSound({ command, onGone }: { command: SoundCommand
     audio.volume = command.volume;
     audio.muted = mutedRef.current;
     audioRef.current = audio;
-    audio.addEventListener("ended", onGone);
-    audio.addEventListener("error", onGone);
+    audio.addEventListener("ended", gone);
+    audio.addEventListener("error", gone);
     // Refused in a normal tab nobody clicked in yet: on to the next one.
     let stopped = false;
     audio.play().catch(() => {
-      if (!stopped) onGone();
+      if (!stopped) gone();
     });
     return () => {
       stopped = true;
-      audio.removeEventListener("ended", onGone);
-      audio.removeEventListener("error", onGone);
+      audio.removeEventListener("ended", gone);
+      audio.removeEventListener("error", gone);
       audio.pause();
       audioRef.current = null;
     };
-  }, [command, onGone]);
+  }, [command, gone]);
 
-  useTimeUp(command.maxDurationMs, onGone);
+  useTimeUp(command.maxDurationMs, gone);
   return null;
 }
