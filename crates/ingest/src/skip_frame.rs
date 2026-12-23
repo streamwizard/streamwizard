@@ -36,7 +36,8 @@
 //!   4), which is the zero vector to the previous picture. The slice is a
 //!   `TRAIL_R` with its own short-term RPS {−1}, POC = the last picture's +
 //!   1, SAO, TMVP and deblocking off. Not supported: separate colour
-//!   planes, profiles past RExt (SCC changes the slice syntax).
+//!   planes, profiles past RExt (SCC changes the slice syntax), pictures
+//!   larger than 4K.
 //!
 //! The state follows the real access units the output muxed ([`SkipFrames::observe`]):
 //! parameter sets, the last picture's `frame_num` / POC. After skip frames
@@ -57,7 +58,9 @@ use bits::{BitReader, BitWriter, rbsp};
 #[cfg(test)]
 use cabac::Ctx;
 use cabac::hevc_skip_slice_data;
-use params::{H264Sps, HevcSps, Pps, parse_h264_sps, parse_hevc_sps, parse_pps};
+use params::{
+    H264Sps, HEVC_MAX_LUMA_SAMPLES, HevcSps, Pps, parse_h264_sps, parse_hevc_sps, parse_pps,
+};
 
 // ---------------------------------------------------------------------------
 // The generator
@@ -303,6 +306,9 @@ impl SkipFrames {
                 }
                 if sps.profile_idc > 4 {
                     return Err(Unsupported::Sps("HEVC profile past RExt (SCC syntax)"));
+                }
+                if sps.width * sps.height > HEVC_MAX_LUMA_SAMPLES {
+                    return Err(Unsupported::Sps("HEVC picture larger than 4K"));
                 }
             }
         }

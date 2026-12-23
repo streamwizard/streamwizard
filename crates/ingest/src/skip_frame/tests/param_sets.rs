@@ -324,6 +324,36 @@ fn hevc_size_not_a_multiple_of_the_min_cb_is_refused() {
     assert!(parse_hevc_sps(&big_ctb.rbsp()).is_none());
 }
 
+/// HEVC skip frames are made up to 4K, in any shape. A larger picture is
+/// known but gets none, also after a smaller one with the same SPS id.
+#[test]
+fn hevc_pictures_larger_than_4k_get_no_skip_frame() {
+    let mut g = SkipFrames::new(VideoCodec::Hevc);
+    g.observe(&pps_nal(VideoCodec::Hevc, 0, 0));
+    for (width, height, made) in [
+        (3840, 2176, true),
+        (2304, 4096, true),
+        (4096, 2312, false),
+        (8192, 4320, false),
+        (64, 64, true),
+        (16_384, 16_384, false),
+    ] {
+        let sps = HevcSpsBits {
+            width,
+            height,
+            ..Default::default()
+        };
+        g.observe(&sps.nal());
+        g.observe(&hevc_trail_slice(3));
+        let want = if made {
+            Ok(())
+        } else {
+            Err(Unsupported::Sps("HEVC picture larger than 4K"))
+        };
+        assert_eq!(g.next_frame().map(|_| ()), want, "{width}x{height}");
+    }
+}
+
 /// SWIRL-204: `ue(v)` values that would overflow the parsers'
 /// sums are refused, not wrapped (or a panic in debug builds).
 #[test]
