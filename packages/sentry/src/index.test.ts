@@ -170,6 +170,13 @@ describe("createErrorLimiter", () => {
     expect(results).toEqual([true, true, true, true, true, false, false]);
   });
 
+  it("lets a new error through after 500 of another one", () => {
+    const { allow } = limiter(20, 200);
+    const stuck = Array.from({ length: 500 }, (_, n) => allow(errorEvent("Error", `request ${n} timed out`)));
+    expect(stuck.filter(Boolean)).toHaveLength(20);
+    expect(allow(errorEvent("TypeError", "undefined is not a function"))).toBe(true);
+  });
+
   it("keys message-only events on the message", () => {
     expect(errorLimitKey({ message: "Supabase returned 503 for query 42" })).toBe(
       "Supabase returned <n> for query <n>",

@@ -36,6 +36,9 @@ export const SUPABASE_DB_CONN_CRIT_PCT = 95;
 export const SUPABASE_DB_DISK_WARN_PCT = 80;
 export const SUPABASE_DB_DISK_CRIT_PCT = 90;
 export const SUPABASE_SCRAPE_SILENT_MIN = 10;
+/** Errors Sentry refused in 24 hours. A few are a short burst; more means the
+ *  quota is used up. */
+export const SENTRY_REFUSED_WARN = 10;
 /** Deadlocks in the last 15 min above which supabase.deadlocks warns. 0 means
  * any deadlock at all — a healthy app should never produce one. */
 export const SUPABASE_DEADLOCKS_WARN = 0;

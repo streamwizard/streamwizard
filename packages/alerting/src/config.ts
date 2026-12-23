@@ -63,6 +63,15 @@ export const alertConfig = {
   get telegramBotToken() {
     return optional("TELEGRAM_BOT_TOKEN");
   },
+  /** Says which Sentry organization the errors go to, as apps/alert-worker's
+   * sentry.ts reads it. */
+  get sentryDsn() {
+    return optional("SENTRY_DSN_ALERT_WORKER") ?? optional("SENTRY_DSN");
+  },
+  /** Reads Sentry's own statistics (rule sentry.errors_refused, off without it). */
+  get sentryStatsToken() {
+    return optional("SENTRY_STATS_TOKEN");
+  },
   /** Where the web-admin dashboard lives; adds an "Open dashboard" button
    * to Discord alerts when set. */
   get monitorBaseUrl() {

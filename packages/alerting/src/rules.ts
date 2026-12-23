@@ -9,6 +9,7 @@ import { obsNodeRules } from "./rules/obs-nodes";
 import { probeRules } from "./rules/probes";
 import { streamQualityRules } from "./rules/stream-quality";
 import { proxmoxRules } from "./rules/proxmox";
+import { sentryRules } from "./rules/sentry";
 import { websocketRules } from "./rules/websocket";
 
 // The rule catalog (monitoring plan v2.2 §4) lives in ./rules, one module per
@@ -41,6 +42,7 @@ export function buildRules(overrides: RuleOverrides = {}): AlertRule[] {
     ...backupRules(overrides),
     ...proxmoxRules(overrides),
     ...appRules(overrides),
+    ...sentryRules(overrides),
   ];
 }
 
@@ -64,6 +66,7 @@ const RULE_GROUPS: Record<string, string> = {
   vm: "Proxmox VMs",
   app: "Apps",
   server: "Dokploy server",
+  sentry: "Sentry",
 };
 
 export interface RuleCatalogEntry {

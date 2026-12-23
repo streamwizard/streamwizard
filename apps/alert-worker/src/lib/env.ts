@@ -69,6 +69,11 @@ const schema = z.object({
 
   // Sentry
   SENTRY_DSN: z.string().url().optional(),
+  // Comes before SENTRY_DSN when both are set (src/sentry.ts).
+  SENTRY_DSN_ALERT_WORKER: z.string().optional(),
+  // Counts the errors Sentry refused (rule sentry.errors_refused). Without it
+  // that rule stays quiet.
+  SENTRY_STATS_TOKEN: z.string().optional(),
   SENTRY_RELEASE: z.string().optional(),
 });
 

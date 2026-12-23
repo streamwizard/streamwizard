@@ -212,11 +212,12 @@ function assignMasked(target: object, key: string | number, depth: number): void
 // for three weeks (ALERT-WORKER-1, Aug–Sep 2026). This is the safety net for
 // the next loop nobody has written a limit for yet: per process, the same
 // error goes through at most `perKey` times a day, and all errors together at
-// most `total` times a day. The window is a day, not an hour, because the
-// whole org gets ~167 errors a day on the free plan: 20 a day from one stuck
-// loop in prod and staging is ~1.2k a month, 10 an hour would be ~14k. Code
-// that already throttles its own reports (the alert engine, the EventSub
-// receiver) stays under both.
+// most `total` times a day. Repeats that are dropped don't count toward the
+// total, so a stuck loop leaves room for a new error. The window is a day, not
+// an hour, because the whole org gets ~167 errors a day on the free plan: 20 a
+// day from one stuck loop in prod and staging is ~1.2k a month, 10 an hour
+// would be ~14k. Code that already throttles its own reports (the alert engine,
+// the EventSub receiver) stays under both.
 export interface ErrorLimiterOptions {
   perKey: number;
   total: number;
@@ -249,13 +250,15 @@ export function createErrorLimiter(options: ErrorLimiterOptions): (event: Event)
       warned.clear();
     }
     const key = errorLimitKey(event);
-    const keyCount = (perKey.get(key) ?? 0) + 1;
-    perKey.set(key, keyCount);
-    total++;
-    if (keyCount <= options.perKey && total <= options.total) return true;
+    const sent = perKey.get(key) ?? 0;
+    if (sent < options.perKey && total < options.total) {
+      perKey.set(key, sent + 1);
+      total++;
+      return true;
+    }
 
     // One line per key per window, so the log itself can't become the flood.
-    const reason = keyCount > options.perKey ? key : "all errors";
+    const reason = sent >= options.perKey ? key : "all errors";
     if (!warned.has(reason)) {
       warned.add(reason);
       console.warn(`[sentry] dropping "${reason}" until the daily error budget resets`);
