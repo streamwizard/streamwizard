@@ -181,6 +181,8 @@ test("an unreadable line doesn't stop the events after it", async () => {
 });
 
 test("a reconnect asks Docker for everything since the last event", async () => {
+  // On a whole second: nanoseconds don't fit in a number, so some milliseconds come back one lower.
+  jest.advanceTimersByTime(SECOND - (Date.now() % SECOND));
   const startedAt = Date.now();
   startEventListener();
   await advance(60 * SECOND);
