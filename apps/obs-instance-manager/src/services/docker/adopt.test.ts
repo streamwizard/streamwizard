@@ -1,5 +1,5 @@
 import { test, expect, mock, beforeEach } from "bun:test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -70,16 +70,20 @@ mock.module("@/services/docker/gpu-recovery", () => ({
   handleGpuXserverEvent: async () => {},
   queueIfGpuCorrelated: () => false,
 }));
+const { setAsideUnpulledConfig } = await import("@/services/storage/obs-config/set-aside");
+const { hasPulledConfig } = await import("@/services/storage/obs-config/manifest");
 mock.module("@/services/storage/obs-config", () => ({
+  hasPulledConfig,
+  setAsideUnpulledConfig,
   persistAndRemoveLocalConfig: async (_u: string, id: string) => {
     calls.persisted.push(id);
     await rm(join(BASE, id), { recursive: true, force: true });
   },
-  removeLocalConfig: (id: string) => rm(join(BASE, id), { recursive: true, force: true }),
 }));
 
 const { handleContainerDieEvent, handleContainerStartEvent, handlePeerStartEvent } = await import("./event-listener");
 const { reconcileContainers } = await import("./reconcile");
+const { withInstanceLock } = await import("@/utils/instance-lock");
 
 const event = (Action: string, id: string, exitCode = "143") =>
   JSON.stringify({ Action, Actor: { ID: id, Attributes: { name: NAME, exitCode } } });
@@ -87,7 +91,7 @@ const event = (Action: string, id: string, exitCode = "143") =>
 async function writeConfig(): Promise<void> {
   await mkdir(join(BASE, ID, "obs-studio"), { recursive: true });
   await writeFile(join(BASE, ID, "obs-studio", "global.ini"), "x");
-  await writeFile(join(BASE, ID, ".sync-manifest.json"), "{}");
+  await writeFile(join(BASE, ID, ".sync-manifest.json"), '{"version":1,"pulled":true,"config":{},"media":{}}');
 }
 
 // What Docker recreates for a removed bind source, plus a blank OBS writing into it.
@@ -106,7 +110,7 @@ beforeEach(async () => {
   calls.persisted = [];
   calls.networkLists = 0;
   refreshFails = false;
-  await rm(join(BASE, ID), { recursive: true, force: true });
+  for (const dir of await readdir(BASE)) await rm(join(BASE, dir), { recursive: true, force: true });
 });
 
 test("docker restart: start inside the grace window re-links, die handler keeps the config dir", async () => {
@@ -136,6 +140,22 @@ test("start after the config dir was removed: container stopped and removed, row
   expect(calls.updates).toEqual([]);
   expect(rows[ID].status).toBe("stopped");
   expect(await Bun.file(join(BASE, ID, "obs-studio", "global.ini")).exists()).toBe(false);
+});
+
+test("a container that is gone once the lock is free is not linked", async () => {
+  await writeConfig();
+  rows[ID] = { ...rows[ID], container_id: null, status: "error" };
+
+  // Its start event waits for the start that made it, which fails and removes it.
+  const starting = withInstanceLock(ID, async () => {
+    await new Promise((r) => setTimeout(r, 5));
+    containerStatus = "not_found";
+  });
+  await Promise.all([starting, handleContainerStartEvent(event("start", "failed"))]);
+
+  expect(rows[ID]).toMatchObject({ container_id: null, status: "error" });
+  expect(calls.updates).toEqual([]);
+  expect(calls.remove).toEqual([]);
 });
 
 test("die then delete during the grace period: config is not pushed", async () => {
@@ -176,7 +196,7 @@ test("reconcile removes a running orphan whose config dir is gone", async () => 
 
   expect(calls.remove).toEqual(["orphan"]);
   expect(rows[ID]).toMatchObject({ container_id: null, status: "stopped" });
-  expect(await Bun.file(join(BASE, ID)).exists()).toBe(false);
+  expect(await readdir(BASE)).toEqual([`.set-aside-${ID}`]);
 });
 
 test("reconcile only logs an orphan with no DB row", async () => {
