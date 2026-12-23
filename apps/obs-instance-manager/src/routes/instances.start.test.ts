@@ -38,6 +38,7 @@ mock.module("@/middleware/auth", () => ({
 }));
 mock.module("@/clients/streamwizard-api/instances", () => ({
   countActiveInstances: async () => 0,
+  getInstanceByIdAdmin: async () => null,
   insertInstance: async (row: Record<string, unknown>) => {
     calls.insert.push(row);
     return row;
