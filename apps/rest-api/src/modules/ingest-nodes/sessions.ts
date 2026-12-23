@@ -71,6 +71,7 @@ export async function openSession(
     insertIngestSession(supabase, {
       user_id: owner.user_id,
       key_id: owner.key_id,
+      stream_key_prefix: owner.key_prefix,
       protocol,
       remote_ip: remote_ip ?? null,
       node_id: nodeId,

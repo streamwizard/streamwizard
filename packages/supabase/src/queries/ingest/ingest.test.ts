@@ -113,7 +113,16 @@ function subscription(overrides: Row = {}): Row {
 let keys: Row[];
 
 beforeEach(() => {
-  keys = [{ id: "key-1", user_id: "u1", label: "Camera 1", stream_key_hash: hashStreamKey("sk-live"), is_active: true }];
+  keys = [
+    {
+      id: "key-1",
+      user_id: "u1",
+      label: "Camera 1",
+      stream_key_hash: hashStreamKey("sk-live"),
+      stream_key_prefix: "sk-live",
+      is_active: true,
+    },
+  ];
 });
 
 describe("hashStreamKey", () => {
@@ -135,7 +144,12 @@ describe("getStreamKeyOwner", () => {
 
   test("an active key whose owner has an active plan opens", async () => {
     const client = fakeClient({ ingest_stream_keys: keys, user_subscriptions: [subscription()] });
-    expect(await getStreamKeyOwner(client, "sk-live", "cloud_obs")).toEqual({ user_id: "u1", key_id: "key-1", label: "Camera 1" });
+    expect(await getStreamKeyOwner(client, "sk-live", "cloud_obs")).toEqual({
+      user_id: "u1",
+      key_id: "key-1",
+      label: "Camera 1",
+      key_prefix: "sk-live",
+    });
   });
 
   test("a trialing plan with a period still running opens", async () => {
