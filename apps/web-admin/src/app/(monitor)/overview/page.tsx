@@ -3,9 +3,9 @@ import { Alert, AlertDescription, AlertTitle } from "@repo/ui/components/ui/aler
 import { AttentionList } from "@/components/overview/attention-list";
 import { KeyNumbers } from "@/components/overview/key-numbers";
 import { LiveNow } from "@/components/overview/live-now";
-import { OverviewRefresh } from "@/components/overview/overview-refresh";
 import { Shortcuts } from "@/components/overview/shortcuts";
 import { StatusStrip } from "@/components/overview/status-strip";
+import { AutoRefresh } from "@/components/shared/auto-refresh";
 import { PageHeader } from "@/components/shared/page/page-header";
 import { SectionHeading } from "@/components/shared/page/section-heading";
 import { loadOverview } from "@/lib/overview/overview-data";
@@ -20,14 +20,14 @@ export default async function OverviewDashboard() {
 
   return (
     <div className="space-y-6 md:space-y-8">
-      <OverviewRefresh />
+      <AutoRefresh renderedAt={new Date().toISOString()} complete={data.failed.length === 0} everyMs={60_000} />
       <PageHeader title="Dashboard" description={`What needs you, and how ${data.env} is doing. Refreshes every minute.`} />
 
       {data.failed.length > 0 && (
         <Alert>
           <TriangleAlert aria-hidden />
           <AlertTitle>Some of this page couldn&apos;t load</AlertTitle>
-          <AlertDescription>Missing: {data.failed.join(", ")}. The rest is up to date.</AlertDescription>
+          <AlertDescription>Missing: {data.failed.join(", ")}. Everything else loaded.</AlertDescription>
         </Alert>
       )}
 

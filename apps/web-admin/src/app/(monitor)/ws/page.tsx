@@ -10,6 +10,7 @@ import { SectionHeading } from "@/components/shared/page/section-heading";
 import { StatCard } from "@/components/shared/stat-card";
 import { ChartGrid, StatGrid } from "@/components/shared/stat-grid";
 import { fetchWsMetrics } from "@/lib/ws/ws-metrics";
+import { weightedMean } from "@/lib/weighted-mean";
 
 export const dynamic = "force-dynamic";
 
@@ -51,10 +52,7 @@ export default async function WsDashboard() {
   const errorCount1h = (authFailureCount1h ?? 0) + (dropCount1h ?? 0);
 
   const subscriberDurations = (connectionDuration ?? []).filter((d) => d.role === "subscriber");
-  const avgSubscriberDurationMs =
-    subscriberDurations.length > 0
-      ? subscriberDurations.reduce((acc, d) => acc + d.avgMs, 0) / subscriberDurations.length
-      : null;
+  const avgSubscriberDurationMs = weightedMean(subscriberDurations.map((d) => ({ mean: d.avgMs, count: d.count })));
 
   const roomCount = (event: "created" | "deleted") => sum((roomEvents ?? []).filter((e) => e.event === event));
   const estimatedActiveRooms = roomEvents && Math.max(0, roomCount("created") - roomCount("deleted"));

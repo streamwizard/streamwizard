@@ -1,6 +1,5 @@
 "use client";
 
-import useSWR from "swr";
 import { Card, CardContent, CardHeader, CardTitle } from "@repo/ui";
 import type { ObsInstanceSnapshot, ObsNodeSnapshot } from "@repo/metrics";
 import type { ObsNode } from "@repo/supabase/queries/obs-nodes/nodes";
@@ -9,9 +8,9 @@ import { ObsInstanceTable } from "@/components/obs/obs-instance-table";
 import { DataList, type DataColumn } from "@/components/shared/data-list";
 import { StatCard } from "@/components/shared/stat-card";
 import { StatGrid } from "@/components/shared/stat-grid";
-import { fetcher, formatBandwidth } from "@/lib/utils";
+import { usePoll } from "@/hooks/use-poll";
+import { formatBandwidth } from "@/lib/utils";
 import { formatMb } from "@/lib/format";
-import { useRefreshInterval } from "@/providers/refresh-interval-context";
 import { useBandwidthUnit } from "@/providers/bandwidth-unit-context";
 import type { FleetNode } from "@/lib/nodes/node-fleet";
 import { isGuid } from "@repo/schemas/ids";
@@ -221,17 +220,15 @@ export interface ObsFleetData {
   fleet: FleetNode[];
   nodeSnapshot: ObsNodeSnapshot[];
   instanceSnapshot: ObsInstanceSnapshot[];
+  /** True when not everything could be read. */
+  incomplete?: boolean;
 }
 
 /** The Fleet tab above the charts: stats, the node list and the running
  *  instances. One poll of the metrics API feeds all three, so the numbers on
  *  top move together with the rows under them. */
 export function ObsFleetOverview({ initial, facts }: { initial: ObsFleetData; facts: ObsNodeFacts[] }) {
-  const { interval } = useRefreshInterval();
-  const { data } = useSWR<Partial<ObsFleetData>>("/api/metrics/obs", fetcher, {
-    fallbackData: initial,
-    refreshInterval: interval,
-  });
+  const { data } = usePoll<Partial<ObsFleetData>>("/api/metrics/obs", { fallbackData: initial });
 
   const fleet = data?.fleet ?? initial.fleet;
   const nodeSnapshot = data?.nodeSnapshot ?? initial.nodeSnapshot;

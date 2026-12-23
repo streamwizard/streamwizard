@@ -41,6 +41,8 @@ function statusLabel(status: ConnectionStatus): { text: string; variant: BadgeVa
   switch (status) {
     case "live":
       return { text: "Online", variant: "default" };
+    case "behind":
+      return { text: "Not up to date", variant: "outline" };
     case "connecting":
       return { text: "Connecting…", variant: "secondary" };
     case "unreachable":
@@ -194,6 +196,7 @@ export function NodeInstanceList({ nodeId, hasApiUrl, instances, metrics, pendin
 
 export function NodeDetailClient({ node }: { node: ObsNode }) {
   const { status, latest, buffer } = useNodeMetricsStream(node.id, node.status, node.api_url);
+  const connected = status === "live" || status === "behind";
   const [instances, setInstances] = useState<ObsNodeInstanceOwner[]>([]);
   const [pendingInstanceId, setPendingInstanceId] = useState<string | null>(null);
   const [removeTarget, setRemoveTarget] = useState<ObsNodeInstanceOwner | null>(null);
@@ -324,7 +327,7 @@ export function NodeDetailClient({ node }: { node: ObsNode }) {
         <CardContent className="space-y-4">
           {node.status !== "linked" ? (
             <p className="text-sm text-muted-foreground">Metrics are available once this node is linked.</p>
-          ) : status !== "live" || !latest ? (
+          ) : !connected || !latest ? (
             <p className="text-sm text-muted-foreground">
               {status === "connecting"
                 ? "Connecting to the node's metrics stream…"

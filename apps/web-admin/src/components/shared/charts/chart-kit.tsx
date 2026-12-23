@@ -1,18 +1,18 @@
 "use client";
 
 import type { ReactElement } from "react";
-import useSWR from "swr";
 import { ResponsiveContainer } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@repo/ui";
 import { ChartEmptyState } from "@/components/shared/charts/chart-empty-state";
-import { fetcher, formatTime } from "@/lib/utils";
-import { useRefreshInterval } from "@/providers/refresh-interval-context";
+import { usePoll } from "@/hooks/use-poll";
+import { formatTime } from "@/lib/utils";
+import { weightedMean } from "@/lib/weighted-mean";
 import { useTimeRange } from "@/providers/time-range-context";
 
 /**
  * The bits every monitor chart repeated verbatim: the palette, the tooltip
  * chrome, the axis tick sizing, the card + empty-state + responsive-container
- * shell, and the SWR poll bound to the page's range and refresh interval.
+ * shell, and the poll bound to the page's range and refresh interval.
  */
 
 export const CHART_COLORS = [
@@ -52,6 +52,24 @@ export function stackByTime<T extends { time: string; count: number }>(
     const key = seriesKey(point);
     row[key] = ((row[key] as number | undefined) ?? 0) + point.count;
   });
+}
+
+/**
+ * One row per timestamp with a column per series, averaged over every
+ * measurement behind the points: `count` is how many a point stands for.
+ */
+export function meanByTime(points: { time: string; series: string; mean: number; count: number }[]): ChartRow[] {
+  const parts = new Map<string, typeof points>();
+  for (const point of points) {
+    const key = `${point.time} ${point.series}`;
+    parts.set(key, [...(parts.get(key) ?? []), point]);
+  }
+  return rowsByTime(
+    [...parts.values()].map((group) => ({ time: group[0]!.time, series: group[0]!.series, mean: weightedMean(group) })),
+    (row, { series, mean }) => {
+      if (mean !== null) row[series] = Math.round(mean);
+    },
+  );
 }
 
 /** stackByTime's general form: the caller writes whatever columns it wants per point. */
@@ -140,15 +158,7 @@ export function ChartUnavailable({ title }: { title: string }) {
  * chart never flashes empty on mount.
  */
 export function useMetricsPoll<T>(endpoint: string, fallbackData: T): T {
-  const { interval } = useRefreshInterval();
   const { range } = useTimeRange();
-  const { data } = useSWR<T>(
-    `${endpoint}?range=${range.fluxRange}&window=${range.window}`,
-    fetcher,
-    {
-      fallbackData,
-      refreshInterval: interval,
-    },
-  );
+  const { data } = usePoll<T>(`${endpoint}?range=${range.fluxRange}&window=${range.window}`, { fallbackData });
   return data ?? fallbackData;
 }

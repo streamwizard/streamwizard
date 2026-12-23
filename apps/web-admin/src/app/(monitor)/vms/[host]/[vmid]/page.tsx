@@ -29,7 +29,7 @@ import {
   vmHostHref,
   vmStatusDisplay,
 } from "@/lib/vms/vm-format";
-import { AutoRefresh } from "@/components/vms/auto-refresh";
+import { AutoRefresh } from "@/components/shared/auto-refresh";
 import { formatBytes } from "@/lib/format";
 import { fetchGuestSeries, getVm, guestRef } from "@/lib/vms/vms";
 import { PageCrumb } from "@/lib/nav/crumbs";
@@ -69,7 +69,7 @@ export default async function VmDetailPage({ params }: { params: Promise<{ host:
     fetchGuestSeries(host, vmid, "24h", "1h"),
   ]);
 
-  const { guest, metrics, alertRules: enabled, stale } = vm;
+  const { guest, metrics, alertRules: enabled, stale, failed } = vm;
   const ref = guestRef(vm);
   const api = `/api/metrics/vms?host=${encodeURIComponent(host)}&vmid=${vmid}`;
   const status = vmStatusDisplay(guest.status || "unknown");
@@ -87,7 +87,7 @@ export default async function VmDetailPage({ params }: { params: Promise<{ host:
   // back in source order, with the Alerts card as the column beside the charts.
   return (
     <div className="flex flex-col gap-6">
-      <AutoRefresh />
+      <AutoRefresh renderedAt={new Date().toISOString()} complete={failed.length === 0} />
       <PageCrumb label={name} href={`/vms/${encodeURIComponent(host)}/${guest.vmid}`} />
       <div className="order-1 space-y-2 lg:order-none">
         <PageHeader title={name} description={`${guest.type}/${guest.vmid}`}>

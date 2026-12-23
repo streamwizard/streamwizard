@@ -28,23 +28,7 @@ export async function GET(request: Request) {
   const fluxRange = searchParams.get("range") ?? "24h";
   const window = searchParams.get("window") ?? "1h";
 
-  const [
-    cpuRes,
-    ramRes,
-    gpuRes,
-    encoderRes,
-    powerRes,
-    nvencSessionsRes,
-    nvencFpsRes,
-    vramRes,
-    instanceCountRes,
-    rxRes,
-    txRes,
-    snapshotRes,
-    instanceSnapshotRes,
-    registeredIdsRes,
-    fleetRes,
-  ] = await Promise.allSettled([
+  const results = await Promise.allSettled([
     queryObsNodeCpu(fluxRange, window),
     queryObsNodeRam(fluxRange, window),
     queryObsNodeGpuUtil(fluxRange, window),
@@ -61,6 +45,23 @@ export async function GET(request: Request) {
     getRegisteredNodeIds("obs_nodes"),
     getFleet("obs"),
   ]);
+  const [
+    cpuRes,
+    ramRes,
+    gpuRes,
+    encoderRes,
+    powerRes,
+    nvencSessionsRes,
+    nvencFpsRes,
+    vramRes,
+    instanceCountRes,
+    rxRes,
+    txRes,
+    snapshotRes,
+    instanceSnapshotRes,
+    registeredIdsRes,
+    fleetRes,
+  ] = results;
 
   // null (not []) keeps filterToRegistered permissive when the registry is down.
   const registeredIds = settled(registeredIdsRes, null, "obs registered ids");
@@ -97,5 +98,6 @@ export async function GET(request: Request) {
       nodeNames,
     ),
     fleet,
+    incomplete: results.some((r) => r.status === "rejected"),
   });
 }

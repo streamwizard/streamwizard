@@ -105,7 +105,7 @@ export async function ObsFleetTab() {
 
   return (
     <>
-      <ObsFleetOverview initial={{ fleet, nodeSnapshot, instanceSnapshot }} facts={facts} />
+      <ObsFleetOverview initial={{ fleet, nodeSnapshot, instanceSnapshot, incomplete: snapshotRes.status === "rejected" }} facts={facts} />
 
       <CollapsibleCharts>
         <section className="space-y-3">

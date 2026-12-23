@@ -59,6 +59,8 @@ export interface EventsubMetrics {
   helixConfigured: boolean;
   /** True for each source that failed this load. */
   errors: Record<EventsubSource, boolean>;
+  /** True when any source failed: the page isn't up to date then (hooks/use-poll.ts). */
+  incomplete: boolean;
   conduit: HelixConduit | null;
   /** Helix answered, but the configured conduit isn't among the app's conduits. */
   conduitMissing: boolean;
@@ -79,6 +81,7 @@ export const EMPTY_EVENTSUB_METRICS: EventsubMetrics = {
   generatedAt: new Date(0).toISOString(),
   helixConfigured: false,
   errors: { helix: false, subscriptions: false, influx: false, lifecycle: false },
+  incomplete: false,
   conduit: null,
   conduitMissing: false,
   subscriptions: null,
@@ -181,15 +184,18 @@ export async function fetchEventsubMetrics(fluxRange = "24h", window = "15m"): P
   const influx = [heartbeats, shardThroughput, eventsByType, typeTotals, transport, connectionCounts, revocations];
   const conduitResult = settled(conduit, null, "eventsub helix conduit");
 
+  const errors = {
+    helix: conduit.status === "rejected",
+    subscriptions: subscriptions.status === "rejected",
+    influx: influx.some((r) => r.status === "rejected"),
+    lifecycle: lifecycle.status === "rejected",
+  };
+
   return {
     generatedAt: new Date().toISOString(),
     helixConfigured: configured,
-    errors: {
-      helix: conduit.status === "rejected",
-      subscriptions: subscriptions.status === "rejected",
-      influx: influx.some((r) => r.status === "rejected"),
-      lifecycle: lifecycle.status === "rejected",
-    },
+    errors,
+    incomplete: Object.values(errors).includes(true),
     conduit: conduitResult?.conduit ?? null,
     conduitMissing: conduitResult?.missing ?? false,
     subscriptions: settled(subscriptions, null, "eventsub helix subscriptions"),

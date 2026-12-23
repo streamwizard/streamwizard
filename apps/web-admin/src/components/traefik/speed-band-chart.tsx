@@ -1,12 +1,10 @@
 "use client";
 
-import useSWR from "swr";
 import { Bar, BarChart, CartesianGrid, Legend, Tooltip, XAxis, YAxis } from "recharts";
 import { AXIS_TICK, CHART_TOOLTIP_STYLE, ChartCard, LEGEND_WRAPPER_STYLE, rowsByTime } from "@/components/shared/charts/chart-kit";
 import type { NodeMetricPoint } from "@/components/shared/charts/node-metric-chart";
-import { useRefreshInterval } from "@/providers/refresh-interval-context";
+import { usePoll } from "@/hooks/use-poll";
 import { useTimeRange } from "@/providers/time-range-context";
-import { fetcher } from "@/lib/utils";
 
 interface Props {
   title: string;
@@ -30,11 +28,9 @@ const formatShare = (value: number) => `${value > 0 && value < 10 ? value.toFixe
  * Traefik's histogram has, so the page shows the steps themselves.
  */
 export function SpeedBandChart({ title, apiPath, initialData, initialOrder }: Props) {
-  const { interval } = useRefreshInterval();
   const { range } = useTimeRange();
-  const { data } = useSWR<{ speedBands: NodeMetricPoint[]; speedBandOrder: string[] }>(`${apiPath}&range=${range.fluxRange}&window=${range.window}`, fetcher, {
+  const { data } = usePoll<{ speedBands: NodeMetricPoint[]; speedBandOrder: string[] }>(`${apiPath}&range=${range.fluxRange}&window=${range.window}`, {
     fallbackData: { speedBands: initialData, speedBandOrder: initialOrder },
-    refreshInterval: interval,
   });
   const points = data?.speedBands ?? initialData;
   const order = data?.speedBandOrder ?? initialOrder;

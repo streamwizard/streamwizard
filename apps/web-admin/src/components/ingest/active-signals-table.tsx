@@ -1,14 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import useSWR from "swr";
 import { Radio } from "lucide-react";
 import { Badge, Card, CardContent, CardHeader, CardTitle } from "@repo/ui";
 import type { ActiveIngestSignal } from "@repo/metrics";
 import { DataList, type DataColumn } from "@/components/shared/data-list";
 import { LocalTime } from "@/components/shared/local-time";
-import { cn, fetcher } from "@/lib/utils";
-import { useRefreshInterval } from "@/providers/refresh-interval-context";
+import { usePoll } from "@/hooks/use-poll";
+import { cn } from "@/lib/utils";
 import { useIngestLive } from "@/providers/ingest-live-context";
 import type { LiveStreamEntry } from "@/lib/monitor/ingest-live-ws";
 import { isGuid } from "@repo/schemas/ids";
@@ -199,11 +198,9 @@ export function IngestStreamList({ rows, nodeNames }: { rows: IngestStreamRow[];
 // up as two rows. Fed by the monitor socket where it has the stream, and by
 // the polled InfluxDB snapshot for everything else.
 export function ActiveSignalsTable({ initialData, nodeNames }: Props) {
-  const { interval } = useRefreshInterval();
   const { streams } = useIngestLive();
-  const { data: raw } = useSWR<{ activeSignals?: ActiveIngestSignal[] | null }>("/api/metrics/ingest", fetcher, {
+  const { data: raw } = usePoll<{ activeSignals?: ActiveIngestSignal[] | null }>("/api/metrics/ingest", {
     fallbackData: { activeSignals: initialData },
-    refreshInterval: interval,
   });
 
   const { activeSignals = initialData } = raw ?? {};

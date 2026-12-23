@@ -80,7 +80,7 @@ export async function IngestFleetTab() {
     <>
       <IngestFleetOverview
         // Registry + health + latest resource snapshot, one row per node.
-        initial={{ ingestNodes: mergeIngestNodes(fleet, hostSnapshot), activeSignals }}
+        initial={{ ingestNodes: mergeIngestNodes(fleet, hostSnapshot), activeSignals, incomplete: activeSignals === null }}
         initialReporting={new Set(hostCpu.map((p) => p.nodeId)).size}
         initialRegistered={registeredIds?.size ?? null}
         facts={facts}

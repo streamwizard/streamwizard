@@ -1,5 +1,6 @@
 import { runFluxQuery, assertValidFluxDuration } from "../query-client";
 import { fluxFrom } from "../buckets";
+import { meanWithCount } from "./mean-with-count";
 
 export interface HttpRequestPoint {
   time: string;
@@ -7,7 +8,10 @@ export interface HttpRequestPoint {
   method: string;
   route: string;
   status: string;
+  /** Mean of this series in the window. */
   durationMs: number;
+  /** How many requests that mean is over. */
+  count: number;
 }
 
 export interface HttpErrorRatePoint {
@@ -26,12 +30,10 @@ export interface HttpRouteStatPoint {
 
 export async function queryHttpRequests(fluxRange = "24h", window = "1h"): Promise<HttpRequestPoint[]> {
   assertValidFluxDuration(fluxRange, "range");
-  assertValidFluxDuration(window, "window");
-  const query = `
-    ${fluxFrom("http_request", `-${fluxRange}`)}
+  const durations = `${fluxFrom("http_request", `-${fluxRange}`)}
       |> filter(fn: (r) => r._measurement == "http_request")
-      |> filter(fn: (r) => r._field == "duration_ms")
-      |> aggregateWindow(every: ${window}, fn: mean, createEmpty: false)
+      |> filter(fn: (r) => r._field == "duration_ms")`;
+  const query = `${meanWithCount(durations, window)}
       |> yield(name: "http_requests")
   `;
   return runFluxQuery(query, (row) => ({
@@ -40,7 +42,8 @@ export async function queryHttpRequests(fluxRange = "24h", window = "1h"): Promi
     method: row.method ?? "unknown",
     route: row.route ?? "unknown",
     status: row.status ?? "unknown",
-    durationMs: Number(row._value),
+    durationMs: Number(row.mean),
+    count: Number(row.count),
   }));
 }
 

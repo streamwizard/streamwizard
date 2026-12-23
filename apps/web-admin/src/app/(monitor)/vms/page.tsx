@@ -6,7 +6,7 @@ import { getGuestNet } from "@/lib/vms/pve";
 import { OtherVms } from "@/components/vms/other-vms";
 import { HostCard } from "@/components/vms/host-card";
 import { VmTable } from "@/components/vms/vm-table";
-import { AutoRefresh } from "@/components/vms/auto-refresh";
+import { AutoRefresh } from "@/components/shared/auto-refresh";
 import { getVmOverview, guestRef, splitVms, toTableRow, type VmOverview } from "@/lib/vms/vms";
 
 export const dynamic = "force-dynamic";
@@ -16,9 +16,14 @@ export default async function VmsPage() {
   try {
     overview = await getVmOverview();
   } catch (error) {
-    return <VmsMessage>{(error as Error).message}</VmsMessage>;
+    return (
+      <VmsMessage>
+        <AutoRefresh renderedAt={new Date().toISOString()} complete={false} />
+        {(error as Error).message}
+      </VmsMessage>
+    );
   }
-  const { hosts, vms } = overview;
+  const { hosts, vms, failed } = overview;
   const { ours, others } = splitVms(vms);
 
   if (hosts.length === 0 && vms.length === 0) {
@@ -35,7 +40,7 @@ export default async function VmsPage() {
 
   return (
     <div className="space-y-6">
-      <AutoRefresh />
+      <AutoRefresh renderedAt={new Date().toISOString()} complete={failed.length === 0} />
       <VmsPageHeader />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

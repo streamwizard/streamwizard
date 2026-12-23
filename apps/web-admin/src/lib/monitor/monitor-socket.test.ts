@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { createServiceTokenVerifier, resetSigningKey, type ServiceJwk, type ServiceTokenVerifier } from "@repo/service-token";
 
 let isAdmin = true;
@@ -79,6 +79,28 @@ describe("runMonitorSocket", () => {
     expect(statuses).toEqual(["connecting", "connected"]);
     expect(messages).toEqual([{ kind: "snapshot" }]);
     stop();
+  });
+
+  test("an open socket that goes silent is disconnected, and dialled again", async () => {
+    // Every timer runs a hundred times as fast: the server's snapshots come each 50 ms.
+    const realSetTimeout = globalThis.setTimeout;
+    const fast = spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, ms = 0) => realSetTimeout(run, ms / 100)) as typeof setTimeout);
+    const statuses: string[] = [];
+    const stop = runMonitorSocket("ws://ws.test", { onStatus: (s) => statuses.push(s), onMessage: () => {} });
+    await waitFor(() => FakeSocket.opened.length === 1);
+    FakeSocket.opened[0]!.onopen?.();
+    for (let i = 0; i < 5; i++) {
+      await Bun.sleep(50);
+      FakeSocket.opened[0]!.onmessage?.({ data: '{"kind":"snapshot"}' });
+    }
+    expect(statuses).toEqual(["connecting", "connected"]);
+
+    await waitFor(() => FakeSocket.opened.length === 2);
+    expect(FakeSocket.opened[0]!.closed).toBe(true);
+    expect(statuses.at(2)).toBe("disconnected");
+    expect(statuses.at(-1)).toBe("connecting");
+    stop();
+    fast.mockRestore();
   });
 
   test("no socket when the token is refused; it retries instead", async () => {

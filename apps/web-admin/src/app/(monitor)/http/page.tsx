@@ -8,6 +8,7 @@ import { StatCard } from "@/components/shared/stat-card";
 import { StatGrid } from "@/components/shared/stat-grid";
 import { getBackgroundJobs } from "@/lib/http/background-jobs";
 import { fetchHttpMetrics } from "@/lib/http/http-metrics";
+import { weightedMean } from "@/lib/weighted-mean";
 
 export const dynamic = "force-dynamic";
 
@@ -31,11 +32,7 @@ export default async function HttpDashboard() {
   const total = (points: { count: number }[] | null) =>
     points === null ? "—" : points.reduce((acc, c) => acc + c.count, 0).toLocaleString("en-US");
   const errors = counts && counts.filter((c) => Number(c.status) >= 400);
-  // Weighted by each route's request count, so a busy route counts for more than a quiet one.
-  const routes = routeStats ?? [];
-  const routeRequests = routes.reduce((acc, r) => acc + r.requestCount, 0);
-  const avgLatency =
-    routeRequests > 0 ? Math.round(routes.reduce((acc, r) => acc + r.avgDurationMs * r.requestCount, 0) / routeRequests) : null;
+  const avgLatency = weightedMean((routeStats ?? []).map((r) => ({ mean: r.avgDurationMs, count: r.requestCount })));
 
   return (
     <div className="space-y-6">
@@ -48,7 +45,7 @@ export default async function HttpDashboard() {
 
       <StatGrid cols={3}>
         <StatCard title="Total requests" value={total(counts)} description={STATS_WINDOW} />
-        <StatCard title="Avg latency" value={avgLatency === null ? "—" : `${avgLatency}ms`} description={STATS_WINDOW} />
+        <StatCard title="Avg latency" value={avgLatency === null ? "—" : `${Math.round(avgLatency)}ms`} description={STATS_WINDOW} />
         <StatCard title="Errors (4xx/5xx)" value={total(errors)} description={STATS_WINDOW} />
       </StatGrid>
 

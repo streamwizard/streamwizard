@@ -1,7 +1,16 @@
 import { NextResponse } from "next/server";
-import { assertAppEnv, assertAppName, assertValidFluxDuration } from "@repo/metrics";
+import {
+  assertAppEnv,
+  assertAppName,
+  assertValidFluxDuration,
+  emptyAppHistory,
+  emptyServerHistory,
+  queryAppHistory,
+  queryServerHistory,
+} from "@repo/metrics";
 import { getAdminSession } from "@/lib/auth/admin-session";
-import { fetchAppSeries, fetchServerSeries } from "@/lib/apps/apps";
+import { serverDataCollected } from "@/lib/apps/apps";
+import { metricsDown } from "@/lib/monitor/metrics-down";
 
 export const dynamic = "force-dynamic";
 
@@ -18,8 +27,6 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const range = searchParams.get("range") ?? "24h";
   const window = searchParams.get("window") ?? "1h";
-  // Only the input checks answer 400 with their message; a failed Influx
-  // query is left to Next's generic 500.
   let target: { env: ReturnType<typeof assertAppEnv>; app: ReturnType<typeof assertAppName> } | null = null;
   try {
     assertValidFluxDuration(range, "range");
@@ -31,6 +38,11 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: (error as Error).message }, { status: 400 });
   }
 
-  if (!target) return NextResponse.json(await fetchServerSeries(range, window));
-  return NextResponse.json(await fetchAppSeries(target.env, target.app, range, window));
+  // No server data in this environment: that is an answer, not a failure.
+  if (!serverDataCollected()) return NextResponse.json(target ? emptyAppHistory() : emptyServerHistory());
+  try {
+    return NextResponse.json(target ? await queryAppHistory(target.env, target.app, range, window) : await queryServerHistory(range, window));
+  } catch (error) {
+    return metricsDown("apps metrics", error);
+  }
 }

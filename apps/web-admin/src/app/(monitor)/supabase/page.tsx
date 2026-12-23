@@ -35,6 +35,7 @@ export default async function SupabasePlatformPage() {
   let sizes: DatabaseSize[] = [];
   let authRoutes: AuthRouteStat[] = [];
   let queryStats: QueryStat[] = [];
+  let incomplete = false;
 
   try {
     [m, sizes, authRoutes] = await Promise.all([
@@ -43,7 +44,8 @@ export default async function SupabasePlatformPage() {
       querySupabaseAuthRoutes("24h"),
     ]);
   } catch {
-    // InfluxDB unavailable — page renders with empty states.
+    // InfluxDB unavailable: the page renders with empty states and says it isn't up to date.
+    incomplete = true;
   }
 
   try {
@@ -63,7 +65,7 @@ export default async function SupabasePlatformPage() {
         <LiveIndicator />
       </PageHeader>
 
-      <SupabaseHealthBanner initialSnapshot={m.snapshot} />
+      <SupabaseHealthBanner initialSnapshot={m.snapshot} incomplete={incomplete} />
 
       <section className="space-y-3">
         <SectionHeading icon={Gauge}>Saturation</SectionHeading>

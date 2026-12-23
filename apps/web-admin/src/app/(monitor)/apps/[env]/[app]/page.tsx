@@ -21,7 +21,7 @@ import { ContainerList } from "@/components/apps/container-list";
 import { relative } from "@/lib/backups/backup-format";
 import { When } from "@/components/shared/hint-popover";
 import { NodeMetricChart } from "@/components/shared/charts/node-metric-chart";
-import { AutoRefresh } from "@/components/vms/auto-refresh";
+import { AutoRefresh } from "@/components/shared/auto-refresh";
 import { ChartSection } from "@/components/vms/chart-section";
 import { Rate } from "@/components/shared/charts/rate";
 import { PageHeader } from "@/components/shared/page/page-header";
@@ -74,7 +74,7 @@ export default async function AppDetailPage({ params }: { params: Promise<{ env:
 
   return (
     <div className="space-y-6">
-      <AutoRefresh />
+      <AutoRefresh renderedAt={new Date().toISOString()} complete={failed.length === 0} />
       <PageCrumb label={app} href={href} />
       <div className="space-y-2">
         <PageHeader title={app} description={row.service && row.service !== app ? `${ENV_LABEL[env]} · ${row.service}` : ENV_LABEL[env]} />

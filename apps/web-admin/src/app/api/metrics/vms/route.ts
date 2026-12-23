@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { assertProxmoxName, assertValidFluxDuration } from "@repo/metrics";
+import { assertProxmoxName, assertValidFluxDuration, queryProxmoxGuestHistory, queryProxmoxNodeHistory } from "@repo/metrics";
 import { getAdminSession } from "@/lib/auth/admin-session";
-import { fetchGuestSeries, fetchHostSeries } from "@/lib/vms/vms";
+import { metricsDown } from "@/lib/monitor/metrics-down";
 
 export const dynamic = "force-dynamic";
 
@@ -33,5 +33,11 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: (error as Error).message }, { status: 400 });
   }
 
-  return NextResponse.json(vmid === null ? await fetchHostSeries(host, range, window) : await fetchGuestSeries(host, vmid, range, window));
+  try {
+    return NextResponse.json(
+      vmid === null ? await queryProxmoxNodeHistory(host, range, window) : await queryProxmoxGuestHistory(host, vmid, range, window),
+    );
+  } catch (error) {
+    return metricsDown("vms metrics", error);
+  }
 }

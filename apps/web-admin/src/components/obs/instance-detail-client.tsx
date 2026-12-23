@@ -19,6 +19,8 @@ function statusLabel(status: ConnectionStatus): { text: string; variant: BadgeVa
   switch (status) {
     case "live":
       return { text: "Live", variant: "default" };
+    case "behind":
+      return { text: "Not up to date", variant: "outline" };
     case "connecting":
       return { text: "Connecting…", variant: "secondary" };
     case "unreachable":
@@ -133,6 +135,7 @@ function Detail({ label, children }: { label: string; children: React.ReactNode 
 
 export function InstanceDetailClient({ node, instance }: { node: ObsNode; instance: ObsNodeInstanceDetail }) {
   const { status, latest, buffer } = useNodeMetricsStream(node.id, node.status, node.api_url);
+  const connected = status === "live" || status === "behind";
 
   const containerMetrics = latest?.containers[instance.id];
   const { text, variant } = statusLabel(status);
@@ -179,11 +182,11 @@ export function InstanceDetailClient({ node, instance }: { node: ObsNode; instan
         <CardContent className="space-y-4">
           {node.status !== "linked" ? (
             <p className="text-sm text-muted-foreground">Metrics are available once this instance&apos;s node is linked.</p>
-          ) : status !== "live" || !containerMetrics ? (
+          ) : !connected || !containerMetrics ? (
             <p className="text-sm text-muted-foreground">
               {status === "connecting"
                 ? "Connecting to the node's metrics stream…"
-                : status === "live"
+                : connected
                   ? "This instance isn't reporting metrics yet. It may not be running."
                   : "Couldn't reach this node's metrics stream."}
             </p>

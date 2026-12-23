@@ -1,6 +1,5 @@
 "use client";
 
-import useSWR from "swr";
 import { ArrowDown, ArrowDownToLine, ArrowUp, Radio, Server, Users } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@repo/ui";
 import type { ActiveIngestSignal } from "@repo/metrics";
@@ -10,8 +9,8 @@ import type { NodeMetricPoint } from "@/components/shared/charts/node-metric-cha
 import { DataList, type DataColumn } from "@/components/shared/data-list";
 import { StatCard } from "@/components/shared/stat-card";
 import { StatGrid } from "@/components/shared/stat-grid";
-import { fetcher, formatBandwidth } from "@/lib/utils";
-import { useRefreshInterval } from "@/providers/refresh-interval-context";
+import { usePoll } from "@/hooks/use-poll";
+import { formatBandwidth } from "@/lib/utils";
 import { useBandwidthUnit } from "@/providers/bandwidth-unit-context";
 import { useIngestLive } from "@/providers/ingest-live-context";
 import type { FleetNode } from "@/lib/nodes/node-fleet";
@@ -183,10 +182,12 @@ export interface IngestFleetData {
   /** The fleet-wide CPU series; only used to count which nodes reported. */
   hostCpu: NodeMetricPoint[];
   fleet: FleetNode[];
+  /** True when not everything could be read. */
+  incomplete?: boolean;
 }
 
 interface IngestFleetOverviewProps {
-  initial: Pick<IngestFleetData, "ingestNodes" | "activeSignals">;
+  initial: Pick<IngestFleetData, "ingestNodes" | "activeSignals" | "incomplete">;
   /** Nodes with host metrics in the range, counted on the server. */
   initialReporting: number;
   /** Null when the registry could not be read. */
@@ -197,12 +198,8 @@ interface IngestFleetOverviewProps {
 /** The Fleet tab above the charts: stats and the node list. One poll of the
  *  metrics API feeds both, so the numbers on top move with the rows. */
 export function IngestFleetOverview({ initial, initialReporting, initialRegistered, facts }: IngestFleetOverviewProps) {
-  const { interval } = useRefreshInterval();
   const { nodes: liveNodes } = useIngestLive();
-  const { data } = useSWR<Partial<IngestFleetData>>("/api/metrics/ingest", fetcher, {
-    fallbackData: initial,
-    refreshInterval: interval,
-  });
+  const { data } = usePoll<Partial<IngestFleetData>>("/api/metrics/ingest", { fallbackData: initial });
 
   const ingestNodes = data?.ingestNodes ?? initial.ingestNodes;
   const { activeSignals = initial.activeSignals } = data ?? {};
@@ -232,8 +229,8 @@ export function IngestFleetOverview({ initial, initialReporting, initialRegister
     }
   }
 
-  // The API's error payload has an empty CPU series and no node list. Only a
-  // full answer may move the count, or one failed poll would paint it red.
+  // The page's first data has no CPU series: the count made on the server
+  // holds until a poll brings one.
   const reporting = data?.hostCpu && data.ingestNodes ? new Set(data.hostCpu.map((p) => p.nodeId)).size : initialReporting;
   const registered = data?.fleet && data.fleet.length > 0 ? data.fleet.length : initialRegistered;
   const userCount = activeSignals && new Set(activeSignals.map((s) => s.userId)).size;

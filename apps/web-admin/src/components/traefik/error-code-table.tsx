@@ -1,14 +1,12 @@
 "use client";
 
-import useSWR from "swr";
 import { Badge, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@repo/ui";
 import { formatErrorPct } from "@/lib/apps/app-format";
 import { DataList } from "@/components/shared/data-list";
 import { ENV_LABEL } from "@/lib/apps/apps-model";
-import { useRefreshInterval } from "@/providers/refresh-interval-context";
+import { usePoll } from "@/hooks/use-poll";
 import { useTimeRange } from "@/providers/time-range-context";
 import { statusMeaning, type ErrorRow } from "@/lib/traefik/traefik-model";
-import { fetcher } from "@/lib/utils";
 import { ERRORS_TABLE_HINT } from "./traefik-format";
 
 interface Props {
@@ -20,11 +18,9 @@ interface Props {
 
 /** Which app answered with which error code, most frequent first. Follows the header's range. */
 export function ErrorCodeTable({ apiPath, initialData, showEnv = false }: Props) {
-  const { interval } = useRefreshInterval();
   const { range } = useTimeRange();
-  const { data } = useSWR<{ errors: ErrorRow[] }>(`${apiPath}&range=${range.fluxRange}&window=${range.window}`, fetcher, {
+  const { data } = usePoll<{ errors: ErrorRow[] }>(`${apiPath}&range=${range.fluxRange}&window=${range.window}`, {
     fallbackData: { errors: initialData },
-    refreshInterval: interval,
   });
   const rows = data?.errors ?? initialData;
 

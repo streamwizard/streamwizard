@@ -136,17 +136,24 @@ function useScrapeAge(lastScrape: string | null | undefined): number | null {
   return Math.max(0, Math.floor((now - new Date(lastScrape).getTime()) / 60_000));
 }
 
-function useSnapshot(initial: SupabasePlatformSnapshot | null): SupabasePlatformSnapshot | null {
-  const { snapshot } = useMetricsPoll<{ snapshot: SupabasePlatformSnapshot | null }>("/api/metrics/supabase", {
+function useSnapshot(initial: SupabasePlatformSnapshot | null, incomplete = false): SupabasePlatformSnapshot | null {
+  const { snapshot } = useMetricsPoll<{ snapshot: SupabasePlatformSnapshot | null; incomplete?: boolean }>("/api/metrics/supabase", {
     snapshot: initial,
+    incomplete,
   });
   return snapshot ?? initial;
 }
 
+interface BannerProps {
+  initialSnapshot: SupabasePlatformSnapshot | null;
+  /** True when the server couldn't read the page's numbers. */
+  incomplete: boolean;
+}
+
 /** One-line answer to "is the database OK?": the worst check wins, failing
  * checks are named, and stale data never reads as healthy. */
-export function SupabaseHealthBanner({ initialSnapshot }: { initialSnapshot: SupabasePlatformSnapshot | null }) {
-  const snapshot = useSnapshot(initialSnapshot);
+export function SupabaseHealthBanner({ initialSnapshot, incomplete }: BannerProps) {
+  const snapshot = useSnapshot(initialSnapshot, incomplete);
   const ageMin = useScrapeAge(snapshot?.lastScrape);
   const checks = buildChecks(snapshot);
   const failing = checks.filter((c) => c.status === "warn" || c.status === "crit");

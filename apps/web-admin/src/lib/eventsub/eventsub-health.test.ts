@@ -33,6 +33,7 @@ function metrics(overrides: Partial<EventsubMetrics> = {}): EventsubMetrics {
     generatedAt: NOW,
     helixConfigured: true,
     errors: { helix: false, subscriptions: false, influx: false, lifecycle: false },
+    incomplete: false,
     conduit: { id: "c1", shardCount: 2, shards: [helix("0"), helix("1")] },
     conduitMissing: false,
     subscriptions: { total: 100, totalCost: 2, maxTotalCost: 10000, byStatus: { enabled: 100 }, types: [], partial: false, scannedAt: NOW },
