@@ -7,6 +7,7 @@ import {
   isLabelEventType,
   type LabelSnapshot,
 } from "@repo/schemas/widgets/stream-labels";
+import { fetchOk, retryDelayMs } from "../../../../lib/load-with-retry";
 import { subscribeToWsRoom } from "../../lib/ws-store";
 import { ALERT_TEST_BROWSER_EVENT, type AlertTestBrowserEventDetail } from "../alert/alert-widget-config";
 import { streamChangedFromFrame, type CreditsWidgetFrame } from "../credits/credits-widget-state";
@@ -28,7 +29,8 @@ import { useOverlayWsUrl } from "../../hooks/use-overlay-ws-url";
  * - after the socket reconnects, since frames sent while it was down are gone;
  * - every few minutes, which is how the follower and sub counts notice
  *   unfollows and expired subs (Twitch sends no event for either), and how a
- *   redelivered event that got counted twice gets corrected.
+ *   redelivered event that got counted twice gets corrected;
+ * - with growing waits while a read keeps failing.
  *
  * Local test events from the editor are applied on top and never stored; the
  * settings' reset drops them. Live test events arrive as ordinary frames, so
@@ -70,6 +72,7 @@ class LabelStore {
   private cleanups: (() => void)[] = [];
   private refreshTimer: ReturnType<typeof setTimeout> | null = null;
   private fetchSeq = 0;
+  private failures = 0;
   private disconnected = false;
 
   constructor(private readonly opts: StoreOptions) {}
@@ -133,14 +136,15 @@ class LabelStore {
     if (!isEditor && !token) return;
     const seq = ++this.fetchSeq;
     if (this.refreshTimer) clearTimeout(this.refreshTimer);
+    let nextIn = REFRESH_MS;
     try {
-      const res = await fetch(
+      const res = await fetchOk(
         isEditor ? "/api/twitch/assets/labels" : "/api/twitch/labels",
         isEditor ? undefined : { headers: { Authorization: `Bearer ${token}` } },
       );
-      if (!res.ok) throw new Error(String(res.status));
       const body = (await res.json()) as LabelSnapshot;
       if (seq !== this.fetchSeq) return;
+      this.failures = 0;
       const empty = emptyLabelSnapshot();
       this.base = {
         broadcaster_id: body.broadcaster_id ?? null,
@@ -151,12 +155,16 @@ class LabelStore {
         period_leaders: { ...empty.period_leaders, ...body.period_leaders },
       };
       this.emit("ready");
-    } catch {
+    } catch (error) {
+      if (seq !== this.fetchSeq) return;
+      this.failures += 1;
+      nextIn = retryDelayMs(this.failures, error);
+      if (this.failures === 1) console.warn("[labels] read failed, trying again", error);
       // Keep what we had: one failed read shouldn't blank a label.
-      if (seq === this.fetchSeq && this.state.status === "loading") this.emit("failed");
+      if (this.state.status === "loading") this.emit("failed");
     } finally {
       if (seq === this.fetchSeq && this.refs > 0) {
-        this.refreshTimer = setTimeout(() => void this.load(), REFRESH_MS);
+        this.refreshTimer = setTimeout(() => void this.load(), nextIn);
       }
     }
   }
