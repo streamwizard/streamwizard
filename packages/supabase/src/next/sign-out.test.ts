@@ -23,10 +23,16 @@ mock.module("next/headers", () => ({
 }));
 
 let authStatus = 204;
+let requested: string[] = [];
 const auth = Bun.serve({
   port: 0,
-  fetch: () =>
-    authStatus === 204 ? new Response(null, { status: 204 }) : Response.json({ message: "no" }, { status: authStatus }),
+  fetch: (request) => {
+    const url = new URL(request.url);
+    requested.push(url.pathname + url.search);
+    return authStatus === 204
+      ? new Response(null, { status: 204 })
+      : Response.json({ message: "no" }, { status: authStatus });
+  },
 });
 const envBefore = { url: process.env.NEXT_PUBLIC_SUPABASE_URL, key: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY };
 process.env.NEXT_PUBLIC_SUPABASE_URL = `http://127.0.0.1:${auth.port}`;
@@ -35,6 +41,7 @@ process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon";
 const { signOutBrowser } = await import("./sign-out");
 
 beforeEach(() => {
+  requested = [];
   jar.clear();
   jar.set("theme", "dark");
 });
@@ -55,6 +62,13 @@ test("a sign-out that works leaves no session cookie and no error", async () => 
   jar.set(SESSION_COOKIE, session);
   expect(await signOutBrowser()).toBeNull();
   expect([...jar.keys()]).toEqual(["theme"]);
+});
+
+test("the account's other sessions, such as the phone app's, go on", async () => {
+  authStatus = 204;
+  jar.set(SESSION_COOKIE, session);
+  await signOutBrowser();
+  expect(requested).toEqual(["/auth/v1/logout?scope=local"]);
 });
 
 test.each([500, 503, 429])("Auth answers %i: the browser is still signed out, and the caller hears why", async (status) => {
