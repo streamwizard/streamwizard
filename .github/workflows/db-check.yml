@@ -69,3 +69,10 @@ jobs:
           path: ${{ runner.temp }}/supabase.ts
           if-no-files-found: ignore
           retention-days: 7
+
+      # The way back after a bad release (docs/going-back.md): backup, bad
+      # migration, restore. The database tests then have to pass on the result.
+      - name: Practise the restore
+        run: |
+          infra/supabase-backup/release/drill.test.sh
+          supabase test db

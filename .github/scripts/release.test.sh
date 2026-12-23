@@ -19,6 +19,7 @@ echo "gh $*" >>"$CALLS"
 case "$*" in
   "api repos/o/r/commits/main "*) [ -n "$MAIN" ] && echo "$MAIN" ;;
   "api repos/o/r/compare/production...main "*) echo "$AHEAD" ;;
+  "api repos/o/r/compare/main...production "*) echo "$ONLY_ON_PRODUCTION" ;;
   "run list "*) echo "$NEWER_RUN" ;;
   "pr list "*) echo "$OPEN_PR" ;;
   "pr create "*) echo "https://github.com/o/r/pull/12" ;;
@@ -26,12 +27,20 @@ case "$*" in
   *) echo "unexpected: gh $*" >&2 && exit 64 ;;
 esac
 GH
-chmod +x "$tmp/bin/gh"
+cat >"$tmp/bin/supabase" <<'SUPABASE'
+#!/usr/bin/env bash
+echo "supabase $*" >>"$CALLS"
+echo "$PLAN"
+[ "$PLAN_WORKS" = yes ]
+SUPABASE
+chmod +x "$tmp/bin/"*
 export PATH="$tmp/bin:$PATH" CALLS="$tmp/calls" GITHUB_OUTPUT="$tmp/output"
 export REPO=o/r SHA=aaaaaaaaaaaaaaaa RETRY_SECONDS=0 ACTIONS_TOKEN=read-only
+export SUPABASE_DB_URL="postgresql://postgres.ref:a-password@db.invalid:5432/postgres" FLAGS="--yes --include-all"
 
 reset() {
-  export GH_TOKEN=token MAIN=$SHA AHEAD=3 NEWER_RUN=waiting OPEN_PR="" MERGES=yes
+  export GH_TOKEN=token MAIN=$SHA AHEAD=3 NEWER_RUN=waiting OPEN_PR="" MERGES=yes ONLY_ON_PRODUCTION=0
+  export PLAN="Would push these migrations:" PLAN_WORKS=yes
 }
 
 report() { # <ok?> <case> [output]
@@ -69,6 +78,8 @@ GH_TOKEN="" run fail "ready: no deploy token" release-ready.sh "PROD_DEPLOY_TOKE
 
 MAIN="" run fail "ready: a refused deploy token" release-ready.sh "GitHub refused PROD_DEPLOY_TOKEN" '!newest='
 
+ONLY_ON_PRODUCTION=4 run fail "ready: production was rolled back" release-ready.sh "docs/going-back.md" '!newest='
+
 export MAIN=bbbbbbbbbbbbbbbb
 run pass "ready: a newer commit takes over" release-ready.sh "newest=false" "--commit bbbbbbbbbbbbbbbb" '!newest=true'
 for state in missing cancelled failure; do
@@ -76,6 +87,12 @@ for state in missing cancelled failure; do
 done
 
 reset
+run pass "dry run: migrations are waiting" release-dry-run.sh \
+  "pending=true" "--dry-run --yes --include-all" "::add-mask::db.invalid" "::add-mask::postgres.ref"
+PLAN="Remote database is up to date." run pass "dry run: nothing is waiting" release-dry-run.sh "pending=false"
+PLAN="something new" run pass "dry run: an answer it doesn't know counts as waiting" release-dry-run.sh "pending=true"
+PLAN="Remote database is up to date." PLAN_WORKS=no run fail "dry run: refused" release-dry-run.sh '!pending='
+
 run pass "merge: opens a PR and merges it" release-merge.sh \
   "pr create --repo o/r --base production --head main" "pr merge 12 --repo o/r --merge --admin --match-head-commit $SHA"
 OPEN_PR=7 run pass "merge: uses the PR that is open already" release-merge.sh "pr merge 7 " '!pr create'
@@ -110,8 +127,10 @@ holds "workflow: every push to main runs it, whatever it changed" absent '^ +pat
 holds "workflow: the first job stops every branch but main" grep -qxF "        if: github.ref != 'refs/heads/main'" <(job only-main)
 holds "workflow: the builds wait for that job" needs build only-main
 holds "workflow: the release waits for every build" needs release build
-holds "workflow: dry run, then migrations, then the merge" in_order \
-  "run: .github/scripts/release-ready.sh" "--dry-run" "- name: Push Migrations" "run: .github/scripts/release-merge.sh"
+holds "workflow: dry run, backup, migrations, then the merge" in_order \
+  "run: .github/scripts/release-ready.sh" "release-dry-run.sh" "release/backup.sh" "- name: Push Migrations" "run: .github/scripts/release-merge.sh"
+holds "workflow: only a tick on a manual run replaces the backup" grep -qxF \
+  "        if: steps.plan.outputs.pending == 'true' && !inputs.own_backup" "$workflow"
 holds "workflow: nothing goes on after a failure" absent 'always\(\)|failure\(\)|cancelled\(\)|continue-on-error' "$workflow"
 holds "workflow: no other workflow holds the deploy token" absent 'PROD_DEPLOY_TOKEN' \
   --exclude=deploy-prod.yml "$scripts/../workflows"

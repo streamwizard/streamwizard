@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # First step of a release (deploy-prod.yml), before anything changes: does the
-# deploy token work, and is this commit still the newest one on main?
+# deploy token work, is this commit still the newest one on main, and does main
+# hold everything that production has?
 #
 # Env: GH_TOKEN (PROD_DEPLOY_TOKEN), ACTIONS_TOKEN (reads this repo's runs),
 # REPO, SHA. Writes newest=true|false to $GITHUB_OUTPUT.
@@ -17,6 +18,13 @@ if ! main_sha=$(gh api "repos/$REPO/commits/main" --jq '.sha'); then
 fi
 
 if [ "$main_sha" = "$SHA" ]; then
+  # A rollback changes files on production only. Merging main on top of it would
+  # bring back half of the new code.
+  only_there=$(gh api "repos/$REPO/compare/main...production" --jq '.files | length')
+  if [ "$only_there" != "0" ]; then
+    echo "::error::production has changes to $only_there file(s) that main doesn't have, such as a rollback. Nothing was migrated or merged. docs/going-back.md says how to release again."
+    exit 1
+  fi
   echo "Releasing ${SHA:0:8}, the newest commit on main."
   echo "newest=true" >>"$GITHUB_OUTPUT"
   exit 0

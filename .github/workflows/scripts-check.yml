@@ -18,7 +18,7 @@ jobs:
           persist-credentials: false
 
       - name: shellcheck
-        run: shellcheck .github/scripts/*.sh
+        run: shellcheck -x -P SCRIPTDIR .github/scripts/*.sh infra/supabase-backup/release/*.sh
 
       - name: Tests
         run: |

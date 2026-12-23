@@ -2,10 +2,12 @@ name: Deploy to Production
 
 # The only way from main to production, one commit at a time:
 #
-#   only-main -> build -> release: migrations, then the merge into production
+#   only-main -> build -> release: backup, migrations, then the merge into
+#   production
 #
-# Every job needs the one before it. A red build means no migration, and a
-# failed migration means no merge, so the old apps keep the old database.
+# Every job needs the one before it. A red build or a failed backup means no
+# migration, and a failed migration means no merge, so the old apps keep the old
+# database. docs/going-back.md is for a release that has to be undone.
 #
 # No `paths:` filter: GitHub only looks at the first files of a very large push
 # when it matches one, and a commit without a migration has to reach production
@@ -21,6 +23,10 @@ on:
     inputs:
       include_all:
         description: "Also apply out-of-order (past-dated) migrations — needed once after merging feature branches out of timestamp order. Leave off for normal deploys."
+        type: boolean
+        default: false
+      own_backup:
+        description: "I made a backup of the production database myself, just now. Skips the automatic one."
         type: boolean
         default: false
 
@@ -129,10 +135,31 @@ jobs:
       # unknown remote versions before anything touches production.
       - name: Dry run against Production Supabase
         if: steps.ready.outputs.newest == 'true'
-        run: |
-          doppler run --command="supabase db push --db-url \$SUPABASE_DB_URL --dry-run $FLAGS"
+        id: plan
+        run: doppler run -- .github/scripts/release-dry-run.sh
         env:
           DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
+
+      # The BACKUP_ settings are secrets of the `production` environment. Without
+      # them this step fails and names the ones that are missing.
+      - name: Back up production
+        if: steps.plan.outputs.pending == 'true' && !inputs.own_backup
+        run: doppler run -- infra/supabase-backup/release/backup.sh
+        env:
+          DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+          BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
+          BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
+          BACKUP_S3_REGION: ${{ secrets.BACKUP_S3_REGION }}
+          BACKUP_S3_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+          BACKUP_S3_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+          SHA: ${{ github.sha }}
+
+      - name: Note a backup made by hand
+        if: steps.plan.outputs.pending == 'true' && inputs.own_backup
+        run: |
+          echo "::warning::No automatic backup: the person who started this run made one."
+          echo "No automatic backup: the person who started this run made one." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Push Migrations to Production Supabase
         if: steps.ready.outputs.newest == 'true'

@@ -96,6 +96,8 @@ Backups are saved as `streamwizard-YYYY-MM-DD_HH-MM.sql.gz.gpg`, gzip compressed
 
 ## Restoring a backup
 
+Bringing production back after a bad release, from the backup each release makes, is in [docs/going-back.md](../../docs/going-back.md).
+
 ### Quick inspect (first 50 lines of SQL)
 
 ```bash
