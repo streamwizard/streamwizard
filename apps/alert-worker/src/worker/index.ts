@@ -1,8 +1,9 @@
 import { Sentry } from "@/sentry";
-import { flushSentry, reportFatal } from "@repo/sentry";
+import { flushSentry, reportError, reportFatal } from "@repo/sentry";
 import { env } from "@/lib/env";
 import { runEvaluationPass } from "@repo/alerting/engine";
 import { homeEnv } from "@repo/alerting/home-env";
+import { startWorkLoop, type WorkLoop } from "@repo/work-loop";
 import { pingHealthchecks, reportCheckIn } from "@/worker/monitoring";
 import { startHealthServer } from "@/worker/health-server";
 
@@ -15,7 +16,7 @@ process.on("unhandledRejection", (reason) => {
 });
 
 let stopped = false;
-let wakeFromSleep: (() => void) | undefined;
+let loop: WorkLoop | undefined;
 
 function requestStop(signal: string): void {
   if (stopped) {
@@ -24,25 +25,10 @@ function requestStop(signal: string): void {
   }
   stopped = true;
   console.log(`[alert-worker] ${signal} received — stopping after the current pass`);
-  wakeFromSleep?.();
+  void loop?.stop();
 }
 process.on("SIGTERM", () => requestStop("SIGTERM"));
 process.on("SIGINT", () => requestStop("SIGINT"));
-
-/** Sleep that a shutdown signal can cut short. */
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => {
-      wakeFromSleep = undefined;
-      resolve();
-    }, ms);
-    wakeFromSleep = () => {
-      clearTimeout(timer);
-      wakeFromSleep = undefined;
-      resolve();
-    };
-  });
-}
 
 async function tick(): Promise<boolean> {
   try {
@@ -73,10 +59,16 @@ export async function startWorker(): Promise<void> {
   }
 
   const healthServer = startHealthServer(env.PORT, env.TICK_SECONDS);
-  while (!stopped) {
-    await tick();
-    healthServer.markPassFinished();
-    if (!stopped) await sleep(env.TICK_SECONDS * 1000);
+  if (!stopped) {
+    loop = startWorkLoop({
+      intervalMs: env.TICK_SECONDS * 1000,
+      pass: async () => {
+        await tick();
+        healthServer.markPassFinished();
+      },
+      onError: (error) => reportError(error, "alert-worker: loop"),
+    });
+    await loop.done;
   }
   healthServer.stop();
   console.log("[alert-worker] stopped");

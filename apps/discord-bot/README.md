@@ -148,12 +148,12 @@ Five groups of events share one pipeline:
 
 How delivery works:
 - `platform_events` in Supabase is the queue. The bot claims pending rows, posts one embed each and marks them delivered. Events queue up while the bot is offline and go out when it's back.
-- A Realtime insert subscription wakes the worker right away, and a 30 s poll catches anything Realtime missed. Failed posts retry with backoff (5 s doubling, capped at 30 min, 12 attempts).
+- A Realtime insert subscription wakes the worker right away, and a 30 s poll catches anything Realtime missed. Failed posts retry with backoff (5 s doubling, capped at 30 min, 12 attempts). A claim counts as an attempt, so an event the bot claimed 12 times without reporting a result (it stopped mid-delivery every time) is marked `failed` by the next claim.
 - Messages are sent with `nonce` = event id and `enforceNonce`, so a crash between posting and marking doesn't post twice, and with no allowed mentions, so logged text never pings. The one exception is a comment on a post: `src/lib/log-channel/message.ts` puts the admins it mentions in the message text and allows exactly those Discord ids, which the database looked up (`mention_discord_ids`).
-- The bot runs as a single instance and releases leftover leases on startup.
+- The bot runs as a single instance. On startup it clears leases that have run out; an event that was mid-delivery when the bot stopped goes out again once its 60 s lease is over.
 - Routing lives in `discord_guild_settings.log_channel_id` (default channel), `log_ignored_channel_ids` (no message logs there) and `discord_log_event_settings` (per-type on/off and channel). No channel means the event is marked `skipped`.
 - Message edits and deletes aren't logged in log channels, ignored channels, open tickets, or for bots and webhooks. Old text is only known for messages the bot saw since its last restart.
-- Delivered and skipped events are deleted after 30 days and failed ones after 90 (`purge_data_past_retention`, pg_cron); pending ones stay. Message text in `platform_events` is removed after 30 days (`purge_platform_event_message_text`, pg_cron) and when the author deletes their account. The first 200 characters of a comment on a post, and of the text it quotes, go with the event. Feedback descriptions and ticket subjects on a user's events go when they delete their account.
+- Delivered and skipped events are deleted after 30 days and failed ones after 90 (`purge_data_past_retention`, pg_cron); pending ones stay until they are posted, skipped or failed. Message text in `platform_events` is removed after 30 days (`purge_platform_event_message_text`, pg_cron) and when the author deletes their account. The first 200 characters of a comment on a post, and of the text it quotes, go with the event. Feedback descriptions and ticket subjects on a user's events go when they delete their account.
 
 Setup in Discord:
 - Developer portal: turn on the **Server Members** and **Message Content** privileged intents. Direct Messages (for DM-to-open) needs no portal toggle.

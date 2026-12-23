@@ -12,6 +12,7 @@ import {
   type PlatformEvent,
   type PlatformEventOutcome,
 } from "@repo/supabase/queries/platform/events";
+import { startWorkLoop, type WorkLoop } from "@repo/work-loop";
 import { env } from "../env";
 import { sendLogMessage } from "./message";
 
@@ -20,42 +21,24 @@ import { sendLogMessage } from "./message";
 // platform_events is the queue. A Realtime insert wakes the worker straight
 // away; the poll catches anything Realtime missed (bot offline, dropped
 // socket). Each row is claimed with a lease, posted, then marked delivered.
-// If the bot dies between posting and marking, the row is claimed again and
-// the message nonce makes Discord return the first message instead of posting
-// a second one.
+// If the bot dies between posting and marking, the row is claimed again when
+// its lease runs out, and the message nonce makes Discord return the first
+// message instead of posting a second one. A row claimed 12 times without a
+// result is marked failed by the next claim.
 
 const BATCH_SIZE = 20;
 const LEASE_SECONDS = 60;
 const POLL_MS = 30_000;
 const SETTINGS_TTL_MS = 60_000;
 
-let stopped = true;
-let loop: Promise<void> | null = null;
-let wake: (() => void) | undefined;
-let wakeRequested = false;
+let started = false;
+let loop: WorkLoop | null = null;
 let realtime: ReturnType<typeof supabase.channel> | null = null;
 const routingCache = new TtlCache<LogRouting[]>({ ttlMs: SETTINGS_TTL_MS });
 
 /** Call after the dashboard saves log settings so the next event re-reads them. */
 export function invalidateLogSettingsCache(): void {
   routingCache.clear();
-}
-
-function requestDrain(): void {
-  wakeRequested = true;
-  wake?.();
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(done, ms);
-    function done() {
-      clearTimeout(timer);
-      wake = undefined;
-      resolve();
-    }
-    wake = done;
-  });
 }
 
 async function getRoutings(): Promise<LogRouting[]> {
@@ -109,9 +92,8 @@ export async function deliverPlatformEvent(client: Client, event: PlatformEvent)
   return { status: "delivered", discordMessageId: message.id };
 }
 
-async function drain(client: Client): Promise<void> {
-  while (!stopped && client.isReady()) {
-    wakeRequested = false;
+async function drain(client: Client, signal: AbortSignal): Promise<void> {
+  while (!signal.aborted && client.isReady()) {
     const events = await claimPlatformEvents(supabase, BATCH_SIZE, LEASE_SECONDS);
 
     for (const event of events) {
@@ -131,16 +113,16 @@ async function drain(client: Client): Promise<void> {
       );
     }
 
-    if (events.length < BATCH_SIZE && !wakeRequested) return;
+    if (events.length < BATCH_SIZE) return;
   }
 }
 
 function subscribe(): void {
   realtime = supabase
     .channel("platform-events-log")
-    .on("postgres_changes", { event: "INSERT", schema: "public", table: "platform_events" }, () => requestDrain())
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "platform_events" }, () => loop?.wake())
     .subscribe((status, error) => {
-      if (status === "SUBSCRIBED") requestDrain();
+      if (status === "SUBSCRIBED") loop?.wake();
       if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
         // supabase-js rejoins on its own; the poll covers the gap.
         console.warn(`[log-channel] Realtime ${status}${error ? `: ${error.message}` : ""}`);
@@ -149,10 +131,11 @@ function subscribe(): void {
 }
 
 export async function startLogWorker(client: Client): Promise<void> {
-  if (!stopped) return;
-  stopped = false;
+  if (started) return;
+  started = true;
 
-  // Single instance: a lease left over is from a process that died.
+  // A lease that has run out is from a process that died. One still running
+  // stays: during a deploy the previous copy can still be posting.
   try {
     const released = await releasePlatformEventLocks(supabase);
     if (released) console.log(`[log-channel] Released ${released} event(s) left mid-delivery`);
@@ -160,32 +143,23 @@ export async function startLogWorker(client: Client): Promise<void> {
     reportError(error, "discord-bot log-channel: release locks");
   }
 
-  subscribe();
+  // Stopped while the leases were being released.
+  if (!started) return;
 
-  loop = (async () => {
-    while (!stopped) {
-      let failed = false;
-      try {
-        await drain(client);
-      } catch (error) {
-        failed = true;
-        reportError(error, "discord-bot log-channel: drain");
-      }
-      if (stopped) break;
-      // After an error (database unreachable) always wait, or every insert
-      // wake-up would retry straight away.
-      if (failed || !wakeRequested) await sleep(POLL_MS);
-    }
-  })();
+  subscribe();
+  loop = startWorkLoop({
+    intervalMs: POLL_MS,
+    pass: (signal) => drain(client, signal),
+    onError: (error) => reportError(error, "discord-bot log-channel: drain"),
+  });
   console.log("[log-channel] Worker started");
 }
 
 /** Stops polling, waits for the current delivery to finish and closes the Realtime channel. */
 export async function stopLogWorker(): Promise<void> {
-  if (stopped) return;
-  stopped = true;
-  wake?.();
-  await loop;
+  if (!started) return;
+  started = false;
+  await loop?.stop();
   loop = null;
   if (realtime) {
     await supabase.removeChannel(realtime).catch(() => undefined);
