@@ -2,6 +2,7 @@ import { afterAll, beforeEach, mock } from "bun:test";
 import { mkdtemp, mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { Readable } from "node:stream";
 
 // An in-memory bucket behind a fake S3 client and a temp config dir, shared by
 // the obs-config tests. Import it before ./obs-config is loaded.
@@ -48,7 +49,7 @@ const send = async (cmd: { constructor: { name: string }; input: any }) => {
       const data = bucket.get(input.Key);
       if (!data) throw new Error("NoSuchKey");
       if (s3.noBody?.(input.Key)) return {};
-      return { Body: { transformToWebStream: () => new Response(data).body } };
+      return { Body: Readable.from([data]), ContentLength: data.byteLength };
     }
     case "PutObjectCommand": {
       if (s3.failPut?.(input.Key)) throw new Error("put failed");
