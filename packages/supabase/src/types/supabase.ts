@@ -1492,6 +1492,8 @@ export type Database = {
           deleted_at: string | null
           id: string
           parent_id: string | null
+          quote: string | null
+          quote_place: Json | null
           resolved_at: string | null
           resolved_by: string | null
           section_id: string | null
@@ -1505,6 +1507,8 @@ export type Database = {
           deleted_at?: string | null
           id?: string
           parent_id?: string | null
+          quote?: string | null
+          quote_place?: Json | null
           resolved_at?: string | null
           resolved_by?: string | null
           section_id?: string | null
@@ -1518,6 +1522,8 @@ export type Database = {
           deleted_at?: string | null
           id?: string
           parent_id?: string | null
+          quote?: string | null
+          quote_place?: Json | null
           resolved_at?: string | null
           resolved_by?: string | null
           section_id?: string | null
@@ -5604,6 +5610,8 @@ export type Database = {
           p_id: string
           p_mentions?: string[]
           p_parent_id?: string
+          p_quote?: string
+          p_quote_place?: Json
           p_section?: string
           p_section_id?: string
         }
@@ -5616,6 +5624,8 @@ export type Database = {
           deleted_at: string | null
           id: string
           parent_id: string | null
+          quote: string | null
+          quote_place: Json | null
           resolved_at: string | null
           resolved_by: string | null
           section_id: string | null
@@ -5685,10 +5695,16 @@ export type Database = {
         }[]
       }
       cms_content_snapshot: { Args: { p_content_id: string }; Returns: Json }
-      cms_doc_hrefs: { Args: { p_doc: Json }; Returns: string[] }
       cms_delete_asset_from_versions: {
         Args: { p_asset_id: string }
         Returns: string
+      }
+      cms_doc_links: {
+        Args: { p_doc: Json }
+        Returns: {
+          href: string
+          post_id: string
+        }[]
       }
       cms_href_path: {
         Args: { p_href: string; p_site_host: string }
@@ -5819,6 +5835,8 @@ export type Database = {
           deleted_at: string | null
           id: string
           parent_id: string | null
+          quote: string | null
+          quote_place: Json | null
           resolved_at: string | null
           resolved_by: string | null
           section_id: string | null
@@ -6010,6 +6028,7 @@ export type Database = {
         }
         Returns: Json
       }
+      cms_same_version: { Args: { p_a: Json; p_b: Json }; Returns: boolean }
       cms_save_draft: {
         Args: {
           p_actor: string

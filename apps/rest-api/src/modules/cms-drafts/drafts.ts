@@ -33,6 +33,8 @@ export interface DraftStore {
   missingImages: (ids: string[]) => Promise<string[]>;
   slugUse: (type: ContentType, slug: string) => Promise<SlugUse | null>;
   links: (type: ContentType, draft: ContentDraft) => Promise<LinkCheck>;
+  /** The draft with the id of the post in every link to one of ours. */
+  withPostIds: (type: ContentType, draft: ContentDraft) => Promise<ContentDraft>;
   create: (keyId: string, type: NewDraft["type"], stored: ReturnType<typeof storedFields>) => Promise<CreateResult>;
   propose: (keyId: string, proposal: StoredProposal) => Promise<ProposeResult>;
 }
@@ -123,5 +125,5 @@ export async function createDraft(
 ): Promise<CreateResult | { kind: "problems"; problems: TextProblem[] }> {
   const { draft, problems } = await read(store, input);
   if (!draft) return { kind: "problems", problems };
-  return store.create(keyId, input.type, storedFields(input.type, draft));
+  return store.create(keyId, input.type, storedFields(input.type, await store.withPostIds(input.type, draft)));
 }

@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ListCollapse, MessageSquare, PanelRight } from "lucide-react";
+import { ListCollapse, PanelRight } from "lucide-react";
 import { toast } from "sonner";
 import { CONTENT_TYPES, contentPath } from "@repo/cms";
 import type { FocusPoint } from "@repo/cms/focus-point";
-import { Badge, Button } from "@repo/ui";
+import { Button } from "@repo/ui";
 import { createTagAction } from "@/actions/cms/taxonomy";
 import { SignInBanner } from "@/components/shared/sign-in-banner";
 import { useDeviceSwitch } from "@/hooks/use-device-switch";
@@ -50,9 +50,11 @@ import { cn } from "@/lib/utils";
 import type { TheirVersion } from "@/types/cms";
 import { EditLockBanner } from "../edit-lock-banner";
 import { BarStatus } from "./bar/bar-status";
+import { CommentsButton } from "./bar/comments-button";
 import { BarExtra, EditorBar } from "./bar/editor-bar";
 import { FocusButton } from "./bar/focus-button";
 import { MoreMenu } from "./bar/more-menu";
+import { OthersHere } from "./bar/others-here";
 import { BodyField } from "./body-field";
 import type { PickerOption } from "./chip-picker";
 import { ConflictBanner } from "./conflict-banner";
@@ -399,6 +401,7 @@ export function ContentEditor(props: ContentEditorProps) {
               </span>
             </BarExtra>
             <BarStatus status={saving.status} conflict={conflict} focused={focused} lock={lock} refused={saving.refused} />
+            <OthersHere focused={focused} />
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <BarExtra>
@@ -412,11 +415,7 @@ export function ContentEditor(props: ContentEditorProps) {
               />
             </BarExtra>
             <BarExtra from="xl">
-              <Button variant="ghost" className="h-11 md:h-9" onClick={() => setCommentsOpen(true)}>
-                <MessageSquare aria-hidden />
-                Comments
-                {openComments !== null && openComments > 0 && <Badge variant="secondary">{openComments}</Badge>}
-              </Button>
+              <CommentsButton open={openComments} onClick={() => setCommentsOpen(true)} />
               <PreviewMenu contentId={id} live={status === "published"} flush={flush} readOnly={readOnly} canShare={!inTrash} />
             </BarExtra>
             <Button

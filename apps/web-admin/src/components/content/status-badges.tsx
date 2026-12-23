@@ -1,26 +1,9 @@
 import { Badge } from "@repo/ui";
 import { LocalTime } from "@/components/shared/local-time";
 import { CONTENT_STATUS_LABELS } from "@/lib/cms/content-types";
-import { lateText } from "@/lib/cms/publish/schedule-notice";
 import { reviewBadge, reviewLabel } from "@/lib/cms/review";
 import type { ContentRow } from "./content-list-view";
-
-/** A scheduled post or a planned update whose time has passed, or a schedule that failed. */
-function ScheduleBadges({ lateMinutes, error }: { lateMinutes: number | null; error: string | null }) {
-  if (lateMinutes !== null) {
-    return (
-      <Badge variant="destructive" className="text-xs">
-        {lateText(lateMinutes)}
-      </Badge>
-    );
-  }
-  if (!error) return null;
-  return (
-    <Badge variant="destructive" className="text-xs" title={error}>
-      Schedule failed
-    </Badge>
-  );
-}
+import { ScheduleBadges } from "./schedule-badges";
 
 /** Where a post in the list stands: on the site or not, in review, and what is waiting to go live. */
 export function StatusBadges({ row }: { row: ContentRow }) {

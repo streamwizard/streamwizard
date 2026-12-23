@@ -13,14 +13,13 @@ import {
   toCmsActionError,
   type CmsActionResult,
 } from "@/lib/cms/action";
-import { deriveDraft } from "@/lib/cms/draft";
 import type { MoveResult } from "@/lib/cms/editor/move";
 import { clashLabel } from "@/lib/cms/proposals/clash-labels";
 import { loadProposal } from "@/lib/cms/proposals/load-proposal";
 import { restoredSchema, restoreNotes } from "@/lib/cms/restore/restore-settings";
 import { compareContent, type ContentDiff } from "@/lib/cms/revisions/compare-content";
 import { loadImages, loadNames, type RevisionImages, type RevisionNames } from "@/lib/cms/revisions/names";
-import { CHANGED } from "@/lib/cms/save-draft";
+import { CHANGED, storedDraft } from "@/lib/cms/save-draft";
 import { cmsIdSchema, lockVersionSchema } from "@/schemas/cms";
 
 // What an admin does with a change an AI agent proposed. Only the draft can
@@ -96,7 +95,8 @@ export async function takeProposalAction(input: z.input<typeof takeSchema>): Pro
     if (row.lock_version !== lockVersion) throw new CmsError(CHANGED);
     if (row.content_version !== contentVersion)
       throw new CmsError("The text changed while this was open. Look at the change again.");
-    const { fields, sections } = deriveDraft(type, replaceNewer ? found.replaced : found.kept);
+    const { args } = await storedDraft(type, replaceNewer ? found.replaced : found.kept);
+    const { fields, sections } = args;
     const { data, error } = await takeCmsProposal(supabaseAdmin, { id, actorId: actor, lockVersion, fields, sections });
     if (error) throwContentError(error, { conflict: CHANGED, notFound: DECIDED });
     const taken = restoredSchema.parse(data);

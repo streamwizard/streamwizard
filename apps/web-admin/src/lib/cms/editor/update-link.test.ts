@@ -47,6 +47,13 @@ test("changes every link to that address, keeps its formatting and leaves the ot
   ]);
 });
 
+test("the new address doesn't keep the post of the old one", () => {
+  const link = { type: "link", attrs: { href: "/blog/old", postId: "aaaaaaaa-0000-4000-8000-000000000001" } };
+  const { editor } = open({ type: "text", text: "OBS", marks: [link] });
+  updateLink(editor, "/blog/old", "/blog/new");
+  expect(editor.state.doc.nodeAt(1)!.marks[0]!.attrs).toMatchObject({ href: "/blog/new", postId: null });
+});
+
 test("says so when the link is gone", () => {
   const { editor } = open(linked("mics", "/blog/older"));
   expect(updateLink(editor, "/blog/old", "/blog/new")).toBe(false);

@@ -37,6 +37,11 @@ have their own entry point.
   `profileLinks`: the stored ones the site may link to.
 - `docLinks`, `linkAddress`: the links in a body, and which post an address belongs
   to. `checkAccessibility` reads the same links.
+- `withPostIds`, `withPostPaths`, `withoutNewPostIds`, `withKnownPostIds`: the id of
+  the post in a link to one of ours. It decides where the link goes, the stored
+  address is what is left when that post isn't live. `fillPostIds` from
+  `@repo/cms/publish/fill-post-ids` looks them up for a save, server only.
+  Compare two versions with `withoutNewPostIds`, or an id alone looks like an edit.
 - The publish checks: `publishReadiness` from `@repo/cms/publish/readiness` says
   what blocks a post and what is only worth fixing, from a draft and what was
   looked up for it. Its parts (`link-check`, `slug-use`, `too-long`, `tone`) are
@@ -45,6 +50,8 @@ have their own entry point.
   on a stored post and does the lookups, server only. web-admin calls it for
   "Publish" and "Schedule", rest-api right before a scheduled post or a planned update goes live. A
   check that needs something new to look up gets it there, so every caller has it.
+  `checkPosts` next to it does many posts in the same few lookups, for the content
+  calendar; `checkRow` is that for one post.
 - `placesIn` and `blockPlace` from `@repo/cms/publish/post-place`: where each block of a
   text is and what it starts with, for the editor and its preview. `findPlace` from
   `@repo/cms/publish/find-place` finds one again after the text changed, or says it can't.

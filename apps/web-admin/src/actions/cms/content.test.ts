@@ -66,6 +66,7 @@ mock.module("@repo/metrics", () => ({ ...realMetrics, trackCmsEvent: (event: str
 
 const theirVersion = await import("@/lib/cms/their-version");
 const { saveContentDraftAction, saveDraftAction } = await import("./content");
+const linkQueries = await import("@repo/supabase/queries/cms/links");
 
 const save = () => saveContentDraftAction(POST, "guide", 4, { ...emptyDraft(), title: "Hi", slug: "hi" }, "autosave");
 const EDITOR = "cccccccc-0000-4000-8000-000000000003";
@@ -95,6 +96,28 @@ describe("saveContentDraftAction", () => {
       stored = { data: { ...body, sections: [stamp(DOC_VERSION)] }, error: null };
       expect(await save()).toMatchObject({ error: null, conflict: false, lockVersion: 5 });
       expect(rpcs).toEqual(["cms_save_draft"]);
+    }
+  });
+
+  test("a link to a post is stored with the id of that post, and a lookup that fails doesn't stop the save", async () => {
+    stored = { data: { ...stamp(DOC_VERSION), sections: [] }, error: null };
+    const link = (href: string) => ({
+      type: "paragraph",
+      content: [{ type: "text", text: "this", marks: [{ type: "link", attrs: { href } }] }],
+    });
+    const draft = { ...emptyDraft(), body: { type: "doc" as const, content: [link("/blog/news#more"), link("https://twitch.tv/x")] } };
+    const attrs = () =>
+      (fields.body as typeof draft.body).content.map((block) => block.content[0]!.marks[0]!.attrs);
+    let answer: { data: unknown; error: unknown } = { data: [{ content_id: EDITOR, slug: "news" }], error: null };
+    const live = spyOn(linkQueries, "listCmsLiveSlugs").mockImplementation((async () => answer) as never);
+    try {
+      expect(await saveContentDraftAction(POST, "blog", 4, draft, "autosave")).toMatchObject({ error: null, removed: 0 });
+      expect(attrs()).toEqual([{ href: "/blog/news#more", postId: EDITOR }, { href: "https://twitch.tv/x" }] as never);
+      answer = { data: null, error: new Error("busy") };
+      expect(await saveContentDraftAction(POST, "blog", 4, draft, "autosave")).toMatchObject({ error: null });
+      expect(attrs()).toEqual([{ href: "/blog/news#more" }, { href: "https://twitch.tv/x" }]);
+    } finally {
+      live.mockRestore();
     }
   });
 

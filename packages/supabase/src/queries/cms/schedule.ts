@@ -13,6 +13,9 @@ import { withMetrics } from "../../lib/with-metrics";
 type DBClient = SupabaseClient<Database>;
 export type CmsRevalidation = Database["public"]["Tables"]["cms_revalidate_queue"]["Row"];
 
+/** Far more than anyone plans in one period, and below PostgREST's own cut-off. */
+const SCHEDULE_LIMIT = 500;
+
 interface CmsPlannedUpdateRow {
   id: string;
   type: string;
@@ -75,6 +78,50 @@ export const listCmsPlannedUpdates = withMetrics(
       data: (data ?? []).map(({ version, ...post }) => ({ ...post, title: version.title, revision_id: version.id })),
     };
   },
+);
+
+/**
+ * The posts that go live for the first time between these moments, soonest
+ * first. `from` is inclusive, `to` isn't. A late one is still in it: it keeps
+ * its time until it goes live.
+ */
+export const listCmsScheduledPosts = withMetrics(
+  "cms_content",
+  "select",
+  async (client: DBClient, { from, to }: { from: string; to: string }) =>
+    client
+      .from("cms_content")
+      .select("id, type, title, publish_at")
+      .eq("status", "scheduled")
+      .is("deleted_at", null)
+      .gte("publish_at", from)
+      .lt("publish_at", to)
+      .order("publish_at")
+      .order("id")
+      .limit(SCHEDULE_LIMIT),
+);
+
+/**
+ * The posts whose schedule failed and nobody dealt with yet, and the scheduled
+ * posts and planned updates that should have been live before `lateBefore`.
+ * The ones that waited longest come first.
+ */
+export const listCmsScheduleProblems = withMetrics(
+  "cms_content",
+  "select",
+  async (client: DBClient, lateBefore: string) =>
+    client
+      .from("cms_content")
+      .select(
+        "id, type, title, status, publish_at, planned_revision_id, schedule_error, failure:cms_schedule_failures(publish_at, retry_at, problems)",
+      )
+      .is("deleted_at", null)
+      .or(
+        `schedule_error.not.is.null,and(publish_at.lt."${lateBefore}",or(status.eq.scheduled,planned_revision_id.not.is.null))`,
+      )
+      .order("publish_at", { nullsFirst: false })
+      .order("id")
+      .limit(SCHEDULE_LIMIT),
 );
 
 /** What a live post is called on the site, and where. */

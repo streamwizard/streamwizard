@@ -20,6 +20,7 @@ import {
   field,
   formatNumber,
   httpsUrl,
+  literal,
   plain,
   quote,
   sentenceCase,
@@ -591,6 +592,7 @@ const PLATFORM_FORMATTERS: { [T in PlatformOnly]: Formatter<T> } = {
       )
       .addFields([
         ...field("Section", plain(payload.section), false),
+        ...field("Quoted text", payload.quote ? quote(literal(payload.quote), "No text") : null, false),
         ...field("Comment", quote(payload.excerpt, "No text"), false),
       ]),
 

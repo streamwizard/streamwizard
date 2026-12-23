@@ -22,6 +22,8 @@ interface Overview {
   minutes: number;
   /** The publish or schedule dialog opened or closed: while it is open, all this is about the draft as it is now. */
   setPublishing: (publishing: boolean) => void;
+  /** Opens a folded guide section. */
+  unfold: (sectionId: string) => void;
 }
 
 interface WordCounts {
@@ -77,8 +79,8 @@ export function DraftOverview({
   if (publishing && !attempted) setAttempted(true);
   const { toc, readiness, sectionWords, words, minutes } = useDraftOverview({ ...input, publishing });
   const overview = useMemo(
-    () => ({ toc, readiness, minutes, setPublishing }),
-    [toc, readiness, minutes],
+    () => ({ toc, readiness, minutes, setPublishing, unfold: onUnfold }),
+    [toc, readiness, minutes, onUnfold],
   );
   const counts = useMemo(() => ({ words, sectionWords }), [words, sectionWords]);
   const linkTargets = useMemo<LinkTarget[]>(
@@ -91,6 +93,7 @@ export function DraftOverview({
         href: post.path,
         hint: `${CONTENT_TYPE_LABELS[post.type].name}${post.live ? "" : " · not live"}`,
         live: post.live,
+        postId: post.id,
       })),
     ],
     [toc, linkablePosts],

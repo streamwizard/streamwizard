@@ -7,7 +7,7 @@ import { diffDocs, type BlockChange } from "./diff-docs";
 import { diffPlainText, type TextPart, type TextRun } from "./text";
 
 const doc = (...content: DocNode[]): Doc => ({ type: "doc", content });
-const link = (href: string) => ({ type: "link", attrs: { href } });
+const link = (href: string, postId?: string) => ({ type: "link", attrs: postId ? { href, postId } : { href } });
 
 const words = (runs: TextRun[]) => runs.map((run) => run.text).join("");
 /** "Set it to [-6000-]{+8000+}", with "~" around text that only got other formatting. */
@@ -50,6 +50,11 @@ describe("text", () => {
       ),
     ).toEqual(["~ Paragraph: Open the ~settings~ ~now~ | Link changed: /a → /b | Bold added"]);
     expect(compare([p(text("OBS", link("/a")))], [p("OBS")])).toEqual(["~ Paragraph: ~OBS~ | Link removed, it went to /a"]);
+    // The id a save fills in is no change. Another post at the same address is.
+    const [ONE, TWO] = ["aaaaaaaa-0000-4000-8000-000000000001", "aaaaaaaa-0000-4000-8000-000000000002"];
+    const linked = (postId?: string) => [p(text("OBS", link("/a", postId)))];
+    expect(compare(linked(), linked(ONE))).toEqual(compare(linked(), linked()));
+    expect(compare(linked(ONE), linked(TWO))).toEqual(["~ Paragraph: ~OBS~ | Link goes to another post now, at the same address: /a"]);
   });
 
   it("keeps the formatting of a word that was replaced", () => {

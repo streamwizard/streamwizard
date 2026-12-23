@@ -59,6 +59,13 @@ export function lateText(minutes: number, subject = "Should"): string {
   return `${subject} have gone live ${ago(minutes)}`;
 }
 
+/** What happens next with a late one. */
+export function lateReason({ retrying }: { retrying: boolean }): string {
+  return retrying
+    ? "Something went wrong on our side, so we're trying again. You don't have to do anything."
+    : "The scheduler hasn't picked it up yet.";
+}
+
 export function scheduleNotice(
   post: SchedulablePost,
   failure: ScheduleFailure | null,

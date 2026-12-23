@@ -1,11 +1,12 @@
 import { unstable_cache } from "next/cache";
 import { slimCardRow } from "./index-pages";
-import { cmsTags, withKnownType, type ContentType } from "@repo/cms";
+import { cmsTags, contentPath, withKnownType, type ContentType } from "@repo/cms";
 import { reportError } from "@repo/sentry";
 import { createAnonClient } from "@repo/supabase/anon";
 import {
   getCmsSlugRedirect,
   getPublishedCmsContent,
+  listPublishedCmsAddresses,
   listPublishedCmsContent,
   listPublishedCmsContentByIds,
   listPublishedCmsContentWith,
@@ -92,6 +93,35 @@ export const listPostsById = (ids: string[]) => {
     { tags: [cmsTags.all, ...unique.map((id) => cmsTags.content(id))], revalidate: HOUR },
   )();
 };
+
+/** Next refuses an entry with more than 128 tags. */
+const IDS_PER_ENTRY = 100;
+
+/**
+ * Where the posts a page links to live now, by id. One that isn't live is left
+ * out. Tagged with each of them, so a rename refreshes this and nothing else
+ * has to know who links to it.
+ */
+export async function listPostPaths(ids: string[]): Promise<Map<string, string>> {
+  const unique = [...new Set(ids)].sort();
+  const parts = Array.from({ length: Math.ceil(unique.length / IDS_PER_ENTRY) }, (_, index) =>
+    unique.slice(index * IDS_PER_ENTRY, (index + 1) * IDS_PER_ENTRY),
+  );
+  const paths = await Promise.all(
+    parts.map((part) =>
+      unstable_cache(
+        async (): Promise<[id: string, path: string][]> => {
+          const { data, error } = await listPublishedCmsAddresses(createAnonClient(), part);
+          if (error) throw error;
+          return known(data ?? []).map((post) => [post.content_id, contentPath(post.type, post.slug)]);
+        },
+        ["cms-paths", ...part],
+        { tags: [cmsTags.all, ...part.map((id) => cmsTags.content(id))], revalidate: HOUR },
+      )(),
+    ),
+  );
+  return new Map(paths.flat());
+}
 
 /** Authors, categories and tags by id. Small, read by every CMS page. */
 export const getPublicTaxonomy = unstable_cache(loadPublicTaxonomy, ["cms-taxonomy"], {

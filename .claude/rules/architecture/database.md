@@ -42,6 +42,7 @@ Shared packages other than `@repo/supabase` take a `SupabaseClient<Database>` ar
 ## Realtime and types
 
 - **Realtime subscriptions are the one database call allowed outside `queries/`:** open them in a `"use client"` hook with `createBrowserClient()` from `@repo/supabase/next/client` (RLS applies), and remove the channel on unmount. When Realtime is the right tool at all is in [performance.md](performance.md).
+- **A channel that carries messages between browsers** (presence, broadcast) is private: `config: { private: true }`, with policies on `realtime.messages` for its topics only ([database-migrations.md](database-migrations.md)). Send an account id, never a name or an email address, and look the name up on the server; parse what comes in with Zod. Call `realtime.setAuth()` without a token, so a renewed session reaches the channel. Keep who is there from the `join` and `leave` events, not from `presenceState()`: in realtime-js 2.105 that keeps entries that are gone (`open-tabs.ts`). `lib/cms/presence/` in web-admin (who else has a post open) is the example.
 - **Import `Database` and `Json` with `import type`.** In client components, import them from `@repo/supabase/types/supabase`, never from the root `@repo/supabase` entry, which holds the service-role client.
 
 ## Migrations and types

@@ -57,6 +57,16 @@ describe("the marks next to blocks", () => {
     expect(said(bodyMarks(text(), text(p("New."))))).toEqual(["New paragraph @0"]);
   });
 
+  it("aren't there for a link that only got the id of its post, but are for one that goes to another", () => {
+    const link = (postId?: string) =>
+      text({ type: "paragraph", content: [{ type: "text", text: "this", marks: [{ type: "link", attrs: { href: "/blog/a", postId: postId ?? null } }] }] });
+    expect(bodyMarks(link(), link(id(1)))).toEqual([]);
+    expect(bodyMarks(link(id(1)), link())).toEqual([]);
+    expect(said(bodyMarks(link(id(1)), link(id(2))))).toEqual([
+      "Changed paragraph: Link goes to another post now, at the same address: /blog/a @0",
+    ]);
+  });
+
   it("aren't there for the same text, or for another file of the same image", () => {
     const asset = id(9);
     expect(bodyMarks(text(p("Same."), image(asset, "https://a.example/1.png")), text(p("Same."), image(asset, "https://a.example/2.png")))).toEqual([]);
