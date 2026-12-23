@@ -361,7 +361,9 @@ manager.
 
 **Warning source:** shown on the live scene after 2 s of bad time, hidden
 after 5 s without any, and at once when OBS leaves the live scene. A due
-switch goes first.
+switch goes first. Where it is not known to be hidden (a live scene new to
+this engine, a show that got no answer) it is hidden once in `auto` with that
+scene on air; a live scene without the source is no error then.
 
 **Auto stop:** only when `GONE` rests on proof (no video in samples, or a
 session end), never while blind (feed down or just back).

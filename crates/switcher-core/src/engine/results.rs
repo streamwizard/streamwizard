@@ -38,8 +38,8 @@ impl Engine {
     /// before the next switch.
     fn lost(&mut self, f: Inflight, now: u64) {
         let read = matches!(f.cmd, Cmd::Read);
-        // A warning keeps its last known state: a show that may not have
-        // run stays hidden, a hide is retried.
+        // A warning needs nothing here: the scene of a show is not known to
+        // be hidden since it was sent, a hide is retried.
         if let Cmd::Set(scene, _) = f.cmd {
             // Not if it was seen on air: then it surely ran.
             let on_air = self
@@ -114,7 +114,15 @@ impl Engine {
                     self.hold.set = true;
                 }
             }
-            (Cmd::Warning(scene, visible), Ok(())) => self.warning_on = visible.then_some(scene),
+            (Cmd::Warning(scene, true), Ok(())) => self.warning_on = Some(scene),
+            (Cmd::Warning(scene, false), Ok(())) => {
+                self.warning_on = None;
+                self.warning_hidden.insert(scene.uuid);
+            }
+            // A scene without the source that was never shown there.
+            (Cmd::Warning(scene, false), Err(CmdError::Missing)) if self.warning_on.is_none() => {
+                self.warning_hidden.insert(scene.uuid);
+            }
             (Cmd::Warning(..), Err(CmdError::Missing)) => {
                 self.warning_on = None;
                 self.warning_broken = true;

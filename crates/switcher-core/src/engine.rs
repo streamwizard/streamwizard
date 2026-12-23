@@ -273,6 +273,10 @@ pub struct Engine {
     pub(crate) last_live: Option<String>,
     pub(crate) hold: HoldState,
     pub(crate) warning_on: Option<SceneRef>,
+    /// Live scenes whose warning source is known to be hidden (or absent).
+    /// Any other may still show it: from before this engine, or from a show
+    /// that got no answer.
+    pub(crate) warning_hidden: BTreeSet<String>,
     pub(crate) warning_broken: bool,
     /// Since when no bad time built up (the warning hides after 5 s of it).
     pub(crate) calm_since: Option<u64>,
@@ -307,6 +311,7 @@ impl Engine {
             last_live: None,
             hold: HoldState::default(),
             warning_on: None,
+            warning_hidden: BTreeSet::new(),
             warning_broken: false,
             calm_since: None,
             gone_since: None,
