@@ -10,7 +10,7 @@ export interface TicketRealtimeHandlers {
   onTicket: (ticket: Row<"discord_tickets">) => void;
   onMessage: (message: Row<"discord_ticket_messages">) => void;
   onEvent: (event: Row<"discord_ticket_events">) => void;
-  /** The channel came back after a drop: anything sent meanwhile was missed. */
+  /** The channel is up, for the first time or after a drop: anything sent before that was missed. */
   onResync: () => void;
 }
 

@@ -62,7 +62,7 @@ All in the ticket channel unless noted. Staff only, except `new`, `list` and `tr
 | `/ticket move <category>` | File it under another category; staff roles of that category get access |
 | `/ticket priority <level>` | low, medium, high, or none |
 | `/ticket subject <text>` | Reword the subject |
-| `/ticket transcript` | The conversation so far, as a file only you see |
+| `/ticket transcript` | The conversation so far, as a file only you see. Deleted messages are in the staff copy only; the copy a member gets, here or by DM when the ticket closes, leaves them out |
 | `/tag <name> [for]` | Post a canned answer. Works in any channel. "for" mentions a member and fills in their name. |
 
 Right-click menus (under Apps):

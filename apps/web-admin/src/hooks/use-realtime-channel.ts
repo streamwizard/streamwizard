@@ -14,23 +14,24 @@ export type RealtimeChannel = ReturnType<Client["channel"]>;
  * the listeners; the hook handles the rest: the admin's session token on the
  * socket (RLS decides what arrives, and without the token the channel
  * subscribes fine and stays silent), subscribe status, and teardown.
- * `onResubscribe` runs when the channel comes back after a drop, so the
- * caller can catch up on what it missed. `key` is the channel name; a null
- * key means no channel.
+ * `onSubscribe` runs every time the channel is up, the first time included, so
+ * the caller can catch up on what it missed: between loading the page and
+ * connecting, or during a drop. `key` is the channel name; a null key means no
+ * channel.
  */
 export function useRealtimeChannel(
   key: string | null,
   build: (channel: RealtimeChannel) => RealtimeChannel,
-  onResubscribe?: () => void,
+  onSubscribe?: () => void,
 ): RealtimeStatus {
   const buildRef = useRef(build);
-  const resubscribeRef = useRef(onResubscribe);
+  const subscribeRef = useRef(onSubscribe);
   const [status, setStatus] = useState<RealtimeStatus>(key ? "connecting" : "off");
 
   useEffect(() => {
     buildRef.current = build;
-    resubscribeRef.current = onResubscribe;
-  }, [build, onResubscribe]);
+    subscribeRef.current = onSubscribe;
+  }, [build, onSubscribe]);
 
   useEffect(() => {
     if (!key) return;
@@ -46,9 +47,9 @@ export function useRealtimeChannel(
       channel.subscribe((state) => {
         if (cancelled) return;
         if (state === "SUBSCRIBED") {
-          if (everSubscribed) resubscribeRef.current?.();
           everSubscribed = true;
           setStatus("subscribed");
+          subscribeRef.current?.();
         } else if (state === "CLOSED" || state === "CHANNEL_ERROR" || state === "TIMED_OUT") {
           setStatus(everSubscribed ? "reconnecting" : "connecting");
         }

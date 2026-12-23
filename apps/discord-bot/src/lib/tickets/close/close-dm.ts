@@ -15,9 +15,15 @@ import { renderTranscriptText, transcriptFileName } from "@/lib/tickets/transcri
 // conversation as a file. Best effort. A member with DMs off, or one who left,
 // can't be reached, and that is not an error.
 
-/** The transcript file for a ticket, from the archive. */
-export async function buildTranscriptFile(guild: Guild, ticket: DiscordTicket, config: TicketConfig): Promise<AttachmentBuilder> {
-  const rows = await listTicketMessages(supabase, ticket.id);
+/** The transcript file for a ticket, from the archive. The member's copy leaves out messages that were deleted. */
+export async function buildTranscriptFile(
+  guild: Guild,
+  ticket: DiscordTicket,
+  config: TicketConfig,
+  reader: "member" | "staff",
+): Promise<AttachmentBuilder> {
+  const archived = await listTicketMessages(supabase, ticket.id);
+  const rows = reader === "staff" ? archived : archived.filter((row) => !row.deleted_at);
   const text = renderTranscriptText(ticket, rows, {
     serverName: guild.name,
     categoryName: findCategory(config, ticket.category)?.name ?? ticket.category,
@@ -43,7 +49,7 @@ export async function sendCloseDm(guild: Guild, ticket: DiscordTicket): Promise<
     const content = [replaceVariables(messages.closeDm, values), ...(asksFeedback ? [replaceVariables(messages.feedbackPrompt, values)] : [])]
       .join("\n\n")
       .slice(0, 2000);
-    const file = await buildTranscriptFile(guild, ticket, config);
+    const file = await buildTranscriptFile(guild, ticket, config, "member");
     const user = await guild.client.users.fetch(ticket.opener_discord_user_id);
     await user.send({ content, files: [file], components: asksFeedback ? [feedbackRow(ticket)] : [] });
   } catch (error) {

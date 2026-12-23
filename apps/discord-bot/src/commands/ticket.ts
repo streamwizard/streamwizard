@@ -254,13 +254,12 @@ export default {
       if (interaction.channel?.type !== ChannelType.GuildText) return void (await ephemeral(interaction, "This isn't a ticket channel."));
       const context = await loadTicketContext(interaction.channel);
       if (!context) return void (await ephemeral(interaction, CLOSE_RESULT_MESSAGES.not_a_ticket));
-      const allowed =
-        context.ticket.opener_discord_user_id === interaction.user.id ||
-        isStaff(interaction.member, context.config.settings, context.category);
+      const staff = isStaff(interaction.member, context.config.settings, context.category);
+      const allowed = staff || context.ticket.opener_discord_user_id === interaction.user.id;
       if (!allowed) return void (await ephemeral(interaction, "Only the opener and staff can get the transcript."));
 
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-      const file = await buildTranscriptFile(interaction.guild, context.ticket, context.config);
+      const file = await buildTranscriptFile(interaction.guild, context.ticket, context.config, staff ? "staff" : "member");
       await interaction.editReply({ content: "The conversation so far.", files: [file] });
     }
   },
