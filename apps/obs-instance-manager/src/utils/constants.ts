@@ -33,6 +33,11 @@ export const AUTOSAVE_INSTANCE_CONCURRENCY = 2;
 // (dropped stream, out-of-band status change) can leave an instance unwatched.
 export const OBS_EVENT_RESYNC_INTERVAL_MS = 60 * 1000;
 
+// How often containers are compared with the rows that should be running
+// (services/docker/missed-deaths.ts), so how long a death that wasn't saved
+// when it happened can leave an instance "running".
+export const MISSED_DEATH_CHECK_INTERVAL_MS = 60 * 1000;
+
 // Sequential delay between auto-restarts (boot reconcile, gpu-xserver
 // recovery), so a node coming back after an outage doesn't slam the GPU/CPU
 // with N simultaneous OBS launches.

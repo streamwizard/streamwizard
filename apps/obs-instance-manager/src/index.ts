@@ -4,6 +4,7 @@ import { registerShutdownHandlers } from "@/shutdown";
 import { checkS3 } from "@/clients/s3";
 import { reconcileContainers } from "@/services/docker/reconcile";
 import { startEventListener } from "@/services/docker/event-listener";
+import { startMissedDeathCheck } from "@/services/docker/missed-deaths";
 import { startSceneListenerSync } from "@/services/obs/obs-event-listener";
 import { startMetricsPersistence } from "@/services/metrics/metrics-persist";
 import { loadCommandKeyHash, startCommandKeyRefresh } from "@/services/auth/command-key";
@@ -38,6 +39,7 @@ for (let attempt = 1; attempt <= RECONCILE_ATTEMPTS; attempt++) {
 }
 
 startEventListener();
+startMissedDeathCheck();
 startSceneListenerSync();
 startMetricsPersistence(NODE_ID);
 
