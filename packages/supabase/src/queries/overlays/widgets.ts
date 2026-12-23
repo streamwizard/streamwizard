@@ -45,8 +45,9 @@ export const WIDGET_INSTANCE_EDITOR_COLUMNS =
 /** A library card: the entry plus the source snapshot its live preview renders. */
 export const LIBRARY_ENTRY_CARD_COLUMNS = "id, title, description, tags, installs, source" as const;
 
-/** A pending submission in web-admin: the card plus when it was submitted. */
-export const LIBRARY_ENTRY_REVIEW_COLUMNS = "id, title, description, tags, created_at, source" as const;
+/** A pending submission in web-admin: the card, when it was submitted, and the
+ *  hash of that content, which the approval hands back. */
+export const LIBRARY_ENTRY_REVIEW_COLUMNS = "id, title, description, tags, created_at, source, review_hash" as const;
 
 /** Installing from the library copies the source snapshot taken at submission
  *  (an OverlayWidgetSource), never the author's live widget. */
@@ -177,8 +178,13 @@ export async function selectPendingLibraryEntries(client: DBClient) {
     .order("created_at", { ascending: true });
 }
 
-export async function approveLibraryEntry(client: DBClient, entryId: string) {
-  return client.from("overlay_widget_library_entries").update({ is_approved: true }).eq("id", entryId);
+/**
+ * Approves a pending entry as the reviewer saw it. `reviewHash` is the entry's
+ * `review_hash` from the page they decided on; `data` is false when the entry
+ * has changed since, is already approved or is gone, and nothing is written.
+ */
+export async function approveLibraryEntry(client: DBClient, entryId: string, reviewHash: string) {
+  return client.rpc("approve_widget_library_entry", { p_entry_id: entryId, p_review_hash: reviewHash });
 }
 
 export async function deleteLibraryEntry(client: DBClient, entryId: string) {

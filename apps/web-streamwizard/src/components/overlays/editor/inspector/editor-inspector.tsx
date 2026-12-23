@@ -11,7 +11,7 @@ import {
 } from "@repo/ui";
 import { Separator } from "@repo/ui";
 import { TooltipProvider } from "@repo/ui";
-import { Database } from "@repo/supabase";
+import type { Database } from "@repo/supabase/types/supabase";
 import {
   AlignHorizontalJustifyCenter,
   AlignHorizontalJustifyEnd,
