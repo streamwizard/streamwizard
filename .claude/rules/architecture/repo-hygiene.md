@@ -31,6 +31,8 @@ The rulebook only holds if machines check it. Every rule a tool can check should
 | The database backup, the workflows and their scripts | `backup-check.yml`, `scripts-check.yml` |
 | Rust, Android, the OBS plugin and the Cloud OBS image | `rust-check.yml`, `android-check.yml`, `obs-plugin-check.yml`, `obs-container-check.yml` |
 
+Every week, with an issue on GitHub when it fails: the Cloud OBS image from scratch (`obs-image-weekly.yml`) and the start of the local test stack (`dev-stack-weekly.yml`).
+
 Not checked by CI: Biome, dependency-cruiser and knip (not set up), duplicates (`bun run check:dupes` exists, run it yourself) and the pre-commit hook. The rules about those below say how it should be.
 
 ## Lint and structure checks (not set up yet)
