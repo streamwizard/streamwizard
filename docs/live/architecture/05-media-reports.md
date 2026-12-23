@@ -100,7 +100,7 @@ rest-api closes the row, which sends `streamwizard.ingest_session_ended`.
   (no `host_system` point for 45 s; written by ingest-control's own sampler,
   so independent of the media plane), `ingest.stream_stall` (an open
   `ingest_sessions` row older than 2 min without a `kbps` > 0 point in the
-  last 2 min), `ingest.ws_broadcast_down`, CPU, RAM, disk, bandwidth.
+  last 2 min), CPU, RAM, disk, bandwidth.
 
 **Our stats, field by field** (`stats_bridge::swl_stats`; "window" = since
 the previous sample):
