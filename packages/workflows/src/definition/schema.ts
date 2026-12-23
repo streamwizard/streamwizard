@@ -24,6 +24,8 @@ export const WorkflowNodeSchema = z.object({
   config: z.record(z.string().max(60), z.unknown()).default({}),
   /** The streamer's own name for the step ("Greet raider"); the card and value lists use it. */
   label: z.string().trim().min(1).max(STEP_LABEL_MAX).optional(),
+  /** What a failure of this step does to the run: "go_on" takes the next step. Unset stops the run. */
+  ifFails: z.literal("go_on").optional(),
 });
 export type WorkflowNode = z.infer<typeof WorkflowNodeSchema>;
 

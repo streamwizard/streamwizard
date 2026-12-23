@@ -140,7 +140,7 @@ export function makeShared(def: WorkflowDefinition): SharedContent {
       if (value !== undefined) config[field.key] = value;
       if (changed) leftOut.push({ nodeId: node.id, field: field.key });
     }
-    return { id: node.id, type: node.type, config, ...(node.label ? { label: node.label } : {}) };
+    return { id: node.id, type: node.type, config, ...(node.label ? { label: node.label } : {}), ...(node.ifFails ? { ifFails: node.ifFails } : {}) };
   });
   return { definition: { schemaVersion: def.schemaVersion, nodes, edges: def.edges.map(({ from, to, kind }) => ({ from, to, kind })) }, leftOut };
 }

@@ -1,4 +1,5 @@
 import { getStep } from "../catalog/registry";
+import type { StepDef } from "../catalog/types";
 import { cutText } from "../lib/text";
 import { branchesOf, END_STEP, isBranching, keptBranch } from "./graph";
 import { DEFINITION_SCHEMA_VERSION, type EdgeKind, STEP_LABEL_MAX, type WorkflowDefinition, type WorkflowNode } from "./schema";
@@ -285,6 +286,23 @@ export function renameStep(def: WorkflowDefinition, id: string, label: string): 
       if (n.id !== id) return n;
       const { label: _old, ...rest } = n;
       return name ? { ...rest, label: name } : rest;
+    }),
+  };
+}
+
+/** Whether a step can fail on its own, so the streamer picks what happens then: the ones that do something outside the workflow. */
+export function canFail(step: StepDef | undefined): boolean {
+  return step?.kind === "action" && step.provider !== "flow";
+}
+
+/** Picks what happens when a step fails: the run goes on with the next step, or stops. */
+export function setIfFails(def: WorkflowDefinition, id: string, goOn: boolean): WorkflowDefinition {
+  return {
+    ...def,
+    nodes: def.nodes.map((n) => {
+      if (n.id !== id) return n;
+      const { ifFails: _old, ...rest } = n;
+      return goOn ? { ...rest, ifFails: "go_on" } : rest;
     }),
   };
 }

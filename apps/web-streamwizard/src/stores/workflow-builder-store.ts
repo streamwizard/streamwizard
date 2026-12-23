@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { getStep } from "@repo/workflows/catalog/registry";
-import { type InsertPoint, insertStep, lostSteps, moveStep, removeStep, renameStep, setTrigger, updateStepConfig } from "@repo/workflows/definition/edit";
+import { type InsertPoint, insertStep, lostSteps, moveStep, removeStep, renameStep, setIfFails, setTrigger, updateStepConfig } from "@repo/workflows/definition/edit";
 import { isBranching } from "@repo/workflows/definition/graph";
 import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
 import { startInTimeZone } from "@repo/workflows/definition/time-zone";
@@ -85,6 +85,8 @@ type WorkflowBuilderState = {
   bumpRunTick(): void;
   /** Names a step; empty clears the name. */
   rename(id: string, label: string): void;
+  /** Whether the run goes on when this step fails. */
+  setIfFails(id: string, goOn: boolean): void;
   undo(): void;
   /** What was sent to the save is now the saved baseline; edits made while it ran stay unsaved. */
   markSaved(sent: { name: string; definition: WorkflowDefinition }): void;
@@ -200,6 +202,7 @@ export const useWorkflowBuilderStore = create<WorkflowBuilderState>((set, get) =
       else edit(`${id}:config.${field}`, next);
     },
     rename: (id, label) => edit(`${id}:name`, renameStep(get().definition, id, label)),
+    setIfFails: (id, goOn) => commit(setIfFails(get().definition, id, goOn)),
     undo: () => {
       const { past, selectedId, picker } = get();
       const previous = past.at(-1);

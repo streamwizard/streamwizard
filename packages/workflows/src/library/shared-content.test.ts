@@ -155,6 +155,12 @@ test("a setting that picks a person says who", () => {
   expect(outline[1]?.settings).toEqual([{ label: "Who", value: "Raider" }]);
 });
 
+test("what happens when a step fails is shared and shown", () => {
+  const def = oneStep("twitch.shoutout", { userId: "{{ event.from.id }}" });
+  const outline = outlineOf(makeShared({ ...def, nodes: def.nodes.map((n) => (n.type === "twitch.shoutout" ? { ...n, ifFails: "go_on" as const } : n)) }));
+  expect(outline[1]?.settings.at(-1)).toEqual({ label: "If this step fails", value: "Go on with the next step" });
+});
+
 test("the outline reads in plain words, with each way out under its step", () => {
   const def: WorkflowDefinition = {
     schemaVersion: 1,

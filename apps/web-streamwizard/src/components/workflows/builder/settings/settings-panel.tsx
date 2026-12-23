@@ -3,7 +3,7 @@
 import { getStep } from "@repo/workflows/catalog/registry";
 import { type FieldDef, fieldDefault, isFieldShown } from "@repo/workflows/catalog/types";
 import { Button, Collapsible, CollapsibleContent, CollapsibleTrigger, Input, Label } from "@repo/ui";
-import { stepNeighbours } from "@repo/workflows/definition/edit";
+import { canFail, stepNeighbours } from "@repo/workflows/definition/edit";
 import { STEP_LABEL_MAX } from "@repo/workflows/definition/schema";
 import { fieldNote } from "@/lib/workflows/field-note";
 import { ArrowDown, ArrowLeft, ArrowUp, ChevronDown, Info, Trash2 } from "lucide-react";
@@ -12,6 +12,7 @@ import { StepIcon } from "../../step-icon";
 import { useBuilderStatus } from "../builder-status";
 import { removeStepWithUndo } from "../remove-step";
 import { FieldInput } from "./field-input";
+import { IfFailsField } from "./if-fails-field";
 import { TimeZoneField } from "./time-zone-field";
 
 function withValue(config: Record<string, unknown>, key: string, value: unknown): Record<string, unknown> {
@@ -72,6 +73,7 @@ export function SettingsPanel() {
   const fields = (step?.fields ?? []).filter((field) => isFieldShown(field, config, step) || issues.some((issue) => issue.field === field.key));
   const basic = fields.filter((f) => !f.advanced);
   const advanced = fields.filter((f) => f.advanced);
+  const mayFail = canFail(step);
   const advancedIssue = advanced.some((f) => issues.some((issue) => issue.field === f.key));
 
   return (
@@ -130,12 +132,15 @@ export function SettingsPanel() {
         {basic.length === 0 && advanced.length === 0 && !isTrigger && (
           <p className="text-muted-foreground text-sm">This step has nothing to set.</p>
         )}
-        {advanced.length > 0 && (
-          <Collapsible defaultOpen={advancedIssue}>
+        {(advanced.length > 0 || mayFail) && (
+          <Collapsible defaultOpen={advancedIssue || node.ifFails !== undefined}>
             <CollapsibleTrigger className="text-muted-foreground flex items-center gap-1 text-sm">
               <ChevronDown className="h-4 w-4" /> More options
             </CollapsibleTrigger>
-            <CollapsibleContent className="mt-4 space-y-5">{advanced.map(renderField)}</CollapsibleContent>
+            <CollapsibleContent className="mt-4 space-y-5">
+              {advanced.map(renderField)}
+              {mayFail && <IfFailsField node={node} />}
+            </CollapsibleContent>
           </Collapsible>
         )}
       </div>
