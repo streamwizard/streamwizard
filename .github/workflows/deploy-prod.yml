@@ -164,6 +164,13 @@ jobs:
           echo "::warning::No automatic backup: the person who started this run made one."
           echo "No automatic backup: the person who started this run made one." >> "$GITHUB_STEP_SUMMARY"
 
+      # Can go once production has migration 20261222152000.
+      - name: Hold the stream event clean-up
+        if: steps.plan.outputs.pending == 'true'
+        run: doppler run -- .github/scripts/hold-event-cleanup.sh
+        env:
+          DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
+
       - name: Push Migrations to Production Supabase
         if: steps.ready.outputs.newest == 'true'
         run: |

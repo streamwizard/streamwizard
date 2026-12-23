@@ -17,7 +17,7 @@ ci='^\.github/workflows/ci\.yml$|^\.github/scripts/changed-areas\.sh$'
 
 area code "$ci|^(apps|packages)/|^(package\.json|bun\.lock|bunfig\.toml|turbo\.json|\.jscpd\.json|tsconfig[^/]*\.json)$|^\.github/workflows/pr-check\.yml$"
 area packages "$ci|(^|/)package\.json$|^(bun\.lock|bunfig\.toml)$|^\.github/workflows/package-audit\.yml$"
-area db "$ci|^supabase/|^infra/supabase-backup/release/|^packages/supabase/src/types/supabase\.ts$|^\.github/scripts/check-migrations(\.test)?\.sh$|^\.github/workflows/db-check\.yml$"
+area db "$ci|^supabase/|^infra/supabase-backup/release/|^packages/supabase/src/types/supabase\.ts$|^\.github/scripts/(check-migrations(\.test)?|hold-event-cleanup(\.db-test)?)\.sh$|^\.github/workflows/db-check\.yml$"
 area docs "$ci|^apps/docs/|^\.github/workflows/docs-check\.yml$"
 
 # What the browser tests of the CMS go through: the editor, what it stores, the

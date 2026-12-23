@@ -70,6 +70,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      # What a release runs before its migrations (deploy-prod.yml).
+      - name: Test the hold on the stream event clean-up
+        run: bash .github/scripts/hold-event-cleanup.db-test.sh
+
       # The way back after a bad release (docs/going-back.md): backup, bad
       # migration, restore. The database tests then have to pass on the result.
       - name: Practise the restore
