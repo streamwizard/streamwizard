@@ -117,8 +117,9 @@ INSERT INTO public.clip_folders (user_id, name, href)
 INSERT INTO public.overlay_widgets (user_id, name)
   SELECT 'c5100000-0000-4000-8000-0000000000a1', 'widget-' || i FROM generate_series(1, 998) i;
 -- Signing up already gave the channel a row per default command.
-INSERT INTO public.commands (channel_id)
-  SELECT '9951000001' FROM generate_series(1, 999 - (SELECT count(*)::int FROM public.commands WHERE channel_id = '9951000001'));
+INSERT INTO public.commands (channel_id, default_command_id)
+  SELECT '9951000001', (SELECT id FROM public.default_chat_commands ORDER BY id LIMIT 1)
+  FROM generate_series(1, 999 - (SELECT count(*)::int FROM public.commands WHERE channel_id = '9951000001'));
 
 SET LOCAL ROLE authenticated;
 SET LOCAL "request.jwt.claims" TO '{"sub":"c5100000-0000-4000-8000-0000000000a1","role":"authenticated","aal":"aal1"}';
@@ -151,10 +152,12 @@ SELECT lives_ok(
   'at the cap, existing widgets can still be edited');
 
 SELECT lives_ok(
-  $$INSERT INTO public.commands (channel_id) VALUES ('9951000001')$$,
+  $$INSERT INTO public.commands (channel_id, default_command_id)
+    VALUES ('9951000001', (SELECT id FROM public.default_chat_commands ORDER BY id LIMIT 1))$$,
   'the 1000th command row of a channel is stored');
 SELECT throws_ok(
-  $$INSERT INTO public.commands (channel_id) VALUES ('9951000001')$$,
+  $$INSERT INTO public.commands (channel_id, default_command_id)
+    VALUES ('9951000001', (SELECT id FROM public.default_chat_commands ORDER BY id LIMIT 1))$$,
   '23514', 'commands row limit reached (1000)', 'the 1001st command row of a channel is refused');
 SELECT lives_ok(
   $$UPDATE public.commands SET enabled = false WHERE channel_id = '9951000001'$$,
@@ -169,7 +172,8 @@ SELECT lives_ok(
   $$INSERT INTO public.overlay_widgets (user_id, name) VALUES ('c5100000-0000-4000-8000-0000000000b1', 'b-widget')$$,
   'another user still creates a widget');
 SELECT lives_ok(
-  $$INSERT INTO public.commands (channel_id) VALUES ('9951000002')$$,
+  $$INSERT INTO public.commands (channel_id, default_command_id)
+    VALUES ('9951000002', (SELECT id FROM public.default_chat_commands ORDER BY id LIMIT 1))$$,
   'another channel still gets a command row');
 SELECT throws_ok(
   $$INSERT INTO public.clip_folders (user_id, name, href)
@@ -183,8 +187,9 @@ SELECT throws_ok(
 -- Server code is not counted against the cap: it inserts for many owners at once.
 -- Channel A, at its cap, is missing one default command.
 RESET ROLE;
-UPDATE public.commands SET default_command_id = NULL
-  WHERE id = (SELECT id FROM public.commands WHERE channel_id = '9951000001' AND default_command_id IS NOT NULL LIMIT 1);
+UPDATE public.commands SET default_command_id = (SELECT id FROM public.default_chat_commands ORDER BY id LIMIT 1)
+  WHERE id = (SELECT id FROM public.commands WHERE channel_id = '9951000001'
+    AND default_command_id <> (SELECT id FROM public.default_chat_commands ORDER BY id LIMIT 1) LIMIT 1);
 SET LOCAL ROLE service_role;
 SET LOCAL "request.jwt.claims" TO '{"role":"service_role"}';
 SELECT lives_ok(
