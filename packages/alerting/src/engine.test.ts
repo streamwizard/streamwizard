@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, mock, setSystemTime } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, mock, setSystemTime, spyOn } from "bun:test";
 import type { Env, ProbeResult, Registry } from "./types";
 
 // Point every backing service at a closed local port so any code path that
@@ -291,6 +291,91 @@ describe("runEvaluationPass", () => {
     });
     const eventTypes = call.events.map((e) => e.event_type).sort();
     expect(eventTypes).toEqual(["notify_failed", "resolved"]);
+  });
+
+  describe("with a Discord channel", () => {
+    const sent: string[] = [];
+    /** Entities whose message Discord never answers. */
+    let hangsFor: string | null = null;
+
+    beforeEach(() => {
+      sent.length = 0;
+      hangsFor = null;
+      process.env.DISCORD_BOT_TOKEN = "test-token";
+      process.env.ALERT_DISCORD_CHANNEL_ID = "channel-1";
+      const discord = async (_url: string | URL | Request, init?: RequestInit) => {
+        const body = String(init?.body);
+        const entity = ["node-a", "node-b"].find((id) => body.includes(id)) ?? "unknown";
+        if (entity === hangsFor) return new Promise<Response>(() => {});
+        sent.push(entity);
+        return Response.json({ id: "message-1" });
+      };
+      spyOn(globalThis, "fetch").mockImplementation(Object.assign(discord, { preconnect: () => {} }));
+    });
+    afterEach(() => {
+      delete process.env.DISCORD_BOT_TOKEN;
+      delete process.env.ALERT_DISCORD_CHANNEL_ID;
+      spyOn(globalThis, "fetch").mockRestore();
+    });
+
+    /** What the database holds after every write so far. */
+    const savedStates = (states: Record<string, unknown>[]) => {
+      const rows = new Map(states.map((s) => [s.entity_id, s]));
+      for (const call of persistCalls) for (const s of call.states) rows.set(s.entity_id, s);
+      return [...rows.values()];
+    };
+
+    it("sends only the rest after a restart in the middle of a pass", async () => {
+      const start = Date.parse("2026-08-16T12:00:00Z");
+      setSystemTime(start);
+      const before = [firingState("gpu.temp_high", "node-a"), firingState("gpu.temp_high", "node-b")];
+      snapshotResult = () => makeSnapshot({ alert_states: before });
+
+      hangsFor = "node-b";
+      void runEvaluationPass(); // Never finishes: the worker is stopped here.
+      while (sent.length === 0 || persistCalls.length < 2) await Bun.sleep(1);
+      expect(sent).toEqual(["node-a"]);
+      // Written down as owed before the first message went out.
+      expect(persistCalls[0]?.states.map((s) => [s.entity_id, s.notify_failed])).toEqual([["node-a", true], ["node-b", true]]);
+
+      hangsFor = null;
+      const afterStop = savedStates(before);
+      resetEngineState();
+      persistCalls.length = 0;
+      setSystemTime(start + 90_000);
+      snapshotResult = () => makeSnapshot({ alert_states: afterStop });
+      await runEvaluationPass();
+
+      expect(sent).toEqual(["node-a", "node-b"]);
+      expect(savedStates([]).map((s) => [s.entity_id, s.notify_failed])).toEqual([["node-b", false]]);
+    });
+
+    it("saves the history once, however many times a pass saves", async () => {
+      snapshotResult = () =>
+        makeSnapshot({ alert_states: [firingState("gpu.temp_high", "node-a"), firingState("gpu.temp_high", "node-b")] });
+      await runEvaluationPass();
+
+      expect(sent).toEqual(["node-a", "node-b"]);
+      const history = persistCalls.flatMap((call) => call.events.map((e) => [e.entity_id, e.event_type]));
+      expect(history).toEqual([["node-a", "resolved"], ["node-b", "resolved"]]);
+      expect(persistCalls.filter((call) => call.lockName !== null)).toHaveLength(1);
+      expect(persistCalls.at(-1)?.lockName).toBe("alert-worker");
+    });
+
+    it("sends the messages, and tries the database once more at the end, when saving fails", async () => {
+      persistFails = true;
+      snapshotResult = () =>
+        makeSnapshot({ alert_states: [firingState("gpu.temp_high", "node-a"), firingState("gpu.temp_high", "node-b")] });
+      await runEvaluationPass();
+      expect(sent).toEqual(["node-a", "node-b"]);
+
+      persistFails = false;
+      snapshotResult = () =>
+        makeSnapshot({ alert_states: [firingState("gpu.temp_high", "node-a"), firingState("gpu.temp_high", "node-b")] });
+      await runEvaluationPass();
+      expect(sent).toEqual(["node-a", "node-b"]);
+      expect(persistCalls.flatMap((call) => call.events.map((e) => e.event_type))).toEqual(["resolved", "resolved"]);
+    });
   });
 
   it("keeps an alert firing while its rule cannot be evaluated", async () => {
