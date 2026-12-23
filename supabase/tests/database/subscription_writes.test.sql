@@ -1,5 +1,5 @@
 -- user_subscriptions: a user reads their own plan, a strong-session admin reads
--- every plan, and only the server grants, changes or revokes one (20261230140000).
+-- every plan, and only the server grants, changes or revokes one (20261231160000).
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
