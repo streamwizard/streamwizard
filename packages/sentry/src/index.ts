@@ -28,6 +28,7 @@ const PII_PATTERNS: RegExp[] = [
   /client_id=[^\s&"']+/gi,           // OAuth client id in a URL or query string
   /Bearer\s+[A-Za-z0-9\-._~+/]+=*/gi, // Authorization header values
   /eyJ[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]*/g, // raw JWTs
+  /(?<=[?&]token=)[^\s&"']+/gi,       // tokens in a URL, such as /ws?token=
 ];
 
 function redactString(value: string): string {
@@ -95,14 +96,24 @@ function scrubEvent<T extends Event>(event: T): T {
     }
   }
   if (event.message) event.message = redactString(event.message);
-  return maskPreviewPaths(dropRequestSecrets(event));
+  return maskEvent(event);
+}
+
+// sdkProcessingMetadata holds the live SDK client and scopes. The SDK deletes
+// it before it sends the event, so it is left alone.
+function maskEvent<T extends Event>(event: T): T {
+  dropRequestSecrets(event);
+  for (const key of Object.keys(event)) {
+    if (key !== "sdkProcessingMetadata") assignMasked(event, key, 0);
+  }
+  return event;
 }
 
 // The SDK copies the whole request onto an event: Authorization and cookie
 // headers, node keys, and tokens in the query string. Keep only the route and
 // the browser.
-function dropRequestSecrets<T extends Event>(event: T): T {
-  if (!event.request) return event;
+function dropRequestSecrets(event: Event): void {
+  if (!event.request) return;
   const { method, url, headers } = event.request;
   const userAgent = Object.entries(headers ?? {}).find(([name]) => name.toLowerCase() === "user-agent")?.[1];
   event.request = {
@@ -110,7 +121,6 @@ function dropRequestSecrets<T extends Event>(event: T): T {
     ...(url && { url: url.split(/[?#]/)[0] }),
     ...(userAgent && { headers: { "User-Agent": userAgent } }),
   };
-  return event;
 }
 
 // When a beforeSend hook throws, the SDK drops the event and sends the crash as
@@ -142,8 +152,8 @@ function redactLinks(value: string): string {
   return redactRestQuery(redactPreviewPath(value));
 }
 
-function maskPreviewPaths<T>(value: T, depth = 0): T {
-  if (typeof value === "string") return redactLinks(value) as T;
+function maskSecrets<T>(value: T, depth = 0): T {
+  if (typeof value === "string") return redactLinks(redactString(value)) as T;
   if (depth > 12 || value === null || typeof value !== "object") return value;
   if (Array.isArray(value)) {
     for (let i = 0; i < value.length; i++) assignMasked(value, i, depth);
@@ -162,7 +172,7 @@ function maskPreviewPaths<T>(value: T, depth = 0): T {
 function assignMasked(target: object, key: string | number, depth: number): void {
   const holder = target as Record<string | number, unknown>;
   const current = holder[key];
-  const next = maskPreviewPaths(current, depth + 1);
+  const next = maskSecrets(current, depth + 1);
   if (next === current) return;
   try {
     holder[key] = next;
@@ -245,16 +255,17 @@ export function getSentryOptions(config: SentryConfig) {
     // every event would be tagged with a release that matches no uploaded
     // source map. Undefined lets the SDK fall back to what the bundler injected.
     release: process.env.SENTRY_RELEASE || undefined,
-    // Production backends send errors only: span attributes still hold query
-    // strings, and requests to a backend carry node keys and socket tokens there.
-    tracesSampleRate: isProd ? (config.service.startsWith("web-") ? 0.1 : 0) : 1.0,
+    // Production sends errors and logs, no traces: span attributes still hold
+    // addresses with overlay slugs and socket tokens. Undefined, not 0: with 0
+    // the SDK still follows a caller that sampled its own trace.
+    tracesSampleRate: isProd ? undefined : 1.0,
     enableLogs: true,
     sendDefaultPii: false,
     initialScope: {
       tags: { service: config.service },
     },
     beforeSend: neverThrows((event: ErrorEvent) => (errorLimiter(event) ? scrubEvent(event) : null)),
-    beforeSendTransaction: neverThrows((event: TransactionEvent) => maskPreviewPaths(dropRequestSecrets(event))),
+    beforeSendTransaction: neverThrows((event: TransactionEvent) => maskEvent(event)),
     beforeSendLog: neverThrows((log: Log) => scrubLog(log)),
   };
 }

@@ -246,9 +246,31 @@ describe("getSentryOptions", () => {
     expect(beforeSendLog({ level: "error", message: { toString: broken } } as unknown as Log)).toBeNull();
   });
 
-  it("traces the web apps in production, and no backend", () => {
-    expect(options("production", "web-overlay").tracesSampleRate).toBe(0.1);
-    expect(options("production", "rest-api").tracesSampleRate).toBe(0);
+  it("masks OAuth and socket tokens in the breadcrumbs of an error", () => {
+    const { beforeSend } = options("development", "rest-api");
+    const query = "?client_id=CLIENTID&client_secret=SECRET&grant_type=refresh_token&refresh_token=REFRESH";
+    const event = {
+      message: "boom",
+      breadcrumbs: [
+        { category: "http", data: { url: "https://id.twitch.tv/oauth2/token", "http.query": query } },
+        { category: "http", data: { url: "wss://ws.example.com/ws?token=SOCKET&role=subscriber" } },
+      ],
+    } as unknown as ErrorEvent;
+    const out = beforeSend(event);
+    expect(JSON.stringify(out)).not.toMatch(/CLIENTID|SECRET|REFRESH|SOCKET/);
+    expect(out?.breadcrumbs?.[1]?.data?.url).toBe("wss://ws.example.com/ws?token=[REDACTED]&role=subscriber");
+  });
+
+  it("leaves the live SDK objects on an event alone", () => {
+    const { beforeSend } = options("development", "rest-api");
+    const live = Object.defineProperty({}, "buffer", { get: () => { throw new Error("touched"); }, enumerable: true });
+    const event = { message: "boom", sdkProcessingMetadata: { client: live } } as unknown as ErrorEvent;
+    expect(beforeSend(event)?.message).toBe("boom");
+  });
+
+  it("sends no traces from production", () => {
+    expect(options("production", "web-overlay").tracesSampleRate).toBeUndefined();
+    expect(options("production", "rest-api").tracesSampleRate).toBeUndefined();
     expect(options("staging", "rest-api").tracesSampleRate).toBe(1);
   });
 });
