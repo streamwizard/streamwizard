@@ -9,7 +9,6 @@ import {
   queryHostTailscaleRx,
   queryHostTailscaleTx,
   queryHostSnapshot,
-  queryActiveIngestSignals,
 } from "@repo/metrics";
 import { Cpu, Network } from "lucide-react";
 import type { NodeMetricPoint } from "@/components/shared/charts/node-metric-chart";
@@ -20,6 +19,7 @@ import { SectionHeading } from "@/components/shared/page/section-heading";
 import { ChartGrid } from "@/components/shared/stat-grid";
 import { getRegisteredNodeIds, filterToRegistered, labelNodes } from "@/lib/nodes/registry-nodes";
 import { getFleet, type FleetNode } from "@/lib/nodes/node-fleet";
+import { readActiveSignals } from "@/lib/nodes/active-signals";
 import { mergeIngestNodes } from "@/lib/nodes/ingest-nodes";
 import { listIngestNodesAction } from "@/actions/nodes/ingest";
 
@@ -44,7 +44,7 @@ export async function IngestFleetTab() {
     queryHostTailscaleRx("24h", "1h").catch(() => []),
     queryHostTailscaleTx("24h", "1h").catch(() => []),
     queryHostSnapshot().catch(() => []),
-    queryActiveIngestSignals().catch(() => []),
+    readActiveSignals(),
     getRegisteredNodeIds("ingest_nodes").catch(() => null),
     listIngestNodesAction()
       .then((res) => res.data ?? [])

@@ -60,6 +60,7 @@ import com.streamwizard.irl.net.CloudObsState
 import com.streamwizard.irl.net.LinkKind
 import com.streamwizard.irl.overlay.Overlay
 import com.streamwizard.irl.settings.LiveViewSettings
+import com.streamwizard.irl.stream.PhoneRecording
 import com.streamwizard.irl.stream.StreamPhase
 import com.streamwizard.irl.ui.screens.CameraPreviewWithGestures
 import com.streamwizard.irl.ui.screens.HideSystemBars
@@ -347,7 +348,8 @@ internal fun LiveLayout(
             if (locked) Box(Modifier.matchParentSize().background(LockDim))
             val edge = Modifier.padding(LIVE_EDGE)
             val micNotice by MicNotice.text.collectAsState()
-            val banner = troubleBanner(stream, micNotice)
+            val recordingProblem by PhoneRecording.problem.collectAsState()
+            val banner = troubleBanner(stream, micNotice, recordingProblem)
             val timedNotice = rememberTimedNotice(stream)
             NoticeHaptic(banner)
             // Not clickable while locked (TalkBack would still open the detail behind the lock) nor clean

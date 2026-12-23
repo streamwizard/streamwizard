@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, type ComponentProps } from "react";
+import type { ComponentProps } from "react";
 import { Input } from "@/components/content/editor/lockable";
+import { useHandedText } from "@/hooks/use-handed-text";
 import type { FieldCheck } from "@/lib/cms/challenge";
 
 type CheckedInputProps = {
@@ -17,27 +18,19 @@ type CheckedInputProps = {
  * last good value, so autosave never sends half a link.
  */
 export function CheckedInput({ id, value, parse, onCommit, ...props }: CheckedInputProps) {
-  const [draft, setDraft] = useState(value);
-  const [committed, setCommitted] = useState(value);
-  // Changed from outside (undo, a restored draft): show that instead.
-  if (value !== committed) {
-    setCommitted(value);
-    setDraft(value);
-  }
-  const check = parse(draft);
+  const { text, setText, hand } = useHandedText(value, onCommit);
+  const check = parse(text);
   return (
     <div className="space-y-1.5">
       <Input
         id={id}
-        value={draft}
+        value={text}
         aria-invalid={!check.ok}
         aria-describedby={check.ok ? undefined : `${id}-error`}
         onChange={(event) => {
-          setDraft(event.target.value);
+          setText(event.target.value);
           const result = parse(event.target.value);
-          if (!result.ok) return;
-          setCommitted(result.value);
-          onCommit(result.value);
+          if (result.ok) hand(result.value);
         }}
         {...props}
       />

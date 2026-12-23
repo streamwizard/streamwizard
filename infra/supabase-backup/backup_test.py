@@ -1,0 +1,142 @@
+"""Tests for backup.py. No database or network; gpg is real.
+
+Run: python -m unittest backup_test
+"""
+
+import gzip
+import json
+import os
+import random
+import subprocess
+import tempfile
+import unittest
+from datetime import datetime, timedelta
+from pathlib import Path
+from unittest import mock
+
+import requests
+
+PASSPHRASE = "test-passphrase"
+os.environ.update(
+    SUPABASE_URL="postgresql://postgres@localhost/postgres",
+    PGPASSWORD="test",
+    DISCORD_WEBHOOK="https://discord.invalid/webhook-secret",
+    BACKUP_PASSPHRASE=PASSPHRASE,
+)
+
+import backup  # noqa: E402  (reads its settings from the environment)
+
+real_run = subprocess.run
+# Random hex, so the encrypted file stays above the minimum size.
+DUMP = b"-- data\n" + random.Random(1).randbytes(40_000).hex().encode()
+
+
+class BackupTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.dir = Path(folder.name)
+        self.results = {
+            "pg_dump": subprocess.CompletedProcess([], 0, DUMP, b""),
+            "pg_dumpall": subprocess.CompletedProcess([], 0, b"-- roles\n", b""),
+        }
+        self.commands = {}
+        self.patch(backup, "BACKUP_DIR", self.dir)
+        self.patch(backup, "STATUS_FILE", self.dir / ".backup_status.json")
+        self.patch(backup.subprocess, "run", self.run_command)
+        self.post = self.patch(backup.requests, "post", mock.Mock(return_value=mock.Mock(ok=True)))
+        self.print = self.patch(backup, "print", mock.Mock(), create=True)
+
+    def patch(self, target, name, value, **options):
+        patcher = mock.patch.object(target, name, value, **options)
+        self.addCleanup(patcher.stop)
+        return patcher.start()
+
+    def run_command(self, command, **options):
+        self.commands[command[0]] = command
+        if command[0] in self.results:
+            return self.results[command[0]]
+        return real_run(command, **options)
+
+    def files(self):
+        return sorted(f.name for f in self.dir.iterdir() if not f.name.startswith(".backup_status"))
+
+    def status(self):
+        return json.loads((self.dir / ".backup_status.json").read_text())
+
+    def discord_text(self):
+        return " ".join(str(call.kwargs["json"]) for call in self.post.call_args_list)
+
+    def test_a_backup_holds_roles_and_data(self):
+        backup.run_backup()
+        [name] = self.files()
+        self.assertRegex(name, r"^streamwizard-.*\.sql\.gz\.gpg$")
+        plain = real_run(
+            ["gpg", "--batch", "--pinentry-mode", "loopback", "--passphrase", PASSPHRASE, "--decrypt", str(self.dir / name)],
+            capture_output=True,
+        ).stdout
+        self.assertEqual(gzip.decompress(plain), b"-- roles\n" + DUMP)
+        self.assertTrue(self.status()["success"])
+
+    def test_a_failed_notification_keeps_the_backup(self):
+        self.post.side_effect = requests.ConnectionError("no route to https://discord.invalid/webhook-secret")
+        backup.run_backup()
+        self.assertEqual(len(self.files()), 1)
+        self.assertTrue(self.status()["success"])
+        self.assertNotIn("webhook-secret", str(self.print.call_args_list))
+
+    def test_a_failed_dump_is_reported_and_leaves_no_file(self):
+        self.results["pg_dump"] = subprocess.CompletedProcess([], 1, b"", b"connection refused")
+        backup.run_backup()
+        self.assertEqual(self.files(), [])
+        self.assertFalse(self.status()["success"])
+        self.assertIn("connection refused", self.discord_text())
+
+    def test_a_failed_dump_and_notification_do_not_stop_the_scheduler(self):
+        self.results["pg_dump"] = subprocess.CompletedProcess([], 1, b"", b"connection refused")
+        self.post.side_effect = requests.ConnectionError()
+        backup.run_backup()
+        self.assertFalse(self.status()["success"])
+
+    def test_a_failed_role_dump_keeps_the_data_and_is_reported(self):
+        self.results["pg_dumpall"] = subprocess.CompletedProcess([], 1, b"", b"permission denied")
+        backup.run_backup()
+        self.assertEqual(len(self.files()), 1)
+        self.assertTrue(self.status()["success"])
+        self.assertIn("roles", self.status()["warning"])
+        self.assertIn("permission denied", self.discord_text())
+
+    def test_roles_are_dumped_without_their_passwords(self):
+        backup.run_backup()
+        self.assertIn("--no-role-passwords", self.commands["pg_dumpall"])
+
+    def test_a_failed_cleanup_keeps_the_new_backup(self):
+        self.patch(backup, "prune_backups", mock.Mock(side_effect=OSError("read-only share")))
+        backup.run_backup()
+        self.assertEqual(len(self.files()), 1)
+        self.assertTrue(self.status()["success"])
+        self.assertIn("read-only share", self.status()["warning"])
+
+    def test_an_almost_empty_backup_fails(self):
+        self.results["pg_dump"] = subprocess.CompletedProcess([], 0, b"--", b"")
+        backup.run_backup()
+        self.assertEqual(self.files(), [])
+        self.assertFalse(self.status()["success"])
+
+    def test_pruning_keeps_recent_days_then_weeks_then_months(self):
+        now = datetime.now()
+        ages = range(0, 200)
+        for age in ages:
+            (self.dir / f"streamwizard-{now - timedelta(days=age):%Y-%m-%d}_01-00.sql.gz.gpg").touch()
+        backup.prune_backups()
+        kept = sorted((now.date() - datetime.strptime(name[13:23], "%Y-%m-%d").date()).days for name in self.files())
+        self.assertEqual(kept[:8], list(range(0, 8)))
+        # The rest is one per week for 4 weeks and one per month for 90 days.
+        older = kept[8:]
+        self.assertTrue(4 <= len(older) <= 9, older)
+        self.assertLessEqual(max(older), 90)
+        self.assertGreaterEqual(max(older), 55)
+
+
+if __name__ == "__main__":
+    unittest.main()

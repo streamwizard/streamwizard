@@ -27,7 +27,7 @@ spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, ms?: numbe
 const { DiscardButton } = await import("./discard-button");
 const dialog = () => document.querySelector("[role=alertdialog]")?.textContent ?? "";
 const discard = async () => {
-  await dom.render(<DiscardButton contentId="post" lockVersion={3} />);
+  await dom.render(<DiscardButton contentId="post" lockVersion={3} planned={false} />);
   await dom.click("Discard changes");
   await act(async () => document.querySelector<HTMLButtonElement>("[role=alertdialog] button:last-of-type")!.click());
 };

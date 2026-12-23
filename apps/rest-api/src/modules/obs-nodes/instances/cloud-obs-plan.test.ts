@@ -8,9 +8,11 @@ const instances = [
   { id: "i-3", user_id: "paid" },
 ];
 
+const nobody = async () => new Set<string>();
+
 describe("unentitledInstanceIds", () => {
   it("lists only the instances whose user has no plan", async () => {
-    expect(await unentitledInstanceIds(instances, async () => new Set(["paid"]))).toEqual(["i-2"]);
+    expect(await unentitledInstanceIds(instances, async () => new Set(["paid"]), nobody)).toEqual(["i-2"]);
   });
 
   it("asks once per user, not per instance", async () => {
@@ -18,7 +20,7 @@ describe("unentitledInstanceIds", () => {
     await unentitledInstanceIds(instances, async (ids) => {
       asked = ids;
       return new Set();
-    });
+    }, nobody);
     expect(asked.sort()).toEqual(["paid", "revoked"]);
   });
 
@@ -27,7 +29,7 @@ describe("unentitledInstanceIds", () => {
     const ids = await unentitledInstanceIds([], async () => {
       called = true;
       return new Set();
-    });
+    }, nobody);
     expect(ids).toEqual([]);
     expect(called).toBe(false);
   });
@@ -36,8 +38,25 @@ describe("unentitledInstanceIds", () => {
     await expect(
       unentitledInstanceIds(instances, async () => {
         throw new Error("db down");
-      }),
+      }, nobody),
     ).rejects.toThrow("db down");
+  });
+
+  it("lists a banned user's instances even with a plan, and asks only about users with one", async () => {
+    let asked: string[] = [];
+    const ids = await unentitledInstanceIds(instances, async () => new Set(["paid"]), async (userIds) => {
+      asked = userIds;
+      return new Set(["paid"]);
+    });
+    expect(ids).toEqual(["i-1", "i-2", "i-3"]);
+    expect(asked).toEqual(["paid"]);
+  });
+
+  it("passes a failed ban lookup on instead of answering with a list", async () => {
+    const failing = async () => {
+      throw new Error("auth down");
+    };
+    await expect(unentitledInstanceIds(instances, async () => new Set(["paid"]), failing)).rejects.toThrow("auth down");
   });
 });
 

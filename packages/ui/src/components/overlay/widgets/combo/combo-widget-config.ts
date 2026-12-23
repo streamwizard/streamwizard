@@ -8,6 +8,7 @@ import {
   normalizeEmoteCodes,
   normalizeEmoteWidgetHiddenUsers,
 } from "../emote/emote-widget-config";
+import { bool, clampInt, color, oneOf } from "../../lib/config-values";
 
 export const COMBO_WIDGET_TYPE = "combo_widget" as const;
 export type ComboWidgetType = typeof COMBO_WIDGET_TYPE;
@@ -110,25 +111,7 @@ export function createDefaultComboWidgetConfig(): ComboWidgetItemConfig {
   };
 }
 
-const HEX_COLOR = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 const FONT_WEIGHTS = [400, 500, 600, 700] as const;
-
-function color(value: unknown, fallback: string): string {
-  return typeof value === "string" && HEX_COLOR.test(value) ? value : fallback;
-}
-
-function bool(value: unknown, fallback: boolean): boolean {
-  return typeof value === "boolean" ? value : fallback;
-}
-
-function clampInt(value: unknown, { min, max }: { min: number; max: number }, fallback: number) {
-  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
-  return Math.min(max, Math.max(min, Math.round(value)));
-}
-
-function oneOf<T extends string>(value: unknown, options: readonly T[], fallback: T): T {
-  return options.includes(value as T) ? (value as T) : fallback;
-}
 
 /** Whole numbers in range, deduped, ascending, capped. */
 export function normalizeComboMilestones(value: unknown): number[] {

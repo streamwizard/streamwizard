@@ -17,19 +17,22 @@ export interface ListPageProps {
   searchParams: Promise<RawSearchParams>;
 }
 
+/** `moved`: asked for by an old address, so redirect to `path`. */
+type Found<Page> = Page & { moved: boolean };
+
 export interface AuthorPageData {
   author: AuthorWithPage;
   list: PostList;
   path: string;
 }
 
-/** Null when nobody has this address, or their list has no such page. */
-export async function loadAuthorPage({ params, searchParams }: ListPageProps): Promise<AuthorPageData | null> {
+/** Null when nobody has or had this address, or their list has no such page. */
+export async function loadAuthorPage({ params, searchParams }: ListPageProps): Promise<Found<AuthorPageData> | null> {
   const [{ slug }, search, taxonomy] = await Promise.all([params, searchParams, getPublicTaxonomy()]);
   const author = findAuthor(taxonomy, slug);
   if (!author) return null;
   const list = postList(await listPostsOf("author", author.id), taxonomy, cmsImageUrl, search);
-  return list && { author, list, path: authorPath(author.slug) };
+  return list && { author, list, path: authorPath(author.slug), moved: author.slug !== slug };
 }
 
 export interface CategoryPageData {
@@ -38,11 +41,11 @@ export interface CategoryPageData {
   path: string;
 }
 
-/** Null when no category has this address, or its list has no such page. */
-export async function loadCategoryPage({ params, searchParams }: ListPageProps): Promise<CategoryPageData | null> {
+/** Null when no category has or had this address, or its list has no such page. */
+export async function loadCategoryPage({ params, searchParams }: ListPageProps): Promise<Found<CategoryPageData> | null> {
   const [{ slug }, search, taxonomy] = await Promise.all([params, searchParams, getPublicTaxonomy()]);
   const category = findCategory(taxonomy, slug);
   if (!category) return null;
   const list = postList(await listPostsOf("category", category.id), taxonomy, cmsImageUrl, search);
-  return list && { category, list, path: categoryPath(category.slug) };
+  return list && { category, list, path: categoryPath(category.slug), moved: category.slug !== slug };
 }

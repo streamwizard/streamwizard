@@ -1,5 +1,5 @@
 import { clearApiStopping, markApiStopping, removeContainer, stopContainer } from "@/clients/docker";
-import { updateInstance } from "@/clients/streamwizard-api/instances";
+import { getInstanceByIdAdmin, updateInstance } from "@/clients/streamwizard-api/instances";
 import { broadcastLifecycle } from "@/clients/streamwizard-api/events";
 import { apiRevokePluginToken } from "@/clients/streamwizard-api/plugin-token";
 import { clearStreamKey, persistAndRemoveLocalConfig } from "@/services/storage/obs-config";
@@ -8,8 +8,11 @@ import { debug, log } from "@/utils/logger";
 import type { Instance } from "@/types";
 
 // Deliberate stop: stops the container, strips the stream key, pushes the
-// config to S3, removes the container and marks the row "stopped". Caller
-// must have checked instance.container_id is set.
+// config to S3, removes the container and marks the row "stopped".
+//
+// The row is read again under the lock: a stop that waited for a start must
+// stop the container that start made, not the one the caller saw, and one that
+// waited for another stop or a delete has nothing left to do.
 //
 // markApiStopping keeps the docker die-event handler (services/docker/event-listener.ts) from
 // treating this as an out-of-band exit and doing its own status write/push.
@@ -17,7 +20,10 @@ export async function stopInstance(instance: Instance): Promise<Instance> {
   const id = instance.id;
 
   return withInstanceLock(id, async () => {
-    const containerId = instance.container_id as string;
+    const current = await getInstanceByIdAdmin(id);
+    const containerId = current?.container_id;
+    if (!containerId) return current ?? { ...instance, container_id: null, status: "stopped" };
+
     markApiStopping(containerId);
     // Leading-edge signal: this stop is deliberate. Lets other devices show
     // "Stopping…" instead of reading the imminent socket drop as a blip.

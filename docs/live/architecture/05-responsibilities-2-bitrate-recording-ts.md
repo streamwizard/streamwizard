@@ -61,7 +61,9 @@
     (`<16 hex>-<YYYYMMDDTHHMMSSZ>[-<n>]`), that are real directories (no
     symlinks followed), hold only `feed<N>.h264|hevc|aac` regular files
     and are not being written by this process. Anything else is never
-    deleted but counts towards the total (scanned at start). If clean-up
+    deleted but counts towards the total (scanned at start, and again
+    before a recording is stopped or deleted at the cap, so recordings
+    deleted by hand make room at once). If clean-up
     frees too little, the recording stops with one warning. The start log
     line says whether clean-up is on. One ingest per
     output directory.

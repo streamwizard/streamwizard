@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { isFutureDoc } from "@repo/cms";
 import type { ReadOnlyReason } from "@repo/cms/edit-lock";
+import { fillPostIds } from "@repo/cms/publish/fill-post-ids";
 import { trackCmsEvent } from "@repo/metrics";
+import { reportError } from "@repo/sentry";
 import type { Json } from "@repo/supabase/types/supabase";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import {
@@ -22,6 +24,7 @@ import {
 } from "@/lib/cms/draft";
 import { leftOutSchema, type LeftOut } from "@/lib/cms/editor/left-out";
 import { classifyContentError } from "@/lib/cms/publish/content-errors";
+import { siteHost } from "@/lib/cms/publish/site-host";
 import { GONE, inTheTrash, loadTheirVersion, needsNewerEditor } from "@/lib/cms/their-version";
 import type { TheirVersion } from "@/types/cms";
 import { cmsIdSchema, contentTypeSchema, lockVersionSchema } from "@/schemas/cms";
@@ -93,8 +96,9 @@ const savedSchema = z.object({
 });
 
 /** What a draft is in the arguments of the database functions that take one. */
-export function storedDraft(type: ContentType, draft: ContentDraft) {
-  const derived = deriveDraft(type, draft);
+export async function storedDraft(type: ContentType, draft: ContentDraft) {
+  const filled = await fillPostIds(supabaseAdmin, siteHost(), type, draft, (error) => reportError(error, "cms.fill-post-ids"));
+  const derived = deriveDraft(type, filled);
   const args = {
     fields: derived.fields as Record<string, Json>,
     sections: (derived.sections as unknown as Json) ?? null,
@@ -137,7 +141,7 @@ export async function saveDraft(
     if (stampError) throw stampError;
     if (stored && [stored, ...stored.sections].some(isFutureDoc)) throw needsNewerEditor();
 
-    const { args, removed } = storedDraft(type, draft as ContentDraft);
+    const { args, removed } = await storedDraft(type, draft as ContentDraft);
     const { data, error } = await saveCmsDraft(supabaseAdmin, {
       contentId: id,
       actorId: actor,

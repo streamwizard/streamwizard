@@ -2,7 +2,7 @@ import os
 import subprocess
 import gzip
 import json
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import requests
@@ -21,28 +21,38 @@ KEEP_DAILY = int(os.environ.get("KEEP_DAILY", "7"))
 KEEP_WEEKLY = int(os.environ.get("KEEP_WEEKLY", "4"))
 KEEP_MONTHLY = int(os.environ.get("KEEP_MONTHLY", "3"))
 
+GREEN, YELLOW, RED = 0x57F287, 0xFEE75C, 0xED4245
+MAX_DESCRIPTION = 4096  # Discord refuses a longer embed description.
 
-def write_status(success: bool, message: str, size_mb: float = 0):
+
+def write_status(success: bool, message: str, size_mb: float = 0, warning: str = ""):
     BACKUP_DIR.mkdir(parents=True, exist_ok=True)
     STATUS_FILE.write_text(json.dumps({
         "success": success,
         "message": message,
+        "warning": warning,
         "size_mb": size_mb,
         "timestamp": datetime.now().isoformat(),
     }))
 
 
-def send_discord(title: str, message: str, success: bool):
-    color = 0x57F287 if success else 0xED4245
-    requests.post(DISCORD_WEBHOOK, json={
-        "embeds": [{
-            "title": title,
-            "description": message,
-            "color": color,
-            "footer": {"text": "Supabase Backup"},
-            "timestamp": datetime.utcnow().isoformat(),
-        }]
-    }, timeout=10)
+def send_discord(title: str, message: str, color: int):
+    """Best effort: a backup never fails because Discord is unreachable."""
+    try:
+        response = requests.post(DISCORD_WEBHOOK, json={
+            "embeds": [{
+                "title": title,
+                "description": message[:MAX_DESCRIPTION],
+                "color": color,
+                "footer": {"text": "Supabase Backup"},
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            }]
+        }, timeout=10)
+        if not response.ok:
+            print(f"[{datetime.now()}] Discord refused the notification: HTTP {response.status_code}")
+    except requests.RequestException as e:
+        # The error text holds the webhook URL, so only its type is logged.
+        print(f"[{datetime.now()}] Could not send the Discord notification: {type(e).__name__}")
 
 
 def prune_backups():
@@ -95,48 +105,18 @@ def prune_backups():
     return removed
 
 
-def run_backup():
-    print(f"[{datetime.now()}] Starting backup...")
-    date = datetime.now().strftime("%Y-%m-%d_%H-%M")
-    gz_file = BACKUP_DIR / f"streamwizard-{date}.sql.gz"
-    output_file = BACKUP_DIR / f"streamwizard-{date}.sql.gz.gpg"
+def pg(command: list[str]) -> subprocess.CompletedProcess:
+    return subprocess.run(command, capture_output=True, env={**os.environ, "PGPASSWORD": PGPASSWORD})
+
+
+def encrypt(data: bytes, output_file: Path):
+    # AES-256, passphrase passed via fd to keep it out of argv
+    pp_read_fd, pp_write_fd = os.pipe()
+    os.write(pp_write_fd, BACKUP_PASSPHRASE.encode() + b"\n")
+    os.close(pp_write_fd)
 
     try:
-        BACKUP_DIR.mkdir(parents=True, exist_ok=True)
-
-        # full schema + data + RLS policies + privileges
         result = subprocess.run(
-            ["pg_dump", "--no-password", SUPABASE_URL],
-            capture_output=True,
-            env={**os.environ, "PGPASSWORD": PGPASSWORD},
-        )
-
-        if result.returncode != 0:
-            raise RuntimeError(result.stderr.decode())
-
-        # global roles and permissions
-        roles_result = subprocess.run(
-            ["pg_dumpall", "--globals-only", "--no-password", "-d", SUPABASE_URL],
-            capture_output=True,
-            env={**os.environ, "PGPASSWORD": PGPASSWORD},
-        )
-
-        raw_data = b""
-        if roles_result.returncode == 0:
-            raw_data += roles_result.stdout
-        raw_data += result.stdout
-
-        raw_size_mb = len(raw_data) / 1024 / 1024
-
-        # compress
-        gz_data = gzip.compress(raw_data)
-
-        # encrypt with AES-256 — passphrase passed via fd to keep it out of argv
-        pp_read_fd, pp_write_fd = os.pipe()
-        os.write(pp_write_fd, BACKUP_PASSPHRASE.encode() + b"\n")
-        os.close(pp_write_fd)
-
-        gpg_result = subprocess.run(
             [
                 "gpg", "--batch", "--yes",
                 "--passphrase-fd", str(pp_read_fd),
@@ -144,44 +124,87 @@ def run_backup():
                 "--symmetric", "--cipher-algo", "AES256",
                 "--output", str(output_file),
             ],
-            input=gz_data,
+            input=data,
             capture_output=True,
             pass_fds=(pp_read_fd,),
         )
+    finally:
         os.close(pp_read_fd)
 
-        if gpg_result.returncode != 0:
-            raise RuntimeError(f"GPG encryption failed: {gpg_result.stderr.decode()}")
+    if result.returncode != 0:
+        raise RuntimeError(f"GPG encryption failed: {result.stderr.decode()}")
 
-        size_mb = output_file.stat().st_size / 1024 / 1024
 
-        if size_mb < 0.01:
+def create_backup(output_file: Path) -> tuple[float, str]:
+    """Writes one finished backup. Returns its raw size in MB and a warning, if any."""
+    # full schema + data + RLS policies + privileges
+    dump = pg(["pg_dump", "--no-password", SUPABASE_URL])
+    if dump.returncode != 0:
+        raise RuntimeError(dump.stderr.decode())
+
+    # Global roles and permissions. Hosted Supabase doesn't let the postgres
+    # user read role passwords, so they are left out. The data is worth keeping
+    # without the roles, so a failure here is a warning.
+    warning = ""
+    roles = pg(["pg_dumpall", "--globals-only", "--no-role-passwords", "--no-password", "-d", SUPABASE_URL])
+    if roles.returncode != 0:
+        warning = f"The global roles are missing from this backup: {roles.stderr.decode().strip()}"
+    raw_data = (roles.stdout if roles.returncode == 0 else b"") + dump.stdout
+
+    # Only a finished file gets the final name, so a failure can't leave a
+    # broken backup behind or remove a good one.
+    partial_file = output_file.with_name(output_file.name + ".partial")
+    try:
+        encrypt(gzip.compress(raw_data), partial_file)
+        if partial_file.stat().st_size / 1024 / 1024 < 0.01:
             raise RuntimeError("Backup is suspiciously small (< 10KB) — possible empty backup")
+        partial_file.replace(output_file)
+    finally:
+        partial_file.unlink(missing_ok=True)
 
-        removed = prune_backups()
-        remaining = len(list(BACKUP_DIR.glob("*.sql.gz.gpg")))
+    return len(raw_data) / 1024 / 1024, warning
 
-        write_status(True, f"Backup succeeded — {size_mb:.2f} MB encrypted, {remaining} total kept", size_mb)
 
-        send_discord(
-            "✅ Supabase Backup Succeeded",
-            f"**File:** `{output_file.name}`\n"
-            f"**Size (raw):** {raw_size_mb:.2f} MB\n"
-            f"**Size (compressed+encrypted):** {size_mb:.2f} MB\n"
-            f"**Encrypted:** AES-256\n"
-            f"**Retention:** {KEEP_DAILY}d daily / {KEEP_WEEKLY}w weekly / {KEEP_MONTHLY}m monthly\n"
-            f"**Pruned:** {len(removed)} backup(s) — {remaining} total kept",
-            True,
-        )
-        print(f"[{datetime.now()}] Backup completed: {output_file} ({size_mb:.2f} MB), pruned {len(removed)}")
+def run_backup():
+    print(f"[{datetime.now()}] Starting backup...")
+    date = datetime.now().strftime("%Y-%m-%d_%H-%M")
+    output_file = BACKUP_DIR / f"streamwizard-{date}.sql.gz.gpg"
 
+    try:
+        BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+        raw_size_mb, warning = create_backup(output_file)
     except Exception as e:
-        for f in [gz_file, output_file]:
-            if f.exists():
-                f.unlink()
-        write_status(False, str(e))
-        send_discord("❌ Supabase Backup Failed", f"**Error:** {e}", False)
         print(f"[{datetime.now()}] Backup failed: {e}")
+        write_status(False, str(e))
+        send_discord("❌ Supabase Backup Failed", f"**Error:** {e}", RED)
+        return
+
+    # From here on the backup is safe on disk.
+    removed = []
+    try:
+        removed = prune_backups()
+    except OSError as e:
+        warning = f"{warning}\nOld backups could not be removed: {e}".strip()
+
+    size_mb = output_file.stat().st_size / 1024 / 1024
+    remaining = len(list(BACKUP_DIR.glob("*.sql.gz.gpg")))
+
+    write_status(True, f"Backup succeeded — {size_mb:.2f} MB encrypted, {remaining} total kept", size_mb, warning)
+    print(f"[{datetime.now()}] Backup completed: {output_file} ({size_mb:.2f} MB), pruned {len(removed)}")
+    if warning:
+        print(f"[{datetime.now()}] Warning: {warning}")
+
+    send_discord(
+        "⚠️ Supabase Backup Succeeded With a Warning" if warning else "✅ Supabase Backup Succeeded",
+        f"**File:** `{output_file.name}`\n"
+        f"**Size (raw):** {raw_size_mb:.2f} MB\n"
+        f"**Size (compressed+encrypted):** {size_mb:.2f} MB\n"
+        f"**Encrypted:** AES-256\n"
+        f"**Retention:** {KEEP_DAILY}d daily / {KEEP_WEEKLY}w weekly / {KEEP_MONTHLY}m monthly\n"
+        f"**Pruned:** {len(removed)} backup(s) — {remaining} total kept"
+        + (f"\n**Warning:** {warning}" if warning else ""),
+        YELLOW if warning else GREEN,
+    )
 
 
 schedule.every().day.at(SCHEDULE_TIME).do(run_backup)

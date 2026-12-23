@@ -1,5 +1,5 @@
-import { describe, expect, it, mock } from "bun:test";
-import type { AlertState } from "@repo/supabase/queries/alerts/alerts";
+import { afterEach, beforeEach, describe, expect, it, mock, setSystemTime } from "bun:test";
+import type { Env, ProbeResult, Registry } from "./types";
 
 // Point every backing service at a closed local port so any code path that
 // slips past the mocks fails fast instead of hanging on a real network call.
@@ -22,6 +22,8 @@ const persistCalls: {
   owner: string;
 }[] = [];
 
+let persistFails = false;
+
 // Spread the real exports: bun shares module mocks across test files.
 const realAlerts = await import("@repo/supabase/queries/alerts/alerts");
 mock.module("@repo/supabase/queries/alerts/alerts", () => ({
@@ -31,21 +33,38 @@ mock.module("@repo/supabase/queries/alerts/alerts", () => ({
     return snapshotResult();
   },
   persistAlertTick: async (_client: unknown, params: (typeof persistCalls)[number]) => {
+    if (persistFails) throw new Error("couldn't save");
     persistCalls.push(params);
+  },
+}));
+
+// A rule that reads a table fails at once instead of retrying a closed port.
+const realSupabase = await import("@repo/supabase");
+mock.module("@repo/supabase", () => ({
+  ...realSupabase,
+  supabase: {
+    from: () => {
+      throw new Error("no database in tests");
+    },
   },
 }));
 
 // Real probes would fetch the staging site and node health URLs. rules/probes
 // imports checkSslExpiry from the same module, so it must be stubbed too.
+// The fleet nodes are probed like the real function does it: off the registry.
+let nodesDown = false;
 const realProbes = await import("./probes");
 mock.module("./probes", () => ({
   ...realProbes,
-  runProbes: async () => new Map(),
+  runProbes: async (_env: Env, registry: Registry) =>
+    new Map<string, ProbeResult>(
+      registry.obsNodes.map((n) => [`obs-node:${n.name}`, { id: `obs-node:${n.name}`, ok: !nodesDown, latencyMs: 1 }]),
+    ),
   checkSslExpiry: async () => [],
   SSL_HOSTNAMES: [],
 }));
 
-const { runEvaluationPass, parseTickSnapshot, registryFromSnapshot, overridesFromSnapshot, shouldReportRuleError } =
+const { runEvaluationPass, parseTickSnapshot, registryFromSnapshot, overridesFromSnapshot, resetEngineState } =
   await import("./engine");
 const { buildRules } = await import("./rules");
 
@@ -60,6 +79,12 @@ const disableAllRules = buildRules().map((r) => ({
   for_ticks: null,
   envs: null,
 }));
+
+const disableAllRulesExcept = (...ruleIds: string[]) => disableAllRules.filter((r) => !ruleIds.includes(r.rule_id));
+
+const outage = () => {
+  throw new Error("supabase is down");
+};
 
 function makeSnapshot(over: Partial<Record<string, unknown>> = {}) {
   return {
@@ -84,7 +109,7 @@ function makeSnapshot(over: Partial<Record<string, unknown>> = {}) {
   };
 }
 
-function firingState(ruleId: string, entityId: string): Record<string, unknown> {
+function firingState(ruleId: string, entityId: string, over: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     id: "11111111-1111-1111-1111-111111111111",
     rule_id: ruleId,
@@ -100,6 +125,7 @@ function firingState(ruleId: string, entityId: string): Record<string, unknown> 
     last_value: 99,
     message: "it burns",
     updated_at: "2026-08-16T00:00:00+00:00",
+    ...over,
   };
 }
 
@@ -161,22 +187,25 @@ describe("registryFromSnapshot: proxmox", () => {
   });
 });
 
-/**
- * The pass tests share the engine's module-global state mirror and run in
- * declaration order — the fail-open test goes first while the mirror is
- * still empty. Do not reorder.
- */
 describe("runEvaluationPass", () => {
-  it("fails open when the snapshot RPC dies: the pass still runs, nothing persists", async () => {
-    snapshotResult = () => {
-      throw new Error("supabase is down");
-    };
+  beforeEach(() => {
+    resetEngineState();
+    nodesDown = false;
+    persistFails = false;
     persistCalls.length = 0;
+  });
+  afterEach(() => {
+    setSystemTime();
+  });
+
+  it("fails open when the snapshot RPC dies: the pass still runs, nothing persists", async () => {
+    snapshotResult = outage;
 
     const summary = await runEvaluationPass();
 
     expect(summary.skipped).toBe(false);
     expect(summary.envs).toHaveLength(1);
+    expect(summary.envs[0]?.rulesEvaluated).toBeGreaterThan(0);
     // The best-effort lock release is skipped too — persistAlertTick IS the
     // release, and it would just fail against a dead Supabase. One attempt
     // is made and swallowed:
@@ -184,9 +213,20 @@ describe("runEvaluationPass", () => {
     expect(persistCalls[0]).toMatchObject({ states: [], events: [], lockName: "alert-worker" });
   });
 
+  it("alerts on the outage itself once the snapshot keeps failing", async () => {
+    snapshotResult = () => makeSnapshot({ rule_configs: disableAllRulesExcept("probe.fail") });
+    expect((await runEvaluationPass()).envs[0]?.breaches).toBe(0);
+
+    snapshotResult = outage;
+    const fired = [];
+    for (let pass = 0; pass < 3; pass++) fired.push((await runEvaluationPass()).envs[0]?.fired);
+
+    // Fires on the second failed pass, then stays open without firing again.
+    expect(fired).toEqual([0, 1, 0]);
+  });
+
   it("skips the pass when another worker holds the lock", async () => {
     snapshotResult = () => ({ locked: false });
-    persistCalls.length = 0;
 
     const summary = await runEvaluationPass();
 
@@ -198,7 +238,6 @@ describe("runEvaluationPass", () => {
 
   it("a healthy quiet tick evaluates nothing and spends exactly one write releasing the lock", async () => {
     snapshotResult = () => makeSnapshot();
-    persistCalls.length = 0;
 
     const summary = await runEvaluationPass();
 
@@ -212,7 +251,6 @@ describe("runEvaluationPass", () => {
 
   it("releases the lease after a malformed payload, then fails open without persisting state", async () => {
     snapshotResult = () => makeSnapshot({ alert_states: "corrupt" });
-    persistCalls.length = 0;
 
     const summary = await runEvaluationPass();
 
@@ -229,7 +267,6 @@ describe("runEvaluationPass", () => {
     // notification as failed, which must land as notify_failed=true on the
     // SAME persist call, plus a notify_failed history event.
     snapshotResult = () => makeSnapshot({ alert_states: [firingState("gpu.temp_high", "obs-uuid-1")] });
-    persistCalls.length = 0;
 
     const summary = await runEvaluationPass();
 
@@ -244,52 +281,195 @@ describe("runEvaluationPass", () => {
       entity_id: "obs-uuid-1",
       status: "ok",
       notify_failed: true,
+      // Kept so the message can be sent again on the same route.
+      severity: "crit",
     });
     const eventTypes = call.events.map((e) => e.event_type).sort();
     expect(eventTypes).toEqual(["notify_failed", "resolved"]);
   });
 
-  it("falls back to the in-memory mirror when the next snapshot fails", async () => {
-    // The previous test's tick mirrored the resolved row. With the snapshot
-    // dead, prev comes from the mirror — already ok, so nothing re-resolves
-    // and no duplicate notification fires.
-    snapshotResult = () => {
-      throw new Error("supabase is down again");
-    };
-    persistCalls.length = 0;
+  it("keeps an alert firing while its rule cannot be evaluated", async () => {
+    // The rule queries InfluxDB, which refuses the connection here.
+    snapshotResult = () =>
+      makeSnapshot({
+        rule_configs: disableAllRulesExcept("ws.auth_failure_spike"),
+        alert_states: [firingState("ws.auth_failure_spike", "")],
+      });
 
     const summary = await runEvaluationPass();
 
-    expect(summary.skipped).toBe(false);
-    expect(summary.envs[0]?.resolved).toBe(0);
-    expect(summary.envs[0]?.fired).toBe(0);
-  });
-});
-
-describe("shouldReportRuleError", () => {
-  const HOUR = 60 * 60_000;
-  const collision = new Error("last: schema collision: cannot group float and integer types together");
-
-  it("reports the first failure, then suppresses the same error within the hour", () => {
-    expect(shouldReportRuleError("staging", "test.repeat", collision, 0)).toBe(true);
-    expect(shouldReportRuleError("staging", "test.repeat", collision, 15_000)).toBe(false);
-    expect(shouldReportRuleError("staging", "test.repeat", collision, HOUR - 1)).toBe(false);
+    expect(summary.envs[0]).toMatchObject({ rulesEvaluated: 1, ruleErrors: 1, resolved: 0 });
+    expect(persistCalls).toHaveLength(1);
+    expect(persistCalls[0]).toMatchObject({ states: [], events: [] });
   });
 
-  it("reports the same error again once the hour has passed", () => {
-    expect(shouldReportRuleError("staging", "test.hourly", collision, 0)).toBe(true);
-    expect(shouldReportRuleError("staging", "test.hourly", collision, HOUR)).toBe(true);
-    expect(shouldReportRuleError("staging", "test.hourly", collision, HOUR + 15_000)).toBe(false);
+  it("keeps watching the known nodes, with the admin's rule settings, when the next snapshot fails", async () => {
+    nodesDown = true;
+    snapshotResult = () =>
+      makeSnapshot({
+        rule_configs: disableAllRulesExcept("probe.node_unreachable"),
+        alert_states: [firingState("probe.node_unreachable", "obs-node:obs-node-1", { severity: "warn" })],
+      });
+    await runEvaluationPass();
+
+    snapshotResult = outage;
+    const stillDown = await runEvaluationPass();
+    expect(stillDown.envs[0]).toMatchObject({ rulesEvaluated: 1, breaches: 1, fired: 0, resolved: 0 });
+
+    // The firing state came from the mirror, so a node that recovers during
+    // the outage resolves.
+    nodesDown = false;
+    const recovered = await runEvaluationPass();
+    expect(recovered.envs[0]).toMatchObject({ breaches: 0, resolved: 1 });
   });
 
-  it("reports immediately when the error message changes", () => {
-    expect(shouldReportRuleError("staging", "test.change", collision, 0)).toBe(true);
-    expect(shouldReportRuleError("staging", "test.change", new Error("rule timed out"), 15_000)).toBe(true);
+  it("leaves rules about who is live alone while the snapshot fails", async () => {
+    const liveRules = ["ingest.stream_stall", "eventsub.silence"];
+    snapshotResult = () =>
+      makeSnapshot({
+        rule_configs: disableAllRulesExcept(...liveRules),
+        alert_states: [firingState("ingest.stream_stall", "sess-1"), firingState("eventsub.silence", "")],
+      });
+    expect((await runEvaluationPass()).envs[0]?.rulesEvaluated).toBe(2);
+
+    snapshotResult = outage;
+    const summary = await runEvaluationPass();
+    expect(summary.envs[0]).toMatchObject({ rulesEvaluated: 0, ruleErrors: 0, fired: 0, resolved: 0 });
   });
 
-  it("tracks each rule and env separately", () => {
-    expect(shouldReportRuleError("staging", "test.split", collision, 0)).toBe(true);
-    expect(shouldReportRuleError("prod", "test.split", collision, 0)).toBe(true);
-    expect(shouldReportRuleError("staging", "test.split-other", collision, 0)).toBe(true);
+  it("sends an undelivered alert again, also while the snapshot fails", async () => {
+    // No channel is configured in this test env, so every attempt fails.
+    nodesDown = true;
+    const start = Date.parse("2026-08-16T12:00:00Z");
+    setSystemTime(start);
+    snapshotResult = () =>
+      makeSnapshot({
+        rule_configs: disableAllRulesExcept("probe.node_unreachable"),
+        alert_states: [
+          firingState("probe.node_unreachable", "obs-node:obs-node-1", {
+            severity: "warn",
+            last_notified_at: "2026-08-16T11:50:00+00:00",
+            notify_failed: true,
+          }),
+        ],
+      });
+
+    expect((await runEvaluationPass()).envs[0]?.notifyFailures).toBe(1);
+    expect(persistCalls[0]?.states[0]).toMatchObject({ status: "firing", notify_failed: true });
+    expect(persistCalls[0]?.events).toEqual([]);
+
+    snapshotResult = outage;
+    setSystemTime(start + 15_000);
+    expect((await runEvaluationPass()).envs[0]?.notifyFailures).toBe(0);
+    setSystemTime(start + 120_000);
+    expect((await runEvaluationPass()).envs[0]?.notifyFailures).toBe(1);
+  });
+
+  it("keeps an alert as it was, without an error, when its rule has no data to go on", async () => {
+    // checkSslExpiry is mocked to know no certificate at all.
+    snapshotResult = () =>
+      makeSnapshot({
+        rule_configs: [
+          ...disableAllRulesExcept("probe.ssl_expiry"),
+          { rule_id: "probe.ssl_expiry", enabled: true, warn: null, crit: null, for_ticks: null, envs: ["staging"] },
+        ],
+        alert_states: [firingState("probe.ssl_expiry", "a.example")],
+      });
+
+    const summary = await runEvaluationPass();
+
+    expect(summary.envs[0]).toMatchObject({ rulesEvaluated: 1, ruleErrors: 0, resolved: 0 });
+  });
+
+  describe("changes that could not be saved", () => {
+    const nodeAlert = (over: Record<string, unknown> = {}) =>
+      firingState("probe.node_unreachable", "obs-node:obs-node-1", { severity: "warn", ...over });
+    const nodeRuleOnly = disableAllRulesExcept("probe.node_unreachable");
+
+    it("saves an incident that began during an outage, and resolves it afterwards", async () => {
+      const start = Date.parse("2026-08-16T12:00:00Z");
+      setSystemTime(start);
+      const healthy = () => makeSnapshot({ rule_configs: disableAllRulesExcept("probe.fail") });
+      snapshotResult = healthy;
+      await runEvaluationPass();
+
+      snapshotResult = outage;
+      await runEvaluationPass();
+      setSystemTime(start + 15_000);
+      expect((await runEvaluationPass()).envs[0]?.fired).toBe(1);
+
+      snapshotResult = healthy;
+      setSystemTime(start + 30_000);
+      expect((await runEvaluationPass()).envs[0]?.resolved).toBe(1);
+
+      const saved = persistCalls.at(-1)!;
+      expect(saved.states).toEqual([expect.objectContaining({ rule_id: "probe.fail", entity_id: "supabase", status: "ok" })]);
+      // The history keeps the time it happened, not the time it was saved.
+      expect(saved.events.filter((e) => e.event_type !== "notify_failed")).toEqual([
+        expect.objectContaining({ event_type: "fired", created_at: new Date(start + 15_000).toISOString() }),
+        expect.objectContaining({ event_type: "resolved" }),
+      ]);
+
+      await runEvaluationPass();
+      expect(persistCalls.at(-1)).toMatchObject({ states: [], events: [] });
+    });
+
+    it("does not resolve twice what resolved during an outage", async () => {
+      nodesDown = true;
+      snapshotResult = () => makeSnapshot({ rule_configs: nodeRuleOnly, alert_states: [nodeAlert()] });
+      await runEvaluationPass();
+
+      snapshotResult = outage;
+      nodesDown = false;
+      expect((await runEvaluationPass()).envs[0]?.resolved).toBe(1);
+
+      snapshotResult = () => makeSnapshot({ rule_configs: nodeRuleOnly, alert_states: [nodeAlert()] });
+      expect((await runEvaluationPass()).envs[0]?.resolved).toBe(0);
+      expect(persistCalls.at(-1)?.states).toEqual([
+        expect.objectContaining({ entity_id: "obs-node:obs-node-1", status: "ok" }),
+      ]);
+    });
+
+    it("takes a silence from the database, not from before the outage", async () => {
+      nodesDown = true;
+      snapshotResult = () => makeSnapshot({ rule_configs: nodeRuleOnly, alert_states: [nodeAlert()] });
+      await runEvaluationPass();
+      snapshotResult = outage;
+      await runEvaluationPass();
+
+      const silencedUntil = "2099-01-01T00:00:00+00:00";
+      snapshotResult = () =>
+        makeSnapshot({ rule_configs: nodeRuleOnly, alert_states: [nodeAlert({ silenced_until: silencedUntil })] });
+      nodesDown = false;
+      // Silenced, so the resolve is saved but not sent.
+      expect((await runEvaluationPass()).envs[0]?.resolved).toBe(0);
+      expect(persistCalls.at(-1)?.states).toEqual([expect.objectContaining({ status: "ok", silenced_until: silencedUntil })]);
+    });
+
+    it("saves them with the next pass when only the save failed", async () => {
+      snapshotResult = () => makeSnapshot({ rule_configs: nodeRuleOnly, alert_states: [nodeAlert()] });
+      persistFails = true;
+      expect((await runEvaluationPass()).envs[0]?.resolved).toBe(1);
+
+      persistFails = false;
+      expect((await runEvaluationPass()).envs[0]?.resolved).toBe(0);
+      expect(persistCalls.at(-1)?.states).toEqual([expect.objectContaining({ status: "ok" })]);
+      expect(persistCalls.at(-1)?.events.map((e) => e.event_type)).toEqual(["resolved", "notify_failed"]);
+    });
+
+    it("trusts an open alert in the database over a worker that started during the outage", async () => {
+      snapshotResult = outage;
+      await runEvaluationPass();
+
+      snapshotResult = () =>
+        makeSnapshot({
+          rule_configs: disableAllRulesExcept("probe.fail"),
+          alert_states: [firingState("probe.fail", "supabase")],
+        });
+      await runEvaluationPass();
+      expect(persistCalls.at(-1)?.events).toContainEqual(
+        expect.objectContaining({ rule_id: "probe.fail", entity_id: "supabase", event_type: "resolved" }),
+      );
+    });
   });
 });

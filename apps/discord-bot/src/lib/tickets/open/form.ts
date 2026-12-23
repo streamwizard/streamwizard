@@ -88,17 +88,21 @@ function fieldComponent(field: TicketFormField, products: TicketProduct[], prefi
   return label.setTextInputComponent(input);
 }
 
-/** Null when the category has nothing to ask: the ticket then opens straight away. */
+/**
+ * Null when the category has nothing to ask: the ticket then opens straight
+ * away. `noteId` is what the ticket starts from (open/pending.ts), if anything.
+ */
 export function buildTicketModal(
   category: TicketCategory,
   fields: TicketFormField[],
   products: TicketProduct[],
   prefill: TicketFormPrefill = {},
+  noteId: string | null = null,
 ): ModalBuilder | null {
   const askable = askableFields(fields, products);
   if (askable.length === 0) return null;
   return new ModalBuilder()
-    .setCustomId(ticketId(TICKET_IDS.submit, category.slug))
+    .setCustomId(ticketId(TICKET_IDS.submit, category.slug, noteId))
     .setTitle(category.name.slice(0, 45))
     .addLabelComponents(...askable.map((field) => fieldComponent(field, products, prefill)));
 }

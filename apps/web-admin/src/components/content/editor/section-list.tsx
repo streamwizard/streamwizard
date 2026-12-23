@@ -8,11 +8,14 @@ import { cn } from "@/lib/utils";
 import { useSectionActions, type SectionActions } from "@/hooks/use-section-actions";
 import { changeSection, LIMITS, type DraftSection } from "@/lib/cms/draft";
 import { moveSection } from "@/lib/cms/editor/sections";
+import { END } from "@/lib/cms/revisions/live-marks";
 import { FieldError, fieldState } from "../form-field";
 import { useSectionChecks } from "./checks/field-checks";
 import { TooLong } from "./counter";
 import { useOverview, useWordCounts } from "./draft-overview";
 import { EditButton, Input } from "./lockable";
+import { SectionMarks } from "./live-marks/section-marks";
+import { TextMarks } from "./live-marks/text-marks";
 import { RichTextEditor } from "./rich-text-editor";
 import { SectionMenu } from "./sections/section-menu";
 
@@ -72,7 +75,8 @@ const SectionCard = memo(function SectionCard({
   const { id } = section;
   const changeBody = useCallback((body: DraftSection["body"]) => onChange(id, { body }), [onChange, id]);
   return (
-    <div className="space-y-3 pt-3" data-section-id={id} data-folded={folded || undefined}>
+    <div className="relative space-y-3 pt-3" data-section-id={id} data-folded={folded || undefined}>
+      <SectionMarks of={id} folded={folded} />
       <div className="flex items-center gap-2">
         <Button
           type="button"
@@ -136,7 +140,7 @@ const SectionCard = memo(function SectionCard({
       <FieldError id={`${uid}-title`}>{titleError}</FieldError>
       <TooLong id={`${uid}-title`} value={section.title} max={LIMITS.sectionTitle} />
       {/* Folded text stays mounted: its editor keeps its undo history and the outline still finds its headings. */}
-      <div id={`${uid}-body`} hidden={folded}>
+      <div id={`${uid}-body`} hidden={folded} className="relative">
         <RichTextEditor
           initial={section.body}
           onChange={changeBody}
@@ -145,6 +149,7 @@ const SectionCard = memo(function SectionCard({
           section={index}
           readOnly={readOnly}
         />
+        <TextMarks of={id} section={index} />
       </div>
     </div>
   );
@@ -206,7 +211,8 @@ export const SectionList = memo(function SectionList({ sections, onChange, folde
       >
         {card}
       </SortableList>
-      <div data-check-field="sections">
+      <div data-check-field="sections" className="relative">
+        <SectionMarks of={END} />
         <EditButton
           type="button"
           variant="outline"

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
+import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import { MESSAGE_TEMPLATES } from "@repo/discord-message";
@@ -15,6 +15,7 @@ import {
   ResponsiveDialogTitle,
   ResponsiveDialogTrigger,
 } from "@/components/shared/responsive-dialog";
+import { useActionTransition } from "@/hooks/use-action-transition";
 import { MESSAGE_NAME_MAX } from "@/lib/discord/messages/built-messages";
 
 /** "New message": a name and a starting point, then straight into the editor. */
@@ -25,7 +26,7 @@ export function NewBuiltMessageButton() {
   const [templateId, setTemplateId] = useState(MESSAGE_TEMPLATES[0]!.id);
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const [pending, start] = useActionTransition();
 
   const template = MESSAGE_TEMPLATES.find((t) => t.id === templateId) ?? MESSAGE_TEMPLATES[0]!;
 

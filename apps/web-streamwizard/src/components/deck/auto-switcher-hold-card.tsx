@@ -11,6 +11,7 @@ import { defaultsFrom } from "@repo/schemas/auto-switcher/form";
 import type { AutoSwitcherConfigRow } from "@repo/supabase/queries/irl/auto-switcher";
 import { useSwitcherStatus } from "@/hooks/obs/switcher-status-context";
 import { clearSceneOverride } from "@/actions/irl/auto-switcher";
+import { guardRequest } from "@/lib/actions/guard-request";
 
 // A deck tap just wrote the override, so the engine's last status frame may
 // predate it. Frames arrive every ~5s; only trust the live status again after
@@ -83,8 +84,12 @@ export function AutoSwitcherHoldCard({
 
   async function release() {
     setBusy(true);
-    const result = await clearSceneOverride();
+    const result = await guardRequest(
+      () => clearSceneOverride(),
+      "We didn't get an answer, so your scene may still be held. Check your connection, then try again.",
+    );
     setBusy(false);
+    if (!result) return;
     if (result.ok) {
       toast.success("Released. The switcher takes over again.");
       onReleased();

@@ -1,4 +1,5 @@
 import type { Doc } from "../doc";
+import { withoutNewPostIds } from "../post-links";
 import { attributeName } from "./attributes";
 import { blockText, bodyKey, listBlocks, type Block, type Container } from "./blocks";
 import { align, inOrder, toSteps, type Pair } from "./sequence";
@@ -279,7 +280,8 @@ export function diffBlocks(a: Block[], b: Block[], byPlace = false): BlockChange
   });
 }
 
-export function diffDocs(before: Doc, after: Doc): DocDiff {
+export function diffDocs(older: Doc, newer: Doc): DocDiff {
+  const [before, after] = withoutNewPostIds(older, newer);
   const changes = diffBlocks(listBlocks(before.content), listBlocks(after.content));
   const listed = changes.some((change) => change.kind !== "same");
   const changed = listed || bodyKey(before) !== bodyKey(after);

@@ -8,3 +8,9 @@ fail-fast = false
 test-threads = 4
 # Stop a test that hangs.
 slow-timeout = { period = "60s", terminate-after = 5 }
+
+# These measure bursts, silences or delivery within a few milliseconds. Next to
+# tests that keep a core busy they now and then fail, so each runs by itself.
+[[profile.ci.overrides]]
+filter = "binary_id(sender::pacing) | binary_id(ingest::srt_output) | test(=power::silent_standby_sends_nothing_on_the_dormant_link)"
+threads-required = "num-test-threads"

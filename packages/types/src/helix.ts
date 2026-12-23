@@ -37,7 +37,7 @@ export type GetClipsParams = (
   is_featured?: boolean;
 };
 
-export type GetClipsResponse = Response<{
+export type TwitchClip = {
   id: string;
   url: string;
   embed_url: string;
@@ -55,7 +55,9 @@ export type GetClipsResponse = Response<{
   duration: number;
   vod_offset: number | null;
   is_featured: boolean;
-}>;
+};
+
+export type GetClipsResponse = Response<TwitchClip>;
 
 export type CreateClipParams = {
   broadcaster_id: string;

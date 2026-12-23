@@ -22,6 +22,8 @@ const { draftOf, postServer } = await import("@/lib/cms/editor/__fixtures__/post
 const contentActions = await import("@/actions/cms/content");
 const revisionActions = await import("@/actions/cms/revisions");
 const editorModule = await import("./content-editor");
+const presence = await import("@/lib/cms/presence/presence-channel");
+spyOn(presence, "openPresence").mockImplementation(() => ({ typed() {}, close() {} }));
 
 let server = postServer();
 /** The titles of the drafts that were replaced, as the history has them. */
@@ -124,7 +126,7 @@ function FakeEditor({
       <button onClick={() => discard.setOpen(true)}>Open dialog</button>
       <button onClick={() => setBeside(true)}>Preview</button>
       {beside && <p data-preview>{saving.version}</p>}
-      <DiscardDialog {...discard} />
+      <DiscardDialog {...discard} planned={false} />
     </>
   );
 }

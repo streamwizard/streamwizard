@@ -47,12 +47,23 @@ export const getCmsAddresses = withMetrics(
       .maybeSingle(),
 );
 
-/** Which of these slugs have a live post. */
+/** These posts, the trash included, each with where it is on the site. */
+export const listCmsLinkedPosts = withMetrics(
+  "cms_content",
+  "select",
+  async (client: DBClient, ids: string[]) =>
+    client
+      .from("cms_content")
+      .select("id, type, slug, title, status, deleted_at, published:cms_content_published(slug)")
+      .in("id", ids),
+);
+
+/** Which of these slugs have a live post, and which one. */
 export const listCmsLiveSlugs = withMetrics(
   "cms_content_published",
   "select",
   async (client: DBClient, type: CmsContentType, slugs: string[]) =>
-    client.from("cms_content_published").select("slug").eq("type", type).in("slug", slugs),
+    client.from("cms_content_published").select("content_id, slug").eq("type", type).in("slug", slugs),
 );
 
 /** The posts whose draft has one of these slugs, the trash included. Two drafts can share one. */
@@ -60,7 +71,7 @@ export const listCmsSlugHolders = withMetrics(
   "cms_content",
   "select",
   async (client: DBClient, type: CmsContentType, slugs: string[]) =>
-    client.from("cms_content").select("slug, title, status, deleted_at").eq("type", type).in("slug", slugs),
+    client.from("cms_content").select("id, slug, title, status, deleted_at").eq("type", type).in("slug", slugs),
 );
 
 /** The posts that used to live at one of these slugs, also when they are off the site now. */
@@ -70,7 +81,7 @@ export const listCmsOldSlugHolders = withMetrics(
   async (client: DBClient, type: CmsContentType, slugs: string[]) =>
     client
       .from("cms_slug_redirects")
-      .select("slug:old_slug, post:cms_content(title, status, deleted_at)")
+      .select("slug:old_slug, post:cms_content(id, title, status, deleted_at)")
       .eq("type", type)
       .in("old_slug", slugs),
 );

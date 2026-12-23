@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 
 // A grant change brings the user's Cloud OBS containers and IRL ingest keys in
 // line with their plan: losing the plan stops containers and turns ingest keys
@@ -23,6 +23,31 @@ let planLookupFails: boolean;
 let keyChanges: { userId: string; active: boolean }[];
 let stops: string[];
 let reports: string[];
+/** The user's live subscriptions before the change. */
+let live: { id: string; plan_id: string; plans: { product_id: string } }[];
+/** Every write to user_subscriptions and obs_instances, in order. */
+let writes: unknown[];
+/** Queries that answer with an error, by name. */
+let broken: Set<string>;
+
+const OK = { error: null, warnings: [] };
+const LIMITS = {
+  resolution: "1920x1080",
+  fps: 60,
+  max_instances: 1,
+  memory_mb: 4096,
+  cpu_quota: 200000,
+  shm_size: "1g",
+  vram_mb: 1500,
+  config_template: "pro",
+};
+
+/** Records a write; answers like supabase-js, which returns errors instead of throwing. */
+function write(name: string, args: unknown) {
+  if (broken.has(name)) return { error: new Error(`${name} failed`) };
+  writes.push([name, args]);
+  return { error: null };
+}
 
 function subscription(productId = "cloud_obs"): Before {
   return {
@@ -67,15 +92,18 @@ mock.module("@repo/supabase/queries/platform/events", () => ({ ...realEvents, lo
 const realSubscriptions = await import("@repo/supabase/queries/subscriptions/subscriptions");
 mock.module("@repo/supabase/queries/subscriptions/subscriptions", () => ({
   ...realSubscriptions,
-  cancelSubscription: async () => ({ error: null }),
-  cancelSubscriptions: async () => ({ error: null }),
-  getLiveSubscriptionsForUser: async () => ({ data: [] }),
-  getPlanLimits: async () => null,
+  cancelSubscription: async (_client: unknown, id: string) => write("cancel", [id]),
+  cancelSubscriptions: async (_client: unknown, ids: string[]) => write("cancel", ids),
+  getLiveSubscriptionsForUser: async () => (broken.has("live") ? { data: null, error: new Error("live failed") } : { data: live, error: null }),
+  getPlanLimits: async () => LIMITS,
   getPlanProductId: async () => before.plans.product_id,
   getPlanWithProduct: async () => ({ id: before.plan_id, name: before.plans.name, product_id: before.plans.product_id }),
-  getSubscriptionWithPlan: async () => before,
-  updateSubscriptionGrant: async () => ({ error: null }),
-  upsertSubscriptionGrant: async () => ({ error: null }),
+  getSubscriptionWithPlan: async () => {
+    if (broken.has("load")) throw new Error("load failed");
+    return before;
+  },
+  updateSubscriptionGrant: async (_client: unknown, _id: string, updates: unknown) => write("update", updates),
+  upsertSubscriptionGrant: async (_client: unknown, row: unknown) => write("upsert", row),
   usersWithActiveSubscription: async (_client: unknown, userIds: string[], productId: string) => {
     if (planLookupFails) throw new Error("db down");
     expect(productId).toBe("cloud_obs");
@@ -86,17 +114,28 @@ mock.module("@repo/supabase/queries/subscriptions/subscriptions", () => ({
 const realObsNodes = await import("@repo/supabase/queries/obs-nodes/instances");
 mock.module("@repo/supabase/queries/obs-nodes/instances", () => ({
   ...realObsNodes,
-  listRunningObsInstancesByUser: async () => [{ id: "inst-1", node_id: "node-1" }],
-  updateObsInstancesByUser: async () => {},
+  listActiveObsInstancesByUser: async () => [{ id: "inst-1", node_id: "node-1", status: "running" }],
+  updateObsInstancesByUser: async (_client: unknown, _userId: string, fields: unknown) => {
+    if (write("instances", fields).error) throw new Error("instances failed");
+  },
 }));
 
 const realIngest = await import("@repo/supabase/queries/ingest/ingest");
 mock.module("@repo/supabase/queries/ingest/ingest", () => ({
   ...realIngest,
   setIngestKeysActiveForUser: async (_client: unknown, userId: string, active: boolean) => {
+    if (broken.has("keys")) throw new Error("keys failed");
     keyChanges.push({ userId, active });
     return ["key-1"];
   },
+}));
+
+spyOn(await import("@/lib/users/user-auth"), "loadUserAuthState").mockImplementation(async () => ({
+  lastSignInAt: null,
+  bannedUntil: null,
+  ban: null,
+  providers: [],
+  totpFactors: [],
 }));
 
 const { grantSubscriptionAction, revokeSubscriptionAction, updateSubscriptionAction } = await import("./subscriptions");
@@ -108,11 +147,16 @@ beforeEach(() => {
   keyChanges = [];
   stops = [];
   reports = [];
+  live = [];
+  writes = [];
+  broken = new Set();
 });
+
+afterAll(() => mock.restore());
 
 describe("revokeSubscriptionAction", () => {
   test("revoking the last Cloud OBS plan turns the user's ingest keys off and stops their containers", async () => {
-    expect(await revokeSubscriptionAction(SUB)).toEqual({ error: null });
+    expect(await revokeSubscriptionAction(SUB)).toEqual(OK);
     expect(keyChanges).toEqual([{ userId: USER, active: false }]);
     expect(stops).toEqual(["inst-1"]);
   });
@@ -124,12 +168,19 @@ describe("revokeSubscriptionAction", () => {
     expect(stops).toEqual([]);
   });
 
-  test("a failed plan lookup changes nothing and is reported", async () => {
+  test("a failed plan lookup leaves keys and containers alone, is reported and shown to the admin", async () => {
     planLookupFails = true;
-    await revokeSubscriptionAction(SUB);
+    const res = await revokeSubscriptionAction(SUB);
+    expect(res).toEqual({ error: null, warnings: [expect.stringContaining("Couldn't check their plan")] });
     expect(keyChanges).toEqual([]);
     expect(stops).toEqual([]);
-    expect(reports).toContain("subscriptions.plan-lookup");
+    expect(reports).toContain("cloud-obs-access.plan-lookup");
+  });
+
+  test("revokes nothing when the plan can't be read first", async () => {
+    broken.add("load");
+    expect((await revokeSubscriptionAction(SUB)).error).toBeString();
+    expect(writes).toEqual([]);
   });
 
   test("revoking another product leaves ingest keys alone", async () => {
@@ -153,12 +204,31 @@ describe("updateSubscriptionAction", () => {
     expect(keyChanges).toEqual([{ userId: USER, active: true }]);
     expect(stops).toEqual([]);
   });
+
+  test("leaves the end of the plan alone when only something else changed", async () => {
+    before.current_period_end = "2027-03-05T18:00:00+00:00";
+    await updateSubscriptionAction(SUB, { status: "active", note: "beta" });
+    expect(writes).toEqual([["update", { status: "active", current_period_end: "2027-03-05T18:00:00+00:00", grant_note: "beta" }]]);
+  });
+
+  test("changes nothing when the plan can't be read first", async () => {
+    broken.add("load");
+    expect((await updateSubscriptionAction(SUB, { status: "active", expiresAt: null, note: null })).error).toBeString();
+    expect(writes).toEqual([]);
+  });
+
+  test("says so when the ingest keys stay off after the plan came back", async () => {
+    usersWithPlan.add(USER);
+    broken.add("keys");
+    const res = await updateSubscriptionAction(SUB, { status: "active", expiresAt: null, note: null });
+    expect(res).toEqual({ error: null, warnings: [expect.stringContaining("ingest keys are still off")] });
+  });
 });
 
 describe("grantSubscriptionAction", () => {
   test("granting a Cloud OBS plan turns the user's ingest keys back on", async () => {
     usersWithPlan.add(USER);
-    expect(await grantSubscriptionAction(USER, "plan-1", "active", null, null)).toEqual({ error: null });
+    expect(await grantSubscriptionAction(USER, "plan-1", "active", null, null)).toEqual(OK);
     expect(keyChanges).toEqual([{ userId: USER, active: true }]);
     expect(stops).toEqual([]);
   });
@@ -167,5 +237,72 @@ describe("grantSubscriptionAction", () => {
     before = subscription("ingest_server");
     await grantSubscriptionAction(USER, "plan-1", "active", null, null);
     expect(keyChanges).toEqual([]);
+  });
+
+  test("writes the new plan first, then cancels only the user's other plans for that product", async () => {
+    before = subscription("ingest_server");
+    live = [
+      { id: "same-plan", plan_id: "plan-1", plans: { product_id: "ingest_server" } },
+      { id: "old-plan", plan_id: "plan-0", plans: { product_id: "ingest_server" } },
+      { id: "other-product", plan_id: "plan-9", plans: { product_id: "something_else" } },
+    ];
+    expect(await grantSubscriptionAction(USER, "plan-1", "trialing", "2099-01-31T22:59:59.999Z", "1 month")).toEqual(OK);
+    expect(writes).toEqual([
+      [
+        "upsert",
+        {
+          user_id: USER,
+          plan_id: "plan-1",
+          status: "trialing",
+          granted_by: "admin-1",
+          grant_note: "1 month",
+          current_period_end: "2099-01-31T22:59:59.999Z",
+        },
+      ],
+      ["cancel", ["old-plan"]],
+    ]);
+  });
+
+  test("keeps the old plan when the new one can't be written", async () => {
+    live = [{ id: "old-plan", plan_id: "plan-0", plans: { product_id: "cloud_obs" } }];
+    broken.add("upsert");
+    expect((await grantSubscriptionAction(USER, "plan-1", "active", null, null)).error).toBeString();
+    expect(writes).toEqual([]);
+  });
+
+  test("grants nothing when the current plans can't be read", async () => {
+    broken.add("live");
+    expect((await grantSubscriptionAction(USER, "plan-1", "active", null, null)).error).toBeString();
+    expect(writes).toEqual([]);
+  });
+
+  test("tells the admin when the old plan is still active next to the new one", async () => {
+    usersWithPlan.add(USER);
+    live = [{ id: "old-plan", plan_id: "plan-0", plans: { product_id: "cloud_obs" } }];
+    broken.add("cancel");
+    const res = await grantSubscriptionAction(USER, "plan-1", "active", null, null);
+    expect(res).toEqual({ error: null, warnings: [expect.stringContaining("old plan is still active")] });
+  });
+
+  test("refuses an end date that has passed, so the current plan isn't swapped for one that's over", async () => {
+    live = [{ id: "old-plan", plan_id: "plan-0", plans: { product_id: "cloud_obs" } }];
+    expect((await grantSubscriptionAction(USER, "plan-1", "active", "2020-01-01T00:00:00.000Z", null)).error).toBeString();
+    expect(writes).toEqual([]);
+  });
+
+  test("puts the new plan's limits on the user's existing instances", async () => {
+    usersWithPlan.add(USER);
+    await grantSubscriptionAction(USER, "plan-1", "active", null, null);
+    expect(writes.at(-1)).toEqual([
+      "instances",
+      { config_template: "pro", resolution: "1920x1080", memory_mb: 4096, cpu_quota: 200000, shm_size: "1g", vram_allocated_mb: 1500 },
+    ]);
+  });
+
+  test("says so when the instances keep the old plan's limits", async () => {
+    usersWithPlan.add(USER);
+    broken.add("instances");
+    const res = await grantSubscriptionAction(USER, "plan-1", "active", null, null);
+    expect(res).toEqual({ error: null, warnings: [expect.stringContaining("old limits")] });
   });
 });

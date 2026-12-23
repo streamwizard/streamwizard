@@ -2,14 +2,19 @@
 // anything starting with "ticket:" here. Handlers are stateless — they look the
 // ticket up by channel id — so buttons keep working across bot restarts.
 //
-// Shape: "ticket:<action>" or "ticket:<action>:<arg>". The arg is a category
-// slug ([a-z0-9_], max 32), so an id always fits Discord's 100 characters.
+// Shape: "ticket:<action>" or "ticket:<action>:<arg>". The longest arg is a
+// category slug ([a-z0-9_], max 32) with a note id behind it, so an id always
+// fits Discord's 100 characters.
 export const TICKET_IDS = {
   /** Panel button. Bare: ask which category. With a slug: straight to that category's form. */
   create: "ticket:create",
-  /** The "which category?" select shown after a bare create. */
+  /** The "which category?" select shown after a bare create. Arg: the id of the note the ticket starts from, if any. */
   pickCategory: "ticket:pick-category",
-  /** The form. Carries the category slug; a bare one is a form opened before categories left the modal. */
+  /**
+   * The form. Arg: "<category slug>", or "<category slug>:<note id>" when the
+   * ticket starts from a note (open/pending.ts). A bare one is a form opened
+   * before categories left the modal.
+   */
   submit: "ticket:submit",
   claim: "ticket:claim",
   release: "ticket:release",
@@ -42,7 +47,7 @@ export const FIELD_IDS = {
   product: "product",
 } as const;
 
-export const ticketId = (action: string, arg?: string) => (arg ? `${action}:${arg}` : action);
+export const ticketId = (action: string, ...args: (string | null | undefined)[]) => [action, ...args.filter(Boolean)].join(":");
 
 /** Splits "ticket:create:bug" into the action ("ticket:create") and its arg ("bug"). */
 export function parseTicketId(customId: string): { action: string; arg: string | null } {

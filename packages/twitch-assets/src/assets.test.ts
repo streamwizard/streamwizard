@@ -23,16 +23,14 @@ mock.module("@repo/twitch-api", () => ({
   },
 }));
 
-mock.module("./cache", () => ({
-  ASSET_TTL: { user: 60_000 },
-  getCached: async (key: string) => {
+// The cache table is the edge here, not ./cache: a mock of that module would
+// stay in place for the other test files in this run.
+mock.module("@repo/supabase/queries/assets/cache", () => ({
+  selectCachedAsset: async (_client: unknown, key: string) => {
     cacheReads.push(key);
-    return undefined;
+    return { data: null, error: null };
   },
-  setCached: async () => {},
-  peekCached: async () => undefined,
-  peekMemory: () => undefined,
-  singleFlight: <T>(_key: string, fn: () => Promise<T>) => fn(),
+  upsertCachedAsset: async () => ({ error: null }),
 }));
 
 const { resolveUsers } = await import("./assets");

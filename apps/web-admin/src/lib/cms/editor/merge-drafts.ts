@@ -1,5 +1,5 @@
 import { deriveDraft, draftSchema, type ContentDraft, type ContentType, type DraftSection } from "@/lib/cms/draft";
-import { orderedJson } from "@/lib/cms/editor/same-draft";
+import { isSameStored } from "@/lib/cms/editor/same-draft";
 import { withoutFiles } from "@/lib/cms/media/doc-images";
 
 // Two people changed the same post. Puts both sets of changes in one draft,
@@ -75,7 +75,7 @@ type Parts = ReturnType<typeof readParts>;
 
 function same(part: string, a: Parts, b: Parts): boolean {
   if (a.raw(part) === b.raw(part)) return true;
-  return orderedJson(a.stored(part)) === orderedJson(b.stored(part));
+  return isSameStored(a.stored(part), b.stored(part));
 }
 
 const sameList = (a: readonly string[], b: readonly string[]) => a.join() === b.join();

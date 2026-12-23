@@ -10,6 +10,8 @@ export type TimeFormat =
   | "seconds"
   /** "Tue 20 Oct, 09:05" */
   | "weekday"
+  /** "Tuesday 20 October" */
+  | "weekdayDate"
   /** "20 Oct 2026" */
   | "date"
   /** "20 October 2026" */
@@ -33,6 +35,7 @@ const FORMATS: Record<Exclude<TimeFormat, "relative">, Intl.DateTimeFormatOption
   short: { ...DATE, ...CLOCK },
   seconds: { ...DATE, ...CLOCK, ...SECOND },
   weekday: { weekday: "short", ...DATE, ...CLOCK },
+  weekdayDate: { weekday: "long", day: "numeric", month: "long" },
   date: { ...DATE, ...YEAR },
   day: { day: "numeric", month: "long", ...YEAR },
   monthDay: DATE,

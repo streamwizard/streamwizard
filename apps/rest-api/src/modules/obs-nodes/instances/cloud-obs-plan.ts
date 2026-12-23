@@ -1,16 +1,19 @@
 /**
  * Running instances whose owner no longer holds a Cloud OBS plan that may run
- * things (revoked, past_due, or a grant whose expiry has passed). The node
- * stops these on its plan sweep. `entitledUsers` must throw on a lookup
- * failure: an empty set would read as "nobody has a plan" and stop everything.
+ * things (revoked, past_due, or a grant whose expiry has passed), or is
+ * banned. The node stops these on its plan sweep. Both lookups must throw when
+ * they fail: an empty set of entitled users would read as "nobody has a plan"
+ * and stop everything.
  */
 export async function unentitledInstanceIds(
   instances: { id: string; user_id: string }[],
   entitledUsers: (userIds: string[]) => Promise<Set<string>>,
+  bannedUsers: (userIds: string[]) => Promise<Set<string>>,
 ): Promise<string[]> {
   if (instances.length === 0) return [];
   const entitled = await entitledUsers([...new Set(instances.map((i) => i.user_id))]);
-  return instances.filter((i) => !entitled.has(i.user_id)).map((i) => i.id);
+  const banned = entitled.size > 0 ? await bannedUsers([...entitled]) : new Set<string>();
+  return instances.filter((i) => !entitled.has(i.user_id) || banned.has(i.user_id)).map((i) => i.id);
 }
 
 /**

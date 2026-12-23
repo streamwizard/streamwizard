@@ -21,12 +21,7 @@ import {
   PopoverTrigger,
 } from "@repo/ui";
 import type { HourlyViewerStat } from "@/lib/analytics/hourly-buckets";
-
-function formatNumber(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
-  return n.toString();
-}
+import { formatCompactNumber } from "@/lib/format";
 
 function formatClockHour(iso: string): string {
   return new Date(iso).toLocaleTimeString(undefined, { hour: "numeric" });
@@ -177,7 +172,7 @@ export function HourlyViewerChart({ hourlyStats }: HourlyViewerChartProps) {
                 <CartesianGrid strokeDasharray="3 3" vertical={false} className="stroke-border" />
                 <XAxis dataKey="label" tick={{ fontSize: 11 }} axisLine={false} tickLine={false} />
                 <YAxis
-                  tickFormatter={formatNumber}
+                  tickFormatter={formatCompactNumber}
                   tick={{ fontSize: 11 }}
                   axisLine={false}
                   tickLine={false}

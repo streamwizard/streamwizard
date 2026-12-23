@@ -67,7 +67,9 @@ Endpoints (SWIRL-46, in rest-api):
   (RFC 3339, UTC, millisecond precision; SWIRL-132, for the restart rule in
   §4.3) and the same `latency_ms` as the create answer (SWIRL-133). Unknown,
   expired, ended and revoked sessions, an inactive key and a lost plan all
-  get the same 404. A node's lookups that find nothing are limited (60 per
+  get the same 404 with `{"error", "revoked": true}`. The ingest acts only
+  on that body; any other 404 (a proxy without a backend, a rest-api
+  without the route) is a failed lookup to it, like a 5xx. A node's lookups that find nothing are limited (60 per
   10 min per replica); over the limit a miss gets 429 with `Retry-After`
   and rest-api reports it, but a lookup that finds a servable session is
   always answered (SWIRL-142, SWIRL-180). The route also has a per-node

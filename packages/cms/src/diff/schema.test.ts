@@ -84,11 +84,11 @@ describe("the comparison knows the whole schema", () => {
       }
   });
 
-  it("knows the only thing a mark can carry is a link's address", () => {
+  it("knows all a mark can carry is where a link goes", () => {
     const read = new Set<string>();
     const marks = everyMark.map((mark) => ({ type: mark.type, attrs: watch(mark.attrs ?? {}, mark.type, read) }));
     sanitizeDoc(doc({ type: "paragraph", content: [text("words", ...marks)] }));
-    expect([...read]).toEqual(["link.href"]);
+    expect([...read]).toEqual(["link.href", "link.postId"]);
   });
 });
 

@@ -17,7 +17,8 @@
 //!   could pass the session cap, or the total cap (after clean-up, if it
 //!   is on), stops that session's recording with one warning. A write
 //!   error does the same. The stream is never affected
-//!   (`recordings_stopped`).
+//!   (`recordings_stopped`). Before it stops or deletes anything, the
+//!   directory is scanned again, so recordings deleted by hand make room.
 //! - **Clean-up** (`SWL_RECORD_CLEANUP`, default **off**, SWIRL-158): by
 //!   default the ingest never deletes a recording; at the total cap the
 //!   recording stops. With clean-up on, the oldest finished session
@@ -170,11 +171,11 @@ impl Writer {
         // Nothing more is read; the session sees the queue closed.
         drop(rx);
         let dir = self.rec.dir().map(Path::to_owned);
-        if let Some(d) = &dir {
-            self.budget.lock().remove(d);
-        }
         let stats = self.rec.stats();
         let close_error = self.rec.finish().err();
+        if let Some(d) = &dir {
+            self.budget.close(d, stats.bytes);
+        }
         RecordingOutcome {
             dir,
             stats,

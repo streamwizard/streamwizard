@@ -1,5 +1,3 @@
-import { SupabaseClient } from "@supabase/supabase-js";
-import { supabaseIntegration } from "@supabase/sentry-js-integration";
 import {
   captureException,
   consoleLoggingIntegration,
@@ -12,6 +10,9 @@ import {
 import { failureKey } from "./failure-key";
 import { stripIdentityKeys } from "./identity";
 import { toSafeError } from "./safe-error";
+import { redactRestQuery, restQueryAttributes } from "./supabase";
+
+export { createSupabaseIntegration } from "./supabase";
 
 export interface SentryConfig {
   dsn: string;
@@ -114,7 +115,7 @@ export function redactPreviewPath(value: string): string {
 const AGENT_KEY = /(swcms_[0-9a-f]{12})_[A-Za-z0-9_-]+/g;
 
 function redactLinksAndKeys(value: string): string {
-  const masked = redactPreviewPath(value);
+  const masked = redactRestQuery(redactPreviewPath(value));
   return masked.includes("swcms_") ? masked.replace(AGENT_KEY, "$1_[key]") : masked;
 }
 
@@ -125,6 +126,7 @@ function maskLinksAndKeys<T>(value: T, depth = 0): T {
     for (let i = 0; i < value.length; i++) assignMasked(value, i, depth);
     return value;
   }
+  for (const key of restQueryAttributes(value)) (value as Record<string, unknown>)[key] = "[filters]";
   for (const key of Object.keys(value)) assignMasked(value, key, depth);
   return value;
 }
@@ -304,12 +306,4 @@ export function reportFatal(error: unknown, context: string): void {
 // Call Sentry.logger.info directly for the rare info line worth keeping.
 export function createConsoleLogsIntegration() {
   return consoleLoggingIntegration({ levels: ["warn", "error"] });
-}
-
-export function createSupabaseIntegration(sentry: any) {
-  return supabaseIntegration(SupabaseClient, sentry, {
-    tracing: true,
-    breadcrumbs: true,
-    errors: true,
-  });
 }

@@ -3,10 +3,11 @@
 - Feed picked from a dropdown (from the StreamWizard account) instead of a
   pasted URL. No stream keys or secrets in URLs.
 - Decoding with the libavcodec/libavutil that ship with OBS (SWIRL-27),
-  hardware decode where available (Windows: D3D11VA; Linux: software for
-  now). A per-source **Decoder** setting picks Auto (default: hardware,
-  falling back to software on any hardware error, logged once), Hardware
-  (no fallback, error shown in the properties) or Software. Video and
+  hardware decode with D3D11VA on Windows and NVDEC (CUDA) on Linux
+  (SWIRL-439). A per-source **Decoder** setting picks Auto (default; on
+  Linux always software, on Windows hardware, falling back to software on
+  any hardware error, logged once), Hardware (no fallback, error shown in
+  the properties; the only way to NVDEC on Linux) or Software. Video and
   audio go to OBS with timestamp = `capture_ts_us` × 1000 ns on one clock,
   so OBS keeps them aligned. Plugin connections re-stamp `capture_ts` to
   the ingest's release time (SWIRL-26, §5.3); A/V sync within a feed is

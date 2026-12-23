@@ -1,5 +1,6 @@
-import { mkdir, rename } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { fsyncPath } from "./fsync";
 import { instanceDir } from "./paths";
 
 // ── Sync manifest ───────────────────────────────────────────────────────────
@@ -7,6 +8,10 @@ import { instanceDir } from "./paths";
 // that changed and deletes keys for files that are gone. It lives in the
 // instance dir but outside both bind mounts (obs-studio/ and media/), so the
 // container can't tamper with it, and removeLocalConfig takes it with it.
+//
+// Only a finished pull creates it, everything else just updates it. So it also
+// says that the dir holds the user's whole config: without one, the config in
+// it is never pushed or booted from (see set-aside.ts).
 //
 // source "template": the file came from the plan template and the user's
 // overlay prefix doesn't hold it -- it's only uploaded once its content
@@ -23,6 +28,8 @@ export interface ManifestEntry {
 
 export interface SyncManifest {
   version: 1;
+  // Set by the pull that made the dir and kept by every save after it.
+  pulled?: true;
   config: Record<string, ManifestEntry>;
   media: Record<string, ManifestEntry>;
 }
@@ -31,32 +38,47 @@ export function emptyManifest(): SyncManifest {
   return { version: 1, config: {}, media: {} };
 }
 
-function manifestPath(instanceId: string): string {
-  return join(instanceDir(instanceId), ".sync-manifest.json");
+const MANIFEST_FILE = ".sync-manifest.json";
+
+// Whether this instance's dir came from a finished pull.
+export async function hasPulledConfig(instanceId: string): Promise<boolean> {
+  return (await loadManifest(instanceId)) !== null;
 }
 
-// A missing or unreadable manifest (dirs from before it existed) means every
-// file is treated as changed once and nothing is deleted.
-export async function loadManifest(instanceId: string): Promise<SyncManifest> {
+// Null when there is none, none that can be read, or none from a pull. Older
+// versions didn't record the pull and also saved a manifest without one; that
+// one lists no config files, while a pull lists at least the template's.
+export async function loadManifest(instanceId: string): Promise<SyncManifest | null> {
+  const raw = await readFile(join(instanceDir(instanceId), MANIFEST_FILE), "utf8").catch((e: NodeJS.ErrnoException) => {
+    if (e.code === "ENOENT") return null;
+    throw e;
+  });
+  if (raw === null) return null;
   try {
-    const m = JSON.parse(await Bun.file(manifestPath(instanceId)).text());
-    if (m?.version === 1 && m.config && m.media) return m;
+    const m = JSON.parse(raw);
+    if (m?.version !== 1 || !m.config || !m.media) return null;
+    if (m.pulled !== true && Object.keys(m.config).length === 0) return null;
+    return { ...m, pulled: true };
   } catch {
-    // no manifest yet
+    return null;
   }
-  return emptyManifest();
 }
 
 export async function saveManifest(instanceId: string, manifest: SyncManifest): Promise<void> {
-  const path = manifestPath(instanceId);
+  await writeManifest(instanceDir(instanceId), manifest);
+}
+
+export async function writeManifest(dir: string, manifest: SyncManifest): Promise<void> {
+  const path = join(dir, MANIFEST_FILE);
   await mkdir(dirname(path), { recursive: true });
   const tmp = `${path}.tmp`;
-  await Bun.write(tmp, JSON.stringify(manifest));
+  await writeFile(tmp, JSON.stringify(manifest));
+  await fsyncPath(tmp);
   await rename(tmp, path);
 }
 
-export async function hashFile(path: string): Promise<string> {
+export async function hashStream(content: ReadableStream<Uint8Array>): Promise<string> {
   const hasher = new Bun.CryptoHasher("sha256");
-  for await (const chunk of Bun.file(path).stream()) hasher.update(chunk);
+  for await (const chunk of content) hasher.update(chunk);
   return hasher.digest("hex");
 }

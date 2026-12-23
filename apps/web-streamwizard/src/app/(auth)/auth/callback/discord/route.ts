@@ -73,8 +73,10 @@ export async function GET(request: Request) {
   // grant shouldn't block the connect itself — but report it so we notice
   // if the bot's permissions or role hierarchy regress. The one expected
   // failure is the user OAuth'ing before joining the server, which we
-  // surface to them instead of just logging — the bot's guildMemberAdd
-  // handler will retry the grant once they actually join.
+  // surface to them instead of just logging. The bot's guildMemberAdd handler
+  // retries the grant when they join, right before it sends the welcome
+  // message: with welcome messages off, or without a usable welcome channel,
+  // it doesn't.
   let roleStatus: "granted" | "pending_membership" | "failed" | "skipped" = "skipped";
   try {
     const settings = await getGuildSettings(supabaseAdmin, env.DISCORD_GUILD_ID);

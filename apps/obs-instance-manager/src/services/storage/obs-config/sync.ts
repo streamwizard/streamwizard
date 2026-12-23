@@ -3,8 +3,9 @@ import { join, relative, resolve, sep } from "node:path";
 import { debug, log } from "@/utils/logger";
 import { mapLimit } from "@/utils/concurrency";
 import { S3_SYNC_CONCURRENCY } from "@/utils/constants";
+import { openContained, type ContainedFile } from "@/services/storage/contained-file";
 import { deleteKeys, downloadToFile, uploadFile } from "@/services/storage/s3-objects";
-import { hashFile, type ManifestEntry } from "./manifest";
+import { hashStream, type ManifestEntry } from "./manifest";
 import { pathExists } from "./paths";
 
 // Generic engine that mirrors a local dir to an S3 prefix (and back), driven
@@ -16,7 +17,6 @@ const MAX_KEY_BYTES = 1024;
 // ── Local walk ──────────────────────────────────────────────────────────────
 
 interface LocalFile {
-  abs: string;
   rel: string; // "/"-separated, same shape as the S3 key suffix
   size: number;
   mtimeMs: number;
@@ -43,11 +43,11 @@ async function walkFiles(base: string): Promise<LocalFile[] | null> {
       if (entry.isDirectory()) {
         await visit(abs);
       } else if (entry.isFile()) {
-        // lstat confirms the path is a real file, not a symlink — a container
-        // could plant a symlink to exfiltrate arbitrary host files on push.
+        // Real files only. What gets read later is checked again when it is
+        // opened (openContained): a live container can change the tree meanwhile.
         const st = await lstat(abs).catch(() => null);
         if (!st?.isFile()) continue;
-        files.push({ abs, rel: relative(base, abs).split(sep).join("/"), size: st.size, mtimeMs: st.mtimeMs });
+        files.push({ rel: relative(base, abs).split(sep).join("/"), size: st.size, mtimeMs: st.mtimeMs });
       }
     }
   };
@@ -101,22 +101,27 @@ export async function syncSection(opts: SyncSectionOptions): Promise<SyncStats> 
       stats.skipped++;
       return;
     }
+    let file: ContainedFile | null = null;
     try {
+      file = await openContained(opts.localBase, f.rel);
+      const { size, mtimeMs } = file;
       // OBS rewrites scene JSON on every save even when nothing changed, so a
       // new mtime alone isn't worth an upload -- compare content first.
-      const hash = opts.hashContent ? await hashFile(f.abs) : "";
+      const hash = opts.hashContent ? await hashStream(file.stream()) : "";
       if (prev && hash && prev.hash === hash) {
-        entries[f.rel] = { ...prev, size: f.size, mtimeMs: f.mtimeMs };
+        entries[f.rel] = { ...prev, size, mtimeMs };
         stats.skipped++;
         return;
       }
-      await uploadFile(`${opts.prefix}${f.rel}`, f.abs, f.size);
-      entries[f.rel] = { size: f.size, mtimeMs: f.mtimeMs, hash, source: "overlay" };
+      await uploadFile(`${opts.prefix}${f.rel}`, file);
+      entries[f.rel] = { size, mtimeMs, hash, source: "overlay" };
       stats.uploaded++;
-      stats.bytes += f.size;
+      stats.bytes += size;
     } catch (e) {
       stats.failed++;
       debug("s3", `upload failed for ${opts.prefix}${f.rel}: ${(e as Error).message}`);
+    } finally {
+      await file?.close();
     }
   });
 
@@ -155,24 +160,27 @@ interface DownloadRecord {
   filter: (rel: string) => boolean;
 }
 
+// Throws if any file couldn't be fetched: a config with files missing must never
+// be booted from or pushed.
 export async function downloadPrefix(keys: string[], prefix: string, localBase: string, record: DownloadRecord): Promise<void> {
   const baseResolved = resolve(localBase) + sep;
 
   await mapLimit(keys, S3_SYNC_CONCURRENCY, async (key) => {
     const rel = key.slice(prefix.length);
-    if (!rel || rel.includes("\0")) return;
+    // A key ending in "/" is an empty placeholder some S3 tools create for a folder.
+    if (!rel || rel.endsWith("/") || rel.includes("\0")) return;
     const localPath = resolve(localBase, rel);
     if (!localPath.startsWith(baseResolved)) {
       log("warn", "skipping S3 key with path traversal", { key });
       return;
     }
-    if (!(await downloadToFile(key, localPath))) return;
+    if (!(await downloadToFile(key, localPath))) throw new Error(`S3 returned no content for ${key}`);
     if (!record.filter(rel)) return;
     const st = await lstat(localPath);
     record.entries[rel] = {
       size: st.size,
       mtimeMs: st.mtimeMs,
-      hash: record.hashContent ? await hashFile(localPath) : "",
+      hash: record.hashContent ? await hashStream(Bun.file(localPath).stream()) : "",
       source: record.source,
     };
   });

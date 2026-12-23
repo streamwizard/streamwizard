@@ -63,6 +63,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
+import { requestOverlay } from "@/lib/overlays/overlay-request";
 import { overlayUrl } from "@/lib/overlays/overlay-url";
 import { isLegacySlug } from "@repo/supabase/overlay-slug";
 import { formatDate } from "@/lib/format";
@@ -169,14 +170,18 @@ export function OverlayScenesList({
     setIsCreating(true);
 
     const effectiveTemplate = templateId;
-    const { data, error } =
+    const result = await requestOverlay(() =>
       effectiveTemplate === "blank"
-        ? await createOverlayScene({ name: newName.trim(), render_mode: renderMode })
-        : await createOverlayFromTemplate({
+        ? createOverlayScene({ name: newName.trim(), render_mode: renderMode })
+        : createOverlayFromTemplate({
             name: newName.trim(),
             templateId: effectiveTemplate,
             render_mode: renderMode,
-          });
+          })
+    );
+    setIsCreating(false);
+    if (!result) return;
+    const { data, error } = result;
 
     if (error) {
       toast.error(error);
@@ -189,8 +194,6 @@ export function OverlayScenesList({
       setCreatedScene(data as OverlayScene);
       router.refresh();
     }
-
-    setIsCreating(false);
   }
 
   function closeCreateDialog(open: boolean) {
@@ -206,21 +209,24 @@ export function OverlayScenesList({
     if (!deleteScene) return;
     setIsDeleting(true);
 
-    const { success, error } = await deleteOverlayScene(deleteScene.id);
+    const result = await requestOverlay(() => deleteOverlayScene(deleteScene.id));
 
     setIsDeleting(false);
+    if (!result) return;
 
-    if (success) {
+    if (result.success) {
       setDeleteScene(null);
       toast.success("Overlay deleted");
       router.refresh();
     } else {
-      toast.error(error ?? "Failed to delete");
+      toast.error(result.error ?? "Failed to delete");
     }
   }
 
   async function handleExport(scene: OverlayScene) {
-    const { data, error } = await exportOverlayScene(scene.id);
+    const result = await requestOverlay(() => exportOverlayScene(scene.id));
+    if (!result) return;
+    const { data, error } = result;
     if (!data) {
       toast.error(error ?? "Couldn't export that overlay");
       return;
@@ -241,8 +247,10 @@ export function OverlayScenesList({
 
   async function handleImportFile(file: File) {
     setIsImporting(true);
-    const { data, error, notes } = await importOverlayScene(await file.text());
+    const result = await requestOverlay(async () => importOverlayScene(await file.text()));
     setIsImporting(false);
+    if (!result) return;
+    const { data, error, notes } = result;
 
     if (!data) {
       toast.error(error ?? "Couldn't import that file");
@@ -256,7 +264,9 @@ export function OverlayScenesList({
   }
 
   async function handleDuplicate(id: string) {
-    const { data, error } = await duplicateOverlayScene(id);
+    const result = await requestOverlay(() => duplicateOverlayScene(id));
+    if (!result) return;
+    const { data, error } = result;
     if (data) {
       toast.success("Overlay duplicated");
       router.refresh();
@@ -275,10 +285,12 @@ export function OverlayScenesList({
     const scene = resetUrlScene;
     setIsResettingUrl(true);
 
-    const { data, error } = await resetSceneUrl(scene.id);
+    const result = await requestOverlay(() => resetSceneUrl(scene.id));
 
     setIsResettingUrl(false);
     setResetUrlScene(null);
+    if (!result) return;
+    const { data, error } = result;
 
     if (error || !data) {
       toast.error(error ?? "Couldn't reset the overlay URL.");
@@ -292,14 +304,14 @@ export function OverlayScenesList({
     const next = !scene.is_favourite;
     setFavouriteOverrides((current) => ({ ...current, [scene.id]: next }));
 
-    const { error } = await updateOverlayScene({ id: scene.id, is_favourite: next });
-    if (error) {
+    const result = await requestOverlay(() => updateOverlayScene({ id: scene.id, is_favourite: next }));
+    if (!result || result.error) {
       setFavouriteOverrides((current) => {
         const rest = { ...current };
         delete rest[scene.id];
         return rest;
       });
-      toast.error(error);
+      if (result?.error) toast.error(result.error);
       return;
     }
 
@@ -307,9 +319,10 @@ export function OverlayScenesList({
   }
 
   async function handleToggleActive(id: string, isActive: boolean) {
-    const { error } = await updateOverlayScene({ id, is_active: isActive });
-    if (error) {
-      toast.error(error);
+    const result = await requestOverlay(() => updateOverlayScene({ id, is_active: isActive }));
+    if (!result) return;
+    if (result.error) {
+      toast.error(result.error);
     } else {
       toast.success(isActive ? "Overlay activated" : "Overlay deactivated");
       router.refresh();

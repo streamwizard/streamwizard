@@ -1,20 +1,24 @@
 import { expect, test } from "bun:test";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@repo/supabase/types/supabase";
-import { checkRow } from "./check-row";
+import { checkPosts, checkRow } from "./check-row";
 import { fakeCmsLinks, type CmsLinkTables } from "./link-tables.fixture";
-import { FIXTURE_ID, linkDoc, readyRow } from "./post.fixture";
+import { FIXTURE_ID, linkDoc, readyDraft, readyRow } from "./post.fixture";
+import type { ReadinessItem } from "./readiness";
 
 const cover = { id: FIXTURE_ID, alt: "OBS", is_decorative: false };
 
-const clientFor = (post: unknown, tables: Partial<CmsLinkTables>) =>
-  fakeCmsLinks(() => ({
-    cms_content: [post as Record<string, unknown>],
-    cms_content_published: [],
-    cms_slug_redirects: [],
-    cms_assets: [cover],
-    ...tables,
-  })) as unknown as SupabaseClient<Database>;
+const clientFor = (post: unknown, tables: Partial<CmsLinkTables>, onQuery?: () => void) =>
+  fakeCmsLinks(
+    () => ({
+      cms_content: [post as Record<string, unknown>],
+      cms_content_published: [],
+      cms_slug_redirects: [],
+      cms_assets: [cover],
+      ...tables,
+    }),
+    onQuery,
+  ) as unknown as SupabaseClient<Database>;
 
 async function check(row: Record<string, unknown>, tables: Partial<CmsLinkTables> = {}) {
   const failed: unknown[] = [];
@@ -62,4 +66,50 @@ test("without someone to hear about the links, that lookup throws like the other
 
 test("a cover that can't be read is a failed lookup, not a missing alt text", async () => {
   await expect(check({}, { broken: "cms_assets" })).rejects.toThrow("cms_assets is down");
+});
+
+test("many posts at once get what each of them gets alone, in as many lookups as one", async () => {
+  const post = (id: string, type: "blog" | "guide", overrides: Parameters<typeof readyDraft>[0]) => ({
+    id,
+    type,
+    draft: readyDraft({ sections: [], ...overrides }),
+  });
+  const posts = [
+    post("a", "blog", { slug: "taken" }),
+    // The same slug, as another type: free.
+    post("b", "guide", { slug: "taken", sections: [{ id: "s", title: "One", anchor: null, body: linkDoc(["gone", "/blog/gone"]) }] }),
+    post("c", "blog", { slug: "same" }),
+    post("d", "blog", { slug: "same", coverAssetId: "no-alt", body: linkDoc(["live", "/blog/taken"]) }),
+    post("e", "blog", { slug: "planned", coverAssetId: null }),
+    post("f", "blog", { slug: "Not a slug" }),
+  ];
+  const tables = {
+    cms_content: [
+      { id: "c", type: "blog", slug: "same", title: "C", status: "draft", deleted_at: null },
+      { id: "d", type: "blog", slug: "same", title: "D", status: "scheduled", deleted_at: null },
+      { id: "x", type: "blog", title: "Moves", planned: { slug: "planned" }, "planned.snapshot->>slug": "planned" },
+    ],
+    cms_content_published: [{ id: "live", type: "blog", slug: "taken", title: "Live" }],
+    cms_assets: [cover, { id: "no-alt", alt: "", is_decorative: false }],
+  };
+  let queries = 0;
+  const client = clientFor(null, tables, () => queries++);
+  const together = await checkPosts(client, posts, { siteHost: null });
+  const asked = queries;
+  const blocked = (items: ReadinessItem[] = []) => items.flatMap(({ code, severity }) => (severity === "error" ? [code] : []));
+  expect([...together].map(([id, items]) => [id, blocked(items)])).toEqual([
+    ["a", ["slug_taken"]],
+    ["b", ["link_missing"]],
+    ["c", ["slug_taken"]],
+    ["d", ["cover_missing_alt"]],
+    ["e", ["slug_taken", "cover_missing"]],
+    ["f", ["slug_invalid"]],
+  ]);
+  for (const one of posts) {
+    expect((await checkPosts(client, [one], { siteHost: null })).get(one.id)).toEqual(together.get(one.id)!);
+  }
+
+  queries = 0;
+  await checkPosts(client, Array.from({ length: 5 }, () => posts).flat(), { siteHost: null });
+  expect(queries).toBe(asked);
 });

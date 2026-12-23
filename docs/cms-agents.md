@@ -169,7 +169,7 @@ A body is either Markdown or our own format.
 
 **Markdown** is a string: headings, bold, italic, strikethrough, code, links, lists, quotes, tables, code blocks and dividers. Headings move to the levels a page has, since the title is the only H1. Up to 100,000 characters per body, and 5,000 per paragraph.
 
-**Our own format** is the JSON the editor stores, as you get it when you read a post: `{ "type": "doc", "content": [ … ] }`. It can also hold callouts, videos and images. An image names a file in the media library by its `assetId`, with an `alt` text.
+**Our own format** is the JSON the editor stores, as you get it when you read a post: `{ "type": "doc", "content": [ … ] }`. It can also hold callouts, videos and images. An image names a file in the media library by its `assetId`, with an `alt` text. A link to one of our posts can have a `postId`: we look that up ourselves, so you can leave it out.
 
 These are refused, with a list that says what is wrong and where. Nothing is stored until they are gone:
 

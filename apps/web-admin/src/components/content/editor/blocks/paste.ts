@@ -6,6 +6,7 @@ import type { EditorView } from "@tiptap/pm/view";
 import { toast } from "sonner";
 import { cleanPastedHtml, type PasteReport } from "@repo/cms";
 import { caretOf } from "@/lib/cms/editor/caret";
+import { linkTo } from "@/lib/cms/editor/link-edits";
 import { isOwnClipboard } from "@/lib/cms/editor/own-clipboard";
 import { markdownToHtml } from "@repo/cms/markdown/markdown-html";
 import { planPaste, type PasteInput, type PastePlan } from "@/lib/cms/editor/paste-plan";
@@ -66,7 +67,7 @@ export const Paste = Extension.create<PasteOptions>({
       });
       switch (plan.kind) {
         case "link":
-          editor.commands.setLink({ href: plan.href });
+          editor.commands.setLink(linkTo({ href: plan.href }));
           // Code can't be a link. Then the address replaces it, like any other text.
           return view.state.doc.rangeHasMark(selection.from, selection.to, view.state.schema.marks.link!);
         case "embed":

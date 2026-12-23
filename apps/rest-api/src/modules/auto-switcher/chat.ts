@@ -1,6 +1,6 @@
 import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
-import { getTwitchUserIdByUserIdMaybe } from "@repo/supabase/queries/users/user";
+import { getTwitchUserIdByUserId } from "@repo/supabase/queries/users/user";
 import { TtlCache } from "@repo/ttl-cache";
 import { TwitchApi } from "@repo/twitch-api";
 
@@ -68,7 +68,7 @@ export function renderChatTemplate(
 }
 
 function getBroadcasterId(userId: string): Promise<string | null> {
-  return broadcasterIdCache.fetch(userId, () => getTwitchUserIdByUserIdMaybe(supabase, userId));
+  return broadcasterIdCache.fetch(userId, () => getTwitchUserIdByUserId(supabase, userId));
 }
 
 /** Test-only: forget every cached broadcaster id and rate-limit window. */

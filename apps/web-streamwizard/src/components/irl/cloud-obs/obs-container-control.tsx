@@ -49,11 +49,13 @@ function containerCopy({
   obsOpen,
   containerStatus,
   hasInstance,
+  loadFailed,
 }: {
   flow: ObsFlowState;
   obsOpen: boolean;
   containerStatus: "running" | "stopped" | "unknown";
   hasInstance: boolean;
+  loadFailed: boolean;
 }): string {
   if (flow.isStopping) return "Stopping your container…";
   if (flow.externalStarting) return "Starting your container…";
@@ -64,7 +66,7 @@ function containerCopy({
   if (containerStatus === "running") return "Your OBS container is running";
   if (containerStatus === "stopped" && !hasInstance) return "No container running. Launch one to get started.";
   if (containerStatus === "stopped") return "Container is stopped";
-  return "Checking status…";
+  return loadFailed ? "Status unknown" : "Checking status…";
 }
 
 /**
@@ -81,6 +83,7 @@ export function ObsContainerControl({
   apiUrl,
   launching,
   launchError,
+  loadFailed,
   togglingContainer,
   startBlocked = false,
   onLaunch,
@@ -96,6 +99,8 @@ export function ObsContainerControl({
   apiUrl: string | null;
   launching: boolean;
   launchError: string | null;
+  /** The instance or its node couldn't be looked up; the page says so. */
+  loadFailed: boolean;
   togglingContainer: boolean;
   onLaunch: () => void;
   onToggleContainer: () => void;
@@ -113,6 +118,7 @@ export function ObsContainerControl({
             obsOpen: obsStatus === "open",
             containerStatus,
             hasInstance: !!instanceId,
+            loadFailed,
           })}
         </p>
         {launchError && <p className="text-xs text-destructive mt-1">{launchError}</p>}

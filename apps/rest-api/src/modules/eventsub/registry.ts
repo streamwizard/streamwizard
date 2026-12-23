@@ -15,6 +15,12 @@ export interface RestApiHandlerContext {
   twitchApi: TwitchApi;
   /** The StreamWizard user the event is for. Errors are reported under this, never the Twitch id. */
   userId: string;
+  /**
+   * The event is no newer than this: when Twitch first sent it, also when this
+   * is a later delivery. Compare with it before undoing anything the user or a
+   * newer event may have done since.
+   */
+  happenedBy: Date;
 }
 
 /**
@@ -25,13 +31,26 @@ type EventHandler<TData = unknown> = (
   context: RestApiHandlerContext
 ) => Promise<void>;
 
-/**
- * Internal handler wrapper
- */
-type InternalHandler = (
-  data: unknown,
-  context: RestApiHandlerContext
-) => Promise<void>;
+/** "retry" when the event was not handled and Twitch should deliver it again. */
+export type EventOutcome = "done" | "retry";
+
+interface HandlerOptions {
+  /**
+   * Ask Twitch to deliver the event again when the handler throws. Only for a
+   * handler that is safe to repeat: the next delivery runs it from the start.
+   */
+  retryOnFailure?: boolean;
+  /**
+   * Names the user when the channel has no Twitch integration row. Without it,
+   * or when it finds nobody, such an event is skipped.
+   */
+  findUserId?: (broadcasterId: string) => Promise<string | null>;
+}
+
+interface RegisteredHandler {
+  run: (data: unknown, context: RestApiHandlerContext) => Promise<EventOutcome>;
+  findUserId?: HandlerOptions["findUserId"];
+}
 
 // Handlers run once per notification, so a broken one fails on every event.
 // Report the first failure, then once an hour per type and error. A payload
@@ -43,7 +62,7 @@ const allowSchemaReport = createReportThrottle({ intervalMs: Number.POSITIVE_INF
  * Handler Registry for rest-api Twitch EventSub events
  */
 export class HandlerRegistry {
-  private twitchHandlers = new Map<string, InternalHandler>();
+  private twitchHandlers = new Map<string, RegisteredHandler>();
 
   constructor() {
     registerTwitchHandlers(this);
@@ -55,68 +74,83 @@ export class HandlerRegistry {
   registerTwitchHandler<TData = unknown>(
     eventType: EventSubSubscriptionType,
     handler: EventHandler<TData>,
-    schema?: z.ZodType<TData>
+    schema?: z.ZodType<TData>,
+    options: HandlerOptions = {}
   ): void {
-    this.twitchHandlers.set(eventType, async (data, context) => {
+    const run: RegisteredHandler["run"] = async (data, context) => {
       const { userId } = context;
       let parsedData = data as TData;
       if (schema) {
         const result = schema.safeParse(data);
         if (!result.success) {
           if (allowSchemaReport(eventType)) reportError(result.error, "eventsub: schema mismatch", { type: eventType, userId });
-          return;
+          return "done";
         }
         parsedData = result.data;
       }
       try {
         await handler(parsedData, context);
+        return "done";
       } catch (error) {
         if (allowHandlerReport(`${eventType} ${errorFingerprint(error)}`)) {
           reportError(error, "eventsub: handler", { type: eventType, userId });
         }
+        return options.retryOnFailure ? "retry" : "done";
       }
-    });
+    };
+    this.twitchHandlers.set(eventType, { run, findUserId: options.findUserId });
+  }
+
+  /** The StreamWizard user the event is for, or null for a channel we don't know. Throws when that can't be read. */
+  private async findUserId(eventType: EventSubSubscriptionType, broadcasterId: string): Promise<string | null> {
+    const { data: broadcaster, error } = await getTwitchIntegrationByBroadcasterId(supabase, broadcasterId);
+    if (broadcaster) return broadcaster.user_id;
+    // PGRST116 is .single() finding no row: a channel we don't know.
+    if (error && error.code !== "PGRST116") throw error;
+    return (await this.twitchHandlers.get(eventType)?.findUserId?.(broadcasterId)) ?? null;
   }
 
   /**
-   * Process Twitch EventSub events with broadcaster validation
+   * Process Twitch EventSub events with broadcaster validation. An event is
+   * only asked for again when nothing ran for it (the lookup failed) or its
+   * handler is registered as safe to repeat.
    */
   async processTwitchEvent(
     eventType: EventSubSubscriptionType,
     data: EventSubNotificationPayload,
-    condition?: Record<string, unknown>
-  ): Promise<void> {
+    condition: Record<string, unknown> | undefined,
+    happenedBy: Date,
+  ): Promise<EventOutcome> {
     const broadcasterId = extractReceivingBroadcasterId(eventType, condition, data as unknown as Record<string, unknown>);
 
     if (!broadcasterId) {
       throw new Error(`No broadcaster id found in ${eventType} event`);
     }
 
-    // Check if the broadcaster is known to the database
-    const { data: broadcaster, error: broadcasterError } = await getTwitchIntegrationByBroadcasterId(supabase, broadcasterId);
-
-    // PGRST116 is .single() finding no row: a channel we don't know.
-    if (broadcasterError && broadcasterError.code !== "PGRST116") {
-      if (allowHandlerReport(`lookup ${broadcasterError.code}`)) {
-        reportError(broadcasterError, "eventsub: broadcaster lookup", { type: eventType });
+    let userId: string | null;
+    try {
+      userId = await this.findUserId(eventType, broadcasterId);
+    } catch (error) {
+      if (allowHandlerReport(`lookup ${errorFingerprint(error)}`)) {
+        reportError(error, "eventsub: broadcaster lookup", { type: eventType });
       }
-      return;
+      return "retry";
     }
-    if (!broadcaster) {
+    if (!userId) {
       console.warn(`[eventsub] ${eventType} for a broadcaster we don't know, skipped`);
-      return;
+      return "done";
     }
 
     const handler = this.twitchHandlers.get(eventType);
     if (!handler) {
       console.warn(`[eventsub] no handler for ${eventType}`);
-      return;
+      return "done";
     }
 
     const twitchApi = new TwitchApi(broadcasterId);
-    const context: RestApiHandlerContext = { twitchApi, userId: broadcaster.user_id };
+    const context: RestApiHandlerContext = { twitchApi, userId, happenedBy };
 
-    await handler(data, context);
+    return handler.run(data, context);
   }
 }
 
