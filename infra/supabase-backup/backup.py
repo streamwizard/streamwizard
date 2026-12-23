@@ -4,6 +4,7 @@ import gzip
 import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import quote
 
 import requests
 import schedule
@@ -16,6 +17,9 @@ BACKUP_PASSPHRASE = os.environ["BACKUP_PASSPHRASE"]
 BACKUP_DIR = Path(os.environ.get("BACKUP_DIR", "/backups"))
 SCHEDULE_TIME = os.environ.get("SCHEDULE_TIME", "01:00")
 STATUS_FILE = BACKUP_DIR / ".backup_status.json"
+
+# What the certificate of the database server is checked against.
+CA_FILE = os.environ.get("PGSSLROOTCERT", str(Path(__file__).with_name("supabase-ca.crt")))
 
 KEEP_DAILY = int(os.environ.get("KEEP_DAILY", "7"))
 KEEP_WEEKLY = int(os.environ.get("KEEP_WEEKLY", "4"))
@@ -105,6 +109,14 @@ def prune_backups():
     return removed
 
 
+def database_url() -> str:
+    """SUPABASE_URL, but only for a server whose certificate and name are right."""
+    # In a connection string the last value counts, so this also replaces an
+    # sslmode that is already in there.
+    separator = "&" if "?" in SUPABASE_URL else "?"
+    return f"{SUPABASE_URL}{separator}sslmode=verify-full&sslrootcert={quote(CA_FILE, safe='')}"
+
+
 def pg(command: list[str]) -> subprocess.CompletedProcess:
     return subprocess.run(command, capture_output=True, env={**os.environ, "PGPASSWORD": PGPASSWORD})
 
@@ -138,15 +150,18 @@ def encrypt(data: bytes, output_file: Path):
 def create_backup(output_file: Path) -> tuple[float, str]:
     """Writes one finished backup. Returns its raw size in MB and a warning, if any."""
     # full schema + data + RLS policies + privileges
-    dump = pg(["pg_dump", "--no-password", SUPABASE_URL])
+    dump = pg(["pg_dump", "--no-password", database_url()])
     if dump.returncode != 0:
-        raise RuntimeError(dump.stderr.decode())
+        error = dump.stderr.decode()
+        if "SSL" in error or "certificate" in error:
+            error += "\nWhat to do: see Certificate check in the README of the backup."
+        raise RuntimeError(error)
 
     # Global roles and permissions. Hosted Supabase doesn't let the postgres
     # user read role passwords, so they are left out. The data is worth keeping
     # without the roles, so a failure here is a warning.
     warning = ""
-    roles = pg(["pg_dumpall", "--globals-only", "--no-role-passwords", "--no-password", "-d", SUPABASE_URL])
+    roles = pg(["pg_dumpall", "--globals-only", "--no-role-passwords", "--no-password", "-d", database_url()])
     if roles.returncode != 0:
         warning = f"The global roles are missing from this backup: {roles.stderr.decode().strip()}"
     raw_data = (roles.stdout if roles.returncode == 0 else b"") + dump.stdout

@@ -110,6 +110,17 @@ class BackupTest(unittest.TestCase):
         backup.run_backup()
         self.assertIn("--no-role-passwords", self.commands["pg_dumpall"])
 
+    def test_a_connection_needs_a_checked_certificate(self):
+        self.patch(backup, "SUPABASE_URL", "postgresql://postgres@db.test/postgres?sslmode=disable")
+        backup.run_backup()
+        for command in ("pg_dump", "pg_dumpall"):
+            self.assertRegex(self.commands[command][-1], r"\?sslmode=disable&sslmode=verify-full&sslrootcert=.*supabase-ca\.crt$")
+
+    def test_a_refused_certificate_says_where_to_look(self):
+        self.results["pg_dump"] = subprocess.CompletedProcess([], 1, b"", b"SSL error: certificate verify failed")
+        backup.run_backup()
+        self.assertIn("Certificate check in the README", self.discord_text())
+
     def test_a_failed_cleanup_keeps_the_new_backup(self):
         self.patch(backup, "prune_backups", mock.Mock(side_effect=OSError("read-only share")))
         backup.run_backup()

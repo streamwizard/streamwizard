@@ -74,6 +74,17 @@ docker compose up -d
 docker compose exec supabase-backup python -c "from backup import run_backup; run_backup()"
 ```
 
+### 6. Update
+
+Nothing updates this machine by itself. After a change to this folder:
+
+```bash
+git pull
+docker compose up -d --build
+```
+
+Then do step 5 once more. It has to end with "Supabase Backup Succeeded" in Discord.
+
 ## Configuration
 
 Set these in `.env`. `docker-compose.yml` passes them on, except `BACKUP_DIR`: that path is inside the container, so change the mounted volume instead.
@@ -106,32 +117,51 @@ gpg --decrypt streamwizard-2026-06-01_01-00.sql.gz.gpg | zcat | head -50
 
 ### Full restore + browse with DBeaver
 
+The copy holds everything production holds. Do this on your own computer, keep the `127.0.0.1:` in step 1 (only this computer can reach the database then), and don't skip step 4.
+
 ```bash
-# 1. Start a temp Postgres container
-docker run --name temp-db -e POSTGRES_PASSWORD=test -p 5432:5432 -d postgres:17
+# 1. Start a temp Postgres container, with a new password
+password=$(openssl rand -hex 16) && echo "$password"
+docker run --name temp-db -e POSTGRES_PASSWORD="$password" -p 127.0.0.1:5432:5432 -d postgres:17
 
 # 2. Decrypt and restore
 gpg --decrypt streamwizard-2026-06-01_01-00.sql.gz.gpg | zcat | docker exec -i temp-db psql -U postgres
 
 # 3. Connect DBeaver to:
-#    Host:     your server IP
+#    Host:     127.0.0.1
 #    Port:     5432
 #    Database: postgres
 #    Username: postgres
-#    Password: test
+#    Password: the one step 1 printed
 
 # 4. Clean up when done: removes container and all data
-docker rm -f temp-db
+docker rm -f -v temp-db
 ```
+
+If the copy has to be on a server, reach it through SSH and leave the address as it is: `ssh -L 5432:127.0.0.1:5432 you@the-server`, then connect DBeaver to 127.0.0.1 on your own computer.
+
+## Certificate check
+
+A backup only connects to a server that proves it is ours: its certificate must be signed by Supabase and carry the name in `SUPABASE_URL`. An `sslmode` in that address doesn't change this. The [release backup](release) works the same way.
+
+`supabase-ca.crt` holds Supabase's two production roots, and is part of the image. No setting needed.
+
+When a backup fails with `certificate verify failed`:
+
+1. Check that the host in `SUPABASE_URL` is the one the Supabase dashboard shows.
+2. In the dashboard, open Database > Settings > SSL configuration and download the certificate. If it isn't one of those in `supabase-ca.crt`, Supabase has a new one: add it to that file with a pull request, and update the backup (see [Update](#6-update)).
+
+`server certificate ... does not match host name` means that `SUPABASE_URL` has an IP address or another name in it. Use the address from the dashboard.
 
 ## Tests
 
 ```bash
 pip install -r requirements.txt
-python -m unittest backup_test
+python -m unittest backup_test   # needs gpg, no database or network
+./certificate.test.sh            # needs Docker: builds the image, backs up a small test database
 ```
 
-They need `gpg`, but no database or network. CI runs them on every PR that touches this folder.
+CI runs them on every PR that touches this folder.
 
 ## GDPR notes
 
