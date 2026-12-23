@@ -1,6 +1,6 @@
--- Integration rows are written by the server only (20270119120000), and
+-- Integration rows are written by the server only (20270219120000), and
 -- link_discord_integration stores the name and picture of the caller's own
--- Discord identity (20270119120100).
+-- Discord identity (20270219120100).
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;

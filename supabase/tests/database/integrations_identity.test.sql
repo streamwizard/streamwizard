@@ -1,5 +1,5 @@
 -- The Twitch and Discord ids on an account can only come from the provider:
--- integrations_twitch grants (20261028130300, 20270119120000), the signup
+-- integrations_twitch grants (20261028130300, 20270219120000), the signup
 -- conflict event (20261028130300), link_discord_integration's identity check
 -- (20261028130400).
 -- Run: supabase test db --local

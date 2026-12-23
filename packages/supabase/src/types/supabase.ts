@@ -6436,7 +6436,7 @@ export type Database = {
         Returns: boolean
       }
       jwt_broadcaster_id: { Args: never; Returns: string }
-      // Hand-edited for 20270119120100_link_discord_from_identity (a full gen-types run pulls in unrelated drift)
+      // Hand-edited for 20270219120100_link_discord_from_identity (a full gen-types run pulls in unrelated drift)
       link_discord_integration:
         | { Args: { p_discord_user_id: string }; Returns: undefined }
         | {
