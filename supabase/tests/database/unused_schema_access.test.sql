@@ -1,6 +1,6 @@
 -- Unused functions are gone, pending_clips and testimonials are service-role
--- only (20270119140000), and admin_query_stats lists the API roles'
--- statements only (20270119140100).
+-- only (20270219140000), and admin_query_stats lists the API roles'
+-- statements only (20270219140100).
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
