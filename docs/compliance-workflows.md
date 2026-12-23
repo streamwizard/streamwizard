@@ -48,7 +48,7 @@ When the deletion after a Twitch revoke fails, the webhook answers 503 and Twitc
 
 ### 1.1 Automatic deletion of inactive accounts
 
-rest-api deletes accounts with no activity for 24 months (storage limitation, GDPR Art. 5(1)(e)). Activity is the latest of sign-up, sign-in, a dashboard session refresh and a stream start (`account_last_activity()` in SQL). The job (`apps/rest-api/src/jobs/inactive-accounts.ts`, rules in `modules/accounts/inactivity-sweep.ts`) runs every 6 hours:
+rest-api deletes accounts with no activity for 24 months (storage limitation, GDPR Art. 5(1)(e)). Activity is the latest of sign-up, sign-in, a dashboard session refresh, a Twitch stream start and a stream sent to an ingest key (`account_last_activity()` in SQL). The job (`apps/rest-api/src/jobs/inactive-accounts.ts`, rules in `modules/accounts/inactivity-sweep.ts`) runs every 6 hours:
 
 1. 30 days before the due date it sends a warning email through PostHog's transactional email API. The warning in `account_inactivity_warnings` counts only once PostHog accepted the email (`sent_at`), and the 30 days start there. A failed send is tried again on the next run.
 2. Activity after the warning clears it (`clear_stale_inactivity_warnings()`), and so does getting a plan.
