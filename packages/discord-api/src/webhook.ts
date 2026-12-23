@@ -13,7 +13,11 @@ const WEBHOOK_TOKEN = /^[A-Za-z0-9_-]{60,100}$/;
 
 /** Discord won't take this post as it is (a name it doesn't allow, a picture or embed it can't use): sending it again won't help. */
 export class DiscordWebhookRefusedError extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    /** Discord's own error code, when it gave one. */
+    readonly code?: number,
+  ) {
     super(`Discord refused the webhook post: ${status}`);
     this.name = "DiscordWebhookRefusedError";
   }
@@ -27,10 +31,13 @@ export class DiscordWebhookGoneError extends Error {
   }
 }
 
-/** The request got no answer. Holds a code and nothing else of the request, not even as its cause. */
-class DiscordWebhookRequestError extends Error {
-  constructor(readonly code: string) {
-    super(`Discord webhook request failed: ${code}`);
+/** No answer (`code`), or Discord having a bad moment (`status`). Holds nothing else of the request, not even as its cause. */
+export class DiscordWebhookRequestError extends Error {
+  constructor(
+    readonly code: string,
+    readonly status?: number,
+  ) {
+    super(`Discord webhook request failed: ${status ?? code}`);
     this.name = "DiscordWebhookRequestError";
   }
 }
@@ -39,6 +46,12 @@ class DiscordWebhookRequestError extends Error {
 function requestErrorCode(error: unknown): string {
   const { code, name } = (error ?? {}) as { code?: unknown; name?: unknown };
   return [code, name].find((value): value is string => typeof value === "string" && /^[A-Za-z_]{1,40}$/.test(value)) ?? "unknown";
+}
+
+/** A wait in seconds as Discord gives it (a number, or a header's text), or null when there is none. */
+function seconds(value: unknown): number | null {
+  const wait = typeof value === "string" ? Number.parseFloat(value) : value;
+  return typeof wait === "number" && Number.isFinite(wait) ? wait : null;
 }
 
 export type DiscordWebhookMessage = {
@@ -71,13 +84,11 @@ export async function executeDiscordWebhook(webhook: { id: string; token: string
   }).catch((error: unknown) => {
     throw new DiscordWebhookRequestError(requestErrorCode(error));
   });
-  if (res.status === 429) {
-    const body = (await res.json().catch(() => ({}))) as { retry_after?: number };
-    throw new DiscordRateLimitError(body.retry_after ?? 1);
-  }
+  const body = ((await res.json().catch(() => null)) ?? {}) as { id?: unknown; code?: unknown; retry_after?: unknown };
+  // A block in front of Discord answers with a page instead of JSON, and says how long only in the header.
+  if (res.status === 429) throw new DiscordRateLimitError(seconds(body.retry_after) ?? seconds(res.headers.get("retry-after")) ?? 60);
   if (res.status === 404 || res.status === 401) throw new DiscordWebhookGoneError();
-  if (res.status >= 400 && res.status < 500) throw new DiscordWebhookRefusedError(res.status);
-  if (!res.ok) throw new Error(`Discord webhook post failed: ${res.status}`);
-  const body = (await res.json().catch(() => ({}))) as { id?: unknown };
+  if (res.status >= 400 && res.status < 500) throw new DiscordWebhookRefusedError(res.status, typeof body.code === "number" ? body.code : undefined);
+  if (!res.ok) throw new DiscordWebhookRequestError("status", res.status);
   return { id: typeof body.id === "string" ? body.id : "" };
 }

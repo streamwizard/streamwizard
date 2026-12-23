@@ -45,4 +45,11 @@ describe("Discord embeds", () => {
     const total = (built?.description?.length ?? 0) + (built?.fields ?? []).reduce((n, f) => n + f.name.length + f.value.length, 0);
     expect(total).toBeLessThanOrEqual(6000);
   });
+
+  test("fields that don't fit anymore are left out, so Discord takes the rest", () => {
+    const fields = Array.from({ length: 10 }, (_, i) => ({ name: `n${i}`, value: "v".repeat(1000) }));
+    const built = buildEmbed(embed({ title: "Results", description: "d", fields }), fill, now);
+    expect(built?.fields?.map((f) => f.name)).toEqual(["n0", "n1", "n2", "n3", "n4"]);
+    expect(built?.description).toBe("d");
+  });
 });

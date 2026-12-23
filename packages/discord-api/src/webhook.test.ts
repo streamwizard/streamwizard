@@ -7,10 +7,10 @@ const webhook = { id: "123456789012345678", token: "t".repeat(68) };
 const realFetch = globalThis.fetch;
 let calls: { url: string; init: RequestInit }[] = [];
 
-function answer(status: number, body: unknown) {
+function answer(status: number, body: unknown, headers: Record<string, string> = {}) {
   globalThis.fetch = (async (url: string, init: RequestInit) => {
     calls.push({ url, init });
-    return new Response(JSON.stringify(body), { status });
+    return new Response(typeof body === "string" ? body : JSON.stringify(body), { status, headers });
   }) as unknown as typeof fetch;
 }
 
@@ -53,6 +53,18 @@ describe("executeDiscordWebhook", () => {
     expect(String(failed)).not.toContain(webhook.token);
     await expect(executeDiscordWebhook({ id: "../x", token: webhook.token }, { content: "x" })).rejects.toBeInstanceOf(DiscordWebhookGoneError);
     expect(DiscordRateLimitError).toBeDefined();
+  });
+
+  test("a wait is read from the header when the answer is a page, and is a minute when nothing says how long", async () => {
+    answer(429, "<html>rate limited</html>", { "retry-after": "900" });
+    await expect(executeDiscordWebhook(webhook, { content: "x" })).rejects.toMatchObject({ retryAfterSeconds: 900 });
+    answer(429, "<html>rate limited</html>");
+    await expect(executeDiscordWebhook(webhook, { content: "x" })).rejects.toMatchObject({ retryAfterSeconds: 60 });
+  });
+
+  test("a refusal keeps Discord's own code", async () => {
+    answer(400, { code: 220001, message: "Webhooks posted to forum channels must have a thread_name or thread_id" });
+    await expect(executeDiscordWebhook(webhook, { content: "x" })).rejects.toMatchObject({ status: 400, code: 220001 });
   });
 
   test("a request that can't connect or times out throws a plain error with only its code", async () => {
