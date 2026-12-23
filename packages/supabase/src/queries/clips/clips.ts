@@ -353,13 +353,11 @@ export async function countClipsByUserId(client: DBClient, userId: string): Prom
   return count ?? 0;
 }
 
-/** Newest clips of one channel, with folder info, for the stream page strip. */
+/** Newest clips of one channel, with folder info, for the stream page strip. The function reads only those rows. */
 export async function getRecentClipsByBroadcaster(client: DBClient, broadcasterId: string, limit: number) {
   return client
-    .rpc("get_all_clips_with_folders")
-    .eq("broadcaster_id", broadcasterId)
-    .order("created_at_twitch", { ascending: false })
-    .limit(limit);
+    .rpc("get_clips_with_folders", { p_broadcaster_id: broadcasterId, p_limit: limit })
+    .order("created_at_twitch", { ascending: false });
 }
 
 export async function getLatestClipByUserId(client: DBClient, userId: string) {
