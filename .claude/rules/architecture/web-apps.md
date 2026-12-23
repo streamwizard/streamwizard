@@ -67,7 +67,7 @@ Separate, access-controlled ops console with its own proxy, actions and API rout
 
 ### Overlay playback (`apps/web-overlay`)
 
-`src/app/[overlayId]/page.tsx` renders the OBS browser source. Scenes (`overlay_scenes`) and items (`overlay_items`) load server-side through `src/lib/overlay-loader.ts` (`server-only`, `supabaseAdmin` plus query modules), not through a server action. Clip video plays straight from Twitch's CDN; the server only fetches the URL.
+`src/app/[overlayId]/page.tsx` renders the OBS browser source. Scenes (`overlay_scenes`) and items (`overlay_items`) load server-side through `src/lib/overlay-loader.ts` (`server-only`, `supabaseAdmin` plus query modules), not through a server action. Overlays load by their current slug only, and only while active. Clip video plays straight from Twitch's CDN; the server only fetches the URL.
 
 ### Page metadata (every new page)
 
