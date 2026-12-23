@@ -18,7 +18,7 @@ use std::collections::BTreeSet;
 use serde::Serialize;
 
 use crate::health::{Health, State};
-use crate::settings::{Config, MAX_LIVE_SCENES, SceneRef};
+use crate::settings::{Config, Kind, MAX_LIVE_SCENES, SceneRef};
 use crate::signals::{Sample, Signals};
 use crate::sources::{Sources, Watch};
 use extras::{ANSWER_TIMEOUT_MS, Backoff, Outbox};
@@ -196,6 +196,17 @@ pub(crate) enum Pause {
     Unmanaged,
     /// The user changed between managed scenes while health was this.
     Manual(State),
+}
+
+impl Pause {
+    /// For a scene of this kind on air, whoever put it there.
+    fn on(kind: Kind) -> Self {
+        if kind == Kind::Other {
+            Self::Unmanaged
+        } else {
+            Self::None
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -424,7 +435,9 @@ impl Engine {
         }
         self.obs.missing.clear();
         self.warning_broken = false;
+        let was = self.kind_on_air();
         self.cfg = Some(cfg);
+        self.rejudge(was);
     }
 
     fn sample(&mut self, s: Sample, now: u64, window: bool) -> bool {

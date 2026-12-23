@@ -158,24 +158,40 @@ impl Engine {
         let Some(prev) = prev else {
             // First look (startup check): no judgement about who changed it.
             self.obs.since = now;
-            self.pause = if kind == Kind::Other {
-                Pause::Unmanaged
-            } else {
-                Pause::None
-            };
+            self.pause = Pause::on(kind);
             return;
         };
         if !changed {
             return;
         }
         self.obs.since = now;
-        self.pause = if kind == Kind::Other {
-            Pause::Unmanaged
-        } else if !ours && cfg.kind(&prev.uuid) != Kind::Other {
+        self.pause = if kind != Kind::Other && !ours && cfg.kind(&prev.uuid) != Kind::Other {
             Pause::Manual(self.health.screen)
         } else {
-            Pause::None
+            Pause::on(kind)
         };
+    }
+
+    /// The kind of the scene on air; `None`: not read yet, or switched off.
+    pub(super) fn kind_on_air(&self) -> Option<Kind> {
+        let scene = self.obs.actual.as_ref()?;
+        Some(self.cfg.as_ref()?.kind(&scene.uuid))
+    }
+
+    /// After a config change: the scene on air is judged as on a first look
+    /// when the change made it managed or unmanaged, or switched the engine
+    /// on. `was`: [`Self::kind_on_air`] before. Else the pause stays as it
+    /// is, also none on an unmanaged scene (taking over after a hold).
+    pub(super) fn rejudge(&mut self, was: Option<Kind>) {
+        let Some(kind) = self.kind_on_air() else {
+            return;
+        };
+        if kind == Kind::Live {
+            self.last_live = self.obs.actual.as_ref().map(|s| s.uuid.clone());
+        }
+        if was.is_none_or(|w| (w == Kind::Other) != (kind == Kind::Other)) {
+            self.pause = Pause::on(kind);
+        }
     }
 
     /// Our change: the target of the command in flight, of one in the last

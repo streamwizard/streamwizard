@@ -461,10 +461,11 @@ with a pin, live status.
 | Switcher restarts | reads the scene, runs the startup check, goes on |
 | Settings changed mid-stream | applied at once, progress kept |
 | Disabled during an outage | OBS stays as it is |
-| Enabled again | health starts over (`NO STREAM`); late samples of ended or replaced sessions stay ignored |
+| Enabled again | health starts over (`NO STREAM`), and the scene on air is judged as at a start; late samples of ended or replaced sessions stay ignored |
 | Auto stop | only on proof of no video, never while blind; retried; skipped when OBS is not streaming |
 
 **Never:** a switch while blind, paused or held; a switch to a better scene inside `min_scene_time_s`. The
+| The scene on air is added to or taken out of the config | managed now: the pause ends; unmanaged now: paused |
 same inputs always give the same output. These are property tests.
 
 **Status** (`streamwizard.auto_switcher_status`) keeps its fields and gets
