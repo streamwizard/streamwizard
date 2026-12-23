@@ -1,4 +1,4 @@
-import { describe, expect, mock, test } from "bun:test";
+import { beforeEach, describe, expect, mock, test } from "bun:test";
 
 /**
  * The widget API rate limiter was a plain Map keyed by any token string an
@@ -6,24 +6,52 @@ import { describe, expect, mock, test } from "bun:test";
  * tokens in the real subscriber_token format may reach it now.
  */
 
+const TIMEOUT = { code: "57014", message: "statement timeout" };
+let sceneError: unknown = null;
+let twitchLinkError: unknown = null;
+
 mock.module("@repo/supabase/next/admin", () => ({ supabaseAdmin: {} }));
 // Spread the real exports: bun shares module mocks across test files.
 const realUserQueries = await import("@repo/supabase/queries/users/user");
 mock.module("@repo/supabase/queries/users/user", () => ({
   ...realUserQueries,
-  getTwitchUserIdByUserIdMaybe: async () => null,
+  getTwitchUserIdByUserId: async () => {
+    if (twitchLinkError) throw twitchLinkError;
+    return "123";
+  },
 }));
 // Spread the real exports: bun shares module mocks across test files, so a
 // mock with only these functions breaks later files that import others.
 const realOverlayQueries = await import("@repo/supabase/queries/overlays/overlays");
 mock.module("@repo/supabase/queries/overlays/overlays", () => ({
   ...realOverlayQueries,
-  getOverlaySceneBySubscriberToken: async () => ({ data: null }),
+  getOverlaySceneBySubscriberToken: async (_client: unknown, token: string) =>
+    sceneError ? { data: null, error: sceneError } : { data: token.startsWith("d") ? { user_id: "u1" } : null, error: null },
 }));
 
-const { isPlausibleToken, isRateLimited, isUsersLookupLimited, takeUsersHelixBudget } = await import("./widget-api");
+const { broadcasterIdForToken, isPlausibleToken, isRateLimited, isUsersLookupLimited, takeUsersHelixBudget } = await import("./widget-api");
 
 const token = (fill: string) => fill.repeat(64);
+
+describe("broadcasterIdForToken", () => {
+  beforeEach(() => {
+    sceneError = null;
+    twitchLinkError = null;
+  });
+
+  test("the channel behind the token, or null for a token without a scene", async () => {
+    expect(await broadcasterIdForToken(token("d"))).toBe("123");
+    expect(await broadcasterIdForToken(token("e"))).toBeNull();
+  });
+
+  test("a failed lookup throws instead of looking like an unknown token", async () => {
+    sceneError = TIMEOUT;
+    await expect(broadcasterIdForToken(token("d"))).rejects.toMatchObject({ code: "57014" });
+    sceneError = null;
+    twitchLinkError = TIMEOUT;
+    await expect(broadcasterIdForToken(token("d"))).rejects.toMatchObject({ code: "57014" });
+  });
+});
 
 describe("isPlausibleToken", () => {
   test("accepts 64 lowercase hex, the subscriber_token format", () => {

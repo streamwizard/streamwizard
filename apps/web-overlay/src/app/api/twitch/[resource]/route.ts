@@ -122,16 +122,16 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/twitch/[reso
     return NextResponse.json({ error: "Rate limited" }, { status: 429, headers });
   }
 
-  // Never from the request. See broadcasterIdForToken.
-  const broadcasterId = await broadcasterIdForToken(token);
-  if (!broadcasterId) {
-    return NextResponse.json(
-      { error: "Not found or unauthorized" },
-      { status: 403, headers }
-    );
-  }
-
   try {
+    // Never from the request. See broadcasterIdForToken.
+    const broadcasterId = await broadcasterIdForToken(token);
+    if (!broadcasterId) {
+      return NextResponse.json(
+        { error: "Not found or unauthorized" },
+        { status: 403, headers }
+      );
+    }
+
     const body = await handle(resource, broadcasterId, req.nextUrl.searchParams);
     if ("error" in body) {
       return NextResponse.json(body, { status: body.status ?? 400, headers });

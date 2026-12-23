@@ -120,13 +120,30 @@ export function seedGoals(state: GoalWidgetState, goals: readonly FetchedGoal[])
   return next;
 }
 
-/** The goal to draw: the first of `types` that has one. */
+/**
+ * Twitch lists running goals only. One that was on screen and isn't listed any
+ * more has ended, so it stays as a finished goal and the widget's "when it
+ * ends" setting decides whether it hides.
+ */
+export function carryOverGoals(state: GoalWidgetState, read: GoalWidgetState, now: number): GoalWidgetState {
+  const next = { ...read };
+  for (const goal of Object.values(state)) {
+    if (next[goal.type]) continue;
+    next[goal.type] = goal.ended ? goal : { ...goal, ended: { achieved: goal.current >= goal.target, at: now } };
+  }
+  return next;
+}
+
+/** The goal to draw: the first of `types` that is running, else the one that ended last. */
 export function pickGoal(state: GoalWidgetState, types: readonly TwitchGoalType[]): GoalSnapshot | null {
+  let lastEnded: GoalSnapshot | null = null;
   for (const type of types) {
     const goal = state[type];
-    if (goal) return goal;
+    if (!goal) continue;
+    if (!goal.ended) return goal;
+    if (!lastEnded?.ended || goal.ended.at > lastEnded.ended.at) lastEnded = goal;
   }
-  return null;
+  return lastEnded;
 }
 
 /** 0–1 fill. A zero or negative target reads as done once anything counts. */

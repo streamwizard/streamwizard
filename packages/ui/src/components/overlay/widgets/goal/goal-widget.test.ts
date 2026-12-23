@@ -7,6 +7,7 @@ import {
 } from "./goal-widget-config";
 import {
   applyGoalFrame,
+  carryOverGoals,
   goalProgress,
   isDemoGoalFrame,
   pickGoal,
@@ -86,6 +87,40 @@ describe("goal widget state", () => {
       expect(pickGoal(state, types)?.id).toBe(type);
     }
     expect(pickGoal({}, types)).toBeNull();
+  });
+
+  describe("with goals of two sub kinds", () => {
+    // Both orders, so the answer can't come from the order of the types.
+    const orders = [
+      ["subscription", "new_subscription"],
+      ["new_subscription", "subscription"],
+    ] as const;
+    const types = twitchGoalTypesFor("sub_goal_widget");
+    const goal = (id: string, type: string) => ({ id, type, description: "", current_amount: 1, target_amount: 2 });
+
+    it("shows the running one over one that ended, through events", () => {
+      for (const [first, second] of orders) {
+        let state = applyGoalFrame({}, { type: "channel.goal.end", payload: goal("old", first) }, 1);
+        state = applyGoalFrame(state, { type: "channel.goal.begin", payload: goal("new", second) }, 2);
+        expect(pickGoal(state, types)?.id).toBe("new");
+      }
+    });
+
+    it("shows the running one over one that ended while the socket was down", () => {
+      for (const [first, second] of orders) {
+        const before = seedGoals({}, [goal("old", first)]);
+        const state = carryOverGoals(before, seedGoals({}, [goal("new", second)]), 5);
+        expect(pickGoal(state, types)?.id).toBe("new");
+      }
+    });
+
+    it("shows the one that ended last when none is running", () => {
+      for (const [first, second] of orders) {
+        let state = applyGoalFrame({}, { type: "channel.goal.end", payload: goal("old", first) }, 1);
+        state = applyGoalFrame(state, { type: "channel.goal.end", payload: goal("new", second) }, 2);
+        expect(pickGoal(state, types)?.id).toBe("new");
+      }
+    });
   });
 
   it("tells test goals apart from real ones", () => {
