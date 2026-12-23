@@ -38,5 +38,16 @@ if (result.success) {
 
 - `bun run generate:widget-declarations` regenerates `src/widgets/editor-declarations.ts` from the schemas.
 - `bun run scripts/generate-widget-event-docs.ts` regenerates `apps/docs/widgets/api/events.mdx`.
+- `bun run widget-programs migration <slug> <timestamp>` writes the migration that puts a widget program in the database, `bun run widget-programs check` compares the two.
+
+## Widget programs
+
+`widget-programs/<slug>.js` is the JavaScript of the widget template with that slug (`overlay_widget_templates.js`). To change one:
+
+1. Edit the `.js` file, never the SQL. It is plain JavaScript that runs in the widget's iframe as it is.
+2. `bun test widget-programs`: a type check against the globals the widget editor declares, and what the widget does with events and saved state.
+3. `bun run widget-programs migration <slug> <timestamp>`, with a timestamp newer than the newest migration. Commit both files.
+
+A test and `db-check` fail when a source file differs from the newest migration that sets that program. The other widget templates (`alert-box`, `glow-backdrop`, `glow-frame`) are a few lines each and only in SQL; when you change one, move it here first.
 
 This package reads no env variables and has no import-time side effects (`"sideEffects": false`).

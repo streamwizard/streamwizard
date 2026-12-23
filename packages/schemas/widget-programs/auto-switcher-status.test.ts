@@ -1,17 +1,11 @@
 import { describe, expect, it } from "bun:test";
-import { readFileSync } from "fs";
-import { join } from "path";
-import { buildDemoEvent, buildDemoSwitcherStatus, DEMO_EVENT_DEFS } from "./demo-events";
+import { readProgram } from "../scripts/widget-programs";
+import { buildDemoEvent, buildDemoSwitcherStatus, DEMO_EVENT_DEFS } from "../src/widgets/demo-events";
 
-// The auto switcher monitor's widget JS lives in a migration. This runs it,
-// taken from that file, in a minimal fake DOM against the editor's demo
-// statuses and the cases that once went wrong.
+// Runs the auto switcher monitor's program in a minimal fake DOM against the
+// editor's demo statuses and the cases that once went wrong.
 
-const sql = readFileSync(
-  join(import.meta.dir, "../../../../supabase/migrations/20261222151000_auto_switcher_monitor_new_status.sql"),
-  "utf8",
-);
-const js = sql.match(/\$js\$([\s\S]*?)\$js\$/)![1]!;
+const js = readProgram("auto-switcher-status");
 
 function element() {
   const classes = new Set<string>();
