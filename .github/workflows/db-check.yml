@@ -19,6 +19,9 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Test the check itself
+        run: bash .github/scripts/check-migrations.test.sh
+
       - name: Check new migrations against the base branch
         env:
           BASE_REF: ${{ github.base_ref }}
