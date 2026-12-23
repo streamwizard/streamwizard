@@ -3,11 +3,13 @@ import posthog from "posthog-js";
 import { grantConsent } from "./consent";
 import { initPostHog, startReplay } from "./init";
 import { openTestBrowser, until } from "./lib/test-browser";
+import { countPageView } from "./page-count";
 
 const browser = openTestBrowser();
 beforeAll(async () => {
   initPostHog({ key: "phc_test" });
   grantConsent();
+  countPageView();
   await browser.received("$pageview");
 });
 afterAll(() => browser.close());
@@ -53,7 +55,7 @@ describe("what the SDK sends", () => {
 
   it("sends a clip search without the search text", async () => {
     browser.goTo("/dashboard/clips?search_query=secret+words&creator_id=123456&utm_source=discord");
-    grantConsent();
+    countPageView();
     const events = await browser.received("$pageview");
     for (const { properties } of events) {
       expect(properties.$current_url).toBe("https://streamwizard.org/dashboard/clips?utm_source=discord");
@@ -63,7 +65,7 @@ describe("what the SDK sends", () => {
 
   it("sends no page title: a VOD's page is named after the VOD", async () => {
     browser.goTo("/dashboard/vods/7", "Secret stream title - VOD");
-    grantConsent();
+    countPageView();
     const events = await browser.received("$pageview");
     expect(events.map((one) => one.properties.$pathname)).toContain("/dashboard/vods/7");
     expect(JSON.stringify(events)).not.toContain("Secret");
@@ -87,7 +89,7 @@ describe("what the SDK sends", () => {
 
   it("says that a visitor came from an ad, without the id the ad gave them", async () => {
     browser.goTo("/pricing?gclid=one-person&utm_content=reader%40example.com&utm_medium=cpc");
-    grantConsent();
+    countPageView();
     const events = await browser.received("$pageview");
     expect(JSON.stringify(events)).not.toMatch(/one-person|reader/);
     expect(events.at(-1)?.properties).toMatchObject({ gclid: "<masked>", utm_medium: "cpc" });

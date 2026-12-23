@@ -1,6 +1,7 @@
 import posthog from "posthog-js";
 import { captureEvent } from "./events";
 import { startReplay } from "./init";
+import { countDroppedPageView } from "./page-count";
 
 // Fired on `window` when the visitor accepts analytics. The SDK drops every
 // capture — `$identify` included — while consent is pending (nothing is
@@ -32,21 +33,21 @@ export function getReplaySessionId(): string | undefined {
 export function grantConsent(): void {
   posthog.opt_in_capturing();
   startReplay();
-  // capture_pageview is off and the pre-consent pageview was dropped, so the
-  // page the visitor accepted on has to be counted by hand.
-  posthog.capture("$pageview", { $current_url: window.location.href });
+  countDroppedPageView();
   window.dispatchEvent(new Event(CONSENT_GRANTED_EVENT));
 }
 
-// With cookieless_mode "on_reject" the SDK handles the rest itself: it
-// registers the cookieless distinct id, disables persistence, and fires one
-// anonymous $pageview for the current page.
+// With cookieless_mode "on_reject" the SDK handles the rest itself: it takes
+// one distinct id for everybody who declined and keeps only the answer in the
+// browser. From here on page views and clicks are counted, as the banner says,
+// the page the visitor declined on included.
 //
 // `via` is how the "no" arrived. It goes out as one anonymous, cookieless
 // event, so the share of visitors who accept can be worked out at all:
 // accepts were counted ($opt_in), declines were not.
 export function denyConsent(via: "button" | "gpc"): void {
   posthog.opt_out_capturing();
+  countDroppedPageView();
   captureEvent("consent_declined", { via });
 }
 

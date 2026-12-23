@@ -18,8 +18,7 @@ export function identifyUser(id: string, properties?: UserProperties) {
 // choice and put it back afterwards.
 export function resetUser() {
   const consent = posthog.get_explicit_consent_status();
-  // Declined visitors run cookieless: no identity or persistence to reset, and
-  // re-applying the opt-out would fire a stray anonymous $pageview.
+  // Declined visitors run cookieless: no identity or persistence to reset.
   if (consent === "denied") return;
   posthog.reset();
   if (consent === "granted") posthog.opt_in_capturing({ captureEventName: null });

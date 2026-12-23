@@ -1,8 +1,8 @@
 "use client";
 
-import posthog from "posthog-js";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
+import { countPageView } from "./page-count";
 
 // The last two in-app paths, for a page that wants to know where the visitor
 // came from on a client-side navigation, where document.referrer still names
@@ -32,7 +32,7 @@ export function PostHogPageView() {
       previousPath = currentPath;
       currentPath = pathname;
     }
-    posthog.capture("$pageview", { $current_url: window.location.href });
+    countPageView();
   }, [pathname]);
 
   return null;

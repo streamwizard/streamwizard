@@ -16,11 +16,9 @@ export const SessionProvider = ({ children, session }: Props) => {
   useEffect(() => {
     if (!session) return;
     // Only what an insight can use. The account id is the link, the Twitch id
-    // and display name make a person readable in the PostHog UI; email and
-    // avatar were sent before but nothing read them, and PostHog is a US
-    // processor, so they stay out. The "Internal / Test users" cohort used to
-    // match on the email domain; it also matches this flag, so only the flag
-    // is sent and the address itself never leaves the browser.
+    // and display name make a person readable in the PostHog UI. The email
+    // address isn't sent from here: the server puts it on the profile, for our
+    // emails (track.ts). The "Internal / Test users" cohort matches this flag.
     const isInternal = isInternalEmail(session.email);
     const identify = () =>
       identifyUser(session.id, {

@@ -11,24 +11,24 @@ const content = {
   normal: {
     title: "🍪 We use cookies",
     sub: "Unlike your Twitch chat, we ask before we watch.",
-    body: "We use PostHog to track page views and clicks. No ads, no selling your data, just us figuring out why nobody clicks that button.\n\nSay yes and we also record how the page looks while you click around, with your text and typing hidden.\n\nDecline and you still count as a +1 in the page stats. No cookies, no profile.\n\nSigned in? We still log what your account does, like making an overlay. No IP, and not for sale either.",
+    body: "We use PostHog to track page views and clicks. No ads, no selling your data, just us figuring out why nobody clicks that button.\n\nSay yes and we also record how the page looks while you click around, with your text and typing hidden.\n\nDecline and we still count page views, clicks and how far people read. No cookies, no recording, no link to your account.\n\nSigned in? We still log what your account does, like making an overlay, next to the email and Twitch name we use for our emails. No IP, and not for sale either.",
     accept: "PogChamp, let's go ✅",
     decline: "Nah, I'm lurking",
     more: "What we track",
     less: "Got it, hide this",
     acceptToast: { title: "PogChamp! 🎉", description: "You're now being watched. Just kidding. Kind of." },
-    declineToast: { title: "👀 Lurk mode activated", description: "No cookies, no profile. Page stats stay anonymous. True lurker." },
+    declineToast: { title: "👀 Lurk mode activated", description: "No cookies, no recording. We count page views and clicks, not you. True lurker." },
   },
   genz: {
     title: "🍪 this website got cookies fr",
     sub: "powered by posthog bc we need to know when the ui is fighting for its life ☕️",
-    body: "we track clicks + navigation + anonymous usage stuff so we can keep improving things instead of shipping pure chaos 💀\n\nsay yes and we also record what the page looked like while u clicked around. ur text + typing stay hidden.\n\ndecline = no cookies, no profile. u still count as an anonymous +1 in the page stats tho, like a lurker in the view count.\n\nlogged in? we still note what ur account does (making an overlay etc). no IP tho.\n\nalso we do NOT sell ur data. that's loser behavior ngl.",
+    body: "we track clicks + navigation + anonymous usage stuff so we can keep improving things instead of shipping pure chaos 💀\n\nsay yes and we also record what the page looked like while u clicked around. ur text + typing stay hidden.\n\ndecline = no cookies, no recording. we still count page views, clicks + how far ppl read tho, like a lurker in the view count. not linked to ur account.\n\nlogged in? we still note what ur account does (making an overlay etc) next to the email + Twitch name we use for our emails. no IP tho.\n\nalso we do NOT sell ur data. that's loser behavior ngl.",
     accept: "it's giving consent ✅ slayyyyyyyyy",
     decline: "nah fam i'm ghosting 👻",
     more: "what we track",
     less: "ok hide it",
     acceptToast: { title: "slay! you're based 🔥", description: "tracking activated. we see u. in a chill way tho." },
-    declineToast: { title: "ghost mode on fr 👻", description: "no cookies. no profile. page stats stay anonymous. certified lurker behavior." },
+    declineToast: { title: "ghost mode on fr 👻", description: "no cookies. no recording. we count pages + clicks, not u. certified lurker behavior." },
   },
 } as const;
 
