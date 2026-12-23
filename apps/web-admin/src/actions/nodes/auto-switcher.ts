@@ -29,8 +29,9 @@ const overrideSchema = z.object({
 // Every write ends with a push through ws-server /internal/broadcast so the
 // engine reacts within ~1s. The DB row stays the source of truth: if the push
 // fails (or ws-server pushes aren't configured here) the engine's
-// periodic re-fetch picks the change up within a minute — so push failures
-// never fail the save.
+// periodic re-fetch picks the change up within 5 minutes (LoaderTiming in
+// crates/switcher/src/configs.rs), or sooner when its feed reconnects — so push
+// failures never fail the save.
 async function pushConfigToEngine(row: AutoSwitcherConfigRow): Promise<void> {
   const result = await broadcastToUser(row.user_id, "streamwizard.auto_switcher_config", row, { wsServerUrl: env.WS_SERVER_URL });
   if (!result.ok && (result.reason === "network" || result.reason === "signing")) {

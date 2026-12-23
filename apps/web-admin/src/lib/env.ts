@@ -97,7 +97,7 @@ export const env = createEnv({
     TOKEN_ENCRYPTION_KEY_ID: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/).optional(),
     // Auto-switcher config pushes and socket revokes ride ws-server's
     // /internal/* routes, signed with WS_SERVICE_SIGNING_JWK. Optional —
-    // without it saves still land in the DB and the engine's 60s reconcile
+    // without it saves still land in the DB and the engine's 5-minute re-read
     // picks them up. The same key signs the live monitor's 60-second socket
     // tokens (actions/ws/monitor-token.ts); the browser dials NEXT_PUBLIC_WS_SERVER_URL,
     // which next.config.ts derives from this.
