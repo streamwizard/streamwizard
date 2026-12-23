@@ -10,7 +10,8 @@ import { r2 } from "@/lib/r2";
 /**
  * Media library hygiene. Postgres can't reach R2, so this runs here:
  * - pending user_assets rows older than the reservation window are uploads
- *   that never got confirmed; drop the row and any object it left behind.
+ *   that never got confirmed, or files deleted while their upload link still
+ *   worked; drop the row and any object it left behind.
  * - objects under assets/ with no row are orphans: a deleted account (rows
  *   cascade with auth.users), or an R2 delete that failed after its row went.
  *

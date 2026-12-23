@@ -19,7 +19,13 @@ const ASSET = "a55e0000-0000-4000-8000-000000000031";
 const KEY = `assets/${USER}/${ASSET}/clip.png`;
 const MB = 1024 * 1024;
 const NOW = new Date("2027-01-13T12:00:00.000Z");
-const pending = { id: ASSET, key: KEY, status: "pending", size_bytes: 700, mime_type: "image/png" };
+/** Older than any upload link that still works. */
+const EARLIER = "2027-01-13T11:30:00.000Z";
+const pending = { id: ASSET, key: KEY, status: "pending", size_bytes: 700, mime_type: "image/png", created_at: EARLIER };
+/** Made a minute ago, so the link it came with still works. */
+const fresh = { ...pending, created_at: "2027-01-13T11:59:00.000Z" };
+/** An hour, the reservation, before the last moment the link can still bring in a file. */
+const HELD_UNTIL_LINK_IS_DEAD = "2027-01-13T11:14:00.000Z";
 
 const headObject = mock(async () => ({ size: 700, contentType: "image/png" }) as { size: number; contentType: string } | null);
 const deleteObject = mock(async () => {});
@@ -31,6 +37,7 @@ const planQuota = spyOn(subscriptionQueries, "getUserAssetQuotaMb");
 const selectAsset = spyOn(assetQueries, "selectUserAsset");
 const confirm = spyOn(assetQueries, "confirmUserAsset");
 const deleteRow = spyOn(assetQueries, "deleteUserAsset");
+const releaseRow = spyOn(assetQueries, "releaseUserAsset");
 const readyAssets = spyOn(assetQueries, "selectReadyAssets");
 const usage = spyOn(assetQueries, "selectStorageUsage");
 const reserve = spyOn(assetQueries, "reserveUserAsset");
@@ -55,6 +62,7 @@ beforeEach(() => {
   selectAsset.mockReset().mockResolvedValue({ data: pending, error: null } as never);
   confirm.mockReset().mockResolvedValue({ data: "ready", error: null } as never);
   deleteRow.mockReset().mockResolvedValue({ error: null } as never);
+  releaseRow.mockReset().mockResolvedValue({ error: null } as never);
   readyAssets.mockReset().mockResolvedValue({ data: [], error: null } as never);
   usage.mockReset().mockResolvedValue({ data: { used_bytes: 700 }, error: null } as never);
   headObject.mockReset().mockResolvedValue({ size: 700, contentType: "image/png" });
@@ -124,6 +132,46 @@ describe("confirmAssetUpload", () => {
     expect((await confirmAssetUpload(ASSET)).error).toBeNull();
     expect(confirm).not.toHaveBeenCalled();
     expect(headObject).not.toHaveBeenCalled();
+  });
+});
+
+describe("while the upload link still works", () => {
+  const released = [{ id: ASSET, userId: USER, createdAt: HELD_UNTIL_LINK_IS_DEAD }];
+
+  test("a deleted file is gone, and its row holds the room until the link is dead", async () => {
+    selectAsset.mockResolvedValue({ data: { ...fresh, status: "ready" }, error: null } as never);
+    expect((await deleteAsset(ASSET)).error).toBeNull();
+    expect(deleteObject.mock.calls).toEqual([[KEY]] as never);
+    expect(releaseRow.mock.calls.map((args) => args[1])).toEqual(released);
+    expect(deleteRow).not.toHaveBeenCalled();
+  });
+
+  test("so does the row of an upload that isn't there yet", async () => {
+    selectAsset.mockResolvedValue({ data: fresh, error: null } as never);
+    headObject.mockResolvedValue(null);
+    expect((await confirmAssetUpload(ASSET)).error).toBe("The upload didn't finish. Try again.");
+    expect(releaseRow.mock.calls.map((args) => args[1])).toEqual(released);
+    expect(deleteRow).not.toHaveBeenCalled();
+  });
+
+  test("a file that was deleted, uploaded again with the same link and deleted again keeps its row too", async () => {
+    const back = { ...fresh, created_at: HELD_UNTIL_LINK_IS_DEAD, status: "ready" };
+    selectAsset.mockResolvedValue({ data: back, error: null } as never);
+    expect((await deleteAsset(ASSET)).error).toBeNull();
+    expect(releaseRow.mock.calls.map((args) => args[1])).toEqual(released);
+    expect(deleteRow).not.toHaveBeenCalled();
+
+    // A quarter of an hour after the link was made it is dead, and so is the row.
+    setSystemTime(new Date("2027-01-13T12:14:00.000Z"));
+    expect((await deleteAsset(ASSET)).error).toBeNull();
+    expect(deleteRow).toHaveBeenCalledTimes(1);
+  });
+
+  test("a failed release keeps the file", async () => {
+    selectAsset.mockResolvedValue({ data: { ...fresh, status: "ready" }, error: null } as never);
+    releaseRow.mockResolvedValue({ error: { message: "connection refused" } } as never);
+    expect((await deleteAsset(ASSET)).error).toBe("Failed to delete the file.");
+    expect(deleteObject).not.toHaveBeenCalled();
   });
 });
 

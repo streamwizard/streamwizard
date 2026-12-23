@@ -31,7 +31,7 @@ export const selectUserAsset = withMetrics(
   async (client: DBClient, assetId: string, userId: string) =>
     client
       .from("user_assets")
-      .select("id, key, status, size_bytes, mime_type")
+      .select("id, key, status, size_bytes, mime_type, created_at")
       .eq("id", assetId)
       .eq("user_id", userId)
       .maybeSingle(),
@@ -109,6 +109,23 @@ export const deleteUserAsset = withMetrics(
   "delete",
   async (client: DBClient, assetId: string, userId: string) =>
     client.from("user_assets").delete().eq("id", assetId).eq("user_id", userId),
+);
+
+/**
+ * Takes a file out of the library while its upload link still works. The row
+ * goes back to pending, so what is uploaded with that link still counts, and
+ * the asset reconciler removes both once the reservation ran out. `createdAt`
+ * is what the reservation is counted from.
+ */
+export const releaseUserAsset = withMetrics(
+  "user_assets",
+  "update",
+  async (client: DBClient, input: { id: string; userId: string; createdAt: string }) =>
+    client
+      .from("user_assets")
+      .update({ status: "pending", created_at: input.createdAt })
+      .eq("id", input.id)
+      .eq("user_id", input.userId),
 );
 
 /** Admin reconcile: pending rows abandoned before `cutoff`. */
