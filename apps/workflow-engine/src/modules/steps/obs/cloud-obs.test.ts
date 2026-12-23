@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { type ObsCommand, ObsNotRunningError } from "@repo/obs-command";
+import { type ObsCommand, type ObsCommandResult, ObsNotRunningError } from "@repo/obs-command";
 import { servicesWith } from "../twitch/test-kit";
 import type { StepContext } from "../types";
 import { setSourceHandler, switchSceneHandler } from "./cloud-obs";
@@ -9,14 +9,17 @@ const scope = { event: {}, steps: {} };
 const SCENES = { currentProgramSceneUuid: "live", scenes: [{ sceneName: "Live", sceneUuid: "live" }, { sceneName: "BRB", sceneUuid: "brb" }] };
 const ITEMS = { sceneItems: [{ sceneItemId: 4, sourceName: "Webcam", sceneItemEnabled: true }] };
 
-/** A Cloud OBS with two scenes. `fail` throws on the request with that name. */
-function obs(fail?: { on: string; error: Error }) {
+/** A Cloud OBS with two scenes. `fail` throws on the request with that name, or answers with that result. */
+function obs(fail?: { on: string; error: Error | ObsCommandResult }) {
   const sent: ObsCommand[] = [];
   const services = {
     ...servicesWith({}),
     obs: async (_userId: string, commands: ObsCommand[]) => {
       const command = commands[0] as ObsCommand;
-      if (fail?.on === command.request) throw fail.error;
+      if (fail?.on === command.request) {
+        if (fail.error instanceof Error) throw fail.error;
+        return [fail.error];
+      }
       sent.push(command);
       return [{ ok: true, response: { GetSceneList: SCENES, GetSceneItemList: ITEMS }[command.request] ?? {} }];
     },
@@ -45,6 +48,12 @@ describe("switch scene", () => {
   test("skips when Cloud OBS isn't running and tries again when it can't be reached", async () => {
     expect(await switchTo("BRB", obs({ on: "GetSceneList", error: new ObsNotRunningError() }))).toHaveProperty("skip");
     await expect(switchTo("BRB", obs({ on: "GetSceneList", error: new Error("HTTP 502") }))).rejects.toMatchObject({ retryable: true, userMessage: "Couldn't reach your Cloud OBS." });
+  });
+
+  test("OBS that went away without an answer counts as unreachable, a refusal doesn't", async () => {
+    const on = "SetCurrentProgramScene";
+    await expect(switchTo("BRB", obs({ on, error: { ok: false, error: "timeout" } }))).rejects.toMatchObject({ retryable: true, userMessage: "Couldn't reach your Cloud OBS." });
+    await expect(switchTo("BRB", obs({ on, error: { ok: false, error: "gone", code: 600 } }))).rejects.toMatchObject({ retryable: false, userMessage: "Your Cloud OBS didn't accept this." });
   });
 });
 

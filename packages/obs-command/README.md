@@ -6,7 +6,8 @@ the node's `obs_command` key with a service-role client and
 `TOKEN_ENCRYPTION_KEY`, and keeps it in memory only.
 
 - `sendObsCommands(userId, commands)`: runs a batch and returns one result per
-  command (`ok: false` with OBS's own error when OBS refused it). Throws
+  command (`ok: false` with OBS's own error and `code` when OBS refused it,
+  without a `code` when no answer came and OBS may still have done it). Throws
   `ObsNotRunningError` when the user has no running instance, and another error
   when the node can't be reached.
 - `invalidateInstanceCache(userId)`: forgets where a user's OBS runs.

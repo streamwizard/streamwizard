@@ -12,6 +12,7 @@ const SceneItemListSchema = z.object({
 });
 
 const NOT_RUNNING = "Your Cloud OBS isn't running, so there was nothing to change.";
+const UNREACHABLE = "Couldn't reach your Cloud OBS.";
 
 /** One request to the streamer's OBS, its answer unread. A node that can't be reached is tried again, unless `once`. */
 async function ask(services: StepServices, userId: string, command: ObsCommand, once = false): Promise<unknown> {
@@ -20,9 +21,11 @@ async function ask(services: StepServices, userId: string, command: ObsCommand, 
     [result] = await services.obs(userId, [command]);
   } catch (cause) {
     if (cause instanceof ObsNotRunningError) throw cause;
-    throw new StepError("Couldn't reach your Cloud OBS.", !once, { cause });
+    throw new StepError(UNREACHABLE, !once, { cause });
   }
-  if (!result?.ok) throw new StepError("Your Cloud OBS didn't accept this.", false, { cause: result?.error });
+  // Without a code OBS never answered: the connection dropped, or it took too long.
+  if (!result?.ok && result?.code === undefined) throw new StepError(UNREACHABLE, !once, { cause: result?.error });
+  if (!result.ok) throw new StepError("Your Cloud OBS didn't accept this.", false, { cause: result.error });
   return result.response;
 }
 

@@ -25,7 +25,13 @@ export const TOKEN_ALLOWED_REQUESTS: ReadonlySet<string> = new Set(["GetSceneLis
 // Grows together with TOKEN_ALLOWED_REQUESTS (Inputs events carry source settings).
 export const ALLOWED_EVENT_SUBSCRIPTIONS = 4;
 
-const CONNECT_TIMEOUT_MS = 5_000;
+/**
+ * One deadline for the whole batch: its wait for earlier ones, the connect and
+ * every answer. Below the callers' own timeouts (rest-api 7 s, workflow engine
+ * 10 s), so they hear from us before they give up. An object so tests can
+ * shorten it.
+ */
+export const obsBatch = { deadlineMs: 5_000 };
 
 export interface ObsCommand {
   request: string;
@@ -35,6 +41,7 @@ export interface ObsCommand {
 export interface ObsCommandResult {
   ok: boolean;
   response?: unknown;
+  /** OBS's own text, "timeout" (no answer came, OBS may still have done it) or "skipped" (never sent). */
   error?: string;
   /** obs-websocket request status code (e.g. 600 ResourceNotFound) when OBS refused the request. */
   code?: number;
@@ -43,7 +50,7 @@ export interface ObsCommandResult {
 export class ObsCommandError extends Error {
   constructor(
     message: string,
-    public readonly status: 400 | 409 | 502,
+    public readonly status: 400 | 409 | 502 | 504,
   ) {
     super(message);
   }
@@ -92,6 +99,7 @@ export async function executeObsCommands(instance: Instance, commands: ObsComman
   if (instance.status !== "running") {
     throw new ObsCommandError(`Instance is not running (status: ${instance.status})`, 409);
   }
+  const deadlineAt = Date.now() + obsBatch.deadlineMs;
   let password: string | null;
   try {
     password = (await getInstanceSecrets(instance.id)).obs_ws_password;
@@ -104,24 +112,43 @@ export async function executeObsCommands(instance: Instance, commands: ObsComman
   const url = `ws://${instanceTarget(instance.container_name, OBS_WS_PORT_INTERNAL)}`;
 
   return serialize(instance.id, async () => {
+    const msLeft = deadlineAt - Date.now();
+    if (msLeft <= 0) throw new ObsCommandError("OBS was busy with earlier commands, nothing was sent", 504);
+
     const obs = new OBSWebSocket();
-    try {
-      await Promise.race([
-        obs.connect(url, password, { rpcVersion: 1 }),
-        new Promise((_, reject) => setTimeout(() => reject(new Error("obs-websocket connect timeout")), CONNECT_TIMEOUT_MS)),
-      ]);
-    } catch (err) {
-      throw new ObsCommandError(`obs-websocket connect failed: ${(err as Error).message}`, 502);
-    }
+    // obs-websocket-js never settles a call whose connection closed, so every
+    // wait races this: the deadline, or OBS closing the connection.
+    const gone = new AbortController();
+    const lost = new Promise<never>((_, reject) => {
+      gone.signal.addEventListener("abort", () => reject(gone.signal.reason));
+    });
+    lost.catch(() => {});
+    const timer = setTimeout(() => gone.abort(new Error("obs-websocket timeout")), msLeft);
 
     try {
+      try {
+        await Promise.race([obs.connect(url, password, { rpcVersion: 1 }), lost]);
+      } catch (err) {
+        throw new ObsCommandError(`obs-websocket connect failed: ${(err as Error).message}`, 502);
+      }
+      obs.once("ConnectionClosed", () => gone.abort(new Error("obs-websocket connection closed")));
+
       const results: ObsCommandResult[] = [];
       for (const cmd of commands) {
+        if (gone.signal.aborted) {
+          results.push({ ok: false, error: "skipped" });
+          continue;
+        }
         try {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const response = await obs.call(cmd.request as any, cmd.params as any);
+          const response = await Promise.race([obs.call(cmd.request as any, cmd.params as any), lost]);
           results.push({ ok: true, response: response ?? {} });
         } catch (err) {
+          if (gone.signal.aborted) {
+            log("warn", "obs command got no answer", { instanceId: instance.id, request: cmd.request, error: (err as Error).message });
+            results.push({ ok: false, error: "timeout" });
+            continue;
+          }
           // OBSWebSocketError carries the numeric request status; other errors have no (numeric) code.
           const code = (err as { code?: unknown }).code;
           results.push({ ok: false, error: (err as Error).message, ...(typeof code === "number" ? { code } : {}) });
@@ -130,7 +157,9 @@ export async function executeObsCommands(instance: Instance, commands: ObsComman
       debug("obs-command", `executed ${commands.length} command(s) on ${instance.container_name}`);
       return results;
     } finally {
-      await obs.disconnect().catch((err) => {
+      clearTimeout(timer);
+      // Not awaited: a hung OBS doesn't confirm the close (that takes 30 s), and the next command must not wait for it.
+      obs.disconnect().catch((err) => {
         log("warn", "obs-websocket disconnect failed", { instanceId: instance.id, error: (err as Error).message });
       });
     }

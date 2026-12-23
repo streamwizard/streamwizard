@@ -7,7 +7,13 @@ import { z } from "zod";
 
 export type ObsCommand = { request: string; params?: Record<string, unknown> };
 
-const ObsCommandResultSchema = z.object({ ok: z.boolean(), response: z.unknown().optional(), error: z.string().optional() });
+const ObsCommandResultSchema = z.object({
+  ok: z.boolean(),
+  response: z.unknown().optional(),
+  error: z.string().optional(),
+  /** OBS's own status when it refused the request; without one, no answer came and OBS may still have done it. */
+  code: z.number().optional(),
+});
 const NodeAnswerSchema = z.object({ results: z.array(ObsCommandResultSchema) });
 
 export type ObsCommandResult = z.infer<typeof ObsCommandResultSchema>;

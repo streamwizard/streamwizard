@@ -39,6 +39,11 @@ test("sends the batch to the user's own node with its key", async () => {
   expect(calls).toEqual([{ url: "https://node.test/obs/instances/i-1/command", auth: "Bearer key" }]);
 });
 
+test("keeps OBS's status when it refused a request", async () => {
+  answer({ results: [{ ok: false, error: "not found", code: 600 }] });
+  expect(await sendObsCommands("u", COMMANDS)).toEqual([{ ok: false, error: "not found", code: 600 }]);
+});
+
 test("says when nothing is running, whether the database or the node knows", async () => {
   found = [null];
   await expect(sendObsCommands("u", COMMANDS)).rejects.toBeInstanceOf(ObsNotRunningError);

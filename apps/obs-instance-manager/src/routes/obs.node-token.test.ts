@@ -62,6 +62,7 @@ mock.module("obs-websocket-js", () => ({
       return { ok: request };
     }
     async disconnect() {}
+    once() {}
   },
 }));
 mock.module("@/clients/docker", () => ({
