@@ -11,6 +11,10 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./no-answer": {
+      "types": "./src/no-answer.ts",
+      "default": "./src/no-answer.ts"
+    },
     "./safe-error": {
       "types": "./src/safe-error.ts",
       "default": "./src/safe-error.ts"

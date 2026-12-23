@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { addWorkflowPlayer } from "@/actions/workflows/players";
+import { answerOr } from "@/lib/answer-or";
 import { useBuilderOptions } from "../builder-options";
 import { OptionPicker } from "./option-picker";
 import { EMPTY_TEXT, elementNotice, elementsFor, type OverlayElementInput } from "./overlay-elements";
@@ -24,7 +25,10 @@ function NewPlayerDialog({ open, onOpenChange, onAdded }: { open: boolean; onOpe
 
   const add = () =>
     startTransition(async () => {
-      const { data, error } = await addWorkflowPlayer(overlay === NEW_OVERLAY ? null : overlay);
+      const { data, error } = await answerOr(addWorkflowPlayer(overlay === NEW_OVERLAY ? null : overlay), {
+        data: null,
+        error: "StreamWizard didn't answer. Check if the player is in your overlay before you try again.",
+      });
       if (!data) {
         toast.error(error ?? "Couldn't add the Workflow player.");
         return;
