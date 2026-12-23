@@ -1,6 +1,6 @@
 import { queryCmsEvents, queryLastWriteByTag, type CmsEventCount, type LastWriteByTag } from "@repo/metrics";
 import type { AlertRule, Breach, RuleOverrides } from "../types";
-import { customRule } from "./builders";
+import { customRule, perTick } from "./builders";
 import { CMS_REFRESH_MISSED_WARN, CMS_REFRESH_MISSED_WINDOW, CMS_SCHEDULER_SILENT_MIN } from "./thresholds";
 
 /** The job tag rest-api's CMS scheduler writes on job_run. */
@@ -10,7 +10,8 @@ const SCHEDULER_JOB = "cms-scheduler";
  * cms.scheduler_silent: the job that puts scheduled posts live finished runs
  * in the window but none for silentMin minutes. Covers a scheduler that
  * stopped as well as one whose runs all fail. No runs at all in the window is
- * an environment that doesn't run it, not an outage.
+ * an environment that doesn't run it, not an outage, unless the alert is
+ * already open.
  */
 export function schedulerSilentBreaches(lastRuns: LastWriteByTag[], nowMs: number, silentMin: number): Breach[] {
   const lastRun = lastRuns.find((run) => run.tagValue === SCHEDULER_JOB);
@@ -45,6 +46,8 @@ export function refreshMissedBreaches(events: CmsEventCount[], allowed: number):
   ];
 }
 
+const lastRuns = perTick(() => queryLastWriteByTag("job_run", "job", "24h"));
+
 /** Blog and guides rules. */
 export function cmsRules(overrides: RuleOverrides): AlertRule[] {
   return [
@@ -56,8 +59,10 @@ export function cmsRules(overrides: RuleOverrides): AlertRule[] {
         envs: ["prod", "staging"],
         crit: { default: CMS_SCHEDULER_SILENT_MIN, unit: "min", direction: "above" },
         async evaluate(ctx, t) {
-          return schedulerSilentBreaches(await queryLastWriteByTag("job_run", "job", "24h"), ctx.now.getTime(), t.crit);
+          return schedulerSilentBreaches(await lastRuns(ctx), ctx.now.getTime(), t.crit);
         },
+        withoutData: async (ctx, openEntityIds) =>
+          (await lastRuns(ctx)).some((run) => run.tagValue === SCHEDULER_JOB) ? [] : [...openEntityIds],
       },
       overrides,
     ),

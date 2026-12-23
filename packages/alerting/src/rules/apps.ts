@@ -158,6 +158,13 @@ async function appsWithContainers(ctx: EnvContext, staging: boolean): Promise<Ap
   });
 }
 
+/** Memory in use per app key, of the apps that reported it just now. */
+async function appMemory(ctx: EnvContext): Promise<Map<string, number>> {
+  const fresh = (await snapshots(ctx)).filter((s) => ageMs(ctx, s.time) <= STALE_AFTER_MS);
+  if (fresh.length === 0) throw new NoDataError("app memory on the Dokploy server");
+  return new Map(fresh.flatMap((s) => (s.memBytes === null ? [] : [[s.key, s.memBytes]])));
+}
+
 /** Staging, when it is watched at all, must not page anyone. */
 const capped = (env: string, severity: Severity): Severity => (env === "staging" ? "warn" : severity);
 
@@ -203,6 +210,14 @@ export function appRules(overrides: RuleOverrides): AlertRule[] {
             });
           }
           return breaches;
+        },
+        // Docker removes an old container after a while, and then nothing
+        // shows that the app came back.
+        async withoutData(ctx, openEntityIds) {
+          const gone = (await appsWithContainers(ctx, staging)).filter((a) => a.containers.length === 0);
+          if (gone.length === 0) return [];
+          const scaledToZero = new Set((await tasks(ctx)).filter((t) => t.desired === 0).map((t) => t.key));
+          return openEntityIds.filter((id) => gone.some((a) => a.key === id) && !scaledToZero.has(id));
         },
       },
       overrides,
@@ -325,15 +340,13 @@ export function appRules(overrides: RuleOverrides): AlertRule[] {
         async evaluate(ctx, t) {
           const apps = await watchedApps(ctx, staging);
           if (apps.length === 0) return [];
-          const fresh = (await snapshots(ctx)).filter((s) => ageMs(ctx, s.time) <= STALE_AFTER_MS);
-          if (fresh.length === 0) throw new NoDataError("app memory on the Dokploy server");
-          const live = new Map(fresh.map((s) => [s.key, s]));
+          const memBytes = await appMemory(ctx);
           const breaches: Breach[] = [];
           for (const a of apps) {
             const budgetMb = APP_MEMORY_BUDGET_MB[a.env]?.[a.app];
-            const snap = live.get(a.key);
-            if (!budgetMb || !snap || snap.memBytes === null) continue;
-            const usedMb = snap.memBytes / MB;
+            const used = memBytes.get(a.key);
+            if (!budgetMb || used === undefined) continue;
+            const usedMb = used / MB;
             const share = (usedMb / budgetMb) * 100;
             if (!(share > t.warn) && !(share > t.crit)) continue;
             breaches.push({
@@ -344,6 +357,12 @@ export function appRules(overrides: RuleOverrides): AlertRule[] {
             });
           }
           return breaches;
+        },
+        async withoutData(ctx, openEntityIds) {
+          const apps = await watchedApps(ctx, staging);
+          if (apps.length === 0) return [];
+          const memBytes = await appMemory(ctx);
+          return openEntityIds.filter((id) => apps.some((a) => a.key === id) && !memBytes.has(id));
         },
       },
       overrides,
@@ -454,6 +473,13 @@ export function appRules(overrides: RuleOverrides): AlertRule[] {
             }
           }
           return breaches;
+        },
+        // A server that is gone for good is closed by hand.
+        async withoutData(ctx, openEntityIds) {
+          if (!hasData()) return [];
+          const reported = new Set((await lastReports(ctx)).map((r) => r.tagValue));
+          const host = await reportingHost(ctx);
+          return openEntityIds.filter((id) => !reported.has(id) && id !== `${host}:containers`);
         },
       },
       overrides,

@@ -64,6 +64,11 @@ mock.module("./probes", () => ({
   SSL_HOSTNAMES: [],
 }));
 
+// When each node last reported; a node that isn't in it wrote nothing for a day.
+let lastReports: { tagValue: string; lastSeen: string }[] = [];
+const realMetrics = await import("@repo/metrics");
+mock.module("@repo/metrics", () => ({ ...realMetrics, queryLastWriteByTag: async () => lastReports }));
+
 const { runEvaluationPass, parseTickSnapshot, registryFromSnapshot, overridesFromSnapshot, resetEngineState } =
   await import("./engine");
 const { buildRules } = await import("./rules");
@@ -379,6 +384,21 @@ describe("runEvaluationPass", () => {
     const summary = await runEvaluationPass();
 
     expect(summary.envs[0]).toMatchObject({ rulesEvaluated: 1, ruleErrors: 0, resolved: 0 });
+  });
+
+  it("keeps a silent node's alert open after a day without data, until the node reports again", async () => {
+    snapshotResult = () =>
+      makeSnapshot({
+        rule_configs: disableAllRulesExcept("obs.node_silent"),
+        alert_states: [firingState("obs.node_silent", "obs-uuid-1")],
+      });
+
+    lastReports = [];
+    expect((await runEvaluationPass()).envs[0]).toMatchObject({ rulesEvaluated: 1, ruleErrors: 0, resolved: 0 });
+    expect(persistCalls[0]).toMatchObject({ states: [], events: [] });
+
+    lastReports = [{ tagValue: "obs-uuid-1", lastSeen: new Date().toISOString() }];
+    expect((await runEvaluationPass()).envs[0]).toMatchObject({ resolved: 1 });
   });
 
   describe("changes that could not be saved", () => {

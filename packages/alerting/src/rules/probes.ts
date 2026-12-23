@@ -1,6 +1,6 @@
 import type { AlertRule, RuleOverrides } from "../types";
 import { alertConfig } from "../config";
-import { checkSslExpiry } from "../probes";
+import { checkSslExpiry, SSL_HOSTNAMES } from "../probes";
 import type { Breach } from "../types";
 import {
   NODE_SILENT_AFTER_MS,
@@ -83,6 +83,11 @@ export function probeRules(overrides: RuleOverrides): AlertRule[] {
             });
           }
           return breaches;
+        },
+        // Right after a restart a certificate may not have been read yet.
+        async withoutData(ctx, openEntityIds) {
+          const read = new Set((await checkSslExpiry(ctx.now)).map((cert) => cert.hostname));
+          return openEntityIds.filter((id) => !read.has(id) && SSL_HOSTNAMES.includes(id));
         },
       },
       overrides,

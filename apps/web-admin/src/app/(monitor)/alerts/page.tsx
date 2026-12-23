@@ -2,6 +2,7 @@ import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { getAlertStates } from "@repo/supabase/queries/alerts/alerts";
 import { Badge } from "@repo/ui/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@repo/ui/components/ui/card";
+import { CloseAlertButton } from "@/components/alerts/close-alert-button";
 import { SilenceMenu } from "@/components/alerts/silence-menu";
 import { DataList } from "@/components/shared/data-list";
 import { PageHeader } from "@/components/shared/page/page-header";
@@ -109,7 +110,10 @@ export default async function AlertsPage() {
                 },
               ]}
               actions={(s) => (
-                <SilenceMenu stateId={s.id} silenced={!!s.silenced_until && new Date(s.silenced_until).getTime() > now} />
+                <div className="flex gap-2 @2xl:justify-end">
+                  <SilenceMenu stateId={s.id} silenced={!!s.silenced_until && new Date(s.silenced_until).getTime() > now} />
+                  <CloseAlertButton stateId={s.id} />
+                </div>
               )}
             />
           )}
@@ -118,7 +122,8 @@ export default async function AlertsPage() {
 
       <p className="text-xs text-muted-foreground">
         Watching {states.length} rule/entity {states.length === 1 ? "pair" : "pairs"} in {env}. Silencing mutes
-        notifications only — state and history keep recording.
+        notifications only: state and history keep recording. An alert closes by itself on good data, never because
+        data stopped. Close it yourself when the machine or service is gone for good.
       </p>
     </div>
   );

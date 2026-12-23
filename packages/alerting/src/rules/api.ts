@@ -20,13 +20,32 @@ import {
   EVENTSUB_SILENCE_MIN,
   SERVICE_SILENT_AFTER_MIN,
 } from "./thresholds";
-import { disconnectedBreaches, heartbeatStaleBreaches, shardsDegradedBreaches } from "./eventsub-shards";
+import {
+  disconnectedBreaches,
+  freshHeartbeats,
+  heartbeatStaleBreaches,
+  shardsDegradedBreaches,
+  shardsWithoutRows,
+} from "./eventsub-shards";
 import {
   customRule,
+  perTick,
 } from "./builders";
+
+// A day back, so a service or shard that went quiet is still found.
+const lastRequests = perTick(async () => {
+  const lastWrites = await queryLastWriteByTag("http_request", "service", "24h");
+  return new Map(lastWrites.map((w) => [w.tagValue, new Date(w.lastSeen).getTime()]));
+});
+const heartbeats = perTick(() => queryEventsubShardLatest("24h"));
 
 /** HTTP / API and EventSub rules. */
 export function apiRules(overrides: RuleOverrides): AlertRule[] {
+  // The window is wide so a long outage keeps its start.
+  const disconnectedMin = overrides["eventsub.disconnected"]?.crit ?? EVENTSUB_DISCONNECTED_MIN;
+  const connectionRangeMin = Math.max(24 * 60, Math.ceil(disconnectedMin) * 2);
+  const connections = perTick(() => queryEventsubConnectionLatest(`${connectionRangeMin}m`));
+
   return [
     // Application plane
     customRule(
@@ -82,8 +101,7 @@ export function apiRules(overrides: RuleOverrides): AlertRule[] {
         envs: ["prod", "staging"],
         warn: { default: SERVICE_SILENT_AFTER_MIN, unit: "min", direction: "above" },
         async evaluate(ctx, t) {
-          const lastWrites = await queryLastWriteByTag("http_request", "service", "24h");
-          const lastSeenByService = new Map(lastWrites.map((w) => [w.tagValue, new Date(w.lastSeen).getTime()]));
+          const lastSeenByService = await lastRequests(ctx);
           const breaches: Breach[] = [];
           for (const service of ctx.registry.services) {
             const lastSeen = lastSeenByService.get(service);
@@ -104,6 +122,11 @@ export function apiRules(overrides: RuleOverrides): AlertRule[] {
           }
           return breaches;
         },
+        // The probe says when a service without traffic is up again.
+        async withoutData(ctx, openEntityIds) {
+          const lastSeenByService = await lastRequests(ctx);
+          return openEntityIds.filter((id) => !lastSeenByService.has(id) && ctx.probeResults.get(id)?.ok === false);
+        },
       },
       overrides,
     ),
@@ -115,11 +138,21 @@ export function apiRules(overrides: RuleOverrides): AlertRule[] {
         envs: ["prod", "staging"],
         crit: { default: EVENTSUB_DISCONNECTED_MIN, unit: "min", direction: "above" },
         async evaluate(ctx, t) {
-          // Per shard (entity service#shard). The window is wide so a long
-          // outage keeps its start.
-          const rangeMin = Math.max(24 * 60, Math.ceil(t.crit) * 2);
-          const latest = await queryEventsubConnectionLatest(`${rangeMin}m`);
-          return disconnectedBreaches(latest, ctx.now.getTime(), t.crit, rangeMin, EVENTSUB_DISCONNECTED_COLLAPSE_SHARDS);
+          // Per shard (entity service#shard).
+          return disconnectedBreaches(
+            await connections(ctx),
+            ctx.now.getTime(),
+            t.crit,
+            connectionRangeMin,
+            EVENTSUB_DISCONNECTED_COLLAPSE_SHARDS,
+          );
+        },
+        // A shard only writes when its connection changes, so its heartbeat
+        // also says that it is back.
+        async withoutData(ctx, openEntityIds) {
+          const [changes, latest] = await Promise.all([connections(ctx), heartbeats(ctx)]);
+          const connected = freshHeartbeats(latest, ctx.now.getTime(), EVENTSUB_HEARTBEAT_STALE_MIN).filter((row) => row.connected);
+          return shardsWithoutRows(openEntityIds, [...changes, ...connected]);
         },
       },
       overrides,
@@ -132,12 +165,11 @@ export function apiRules(overrides: RuleOverrides): AlertRule[] {
         envs: ["prod", "staging"],
         crit: { default: EVENTSUB_HEARTBEAT_STALE_MIN, unit: "min", direction: "above" },
         async evaluate(ctx, t) {
-          // 24h window: a process that died hours ago keeps alerting instead
-          // of aging out of the query. A shard retired on purpose alerts
-          // until it falls out of the window.
-          const latest = await queryEventsubShardLatest("24h");
-          return heartbeatStaleBreaches(latest, ctx.now.getTime(), t.crit);
+          return heartbeatStaleBreaches(await heartbeats(ctx), ctx.now.getTime(), t.crit);
         },
+        // Nothing here knows how many shards there should be, so the alert of
+        // a shard retired on purpose is closed by hand.
+        withoutData: async (ctx, openEntityIds) => shardsWithoutRows(openEntityIds, await heartbeats(ctx)),
       },
       overrides,
     ),
@@ -149,14 +181,17 @@ export function apiRules(overrides: RuleOverrides): AlertRule[] {
         envs: ["prod", "staging"],
         warn: { default: EVENTSUB_SHARDS_DEGRADED_PCT, unit: "%", direction: "above" },
         async evaluate(ctx, t) {
-          const latest = await queryEventsubShardLatest("15m");
           return shardsDegradedBreaches(
-            latest,
+            await heartbeats(ctx),
             ctx.now.getTime(),
             t.warn,
             EVENTSUB_HEARTBEAT_STALE_MIN,
             EVENTSUB_SHARDS_DEGRADED_MIN_SHARDS,
           );
+        },
+        async withoutData(ctx, openEntityIds) {
+          const fresh = freshHeartbeats(await heartbeats(ctx), ctx.now.getTime(), EVENTSUB_HEARTBEAT_STALE_MIN);
+          return openEntityIds.filter((id) => !fresh.some((row) => row.service === id));
         },
       },
       overrides,

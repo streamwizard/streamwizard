@@ -100,7 +100,7 @@ It does not follow this page yet in two places: environment reads are spread ove
 
 ### Alert worker
 
-An independent long-running Bun service. It runs `@repo/alerting`; rule and notification state goes through `queries/alerts/`.
+An independent long-running Bun service. It runs `@repo/alerting`; rule and notification state goes through `queries/alerts/`. Only good data closes an alert: a rule that reads the state of something names the entities it had no data about (`withoutData`), and their alerts stay open. What is gone for good is closed on the admin's alerts page.
 
 ## Observability
 

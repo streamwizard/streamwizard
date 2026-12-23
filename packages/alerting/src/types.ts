@@ -111,6 +111,10 @@ export interface AlertRule {
   needsFreshSnapshot?: boolean;
   meta?: RuleMeta;
   evaluate(ctx: EnvContext): Promise<Breach[]>;
+  /** Which of the entities with an open alert this pass had no data about.
+   * Those alerts stay open: only good data closes an alert. Left out by rules
+   * that count events, where nothing in the window is the good news. */
+  withoutData?(ctx: EnvContext, openEntityIds: readonly string[]): Promise<string[]>;
 }
 
 /** Last-known resource stats for the node an alert is about; the engine

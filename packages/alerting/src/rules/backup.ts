@@ -2,8 +2,10 @@ import {
   computeBackupOverview,
   type BackupEventGuest,
   type BackupEventLite,
+  type BackupJobView,
   type BackupOverview,
   type BackupPollData,
+  type BackupVm,
   type BackupVmIssueCode,
 } from "@repo/backups";
 import { listBackupEventsSince } from "@repo/supabase/queries/platform/backups";
@@ -93,6 +95,22 @@ function overview(ctx: EnvContext): Promise<BackupOverview | null> {
   return pending;
 }
 
+/** The open VM alerts the backup data can't judge: it doesn't mention the VM, or the VM fails `known`. */
+function vmsWithout(known: (vm: BackupVm) => boolean): NonNullable<AlertRule["withoutData"]> {
+  return async (ctx, openEntityIds) => {
+    const vms = (await overview(ctx))?.vms ?? [];
+    return openEntityIds.filter((id) => !vms.some((vm) => String(vm.vmid) === id && known(vm)));
+  };
+}
+
+/** Only a backup that is there can be fresh, complete or verified. */
+const vmsWithoutBackup = vmsWithout((vm) => vm.ageSeconds !== null);
+
+async function pbsJobs(ctx: EnvContext): Promise<BackupJobView[]> {
+  const o = await overview(ctx);
+  return o ? [...(o.jobs.gc ? [o.jobs.gc] : []), ...o.jobs.prune, ...o.jobs.verify] : [];
+}
+
 const vmLabel = (vm: { vmid: number; name: string | null }) => (vm.name ? `${vm.name} (${vm.vmid})` : `VM ${vm.vmid}`);
 
 /** One crit breach per VM that has an issue with this code. */
@@ -111,6 +129,8 @@ function issueRule(id: string, title: string, code: BackupVmIssueCode, overrides
           return issue ? [{ entityId: String(vm.vmid), severity: "crit" as const, message: `${vmLabel(vm)}: ${issue.message}` }] : [];
         });
       },
+      // Whether a job is on has nothing to do with the backups that are left.
+      withoutData: code === "job_disabled" ? vmsWithout(() => true) : vmsWithoutBackup,
     },
     overrides,
   );
@@ -143,6 +163,7 @@ export function backupRules(overrides: RuleOverrides): AlertRule[] {
           }
           return breaches;
         },
+        withoutData: vmsWithoutBackup,
       },
       overrides,
     ),
@@ -171,6 +192,7 @@ export function backupRules(overrides: RuleOverrides): AlertRule[] {
             },
           ];
         },
+        withoutData: async (ctx, openEntityIds) => ((await overview(ctx))?.usage ? [] : [...openEntityIds]),
       },
       overrides,
     ),
@@ -181,10 +203,7 @@ export function backupRules(overrides: RuleOverrides): AlertRule[] {
         forTicks: 2,
         envs: ["prod"],
         async evaluate(ctx) {
-          const o = await overview(ctx);
-          if (!o) return [];
-          const jobs = [...(o.jobs.gc ? [o.jobs.gc] : []), ...o.jobs.prune, ...o.jobs.verify];
-          return jobs
+          return (await pbsJobs(ctx))
             .filter((j) => j.status === "error" || j.status === "warning")
             .map((j) => ({
               entityId: `${j.kind}:${j.id}`,
@@ -195,6 +214,7 @@ export function backupRules(overrides: RuleOverrides): AlertRule[] {
                   : `PBS ${j.kind} job ${j.id} last ran ${j.lastRunAt ?? "never"}`,
             }));
         },
+        withoutData: async (ctx, openEntityIds) => ((await pbsJobs(ctx)).length > 0 ? [] : [...openEntityIds]),
       },
       overrides,
     ),

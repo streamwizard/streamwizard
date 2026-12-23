@@ -412,17 +412,26 @@ async function evaluateEnv(
     return false;
   });
 
+  const evaluate = async (rule: AlertRule) => {
+    const open = tick.prev.filter((s) => s.rule_id === rule.id && s.status === "firing").map((s) => s.entity_id);
+    const breaches = await rule.evaluate(ctx);
+    return { breaches, withoutData: open.length > 0 ? ((await rule.withoutData?.(ctx, open)) ?? []) : [] };
+  };
+
   // One broken query must never kill the whole tick.
   const evaluations = await Promise.allSettled(
-    evaluatedRules.map((rule: AlertRule) => withTimeout(rule.evaluate(ctx), RULE_TIMEOUT_MS, `rule ${rule.id}`)),
+    evaluatedRules.map((rule) => withTimeout(evaluate(rule), RULE_TIMEOUT_MS, `rule ${rule.id}`)),
   );
   const breachesByRule = new Map<string, Breach[]>();
+  const withoutDataByRule = new Map<string, string[]>();
   let ruleErrors = 0;
   evaluations.forEach((result, i) => {
     const rule = evaluatedRules[i];
     if (!rule) return;
     if (result.status === "fulfilled") {
-      if (result.value.length > 0) breachesByRule.set(rule.id, result.value);
+      const { breaches, withoutData } = result.value;
+      if (breaches.length > 0) breachesByRule.set(rule.id, breaches);
+      if (withoutData.length > 0) withoutDataByRule.set(rule.id, withoutData);
     } else {
       unknownRuleIds.add(rule.id);
       if (result.reason instanceof NoDataError) return;
@@ -436,7 +445,7 @@ async function evaluateEnv(
   // Node-down dedup: needs both this tick's breaches and prev firing state.
   suppressRedundantNodeProbes(breachesByRule, tick.prev, registry);
 
-  const transitions = computeTransitions(alertEnv, tick.prev, breachesByRule, rules, now, unknownRuleIds);
+  const transitions = computeTransitions(alertEnv, tick.prev, breachesByRule, rules, now, unknownRuleIds, withoutDataByRule);
   const { upserts, notifications } = transitions;
 
   // Mirror before dispatch: if the process dies mid-dispatch, the next tick's

@@ -6,6 +6,17 @@ export function shardEntity(service: string, shardId: string): string {
   return `${service}#${shardId}`;
 }
 
+/** The heartbeats of shards whose process still runs. */
+export function freshHeartbeats(latest: EventsubShardLatest[], nowMs: number, staleMin: number): EventsubShardLatest[] {
+  return latest.filter((row) => nowMs - new Date(row.time).getTime() < staleMin * 60_000);
+}
+
+/** The open shard alerts ("service#7", or "service#*" for many at once) that `rows` say nothing about. */
+export function shardsWithoutRows(openEntityIds: readonly string[], rows: { service: string; shardId: string }[]): string[] {
+  const known = new Set(rows.flatMap((r) => [shardEntity(r.service, r.shardId || "0"), shardEntity(r.service, "*")]));
+  return openEntityIds.filter((id) => !known.has(id));
+}
+
 /**
  * eventsub.disconnected: one breach per shard that has sat in its reconnect
  * loop for longer than critMin. When `collapseAt` or more shards of the same
@@ -111,9 +122,8 @@ export function shardsDegradedBreaches(
   minShards: number,
 ): Breach[] {
   const byService = new Map<string, { total: number; down: string[] }>();
-  for (const row of latest) {
-    const at = new Date(row.time).getTime();
-    if (!row.service || Number.isNaN(at) || nowMs - at >= staleMin * 60_000) continue;
+  for (const row of freshHeartbeats(latest, nowMs, staleMin)) {
+    if (!row.service) continue;
     const entry = byService.get(row.service) ?? { total: 0, down: [] };
     entry.total++;
     if (!row.connected) entry.down.push(row.shardId);

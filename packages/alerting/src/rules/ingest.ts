@@ -16,7 +16,8 @@ import {
 import {
   absenceRule,
   customRule,
-  hostSystemField,
+  ingestHostNumber,
+  isExpectedNode,
   pct,
   thresholdRule,
 } from "./builders";
@@ -32,7 +33,7 @@ export function ingestRules(overrides: RuleOverrides): AlertRule[] {
         forTicks: 2,
         warn: NODE_CPU_WARN_PCT,
         unit: "%",
-        fetch: (ctx) => hostSystemField(ctx, (f) => f.cpu_pct),
+        ...ingestHostNumber((f) => f.cpu_pct),
         format: (node, v, t) => `CPU on ${node} at ${v.toFixed(1)}% (warn > ${t.warn}%)`,
       },
       overrides,
@@ -44,7 +45,7 @@ export function ingestRules(overrides: RuleOverrides): AlertRule[] {
         forTicks: 2,
         warn: NODE_RAM_WARN_PCT,
         unit: "%",
-        fetch: (ctx) => hostSystemField(ctx, (f) => pct(f.mem_used_mb, f.mem_total_mb)),
+        ...ingestHostNumber((f) => pct(f.mem_used_mb, f.mem_total_mb)),
         format: (node, v, t) => `Memory on ${node} at ${v.toFixed(1)}% (warn > ${t.warn}%)`,
       },
       overrides,
@@ -56,12 +57,12 @@ export function ingestRules(overrides: RuleOverrides): AlertRule[] {
         forTicks: 3,
         warn: INGEST_BANDWIDTH_WARN_PCT,
         unit: "%",
-        fetch: (ctx) =>
-          hostSystemField(ctx, (f) => {
-            const totalBytesPerSec = (f.rx_bytes_per_sec ?? 0) + (f.tx_bytes_per_sec ?? 0);
-            const mbps = (totalBytesPerSec * 8) / 1_000_000;
-            return (mbps / INGEST_NIC_CAPACITY_MBPS) * 100;
-          }),
+        ...ingestHostNumber((f) => {
+          if (f.rx_bytes_per_sec === undefined && f.tx_bytes_per_sec === undefined) return undefined;
+          const totalBytesPerSec = (f.rx_bytes_per_sec ?? 0) + (f.tx_bytes_per_sec ?? 0);
+          const mbps = (totalBytesPerSec * 8) / 1_000_000;
+          return (mbps / INGEST_NIC_CAPACITY_MBPS) * 100;
+        }),
         format: (node, v, t) =>
           `Bandwidth on ${node} at ${v.toFixed(1)}% of ${INGEST_NIC_CAPACITY_MBPS} Mbps (warn > ${t.warn}%)`,
       },
@@ -75,7 +76,7 @@ export function ingestRules(overrides: RuleOverrides): AlertRule[] {
         warn: DISK_WARN_PCT,
         crit: DISK_CRIT_PCT,
         unit: "%",
-        fetch: (ctx) => hostSystemField(ctx, (f) => f.disk_used_pct),
+        ...ingestHostNumber((f) => f.disk_used_pct),
         format: (node, v, t) => `Disk on ${node} at ${v.toFixed(1)}% (warn > ${t.warn}%, crit > ${t.crit}%)`,
       },
       overrides,
@@ -89,7 +90,7 @@ export function ingestRules(overrides: RuleOverrides): AlertRule[] {
         silentAfterMs: NODE_SILENT_AFTER_MS,
         expected: (ctx) =>
           ctx.registry.ingestNodes
-            .filter((n) => n.status === "linked" && !n.maintenance)
+            .filter(isExpectedNode)
             .map((n) => ({ entityId: n.id, label: n.tailscaleIp ? `${n.name} (${n.tailscaleIp})` : n.name })),
       },
       overrides,

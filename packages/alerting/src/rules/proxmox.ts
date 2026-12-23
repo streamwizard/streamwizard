@@ -78,7 +78,8 @@ const silentFor = (ms: number) => (ms < 120_000 ? `${Math.round(ms / 1000)} s` :
 // --- One Influx read per kind per tick ---
 
 // An hour back, so a guest or node that went quiet is still listed (as gone)
-// for a while instead of silently dropping out.
+// for a while. After that its open alerts stay open until it reports again or
+// someone closes them.
 const guests = perTick(() => queryLatestProxmoxGuests("1h"));
 const nodes = perTick(() => queryLatestProxmoxNodes("1h"));
 const storages = perTick(() => queryProxmoxStorages());
@@ -101,40 +102,41 @@ export function proxmoxGuestName(entityId: string): { name: string; host: string
 
 const labelOf = (entityId: string) => labels.get(entityId)?.label ?? entityId;
 
+/** Is this rule switched on for the VM? */
+const isSwitchedOn = (ctx: EnvContext, ruleId: string, entityId: string) =>
+  ctx.registry.proxmoxVmAlertSettings.some((s) => `${s.host}:${s.vmid}` === entityId && s.rules.includes(ruleId));
+
 /** Guests tagged `streamwizard` with this rule switched on, recording labels. */
 async function optedIn(ctx: EnvContext, ruleId: string): Promise<ProxmoxGuestLatest[]> {
-  const rulesByGuest = new Map(ctx.registry.proxmoxVmAlertSettings.map((s) => [`${s.host}:${s.vmid}`, s.rules]));
-  const picked = (await guests(ctx)).filter(
-    (g) => isStreamwizardVm(g.tags) && (rulesByGuest.get(guestEntityId(g)) ?? []).includes(ruleId),
-  );
+  const picked = (await guests(ctx)).filter((g) => isStreamwizardVm(g.tags) && isSwitchedOn(ctx, ruleId, guestEntityId(g)));
   for (const g of picked) labels.set(guestEntityId(g), { name: g.name || `VM ${g.vmid}`, host: g.nodename, label: guestLabel(g) });
   return picked;
 }
 
-/** Samples for a VM threshold rule: opted-in guests that are running and
- * still pushing, on a node that is up. */
-async function vmSamples(ctx: EnvContext, ruleId: string, pick: (g: ProxmoxGuestLatest) => number | undefined): Promise<ThresholdSample[]> {
-  const down = await downNodes(ctx);
-  const samples: ThresholdSample[] = [];
-  for (const g of await optedIn(ctx, ruleId)) {
-    if (down.has(g.nodename) || isStale(ctx, g.time) || g.status !== "running") continue;
-    const value = pick(g);
-    if (value === undefined || Number.isNaN(value)) continue;
-    samples.push({ entityId: guestEntityId(g), value });
-  }
-  return samples;
+/** One number per VM, for a threshold rule: opted-in guests that are running
+ * and still pushing, on a node that is up. */
+function vmNumber(ruleId: string, pick: (g: ProxmoxGuestLatest) => number | undefined) {
+  return {
+    async fetch(ctx: EnvContext): Promise<ThresholdSample[]> {
+      const down = await downNodes(ctx);
+      const watched = new Set((await optedIn(ctx, ruleId)).map(guestEntityId));
+      return (await guests(ctx)).map((g) => {
+        const entityId = guestEntityId(g);
+        if (!watched.has(entityId)) return { entityId, value: null };
+        if (down.has(g.nodename) || isStale(ctx, g.time)) return { entityId, value: undefined };
+        return { entityId, value: g.status === "running" ? pick(g) : null };
+      });
+    },
+    watched: (ctx: EnvContext, entityId: string) => isSwitchedOn(ctx, ruleId, entityId),
+  };
 }
 
-/** Host samples, skipping nodes vm.host_unreachable already covers. */
+/** Host samples, without a number for nodes vm.host_unreachable already covers. */
 async function hostSamples(ctx: EnvContext, pick: (fields: Record<string, number>) => number | undefined): Promise<ThresholdSample[]> {
-  const samples: ThresholdSample[] = [];
-  for (const node of await nodes(ctx)) {
-    if (isStale(ctx, node.time)) continue;
-    const value = pick(node.fields);
-    if (value === undefined || Number.isNaN(value)) continue;
-    samples.push({ entityId: node.host, value });
-  }
-  return samples;
+  return (await nodes(ctx)).map((node) => ({
+    entityId: node.host,
+    value: isStale(ctx, node.time) ? undefined : pick(node.fields),
+  }));
 }
 
 /**
@@ -182,6 +184,14 @@ export function proxmoxRules(overrides: RuleOverrides): AlertRule[] {
           }
           return breaches;
         },
+        async withoutData(ctx, openEntityIds) {
+          const down = await downNodes(ctx);
+          const reported = new Map((await guests(ctx)).map((g) => [guestEntityId(g), g]));
+          return openEntityIds.filter((id) => {
+            const guest = reported.get(id);
+            return isSwitchedOn(ctx, "vm.down", id) && (!guest || down.has(guest.nodename));
+          });
+        },
       },
       overrides,
     ),
@@ -195,7 +205,7 @@ export function proxmoxRules(overrides: RuleOverrides): AlertRule[] {
         crit: VM_CPU_CRIT_PCT,
         unit: "%",
         // PVE reports cpu as a 0-1 fraction of the guest's cores.
-        fetch: (ctx) => vmSamples(ctx, "vm.cpu_high", (g) => (g.fields.cpu === undefined ? undefined : g.fields.cpu * 100)),
+        ...vmNumber("vm.cpu_high", (g) => (g.fields.cpu === undefined ? undefined : g.fields.cpu * 100)),
         format: (id, v, t) => `CPU on ${labelOf(id)} at ${v.toFixed(0)}% (warn > ${t.warn}%)`,
       },
       overrides,
@@ -209,7 +219,7 @@ export function proxmoxRules(overrides: RuleOverrides): AlertRule[] {
         warn: VM_MEM_WARN_PCT,
         crit: VM_MEM_CRIT_PCT,
         unit: "%",
-        fetch: (ctx) => vmSamples(ctx, "vm.mem_high", (g) => pct(g.fields.mem, g.fields.maxmem)),
+        ...vmNumber("vm.mem_high", (g) => pct(g.fields.mem, g.fields.maxmem)),
         format: (id, v, t) => `RAM on ${labelOf(id)} at ${v.toFixed(0)}% (warn > ${t.warn}%)`,
       },
       overrides,
@@ -225,7 +235,7 @@ export function proxmoxRules(overrides: RuleOverrides): AlertRule[] {
         unit: "%",
         // PSI io "some" as PVE reports it: percent of time at least one task
         // in the guest was stalled on IO.
-        fetch: (ctx) => vmSamples(ctx, "vm.io_pressure_high", (g) => g.fields.pressureiosome),
+        ...vmNumber("vm.io_pressure_high", (g) => g.fields.pressureiosome),
         format: (id, v, t) => `IO pressure on ${labelOf(id)} at ${v.toFixed(0)}% (warn > ${t.warn}%)`,
       },
       overrides,
@@ -270,12 +280,17 @@ export function proxmoxRules(overrides: RuleOverrides): AlertRule[] {
         unit: "%",
         fetch: async (ctx) => {
           const down = await downNodes(ctx);
-          return storagesToWatch(await storages(ctx))
-            .filter((s) => !down.has(s.nodename))
-            .flatMap((s) => {
-              const value = pct(s.used ?? undefined, s.total ?? undefined);
-              return value === undefined ? [] : [{ entityId: s.key, value }];
-            });
+          const rows = await storages(ctx);
+          const watched = new Set(storagesToWatch(rows).map((s) => s.key));
+          return rows.map((s) => {
+            if (watched.has(s.key) && !down.has(s.nodename)) {
+              return { entityId: s.key, value: pct(s.used ?? undefined, s.total ?? undefined) };
+            }
+            // Switched off, or another node already answers for it. Otherwise
+            // the storage or its node is gone and nobody knows how full it is.
+            const leftOut = !s.enabled || s.type === "pbs" || (s.active && !down.has(s.nodename));
+            return { entityId: s.key, value: leftOut ? null : undefined };
+          });
         },
         format: (id, v, t) => {
           const [host, storage] = id.split(":");
@@ -290,8 +305,7 @@ export function proxmoxRules(overrides: RuleOverrides): AlertRule[] {
         title: "Proxmox host unreachable",
         forTicks: 1,
         envs: ["prod"],
-        // Hosts are the nodes that pushed in the last hour; one that went quiet
-        // longer than that drops out of the read and resolves. A host whose
+        // Hosts are the nodes that pushed in the last hour. A host whose
         // pushes go through a guest (pve1 behind pfSense) also goes quiet
         // while that guest restarts.
         async evaluate(ctx) {
@@ -307,6 +321,10 @@ export function proxmoxRules(overrides: RuleOverrides): AlertRule[] {
               },
             ];
           });
+        },
+        async withoutData(ctx, openEntityIds) {
+          const reported = new Set((await nodes(ctx)).map((node) => node.host));
+          return openEntityIds.filter((id) => !reported.has(id));
         },
       },
       overrides,

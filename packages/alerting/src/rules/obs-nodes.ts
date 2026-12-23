@@ -22,10 +22,12 @@ import {
 import {
   absenceRule,
   customRule,
-  obsNodeField,
+  isExpectedNode,
+  obsNodeNumber,
   pct,
   thresholdRule,
 } from "./builders";
+import { NoDataError } from "./no-data";
 
 /** OBS / GPU node rules. */
 export function obsNodeRules(overrides: RuleOverrides): AlertRule[] {
@@ -38,7 +40,7 @@ export function obsNodeRules(overrides: RuleOverrides): AlertRule[] {
         forTicks: 2,
         warn: GPU_TEMP_WARN_C,
         unit: "°C",
-        fetch: (ctx) => obsNodeField(ctx, (f) => f.gpu_temp_c),
+        ...obsNodeNumber((f) => f.gpu_temp_c),
         format: (node, v, t) => `GPU on ${node} at ${v.toFixed(0)}°C (warn > ${t.warn}°C)`,
       },
       overrides,
@@ -50,7 +52,7 @@ export function obsNodeRules(overrides: RuleOverrides): AlertRule[] {
         forTicks: 1,
         crit: GPU_TEMP_CRIT_C,
         unit: "°C",
-        fetch: (ctx) => obsNodeField(ctx, (f) => f.gpu_temp_c),
+        ...obsNodeNumber((f) => f.gpu_temp_c),
         format: (node, v, t) => `GPU on ${node} at ${v.toFixed(0)}°C (crit > ${t.crit}°C)`,
       },
       overrides,
@@ -62,7 +64,7 @@ export function obsNodeRules(overrides: RuleOverrides): AlertRule[] {
         forTicks: 2,
         warn: VRAM_USED_WARN_PCT,
         unit: "%",
-        fetch: (ctx) => obsNodeField(ctx, (f) => pct(f.vram_used_mb, f.vram_total_mb)),
+        ...obsNodeNumber((f) => pct(f.vram_used_mb, f.vram_total_mb)),
         format: (node, v, t) => `VRAM on ${node} at ${v.toFixed(1)}% (warn > ${t.warn}%)`,
       },
       overrides,
@@ -81,8 +83,7 @@ export function obsNodeRules(overrides: RuleOverrides): AlertRule[] {
         enabled: false,
         // Gate on active encode sessions: an idle (non-streaming) instance uses
         // no NVENC and averageFps reads 0, which would false-fire permanently.
-        fetch: (ctx) =>
-          obsNodeField(ctx, (f) => ((f.nvenc_sessions ?? 0) > 0 ? f.nvenc_avg_fps : undefined)),
+        ...obsNodeNumber((f) => (f.nvenc_sessions === 0 ? null : f.nvenc_sessions ? f.nvenc_avg_fps : undefined)),
         format: (node, v, t) =>
           `NVENC on ${node} averaging ${v.toFixed(1)} fps with active sessions (crit < ${t.crit})`,
       },
@@ -96,8 +97,8 @@ export function obsNodeRules(overrides: RuleOverrides): AlertRule[] {
         warn: ENCODER_UTIL_WARN_PCT,
         unit: "%",
         // Field is absent on nodes running a collector that predates it (or
-        // boards reporting [N/A]); obsNodeField skips undefined, so no gate.
-        fetch: (ctx) => obsNodeField(ctx, (f) => f.encoder_util_pct),
+        // boards reporting [N/A]); a missing number never fires, so no gate.
+        ...obsNodeNumber((f) => f.encoder_util_pct),
         format: (node, v, t) =>
           `NVENC on ${node} at ${v.toFixed(0)}% utilization (warn > ${t.warn}%) — encode capacity nearly exhausted`,
       },
@@ -111,12 +112,11 @@ export function obsNodeRules(overrides: RuleOverrides): AlertRule[] {
         warn: 0,
         tunable: false, // value is a structural margin, not a real threshold
         // Value is sessions minus cap: > 0-threshold means at/over capacity.
-        fetch: (ctx) =>
-          obsNodeField(ctx, (f) =>
-            f.max_encoder_sessions !== undefined && f.max_encoder_sessions > 0 && f.nvenc_sessions !== undefined
-              ? f.nvenc_sessions - f.max_encoder_sessions + 1
-              : undefined,
-          ),
+        ...obsNodeNumber((f) =>
+          f.max_encoder_sessions !== undefined && f.max_encoder_sessions > 0 && f.nvenc_sessions !== undefined
+            ? f.nvenc_sessions - f.max_encoder_sessions + 1
+            : undefined,
+        ),
         format: (node) => `All NVENC encoder slots on ${node} are in use`,
       },
       overrides,
@@ -128,7 +128,7 @@ export function obsNodeRules(overrides: RuleOverrides): AlertRule[] {
         forTicks: 2,
         warn: NODE_CPU_WARN_PCT,
         unit: "%",
-        fetch: (ctx) => obsNodeField(ctx, (f) => f.cpu_pct),
+        ...obsNodeNumber((f) => f.cpu_pct),
         format: (node, v, t) => `CPU on ${node} at ${v.toFixed(1)}% (warn > ${t.warn}%)`,
       },
       overrides,
@@ -140,7 +140,7 @@ export function obsNodeRules(overrides: RuleOverrides): AlertRule[] {
         forTicks: 2,
         warn: NODE_RAM_WARN_PCT,
         unit: "%",
-        fetch: (ctx) => obsNodeField(ctx, (f) => pct(f.ram_used_mb, f.ram_total_mb)),
+        ...obsNodeNumber((f) => pct(f.ram_used_mb, f.ram_total_mb)),
         format: (node, v, t) => `RAM on ${node} at ${v.toFixed(1)}% (warn > ${t.warn}%)`,
       },
       overrides,
@@ -158,6 +158,7 @@ export function obsNodeRules(overrides: RuleOverrides): AlertRule[] {
             running += node.fields.running_instance_count ?? 0;
             max += node.fields.max_instances ?? 0;
           }
+          if (max === 0 && ctx.registry.obsNodes.some(isExpectedNode)) throw new NoDataError("container slots of the OBS fleet");
           if (max === 0 || running < max) return [];
           return [
             {
@@ -180,7 +181,7 @@ export function obsNodeRules(overrides: RuleOverrides): AlertRule[] {
         silentAfterMs: NODE_SILENT_AFTER_MS,
         expected: (ctx) =>
           ctx.registry.obsNodes
-            .filter((n) => n.status === "linked" && !n.maintenance)
+            .filter(isExpectedNode)
             .map((n) => ({ entityId: n.id, label: n.apiUrl ? `${n.name} (${n.apiUrl})` : n.name })),
       },
       overrides,
@@ -193,7 +194,7 @@ export function obsNodeRules(overrides: RuleOverrides): AlertRule[] {
         warn: DISK_WARN_PCT,
         crit: DISK_CRIT_PCT,
         unit: "%",
-        fetch: (ctx) => obsNodeField(ctx, (f) => f.disk_used_pct),
+        ...obsNodeNumber((f) => f.disk_used_pct),
         format: (node, v, t) => `Disk on ${node} at ${v.toFixed(1)}% (warn > ${t.warn}%, crit > ${t.crit}%)`,
       },
       overrides,
