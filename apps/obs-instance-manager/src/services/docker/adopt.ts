@@ -1,4 +1,4 @@
-import { clearApiStopping, markApiStopping, removeContainer, stopContainer } from "@/clients/docker";
+import { clearApiStopping, getContainerStatus, markApiStopping, removeContainer, stopContainer } from "@/clients/docker";
 import { getInstanceByIdAdmin, updateInstance } from "@/clients/streamwizard-api/instances";
 import { broadcastLifecycle } from "@/clients/streamwizard-api/events";
 import { hasPulledConfig, setAsideUnpulledConfig } from "@/services/storage/obs-config";
@@ -18,6 +18,9 @@ export function adoptOrRemoveContainer(instance: Instance, containerId: string, 
   return withInstanceLock(instance.id, async () => {
     const current = await getInstanceByIdAdmin(instance.id);
     if (!current || current.container_id) return "skipped";
+
+    // A start that held the lock until now may have failed and removed it again.
+    if ((await getContainerStatus(containerId)) !== "running") return "skipped";
 
     // Neither Docker's recreated bind dir nor a blank OBS came from a pull.
     if (await hasPulledConfig(instance.id)) {
