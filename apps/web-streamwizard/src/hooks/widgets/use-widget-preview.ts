@@ -11,8 +11,8 @@ import {
 } from "@repo/ui/overlay";
 import type { Widget } from "@/types/widgets";
 import { env } from "@/lib/env";
-import { coerceFields } from "@/components/widgets/editor/widget-editor-fields";
-import { parseFieldsJson, type WidgetSources } from "@/hooks/widgets/use-widget-draft";
+import { parseWidgetFields, readWidgetFields } from "@/components/widgets/editor/widget-editor-fields";
+import type { WidgetSources } from "@/hooks/widgets/use-widget-draft";
 
 /**
  * Console/error mirroring is editor-only — overlays don't need the traffic.
@@ -46,7 +46,7 @@ export function useWidgetPreview({ widget, sources }: { widget: Widget; sources:
   const [refreshKey, setRefreshKey] = useState(0);
 
   const [srcdoc, setSrcdoc] = useState(() => {
-    const fields = coerceFields(widget.fields as WidgetFieldSchema);
+    const fields = readWidgetFields(widget.fields);
     const defaults = mergeFieldValues(fields, {});
     return buildWidgetSrcdoc(
       widget.html,
@@ -60,13 +60,13 @@ export function useWidgetPreview({ widget, sources }: { widget: Widget; sources:
     );
   });
   const [fieldData, setFieldData] = useState<Record<string, unknown>>(() => {
-    const fields = coerceFields(widget.fields as WidgetFieldSchema);
+    const fields = readWidgetFields(widget.fields);
     return mergeFieldValues(fields, {});
   });
   // Schema mirror of the Fields tab, so the field panel can render without
   // reparsing the JSON on every keystroke.
   const [fieldsSchema, setFieldsSchema] = useState<WidgetFieldSchema>(() =>
-    coerceFields(widget.fields as WidgetFieldSchema),
+    readWidgetFields(widget.fields),
   );
   // Editor-session-only values the author is trying out, keyed by field.
   const [fieldOverrides, setFieldOverrides] = useState<Record<string, unknown>>({});
@@ -80,7 +80,8 @@ export function useWidgetPreview({ widget, sources }: { widget: Widget; sources:
   const [jsSource, setJsSource] = useState(widget.js);
 
   function refreshPreview(overrideValues?: Record<string, unknown>) {
-    const fields = parseFieldsJson(sources) ?? (widget.fields as WidgetFieldSchema);
+    // While the Fields tab has a problem, the preview keeps the last good fields.
+    const fields = parseWidgetFields(sources.fieldsJson.current).fields ?? fieldsSchema;
     // Renaming or deleting a field in the JSON must drop its stale override.
     const source = overrideValues ?? fieldOverridesRef.current;
     const overrides: Record<string, unknown> = {};
@@ -116,7 +117,7 @@ export function useWidgetPreview({ widget, sources }: { widget: Widget; sources:
 
   /** Swaps author CSS in the running document — no remount, no lost state. */
   function patchPreviewCss() {
-    const fields = parseFieldsJson(sources) ?? fieldsSchema;
+    const fields = parseWidgetFields(sources.fieldsJson.current).fields ?? fieldsSchema;
     const { resolvedCss } = resolveWidgetTemplate("", sources.css.current, fields, fieldOverridesRef.current);
     widgetRef.current?.postMessage({ type: "swPatchCss", css: resolvedCss });
   }
