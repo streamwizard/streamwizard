@@ -332,6 +332,36 @@ export type Database = {
         }
         Relationships: []
       }
+      // Hand-edited for 20270220100000_banned_identities (a full gen-types run pulls in unrelated drift)
+      banned_identities: {
+        Row: {
+          ban_id: string
+          created_at: string
+          provider: string
+          provider_id: string
+        }
+        Insert: {
+          ban_id: string
+          created_at?: string
+          provider: string
+          provider_id: string
+        }
+        Update: {
+          ban_id?: string
+          created_at?: string
+          provider?: string
+          provider_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "banned_identities_ban_id_fkey"
+            columns: ["ban_id"]
+            isOneToOne: false
+            referencedRelation: "banned_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       broadcaster_live_status: {
         Row: {
           broadcaster_id: string
