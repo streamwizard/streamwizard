@@ -13,6 +13,7 @@ import { autoSwitcherFormSchema, autoSwitcherFormToRow, type AutoSwitcherFormVal
 import { guidSchema } from "@repo/schemas/ids";
 import { reportError } from "@repo/sentry";
 import { broadcastToUser } from "@repo/ws-client";
+import { toDataError, type DataResult } from "@/lib/actions/action-error";
 import { assertAdmin } from "@/lib/auth/assert-admin";
 import { FORBIDDEN, tryAdminContext } from "@/lib/auth/admin-context";
 import { env } from "@/lib/env";
@@ -38,19 +39,20 @@ async function pushConfigToEngine(row: AutoSwitcherConfigRow): Promise<void> {
   }
 }
 
-/** The user's switcher settings, or null when they have none (or the read fails). */
-export async function getAutoSwitcherConfigForUser(userId: string): Promise<AutoSwitcherConfigRow | null> {
+/** The user's switcher settings. No data and no error means they have none yet. */
+export async function getAutoSwitcherConfigForUser(userId: string): Promise<DataResult<AutoSwitcherConfigRow>> {
   await assertAdmin();
   const id = guidSchema.safeParse(userId);
-  if (!id.success) return null;
+  if (!id.success) return { data: null, error: "That user doesn't exist." };
 
   try {
     const { data, error } = await selectAutoSwitcherConfig(supabaseAdmin, id.data);
-    if (error) reportError(error, "auto-switcher.get", { userId: id.data });
-    return data;
+    if (error) throw error;
+    return { data, error: null };
   } catch (error) {
-    reportError(error, "auto-switcher.get", { userId: id.data });
-    return null;
+    return toDataError(error, "auto-switcher.get", "Couldn't load this streamer's switcher settings. Reload the page to try again.", {
+      userId: id.data,
+    });
   }
 }
 
