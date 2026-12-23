@@ -13,6 +13,8 @@ let roleRow: { id: string } | null = null;
 let factors: { id: string }[] = [];
 let listFactorsFails = false;
 let deleteFactorFails = false;
+let discordSignIn: "removed" | "none" | "last_method" = "removed";
+let linkedDiscordId: string | null = null;
 
 const userRoles = {
   select: () => userRoles,
@@ -81,11 +83,22 @@ const realAdminUsers = await import("@repo/supabase/queries/users/admin-users");
 mock.module("@repo/supabase/queries/users/admin-users", () => ({
   ...realAdminUsers,
   getAdminUser: async () => ({ id: TARGET, roles: [], twitch: null, discord: null }),
+  removeDiscordSignIn: async (_client: unknown, userId: string) => {
+    calls.push(`remove-discord-sign-in ${userId}`);
+    return discordSignIn;
+  },
   revokeUserSessions: async () => {
     calls.push("revoke-sessions");
     if (revokeFails && revokesBeforeFailing-- <= 0) throw new Error("rpc failed");
     return 1;
   },
+}));
+
+const realUserQueries = await import("@repo/supabase/queries/users/user");
+mock.module("@repo/supabase/queries/users/user", () => ({
+  ...realUserQueries,
+  getDiscordUserIdByUserId: async () => linkedDiscordId,
+  deleteDiscordIntegration: async (_client: unknown, userId: string) => void calls.push(`delete-discord-link ${userId}`),
 }));
 
 const realBanned = await import("@repo/supabase/queries/users/banned-accounts");
@@ -109,6 +122,8 @@ beforeEach(() => {
   factors = [];
   listFactorsFails = false;
   deleteFactorFails = false;
+  discordSignIn = "removed";
+  linkedDiscordId = null;
 });
 
 describe("removeUserTotpAction", () => {
@@ -197,6 +212,31 @@ describe("banUserAction", () => {
     expect(calls).toContain(`workflows-off ${TARGET}`);
     expect(calls).toContain(`unshared ${TARGET}`);
     expect(calls).toContain("revoke-sessions");
+  });
+});
+
+describe("unlinkDiscordAction", () => {
+  test("removes the Discord sign-in and the link", async () => {
+    linkedDiscordId = "500000000000000001";
+    expect(await unlinkDiscordAction(TARGET)).toEqual({ error: null });
+    expect(calls).toEqual([`remove-discord-sign-in ${TARGET}`, `delete-discord-link ${TARGET}`]);
+  });
+
+  test("removes a sign-in that was left without a link", async () => {
+    expect(await unlinkDiscordAction(TARGET)).toEqual({ error: null });
+    expect(calls).toEqual([`remove-discord-sign-in ${TARGET}`]);
+  });
+
+  test("keeps everything when Discord is their only way to sign in", async () => {
+    linkedDiscordId = "500000000000000001";
+    discordSignIn = "last_method";
+    expect((await unlinkDiscordAction(TARGET)).error).toContain("only way to sign in");
+    expect(calls).toEqual([`remove-discord-sign-in ${TARGET}`]);
+  });
+
+  test("says so when there is no Discord at all", async () => {
+    discordSignIn = "none";
+    expect((await unlinkDiscordAction(TARGET)).error).toContain("no Discord account linked");
   });
 });
 

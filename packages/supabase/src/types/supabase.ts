@@ -6388,6 +6388,10 @@ export type Database = {
           total_exec_ms: number
         }[]
       }
+      admin_remove_discord_sign_in: {
+        Args: { p_user_id: string }
+        Returns: string
+      }
       admin_revoke_user_sessions: {
         Args: { p_user_id: string }
         Returns: number

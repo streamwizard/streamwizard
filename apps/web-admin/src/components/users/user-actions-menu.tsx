@@ -33,6 +33,7 @@ export function UserActionsMenu({
   banned,
   discordBanned,
   hasDiscord,
+  hasDiscordSignIn,
   hasTwitch,
   className,
 }: {
@@ -44,6 +45,8 @@ export function UserActionsMenu({
   /** The ban took their Discord account out of the server too. */
   discordBanned: boolean;
   hasDiscord: boolean;
+  /** A Discord account can sign in to this one, also when it isn't the linked one. */
+  hasDiscordSignIn: boolean;
   hasTwitch: boolean;
   className?: string;
 }) {
@@ -100,7 +103,7 @@ export function UserActionsMenu({
               {isAdmin ? "Remove admin" : "Make admin"}
             </DropdownMenuItem>
           )}
-          {hasDiscord && (
+          {(hasDiscord || hasDiscordSignIn) && (
             <DropdownMenuItem className={ITEM} onSelect={() => setDialog("unlink")}>
               <Unlink aria-hidden />
               Unlink Discord
@@ -133,7 +136,7 @@ export function UserActionsMenu({
       )}
       {banned && <UnbanDialog userId={user.id} name={user.name} discordBanned={discordBanned} {...control("unban")} />}
       {!(isAdmin && isSelf) && <AdminRoleDialog userId={user.id} name={user.name} isAdmin={isAdmin} {...control("role")} />}
-      {hasDiscord && <UnlinkDiscordDialog userId={user.id} name={user.name} {...control("unlink")} />}
+      {(hasDiscord || hasDiscordSignIn) && <UnlinkDiscordDialog userId={user.id} name={user.name} {...control("unlink")} />}
       {canModerate && <DeleteUserDialog userId={user.id} name={user.name} hasDiscord={hasDiscord} {...control("delete")} />}
     </>
   );

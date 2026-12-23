@@ -102,6 +102,7 @@ Every web-streamwizard server action except `login()` / `logout()` starts with `
 ## Rules for new code
 
 - **Check a `?next=` or return address with `safeNextPath`** (`@repo/supabase/auth/safe-next-path`) before redirecting to it, and again wherever it is read back, cookies included. web-admin uses `adminReturnPath` (`lib/auth/return-path.ts`), which also refuses the sign-in pages.
+- **Taking a sign-in method off an account goes through Supabase Auth** (`auth.unlinkIdentity`), or through `admin_remove_discord_sign_in` for an admin, which Auth has no call for. The last method always stays, and so does the Twitch account the channel belongs to (trigger on `auth.identities`). Removing one ends no sessions; `endAllSessions()` (`@repo/supabase/next/sign-out`) does.
 - **"Supabase didn't answer" is not "signed out".** `isAuthOutage` (`@repo/supabase/auth/auth-outage`) tells them apart. Refuse in both cases; only the second one asks for a new sign-in.
 - **A new ws-server action** gets a new scope in `SERVICE_SCOPES` and is granted per service in `SERVICE_POLICY`. Every service signs with its own key; never share one.
 - **A browser that needs a ws-server credential gets a service token from its app's server**, minted per dial after the app's own auth check (like `monitor`). Signing keys and shared secrets never go in a `NEXT_PUBLIC_*` variable or a client bundle.
