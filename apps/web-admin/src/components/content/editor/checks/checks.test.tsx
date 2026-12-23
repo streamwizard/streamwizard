@@ -56,6 +56,7 @@ const open = (type: ContentType, draft: Partial<ContentDraft>, change: Partial<C
         draftSavedAt: null,
         liveUrl: null,
         publishAt: null,
+        planned: null,
         scheduleNotice: null,
         scheduleCheckMs: null,
         wasPublic: false,

@@ -98,6 +98,7 @@ const open = async () => {
       wasPublic={false}
       liveUrl={null}
       publishAt={null}
+      planned={null}
       publishedAt={null}
       scheduleNotice={null}
       scheduleCheckMs={null}

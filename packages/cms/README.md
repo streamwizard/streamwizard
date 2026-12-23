@@ -42,7 +42,7 @@ have their own entry point.
   next to it. Every problem has a `code` and a `place` (`@repo/cms/publish/place`):
   the field, section or block to fix. `checkRow` from `@repo/cms/publish/check-row` runs the same checks
   on a stored post and does the lookups, server only. web-admin calls it for
-  "Publish" and "Schedule", rest-api right before a scheduled post goes live. A
+  "Publish" and "Schedule", rest-api right before a scheduled post or a planned update goes live. A
   check that needs something new to look up gets it there, so every caller has it.
 - `placesIn` and `blockPlace` from `@repo/cms/publish/post-place`: where each block of a
   text is and what it starts with, for the editor and its preview. `findPlace` from
@@ -65,7 +65,8 @@ have their own entry point.
 - `PINNED_GUIDES`, `pinnedPlaces`: guides that pages in code and the docs link to
   by hand. Add a guide there when you link to one, so web-admin can mention it
   before someone takes the guide down; a test compares the list with the docs.
-- `transition`, `allowedActions`: the publishing state machine.
+- `transition`, `allowedActions`: the publishing state machine. Scheduling a live
+  post plans an update to it: the post stays `published`.
 - `scheduleFailureReason`: why a scheduled post didn't go live, in words, from the
   code the database stored.
 - `cmsTags`, `isCmsTag`, `tagsForChange`: cache tags for the public site and

@@ -8,34 +8,43 @@ import { Button } from "@repo/ui";
 import { dismissScheduleFailureAction } from "@/actions/cms/schedule";
 import { useActionTransition } from "@/hooks/use-action-transition";
 import { useHydrated } from "@/hooks/use-hydrated";
+import type { PlannedUpdate } from "@/lib/cms/publish/planned-update";
 import { lateText, type ScheduleNotice } from "@/lib/cms/publish/schedule-notice";
+import { PlannedUpdateBanner } from "./planned-update-banner";
+import type { PublishDialogsRef } from "./publish-dialogs";
 
 const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric" });
 const TIME = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
 
 /** "3 November 2026 at 09:00" in the admin's own timezone, which only the browser knows. */
-function missedText(missedAt: string | null, hydrated: boolean): string {
-  if (!missedAt || !hydrated) return "This didn't go live at its scheduled time.";
+function missedText(what: string, missedAt: string | null, hydrated: boolean): string {
+  if (!missedAt || !hydrated) return `${what} didn't go live at its scheduled time.`;
   const date = new Date(missedAt);
-  return `This didn't go live on ${DAY.format(date)} at ${TIME.format(date)}.`;
+  return `${what} didn't go live on ${DAY.format(date)} at ${TIME.format(date)}.`;
 }
 
 interface ScheduleBannerProps {
   contentId: string;
   notice: ScheduleNotice | null;
-  /** When to look again how a scheduled post is doing. Null for a post without a schedule. */
+  /** When to look again how a scheduled post or a planned update is doing. Null without either. */
   checkMs: number | null;
-  onSchedule: () => void;
-  onPublish: () => void;
+  /** On the site now. */
+  live: boolean;
+  planned: PlannedUpdate | null;
+  /** The draft was changed after the update was planned. */
+  laterChanges: boolean;
+  dialogs: PublishDialogsRef;
   disabled: boolean;
 }
 
 /**
- * Says so when a schedule failed or a scheduled post is late. It also keeps an
+ * Says so when a schedule failed or a scheduled post is late, and when an
+ * update to a live post is planned. It also keeps an
  * open editor honest: a post that should be live by now is looked up again,
  * so the page doesn't go on saying "Goes live" with a time in the past.
  */
-export function ScheduleBanner({ contentId, notice, checkMs, onSchedule, onPublish, disabled }: ScheduleBannerProps) {
+export function ScheduleBanner(props: ScheduleBannerProps) {
+  const { contentId, notice, checkMs, live, planned, dialogs, disabled } = props;
   const router = useRouter();
   const hydrated = useHydrated();
   const [pending, start] = useActionTransition();
@@ -48,6 +57,18 @@ export function ScheduleBanner({ contentId, notice, checkMs, onSchedule, onPubli
     return () => clearInterval(timer);
   }, [router, checkMs]);
 
+  if (planned) {
+    return (
+      <PlannedUpdateBanner
+        contentId={contentId}
+        planned={planned}
+        laterChanges={props.laterChanges}
+        late={notice?.kind === "late" ? notice : null}
+        dialogs={dialogs}
+        disabled={disabled}
+      />
+    );
+  }
   if (!notice) return null;
 
   const dismiss = () =>
@@ -68,7 +89,8 @@ export function ScheduleBanner({ contentId, notice, checkMs, onSchedule, onPubli
       <span className="min-w-60 flex-1">
         {failed ? (
           <>
-            <strong className="font-medium">{missedText(notice.missedAt, hydrated)}</strong> It&apos;s a draft again.{" "}
+            <strong className="font-medium">{missedText(live ? "The planned update" : "This", notice.missedAt, hydrated)}</strong>{" "}
+            {live ? "The page stayed as it was." : "It's a draft again."}{" "}
             {notice.reason}
           </>
         ) : (
@@ -82,12 +104,12 @@ export function ScheduleBanner({ contentId, notice, checkMs, onSchedule, onPubli
       </span>
       <div className="flex flex-wrap items-center gap-2">
         {failed && (
-          <Button size="sm" className="h-11 md:h-8" onClick={onSchedule} disabled={busy}>
+          <Button size="sm" className="h-11 md:h-8" onClick={() => dialogs.current?.schedule()} disabled={busy}>
             Schedule again
           </Button>
         )}
-        <Button size="sm" variant="outline" className="h-11 md:h-8" onClick={onPublish} disabled={busy}>
-          Publish now
+        <Button size="sm" variant="outline" className="h-11 md:h-8" onClick={() => dialogs.current?.publish()} disabled={busy}>
+          {live ? "Update now" : "Publish now"}
         </Button>
         {failed && (
           <Button size="sm" variant="ghost" className="h-11 md:h-8" onClick={dismiss} disabled={pending}>

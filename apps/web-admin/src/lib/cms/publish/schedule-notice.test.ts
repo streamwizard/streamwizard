@@ -3,14 +3,15 @@ import { lateText, minutesLate, scheduleCheckMs, scheduleNotice } from "@/lib/cm
 
 const AT = "2026-11-03T09:00:00+00:00";
 const after = (minutes: number) => Date.parse(AT) + minutes * 60_000;
-const scheduled = { status: "scheduled", publish_at: AT, schedule_error: null };
-const failed = { status: "draft", publish_at: null, schedule_error: "no_author" };
+const scheduled = { status: "scheduled", publish_at: AT, planned_revision_id: null, schedule_error: null };
+const planned = { ...scheduled, status: "published", planned_revision_id: "version" };
+const failed = { status: "draft", publish_at: null, planned_revision_id: null, schedule_error: "no_author" };
 
 describe("scheduleNotice", () => {
   it("says nothing while a post is on time", () => {
     expect(scheduleNotice(scheduled, null, after(-60))).toBeNull();
     expect(scheduleNotice(scheduled, null, after(3))).toBeNull();
-    expect(scheduleNotice({ status: "draft", publish_at: null, schedule_error: null }, null)).toBeNull();
+    expect(scheduleNotice({ ...failed, schedule_error: null }, null)).toBeNull();
   });
 
   it("calls a post late once it is more than three minutes over its time", () => {
@@ -42,6 +43,18 @@ describe("scheduleNotice", () => {
     expect(scheduleNotice(failed, null)).toMatchObject({ kind: "failed", missedAt: null });
   });
 
+  it("treats a planned update like a scheduled post", () => {
+    expect(scheduleNotice(planned, null, after(2))).toBeNull();
+    expect(scheduleNotice(planned, null, after(12))).toEqual({ kind: "late", minutes: 12, retrying: false });
+    expect(minutesLate(planned, after(12))).toBe(12);
+    expect(scheduleCheckMs(planned, after(-10))).toBe(11 * 60_000);
+    const cancelled = { ...failed, status: "published" };
+    expect(scheduleNotice(cancelled, { publish_at: AT, retry_at: null, problems: [] })).toMatchObject({
+      kind: "failed",
+      missedAt: AT,
+    });
+  });
+
   it("never shows text that isn't one of ours", () => {
     const raw = { ...failed, schedule_error: "duplicate key value violates unique constraint" };
     expect(JSON.stringify(scheduleNotice(raw, null))).not.toContain("duplicate key");
@@ -51,12 +64,16 @@ describe("scheduleNotice", () => {
 describe("minutesLate", () => {
   it("only counts scheduled posts", () => {
     expect(minutesLate(scheduled, after(12))).toBe(12);
-    expect(minutesLate({ status: "published", publish_at: AT }, after(12))).toBeNull();
-    expect(minutesLate({ status: "scheduled", publish_at: null }, after(12))).toBeNull();
+    expect(minutesLate({ ...planned, planned_revision_id: null }, after(12))).toBeNull();
+    expect(minutesLate({ ...scheduled, publish_at: null }, after(12))).toBeNull();
   });
 });
 
 describe("lateText", () => {
+  it("can say what is late", () => {
+    expect(lateText(12, "The planned update should")).toBe("The planned update should have gone live 12 minutes ago");
+  });
+
   it("counts in minutes, then hours, then days", () => {
     expect(lateText(12)).toBe("Should have gone live 12 minutes ago");
     expect(lateText(60)).toBe("Should have gone live 1 hour ago");
@@ -77,6 +94,6 @@ describe("scheduleCheckMs", () => {
   });
 
   it("has nothing to ask for a post that isn't scheduled", () => {
-    expect(scheduleCheckMs({ status: "draft", publish_at: null })).toBeNull();
+    expect(scheduleCheckMs(failed)).toBeNull();
   });
 });

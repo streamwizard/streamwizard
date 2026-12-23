@@ -62,11 +62,13 @@ The target layout is in [backend-services.md](../../.claude/rules/architecture/b
 
 `jobs/cms-scheduler.ts` publishes scheduled blog posts, guides and challenges, every 30 seconds, oldest first and at most 20 per tick. `modules/cms/due-posts.ts` handles one post: it reads it, runs the publish checks of `@repo/cms` on it (the ones behind web-admin's *Publish now*), and calls `cms_finish_scheduled` with the version it checked. A post that was saved in between isn't touched; the next tick checks the new version.
 
+It also puts planned updates to live posts on the site. What it checks and publishes then is the version that was stored when the update was planned (`modules/cms/due-version.ts`), and `cms_finish_scheduled` gets the id of that version. Saving the draft in between doesn't matter. First publishes go before updates of the same time. An update that was due while rest-api was down goes live once it is back.
+
 | What happened | What the post does |
 |---------------|--------------------|
 | The checks pass, or only warn | Goes live |
-| Something blocks publishing | Back to a draft, with what the checks found in `cms_schedule_failures.problems`. The editor's banner and the Discord message name it |
-| A lookup failed, or the checks took over 10 seconds | Stays scheduled, next try after 1, 2, 4 and 4 minutes. The fifth failure turns it back into a draft |
+| Something blocks publishing | Back to a draft, or for an update: cancelled, and the post stays live as it was. What the checks found is in `cms_schedule_failures.problems`. The editor's banner and the Discord message name it |
+| A lookup failed, or the checks took over 10 seconds | Stays scheduled, next try after 1, 2, 4 and 4 minutes. The fifth failure turns it back into a draft, or cancels the update |
 | A newer web-admin wrote it (`too_new`) | The same tries, so a deploy of rest-api can catch up |
 
 `CMS_SITE_URL` has to be the same as web-admin's: the checks recognise full links to our own posts by it.

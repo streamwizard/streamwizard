@@ -10,11 +10,12 @@ import { checkRow } from "@repo/cms/publish/check-row";
 import { trackCmsEvent, trackJobRun, type CmsEvent } from "@repo/metrics";
 import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
-import { getCmsContentForEditor, getCmsContentSummary } from "@repo/supabase/queries/cms/content";
+import { getCmsContentSummary } from "@repo/supabase/queries/cms/content";
 import {
   claimCmsRevalidations,
   finishCmsScheduled,
   deleteCmsRevalidation,
+  getCmsLiveSummary,
   getCmsScheduleFailure,
   listDueCmsScheduled,
   queueCmsRevalidation,
@@ -29,10 +30,11 @@ import {
 import { env } from "@/env";
 import type { ClaimedPost } from "@/jobs/cms-due-results";
 import { publishDuePost, type DuePost } from "@/modules/cms/due-posts";
+import { loadDueVersion } from "@/modules/cms/due-version";
 
 /**
  * Blog and guides, the part that runs on a clock (docs/cms-plan.md §3):
- * - scheduled posts whose time has come are checked once more and go live
+ * - scheduled posts and planned updates whose time has come are checked once more and go live
  *   (modules/cms/due-posts.ts; the database publishes a version only once, so
  *   two replicas are safe), then the site's cached pages are refreshed and the
  *   log channel told.
@@ -77,8 +79,9 @@ export interface CmsSchedulerDeps {
   listDue: (limit: number) => Promise<DuePost[]>;
   /** Checks and publishes one post. Null when there is nothing to tell about it. */
   publishPost: (post: DuePost) => Promise<DueResult | null>;
-  summary: (contentId: string) => Promise<ContentSummary | null>;
-  /** When a post that is a draft again should have gone live. */
+  /** The post as it is in its draft, or on the site for an update: the draft can be ahead of that. */
+  summary: (contentId: string, update: boolean) => Promise<ContentSummary | null>;
+  /** When a post that didn't go live should have. */
   missedTime: (contentId: string) => Promise<string | null>;
   /** True when the site confirmed the refresh. */
   revalidate: (request: RevalidateRequest) => Promise<boolean>;
@@ -143,9 +146,9 @@ export function createCmsScheduler(deps: CmsSchedulerDeps) {
       .catch((error) => reportError(error, "cms-scheduler: delete queued refresh", { id: queuedId }));
   }
 
-  async function handleDue(row: DueResult, result: CmsTickResult): Promise<void> {
+  async function handleDue(row: DueResult, update: boolean, result: CmsTickResult): Promise<void> {
     // The post is live by now: not knowing its title must not cost it the refresh.
-    const summary = await deps.summary(row.content_id).catch((error) => {
+    const summary = await deps.summary(row.content_id, update).catch((error) => {
       reportError(error, "cms-scheduler: post summary", { contentId: row.content_id });
       return null;
     });
@@ -177,6 +180,7 @@ export function createCmsScheduler(deps: CmsSchedulerDeps) {
           ...(await deps.actor(row.scheduled_by)),
           publish_at: publishAt,
           error: row.error ?? "unknown error",
+          update,
         },
       });
       return;
@@ -189,17 +193,21 @@ export function createCmsScheduler(deps: CmsSchedulerDeps) {
       indexNow: pathsForChange(before, after),
     };
     await refreshNow(request, published.refresh_id ?? null);
-    await deps.log({
-      type: "content.published",
-      actorUserId: row.scheduled_by,
-      payload: {
-        ...base,
-        ...(await deps.actor(row.scheduled_by)),
-        url: type && slug ? publicUrl(type, slug) : null,
-        first_publish: published.first_publish !== false,
-        scheduled: true,
-      },
-    });
+    const payload = {
+      ...base,
+      ...(await deps.actor(row.scheduled_by)),
+      url: type && slug ? publicUrl(type, slug) : null,
+      scheduled: true,
+    };
+    await deps.log(
+      update
+        ? { type: "content.updated", actorUserId: row.scheduled_by, payload: { ...payload, minor_edit: false } }
+        : {
+            type: "content.published",
+            actorUserId: row.scheduled_by,
+            payload: { ...payload, first_publish: published.first_publish !== false },
+          },
+    );
   }
 
   async function publishDue(result: CmsTickResult): Promise<void> {
@@ -215,7 +223,9 @@ export function createCmsScheduler(deps: CmsSchedulerDeps) {
       });
       if (!row) continue;
       // The database has moved it already, so it doesn't come back on the next tick.
-      await handleDue(row, result).catch((error) => reportError(error, "cms-scheduler: handle due post", context));
+      await handleDue(row, post.revision_id !== null, result).catch((error) =>
+        reportError(error, "cms-scheduler: handle due post", context),
+      );
     }
     // A post that couldn't be handled at all is still due. If that lasts, the silence raises the alert.
     if (!broken) deps.reportRun();
@@ -319,11 +329,7 @@ export const cmsScheduler = createCmsScheduler({
   publishPost: (post) =>
     publishDuePost(
       {
-        load: async (contentId) => {
-          const { data, error } = await getCmsContentForEditor(supabase, contentId);
-          if (error) throw error;
-          return data;
-        },
+        load: (due) => loadDueVersion(supabase, due),
         check: (row) => checkRow(supabase, row, { siteHost: env.CMS_SITE_URL ? new URL(env.CMS_SITE_URL).host : null }),
         finish: async (input) => {
           const { data, error } = await finishCmsScheduled(supabase, input);
@@ -333,8 +339,8 @@ export const cmsScheduler = createCmsScheduler({
       },
       post,
     ),
-  summary: async (contentId) => {
-    const { data, error } = await getCmsContentSummary(supabase, contentId);
+  summary: async (contentId, update) => {
+    const { data, error } = await (update ? getCmsLiveSummary : getCmsContentSummary)(supabase, contentId);
     if (error) throw error;
     return data ? { type: asContentType(data.type), title: data.title, slug: data.slug } : null;
   },

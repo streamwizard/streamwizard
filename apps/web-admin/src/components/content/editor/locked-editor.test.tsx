@@ -108,6 +108,7 @@ const show = (type: ContentType, change: Partial<ContentEditorProps> = {}) => {
         draftSavedAt: null,
         liveUrl: null,
         publishAt: null,
+        planned: null,
         scheduleNotice: null,
         scheduleCheckMs: null,
         wasPublic: false,

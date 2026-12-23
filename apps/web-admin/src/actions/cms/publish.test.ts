@@ -69,7 +69,8 @@ const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (_url: unk
   sent.push(JSON.parse(String(init.body)));
   return new Response("{}");
 }) as unknown as typeof fetch);
-const { publishContentAction, scheduleContentAction, unpublishContentAction } = await import("./publish");
+const { publishContentAction, unpublishContentAction } = await import("./publish");
+const { scheduleContentAction } = await import("./schedule");
 const { trashContentAction } = await import("./content");
 const inAnHour = () => new Date(Date.now() + 3_600_000).toISOString();
 const moves = [

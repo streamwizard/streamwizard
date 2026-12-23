@@ -13,6 +13,7 @@ import type { ContentStatus } from "@/components/content/editor/content-editor";
 import { contentType, draftFromRow, rowHasFutureBody } from "@repo/cms/draft/draft-row";
 import { linkablePosts } from "@/lib/cms/editor/linkable-posts";
 import { withPageLinks } from "@/lib/cms/editor/page-links";
+import { plannedUpdate } from "@/lib/cms/publish/planned-update";
 import { scheduleCheckMs, scheduleNotice } from "@/lib/cms/publish/schedule-notice";
 import { publicContentUrl } from "@/lib/cms/publish/publish";
 import { postStats } from "@/lib/cms/post-stats";
@@ -45,7 +46,7 @@ export default async function ContentEditorPage({
       listCmsTags(supabaseAdmin),
       listCmsContentOptions(supabaseAdmin),
       loadDraftImages(withPageLinks(draftFromRow(row))),
-      row.status === "scheduled" || row.schedule_error ? getCmsScheduleFailure(supabaseAdmin, row.id) : null,
+      row.publish_at || row.schedule_error ? getCmsScheduleFailure(supabaseAdmin, row.id) : null,
       areReaderCommentsOpen(supabaseAdmin, row.id),
       listOpenCmsProposals(supabaseAdmin, row.id),
     ]);
@@ -68,6 +69,7 @@ export default async function ContentEditorPage({
       publishedSlug={row.published?.slug ?? null}
       wasPublic={row.first_published_at !== null}
       publishAt={row.publish_at}
+      planned={plannedUpdate(row)}
       liveUrl={row.published ? publicContentUrl(env.CMS_SITE_URL, contentType(row), row.published.slug) : null}
       publishedAt={row.published?.snapshot_at ?? null}
       scheduleNotice={scheduleNotice(row, scheduleFailure?.data ?? null)}

@@ -29,7 +29,6 @@ import {
   Label,
 } from "@repo/ui";
 import { createTagAction } from "@/actions/cms/taxonomy";
-import { LocalTime } from "@/components/shared/local-time";
 import { SignInBanner } from "@/components/shared/sign-in-banner";
 import { useDiscardChanges } from "@/hooks/use-discard-changes";
 import { useDiscarded } from "@/hooks/use-discarded";
@@ -94,7 +93,9 @@ import { TitleFields } from "./title-fields";
 import { EditorSidebar } from "./sidebar/editor-sidebar";
 import { SideColumn, type Side } from "./sidebar/side-column";
 import { BroughtBack } from "./brought-back";
+import { PostStatus } from "./post-status";
 import { UnpublishedChanges } from "./unpublished-changes";
+import type { PlannedUpdate } from "@/lib/cms/publish/planned-update";
 import { useActionTransition } from "@/hooks/use-action-transition";
 import { guardRequest } from "@/lib/actions/guard-request";
 
@@ -122,8 +123,9 @@ export interface ContentEditorProps {
   wasPublic: boolean;
   /** The live page on the site, when published and the site URL is known. */
   liveUrl: string | null;
-  /** When a scheduled post goes live. */
+  /** When a scheduled post, or the planned update of a live one, goes live. */
   publishAt: string | null;
+  planned: PlannedUpdate | null;
   /** When the live copy was made. Null when the post isn't on the site. */
   publishedAt: string | null;
   /** A schedule that failed, or a post that is over its time. */
@@ -161,20 +163,13 @@ export interface ContentEditorProps {
   replacing: boolean;
 }
 
-const STATUS_LABELS: Record<ContentStatus, string> = {
-  draft: "Draft",
-  scheduled: "Scheduled",
-  published: "Published",
-  archived: "Archived",
-};
-
 /**
  * One blog post, guide or challenge. Everything autosaves into the working copy; the live
  * site only changes when it is published. A save that finds someone else's
  * newer version merges the two, or asks when both changed the same thing.
  */
 export function ContentEditor(props: ContentEditorProps) {
-  const { id, type, status, publishedSlug, publishedAt, inTrash, options, beside, setBeside } = props;
+  const { id, type, status, publishedSlug, publishedAt, planned, inTrash, options, beside, setBeside } = props;
   const router = useRouter();
   const [draft, setText, newestDraft] = useNewestState<ContentDraft>(props.initial);
   const [images, setImages] = useState(props.images);
@@ -258,7 +253,11 @@ export function ContentEditor(props: ContentEditorProps) {
   const lock = lockWith(conflict);
   const discard = useDiscardChanges(id, saving.move, props.replaceDraft);
   useDiscarded(id, saving.move, props.replaceDraft);
-  const unpublishedChanges = [props.draftSavedAt, saving.savedAt].some((at) => hasUnpublishedChanges(at, publishedAt));
+  const editedSince = (moment: string | null) =>
+    [props.draftSavedAt, saving.savedAt].some((at) => hasUnpublishedChanges(at, moment));
+  const unpublishedChanges = editedSince(publishedAt);
+  const laterChanges = planned !== null && editedSince(planned.plannedAt);
+  const goesLiveAt = status === "scheduled" ? props.publishAt : null;
 
   const slugUse = useSlugUse(id, type, draft.slug);
   const details = useSameValue(draftDetails(draft));
@@ -376,18 +375,13 @@ export function ContentEditor(props: ContentEditorProps) {
         <h1 className="sr-only">{draft.title.trim() || labels.untitled}</h1>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted-foreground">
-            <Badge variant={status === "published" ? "default" : "outline"}>{STATUS_LABELS[status]}</Badge>
-            {status === "scheduled" && props.publishAt && props.scheduleNotice === null && (
-              <span className="text-xs">
-                Goes live <LocalTime iso={props.publishAt} format="weekday" />
-              </span>
-            )}
+            <PostStatus status={status} goesLiveAt={props.scheduleNotice ? null : goesLiveAt} />
             {unpublishedChanges && <UnpublishedChanges contentId={id} flush={async () => readOnly || flush()} />}
             <ProposedChanges
               proposals={props.proposals}
               saving={saving}
               replaceDraft={props.replaceDraft}
-              goesLiveAt={status === "scheduled" ? props.publishAt : null}
+              goesLiveAt={goesLiveAt}
               disabled={pending || conflict}
               readOnly={readOnly}
             />
@@ -431,6 +425,8 @@ export function ContentEditor(props: ContentEditorProps) {
               addressNote={slugUse?.kind === "moved" ? slugNote(slugUse) : null}
               liveUrl={props.liveUrl}
               publishAt={props.publishAt}
+              planned={planned !== null}
+              changes={planned ? laterChanges : unpublishedChanges}
               move={saving.move}
               disabled={pending || conflict || readOnly}
             />
@@ -472,12 +468,13 @@ export function ContentEditor(props: ContentEditorProps) {
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-            <DiscardDialog {...discard} />
+            <DiscardDialog {...discard} planned={planned !== null} />
             <TrashDialog
               contentId={id}
               open={trashOpen && !inTrash}
               onOpenChange={setTrashOpen}
               live={publishedSlug !== null}
+              planned={planned !== null}
               onConfirm={() => trash()}
             />
           </div>
@@ -507,8 +504,10 @@ export function ContentEditor(props: ContentEditorProps) {
           contentId={id}
           notice={readOnly ? null : props.scheduleNotice}
           checkMs={props.scheduleCheckMs}
-          onSchedule={() => publishDialogs.current?.schedule()}
-          onPublish={() => publishDialogs.current?.publish()}
+          live={status === "published"}
+          planned={planned}
+          laterChanges={laterChanges}
+          dialogs={publishDialogs}
           disabled={pending || conflict || readOnly}
         />
 
