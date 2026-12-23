@@ -68,10 +68,11 @@ export const envSchema = z.object({
   // 24 months (jobs/inactive-accounts.ts). Off unless "true". Set it on the
   // deployment itself, never in a config environments share.
   INACTIVE_ACCOUNT_DELETION_ENABLED: z.enum(["true", "false"]).optional(),
-  // PostHog's REST API (@repo/posthog/messaging), for the inactive account
-  // warning email. The key needs transactional_email:write. Without the
-  // project id and key the inactive-accounts job stays off, also when it is
-  // switched on: nobody is deleted without being warned first.
+  // PostHog's REST API (@repo/posthog/messaging), for the emails to an inactive
+  // account and after a Twitch disconnect. The key needs
+  // transactional_email:write. Without the project id and key the
+  // inactive-accounts and twitch-disconnects jobs stay off: nobody is deleted
+  // without being warned first.
   POSTHOG_PROJECT_ID: z.string().regex(/^\d+$/).optional(),
   POSTHOG_MESSAGING_API_KEY: z.string().min(1).optional(),
   // Reads the totals per blog post and guide (modules/cms/content-stats). A
@@ -79,12 +80,12 @@ export const envSchema = z.object({
   // project id that job stays off.
   POSTHOG_READ_API_KEY: z.string().min(1).optional(),
   POSTHOG_API_HOST: z.url().default("https://eu.posthog.com"),
-  // The dashboard, for the sign-in link in the inactive account warning.
+  // The dashboard, for the sign-in link in those emails.
   WEB_APP_URL: z.url().default("https://streamwizard.org"),
 
-  // Shared CDN bucket, for removing a user's ticket attachments when Twitch
-  // revokes StreamWizard (user.authorization.revoke). Optional: without all
-  // four the account is still deleted and the skipped purge is reported.
+  // Shared CDN bucket, for removing a user's files with their account.
+  // Optional: without all four the account is still deleted and the skipped
+  // purge is reported.
   R2_ACCOUNT_ID: z.string().min(1).optional(),
   R2_ACCESS_KEY_ID: z.string().min(1).optional(),
   R2_SECRET_ACCESS_KEY: z.string().min(1).optional(),

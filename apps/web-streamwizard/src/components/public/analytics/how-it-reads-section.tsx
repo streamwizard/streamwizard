@@ -25,7 +25,7 @@ const SOURCES = [
   {
     icon: Database,
     title: "Kept, and not kept",
-    body: "Events are stored: follows, subs, raids, redemptions, clips, and the category you were streaming under. Chat messages are never stored. Your stream data stays until you delete your account or disconnect Twitch, and the off switch in Settings is real: flip it and the numbers go away.",
+    body: "Events are stored: follows, subs, raids, redemptions, clips, and the category you were streaming under. Chat messages are never stored. Your stream data stays until you delete your account, or for 7 days after you disconnect Twitch, and the off switch in Settings is real: flip it and the numbers go away.",
   },
 ];
 

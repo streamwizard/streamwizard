@@ -34,7 +34,7 @@ import { useActionTransition } from "@/hooks/use-action-transition";
 
 const HINTS: Partial<Record<PlatformEventType, string>> = {
   "user.created": "Someone signs up for StreamWizard.",
-  "user.deleted": "Someone deletes their account, disconnects StreamWizard on Twitch, or an admin removes them.",
+  "user.deleted": "Someone deletes their account, disconnected StreamWizard on Twitch 7 days ago, or an admin removes them.",
   "user.banned": "An admin bans a user from the Users page.",
   "user.unbanned": "An admin lifts a ban.",
   "user.twitch_conflict": "Someone signs up with a Twitch account another StreamWizard account already holds.",

@@ -51,7 +51,7 @@ export const registerTwitchHandlers = (handlers: HandlerRegistry) => {
     ChannelUpdateEventSchema,
   );
 
-  // GDPR: delete all user data when a user revokes app authorization
+  // GDPR: the account goes 7 days after a user disconnects us (modules/accounts/twitch-disconnects.ts)
   handlers.registerTwitchHandler(
     "user.authorization.revoke",
     async (_event, context) => {

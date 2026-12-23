@@ -51,6 +51,7 @@ describe("buildSubscriptionInventory", () => {
 describe("shared subscription lists", () => {
   test("webhook and conduit types are deduplicated", () => {
     expect(WEBHOOK_TYPES).toContain("stream.online");
+    expect(WEBHOOK_TYPES).toContain("user.authorization.revoke");
     expect(CONDUIT_TYPES).toContain("channel.chat.message");
     expect(new Set(CONDUIT_TYPES).size).toBe(CONDUIT_TYPES.length);
   });

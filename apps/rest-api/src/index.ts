@@ -12,6 +12,8 @@ import { backgroundWork } from "@/lib/background-work";
 import { unsetNodeInfluxTokens } from "@/lib/node-influx";
 import { kidsWithoutSigner } from "@/lib/node-token-jwks";
 import { createShutdown } from "@/lib/shutdown";
+import { twitchDisconnects } from "@/modules/accounts/twitch-disconnects";
+import { appSubscriptions } from "@/modules/eventsub/app-subscriptions";
 import { resumePendingOnline } from "@/modules/eventsub/resume-online";
 import { viewerCountPoller } from "@/modules/streams/viewer-count-poller";
 import { twitchTokenValidator } from "@/jobs/twitch-token-validator";
@@ -96,6 +98,12 @@ const jobs = [
   // 30 days later. Needs INACTIVE_ACCOUNT_DELETION_ENABLED and the PostHog
   // messaging variables, so nobody goes without a warning.
   inactiveAccounts,
+  // Users who disconnected StreamWizard on Twitch: an email, then deletion 7
+  // days later unless they sign in again. Needs the PostHog messaging variables.
+  twitchDisconnects,
+  // The EventSub subscriptions about the app itself, such as the one that
+  // reports those disconnects. Needs an HTTPS address.
+  appSubscriptions,
   // StreamWizard's own social channel stats, every 6 h. Needs a platform's
   // credentials (YOUTUBE_* for now).
   socialStatsSync,
@@ -113,6 +121,9 @@ if (!contentStats) {
 }
 if (!inactiveAccounts && env.INACTIVE_ACCOUNT_DELETION_ENABLED === "true") {
   console.warn("[inactive-accounts] off: set POSTHOG_PROJECT_ID and POSTHOG_MESSAGING_API_KEY to send the warnings");
+}
+if (!twitchDisconnects) {
+  console.warn("[twitch-disconnects] off: set POSTHOG_PROJECT_ID and POSTHOG_MESSAGING_API_KEY; until then nobody is deleted after a Twitch disconnect");
 }
 console.log(`[metrics] ${isMetricsEnabled() ? "active — sending to " + env.INFLUXDB_URL : "disabled — set INFLUXDB_* env vars to enable"}`);
 const unsetNodeTokens = unsetNodeInfluxTokens();

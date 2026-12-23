@@ -2,8 +2,8 @@ import type { UserDeletedReason } from "@repo/types/platform-events";
 
 // The steps of an account deletion, in order, for everything that deletes an
 // account: the user's own "Delete account" (web-streamwizard), an admin
-// (web-admin), and rest-api on a Twitch revoke, after 24 months without
-// activity and 90 days after a ban. Every collaborator is injected:
+// (web-admin), and rest-api 7 days after a Twitch disconnect, after 24 months
+// without activity and 90 days after a ban. Every collaborator is injected:
 // accountDeletionRows() has the ones that only need the database, each app
 // brings the rest.
 //
@@ -129,7 +129,8 @@ export function createAccountDeleter(deps: AccountDeleterDeps) {
    * Deletes the account and everything it owns. `userId` is the auth user id.
    * Returns not_found when there is no such account (already deleted),
    * skipped_active_obs while a Cloud OBS instance is still up (only for an
-   * admin or a job), and no_longer_due when options.stillDue says no.
+   * admin, or an inactive or banned account), and no_longer_due when
+   * options.stillDue says no.
    */
   return async function deleteAccount(userId: string, options: DeleteAccountOptions): Promise<DeleteAccountResult> {
     const { reason } = options;
@@ -155,15 +156,18 @@ export function createAccountDeleter(deps: AccountDeleterDeps) {
     const authUser = await deps.getAuthUser(userId);
     if (!authUser) return { status: "not_found" };
 
-    // An admin or a job can run this again later, so for them a running Cloud
-    // OBS container or a ticket file that can't be deleted stops the deletion.
-    // A Twitch revoke and the user's own deletion go ahead.
-    const canWait = reason === "inactive" || reason === "admin";
-    if (canWait && (await deps.countActiveObsInstances(userId)) > 0) return { status: "skipped_active_obs" };
+    // A running Cloud OBS container stops the deletion, unless the user asked
+    // for it themselves, here or by disconnecting on Twitch.
+    const waitsForObs = reason === "inactive" || reason === "admin";
+    if (waitsForObs && (await deps.countActiveObsInstances(userId)) > 0) return { status: "skipped_active_obs" };
+
+    // An admin or a job can run this again later, so for them a ticket file
+    // that can't be deleted stops the deletion. The user's own goes ahead.
+    const canRunAgain = reason !== "requested";
 
     const twitchUserId = await deps.getTwitchUserId(userId);
     const getDiscordUserId = () => deps.getDiscordUserId(userId);
-    const discordUserId = canWait ? await getDiscordUserId() : await best("discord", getDiscordUserId);
+    const discordUserId = canRunAgain ? await getDiscordUserId() : await best("discord", getDiscordUserId);
 
     if (options.stillDue && !(await options.stillDue())) return { status: "no_longer_due" };
 
@@ -176,7 +180,7 @@ export function createAccountDeleter(deps: AccountDeleterDeps) {
       failedSteps.push("media");
     } else if (discordUserId) {
       const deleteTicketFiles = () => deps.deleteTicketFiles(discordUserId, (key) => storage.deleteObject(key));
-      if (canWait) await deleteTicketFiles();
+      if (canRunAgain) await deleteTicketFiles();
       else await best("ticket_files", deleteTicketFiles);
     }
 

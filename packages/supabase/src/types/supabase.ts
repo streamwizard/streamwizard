@@ -5691,6 +5691,30 @@ export type Database = {
         }
         Relationships: []
       }
+      twitch_disconnects: {
+        Row: {
+          created_at: string
+          deletion_due_at: string | null
+          disconnected_at: string
+          notified_at: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          deletion_due_at?: string | null
+          disconnected_at: string
+          notified_at?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          deletion_due_at?: string | null
+          disconnected_at?: string
+          notified_at?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       user_assets: {
         Row: {
           created_at: string

@@ -23,7 +23,7 @@ Every deletion runs the same steps, from `packages/supabase/src/queries/accounts
 
 - web-streamwizard, for the user's own deletion (`apps/web-streamwizard/src/actions/auth/delete-account.ts`).
 - web-admin, for **Delete account** on a user's page (`apps/web-admin/src/lib/users/account-deletion.ts`).
-- rest-api, when someone revokes StreamWizard on Twitch (minus the Twitch steps) and for the two jobs in 1.1 and 1.2 (`apps/rest-api/src/modules/accounts/delete-account.ts`).
+- rest-api, for the jobs in 1.1, 1.2 and 1.4 (`apps/rest-api/src/modules/accounts/delete-account.ts`).
 
 The steps:
 
@@ -45,15 +45,13 @@ A deletion that stopped can be run again. If step 6 worked and step 7 didn't, th
 
 Migrations reach staging and production through CI on merge (see `.claude/rules/architecture/database.md`); never apply them by hand.
 
-When the deletion after a Twitch revoke fails, the webhook answers 503 and Twitch sends the event again; a run that stopped after the data was deleted is picked up from the `user.deleted` event. An account that was signed in to again after the revoke is kept, and when that can't be checked nothing is deleted until the next delivery.
-
 ### 1.1 Automatic deletion of inactive accounts
 
 rest-api deletes accounts with no activity for 24 months (storage limitation, GDPR Art. 5(1)(e)). Activity is the latest of sign-up, sign-in, a dashboard session refresh, a Twitch stream start and a stream sent to an ingest key (`account_last_activity()` in SQL). The job (`apps/rest-api/src/jobs/inactive-accounts.ts`, rules in `modules/accounts/inactivity-sweep.ts`) runs every 6 hours:
 
 1. 30 days before the due date it sends a warning email through PostHog's transactional email API. The warning in `account_inactivity_warnings` counts only once PostHog accepted the email (`sent_at`), and the 30 days start there. A failed send is tried again on the next run.
 2. Activity after the warning clears it (`clear_stale_inactivity_warnings()`), and so does getting a plan.
-3. Once the due date and the 30-day notice have both passed, `inactive_account_is_due()` checks the warning, the notice and the activity once more, and then it runs the same clean-up as a Twitch revoke (`apps/rest-api/src/modules/accounts/delete-account.ts`), plus the Twitch token revoke and EventSub clean-up. The `user.deleted` event carries reason `inactive`.
+3. Once the due date and the 30-day notice have both passed, `inactive_account_is_due()` checks the warning, the notice and the activity once more, and then it runs the steps above (`apps/rest-api/src/modules/accounts/delete-account.ts`). The `user.deleted` event carries reason `inactive`.
 
 Never warned and never deleted: accounts with a paid or admin-granted plan (`account_has_plan()`), and accounts without an email address.
 
@@ -94,6 +92,19 @@ Discord tickets have their own job (`purge_old_discord_ticket_transcripts()`, pg
 Not on a period: a Discord member's activity counts, voice sessions and member number (`discord_daily_activity`, `discord_voice_sessions`, `discord_guild_members`). They go when the member leaves the server, runs `/privacy delete` or deletes their account.
 
 An ingest session that nobody ends is ended by `close_stale_ingest_sessions()` (pg_cron, every 5 minutes): after 1 hour without stats when its node was deleted or did send stats of other sessions, else after 24 hours without stats. A node that starts again ends what it left open right away. Its end is its last stats row, or its start without one, and the periods above count from there.
+
+### 1.4 Automatic deletion after a Twitch disconnect
+
+Someone who disconnects StreamWizard on Twitch (Settings → Connections) has 7 days to come back:
+
+1. Twitch sends `user.authorization.revoke` to rest-api (`modules/eventsub/handlers/user-authorization-revoke.ts`). rest-api asks Twitch whether the user's login is really gone. If it still works, or they signed in since, the event is ignored. If not, the disconnect is recorded in `twitch_disconnects`. When either check can't be made the webhook answers 503 and Twitch sends the event again. Nothing is deleted here.
+2. The job (`apps/rest-api/src/modules/accounts/twitch-disconnects.ts`, rules in `modules/accounts/twitch-disconnect-sweep.ts`) runs every hour. It sends an email through PostHog's transactional email API; the 7 days start when PostHog accepted it.
+3. Any sign-in after the disconnect drops the row and keeps the account.
+4. After the 7 days the job checks the sign-in and asks Twitch once more, and then runs the steps above, minus the Twitch steps. The `user.deleted` event carries reason `twitch_revoked`. A deletion that stops halfway is tried again on the next run: the row goes only with the sign-in account.
+
+Never deleted this way: an account without an email address. At most 25 deletions per run; a hit cap is reported to Sentry. The job is off unless `POSTHOG_PROJECT_ID` and `POSTHOG_MESSAGING_API_KEY` are set, and then nobody is deleted after a disconnect.
+
+The Twitch subscription for this event is one for the whole app. rest-api creates it at start and checks it every hour (`modules/eventsub/app-subscriptions.ts`); web-admin's `/eventsub` page lists the type as missing when it isn't there.
 
 ---
 

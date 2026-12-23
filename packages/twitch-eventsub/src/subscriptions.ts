@@ -1,9 +1,10 @@
 import type { EventSubSubscriptionType } from "@repo/types/eventsub";
 
 /**
- * The EventSub subscriptions StreamWizard creates for every connected
- * channel. web-streamwizard creates them on login; web-admin's /eventsub page
- * reads the same lists to show which types should exist and how each arrives.
+ * The EventSub subscriptions StreamWizard creates: for every connected channel
+ * (web-streamwizard, on login) and for the app itself (rest-api). web-admin's
+ * /eventsub page reads the same lists to show which types should exist and how
+ * each arrives.
  */
 export type EventSubSubscriptionConfig = {
   type: EventSubSubscriptionType;
@@ -249,6 +250,22 @@ export const WEBHOOK_SUBSCRIPTIONS: readonly EventSubSubscriptionConfig[] = [
     type: "channel.update",
     version: "2",
     condition: (userId) => ({ broadcaster_user_id: userId }),
+  },
+];
+
+/**
+ * About the app itself: one of each, not one per channel. rest-api creates them
+ * and checks them every hour (modules/eventsub/app-subscriptions.ts). Delivered
+ * to its webhook, so development skips these too.
+ */
+export const APP_SUBSCRIPTIONS: readonly (Omit<EventSubSubscriptionConfig, "condition" | "requiredScope"> & {
+  condition: (clientId: string) => Record<string, unknown>;
+})[] = [
+  {
+    // A user disconnected StreamWizard on Twitch.
+    type: "user.authorization.revoke",
+    version: "1",
+    condition: (clientId) => ({ client_id: clientId }),
   },
 ];
 

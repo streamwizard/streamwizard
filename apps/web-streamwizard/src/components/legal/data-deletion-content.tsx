@@ -161,6 +161,11 @@ export function DataDeletionContent() {
           </span>{" "}
           and disconnect StreamWizard.
         </p>
+        <p className="text-muted-foreground leading-relaxed mt-4">
+          Disconnected StreamWizard there without deleting your account first?
+          We email you and delete the account 7 days later. Sign in again
+          before then to keep it.
+        </p>
       </section>
 
       <LegalNotice variant="normal" />

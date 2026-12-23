@@ -492,6 +492,12 @@ function NormalContent() {
             deleted this way.
           </li>
           <li>
+            Disconnected from Twitch: if you disconnect StreamWizard on Twitch,
+            we email you and delete your account and its data 7 days later, the
+            same way as when you delete it yourself. Signing in again before
+            then keeps your account.
+          </li>
+          <li>
             Analytics data (PostHog): data linked to your account is deleted 12
             months after your last activity. The account facts we copy from our
             database leave PostHog at the next daily sync after you delete
@@ -1203,6 +1209,10 @@ function GenZContent() {
             we delete ur account + data, same as if u did it urself. we email u
             30 days before. sign in once and it stays. got an active plan, or no
             email we can warn u on? then this doesn&apos;t touch u.
+          </li>
+          <li>
+            disconnected us on Twitch? we email u, and 7 days later ur account +
+            data go. sign in again before then and nothing happens.
           </li>
           <li>
             analytics (PostHog): anything tied to ur account gets deleted 12

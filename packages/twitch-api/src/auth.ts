@@ -36,12 +36,6 @@ export class TwitchAuthClient extends TwitchApiBaseClient {
   }
 
   /**
-   * Revoke the broadcaster's stored access token so it stops working at once.
-   * Twitch does not remove the app from the user's Connections page for this;
-   * only the user can do that. Resolves even when Twitch says the token is
-   * already gone (400), since the outcome is the same.
-   */
-  /**
    * Validate the broadcaster's stored token and report its scopes. Goes
    * through clientApi() so an expired token is refreshed and retried like any
    * Helix call; the absolute URL steps around the Helix base URL. Twitch
@@ -53,6 +47,29 @@ export class TwitchAuthClient extends TwitchApiBaseClient {
     return { ...response.data, scopes: response.data.scopes ?? [] };
   }
 
+  /**
+   * Whether the broadcaster's login is gone for good: Twitch refuses the
+   * stored token and the refresh too. Throws when Twitch gave no clear answer,
+   * or when no token is stored to ask with.
+   */
+  async isUserAccessGone(): Promise<boolean> {
+    try {
+      await this.validateUserToken();
+      return false;
+    } catch (error) {
+      // clientApi() turns a refused refresh into this request's own 401 and
+      // keeps the error of a refresh that may work later.
+      if (axios.isAxiosError(error) && error.response?.status === 401) return true;
+      throw error;
+    }
+  }
+
+  /**
+   * Revoke the broadcaster's stored access token so it stops working at once.
+   * Twitch does not remove the app from the user's Connections page for this;
+   * only the user can do that. Resolves even when Twitch says the token is
+   * already gone (400), since the outcome is the same.
+   */
   async revokeUserToken(): Promise<void> {
     if (!this.broadcaster_id) {
       throw new Error("Broadcaster ID is required to revoke a user token");
