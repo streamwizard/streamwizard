@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { authMiddleware } from "@/middleware/auth";
+import { noIdleTimeout } from "@/middleware/no-idle-timeout";
 import { requireScope } from "@/middleware/scope";
 import { rateLimitByUser } from "@/middleware/rate-limit";
 import { getInstanceById, listUserInstances } from "@/clients/streamwizard-api/instances";
@@ -43,7 +44,7 @@ const userSelkies = selkiesProxy((id, ticket) => getInstanceById(id, ticket.user
 instances.all("/:id/selkies", userSelkies);
 instances.all("/:id/selkies/*", userSelkies);
 
-instances.use("*", authMiddleware);
+instances.use("*", authMiddleware, noIdleTimeout);
 
 // Mints a short-lived, single-use ticket that the browser then puts on the WS
 // URL (?ticket=...). Ownership is enforced here while the real credential (a

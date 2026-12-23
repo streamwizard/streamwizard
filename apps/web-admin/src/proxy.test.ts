@@ -41,6 +41,13 @@ afterAll(() => {
   mock.module("@repo/supabase/queries/auth/roles", () => realRoleQueries);
 });
 
+/** What a session's token says once its authenticator code is verified: aal2, and when the code was entered. */
+const verified = (sub: string, hoursAgo = 0) => ({
+  sub,
+  aal: "aal2",
+  amr: [{ method: "totp", timestamp: Math.floor(Date.now() / 1000) - hoursAgo * 3600 }],
+});
+
 async function hit(path: string, headers: Record<string, string> = {}) {
   const res = await proxy(new NextRequest(`https://admin.test${path}`, { headers }));
   const location = res.headers.get("location");
@@ -86,7 +93,7 @@ describe("web-admin proxy gate", () => {
   });
 
   test("non-admins go to /no-access", async () => {
-    claims = { sub: "u1", aal: "aal2" };
+    claims = verified("u1");
     expect(await hit("/overview")).toBe("/no-access");
   });
 
@@ -97,9 +104,23 @@ describe("web-admin proxy gate", () => {
   });
 
   test("strong admin sessions pass", async () => {
-    claims = { sub: "u1", aal: "aal2" };
+    claims = verified("u1");
     admin = true;
     expect(await hit("/overview")).toBeNull();
+  });
+
+  test("a code entered too long ago has to be entered again", async () => {
+    claims = verified("u1", 13);
+    admin = true;
+    expect(await hit("/overview")).toBe("/auth/verify");
+    claims = verified("u1", 11);
+    expect(await hit("/overview")).toBeNull();
+  });
+
+  test("aal2 without a time for the code must verify", async () => {
+    claims = { sub: "u1", aal: "aal2" };
+    admin = true;
+    expect(await hit("/overview")).toBe("/auth/verify");
   });
 
   test("passkey sign-in no longer counts as a second factor (SW-483)", async () => {
@@ -133,8 +154,9 @@ describe("a refused server action", () => {
   test("gets a plain-text answer instead of a redirect", async () => {
     const answers: [() => void, number, string][] = [
       [() => {}, 401, "signed out"],
-      [() => void (claims = { sub: "u1", aal: "aal2" }), 403, "admin access"],
+      [() => void (claims = verified("u1")), 403, "admin access"],
       [() => ((claims = { sub: "u1", aal: "aal1" }), (admin = true)), 403, "authenticator app"],
+      [() => ((claims = verified("u1", 13)), (admin = true)), 403, "authenticator app"],
       [() => ((claims = null), (authDown = true)), 503, "Can't check your sign-in"],
     ];
     for (const [arrange, status, words] of answers) {
@@ -157,7 +179,7 @@ describe("a refused server action", () => {
   });
 
   test("a strong admin's action goes through", async () => {
-    claims = { sub: "u1", aal: "aal2" };
+    claims = verified("u1");
     admin = true;
     expect((await act()).headers.get("x-middleware-next")).toBe("1");
   });
@@ -181,13 +203,19 @@ describe("the page to come back to", () => {
     expect(await sentTo("/content/post-1")).toEqual({ path: "/auth/verify", next: "/content/post-1", error: null });
   });
 
+  test("goes along when the code has to be entered again", async () => {
+    claims = verified("u1", 13);
+    admin = true;
+    expect(await sentTo("/content/post-1")).toEqual({ path: "/auth/verify", next: "/content/post-1", error: null });
+  });
+
   test("leaves out the router's own parameter", async () => {
     expect((await sentTo("/users?_rsc=abc&q=x", { RSC: "1" })).next).toBe("/users?q=x");
     expect((await sentTo("/users?_rsc=abc", { RSC: "1" })).next).toBe("/users");
   });
 
   test("isn't kept for someone without access, or for a request that isn't a page view", async () => {
-    claims = { sub: "u1", aal: "aal2" };
+    claims = verified("u1");
     expect((await sentTo("/users")).next).toBeNull();
     claims = null;
     const posted = await proxy(new NextRequest("https://admin.test/users", { method: "POST" }));
@@ -204,7 +232,7 @@ describe("the page to come back to", () => {
 describe("when Supabase doesn't answer", () => {
   const outages: [string, () => void][] = [
     ["auth", () => void (authDown = true)],
-    ["the role lookup", () => ((claims = { sub: "u1", aal: "aal2" }), (admin = true), (roleLookupFails = true))],
+    ["the role lookup", () => ((claims = verified("u1")), (admin = true), (roleLookupFails = true))],
   ];
 
   test("a page is refused with a 503 that keeps the address, not sent to sign in", async () => {

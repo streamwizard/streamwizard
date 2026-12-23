@@ -45,8 +45,8 @@ export async function testEditor(dom: Awaited<ReturnType<typeof installDom>>) {
         <EditorWorkspace
           siteUrl="https://site.test"
           linkTargets={[
-            { label: "Clip tips", href: "/blog/clip-tips", hint: "Blog post", live: false },
-            { label: "Clip contest", href: "/blog/clip-contest", hint: "Blog post", live: true },
+            { label: "Clip tips", href: "/blog/clip-tips", hint: "Blog post", live: false, postId: "aaaaaaaa-0000-4000-8000-000000000001" },
+            { label: "Clip contest", href: "/blog/clip-contest", hint: "Blog post", live: true, postId: "aaaaaaaa-0000-4000-8000-000000000002" },
           ]}
         >
           <Grab />

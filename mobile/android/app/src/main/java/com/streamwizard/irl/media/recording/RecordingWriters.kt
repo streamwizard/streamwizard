@@ -48,7 +48,8 @@ internal class AdtsWriter(file: File) {
 
 /**
  * Where one MP4 goes: [open] makes its muxer (on the recorder thread, at the first samples),
- * [finish] runs after the muxer is released, with whether the file is complete (playable). A
+ * [finish] runs after the muxer is released, with whether the file is complete (playable); it
+ * throws when a complete file could not be saved. A
  * plain [file], or a pending MediaStore video that [finish] publishes or deletes (SWIRL-122).
  */
 class Mp4Output(val name: String, val open: () -> MediaMuxer, val finish: (complete: Boolean) -> Unit = {}) {
@@ -88,6 +89,10 @@ internal class Mp4Writer(
 
     val hasAudio: Boolean get() = audioTrack >= 0
 
+    /** Its file was opened; false: too short for a part (no samples or no audio config yet). */
+    var opened = false
+        private set
+
     fun write(frame: EncodedFrame) {
         when (frame.type) {
             FrameType.CONFIG -> {
@@ -126,6 +131,7 @@ internal class Mp4Writer(
         }
         // Kept before the tracks are added, so a failure below still reaches close() and out.finish.
         val m = out.open().also { muxer = it }
+        opened = true
         videoTrack = m.addTrack(vf)
         audioFormat?.let { audioTrack = m.addTrack(it) }
         m.start()
@@ -173,24 +179,29 @@ internal class Mp4Writer(
         }
     }
 
-    /** Returns an error message if the file could not be finalized. */
+    /** Returns an error message if the file could not be finalized or saved. */
     fun close(): String? {
         val m = muxer ?: return if (pending.isNotEmpty()) "$name was never started (no config)" else null
         muxer = null
         var complete = false
-        return try {
+        var failed: String? = null
+        try {
             if (samples > 0) {
                 m.stop()
                 complete = true
             }
-            null
-        } catch (e: IllegalStateException) {
+        } catch (e: RuntimeException) {
             Log.e(TAG, "muxer stop failed", e)
-            "$name could not be finalized"
-        } finally {
-            runCatching { m.release() }
-            runCatching { out.finish(complete) }
+            failed = "$name could not be finalized"
         }
+        runCatching { m.release() }
+        try {
+            out.finish(complete)
+        } catch (e: Exception) {
+            Log.e(TAG, "$name could not be saved", e)
+            if (failed == null) failed = "$name could not be saved"
+        }
+        return failed
     }
 
     private fun copyOf(buf: ByteBuffer): ByteBuffer = ByteBuffer.allocate(buf.remaining()).put(buf).also { it.flip() }

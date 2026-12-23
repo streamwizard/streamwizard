@@ -1,5 +1,5 @@
--- Saving workflows (20261230100800) and the plan's limit after a downgrade
--- (20261230100900): the last 10 versions stay, a save on an old version is
+-- Saving workflows (20270221100800) and the plan's limit after a downgrade
+-- (20270221100900): the last 10 versions stay, a save on an old version is
 -- refused, On/Off is only touched when asked, used overlay items are recorded,
 -- and extra workflows are switched off, the ones changed last staying on.
 -- Run: supabase test db --local
@@ -24,6 +24,7 @@ RETURNS TABLE (workflow_id uuid, version integer, enabled boolean) LANGUAGE sql 
   SELECT * FROM public.save_workflow_version(p_id, 'Test', p_on, '{"schemaVersion":1}', 1, 'twitch', 'stream.raid', 'twitch.raid', '{}',
     p_overlay_items => p_items, p_expected_version => p_expected)
 $$;
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA pg_temp TO authenticated, service_role;
 
 SET LOCAL ROLE authenticated;
 SET LOCAL "request.jwt.claims" TO '{"sub":"61300000-0000-4000-8000-0000000000a1","role":"authenticated","aal":"aal1"}';

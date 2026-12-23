@@ -53,7 +53,7 @@ All three use the Next.js App Router (Next 16, which differs from older docs: re
   2. Validate input with Zod (schemas in `src/schemas/`).
   3. Call a `@repo/supabase/queries/*` function.
   4. Return a plain `{ data, error }` or `{ success, error }`. Do not throw to the client.
-- Broadcaster ids come from `resolveBroadcasterId` (Twitch identity data). Never trust `user_metadata`, which the user can edit.
+- Broadcaster ids come from `resolveBroadcasterId`: the account's own `integrations_twitch` row, the same row the channel policies check. Never take one from the session's user object: `user_metadata` is editable by the user, and a Twitch identity on the account is not always its channel.
 - Pages and layouts are server components; editors, modals and forms are `"use client"`.
 
 ### Admin (`apps/web-admin`)
@@ -67,7 +67,13 @@ Separate, access-controlled ops console with its own proxy, actions and API rout
 
 ### Overlay playback (`apps/web-overlay`)
 
-`src/app/[overlayId]/page.tsx` renders the OBS browser source. Scenes (`overlay_scenes`) and items (`overlay_items`) load server-side through `src/lib/overlay-loader.ts` (`server-only`, `supabaseAdmin` plus query modules), not through a server action. Clip video plays straight from Twitch's CDN; the server only fetches the URL.
+`src/app/[overlayId]/page.tsx` renders the OBS browser source. Scenes (`overlay_scenes`) and items (`overlay_items`) load server-side through `src/lib/overlay-loader.ts` (`server-only`, `supabaseAdmin` plus query modules), not through a server action. Overlays load by their current slug only, and only while active. Clip video plays straight from Twitch's CDN; the server only fetches the URL.
+
+An overlay stays open in OBS for hours with nobody there to refresh it:
+
+- **Every load retries by itself** through `loadWithRetry` and `fetchOk` (`packages/ui/src/lib/load-with-retry.ts`): capped backoff with jitter, and a longer wait after a 429. Don't write another retry loop. A loop with its own schedule takes its waits from `retryDelayMs`.
+- **State kept up to date by WebSocket events goes through `useLiveWidgetState`,** which reads again after a reconnect and lets a state end when its end event was missed.
+- **A failed load shows nothing.** No error text and no background: the overlay sits on top of the stream. Details go to the console, and to Sentry from the server. Server actions say whether asking again can help, so "nothing there" and "failed" never look the same.
 
 `LiveOverlayCanvas` lays what workflows changed (`overlay_item_live_states`) over the design while the overlay is open (`useLiveOverlay` in `packages/ui/src/components/overlay/live/`). Hidden elements are never sent to the page, which is public; when one is shown, the page asks `/api/overlay/live` with its subscriber token. That is a route, not a server action, because an overlay stays open in OBS across deploys.
 
@@ -88,7 +94,7 @@ Every new `page.tsx` exports metadata: `export const metadata: Metadata` for sta
 - **Structured data** through `<JsonLd schema={...} />` (`@/components/public/seo/json-ld`) with the builders in `@/lib/seo/seo` (`breadcrumbSchema`, `faqPageSchema`, `softwareApplicationSchema`, ...). Don't write JSON-LD by hand.
 - **Add the path to `PUBLIC_ROUTES` in `lib/seo/seo.ts`.** That allowlist feeds the sitemap and `/llms.txt`; a page not on it is not in the sitemap. Bump its `lastModified` when the page copy changes.
 - **Pages that must stay out of search** (roadmap, goodbye, error pages): `robots: { index: false }` and leave them off `PUBLIC_ROUTES`.
-- **Dynamic pages** (blog, guides, authors, categories): build title, description and canonical from the record in `generateMetadata`, and call `notFound()` for an unknown slug. They are *not* in `PUBLIC_ROUTES`: `app/sitemap.ts` adds `/blog`, `/guides` and every published post from `listSitemapEntries()`, every author and category with a post search engines may list, and `/workflows` with every shared workflow from `loadLibrary()`. Filtered index views (`?q=`, `?tag=` ...) and pages without such a post get `robots: { index: false, follow: true }`. Page 2 and up (`?page=2`) are their own canonical, and a page number that doesn't exist is a 404. These routes have no `loading.tsx`: it starts the stream, and after that a `notFound()` or a redirect goes out as a 200. Check first, then put the skeleton in a `<Suspense>` (`content-index.tsx`). To list `/blog` or `/guides` in `/llms.txt`, extend the `llms.test.ts` allowlist with the CMS index paths rather than adding them to `PUBLIC_ROUTES`.
+- **Dynamic pages** (blog, guides, authors, categories): build title, description and canonical from the record in `generateMetadata`, call `notFound()` for an unknown slug and `permanentRedirect()` for an old one. They are *not* in `PUBLIC_ROUTES`: `app/sitemap.ts` adds `/blog`, `/guides` and every published post from `listSitemapEntries()`, every author and category with a post search engines may list, and `/workflows` with every shared workflow from `loadLibrary()`. Filtered index views (`?q=`, `?tag=` ...) and pages without such a post get `robots: { index: false, follow: true }`. Page 2 and up (`?page=2`) are their own canonical, and a page number that doesn't exist is a 404. These routes have no `loading.tsx`: it starts the stream, and after that a `notFound()` or a redirect goes out as a 200. Check first, then put the skeleton in a `<Suspense>` (`content-index.tsx`). To list `/blog` or `/guides` in `/llms.txt`, extend the `llms.test.ts` allowlist with the CMS index paths rather than adding them to `PUBLIC_ROUTES`.
 
 **Signed-in and auth pages** (dashboard, deck, settings, obs-viewer, auth callbacks):
 

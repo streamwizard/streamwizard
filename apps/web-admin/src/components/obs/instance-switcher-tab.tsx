@@ -1,15 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Badge } from "@repo/ui";
+import { TriangleAlert } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle, Badge } from "@repo/ui";
 import { AutoSwitcherForm, mintWsUrl, useObsWebSocket } from "@repo/obs-web";
 import type { AutoSwitcherFormValues } from "@repo/schemas/auto-switcher/form";
 import { getInstanceObsWsPasswordAdminAction } from "@/actions/nodes/obs";
 import { adminNodeToken } from "@/lib/nodes/node-token";
 import { clearSceneOverrideForUser, setSceneOverrideForUser, upsertAutoSwitcherConfigForUser } from "@/actions/nodes/auto-switcher";
+import type { DataResult } from "@/lib/actions/action-error";
 import type { AutoSwitcherConfigRow } from "@repo/supabase/queries/irl/auto-switcher";
 
-interface InstanceSwitcherTabProps {
+interface SwitcherSettingsProps {
   /** Owner of the config — the instance's user. */
   userId: string;
   instanceId: string;
@@ -18,10 +20,27 @@ interface InstanceSwitcherTabProps {
   initialConfig: AutoSwitcherConfigRow | null;
 }
 
+/** The form writes every setting, so without the saved ones there is no form. */
+export function InstanceSwitcherTab({
+  config,
+  ...props
+}: Omit<SwitcherSettingsProps, "initialConfig"> & { config: DataResult<AutoSwitcherConfigRow> }) {
+  if (config.error !== null) {
+    return (
+      <Alert>
+        <TriangleAlert aria-hidden />
+        <AlertTitle>Settings unavailable</AlertTitle>
+        <AlertDescription>{config.error}</AlertDescription>
+      </Alert>
+    );
+  }
+  return <SwitcherSettings {...props} initialConfig={config.data} />;
+}
+
 // Admin view of a user's auto-switcher settings. Scene pickers ride an obsws
 // session opened through the node's admin proxy — they only populate while the
 // instance is running; the form itself works either way (uuids are stored).
-export function InstanceSwitcherTab({ userId, instanceId, apiUrl, instanceRunning, initialConfig }: InstanceSwitcherTabProps) {
+function SwitcherSettings({ userId, instanceId, apiUrl, instanceRunning, initialConfig }: SwitcherSettingsProps) {
   const [obsWsPassword, setObsWsPassword] = useState<string | null>(null);
 
   useEffect(() => {

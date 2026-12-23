@@ -31,6 +31,7 @@ const AUTHORS = [
     bio: "Builds things.",
     social_links: { twitch: "https://twitch.tv/jochemwhite" },
     avatar: { key: "cms/jochem.png", width: 64, height: 64 },
+    old: [{ old_slug: "jw" }],
     deleted_at: null,
   },
   {
@@ -153,6 +154,7 @@ describe("loadPublicTaxonomy", () => {
       links: [{ key: "twitch", label: "Twitch", url: "https://twitch.tv/jochemwhite" }],
     });
     expect(authors[DELETED]?.profile).toBeUndefined();
+    expect([authors[LIVE]?.oldSlugs, authors[DELETED]?.oldSlugs]).toEqual([["jw"], undefined]);
     expect(JSON.stringify(authors[DELETED])).not.toMatch(/Used to write|sam\.example/);
   });
 

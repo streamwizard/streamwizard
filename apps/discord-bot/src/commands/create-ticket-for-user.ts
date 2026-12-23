@@ -1,6 +1,6 @@
 import { ApplicationCommandType, ContextMenuCommandBuilder, InteractionContextType, MessageFlags } from "discord.js";
 import type { ContextMenuCommand } from "../types/discord";
-import { getTicketConfig, handleCreate, isStaff, setPendingOpen } from "../lib/tickets";
+import { addPendingOpen, getTicketConfig, handleCreate, isStaff } from "../lib/tickets";
 
 // Staff right-click a member and open a ticket that is theirs: they become
 // the opener (the channel, the limits and the closing DM are all about them),
@@ -30,7 +30,7 @@ export default {
       await interaction.reply({ content: "That's you. Use the ticket panel for your own ticket.", flags: MessageFlags.Ephemeral });
       return;
     }
-    setPendingOpen(interaction.guildId, interaction.user.id, { onBehalfOfId: target.id });
-    await handleCreate(interaction, null);
+    const noteId = addPendingOpen(interaction.guildId, interaction.user.id, { onBehalfOfId: target.id });
+    await handleCreate(interaction, null, noteId);
   },
 } satisfies ContextMenuCommand;

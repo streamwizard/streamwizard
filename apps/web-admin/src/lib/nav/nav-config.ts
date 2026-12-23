@@ -3,6 +3,7 @@ import {
   Bell,
   Bot,
   Boxes,
+  CalendarDays,
   Cpu,
   Database,
   DatabaseBackup,
@@ -104,6 +105,7 @@ export const navGroups: NavGroup[] = [
     label: "Content",
     items: [
       { href: "/content", label: "Posts", icon: FileText },
+      { href: "/content/calendar", label: "Calendar", icon: CalendarDays },
       { href: "/content/reader-comments", label: "Reader comments", icon: MessagesSquare, badge: "readerComments" },
       { href: "/content/media", label: "Media", icon: Images },
       { href: "/content/authors", label: "Authors", icon: UserPen },

@@ -4,10 +4,11 @@ import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogH
 import { ExternalLink, Plus, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useActionTransition } from "@/hooks/use-action-transition";
 import { toast } from "sonner";
 import { addWorkflowPlayer } from "@/actions/workflows/players";
-import { answerOr } from "@/lib/answer-or";
+import { requestOrFail } from "@/lib/actions/guard-request";
 import { useBuilderOptions } from "../builder-options";
 import { OptionPicker } from "./option-picker";
 import { EMPTY_TEXT, elementNotice, elementsFor, type OverlayElementInput } from "./overlay-elements";
@@ -20,15 +21,16 @@ function NewPlayerDialog({ open, onOpenChange, onAdded }: { open: boolean; onOpe
   const { overlays } = useBuilderOptions();
   const [picked, setPicked] = useState<string | null>(null);
   const overlay = picked ?? overlays[0]?.id ?? NEW_OVERLAY;
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useActionTransition();
   const router = useRouter();
 
   const add = () =>
     startTransition(async () => {
-      const { data, error } = await answerOr(addWorkflowPlayer(overlay === NEW_OVERLAY ? null : overlay), {
-        data: null,
-        error: "StreamWizard didn't answer. Check if the player is in your overlay before you try again.",
-      });
+      const { data, error } = await requestOrFail(
+        () => addWorkflowPlayer(overlay === NEW_OVERLAY ? null : overlay),
+        (error) => ({ data: null, error }),
+        "StreamWizard didn't answer. Check if the player is in your overlay before you try again.",
+      );
       if (!data) {
         toast.error(error ?? "Couldn't add the Workflow player.");
         return;

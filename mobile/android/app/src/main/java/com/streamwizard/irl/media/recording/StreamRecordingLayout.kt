@@ -15,12 +15,14 @@ sealed interface StreamRecordingLayout {
     /**
      * MP4 only: `<stem>-01.mp4`, `-02`, …, the next part every [partUs] and at a video restart.
      * [store] makes each part's output by name (pending MediaStore videos); null: files in the
-     * recording's directory.
+     * recording's directory. [onPartFailed] hears the name of a part that could not be finalized
+     * or saved (recorder thread).
      */
     data class Mp4(
         val stem: String,
         val partUs: Long = StreamRecordingPolicy.PART_US,
         val store: ((name: String) -> Mp4Output)? = null,
+        val onPartFailed: (name: String) -> Unit = {},
     ) : StreamRecordingLayout {
         override fun partDir(dir: File, n: Int) = dir
 

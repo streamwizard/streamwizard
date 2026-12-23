@@ -1,3 +1,4 @@
+import { movedWords } from "@repo/cms/diff/describe";
 import { Card, CardContent } from "@repo/ui/components/ui/card";
 import type { ContentDiff, FieldChange, ItemChange, NameKind, SectionChange } from "@/lib/cms/revisions/compare-content";
 import type { RevisionImages, RevisionNames } from "@/lib/cms/revisions/names";
@@ -55,8 +56,7 @@ function sectionSummary({ kind, moved, title }: SectionChange): string {
   const name = title.trim() || "Untitled section";
   if (kind === "added") return `New section: ${name}`;
   if (kind === "removed") return `Removed section: ${name}`;
-  const places = Math.abs(moved);
-  return `Section: ${name}${moved ? ` · Moved ${moved > 0 ? "down" : "up"} ${places} ${places === 1 ? "place" : "places"}` : ""}`;
+  return `Section: ${name}${moved ? ` · ${movedWords(moved)}` : ""}`;
 }
 
 function ChangeCard({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { dispatchNotifications, resolveRoute, type EnvRoute } from "./notify";
 import type { AlertNotification } from "./types";
 
@@ -12,8 +12,9 @@ const notification: AlertNotification = {
   message: "Probe obs-node:obs-node-1 failed: 502",
   firedAt: new Date().toISOString(),
 };
+const failedEntry = { ruleId: "probe.node_unreachable", entityId: "obs-node:obs-node-1" };
 
-describe("dispatchNotifications", () => {
+describe("dispatchNotifications without a working channel", () => {
   test("open gate with no configured channel is reported as failed, not skipped", async () => {
     // The staging default route when ALERT_DISCORD_CHANNEL_ID is unset:
     // Discord gate open at warn, but no address to deliver to.
@@ -25,14 +26,99 @@ describe("dispatchNotifications", () => {
       telegramSeverity: "off",
     };
     const { failed } = await dispatchNotifications([notification], route);
-    expect(failed).toEqual([
-      { ruleId: "probe.node_unreachable", entityId: "obs-node:obs-node-1" },
-    ]);
+    expect(failed).toEqual([failedEntry]);
   });
 
   test("deliberately closed gates (dev default) still skip silently", async () => {
     const route = resolveRoute("dev");
     const { failed } = await dispatchNotifications([notification], route);
     expect(failed).toEqual([]);
+  });
+});
+
+describe("dispatchNotifications to Discord and Telegram", () => {
+  const prodRoute: EnvRoute = {
+    discordId: "chan-1",
+    discordTarget: "channel",
+    discordSeverity: "warn",
+    telegramChatId: "chat-1",
+    telegramSeverity: "crit",
+  };
+  const warn: AlertNotification = { ...notification, env: "prod" };
+  const crit: AlertNotification = { ...warn, severity: "crit" };
+
+  const savedEnv = { discord: process.env.DISCORD_BOT_TOKEN, telegram: process.env.TELEGRAM_BOT_TOKEN };
+  const restoreEnv = (name: string, value: string | undefined) => {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  };
+
+  let requests: { channel: "discord" | "telegram"; path: string }[] = [];
+  /** Answers per channel, used in order; ok once they run out. */
+  let answers: Record<"discord" | "telegram", (() => Response)[]>;
+  const sentTo = (channel: "discord" | "telegram") => requests.filter((r) => r.channel === channel).length;
+  const serverError = () => new Response("down", { status: 503 });
+
+  beforeEach(() => {
+    process.env.DISCORD_BOT_TOKEN = "test-token";
+    process.env.TELEGRAM_BOT_TOKEN = "test-token";
+    requests = [];
+    answers = { discord: [], telegram: [] };
+    const fakeFetch = async (input: string | URL | Request) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      const channel = url.hostname === "discord.com" ? "discord" : "telegram";
+      requests.push({ channel, path: url.pathname });
+      return answers[channel].shift()?.() ?? Response.json({ id: "opened-1" });
+    };
+    spyOn(globalThis, "fetch").mockImplementation(Object.assign(fakeFetch, { preconnect: () => {} }));
+    // The waits between attempts pass at once.
+    const immediate = (fn: () => void) => setImmediate(fn);
+    spyOn(globalThis, "setTimeout").mockImplementation(Object.assign(immediate, setTimeout) as unknown as typeof setTimeout);
+  });
+  afterEach(() => {
+    mock.restore();
+    restoreEnv("DISCORD_BOT_TOKEN", savedEnv.discord);
+    restoreEnv("TELEGRAM_BOT_TOKEN", savedEnv.telegram);
+  });
+
+  test("a prod crit goes to both channels, a prod warn only to Discord", async () => {
+    expect(await dispatchNotifications([crit], prodRoute)).toEqual({ failed: [] });
+    expect(requests.map((r) => r.channel).sort()).toEqual(["discord", "telegram"]);
+
+    requests = [];
+    expect(await dispatchNotifications([warn], prodRoute)).toEqual({ failed: [] });
+    expect(requests).toEqual([{ channel: "discord", path: "/api/v10/channels/chan-1/messages" }]);
+  });
+
+  test("a DM target opens a direct message with that user first", async () => {
+    await dispatchNotifications([warn], { ...prodRoute, discordId: "user-1", discordTarget: "dm" });
+    expect(requests.map((r) => r.path)).toEqual([
+      "/api/v10/users/@me/channels",
+      "/api/v10/channels/opened-1/messages",
+    ]);
+  });
+
+  test("a rate-limited send is tried again", async () => {
+    answers.discord = [() => Response.json({ retry_after: 0.5 }, { status: 429 })];
+    expect(await dispatchNotifications([warn], prodRoute)).toEqual({ failed: [] });
+    expect(sentTo("discord")).toBe(2);
+  });
+
+  test("one working channel counts as delivered", async () => {
+    answers.telegram = [serverError, serverError, serverError];
+    expect(await dispatchNotifications([crit], prodRoute)).toEqual({ failed: [] });
+    expect(sentTo("telegram")).toBe(3);
+  });
+
+  test("failing on every channel is reported as failed", async () => {
+    answers.discord = [serverError, serverError, serverError];
+    answers.telegram = [serverError, serverError, serverError];
+    expect(await dispatchNotifications([crit], prodRoute)).toEqual({ failed: [failedEntry] });
+  });
+
+  test("a message sent again gets one attempt per pass", async () => {
+    answers.discord = [serverError];
+    expect(await dispatchNotifications([{ ...warn, resend: true }], prodRoute)).toEqual({ failed: [failedEntry] });
+    expect(sentTo("discord")).toBe(1);
   });
 });

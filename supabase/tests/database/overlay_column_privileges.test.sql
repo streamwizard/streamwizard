@@ -40,8 +40,9 @@ SELECT throws_ok(
 SELECT lives_ok(
   $$INSERT INTO public.overlay_scenes (user_id, name, slug) VALUES ('50900000-0000-4000-8000-0000000004a1', 'x', 'sw509-new-cccccccccccccccc')$$,
   'a new scene with a random-suffix slug is created');
+-- Found by its name part: the database draws the suffix (20270201100000).
 SELECT isnt(
-  (SELECT subscriber_token FROM public.overlay_scenes WHERE slug = 'sw509-new-cccccccccccccccc'), NULL,
+  (SELECT subscriber_token FROM public.overlay_scenes WHERE slug LIKE 'sw509-new-%'), NULL,
   'the new scene gets a generated subscriber token');
 SELECT throws_ok(
   $$INSERT INTO public.overlay_scenes (user_id, name, slug) VALUES (gen_random_uuid(), 'x', 'sw509-new-dddddddddddddddd')$$,

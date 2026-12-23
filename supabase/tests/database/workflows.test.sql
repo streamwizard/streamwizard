@@ -1,4 +1,4 @@
--- Workflows (20261230100000, 20261230100100, 20261230100200, 20261230100300, 20261230100400, 20261230100500, 20261230100800): owners edit their own workflows and read their
+-- Workflows (20270221100000, 20270221100100, 20270221100200, 20270221100300, 20270221100400, 20270221100500, 20270221100800): owners edit their own workflows and read their
 -- own run history; only the engine (service role) writes runs, steps and
 -- waits; admins read for support; revisions are immutable; limits come from
 -- the plan; retention follows each owner's plan.
@@ -139,7 +139,9 @@ RESET ROLE;
 
 -- Admins -------------------------------------------------------------------------------------
 SET LOCAL ROLE authenticated;
-SET LOCAL "request.jwt.claims" TO '{"sub":"51700000-0000-4000-8000-0000000000c1","role":"authenticated","aal":"aal2"}';
+-- A strong session's authenticator code is recent.
+SELECT set_config('request.jwt.claims', format('{"sub":"51700000-0000-4000-8000-0000000000c1","role":"authenticated","aal":"aal2","amr":[{"method":"totp","timestamp":%s}]}',
+  extract(epoch FROM now())::bigint), true);
 SELECT isnt_empty('SELECT 1 FROM public.workflow_runs', 'a strong admin reads runs for support');
 SELECT isnt_empty('SELECT 1 FROM public.workflow_run_steps', 'a strong admin reads the step log');
 SELECT is_empty('SELECT 1 FROM public.workflow_revisions', 'an admin cannot read definitions: they can hold a Discord webhook link');
@@ -176,7 +178,7 @@ SELECT is_empty(
   $$SELECT 1 FROM public.workflow_run_steps WHERE run_id = '51700000-0000-4000-8000-00000000a0a1'$$,
   'a purged run takes its step log with it');
 
--- Orphans are judged by their last activity, not their start (20261230100500) ------------------
+-- Orphans are judged by their last activity, not their start (20270221100500) ------------------
 INSERT INTO public.workflow_runs (id, workflow_id, user_id, version, trigger_event, started_at)
   SELECT ('51700000-0000-4000-8000-00000000c0c' || n)::uuid, '51700000-0000-4000-8000-0000000000b2', '51700000-0000-4000-8000-0000000000b1', 1, '{}', now() - interval '60 hours'
   FROM generate_series(1, 5) n;
@@ -202,7 +204,7 @@ SET LOCAL ROLE authenticated;
 SELECT throws_ok('SELECT public.fail_orphaned_workflow_runs()', '42501', NULL, 'users cannot run the sweep');
 RESET ROLE;
 
--- Saving a version is one transaction (20261230100200) ----------------------------------------
+-- Saving a version is one transaction (20270221100200) ----------------------------------------
 SET LOCAL ROLE authenticated;
 SET LOCAL "request.jwt.claims" TO '{"sub":"51700000-0000-4000-8000-0000000000b1","role":"authenticated","aal":"aal1"}';
 CREATE TEMP TABLE saved ON COMMIT DROP AS
@@ -235,7 +237,7 @@ SELECT results_eq(
   $$VALUES ('51700000-0000-4000-8000-0000000000a1'::uuid)$$, 'a signed-in caller always saves as themselves, whatever p_user_id says');
 RESET ROLE;
 
--- The plan's workflow count is enforced by the database (20261230100100) ----------------------
+-- The plan's workflow count is enforced by the database (20270221100100) ----------------------
 SELECT lives_ok(
   $$INSERT INTO public.workflows (user_id, name) SELECT '51700000-0000-4000-8000-0000000000a1', 'Filler ' || n FROM generate_series(1, 3) n$$,
   'a free user fills up to 5 workflows');

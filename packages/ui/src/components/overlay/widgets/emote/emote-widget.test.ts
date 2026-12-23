@@ -286,3 +286,16 @@ describe("emote widget feed", () => {
     ).toEqual([FALLBACK_EMOTE_URL]);
   });
 });
+
+describe("words that are not emotes", () => {
+  const payload = { message: "constructor toString __proto__" };
+
+  it("a word every object has a property for resolves to nothing", () => {
+    expect(emoteUrlForCode("constructor", {}, EMPTY_CHAT_ASSETS)).toBeNull();
+    expect(emoteUrlForCode("__proto__", {}, EMPTY_CHAT_ASSETS)).toBeNull();
+  });
+
+  it("a cheer made of such words bursts the fallback emote", () => {
+    expect(burstEmoteUrls({ emotes: [] }, payload, {}, EMPTY_CHAT_ASSETS)).toEqual([FALLBACK_EMOTE_URL]);
+  });
+});

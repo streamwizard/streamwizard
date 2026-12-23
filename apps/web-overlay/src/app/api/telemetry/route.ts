@@ -6,6 +6,7 @@ import { getOverlaySceneBySubscriberToken } from "@repo/supabase/queries/overlay
 import { hasAccountLoadedInObs, recordOverlayObsLoad } from "@repo/supabase/queries/overlays/obs-loads";
 import { isAnalyticsOptedOut } from "@repo/supabase/queries/users/analytics-opt-outs";
 import { TtlCache } from "@repo/ttl-cache";
+import { createWindowLimit } from "@repo/ttl-cache/window-limit";
 import { createFirstObsLoadCheck } from "@/lib/first-obs-load";
 import { HEARTBEAT_SECONDS, parseBeacon } from "@/lib/telemetry";
 import { bearerToken } from "@/lib/widget-api";
@@ -43,9 +44,10 @@ const scenes = new TtlCache<{ id: string; userId: string }>({
 const recentLoads = new TtlCache<true>({ ttlMs: 10 * 60_000, maxEntries: 2000 });
 // One OBS-load write per overlay per window, for the same reason.
 const recentObsLoads = new TtlCache<true>({ ttlMs: 10 * 60_000, maxEntries: 2000 });
+const MAX_REQUESTS_PER_MINUTE = 4;
 // Its own bucket, far tighter than the widget API's: a beacon is due every few
 // minutes, and sharing a budget would let one starve the other.
-const requestCounts = new TtlCache<{ count: number }>({ ttlMs: 60_000, maxEntries: 5000 });
+const isRateLimited = createWindowLimit({ limit: MAX_REQUESTS_PER_MINUTE, windowMs: 60_000, maxEntries: 5000 });
 // An account's first OBS load is the `overlay_went_live` milestone.
 const firstObsLoad = createFirstObsLoadCheck({
   hasLoadedBefore: async (userId) => {
@@ -55,18 +57,7 @@ const firstObsLoad = createFirstObsLoadCheck({
   },
   onError: (error) => reportError(error, "telemetry.first-obs-load"),
 });
-const MAX_REQUESTS_PER_MINUTE = 4;
 const MAX_BODY_BYTES = 2048;
-
-function isRateLimited(token: string): boolean {
-  const entry = requestCounts.get(token);
-  if (!entry) {
-    requestCounts.set(token, { count: 1 });
-    return false;
-  }
-  entry.count++;
-  return entry.count > MAX_REQUESTS_PER_MINUTE;
-}
 
 const NO_STORE = { "Cache-Control": "no-store" };
 

@@ -27,6 +27,14 @@
       "types": "./src/next/proxy.ts",
       "default": "./src/next/proxy.ts"
     },
+    "./next/sign-out": {
+      "types": "./src/next/sign-out.ts",
+      "default": "./src/next/sign-out.ts"
+    },
+    "./auth/session-cookies": {
+      "types": "./src/auth/session-cookies.ts",
+      "default": "./src/auth/session-cookies.ts"
+    },
     "./auth/session-strength": {
       "types": "./src/auth/session-strength.ts",
       "default": "./src/auth/session-strength.ts"
@@ -66,8 +74,7 @@
   },
   "scripts": {
     "test": "bun test",
-    "check-types": "tsc --noEmit",
-    "gen-types": "supabase gen types typescript --project-id jgxdrljoqployiyjedst --schema public > src/types/supabase.ts"
+    "check-types": "tsc --noEmit"
   },
   "dependencies": {
     "@repo/metrics": "workspace:*",

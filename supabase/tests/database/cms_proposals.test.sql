@@ -53,6 +53,7 @@ $$;
 
 -- A proposal on a post that is on the site -------------------------------------
 CREATE TEMP TABLE before AS SELECT pg_temp.everything() AS v;
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA pg_temp TO authenticated, cms_agent, service_role;
 SET LOCAL ROLE service_role;
 INSERT INTO made (id) SELECT pg_temp.propose();
 RESET ROLE;

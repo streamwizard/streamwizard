@@ -1,28 +1,51 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
-import type { SupabaseClient, User } from "@supabase/supabase-js";
+import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import { AuthRetryableFetchError, AuthSessionMissingError, type SupabaseClient, type User } from "@supabase/supabase-js";
 
 // resolveBroadcasterId decides which Twitch channel a signed-in user acts as,
-// including for service-role work like account deletion. It must only use
-// values the user cannot edit: user_metadata is writable through
-// supabase.auth.updateUser, identity_data is written by GoTrue from Twitch.
+// including for service-role work like the data export. It must only use the
+// account's own integrations_twitch row, the same row the database's channel
+// policies check: user_metadata is writable through supabase.auth.updateUser,
+// and a Twitch identity on the account is not always its channel.
 
-let fallbackLookups: string[];
+let rowLookups: string[];
 let integrationTwitchId: string | null;
+let integrationError: Error | null;
+let signIn: { data: { user: User | null }; error: Error | null };
+let reported: { error: unknown; tag: string }[];
 
 // Spread the real exports: bun shares module mocks across test files.
 const realUserQueries = await import("@repo/supabase/queries/users/user");
 mock.module("@repo/supabase/queries/users/user", () => ({
   ...realUserQueries,
-  getTwitchUserIdByUserIdMaybe: async (_client: unknown, userId: string) => {
-    fallbackLookups.push(userId);
+  getTwitchUserIdByUserId: async (_client: unknown, userId: string) => {
+    rowLookups.push(userId);
+    if (integrationError) throw integrationError;
     return integrationTwitchId;
   },
 }));
+const real = {
+  server: { ...(await import("@repo/supabase/next/server")) },
+  sentry: { ...(await import("@repo/sentry")) },
+};
+mock.module("@repo/supabase/next/server", () => ({
+  ...real.server,
+  createClient: async () => ({ auth: { getUser: async () => signIn } }),
+}));
+mock.module("@repo/sentry", () => ({
+  ...real.sentry,
+  reportError: (error: unknown, tag: string) => void reported.push({ error, tag }),
+}));
+afterAll(() => {
+  mock.module("@repo/supabase/next/server", () => real.server);
+  mock.module("@repo/sentry", () => real.sentry);
+});
 
 // Other test files mock "@/lib/auth" and bun shares module mocks across files,
 // so load this file under its own specifier to get the real module.
 const realAuthSpecifier = "./auth?real";
-const { resolveBroadcasterId } = (await import(realAuthSpecifier)) as typeof import("./auth");
+const { resolveBroadcasterId, getAuthContext, tryAuthContext } = (await import(
+  realAuthSpecifier
+)) as typeof import("./auth");
 
 const client = {} as SupabaseClient;
 
@@ -51,53 +74,94 @@ function twitchIdentity(identityData: Record<string, unknown>) {
 }
 
 beforeEach(() => {
-  fallbackLookups = [];
+  rowLookups = [];
   integrationTwitchId = null;
+  integrationError = null;
+  reported = [];
 });
 
 describe("resolveBroadcasterId", () => {
-  test("uses the Twitch identity's provider_id", async () => {
+  test("uses the account's own Twitch integration row", async () => {
+    integrationTwitchId = "1001";
     const user = userWith({ identities: [twitchIdentity({ provider_id: "1001", sub: "1001" })] });
     expect(await resolveBroadcasterId(client, user)).toBe("1001");
-    expect(fallbackLookups).toEqual([]);
+    expect(rowLookups).toEqual(["user-1"]);
   });
 
-  test("ignores a forged user_metadata.sub when there is a Twitch identity", async () => {
+  test("a Twitch identity with another id is not the channel", async () => {
+    integrationTwitchId = "1001";
+    const user = userWith({ identities: [twitchIdentity({ provider_id: "3003", sub: "3003" })] });
+    expect(await resolveBroadcasterId(client, user)).toBe("1001");
+  });
+
+  test("a Twitch identity without an integration row is not a channel", async () => {
+    const user = userWith({ identities: [twitchIdentity({ provider_id: "1001", sub: "1001" })] });
+    expect(await resolveBroadcasterId(client, user)).toBeNull();
+    expect(rowLookups).toEqual(["user-1"]);
+  });
+
+  test("a forged user_metadata.sub is never used", async () => {
+    integrationTwitchId = "2002";
     const user = userWith({
-      identities: [twitchIdentity({ provider_id: "1001" })],
+      identities: [twitchIdentity({ provider_id: "2002" })],
       user_metadata: { sub: "9999", provider_id: "9999" },
     });
-    expect(await resolveBroadcasterId(client, user)).toBe("1001");
-  });
-
-  test("falls back to identity_data.sub when provider_id is missing", async () => {
-    const user = userWith({ identities: [twitchIdentity({ sub: "1001" })] });
-    expect(await resolveBroadcasterId(client, user)).toBe("1001");
-  });
-
-  test("without a Twitch identity, a forged user_metadata.sub is never used", async () => {
-    integrationTwitchId = "2002";
-    const user = userWith({ identities: [], user_metadata: { sub: "9999", provider_id: "9999" } });
     expect(await resolveBroadcasterId(client, user)).toBe("2002");
-    expect(fallbackLookups).toEqual(["user-1"]);
-  });
 
-  test("without a Twitch identity or integration there is no channel", async () => {
-    const user = userWith({ user_metadata: { sub: "9999" } });
-    expect(await resolveBroadcasterId(client, user)).toBeNull();
-  });
-
-  test("a non-Twitch identity is not a channel", async () => {
     integrationTwitchId = null;
-    const discord = { ...twitchIdentity({ provider_id: "3003" }), provider: "discord" };
-    const user = userWith({ identities: [discord] });
-    expect(await resolveBroadcasterId(client, user)).toBeNull();
-    expect(fallbackLookups).toEqual(["user-1"]);
+    expect(await resolveBroadcasterId(client, userWith({ user_metadata: { sub: "9999" } }))).toBeNull();
   });
 
-  test("an empty provider_id falls back to the integration row", async () => {
+  test("an account without a Twitch identity uses its integration row too", async () => {
     integrationTwitchId = "2002";
-    const user = userWith({ identities: [twitchIdentity({ provider_id: "" })] });
-    expect(await resolveBroadcasterId(client, user)).toBe("2002");
+    const discord = { ...twitchIdentity({ provider_id: "3003" }), provider: "discord" };
+    expect(await resolveBroadcasterId(client, userWith({ identities: [discord] }))).toBe("2002");
+    expect(await resolveBroadcasterId(client, userWith({ identities: [] }))).toBe("2002");
+  });
+
+  test("a failed read of the row throws instead of naming a channel", async () => {
+    integrationError = new Error("db down");
+    const user = userWith({ identities: [twitchIdentity({ provider_id: "1001" })] });
+    await expect(resolveBroadcasterId(client, user)).rejects.toBe(integrationError);
+  });
+});
+
+describe("tryAuthContext", () => {
+  test("null without a report when signed out, or signed in without Twitch", async () => {
+    signIn = { data: { user: null }, error: new AuthSessionMissingError() };
+    expect(await tryAuthContext()).toBeNull();
+    await expect(getAuthContext()).rejects.toThrow("Unauthenticated");
+
+    signIn = { data: { user: userWith({}) }, error: null };
+    expect(await tryAuthContext()).toBeNull();
+    await expect(getAuthContext()).rejects.toThrow("No Twitch account linked");
+    expect(reported).toEqual([]);
+  });
+
+  test("the context's channel is the integration row, whatever the Twitch identity says", async () => {
+    const user = userWith({ identities: [twitchIdentity({ provider_id: "3003", sub: "3003" })] });
+    signIn = { data: { user }, error: null };
+    integrationTwitchId = "1001";
+    expect((await getAuthContext()).broadcasterId).toBe("1001");
+
+    integrationTwitchId = null;
+    expect(await tryAuthContext()).toBeNull();
+    await expect(getAuthContext()).rejects.toThrow("No Twitch account linked");
+    expect(reported).toEqual([]);
+  });
+
+  test("reports a failed Twitch link lookup instead of taking it for no link", async () => {
+    signIn = { data: { user: userWith({}) }, error: null };
+    integrationError = new Error("db down");
+    expect(await tryAuthContext()).toBeNull();
+    expect(reported).toEqual([{ error: integrationError, tag: "auth.context" }]);
+  });
+
+  test("reports an auth outage instead of taking it for signed out", async () => {
+    const outage = new AuthRetryableFetchError("fetch failed", 0);
+    signIn = { data: { user: null }, error: outage };
+    expect(await tryAuthContext()).toBeNull();
+    expect(reported).toEqual([{ error: outage, tag: "auth.context" }]);
+    await expect(getAuthContext()).rejects.toBe(outage);
   });
 });

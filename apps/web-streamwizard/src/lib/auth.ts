@@ -1,31 +1,46 @@
+import { isSessionCookie } from "@repo/supabase/auth/session-cookies";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
+import { reportError } from "@repo/sentry";
+import { createReportThrottle, errorFingerprint } from "@repo/sentry/throttle";
+import { isAuthOutage } from "@repo/supabase/auth/auth-outage";
 import { createClient } from "@repo/supabase/next/server";
-import { getTwitchUserIdByUserIdMaybe } from "@repo/supabase/queries/users/user";
+import { getTwitchUserIdByUserId } from "@repo/supabase/queries/users/user";
 import { cookies } from "next/headers";
+import { unstable_rethrow } from "next/navigation";
+
+// An outage fails every call for as long as it lasts.
+const shouldReport = createReportThrottle({ intervalMs: 60 * 60_000 });
+
+/** Signed out, or no Twitch link: a normal answer, unlike a check that failed. */
+class NoAuthContextError extends Error {
+  override name = "NoAuthContextError";
+}
 
 /**
- * The caller's Twitch user id, taken only from places the user cannot edit.
+ * The caller's Twitch channel: the id on their own integrations_twitch row.
  *
- * Never read user_metadata.sub for this: user_metadata is writable by the
- * signed-in user (supabase.auth.updateUser / PUT /auth/v1/user), so anyone
- * could point it at another streamer's id, and service-role callers such as
- * deleteAccount would then act on that streamer. GoTrue writes identity_data
- * from the Twitch provider itself. Password accounts (the local smoke user)
- * have no Twitch identity, so they fall back to their own integration row.
+ * That row is the one place a channel belongs to an account. The database's
+ * channel policies check it (user_owns_channel), so the app and the database
+ * always mean the same channel, also for service-role work like the data
+ * export. The sign-in triggers write the row from Twitch's own data, and the
+ * user can't change its id columns.
+ *
+ * Never take the id from the session's user object. user_metadata is writable
+ * by the signed-in user (supabase.auth.updateUser / PUT /auth/v1/user), and an
+ * account can hold a Twitch identity that is not its channel. A failed read of
+ * the row throws.
  */
-export async function resolveBroadcasterId(supabase: SupabaseClient, user: User): Promise<string | null> {
-  const twitch = user.identities?.find((identity) => identity.provider === "twitch");
-  const fromIdentity = twitch?.identity_data?.provider_id ?? twitch?.identity_data?.sub;
-  if (typeof fromIdentity === "string" && fromIdentity) return fromIdentity;
-  return getTwitchUserIdByUserIdMaybe(supabase, user.id);
+export async function resolveBroadcasterId(supabase: SupabaseClient, user: Pick<User, "id">): Promise<string | null> {
+  return getTwitchUserIdByUserId(supabase, user.id);
 }
 
 export async function getAuthContext() {
   const supabase = await createClient();
   const { data, error } = await supabase.auth.getUser();
-  if (error || !data.user) throw new Error("Unauthenticated");
+  if (isAuthOutage(error)) throw error;
+  if (error || !data.user) throw new NoAuthContextError("Unauthenticated");
   const broadcasterId = await resolveBroadcasterId(supabase, data.user);
-  if (!broadcasterId) throw new Error("No Twitch account linked");
+  if (!broadcasterId) throw new NoAuthContextError("No Twitch account linked");
   return { supabase, user: data.user, broadcasterId };
 }
 
@@ -34,11 +49,18 @@ export type AuthContext = Awaited<ReturnType<typeof getAuthContext>>;
 /**
  * getAuthContext without the throw. Server actions return an error shape rather
  * than raising, so they'd all wrap the call in the same try/catch otherwise.
+ * Null for a failed check too: the action refuses either way, and the failure
+ * is reported here.
  */
 export async function tryAuthContext(): Promise<AuthContext | null> {
   try {
     return await getAuthContext();
-  } catch {
+  } catch (error) {
+    // Next's own signals, such as cookies() marking a page as dynamic.
+    unstable_rethrow(error);
+    if (!(error instanceof NoAuthContextError) && shouldReport(errorFingerprint(error))) {
+      reportError(error, "auth.context");
+    }
     return null;
   }
 }
@@ -59,8 +81,6 @@ export async function tryAuthContext(): Promise<AuthContext | null> {
  * and the cookie is gone by the next render.
  */
 export async function hasSessionCookie(): Promise<boolean> {
-  // @supabase/ssr writes sb-<project-ref>-auth-token, splitting it into
-  // .0/.1 chunks when the session outgrows the 4KB cookie limit.
   const cookieStore = await cookies();
-  return cookieStore.getAll().some((cookie) => /^sb-.+-auth-token(\.\d+)?$/.test(cookie.name));
+  return cookieStore.getAll().some((cookie) => isSessionCookie(cookie.name));
 }

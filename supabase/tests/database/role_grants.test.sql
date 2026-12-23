@@ -4,7 +4,7 @@
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(23);
+SELECT plan(29);
 
 -- Grants and policies ---------------------------------------------------------------
 
@@ -22,10 +22,19 @@ SELECT is_empty($$SELECT c.relname FROM pg_class c
     WHERE c.relnamespace = 'public'::regnamespace
       AND CASE WHEN c.relkind = 'S' THEN has_sequence_privilege('anon', c.oid, 'USAGE, SELECT, UPDATE') ELSE false END$$,
   'anon holds no privilege on sequences');
+-- 20261231190000: the same for signed-in users; the server keeps them.
+SELECT is_empty($$SELECT c.relname FROM pg_class c
+    WHERE c.relnamespace = 'public'::regnamespace
+      AND CASE WHEN c.relkind = 'S' THEN has_sequence_privilege('authenticated', c.oid, 'USAGE, SELECT, UPDATE') ELSE false END$$,
+  'authenticated holds no privilege on sequences');
+SELECT is_empty($$SELECT c.relname FROM pg_class c
+    WHERE c.relnamespace = 'public'::regnamespace
+      AND CASE WHEN c.relkind = 'S' THEN NOT has_sequence_privilege('service_role', c.oid, 'USAGE') ELSE false END$$,
+  'the service role keeps every sequence');
 
 -- The signed-out blog and guides read exactly these.
 SELECT ok(has_table_privilege('anon', 'public.' || t, 'SELECT'), 'anon still reads ' || t)
-  FROM unnest(ARRAY['cms_content_published', 'cms_categories', 'cms_tags', 'cms_slug_redirects']) AS t;
+  FROM unnest(ARRAY['cms_content_published', 'cms_categories', 'cms_tags', 'cms_slug_redirects', 'cms_page_redirects']) AS t;
 SELECT ok(has_column_privilege('anon', 'public.cms_authors', 'name', 'SELECT')
   AND has_column_privilege('anon', 'public.cms_assets', 'key', 'SELECT'), 'anon still reads author and image columns');
 
@@ -39,6 +48,16 @@ SELECT ok(NOT has_table_privilege('anon', 'public.sw542_default_privileges_probe
   'a new table gives anon nothing by default');
 SELECT ok(NOT has_sequence_privilege('anon', pg_get_serial_sequence('public.sw542_default_privileges_probe', 'id'), 'USAGE'),
   'a new sequence gives anon nothing by default');
+SELECT ok(NOT has_sequence_privilege('authenticated', pg_get_serial_sequence('public.sw542_default_privileges_probe', 'id'), 'USAGE, SELECT, UPDATE'),
+  'a new sequence gives authenticated nothing by default');
+SELECT ok(has_sequence_privilege('service_role', pg_get_serial_sequence('public.sw542_default_privileges_probe', 'id'), 'USAGE'),
+  'the service role still gets new sequences by default');
+-- An identity column needs no sequence privilege from the role that inserts.
+GRANT INSERT ON public.sw542_default_privileges_probe TO authenticated;
+SET LOCAL ROLE authenticated;
+SELECT lives_ok('INSERT INTO public.sw542_default_privileges_probe DEFAULT VALUES',
+  'a signed-in insert into a table with an identity column works without one');
+RESET ROLE;
 SELECT ok(NOT has_table_privilege('authenticated', 'public.sw542_default_privileges_probe', 'TRUNCATE'),
   'a new table gives authenticated no TRUNCATE by default');
 SELECT ok(has_table_privilege('service_role', 'public.sw542_default_privileges_probe', 'SELECT')

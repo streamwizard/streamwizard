@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useActionTransition } from "@/hooks/use-action-transition";
 import { Workflow } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@repo/ui";
@@ -9,7 +10,7 @@ import { resetOverlayItemLiveState } from "@/actions/overlays/live-state";
 /** Shown for an element a workflow changed on stream: the editor shows the design, OBS doesn't, and this says why. */
 export function WorkflowChangeNote({ itemId }: { itemId: string }) {
   const [done, setDone] = useState(false);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useActionTransition();
   if (done) return null;
 
   const reset = () =>

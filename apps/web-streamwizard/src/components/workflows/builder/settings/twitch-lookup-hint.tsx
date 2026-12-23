@@ -4,7 +4,7 @@ import { cn } from "@repo/ui";
 import { CircleAlert, CircleCheck, Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { findTwitchCategories, findTwitchChannels, type TwitchCategoryMatch, type TwitchChannelMatch } from "@/actions/workflows/twitch-lookup";
-import { answerOr } from "@/lib/answer-or";
+import { requestOrFail } from "@/lib/actions/guard-request";
 
 export type Match = { key: string; label: string; value: string; image: string };
 type Result = { exact: Match | null; suggestions: Match[]; error: string | null };
@@ -54,7 +54,11 @@ export function TwitchLookupHint({
     if (!text || dynamic) return;
     let live = true;
     const timer = setTimeout(() => {
-      void answerOr(look(kind, text), { exact: null, suggestions: [], error: "Couldn't check Twitch right now. You can still save." }).then((next) => {
+      void requestOrFail(
+        () => look(kind, text),
+        (error) => ({ exact: null, suggestions: [], error }),
+        "Couldn't check Twitch right now. You can still save.",
+      ).then((next) => {
         if (!live) return;
         setResult({ text, result: next });
         if (next.exact) foundRef.current?.(next.exact);

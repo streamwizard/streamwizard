@@ -37,6 +37,7 @@ CREATE FUNCTION pg_temp.is_queued(p_step text) RETURNS boolean LANGUAGE sql AS $
 $$;
 
 -- Everything below is called as the role web-admin uses.
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA pg_temp TO service_role;
 SET LOCAL ROLE service_role;
 
 -- Categories ---------------------------------------------------------------------
@@ -54,7 +55,7 @@ SELECT cms_save_category('q698-topic', 'Renamed', 2, ARRAY['cms:taxonomy'], 'c69
 SELECT is(pg_temp.take_queue(), 'stale cms:taxonomy in 00:00:30', 'and so is another position');
 INSERT INTO r SELECT 'category new', cms_save_category('q698-new', 'New', 3, ARRAY['cms:taxonomy']);
 SELECT is((SELECT id::text FROM cms_categories WHERE slug = 'q698-new'), (SELECT v->>'id' FROM r WHERE step = 'category new'), 'a new category gives its id');
-SELECT is(pg_temp.take_queue(), 'stale cms:taxonomy in 00:00:30', 'and queues a refresh');
+SELECT is(pg_temp.take_queue(), 'immediate cms:taxonomy in 00:00:30', 'and queues a refresh');
 SELECT throws_ok($$SELECT cms_save_category('q698-new', 'Taken', 1, ARRAY['cms:taxonomy'], 'c6980000-0000-4000-8000-000000000001')$$,
   '23505', NULL, 'a slug that is taken is refused');
 SELECT throws_ok($$SELECT cms_save_category('q698-x', 'X', 1, ARRAY['cms:taxonomy'], 'c6980000-0000-4000-8000-00000000ffff')$$,
@@ -129,7 +130,7 @@ SELECT is(pg_temp.take_queue(), 'immediate cms:taxonomy in 00:00:30', 'deleting 
 SELECT cms_set_author_deleted('b6980000-0000-4000-8000-000000000001', true, ARRAY['cms:taxonomy']);
 SELECT is(pg_temp.take_queue(), NULL, 'a second time doesn''t');
 SELECT cms_set_author_deleted('b6980000-0000-4000-8000-000000000001', false, ARRAY['cms:taxonomy']);
-SELECT is(pg_temp.take_queue(), 'stale cms:taxonomy in 00:00:30', 'bringing them back does');
+SELECT is(pg_temp.take_queue(), 'immediate cms:taxonomy in 00:00:30', 'bringing them back does');
 
 -- Alt texts ------------------------------------------------------------------------
 INSERT INTO r SELECT 'alt', to_jsonb(cms_set_asset_alt('a6980000-0000-4000-8000-000000000001', 'After', false, ARRAY['cms:taxonomy']));

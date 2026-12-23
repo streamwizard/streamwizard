@@ -59,8 +59,7 @@ export function toSwitcherConfig(row: AutoSwitcherConfigRow): SwitcherConfig {
 
 /** Every enabled config. Throws when the read fails, so the caller answers 5xx instead of "nobody". */
 export async function listSwitcherConfigs(): Promise<SwitcherConfig[]> {
-  const { data, error } = await selectEnabledAutoSwitcherConfigs(supabase);
-  if (error) throw new Error(`auto switcher configs: ${error.message}`);
+  const { data } = await selectEnabledAutoSwitcherConfigs(supabase);
   return data.map(toSwitcherConfig);
 }
 

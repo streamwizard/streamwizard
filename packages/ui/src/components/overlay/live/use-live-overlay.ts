@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { OverlayItemLiveState } from "@repo/schemas/overlay-live";
 import { useOverlayWsUrl } from "../hooks/use-overlay-ws-url";
+import { loadWithRetry } from "../../../lib/load-with-retry";
 import { subscribeToWsRoom, wsStatusFromMessage } from "../lib/ws-store";
 import type { OverlayItem, OverlayScene } from "../types/item";
 import { addNewItems, isShown, liveFrame, mergeLiveStates, visibilityChanges, withLiveText, type LiveStates } from "./live-state";
@@ -22,8 +23,8 @@ export interface LiveOverlayLoad {
  * The elements to draw on a live overlay: the design, with what workflows
  * changed on top. Changes arrive over the scene's socket. `reload` gets the
  * overlay again after a lost connection, and when an element has to appear
- * that the page never got (hidden ones aren't sent). It answers null when it
- * couldn't, and then the overlay stays as it is.
+ * that the page never got (hidden ones aren't sent). It throws when it
+ * couldn't: the overlay stays as it is and asks again later.
  */
 export function useLiveOverlay({
   scene,
@@ -34,7 +35,7 @@ export function useLiveOverlay({
   scene: OverlayScene;
   items: OverlayItem[];
   liveStates: OverlayItemLiveState[];
-  reload(): Promise<LiveOverlayLoad | null>;
+  reload(): Promise<LiveOverlayLoad>;
 }): { items: OverlayItem[]; states: LiveStates; layerStyle(item: OverlayItem): CSSProperties | undefined } {
   const [items, setItems] = useState(loadedItems);
   const [states, setStates] = useState<LiveStates>(() => mergeLiveStates(new Map(), liveStates, Date.now()));
@@ -66,20 +67,26 @@ export function useLiveOverlay({
 
   useEffect(() => {
     if (!token || !wsUrl) return;
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout> | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let cancelLoad = () => {};
     let opened = false;
 
+    const onLoaded = (loaded: LiveOverlayLoad) => {
+      const held = itemsRef.current;
+      itemsRef.current = addNewItems(held, loaded.items);
+      setItems(itemsRef.current);
+      setArrived((ids) => new Set([...ids, ...itemsRef.current.slice(held.length).map((item) => item.id)]));
+      apply(loaded.liveStates);
+    };
+    const stopReload = () => {
+      clearTimeout(timer);
+      cancelLoad();
+    };
+
     const reloadIn = (ms: number) => {
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(async () => {
-        const loaded = await reload().catch(() => null);
-        if (stopped || !loaded) return;
-        const held = itemsRef.current;
-        itemsRef.current = addNewItems(held, loaded.items);
-        setItems(itemsRef.current);
-        setArrived((ids) => new Set([...ids, ...itemsRef.current.slice(held.length).map((item) => item.id)]));
-        apply(loaded.liveStates);
+      stopReload();
+      timer = setTimeout(() => {
+        cancelLoad = loadWithRetry(reload, { label: "live overlay", onLoaded });
       }, ms);
     };
 
@@ -98,8 +105,7 @@ export function useLiveOverlay({
       if (state.visible !== false && !itemsRef.current.some((item) => item.id === state.itemId)) reloadIn(0);
     });
     return () => {
-      stopped = true;
-      if (timer) clearTimeout(timer);
+      stopReload();
       unsubscribe();
     };
   }, [token, wsUrl, scene.id, reload, apply]);

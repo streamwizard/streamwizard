@@ -49,6 +49,7 @@ function CustomWidgetCanvasInner({ item, scene }: OverlayCanvasProps) {
   // changes when a setting actually changes.
   const fieldValues = cfg.field_values ?? legacyValues;
   const hasBuiltRef = useRef(false);
+  const isStored = useOverlayStore((state) => state.storedItemIds.has(item.id));
 
   // Real reads, editor-only writes: what this widget saves while previewing
   // lands in the scene's editor copy, never in the real store.
@@ -75,7 +76,7 @@ function CustomWidgetCanvasInner({ item, scene }: OverlayCanvasProps) {
       const widget = await fetchWidget(cfg.widget_id);
       if (cancelled || !widget) return;
 
-      if (!cfg.field_values && item.id && !item.id.startsWith("temp-")) {
+      if (!cfg.field_values && isStored) {
         const { data: instance } = await getOrCreateWidgetInstance(item.id, cfg.widget_id);
         if (cancelled) return;
         if (instance) setLegacyValues(instance.field_values ?? {});
@@ -92,7 +93,7 @@ function CustomWidgetCanvasInner({ item, scene }: OverlayCanvasProps) {
 
     load();
     return () => { cancelled = true; };
-  // cfg.field_values is read only to decide whether the legacy instance row is
+  // cfg.field_values and isStored only decide whether the legacy instance row is
   // worth fetching; re-running the load when a setting changes would reload the
   // widget on every edit.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -198,7 +199,9 @@ function CustomWidgetCanvasInner({ item, scene }: OverlayCanvasProps) {
         updateStateData((data) => applyEditorStateWrite(data, item.id, write));
       }}
       subscriberToken={scene.subscriber_token}
-      overlayItemId={item.id}
+      sceneId={scene.id}
+      // Without it the widget knows there is no saved state to read yet.
+      overlayItemId={isStored ? item.id : undefined}
       className="w-full h-full"
       style={{ pointerEvents: "none" }}
       tabIndex={-1}

@@ -3,9 +3,10 @@
 import { AUDIENCE_LIMITS, AUDIENCE_ROLE_LABELS, AUDIENCE_ROLES, type Audience, type AudienceRole } from "@repo/workflows/audience/schema";
 import { Badge, Button, Checkbox, Input, Label, Switch } from "@repo/ui";
 import { X } from "lucide-react";
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useActionTransition } from "@/hooks/use-action-transition";
 import { lookupTwitchViewer } from "@/actions/twitch/search";
-import { answerOr } from "@/lib/answer-or";
+import { requestOrFail } from "@/lib/actions/guard-request";
 import { readAudience, toggleRole, wholeUpTo } from "./audience-value";
 import { OptionPicker } from "./option-picker";
 
@@ -34,7 +35,7 @@ function UserList({
 }) {
   const [login, setLogin] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useActionTransition();
 
   function add() {
     if (users.length >= AUDIENCE_LIMITS.listedUsers) {
@@ -42,10 +43,11 @@ function UserList({
       return;
     }
     startTransition(async () => {
-      const { data, error: lookupError } = await answerOr(lookupTwitchViewer(login), {
-        data: null,
-        error: "Couldn't check that name: StreamWizard didn't answer. Check your connection and try again.",
-      });
+      const { data, error: lookupError } = await requestOrFail(
+        () => lookupTwitchViewer(login),
+        (error) => ({ data: null, error }),
+        "Couldn't check that name: StreamWizard didn't answer. Check your connection and try again.",
+      );
       if (!data) {
         setError(lookupError);
         return;

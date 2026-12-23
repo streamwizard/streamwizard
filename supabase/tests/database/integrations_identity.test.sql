@@ -1,6 +1,7 @@
 -- The Twitch and Discord ids on an account can only come from the provider:
--- integrations_twitch column grants and the signup conflict event
--- (20261028130300), link_discord_integration's identity check (20261028130400).
+-- integrations_twitch grants (20261028130300, 20270219120000), the signup
+-- conflict event (20261028130300), link_discord_integration's identity check
+-- (20261028130400).
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
@@ -30,8 +31,8 @@ SELECT results_eq($$SELECT payload->>'existing_user_id' FROM public.platform_eve
   ARRAY['50900000-0000-4000-8000-0000000002a1'], 'the conflict is logged with the account that holds the id');
 
 -- Column grants on integrations_twitch -------------------------------------------
-SELECT ok(has_column_privilege('authenticated', 'public.integrations_twitch', 'access_token_ciphertext', 'UPDATE'),
-  'authenticated may update the token columns');
+SELECT ok(NOT has_any_column_privilege('authenticated', 'public.integrations_twitch', 'UPDATE'),
+  'authenticated may not update any Twitch integration column');
 SELECT ok(NOT has_column_privilege('authenticated', 'public.integrations_twitch', 'twitch_user_id', 'UPDATE'),
   'authenticated may not update twitch_user_id');
 SELECT ok(NOT has_column_privilege('authenticated', 'public.integrations_twitch', 'user_id', 'UPDATE'),
@@ -44,14 +45,12 @@ SET LOCAL "request.jwt.claims" TO '{"sub":"50900000-0000-4000-8000-0000000002b1"
 
 SELECT results_eq('SELECT twitch_user_id FROM public.integrations_twitch',
   ARRAY['9509000202'], 'a user reads only their own Twitch integration');
-SELECT results_eq(
-  $$WITH u AS (UPDATE public.integrations_twitch SET twitch_scopes = ARRAY['clips:edit'] RETURNING twitch_user_id) SELECT twitch_user_id FROM u$$,
-  ARRAY['9509000202'], 'the owner can store new scopes');
+SELECT throws_ok($$UPDATE public.integrations_twitch SET twitch_scopes = ARRAY['clips:edit']$$,
+  '42501', NULL, 'the owner cannot change the scopes the server stored');
 SELECT throws_ok($$UPDATE public.integrations_twitch SET twitch_user_id = '9509000299'$$,
   '42501', NULL, 'the owner cannot point their account at another channel');
-SELECT is_empty(
-  $$WITH u AS (UPDATE public.integrations_twitch SET twitch_scopes = '{}' WHERE user_id = '50900000-0000-4000-8000-0000000002a1' RETURNING 1) SELECT * FROM u$$,
-  'a user cannot touch another user''s Twitch integration');
+SELECT throws_ok($$UPDATE public.integrations_twitch SET twitch_scopes = '{}' WHERE user_id = '50900000-0000-4000-8000-0000000002a1'$$,
+  '42501', NULL, 'a user cannot touch another user''s Twitch integration');
 
 -- link_discord_integration ---------------------------------------------------------
 SELECT throws_ok($$SELECT public.link_discord_integration('950900000000000201', 'not_mine', NULL, NULL)$$,
@@ -63,7 +62,8 @@ RESET ROLE;
 
 -- GoTrue writes the identity after a completed Discord OAuth round trip.
 INSERT INTO auth.identities (provider_id, user_id, identity_data, provider)
-  VALUES ('950900000000000202', '50900000-0000-4000-8000-0000000002b1', '{"sub":"950900000000000202"}', 'discord');
+  VALUES ('950900000000000202', '50900000-0000-4000-8000-0000000002b1',
+    '{"sub":"950900000000000202","full_name":"sw509_b"}', 'discord');
 
 SET LOCAL ROLE authenticated;
 SET LOCAL "request.jwt.claims" TO '{"sub":"50900000-0000-4000-8000-0000000002b1","role":"authenticated","aal":"aal1"}';

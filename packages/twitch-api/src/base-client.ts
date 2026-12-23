@@ -1,8 +1,11 @@
+import { supabase } from "@repo/supabase";
 import {
   getChannelAccessToken,
-  getChannelRefreshToken,
+  getNewerChannelAccessToken,
+  getStoredChannelTokens,
   getTwitchAppToken,
-  updateChannelAccessToken,
+  type StoredChannelTokens,
+  storeRefreshedChannelTokens,
   updateTwitchAppToken,
 } from "@repo/supabase/queries/twitch/tokens";
 import { trackTwitchApiRequest, normalizeEndpoint } from "@repo/metrics";
@@ -25,8 +28,23 @@ type RefreshTwitchTokenResponse = {
 /** Twitch answers within a second or two. Without a limit a call that hangs keeps its caller waiting for good. */
 const REQUEST_TIMEOUT_MS = 15_000;
 
-/** How long another service gets to store the login it just renewed. */
+/** How long another process gets to store the login it just renewed. */
 const STORE_WAIT_MS = 1_000;
+
+const TWITCH_TOKEN_URL = "https://id.twitch.tv/oauth2/token";
+
+/**
+ * The form body of a token request: the client id and secret plus the grant's
+ * own fields. Token requests carry everything in the body, so the URL is the
+ * same for every request and holds no credential.
+ */
+function tokenRequestBody(grant: Record<string, string>): URLSearchParams {
+  return new URLSearchParams({
+    client_id: process.env.TWITCH_CLIENT_ID ?? "",
+    client_secret: process.env.TWITCH_CLIENT_SECRET ?? "",
+    ...grant,
+  });
+}
 
 type RetryConfig = InternalAxiosRequestConfig & { __retryCount?: number; __rateLimitRetried?: boolean };
 type Headers = Record<string, unknown>;
@@ -294,50 +312,32 @@ export abstract class TwitchApiBaseClient {
     return refresh;
   }
 
+  /**
+   * Other processes refresh the same channel too. Whichever stores its grant
+   * first wins; this one then goes on with the stored access token, whether
+   * its own grant came too late or Twitch refused a refresh token that had
+   * just been used.
+   */
   private async doRefreshUserToken(broadcaster_id: string): Promise<string | null> {
-    let refreshToken: string | undefined;
+    let stored: StoredChannelTokens | null = null;
     try {
       // get the refresh token from the database
-      refreshToken = await getChannelRefreshToken(broadcaster_id);
-      if (!refreshToken) {
-        throw new Error("No refresh token found for channel");
-      }
+      stored = await getStoredChannelTokens(supabase, broadcaster_id);
+      const refreshToken = stored.refreshToken;
       // refresh the token
-      const response = await axios.post<RefreshTwitchTokenResponse>("https://id.twitch.tv/oauth2/token", null, {
-        params: {
-          client_id: process.env.TWITCH_CLIENT_ID,
-          client_secret: process.env.TWITCH_CLIENT_SECRET,
-          grant_type: "refresh_token",
-          refresh_token: refreshToken,
-        },
-        timeout: REQUEST_TIMEOUT_MS,
-      });
+      const response = await axios.post<RefreshTwitchTokenResponse>(
+        TWITCH_TOKEN_URL,
+        tokenRequestBody({ grant_type: "refresh_token", refresh_token: refreshToken }),
+        { timeout: REQUEST_TIMEOUT_MS },
+      );
       // update the token in the database
-      await updateChannelAccessToken(response.data, broadcaster_id);
-      return response.data.access_token;
+      return await storeRefreshedChannelTokens(supabase, broadcaster_id, stored, response.data);
     } catch (error) {
-      const renewed = refreshToken && isRefreshRefused(error) ? await this.renewedElsewhere(broadcaster_id, refreshToken) : null;
-      if (renewed) return renewed;
+      const newer = stored && isRefreshRefused(error) ? await newerAccessToken(broadcaster_id, stored) : null;
+      if (newer) return newer;
       console.error(`[twitch-api] user token refresh failed: ${describeError(error)}`);
       void logTokenRefreshFailure(broadcaster_id, error);
       throw error;
-    }
-  }
-
-  /**
-   * Several services use the same login, and Twitch can refuse a refresh token
-   * another one just used. When that one stored a new login, this is its
-   * access token; null when nothing changed and the login really is gone.
-   */
-  private async renewedElsewhere(broadcaster_id: string, usedRefreshToken: string): Promise<string | null> {
-    try {
-      // The other service gets its answer first, then stores it.
-      await new Promise((resolve) => setTimeout(resolve, STORE_WAIT_MS));
-      if ((await getChannelRefreshToken(broadcaster_id)) === usedRefreshToken) return null;
-      return await getChannelAccessToken(broadcaster_id);
-    } catch {
-      // The refusal is the answer that counts.
-      return null;
     }
   }
 
@@ -363,12 +363,7 @@ export abstract class TwitchApiBaseClient {
 
   private async doRefreshAppToken(): Promise<string | null> {
     try {
-      const response = await axios.post("https://id.twitch.tv/oauth2/token", null, {
-        params: {
-          client_id: process.env.TWITCH_CLIENT_ID,
-          client_secret: process.env.TWITCH_CLIENT_SECRET,
-          grant_type: "client_credentials",
-        },
+      const response = await axios.post(TWITCH_TOKEN_URL, tokenRequestBody({ grant_type: "client_credentials" }), {
         timeout: REQUEST_TIMEOUT_MS,
       });
 
@@ -379,5 +374,22 @@ export abstract class TwitchApiBaseClient {
       console.error(`[twitch-api] app token refresh failed: ${describeError(error)}`);
       throw error;
     }
+  }
+}
+
+/**
+ * The access token another process stored since `used` was read, if any. That
+ * process gets its answer from Twitch first and stores it after, so an
+ * unchanged row is read once more a moment later. A failed read leaves the
+ * refresh's own error as the one that is reported.
+ */
+async function newerAccessToken(broadcasterId: string, used: StoredChannelTokens): Promise<string | null> {
+  try {
+    const newer = await getNewerChannelAccessToken(supabase, broadcasterId, used);
+    if (newer) return newer;
+    await new Promise((resolve) => setTimeout(resolve, STORE_WAIT_MS));
+    return await getNewerChannelAccessToken(supabase, broadcasterId, used);
+  } catch {
+    return null;
   }
 }

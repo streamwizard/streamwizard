@@ -1,16 +1,20 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { NextRequest } from "next/server";
 
 /**
- * /api/widgets/state is called by sandboxed widget code with the scene's
- * subscriber token. The body is size-capped and parsed before any lookup, the
- * item id must be a UUID, the token shares the widget API rate limit, and a
- * failed query answers with a generic message.
+ * /api/widgets/state is called by sandboxed widget code with the widget's own
+ * token, which reaches that widget's item only, and by the overlay page with
+ * the scene's subscriber token. The body is size-capped and parsed before any
+ * lookup, the item id must be a UUID, the token shares the widget API rate
+ * limit, and a failed query answers with a generic message.
  */
 
 const SCENE = { id: "11111111-1111-4111-8111-111111111111", user_id: "22222222-2222-4222-8222-222222222222" };
 const ITEM_ID = "33333333-3333-4333-8333-333333333333";
 const INSTANCE_ID = "44444444-4444-4444-8444-444444444444";
+/** A second custom widget in the same scene. */
+const OTHER_ITEM_ID = "55555555-5555-4555-8555-555555555555";
+const SCENE_TOKEN = "ab".repeat(32);
 
 let tokenCounter = 0;
 /** A fresh token per test, so the per-token rate limit doesn't carry over. */
@@ -42,7 +46,18 @@ mock.module("@repo/supabase/queries/overlays/overlays", () => ({
     return sceneError ? { data: null, error: sceneError } : { data: SCENE, error: null };
   },
   overlayItemBelongsToScene: async (_client: unknown, itemId: string, sceneId: string) =>
-    itemId === ITEM_ID && sceneId === SCENE.id,
+    (itemId === ITEM_ID || itemId === OTHER_ITEM_ID) && sceneId === SCENE.id,
+  getOverlaySceneWidgetAuth: async (_client: unknown, sceneId: string) => ({
+    data: sceneId === SCENE.id ? { ...SCENE, subscriber_token: SCENE_TOKEN } : null,
+    error: null,
+  }),
+  getOverlayItemWidgetAuth: async (_client: unknown, itemId: string, sceneId: string) => ({
+    data:
+      (itemId === ITEM_ID || itemId === OTHER_ITEM_ID) && sceneId === SCENE.id
+        ? { id: itemId, type: "custom_widget", scene: { ...SCENE, subscriber_token: SCENE_TOKEN } }
+        : null,
+    error: null,
+  }),
 }));
 mock.module("@repo/supabase/queries/overlays/widgets", () => ({
   ...realWidgetQueries,
@@ -57,6 +72,14 @@ mock.module("@repo/supabase/queries/overlays/widgets", () => ({
 }));
 
 const { GET, POST } = await import("./route");
+const { deriveWidgetSessionToken } = await import("@repo/schemas/widgets/session-token");
+
+/** The token the page hands the widget placed as `itemId`. */
+async function widgetToken(itemId: string | null, sceneToken = SCENE_TOKEN) {
+  const derived = await deriveWidgetSessionToken(sceneToken, SCENE.id, itemId);
+  if (!derived) throw new Error("no token");
+  return derived;
+}
 const { MAX_WIDGET_STATE_BODY_BYTES, MAX_WIDGET_STATE_BYTES } = await import("@/schemas/widget-state");
 
 const URL_BASE = "https://overlay.test/api/widgets/state";
@@ -149,6 +172,28 @@ describe("POST /api/widgets/state", () => {
     expect((await post(body, token)).status).toBe(429);
   });
 
+  test("a missing, malformed or over-limit token is answered without reading the body", async () => {
+    const spent = freshToken();
+    const body = JSON.stringify({ itemId: ITEM_ID, state: {} });
+    for (let i = 0; i < 60; i++) await post(body, spent);
+
+    const cases: [authorization: string | null, status: number][] = [
+      [null, 400],
+      ["Bearer not-a-token", 403],
+      [`Bearer ${spent}`, 429],
+    ];
+    for (const [authorization, status] of cases) {
+      const request = new NextRequest(URL_BASE, {
+        method: "POST",
+        headers: authorization ? { authorization } : {},
+        body: "x".repeat(MAX_WIDGET_STATE_BODY_BYTES + 1),
+      });
+      const read = spyOn(request, "text");
+      expect((await POST(request)).status).toBe(status);
+      expect(read).not.toHaveBeenCalled();
+    }
+  });
+
   test("a failed update returns a generic message and is reported", async () => {
     updateError = { message: 'relation "overlay_widget_instances" violates something' };
     const res = await post(JSON.stringify({ itemId: ITEM_ID, state: { a: 1 } }));
@@ -189,5 +234,49 @@ describe("GET /api/widgets/state", () => {
     const token = freshToken();
     for (let i = 0; i < 60; i++) expect((await get(ITEM_ID, token)).status).toBe(200);
     expect((await get(ITEM_ID, token)).status).toBe(429);
+  });
+});
+
+describe("a widget's own token", () => {
+  test("reads and writes the state of its own item", async () => {
+    const token = await widgetToken(ITEM_ID);
+    const read = await get(ITEM_ID, token);
+    expect(read.status).toBe(200);
+    expect(await read.json()).toEqual({ state: { deaths: 3 } });
+
+    const written = await post(JSON.stringify({ itemId: ITEM_ID, state: { deaths: 4 } }), token);
+    expect(written.status).toBe(200);
+    expect(updates).toEqual([{ instanceId: INSTANCE_ID, state: { deaths: 4 } }]);
+    // The scene is found by the id in the token, not by a scene token.
+    expect(sceneLookups).toEqual([]);
+  });
+
+  test("doesn't reach another widget in the same scene", async () => {
+    const token = await widgetToken(ITEM_ID);
+    expect((await get(OTHER_ITEM_ID, token)).status).toBe(403);
+    expect((await post(JSON.stringify({ itemId: OTHER_ITEM_ID, state: { deaths: 0 } }), token)).status).toBe(403);
+    expect(updates).toEqual([]);
+    // The overlay page's scene token still does.
+    expect((await get(OTHER_ITEM_ID)).status).toBe(200);
+  });
+
+  test("has no item state before the widget is placed", async () => {
+    const token = await widgetToken(null);
+    expect((await get(ITEM_ID, token)).status).toBe(403);
+    expect((await post(JSON.stringify({ itemId: ITEM_ID, state: {} }), token)).status).toBe(403);
+    expect(updates).toEqual([]);
+  });
+
+  test("stops working when the scene token changes", async () => {
+    const token = await widgetToken(ITEM_ID, "cd".repeat(32));
+    expect((await get(ITEM_ID, token)).status).toBe(403);
+    expect((await post(JSON.stringify({ itemId: ITEM_ID, state: {} }), token)).status).toBe(403);
+    expect(updates).toEqual([]);
+  });
+
+  test("is refused when it was changed by hand", async () => {
+    const token = await widgetToken(ITEM_ID);
+    expect((await get(OTHER_ITEM_ID, token.replace(ITEM_ID, OTHER_ITEM_ID))).status).toBe(403);
+    expect((await get(ITEM_ID, `${token.slice(0, -4)}0000`)).status).toBe(403);
   });
 });

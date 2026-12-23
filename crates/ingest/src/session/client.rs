@@ -1,5 +1,12 @@
 use super::*;
 
+/// The body of a lookup's 404: only `revoked: true` ends a session.
+#[derive(Deserialize)]
+struct NotFoundBody {
+    #[serde(default)]
+    revoked: bool,
+}
+
 impl SessionClient {
     /// Builds a client from `SWL_REST_API_URL` and `SWL_NODE_API_KEY`.
     pub fn from_env() -> Result<Self, ConfigError> {
@@ -77,7 +84,8 @@ impl SessionClient {
     }
 
     /// Fetches session `id`. `Ok(None)` means rest-api does not know it, or it
-    /// is expired, ended or revoked (rest-api gives one 404 for all of them).
+    /// is expired, ended or revoked (rest-api gives one 404 for all of them,
+    /// with `{"revoked": true}`; see [`Self::fetch`]).
     ///
     /// An `expires_at` more than [`MAX_SESSION_LIFETIME`] (24 h) from now is
     /// clamped to now + 24 h (SWIRL-140). rest-api never renews further
@@ -107,19 +115,29 @@ impl SessionClient {
     }
 
     /// GET with the node key: the body of a 200 in a zeroizing buffer,
-    /// `None` for a 404, else the mapped error. The one request path of
-    /// both lookups.
+    /// `None` for rest-api's 404 `{"revoked": true}`, else the mapped
+    /// error. The one request path of every session lookup and re-check.
+    ///
+    /// Any other 404 (a proxy without a backend, a rest-api without the
+    /// route) says nothing about the session: it is
+    /// [`LookupError::UnexpectedStatus`], so running sessions go on.
     pub(super) async fn fetch(&self, url: Url) -> Result<Option<Zeroizing<Vec<u8>>>, LookupError> {
         let response = self.get(url).await?;
         match response.status() {
             StatusCode::OK => read_body(response).await.map(Some),
-            StatusCode::NOT_FOUND => Ok(None),
+            StatusCode::NOT_FOUND => {
+                let body = read_body(response).await?;
+                match serde_json::from_slice::<NotFoundBody>(&body) {
+                    Ok(NotFoundBody { revoked: true }) => Ok(None),
+                    _ => Err(LookupError::UnexpectedStatus(StatusCode::NOT_FOUND)),
+                }
+            }
             _ => Err(status_lookup_error(&response)),
         }
     }
 
     /// Sends a GET with the node key.
-    pub(super) async fn get(&self, url: Url) -> Result<reqwest::Response, LookupError> {
+    async fn get(&self, url: Url) -> Result<reqwest::Response, LookupError> {
         self.http
             .get(url)
             .header(AUTHORIZATION, self.auth_header())
@@ -131,7 +149,7 @@ impl SessionClient {
 }
 
 /// The error of a lookup answer other than 200 and 404.
-pub(super) fn status_lookup_error(response: &reqwest::Response) -> LookupError {
+fn status_lookup_error(response: &reqwest::Response) -> LookupError {
     match response.status() {
         StatusCode::TOO_MANY_REQUESTS => LookupError::RateLimited {
             retry_after: parse_retry_after(response.headers().get(RETRY_AFTER)),
@@ -142,9 +160,7 @@ pub(super) fn status_lookup_error(response: &reqwest::Response) -> LookupError {
 }
 
 /// The body, at most [`MAX_BODY_BYTES`], in a zeroizing buffer.
-pub(super) async fn read_body(
-    mut response: reqwest::Response,
-) -> Result<Zeroizing<Vec<u8>>, LookupError> {
+async fn read_body(mut response: reqwest::Response) -> Result<Zeroizing<Vec<u8>>, LookupError> {
     // Full capacity up front so the buffer never reallocates and leaves an
     // unzeroized copy behind.
     let mut body = Zeroizing::new(Vec::with_capacity(MAX_BODY_BYTES));

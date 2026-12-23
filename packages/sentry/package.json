@@ -11,9 +11,9 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
-    "./no-answer": {
-      "types": "./src/no-answer.ts",
-      "default": "./src/no-answer.ts"
+    "./request-failure": {
+      "types": "./src/request-failure.ts",
+      "default": "./src/request-failure.ts"
     },
     "./safe-error": {
       "types": "./src/safe-error.ts",

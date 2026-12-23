@@ -1,7 +1,6 @@
 -- SECURITY DEFINER functions skip RLS, so each one a client role can call is
--- an API of its own. This pins the list: a new definer function must revoke
--- EXECUTE from PUBLIC/anon/authenticated (the schema's default privileges
--- grant it) or be added here on purpose, with its own test.
+-- an API of its own. This pins the list: a definer function is granted to a
+-- client role only on purpose, and then it is added here, with its own test.
 -- Trigger functions are left out: they cannot be called directly.
 -- Run: supabase test db --local
 BEGIN;
@@ -24,12 +23,14 @@ SELECT is_empty(
         'is_strong_admin()',
         'check_product_access(text)',
         'get_product_access(text)',
-        'link_discord_integration(text,text,text,text)',
+        'link_discord_integration(text)',
         'increment_widget_installs(uuid)',
         'save_workflow_version(uuid,text,boolean,jsonb,integer,text,text,text,jsonb,uuid,text[],text[],integer)',
         'is_synced_clip(text)',
         'get_all_clips_with_folders()',
         'get_clips_by_folder(text)',
+        -- The scoped clip browser: clips_with_folders.test.sql.
+        'get_clips_with_folders(text,integer)',
         -- Reader comments: reader_comments.test.sql.
         'read_reader_comments(uuid,integer)',
         'post_reader_comment(uuid,uuid,text)',

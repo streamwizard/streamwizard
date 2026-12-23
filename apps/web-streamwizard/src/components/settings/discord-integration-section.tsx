@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { linkDiscord, reassignDiscordRole, unlinkDiscord } from "@/actions/auth/link-discord";
 import {
@@ -16,6 +16,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@repo/ui";
+import { useActionTransition } from "@/hooks/use-action-transition";
 import { IntegrationIcon } from "@/components/settings/integration-icon";
 import { discordInviteLink } from "@/lib/constant";
 
@@ -43,7 +44,7 @@ export function DiscordIntegrationSection({
   discordUsername: string | null;
   roleStatus?: "pending_membership" | "failed" | "unlink_blocked" | null;
 }) {
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useActionTransition();
   const [dialogOpen, setDialogOpen] = useState(Boolean(roleStatus));
   const router = useRouter();
   const isConnected = Boolean(discordUsername);

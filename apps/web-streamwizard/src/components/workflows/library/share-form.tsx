@@ -2,10 +2,11 @@
 
 import { Button, Input, Label, Switch, Textarea } from "@repo/ui";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useActionTransition } from "@/hooks/use-action-transition";
 import { toast } from "sonner";
 import { setMakerShown, shareWorkflow, stopSharing } from "@/actions/workflows/share";
-import { answerOr } from "@/lib/answer-or";
+import { requestOrFail } from "@/lib/actions/guard-request";
 import type { ShareStatus } from "@/lib/workflows/share-status";
 
 type ShareFormProps = {
@@ -30,12 +31,16 @@ export function ShareForm({ workflowId, version, status, blocked, makerName, ...
   const [name, setName] = useState(saved.name);
   const [description, setDescription] = useState(saved.description);
   const [showMaker, setShowMaker] = useState(saved.showMaker);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useActionTransition();
   const shared = status !== null && status !== "refused";
 
   const run = (action: () => Promise<{ error: string | null }>, done: string, onError?: () => void) =>
     startTransition(async () => {
-      const { error } = await answerOr(action(), { error: "StreamWizard didn't answer. What you typed is still here, so check your connection and try again." });
+      const { error } = await requestOrFail(
+        action,
+        (error) => ({ error }),
+        "StreamWizard didn't answer. What you typed is still here, so check your connection and try again.",
+      );
       if (error) {
         toast.error(error);
         onError?.();

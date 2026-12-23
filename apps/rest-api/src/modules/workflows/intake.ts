@@ -22,23 +22,35 @@ async function resolveUserId(broadcasterId: string): Promise<string | null> {
 
 export const workflowIntake = createLiveWorkflowIntake({ redisUrl: env.REDIS_URL, client: supabase, resolveUserId, source: "rest-api" });
 
-const head = (id: string, broadcasterId: string) => ({ provider: "twitch" as const, id, broadcasterId, occurredAt: new Date().toISOString() });
+const head = (id: string, broadcasterId: string, occurredAt: Date) => ({
+  provider: "twitch" as const,
+  id,
+  broadcasterId,
+  occurredAt: occurredAt.toISOString(),
+});
 
 /** "I go live", once per stream: the stream id is the dedupe key. */
 export function streamWentLive(stream: { id: string; user_id: string; title: string; game_name: string; started_at: string }): Promise<void> {
   const event: NeutralEvent = {
-    ...head(`online-${stream.id}`, stream.user_id),
     // Not now: after a restart this can be late, and the engine starts nothing for what is long past.
-    occurredAt: new Date(stream.started_at).toISOString(),
+    ...head(`online-${stream.id}`, stream.user_id, new Date(stream.started_at)),
     type: "stream.online",
     data: { streamId: stream.id, title: stream.title, category: stream.game_name, startedAt: stream.started_at },
   };
   return workflowIntake?.submit(event) ?? Promise.resolve();
 }
 
-/** "I go offline", once per stream when we know it, else once a minute per channel. */
-export function streamWentOffline(broadcasterId: string, streamId: string | null): Promise<void> {
-  const key = streamId ?? `${broadcasterId}-${Math.floor(Date.now() / 60_000)}`;
-  const event: NeutralEvent = { ...head(`offline-${key}`, broadcasterId), type: "stream.offline", data: {} };
+/**
+ * "I go offline", once per stream when we know it, else once a minute per
+ * channel. `endedAt` can be a while ago: the viewer poller ends a stream whose
+ * stream.offline never came, and the engine starts nothing for what is long past.
+ */
+export function streamWentOffline(broadcasterId: string, streamId: string | null, endedAt: Date): Promise<void> {
+  const key = streamId ?? `${broadcasterId}-${Math.floor(endedAt.getTime() / 60_000)}`;
+  const event: NeutralEvent = {
+    ...head(`offline-${key}`, broadcasterId, endedAt),
+    type: "stream.offline",
+    data: {},
+  };
   return workflowIntake?.submit(event) ?? Promise.resolve();
 }

@@ -136,4 +136,21 @@ describe("asset reconciler", () => {
     expect(a).toBe(b);
     await a;
   });
+
+  it("finishes the row it is on when it is stopped, and leaves the rest", async () => {
+    let stopped: Promise<void> | undefined;
+    const reconciler = make({
+      stale: [
+        { id: "a1", user_id: "u1", key: "assets/u1/a1/x.png" },
+        { id: "a2", user_id: "u1", key: "assets/u1/a2/y.png" },
+      ],
+      objects: [{ key: "assets/u2/b1/orphan.png", size: 1, lastModified: ago(ORPHAN_GRACE_MS + 1) }],
+      deleteObject: async () => {
+        stopped = reconciler.stop();
+      },
+    });
+    expect(await reconciler.sweep()).toEqual({ removedPending: 1, removedOrphans: 0 });
+    await stopped;
+    expect(deletedRows).toEqual([["a1", "u1"]]);
+  });
 });

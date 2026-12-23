@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
 import type { Editor } from "@tiptap/react";
 import type { BlockOption } from "@/lib/cms/editor/blocks";
 import type { LinkTarget } from "@/lib/cms/editor/links";
@@ -35,6 +35,10 @@ interface Workspace {
   editors: EditorHandle[];
   /** The public site, to open a link that is only a path. */
   siteUrl: string | null;
+  /** Starts a comment on what is selected in this editor. */
+  comment: (editor: Editor) => void;
+  /** For the comments themselves: what `comment` does, until the function it returns is called. */
+  takeComments: (start: (editor: Editor) => void) => () => void;
 }
 
 const WorkspaceContext = createContext<Workspace | null>(null);
@@ -61,6 +65,15 @@ export function EditorWorkspace({
     return () => setHandles((current) => current.filter((h) => h.id !== handle.id));
   }, []);
 
+  const startComment = useRef<((editor: Editor) => void) | null>(null);
+  const comment = useCallback((editor: Editor) => startComment.current?.(editor), []);
+  const takeComments = useCallback((start: (editor: Editor) => void) => {
+    startComment.current = start;
+    return () => {
+      startComment.current = null;
+    };
+  }, []);
+
   const value = useMemo<Workspace>(
     () => ({
       register,
@@ -68,8 +81,10 @@ export function EditorWorkspace({
       active: handles.find((handle) => handle.id === activeId) ?? handles[0] ?? null,
       editors: handles,
       siteUrl,
+      comment,
+      takeComments,
     }),
-    [register, handles, activeId, siteUrl],
+    [register, handles, activeId, siteUrl, comment, takeComments],
   );
 
   return (

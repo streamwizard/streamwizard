@@ -1,8 +1,8 @@
 import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 
 // getAdminSession gates every web-admin layout and, through assertAdmin, every
-// server action: the admin role plus a TOTP-verified (aal2) session. Each
-// refused state has its own redirect.
+// server action: the admin role plus a TOTP-verified (aal2) session whose code
+// is recent. Each refused state has its own redirect.
 
 type Factor = { id: string; factor_type: string; status: string };
 
@@ -52,6 +52,13 @@ const { assertAdmin } = (await import(realAssertAdminSpecifier)) as typeof impor
 
 const TOTP: Factor = { id: "f1", factor_type: "totp", status: "verified" };
 
+/** What a session's token says once its authenticator code is verified: aal2, and when the code was entered. */
+const verified = (sub: string, hoursAgo = 0) => ({
+  sub,
+  aal: "aal2",
+  amr: [{ method: "totp", timestamp: Math.floor(Date.now() / 1000) - hoursAgo * 3600 }],
+});
+
 // The gate logs real auth errors. Stubbed so the test output stays clean and
 // so Next's console patching (loaded by other test files) is never hit.
 let warn: ReturnType<typeof spyOn>;
@@ -62,7 +69,7 @@ afterEach(() => {
 
 beforeEach(() => {
   warn = spyOn(console, "warn").mockImplementation(() => {});
-  claims = { sub: "admin-1", aal: "aal2" };
+  claims = verified("admin-1");
   claimsError = null;
   userError = null;
   roleLookupFails = false;
@@ -102,14 +109,14 @@ describe("getAdminSession", () => {
   });
 
   test("a signed-in user without the admin role gets no access, even at aal2", async () => {
-    claims = { sub: "user-2", aal: "aal2" };
+    claims = verified("user-2");
     user = { id: "user-2", factors: [TOTP] };
     expect(await getAdminSession()).toEqual({ session: null, redirect: "/no-access" });
     await expect(assertAdmin()).rejects.toThrow("Not authorized");
   });
 
   test("the admin lookup uses the user from getUser, not the claims", async () => {
-    claims = { sub: "admin-1", aal: "aal2" };
+    claims = verified("admin-1");
     user = { id: "user-2", factors: [TOTP] };
     expect((await getAdminSession()).redirect).toBe("/no-access");
     expect(adminLookups).toEqual(["user-2"]);
@@ -117,6 +124,21 @@ describe("getAdminSession", () => {
 
   test("an admin at aal1 with a TOTP factor is sent to verify it", async () => {
     claims = { sub: "admin-1", aal: "aal1" };
+    expect(await getAdminSession()).toEqual({ session: null, redirect: "/auth/verify" });
+    await expect(assertAdmin()).rejects.toThrow("Verification required");
+  });
+
+  test("an admin whose code was entered too long ago is sent to enter a new one", async () => {
+    claims = verified("admin-1", 13);
+    expect(await getAdminSession()).toEqual({ session: null, redirect: "/auth/verify" });
+    await expect(assertAdmin()).rejects.toThrow("Verification required");
+
+    claims = verified("admin-1", 11);
+    expect((await getAdminSession()).redirect).toBeNull();
+  });
+
+  test("aal2 claims that don't say when the code was entered are not a strong session", async () => {
+    claims = { sub: "admin-1", aal: "aal2" };
     expect(await getAdminSession()).toEqual({ session: null, redirect: "/auth/verify" });
     await expect(assertAdmin()).rejects.toThrow("Verification required");
   });
@@ -146,7 +168,7 @@ describe("getAdminSession", () => {
     await expect(assertAdmin()).rejects.toThrow("Can't check your sign-in right now");
 
     // The token checks out locally, but Auth can't confirm the user.
-    claims = { sub: "admin-1", aal: "aal2" };
+    claims = verified("admin-1");
     claimsError = null;
     user = null;
     userError = down;

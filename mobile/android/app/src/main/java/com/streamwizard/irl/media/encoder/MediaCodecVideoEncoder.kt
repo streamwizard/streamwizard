@@ -39,6 +39,7 @@ class MediaCodecVideoEncoder(
     private val requested: EncoderSettings,
     private val timestamps: CaptureTimestampMapper,
     private val sink: EncodedFrameSink,
+    private val createCodec: () -> MediaCodec = { MediaCodec.createByCodecName(encoderName) },
     private val onError: (String) -> Unit,
 ) {
     private val thread = HandlerThread("swirl-video-encoder").apply { start() }
@@ -97,7 +98,7 @@ class MediaCodecVideoEncoder(
      * settings, then without an explicit profile, then VBR. Throws if none is accepted.
      */
     fun start(): Surface {
-        val codec = MediaCodec.createByCodecName(encoderName)
+        val codec = createCodec()
         this.codec = codec
         val attempts = buildList {
             add(requested)
@@ -211,7 +212,8 @@ class MediaCodecVideoEncoder(
         inputSurface = null
     }
 
-    private val callback = object : MediaCodec.Callback() {
+    /** The codec's callbacks, on the codec thread; a test calls it. */
+    internal val callback = object : MediaCodec.Callback() {
         override fun onInputBufferAvailable(codec: MediaCodec, index: Int) = Unit // Surface input
 
         override fun onOutputBufferAvailable(codec: MediaCodec, index: Int, info: MediaCodec.BufferInfo) {
@@ -225,6 +227,12 @@ class MediaCodecVideoEncoder(
                     buf.position(info.offset)
                     processor.process(buf, info.flags, info.presentationTimeUs)
                 }
+            } catch (e: IllegalStateException) {
+                // The codec failed while callbacks were still queued: a fault to restart from, not a crash.
+                Log.e(TAG, "encoder output not readable", e)
+                running = false
+                onError("Encoder error: ${e.javaClass.simpleName}")
+                return
             } finally {
                 runCatching { codec.releaseOutputBuffer(index, false) }
             }

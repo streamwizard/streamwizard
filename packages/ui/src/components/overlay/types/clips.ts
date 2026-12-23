@@ -164,6 +164,25 @@ export function slimClipsWidgetItemConfig(raw: unknown): ClipsWidgetItemConfig {
   };
 }
 
+type ClipSourceFilters = Pick<ClipsWidgetItemConfig, "folderIds" | "gameIds" | "creatorIds">;
+
+/**
+ * The folder, game and creator filters that count for the chosen source mode.
+ * The config keeps the ids picked in the other modes, so switching back brings
+ * them back; every clip query goes through this so they don't apply meanwhile.
+ */
+export function activeClipSourceFilters(
+  config: ClipSourceFilters & Pick<ClipsWidgetItemConfig, "sourceMode">
+): ClipSourceFilters {
+  const { sourceMode, folderIds, gameIds, creatorIds } = config;
+  const custom = sourceMode === "custom";
+  return {
+    folderIds: custom || sourceMode === "folders" ? folderIds : [],
+    gameIds: custom || sourceMode === "game" ? gameIds : [],
+    creatorIds: custom ? creatorIds : [],
+  };
+}
+
 export function createClipDisplayFieldChildItems(
   sceneId: string,
   parentId: string,

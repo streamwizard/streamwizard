@@ -1,6 +1,7 @@
 import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
 import { trashEmptyCmsDrafts } from "@repo/supabase/queries/cms/content";
+import { createIntervalJob } from "@/lib/interval-job";
 
 /**
  * "Untitled" blog posts, guides and challenges nobody ever put anything in.
@@ -20,8 +21,6 @@ export interface EmptyDraftsDeps {
 }
 
 export function createEmptyDraftsSweeper(deps: EmptyDraftsDeps) {
-  let timers: ReturnType<typeof setTimeout>[] = [];
-
   /** The drafts it moved. A run that fails is reported, and the next one tries again. */
   async function sweep(): Promise<string[]> {
     try {
@@ -34,19 +33,15 @@ export function createEmptyDraftsSweeper(deps: EmptyDraftsDeps) {
     }
   }
 
-  function start(): void {
-    if (timers.length) return;
-    timers = [setTimeout(sweep, FIRST_SWEEP_DELAY_MS), setInterval(sweep, SWEEP_INTERVAL_MS)];
-    for (const timer of timers) timer.unref?.();
-  }
+  const job = createIntervalJob({
+    name: "cms-empty-drafts",
+    firstDelayMs: FIRST_SWEEP_DELAY_MS,
+    intervalMs: SWEEP_INTERVAL_MS,
+    pass: sweep,
+    errorContext: "cms-empty-drafts.sweep",
+  });
 
-  /** A run is one statement, so there's no half-done one to wait for. */
-  function stop(): void {
-    for (const timer of timers) clearTimeout(timer);
-    timers = [];
-  }
-
-  return { sweep, start, stop };
+  return { ...job, sweep: job.run };
 }
 
 export const emptyCmsDrafts = createEmptyDraftsSweeper({

@@ -7,7 +7,7 @@ import { listVariables } from "@repo/workflows/definition/variables";
 import { ArrowRight } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getStepRuns } from "@/actions/workflows/step-runs";
-import { answerOr } from "@/lib/answer-or";
+import { requestOrFail } from "@/lib/actions/guard-request";
 import type { StepRunEntry } from "@/lib/workflows/step-runs";
 import { useContentHeight } from "@/hooks/workflows/use-content-height";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
@@ -92,7 +92,11 @@ export function StepDetailsDialog({ workflowId }: { workflowId: string }) {
     const timer = setTimeout(
       async () => {
         setLoading(true);
-        const result = await answerOr(getStepRuns(workflowId, nodeId), { runs: [], error: "Couldn't load this step's runs. Try again in a minute." });
+        const result = await requestOrFail(
+          () => getStepRuns(workflowId, nodeId),
+          (error) => ({ runs: [], error }),
+          "Couldn't load this step's runs. Try again in a minute.",
+        );
         if (!live) return;
         setRuns(result.runs);
         setError(result.error);

@@ -1,5 +1,6 @@
 import { createEventCounter } from "@repo/posthog/event-counter";
 import { trackServer } from "@repo/posthog/server";
+import { createReportThrottle, errorFingerprint } from "@repo/sentry/throttle";
 import { supabase } from "@repo/supabase";
 import { reportBroadcasterError } from "@repo/supabase/queries/users/broadcaster-error";
 import { resolveUserId } from "./resolveUserId";
@@ -37,6 +38,9 @@ export function createChatCommandCounter(options: {
   };
 }
 
+// One database failure hits every open window. Once an hour per error.
+const allowReport = createReportThrottle({ intervalMs: 60 * 60 * 1000 });
+
 const counter = createChatCommandCounter({
   async send(used) {
     try {
@@ -50,7 +54,9 @@ const counter = createChatCommandCounter({
         count: used.count,
       });
     } catch (error) {
-      reportBroadcasterError(supabase, error, "chat-command.tracking", used.broadcasterId);
+      if (allowReport(errorFingerprint(error))) {
+        reportBroadcasterError(supabase, error, "chat-command.tracking", used.broadcasterId);
+      }
     }
   },
 });

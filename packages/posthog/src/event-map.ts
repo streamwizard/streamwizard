@@ -196,7 +196,7 @@ export interface EventMap {
   product_gate_hit: { product: string };
   cloud_obs_launched: NoProps;
   cloud_obs_launch_failed: {
-    reason: "no_capacity" | "no_subscription" | "missing_twitch_scope" | "node_refused";
+    reason: "no_capacity" | "no_subscription" | "instance_limit" | "missing_twitch_scope" | "node_refused";
     status?: number;
   };
   // "ingest" is the key the phone streams to, "output" the one a platform gets.

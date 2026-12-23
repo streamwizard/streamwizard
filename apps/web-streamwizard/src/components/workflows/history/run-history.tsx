@@ -3,10 +3,11 @@
 import { Badge, Button, Collapsible, CollapsibleContent, CollapsibleTrigger } from "@repo/ui";
 import { ChevronRight, RotateCcw } from "lucide-react";
 import { asksBeforeTest, type PreviewAction } from "@repo/workflows/try-it-preview";
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useActionTransition } from "@/hooks/use-action-transition";
 import { toast } from "sonner";
 import { previewReplay, replayWorkflowRun } from "@/actions/workflows/run";
-import { answerOr } from "@/lib/answer-or";
+import { requestOrFail } from "@/lib/actions/guard-request";
 import type { RunHistoryItem } from "@/lib/workflows/history";
 import { TestConfirm } from "../test-confirm";
 
@@ -26,16 +27,17 @@ const OUTCOME: Record<string, string> = { ok: "done", skipped: "skipped", failed
 export const RUN_TIME = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 function RunRow({ run }: { run: RunHistoryItem }) {
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useActionTransition();
   const status = RUN_STATUS[run.status] ?? { label: run.status, className: "bg-muted" };
 
   const [confirming, setConfirming] = useState<PreviewAction[] | null>(null);
 
   async function runAgain() {
-    const { error } = await answerOr(replayWorkflowRun(run.id), {
-      success: false,
-      error: "StreamWizard didn't answer. Look for a new run here before you try again: it may have run.",
-    });
+    const { error } = await requestOrFail(
+      () => replayWorkflowRun(run.id),
+      (error) => ({ success: false, error }),
+      "StreamWizard didn't answer. Look for a new run here before you try again: it may have run.",
+    );
     if (error) toast.error(error);
     else toast.success("Running it again with the same event.");
   }
@@ -43,10 +45,11 @@ function RunRow({ run }: { run: RunHistoryItem }) {
   /** Asks first when it does something to a viewer or the channel, like Try it. */
   function replay() {
     startTransition(async () => {
-      const { actions, error } = await answerOr(previewReplay(run.id), {
-        actions: [],
-        error: "StreamWizard didn't answer, so nothing was run. Check your connection and try again.",
-      });
+      const { actions, error } = await requestOrFail(
+        () => previewReplay(run.id),
+        (error) => ({ actions: [], error }),
+        "StreamWizard didn't answer, so nothing was run. Check your connection and try again.",
+      );
       if (error) toast.error(error);
       else if (asksBeforeTest(actions)) setConfirming(actions);
       else await runAgain();

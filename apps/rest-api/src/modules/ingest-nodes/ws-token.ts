@@ -23,8 +23,8 @@ export function wsBaseUrl(url: string): string {
  *
  * The node calls this before every dial of its role=ingest-node socket (at
  * most every few seconds, backing off to 30s). It reads the node row each
- * time: the key lookup in ingestNodeAuth is cached for an hour, and a deleted
- * node must not get a new token in that hour. The token is a 60-second
+ * time: the key lookup in ingestNodeAuth is cached for a minute, and a deleted
+ * node must not get a new token in that minute. The token is a 60-second
  * service token signed by rest-api with the node's id in its `node` claim;
  * the node can't make one for another node.
  */

@@ -13,11 +13,12 @@ import {
   Switch,
 } from "@repo/ui";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useActionTransition } from "@/hooks/use-action-transition";
 import { toast } from "sonner";
 import { createWorkflowReward } from "@/actions/workflows/rewards";
 import { TWITCH_SCOPE_COPY, TwitchConnectButton } from "@/components/shared/twitch/twitch-scope-banner";
-import { answerOr } from "@/lib/answer-or";
+import { requestOrFail } from "@/lib/actions/guard-request";
 import { useBuilderOptions } from "../builder-options";
 import { OptionPicker } from "./option-picker";
 import { rewardNotice } from "./reward-notice";
@@ -38,14 +39,15 @@ function NewRewardDialog({ open, onOpenChange, onCreated }: { open: boolean; onO
   const [inputRequired, setInputRequired] = useState(false);
   const [color, setColor] = useState("#9e7aff");
   const [needsScope, setNeedsScope] = useState(false);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useActionTransition();
   const pathname = usePathname();
 
   const create = () =>
     startTransition(async () => {
-      const { reward, error, needsScope: missing } = await answerOr(
-        createWorkflowReward({ title, cost, prompt, inputRequired, color }),
-        { reward: null, error: "StreamWizard didn't answer. Check if the reward is on your channel before you try again." },
+      const { reward, error, needsScope: missing } = await requestOrFail(
+        () => createWorkflowReward({ title, cost, prompt, inputRequired, color }),
+        (error): Awaited<ReturnType<typeof createWorkflowReward>> => ({ reward: null, error }),
+        "StreamWizard didn't answer. Check if the reward is on your channel before you try again.",
       );
       if (!reward) {
         if (missing) setNeedsScope(true);

@@ -3,19 +3,21 @@
 import { getMarkRange } from "@tiptap/core";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { ExternalLink, Pencil, Unlink } from "lucide-react";
+import type { PostLink } from "@repo/cms";
 import { Badge, IconButton, ToolbarItem, useIsMac } from "@repo/ui";
 import { useEditorWorkspace, useLinkTargets } from "@/components/content/editor/editor-workspace";
-import { describeLink } from "@/lib/cms/editor/links";
+import { currentHref, describeLink } from "@/lib/cms/editor/links";
 import { describeShortcut } from "@/lib/cms/shortcuts";
 import { FloatingBar } from "./floating-bar";
 
 /** The link the caret is in: where it goes and where it starts. */
-function linkAtCaret(editor: Editor): { href: string; from: number } | null {
+function linkAtCaret(editor: Editor): (PostLink & { from: number }) | null {
   const { selection, schema } = editor.state;
   if (!selection.empty || !editor.isActive("link")) return null;
-  const href = String(editor.getAttributes("link").href ?? "");
+  const { href: address, postId } = editor.getAttributes("link");
+  const href = String(address ?? "");
   const range = getMarkRange(selection.$from, schema.marks.link!, { href });
-  return range ? { href, from: range.from } : null;
+  return range ? { href, postId: postId ?? undefined, from: range.from } : null;
 }
 
 /** Below the link the caret is in: where it goes, without opening the dialog. */
@@ -25,7 +27,7 @@ export function LinkBar({ editor, onEdit }: { editor: Editor; onEdit: () => void
   const targets = useLinkTargets();
   const link = useEditorState({ editor, selector: ({ editor: e }) => linkAtCaret(e) });
   if (!link) return null;
-  const { title, note, open } = describeLink(link.href, targets, workspace?.siteUrl ?? null);
+  const { title, note, open } = describeLink(link, targets, workspace?.siteUrl ?? null);
 
   return (
     <FloatingBar
@@ -37,7 +39,7 @@ export function LinkBar({ editor, onEdit }: { editor: Editor; onEdit: () => void
         return (node instanceof Element ? node : node.parentElement)?.closest("a") ?? null;
       }}
     >
-      <span className="min-w-0 max-w-64 truncate px-2 text-sm" title={link.href}>
+      <span className="min-w-0 max-w-64 truncate px-2 text-sm" title={currentHref(link, targets)}>
         {title}
       </span>
       {note && (

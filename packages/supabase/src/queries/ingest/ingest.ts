@@ -84,6 +84,8 @@ export interface StreamKeyOwner {
   key_id: string;
   /** Human label of the key ("Camera 1"). */
   label: string;
+  /** The key's stored prefix, kept on the session to notice a rotation. */
+  key_prefix: string;
 }
 
 /**
@@ -102,7 +104,7 @@ export async function getStreamKeyOwner(
 ): Promise<StreamKeyOwner | null> {
   const { data, error } = await client
     .from("ingest_stream_keys")
-    .select("id, user_id, label")
+    .select("id, user_id, label, stream_key_prefix")
     .eq("stream_key_hash", hashStreamKey(streamKey))
     .eq("is_active", true)
     .maybeSingle();
@@ -111,7 +113,7 @@ export async function getStreamKeyOwner(
   if (!data) return null;
   // Not getUserActiveSubscriptionId: that answers "no plan" when its query fails.
   if (!(await usersWithActiveSubscription(client, [data.user_id], productId)).has(data.user_id)) return null;
-  return { user_id: data.user_id, key_id: data.id, label: data.label };
+  return { user_id: data.user_id, key_id: data.id, label: data.label, key_prefix: data.stream_key_prefix };
 }
 
 /**
@@ -136,6 +138,8 @@ export async function touchStreamKey(client: DBClient, keyId: string): Promise<v
 export interface IngestSessionInsert {
   user_id: string;
   key_id: string;
+  /** `StreamKeyOwner.key_prefix` of the key it was opened with. */
+  stream_key_prefix: string;
   protocol: IngestProtocol;
   remote_ip?: string | null;
   /** The ingest node that opened it (rest-api takes it from the node's key). */

@@ -1,6 +1,8 @@
 import { connect as tlsConnect } from "node:tls";
 import { alertConfig } from "./config";
+import { probeHttp, type ProbeTarget } from "./http-probe";
 import { SSL_WARN_DAYS } from "./rules/thresholds";
+import { createSslExpiryCheck, daysUntil } from "./ssl-expiry";
 import { probeStun } from "./stun";
 import type { Env, ProbeResult, Registry } from "./types";
 
@@ -9,17 +11,6 @@ import type { Env, ProbeResult, Registry } from "./types";
 // alert_state entity ids.
 
 const PROBE_TIMEOUT_MS = 10_000;
-
-interface ProbeTarget {
-  id: string;
-  url: string;
-  /** Any HTTP status below this counts as reachable (Supabase REST answers
-   * 401 without a key — still proof the service is up). */
-  okBelowStatus?: number;
-  /** Only this exact status counts as up. For endpoints that must refuse an
-   * anonymous caller, like NetBird's /api/mcp (401). */
-  expectStatus?: number;
-}
 
 /** The ws-server /health endpoint is plain HTTP on the same host/port the
  * websocket URL points at: ws(s)://host[/ws] → http(s)://host/health. */
@@ -69,29 +60,20 @@ export function publicTargets(alertEnv: Env): ProbeTarget[] {
   }
 }
 
-async function probeHttp(target: ProbeTarget): Promise<ProbeResult> {
-  const started = performance.now();
-  try {
-    const res = await fetch(target.url, {
-      method: "GET",
-      redirect: "follow",
-      signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
-      cache: "no-store",
-    });
-    const ok = target.expectStatus
-      ? res.status === target.expectStatus
-      : target.okBelowStatus
-        ? res.status < target.okBelowStatus
-        : res.ok;
-    return { id: target.id, ok, statusCode: res.status, latencyMs: performance.now() - started };
-  } catch (err) {
-    return {
-      id: target.id,
-      ok: false,
-      error: err instanceof Error ? err.message : String(err),
-      latencyMs: performance.now() - started,
-    };
+/** Fleet nodes from the registry: OBS nodes expose /health on api_url, ingest
+ * boxes on port 8090 over the tailnet. A node answers its own health check,
+ * so a redirect is not followed and counts as down. */
+export function fleetTargets(registry: Pick<Registry, "obsNodes" | "ingestNodes">): ProbeTarget[] {
+  const targets: ProbeTarget[] = [];
+  for (const node of registry.obsNodes) {
+    if (node.status !== "linked" || node.maintenance || !node.apiUrl) continue;
+    targets.push({ id: `obs-node:${node.name}`, url: `${stripSlash(node.apiUrl)}/health`, redirect: "manual" });
   }
+  for (const node of registry.ingestNodes) {
+    if (node.status !== "linked" || node.maintenance || !node.tailscaleIp) continue;
+    targets.push({ id: `ingest-node:${node.name}`, url: `http://${node.tailscaleIp}:8090/health`, redirect: "manual" });
+  }
+  return targets;
 }
 
 // --- Self-hosted NetBird (the "mesh") ---
@@ -118,7 +100,7 @@ async function meshExtraProbes(): Promise<ProbeResult[]> {
   const tls = async (): Promise<ProbeResult> => {
     const started = performance.now();
     try {
-      const { daysRemaining } = await checkCertificate(hostname);
+      const daysRemaining = daysUntil(await readCertificateExpiry(hostname), Date.now());
       const ok = daysRemaining >= SSL_WARN_DAYS;
       return {
         id: "mesh:tls",
@@ -148,32 +130,20 @@ export async function runProbes(alertEnv: Env, registry: Registry): Promise<Map<
   // injects it into this map — same id, so alert_state entity ids are stable.
   targets.push({ id: "influxdb", url: `${alertConfig.influxdbUrl.replace(/\/$/, "")}/health` });
 
-  // Fleet nodes from the registry: OBS nodes expose /health on api_url,
-  // ingest boxes on port 8090 over the tailnet.
-  for (const node of registry.obsNodes) {
-    if (node.status !== "linked" || node.maintenance || !node.apiUrl) continue;
-    targets.push({ id: `obs-node:${node.name}`, url: `${node.apiUrl.replace(/\/$/, "")}/health` });
-  }
-  for (const node of registry.ingestNodes) {
-    if (node.status !== "linked" || node.maintenance || !node.tailscaleIp) continue;
-    targets.push({ id: `ingest-node:${node.name}`, url: `http://${node.tailscaleIp}:8090/health` });
-  }
+  targets.push(...fleetTargets(registry), ...meshTargets());
 
-  targets.push(...meshTargets());
-
-  const [results, meshResults] = await Promise.all([Promise.all(targets.map(probeHttp)), meshExtraProbes()]);
+  const [results, meshResults] = await Promise.all([
+    Promise.all(targets.map((target) => probeHttp(target, PROBE_TIMEOUT_MS))),
+    meshExtraProbes(),
+  ]);
   results.push(...meshResults);
   return new Map(results.map((r) => [r.id, r]));
 }
 
 // --- SSL expiry (hourly, prod hostnames only) ---
 
-export interface SslExpiry {
-  hostname: string;
-  daysRemaining: number;
-}
-
-function checkCertificate(hostname: string): Promise<SslExpiry> {
+/** When the TLS certificate of a host ends, in ms. */
+function readCertificateExpiry(hostname: string): Promise<number> {
   return new Promise((resolve, reject) => {
     const socket = tlsConnect({ host: hostname, port: 443, servername: hostname, timeout: PROBE_TIMEOUT_MS }, () => {
       const cert = socket.getPeerCertificate();
@@ -182,8 +152,7 @@ function checkCertificate(hostname: string): Promise<SslExpiry> {
         reject(new Error(`No certificate returned for ${hostname}`));
         return;
       }
-      const daysRemaining = (new Date(cert.valid_to).getTime() - Date.now()) / (24 * 60 * 60 * 1000);
-      resolve({ hostname, daysRemaining });
+      resolve(new Date(cert.valid_to).getTime());
     });
     socket.on("error", reject);
     socket.on("timeout", () => {
@@ -195,15 +164,4 @@ function checkCertificate(hostname: string): Promise<SslExpiry> {
 
 export const SSL_HOSTNAMES = ["streamwizard.org", "staging.streamwizard.org", "overlay.streamwizard.org"];
 
-let lastSslCheckAt = 0;
-let lastSslResults: SslExpiry[] = [];
-
-/** Cert expiry, refreshed at most hourly (the tick runs every 60s). Failures
- * are skipped here — unreachability is the probe rule's job, not this one's. */
-export async function checkSslExpiry(now: Date): Promise<SslExpiry[]> {
-  if (now.getTime() - lastSslCheckAt < 60 * 60 * 1000) return lastSslResults;
-  const results = await Promise.allSettled(SSL_HOSTNAMES.map(checkCertificate));
-  lastSslCheckAt = now.getTime();
-  lastSslResults = results.filter((r): r is PromiseFulfilledResult<SslExpiry> => r.status === "fulfilled").map((r) => r.value);
-  return lastSslResults;
-}
+export const checkSslExpiry = createSslExpiryCheck({ hostnames: SSL_HOSTNAMES, readExpiry: readCertificateExpiry });

@@ -20,7 +20,7 @@ export async function resumePendingOnline(handle: typeof handleStreamOnline = ha
       events.map(async (row) => {
         const event = StreamOnlineEventSchema.parse(row);
         try {
-          await handle(event, new TwitchApi(event.broadcaster_user_id));
+          await handle(event, new TwitchApi(event.broadcaster_user_id), new Date(event.started_at));
         } catch (error) {
           reportBroadcasterError(supabase, error, "eventsub.resume-online", event.broadcaster_user_id);
         }

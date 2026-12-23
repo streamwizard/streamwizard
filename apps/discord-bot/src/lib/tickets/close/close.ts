@@ -28,6 +28,7 @@ import { findCategory, getTicketConfig } from "@/lib/tickets/config";
 import { recordTicketEvent } from "@/lib/tickets/events";
 import { TICKET_IDS } from "@/lib/tickets/ids";
 import { isStaff } from "@/lib/tickets/staff";
+import { isUnknownChannel } from "@/lib/tickets/unknown-channel";
 
 export type CloseTicketResult = "closed" | "not_a_ticket" | "already_closed" | "transcript_failed";
 
@@ -37,6 +38,9 @@ export const CLOSE_RESULT_MESSAGES: Record<Exclude<CloseTicketResult, "closed">,
   transcript_failed:
     "Couldn't finish saving this ticket's conversation, so the channel stays open. Try closing it again in a minute.",
 };
+
+const CHANNEL_LEFT =
+  "This ticket is closed, but Discord didn't let me delete the channel. Hit Close Ticket again in a minute, or delete the channel by hand.";
 
 interface FinalizeCloseOptions {
   code: DiscordTicketCloseCode;
@@ -48,6 +52,24 @@ interface FinalizeCloseOptions {
   channel: TextChannel | null;
   /** Messages saved to the transcript, when one was captured just before. */
   messageCount?: number;
+}
+
+/**
+ * Deletes a closed ticket's channel. When Discord refuses, that is reported and
+ * said in the channel, because by then the ticket itself is closed. Returns
+ * whether the channel is gone.
+ */
+async function deleteTicketChannel(channel: TextChannel, reason: string): Promise<boolean> {
+  try {
+    await channel.delete(reason);
+  } catch (error) {
+    // Another close got to it first.
+    if (isUnknownChannel(error)) return true;
+    reportError(error, "discord-bot tickets: delete channel", { channelId: channel.id });
+    await channel.send({ content: CHANNEL_LEFT, allowedMentions: { parse: [] } }).catch(() => {});
+    return false;
+  }
+  return true;
 }
 
 /**
@@ -83,14 +105,15 @@ export async function finalizeTicketClose(
   // The opener's copy. Best effort, and off the close's path.
   void sendCloseDm(guild, closed);
 
-  if (channel) await channel.delete(actor ? `Ticket closed by ${actor.user.tag}` : `Ticket closed (${code})`);
+  if (channel) await deleteTicketChannel(channel, actor ? `Ticket closed by ${actor.user.tag}` : `Ticket closed (${code})`);
   return closed;
 }
 
 // Shared by the close-confirm button, the /ticket close command and the
 // dashboard. The channel is reconciled against the archive before anything
 // else: if that fails the ticket stays open and the channel isn't deleted, so
-// no conversation is ever lost.
+// no conversation is ever lost. Closing a closed ticket whose channel is still
+// there deletes the channel.
 export async function closeTicketChannel(
   channel: TextChannel,
   closedBy: GuildMember,
@@ -99,14 +122,19 @@ export async function closeTicketChannel(
 ): Promise<CloseTicketResult> {
   const ticket = await getTicketByChannelId(supabase, channel.id);
   if (!ticket) return "not_a_ticket";
-  if (ticket.status !== "open") return "already_closed";
 
   let messageCount: number;
   try {
     messageCount = await reconcileTicketTranscript(channel, ticket);
   } catch (error) {
+    // The close that won has already deleted the channel.
+    if (ticket.status !== "open" && isUnknownChannel(error)) return "already_closed";
     reportError(error, "discord-bot tickets: transcript", { ticketId: ticket.id, ticketNumber: ticket.ticket_number });
     return "transcript_failed";
+  }
+
+  if (ticket.status !== "open") {
+    return (await deleteTicketChannel(channel, `Ticket closed by ${closedBy.user.tag}`)) ? "closed" : "already_closed";
   }
 
   const closed = await finalizeTicketClose(channel.guild, ticket, {

@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { updateTwitchTokens } from "./user";
+import { createClient } from "@supabase/supabase-js";
+import type { Database } from "../../types/supabase";
+import { getTwitchIntegrationByBroadcasterId, updateTwitchTokens } from "./user";
 
 const tokens = {
   access_token_ciphertext: "a",
@@ -31,5 +33,25 @@ describe("updateTwitchTokens", () => {
     const dbError = new Error("boom");
     const { error } = await updateTwitchTokens(fakeClient({ data: null, error: dbError }), "u1", tokens);
     expect(error).toBe(dbError);
+  });
+});
+
+describe("getTwitchIntegrationByBroadcasterId", () => {
+  const clientAnswering = (response: () => Response) =>
+    createClient<Database>("http://db.test", "key", {
+      global: { fetch: (async () => response()) as unknown as typeof fetch },
+    });
+
+  test("no account for the broadcaster is null data without an error", async () => {
+    const { data, error } = await getTwitchIntegrationByBroadcasterId(clientAnswering(() => Response.json([])), "1");
+    expect(data).toBeNull();
+    expect(error).toBeNull();
+  });
+
+  test("a failed read is an error", async () => {
+    const failing = clientAnswering(() => Response.json({ message: "boom" }, { status: 500 }));
+    const { data, error } = await getTwitchIntegrationByBroadcasterId(failing, "1");
+    expect(data).toBeNull();
+    expect(error).not.toBeNull();
   });
 });

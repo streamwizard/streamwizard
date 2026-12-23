@@ -1,4 +1,5 @@
-import type { OverlayItem, OverlaySceneWithItems } from "@repo/ui/components/overlay/types/item";
+import type { EditorScene } from "@/lib/overlays/scene-version";
+import type { OverlayItem } from "@repo/ui/components/overlay/types/item";
 
 /** An overlay and its elements, for the editor store's tests. */
 
@@ -32,7 +33,7 @@ export function makeItem(id: string, z: number, extra: Partial<OverlayItem> = {}
   };
 }
 
-export function makeScene(items: OverlayItem[], groups: OverlaySceneWithItems["groups"] = []): OverlaySceneWithItems {
+export function makeScene(items: OverlayItem[], groups: EditorScene["groups"] = []): EditorScene {
   return {
     id: "scene-1",
     user_id: "user-1",
@@ -44,6 +45,7 @@ export function makeScene(items: OverlayItem[], groups: OverlaySceneWithItems["g
     is_active: true,
     created_at: "2026-10-26T00:00:00.000Z",
     updated_at: "2026-10-26T00:00:00.000Z",
+    version: "v1",
     items,
     groups,
   };

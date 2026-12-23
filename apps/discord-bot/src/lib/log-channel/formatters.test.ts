@@ -112,6 +112,32 @@ describe("log channel formatters", () => {
     expect(failed({ publish_at: null })).toBe("The guide **Alerts** didn't go live at its time. It's a draft again.");
   });
 
+  test("a planned update: the post stays live, whatever happens to it", () => {
+    const describe = (type: Parameters<typeof event>[0], extra: Record<string, unknown> = {}) =>
+      formatPlatformEvent(
+        event(type, { content_type: "guide", title: "Alerts", slug: "alerts", update: true, ...extra }),
+      ).toJSON().description;
+    const publish_at = "2026-10-20T09:00:00.000Z";
+    expect(describe("content.scheduled", { publish_at })).toBe(
+      "An update to the guide **Alerts** goes live <t:1792486800:f> (<t:1792486800:R>).",
+    );
+    expect(describe("content.unscheduled")).toBe(
+      "The planned update to the guide **Alerts** is cancelled. The post stays live as it is.",
+    );
+    expect(describe("content.schedule_failed", { publish_at, error: "No." })).toBe(
+      "The planned update to the guide **Alerts** didn't go live at <t:1792486800:f> (<t:1792486800:R>). The post stays live as it was.",
+    );
+  });
+
+  test("content updated: says when the scheduler did it", () => {
+    const updated = (extra: Record<string, unknown>) =>
+      formatPlatformEvent(
+        event("content.updated", { content_type: "guide", title: "Alerts", slug: "alerts", minor_edit: false, ...extra }),
+      ).toJSON();
+    expect(fieldValue(updated({ scheduled: true }), "How")).toBe("Scheduled");
+    expect(updated({}).fields?.some((item) => item.name === "How")).toBe(false);
+  });
+
   test("content: the id of a post nobody could look up", () => {
     const id = "11111111-1111-4111-8111-111111111111";
     const describe = (title: string | null) =>
@@ -378,7 +404,7 @@ describe("log channel formatters", () => {
     expect(unbanned.description).toBe("**logtester** can sign in again.");
   });
 
-  test("admin roles: granted purple, revoked red, by the database", () => {
+  test("admin roles: granted purple, revoked red, by the database without an actor", () => {
     const granted = formatPlatformEvent(event("admin.role_granted", { ...identity, role: "admin" })).toJSON();
     expect(granted.title).toBe("🛡️ Admin role granted");
     expect(granted.color).toBe(TWITCH_PURPLE);
@@ -388,6 +414,21 @@ describe("log channel formatters", () => {
     const revoked = formatPlatformEvent(event("admin.role_revoked", { ...identity, role: "admin" })).toJSON();
     expect(revoked.color).toBe(DANGER_RED);
     expect(revoked.description).toBe("**logtester** is no longer **admin**.");
+    expect(fieldValue(revoked, "By")).toBe("Database");
+  });
+
+  test("admin roles changed in the dashboard name the admin", () => {
+    const actorId = "aaaaaaaa-0000-4000-8000-000000000001";
+    const payload = { ...identity, role: "admin", actor_twitch_username: "jochem" };
+    for (const type of ["admin.role_granted", "admin.role_revoked"]) {
+      const embed = formatPlatformEvent(event(type, payload, { actor_user_id: actorId })).toJSON();
+      expect(fieldValue(embed, "By")).toBe("[jochem](https://twitch.tv/jochem)");
+    }
+    // An admin without a Twitch link is still named, by user id.
+    const noTwitch = formatPlatformEvent(
+      event("admin.role_granted", { ...identity, role: "admin" }, { actor_user_id: actorId }),
+    ).toJSON();
+    expect(fieldValue(noTwitch, "By")).toBe(`\`${actorId}\``);
   });
 
   test("feedback quotes the description and shows contact as plain text", () => {

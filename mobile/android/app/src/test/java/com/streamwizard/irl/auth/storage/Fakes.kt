@@ -1,6 +1,6 @@
 package com.streamwizard.irl.auth.storage
 
-import java.security.GeneralSecurityException
+import java.security.ProviderException
 
 /**
  * Test double for [SessionCipher]: reversible, binds the AAD, and can be told to fail like a
@@ -8,6 +8,10 @@ import java.security.GeneralSecurityException
  */
 class FakeCipher : SessionCipher {
     var failDecrypt = false
+
+    /** This many decrypts fail with [temporaryFailure] first. */
+    var temporaryFailures = 0
+    var temporaryFailure: () -> Exception = { ProviderException("Keystore busy") }
     var encryptCalls = 0
 
     override fun encrypt(plaintext: ByteArray, associatedData: ByteArray): ByteArray {
@@ -17,14 +21,18 @@ class FakeCipher : SessionCipher {
     }
 
     override fun decrypt(blob: ByteArray, associatedData: ByteArray): ByteArray {
-        if (failDecrypt) throw GeneralSecurityException("key invalidated")
+        if (temporaryFailures > 0) {
+            temporaryFailures--
+            throw temporaryFailure()
+        }
+        if (failDecrypt) throw UnreadableBlobException("key invalidated")
         if (blob.size < MAGIC.size + 1 || !blob.copyOfRange(0, MAGIC.size).contentEquals(MAGIC)) {
-            throw GeneralSecurityException("bad blob")
+            throw UnreadableBlobException("bad blob")
         }
         val aadLen = blob[MAGIC.size].toInt()
         val aadStart = MAGIC.size + 1
         val aad = blob.copyOfRange(aadStart, aadStart + aadLen)
-        if (!aad.contentEquals(associatedData)) throw GeneralSecurityException("aad mismatch")
+        if (!aad.contentEquals(associatedData)) throw UnreadableBlobException("aad mismatch")
         val masked = blob.copyOfRange(aadStart + aadLen, blob.size)
         return ByteArray(masked.size) { i -> (masked[i].toInt() xor 0x5A).toByte() }
     }

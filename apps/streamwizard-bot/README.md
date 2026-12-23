@@ -4,7 +4,7 @@ The Twitch bot. It listens to everything that happens on a channel, answers chat
 
 ## What it does
 
-- **Chat commands:** someone types `!uptime`, the bot answers.
+- **Chat commands:** someone types `!uptime`, the bot answers. A command answers once every 5 seconds per channel, and a chat message gets one reply even when Twitch delivers it twice.
 - **Events:** follows, subs, gifts, raids, cheers and more. It checks each one and saves what we need.
 - **Overlays:** it sends every event to [`ws-server`](../ws-server), which passes it on to the overlays.
 - **Workflows:** raids, follows, subs, chat and more start a streamer's workflows. The bot hands those events to [`workflow-engine`](../workflow-engine), but only if the streamer has a workflow switched on for it. Off unless `REDIS_URL` is set.
@@ -15,6 +15,7 @@ The Twitch bot. It listens to everything that happens on a channel, answers chat
 |---|---|
 | `src/handlers` | Which event goes where. Start at `eventHandler.ts` |
 | `src/functions` | What happens for each event and command |
+| `src/modules` | New code, one folder per domain. `chat-commands` decides when a command answers |
 | `src/lib` | Settings, logs and the connection to Twitch |
 | `src/modules/workflows` | Handing events to the workflow engine |
 

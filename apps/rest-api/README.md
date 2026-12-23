@@ -16,10 +16,17 @@ The StreamWizard API. Twitch, our own servers and some background jobs all go th
 - `GET /api/clips/sync-status`: current sync status.
 - `/internal/backups`: backup state for web-admin's `/backups` page. Server-to-server only: web-admin signs a 60-second service token (`@repo/service-token`, scope `backups`, audience `rest-api`) per request, checked against the public keys in `REST_API_SERVICE_JWKS`. Without that (or, until the follow-up release, the old `REST_API_INTERNAL_SECRET`) the routes answer 404.
 - `/internal/auto-switcher`: what the auto scene switcher needs (settings per user, OBS commands on the user's running cloud OBS, switch reports for chat notices and the event log). Server-to-server only: a 60-second service token of `obs-auto-switcher` (scope `auto-switcher`, audience `rest-api`), checked against `REST_API_SERVICE_JWKS`; without that variable the routes answer 404. The JSON both sides speak is pinned by the fixtures in `src/modules/auto-switcher/switcher-contract/`.
-- `/api/cms-drafts`: an admin's AI agent lists and reads posts, has a text checked, adds a draft that waits for a read and proposes changes to a post (at most 50 open ones per key). The key comes from web-admin (Content, AI agents). 60 writes an hour and 120 requests a minute per key. Nothing here can publish, change or delete a post, and neither can the database role behind it. Guide: `docs/cms-agents.md`.
+- `/api/cms-drafts`: an admin's AI agent lists and reads posts, has a text checked, adds a draft that waits for a read (at most 50 waiting per key) and proposes changes to a post (at most 50 open ones per key). The key comes from web-admin (Content, AI agents). 60 writes an hour and 120 requests a minute per key. Nothing here can publish, change or delete a post, and neither can the database role behind it. Guide: `docs/cms-agents.md`.
 - `/api/auto-switcher`: the signed-in user's own switcher for the phone app (`GET /`, `PUT /place`, `PUT /frozen-time`, `PUT` and `DELETE /hold`), 30 reads and 30 writes a minute per user.
 
 EventSub notifications go through `src/modules/eventsub/registry.ts`, which dispatches to typed handlers in `src/modules/eventsub/handlers/`. All database access goes through `@repo/supabase/queries/*`; every Helix call goes through `@repo/twitch-api`.
+
+What happens when handling an event fails:
+
+- The webhook answers 503, so Twitch delivers the same message again, in two cases: we couldn't look up whose channel it is (nothing ran yet), or the handler is registered with `retryOnFailure`. Only a handler that is safe to run twice gets that option. The account deletion on `user.authorization.revoke` has it.
+- Every handler gets `happenedBy`, the time Twitch first sent the event, which stays the same when the message comes again. The account deletion keeps an account that was signed in to after it, and `stream.offline` leaves a stream alone that started after it.
+- `stream.online`, `stream.offline` and `channel.update` run after the answer to Twitch, so Twitch never repeats them. The viewer-count poller ends a stream itself when `stream.offline` never came or couldn't read or clear the live row: after three rounds without the stream on Twitch (10 to 15 minutes), or as soon as Twitch lists another stream.
+- When Twitch revokes a subscription because our webhook failed too often, `src/modules/eventsub/revoked-subscription.ts` creates it again, with retries for about an hour.
 
 ## Layout
 
@@ -32,7 +39,7 @@ src/
   sentry.ts       preloaded before index.ts
   schemas/        legacy: env and Proxmox webhook schemas
   middleware/     HTTP middleware: user auth, OBS/ingest node auth, AI agent keys, Twitch signature check, raw body, security/
-  lib/            generic helpers (R2, ws-server, Tailscale keys, node field schemas, node token JWKS)
+  lib/            generic helpers (R2, ws-server, Tailscale keys, node field schemas, node token JWKS), and what every job and shutdown is built on: interval-job.ts, background-work.ts, shutdown.ts
   jobs/           standalone background loops (asset reconciler, CMS scheduler, token validator, inactive accounts)
   modules/
     auto-switcher/ routes.ts (service), user-routes.ts (signed-in user), configs, OBS commands, switch reports, chat notices
@@ -40,6 +47,7 @@ src/
     cms/          the check and publishing of a scheduled post that is due, cleanup of blog and guide images (uploads that were never finished, files that were replaced) and of ended preview links, content-stats/ (how posts are read), monthly message about old posts
     cms-drafts/   the API for an admin's AI agent: routes.ts, schemas.ts, drafts.ts (what it can do), new-draft.ts (from its text to a draft), proposals.ts (a change to a post), store.ts (the database)
     discord-live/ go-live posts, live role, role sweeper
+    discord-tickets/ purged-files.ts (image copies of tickets whose conversation was purged)
     eventsub/     routes.ts (webhook mount), handler registry, handlers/
     obs-nodes/
       routes.ts   every /api/obs-nodes route, /instances included
@@ -54,6 +62,14 @@ src/
 
 The target layout is in [backend-services.md](../../.claude/rules/architecture/backend-services.md): a module's `routes.ts` reads and parses the request, calls plain domain functions (no Hono `Context`), and shapes the response. Zod schemas for a module's input live in its `schemas.ts`; Twitch EventSub schemas come from the shared `@repo/schemas` package. Tests sit next to the file they cover.
 
+## Jobs and shutdown
+
+`index.ts` has one `jobs` list. Everything on it starts at boot (the log says `[<name>] active`) and is stopped on SIGTERM or SIGINT. Jobs are made with `createIntervalJob()`, which never runs two passes of the same job at once.
+
+A deploy sends SIGTERM. rest-api then stops taking requests, clears the timers, and waits up to 5 seconds for open requests, running passes and background work (EventSub handlers that go on after Twitch has its answer, clip syncs, viewer count rounds). A pass that works through a list ends after the item it is on, and a clip sync ends after its page and is marked failed, so the user can start it again. What is still running after 5 seconds is cut off and reported to Sentry as `shutdown.unfinished`, with the names of the jobs and the work. A `stream.online` handler can wait almost two minutes for Twitch to list the stream, so it is the one most likely to show up there; that stream isn't tracked.
+
+The whole shutdown stays under 10 seconds, after which Docker kills a container that has no other stop grace period.
+
 ## Cloud OBS storage sweep
 
 `modules/obs-nodes/storage-sweeper.ts` deletes `obs-configs/` and `obs-media/` folders that have no `obs_instances` row, once a day (first pass 5 minutes after boot). It judges them by this environment's own database, so it is off unless `OBS_STORAGE_SWEEP_ENABLED` is `true`. Set that on the deployment itself, not in the Doppler config staging and production share, and only where the bucket holds no other environment's instances. When it runs, the log says `[obs-storage-sweeper] active`.
@@ -62,11 +78,13 @@ The target layout is in [backend-services.md](../../.claude/rules/architecture/b
 
 `jobs/cms-scheduler.ts` publishes scheduled blog posts, guides and challenges, every 30 seconds, oldest first and at most 20 per tick. `modules/cms/due-posts.ts` handles one post: it reads it, runs the publish checks of `@repo/cms` on it (the ones behind web-admin's *Publish now*), and calls `cms_finish_scheduled` with the version it checked. A post that was saved in between isn't touched; the next tick checks the new version.
 
+It also puts planned updates to live posts on the site. What it checks and publishes then is the version that was stored when the update was planned (`modules/cms/due-version.ts`), and `cms_finish_scheduled` gets the id of that version. Saving the draft in between doesn't matter. First publishes go before updates of the same time. An update that was due while rest-api was down goes live once it is back.
+
 | What happened | What the post does |
 |---------------|--------------------|
 | The checks pass, or only warn | Goes live |
-| Something blocks publishing | Back to a draft, with what the checks found in `cms_schedule_failures.problems`. The editor's banner and the Discord message name it |
-| A lookup failed, or the checks took over 10 seconds | Stays scheduled, next try after 1, 2, 4 and 4 minutes. The fifth failure turns it back into a draft |
+| Something blocks publishing | Back to a draft, or for an update: cancelled, and the post stays live as it was. What the checks found is in `cms_schedule_failures.problems`. The editor's banner and the Discord message name it |
+| A lookup failed, or the checks took over 10 seconds | Stays scheduled, next try after 1, 2, 4 and 4 minutes. The fifth failure turns it back into a draft, or cancels the update |
 | A newer web-admin wrote it (`too_new`) | The same tries, so a deploy of rest-api can catch up |
 
 `CMS_SITE_URL` has to be the same as web-admin's: the checks recognise full links to our own posts by it.
@@ -80,6 +98,10 @@ It doesn't look for files under `cms/` without a row. The key doesn't say which 
 ## Replaced image files
 
 `modules/cms/replaced-files.ts` deletes the old file of a blog or guide image that got another file in web-admin, 30 days after the replacement. Until then cached pages, share cards and open editors can still load it. Every hour (first pass 4 minutes after boot) it takes at most 100 files from `cms_replaced_files`; `cms_replaced_files_to_delete` leaves out a file that an image or a live post still uses. The file goes first and its row last, so a file that couldn't be deleted is tried again. It needs the four `R2_*` variables and logs like the one above, as `[cms-replaced-files]`. Both share `modules/cms/file-sweeper.ts`.
+
+## Files of purged Discord tickets
+
+`modules/discord-tickets/purged-files.ts` deletes the image copies of a Discord ticket once the database has purged its conversation, 12 months after it closed (`purge_old_discord_ticket_transcripts`, pg_cron, nightly). The bot keeps those copies under `discord-tickets/<guild id>/<ticket id>/`. Every 6 hours (first pass 7 minutes after boot) it takes at most 100 tickets that are purged and not yet stamped, deletes the ticket's folder and then sets `discord_tickets.transcript_files_purged_at`. A folder that couldn't be deleted leaves the ticket unstamped, so the next pass tries again. It needs the four `R2_*` variables; when it runs, the log says `[discord-ticket-files] active`, and a pass that did something logs how much.
 
 ## Ended preview links
 
@@ -133,7 +155,7 @@ PostHog needs a verified sending domain, or it refuses email to anyone outside o
 
 ## Banned accounts
 
-`jobs/banned-accounts.ts` (rules in `modules/accounts/banned-account-purge.ts`) deletes permanently banned accounts 90 days after the ban was recorded in `banned_accounts`. Bans from before that table existed get their 90 days from the migration that added it. Every 6 hours, first pass 5 minutes after boot, at most 25 deletions per run. Right before each deletion the database checks again that the ban still stands. An account with a Cloud OBS instance still up is skipped, reported to Sentry and tried again on the next run. Only the ban record stays: Twitch id, Discord id, reason and dates.
+`jobs/banned-accounts.ts` (rules in `modules/accounts/banned-account-purge.ts`) deletes permanently banned accounts 90 days after the ban was recorded in `banned_accounts`. Bans from before that table existed get their 90 days from the migration that added it. Every 6 hours, first pass 5 minutes after boot, at most 25 deletions per run. Right before each deletion the database checks again that the ban still stands. An account with a Cloud OBS instance still up is skipped, reported to Sentry and tried again on the next run. Only the ban record stays: Twitch id, Discord id, reason and dates, and the provider and id of each sign-in identity the account had (`banned_identities`).
 
 It is off unless `BANNED_ACCOUNT_DELETION_ENABLED` is `true`. Set it on the deployment itself, not in the Doppler config staging and production share. To stop the job, remove it and restart rest-api. When it runs, the log says `[banned-accounts] active`.
 

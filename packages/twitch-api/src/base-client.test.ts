@@ -13,20 +13,26 @@ process.env.TWITCH_CLIENT_ID = "test-client-id";
 process.env.TWITCH_CLIENT_SECRET = CLIENT_SECRET;
 
 let hasRefreshToken = true;
-/** What another service stored while ours was refused: its new refresh and access token. */
-let renewed: { refresh: string; access: string } | null = null;
-let refreshReads = 0;
+/** The access token another process stores after ours was refused, a moment later: only a second read finds it. */
+let renewed: string | null = null;
+let newerReads = 0;
 const loggedFailures: unknown[][] = [];
+/** False while a test wants the app client to fetch its first token. */
+let appTokenStored = true;
 
 mock.module("@repo/supabase/queries/twitch/tokens", () => ({
-  getTwitchAppToken: async () => ({ access_token: "app", expires_in: 3600, updated_at: new Date().toISOString() }),
-  getChannelAccessToken: async () => (renewed && refreshReads > 1 ? renewed.access : USER_TOKEN),
-  getChannelRefreshToken: async () => {
-    if (!hasRefreshToken) throw new Error("No refresh token found for channel");
-    refreshReads++;
-    return renewed && refreshReads > 1 ? renewed.refresh : REFRESH_TOKEN;
+  getTwitchAppToken: async () => {
+    if (!appTokenStored) throw new Error("no app token stored");
+    return { access_token: "app", expires_in: 3600, updated_at: new Date().toISOString() };
   },
-  updateChannelAccessToken: async () => {},
+  getChannelAccessToken: async () => (newerReads > 1 && renewed) || USER_TOKEN,
+  getStoredChannelTokens: async () => {
+    if (!hasRefreshToken) throw new Error("No refresh token found for channel");
+    return { accessToken: USER_TOKEN, refreshToken: REFRESH_TOKEN, refreshTokenCiphertext: "c" };
+  },
+  getNewerChannelAccessToken: async () => (++newerReads > 1 ? renewed : null),
+  storeRefreshedChannelTokens: async (_client: unknown, _channel: string, _used: unknown, grant: { access_token: string }) =>
+    grant.access_token,
   updateTwitchAppToken: async () => {},
 }));
 mock.module("@repo/metrics", () => ({ trackTwitchApiRequest: () => {}, normalizeEndpoint: (url: string) => url }));
@@ -35,11 +41,11 @@ mock.module("./token-refresh-log", () => ({ logTokenRefreshFailure: async (...ar
 const { TwitchApiBaseClient } = await import("./base-client");
 
 class Probe extends TwitchApiBaseClient {
-  app() {
-    return this.appApi().get("/users");
-  }
   user() {
     return this.clientApi().get("/videos", { params: { user_id: "123" } });
+  }
+  app() {
+    return this.appApi().get("/streams");
   }
 }
 
@@ -111,8 +117,8 @@ describe("user token refresh failure", () => {
 });
 
 test("a login another service just renewed is used, not called dead", async () => {
-  renewed = { refresh: "refresh-2", access: "access-2" };
-  refreshReads = 0;
+  renewed = "access-2";
+  newerReads = 0;
   loggedFailures.length = 0;
   axios.defaults.adapter = async (config) => {
     const refresh = config.url?.startsWith("https://id.twitch.tv/");
@@ -159,5 +165,60 @@ describe("a 401 on the app token", () => {
 
   test("refreshes a token that stopped working", async () => {
     expect(await tokenCalls(false)).toEqual({ calls: ["validate", "token", "validate", "token"], status: 401 });
+  });
+});
+
+describe("token requests", () => {
+  /**
+   * Keeps what was sent to the token endpoint and answers 200, except for the
+   * first `helix401s` Helix calls, which answer 401 so the client refreshes.
+   */
+  function recordTokenRequests(helix401s: number) {
+    const sent: InternalAxiosRequestConfig[] = [];
+    let helixCalls = 0;
+    const recording: AxiosAdapter = async (config: InternalAxiosRequestConfig) => {
+      const isToken = config.url?.startsWith("https://id.twitch.tv/");
+      if (isToken) sent.push(config);
+      const status = !isToken && helixCalls++ < helix401s ? 401 : 200;
+      const data = isToken ? { access_token: "new-token", refresh_token: "new-refresh", expires_in: 3600 } : {};
+      const response = { status, statusText: "", headers: {}, config, data } as AxiosResponse;
+      if (status === 200) return response;
+      throw new AxiosError("Request failed with status code 401", AxiosError.ERR_BAD_REQUEST, config, {}, response);
+    };
+    axios.defaults.adapter = recording;
+    return sent;
+  }
+
+  function expectFormBody(config: InternalAxiosRequestConfig, fields: Record<string, string>) {
+    expect(config.method).toBe("post");
+    expect(config.url).toBe("https://id.twitch.tv/oauth2/token");
+    expect(config.params).toBeUndefined();
+    expect(String(config.headers["Content-Type"])).toStartWith("application/x-www-form-urlencoded");
+    expect(Object.fromEntries(new URLSearchParams(String(config.data)))).toEqual({
+      client_id: "test-client-id",
+      client_secret: CLIENT_SECRET,
+      ...fields,
+    });
+  }
+
+  test("a user token refresh sends its fields as a form body", async () => {
+    const sent = recordTokenRequests(1);
+    await new Probe("broadcaster-2").user();
+
+    expect(sent).toHaveLength(1);
+    expectFormBody(sent[0]!, { grant_type: "refresh_token", refresh_token: REFRESH_TOKEN });
+  });
+
+  test("an app token request sends its fields as a form body", async () => {
+    const sent = recordTokenRequests(0);
+    appTokenStored = false;
+    try {
+      await new Probe().app();
+    } finally {
+      appTokenStored = true;
+    }
+
+    expect(sent).toHaveLength(1);
+    expectFormBody(sent[0]!, { grant_type: "client_credentials" });
   });
 });

@@ -15,7 +15,7 @@ import type { ListQuery, NewDraft } from "@/modules/cms-drafts/schemas";
 // or deletes one, and the database role behind `create` couldn't either.
 
 export type Refusal = { kind: "key_refused" } | { kind: "too_many_writes"; retryAfterS: number };
-export type CreateResult = { kind: "created"; id: string } | Refusal;
+export type CreateResult = { kind: "created"; id: string } | { kind: "too_many_drafts" } | Refusal;
 
 /** What the database functions for agents refuse. Null: something else went wrong. */
 export function refusal(error: { message: string; details?: string | null }): Refusal | null {
@@ -23,6 +23,11 @@ export function refusal(error: { message: string; details?: string | null }): Re
   if (error.message === "cms_agent_too_many_writes")
     return { kind: "too_many_writes", retryAfterS: Math.max(1, Number(error.details) || 60) };
   return null;
+}
+
+/** What the database refuses about a new draft. Null: something else went wrong. */
+export function createRefusal(error: { message: string; details?: string | null }): CreateResult | null {
+  return error.message === "cms_agent_too_many_drafts" ? { kind: "too_many_drafts" } : refusal(error);
 }
 
 /** Everything these need from the database. */
@@ -33,6 +38,8 @@ export interface DraftStore {
   missingImages: (ids: string[]) => Promise<string[]>;
   slugUse: (type: ContentType, slug: string) => Promise<SlugUse | null>;
   links: (type: ContentType, draft: ContentDraft) => Promise<LinkCheck>;
+  /** The draft with the id of the post in every link to one of ours. */
+  withPostIds: (type: ContentType, draft: ContentDraft) => Promise<ContentDraft>;
   create: (keyId: string, type: NewDraft["type"], stored: ReturnType<typeof storedFields>) => Promise<CreateResult>;
   propose: (keyId: string, proposal: StoredProposal) => Promise<ProposeResult>;
 }
@@ -123,5 +130,5 @@ export async function createDraft(
 ): Promise<CreateResult | { kind: "problems"; problems: TextProblem[] }> {
   const { draft, problems } = await read(store, input);
   if (!draft) return { kind: "problems", problems };
-  return store.create(keyId, input.type, storedFields(input.type, draft));
+  return store.create(keyId, input.type, storedFields(input.type, await store.withPostIds(input.type, draft)));
 }

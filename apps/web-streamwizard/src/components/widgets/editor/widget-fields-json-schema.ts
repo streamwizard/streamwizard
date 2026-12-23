@@ -58,7 +58,7 @@ const FIELD_DEF = {
             type: "object",
             required: ["value", "label"],
             properties: {
-              value: { type: "string" },
+              value: { type: "string", minLength: 1 },
               label: { type: "string" },
             },
             additionalProperties: false,
@@ -67,6 +67,7 @@ const FIELD_DEF = {
         {
           type: "object",
           description: "Shorthand: { value: label }. Normalised on save.",
+          propertyNames: { minLength: 1 },
           additionalProperties: { type: "string" },
         },
       ],

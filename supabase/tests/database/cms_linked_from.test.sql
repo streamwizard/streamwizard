@@ -1,7 +1,7 @@
 -- Which posts link to a post, on the site and in drafts. Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(24);
+SELECT plan(29);
 
 -- One link in a paragraph, and that paragraph in a body.
 CREATE FUNCTION pg_temp.para(href text) RETURNS jsonb LANGUAGE sql AS $$
@@ -62,6 +62,7 @@ INSERT INTO cms_content_authors (content_id, author_id)
 SELECT id, 'b6760000-0000-4000-8000-000000000001' FROM cms_content WHERE slug LIKE 'lf-%';
 
 -- Drafts only --------------------------------------------------------------------
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA pg_temp TO service_role;
 SET LOCAL ROLE service_role;
 SELECT is(pg_temp.titles(1), 'Body, Challenge block, Full address, Related, Section, Table',
   'a body, a section, a table cell, a full address, a challenge step and Related count; the post itself, other addresses, plain text and the trash do not');
@@ -112,6 +113,24 @@ SELECT is(pg_temp.titles(1), 'Body, Challenge block, Full address, Related, Sect
   'off the site, it still shows what links to it');
 SELECT is(pg_temp.titles(99), '', 'a post that does not exist has no links');
 
+-- By the id in the link ----------------------------------------------------------------
+CREATE FUNCTION pg_temp.by_id(href text, n int) RETURNS jsonb LANGUAGE sql AS $$
+  SELECT jsonb_set(pg_temp.doc(pg_temp.para(href)), '{content,0,content,1,marks,1,attrs,postId}', to_jsonb(pg_temp.post(n)::text))
+$$;
+INSERT INTO cms_content (id, type, title, slug, body) VALUES
+  (pg_temp.post(20), 'blog', 'By id', 'lf-by-id', pg_temp.by_id('/guides/lf-nowhere', 3)),
+  (pg_temp.post(21), 'blog', 'By id elsewhere', 'lf-by-id-2', pg_temp.by_id('https://other.test/guides/lf-nowhere', 3)),
+  (pg_temp.post(22), 'blog', 'Somebody else', 'lf-by-id-3', pg_temp.by_id('/guides/lf-section', 5)),
+  (pg_temp.post(23), 'blog', 'Not live', 'lf-by-id-4', pg_temp.by_id('/guides/lf-section', 1));
+SELECT is(pg_temp.titles(3), 'By id, Not live, To the draft',
+  'an id counts whatever the address says, on this site; the id of another live post means that post, and without one the address counts');
+SELECT is(pg_temp.titles(5), 'Somebody else', 'which is the one that gets it');
+SELECT matches(pg_temp.titles(1), 'Not live', 'a post that is not live is found by its id as well');
+SELECT results_eq($$SELECT * FROM cms_doc_links(pg_temp.by_id('/blog/a', 1))$$,
+  $$VALUES ('/blog/a', 'e6760000-0000-4000-8000-000000000001')$$, 'a link is its address and its id');
+SELECT results_eq($$SELECT * FROM cms_doc_links(pg_temp.doc(pg_temp.para('/blog/a')))$$,
+  $$VALUES ('/blog/a', NULL::text)$$, 'or only its address');
+
 -- Taking an address apart --------------------------------------------------------------
 SELECT is(cms_href_path('/guides/a', 'site.test'), '/guides/a', 'a site link is its own path');
 SELECT is(cms_href_path('http://SITE.test/guides/a/?x=1#y', 'site.test'), '/guides/a', 'query, anchor, slash and scheme are dropped');
@@ -123,7 +142,7 @@ SELECT ok(has_function_privilege('service_role', 'public.' || f, 'EXECUTE'), 'th
 FROM unnest(ARRAY['cms_linked_from(uuid, jsonb, text)']) f;
 SELECT ok(NOT has_function_privilege(r, 'public.' || f, 'EXECUTE'), r || ' cannot call ' || f)
 FROM unnest(ARRAY['anon', 'authenticated']) r,
-  unnest(ARRAY['cms_linked_from(uuid, jsonb, text)', 'cms_doc_hrefs(jsonb)', 'cms_href_path(text, text)']) f;
+  unnest(ARRAY['cms_linked_from(uuid, jsonb, text)', 'cms_doc_links(jsonb)', 'cms_href_path(text, text)']) f;
 
 SELECT * FROM finish();
 ROLLBACK;

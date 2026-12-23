@@ -4,7 +4,8 @@
 #
 #   1. a new migration older than the newest one on the base branch
 #      (`supabase db push` refuses it)
-#   2. a malformed name or a timestamp used twice
+#   2. a malformed name, a timestamp that is no date and time, or one used
+#      twice
 #   3. an edit to a migration that already exists on the base branch
 #      (it never runs again remotely)
 #   4. a CREATE FUNCTION for a function the base branch redefined after this
@@ -33,7 +34,13 @@ if ! git rev-parse --verify -q "$BASE" >/dev/null; then
   exit 2
 fi
 
-merge_base="$(git merge-base "$BASE" HEAD)"
+# CI checks out the PR's merge commit, whose merge base with the base branch is
+# simply that branch's tip. The branch itself is the second parent.
+branch=HEAD
+if git rev-parse --verify -q HEAD^2 >/dev/null && git merge-base --is-ancestor HEAD^1 "$BASE"; then
+  branch=HEAD^2
+fi
+merge_base="$(git merge-base "$BASE" "$branch")"
 
 # Function names defined in a file at a given revision, normalised to
 # schema.name (public when unqualified), one per line.
@@ -45,6 +52,14 @@ functions_in() {
     | tr -d '"' \
     | awk '{ if (index($0, ".") == 0) print "public." $0; else print $0 }' \
     | sort -u || true
+}
+
+# True when a 14-digit timestamp is a real date and time (YYYYMMDDHHMMSS).
+is_date_time() {
+  local ts="$1"
+  local month=$((10#${ts:4:2})) day=$((10#${ts:6:2})) hour=$((10#${ts:8:2})) minute=$((10#${ts:10:2})) second=$((10#${ts:12:2}))
+  [ "$month" -ge 1 ] && [ "$month" -le 12 ] && [ "$day" -ge 1 ] && [ "$day" -le 31 ] \
+    && [ "$hour" -le 23 ] && [ "$minute" -le 59 ] && [ "$second" -le 59 ]
 }
 
 latest_base="$(git ls-tree --name-only "$BASE" "$DIR/" | sed 's#.*/##' | grep -oE '^[0-9]{14}' | sort | tail -1 || true)"
@@ -60,6 +75,9 @@ for f in $added; do
     continue
   fi
   ts="${name:0:14}"
+  if ! is_date_time "$ts"; then
+    err "$f" "Timestamp $ts is not a date and time (YYYYMMDDHHMMSS)."
+  fi
   if [ -n "$latest_base" ] && [ "$ts" -le "$latest_base" ]; then
     err "$f" "Timestamp $ts is not newer than the latest migration on $BASE ($latest_base). Rename it to a newer timestamp, or the deploy workflow refuses it."
   fi

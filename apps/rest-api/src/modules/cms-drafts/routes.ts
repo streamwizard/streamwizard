@@ -75,6 +75,8 @@ export function createCmsDraftRoutes({ store, find, onUsed }: CmsDraftDeps): Hon
         return c.json({ id: result.id, status: "draft", reviewState: "requested" }, 201);
       case "problems":
         return refuse(c, result.problems);
+      case "too_many_drafts":
+        return c.json({ error: "50 drafts from this key wait for a read. An admin has to read some first." }, 409);
       default:
         return turnAway(c, result);
     }

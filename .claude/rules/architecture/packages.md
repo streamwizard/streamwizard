@@ -24,10 +24,10 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
 
 | Package | Use it for |
 |---------|-----------|
-| `@repo/supabase` | All Supabase clients, generated `Database` types, query modules, token helpers. |
+| `@repo/supabase` | All Supabase clients, generated `Database` types, query modules, token helpers. The one account deletion every app runs (`/queries/accounts/deletion`; an app only passes in its own services). |
 | `@repo/twitch-api` | Typed Twitch Helix client (`TwitchApi`). |
 | `@repo/twitch-eventsub` | EventSub transport and shard management; which channel a notification belongs to (`/receiving-broadcaster`); the subscriptions each channel gets (`/subscriptions`). |
-| `@repo/twitch-assets` | Twitch-derived widget data: ads, polls, predictions, labels, emotes, credits. |
+| `@repo/twitch-assets` | Twitch-derived widget data: ads, polls, predictions, labels, emotes, credits. `/request` answers the lookups the overlay route and the signed-in route share. |
 | `@repo/discord-api`, `@repo/discord-message` | Discord REST client; message builder schema, buttons, variables, limits, themes. |
 | `@repo/telegram-api` | Telegram client. |
 | `@repo/ui` | Shared React components; overlay renderers via `@repo/ui/overlay`; chat and message builders. |
@@ -42,7 +42,8 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
 | `@repo/service-token`, `@repo/node-token` | Per-service Ed25519 tokens for calls into ws-server, rest-api `/internal/*` and the discord-bot API (signing, `createServiceAuth` for the receiving side, JWKS env schemas in `/jwks`) and `Authorization: Bearer` parsing (`/bearer`); OBS/ingest node tokens. |
 | `@repo/obs-command` | Runs OBS requests on a user's own running Cloud OBS, through the node's `/obs` command route (workflow engine). Server only. |
 | `@repo/workflow-intake` | Handing events to the workflow engine's `workflow-events` queue (the bot's EventSub notifications, rest-api's stream online/offline). |
-| `@repo/ttl-cache` | The in-process TTL cache (`TtlCache`) and `MissLimiter`. Every cache, cooldown and fixed-window counter (see [caching.md](caching.md)). |
+| `@repo/ttl-cache` | The in-process TTL cache (`TtlCache`), `createWindowLimit` and `MissLimiter`. Every cache, cooldown and fixed-window counter (see [caching.md](caching.md)). |
+| `@repo/work-loop` | `startWorkLoop`: a background loop that waits between passes, can be woken early and stops quickly. |
 | `@repo/workflows` | Workflow step catalog, definition schema and validator, neutral events, conditions, variables, queue contracts ([workflows.md](workflows.md)). |
 | `@repo/user-state` | Per-user widget state service. |
 | `@repo/ws-client` | Server-to-server ws-server clients: HTTP calls into its internal endpoints (broadcast, socket revoke, ingest sessions), signed with `@repo/service-token`, and `ServiceSocket` (`/service-socket`) for reconnecting service sockets. Not a browser WebSocket client. |
@@ -63,4 +64,4 @@ Packages get the same care as apps. Based on Turborepo's guidance on [internal p
 - **Every package has a `README.md`:** what it's for, its entry points, and every env variable it reads.
 - **Tests sit next to the file** (`*.test.ts`), relative imports inside (see Imports above).
 
-**Current state:** flat `src/` roots (non-test files): `@repo/twitch-api` (20), `@repo/cms` (14), `@repo/metrics` (14), `@repo/discord-message` (12), `@repo/twitch-assets` (12), `@repo/posthog` (11), `@repo/alerting` (9, plus `rules.ts` beside `rules/`), `@repo/backups` (9). `export *` barrels as the `.` entry: ui, metrics, cms, discord-message, backups, obs-web, proxmox. `@repo/ui` exposes two big barrels, `src/index.ts` (76 re-exports, the whole shadcn kit) as `.` and `src/overlay-exports.ts` (106) as `./overlay`, and apps import the bare `@repo/ui` about 490 times. Only `@repo/ui`, `@repo/types` and `@repo/schemas` set `sideEffects`. `@repo/schemas` is the reference for a restructured package: domain folders in `src/`, one `"./*"` pattern export, no `.` entry. Restructure one package per PR, and keep the old export paths working (or update every import) in the same PR.
+**Current state:** flat `src/` roots (non-test files): `@repo/twitch-api` (20), `@repo/cms` (14), `@repo/metrics` (14), `@repo/discord-message` (12), `@repo/twitch-assets` (13), `@repo/posthog` (11), `@repo/alerting` (9, plus `rules.ts` beside `rules/`), `@repo/backups` (9). `export *` barrels as the `.` entry: ui, metrics, cms, discord-message, backups, obs-web, proxmox. `@repo/ui` exposes two big barrels, `src/index.ts` (76 re-exports, the whole shadcn kit) as `.` and `src/overlay-exports.ts` (106) as `./overlay`, and apps import the bare `@repo/ui` about 490 times. Only `@repo/ui`, `@repo/types` and `@repo/schemas` set `sideEffects`. `@repo/schemas` is the reference for a restructured package: domain folders in `src/`, one `"./*"` pattern export, no `.` entry. Restructure one package per PR, and keep the old export paths working (or update every import) in the same PR.

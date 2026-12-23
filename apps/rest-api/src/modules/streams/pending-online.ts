@@ -31,9 +31,10 @@ export async function takeOnline(event: StreamOnlineEvent): Promise<boolean> {
   }
 }
 
-export async function dropOnline(broadcasterId: string): Promise<void> {
+/** Drops what is kept from before `endedAt`. A stream that started after a late stream.offline stays. */
+export async function dropOnline(broadcasterId: string, endedAt: Date): Promise<void> {
   try {
-    await dropPendingOnline(supabase, broadcasterId);
+    await dropPendingOnline(supabase, broadcasterId, endedAt);
   } catch (error) {
     reportBroadcasterError(supabase, error, "pending-online.drop", broadcasterId);
   }

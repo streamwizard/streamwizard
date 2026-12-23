@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { walk, type Doc } from "@repo/cms";
+import { walk, withKnownPostIds, type Doc } from "@repo/cms";
 import { readAgentText, type TextProblem } from "@repo/cms/agent/agent-text";
 import type { ContentDraft } from "@repo/cms/draft/content-draft";
 import { deriveDraft, emptyDraft, placeholderSlug, slugForTitle } from "@repo/cms/draft/derive-draft";
@@ -7,13 +7,16 @@ import type { NewDraft } from "@/modules/cms-drafts/schemas";
 
 // From what an agent sent to a draft like the editor's. Pure.
 
-/** Reads one text after the other, and collects what is wrong with them. */
-export function textReader() {
+/**
+ * Reads one text after the other, and collects what is wrong with them. Which
+ * post a link goes to is for us to look up: only the ids in `known` stay.
+ */
+export function textReader(known?: ContentDraft) {
   const problems: TextProblem[] = [];
   const read = (text: unknown, where: string): Doc | null => {
     const result = readAgentText(text, where);
     problems.push(...result.problems);
-    return result.doc;
+    return withKnownPostIds(result.doc, known);
   };
   return { read, problems };
 }

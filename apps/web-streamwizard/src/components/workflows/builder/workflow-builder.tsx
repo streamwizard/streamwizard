@@ -9,7 +9,8 @@ import type { PreviewAction } from "@repo/workflows/try-it-preview";
 import { Alert, AlertDescription, AlertTitle, cn } from "@repo/ui";
 import { KeyRound } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useActionTransition } from "@/hooks/use-action-transition";
 import { toast } from "sonner";
 import { setWorkflowEnabled } from "@/actions/workflows/manage";
 import { previewTryWorkflow, tryWorkflow } from "@/actions/workflows/run";
@@ -20,7 +21,7 @@ import { useBackGuard } from "@/hooks/use-back-guard";
 import { useLeavingLinkGuard } from "@/hooks/use-leaving-link-guard";
 import { useUnsavedChangesGuard } from "@/hooks/use-unsaved-changes-guard";
 import { useWorkflowRunFeed } from "@/hooks/workflows/use-workflow-run-feed";
-import { answerOr } from "@/lib/answer-or";
+import { requestOrFail } from "@/lib/actions/guard-request";
 import { createHistoryRefresh } from "@/lib/workflows/history-refresh";
 import { followTestRun, NO_TEST_RUN, nextTestRun } from "@/lib/workflows/try-it-outcomes";
 import { stepIssues } from "@/lib/workflows/step-issues";
@@ -73,7 +74,7 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
   // The test run on the cards. A ref beside the state: a message is judged against the last one, not the last render.
   const testRun = useRef(NO_TEST_RUN);
   const [outcomes, setOutcomes] = useState<BuilderStatus["outcomes"]>(NO_TEST_RUN.outcomes);
-  const [busy, startTransition] = useTransition();
+  const [busy, startTransition] = useActionTransition();
 
   const showHistory = useWorkflowBuilderStore((s) => s.showHistory);
   const listOpen = useWorkflowBuilderStore(listOverCanvas);
@@ -174,14 +175,10 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
   async function save(wantEnabled: boolean | null, overNewer = false): Promise<boolean> {
     // What was sent becomes the saved baseline, not what the store holds when the save returns.
     const sent = { name: currentName, definition: current };
-    const { data, error, changedElsewhere: changed } = await answerOr(
-      saveWorkflow({
-        workflowId,
-        ...sent,
-        enabled: wantEnabled,
-        expectedVersion: overNewer ? null : version.current,
-      }),
-      { data: null, error: "Couldn't save: StreamWizard didn't answer. Your edits are still here, so check your connection and save again." },
+    const { data, error, changedElsewhere: changed } = await requestOrFail(
+      () => saveWorkflow({ workflowId, ...sent, enabled: wantEnabled, expectedVersion: overNewer ? null : version.current }),
+      (error): Awaited<ReturnType<typeof saveWorkflow>> => ({ data: null, error }),
+      "Couldn't save: StreamWizard didn't answer. Your edits are still here, so check your connection and save again.",
     );
     if (changed) {
       setChangedElsewhere({ wantEnabled });
@@ -208,7 +205,7 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
   const loadNewer = () => {
     setChangedElsewhere(null);
     loadedId.current = null;
-    startTransition(() => router.refresh());
+    startTransition(async () => router.refresh());
   };
 
   const saveMine = () => {
@@ -224,10 +221,11 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
         await save(true);
         return;
       }
-      const { error } = await answerOr(setWorkflowEnabled(workflowId, next), {
-        success: false,
-        error: `Couldn't switch it ${next ? "on" : "off"}: StreamWizard didn't answer. Check your connection and try again.`,
-      });
+      const { error } = await requestOrFail(
+        () => setWorkflowEnabled(workflowId, next),
+        (error) => ({ success: false, error }),
+        `Couldn't switch it ${next ? "on" : "off"}: StreamWizard didn't answer. Check your connection and try again.`,
+      );
       if (error) toast.error(error);
       else setEnabled(next);
     });
@@ -239,10 +237,11 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
   const runTest = async (values: TryItValues) => {
     testRun.current = nextTestRun(testRun.current);
     setOutcomes(testRun.current.outcomes);
-    const { error } = await answerOr(tryWorkflow(workflowId, values), {
-      success: false,
-      error: "StreamWizard didn't answer. Look in the History before you try again: it may have run.",
-    });
+    const { error } = await requestOrFail(
+      () => tryWorkflow(workflowId, values),
+      (error) => ({ success: false, error }),
+      "StreamWizard didn't answer. Look in the History before you try again: it may have run.",
+    );
     if (error) toast.error(error);
     else toast.success("Running it now. Its actions are real; chat messages are tagged [test].");
   };
@@ -254,10 +253,11 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
       return;
     }
     startTransition(async () => {
-      const { actions, error } = await answerOr(previewTryWorkflow(workflowId, values, dirty ? current : undefined), {
-        actions: [],
-        error: "StreamWizard didn't answer, so nothing was saved or run. Check your connection and try again.",
-      });
+      const { actions, error } = await requestOrFail(
+        () => previewTryWorkflow(workflowId, values, dirty ? current : undefined),
+        (error) => ({ actions: [], error }),
+        "StreamWizard didn't answer, so nothing was saved or run. Check your connection and try again.",
+      );
       if (error) toast.error(error);
       else if (tryItAsks(dirty, actions)) setConfirming({ values, actions, savesFirst: dirty });
       else await runTest(values);

@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { reportError } from "@repo/sentry";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import type { Factor } from "@repo/supabase/auth/session-strength";
 
@@ -33,9 +34,13 @@ function readBanNote(meta: Record<string, unknown> | undefined): BanNote | null 
   return { reason: ban.reason, by: String(ban.by ?? ""), at: String(ban.at ?? ""), discord: !!ban.discord };
 }
 
+/** Null when it couldn't be read, so callers must not take it for "not banned". */
 export const loadUserAuthState = cache(async (userId: string): Promise<UserAuthState | null> => {
   const { data, error } = await supabaseAdmin.auth.admin.getUserById(userId);
-  if (error || !data.user) return null;
+  if (error || !data.user) {
+    reportError(error ?? new Error("No sign-in account for this user"), "users.auth-state", { userId });
+    return null;
+  }
   const user = data.user;
 
   const bannedUntil = user.banned_until && new Date(user.banned_until).getTime() > Date.now() ? user.banned_until : null;

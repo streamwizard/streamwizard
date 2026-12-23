@@ -2,7 +2,9 @@
 //! start, retried with backoff until it works (no switching before); one
 //! user on the `auto_switcher_config` push; all after every feed reconnect
 //! (pushes sent while the socket was down are lost), at most once per
-//! [`LoaderTiming::min_gap`]; all every 5 minutes as the safety net. A failed load keeps the old config; a config that does not
+//! [`LoaderTiming::min_gap`]; all every 5 minutes as the safety net. A
+//! failed load, of one user or of all, keeps the old config and is made up
+//! for by a full load with the start's backoff. A config that does not
 //! parse keeps that user's old one; a user missing from a successful full
 //! load is disabled (decided by the runner).
 
@@ -14,6 +16,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use switcher_core::{Config, SceneRef, Settings};
 use tokio::sync::{Notify, mpsc};
+use tokio::time::Instant;
 use tracing::{info, warn};
 
 use crate::clock::Clock;
@@ -182,6 +185,37 @@ impl ReloadAll {
     }
 }
 
+/// The full load that makes up for a failed one.
+#[derive(Debug)]
+struct Retry {
+    at: Option<Instant>,
+    wait: Duration,
+}
+
+impl Retry {
+    fn new(timing: &LoaderTiming) -> Self {
+        Self {
+            at: None,
+            wait: timing.retry_first,
+        }
+    }
+
+    /// A load failed: one retry is due, however many fail until then.
+    fn failed(&mut self, timing: &LoaderTiming) {
+        if self.at.is_none() {
+            self.at = Some(Instant::now() + self.wait);
+            self.wait = (self.wait * 2).min(timing.retry_max);
+        }
+    }
+
+    async fn due(&self) {
+        match self.at {
+            Some(t) => tokio::time::sleep_until(t).await,
+            None => std::future::pending().await,
+        }
+    }
+}
+
 async fn load_all(rest: &Rest, tx: &mpsc::Sender<Msg>) -> bool {
     match rest.configs().await {
         Ok(list) => {
@@ -223,12 +257,12 @@ pub async fn run(
     let mut every = tokio::time::interval(timing.every);
     every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     every.tick().await;
+    let mut retry = Retry::new(&timing);
     loop {
+        // Every branch that gets past the select asks for a full load.
         tokio::select! {
-            _ = every.tick() => {
-                started = clock.now() + 1;
-                load_all(&rest, &tx).await;
-            }
+            _ = every.tick() => {}
+            () = retry.due() => {}
             () = all.notify.notified() => {
                 if all.wanted.load(Ordering::Relaxed) <= started {
                     continue; // a load started after the request
@@ -237,9 +271,7 @@ pub async fn run(
                 if let Some(left) = gap_end.checked_sub(clock.now() + 1).filter(|l| *l > 0) {
                     tokio::time::sleep(Duration::from_millis(left)).await;
                 }
-                started = clock.now() + 1;
                 info!("full config reload after a feed reconnect");
-                load_all(&rest, &tx).await;
             }
             user = reload.recv() => {
                 let Some(user) = user else { return };
@@ -250,12 +282,24 @@ pub async fn run(
                         Ok(_) => { warn!(user, "config of another user; ignored"); continue }
                         Err(e) => { warn!(user, error = %e, "config not the contract; old one stays"); continue }
                     },
-                    Err(e) => { warn!(user, error = %e, "config reload failed; old one stays"); continue }
+                    Err(e) => {
+                        warn!(user, error = %e, "config reload failed; old one stays, retrying with a full load");
+                        retry.failed(&timing);
+                        continue;
+                    }
                 };
                 if tx.send(msg).await.is_err() {
                     return;
                 }
+                continue;
             }
+        }
+        started = clock.now() + 1;
+        retry.at = None;
+        if load_all(&rest, &tx).await {
+            retry = Retry::new(&timing);
+        } else {
+            retry.failed(&timing);
         }
     }
 }

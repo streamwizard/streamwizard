@@ -1,7 +1,7 @@
 import { requireProductAccess } from "@/lib/require-product-access";
 import { getMissingTwitchScopes } from "@/lib/twitch/twitch-scopes";
 import { listIngestKeys } from "@/actions/irl/ingest-keys";
-import { getAutoSwitcherConfig } from "@/actions/irl/auto-switcher";
+import { getAutoSwitcherConfig } from "@/lib/obs/auto-switcher-config";
 import { CloudObsContent } from "@/components/irl/cloud-obs/cloud-obs-content";
 import { getObsPullHost } from "@/lib/obs/obs-pull-host";
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { overlayItemLiveStatesSchema, type OverlayItemLiveState } from "@repo/schemas/overlay-live";
-import { LiveStatesProvider, OverlaySceneCanvas, useLiveOverlay, type LiveOverlayLoad } from "@repo/ui/overlay";
+import { fetchOk, LiveStatesProvider, OverlaySceneCanvas, useLiveOverlay, type LiveOverlayLoad } from "@repo/ui/overlay";
 import type { OverlayItem, OverlayScene } from "@repo/ui/components/overlay/types/item";
 import { useCallback } from "react";
 import { ClipsWidgetContainer } from "@/components/overlay/widgets/clips-widget-container";
@@ -15,13 +15,13 @@ const OVERLAY_WIDGETS = [
 /** The overlay as it is on stream: the design, plus what workflows show, hide and change while it's open. */
 export function LiveOverlayCanvas({ scene, items, liveStates }: { scene: OverlayScene; items: OverlayItem[]; liveStates: OverlayItemLiveState[] }) {
   const token = scene.subscriber_token;
-  const reload = useCallback(async (): Promise<LiveOverlayLoad | null> => {
-    const response = await fetch("/api/overlay/live", { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
-    if (!response.ok) return null;
+  const reload = useCallback(async (): Promise<LiveOverlayLoad> => {
+    const response = await fetchOk("/api/overlay/live", { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
     // Our own server's rows, the same ones the page was rendered with.
     const body = (await response.json()) as { items?: OverlayItem[]; liveStates?: unknown };
     const states = overlayItemLiveStatesSchema.safeParse(body.liveStates);
-    return Array.isArray(body.items) && states.success ? { items: body.items, liveStates: states.data } : null;
+    if (!Array.isArray(body.items) || !states.success) throw new Error("The overlay answered something else than its elements");
+    return { items: body.items, liveStates: states.data };
   }, [token]);
 
   const live = useLiveOverlay({ scene, items, liveStates, reload });

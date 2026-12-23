@@ -1,4 +1,4 @@
--- Shared workflows (20261230101000): makers only read their own row, a submission belongs to the workflow's owner and its live version,
+-- Shared workflows (20270221101000): makers only read their own row, a submission belongs to the workflow's owner and its live version,
 -- and an approval only takes what the admin looked at.
 -- Run: supabase test db --local
 BEGIN;
@@ -22,6 +22,7 @@ $$;
 CREATE FUNCTION pg_temp.shared() RETURNS public.shared_workflows LANGUAGE sql AS $$
   SELECT * FROM public.shared_workflows WHERE workflow_id = '61400000-0000-4000-8000-0000000000c1'
 $$;
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA pg_temp TO service_role;
 
 -- Who may touch it -------------------------------------------------------------
 SET LOCAL ROLE anon;

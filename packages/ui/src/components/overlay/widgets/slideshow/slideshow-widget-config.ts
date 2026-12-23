@@ -1,4 +1,5 @@
 import { MEDIA_WIDGET_FITS, type MediaWidgetFit } from "../media/media-widget-config";
+import { clamped, oneOf } from "../../lib/config-values";
 
 /**
  * Several pictures taking turns in one spot: sponsors, socials, a schedule.
@@ -35,16 +36,6 @@ export interface SlideshowWidgetItemConfig {
 
 export function createDefaultSlideshowWidgetConfig(): SlideshowWidgetItemConfig {
   return { images: [], intervalSeconds: 5, transition: "fade", shuffle: false, fit: "contain", rounding: 0 };
-}
-
-function oneOf<T extends string>(value: unknown, options: readonly T[], fallback: T): T {
-  return options.includes(value as T) ? (value as T) : fallback;
-}
-
-function clamped(value: unknown, range: { min: number; max: number }, fallback: number): number {
-  return typeof value === "number" && Number.isFinite(value)
-    ? Math.min(range.max, Math.max(range.min, value))
-    : fallback;
 }
 
 /** Fills gaps and clamps a stored config, so a partial or old row still renders. */

@@ -8,7 +8,7 @@ Automated PostgreSQL backup service for Supabase. Runs on a schedule, compresses
 - All table data
 - Indexes, views, functions, triggers, sequences, constraints
 - RLS policies and privileges (GRANT/REVOKE)
-- Global roles and permissions (`pg_dumpall --globals-only`)
+- Global roles and permissions, without role passwords (`pg_dumpall --globals-only --no-role-passwords`). If this part fails, the backup is still kept and the notification and status file carry a warning.
 
 ## Stack
 
@@ -76,6 +76,8 @@ docker compose exec supabase-backup python -c "from backup import run_backup; ru
 
 ## Configuration
 
+Set these in `.env`. `docker-compose.yml` passes them on, except `BACKUP_DIR`: that path is inside the container, so change the mounted volume instead.
+
 | Variable | Default | Description |
 |---|---|---|
 | `SUPABASE_URL` | required | Postgres connection string (without password) |
@@ -119,6 +121,15 @@ gpg --decrypt streamwizard-2026-06-01_01-00.sql.gz.gpg | zcat | docker exec -i t
 # 4. Clean up when done: removes container and all data
 docker rm -f temp-db
 ```
+
+## Tests
+
+```bash
+pip install -r requirements.txt
+python -m unittest backup_test
+```
+
+They need `gpg`, but no database or network. CI runs them on every PR that touches this folder.
 
 ## GDPR notes
 

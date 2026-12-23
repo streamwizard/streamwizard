@@ -157,8 +157,9 @@ export interface PlatformEventPayloads {
   "user.unbanned": SubjectIdentity & ActorIdentity & { discord_unbanned?: boolean | null };
   /** Signup whose Twitch id another account already holds: no Twitch integration was created. */
   "user.twitch_conflict": SubjectIdentity & { existing_user_id?: string | null };
-  "admin.role_granted": SubjectIdentity & { role: string };
-  "admin.role_revoked": SubjectIdentity & { role: string };
+  /** Written by the trigger on user_roles. The actor is set for changes made in the dashboard. */
+  "admin.role_granted": SubjectIdentity & ActorIdentity & { role: string };
+  "admin.role_revoked": SubjectIdentity & ActorIdentity & { role: string };
   "feedback.submitted": SubjectIdentity & {
     feedback_id: string;
     title: string;
@@ -241,7 +242,8 @@ export interface PlatformEventPayloads {
 
   /** `scheduled`: the rest-api scheduler published it at its time, for the admin who scheduled it. */
   "content.published": ContentEvent & { first_publish: boolean; scheduled?: boolean };
-  "content.updated": ContentEvent & { minor_edit: boolean };
+  /** `scheduled`: a planned update that went live at its time. */
+  "content.updated": ContentEvent & { minor_edit: boolean; scheduled?: boolean };
   "content.unpublished": ContentEvent;
   "content.archived": ContentEvent;
   "content.trashed": ContentEvent & { was_public: boolean };
@@ -253,10 +255,11 @@ export interface PlatformEventPayloads {
     total: number;
     posts: OutdatedPost[];
   };
-  "content.scheduled": ContentEvent & { publish_at: string };
-  "content.unscheduled": ContentEvent;
-  /** The post went back to a draft; `publish_at` is the time it missed, `error` says why, in words for a person. */
-  "content.schedule_failed": ContentEvent & { publish_at?: string | null; error: string };
+  /** `update`: it is about a planned update to a live post, here and in the two below. */
+  "content.scheduled": ContentEvent & { publish_at: string; update?: boolean };
+  "content.unscheduled": ContentEvent & { update?: boolean };
+  /** The post went back to a draft, or stays live as it was; `publish_at` is the time it missed, `error` says why, in words for a person. */
+  "content.schedule_failed": ContentEvent & { publish_at?: string | null; error: string; update?: boolean };
   /** Emitted by cms_add_comment, once per comment. */
   "content.commented": ContentEvent & {
     comment_id: string;
@@ -264,6 +267,8 @@ export interface PlatformEventPayloads {
     reply: boolean;
     /** The heading it is about, when it is about one. */
     section?: string | null;
+    /** The text of the post it is about, when it is about one. First 200 characters. */
+    quote?: string | null;
     /** First 200 characters. */
     excerpt: string;
     /**

@@ -22,6 +22,10 @@ export type AuthorizedOverlayItem = {
   config: Json;
 };
 
+/** PostgREST's "no row" from a `.single()` query. Any other error is a failed lookup. */
+const NO_ROW = "PGRST116";
+
+/** The item behind a (token, item id) pair, or null when there is none. Throws when a lookup fails. */
 export async function resolveOverlayItem(
   subscriberToken: unknown,
   overlayItemId: unknown,
@@ -29,14 +33,15 @@ export async function resolveOverlayItem(
   if (!isPlausibleToken(subscriberToken) || typeof overlayItemId !== "string" || !isUuid(overlayItemId)) {
     return null;
   }
-  const { data: scene } = await getOverlaySceneBySubscriberToken(supabaseAdmin, subscriberToken);
+  const { data: scene, error: sceneError } = await getOverlaySceneBySubscriberToken(supabaseAdmin, subscriberToken);
+  if (sceneError) throw sceneError;
   if (!scene) return null;
   // Scoped by scene id, so an item from another scene never matches.
-  const { data: item } = await getOverlayItemById(supabaseAdmin, overlayItemId, scene.id);
+  const { data: item, error: itemError } = await getOverlayItemById(supabaseAdmin, overlayItemId, scene.id);
+  if (itemError && itemError.code !== NO_ROW) throw itemError;
   if (!item) return null;
   return { userId: scene.user_id, type: item.type, config: item.config };
 }
-
 
 export function isUuid(value: unknown): value is string {
   return typeof value === "string" && isGuid(value);

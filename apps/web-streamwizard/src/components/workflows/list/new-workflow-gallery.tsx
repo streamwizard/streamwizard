@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useTransition } from "react";
+import { useActionTransition } from "@/hooks/use-action-transition";
 import { toast } from "sonner";
 import { Plus } from "lucide-react";
 import { Card, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Button } from "@repo/ui";
@@ -11,7 +11,7 @@ import { WORKFLOW_TEMPLATES } from "@repo/workflows/templates/templates";
 import { createBlankWorkflow, createWorkflowFromTemplate } from "@/actions/workflows/manage";
 import { StepIcon } from "@/components/workflows/step-icon";
 import { StepTile } from "@/components/workflows/step-tile";
-import { answerOr } from "@/lib/answer-or";
+import { requestOrFail } from "@/lib/actions/guard-request";
 import { browserTimeZone } from "@/lib/workflows/time-zone";
 
 const TRIGGERS = listSteps({ kind: "trigger" });
@@ -19,14 +19,15 @@ const TRIGGERS = listSteps({ kind: "trigger" });
 /** Ready-made recipes first, "start from scratch" last. Each makes the workflow and opens it in the builder. */
 export function NewWorkflowGallery({ atLimit, products }: { atLimit: boolean; products: readonly string[] }) {
   const router = useRouter();
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useActionTransition();
 
   function create(make: () => Promise<{ data: { workflowId: string } | null; error: string | null }>) {
     startTransition(async () => {
-      const { data, error } = await answerOr(make(), {
-        data: null,
-        error: "StreamWizard didn't answer. Check if the new workflow is in your list before you try again.",
-      });
+      const { data, error } = await requestOrFail(
+        make,
+        (error) => ({ data: null, error }),
+        "StreamWizard didn't answer. Check if the new workflow is in your list before you try again.",
+      );
       if (error || !data) {
         toast.error(error ?? "Couldn't make that workflow. Try again in a minute.");
         return;

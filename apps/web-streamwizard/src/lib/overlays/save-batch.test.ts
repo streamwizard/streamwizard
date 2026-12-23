@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { idsToRemove, mergeSavedItemRows, overlayItemRowChanged } from "./save-batch";
+import { mergeSavedItemRows, overlayItemRowChanged } from "./save-batch";
 
 const stored = {
   id: "a",
@@ -19,17 +19,6 @@ const stored = {
 
 /** What the save would write for `stored` unchanged: no timestamps. */
 const { created_at: _c, updated_at: _u, ...unchanged } = stored;
-
-describe("idsToRemove", () => {
-  it("removes what was deleted in this tab and leaves what was added elsewhere", () => {
-    const stored = ["kept", "deleted-here", "added-elsewhere"];
-    expect(idsToRemove(stored, new Set(["kept"]), ["kept", "deleted-here"])).toEqual(["deleted-here"]);
-  });
-
-  it("removes nothing that is already gone", () => {
-    expect(idsToRemove(["kept"], new Set(["kept"]), ["kept", "gone-already"])).toEqual([]);
-  });
-});
 
 describe("overlayItemRowChanged", () => {
   it("skips an item the save would write back as it is", () => {

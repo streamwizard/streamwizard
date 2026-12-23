@@ -28,6 +28,9 @@ out that `NODE_ID`, along with the rest of the node's `.env`, during linking.
    `http://<tailscale-ip>:3000` once it has joined Tailscale (step 5). Set it
    by hand only to override that, e.g. with a Cloudflare Tunnel hostname when
    browsers outside the tailnet need to reach the node.
+   When set, it is the node's base address: `http://` or `https://`, a host,
+   and an optional port and path, with no username, password, query or
+   fragment.
 
    Everything else about the physical node — `gpu_bus_id`, `total_vram_mb`,
    `ram_total_mb`, `cpu_cores`, `gpu_model`, `storage_total_mb`, `hostname`,
@@ -48,7 +51,9 @@ out that `NODE_ID`, along with the rest of the node's `.env`, during linking.
    Add `--ref=<branch-or-tag>` to install a node from something other than
    `production`. It selects which `docker-compose.yml` / `.env.example` the
    script fetches, and sets `OBS_IMAGE_TAG` in the node's `.env` to `edge`, the
-   staging build. Change that value to run another build.
+   staging build of the manager. Change that value to run another build. The
+   OBS image stays on `:latest` unless `OBS_INSTANCE_IMAGE` is set (README,
+   "Updating a node").
 
 3. **Admin runs that command on the new VM.** `install.sh` provisions the
    host (NVIDIA driver if missing — with one automatic reboot and resume —
@@ -62,7 +67,7 @@ out that `NODE_ID`, along with the rest of the node's `.env`, during linking.
 
    {
      "token": "<claim-token>",
-     "gpu_bus_id": "00000000:00:10.0",
+     "gpu_bus_id": "PCI:0:16:0",
      "vram_total_mb": 8192,
      "ram_total_mb": 32768,
      "cpu_cores": 8,
@@ -71,7 +76,8 @@ out that `NODE_ID`, along with the rest of the node's `.env`, during linking.
    }
    ```
 
-   (`gpu_bus_id`/`vram_total_mb`/`gpu_model` from `nvidia-smi`, `ram_total_mb`
+   (`gpu_bus_id`/`vram_total_mb`/`gpu_model` from `nvidia-smi`, the bus id
+   converted to Xorg's decimal form, `ram_total_mb`
    from `/proc/meminfo`, `cpu_cores` from `nproc`, `storage_total_mb` from
    `df` on the root filesystem.) This lives in `rest-api` rather than the
    Next.js panel app — it's a machine-to-machine endpoint with no Supabase
@@ -110,14 +116,22 @@ out that `NODE_ID`, along with the rest of the node's `.env`, during linking.
    { "tailscale_ip": "100.64.0.10" }
    ```
 
-   rest-api stores `tailscale_ip` on the row and, if `api_url` is still
-   blank, sets it to `http://<tailscale_ip>:3000`. An admin-set `api_url` is
+   `tailscale_ip` is the node's tailnet IPv4 address (`tailscale ip -4`,
+   inside `100.64.0.0/10`); any other value gets a 400. rest-api stores it on
+   the row and, if `api_url` is still blank, sets it to
+   `http://<tailscale_ip>:3000`. An admin-set `api_url` is
    never overwritten. The node then **writes `.env`** from the claim response
    (including `TAILSCALE_IP`) and **sets its own hostname** to the returned
    `hostname` (`hostnamectl set-hostname`, `/etc/hosts`' `127.0.1.1` line, and
    `tailscale set --hostname`) before bringing the stack up. This is what
    makes a freshly imaged, generically-named VM identify itself correctly —
    matching what the panel already calls it — with no manual rename step.
+
+6. **Admin sets `PANEL_ORIGIN`.** `install.sh` writes `PANEL_ORIGIN=*`, and
+   with that the viewer has no controls (see
+   [below](#selkies-viewer-in-a-panel-frame)). Put the origins of the web app
+   and web-admin in the node's `.env` and recreate the `api` container:
+   `docker compose up -d --no-deps api` in `/opt/obs-instance-manager`.
 
 ## Automated Tailscale join
 

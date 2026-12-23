@@ -14,7 +14,8 @@ plane:
   POST /api/ingest-nodes/session-stats      -> 202 {} (the 30 s batches)
   POST /api/ingest-nodes/me/ws-token        -> 404 (no ws-server here; the
         ingest backs off and drops its 1 s stats frames)
-  GET  /api/ingest-nodes/live-sessions/<id> -> 404 (no phone sessions)
+  GET  /api/ingest-nodes/live-sessions/<id> -> 404 {"revoked": true} (no phone
+        sessions; the ingest takes only this 404 as rest-api's answer)
   GET  /internal/active-sessions -> 200 {"active": <sessions opened and not
         ended>} (ingest-control's; swl-ingest.sh asks the Rust ingest's
         `ingest health --json` instead since SWIRL-427)
@@ -174,7 +175,7 @@ def make_server(bind, port, node_key, stream_key, output_keys, log=print):
         def do_GET(self):
             if self.path.startswith(PREFIX + "live-sessions/"):
                 if self.authorized("live-session"):
-                    self.reply(404, {"error": "Session not found"})
+                    self.reply(404, {"error": "Session not found", "revoked": True})
                 return
             if self.path != "/internal/active-sessions":
                 return self.reply(404)

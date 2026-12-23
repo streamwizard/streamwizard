@@ -1,34 +1,15 @@
 "use client";
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@repo/ui";
-import { relativeTime } from "@/lib/relative-time";
+import { RestoreChangesDialog, savedAgo } from "@repo/ui/components/restore-changes-dialog";
 import type { OverlayDraftPrompt } from "@/hooks/overlays/use-overlay-draft";
 
-export function RestoreDraftDialog({ open, savedAt, onRestore, onDiscard }: OverlayDraftPrompt) {
+export function RestoreDraftDialog({ open, savedAt, savedElsewhere, onRestore, onDiscard }: OverlayDraftPrompt) {
   return (
-    <AlertDialog open={open} onOpenChange={(next) => !next && onDiscard()}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Pick up where you left off?</AlertDialogTitle>
-          <AlertDialogDescription>
-            You have changes from {relativeTime(savedAt)} that were never saved. Bring
-            them back, or start from the version that is saved.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel onClick={onDiscard}>Use the saved one</AlertDialogCancel>
-          <AlertDialogAction onClick={onRestore}>Restore my changes</AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <RestoreChangesDialog open={open} onRestore={onRestore} onDiscard={onDiscard}>
+      You have changes from {savedAgo(savedAt)} that were never saved. Bring
+      them back, or start from the version that is saved.
+      {savedElsewhere &&
+        " This overlay was also saved somewhere else since. If you restore and save, your changes replace that version. Widgets that were added there stay."}
+    </RestoreChangesDialog>
   );
 }

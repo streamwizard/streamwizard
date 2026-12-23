@@ -80,13 +80,8 @@ impl Downlink {
 
     pub(super) fn on_clock_map(&mut self, map: ClockMap) {
         self.stats.clock_maps += 1;
-        let subscribed = |slot: u8| {
-            self.desired
-                .as_ref()
-                .is_some_and(|d| d.entries.iter().any(|e| e.slot == slot))
-        };
         for e in map.entries {
-            if !subscribed(e.slot) || !self.clock_maps.apply(e) {
+            if !self.is_subscribed(e.slot) || !self.clock_maps.apply(e) {
                 self.stats.clock_map_entries_ignored += 1;
             }
         }
@@ -107,7 +102,16 @@ impl Downlink {
             return;
         }
         self.pending = false;
+        // About when the ingest sent this.
+        let sent_us = now_us.saturating_sub(self.clock_uncertainty_us(now_us));
         for s in fs.slots {
+            if !s.state.has_session()
+                && !self.states.contains_key(&s.slot)
+                && let Some(until) = self.old_feed_until.get_mut(&s.slot)
+            {
+                // The new feed isn't live: all it sent so far is the old one's.
+                *until = sent_us.max(*until);
+            }
             if !s.state.has_session() {
                 self.keyframe_wanted.remove(&s.slot);
                 // Frames already held still play out with their map.

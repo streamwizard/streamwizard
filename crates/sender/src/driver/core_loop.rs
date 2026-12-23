@@ -190,6 +190,7 @@ impl Core {
             }
             State::Disconnected | State::Stopped | State::Failed => {}
         }
+        self.retry_rebinds(now)?;
         self.link_hellos(now)?;
         let rate = self.shared.pacing_rate_kbps.load(Ordering::Relaxed);
         if rate != self.pacing_rate_kbps {
@@ -274,6 +275,9 @@ impl Core {
             }
         }
         for l in &self.links {
+            if let Some(r) = l.rebind_retry {
+                next = next.min(r.at_us);
+            }
             if (!l.answered || !l.was_alive) && !l.hello_quiet(&self.uplink, now) {
                 next = next.min(l.next_hello_us);
             }

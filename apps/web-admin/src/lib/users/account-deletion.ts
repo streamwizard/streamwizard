@@ -1,0 +1,48 @@
+import { cmsTags } from "@repo/cms";
+import { destroyInstancesOnNodes } from "@repo/node-token/teardown";
+import { reportError } from "@repo/sentry";
+import { supabaseAdmin } from "@repo/supabase/next/admin";
+import { createAccountDeleter, type DeleteAccountResult } from "@repo/supabase/queries/accounts/deletion";
+import { accountDeletionRows } from "@repo/supabase/queries/accounts/deletion-rows";
+import { TwitchApi } from "@repo/twitch-api";
+import { getAssetsStorage } from "@/lib/assets-storage";
+import { revalidateCms } from "@/lib/cms/publish/revalidate";
+import { getDiscordContext } from "@/lib/discord/api";
+import { removeVerifiedRole } from "@/lib/discord/verified-role";
+import { revokeWsSockets } from "@/lib/ws-revoke";
+
+/**
+ * Deletes a user's account in an admin's name. The steps and their order are
+ * shared with the user's own "Delete account" and rest-api and live in
+ * @repo/supabase/queries/accounts/deletion; this wires web-admin's services.
+ * With `banDiscord` they're banned from the Discord server instead of only
+ * losing the Verified Member role. Call it only after the admin check.
+ */
+export function deleteUserAccount(
+  userId: string,
+  { actorUserId, banDiscord }: { actorUserId: string; banDiscord: boolean },
+): Promise<DeleteAccountResult> {
+  const deleteAccount = createAccountDeleter({
+    ...accountDeletionRows(supabaseAdmin),
+    revokeTwitchToken: (twitchUserId) => new TwitchApi(twitchUserId).auth.revokeUserToken(),
+    deleteEventSubSubscriptions: (twitchUserId) => new TwitchApi().eventsub.deleteAllSubscriptions(twitchUserId),
+    leaveDiscord: async (discordUserId) => {
+      const discord = getDiscordContext();
+      if (!discord) {
+        if (banDiscord) throw new Error("Discord isn't configured for web-admin");
+        return;
+      }
+      if (banDiscord) await discord.api.members.ban(discordUserId, { reason: "StreamWizard account deleted by an admin" });
+      else await removeVerifiedRole(supabaseAdmin, discord, discordUserId);
+    },
+    // web-admin's node key signs admin tokens only.
+    destroyObsInstances: (instances, ownerId) => destroyInstancesOnNodes(instances, ownerId, { adminUserId: actorUserId }),
+    storage: getAssetsStorage(),
+    revokeSockets: (id) => revokeWsSockets(id, "all"),
+    refreshWorkflowLibrary: async () => {
+      await revalidateCms([cmsTags.workflows], "immediate");
+    },
+    report: reportError,
+  });
+  return deleteAccount(userId, { reason: "admin", revokeTwitch: true, actorUserId });
+}

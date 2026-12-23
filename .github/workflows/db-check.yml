@@ -19,6 +19,9 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Test the check itself
+        run: bash .github/scripts/check-migrations.test.sh
+
       - name: Check new migrations against the base branch
         env:
           BASE_REF: ${{ github.base_ref }}
@@ -44,3 +47,25 @@ jobs:
 
       - name: Run database tests (supabase/tests)
         run: supabase test db
+
+      # The committed types are what `bun run gen-types` writes from this
+      # database, with nothing added or left out by hand.
+      - name: Generate types from the fresh database
+        run: supabase gen types typescript --local --schema public > "$RUNNER_TEMP/supabase.ts"
+
+      - name: Compare with the committed types
+        run: |
+          if ! diff -u packages/supabase/src/types/supabase.ts "$RUNNER_TEMP/supabase.ts"; then
+            echo "::error file=packages/supabase/src/types/supabase.ts::The generated types don't match the migrations. Run 'bun run gen-types' on a local database that has this branch's migrations, or commit the file from the supabase-types artifact of this run."
+            exit 1
+          fi
+
+      # For a branch written without a local database.
+      - name: Keep the generated types
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: supabase-types
+          path: ${{ runner.temp }}/supabase.ts
+          if-no-files-found: ignore
+          retention-days: 7

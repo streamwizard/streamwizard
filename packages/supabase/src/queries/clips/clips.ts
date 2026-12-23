@@ -173,18 +173,8 @@ export async function editClipFolder(client: DBClient, folderId: string, folderN
   }
 }
 
+/** Deletes the folder; its subfolders and their entries go with it (ON DELETE CASCADE). */
 export async function deleteClipFolder(client: DBClient, folderId: string) {
-  const { data: children, error: childrenError } = await client
-    .from("clip_folders")
-    .select("id")
-    .eq("parent_folder_id", folderId);
-
-  if (childrenError) throw childrenError;
-
-  for (const child of children ?? []) {
-    await deleteClipFolder(client, child.id);
-  }
-
   const { error } = await client.from("clip_folders").delete().eq("id", folderId);
   if (error) throw error;
 }
@@ -353,13 +343,11 @@ export async function countClipsByUserId(client: DBClient, userId: string): Prom
   return count ?? 0;
 }
 
-/** Newest clips of one channel, with folder info, for the stream page strip. */
+/** Newest clips of one channel, with folder info, for the stream page strip. The function reads only those rows. */
 export async function getRecentClipsByBroadcaster(client: DBClient, broadcasterId: string, limit: number) {
   return client
-    .rpc("get_all_clips_with_folders")
-    .eq("broadcaster_id", broadcasterId)
-    .order("created_at_twitch", { ascending: false })
-    .limit(limit);
+    .rpc("get_clips_with_folders", { p_broadcaster_id: broadcasterId, p_limit: limit })
+    .order("created_at_twitch", { ascending: false });
 }
 
 export async function getLatestClipByUserId(client: DBClient, userId: string) {
@@ -382,23 +370,28 @@ export async function getMostViewedClipByUserId(client: DBClient, userId: string
     .maybeSingle();
 }
 
+/**
+ * The channel a clip belongs to, for a user who may use it: the clip is the
+ * user's own, or the user has filed it in one of their folders. Null for any
+ * other clip, as for one that doesn't exist.
+ */
 export async function getClipBroadcasterId(client: DBClient, clipId: string, userId: string): Promise<string | null> {
-  const { data: ownedRows } = await client
+  const { data: clip, error } = await client
     .from("clips")
-    .select("broadcaster_id")
+    .select("broadcaster_id, user_id")
     .eq("twitch_clip_id", clipId)
-    .eq("user_id", userId)
-    .order("created_at", { ascending: false })
-    .limit(1);
+    .maybeSingle();
 
-  if (ownedRows?.[0]?.broadcaster_id) return ownedRows[0].broadcaster_id;
+  if (error) throw error;
+  if (!clip) return null;
+  if (clip.user_id === userId) return clip.broadcaster_id;
 
-  const { data: anyRows } = await client
-    .from("clips")
-    .select("broadcaster_id")
-    .eq("twitch_clip_id", clipId)
-    .order("created_at", { ascending: false })
-    .limit(1);
+  const { count, error: filedError } = await client
+    .from("clip_folder_junction")
+    .select("id", { count: "exact", head: true })
+    .eq("clip_id", clipId)
+    .eq("user_id", userId);
 
-  return anyRows?.[0]?.broadcaster_id ?? null;
+  if (filedError) throw filedError;
+  return count ? clip.broadcaster_id : null;
 }

@@ -108,6 +108,12 @@ export async function getOverlaySceneBySlug(client: DBClient, slug: string) {
   return { scene, items: items ?? [], error: null };
 }
 
+/**
+ * Creates a scene and returns the stored row. For a scene created with the
+ * owner's own client the database keeps the name part of `payload.slug` and
+ * draws the 16-character random suffix itself, so read the slug from the
+ * returned row, never from the payload.
+ */
 export async function createOverlayScene(client: DBClient, payload: OverlaySceneInsert) {
   return client.from("overlay_scenes").insert(payload).select().single();
 }
@@ -150,17 +156,26 @@ export async function getAllOverlayItemsByScene(client: DBClient, sceneId: strin
     .order("z_index", { ascending: true });
 }
 
-/** Embed / OBS: load scene by UUID without enforcing `user_id`; any `is_active` state */
-export async function getOverlaySceneByIdForEmbed(client: DBClient, sceneId: string) {
-  return client.from("overlay_scenes").select("*").eq("id", sceneId).maybeSingle();
-}
+/** What the overlay page needs to render a scene. It is sent to the browser, so keep it to that. */
+export const OVERLAY_SCENE_PLAYBACK_COLUMNS =
+  "id, user_id, name, slug, subscriber_token, width, height, render_mode, is_active, created_at, updated_at" as const;
 
 /** Same filters as getActiveOverlaySceneBySlug but `.maybeSingle()` — missing slug is not an error row */
 export async function getActiveOverlaySceneBySlugMaybe(client: DBClient, slug: string) {
   return client
     .from("overlay_scenes")
-    .select("*")
+    .select(OVERLAY_SCENE_PLAYBACK_COLUMNS)
     .eq("slug", slug)
+    .eq("is_active", true)
+    .maybeSingle();
+}
+
+/** The same scene by its subscriber token, for a page that is already open. */
+export async function getActiveOverlaySceneBySubscriberToken(client: DBClient, token: string) {
+  return client
+    .from("overlay_scenes")
+    .select(OVERLAY_SCENE_PLAYBACK_COLUMNS)
+    .eq("subscriber_token", token)
     .eq("is_active", true)
     .maybeSingle();
 }
@@ -212,14 +227,6 @@ export async function insertOverlayItemsReturningRows(
   return client.from("overlay_items").insert(items).select("*");
 }
 
-/** Inserts the items whose id no row has yet and returns those. A row that already has one of the ids is left as it is. */
-export async function insertOverlayItemsWithFreeIds(
-  client: DBClient,
-  items: Array<Database["public"]["Tables"]["overlay_items"]["Insert"] & { id: string }>
-) {
-  return client.from("overlay_items").upsert(items, { onConflict: "id", ignoreDuplicates: true }).select("*");
-}
-
 /**
  * Writes changed items of one save in a single request. Every row must carry
  * the same keys (bulk upsert sets a missing key to null) and an id the caller
@@ -264,6 +271,27 @@ export async function getOverlaySceneBySubscriberToken(client: DBClient, token: 
     .from("overlay_scenes")
     .select("id, user_id")
     .eq("subscriber_token", token)
+    .maybeSingle();
+}
+
+/** What a widget's own token is checked against: the scene's owner and its current token. */
+export const OVERLAY_SCENE_WIDGET_AUTH_COLUMNS = "id, user_id, subscriber_token" as const;
+
+/** Service role only (web-overlay's widget API): the scene a widget token names. */
+export async function getOverlaySceneWidgetAuth(client: DBClient, sceneId: string) {
+  return client.from("overlay_scenes").select(OVERLAY_SCENE_WIDGET_AUTH_COLUMNS).eq("id", sceneId).maybeSingle();
+}
+
+/**
+ * Service role only (web-overlay's widget API): the placed item a widget token
+ * names, with its scene. No row when the item is gone or sits in another scene.
+ */
+export async function getOverlayItemWidgetAuth(client: DBClient, itemId: string, sceneId: string) {
+  return client
+    .from("overlay_items")
+    .select(`id, type, scene:overlay_scenes!overlay_items_scene_id_fkey!inner(${OVERLAY_SCENE_WIDGET_AUTH_COLUMNS})`)
+    .eq("id", itemId)
+    .eq("scene_id", sceneId)
     .maybeSingle();
 }
 

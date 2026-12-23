@@ -4,11 +4,13 @@ import { registerShutdownHandlers } from "@/shutdown";
 import { checkS3 } from "@/clients/s3";
 import { reconcileContainers } from "@/services/docker/reconcile";
 import { startEventListener } from "@/services/docker/event-listener";
+import { startMissedDeathCheck } from "@/services/docker/missed-deaths";
 import { startSceneListenerSync } from "@/services/obs/obs-event-listener";
 import { startMetricsPersistence } from "@/services/metrics/metrics-persist";
 import { loadCommandKeyHash, startCommandKeyRefresh } from "@/services/auth/command-key";
 import { startConfigAutosave } from "@/services/storage/config-autosave";
 import { startPlanSweep } from "@/services/instances/plan-sweep";
+import { HTTP_IDLE_TIMEOUT_SECONDS, OBS_MEDIA_MAX_FILE_BYTES } from "@/utils/constants";
 import { NODE_ID } from "@/utils/node";
 import { log } from "@/utils/logger";
 
@@ -38,6 +40,7 @@ for (let attempt = 1; attempt <= RECONCILE_ATTEMPTS; attempt++) {
 }
 
 startEventListener();
+startMissedDeathCheck();
 startSceneListenerSync();
 startMetricsPersistence(NODE_ID);
 
@@ -55,6 +58,10 @@ const server = Bun.serve({
   port,
   fetch: app.fetch,
   websocket,
+  // Calls that take longer opt out (middleware/no-idle-timeout.ts).
+  idleTimeout: HTTP_IDLE_TIMEOUT_SECONDS,
+  // Everything but media uploads is held to 10 MB by middleware/body-limit.ts.
+  maxRequestBodySize: OBS_MEDIA_MAX_FILE_BYTES,
 });
 
 log("info", `OBS Panel API listening on port ${port}`);

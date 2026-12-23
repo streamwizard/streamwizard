@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Button, Card, CardContent } from "@repo/ui";
 import { AlertTriangle, Loader2, RotateCw } from "lucide-react";
 import { getMyChannelInfo, updateChannelInfo } from "@/actions/twitch/channels";
+import { guardRequest, requestOrFail } from "@/lib/actions/guard-request";
 import type { ChannelInfoResult } from "@/types/twitch-channel";
 import type { SaveBarActions, SaveBarState } from "@/components/deck/switcher-settings-panel";
 import { CategoryPicker } from "@/components/deck/stream-info/category-picker";
@@ -30,6 +31,14 @@ interface Category {
   id: string;
   name: string;
   boxArtUrl?: string;
+}
+
+function loadChannelInfo(): Promise<ChannelInfoResult> {
+  return requestOrFail(
+    () => getMyChannelInfo(),
+    (error) => ({ ok: false, error }),
+    "Couldn't load your channel info. Check your connection, then try again.",
+  );
 }
 
 export function DeckStreamPanel({
@@ -70,7 +79,7 @@ export function DeckStreamPanel({
     // Guarded so a slow Helix response can't write into an unmounted panel
     // after the streamer has already switched tabs.
     let cancelled = false;
-    void getMyChannelInfo().then((result) => {
+    void loadChannelInfo().then((result) => {
       if (!cancelled) applyInfo(result);
     });
     return () => {
@@ -81,7 +90,7 @@ export function DeckStreamPanel({
   /** Manual refetch from a tap, which may show the spinner again. */
   const reload = useCallback(() => {
     setLoading(true);
-    void getMyChannelInfo().then(applyInfo);
+    void loadChannelInfo().then(applyInfo);
   }, [applyInfo]);
 
   const dirty =
@@ -92,10 +101,11 @@ export function DeckStreamPanel({
     if (submitting) return;
     setSubmitting(true);
     try {
-      const result = await updateChannelInfo({
-        title: title.trim(),
-        gameId: category?.id,
-      });
+      const result = await guardRequest(
+        () => updateChannelInfo({ title: title.trim(), gameId: category?.id }),
+        "We didn't get an answer. Your changes are still here, so save again once you're back online.",
+      );
+      if (!result) return;
       if (!result.ok) {
         toast.error("Couldn't update your channel", { description: result.error });
         return;

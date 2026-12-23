@@ -6,8 +6,9 @@ import axios, { type InternalAxiosRequestConfig } from "axios";
 mock.module("@repo/supabase/queries/twitch/tokens", () => ({
   getTwitchAppToken: async () => ({ access_token: "app", expires_in: 3600, updated_at: new Date().toISOString() }),
   getChannelAccessToken: async () => "user",
-  getChannelRefreshToken: async () => "refresh",
-  updateChannelAccessToken: async () => {},
+  getStoredChannelTokens: async () => ({ accessToken: "user", refreshToken: "refresh", refreshTokenCiphertext: "c" }),
+  getNewerChannelAccessToken: async () => null,
+  storeRefreshedChannelTokens: async () => "user",
   updateTwitchAppToken: async () => {},
 }));
 mock.module("@repo/metrics", () => ({ trackTwitchApiRequest: () => {}, normalizeEndpoint: (url: string) => url }));

@@ -165,7 +165,9 @@ What building `crates/switcher` settled:
   hold's expiry at the next load (push or 5-minute reload) by the jump.
 - **Configs:** all at start, retried 1 s doubling to 30 s; until then no
   engines and `/health` 503. One user on the push, all every 5 min. A
-  failed load keeps the old configs; an entry that does not parse keeps
+  failed load, of one user or of all, keeps the old configs and is made up
+  for by a full load after the same 1 s doubling to 30 s; an entry that
+  does not parse keeps
   that user's old one; a user missing from a good full load is disabled.
   An unchanged config is not handed to the engine again (that would forget
   which scenes OBS said are missing every 5 min).
@@ -286,7 +288,7 @@ Answers: what should be on air?
 | `GOOD` | good for `startup_after_s` (from the first `CHECKING`), or `recover_after_s` × flap factor (from `POOR`, and from `CHECKING` after `GONE`) |
 | `POOR` | poor for `fallback_after_s` |
 | `GONE` | no video, buffer run dry, and `offline_grace_s` passed; the grace is skipped only when the session ended with reason `stopped` |
-| `BLIND` | no samples for 3 s, or the feed is down (also after earlier proof), or it came back less than 3 s ago with no sample since. Timers stop. Samples back: the state it left. 15 s after the last sample with a healthy feed: `GONE`, without proof |
+| `BLIND` | no samples for 3 s, or the feed is down (also after earlier proof), or it came back less than 3 s ago with no sample since. Timers stop. Samples back: the state it left. 15 s after the last sample with a healthy feed: `GONE`, without proof; with no sample since the feed came back, 45 s after it did (the ingest redials ws-server on its own, up to 40 s later) |
 
 - **Present:** `feed_state` is `live`, `degraded` or `recovering`; without
   that field, `kbps` above 0. State `down`, or a zero rate in any state, is
@@ -361,7 +363,9 @@ manager.
 
 **Warning source:** shown on the live scene after 2 s of bad time, hidden
 after 5 s without any, and at once when OBS leaves the live scene. A due
-switch goes first.
+switch goes first. Where it is not known to be hidden (a live scene new to
+this engine, a show that got no answer) it is hidden once in `auto` with that
+scene on air; a live scene without the source is no error then.
 
 **Auto stop:** only when `GONE` rests on proof (no video in samples, or a
 session end), never while blind (feed down or just back).
@@ -449,6 +453,7 @@ with a pin, live status.
 | Total outage, 3 scenes | one switch and one chat message |
 | Ingest restarts | blind for the gap, then normal |
 | ws-server or the feed is down | blind for everyone, scenes stay; when it is back, however long that took, the same session goes on |
+| The ingest is back later than the switcher's feed | blind until its samples are back; `GONE` only 45 s after the feed came back without any |
 | One session's samples stop, feed healthy | `GONE` 15 s after the last sample; no auto stop on this alone |
 | Feed down after proof of an outage | no switch until the feed is back and 3 s passed or a sample came |
 | An answer of OBS or rest-api is lost | failed after 15 s, retried; a late answer is ignored; OBS is read before the next switch |
@@ -460,8 +465,10 @@ with a pin, live status.
 | User changes between managed scenes | left alone until health changes |
 | Switcher restarts | reads the scene, runs the startup check, goes on |
 | Settings changed mid-stream | applied at once, progress kept |
+| The scene on air is added to or taken out of the config | managed now: the pause ends; unmanaged now: paused |
+| A config load fails | the old config stays; a full load is retried after 1 s, doubling to 30 s |
 | Disabled during an outage | OBS stays as it is |
-| Enabled again | health starts over (`NO STREAM`); late samples of ended or replaced sessions stay ignored |
+| Enabled again | health starts over (`NO STREAM`), and the scene on air is judged as at a start; late samples of ended or replaced sessions stay ignored |
 | Auto stop | only on proof of no video, never while blind; retried; skipped when OBS is not streaming |
 
 **Never:** a switch while blind, paused or held; a switch to a better scene inside `min_scene_time_s`. The

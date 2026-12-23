@@ -1,4 +1,4 @@
--- workflow_triggers size limits (20261230100600): the largest settings a
+-- workflow_triggers size limits (20270221100600): the largest settings a
 -- streamer can make still save; anything past the limit is refused, for a
 -- save through the function and for a write to the table.
 -- Run: supabase test db --local

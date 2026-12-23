@@ -5,19 +5,21 @@ import { supabase as supabaseAdmin } from "@repo/supabase";
 import {
   fetchAlertTickSnapshot,
   persistAlertTick,
-  type AlertEventInsert,
   type AlertState,
   type AlertStateUpsert,
 } from "@repo/supabase/queries/alerts/alerts";
 import { alertConfig } from "./config";
+import { shouldReportError } from "./error-reports";
 import { homeEnv } from "./home-env";
 import { queryLatestObsNodeFields, queryLatestHostSystemFields } from "@repo/metrics";
 import { buildRules } from "./rules";
 import { appEntityLabel } from "./rules/apps";
 import { proxmoxGuestName } from "./rules/proxmox";
+import { NoDataError } from "./rules/no-data";
 import { runProbes } from "./probes";
-import { computeTransitions } from "./state";
+import { applyDelivery, computeTransitions } from "./state";
 import { dispatchNotifications, resolveRoute, type EnvRoute } from "./notify";
+import { UnsavedChanges } from "./unsaved-changes";
 import type {
   AlertNotification,
   AlertRule,
@@ -190,18 +192,35 @@ export function overridesFromSnapshot(snapshot: TickSnapshot): RuleOverrides {
 // after a deploy mid-outage, alerts may re-fire once. Acceptable.
 const stateMirror = new Map<Env, Map<string, AlertState>>();
 
+// The last good snapshot. When one fails, the pass keeps watching the nodes
+// and VMs from this one, with the admin's rule settings and channels.
+let lastSnapshot: TickSnapshot | null = null;
+
+// What changed while the database could not be written, saved by the next
+// pass that can.
+const unsavedChanges = new UnsavedChanges();
+
 // Last snapshot summary logged, so a tick only logs when it changes.
 let lastSnapshotLine: string | null = null;
+
+/** Tests only: forget what earlier passes left behind. */
+export function resetEngineState(): void {
+  stateMirror.clear();
+  unsavedChanges.clear();
+  lastSnapshot = null;
+  lastSnapshotLine = null;
+}
 
 function mirrorKey(row: { rule_id: string; entity_id?: string | null }): string {
   return `${row.rule_id} ${row.entity_id ?? ""}`;
 }
 
-function updateMirror(alertEnv: Env, upserts: AlertStateUpsert[], now: Date): void {
+/** Returns the full rows as the mirror now holds them. */
+function updateMirror(alertEnv: Env, upserts: AlertStateUpsert[], now: Date): AlertState[] {
   const envMirror = stateMirror.get(alertEnv) ?? new Map<string, AlertState>();
-  for (const up of upserts) {
+  const rows = upserts.map((up): AlertState => {
     const prev = envMirror.get(mirrorKey(up));
-    envMirror.set(mirrorKey(up), {
+    return {
       id: prev?.id ?? randomUUID(),
       rule_id: up.rule_id,
       env: up.env,
@@ -216,24 +235,11 @@ function updateMirror(alertEnv: Env, upserts: AlertStateUpsert[], now: Date): vo
       last_value: up.last_value ?? null,
       message: up.message ?? null,
       updated_at: now.toISOString(),
-    });
-  }
+    };
+  });
+  for (const row of rows) envMirror.set(mirrorKey(row), row);
   stateMirror.set(alertEnv, envMirror);
-}
-
-// A rule that throws on every 15s tick would otherwise send ~5,760 identical
-// events a day — ALERT-WORKER-1 burned the whole Sentry error quota that way.
-// Report a rule's failure when its message changes, then at most hourly.
-const RULE_ERROR_REPORT_INTERVAL_MS = 60 * 60_000;
-const lastRuleErrorReport = new Map<string, { message: string; at: number }>();
-
-export function shouldReportRuleError(alertEnv: Env, ruleId: string, err: unknown, now: number): boolean {
-  const key = `${alertEnv} ${ruleId}`;
-  const message = err instanceof Error ? err.message : String(err);
-  const last = lastRuleErrorReport.get(key);
-  if (last && last.message === message && now - last.at < RULE_ERROR_REPORT_INTERVAL_MS) return false;
-  lastRuleErrorReport.set(key, { message, at: now });
-  return true;
+  return rows;
 }
 
 function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
@@ -396,20 +402,32 @@ async function evaluateEnv(
   probeResults.set(tick.supabaseProbe.id, tick.supabaseProbe);
   const ctx: EnvContext = { env: alertEnv, now, supabase: supabaseAdmin, registry, probeResults };
 
+  // Rules this pass can't answer: their alerts keep the state they had. Who
+  // is live changes by the minute, so rules about that don't run on an older
+  // snapshot.
+  const unknownRuleIds = new Set<string>();
+  const evaluatedRules = activeRules.filter((rule) => {
+    if (tick.supabaseHealthy || !rule.needsFreshSnapshot) return true;
+    unknownRuleIds.add(rule.id);
+    return false;
+  });
+
   // One broken query must never kill the whole tick.
   const evaluations = await Promise.allSettled(
-    activeRules.map((rule: AlertRule) => withTimeout(rule.evaluate(ctx), RULE_TIMEOUT_MS, `rule ${rule.id}`)),
+    evaluatedRules.map((rule: AlertRule) => withTimeout(rule.evaluate(ctx), RULE_TIMEOUT_MS, `rule ${rule.id}`)),
   );
   const breachesByRule = new Map<string, Breach[]>();
   let ruleErrors = 0;
   evaluations.forEach((result, i) => {
-    const rule = activeRules[i];
+    const rule = evaluatedRules[i];
     if (!rule) return;
     if (result.status === "fulfilled") {
       if (result.value.length > 0) breachesByRule.set(rule.id, result.value);
     } else {
+      unknownRuleIds.add(rule.id);
+      if (result.reason instanceof NoDataError) return;
       ruleErrors++;
-      if (shouldReportRuleError(alertEnv, rule.id, result.reason, now.getTime())) {
+      if (shouldReportError(alertEnv, rule.id, result.reason, now.getTime())) {
         Sentry.captureException(result.reason, { tags: { alertRule: rule.id, alertEnv } });
       }
     }
@@ -418,7 +436,8 @@ async function evaluateEnv(
   // Node-down dedup: needs both this tick's breaches and prev firing state.
   suppressRedundantNodeProbes(breachesByRule, tick.prev, registry);
 
-  const { upserts, events, notifications } = computeTransitions(alertEnv, tick.prev, breachesByRule, rules, now);
+  const transitions = computeTransitions(alertEnv, tick.prev, breachesByRule, rules, now, unknownRuleIds);
+  const { upserts, notifications } = transitions;
 
   // Mirror before dispatch: if the process dies mid-dispatch, the next tick's
   // fallback state already counts this tick's transitions, which is what
@@ -429,45 +448,38 @@ async function evaluateEnv(
 
   const { failed } = await dispatchNotifications(notifications, notifyRoute);
 
-  // Fold notify-failed flags into this tick's own rows so the persist RPC is
-  // the pass's only write. The failed (ruleId, entityId) pairs came out of
-  // `upserts` via computeTransitions, so the lookup cannot miss.
-  const failedKeys = new Set(failed.map((f) => `${f.ruleId} ${f.entityId}`));
-  const stateRows = upserts.map((u) =>
-    failedKeys.has(`${u.rule_id} ${u.entity_id ?? ""}`) ? { ...u, notify_failed: true } : u,
-  );
-  const eventRows: AlertEventInsert[] = [
-    ...events,
-    ...failed.map((f) => ({
-      rule_id: f.ruleId,
-      env: alertEnv,
-      entity_id: f.entityId,
-      event_type: "notify_failed" as const,
-      message: "Notification not delivered: all channels failed or none configured",
-    })),
-  ];
+  // Folded into this tick's own rows, so the persist RPC is the pass's only
+  // write. The mirror needs the outcome too: during an outage it is what the
+  // next pass reads.
+  const outcome = applyDelivery(transitions, failed);
+  const changedRows = updateMirror(alertEnv, outcome.states, now);
+  const { states, events } = unsavedChanges.withPending(changedRows, outcome.events);
 
   // One write round trip: state upsert + history events + lock release.
   // Skipped when the snapshot failed (nothing acquired, nothing reachable —
-  // the mirror carries the state), and when a lockless tick has nothing to
-  // write, so an all-quiet pass costs zero write requests.
-  if (tick.supabaseHealthy && (stateRows.length > 0 || eventRows.length > 0 || tick.lockName !== null)) {
+  // the changes wait for the next pass that can save), and when a lockless
+  // tick has nothing to write, so an all-quiet pass costs zero write requests.
+  let saved = false;
+  if (tick.supabaseHealthy && (states.length > 0 || events.length > 0 || tick.lockName !== null)) {
     try {
       await persistAlertTick(supabaseAdmin, {
-        states: stateRows,
-        events: eventRows,
+        states,
+        events,
         lockName: tick.lockName,
         owner: tick.owner,
       });
+      saved = true;
     } catch (err) {
       // The lease, if held, expires on its own within LOCK_TTL_SECONDS.
       Sentry.captureException(err, { tags: { alertEnv, stage: "persist-state" } });
     }
   }
+  if (saved) unsavedChanges.clear();
+  else unsavedChanges.add(changedRows, outcome.events, now);
 
   return {
     env: alertEnv,
-    rulesEvaluated: activeRules.length,
+    rulesEvaluated: evaluatedRules.length,
     ruleErrors,
     breaches: [...breachesByRule.values()].reduce((sum, b) => sum + b.length, 0),
     fired: notifications.filter((n) => n.kind === "fired").length,
@@ -518,11 +530,16 @@ export async function runEvaluationPass(): Promise<TickSummary> {
     }
   }
 
-  // Fail open on any snapshot failure: empty registry, code-default
-  // overrides, env-default notification route, mirror state — and run the
-  // pass anyway. A Supabase outage must never silence alerting.
-  const registry: Registry = snapshot
-    ? registryFromSnapshot(snapshot)
+  // Fail open on any snapshot failure: run the pass anyway, on the last good
+  // snapshot and the mirrored state. Without one (the worker started during
+  // the outage) that means an empty registry, code-default overrides and the
+  // env-default notification route. A Supabase outage must never silence
+  // alerting.
+  const startedBlind = lastSnapshot === null;
+  if (snapshot) lastSnapshot = snapshot;
+  const known = snapshot ?? lastSnapshot;
+  const registry: Registry = known
+    ? registryFromSnapshot(known)
     : {
         obsNodes: [],
         ingestNodes: [],
@@ -531,10 +548,10 @@ export async function runEvaluationPass(): Promise<TickSummary> {
         anyChannelLive: false,
         proxmoxVmAlertSettings: [],
       };
-  const overrides: RuleOverrides = snapshot ? overridesFromSnapshot(snapshot) : {};
-  const notifyRoute = resolveRoute(alertEnv, snapshot?.notification_config ?? null);
+  const overrides: RuleOverrides = known ? overridesFromSnapshot(known) : {};
+  const notifyRoute = resolveRoute(alertEnv, known?.notification_config ?? null);
   const prev: AlertState[] = snapshot
-    ? (snapshot.alert_states as AlertState[])
+    ? unsavedChanges.applyTo(snapshot.alert_states as AlertState[], startedBlind)
     : [...(stateMirror.get(alertEnv)?.values() ?? [])];
   if (snapshot) stateMirror.set(alertEnv, new Map(prev.map((s) => [mirrorKey(s), s])));
 

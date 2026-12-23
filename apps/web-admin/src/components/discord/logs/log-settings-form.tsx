@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 import {
@@ -30,6 +30,7 @@ import type { PickerOption } from "@/lib/discord/options";
 import { MultiPicker, Picker } from "@/components/discord/pickers";
 import { SaveBar, SettingRow } from "@/components/discord/setting-row";
 import { toastResult } from "@/components/discord/toast-result";
+import { useActionTransition } from "@/hooks/use-action-transition";
 
 const HINTS: Partial<Record<PlatformEventType, string>> = {
   "user.created": "Someone signs up for StreamWizard.",
@@ -68,8 +69,8 @@ export function LogSettingsForm({
 }) {
   const router = useRouter();
   const [values, setValues] = useState(initial);
-  const [saving, startSave] = useTransition();
-  const [testing, startTest] = useTransition();
+  const [saving, startSave] = useActionTransition();
+  const [testing, startTest] = useActionTransition();
 
   const normalise = (v: LogSettingsInput) =>
     JSON.stringify({

@@ -3,17 +3,13 @@ import "server-only";
 import {
   getActiveOverlaySceneBySlugMaybe,
   getAllOverlayItemsByScene,
-  getOverlaySceneByIdForEmbed,
-  getOverlaySceneBySubscriberToken,
+  getActiveOverlaySceneBySubscriberToken,
 } from "@repo/supabase/queries/overlays/overlays";
 import { listOverlayLiveStates } from "@repo/supabase/queries/overlays/live-states";
 import type { OverlayItemLiveState } from "@repo/schemas/overlay-live";
 import type { Json } from "@repo/supabase";
 import type { OverlayItemRow, OverlaySceneRow } from "@/types/overlays";
-import {
-  isOverlaySceneUuid,
-  safeDecodeOverlaySegment,
-} from "@/lib/overlay-route-params";
+import { safeDecodeOverlaySegment } from "@/lib/overlay-route-params";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { isRetiredSlug } from "@repo/supabase/overlay-slug";
 import { reportError } from "@repo/sentry";
@@ -38,7 +34,7 @@ type LoadOverlayResult =
 // a handful of times at most (a typo, a deleted overlay).
 const slugMisses = new MissLimiter({ limit: 30, windowMs: 60_000 });
 
-/** The `[overlayId]` route segment: a scene id or an overlay slug. */
+/** The `[overlayId]` route segment: an overlay slug. */
 const overlayIdSchema = z.string().max(512);
 
 const SLUG_NOT_FOUND: LoadOverlayResult = {
@@ -215,48 +211,14 @@ function mergeDisplayChildrenIntoClipsWidgets(
   return result;
 }
 
-/**
- * Trusted server fetch (service role). Slug lookups require an active scene;
- * direct scene UUID lookup does not enforce is_active (embed/back-office flexibility).
- */
-async function loadOverlayBySlugOrId(args: {
-  slug?: string | null;
-  sceneId?: string | null;
-}): Promise<LoadOverlayResult> {
-  const slug = args.slug?.trim();
-  const sceneId = args.sceneId?.trim();
+/** Trusted server fetch (service role) of the scene `lookup` finds and its visible items. */
+async function loadOverlay(lookup: ReturnType<typeof getActiveOverlaySceneBySlugMaybe>): Promise<LoadOverlayResult> {
+  const { data: scene, error: sceneError } = await lookup;
 
-  if (!slug && !sceneId) {
-    return {
-      ok: false,
-      code: "MISSING_LOOKUP",
-      message: "Provide a scene slug or scene UUID to load an overlay scene.",
-    };
-  }
-
-  let scene: OverlaySceneRow | null = null;
-  let sceneErr: Error | null = null;
-
-  if (slug) {
-    const { data, error } = await getActiveOverlaySceneBySlugMaybe(
-      supabaseAdmin,
-      slug,
-    );
-    if (error) sceneErr = new Error(error.message);
-    else scene = data;
-  } else if (sceneId) {
-    const { data, error } = await getOverlaySceneByIdForEmbed(
-      supabaseAdmin,
-      sceneId,
-    );
-    if (error) sceneErr = new Error(error.message);
-    else scene = data;
-  }
-
-  if (sceneErr) {
+  if (sceneError) {
     // The result object is only rendered as a broken overlay in OBS — without
     // this, a DB failure leaves no trace anywhere.
-    reportError(sceneErr, "overlay.loadOverlayBySlugOrId: scene query");
+    reportError(sceneError, "overlay.loadOverlay: scene query");
     return {
       ok: false,
       code: "DATABASE_ERROR",
@@ -264,27 +226,19 @@ async function loadOverlayBySlugOrId(args: {
     };
   }
 
-  if (!scene) {
-    return {
-      ok: false,
-      code: "SCENE_NOT_FOUND",
-      message: slug
-        ? `No active overlay scene found for slug “${slug}”.`
-        : "Overlay scene not found for that id.",
-    };
-  }
+  if (!scene) return SLUG_NOT_FOUND;
 
   const [{ data: rawItems, error: itemsError }, liveStates] = await Promise.all([
     getAllOverlayItemsByScene(supabaseAdmin, scene.id),
     // Without them the overlay shows the design, which beats no overlay.
     listOverlayLiveStates(supabaseAdmin, scene.id).catch((error: unknown) => {
-      reportError(error, "overlay.loadOverlayBySlugOrId: live states query");
+      reportError(error, "overlay.loadOverlay: live states query");
       return [];
     }),
   ]);
 
   if (itemsError) {
-    reportError(itemsError, "overlay.loadOverlayBySlugOrId: items query");
+    reportError(itemsError, "overlay.loadOverlay: items query");
     return {
       ok: false,
       code: "DATABASE_ERROR",
@@ -302,40 +256,30 @@ async function loadOverlayBySlugOrId(args: {
 }
 
 /** The overlay a subscriber token belongs to, for the open page's own reload. */
-export async function loadOverlayBySubscriberToken(token: string): Promise<LoadOverlayResult> {
-  const { data: scene, error } = await getOverlaySceneBySubscriberToken(supabaseAdmin, token);
-  if (error) {
-    reportError(error, "overlay.loadOverlayBySubscriberToken: scene query");
-    return { ok: false, code: "DATABASE_ERROR", message: OVERLAY_LOAD_FAILED };
-  }
-  if (!scene) return SLUG_NOT_FOUND;
-  return loadOverlayBySlugOrId({ sceneId: scene.id });
+export function loadOverlayBySubscriberToken(token: string): Promise<LoadOverlayResult> {
+  return loadOverlay(getActiveOverlaySceneBySubscriberToken(supabaseAdmin, token));
 }
 
 /**
- * Path segment from `/overlay/[overlayId]`: UUID loads by primary key (any `is_active`);
- * anything else is treated as an active scene slug.
+ * Loads the overlay for the path segment of `/[overlayId]`. Overlays load by
+ * slug only: the segment must be the current slug of an active scene.
  *
- * A public read by design: the overlay page has no session, and the slug or
- * scene id is the credential. Only the page calls it, so it is a plain
- * server-only function rather than a server action anyone could POST to.
+ * A public read by design: the overlay page has no session, and the slug is
+ * the credential. Only the page calls it, so it is a plain server-only
+ * function rather than a server action anyone could POST to.
  */
 export async function loadOverlaySceneByOverlayId(
   overlayId: string,
 ): Promise<LoadOverlayResult> {
   const parsed = overlayIdSchema.safeParse(overlayId);
   if (!parsed.success) return SLUG_NOT_FOUND;
-  const raw = parsed.data.trim();
-  if (!raw) {
+  const slug = safeDecodeOverlaySegment(parsed.data.trim()).trim();
+  if (!slug) {
     return {
       ok: false,
       code: "MISSING_LOOKUP",
-      message: "Missing overlay id in the URL.",
+      message: "Missing overlay slug in the URL.",
     };
-  }
-  const decoded = safeDecodeOverlaySegment(raw);
-  if (isOverlaySceneUuid(decoded)) {
-    return loadOverlayBySlugOrId({ sceneId: decoded });
   }
 
   // The slug is the overlay's only secret, so a caller that keeps missing is
@@ -345,12 +289,12 @@ export async function loadOverlaySceneByOverlayId(
 
   // Short pre-suffix slugs are guessable; past the cutoff they answer "not
   // found" whether or not a scene still has one, and count as a miss.
-  if (isRetiredSlug(decoded)) {
+  if (isRetiredSlug(slug)) {
     if (ip) slugMisses.recordMiss(ip);
     return SLUG_NOT_FOUND;
   }
 
-  const result = await loadOverlayBySlugOrId({ slug: decoded });
+  const result = await loadOverlay(getActiveOverlaySceneBySlugMaybe(supabaseAdmin, slug));
   if (ip && !result.ok && result.code === "SCENE_NOT_FOUND") slugMisses.recordMiss(ip);
   return result;
 }

@@ -13,7 +13,7 @@ The CMS never calls an AI model. Your agent calls the CMS, with a key you made.
 
 Keep the key where your agent keeps its secrets, never in a prompt, a repo or a chat. Every key starts with `swcms_`, so a leaked one is easy to search for. Lost it, or did it leak? Turn it off on the same page and make a new one. That works right away, for your own keys and for those of other admins.
 
-A key also stops working when its time is up, and when you're not an admin anymore.
+A key also stops working when its time is up, when you're not an admin anymore, and when your account is banned or deleted.
 
 ## What an agent can and can't do
 
@@ -44,7 +44,7 @@ curl "$API/api/cms-drafts" -H "Authorization: Bearer $CMS_AGENT_KEY"
 | `POST /api/cms-drafts` | Add a draft | yes |
 | `POST /api/cms-drafts/:id/proposals` | Propose a change to a post | yes |
 
-**Limits, per key:** 60 writes in any hour, 120 requests a minute, 512 kB per request. Over a limit you get a `429`, and `Retry-After` says how many seconds to wait. At most 50 proposals of a key can wait for an answer. After that you get a `409` until an admin decides on some.
+**Limits, per key:** 60 writes in any hour, 120 requests a minute, 512 kB per request. Over a limit you get a `429`, and `Retry-After` says how many seconds to wait. At most 50 drafts of a key can wait for a read, and 50 of its proposals for an answer. After that you get a `409` until an admin reads or decides on some. You can have 20 keys that work at the same time.
 
 ### List posts
 
@@ -169,7 +169,7 @@ A body is either Markdown or our own format.
 
 **Markdown** is a string: headings, bold, italic, strikethrough, code, links, lists, quotes, tables, code blocks and dividers. Headings move to the levels a page has, since the title is the only H1. Up to 100,000 characters per body, and 5,000 per paragraph.
 
-**Our own format** is the JSON the editor stores, as you get it when you read a post: `{ "type": "doc", "content": [ … ] }`. It can also hold callouts, videos and images. An image names a file in the media library by its `assetId`, with an `alt` text.
+**Our own format** is the JSON the editor stores, as you get it when you read a post: `{ "type": "doc", "content": [ … ] }`. It can also hold callouts, videos and images. An image names a file in the media library by its `assetId`, with an `alt` text. A link to one of our posts can have a `postId`: we look that up ourselves, so you can leave it out.
 
 These are refused, with a list that says what is wrong and where. Nothing is stored until they are gone:
 
@@ -193,7 +193,7 @@ These are refused, with a list that says what is wrong and where. Nothing is sto
 | `400` | A filter isn't right |
 | `401` | This key doesn't work. The answer is the same for every reason |
 | `404` | There is no such post, or it's in the trash |
-| `409` | The text changed since you read it, or 50 proposals wait for an answer |
+| `409` | The text changed since you read it, or 50 drafts or 50 proposals of this key wait for an admin |
 | `413` | The request is too large |
 | `422` | Something is wrong with the text: see `problems` |
 | `429` | Too many requests or writes: wait for `Retry-After` |

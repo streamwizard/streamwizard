@@ -1,14 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import type { MutableRefObject } from "react";
-import type { WidgetFieldSchema } from "@repo/ui/overlay";
 import type { Widget } from "@/types/widgets";
-import { publishWidgetToLibrary, updateWidget } from "@/actions/widgets/widget-library";
-import { coerceFields } from "@/components/widgets/editor/widget-editor-fields";
+import { publishWidgetToLibrary } from "@/actions/widgets/widget-library";
+import { parseWidgetFields } from "@/components/widgets/editor/widget-editor-fields";
+import { useActionTransition } from "@/hooks/use-action-transition";
 import { useUnsavedChangesGuard } from "@/hooks/use-unsaved-changes-guard";
+import { saveWidgetDraft } from "@/hooks/widgets/save-widget-draft";
 import { safeNextPath } from "@repo/supabase/auth/safe-next-path";
 
 /**
@@ -25,15 +26,6 @@ export interface WidgetSources {
   js: MutableRefObject<string>;
   css: MutableRefObject<string>;
   fieldsJson: MutableRefObject<string>;
-}
-
-/** Parses the Fields tab, or null when the author is mid-edit and it's invalid. */
-export function parseFieldsJson(sources: WidgetSources): WidgetFieldSchema | null {
-  try {
-    return coerceFields(JSON.parse(sources.fieldsJson.current) as WidgetFieldSchema);
-  } catch {
-    return null;
-  }
 }
 
 /**
@@ -54,10 +46,17 @@ export function useWidgetDraft(
   const [description, setDescription] = useState(widget.description ?? "");
   const [tagsText, setTagsText] = useState(widget.tags?.join(", ") ?? "");
   const [isDirty, setIsDirty] = useState(false);
+  // Goes up with every edit, so a save can tell whether more came after it.
+  const revision = useRef(0);
   const { requestLeave, dialogProps: unsavedDialogProps } =
     useUnsavedChangesGuard(isDirty);
-  const [isSaving, startSave] = useTransition();
-  const [isPublishing, startPublish] = useTransition();
+  const [isSaving, startSave] = useActionTransition();
+  const [isPublishing, startPublish] = useActionTransition();
+
+  function markDirty() {
+    revision.current += 1;
+    setIsDirty(true);
+  }
 
   function parsedTags(): string[] {
     return tagsText
@@ -67,26 +66,27 @@ export function useWidgetDraft(
   }
 
   const handleSave = useCallback(() => {
-    const fields = parseFieldsJson(sources);
+    const { fields, problem } = parseWidgetFields(sources.fieldsJson.current);
     if (!fields) {
-      toast.error("Fix the Fields JSON before saving");
+      toast.error("Fix the Fields tab before saving", { description: problem });
       return;
     }
     startSave(async () => {
-      const { error } = await updateWidget(widget.id, {
-        name,
-        description,
-        tags: parsedTags(),
-        html: sources.html.current,
-        js: sources.js.current,
-        extra_css: sources.css.current,
-        fields,
-      });
-      if (error) {
-        toast.error(error);
-        return;
-      }
-      setIsDirty(false);
+      const outcome = await saveWidgetDraft(
+        widget.id,
+        {
+          name,
+          description,
+          tags: parsedTags(),
+          html: sources.html.current,
+          js: sources.js.current,
+          extra_css: sources.css.current,
+          fields,
+        },
+        revision,
+      );
+      if (outcome === "failed") return;
+      if (outcome === "saved") setIsDirty(false);
       onSaved();
       toast.success("Widget saved");
     });
@@ -137,7 +137,7 @@ export function useWidgetDraft(
     tagsText,
     setTagsText,
     isDirty,
-    markDirty: () => setIsDirty(true),
+    markDirty,
     isSaving,
     isPublishing,
     handleSave,

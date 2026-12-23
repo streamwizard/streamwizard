@@ -13,7 +13,6 @@ import {
   codeList,
   describeLines,
   discordDate,
-  discordDateTime,
   discordDay,
   discordMention,
   discordUser,
@@ -21,6 +20,7 @@ import {
   field,
   formatNumber,
   httpsUrl,
+  literal,
   plain,
   quote,
   sentenceCase,
@@ -31,6 +31,7 @@ import {
   withMember,
   type Formatter,
 } from "./embed-kit";
+import { scheduledText, scheduleFailedText, unscheduledText } from "./schedule-text";
 import { SERVER_FORMATTERS } from "./server-formatters";
 
 export { formatSettingValue } from "./embed-kit";
@@ -132,6 +133,12 @@ function byField(label: string, payload: Identity): APIEmbedField[] {
   return field(label, twitchLink(payload.actor_twitch_username));
 }
 
+// A role changed in the dashboard names its admin: by Twitch, else by user id.
+// A row written straight to the database has no actor.
+function roleChangedBy(payload: Identity, event: PlatformEvent): APIEmbedField[] {
+  return field("By", twitchLink(payload.actor_twitch_username) ?? code(event.actor_user_id) ?? "Database");
+}
+
 // ── Tickets ─────────────────────────────────────────────────────────────────
 
 type TicketPayload = Partial<PlatformEventPayloads["ticket.opened"]>;
@@ -198,6 +205,8 @@ function contentTitle(payload: ContentPayload): string {
   return url ? `[${escapeMarkdown(title).replace(/[[\]]/g, "")}](${url})` : bold(title, "Untitled");
 }
 
+const contentName = (payload: ContentPayload) => `${contentKind(payload)} ${contentTitle(payload)}`;
+
 function contentFields(payload: ContentPayload): APIEmbedField[] {
   return [...field("Slug", code(payload.slug)), ...byField("By", payload)];
 }
@@ -263,14 +272,14 @@ const PLATFORM_FORMATTERS: { [T in PlatformOnly]: Formatter<T> } = {
   "admin.role_granted": (payload, event) =>
     withSubject(base(event, "admin.role_granted"), payload)
       .setDescription(`${bold(subjectName(payload), "A user")} is now **${escapeMarkdown(payload.role ?? "admin")}**.`)
-      .addFields([...identityFields(payload, event), ...field("By", "Database")]),
+      .addFields([...identityFields(payload, event), ...roleChangedBy(payload, event)]),
 
   "admin.role_revoked": (payload, event) =>
     withSubject(base(event, "admin.role_revoked"), payload)
       .setDescription(
         `${bold(subjectName(payload), "A user")} is no longer **${escapeMarkdown(payload.role ?? "admin")}**.`,
       )
-      .addFields([...identityFields(payload, event), ...field("By", "Database")]),
+      .addFields([...identityFields(payload, event), ...roleChangedBy(payload, event)]),
 
   "feedback.submitted": (payload, event) =>
     describeLines(withSubject(base(event, "feedback.submitted"), payload), [
@@ -526,7 +535,7 @@ const PLATFORM_FORMATTERS: { [T in PlatformOnly]: Formatter<T> } = {
           ? `Small fix to the ${contentKind(payload)} ${contentTitle(payload)}. The "Updated" date stays the same.`
           : `The ${contentKind(payload)} ${contentTitle(payload)} was updated on the site.`,
       )
-      .addFields(contentFields(payload)),
+      .addFields([...contentFields(payload), ...field("How", payload.scheduled ? "Scheduled" : null)]),
 
   "content.unpublished": (payload, event) =>
     withActor(base(event, "content.unpublished"), payload)
@@ -568,21 +577,17 @@ const PLATFORM_FORMATTERS: { [T in PlatformOnly]: Formatter<T> } = {
 
   "content.scheduled": (payload, event) =>
     withActor(base(event, "content.scheduled"), payload)
-      .setDescription(
-        `The ${contentKind(payload)} ${contentTitle(payload)} goes live ${discordDateTime(payload.publish_at, "later")}.`,
-      )
+      .setDescription(scheduledText(contentName(payload), payload))
       .addFields(contentFields(payload)),
 
   "content.unscheduled": (payload, event) =>
     withActor(base(event, "content.unscheduled"), payload)
-      .setDescription(`The ${contentKind(payload)} ${contentTitle(payload)} is no longer scheduled. It's a draft again.`)
+      .setDescription(unscheduledText(contentName(payload), payload))
       .addFields(contentFields(payload)),
 
   "content.schedule_failed": (payload, event) =>
     withActor(base(event, "content.schedule_failed"), payload)
-      .setDescription(
-        `The ${contentKind(payload)} ${contentTitle(payload)} didn't go live at ${discordDateTime(payload.publish_at, "its time")}. It's a draft again.`,
-      )
+      .setDescription(scheduleFailedText(contentName(payload), payload))
       .addFields([...field("Why", plain(payload.error), false), ...contentFields(payload)]),
 
   // The mentions and the button are in message.ts: neither is part of the embed.
@@ -593,6 +598,7 @@ const PLATFORM_FORMATTERS: { [T in PlatformOnly]: Formatter<T> } = {
       )
       .addFields([
         ...field("Section", plain(payload.section), false),
+        ...field("Quoted text", payload.quote ? quote(literal(payload.quote), "No text") : null, false),
         ...field("Comment", quote(payload.excerpt, "No text"), false),
       ]),
 

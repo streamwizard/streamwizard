@@ -49,6 +49,7 @@ describe("findNavLocation", () => {
   test("Content pages keep their item, author pages included", () => {
     expect(at("/content")).toEqual({ item: "Posts", tab: null });
     expect(at("/content/abc/revisions")).toEqual({ item: "Posts", tab: null });
+    expect(at("/content/calendar")).toEqual({ item: "Calendar", tab: null });
     expect(at("/content/reader-comments")).toEqual({ item: "Reader comments", tab: null });
     expect(at("/content/media")).toEqual({ item: "Media", tab: null });
     expect(at("/content/authors/abc")).toEqual({ item: "Authors", tab: null });

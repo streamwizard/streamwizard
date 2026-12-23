@@ -15,7 +15,7 @@ They talk to each other over our own protocol, written in Rust.
 > [!NOTE]
 > This is in development. The app is not in the Play Store yet, and there is no
 > download of the plugin. Some server parts the design pages describe (live
-> sessions, plugin login) are not in `apps/rest-api` yet.
+> sessions, plugin login, receiving diagnostics) are not in `apps/rest-api` yet.
 
 ## Where to find things
 
@@ -175,11 +175,13 @@ app. Locally it uses this repo's Supabase stack:
 
 1. `supabase start`. `supabase/config.toml` must list
    `com.streamwizard.irl://login-callback` in `additional_redirect_urls`.
-2. `mobile/android/local.properties` (gitignored):
+2. `mobile/android/local.properties` (gitignored). The build and the tests
+   fail without all three:
 
    ```properties
    swirl.supabaseUrl=http://localhost:54321
    swirl.supabaseKey=<publishable key from `supabase status`>
+   swirl.restApiUrl=http://localhost:8080
    ```
 
    Never the secret/service key; the build refuses one.
@@ -189,11 +191,8 @@ app. Locally it uses this repo's Supabase stack:
 ### Stream session (SWIRL-46)
 
 The "Stream session (debug)" screen on Home calls the local rest-api
-(`POST /api/live/sessions`, `.../:session_id/end`). Add to `local.properties`:
-
-```properties
-swirl.restApiUrl=http://localhost:8080
-```
+(`POST /api/live/sessions`, `.../:session_id/end`), at the address in
+`swirl.restApiUrl` (see the login steps above).
 
 The rest-api runs in WSL on port 8080; the device reaches it through
 `adb reverse tcp:8080 tcp:8080` (`scripts/android/emu.sh reverse` or

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { reportError } from "@repo/sentry";
-import { bearerToken, corsHeaders, isPlausibleToken, isRateLimited, userIdForToken } from "@/lib/widget-api";
+import { bearerToken, corsHeaders, isRateLimited, isWidgetApiToken, userIdForToken } from "@/lib/widget-api";
 import { userStateService } from "@/lib/user-state-service";
 
 /**
@@ -44,17 +44,17 @@ export async function GET(req: NextRequest) {
   if (!token) {
     return NextResponse.json({ error: "Missing token" }, { status: 400, headers });
   }
-  if (!isPlausibleToken(token)) return unauthorized(req);
+  if (!isWidgetApiToken(token)) return unauthorized(req);
   if (isRateLimited(token)) {
     return NextResponse.json({ error: "Too many requests" }, { status: 429, headers });
   }
 
-  const userId = await userIdForToken(token);
-  if (!userId) return unauthorized(req);
-
   const key = req.nextUrl.searchParams.get("key");
 
   try {
+    const userId = await userIdForToken(token);
+    if (!userId) return unauthorized(req);
+
     // Reads go through the service so a key with a daily reset policy is
     // lazily reset before it is returned — a widget loading just after
     // midnight must not render yesterday's counter.
@@ -71,6 +71,17 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const headers = corsHeaders(req);
 
+  // The token comes first, as in GET: the body is only read for a token in
+  // the right format that is inside its budget.
+  const token = bearerToken(req);
+  if (!token) {
+    return NextResponse.json({ error: "Missing token" }, { status: 400, headers });
+  }
+  if (!isWidgetApiToken(token)) return unauthorized(req);
+  if (isRateLimited(token)) {
+    return NextResponse.json({ error: "Too many requests" }, { status: 429, headers });
+  }
+
   const raw = await req.text();
   if (Buffer.byteLength(raw, "utf8") > MAX_BODY_BYTES) {
     return NextResponse.json({ error: "Body too large" }, { status: 413, headers });
@@ -83,12 +94,11 @@ export async function POST(req: NextRequest) {
   }
 
   const { key, value, op: rawOp } = body as Record<string, unknown>;
-  const token = bearerToken(req);
   // `op` arrived with the atomic-mutation API; older widgets that only ever
   // sent {key, value} keep working because absence means plain set.
   const op = rawOp === undefined ? "set" : rawOp;
 
-  if (typeof token !== "string" || typeof key !== "string") {
+  if (typeof key !== "string") {
     return NextResponse.json({ error: "Missing or invalid fields" }, { status: 400, headers });
   }
   if (typeof op !== "string" || !OPS.has(op)) {
@@ -96,10 +106,6 @@ export async function POST(req: NextRequest) {
       { error: 'op must be "set", "increment" or "delete"' },
       { status: 400, headers }
     );
-  }
-  if (!isPlausibleToken(token)) return unauthorized(req);
-  if (isRateLimited(token)) {
-    return NextResponse.json({ error: "Too many requests" }, { status: 429, headers });
   }
   if (key.startsWith(RESERVED_PREFIX)) {
     return NextResponse.json(
@@ -142,10 +148,10 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const userId = await userIdForToken(token);
-  if (!userId) return unauthorized(req);
-
   try {
+    const userId = await userIdForToken(token);
+    if (!userId) return unauthorized(req);
+
     const result =
       op === "increment"
         ? await userStateService.increment(userId, key, value as number)

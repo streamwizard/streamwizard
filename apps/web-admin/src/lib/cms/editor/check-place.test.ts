@@ -3,10 +3,11 @@ import { getSchema } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { NodeSelection } from "@tiptap/pm/state";
 import type { Doc, DocNode } from "@repo/cms";
+import { placesIn } from "@repo/cms/publish/post-place";
 import { publishReadiness, type CheckCode } from "@repo/cms/publish/readiness";
 import { cmsExtensions } from "@/components/content/editor/blocks/extensions";
 import { emptyDraft } from "@/lib/cms/draft";
-import { nodeAtPlace, selectionAtPlace, type BlockPlace } from "./check-place";
+import { nodeAtPlace, placeOfSelection, selectionAtPlace, type BlockPlace } from "./check-place";
 
 const schema = getSchema(cmsExtensions(""));
 const text = (value: string, href?: string): DocNode => ({
@@ -85,4 +86,17 @@ describe("a place that is no longer there", () => {
   test("has the cursor at the start when only the words changed", () => {
     expect(cursor(open(paragraph(text("One"))), "tone_em_dash", place([0], "paragraph"))).toBe("|One");
   });
+});
+
+test("the place of the cursor is the block it was put in, for every kind of block", () => {
+  const heading: DocNode = { type: "heading", attrs: { level: 2 }, content: [text("Set up")] };
+  const deep = list([paragraph(text("One"))], [paragraph(text("Two")), list([paragraph(text("Three"))])]);
+  const embed: DocNode = { type: "embed", attrs: { provider: "youtube", id: "abc" } };
+  const doc = open(heading, deep, table(cell(paragraph(text("A"))), cell(paragraph(text("B")))), image, { type: "horizontalRule" }, embed, paragraph());
+  const places = placesIn(doc.toJSON() as Doc, 1);
+  expect(places).toHaveLength(10);
+  for (const place of places) {
+    const selection = selectionAtPlace(doc, null, place as BlockPlace);
+    expect(placeOfSelection(selection!, 1)).toEqual(place);
+  }
 });

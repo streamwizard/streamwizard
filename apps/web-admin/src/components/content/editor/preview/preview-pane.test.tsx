@@ -140,6 +140,8 @@ describe("the page in the pane", () => {
   const SITE = "https://site.example";
   const LATEST = "Showing your latest changes";
   const REFRESH = [{ kind: "preview:refresh" }, SITE];
+  /** What it was asked for. It also hears where the cursor is (preview-places.test.tsx). */
+  const asked = () => page().postMessage.mock.calls.filter(([message]) => message.kind === "preview:refresh");
   const ready = { kind: "preview:ready" };
   const shown = (lockVersion: number) => ({ kind: "preview:shown", shows: { page: "draft", lockVersion } });
 
@@ -168,7 +170,7 @@ describe("the page in the pane", () => {
     expect(dom.text()).toContain(LATEST);
     const loaded = frame();
     await show(4);
-    expect(page().postMessage.mock.calls).toEqual([REFRESH]);
+    expect(asked()).toEqual([REFRESH]);
     expect(dom.text()).not.toContain(LATEST);
     await receive(shown(4));
     expect(dom.text()).toContain(LATEST);
@@ -198,7 +200,7 @@ describe("the page in the pane", () => {
     await show(4);
     await show(4);
     await receive(shown(4));
-    expect(page().postMessage).toHaveBeenCalledTimes(1);
+    expect(asked()).toHaveLength(1);
   });
 
   test("can be tried again after a new link couldn't be made", async () => {

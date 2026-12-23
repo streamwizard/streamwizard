@@ -59,13 +59,5 @@ export function toChallengeView(raw: unknown, body: unknown): ChallengeView | nu
   };
 }
 
-/** "48 KB", "1.2 MB". Jars are small, so no GB. */
-export function formatBytes(size: number): string {
-  if (!Number.isFinite(size) || size < 0) return "";
-  if (size < 1024) return `${size} B`;
-  if (size < 1024 * 1024) return `${Math.round(size / 1024)} KB`;
-  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
-}
-
 /** Where to look for a release on GitHub when this challenge has none to offer yet. */
 export const CHALLENGES_REPO_URL = `https://github.com/${CHALLENGES_REPO}`;

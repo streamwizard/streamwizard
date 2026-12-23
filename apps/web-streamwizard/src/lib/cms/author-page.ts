@@ -1,4 +1,5 @@
 import { authorPath } from "@repo/cms";
+import { atAddress } from "./list-address";
 import { authorPerson, type PublicAuthor, type PublicTaxonomy } from "./published";
 
 // Pure: what /authors/<slug> says about an author.
@@ -12,9 +13,9 @@ export function authorsWithPage(taxonomy: PublicTaxonomy): AuthorWithPage[] {
   return Object.values(taxonomy.authors).filter(hasPage);
 }
 
-/** The author who has this address now. A deleted one may have had it before them. */
+/** The author who has this address, now or before. A deleted one has none. */
 export function findAuthor(taxonomy: PublicTaxonomy, slug: string): AuthorWithPage | null {
-  return authorsWithPage(taxonomy).find((author) => author.slug === slug) ?? null;
+  return atAddress(authorsWithPage(taxonomy), slug);
 }
 
 export function authorDescription(author: AuthorWithPage): string {

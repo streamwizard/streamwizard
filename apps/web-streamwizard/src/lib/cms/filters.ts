@@ -1,4 +1,5 @@
 import { CONTENT_TYPES, type ContentType } from "@repo/cms/content-types";
+import { straightQuotes } from "@repo/cms/quotes";
 import { DIFFICULTY_LABELS, type ContentCard, type Difficulty, type Term } from "./published";
 
 // Pure: the search and filters on /blog, /guides and /minecraft-challenges. The URL holds the state
@@ -90,8 +91,8 @@ export function hasActiveFilters(filters: ContentFilters): boolean {
 /** Every word of the query has to be somewhere in the title, in any order. */
 function titleMatches(title: string, query: string): boolean {
   if (!query) return true;
-  const haystack = title.toLocaleLowerCase("en");
-  return query
+  const haystack = straightQuotes(title).toLocaleLowerCase("en");
+  return straightQuotes(query)
     .toLocaleLowerCase("en")
     .split(" ")
     .every((word) => haystack.includes(word));

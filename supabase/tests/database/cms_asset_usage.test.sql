@@ -97,6 +97,7 @@ SELECT results_eq(
 );
 
 -- The stored ids follow every change, also the ones the service role makes.
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA pg_temp TO service_role;
 SET LOCAL ROLE service_role;
 UPDATE cms_content SET body = pg_temp.doc(pg_temp.image_node(17)) WHERE id = 'e8000000-0000-4000-8000-000000000002';
 UPDATE cms_guide_sections SET body = pg_temp.doc(pg_temp.image_node(18));

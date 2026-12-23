@@ -40,19 +40,23 @@ export async function getEnabledCommandsByChannel(client: DBClient, channelId: s
   return data ?? [];
 }
 
+/**
+ * Turns a default command on or off for a channel. Every row the channel has
+ * for the command gets the new state, so they always agree; a row is added
+ * only when the channel has none.
+ */
 export async function toggleDefaultCommand(client: DBClient, channelId: string, defaultCommandId: string, enabled: boolean) {
-  const { data: existing } = await client
+  const { data: updated, error } = await client
     .from("commands")
-    .select("id")
+    .update({ enabled })
     .eq("channel_id", channelId)
     .eq("default_command_id", defaultCommandId)
-    .single();
+    .select("id");
+  if (error) throw error;
+  if (updated.length > 0) return;
 
-  if (existing) {
-    const { error } = await client.from("commands").update({ enabled }).eq("id", existing.id);
-    if (error) throw error;
-  } else {
-    const { error } = await client.from("commands").insert({ channel_id: channelId, default_command_id: defaultCommandId, enabled });
-    if (error) throw error;
-  }
+  const { error: insertError } = await client
+    .from("commands")
+    .insert({ channel_id: channelId, default_command_id: defaultCommandId, enabled });
+  if (insertError) throw insertError;
 }

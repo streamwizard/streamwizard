@@ -88,6 +88,8 @@ instanceRoutes.post("/", async (c) => {
       return c.json({ error: result.tokenCheck.error }, result.tokenCheck.status);
     case "subscription_inactive":
       return c.json({ error: "Subscription not found or inactive" }, 403);
+    case "instance_limit":
+      return c.json({ error: "Instance limit reached for this plan" }, 409);
     case "failed":
       return c.json({ error: "Could not create the instance" }, 500);
   }
@@ -221,7 +223,7 @@ obsNodeRoutes.get("/me", obsNodeAuth(), async (c) => {
 obsNodeRoutes.patch("/me", obsNodeAuth(), async (c) => {
   const parsed = patchNodeMeSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) {
-    return c.json({ error: "tailscale_ip must be an IPv4 address" }, 400);
+    return c.json({ error: "tailscale_ip must be a Tailscale IPv4 address (100.64.0.0/10)" }, 400);
   }
   const result = await updateObsNodeMe(c.var.nodeId, parsed.data.tailscale_ip);
   if (!result.ok) return c.json({ error: "Could not update the node" }, 500);

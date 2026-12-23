@@ -15,6 +15,7 @@ import { commentHeading } from "@/lib/cms/comment-heading";
 import { findMentions } from "@/lib/cms/mentionable-admins";
 import { REVIEW_STATES, type ReviewState } from "@/lib/cms/review";
 import { cmsIdSchema } from "@/schemas/cms";
+import { commentQuoteSchema, storedQuote } from "@/schemas/cms-comments";
 import type { CmsCommentView } from "@/types/cms";
 
 // Notes admins leave each other on a draft, and where that draft stands.
@@ -49,6 +50,8 @@ const addCommentSchema = z.object({
   sectionId: blankAsNull(cmsIdSchema("That section no longer exists.").nullish()),
   /** The comment it replies to. Threads are one level deep. */
   parentId: blankAsNull(commentIdSchema.nullish()),
+  /** The text it is about. Optional for tabs opened before it existed, too. */
+  quote: commentQuoteSchema.nullish(),
 });
 
 type AddCommentInput = z.input<typeof addCommentSchema>;
@@ -72,6 +75,8 @@ interface CommentRow {
   id: string;
   body: string;
   anchor: string | null;
+  quote: string | null;
+  quote_place: unknown;
   section_id: string | null;
   parent_id: string | null;
   created_by: string | null;
@@ -86,6 +91,7 @@ function view(row: CommentRow, actor: string): CmsCommentView {
     id: row.id,
     body: row.body,
     anchor: row.anchor,
+    quote: storedQuote(row.quote, row.quote_place),
     sectionId: row.section_id,
     parentId: row.parent_id,
     authorId: row.created_by,
@@ -126,6 +132,7 @@ export async function addContentCommentAction(rawInput: AddCommentInput): Promis
       input.anchor ? commentHeading(input.contentId, input.anchor) : null,
       findMentions(input.body, actor),
     ]);
+    const { text, ...place } = input.quote ?? {};
     const { data, error } = await addCmsComment(supabaseAdmin, {
       id: input.id ?? crypto.randomUUID(),
       contentId: input.contentId,
@@ -133,6 +140,8 @@ export async function addContentCommentAction(rawInput: AddCommentInput): Promis
       anchor: input.anchor ?? null,
       parentId,
       body: input.body,
+      // A reply is about what the comment it answers is about.
+      quote: text && !parentId ? { text, place } : null,
       authorId: actor,
       heading,
       mentions,

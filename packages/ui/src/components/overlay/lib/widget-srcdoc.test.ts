@@ -313,6 +313,71 @@ describe("buildWidgetSrcdoc editor state", () => {
   });
 });
 
+describe("StreamWizard.twitch.users", () => {
+  /** Boots a widget on a live overlay whose users route answers whatever `respond` returns. */
+  function bootUsers(respond: (ids: string[]) => { status?: number; users?: Record<string, unknown> }) {
+    const requests: string[][] = [];
+    const fetch = async (url: string) => {
+      const ids = decodeURIComponent(new URL(url).searchParams.get("ids") ?? "").split(",");
+      requests.push(ids);
+      const { status = 200, users = {} } = respond(ids);
+      return { ok: status < 400, status, json: async () => ({ users }) };
+    };
+    const { global, post } = boot("", {}, { overlayOrigin: "https://overlay.test", fetch });
+    post({ type: "onWidgetLoad", payload: { session: { subscriberToken: "t" } } });
+    const { twitch } = global.StreamWizard as { twitch: { users: (ids: string[]) => Promise<Record<string, unknown>> } };
+    const timers: { run: () => void; ms: number }[] = [];
+    global.setTimeout = (run: () => void, ms: number) => timers.push({ run, ms });
+    return { twitch, requests, timers, runTimers: () => timers.splice(0).forEach(({ run }) => run()) };
+  }
+  const user = (id: string) => ({ id, login: `user${id}` });
+
+  const usersFor = (ids: string[]) => ({ users: Object.fromEntries(ids.map((id) => [id, user(id)])) });
+
+  test("after a failed lookup nobody is asked for until the wait is over", async () => {
+    let status = 200;
+    const { twitch, requests, timers, runTimers } = bootUsers((ids) => (status === 200 ? usersFor(ids) : { status }));
+    await twitch.users(["1"]);
+    status = 502;
+    await expect(twitch.users(["2"])).rejects.toThrow("502");
+    await expect(twitch.users(["2"])).rejects.toThrow("502");
+    await expect(twitch.users(["3"])).rejects.toThrow("502");
+    expect(requests).toEqual([["1"], ["2"]]);
+    expect(timers.map(({ ms }) => ms)).toEqual([30_000]);
+    // Users it already knows keep working meanwhile.
+    expect(await twitch.users(["1"])).toEqual({ "1": user("1") });
+
+    status = 200;
+    runTimers();
+    expect(await twitch.users(["2", "3"])).toEqual({ "2": user("2"), "3": user("3") });
+    expect(requests).toHaveLength(3);
+  });
+
+  test("a 429 waits a full minute", async () => {
+    const { twitch, timers } = bootUsers(() => ({ status: 429 }));
+    await expect(twitch.users(["1"])).rejects.toThrow("429");
+    expect(timers.map(({ ms }) => ms)).toEqual([60_000]);
+  });
+
+  test("a user the answer leaves out is asked again after a while, a known one isn't", async () => {
+    const known: Record<string, unknown> = { "1": user("1") };
+    const { twitch, requests, runTimers } = bootUsers(() => ({ users: known }));
+    expect((await twitch.users(["1", "2"]))["2"]).toBeUndefined();
+    known["2"] = user("2");
+    await twitch.users(["1", "2"]);
+    expect(requests).toHaveLength(1);
+    runTimers();
+    expect((await twitch.users(["1", "2"]))["2"]).toEqual(user("2"));
+    expect(requests).toEqual([["1", "2"], ["2"]]);
+  });
+
+  test("calls at the same time share one request", async () => {
+    const { twitch, requests } = bootUsers(usersFor);
+    await Promise.all([twitch.users(["1"]), twitch.users(["1"])]);
+    expect(requests).toHaveLength(1);
+  });
+});
+
 describe("Google Fonts in widget code", () => {
   test("links in HTML, CSS and JS go through our font proxy, never to Google", () => {
     const fields: WidgetFieldSchema = { font: { type: "googleFont", label: "Font", value: "Open Sans" } };

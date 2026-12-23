@@ -4,6 +4,7 @@ import {
   type GoogleFontFamily,
   type OverlayTextStyle,
 } from "./base";
+import { clamped, color } from "../lib/config-values";
 import type { OverlayItemConfig } from "./item";
 
 /** Per-widget configs and their defaults: text, timer, clock, IRL field, custom. */
@@ -146,18 +147,6 @@ export const DEFAULT_TEXT_WIDGET_ITEM_CONFIG: TextWidgetItemConfig = {
   scrollSpeed: 80,
 };
 
-const HEX_COLOR = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
-
-function hexColor(value: unknown, fallback: string): string {
-  return typeof value === "string" && HEX_COLOR.test(value) ? value : fallback;
-}
-
-function clampedNumber(value: unknown, range: { min: number; max: number }, fallback: number): number {
-  return typeof value === "number" && Number.isFinite(value)
-    ? Math.min(range.max, Math.max(range.min, value))
-    : fallback;
-}
-
 /**
  * Fills gaps and clamps a stored text config. Rows from before outline,
  * background and ticker existed carry none of them, and read as "off".
@@ -178,17 +167,17 @@ export function normalizeTextWidgetConfig(
         ? r.fontWeight
         : base.fontWeight,
     textShadow: typeof r.textShadow === "boolean" ? r.textShadow : base.textShadow,
-    outlineWidth: clampedNumber(r.outlineWidth, TEXT_WIDGET_LIMITS.outlineWidth, base.outlineWidth),
-    outlineColor: hexColor(r.outlineColor, base.outlineColor),
-    backgroundColor: hexColor(r.backgroundColor, base.backgroundColor),
-    backgroundOpacity: clampedNumber(r.backgroundOpacity, { min: 0, max: 1 }, base.backgroundOpacity),
-    backgroundRounding: clampedNumber(
+    outlineWidth: clamped(r.outlineWidth, TEXT_WIDGET_LIMITS.outlineWidth, base.outlineWidth),
+    outlineColor: color(r.outlineColor, base.outlineColor),
+    backgroundColor: color(r.backgroundColor, base.backgroundColor),
+    backgroundOpacity: clamped(r.backgroundOpacity, { min: 0, max: 1 }, base.backgroundOpacity),
+    backgroundRounding: clamped(
       r.backgroundRounding,
       TEXT_WIDGET_LIMITS.backgroundRounding,
       base.backgroundRounding
     ),
     scroll: typeof r.scroll === "boolean" ? r.scroll : base.scroll,
-    scrollSpeed: clampedNumber(r.scrollSpeed, TEXT_WIDGET_LIMITS.scrollSpeed, base.scrollSpeed),
+    scrollSpeed: clamped(r.scrollSpeed, TEXT_WIDGET_LIMITS.scrollSpeed, base.scrollSpeed),
   };
 }
 

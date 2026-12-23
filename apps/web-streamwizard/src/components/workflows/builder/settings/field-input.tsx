@@ -6,7 +6,7 @@ import { Input, Switch } from "@repo/ui";
 import { listVariables, variablesBefore } from "@repo/workflows/definition/variables";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getTwitchChannel } from "@/actions/workflows/twitch-lookup";
-import { answerOr } from "@/lib/answer-or";
+import { requestOrFail } from "@/lib/actions/guard-request";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { AudienceField } from "./audience-field";
 import { ChoicesField } from "./choices-field";
@@ -65,7 +65,7 @@ function TwitchAccountInput({ id, stored, userId, onChange }: { id: string; stor
   useEffect(() => {
     if (!userId) return;
     let live = true;
-    void answerOr(getTwitchChannel(userId), null).then((found) => {
+    void requestOrFail(() => getTwitchChannel(userId), () => null).then((found) => {
       if (live) setAccount({ id: userId, name: found?.name ?? null });
     });
     return () => {

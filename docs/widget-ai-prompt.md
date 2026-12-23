@@ -291,19 +291,16 @@ stream.offline  broadcaster_*
 
 ## IRL GPS — `streamwizard.geo`
 
-Two delivery paths, **two different shapes**. Always normalize:
+The fix is inside `payload`, next to a `status`. The shape is the same in OBS and on the phone:
 
 ```js
 addEventListener('onEventReceived', (e) => {
   if (e.detail.listener !== 'streamwizard.geo') return;
 
-  const raw = e.detail.event;
-  if (raw && raw.status === 'offline') { /* phone disconnected */ return; }
-
-  // OBS/WebSocket path: { status: "connected", payload: {...} }
-  // Phone/browser path: the payload object itself
-  const geo = raw && raw.payload ? raw.payload : raw;
-  if (!geo) return; // phone mode sends null before the first fix
+  // { status: "connected", payload: {...} } or { status: "offline" }
+  const event = e.detail.event;
+  if (event.status === 'offline') { /* phone disconnected, or no fix yet */ return; }
+  const geo = event.payload;
 
   // geo.latitude   number
   // geo.longitude  number

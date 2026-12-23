@@ -6,11 +6,13 @@ import { useDraftOverview, type DraftOverviewInput } from "@/hooks/use-draft-ove
 import { CONTENT_TYPE_LABELS } from "@/lib/cms/content-types";
 import type { LinkablePost } from "@/lib/cms/editor/linkable-posts";
 import type { LinkTarget } from "@/lib/cms/editor/links";
+import type { LiveText } from "@/lib/cms/revisions/live-marks";
 import type { ReadinessItem } from "@repo/cms/publish/readiness";
 import { BlockMarks } from "./checks/block-marks";
 import { CheckJumps } from "./checks/check-jumps";
 import { FieldChecks } from "./checks/field-checks";
 import { EditorWorkspace } from "./editor-workspace";
+import { LiveMarks } from "./live-marks/live-marks";
 
 interface Overview {
   /** The page's headings, in order, with their links. */
@@ -20,6 +22,8 @@ interface Overview {
   minutes: number;
   /** The publish or schedule dialog opened or closed: while it is open, all this is about the draft as it is now. */
   setPublishing: (publishing: boolean) => void;
+  /** Opens a folded guide section. */
+  unfold: (sectionId: string) => void;
 }
 
 interface WordCounts {
@@ -45,9 +49,12 @@ export function useWordCounts(): WordCounts {
 interface DraftOverviewProps extends Omit<DraftOverviewInput, "publishing"> {
   linkablePosts: LinkablePost[];
   siteUrl: string | null;
+  /** The text on the site, to mark what differs from it. Null for no marks. */
+  live: LiveText | null;
+  publishedAt: string | null;
   /** Opens a folded guide section. */
   onUnfold: (sectionId: string) => void;
-  /** Makes room for the sidebar when the preview has its place. */
+  /** Shows the sidebar when the preview has its place, or focus mode hides it. */
   onShowSidebar: () => void;
   children: React.ReactNode;
 }
@@ -60,6 +67,8 @@ interface DraftOverviewProps extends Omit<DraftOverviewInput, "publishing"> {
 export function DraftOverview({
   linkablePosts,
   siteUrl,
+  live,
+  publishedAt,
   onUnfold,
   onShowSidebar,
   children,
@@ -70,8 +79,8 @@ export function DraftOverview({
   if (publishing && !attempted) setAttempted(true);
   const { toc, readiness, sectionWords, words, minutes } = useDraftOverview({ ...input, publishing });
   const overview = useMemo(
-    () => ({ toc, readiness, minutes, setPublishing }),
-    [toc, readiness, minutes],
+    () => ({ toc, readiness, minutes, setPublishing, unfold: onUnfold }),
+    [toc, readiness, minutes, onUnfold],
   );
   const counts = useMemo(() => ({ words, sectionWords }), [words, sectionWords]);
   const linkTargets = useMemo<LinkTarget[]>(
@@ -84,6 +93,7 @@ export function DraftOverview({
         href: post.path,
         hint: `${CONTENT_TYPE_LABELS[post.type].name}${post.live ? "" : " · not live"}`,
         live: post.live,
+        postId: post.id,
       })),
     ],
     [toc, linkablePosts],
@@ -94,7 +104,11 @@ export function DraftOverview({
         <EditorWorkspace linkTargets={linkTargets} siteUrl={siteUrl}>
           <BlockMarks />
           <CheckJumps onUnfold={onUnfold} onShowSidebar={onShowSidebar}>
-            <FieldChecks attempted={attempted}>{children}</FieldChecks>
+            <FieldChecks attempted={attempted}>
+              <LiveMarks live={live} publishedAt={publishedAt} draft={input.draft}>
+                {children}
+              </LiveMarks>
+            </FieldChecks>
           </CheckJumps>
         </EditorWorkspace>
       </WordCountsContext.Provider>

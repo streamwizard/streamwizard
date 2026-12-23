@@ -75,15 +75,18 @@ export interface IngestNodeHosts {
 
 /** The node users' ingest keys resolve to. v1 runs a single ingest node, so
  * this returns the most recently linked one; when multi-node lands this is the
- * seam to replace with a per-user assignment lookup. */
+ * seam to replace with a per-user assignment lookup.
+ * Null only when no node is linked: callers then show a fallback host, so a
+ * failed read throws. */
 export async function getActiveIngestNodeHosts(client: DBClient): Promise<IngestNodeHosts | null> {
-  const { data } = await client
+  const { data, error } = await client
     .from("ingest_nodes")
     .select("public_hostname, public_ip, tailscale_ip")
     .eq("status", "linked")
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
+  if (error) throw error;
   return data;
 }
 
@@ -200,17 +203,21 @@ export async function insertIngestNodeApiKey(
   if (error) throw error;
 }
 
-/** Returns the node_id for the given key hash, or null if not found.
- *  For a future ingestNodeAuth middleware, unused today. */
+/** Returns the node_id for the given key hash, or null when there is no such
+ *  key or its node is not linked (pending or disabled). Used by
+ *  ingestNodeAuth. Throws on a failed read: null is cached and answered as a
+ *  wrong key. */
 export async function lookupIngestNodeByApiKeyHash(
   client: DBClient,
   keyHash: string,
 ): Promise<string | null> {
-  const { data } = await client
+  const { data, error } = await client
     .from("ingest_node_api_keys")
-    .select("node_id")
+    .select("node_id, ingest_nodes!inner(status)")
     .eq("key_hash", keyHash)
+    .eq("ingest_nodes.status", "linked")
     .maybeSingle();
+  if (error) throw error;
   return data?.node_id ?? null;
 }
 

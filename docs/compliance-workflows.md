@@ -19,25 +19,36 @@ Users signed in to StreamWizard can delete their account at:
 
 **Dashboard → Settings → Account → Delete my account**
 
-Server flow (`apps/web-streamwizard/src/actions/auth/delete-account.ts`). Revoking StreamWizard on Twitch runs the same cleanup through rest-api (`apps/rest-api/src/modules/eventsub/handlers/user-authorization-revoke.ts`), minus the Twitch steps.
+Every deletion runs the same steps, from `packages/supabase/src/queries/accounts/deletion.ts`. Three apps start it, each with its own credentials for Twitch, Discord, the nodes and R2:
 
-1. Revoke the Twitch token and delete the channel's EventSub subscriptions.
-2. Remove the Verified Member role in our Discord server.
-3. Destroy every Cloud OBS instance on its node (`DELETE /instances/:id` with an `instances:delete` node token): container, local config and the instance's `obs-configs/` and `obs-media/` folders. This must run while the `obs_instances` rows exist.
-4. Delete the user's R2 files: Discord ticket attachments and `assets/<user id>/` (media library).
-5. `public.delete_user_data(p_twitch_user_id, p_reason, p_actor_user_id)` removes the application rows, including the linked Discord member's activity, and anonymises ticket history (SECURITY DEFINER, service role only). Current body: the latest `CREATE OR REPLACE FUNCTION public.delete_user_data` in `supabase/migrations/`.
-6. `auth.admin.deleteUser(userId)` removes `auth.users`; the remaining tables cascade from it.
-7. Close the user's ws-server sockets and redirect to `/goodbye`.
+- web-streamwizard, for the user's own deletion (`apps/web-streamwizard/src/actions/auth/delete-account.ts`).
+- web-admin, for **Delete account** on a user's page (`apps/web-admin/src/lib/users/account-deletion.ts`).
+- rest-api, when someone revokes StreamWizard on Twitch (minus the Twitch steps) and for the two jobs in 1.1 and 1.2 (`apps/rest-api/src/modules/accounts/delete-account.ts`).
 
-Comments on the blog and guides (`reader_comments`), the reports someone made and their posting limits go with the account in step 5, visible, waiting or hidden. The Discord message about a waiting or reported comment names the post only, not the reader or the text, so nothing is left there.
+The steps:
 
-Steps 1 to 4 are best-effort and reported to Sentry when they fail. Leftovers are swept: rest-api's hourly asset reconciler removes media under `assets/` with no row, and its daily Cloud OBS storage sweep (`modules/obs-nodes/storage-sweeper.ts`) removes instance folders with no `obs_instances` row (only where `OBS_STORAGE_SWEEP_ENABLED` is `true`).
+1. Delete the Discord ticket attachments from R2. This must run before step 6, which clears the list of them.
+2. Revoke the Twitch token and delete the channel's EventSub subscriptions.
+3. Remove the Verified Member role in our Discord server.
+4. Destroy every Cloud OBS instance on its node (`DELETE /instances/:id` with an `instances:delete` node token; web-admin uses `DELETE /admin/instances/:id` with an `admin:instances` token): container, local config and the instance's `obs-configs/` and `obs-media/` folders. This must run while the `obs_instances` rows exist.
+5. Delete `assets/<user id>/` (media library) from R2.
+6. `public.delete_user_data_by_user_id(p_user_id, p_reason, p_actor_user_id)` removes the application rows, including the linked Discord member's activity, and anonymises ticket history (SECURITY DEFINER, service role only). It finds the account by its user id, so an account without a Twitch link is cleared the same way. Current body: the latest `CREATE OR REPLACE FUNCTION public.delete_user_data_by_user_id` in `supabase/migrations/`. `public.delete_user_data(p_twitch_user_id, ...)` looks the account up by its Twitch id and calls it.
+7. `auth.admin.deleteUser(userId)` removes `auth.users`; the remaining tables cascade from it.
+8. Close the user's ws-server sockets.
+
+Comments on the blog and guides (`reader_comments`), the reports someone made and their posting limits go with the account in step 6, visible, waiting or hidden. The Discord message about a waiting or reported comment names the post only, not the reader or the text, so nothing is left there.
+
+Steps 1 to 5 are best-effort and reported to Sentry when they fail; web-admin also shows the admin which ones failed, including when a later step stops the deletion. One exception: for an admin and for the jobs, a failure in step 1 stops the deletion before anything else happens, because they can run it again.
+
+A deletion that stopped can be run again. If step 6 worked and step 7 didn't, the next run only removes the sign-in account and doesn't log `user.deleted` twice: step 6 does nothing for an account whose rows are already gone. The user's own page and an admin's Delete account dialog both say what is left and finish it with the same button. After leaving the web-admin page there is no profile to open any more: delete the user under Authentication in Supabase. Leftovers are swept: rest-api's hourly asset reconciler removes media under `assets/` with no row, and its daily Cloud OBS storage sweep (`modules/obs-nodes/storage-sweeper.ts`) removes instance folders with no `obs_instances` row (only where `OBS_STORAGE_SWEEP_ENABLED` is `true`).
 
 Migrations reach staging and production through CI on merge (see `.claude/rules/architecture/database.md`); never apply them by hand.
 
+When the deletion after a Twitch revoke fails, the webhook answers 503 and Twitch sends the event again; a run that stopped after the data was deleted is picked up from the `user.deleted` event. An account that was signed in to again after the revoke is kept, and when that can't be checked nothing is deleted until the next delivery.
+
 ### 1.1 Automatic deletion of inactive accounts
 
-rest-api deletes accounts with no activity for 24 months (storage limitation, GDPR Art. 5(1)(e)). Activity is the latest of sign-up, sign-in, a dashboard session refresh and a stream start (`account_last_activity()` in SQL). The job (`apps/rest-api/src/jobs/inactive-accounts.ts`, rules in `modules/accounts/inactivity-sweep.ts`) runs every 6 hours:
+rest-api deletes accounts with no activity for 24 months (storage limitation, GDPR Art. 5(1)(e)). Activity is the latest of sign-up, sign-in, a dashboard session refresh, a Twitch stream start and a stream sent to an ingest key (`account_last_activity()` in SQL). The job (`apps/rest-api/src/jobs/inactive-accounts.ts`, rules in `modules/accounts/inactivity-sweep.ts`) runs every 6 hours:
 
 1. 30 days before the due date it sends a warning email through PostHog's transactional email API. The warning in `account_inactivity_warnings` counts only once PostHog accepted the email (`sent_at`), and the 30 days start there. A failed send is tried again on the next run.
 2. Activity after the warning clears it (`clear_stale_inactivity_warnings()`), and so does getting a plan.
@@ -49,7 +60,7 @@ At most 25 deletions per run; a hit cap is reported to Sentry. The job is off un
 
 ### 1.2 Automatic deletion of banned accounts
 
-rest-api deletes a permanently banned account 90 days after the ban was recorded (`banned_accounts.purge_due_at`); bans from before that table existed get their 90 days from the migration that added it. The job (`apps/rest-api/src/jobs/banned-accounts.ts`) runs every 6 hours with the same clean-up as in 1.1, and asks `banned_account_is_due()` right before each deletion whether the ban still stands. The `user.deleted` event carries reason `admin`. What stays is the ban record: Twitch id, Discord id, reason and dates, so those ids can't sign up again. An account with a Cloud OBS instance still up is skipped, reported to Sentry and tried again on the next run.
+rest-api deletes a permanently banned account 90 days after the ban was recorded (`banned_accounts.purge_due_at`); bans from before that table existed get their 90 days from the migration that added it. The job (`apps/rest-api/src/jobs/banned-accounts.ts`) runs every 6 hours with the same clean-up as in 1.1, and asks `banned_account_is_due()` right before each deletion whether the ban still stands. The `user.deleted` event carries reason `admin`. What stays is the ban record: Twitch id, Discord id, reason and dates, plus the provider and id of every sign-in identity the account had (`banned_identities`, filled by the database when the ban is recorded), so none of them can sign up again. Lifting a ban removes the record and its identities; deleting the account does not. A ban stops the user's Cloud OBS and turns their ingest keys off right away; lifting it turns the keys back on when they still have a plan. The node's plan sweep, every 5 minutes, also stops a banned user's instances, which covers one that was still starting. An account with a Cloud OBS instance still up is skipped, reported to Sentry and tried again on the next run.
 
 At most 25 deletions per run. The job is off unless `BANNED_ACCOUNT_DELETION_ENABLED` is `true` on the rest-api deployment.
 
@@ -65,7 +76,7 @@ The database deletes logs, ingest history and feedback after a fixed period (`pu
 | `system_events` | 30 days | when it was created |
 | `platform_events`, delivered or skipped | 30 days | when it was created |
 | `platform_events`, failed | 90 days | when it was created |
-| `platform_events`, pending | never deleted | |
+| `platform_events`, pending | not deleted while pending; one that can't be posted becomes failed after 12 attempts | |
 | `ingest_sessions` | 90 days | end of the session, or its start without one |
 | `stream_events` | 180 days | when it was created |
 | `alert_events` | 90 days | when it was created |
@@ -77,13 +88,17 @@ The database deletes logs, ingest history and feedback after a fixed period (`pu
 
 Message text in `platform_events` goes after 30 days whatever the status (`purge_platform_event_message_text()`), and so does the text viewers typed in `stream_events` (`purge_stream_event_text()`). PostHog's copy of `ingest_sessions` (section 3.1) is a full refresh, so it also holds 90 days.
 
+Discord tickets have their own job (`purge_old_discord_ticket_transcripts()`, pg_cron, nightly). 12 months after a ticket closed it deletes the messages, the timeline, the form answers and the added members, and clears the subject, the description, the linked message, the close reason, the feedback comment, who asked to close it and who opened it. What stays: the number, category, product, priority, the dates, how it closed, the rating and the staff who claimed and closed it. The image copies in R2 (`discord-tickets/<guild id>/<ticket id>/`) follow within 6 hours: rest-api (`modules/discord-tickets/purged-files.ts`) deletes the ticket's folder and stamps `discord_tickets.transcript_files_purged_at`. A purged ticket without that stamp still has files in the bucket; the job needs the `R2_*` variables on the rest-api deployment.
+
+Not on a period: a Discord member's activity counts, voice sessions and member number (`discord_daily_activity`, `discord_voice_sessions`, `discord_guild_members`). They go when the member leaves the server, runs `/privacy delete` or deletes their account.
+
 An ingest session that nobody ends (its node crashed or was deleted) is ended by `close_stale_ingest_sessions()` (pg_cron, every 5 minutes) after 1 hour without stats. Its end is its last stats row, or its start without one, and the periods above count from there.
 
 ---
 
 ## 2. Manual erasure
 
-Use when the user emails `j.vanderwit@amrio.nl`, cannot access the app, or self-service fails. Run the steps in the order of section 1: anything that needs the user's rows (Cloud OBS, R2 keys, Discord ids) goes before `delete_user_data`.
+Use when the user emails `j.vanderwit@amrio.nl`, cannot access the app, or self-service fails. Run the steps in the order of section 1: anything that needs the user's rows (Cloud OBS, R2 keys, Discord ids) goes before `delete_user_data_by_user_id`.
 
 ### 2.1 Look up the user
 
@@ -121,22 +136,94 @@ Objects under `assets/` with no `user_assets` row are also removed by the hourly
 In the Supabase SQL editor (runs as `postgres`):
 
 ```sql
-SELECT public.delete_user_data('<twitch_user_id>', 'requested');
+SELECT public.delete_user_data_by_user_id('<uuid>', 'requested');
 ```
 
-It returns the user's UUID, or NULL when there is no such Twitch account. Besides the account rows, it deletes the linked Discord member's rows from `discord_daily_activity`, `discord_voice_sessions`, `discord_guild_members`, `discord_voice_owner_prefs` and `discord_voice_rename_blocks`, and anonymises their tickets and ticket messages.
+It returns the user's UUID, or NULL when there is no such account or its rows are already gone. It works with or without a Twitch link. Besides the account rows, it deletes the linked Discord member's rows from `discord_daily_activity`, `discord_voice_sessions`, `discord_guild_members`, `discord_voice_owner_prefs` and `discord_voice_rename_blocks`, and anonymises their tickets and ticket messages. It also clears what they wrote from the event log (feedback title, ticket text, the subjects of a renamed ticket) and from the timeline of their tickets (feedback comment, renamed subjects), takes their Discord id off the settings changes they made (`discord_settings_audit`), and deletes their ingest stream keys with the sessions and output keys that hang on them.
 
-Then delete the auth user: **Dashboard → Authentication → Users → Delete**, or `auth.admin.deleteUser(userId)` with the service role. The ingest, Cloud OBS and remaining per-user tables cascade from `auth.users`.
+Then delete the auth user: **Dashboard → Authentication → Users → Delete**, or `auth.admin.deleteUser(userId)` with the service role. The Cloud OBS and remaining per-user tables cascade from `auth.users`, and so do clip folders, overlay widgets, widget instances and widget library entries.
 
-**Discord member without a StreamWizard account:** delete by Discord id directly:
+**Discord member without a StreamWizard account:** `delete_user_data_by_user_id` needs an account, so run its Discord part by hand. Close any ticket they still have open, then delete their ticket attachments from R2 (2.3): the tickets block below clears the list of them.
+
+Run it as one transaction. The first statement also opts them out of activity counting, like `/privacy delete`, so it doesn't start again:
 
 ```sql
+BEGIN;
+
+-- Activity
+SELECT public.delete_discord_member_activity(guild_id, '<discord id>', true)
+FROM public.discord_guild_settings;
 DELETE FROM public.discord_daily_activity WHERE user_id = '<discord id>';
 DELETE FROM public.discord_voice_sessions WHERE user_id = '<discord id>';
 DELETE FROM public.discord_guild_members WHERE user_id = '<discord id>';
+
+-- Voice channels
 DELETE FROM public.discord_voice_owner_prefs WHERE discord_user_id = '<discord id>';
 DELETE FROM public.discord_voice_rename_blocks WHERE discord_user_id = '<discord id>';
+UPDATE public.discord_voice_rename_blocks
+SET blocked_by_discord_user_id = 'deleted', blocked_by_username = 'Deleted user'
+WHERE blocked_by_discord_user_id = '<discord id>';
+
+-- Server log: the text of their messages, and what they wrote in tickets
+UPDATE public.platform_events
+SET payload = public.strip_platform_event_text(payload, ARRAY['content', 'before', 'after'])
+WHERE event_type LIKE 'message.%'
+  AND payload->>'discord_user_id' = '<discord id>'
+  AND NOT (payload ? 'text_purged');
+UPDATE public.platform_events
+SET payload = public.strip_platform_event_text(payload, ARRAY['title', 'description', 'subject', 'contact', 'comment'])
+WHERE payload->>'discord_user_id' = '<discord id>'
+  AND payload ?| ARRAY['title', 'description', 'subject', 'contact', 'comment'];
+UPDATE public.platform_events
+SET payload = public.strip_platform_event_text(payload, ARRAY['from', 'to'])
+WHERE payload->>'discord_user_id' = '<discord id>'
+  AND event_type = 'ticket.updated'
+  AND payload->>'change' = 'renamed'
+  AND payload ?| ARRAY['from', 'to'];
+
+-- Tickets: anonymised, not deleted, so staff replies still make sense.
+-- The timeline first: it finds their tickets by the opener id.
+UPDATE public.discord_ticket_events e
+SET detail = e.detail - ARRAY['comment', 'from', 'to']
+FROM public.discord_tickets t
+WHERE t.id = e.ticket_id
+  AND t.opener_discord_user_id = '<discord id>'
+  AND e.type IN ('feedback_submitted', 'renamed');
+UPDATE public.discord_tickets
+SET opener_discord_user_id = 'deleted', opener_name = 'Deleted user',
+    subject = 'Removed', description = '', close_reason = NULL, feedback_comment = NULL,
+    references_message_url = NULL
+WHERE opener_discord_user_id = '<discord id>';
+UPDATE public.discord_tickets
+SET claimed_by_discord_user_id = NULL, claimed_by_name = 'Deleted user'
+WHERE claimed_by_discord_user_id = '<discord id>';
+UPDATE public.discord_tickets
+SET closed_by_discord_user_id = NULL, closed_by_name = 'Deleted user', close_reason = NULL
+WHERE closed_by_discord_user_id = '<discord id>';
+UPDATE public.discord_tickets SET close_requested_by = NULL WHERE close_requested_by = '<discord id>';
+UPDATE public.discord_tickets SET created_by_discord_user_id = NULL WHERE created_by_discord_user_id = '<discord id>';
+UPDATE public.discord_ticket_events
+SET actor_discord_id = NULL, actor_name = 'Deleted user'
+WHERE actor_discord_id = '<discord id>';
+UPDATE public.discord_ticket_events
+SET target_discord_id = NULL, target_name = 'Deleted user'
+WHERE target_discord_id = '<discord id>';
+DELETE FROM public.discord_ticket_members WHERE discord_user_id = '<discord id>';
+UPDATE public.discord_ticket_members SET added_by_discord_user_id = NULL
+WHERE added_by_discord_user_id = '<discord id>';
+UPDATE public.discord_ticket_messages
+SET author_discord_id = NULL, author_name = 'Deleted user', author_avatar_url = NULL,
+    content = '', embeds = '[]'::jsonb, attachments = '[]'::jsonb
+WHERE author_discord_id = '<discord id>';
+
+-- Settings audit
+UPDATE public.discord_settings_audit SET changed_by_discord_id = NULL
+WHERE changed_by_discord_id = '<discord id>';
+
+COMMIT;
 ```
+
+Apart from the opt-out, these are the statements of `delete_user_data_by_user_id`, by Discord id. When that function changes, change them too. What stays: the opt-out (their Discord id per server), and server log rows with their Discord id and name until the log retention removes them (1.3).
 
 ### 2.5 Verify
 
@@ -145,13 +232,15 @@ SELECT * FROM public.integrations_twitch WHERE user_id = '<uuid>'; -- expect 0 r
 SELECT * FROM auth.users WHERE id = '<uuid>'; -- expect 0 rows
 SELECT * FROM public.obs_instances WHERE user_id = '<uuid>'; -- expect 0 rows
 SELECT count(*) FROM public.discord_daily_activity WHERE user_id = '<discord id>'; -- expect 0
+SELECT count(*) FROM public.discord_tickets WHERE opener_discord_user_id = '<discord id>'; -- expect 0
+SELECT count(*) FROM public.discord_ticket_messages WHERE author_discord_id = '<discord id>'; -- expect 0
 ```
 
 Backups: production backups may retain data until rotation (see Privacy Policy — purge within **3 months** of account closure).
 
 ### 2.6 Viewers and Discord members without an account
 
-Viewers (people who chat, follow, subscribe or redeem in a streamer's channel) and Discord members have no StreamWizard account, so self-service can't reach their data. They email us with their Twitch or Discord username. Reply within **30 days**.
+Viewers (people who chat, follow, subscribe or redeem in a streamer's channel) and Discord members have no StreamWizard account, so the self-service in section 1 can't reach their data. A Discord member can delete their own activity counts, and stop the counting, with `/privacy delete` in the server; tickets and logged messages are not part of that. For everything else they email us with their Twitch or Discord username. Reply within **30 days**.
 
 1. Find their Twitch user id from the username (Twitch API `GET /helix/users?login=<name>`, or a stream event that names them).
 2. Find their rows across channels:
@@ -164,7 +253,7 @@ Viewers (people who chat, follow, subscribe or redeem in a streamer's channel) a
 
    Some event types name the viewer in another field (for example a gift's recipient, a raid's `from_broadcaster_user_id`); search those too when the request covers them.
 3. **Access (Art. 15):** export the rows above as JSON and send them.
-4. **Erasure (Art. 17) or objection (Art. 21):** delete those rows (`DELETE FROM public.stream_events WHERE id IN (...)`). For a Discord member, run the Discord deletes in 2.4.
+4. **Erasure (Art. 17) or objection (Art. 21):** delete those rows (`DELETE FROM public.stream_events WHERE id IN (...)`). For a Discord member, delete their ticket attachments from R2 (2.3) and then run the Discord block in 2.4. A member who hasn't opened a ticket needs it too: it also covers their activity and the server log.
 5. Record the request and reply in the support log.
 
 ---
@@ -176,7 +265,7 @@ Project: **EU region** (`eu.i.posthog.com`).
 1. Open **PostHog → Persons**.
 2. Search by **distinct_id** = Supabase `user.id`.
    - Every account that signed in, synced clips, linked Discord or had an overlay load in OBS since server-side profiles shipped has a person, holding its email (and, once the account answered the marketing email question, that answer). Deleting the account in the app removes the email from it; this step removes the person and its events.
-3. Open the person profile → **Delete person** (removes events and session recordings tied to that person per PostHog retention settings).
+3. Open the person profile → **Delete person**, and make sure the dialog is set to delete their events and session recordings too. Deleting only the person can leave both behind.
 
 **API (automation):**
 
@@ -185,15 +274,19 @@ Project: **EU region** (`eu.i.posthog.com`).
 export POSTHOG_PERSONAL_API_KEY="phx_..."
 export POSTHOG_PROJECT_ID="..."
 
-curl -X DELETE "https://eu.posthog.com/api/projects/${POSTHOG_PROJECT_ID}/persons?distinct_id=${USER_ID}" \
-  -H "Authorization: Bearer ${POSTHOG_PERSONAL_API_KEY}"
+curl --fail-with-body -X POST "https://eu.posthog.com/api/projects/${POSTHOG_PROJECT_ID}/persons/bulk_delete/" \
+  -H "Authorization: Bearer ${POSTHOG_PERSONAL_API_KEY}" \
+  -H "Content-Type: application/json" \
+  -d "{\"distinct_ids\": [\"${USER_ID}\"], \"delete_events\": true, \"delete_recordings\": true}"
 ```
+
+`delete_events` and `delete_recordings` are off unless you send them. The key needs the `person:write` scope. The answer is a 202 with `persons_found`: 0 means no person has that id and nothing was deleted. PostHog deletes in the background, and only events from before the request. `GET /api/projects/<id>/persons/deletion_status/` lists event deletions that are still pending.
 
 Document the request ticket ID and deletion timestamp in your support log.
 
 ### 3.1 PostHog data warehouse (Supabase source)
 
-PostHog also holds a copy of some database rows: the views in the `analytics` schema (`supabase/migrations/20261009120000_analytics_views.sql`, `20261111120000_analytics_account_views.sql`, `20261215120000_social_stats.sql`, `20261230101300_workflow_analytics_views.sql`). Only ids, states, types, sizes and dates, never email, names, Twitch logins, tokens or anything a user typed. Basis: legitimate interest, the same as the server-side events. The `social_*` views hold StreamWizard's own channel stats (YouTube today), not user data.
+PostHog also holds a copy of some database rows: the views in the `analytics` schema (`supabase/migrations/20261009120000_analytics_views.sql`, `20261111120000_analytics_account_views.sql`, `20261215120000_social_stats.sql`, `20270221101300_workflow_analytics_views.sql`). Only ids, states, types, sizes and dates, never email, names, Twitch logins, tokens or anything a user typed. Basis: legitimate interest, the same as the server-side events. The `social_*` views hold StreamWizard's own channel stats (YouTube today), not user data.
 
 - **Connection:** the PostHog source logs in as `posthog_reader`, a member of `analytics_reader`, created by hand per environment (`create role posthog_reader login password '...' in role analytics_reader;`). It can read the `analytics` views and nothing else. Host: the Supabase Session pooler, user `posthog_reader.<project-ref>`.
 - **A new view isn't synced by itself.** Switch it on in PostHog → Data pipeline → Sources (the schema list of the source), per environment, after the migration ran there.
@@ -227,8 +320,8 @@ Twitch ID may appear in breadcrumbs; search `twitch_user_id` if needed.
 | Record request date + 30-day deadline | Support | ☐ |
 | Cloud OBS: delete each instance on its node (2.2) | Engineering | ☐ |
 | R2: media library and ticket attachments (2.3) | Engineering | ☐ |
-| Supabase: `delete_user_data` + `auth.admin.deleteUser`, Discord tables included (2.4) | Engineering | ☐ |
-| PostHog: delete person by `distinct_id` | Engineering | ☐ |
+| Supabase: `delete_user_data_by_user_id` + `auth.admin.deleteUser`, Discord tables included (2.4) | Engineering | ☐ |
+| PostHog: delete person by `distinct_id`, events and recordings included | Engineering | ☐ |
 | PostHog warehouse: confirm a sync ran after the deletion (3.1) | Engineering | ☐ |
 | Sentry: delete/scrub issues for `user.id` | Engineering | ☐ |
 | Confirm no active Twitch EventSub subscriptions (re-auth would fail; optional cleanup via Twitch API) | Engineering | ☐ |

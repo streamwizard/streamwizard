@@ -14,11 +14,11 @@ mock.module("@/lib/cms/public", () => ({
   ],
   getPublicTaxonomy: async () => ({
     authors: {
-      sam: author("sam", "sam"),
+      sam: { ...author("sam", "sam"), oldSlugs: ["sammy"] },
       new: author("new", "new-here"),
       old: { ...author("old", "gone"), profile: undefined },
     },
-    categories: { obs: { slug: "obs", name: "OBS" }, empty: { slug: "empty", name: "Empty" } },
+    categories: { obs: { slug: "obs", name: "OBS", oldSlugs: ["obs-setup"] }, empty: { slug: "empty", name: "Empty" } },
     tags: {},
   }),
 }));
@@ -38,13 +38,13 @@ test("dates an index by its newest post", async () => {
   expect(index?.lastModified).toEqual(new Date("2026-12-01T10:00:00.000Z"));
 });
 
-test("lists an author with a post, dated by their newest one, and nobody else", async () => {
+test("lists an author with a post at their current address, dated by their newest one, and nobody else", async () => {
   const authors = (await sitemap()).filter((entry) => entry.url.includes("/authors/"));
   expect(authors.map((entry) => new URL(entry.url).pathname)).toEqual(["/authors/sam"]);
   expect(authors[0]?.lastModified).toEqual(new Date("2026-12-01T10:00:00.000Z"));
 });
 
-test("lists a category with a post in it, not an empty one", async () => {
+test("lists a category with a post in it at its current address, not an empty one", async () => {
   const categories = (await sitemap()).filter((entry) => entry.url.includes("/categories/"));
   expect(categories.map((entry) => new URL(entry.url).pathname)).toEqual(["/categories/obs"]);
 });

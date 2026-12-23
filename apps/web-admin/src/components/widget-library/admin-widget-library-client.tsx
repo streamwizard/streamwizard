@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Check, PackageCheck, X } from "lucide-react";
@@ -8,6 +8,8 @@ import { approveLibraryEntry, rejectLibraryEntry } from "@/actions/widget-librar
 import { buildWidgetSrcdoc, mergeFieldValues } from "@repo/ui/overlay";
 import type { PendingEntry } from "@/types/widget-library";
 import { LocalTime } from "@/components/shared/local-time";
+import { SubmissionSourceDialog } from "@/components/widget-library/submission-source-dialog";
+import { useActionTransition } from "@/hooks/use-action-transition";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -33,16 +35,16 @@ import {
 
 export function AdminWidgetLibraryClient({ entries }: { entries: PendingEntry[] }) {
   const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useActionTransition();
   const [actionId, setActionId] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState<PendingEntry | null>(null);
 
   // Both actions answer { error }. Nothing is swallowed: a failure is a toast and the card stays.
-  function run(entry: PendingEntry, action: (id: string) => Promise<{ error: string | null }>, done: string, onDone?: () => void) {
+  function run(entry: PendingEntry, action: () => Promise<{ error: string | null }>, done: string, onDone?: () => void) {
     setActionId(entry.id);
     startTransition(async () => {
       try {
-        const result = await action(entry.id);
+        const result = await action();
         if (result.error) {
           toast.error(`Couldn't update "${entry.title}"`, { description: result.error });
           return;
@@ -50,8 +52,6 @@ export function AdminWidgetLibraryClient({ entries }: { entries: PendingEntry[] 
         toast.success(done);
         onDone?.();
         router.refresh();
-      } catch {
-        toast.error(`Couldn't update "${entry.title}"`, { description: "The request didn't go through. Try again." });
       } finally {
         setActionId(null);
       }
@@ -112,9 +112,15 @@ export function AdminWidgetLibraryClient({ entries }: { entries: PendingEntry[] 
                   </div>
                 )}
                 <p className="text-xs text-muted-foreground">Submitted <LocalTime iso={entry.created_at} format="date" /></p>
+                <SubmissionSourceDialog entry={entry} />
               </CardContent>
               <CardFooter className="gap-2">
-                <Button className="h-11 flex-1 md:h-9" onClick={() => run(entry, approveLibraryEntry, `"${entry.title}" is in the library.`)} disabled={busy}>
+                {/* The hash names what this card shows; a submission sent in again since is not approved. */}
+                <Button
+                  className="h-11 flex-1 md:h-9"
+                  onClick={() => run(entry, () => approveLibraryEntry({ entryId: entry.id, reviewHash: entry.review_hash }), `"${entry.title}" is in the library.`)}
+                  disabled={busy}
+                >
                   <Check aria-hidden />
                   {busy ? "Working…" : "Approve"}
                 </Button>
@@ -144,7 +150,10 @@ export function AdminWidgetLibraryClient({ entries }: { entries: PendingEntry[] 
               onClick={(event) => {
                 // Stay open until the delete answers, so a failure isn't hidden behind a closed dialog.
                 event.preventDefault();
-                if (rejecting) run(rejecting, rejectLibraryEntry, `"${rejecting.title}" was rejected.`, () => setRejecting(null));
+                if (rejecting) {
+                  const { id, title } = rejecting;
+                  run(rejecting, () => rejectLibraryEntry(id), `"${title}" was rejected.`, () => setRejecting(null));
+                }
               }}
             >
               {isPending ? "Rejecting…" : "Reject"}

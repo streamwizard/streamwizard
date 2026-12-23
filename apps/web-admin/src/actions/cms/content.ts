@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { CONTENT_TYPES, EMPTY_CHALLENGE_FIELDS, asContentType, parseFootprint, pathsForChange, tagsForChange } from "@repo/cms";
+import { reportError } from "@repo/sentry";
 import type { Json } from "@repo/supabase/types/supabase";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { logPlatformEvent } from "@repo/supabase/queries/platform/events";
@@ -63,6 +64,7 @@ import { cmsIdSchema, contentTypeSchema, lockVersionSchema } from "@/schemas/cms
 // Publishing lives in its own actions.
 
 const CONTENT_PATH = "/content";
+const NOT_FILLED_IN = "Your draft is here, but the template or your byline may be missing. If so, start a new one.";
 const REVISION_GONE = "That revision doesn't exist anymore.";
 
 const idSchema = cmsIdSchema(GONE);
@@ -77,6 +79,8 @@ const trashSchema = z.object({ id: idSchema, lockVersion: lockVersionSchema.null
 
 interface CreateContentResult extends CmsActionResult {
   id: string | null;
+  /** The post is there, but not everything that belongs in it. */
+  note: string | null;
 }
 
 /**
@@ -87,13 +91,15 @@ export async function createContentAction(rawType: ContentType, rawTemplateId?: 
   try {
     const actor = await requireCmsAdmin();
     const { type, templateId } = parseCmsInput(createSchema, { type: rawType, templateId: rawTemplateId });
+    const { data: author, error: authorError } = await selectCmsAuthorForUser(supabaseAdmin, actor);
+    if (authorError) throw authorError;
     const slug = placeholderSlug();
     // The database requires a post with challenge blocks to carry its fields from the start.
     const challenge = CONTENT_TYPES[type].hasChallengeBlocks ? (EMPTY_CHALLENGE_FIELDS as unknown as Json) : null;
     const { data, error } = await insertCmsContent(supabaseAdmin, { type, slug, createdBy: actor, challenge });
     if (error) throw error;
 
-    const { data: author } = await selectCmsAuthorForUser(supabaseAdmin, actor);
+    let note: string | null = null;
     const template = findTemplate(type, templateId);
     if (author || template) {
       // Through deriveDraft like any other save, so a template's content is
@@ -113,7 +119,7 @@ export async function createContentAction(rawType: ContentType, rawTemplateId?: 
             })),
           })
         : null;
-      await saveCmsDraft(supabaseAdmin, {
+      const { error: saveError } = await saveCmsDraft(supabaseAdmin, {
         contentId: data.id,
         actorId: actor,
         expected: { lockVersion: 0 },
@@ -125,11 +131,16 @@ export async function createContentAction(rawType: ContentType, rawTemplateId?: 
         relatedIds: null,
         revision: "none",
       });
+      // The post exists by now, so it opens all the same.
+      if (saveError) {
+        reportError(saveError, "cms.fill-new-draft", { contentId: data.id });
+        note = NOT_FILLED_IN;
+      }
     }
     revalidatePath(CONTENT_PATH);
-    return { error: null, id: data.id };
+    return { error: null, id: data.id, note };
   } catch (error) {
-    return { ...toCmsActionError(error, "create content", "Couldn't create the draft. Try again?"), id: null };
+    return { ...toCmsActionError(error, "create content", "Couldn't create the draft. Try again?"), id: null, note: null };
   }
 }
 

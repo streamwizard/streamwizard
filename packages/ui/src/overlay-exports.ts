@@ -13,6 +13,7 @@ export {
   MIN_ITEM_SCALE,
   MAX_ITEM_SCALE,
   MIN_SOURCE_SIZE,
+  MIN_ITEM_SIZE,
   NO_CROP,
   getDesignSize,
   getCropInsets,
@@ -74,11 +75,9 @@ export { TextWidgetRenderer } from "./components/overlay/widgets/text/TextWidget
 export { TimerWidgetRenderer } from "./components/overlay/widgets/timer/TimerWidgetRenderer";
 export { ClockWidgetRenderer } from "./components/overlay/widgets/clock/ClockWidgetRenderer";
 export { ClipsWidgetRenderer } from "./components/overlay/widgets/clips/ClipsWidgetRenderer";
-export type {
-  ClipsWidgetRendererProps,
-  NextClipResult,
-  ClipRotationCursor,
-} from "./components/overlay/widgets/clips/ClipsWidgetRenderer";
+export type { ClipsWidgetRendererProps } from "./components/overlay/widgets/clips/ClipsWidgetRenderer";
+export type { NextClipResult } from "./components/overlay/widgets/clips/clip-rotation";
+export { fetchOk, loadWithRetry, retryDelayMs } from "./lib/load-with-retry";
 export type { WidgetRenderProps } from "./components/overlay/widgets/text/TextWidgetRenderer";
 export {
   textWidgetBaseDefinition,

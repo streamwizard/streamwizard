@@ -8,9 +8,11 @@ import type { DueResult } from "@/jobs/cms-scheduler";
  * A scheduled post whose time has come: the publish checks run once more on
  * what is about to go live, and the database publishes exactly the version
  * they ran on (cms_finish_scheduled). An edit in between means nothing happens
- * now, and the next tick checks the new version.
+ * now, and the next tick checks the new version. A planned update to a live
+ * post is a stored version, which nobody can edit.
  *
- * What blocks "Publish" in the editor turns the post back into a draft. A
+ * What blocks "Publish" in the editor turns the post back into a draft, or
+ * cancels the update and leaves the post live as it was. A
  * check that couldn't run says nothing about the post, so that is tried again.
  */
 
@@ -20,18 +22,22 @@ const CHECK_TIMEOUT_MS = 10_000;
 export interface DuePost {
   content_id: string;
   lock_version: number;
+  /** The planned version of a live post. Null for a first publish. */
+  revision_id: string | null;
 }
 
 export interface FinishInput {
   contentId: string;
   /** The version that was checked. */
   lockVersion: number;
+  revisionId: string | null;
   outcome: "passed" | ScheduleFailureCode;
   problems: string[];
 }
 
 export interface DuePostDeps {
-  load: (contentId: string) => Promise<EditorRow | null>;
+  /** What is about to go live. */
+  load: (post: DuePost) => Promise<EditorRow | null>;
   /** Throws when something couldn't be looked up. */
   check: (row: EditorRow) => Promise<ReadinessItem[]>;
   /** Null when that version isn't there to finish any more. */
@@ -39,10 +45,10 @@ export interface DuePostDeps {
   timeoutMs?: number;
 }
 
-type Verdict = Omit<FinishInput, "contentId"> & { detail: string | null };
+type Verdict = Omit<FinishInput, "contentId" | "revisionId"> & { detail: string | null };
 
 async function judge({ load, check }: DuePostDeps, post: DuePost): Promise<Verdict | null> {
-  const row = await load(post.content_id);
+  const row = await load(post);
   if (!row) return null;
   const verdict = { lockVersion: row.lock_version, problems: [], detail: null };
   // web-admin can be a deploy ahead. Checking what this version can't read would miss things.
@@ -73,6 +79,6 @@ export async function publishDuePost(deps: DuePostDeps, post: DuePost): Promise<
   if (!verdict) return null;
 
   const { detail, ...finish } = verdict;
-  const row = await deps.finish({ contentId: post.content_id, ...finish });
+  const row = await deps.finish({ contentId: post.content_id, revisionId: post.revision_id, ...finish });
   return row && settledPost({ ...row, detail: row.detail ?? detail }, verdict.problems);
 }

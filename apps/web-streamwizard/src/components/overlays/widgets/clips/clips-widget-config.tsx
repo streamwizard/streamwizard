@@ -14,7 +14,7 @@ import {
 import { Separator } from "@repo/ui";
 import { Slider } from "@repo/ui";
 import { Switch } from "@repo/ui";
-import { Database } from "@repo/supabase";
+import type { Database } from "@repo/supabase/types/supabase";
 import { X } from "lucide-react";
 import { InspectorSection } from "@/components/shared/inspector-section";
 import {
@@ -377,7 +377,7 @@ export function ClipsWidgetConfigPanel({
               value={config.minViewCount}
               onChange={(e) =>
                 onUpdate({
-                  minViewCount: Math.max(0, Number(e.target.value)),
+                  minViewCount: Math.max(0, Math.floor(Number(e.target.value))),
                 })
               }
               className="h-8 text-sm"

@@ -15,12 +15,14 @@ const { reencryptSecrets } = await import("@/modules/secrets/reencrypt");
 
 type Row = Record<string, string | null>;
 
-/** In-memory stand-in for the PostgREST calls the encrypted-columns queries make. */
-function fakeClient(tables: Record<string, Row[]>) {
+/** In-memory stand-in for the PostgREST calls the encrypted-columns queries make.
+ *  `afterRead` gets the column a page was read for, before anything is written. */
+function fakeClient(tables: Record<string, Row[]>, afterRead: (column: string) => void = () => {}) {
   return {
     from(table: string) {
       const filters: ((row: Row) => boolean)[] = [];
       let patch: Row | null = null;
+      let readColumn = "";
       let limit = Number.POSITIVE_INFINITY;
       const rows = () =>
         (tables[table] ?? [])
@@ -34,6 +36,7 @@ function fakeClient(tables: Record<string, Row[]>) {
           return chain;
         },
         not: (column: string) => {
+          readColumn = column;
           filters.push((row) => row[column] != null);
           return chain;
         },
@@ -53,7 +56,9 @@ function fakeClient(tables: Record<string, Row[]>) {
         then: (resolve: (value: { data: Row[]; error: null }) => unknown) => {
           const matched = rows();
           if (patch) for (const row of matched) Object.assign(row, patch);
-          return resolve({ data: matched.map((r) => ({ ...r })), error: null });
+          const data = matched.map((r) => ({ ...r }));
+          if (!patch) afterRead(readColumn);
+          return resolve({ data, error: null });
         },
       };
       return chain;
@@ -146,6 +151,24 @@ describe("reencryptSecrets", () => {
     expect(report.reencrypted).toBe(4);
     expect(report.plaintextOutputKeysEncrypted).toBe(1);
     expect(JSON.stringify(tables)).toBe(before);
+  });
+
+  test("keeps a value that changed after it was read, and counts it as skipped", async () => {
+    const twitch = tables.integrations_twitch![0]!;
+    const outputKey = tables.ingest_output_keys![0]!;
+    const { refresh_token_ciphertext, refresh_token_iv, refresh_token_tag } = twitchRow("a", "", "refresh-new");
+    const client = fakeClient(tables, (column) => {
+      if (column === "refresh_token_ciphertext") {
+        Object.assign(twitch, { refresh_token_ciphertext, refresh_token_iv, refresh_token_tag });
+      }
+      if (column === "output_key") outputKey.output_key = "out-new";
+    });
+
+    const report = await reencryptSecrets(client, { dryRun: false });
+
+    expect(report.skipped).toBe(2);
+    expect(twitch).toMatchObject({ refresh_token_ciphertext, refresh_token_iv, refresh_token_tag });
+    expect(outputKey).toMatchObject({ output_key: "out-new", output_key_ciphertext: null });
   });
 
   test("reports rows it can't decrypt by id and leaves them alone", async () => {

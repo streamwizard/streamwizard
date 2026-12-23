@@ -103,6 +103,13 @@ describe("filterCards", () => {
     expect(ids(filters({ q: "obs raid" }))).toEqual([]);
   });
 
+  it("matches a curly quote with a straight one, both ways", () => {
+    const [card] = cards;
+    const found = (title: string, q: string) => filterCards([{ ...card!, title }], filters({ q })).length;
+    expect(found("Why chat don’t clip", "don't")).toBe(1);
+    expect(found("Why chat don't clip", "don’t")).toBe(1);
+  });
+
   it("matches any of the picked tags", () => {
     expect(ids(filters({ tags: ["bitrate", "raids"] }))).toEqual(["a", "c"]);
   });

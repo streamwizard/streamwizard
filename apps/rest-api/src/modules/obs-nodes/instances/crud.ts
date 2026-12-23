@@ -1,11 +1,12 @@
 import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
-import { countActiveObsInstancesForNode, deleteObsInstanceForNode, getObsInstanceByIdForNode, insertObsInstance, listObsInstancesByNode, listRunningObsInstancesByNode, sumAllocatedVramForNode, updateObsInstanceByContainerIdForNode, updateObsInstanceForNode } from "@repo/supabase/queries/obs-nodes/instances";
+import { countActiveObsInstancesForNode, deleteObsInstanceForNode, getObsInstanceByIdForNode, insertObsInstance, isObsInstanceLimitError, listObsInstancesByNode, listRunningObsInstancesByNode, sumAllocatedVramForNode, updateObsInstanceByContainerIdForNode, updateObsInstanceForNode } from "@repo/supabase/queries/obs-nodes/instances";
 import {
   getUserActiveSubscriptionId,
   isActiveSubscriptionOfUser,
   usersWithActiveSubscription,
 } from "@repo/supabase/queries/subscriptions/subscriptions";
+import { listBannedUserIds } from "@repo/supabase/queries/users/banned-accounts";
 import { env } from "@/env";
 import { launchSubscriptionId, unentitledInstanceIds } from "@/modules/obs-nodes/instances/cloud-obs-plan";
 import { checkInstanceCreateToken, type CreateTokenCheck } from "@/modules/obs-nodes/instances/instance-create-token";
@@ -28,14 +29,19 @@ export function countActiveInstances(nodeId: string): Promise<number> {
   return countActiveObsInstancesForNode(supabase, nodeId);
 }
 
-// Running instances on this node whose owner has lost their Cloud OBS plan.
-// The node polls this and stops them, which covers a grant that simply
-// expires (no event fires for that) and backs up the stop web-admin sends on
-// revoke. A lookup failure throws (a 500), never an empty "stop nothing" or a
-// full "stop everything" answer.
+// Running instances on this node whose owner has lost their Cloud OBS plan or
+// is banned. The node polls this and stops them, which covers a grant that
+// simply expires (no event fires for that) and an instance that was still
+// starting, and backs up the stop web-admin sends on a revoke or a ban. A
+// lookup failure throws (a 500), never an empty "stop nothing" or a full
+// "stop everything" answer.
 export async function listUnentitledInstances(nodeId: string): Promise<string[]> {
   const running = await listRunningObsInstancesByNode(supabase, nodeId);
-  return unentitledInstanceIds(running, (userIds) => usersWithActiveSubscription(supabase, userIds, "cloud_obs"));
+  return unentitledInstanceIds(
+    running,
+    (userIds) => usersWithActiveSubscription(supabase, userIds, "cloud_obs"),
+    (userIds) => listBannedUserIds(supabase, userIds),
+  );
 }
 
 /** One of the node's instances; the optional userId further narrows it. null when there is no match. */
@@ -48,7 +54,7 @@ export async function getInstance(nodeId: string, id: string, userId?: string) {
 export type CreateInstanceResult =
   | { ok: true; instance: Awaited<ReturnType<typeof insertObsInstance>> }
   | { ok: false; reason: "create_token"; tokenCheck: Extract<CreateTokenCheck, { ok: false }> }
-  | { ok: false; reason: "subscription_inactive" | "failed" };
+  | { ok: false; reason: "subscription_inactive" | "instance_limit" | "failed" };
 
 export async function createInstance(input: {
   nodeId: string;
@@ -100,6 +106,8 @@ export async function createInstance(input: {
     });
     return { ok: true, instance };
   } catch (err) {
+    // The plan's max_instances, held by the database: an expected refusal.
+    if (isObsInstanceLimitError(err)) return { ok: false, reason: "instance_limit" };
     // Never the raw DB error: a constraint name or detail would tell the node
     // whether an id exists on another node.
     reportError(err, "obs-nodes.instances.create", { nodeId });

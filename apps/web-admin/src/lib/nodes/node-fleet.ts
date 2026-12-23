@@ -2,6 +2,7 @@ import { queryLastWriteByTag } from "@repo/metrics";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { listNodeRegistryRows } from "@repo/supabase/queries/obs-nodes/nodes";
 import { listIngestNodeRegistryRows } from "@repo/supabase/queries/ingest/nodes";
+import { fetchNodeHealth } from "@/lib/nodes/node-health";
 
 // Fleet overview for the /ingest and /obs dashboards: every REGISTERED node
 // (the registry is the source of truth, not Influx) with a live /health probe
@@ -68,11 +69,7 @@ async function loadRegistryRows(kind: "ingest" | "obs"): Promise<RegistryRow[]> 
 async function probeHealth(url: string): Promise<{ ok: boolean; detail: string; latencyMs: number }> {
   const started = performance.now();
   try {
-    const res = await fetch(url, {
-      method: "GET",
-      signal: AbortSignal.timeout(FLEET_PROBE_TIMEOUT_MS),
-      cache: "no-store",
-    });
+    const res = await fetchNodeHealth(url, FLEET_PROBE_TIMEOUT_MS);
     return { ok: res.ok, detail: `HTTP ${res.status}`, latencyMs: performance.now() - started };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
