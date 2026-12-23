@@ -157,8 +157,9 @@ export interface PlatformEventPayloads {
   "user.unbanned": SubjectIdentity & ActorIdentity & { discord_unbanned?: boolean | null };
   /** Signup whose Twitch id another account already holds: no Twitch integration was created. */
   "user.twitch_conflict": SubjectIdentity & { existing_user_id?: string | null };
-  "admin.role_granted": SubjectIdentity & { role: string };
-  "admin.role_revoked": SubjectIdentity & { role: string };
+  /** Written by the trigger on user_roles. The actor is set for changes made in the dashboard. */
+  "admin.role_granted": SubjectIdentity & ActorIdentity & { role: string };
+  "admin.role_revoked": SubjectIdentity & ActorIdentity & { role: string };
   "feedback.submitted": SubjectIdentity & {
     feedback_id: string;
     title: string;

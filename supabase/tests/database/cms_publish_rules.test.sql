@@ -87,9 +87,23 @@ SELECT pg_temp.refused(1, 'the slug is already used by "Fourth"', 'the slug of a
 SELECT pg_temp.save(2, '{"slug": "rules-alerts"}');
 SELECT pg_temp.save(4, '{"slug": "rules-alerts"}');
 SELECT lives_ok('SELECT pg_temp.publish(2)', 'a live post can still be updated');
+-- The scheduler's two steps in one go, as when the checks rest-api runs in
+-- between pass.
+CREATE FUNCTION pg_temp.run_scheduler(p_limit integer DEFAULT 20)
+RETURNS TABLE (content_id uuid, scheduled_by uuid, ok boolean, result jsonb, error text, detail text, retry_at timestamptz)
+LANGUAGE plpgsql AS $$
+DECLARE
+  due record;
+BEGIN
+  FOR due IN SELECT d.content_id AS id, d.lock_version AS version FROM public.cms_due_scheduled(p_limit) d LOOP
+    RETURN QUERY SELECT * FROM public.cms_finish_scheduled(due.id, due.version, 'passed');
+  END LOOP;
+END;
+$$;
+
 UPDATE cms_content SET publish_at = now() - interval '1 minute' WHERE id = pg_temp.id(4);
 SELECT is(
-  (SELECT error FROM cms_claim_due_scheduled(20) WHERE content_id = pg_temp.id(4)),
+  (SELECT error FROM pg_temp.run_scheduler(20) WHERE content_id = pg_temp.id(4)),
   'slug_taken', 'the scheduler holds back a slug that went live meanwhile'
 );
 SELECT is((SELECT status || ' ' || schedule_error FROM cms_content WHERE id = pg_temp.id(4)),

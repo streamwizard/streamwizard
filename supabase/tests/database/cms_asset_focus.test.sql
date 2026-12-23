@@ -99,6 +99,7 @@ SELECT is(pg_temp.focus(1), '30 30', 'asking for the same replacement again leav
 
 SELECT is(has_function_privilege('authenticated', 'cms_set_asset_focus(uuid, integer, integer, text[])', 'EXECUTE'), false, 'signed-in users cannot set it');
 SELECT is(has_function_privilege('anon', 'cms_set_asset_focus(uuid, integer, integer, text[])', 'EXECUTE'), false, 'nor can visitors');
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA pg_temp TO anon;
 SET LOCAL ROLE anon;
 SELECT is((SELECT concat_ws(' ', focus_x, focus_y) FROM cms_assets WHERE id = pg_temp.image(1)), '30 30', 'the site can read that of an avatar');
 RESET ROLE;

@@ -45,7 +45,9 @@ beforeEach(() => {
   reported = [];
 });
 
-const approve = { id: COMMENT, action: "approve", expected: "waiting" } as const;
+// As the database gives it: to the microsecond.
+const POSTED_AT = "2026-12-22T10:00:00.123456+00:00";
+const approve = { id: COMMENT, action: "approve", expected: "waiting", postedAt: POSTED_AT } as const;
 
 test("someone who isn't an admin gets nowhere", async () => {
   isAdmin = false;
@@ -64,7 +66,7 @@ describe("deciding about a comment", () => {
     expect(rpcs).toEqual([
       {
         name: "moderate_reader_comment",
-        args: { p_id: COMMENT, p_action: "approve", p_expected: "waiting", p_actor: ACTOR },
+        args: { p_id: COMMENT, p_action: "approve", p_expected: "waiting", p_posted_at: POSTED_AT, p_actor: ACTOR },
       },
     ]);
     expect(refreshed).toEqual(["/content/reader-comments"]);
@@ -93,7 +95,15 @@ describe("deciding about a comment", () => {
   });
 
   test("anything it doesn't know goes no further", async () => {
-    for (const bad of [{ ...approve, id: "x" }, { ...approve, action: "edit" }, { ...approve, expected: "gone" }, null]) {
+    const { postedAt: _, ...unnamed } = approve;
+    for (const bad of [
+      { ...approve, id: "x" },
+      { ...approve, action: "edit" },
+      { ...approve, expected: "gone" },
+      { ...approve, postedAt: "yesterday" },
+      unnamed,
+      null,
+    ]) {
       expect((await moderateReaderCommentAction(bad as never)).error).toBeString();
     }
     expect(rpcs).toEqual([]);

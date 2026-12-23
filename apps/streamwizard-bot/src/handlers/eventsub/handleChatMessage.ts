@@ -3,11 +3,13 @@ import { supabase } from "@repo/supabase";
 import { reportError } from "@repo/sentry";
 import { getEnabledCommandsByChannel } from "@repo/supabase/queries/twitch/commands";
 import type { ChannelChatMessageEvent } from "@repo/schemas/eventsub/chat";
-import { createCommandLookup, type MatchedCommand } from "../../functions/commandLookup";
-import { resolveVariables } from "../../functions/resolveVariables";
-import { recordChatCommand } from "../../functions/trackChatCommand";
+import { createCommandGate } from "@/modules/chat-commands/command-gate";
+import { createCommandLookup, type MatchedCommand } from "@/functions/commandLookup";
+import { resolveVariables } from "@/functions/resolveVariables";
+import { recordChatCommand } from "@/functions/trackChatCommand";
 
 const commandLookup = createCommandLookup((channelId) => getEnabledCommandsByChannel(supabase, channelId));
+const commandGate = createCommandGate();
 
 export async function handleChatMessage(message: ChannelChatMessageEvent, twitchApi: TwitchApi) {
   // split the message into parts
@@ -36,6 +38,9 @@ export async function handleChatMessage(message: ChannelChatMessageEvent, twitch
     }
 
     const commandData = match.data;
+    // One reply per chat message, and per command and channel in its cooldown.
+    if (!commandGate.allow(message.broadcaster_user_id, commandData.id, message.message_id)) return;
+
     recordChatCommand(message.broadcaster_user_id, match.source, command);
 
     returnMessage = commandData.message || "";

@@ -133,6 +133,12 @@ function byField(label: string, payload: Identity): APIEmbedField[] {
   return field(label, twitchLink(payload.actor_twitch_username));
 }
 
+// A role changed in the dashboard names its admin: by Twitch, else by user id.
+// A row written straight to the database has no actor.
+function roleChangedBy(payload: Identity, event: PlatformEvent): APIEmbedField[] {
+  return field("By", twitchLink(payload.actor_twitch_username) ?? code(event.actor_user_id) ?? "Database");
+}
+
 // ── Tickets ─────────────────────────────────────────────────────────────────
 
 type TicketPayload = Partial<PlatformEventPayloads["ticket.opened"]>;
@@ -266,14 +272,14 @@ const PLATFORM_FORMATTERS: { [T in PlatformOnly]: Formatter<T> } = {
   "admin.role_granted": (payload, event) =>
     withSubject(base(event, "admin.role_granted"), payload)
       .setDescription(`${bold(subjectName(payload), "A user")} is now **${escapeMarkdown(payload.role ?? "admin")}**.`)
-      .addFields([...identityFields(payload, event), ...field("By", "Database")]),
+      .addFields([...identityFields(payload, event), ...roleChangedBy(payload, event)]),
 
   "admin.role_revoked": (payload, event) =>
     withSubject(base(event, "admin.role_revoked"), payload)
       .setDescription(
         `${bold(subjectName(payload), "A user")} is no longer **${escapeMarkdown(payload.role ?? "admin")}**.`,
       )
-      .addFields([...identityFields(payload, event), ...field("By", "Database")]),
+      .addFields([...identityFields(payload, event), ...roleChangedBy(payload, event)]),
 
   "feedback.submitted": (payload, event) =>
     describeLines(withSubject(base(event, "feedback.submitted"), payload), [

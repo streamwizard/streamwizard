@@ -5,6 +5,7 @@ import { subscribeToWsRoomWith, wsStatusFromMessage, type WsRoomOptions, type Ws
 import { useIrlGeoContext } from "./hooks/use-irl-geo-context";
 import { useEditorAudioMuted } from "./hooks/use-editor-audio";
 import { useOverlayWsUrl } from "./hooks/use-overlay-ws-url";
+import { widgetSessionFor } from "./lib/widget-session";
 
 export interface CustomWidgetIframeHandle {
   postMessage: (msg: unknown) => void;
@@ -36,7 +37,14 @@ export interface CustomWidgetIframeProps {
   srcdoc: string;
   fieldData: Record<string, unknown>;
   userId?: string;
+  /**
+   * The scene's subscriber token. It stays in this component: it joins the
+   * scene's room, and the widget's own token is derived from it. The widget's
+   * script never gets it.
+   */
   subscriberToken?: string;
+  /** The scene the widget sits in. Without it the widget gets no token of its own. */
+  sceneId?: string;
   /**
    * Auth for callers whose credential isn't a scene subscriber token (the widget
    * editor uses the signed-in user's Supabase JWT). Takes precedence over
@@ -68,7 +76,7 @@ export interface CustomWidgetIframeProps {
 }
 
 export const CustomWidgetIframe = forwardRef<CustomWidgetIframeHandle, CustomWidgetIframeProps>(
-  function CustomWidgetIframe({ srcdoc, fieldData, userId = "", subscriberToken, wsRoom, onWsStatus, onLog, onFieldDataApplied, reloadToken, overlayItemId, editorState, onEditorStateWrite, style, className, title = "custom widget", tabIndex }, ref) {
+  function CustomWidgetIframe({ srcdoc, fieldData, userId = "", subscriberToken, sceneId, wsRoom, onWsStatus, onLog, onFieldDataApplied, reloadToken, overlayItemId, editorState, onEditorStateWrite, style, className, title = "custom widget", tabIndex }, ref) {
     const iframeRef = useRef<HTMLIFrameElement>(null);
     const fieldDataRef = useRef(fieldData);
     fieldDataRef.current = fieldData;
@@ -117,7 +125,12 @@ export const CustomWidgetIframe = forwardRef<CustomWidgetIframeHandle, CustomWid
       const iframe = iframeRef.current;
       if (!iframe || !srcdoc) return;
 
-      const sendLoad = () => {
+      // Set when this document is replaced, so a load that was still working
+      // out its token doesn't post into the next one.
+      let replaced = false;
+      const sendLoad = async () => {
+        const session = await widgetSessionFor({ subscriberToken, sceneId, overlayItemId });
+        if (replaced) return;
         loadedRef.current = true;
         // Ahead of 'onWidgetLoad', so a widget reading its state on load sees it.
         if (editorStateRef.current) {
@@ -129,7 +142,7 @@ export const CustomWidgetIframe = forwardRef<CustomWidgetIframeHandle, CustomWid
             payload: {
               fieldData: fieldDataRef.current,
               channel: { user_id: userId },
-              session: { subscriberToken, overlayItemId },
+              session,
             },
           },
           "*"
@@ -145,7 +158,10 @@ export const CustomWidgetIframe = forwardRef<CustomWidgetIframeHandle, CustomWid
       iframe.addEventListener("load", sendLoad, { once: true });
       iframe.srcdoc = srcdoc;
 
-      return () => iframe.removeEventListener("load", sendLoad);
+      return () => {
+        replaced = true;
+        iframe.removeEventListener("load", sendLoad);
+      };
     // userId is intentionally excluded — it doesn't change the document, only the payload.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [srcdoc, reloadToken]);

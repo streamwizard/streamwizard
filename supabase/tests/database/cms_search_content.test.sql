@@ -47,6 +47,7 @@ INSERT INTO cms_content_categories (content_id, category_id) VALUES
   ('e6790000-0000-4000-8000-000000000001', 'c6790000-0000-4000-8000-000000000001');
 INSERT INTO cms_content_tags (content_id, tag_id) VALUES
   ('e6790000-0000-4000-8000-000000000001', 'd6790000-0000-4000-8000-000000000001');
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA pg_temp TO service_role;
 SET LOCAL ROLE service_role;
 
 -- What matches -------------------------------------------------------------------

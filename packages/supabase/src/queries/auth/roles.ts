@@ -36,8 +36,26 @@ export async function getAdminRoleId(client: DBClient, userId: string): Promise<
   return data?.id ?? null;
 }
 
-/** Gives the user the admin role and returns the new row's id. */
-export async function grantAdminRole(client: DBClient, userId: string): Promise<string> {
+/**
+ * Gives the user the admin role and returns the new row's id. `actorUserId` is
+ * the admin doing it: the database refuses anyone else and names them in the
+ * role change event. Needs a service-role client.
+ */
+export async function grantAdminRole(client: DBClient, userId: string, actorUserId: string): Promise<string> {
+  const { data, error } = await client.rpc("grant_user_role", {
+    p_user_id: userId,
+    p_role: ADMIN_ROLE,
+    p_actor: actorUserId,
+  });
+  if (error) throw error;
+  return data;
+}
+
+/**
+ * The admin role for an account when no admin is acting: setting up the first
+ * admin, and the browser tests. The role change is logged without an actor.
+ */
+export async function grantAdminRoleWithoutActor(client: DBClient, userId: string): Promise<string> {
   const { data, error } = await client
     .from("user_roles")
     .insert({ user_id: userId, role: ADMIN_ROLE })
@@ -47,7 +65,8 @@ export async function grantAdminRole(client: DBClient, userId: string): Promise<
   return data.id;
 }
 
-export async function deleteUserRole(client: DBClient, roleId: string): Promise<void> {
-  const { error } = await client.from("user_roles").delete().eq("id", roleId);
+/** Removes one role row, logged under `actorUserId` like a grant. Needs a service-role client. */
+export async function deleteUserRole(client: DBClient, roleId: string, actorUserId: string): Promise<void> {
+  const { error } = await client.rpc("revoke_user_role", { p_role_id: roleId, p_actor: actorUserId });
   if (error) throw error;
 }

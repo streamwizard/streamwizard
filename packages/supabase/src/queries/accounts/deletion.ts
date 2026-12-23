@@ -1,5 +1,4 @@
 import type { UserDeletedReason } from "@repo/types/platform-events";
-import { type PlatformEventIdentity, toPlatformEventIdentity } from "../platform/events";
 
 // The steps of an account deletion, in order, for everything that deletes an
 // account: the user's own "Delete account" (web-streamwizard), an admin
@@ -77,12 +76,12 @@ export interface AccountDeletionRows {
   listObsInstances: (userId: string) => Promise<InstanceOnNode[]>;
   /** Deletes the files a Discord user posted in tickets, one `deleteObject` call per file. */
   deleteTicketFiles: (discordUserId: string, deleteObject: (key: string) => Promise<void>) => Promise<unknown>;
-  /** Emits user.deleted with the reason and wipes every row the user owns. Throws on failure. */
-  deleteUserData: (twitchUserId: string, reason: UserDeletedReason, actorUserId?: string) => Promise<void>;
-  /** Who the user.deleted event is about. Null when the profile is already gone. */
-  getIdentity: (userId: string) => Promise<PlatformEventIdentity | null>;
-  /** user.deleted for an account delete_user_data can't find (no Twitch). Never throws. */
-  logDeleted: (userId: string, identity: PlatformEventIdentity, reason: UserDeletedReason, actorUserId?: string) => Promise<void>;
+  /**
+   * Emits user.deleted with the reason and wipes every row the user owns, with
+   * or without a Twitch link. Does nothing when an earlier run already did.
+   * Throws on failure.
+   */
+  deleteUserData: (userId: string, reason: UserDeletedReason, actorUserId?: string) => Promise<void>;
   /** Removes the sign-in account and ends every session. Throws on failure. */
   deleteAuthUser: (userId: string) => Promise<void>;
 }
@@ -181,38 +180,24 @@ export function createAccountDeleter(deps: AccountDeleterDeps) {
     // hourly asset reconciler removes files left behind.
     if (storage) await best("media", () => storage.deletePrefix(`assets/${userId}/`));
 
-    // delete_user_data finds the account by its Twitch id and logs user.deleted
-    // itself. Without a Twitch link the auth delete below cascades to
-    // public.users, and the event is logged after it, with the identity read
-    // here. No profile either means an earlier run already got this far.
-    let identity: PlatformEventIdentity | null = null;
-    if (twitchUserId) {
-      try {
-        await deps.deleteUserData(twitchUserId, reason, options.actorUserId);
-      } catch (error) {
-        throw new AccountDeletionStoppedError(error, failedSteps);
-      }
-    } else {
-      try {
-        identity = await deps.getIdentity(userId);
-      } catch (error) {
-        deps.report(error, "accounts.delete: identity", { userId });
-        identity = toPlatformEventIdentity(null);
-      }
+    // delete_user_data_by_user_id finds the account by its user id, logs
+    // user.deleted and clears its rows, with or without a Twitch link. When an
+    // earlier run already cleared them it does nothing, so the event is logged
+    // once.
+    try {
+      await deps.deleteUserData(userId, reason, options.actorUserId);
+    } catch (error) {
+      throw new AccountDeletionStoppedError(error, failedSteps);
     }
 
-    // Without a Twitch link the data goes with the sign-in account, so it is
-    // only gone already when an earlier run removed the profile.
-    const dataIsGone = twitchUserId !== null || identity === null;
     try {
       await deps.deleteAuthUser(userId);
     } catch (error) {
-      throw dataIsGone ? new SignInAccountLeftError(error, failedSteps) : new AccountDeletionStoppedError(error, failedSteps);
+      throw new SignInAccountLeftError(error, failedSteps);
     } finally {
       // The error above holds this same list, so a failure here is on it too.
       await best("sockets", () => deps.revokeSockets(userId));
     }
-    if (identity) await deps.logDeleted(userId, identity, reason, options.actorUserId);
 
     // The rest of the account's analytics follows the 12-month retention.
     const createdAt = Date.parse(authUser.createdAt);

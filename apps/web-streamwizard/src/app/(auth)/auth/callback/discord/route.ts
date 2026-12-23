@@ -51,12 +51,8 @@ export async function GET(request: Request) {
   }
 
   try {
-    await linkDiscordIntegration(supabase, {
-      discord_user_id: identityData.provider_id,
-      discord_username: identityData.full_name,
-      avatar: identityData.avatar_url ?? null,
-      email: identityData.email ?? null,
-    });
+    // The database reads the name and picture from this identity itself.
+    await linkDiscordIntegration(supabase, identityData.provider_id);
   } catch (err) {
     // Postgres unique violation (23505) on integrations_discord_discord_user_id_key
     // means this Discord account is already linked to a *different* StreamWizard

@@ -30,6 +30,7 @@ CREATE FUNCTION pg_temp.events(p_type text) RETURNS SETOF public.platform_events
 CREATE FUNCTION pg_temp.payload(p_comment int) RETURNS jsonb LANGUAGE sql AS $$
   SELECT payload FROM pg_temp.events('content.commented') WHERE payload->>'comment_id' = pg_temp.c(p_comment)::text $$;
 
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA pg_temp TO service_role;
 SET LOCAL ROLE service_role;
 
 -- A comment ----------------------------------------------------------------------

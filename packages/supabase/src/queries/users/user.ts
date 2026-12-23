@@ -46,14 +46,15 @@ export async function getTwitchUsernameByUserId(client: DBClient, userId: string
 }
 
 /**
- * Wipes every row the user owns (see the delete_user_data function) and
- * returns the auth user id so the caller can delete the account itself.
- * Null data means no such Twitch user, already gone or never registered.
- * `actorUserId` names the admin in the user.deleted event (reason "admin").
+ * Wipes every row the user owns (see the delete_user_data_by_user_id
+ * function), with or without a Twitch link, and logs user.deleted. The caller
+ * deletes the sign-in account itself. Null data means the account has no
+ * profile row: already wiped or never registered. `actorUserId` names the
+ * admin in the user.deleted event (reason "admin").
  */
-export async function deleteUserData(client: DBClient, twitchUserId: string, reason?: string, actorUserId?: string) {
-  return client.rpc("delete_user_data", {
-    p_twitch_user_id: twitchUserId,
+export async function deleteUserData(client: DBClient, userId: string, reason?: string, actorUserId?: string) {
+  return client.rpc("delete_user_data_by_user_id", {
+    p_user_id: userId,
     ...(reason ? { p_reason: reason } : {}),
     ...(actorUserId ? { p_actor_user_id: actorUserId } : {}),
   });
@@ -145,25 +146,18 @@ export async function getAllDiscordIntegrations(client: DBClient) {
   return data ?? [];
 }
 
-export async function linkDiscordIntegration(
-  client: DBClient,
-  profile: {
-    discord_user_id: string;
-    discord_username: string;
-    avatar: string | null;
-    email: string | null;
-  },
-) {
-  const { error } = await client.rpc("link_discord_integration", {
-    p_discord_user_id: profile.discord_user_id,
-    p_discord_username: profile.discord_username,
-    p_avatar: profile.avatar ?? "",
-    p_email: profile.email ?? "",
-  });
+/**
+ * Links one of the signed-in user's own Discord identities (RLS client: the
+ * function reads the caller from the session). The name and picture are read
+ * from that identity in the database, so only the id is passed.
+ */
+export async function linkDiscordIntegration(client: DBClient, discordUserId: string) {
+  const { error } = await client.rpc("link_discord_integration", { p_discord_user_id: discordUserId });
 
   if (error) throw error;
 }
 
+/** Service-role client: signed-in users cannot delete the row themselves. */
 export async function deleteDiscordIntegration(client: DBClient, userId: string) {
   const { error } = await client.from("integrations_discord").delete().eq("user_id", userId);
   if (error) throw error;
