@@ -1,5 +1,5 @@
 -- The random suffix of a new overlay slug comes from the database
--- (20270101100000): a scene created by its owner keeps the name part it sent,
+-- (20270201100000): a scene created by its owner keeps the name part it sent,
 -- and a slug that was reset or deleted is not handed out again.
 -- Run: supabase test db --local
 BEGIN;

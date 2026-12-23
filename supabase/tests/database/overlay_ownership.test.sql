@@ -79,7 +79,7 @@ SELECT throws_ok(
   $$INSERT INTO public.overlay_widget_instances (overlay_item_id, widget_id, user_id)
     VALUES ('50900000-0000-4000-8000-0000000003b3', '50900000-0000-4000-8000-0000000003b5', '50900000-0000-4000-8000-0000000003b1')$$,
   '23505', NULL, 'an item has at most one widget instance');
--- The database draws the suffix of a new slug (20270101100000), so the scene
+-- The database draws the suffix of a new slug (20270201100000), so the scene
 -- is created, on a slug of its own.
 SELECT results_eq(
   $$WITH created AS (
