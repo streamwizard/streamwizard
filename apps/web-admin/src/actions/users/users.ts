@@ -34,7 +34,8 @@ import type { ResultWithWarnings } from "@/types/users";
 // Admin actions on one user (/users/[id]). Plan grants live in
 // actions/users/subscriptions.ts. Role and Discord changes are logged to
 // platform_events by the triggers on user_roles and integrations_discord,
-// so these don't emit their own events.
+// so these don't emit their own events. Role changes pass the acting admin
+// to the database, which puts them on the event.
 
 type Result = { error: string | null };
 
@@ -111,7 +112,7 @@ async function setAdminRole(ctx: AdminContext, userId: string, admin: boolean): 
   if (admin && !existing) {
     let inserted: string;
     try {
-      inserted = await grantAdminRole(client, userId);
+      inserted = await grantAdminRole(client, userId, actorId);
     } catch (e) {
       reportError(e, "users.set-admin");
       return failed;
@@ -121,7 +122,7 @@ async function setAdminRole(ctx: AdminContext, userId: string, admin: boolean): 
     const ended = await endAllSessions(userId, "users.set-admin-sessions");
     if (!ended) {
       try {
-        await deleteUserRole(client, inserted);
+        await deleteUserRole(client, inserted, actorId);
       } catch (e) {
         reportError(e, "users.set-admin-rollback");
         revalidateUser(userId);
@@ -136,7 +137,7 @@ async function setAdminRole(ctx: AdminContext, userId: string, admin: boolean): 
   }
   if (!admin && existing) {
     try {
-      await deleteUserRole(client, existing);
+      await deleteUserRole(client, existing, actorId);
     } catch (e) {
       reportError(e, "users.set-admin");
       return failed;

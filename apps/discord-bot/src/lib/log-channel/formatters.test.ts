@@ -404,7 +404,7 @@ describe("log channel formatters", () => {
     expect(unbanned.description).toBe("**logtester** can sign in again.");
   });
 
-  test("admin roles: granted purple, revoked red, by the database", () => {
+  test("admin roles: granted purple, revoked red, by the database without an actor", () => {
     const granted = formatPlatformEvent(event("admin.role_granted", { ...identity, role: "admin" })).toJSON();
     expect(granted.title).toBe("🛡️ Admin role granted");
     expect(granted.color).toBe(TWITCH_PURPLE);
@@ -414,6 +414,21 @@ describe("log channel formatters", () => {
     const revoked = formatPlatformEvent(event("admin.role_revoked", { ...identity, role: "admin" })).toJSON();
     expect(revoked.color).toBe(DANGER_RED);
     expect(revoked.description).toBe("**logtester** is no longer **admin**.");
+    expect(fieldValue(revoked, "By")).toBe("Database");
+  });
+
+  test("admin roles changed in the dashboard name the admin", () => {
+    const actorId = "aaaaaaaa-0000-4000-8000-000000000001";
+    const payload = { ...identity, role: "admin", actor_twitch_username: "jochem" };
+    for (const type of ["admin.role_granted", "admin.role_revoked"]) {
+      const embed = formatPlatformEvent(event(type, payload, { actor_user_id: actorId })).toJSON();
+      expect(fieldValue(embed, "By")).toBe("[jochem](https://twitch.tv/jochem)");
+    }
+    // An admin without a Twitch link is still named, by user id.
+    const noTwitch = formatPlatformEvent(
+      event("admin.role_granted", { ...identity, role: "admin" }, { actor_user_id: actorId }),
+    ).toJSON();
+    expect(fieldValue(noTwitch, "By")).toBe(`\`${actorId}\``);
   });
 
   test("feedback quotes the description and shows contact as plain text", () => {
