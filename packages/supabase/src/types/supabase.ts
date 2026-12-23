@@ -332,6 +332,35 @@ export type Database = {
         }
         Relationships: []
       }
+      banned_identities: {
+        Row: {
+          ban_id: string
+          created_at: string
+          provider: string
+          provider_id: string
+        }
+        Insert: {
+          ban_id: string
+          created_at?: string
+          provider: string
+          provider_id: string
+        }
+        Update: {
+          ban_id?: string
+          created_at?: string
+          provider?: string
+          provider_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "banned_identities_ban_id_fkey"
+            columns: ["ban_id"]
+            isOneToOne: false
+            referencedRelation: "banned_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       broadcaster_live_status: {
         Row: {
           broadcaster_id: string
@@ -797,10 +826,10 @@ export type Database = {
           },
           {
             foreignKeyName: "cms_comments_parent_id_fkey"
-            columns: ["parent_id"]
+            columns: ["parent_id", "content_id"]
             isOneToOne: false
             referencedRelation: "cms_comments"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "content_id"]
           },
           {
             foreignKeyName: "cms_comments_section_id_fkey"
@@ -1450,20 +1479,6 @@ export type Database = {
             columns: ["content_id"]
             isOneToOne: false
             referencedRelation: "cms_content"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "cms_proposals_created_by_fkey"
-            columns: ["created_by"]
-            isOneToOne: false
-            referencedRelation: "users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "cms_proposals_decided_by_fkey"
-            columns: ["decided_by"]
-            isOneToOne: false
-            referencedRelation: "users"
             referencedColumns: ["id"]
           },
         ]
@@ -2777,6 +2792,7 @@ export type Database = {
           status: Database["public"]["Enums"]["discord_ticket_status"]
           subject: string
           ticket_number: number
+          transcript_files_purged_at: string | null
           transcript_message_count: number | null
           transcript_purged_at: string | null
           transcript_saved_at: string | null
@@ -2819,6 +2835,7 @@ export type Database = {
           status?: Database["public"]["Enums"]["discord_ticket_status"]
           subject: string
           ticket_number: number
+          transcript_files_purged_at?: string | null
           transcript_message_count?: number | null
           transcript_purged_at?: string | null
           transcript_saved_at?: string | null
@@ -2861,6 +2878,7 @@ export type Database = {
           status?: Database["public"]["Enums"]["discord_ticket_status"]
           subject?: string
           ticket_number?: number
+          transcript_files_purged_at?: string | null
           transcript_message_count?: number | null
           transcript_purged_at?: string | null
           transcript_saved_at?: string | null
@@ -3667,6 +3685,44 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "vods"
             referencedColumns: ["stream_id"]
+          },
+        ]
+      }
+      marketing_consent_events: {
+        Row: {
+          answered_at: string
+          created_at: string
+          email_opt_in: boolean
+          id: number
+          source: string
+          user_id: string
+          wording_version: string
+        }
+        Insert: {
+          answered_at: string
+          created_at?: string
+          email_opt_in: boolean
+          id?: never
+          source: string
+          user_id: string
+          wording_version: string
+        }
+        Update: {
+          answered_at?: string
+          created_at?: string
+          email_opt_in?: boolean
+          id?: never
+          source?: string
+          user_id?: string
+          wording_version?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "marketing_consent_events_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -5310,7 +5366,7 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "fk_broadcaster"
+            foreignKeyName: "stream_viewer_counts_broadcaster_id_fkey"
             columns: ["broadcaster_id"]
             isOneToOne: false
             referencedRelation: "integrations_twitch"
@@ -5779,10 +5835,6 @@ export type Database = {
     Functions: {
       account_has_plan: { Args: { p_user_id: string }; Returns: boolean }
       account_last_activity: { Args: { p_user_id: string }; Returns: string }
-      add_clip_to_folder: {
-        Args: { p_clip_id: string; p_folder_id: string }
-        Returns: undefined
-      }
       admin_query_stats: {
         Args: { limit_count?: number }
         Returns: {
@@ -6004,18 +6056,6 @@ export type Database = {
           type: string
           used_by: string
           versions: number
-        }[]
-      }
-      cms_claim_due_scheduled: {
-        Args: { p_limit?: number }
-        Returns: {
-          content_id: string
-          detail: string
-          error: string
-          ok: boolean
-          result: Json
-          retry_at: string
-          scheduled_by: string
         }[]
       }
       cms_claim_revalidations: {
@@ -6287,6 +6327,7 @@ export type Database = {
         }
         Returns: Json
       }
+      cms_post_version: { Args: { p_content_id: string }; Returns: number }
       cms_publish: {
         Args: {
           p_actor: string
@@ -6536,6 +6577,15 @@ export type Database = {
         Args: { p_deletion_due_at: string; p_user_id: string }
         Returns: boolean
       }
+      confirm_user_asset: {
+        Args: {
+          p_id: string
+          p_quota_bytes: number
+          p_reservation_cutoff: string
+          p_user_id: string
+        }
+        Returns: string
+      }
       count_reader_comments_to_review: {
         Args: never
         Returns: {
@@ -6554,6 +6604,10 @@ export type Database = {
           p_reason?: string
           p_twitch_user_id: string
         }
+        Returns: string
+      }
+      delete_user_data_by_user_id: {
+        Args: { p_actor_user_id?: string; p_reason?: string; p_user_id: string }
         Returns: string
       }
       emit_platform_event: {
@@ -6683,6 +6737,10 @@ export type Database = {
       }
       get_stream_data: { Args: { p_video_id: string }; Returns: Json }
       get_user_twitch_ids: { Args: never; Returns: string[] }
+      grant_user_role: {
+        Args: { p_actor: string; p_role: string; p_user_id: string }
+        Returns: string
+      }
       inactive_account_is_due: {
         Args: { p_inactive_before: string; p_user_id: string }
         Returns: boolean
@@ -6711,15 +6769,17 @@ export type Database = {
       is_strong_admin: { Args: never; Returns: boolean }
       is_synced_clip: { Args: { p_twitch_clip_id: string }; Returns: boolean }
       jwt_broadcaster_id: { Args: never; Returns: string }
-      link_discord_integration: {
-        Args: {
-          p_avatar: string
-          p_discord_user_id: string
-          p_discord_username: string
-          p_email: string
-        }
-        Returns: undefined
-      }
+      link_discord_integration:
+        | { Args: { p_discord_user_id: string }; Returns: undefined }
+        | {
+            Args: {
+              p_avatar: string
+              p_discord_user_id: string
+              p_discord_username: string
+              p_email: string
+            }
+            Returns: undefined
+          }
       list_banned_accounts_due: {
         Args: { p_limit: number }
         Returns: {
@@ -6767,6 +6827,7 @@ export type Database = {
           p_actor: string
           p_expected: string
           p_id: string
+          p_posted_at: string
         }
         Returns: string
       }
@@ -6850,10 +6911,6 @@ export type Database = {
         Returns: number
       }
       release_platform_event_locks: { Args: never; Returns: number }
-      remove_clip_from_folder: {
-        Args: { p_clip_id: string; p_folder_id: string }
-        Returns: undefined
-      }
       report_reader_comment: { Args: { p_id: string }; Returns: string }
       reserve_user_asset: {
         Args: {
@@ -6870,6 +6927,10 @@ export type Database = {
         Returns: boolean
       }
       reset_stream_states: { Args: { p_user_id: string }; Returns: Json[] }
+      revoke_user_role: {
+        Args: { p_actor: string; p_role_id: string }
+        Returns: undefined
+      }
       set_reader_blocked: {
         Args: { p_actor: string; p_blocked: boolean; p_user_id: string }
         Returns: boolean
