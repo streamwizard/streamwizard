@@ -1,5 +1,5 @@
 import { reportError } from "@repo/sentry";
-import { OutcomeNoteSchema } from "@repo/workflows/outcome-notes";
+import { type OutcomeNote, OutcomeNoteSchema } from "@repo/workflows/outcome-notes";
 import { z } from "zod";
 import type { CounterStore } from "@/modules/limits/rate";
 import type { StepResult } from "@/modules/steps/types";
@@ -18,10 +18,11 @@ const OutputValue = z.union([z.string(), z.number(), z.boolean(), z.null()]);
 const StoredResultSchema = z.union([
   z.object({ ok: z.literal(true), message: z.string().optional(), outputs: z.record(z.string(), OutputValue).optional() }),
   z.object({ skip: z.string(), note: OutcomeNoteSchema.optional() }),
+  z.object({ failed: z.string(), note: OutcomeNoteSchema.optional() }),
 ]);
 
-/** Only finished results are kept: a "try again later" or a throw must run the handler again. */
-type FinishedResult = Exclude<StepResult, { retryAt: Date }>;
+/** Only finished results are kept: a "try again later" or a failure that may pass must run the handler again. */
+type FinishedResult = Exclude<StepResult, { retryAt: Date }> | { failed: string; note?: OutcomeNote };
 
 export type StepResults = {
   get(runId: string, seq: number): Promise<FinishedResult | null>;

@@ -9,6 +9,7 @@ import { eventPerson } from "@repo/workflows/events/person";
 import type { Json } from "@repo/supabase";
 import { END_STEP, findNode, nextNodeId } from "@repo/workflows/definition/graph";
 import type { CheckedDefinition } from "@/modules/definitions/checked";
+import { type EdgeKind, isEdgeKind } from "@repo/workflows/definition/schema";
 import { workflowTimeZone } from "@repo/workflows/definition/time-zone";
 import { cutText } from "@repo/workflows/lib/text";
 import { RUN_TEXT_MAX, type WorkflowRunMessage } from "@repo/workflows/messages";
@@ -94,6 +95,24 @@ function delayUntil(at: Date, now: number): number {
   return Math.max(0, at.getTime() - now);
 }
 
+/**
+ * How often a step itself is tried (about half a minute). The queue keeps
+ * trying for longer, for when our own database or Redis is away.
+ */
+const HANDLER_ATTEMPTS = 4;
+/** How often a step may be put off (a rate limit, a cooldown) before it's skipped. */
+const MAX_PUT_OFFS = 3;
+/** Longer than this and what the step does comes too late to make sense. */
+const MAX_PUT_OFF_MS = 5 * 60_000;
+
+/** A step that keeps being put off is skipped, so it doesn't act long after its moment and the run goes on. */
+function orGiveUp(result: StepResult, tries: number, now: number): StepResult {
+  if (!("retryAt" in result)) return result;
+  if (tries >= MAX_PUT_OFFS) return { skip: `${result.reason} We gave up after ${tries + 1} tries.` };
+  if (delayUntil(result.retryAt, now) > MAX_PUT_OFF_MS) return { skip: `${result.reason} That takes too long, so we skipped it.` };
+  return result;
+}
+
 /** A line as the history can store it: names and typed text in it can make it too long, and a refused line would stop the run. */
 function historyText(text: string | null): string | null {
   return text === null ? text : cutText(text, RUN_TEXT_MAX);
@@ -121,11 +140,23 @@ export function createExecutor(deps: ExecutorDeps) {
     return { kind: "next", nodeId: nextId, delayMs };
   }
 
+  type Decision = { branch: EdgeKind; message: string };
+
+  /** Decides once: a retry goes the same way, also when it went by the random number or the time. */
+  async function decide(job: StepJob, choose: () => Decision): Promise<Decision> {
+    const kept = await deps.stepResults.get(job.runId, job.seq);
+    if (kept && "ok" in kept && isEdgeKind(kept.outputs?.branch)) return { branch: kept.outputs.branch, message: kept.message ?? "" };
+    const { branch, message } = choose();
+    await deps.stepResults.save(job.runId, job.seq, { ok: true, message, outputs: { branch } });
+    return { branch, message };
+  }
+
   /**
    * Runs the step in `job`. `lastAttempt` says whether BullMQ will retry if
-   * this throws: on the last attempt a failure ends the run instead.
+   * this throws: on the last attempt a failure ends the run instead. A step's
+   * own failure does that sooner (HANDLER_ATTEMPTS).
    */
-  async function run(job: StepJob, lastAttempt: boolean): Promise<StepOutcome> {
+  async function run(job: StepJob, lastAttempt: boolean, attempt = 1): Promise<StepOutcome> {
     const workflow = await deps.workflow(job.workflowId);
     if (!workflow) return finish(job, "cancelled", "This workflow was deleted.");
     if (!workflow.enabled && !job.test) return finish(job, "cancelled", "This workflow was switched off.");
@@ -138,7 +169,7 @@ export function createExecutor(deps: ExecutorDeps) {
     if (!definition || !node || !step) return finish(job, "failed", "This workflow changed while it was running.");
 
     if (job.seq >= MAX_RUN_JOBS) {
-      return finish(job, "failed", "This run waited on Twitch too many times and was stopped.");
+      return finish(job, "failed", "This run took too many steps and was stopped.");
     }
     // End doesn't count toward the plan's step budget, and neither does running a step again.
     if (node.type !== END_STEP && job.stepsTaken >= (await deps.maxSteps(job.userId))) {
@@ -175,15 +206,20 @@ export function createExecutor(deps: ExecutorDeps) {
       return finish(job, "succeeded", null);
     }
     if (node.type === "flow.condition") {
-      const yes = evaluateCondition((config.data as { when: Condition }).when, { ...scope, ...globalScope({ timeZone }) });
-      await log("ok", yes ? "Condition met: Yes" : "Condition not met: No");
-      return advance(job, nextNodeId(definition, node.id, yes ? "yes" : "no"), job.outputs);
+      const { branch, message } = await decide(job, () => {
+        const yes = evaluateCondition((config.data as { when: Condition }).when, { ...scope, ...globalScope({ timeZone }) });
+        return yes ? { branch: "yes", message: "Condition met: Yes" } : { branch: "no", message: "Condition not met: No" };
+      });
+      await log("ok", message);
+      return advance(job, nextNodeId(definition, node.id, branch), job.outputs);
     }
     if (node.type === "flow.choose_path") {
-      // The scope is the job's own event and earlier outputs, so a retry of this job picks the same path.
-      const path = choosePath((config.data as { paths: WorkflowPath[] }).paths, { ...scope, ...globalScope({ timeZone }) });
-      await log("ok", `Took path: ${path.label}`);
-      return advance(job, nextNodeId(definition, node.id, path.kind), job.outputs);
+      const { branch, message } = await decide(job, () => {
+        const path = choosePath((config.data as { paths: WorkflowPath[] }).paths, { ...scope, ...globalScope({ timeZone }) });
+        return { branch: path.kind, message: `Took path: ${path.label}` };
+      });
+      await log("ok", message);
+      return advance(job, nextNodeId(definition, node.id, branch), job.outputs);
     }
     if (node.type === "flow.random_split") {
       // Seeded by run and step, so a retry of this job takes the same path.
@@ -259,39 +295,48 @@ export function createExecutor(deps: ExecutorDeps) {
       return advance(job, nextNodeId(definition, node.id, "next"), withEmptyOutputs(job.outputs, node.id, step));
     }
 
+    const fail = async (message: string, note?: OutcomeNote): Promise<StepOutcome> => {
+      await log("failed", message, note);
+      return finish(job, "failed", message);
+    };
+
     // A retry after the handler already ran (the bookkeeping below failed) reuses its result.
-    let result: StepResult | null = await deps.stepResults.get(job.runId, job.seq);
+    const kept = await deps.stepResults.get(job.runId, job.seq);
+    if (kept && "failed" in kept) return fail(kept.failed, kept.note);
+    let result: StepResult;
     try {
-      result ??= await handler.run({
-        config: config.data,
-        scope,
-        ctx: {
-          userId: job.userId,
-          broadcasterId: job.event.broadcasterId,
-          runId: job.runId,
-          seq: job.seq,
-          tries: job.tries,
-          idempotencyKey: `${job.runId}:${job.seq}`,
-          test: job.test,
-          chainDepth: job.chainDepth,
-          chatterId: job.event.type === "stream.chat_message" ? job.event.data.user.id : null,
-          starterId: eventPerson(job.event)?.id ?? null,
-        },
-        services: deps.services,
-      });
+      const answer: StepResult =
+        kept ??
+        (await handler.run({
+          config: config.data,
+          scope,
+          ctx: {
+            userId: job.userId,
+            broadcasterId: job.event.broadcasterId,
+            runId: job.runId,
+            seq: job.seq,
+            tries: job.tries,
+            // Each time it's put off, seq and tries both go up by one.
+            idempotencyKey: `${job.runId}:${job.seq - job.tries}`,
+            test: job.test,
+            chainDepth: job.chainDepth,
+            chatterId: job.event.type === "stream.chat_message" ? job.event.data.user.id : null,
+            starterId: eventPerson(job.event)?.id ?? null,
+          },
+          services: deps.services,
+        }));
+      result = orGiveUp(answer, job.tries, now());
     } catch (error) {
       const stepError = error instanceof StepError ? error : null;
       const retryable = stepError ? stepError.retryable : true;
-      if (retryable && !lastAttempt) throw error;
+      if (retryable && !lastAttempt && attempt < HANDLER_ATTEMPTS) throw error;
       const message = stepError?.userMessage ?? `"${step.label}" failed.`;
-      await log("failed", message, stepError?.note);
-      await closeRun(job, "failed", message);
+      if (!retryable) await deps.stepResults.save(job.runId, job.seq, { failed: message, ...(stepError?.note ? { note: stepError.note } : {}) });
+      await fail(message, stepError?.note);
       // A non-retryable StepError is an expected outcome (reconnect Twitch, refused); anything else gets reported.
-      const expected = stepError !== null && !stepError.retryable;
-      return { kind: "finished", status: "failed", error: message, unexpected: expected ? undefined : error };
+      return { kind: "finished", status: "failed", error: message, unexpected: retryable ? error : undefined };
     }
 
-    if (!("retryAt" in result)) await deps.stepResults.save(job.runId, job.seq, result);
     if ("retryAt" in result) {
       await log("rescheduled", result.reason);
       // Same node again, as the next seq (each seq is one log line and one job id).
@@ -300,6 +345,7 @@ export function createExecutor(deps: ExecutorDeps) {
       await deps.enqueue({ ...job, seq, tries: job.tries + 1 }, { jobId: stepJobId(job.runId, seq), delayMs });
       return { kind: "next", nodeId: node.id, delayMs };
     }
+    await deps.stepResults.save(job.runId, job.seq, result);
     if ("skip" in result) {
       await log("skipped", result.skip, result.note);
       return advance(job, nextNodeId(definition, node.id, "next"), withEmptyOutputs(job.outputs, node.id, step));

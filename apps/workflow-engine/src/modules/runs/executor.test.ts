@@ -1,134 +1,16 @@
 import { describe, expect, setSystemTime, test } from "bun:test";
-import { twitchGiftSub, twitchRaid } from "@repo/workflows/catalog/twitch";
+import { twitchGiftSub } from "@repo/workflows/catalog/twitch";
 import { evaluateCondition } from "@repo/workflows/conditions/evaluate";
 import { readDefinition } from "@repo/workflows/definition/migrate";
-import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
 import { resolveTemplate, UnknownVariableError } from "@repo/workflows/variables/resolve";
 import type { NeutralEventOf } from "@repo/workflows/events/types";
 import type { StepResults } from "./step-results";
-import type { StepJob } from "@repo/workflows/queues";
 import type { BoundHandler } from "@/modules/steps/types";
 import { StepError } from "@/modules/steps/types";
 import { claimTimeout } from "@/modules/waits/waits";
 import { randomChatterHandler } from "@/modules/steps/twitch/lookups";
 import { servicesWith } from "@/modules/steps/twitch/test-kit";
-import { createExecutor } from "./executor";
-
-const IDS = {
-  run: "11111111-1111-4111-8111-111111111111",
-  workflow: "22222222-2222-4222-8222-222222222222",
-  user: "33333333-3333-4333-8333-333333333333",
-};
-
-const definition = readDefinition({
-  schemaVersion: 1,
-  nodes: [
-    { id: "t", type: "twitch.raid", config: {} },
-    { id: "c", type: "flow.condition", config: { when: { field: "event.viewers", op: "gte", value: 10 } } },
-    { id: "act", type: "test.act", config: {} },
-    { id: "wait", type: "flow.wait", config: { seconds: 30 } },
-    { id: "end", type: "flow.end", config: {} },
-  ],
-  edges: [
-    { from: "t", to: "c", kind: "next" },
-    { from: "c", to: "act", kind: "yes" },
-    { from: "c", to: "end", kind: "no" },
-    { from: "act", to: "wait", kind: "next" },
-  ],
-});
-
-function job(nodeId: string, seq = 1, viewers = 42, stepsTaken = seq - 1): StepJob {
-  return {
-    runId: IDS.run,
-    workflowId: IDS.workflow,
-    userId: IDS.user,
-    version: 1,
-    nodeId,
-    seq,
-    stepsTaken,
-    tries: 0,
-    chainDepth: 0,
-    test: false,
-    event: { ...twitchRaid.sample, data: { ...twitchRaid.sample.data, viewers } } as StepJob["event"],
-    outputs: {},
-  };
-}
-
-function harness(
-  opts: {
-    result?: BoundHandler["run"];
-    enabled?: boolean;
-    maxSteps?: number;
-    scopes?: string[];
-    freshScopes?: string[];
-    actType?: string;
-    actConfig?: Record<string, unknown>;
-    /** The paid products the owner has. */
-    products?: string[];
-    definition?: WorkflowDefinition;
-    stepResults?: StepResults;
-    /** Whether a timeout job has its wait's claim. */
-    waitFree?: boolean;
-    /** Stands in for `waitFree`: the real claim on a fake store. */
-    claimTimeout?: (waitId: string) => Promise<boolean>;
-    /** The first step log write fails (a Supabase blip after the handler ran). */
-    failFirstLog?: boolean;
-  } = {},
-) {
-  const notified: string[] = [];
-  let failedOnce = false;
-  const waits: unknown[] = [];
-  /** What the wait step did, in order. */
-  const waitCalls: string[] = [];
-  const logs: { seq: number; nodeId: string; outcome: string; message: string | null; detail?: unknown }[] = [];
-  const finished: { status: string; error: string | null }[] = [];
-  const queued: { job: StepJob; jobId: string; delayMs: number }[] = [];
-  const handler: BoundHandler = { type: "test.act", run: opts.result ?? (async () => ({ ok: true, outputs: { id: "x" } })) };
-  // "test.act" isn't a catalog step; stand in for one by reusing flow.noop's catalog entry.
-  const def = { ...definition, nodes: definition.nodes.map((n) => (n.type === "test.act" ? { ...n, type: opts.actType ?? "flow.noop", config: opts.actConfig ?? (opts.actType ? { userId: "1" } : {}) } : n)) };
-  const executor = createExecutor({
-    workflow: async () => ({ id: IDS.workflow, user_id: IDS.user, enabled: opts.enabled ?? true, current_version: 1 }),
-    definition: async () => ({ ok: true, definition: opts.definition ?? def }),
-    stepResults: opts.stepResults ?? { get: async () => null, save: async () => {} },
-    waits: {
-      idFor: (runId, seq) => `${runId}-${seq}`,
-      create: async (wait) => {
-        waits.push(wait);
-        waitCalls.push("create");
-      },
-      keepJob: async () => void waitCalls.push("keepJob"),
-      claimTimeout: opts.claimTimeout ?? (async () => opts.waitFree ?? true),
-    },
-    handler: (type) => (type === (opts.actType ?? "flow.noop") ? handler : undefined),
-    maxSteps: async () => opts.maxSteps ?? 20,
-    logStep: async (line) => {
-      if (opts.failFirstLog && logs.length === 0 && !failedOnce) {
-        failedOnce = true;
-        throw new Error("db blip");
-      }
-      logs.push({ seq: line.seq, nodeId: line.nodeId, outcome: line.outcome, message: line.message, ...(line.detail ? { detail: line.detail } : {}) });
-    },
-    finishRun: async (_id, status, error) => {
-      finished.push({ status, error });
-    },
-    enqueue: async (j, o) => {
-      queued.push({ job: j, ...o });
-    },
-    hasProduct: async (_userId, product) => opts.products?.includes(product) ?? false,
-    grantedScopes: async (_userId, fresh) => (fresh ? opts.freshScopes : undefined) ?? opts.scopes ?? null,
-    notify: (_userId, message) => {
-      notified.push(message.kind);
-    },
-    services: {
-      ...servicesWith({}),
-      twitch: () => {
-        throw new Error("no twitch in tests");
-      },
-    },
-    now: () => Date.parse("2026-12-17T20:00:00Z"),
-  });
-  return { executor, logs, finished, queued, notified, waits, waitCalls };
-}
+import { definition, harness, IDS, job } from "./test-kit";
 
 describe("executor", () => {
   test("a step of a product the plan doesn't have is skipped and the run goes on", async () => {
@@ -351,7 +233,7 @@ describe("executor", () => {
     // Past the hard cap on jobs, the run stops.
     const stuck = harness();
     await stuck.executor.run(job("act", 200, 42, 1), false);
-    expect(stuck.finished[0]).toEqual({ status: "failed", error: "This run waited on Twitch too many times and was stopped." });
+    expect(stuck.finished[0]).toEqual({ status: "failed", error: "This run took too many steps and was stopped." });
   });
 
   test("a retry after the step's log failed reuses the result instead of running the step again", async () => {
