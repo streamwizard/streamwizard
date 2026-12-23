@@ -67,7 +67,7 @@ SELECT ok(has_function_privilege('service_role', 'public.list_banned_accounts_du
 
 -- While the banned account exists -------------------------------------------------
 SELECT lives_ok($$INSERT INTO auth.identities (provider_id, user_id, identity_data, provider)
-  VALUES ('952100001', '52100000-0000-4000-8000-0000000000a1', '{"sub":"952100001"}', 'twitch')$$,
+  VALUES ('952100001', '52100000-0000-4000-8000-0000000000a1', '{"sub":"952100001","provider_id":"952100001","nickname":"banned_a"}', 'twitch')$$,
   'the banned account''s own identity still writes');
 SELECT throws_ok($$INSERT INTO auth.identities (provider_id, user_id, identity_data, provider)
   VALUES ('952100000000000001', '52100000-0000-4000-8000-0000000000b1', '{"sub":"952100000000000001"}', 'discord')$$,
@@ -82,13 +82,13 @@ SELECT throws_ok($$INSERT INTO auth.identities (provider_id, user_id, identity_d
   VALUES ('952100001', '52100000-0000-4000-8000-0000000000c1', '{"sub":"952100001"}', 'twitch')$$,
   'P0001', 'account banned', 'a new sign-up with the banned Twitch id is refused');
 SELECT lives_ok($$INSERT INTO auth.identities (provider_id, user_id, identity_data, provider)
-  VALUES ('952100002', '52100000-0000-4000-8000-0000000000c1', '{"sub":"952100002"}', 'twitch')$$,
+  VALUES ('952100002', '52100000-0000-4000-8000-0000000000c1', '{"sub":"952100002","provider_id":"952100002","nickname":"banned_c"}', 'twitch')$$,
   'other Twitch ids sign up as usual');
 
 -- Unbanning removes the record, and the ids work again.
 DELETE FROM public.banned_accounts WHERE twitch_user_id = '952100001';
 SELECT lives_ok($$INSERT INTO auth.identities (provider_id, user_id, identity_data, provider)
-  VALUES ('952100001', '52100000-0000-4000-8000-0000000000b1', '{"sub":"952100001"}', 'twitch')$$,
+  VALUES ('952100001', '52100000-0000-4000-8000-0000000000b1', '{"sub":"952100001","provider_id":"952100001","nickname":"banned_b"}', 'twitch')$$,
   'a lifted ban no longer blocks the id');
 
 SELECT * FROM finish();
