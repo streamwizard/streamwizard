@@ -486,21 +486,28 @@ ${logForwarder}${editorMute}  <script nonce="${nonce}" src="https://cdn.tailwind
         /** Batched and memoised per id, so repeat chatters cost nothing. */
         users: async function(ids) {
           var self = this;
-          var wanted = [];
-          var out = {};
-          for (var i = 0; i < ids.length; i++) {
-            var key = 'user:' + ids[i];
-            if (self._assets[key]) out[ids[i]] = await self._assets[key];
-            else if (wanted.indexOf(ids[i]) === -1) wanted.push(ids[i]);
-          }
+          var wanted = ids.filter(function(id, i) {
+            return !self._assets['user:' + id] && ids.indexOf(id) === i;
+          });
           if (wanted.length) {
             var pending = self._get('/users?ids=' + wanted.map(encodeURIComponent).join(','));
             wanted.forEach(function(id) {
-              self._assets['user:' + id] = pending.then(function(b) { return b.users[id]; });
+              var key = 'user:' + id;
+              self._assets[key] = pending.then(function(b) {
+                // The server leaves out users it can't look up right now. Ask
+                // again later, but not on every message they send.
+                if (!b.users[id]) setTimeout(function() { delete self._assets[key]; }, 30000);
+                return b.users[id];
+              }, function(err) {
+                // Don't cache the failure, same as _asset.
+                delete self._assets[key];
+                throw err;
+              });
             });
-            var body = await pending;
-            wanted.forEach(function(id) { out[id] = body.users[id]; });
           }
+          var found = await Promise.all(ids.map(function(id) { return self._assets['user:' + id]; }));
+          var out = {};
+          ids.forEach(function(id, i) { out[id] = found[i]; });
           return out;
         },
         user: async function(id) {
