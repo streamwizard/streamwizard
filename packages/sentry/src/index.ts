@@ -29,7 +29,9 @@ const PII_PATTERNS: RegExp[] = [
   /client_id=[^\s&"']+/gi,           // OAuth client id in a URL or query string
   /Bearer\s+[A-Za-z0-9\-._~+/]+=*/gi, // Authorization header values
   /eyJ[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]*/g, // raw JWTs
-  /(?<=[?&]token=)[^\s&"']+/gi,       // tokens in a URL, such as /ws?token=
+  // Credentials in a query string: /ws?token=, an OAuth callback's code and
+  // state, a signed storage link. A span also holds the query without its "?".
+  /(?<=(?:^|[?&])(?:[\w-]*(?:token|key|secret|password|signature)|code|state|sig)=)[^\s&"'#]+/gi,
 ];
 
 function redactString(value: string): string {
@@ -126,6 +128,17 @@ function dropRequestSecrets(event: Event): void {
   };
 }
 
+// The SDK also writes every request and response header on the span of that
+// request, as `http.request.header.<name>`, and hides only the names it knows.
+// The browser is in `user_agent.original` as well.
+const HEADER_ATTRIBUTE = /^http\.(?:request|response)\.header\./;
+
+function dropHeaderAttributes(fields: object): void {
+  for (const key of Object.keys(fields)) {
+    if (HEADER_ATTRIBUTE.test(key)) delete (fields as Record<string, unknown>)[key];
+  }
+}
+
 // When a beforeSend hook throws, the SDK drops the event and sends the crash as
 // a new error that skips beforeSend, so no limit or redaction applies to it.
 // One crash per trace used up the org's monthly quota in hours. An event that
@@ -167,6 +180,7 @@ function maskSecrets<T>(value: T, depth = 0): T {
     for (let i = 0; i < value.length; i++) assignMasked(value, i, depth);
     return value;
   }
+  dropHeaderAttributes(value);
   for (const key of restQueryAttributes(value)) (value as Record<string, unknown>)[key] = "[filters]";
   for (const key of Object.keys(value)) assignMasked(value, key, depth);
   return value;
@@ -264,8 +278,8 @@ export function getSentryOptions(config: SentryConfig) {
     // source map. Undefined lets the SDK fall back to what the bundler injected.
     release: process.env.SENTRY_RELEASE || undefined,
     // Production sends errors and logs, no traces: span attributes still hold
-    // addresses with overlay slugs and socket tokens. Undefined, not 0: with 0
-    // the SDK still follows a caller that sampled its own trace.
+    // addresses with overlay slugs. Undefined, not 0: with 0 the SDK still
+    // follows a caller that sampled its own trace.
     tracesSampleRate: isProd ? undefined : 1.0,
     enableLogs: true,
     sendDefaultPii: false,

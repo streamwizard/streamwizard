@@ -32,6 +32,7 @@ All three use the Next.js App Router (Next 16, which differs from older docs: re
   - cached proxies of public third-party data for its own UI (`/api/fonts/google-catalog`)
   - on-demand revalidation, even when another service (web-admin, rest-api) calls it, because only this app can clear its own cache; authenticate it with a shared secret or service token
   - Next-only work: generated files like `llms.txt`
+  - the browser's error reports on their way to Sentry (`sentry-tunnel/route.ts`, reached as `/monitoring`)
 - **A server action is a public POST endpoint.** Anyone can call it with any arguments. Every action checks auth itself as its first step, and validates input with Zod. Never rely on the button being hidden.
   - web-streamwizard: `getAuthContext()` / `tryAuthContext()` (`src/lib/auth.ts`).
   - web-admin: `requireAdmin()`, `requireAdminContext()` (gives `{ userId, adminClient }`) or `tryAdminContext()` (returns `null`) from `src/lib/auth/admin-context.ts`, all built on `assertAdmin()` (`src/lib/auth/assert-admin.ts`). CMS and Discord actions use the section wrappers `requireCmsAdmin()` / `parseCmsInput` (`lib/cms/action.ts`) and `requireDiscordAdmin()` / `parseInput` / `parseId` (`lib/discord/action.ts`).
