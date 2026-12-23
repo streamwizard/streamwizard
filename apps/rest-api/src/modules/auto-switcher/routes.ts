@@ -22,6 +22,7 @@ import { recordTransition } from "@/modules/auto-switcher/transitions";
 const COMMAND_FAILURE_STATUS = {
   not_enabled: 404,
   obs_not_running: 409,
+  request_not_allowed: 502,
   obs_unreachable: 502,
   node_busy: 503,
   node_error: 502,

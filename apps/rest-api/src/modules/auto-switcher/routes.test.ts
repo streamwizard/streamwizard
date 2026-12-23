@@ -75,7 +75,8 @@ mock.module("@repo/supabase/queries/obs-nodes/node-api-keys", () => ({
 }));
 
 const { createAutoSwitcherRoutes } = await import("./routes");
-const { BUDGET_MARGIN_MS, nodeBudgetMs, nodeCall, resetObsTargets } = await import("./obs-command");
+const { nodeCall, resetEnabledUsers } = await import("./obs-command");
+const { BUDGET_MARGIN_MS, resetInstanceCache } = await import("@repo/obs-command");
 const { resetTransitions } = await import("./transitions");
 const { resetSigningKey, signServiceToken, SERVICE_TOKEN_ISSUER } = await import("@repo/service-token");
 const PRESET_SETTINGS_MOVE = (await import("@repo/schemas/auto-switcher/constants")).AUTO_SWITCHER_PRESET_SETTINGS.move;
@@ -188,7 +189,8 @@ beforeEach(() => {
   outageError = null;
   reported.length = 0;
   nodeCall.deadlineMs = 7_000;
-  resetObsTargets();
+  resetEnabledUsers();
+  resetInstanceCache();
   resetTransitions();
   warnings = [];
   console.warn = (...args: unknown[]) => warnings.push(args.map(String).join(" "));
@@ -344,6 +346,13 @@ describe("obs-command", () => {
     ]);
   });
 
+  test("once a batch went through, the next ones don't read the config again", async () => {
+    configReads = 0;
+    await cmd(setScene);
+    await cmd(setScene);
+    expect([nodeCalls.length, configReads]).toEqual([2, 1]);
+  });
+
   test("the instance comes from the user, never from the body", async () => {
     instances.set(OTHER, { id: "inst-b", node_id: "node-1", apiUrl: `http://127.0.0.1:${node.port}` });
     expect((await cmd({ ...setScene, instanceId: "inst-b" })).status).toBe(400);
@@ -433,6 +442,7 @@ describe("obs-command", () => {
     expect(await statusFor(409)).toEqual([409, "obs_not_running"]);
     expect(await statusFor(502)).toEqual([502, "obs_unreachable"]);
     expect(await statusFor(504)).toEqual([503, "node_busy"]);
+    expect(await statusFor(400)).toEqual([502, "request_not_allowed"]);
     expect(await statusFor(401)).toEqual([502, "node_error"]);
     expect(await statusFor(500)).toEqual([502, "node_error"]);
     nodeHandler = () => new Response("not json");
@@ -477,7 +487,7 @@ describe("obs-command", () => {
 
   test("no resend when the node may have run the batch", async () => {
     for (const first of [() => Response.json({ error: "boom" }, { status: 500 }), () => new Response("not json")]) {
-      resetObsTargets();
+      resetInstanceCache();
       instances.set(USER, { id: "inst-a", node_id: "node-1", apiUrl: `http://127.0.0.1:${node.port}` });
       await cachedThenMoved(first);
       expect((await cmd(setScene)).status).toBe(502);
@@ -494,12 +504,6 @@ describe("obs-command", () => {
     expect(budgets[0]).toBeLessThanOrEqual(2_000 - BUDGET_MARGIN_MS);
     expect(budgets[0]).toBeGreaterThan(1_500);
     expect(budgets[1]).toBeLessThanOrEqual(budgets[0]! - 250);
-  });
-
-  test("budget_ms is 1 to 5000", () => {
-    expect(nodeBudgetMs(100_000, 0)).toBe(5_000);
-    expect(nodeBudgetMs(1_000, 0)).toBe(1_000 - BUDGET_MARGIN_MS);
-    expect(nodeBudgetMs(100, 200)).toBe(1);
   });
 
   test("a node 504 (queue wait ran out, nothing ran) is resent to the user's new instance", async () => {

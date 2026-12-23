@@ -94,6 +94,7 @@
         "@repo/logger": "workspace:*",
         "@repo/metrics": "workspace:*",
         "@repo/node-token": "workspace:*",
+        "@repo/obs-command": "workspace:*",
         "@repo/obs-node-contract": "workspace:*",
         "@repo/posthog": "workspace:*",
         "@repo/proxmox": "workspace:*",

@@ -167,7 +167,8 @@ export function createApp() {
       findSentChat: (broadcasterId, senderId, text) => rate.findSentChat(broadcasterId, senderId, text),
       lostAnswers: rate.lostAnswers,
       discordWebhook: executeDiscordWebhook,
-      obs: sendObsCommands,
+      // Above the node's own 5 s, so it has answered (or given up) before we do.
+      obs: (userId, commands) => sendObsCommands(userId, commands, { deadlineMs: 10_000 }),
       overlay: {
         playerScene: (userId, itemId) => getWorkflowPlayerSceneId(supabase, userId, itemId),
         send: sendToOverlay,
