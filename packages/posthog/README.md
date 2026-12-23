@@ -25,4 +25,4 @@ Add it to the event map in `src/event-map.ts` first. The [analytics rules](../..
 
 ## Who uses it
 
-`web-streamwizard`, `web-overlay`, `rest-api`, `workflow-engine` and the two bots.
+`web-streamwizard`, `web-overlay`, `rest-api`, `workflow-engine` and the two bots. `web-admin` only for the `account_deleted` event, which takes the email off the person.

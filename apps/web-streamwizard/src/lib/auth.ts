@@ -34,27 +34,27 @@ export async function resolveBroadcasterId(supabase: SupabaseClient, user: Pick<
   return getTwitchUserIdByUserId(supabase, user.id);
 }
 
-export async function getAuthContext() {
-  const supabase = await createClient();
+/** The signed-in user. Throws when signed out, and when Supabase Auth didn't answer. */
+async function requireUser(supabase: SupabaseClient): Promise<User> {
   const { data, error } = await supabase.auth.getUser();
   if (isAuthOutage(error)) throw error;
   if (error || !data.user) throw new NoAuthContextError("Unauthenticated");
-  const broadcasterId = await resolveBroadcasterId(supabase, data.user);
+  return data.user;
+}
+
+export async function getAuthContext() {
+  const supabase = await createClient();
+  const user = await requireUser(supabase);
+  const broadcasterId = await resolveBroadcasterId(supabase, user);
   if (!broadcasterId) throw new NoAuthContextError("No Twitch account linked");
-  return { supabase, user: data.user, broadcasterId };
+  return { supabase, user, broadcasterId };
 }
 
 export type AuthContext = Awaited<ReturnType<typeof getAuthContext>>;
 
-/**
- * getAuthContext without the throw. Server actions return an error shape rather
- * than raising, so they'd all wrap the call in the same try/catch otherwise.
- * Null for a failed check too: the action refuses either way, and the failure
- * is reported here.
- */
-export async function tryAuthContext(): Promise<AuthContext | null> {
+async function orNull<T>(check: () => Promise<T>): Promise<T | null> {
   try {
-    return await getAuthContext();
+    return await check();
   } catch (error) {
     // Next's own signals, such as cookies() marking a page as dynamic.
     unstable_rethrow(error);
@@ -63,6 +63,25 @@ export async function tryAuthContext(): Promise<AuthContext | null> {
     }
     return null;
   }
+}
+
+/**
+ * getAuthContext without the throw. Server actions return an error shape rather
+ * than raising, so they'd all wrap the call in the same try/catch otherwise.
+ * Null for a failed check too: the action refuses either way, and the failure
+ * is reported here.
+ */
+export async function tryAuthContext(): Promise<AuthContext | null> {
+  return orNull(getAuthContext);
+}
+
+/**
+ * The signed-in user, also when their account has no Twitch link. Only for
+ * actions on the account itself, such as finishing a deletion that stopped
+ * after the link was gone. Null when signed out or when the check failed.
+ */
+export async function tryUser(): Promise<User | null> {
+  return orNull(async () => requireUser(await createClient()));
 }
 
 /**

@@ -369,32 +369,37 @@ export async function getTicketHistory(
   return { messages, events };
 }
 
-/** R2 keys of attachments a Discord user posted in tickets, for account deletion. */
 /**
- * Removes the R2 copies of every ticket attachment this Discord user posted.
- * Shared by the delete-account action and the Twitch revoke webhook, both of
- * which run it before `delete_user_data` (which can't reach R2). Returns how
- * many objects were deleted. `deleteObject` is the storage client's method, so
- * this package stays free of a storage dependency.
+ * Removes the R2 copies of a Discord user's ticket files: the ones they posted,
+ * and the ones from their ticket form, which the bot posted for them. Every
+ * account deletion runs it before `delete_user_data`, which empties the only
+ * list of them and can't reach R2. Returns how many objects were deleted.
+ * `deleteObject` is the storage client's method, so this package stays free of
+ * a storage dependency.
  */
 export async function deleteTicketAttachments(
   client: DBClient,
   discordUserId: string,
   deleteObject: (key: string) => Promise<void>,
 ): Promise<number> {
-  const keys = await getTicketAttachmentKeysByAuthor(client, discordUserId);
-  await Promise.all(keys.map((key) => deleteObject(key)));
-  return keys.length;
-}
-
-export async function getTicketAttachmentKeysByAuthor(client: DBClient, discordUserId: string): Promise<string[]> {
-  const { data, error } = await client
-    .from("discord_ticket_messages")
-    .select("attachments")
-    .eq("author_discord_id", discordUserId)
-    .neq("attachments", "[]");
-  if (error) throw error;
-  return data.flatMap((row) =>
+  const [posted, fromForms] = await Promise.all([
+    client
+      .from("discord_ticket_messages")
+      .select("attachments")
+      .eq("author_discord_id", discordUserId)
+      .neq("attachments", "[]"),
+    client
+      .from("discord_ticket_messages")
+      .select("attachments, discord_tickets!inner(opener_discord_user_id)")
+      .eq("discord_tickets.opener_discord_user_id", discordUserId)
+      .eq("author_is_bot", true)
+      .neq("attachments", "[]"),
+  ]);
+  if (posted.error) throw posted.error;
+  if (fromForms.error) throw fromForms.error;
+  const keys = [...posted.data, ...fromForms.data].flatMap((row) =>
     (row.attachments as { r2_key?: string | null }[]).map((a) => a.r2_key).filter((key): key is string => !!key),
   );
+  await Promise.all(keys.map((key) => deleteObject(key)));
+  return keys.length;
 }

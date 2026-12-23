@@ -158,14 +158,16 @@ function idList(envKey: string): (userId: string) => boolean {
 // one.
 //
 // Never throws and never waits: tracking must not be able to fail or slow the
-// action it describes. The opt-out check runs after this returns.
+// action it describes. The opt-out check runs after this returns. Taking the
+// email off a person (account deleted) skips that check: an account that
+// objected to analytics can still have an email there from before.
 export function trackServer<E extends AppEvent>(
   userId: string,
   event: E,
   properties: EventMap[E],
   options?: TrackOptions,
 ): void {
-  send(userId, event, properties, options, false);
+  send(userId, event, properties, options, options?.person?.email === null);
 }
 
 // Mirrors the account's marketing email answer onto its PostHog person, which
@@ -233,7 +235,10 @@ function send<E extends AppEvent>(
     // event than one from someone who objected.
     // The bypass skips the cache too, so it never stores a "not opted out"
     // answer for an account that did object.
-    const answer = ignoreOptOut || !lookup ? Promise.resolve(false) : optOuts.fetch(userId, () => lookup(userId));
+    // It goes after the events still waiting on theirs, so an earlier one can't
+    // put back what this one takes off the person.
+    const answer =
+      ignoreOptOut || !lookup ? Promise.allSettled([...pending]).then(() => false) : optOuts.fetch(userId, () => lookup(userId));
     const done: Promise<void> = answer
       .then(capture)
       .catch(report)

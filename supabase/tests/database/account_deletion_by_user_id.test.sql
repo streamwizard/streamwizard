@@ -4,13 +4,15 @@
 -- activity and the text of their tickets. A second run does nothing.
 -- The same step clears what they wrote from the event log and the ticket
 -- timeline, their Discord id from the settings audit, and their ingest keys.
+-- The media library's rows and storage counter go too, what the bot posted in
+-- their tickets is emptied and their form answers are deleted (20270224100000).
 -- Clip folders, overlay widgets, widget instances and library entries also go
 -- with the sign-in account on their own (20270204100000).
 -- delete_user_data(twitch id) itself is covered in account_deletion.test.sql.
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(35);
+SELECT plan(39);
 
 -- D signed up with Discord and has no Twitch link. T is a Twitch account.
 -- C has neither and is removed as a sign-in account only. K keeps everything.
@@ -112,6 +114,13 @@ SELECT u, (enum_range(NULL::public.feedback_category))[1], (enum_range(NULL::pub
        'delbyid feedback', 'delbyid feedback description'
 FROM (VALUES ('61300000-0000-4000-8000-0000000000d1'::uuid), ('61300000-0000-4000-8000-0000000000a1'::uuid)) AS v(u);
 
+-- Media library: a file each, and one of T's that was never finished.
+INSERT INTO public.user_assets (user_id, key, file_name, mime_type, size_bytes, kind, status)
+SELECT u, 'assets/' || u || '/' || s || '.png', s || '.png', 'image/png', 100, 'image', s
+FROM (VALUES ('61300000-0000-4000-8000-0000000000d1'::uuid, 'ready'), ('61300000-0000-4000-8000-0000000000a1'::uuid, 'ready'),
+             ('61300000-0000-4000-8000-0000000000a1'::uuid, 'pending'), ('61300000-0000-4000-8000-0000000000c1'::uuid, 'ready'),
+             ('61300000-0000-4000-8000-0000000000e1'::uuid, 'ready')) AS v(u, s);
+
 -- D's Discord account (...d1) with activity and a ticket; ...e9 is a member without an account.
 INSERT INTO public.integrations_discord (user_id, discord_user_id, discord_username) VALUES
   ('61300000-0000-4000-8000-0000000000d1', '961300000000000d1', 'delbyid_d');
@@ -134,11 +143,23 @@ INSERT INTO public.discord_ticket_messages (ticket_id, message_id, author_discor
   ('61300000-0000-4000-8000-0000000000d9', '9613000000000000m2', '961300000000000e9', 'delbyid_staff', 'Staff reply', now());
 
 -- The timeline of D's ticket and of a ticket another member opened, the same
--- changes in the event log, and a settings change each.
+-- changes in the event log, and a settings change each. In both tickets the
+-- bot posted the card and a reply that staff typed in the dashboard.
 INSERT INTO public.discord_tickets (id, guild_id, ticket_number, channel_id, opener_discord_user_id, opener_name,
     subject, description, category) VALUES
   ('61300000-0000-4000-8000-0000000000e9', '9613000000000000g1', 961302, '9613000000000000c3', '961300000000000e9',
    'delbyid_member', 'Their subject', 'Their description', 'delbyidgeneral');
+INSERT INTO public.discord_ticket_messages (ticket_id, message_id, author_discord_id, author_name, author_is_bot, content, embeds, attachments, created_at)
+SELECT t.id, m.prefix || right(t.id::text, 2), '9613000000000000b1', 'delbyid_bot', true, m.content, m.embeds, m.attachments, now()
+FROM public.discord_tickets t,
+  (VALUES ('card-', '<@member>', '[{"author":{"name":"Ticket #0001"},"title":"What they asked","fields":[{"name":"Question","value":"Answer"}]}]'::jsonb,
+           '[{"name":"form.png","r2_key":"discord-tickets/form.png"}]'::jsonb),
+          ('reply-', '', '[{"author":{"name":"Staff (via dashboard)"},"description":"Staff answer"}]'::jsonb, '[]'::jsonb))
+    AS m(prefix, content, embeds, attachments)
+WHERE t.guild_id = '9613000000000000g1';
+INSERT INTO public.discord_ticket_answers (ticket_id, label, value, position) VALUES
+  ('61300000-0000-4000-8000-0000000000d9', 'Question', 'My answer', 0),
+  ('61300000-0000-4000-8000-0000000000e9', 'Question', 'Their answer', 0);
 INSERT INTO public.discord_ticket_events (ticket_id, type, actor_discord_id, actor_name, detail) VALUES
   ('61300000-0000-4000-8000-0000000000d9', 'feedback_submitted', NULL, NULL, '{"rating":4,"comment":"My comment"}'),
   ('61300000-0000-4000-8000-0000000000d9', 'renamed', '961300000000000e9', 'delbyid_staff', '{"from":"My subject","to":"My new subject"}'),
@@ -190,6 +211,8 @@ CREATE FUNCTION pg_temp.account_rows(p_user_id uuid) RETURNS SETOF text LANGUAGE
   UNION ALL SELECT 'ingest_stream_keys' WHERE EXISTS (SELECT 1 FROM public.ingest_stream_keys WHERE user_id = p_user_id)
   UNION ALL SELECT 'ingest_sessions' WHERE EXISTS (SELECT 1 FROM public.ingest_sessions WHERE user_id = p_user_id)
   UNION ALL SELECT 'ingest_output_keys' WHERE EXISTS (SELECT 1 FROM public.ingest_output_keys WHERE user_id = p_user_id)
+  UNION ALL SELECT 'user_assets' WHERE EXISTS (SELECT 1 FROM public.user_assets WHERE user_id = p_user_id)
+  UNION ALL SELECT 'user_storage_usage' WHERE EXISTS (SELECT 1 FROM public.user_storage_usage WHERE user_id = p_user_id)
 $$;
 -- Their overlay items, which hang on the scene.
 CREATE FUNCTION pg_temp.fixture_rows(p_ids uuid[]) RETURNS SETOF text LANGUAGE sql AS $$
@@ -209,10 +232,10 @@ $$;
 GRANT EXECUTE ON FUNCTION pg_temp.account_rows(uuid), pg_temp.fixture_rows(uuid[]), pg_temp.channel_rows(text) TO service_role;
 
 -- The fixtures are there before anything is deleted.
-SELECT is((SELECT count(*)::int FROM pg_temp.account_rows('61300000-0000-4000-8000-0000000000d1')), 19,
+SELECT is((SELECT count(*)::int FROM pg_temp.account_rows('61300000-0000-4000-8000-0000000000d1')), 21,
   'the account without Twitch starts with rows in every table it can have');
 SELECT is((SELECT count(*)::int FROM pg_temp.account_rows('61300000-0000-4000-8000-0000000000a1'))
-        + (SELECT count(*)::int FROM pg_temp.channel_rows('9613001001')), 28,
+        + (SELECT count(*)::int FROM pg_temp.channel_rows('9613001001')), 30,
   'the Twitch account starts with rows in every table it can have');
 
 -- Shape and grants ---------------------------------------------------------------
@@ -267,9 +290,18 @@ SELECT results_eq(
   'their ticket stays, without their name or what they wrote');
 SELECT results_eq(
   $$SELECT author_name, content FROM public.discord_ticket_messages
-    WHERE ticket_id = '61300000-0000-4000-8000-0000000000d9' ORDER BY message_id$$,
+    WHERE ticket_id = '61300000-0000-4000-8000-0000000000d9' AND NOT author_is_bot ORDER BY message_id$$,
   $$VALUES ('Deleted user', ''), ('delbyid_staff', 'Staff reply')$$,
   'their ticket message is emptied and the staff reply stays');
+SELECT results_eq(
+  $$SELECT message_id, content, embeds->0->>'description', jsonb_array_length(embeds), jsonb_array_length(attachments)
+    FROM public.discord_ticket_messages
+    WHERE ticket_id = '61300000-0000-4000-8000-0000000000d9' AND author_is_bot ORDER BY message_id$$,
+  $$VALUES ('card-d9', '', NULL, 0, 0), ('reply-d9', '', 'Staff answer', 1, 0)$$,
+  'the card with their form is emptied and the reply staff sent from the dashboard stays');
+SELECT is_empty(
+  $$SELECT 1 FROM public.discord_ticket_answers WHERE ticket_id = '61300000-0000-4000-8000-0000000000d9'$$,
+  'their form answers are gone');
 SELECT results_eq(
   $$SELECT type, detail FROM public.discord_ticket_events
     WHERE ticket_id = '61300000-0000-4000-8000-0000000000d9' ORDER BY type$$,
@@ -334,7 +366,7 @@ SELECT lives_ok($$DELETE FROM auth.users WHERE id = '61300000-0000-4000-8000-000
 
 -- A sign-in account removed on its own ----------------------------------------------
 SELECT lives_ok($$DELETE FROM auth.users WHERE id = '61300000-0000-4000-8000-0000000000c1'$$,
-  'a sign-in account with nested folders, widgets and library entries can be removed');
+  'a sign-in account with nested folders, widgets, library entries and a media file can be removed');
 SELECT is_empty(
   $$SELECT * FROM pg_temp.account_rows('61300000-0000-4000-8000-0000000000c1')
     UNION ALL SELECT * FROM pg_temp.fixture_rows(ARRAY[
@@ -356,8 +388,17 @@ SELECT results_eq(
            (SELECT count(*) FROM public.discord_daily_activity WHERE user_id = '961300000000000e9')::int
          + (SELECT count(*) FROM public.discord_voice_sessions WHERE user_id = '961300000000000e9')::int
          + (SELECT count(*) FROM public.discord_guild_members WHERE user_id = '961300000000000e9')::int$$,
-  $$VALUES (13, 3, 1, 3)$$,
+  $$VALUES (15, 3, 1, 3)$$,
   'the other account and the other Discord member keep everything');
+SELECT results_eq(
+  $$SELECT m.content, m.embeds->0->>'title', jsonb_array_length(m.attachments), a.value
+    FROM public.discord_ticket_messages m JOIN public.discord_ticket_answers a USING (ticket_id)
+    WHERE m.message_id = 'card-e9'$$,
+  $$VALUES ('<@member>', 'What they asked', 1, 'Their answer')$$,
+  'another member''s ticket keeps its card and its answers');
+DELETE FROM public.user_assets WHERE user_id = '61300000-0000-4000-8000-0000000000e1';
+SELECT is((SELECT used_bytes::int FROM public.user_storage_usage WHERE user_id = '61300000-0000-4000-8000-0000000000e1'), 0,
+  'deleting a file lowers the storage the account uses');
 
 SELECT * FROM finish();
 ROLLBACK;

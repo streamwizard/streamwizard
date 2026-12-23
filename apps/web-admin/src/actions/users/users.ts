@@ -525,6 +525,8 @@ function deletionWarning(step: AccountDeletionStep, banDiscord: boolean): string
       return "Couldn't close their open connections.";
     case "workflow_library":
       return "Workflows they shared can show on the public site for up to an hour.";
+    case "analytics":
+      return "Their email is still in PostHog.";
   }
 }
 

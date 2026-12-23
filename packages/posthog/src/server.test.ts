@@ -129,6 +129,13 @@ describe("trackServer", () => {
     expect(captured[0]?.properties).not.toHaveProperty("$set");
   });
 
+  it("takes the email off the person of an account that objected to analytics too", async () => {
+    optedOut.add("user-8");
+    trackServer("user-8", "account_deleted", { account_age_days: 3 }, { person: { email: null, name: null } });
+    await flushTracking();
+    expect(captured.map((event) => event.properties.$unset)).toEqual([["email", "name"]]);
+  });
+
   it("sends no milestone, and so no email, for an account in the opt-out table", async () => {
     optedOut.add("user-9");
     trackServer("user-9", "login_completed", { destination: "dashboard", is_new_user: true }, {

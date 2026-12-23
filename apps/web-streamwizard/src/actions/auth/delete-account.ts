@@ -7,7 +7,7 @@ import { createAdminClient } from "@repo/supabase/next/admin";
 import { createAccountDeleter, SignInAccountLeftError } from "@repo/supabase/queries/accounts/deletion";
 import { accountDeletionRows } from "@repo/supabase/queries/accounts/deletion-rows";
 import { TwitchApi } from "@repo/twitch-api";
-import { tryAuthContext } from "@/lib/auth";
+import { tryUser } from "@/lib/auth";
 import { getAssetsStorage } from "@/lib/media/assets-storage";
 import { revokeWsSockets } from "@/lib/overlays/ws-revoke";
 import { track } from "@/lib/tracking/track";
@@ -17,9 +17,10 @@ import { clearLibraryCache } from "@/lib/workflows/library";
 // The steps and their order are shared with web-admin and rest-api and live in
 // @repo/supabase/queries/accounts/deletion; this file wires this app's services.
 export async function deleteAccount() {
-  const ctx = await tryAuthContext();
-  if (!ctx) return { success: false, error: "Unauthorized" };
-  const { user } = ctx;
+  // Not tryAuthContext: a deletion that stopped halfway already took the Twitch
+  // link, and running this again finishes it.
+  const user = await tryUser();
+  if (!user) return { success: false, error: "Unauthorized" };
 
   const deleteOwnAccount = createAccountDeleter({
     ...accountDeletionRows(createAdminClient()),

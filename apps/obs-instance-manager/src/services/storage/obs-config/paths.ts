@@ -36,6 +36,11 @@ export function setAsideDir(instanceId: string): string {
   return join(CONFIG_BASE, `.set-aside-${instanceId}`);
 }
 
+/** The instance one of the four dirs above belongs to, or null for any other name in CONFIG_BASE. */
+export function instanceIdFromConfigDir(name: string): string | null {
+  return /^(?:\.(?:pull|removed|set-aside)-)?([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/.exec(name)?.[1] ?? null;
+}
+
 // Dirs inside an instance dir (or a pull dir).
 export const CONFIG_SUBDIR = "obs-studio";
 export const MEDIA_SUBDIR = "media";

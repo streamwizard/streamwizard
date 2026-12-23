@@ -7316,6 +7316,7 @@ export type Database = {
         Args: { p_user_id: string; provider_data: Json }
         Returns: boolean
       }
+      is_dashboard_ticket_reply: { Args: { p_embeds: Json }; Returns: boolean }
       is_strong_admin: { Args: never; Returns: boolean }
       is_synced_clip: { Args: { p_twitch_clip_id: string }; Returns: boolean }
       jwt_broadcaster_id: { Args: never; Returns: string }

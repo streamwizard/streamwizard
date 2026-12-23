@@ -27,20 +27,21 @@ Every deletion runs the same steps, from `packages/supabase/src/queries/accounts
 
 The steps:
 
-1. Delete the Discord ticket attachments from R2. This must run before step 6, which clears the list of them.
+1. Delete the Discord ticket attachments from R2: what they posted, and the files from their ticket forms, which the bot posted. This must run before step 6, which clears the list of them.
 2. Revoke the Twitch token and delete the channel's EventSub subscriptions.
 3. Remove the Verified Member role in our Discord server.
 4. Destroy every Cloud OBS instance on its node (`DELETE /instances/:id` with an `instances:delete` node token; web-admin uses `DELETE /admin/instances/:id` with an `admin:instances` token): container, local config and the instance's `obs-configs/` and `obs-media/` folders. This must run while the `obs_instances` rows exist.
 5. Delete `assets/<user id>/` (media library) from R2.
-6. `public.delete_user_data_by_user_id(p_user_id, p_reason, p_actor_user_id)` removes the application rows, including the linked Discord member's activity, and anonymises ticket history (SECURITY DEFINER, service role only). It finds the account by its user id, so an account without a Twitch link is cleared the same way. Current body: the latest `CREATE OR REPLACE FUNCTION public.delete_user_data_by_user_id` in `supabase/migrations/`. `public.delete_user_data(p_twitch_user_id, ...)` looks the account up by its Twitch id and calls it.
+6. `public.delete_user_data_by_user_id(p_user_id, p_reason, p_actor_user_id)` removes the application rows, including the media library's and the linked Discord member's activity, and anonymises ticket history (SECURITY DEFINER, service role only). In the tickets they opened it also deletes the form answers and empties what the bot posted, because the ticket card repeats the form; replies staff sent from the dashboard stay. It finds the account by its user id, so an account without a Twitch link is cleared the same way. Current body: the latest `CREATE OR REPLACE FUNCTION public.delete_user_data_by_user_id` in `supabase/migrations/`. `public.delete_user_data(p_twitch_user_id, ...)` looks the account up by its Twitch id and calls it.
 7. `auth.admin.deleteUser(userId)` removes `auth.users`; the remaining tables cascade from it.
 8. Close the user's ws-server sockets.
+9. Send `account_deleted` to PostHog, which takes the email and the name off the person (section 3). web-admin needs `POSTHOG_KEY` for this.
 
 Comments on the blog and guides (`reader_comments`), the reports someone made and their posting limits go with the account in step 6, visible, waiting or hidden. The Discord message about a waiting or reported comment names the post only, not the reader or the text, so nothing is left there.
 
-Steps 1 to 5 are best-effort and reported to Sentry when they fail; web-admin also shows the admin which ones failed, including when a later step stops the deletion. One exception: for an admin and for the jobs, a failure in step 1 stops the deletion before anything else happens, because they can run it again.
+Steps 1 to 5, 8 and 9 are best-effort. One that fails is tried twice more within a few seconds (a node gets one more try) and then reported to Sentry as `accounts.delete: <step>`; web-admin also shows the admin which ones failed, including when a later step stops the deletion. One exception: for an admin and for the jobs, a failure in step 1 stops the deletion before anything else happens, because they can run it again.
 
-A deletion that stopped can be run again. If step 6 worked and step 7 didn't, the next run only removes the sign-in account and doesn't log `user.deleted` twice: step 6 does nothing for an account whose rows are already gone. The user's own page and an admin's Delete account dialog both say what is left and finish it with the same button. After leaving the web-admin page there is no profile to open any more: delete the user under Authentication in Supabase. Leftovers are swept: rest-api's hourly asset reconciler removes media with no row a week after its upload at the earliest (see 2.3 for what it leaves alone), and its daily Cloud OBS storage sweep (`modules/obs-nodes/storage-sweeper.ts`) removes instance folders with no `obs_instances` row (only where `OBS_STORAGE_SWEEP_ENABLED` is `true`).
+A deletion that stopped can be run again. If step 6 worked and step 7 didn't, the next run only removes the sign-in account and doesn't log `user.deleted` twice: step 6 does nothing for an account whose rows are already gone. The user's own page and an admin's Delete account dialog both say what is left and finish it with the same button. After leaving the web-admin page there is no profile to open any more: delete the user under Authentication in Supabase, and delete the PostHog person by hand (section 3), because step 9 didn't run. Leftovers are swept: rest-api's hourly asset reconciler removes media with no row a week after its upload at the earliest (see 2.3 for what it leaves alone), and its daily Cloud OBS storage sweep (`modules/obs-nodes/storage-sweeper.ts`) removes instance folders with no `obs_instances` row (only where `OBS_STORAGE_SWEEP_ENABLED` is `true`). A node that was down removes the container and the local config itself, a day after it is back.
 
 Migrations reach staging and production through CI on merge (see `.claude/rules/architecture/database.md`); never apply them by hand.
 
@@ -120,14 +121,14 @@ Record: `user_id` (UUID), `twitch_user_id`, `discord_user_id`, the instance ids.
 
 ### 2.2 Cloud OBS
 
-For each instance, open its node (or the instance itself) under **OBS** in web-admin and remove the instance. That runs the same teardown on the node as self-service: it removes the container, the local config and the instance's storage folders. If the node is offline, go on: once the rows are gone, the daily storage sweep in rest-api removes the folders (only where `OBS_STORAGE_SWEEP_ENABLED` is `true`; elsewhere delete them by hand), and the node's own sweep removes the container when it comes back.
+For each instance, open its node (or the instance itself) under **OBS** in web-admin and remove the instance. That runs the same teardown on the node as self-service: it removes the container, the local config and the instance's storage folders. If the node is offline, go on: once the rows are gone, the daily storage sweep in rest-api removes the folders (only where `OBS_STORAGE_SWEEP_ENABLED` is `true`; elsewhere delete them by hand), and the node's own sweep removes the container and the local config a day after it is back.
 
 ### 2.3 R2 files
 
 With the R2 credentials of the environment (any S3 client):
 
 - Media library: delete every object under `assets/<user id>/`.
-- Discord ticket attachments: the keys are in `discord_ticket_messages.attachments` for rows where `author_discord_id = '<discord id>'`. Delete those objects before step 2.4, which clears the column.
+- Discord ticket attachments: the keys are in `discord_ticket_messages.attachments` for rows where `author_discord_id = '<discord id>'`, and for rows with `author_is_bot` in tickets where `opener_discord_user_id = '<discord id>'`. Delete those objects before step 2.4, which clears the column.
 
 The hourly asset reconciler (`apps/rest-api/src/jobs/asset-reconciler.ts`) also removes files with no `user_assets` row, a week after their upload at the earliest. It only touches files whose path names its own environment (`assets/<user id>/<environment>/...`). Older files have no environment in their path: it never removes those, so delete them here. When more than a few percent of the files have no row, it deletes nothing and reports to Sentry (`asset-reconciler.too-many-orphans`): look for a wrong or older database before anything else.
 
@@ -139,7 +140,7 @@ In the Supabase SQL editor (runs as `postgres`):
 SELECT public.delete_user_data_by_user_id('<uuid>', 'requested');
 ```
 
-It returns the user's UUID, or NULL when there is no such account or its rows are already gone. It works with or without a Twitch link. Besides the account rows, it deletes the linked Discord member's rows from `discord_daily_activity`, `discord_voice_sessions`, `discord_guild_members`, `discord_voice_owner_prefs` and `discord_voice_rename_blocks`, and anonymises their tickets and ticket messages. It also clears what they wrote from the event log (feedback title, ticket text, the subjects of a renamed ticket) and from the timeline of their tickets (feedback comment, renamed subjects), takes their Discord id off the settings changes they made (`discord_settings_audit`), and deletes their ingest stream keys with the sessions and output keys that hang on them.
+It returns the user's UUID, or NULL when there is no such account or its rows are already gone. It works with or without a Twitch link. Besides the account rows, media library included, it deletes the linked Discord member's rows from `discord_daily_activity`, `discord_voice_sessions`, `discord_guild_members`, `discord_voice_owner_prefs` and `discord_voice_rename_blocks`, and anonymises their tickets and ticket messages, with the ticket card and the form answers. It also clears what they wrote from the event log (feedback title, ticket text, the subjects of a renamed ticket) and from the timeline of their tickets (feedback comment, renamed subjects), takes their Discord id off the settings changes they made (`discord_settings_audit`), and deletes their ingest stream keys with the sessions and output keys that hang on them.
 
 Then delete the auth user: **Dashboard → Authentication → Users → Delete**, or `auth.admin.deleteUser(userId)` with the service role. The Cloud OBS and remaining per-user tables cascade from `auth.users`, and so do clip folders, overlay widgets, widget instances and widget library entries.
 
@@ -182,13 +183,25 @@ WHERE payload->>'discord_user_id' = '<discord id>'
   AND payload ?| ARRAY['from', 'to'];
 
 -- Tickets: anonymised, not deleted, so staff replies still make sense.
--- The timeline first: it finds their tickets by the opener id.
+-- The timeline, the bot's posts and the form answers first: they find their
+-- tickets by the opener id.
 UPDATE public.discord_ticket_events e
 SET detail = e.detail - ARRAY['comment', 'from', 'to']
 FROM public.discord_tickets t
 WHERE t.id = e.ticket_id
   AND t.opener_discord_user_id = '<discord id>'
   AND e.type IN ('feedback_submitted', 'renamed');
+UPDATE public.discord_ticket_messages m
+SET content = '', embeds = '[]'::jsonb, attachments = '[]'::jsonb
+FROM public.discord_tickets t
+WHERE t.id = m.ticket_id
+  AND t.opener_discord_user_id = '<discord id>'
+  AND m.author_is_bot
+  AND NOT public.is_dashboard_ticket_reply(m.embeds);
+DELETE FROM public.discord_ticket_answers a
+USING public.discord_tickets t
+WHERE t.id = a.ticket_id
+  AND t.opener_discord_user_id = '<discord id>';
 UPDATE public.discord_tickets
 SET opener_discord_user_id = 'deleted', opener_name = 'Deleted user',
     subject = 'Removed', description = '', close_reason = NULL, feedback_comment = NULL,

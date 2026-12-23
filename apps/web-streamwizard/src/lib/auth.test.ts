@@ -43,7 +43,7 @@ afterAll(() => {
 // Other test files mock "@/lib/auth" and bun shares module mocks across files,
 // so load this file under its own specifier to get the real module.
 const realAuthSpecifier = "./auth?real";
-const { resolveBroadcasterId, getAuthContext, tryAuthContext } = (await import(
+const { resolveBroadcasterId, getAuthContext, tryAuthContext, tryUser } = (await import(
   realAuthSpecifier
 )) as typeof import("./auth");
 
@@ -163,5 +163,25 @@ describe("tryAuthContext", () => {
     expect(await tryAuthContext()).toBeNull();
     expect(reported).toEqual([{ error: outage, tag: "auth.context" }]);
     await expect(getAuthContext()).rejects.toBe(outage);
+  });
+});
+
+describe("tryUser", () => {
+  test("gives the user of an account without a Twitch link too", async () => {
+    const user = userWith({});
+    signIn = { data: { user }, error: null };
+    expect(await tryUser()).toBe(user);
+    expect(rowLookups).toEqual([]);
+  });
+
+  test("null when signed out, and when Auth didn't answer, which is reported", async () => {
+    signIn = { data: { user: null }, error: new AuthSessionMissingError() };
+    expect(await tryUser()).toBeNull();
+    expect(reported).toEqual([]);
+
+    const outage = new AuthRetryableFetchError("no answer from auth", 0);
+    signIn = { data: { user: null }, error: outage };
+    expect(await tryUser()).toBeNull();
+    expect(reported).toEqual([{ error: outage, tag: "auth.context" }]);
   });
 });

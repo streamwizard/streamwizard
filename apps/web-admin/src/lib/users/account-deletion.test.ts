@@ -11,9 +11,17 @@ let services: AccountDeleterDeps;
 let runs: { userId: string; options: DeleteAccountOptions }[];
 let calls: string[];
 let discordConfigured: boolean;
+const env: { POSTHOG_KEY?: string } = {};
 
 // Spread the real exports: bun shares module mocks across test files.
-mock.module("@/lib/env", () => ({ env: {} }));
+mock.module("@/lib/env", () => ({ env }));
+const realPosthog = await import("@repo/posthog/server");
+mock.module("@repo/posthog/server", () => ({
+  ...realPosthog,
+  trackServer: (userId: string, event: string, properties: unknown, options: unknown) => {
+    calls.push(JSON.stringify([userId, event, properties, options]));
+  },
+}));
 const realDeletion = await import("@repo/supabase/queries/accounts/deletion");
 mock.module("@repo/supabase/queries/accounts/deletion", () => ({
   ...realDeletion,
@@ -61,6 +69,7 @@ beforeEach(() => {
   runs = [];
   calls = [];
   discordConfigured = true;
+  env.POSTHOG_KEY = "phc_test";
 });
 
 test("runs the shared deletion as an admin, with the admin on the event and the node calls", async () => {
@@ -84,5 +93,20 @@ test("without Discord set up, only an asked-for ban counts as failed", async () 
   await expect(services.leaveDiscord("d1")).rejects.toThrow("Discord isn't configured");
   await deleteUserAccount(TARGET, { actorUserId: ADMIN, banDiscord: false });
   await services.leaveDiscord("d1");
+  expect(calls).toEqual([]);
+});
+
+test("takes the email and name off the PostHog person", async () => {
+  await deleteUserAccount(TARGET, { actorUserId: ADMIN, banDiscord: false });
+  await services.trackDeleted(TARGET, 12, "admin");
+  expect(calls).toEqual([
+    JSON.stringify([TARGET, "account_deleted", { account_age_days: 12, reason: "admin" }, { person: { email: null, name: null } }]),
+  ]);
+});
+
+test("without a PostHog key that step fails, so the admin reads that the email is still there", async () => {
+  delete env.POSTHOG_KEY;
+  await deleteUserAccount(TARGET, { actorUserId: ADMIN, banDiscord: false });
+  expect(() => services.trackDeleted(TARGET, 12, "admin")).toThrow("POSTHOG_KEY");
   expect(calls).toEqual([]);
 });

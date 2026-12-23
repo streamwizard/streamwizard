@@ -30,8 +30,7 @@ mock.module("@repo/supabase/queries/accounts/deletion", () => ({
   },
 }));
 
-spyOn(await import("@/lib/auth"), "tryAuthContext").mockImplementation((async () =>
-  signedIn ? { user: USER, broadcasterId: "tw1", supabase: {} } : null) as never);
+spyOn(await import("@/lib/auth"), "tryUser").mockImplementation((async () => (signedIn ? USER : null)) as never);
 const track = spyOn(await import("@/lib/tracking/track"), "track").mockImplementation(async () => {});
 
 const { deleteAccount } = await import("./delete-account");

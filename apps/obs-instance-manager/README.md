@@ -355,6 +355,10 @@ Every instance on a node writes to the same disk. An instance may use its media 
 
 A stop writes an `obs_instance_event` point `stopped` with reason `disk_limit`. When the disk is short and nobody is over the limit, nothing is stopped: the `obs.disk_full` alert is the signal to clean up. Set the reserve with room for what instances write between two checks.
 
+### Instances deleted while the node was down
+
+Every hour the node compares its containers and config dirs with rest-api's list of its instances (`src/services/instances/orphan-sweep.ts`). One that has been missing from that list for a whole day is removed, the container and all its dirs. When rest-api doesn't answer nothing is removed, and neither when it knows none of several instances here: that is logged as an error, because then the node is likelier talking to the wrong environment.
+
 ## API reference
 
 All `/instances`, `/metrics` and `/admin` REST routes require `Authorization: Bearer <node token>`. A node token is a 60-second Ed25519 JWT that web-admin or web-streamwizard signs for one call: `aud` is this node's id, `scope` is the one action it allows (`instances:control`, `files`, `ws-ticket`, `admin:instances`, ...) and `iid` names the instance on any route with an `:id`. The node verifies it with the public keys it gets from `GET /api/obs-nodes/me` (one key set per environment, so a new node needs no extra config). Each key carries `svc` (`web-admin`, `web-streamwizard` or `rest-api`), and a token is refused when its role or scope is not one that signer may issue (`src/services/auth/node-token-policy.ts`): only web-admin signs admin tokens, rest-api only `instances:control`. A token for another node, another scope or another instance is refused (`401`/`403`). `/admin` routes also need `role: "admin"` in the token and the admin role in `user_roles`.

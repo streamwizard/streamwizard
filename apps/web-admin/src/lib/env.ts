@@ -82,6 +82,11 @@ export const env = createEnv({
     // Ticket pages link a linked opener's person there, with their replays and
     // events. Without it the link is hidden.
     POSTHOG_PROJECT_URL: z.url().optional(),
+    // The project key and host the other services send events with, read by
+    // @repo/posthog. Deleting an account takes its email off the PostHog
+    // person with it; without the key the admin is told that didn't happen.
+    POSTHOG_KEY: z.string().min(1).optional(),
+    POSTHOG_HOST: z.url().optional(),
     CMS_REVALIDATE_SECRET: z.string().min(32).optional(),
     TELEGRAM_BOT_TOKEN: z.string().min(1).optional(),
     TELEGRAM_CHAT_ID: z.string().min(1).optional(),
@@ -169,6 +174,8 @@ export const env = createEnv({
     R2_ASSETS_BUCKET: process.env.R2_ASSETS_BUCKET,
     CMS_SITE_URL: process.env.CMS_SITE_URL,
     POSTHOG_PROJECT_URL: process.env.POSTHOG_PROJECT_URL,
+    POSTHOG_KEY: process.env.POSTHOG_KEY,
+    POSTHOG_HOST: process.env.POSTHOG_HOST,
     CMS_REVALIDATE_SECRET: process.env.CMS_REVALIDATE_SECRET,
     TELEGRAM_BOT_TOKEN: process.env.TELEGRAM_BOT_TOKEN,
     TELEGRAM_CHAT_ID: process.env.TELEGRAM_CHAT_ID,

@@ -6,6 +6,7 @@ import { type AccountDeleterDeps, AccountDeletionStoppedError, createAccountDele
 let steps: string[];
 let reported: string[];
 let tracked: unknown[];
+let waits: number[];
 
 const NOW = Date.parse("2026-12-16T12:00:00.000Z");
 const INSTANCES = [{ id: "i1", nodeId: "n1", apiUrl: "https://node.test" }];
@@ -55,6 +56,9 @@ function deps(overrides: Partial<AccountDeleterDeps> = {}): AccountDeleterDeps {
       reported.push(context);
     },
     now: () => NOW,
+    wait: async (ms) => {
+      waits.push(ms);
+    },
     ...overrides,
   };
 }
@@ -65,6 +69,7 @@ beforeEach(() => {
   steps = [];
   reported = [];
   tracked = [];
+  waits = [];
 });
 
 describe("account deletion", () => {
@@ -126,6 +131,28 @@ describe("account deletion", () => {
 });
 
 describe("when a step fails", () => {
+  it("tries an outside step again, and reports nothing when that works", async () => {
+    let tries = 0;
+    const deleter = createAccountDeleter(
+      deps({
+        revokeTwitchToken: async () => {
+          if (++tries < 3) throw new Error("Twitch is busy");
+          steps.push("twitch token");
+        },
+      }),
+    );
+    expect(await deleter("u1", { reason: "requested", revokeTwitch: true })).toEqual(CLEAN);
+    expect(steps.filter((step) => step === "twitch token")).toHaveLength(1);
+    expect(waits).toEqual([1000, 3000]);
+    expect(reported).toEqual([]);
+  });
+
+  it("names the email that is still on the PostHog person", async () => {
+    const deleter = createAccountDeleter(deps({ trackDeleted: fails("no key") }));
+    expect(await deleter("u1", { reason: "admin", revokeTwitch: true })).toEqual({ status: "deleted", failedSteps: ["analytics"] });
+    expect(reported).toEqual(["accounts.delete: analytics"]);
+  });
+
   it("goes on when an outside step fails, reports it and names it in the result", async () => {
     const deleter = createAccountDeleter(
       deps({ revokeTwitchToken: fails("token already dead"), leaveDiscord: fails("discord down"), listObsInstances: fails("db down") }),
