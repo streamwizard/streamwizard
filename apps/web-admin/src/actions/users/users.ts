@@ -5,7 +5,12 @@ import { z } from "zod";
 import { guidSchema } from "@repo/schemas/ids";
 import { reportError } from "@repo/sentry";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
-import { type AccountDeletionStep, type DeleteAccountResult, SignInAccountLeftError } from "@repo/supabase/queries/accounts/deletion";
+import {
+  type AccountDeletionStep,
+  AccountDeletionStoppedError,
+  type DeleteAccountResult,
+  SignInAccountLeftError,
+} from "@repo/supabase/queries/accounts/deletion";
 import { ADMIN_ROLE, deleteUserRole, getAdminRoleId, grantAdminRole } from "@repo/supabase/queries/auth/roles";
 import { getAdminUser, revokeUserSessions } from "@repo/supabase/queries/users/admin-users";
 import { recordPermanentBan, removePermanentBan } from "@repo/supabase/queries/users/banned-accounts";
@@ -506,13 +511,21 @@ async function deleteUser(ctx: AdminContext, options: z.infer<typeof deleteSchem
   // behind: there is no name to compare any more, only that account to remove.
   if (user && options.confirmation.trim() !== userDisplayName(user)) return failure("The name doesn't match.");
 
+  const toWarnings = (steps: AccountDeletionStep[]) => steps.map((step) => deletionWarning(step, banDiscord));
   let result: DeleteAccountResult;
   try {
     result = await deleteUserAccount(userId, { actorUserId: ctx.userId, banDiscord });
   } catch (error) {
-    if (!(error instanceof SignInAccountLeftError)) throw error;
-    reportError(error, "users.delete-auth", { userId });
-    return failure("Their data is gone, but their sign-in account isn't. Press Delete account again before you leave this page.");
+    // Anything else stopped before a step ran.
+    if (!(error instanceof AccountDeletionStoppedError)) throw error;
+    const signInLeft = error instanceof SignInAccountLeftError;
+    reportError(error, signInLeft ? "users.delete-auth" : "users.delete", { userId });
+    return {
+      error: signInLeft
+        ? "Their data is gone, but their sign-in account isn't. Press Delete account again before you leave this page."
+        : "Couldn't delete their data. Their files, Cloud OBS and Twitch access may be gone already. Try again?",
+      warnings: toWarnings(error.failedSteps),
+    };
   }
   if (result.status === "skipped_active_obs") {
     return failure("They have a Cloud OBS instance running. Stop it on the OBS page first.");
@@ -520,5 +533,5 @@ async function deleteUser(ctx: AdminContext, options: z.infer<typeof deleteSchem
   if (result.status !== "deleted") return failure("User not found.");
 
   revalidatePath("/users");
-  return { error: null, warnings: result.failedSteps.map((step) => deletionWarning(step, banDiscord)) };
+  return { error: null, warnings: toWarnings(result.failedSteps) };
 }

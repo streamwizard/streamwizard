@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "bun:test";
-import { type AccountDeleterDeps, createAccountDeleter, SignInAccountLeftError } from "./deletion";
+import { type AccountDeleterDeps, AccountDeletionStoppedError, createAccountDeleter, SignInAccountLeftError } from "./deletion";
 
 /** Drives the deletion with every collaborator stubbed and records the order of the steps. */
 
@@ -193,6 +193,38 @@ describe("when a step fails", () => {
     await expect(deleter("u1", { reason: "admin", revokeTwitch: true })).rejects.toBeInstanceOf(SignInAccountLeftError);
     expect(steps.at(-1)).toBe("sockets");
     expect(tracked).toEqual([]);
+  });
+
+  it("names the steps that failed before it stopped, in the data delete and in the sign-in delete", async () => {
+    const thrown = async (overrides: Partial<AccountDeleterDeps>) => {
+      const deleter = createAccountDeleter(deps({ destroyObsInstances: async () => [{ instanceId: "i1", reason: "node is down" }], ...overrides }));
+      return deleter("u1", { reason: "admin", revokeTwitch: true }).catch((error: unknown) => error);
+    };
+    const data = await thrown({ deleteUserData: fails("db down") });
+    expect(data).toBeInstanceOf(AccountDeletionStoppedError);
+    expect(data).not.toBeInstanceOf(SignInAccountLeftError);
+    expect(data).toMatchObject({ failedSteps: ["cloud_obs"], cause: new Error("db down") });
+
+    const signIn = await thrown({ deleteAuthUser: fails("auth down"), revokeSockets: fails("ws down") });
+    expect(signIn).toBeInstanceOf(SignInAccountLeftError);
+    expect(signIn).toMatchObject({ failedSteps: ["cloud_obs", "sockets"], cause: new Error("auth down") });
+  });
+
+  // Without a Twitch link the rows go with the sign-in account, so they are all still there.
+  it("doesn't say the data is gone when an account without Twitch keeps its sign-in account", async () => {
+    for (const getIdentity of [async () => IDENTITY, fails("db down")]) {
+      const deleter = createAccountDeleter(deps({ getTwitchUserId: async () => null, getIdentity, deleteAuthUser: fails("auth down") }));
+      const error = await deleter("u1", { reason: "admin", revokeTwitch: true }).catch((thrown: unknown) => thrown);
+      expect(error).toBeInstanceOf(AccountDeletionStoppedError);
+      expect(error).not.toBeInstanceOf(SignInAccountLeftError);
+    }
+  });
+
+  it("still says only the sign-in account is left when an earlier run removed the profile", async () => {
+    const deleter = createAccountDeleter(
+      deps({ getTwitchUserId: async () => null, getIdentity: async () => null, deleteAuthUser: fails("auth down") }),
+    );
+    await expect(deleter("u1", { reason: "admin", revokeTwitch: true })).rejects.toBeInstanceOf(SignInAccountLeftError);
   });
 
   it("finishes on a second run when only the sign-in account was left, without a second user.deleted event", async () => {

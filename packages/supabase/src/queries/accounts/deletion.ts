@@ -10,8 +10,9 @@ import { type PlatformEventIdentity, toPlatformEventIdentity } from "../platform
 //
 // Steps that only reach outside systems are best-effort: a failure is reported,
 // named in the result, and the deletion goes on. The data and the sign-in
-// account are not: a failure there throws, and running the deletion again
-// picks up where it stopped.
+// account are not: a failure there throws an AccountDeletionStoppedError that
+// names the same steps, and running the deletion again picks up where it
+// stopped. Anything else that throws did so before a step was run.
 
 export type AccountDeletionStep = "ticket_files" | "twitch_token" | "eventsub" | "discord" | "cloud_obs" | "media" | "sockets";
 
@@ -35,10 +36,27 @@ export type DeleteAccountResult =
 
 export type DeleteAccountStatus = DeleteAccountResult["status"];
 
+/**
+ * The deletion stopped with the account's data still there, after the steps
+ * outside the database ran. `failedSteps` are the ones that didn't work: the
+ * next run may not find what they left behind, so show them. `cause` is what
+ * stopped it.
+ */
+export class AccountDeletionStoppedError extends Error {
+  constructor(
+    cause: unknown,
+    readonly failedSteps: AccountDeletionStep[],
+  ) {
+    super(cause instanceof Error ? cause.message : "The account deletion stopped", { cause });
+    this.name = "AccountDeletionStoppedError";
+  }
+}
+
 /** The data is gone but the sign-in account isn't. Running the deletion again finishes it. */
-export class SignInAccountLeftError extends Error {
-  constructor(cause: unknown) {
-    super("The account's data is deleted but its sign-in account is not", { cause });
+export class SignInAccountLeftError extends AccountDeletionStoppedError {
+  constructor(cause: unknown, failedSteps: AccountDeletionStep[]) {
+    super(cause, failedSteps);
+    this.message = "The account's data is deleted but its sign-in account is not";
     this.name = "SignInAccountLeftError";
   }
 }
@@ -169,7 +187,11 @@ export function createAccountDeleter(deps: AccountDeleterDeps) {
     // here. No profile either means an earlier run already got this far.
     let identity: PlatformEventIdentity | null = null;
     if (twitchUserId) {
-      await deps.deleteUserData(twitchUserId, reason, options.actorUserId);
+      try {
+        await deps.deleteUserData(twitchUserId, reason, options.actorUserId);
+      } catch (error) {
+        throw new AccountDeletionStoppedError(error, failedSteps);
+      }
     } else {
       try {
         identity = await deps.getIdentity(userId);
@@ -179,11 +201,15 @@ export function createAccountDeleter(deps: AccountDeleterDeps) {
       }
     }
 
+    // Without a Twitch link the data goes with the sign-in account, so it is
+    // only gone already when an earlier run removed the profile.
+    const dataIsGone = twitchUserId !== null || identity === null;
     try {
       await deps.deleteAuthUser(userId);
     } catch (error) {
-      throw new SignInAccountLeftError(error);
+      throw dataIsGone ? new SignInAccountLeftError(error, failedSteps) : new AccountDeletionStoppedError(error, failedSteps);
     } finally {
+      // The error above holds this same list, so a failure here is on it too.
       await best("sockets", () => deps.revokeSockets(userId));
     }
     if (identity) await deps.logDeleted(userId, identity, reason, options.actorUserId);

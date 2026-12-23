@@ -106,7 +106,7 @@ spyOn(await import("@/lib/users/account-deletion"), "deleteUserAccount").mockImp
   calls.push(`delete account ${userId} by ${options.actorUserId}${options.banDiscord ? " with Discord ban" : ""}`);
   return deletion();
 });
-const { SignInAccountLeftError } = await import("@repo/supabase/queries/accounts/deletion");
+const { AccountDeletionStoppedError, SignInAccountLeftError } = await import("@repo/supabase/queries/accounts/deletion");
 
 const { banUserAction, deleteUserAction, removeUserTotpAction, setAdminRoleAction, unbanUserAction } = await import("./users");
 
@@ -216,9 +216,26 @@ describe("deleteUserAction", () => {
     expect(await remove()).toEqual({ error: "Couldn't delete their data. Try again?", warnings: [] });
   });
 
+  test("shows what failed before the deletion stopped", async () => {
+    deletion = async () => {
+      throw new AccountDeletionStoppedError(new Error("db down"), ["cloud_obs", "media"]);
+    };
+    const data = await remove();
+    expect(data.error).toContain("Couldn't delete their data");
+    expect(data.error).toContain("may be gone");
+    expect(data.warnings).toEqual([expect.stringContaining("Cloud OBS"), expect.stringContaining("media library")]);
+
+    deletion = async () => {
+      throw new SignInAccountLeftError(new Error("auth down"), ["cloud_obs"]);
+    };
+    const signIn = await remove();
+    expect(signIn.error).toContain("sign-in account");
+    expect(signIn.warnings).toEqual([expect.stringContaining("Cloud OBS")]);
+  });
+
   test("with only the sign-in account left, says so and lets the same click finish it", async () => {
     deletion = async () => {
-      throw new SignInAccountLeftError(new Error("auth down"));
+      throw new SignInAccountLeftError(new Error("auth down"), []);
     };
     expect((await remove()).error).toContain("sign-in account");
 

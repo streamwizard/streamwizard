@@ -69,7 +69,7 @@ describe("deleteAccount", () => {
 
   test("says the deletion isn't finished when only the sign-in account is left", async () => {
     outcome = async () => {
-      throw new realDeletion.SignInAccountLeftError(new Error("auth down"));
+      throw new realDeletion.SignInAccountLeftError(new Error("auth down"), []);
     };
     expect(await deleteAccount()).toEqual({ success: false, error: expect.stringContaining("Couldn't finish deleting") });
   });
