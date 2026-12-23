@@ -44,7 +44,7 @@ curl "$API/api/cms-drafts" -H "Authorization: Bearer $CMS_AGENT_KEY"
 | `POST /api/cms-drafts` | Add a draft | yes |
 | `POST /api/cms-drafts/:id/proposals` | Propose a change to a post | yes |
 
-**Limits, per key:** 60 writes in any hour, 120 requests a minute, 512 kB per request. Over a limit you get a `429`, and `Retry-After` says how many seconds to wait. At most 50 proposals of a key can wait for an answer. After that you get a `409` until an admin decides on some.
+**Limits, per key:** 60 writes in any hour, 120 requests a minute, 512 kB per request. Over a limit you get a `429`, and `Retry-After` says how many seconds to wait. At most 50 drafts of a key can wait for a read, and 50 of its proposals for an answer. After that you get a `409` until an admin reads or decides on some. You can have 20 keys that work at the same time.
 
 ### List posts
 
@@ -193,7 +193,7 @@ These are refused, with a list that says what is wrong and where. Nothing is sto
 | `400` | A filter isn't right |
 | `401` | This key doesn't work. The answer is the same for every reason |
 | `404` | There is no such post, or it's in the trash |
-| `409` | The text changed since you read it, or 50 proposals wait for an answer |
+| `409` | The text changed since you read it, or 50 drafts or 50 proposals of this key wait for an admin |
 | `413` | The request is too large |
 | `422` | Something is wrong with the text: see `problems` |
 | `429` | Too many requests or writes: wait for `Retry-After` |

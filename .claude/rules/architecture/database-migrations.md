@@ -29,7 +29,7 @@ The CI check catches ordering problems, not insecure SQL. These rules cover the 
 
 ## Functions and triggers
 
-- **A function that must not be able to do more than its job** (it handles input from outside) can be `security definer` and owned by a `nologin` role with only the grants and policies it needs. Example: `cms_agent` in `20261228190000_cms_agent_drafts.sql`. Create the role `if not exists`, since roles belong to the whole server, and test what the role is refused.
+- **A function that must not be able to do more than its job** (it handles input from outside) can be `security definer` and owned by a `nologin` role with only the grants and policies it needs. Example: `cms_agent` in `20261228190000_cms_agent_drafts.sql`. Create the role `if not exists`, since roles belong to the whole server, and test what the role is refused. Give the role column grants and policies for exactly what the function reads and adds, and let the function check `current_user` first, so it never runs with another owner's rights (`20270110120000_cms_agent_role_scope.sql`).
 - **`security definer` only when needed**, and then always `set search_path = ''` with every object schema-qualified (`public.users`). Revoke `execute` from `public` and grant it only to the roles that call it.
 - **Prefer `security invoker`** (the default) so RLS still applies.
 - **Redefining a function:** start from its latest body in the newest migration that defines it, not from memory or an old branch.
