@@ -87,6 +87,7 @@
       "dependencies": {
         "@aws-sdk/client-sts": "^3.750.0",
         "@repo/backups": "workspace:*",
+        "@repo/client-address": "workspace:*",
         "@repo/cms": "workspace:*",
         "@repo/discord-api": "workspace:*",
         "@repo/logger": "workspace:*",
@@ -370,6 +371,7 @@
       "name": "@repo/ws-server",
       "version": "0.0.0",
       "dependencies": {
+        "@repo/client-address": "workspace:*",
         "@repo/metrics": "workspace:*",
         "@repo/schemas": "workspace:*",
         "@repo/sentry": "workspace:*",
@@ -410,6 +412,16 @@
     },
     "packages/backups": {
       "name": "@repo/backups",
+      "version": "0.0.0",
+      "devDependencies": {
+        "@repo/typescript-config": "workspace:*",
+        "@types/bun": "^1.3.6",
+        "@types/node": "^25.0.8",
+        "typescript": "^5.9.2",
+      },
+    },
+    "packages/client-address": {
+      "name": "@repo/client-address",
       "version": "0.0.0",
       "devDependencies": {
         "@repo/typescript-config": "workspace:*",
@@ -1514,6 +1526,8 @@
     "@repo/alerting": ["@repo/alerting@workspace:packages/alerting"],
 
     "@repo/backups": ["@repo/backups@workspace:packages/backups"],
+
+    "@repo/client-address": ["@repo/client-address@workspace:packages/client-address"],
 
     "@repo/cms": ["@repo/cms@workspace:packages/cms"],
 
@@ -3579,6 +3593,10 @@
 
     "@repo/backups/typescript": ["typescript@5.9.3", "", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw=="],
 
+    "@repo/client-address/@types/node": ["@types/node@25.6.2", "", { "dependencies": { "undici-types": "~7.19.0" } }, "sha512-sokuT28dxf9JT5Kady1fsXOvI4HVpjZa95NKT5y9PNTIrs2AsobR4GFAA90ZG8M+nxVRLysCXsVj6eGC7Vbrlw=="],
+
+    "@repo/client-address/typescript": ["typescript@5.9.3", "", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw=="],
+
     "@repo/cms/@types/node": ["@types/node@25.6.2", "", { "dependencies": { "undici-types": "~7.19.0" } }, "sha512-sokuT28dxf9JT5Kady1fsXOvI4HVpjZa95NKT5y9PNTIrs2AsobR4GFAA90ZG8M+nxVRLysCXsVj6eGC7Vbrlw=="],
 
     "@repo/cms/typescript": ["typescript@5.9.3", "", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw=="],
@@ -4056,6 +4074,8 @@
     "@repo/alerting/@types/node/undici-types": ["undici-types@7.19.2", "", {}, "sha512-qYVnV5OEm2AW8cJMCpdV20CDyaN3g0AjDlOGf1OW4iaDEx8MwdtChUp4zu4H0VP3nDRF/8RKWH+IPp9uW0YGZg=="],
 
     "@repo/backups/@types/node/undici-types": ["undici-types@7.19.2", "", {}, "sha512-qYVnV5OEm2AW8cJMCpdV20CDyaN3g0AjDlOGf1OW4iaDEx8MwdtChUp4zu4H0VP3nDRF/8RKWH+IPp9uW0YGZg=="],
+
+    "@repo/client-address/@types/node/undici-types": ["undici-types@7.19.2", "", {}, "sha512-qYVnV5OEm2AW8cJMCpdV20CDyaN3g0AjDlOGf1OW4iaDEx8MwdtChUp4zu4H0VP3nDRF/8RKWH+IPp9uW0YGZg=="],
 
     "@repo/cms/@types/node/undici-types": ["undici-types@7.19.2", "", {}, "sha512-qYVnV5OEm2AW8cJMCpdV20CDyaN3g0AjDlOGf1OW4iaDEx8MwdtChUp4zu4H0VP3nDRF/8RKWH+IPp9uW0YGZg=="],
 

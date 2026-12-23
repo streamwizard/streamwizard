@@ -1,16 +1,18 @@
+import { MissLimiter } from "@repo/ttl-cache/miss-limiter";
 import { createWindowLimit } from "@repo/ttl-cache/window-limit";
+import { MAX_BAD_TOKENS_PER_MINUTE, MAX_DIALS_PER_MINUTE } from "@/lib/limits";
 
-const RATE_LIMIT = 20;
-const RATE_WINDOW_MS = 60_000;
+// Both count per address in a fixed minute; entries expire lazily, so no sweep timer.
+const window = { windowMs: 60_000, maxEntries: 50_000 };
+const overDialLimit = createWindowLimit({ limit: MAX_DIALS_PER_MINUTE, ...window });
+const badTokens = new MissLimiter({ limit: MAX_BAD_TOKENS_PER_MINUTE, ...window });
 
-// Fixed window from the first attempt; entries expire lazily, so no sweep timer.
-const overLimit = createWindowLimit({ limit: RATE_LIMIT, windowMs: RATE_WINDOW_MS, maxEntries: 50_000 });
+/** Counts one subscriber dial from an address, and says whether that address has to wait. */
+export function isRateLimited(address: string): boolean {
+  return overDialLimit(address) || badTokens.isBlocked(address);
+}
 
-/**
- * Pre-auth upgrade limiter, RATE_LIMIT per window per role and IP. Roles get
- * separate budgets so a burst of browser-source reconnects (a ws-server restart
- * reconnects every subscriber at once) can't lock out the publisher.
- */
-export function isRateLimited(role: "publisher" | "subscriber", ip: string): boolean {
-  return overLimit(`${role}:${ip}`);
+/** A dial whose token was missing or didn't work. */
+export function recordBadToken(address: string): void {
+  badTokens.recordMiss(address);
 }

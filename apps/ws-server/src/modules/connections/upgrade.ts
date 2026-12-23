@@ -1,8 +1,10 @@
 import { supabase } from "@repo/supabase";
 import { getOverlaySceneBySubscriberToken } from "@repo/supabase/queries/overlays/overlays";
 import { trackWsAuthFailure } from "@repo/metrics";
-import { isRateLimited } from "@/middleware/rate-limit";
+import { clientAddress } from "@repo/client-address";
+import { isRateLimited, recordBadToken } from "@/middleware/rate-limit";
 import { authorizeService, serviceAuthConfigured } from "@/middleware/service-auth";
+import { isRoomFull } from "@/modules/rooms/rooms";
 import type { ConnectionData } from "@/types/connections";
 import { parseUpgradeQuery } from "./schemas";
 
@@ -42,10 +44,6 @@ async function resolveToken(token: string): Promise<{ userId: string; credential
   }
 
   return null;
-}
-
-function clientIp(req: Request): string {
-  return req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for") ?? "unknown";
 }
 
 /** Every role ends the same way: upgrade, or report why it couldn't. */
@@ -158,7 +156,8 @@ export async function handleUpgrade(req: Request, server: BunServer): Promise<Re
   }
 
   // --- Subscriber ---
-  if (isRateLimited("subscriber", clientIp(req))) {
+  const address = clientAddress(req.headers, server.requestIP(req)?.address);
+  if (isRateLimited(address)) {
     trackWsAuthFailure("subscriber", "rate_limited");
     return new Response("Too Many Requests", { status: 429 });
   }
@@ -169,14 +168,23 @@ export async function handleUpgrade(req: Request, server: BunServer): Promise<Re
   const bearer = /^Bearer +(\S+)$/i.exec(req.headers.get("authorization") ?? "");
   const subscriberToken = bearer?.[1] ?? token;
   if (!subscriberToken) {
+    recordBadToken(address);
     trackWsAuthFailure("subscriber", "missing_token");
     return new Response("Unauthorized: missing token", { status: 401 });
   }
 
   const subscriber = await resolveToken(subscriberToken);
   if (!subscriber) {
+    recordBadToken(address);
     trackWsAuthFailure("subscriber", "invalid_token");
     return new Response("Unauthorized: invalid token", { status: 401 });
+  }
+
+  // Nothing between this and the upgrade may wait: upgrade() opens the socket
+  // right away, so dials that come in together are counted one by one.
+  if (isRoomFull(subscriber.userId, subscriber.credential.sceneId)) {
+    trackWsAuthFailure("subscriber", "too_many_connections");
+    return new Response("Too Many Connections", { status: 429 });
   }
 
   return upgradeOrFail(server, req, "subscriber", {

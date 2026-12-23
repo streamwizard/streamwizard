@@ -70,6 +70,21 @@ ws://<host>/ws?role=<publisher|subscriber|bot>&token=<token>&channels=<comma-sep
 
 Event types are Twitch EventSub strings (`channel.follow`, `channel.subscribe`, `channel.raid`, …) plus internal ones (`streamwizard.geo`, `streamwizard.status`). Role auth is in [`.claude/rules/architecture/auth-and-security.md`](../../.claude/rules/architecture/auth-and-security.md); message shapes live in `@repo/types`.
 
+## Limits
+
+All the numbers are in [`src/lib/limits.ts`](src/lib/limits.ts).
+
+| What | Limit | What happens past it |
+|------|-------|----------------------|
+| One message, every role | 256 KB | The connection closes |
+| Data waiting for one slow connection | 1 MB | The connection closes |
+| Open sockets of one overlay link | 20 | The next one gets a 429 |
+| Open subscriber sockets of one user | 100 | The next one gets a 429 |
+| Subscriber dials from one address | 120 a minute | A 429 until the minute is over |
+| Dials with a missing or wrong token from one address | 20 a minute | A 429 for every dial until the minute is over |
+
+A client that gets a 429 or is closed keeps trying, so it comes back by itself once there is room.
+
 ## Internal structure
 
 Organized by domain, following the service layout in [`.claude/rules/architecture/backend-services.md`](../../.claude/rules/architecture/backend-services.md).
@@ -78,7 +93,8 @@ Organized by domain, following the service layout in [`.claude/rules/architectur
 src/
   index.ts                 Bun.serve, start jobs, shutdown
   app.ts                   fetch (health + module routes, then /ws upgrade) and websocket handlers
-  middleware/              rate-limit.ts (pre-auth upgrade limiter), service-auth.ts (service tokens)
+  lib/                     env.ts, limits.ts (every limit), small helpers
+  middleware/              rate-limit.ts (dials per address), service-auth.ts (service tokens)
   modules/
     connections/           upgrade.ts (handshake + role auth), socket.ts (open/message/close), keepalive.ts
     rooms/                 per-user room membership and fan-out
