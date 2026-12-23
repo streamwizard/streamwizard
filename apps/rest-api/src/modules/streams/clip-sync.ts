@@ -6,6 +6,7 @@ import { claimClipSync, updateClipSyncStatus } from "@repo/supabase/queries/clip
 import { upsertClips } from "@repo/supabase/queries/clips/clips";
 import { getVodsByVideoIds } from "@repo/supabase/queries/stream/vods";
 import type { TwitchApi } from "@repo/twitch-api";
+import type { TwitchClip } from "@repo/types/helix";
 import { backgroundWork } from "@/lib/background-work";
 import { createClipSyncStarter, type ClipSyncSkipped } from "./clip-sync-start";
 
@@ -170,26 +171,6 @@ export async function fetchAndFormatTwitchClips(broadcasterId: string, TwitchAPI
     pagination: res.pagination,
   };
 }
-
-export type TwitchClip = {
-  id: string;
-  url: string;
-  embed_url: string;
-  broadcaster_id: string;
-  broadcaster_name: string;
-  creator_id: string;
-  creator_name: string;
-  video_id: string;
-  game_id: string;
-  language: string;
-  title: string;
-  view_count: number;
-  created_at: string;
-  thumbnail_url: string;
-  duration: number;
-  vod_offset: number | null;
-  is_featured: boolean;
-};
 
 async function getExistingVodVideoIds(videoIds: string[]): Promise<Set<string>> {
   if (!videoIds.length) {

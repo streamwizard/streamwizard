@@ -30,14 +30,11 @@ import { guidSchema } from "@repo/schemas/ids";
 import { tryAuthContext } from "@/lib/auth";
 import { getOverlayScene } from "./scenes";
 import { generateSlug } from "@repo/supabase/overlay-slug";
+import { isRecord } from "@repo/schemas/is-record";
 import { OVERLAYS_ERROR_SCOPE, overlayItemColumns } from "@/lib/overlays/overlay-items";
 
 /** Stands in while items are validated, before a real scene row exists. */
 const UNASSIGNED_ID = "00000000-0000-0000-0000-000000000000";
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 /**
  * Writes a scene out as a portable document.

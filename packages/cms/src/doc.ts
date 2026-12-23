@@ -14,6 +14,7 @@ import { stampDoc } from "./doc-version";
 import { isEmbedProvider, isValidEmbedId } from "./embed";
 import { isValidSlug } from "./slug";
 import { isGuid } from "@repo/schemas/ids";
+import { isRecord } from "@repo/schemas/is-record";
 
 export interface DocMark {
   type: string;
@@ -89,10 +90,6 @@ interface NodeSpec {
   plainText?: boolean;
   // Cleans the attributes. Returns null when the node is unusable.
   attrs?: (attrs: Record<string, unknown>) => Record<string, unknown> | null;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function intInRange(value: unknown, min: number, max: number): number | null {

@@ -1,3 +1,4 @@
+import { isRecord } from "@repo/schemas/is-record";
 import type { Doc, DocMark, DocNode } from "../doc";
 import { attributeName, LINE_BREAK, ROW_ATTRIBUTES } from "./attributes";
 import { marksKey, type TextRun } from "./text";
@@ -25,10 +26,6 @@ export interface Block {
   children: Block[];
   /** Equal keys: nothing to show, apart from where lists start and end and what their settings are. */
   key: string;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /** The attributes that say something: sorted, nested ones as "links.modrinth", without empty and default values. */

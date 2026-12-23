@@ -5,6 +5,7 @@
 // parseChallengeFields, which drops anything it doesn't recognise instead of
 // failing the page.
 
+import { isRecord } from "@repo/schemas/is-record";
 import { isValidSlug } from "./slug";
 
 export const CHALLENGE_LOADERS = ["paper", "fabric"] as const;
@@ -89,11 +90,6 @@ export function isChallengeLink(kind: ChallengeLinkKind, raw: string): boolean {
   const host = CHALLENGE_LINK_HOSTS[kind];
   return url.protocol === "https:" && (url.hostname === host || url.hostname.endsWith(`.${host}`));
 }
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === "object" && !Array.isArray(value);
-}
-
 
 function cleanText(value: unknown, max: number): string | null {
   if (typeof value !== "string") return null;

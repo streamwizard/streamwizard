@@ -13,6 +13,7 @@ import {
   type ClipsWidgetItemConfig,
 } from "@repo/ui/overlay";
 import { TtlCache } from "@repo/ttl-cache";
+import { createWindowLimit } from "@repo/ttl-cache/window-limit";
 import {
   buildOverlayClipQuery,
   getTimeWindowDates,
@@ -290,17 +291,7 @@ const clipsItems = new TtlCache<AuthorizedOverlayItem>({
  * freely. Per process, like the other limits in this app.
  */
 const CLIPS_PER_OWNER_LIMIT = 30;
-const ownerCalls = new TtlCache<{ count: number }>({ ttlMs: 60_000, maxEntries: 2000 });
-
-function isOwnerRateLimited(userId: string): boolean {
-  const entry = ownerCalls.get(userId);
-  if (!entry) {
-    ownerCalls.set(userId, { count: 1 });
-    return false;
-  }
-  entry.count++;
-  return entry.count > CLIPS_PER_OWNER_LIMIT;
-}
+const isOwnerRateLimited = createWindowLimit({ limit: CLIPS_PER_OWNER_LIMIT, windowMs: 60_000, maxEntries: 2000 });
 
 const MAX_EXCLUDED = 200;
 

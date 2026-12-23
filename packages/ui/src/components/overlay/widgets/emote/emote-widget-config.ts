@@ -1,5 +1,6 @@
 import type { OverlayItemConfig } from "../../types/item";
 import type { ThirdPartyProvider } from "../../../chat/types";
+import { bool, clampInt, oneOf } from "../../lib/config-values";
 
 export const EMOTE_WIDGET_TYPE = "emote_widget" as const;
 export type EmoteWidgetType = typeof EMOTE_WIDGET_TYPE;
@@ -154,19 +155,6 @@ export function createDefaultEmoteWidgetConfig(): EmoteWidgetItemConfig {
       EMOTE_WIDGET_EVENTS.map((e): [EmoteWidgetEvent, EmoteWidgetBurst] => [e, { ...DEFAULT_EMOTE_WIDGET_BURSTS[e], emotes: [] }]),
     ) as Record<EmoteWidgetEvent, EmoteWidgetBurst>,
   };
-}
-
-function bool(value: unknown, fallback: boolean): boolean {
-  return typeof value === "boolean" ? value : fallback;
-}
-
-function clampInt(value: unknown, { min, max }: { min: number; max: number }, fallback: number) {
-  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
-  return Math.min(max, Math.max(min, Math.round(value)));
-}
-
-function oneOf<T extends string>(value: unknown, options: readonly T[], fallback: T): T {
-  return options.includes(value as T) ? (value as T) : fallback;
 }
 
 /** Trims, dedupes and caps emote codes. Codes are case-sensitive, like chat. */
