@@ -3,6 +3,7 @@ import type { CmsContentStatus } from "@repo/supabase/queries/cms/content";
 import type { ContentDraft } from "@/lib/cms/draft";
 import type { loadDraftImages } from "@/lib/cms/media/draft-images";
 import type { RevisionNames } from "@/lib/cms/revisions/names";
+import type { CommentQuote } from "@/schemas/cms-comments";
 
 // Shapes the Content section's server actions hand to its components.
 
@@ -25,7 +26,10 @@ export interface CmsMentionOption extends CmsPerson {
 export interface CmsCommentView {
   id: string;
   body: string;
+  /** The heading it is about, when it is about one. */
   anchor: string | null;
+  /** The text it is about, as it was then. */
+  quote: CommentQuote | null;
   sectionId: string | null;
   parentId: string | null;
   authorId: string | null;

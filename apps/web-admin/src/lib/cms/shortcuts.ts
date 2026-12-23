@@ -30,6 +30,8 @@ export const SHORTCUTS = {
 
   // In the text, and ours.
   link: "Mod-k",
+  /** Google Docs and Word have it too. It also works in text that can't be edited. */
+  comment: "Mod-Alt-m",
   moveUp: "Alt-Shift-ArrowUp",
   moveDown: "Alt-Shift-ArrowDown",
   duplicate: "Mod-d",
@@ -119,17 +121,21 @@ export function describeShortcut(name: ShortcutName, mac: boolean) {
   };
 }
 
-/** Whether a key press is this shortcut, for the ones Tiptap doesn't match. Ctrl keeps working on a Mac. */
+/**
+ * Whether a key press is this shortcut, for the ones Tiptap doesn't match. Ctrl keeps working on a Mac.
+ * There Option types another character, so with that one it is the key that counts, not what it types.
+ */
 export function isShortcut(
-  event: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">,
+  event: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey"> & { keyCode?: number },
   name: ShortcutName,
   mac = isMac(),
 ): boolean {
   const { held, key } = keysOf(name, mac);
+  const typed = mac && event.altKey && key.length === 1 ? String.fromCharCode(event.keyCode ?? 0) : event.key;
   return (
     (event.ctrlKey || event.metaKey) === held.includes("Mod") &&
     event.altKey === held.includes("Alt") &&
     event.shiftKey === held.includes("Shift") &&
-    event.key.toLowerCase() === key.toLowerCase()
+    typed.toLowerCase() === key.toLowerCase()
   );
 }

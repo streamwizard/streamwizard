@@ -266,6 +266,8 @@ export interface PlatformEventPayloads {
     reply: boolean;
     /** The heading it is about, when it is about one. */
     section?: string | null;
+    /** The text of the post it is about, when it is about one. First 200 characters. */
+    quote?: string | null;
     /** First 200 characters. */
     excerpt: string;
     /**

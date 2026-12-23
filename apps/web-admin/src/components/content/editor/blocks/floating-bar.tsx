@@ -15,7 +15,7 @@ const GAP = 6;
 const EDGE = 8;
 
 /** The formatting toolbar sticks to the top of the screen. A bar stays below it. */
-function toolbarBottom(): number {
+export function toolbarBottom(): number {
   const toolbar = document.querySelector("[data-editor-toolbar]");
   return Math.max(0, toolbar?.getBoundingClientRect().bottom ?? 0) + EDGE;
 }

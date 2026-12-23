@@ -1492,6 +1492,8 @@ export type Database = {
           deleted_at: string | null
           id: string
           parent_id: string | null
+          quote: string | null
+          quote_place: Json | null
           resolved_at: string | null
           resolved_by: string | null
           section_id: string | null
@@ -1505,6 +1507,8 @@ export type Database = {
           deleted_at?: string | null
           id?: string
           parent_id?: string | null
+          quote?: string | null
+          quote_place?: Json | null
           resolved_at?: string | null
           resolved_by?: string | null
           section_id?: string | null
@@ -1518,6 +1522,8 @@ export type Database = {
           deleted_at?: string | null
           id?: string
           parent_id?: string | null
+          quote?: string | null
+          quote_place?: Json | null
           resolved_at?: string | null
           resolved_by?: string | null
           section_id?: string | null
@@ -5604,6 +5610,8 @@ export type Database = {
           p_id: string
           p_mentions?: string[]
           p_parent_id?: string
+          p_quote?: string
+          p_quote_place?: Json
           p_section?: string
           p_section_id?: string
         }
@@ -5616,6 +5624,8 @@ export type Database = {
           deleted_at: string | null
           id: string
           parent_id: string | null
+          quote: string | null
+          quote_place: Json | null
           resolved_at: string | null
           resolved_by: string | null
           section_id: string | null
@@ -5819,6 +5829,8 @@ export type Database = {
           deleted_at: string | null
           id: string
           parent_id: string | null
+          quote: string | null
+          quote_place: Json | null
           resolved_at: string | null
           resolved_by: string | null
           section_id: string | null
