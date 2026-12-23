@@ -8,11 +8,13 @@ import {
   storeRefreshedChannelTokens,
   updateTwitchAppToken,
 } from "@repo/supabase/queries/twitch/tokens";
+import { markTwitchLoginRefused } from "@repo/supabase/queries/twitch/login-refused";
+import { reportBroadcasterError } from "@repo/supabase/queries/users/broadcaster-error";
 import { trackTwitchApiRequest, normalizeEndpoint } from "@repo/metrics";
 import { describeError } from "@repo/sentry/safe-error";
 import type { AxiosError, AxiosInstance, AxiosResponse, InternalAxiosRequestConfig } from "axios";
 import axios from "axios";
-import { isRefreshRefused } from "./refresh-refused";
+import { isLoginRefused, isRefreshRefused } from "./refresh-refused";
 import { logTokenRefreshFailure } from "./token-refresh-log";
 import { rateLimitMessage, rateLimitRetryDelay, ratelimitRemaining, warnRateLimited } from "./rate-limit";
 
@@ -337,6 +339,12 @@ export abstract class TwitchApiBaseClient {
       if (newer) return newer;
       console.error(`[twitch-api] user token refresh failed: ${describeError(error)}`);
       void logTokenRefreshFailure(broadcaster_id, error);
+      if (isLoginRefused(error)) {
+        // The dashboard asks the streamer to reconnect. Not awaited: it must not change how the refresh fails.
+        markTwitchLoginRefused(supabase, broadcaster_id, stored?.refreshTokenCiphertext ?? null).catch((markError: unknown) =>
+          reportBroadcasterError(supabase, markError, "twitch-api.mark-login-refused", broadcaster_id),
+        );
+      }
       throw error;
     }
   }

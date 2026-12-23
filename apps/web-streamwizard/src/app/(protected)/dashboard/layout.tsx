@@ -9,6 +9,7 @@ import { ModalProvider } from "@/providers/modal-provider";
 import { ClipFolderDialogProvider } from "@/providers/clip-folder-dialog-provider";
 import { OnboardingModal } from "@/components/onboarding/onboarding-modal";
 import { MarketingConsentGate } from "@/components/marketing-consent/marketing-consent-gate";
+import { TwitchReconnectGate } from "@/components/shared/twitch/twitch-reconnect-gate";
 import { LegacyOverlayUrlBanner } from "@/components/overlays/legacy-url-banner";
 import { getClipFolders, getClipFolderClipCounts, countClipsByUserId } from "@repo/supabase/queries/clips/clips";
 import { checkProductAccess } from "@repo/supabase/queries/subscriptions/subscriptions";
@@ -59,6 +60,9 @@ export default async function layout({
             <DashboardFrame
               banner={
                 <>
+                  <Suspense fallback={null}>
+                    <TwitchReconnectGate userId={user.id} />
+                  </Suspense>
                   <Suspense fallback={null}>
                     <LegacyOverlayUrlBanner userId={user.id} />
                   </Suspense>

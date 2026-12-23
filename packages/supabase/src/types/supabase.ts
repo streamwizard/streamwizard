@@ -3580,6 +3580,7 @@ export type Database = {
           description: string | null
           email: string | null
           id: string
+          login_refused_at: string | null
           profile_image_url: string | null
           refresh_token_ciphertext: string | null
           refresh_token_iv: string | null
@@ -3601,6 +3602,7 @@ export type Database = {
           description?: string | null
           email?: string | null
           id?: string
+          login_refused_at?: string | null
           profile_image_url?: string | null
           refresh_token_ciphertext?: string | null
           refresh_token_iv?: string | null
@@ -3622,6 +3624,7 @@ export type Database = {
           description?: string | null
           email?: string | null
           id?: string
+          login_refused_at?: string | null
           profile_image_url?: string | null
           refresh_token_ciphertext?: string | null
           refresh_token_iv?: string | null
