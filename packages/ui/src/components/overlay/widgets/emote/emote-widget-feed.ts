@@ -1,4 +1,5 @@
 import { twitchEmoteUrl } from "../../../chat/asset-urls";
+import { ownValue } from "../../../chat/own-value";
 import { tokenizeChatMessage } from "../../../chat/tokenize";
 import type { ChatAssets, ChatFragment } from "../../../chat/types";
 import {
@@ -44,11 +45,11 @@ export function emoteUrlForCode(
   channel: ChannelEmoteMap,
   assets: Pick<ChatAssets, "thirdPartyEmotes">,
 ): string | null {
-  const own = channel[code];
+  const own = ownValue(channel, code);
   if (own) return own.url_4x;
-  const third = assets.thirdPartyEmotes[code];
+  const third = ownValue(assets.thirdPartyEmotes, code);
   if (third) return third.url_4x;
-  const global = GLOBAL_TWITCH_EMOTES[code];
+  const global = ownValue(GLOBAL_TWITCH_EMOTES, code);
   return global ? twitchEmoteUrl(global, { big: true }) : null;
 }
 
@@ -163,7 +164,7 @@ function eventMessageEmotes(
   // codes anywhere, are matched word by word.
   for (const word of text.split(/\s+/)) {
     if (!word) continue;
-    const url = channel[word]?.url_4x ?? assets.thirdPartyEmotes[word]?.url_4x;
+    const url = ownValue(channel, word)?.url_4x ?? ownValue(assets.thirdPartyEmotes, word)?.url_4x;
     if (url) urls.push(url);
   }
   return [...new Set(urls)];
