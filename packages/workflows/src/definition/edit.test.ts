@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { listSteps } from "../catalog/registry";
-import { canMoveStep, definitionWithTrigger, insertPoints, insertStep, lostSteps, moveStep, removeStep, renameStep, setTrigger, stepNeighbours, type InsertPoint, updateStepConfig } from "./edit";
+import { canMoveStep, definitionWithTrigger, insertPoints, insertStep, lostSteps, moveStep, removeStep, renameStep, setIfFails, setTrigger, stepNeighbours, type InsertPoint, updateStepConfig } from "./edit";
 import { NodeIdSchema } from "./schema";
 import { listVariables } from "./variables";
 import { validateDefinition } from "./validate";
@@ -335,4 +335,15 @@ test("picking the same trigger again keeps its settings", () => {
   const def = definitionWithTrigger("twitch.chat_message", { command: "!hi" });
   expect(setTrigger(def, "twitch.chat_message")).toBe(def);
   expect(setTrigger(def, "twitch.raid").nodes[0]?.config).toEqual({});
+});
+
+test("a step can let the run go on when it fails, and stopping is the default again", () => {
+  const { def, chatId } = chain();
+  const goesOn = setIfFails(def, chatId, true);
+  const checked = validateDefinition(goesOn, LIMITS);
+  expect(checked.ok).toBe(true);
+  expect(checked.definition?.nodes.find((n) => n.id === chatId)?.ifFails).toBe("go_on");
+  // Moving or renaming the step keeps it.
+  expect(renameStep(goesOn, chatId, "Hi").nodes.find((n) => n.id === chatId)?.ifFails).toBe("go_on");
+  expect(setIfFails(goesOn, chatId, false)).toEqual(def);
 });

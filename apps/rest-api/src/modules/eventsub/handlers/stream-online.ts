@@ -13,6 +13,7 @@ import { postGoLive } from "@/modules/discord-live/posts";
 import { grantLiveRole } from "@/modules/discord-live/role";
 import { resolveLiveTarget } from "@/modules/discord-live/target";
 import { wentOfflineSince } from "@/modules/streams/offline-marker";
+import { keepOnline, takeOnline } from "@/modules/streams/pending-online";
 import { streamWentLive } from "@/modules/workflows/intake";
 
 /**
@@ -47,6 +48,7 @@ export const handleStreamOnline = async (
   if (event.type !== "live") return;
 
   const startedAt = Date.now();
+  const kept = await keepOnline(event);
   const stream = await waitForStream(TwitchAPI, event, startedAt, delays);
   const waitedSeconds = Math.round((Date.now() - startedAt) / 1000);
 
@@ -57,6 +59,7 @@ export const handleStreamOnline = async (
   // did return the stream, so a late answer can't mark the channel live again
   // after offline already cleared it.
   if (wentOfflineSince(event.broadcaster_user_id, startedAt)) {
+    if (kept) await takeOnline(event);
     await logStreamOnlineFailed(event.broadcaster_user_id, "ended_before_tracked", event.id, waitedSeconds);
     return;
   }
@@ -65,6 +68,7 @@ export const handleStreamOnline = async (
   // error and the Discord log channel gets stream.online_failed so staff can
   // see it without digging.
   if (!stream) {
+    if (kept) await takeOnline(event);
     reportError(new Error("stream.online: stream not found"), "eventsub.stream-online", {
       broadcasterUserId: event.broadcaster_user_id,
       streamId: event.id,
@@ -73,6 +77,9 @@ export const handleStreamOnline = async (
     await logStreamOnlineFailed(event.broadcaster_user_id, "stream_not_found", event.id, waitedSeconds);
     return;
   }
+
+  // During a deploy the old and the new process can both be waiting. One of them goes on.
+  if (kept && !(await takeOnline(event))) return;
 
   // The streamer's "I go live" workflows. Never throws, nothing waits on it.
   // First, so a failure in our own bookkeeping below can't stop them.

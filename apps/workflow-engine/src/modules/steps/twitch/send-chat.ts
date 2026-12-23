@@ -1,10 +1,13 @@
 import { reportError } from "@repo/sentry";
+import { createReportThrottle } from "@repo/sentry/throttle";
 import { STREAMWIZARD_BOT_USER_ID, type TwitchApi } from "@repo/twitch-api";
 import { twitchSendChat } from "@repo/workflows/catalog/twitch";
 import { defineHandler, StepError } from "../types";
-import { isNotAllowed, twitchFailure } from "./errors";
+import { helixStatus, isNotAllowed, twitchFailure } from "./errors";
 import { sendOnce } from "./once";
 import { stepText } from "./text";
+
+const allowBotReport = createReportThrottle({ intervalMs: 60 * 60_000 });
 
 type SentMessage = Awaited<ReturnType<TwitchApi["chat"]["sendMessage"]>>["data"][number];
 
@@ -28,6 +31,11 @@ export const sendChatHandler = defineHandler(twitchSendChat, async ({ config, sc
     if (isNotAllowed(error)) {
       const who = config.sendAs === "bot" ? "the StreamWizard bot" : "your account";
       throw new StepError(`Twitch doesn't let ${who} chat in your channel. Check that it isn't banned or timed out.`, false, { cause: error });
+    }
+    if (config.sendAs === "bot" && helixStatus(error) === 401) {
+      // Their permission was checked just before, so it's likely our bot that lost its own. Then nobody's messages go out.
+      if (allowBotReport("401")) reportError(error, "steps.bot_refused");
+      throw new StepError("Twitch refused the StreamWizard bot. Reconnect Twitch, and let us know if that doesn't help.", false, { cause: error, note: "reconnect_twitch" });
     }
     return twitchFailure(error, "Chat message");
   }

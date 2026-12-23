@@ -5,7 +5,8 @@ import type { Condition } from "@repo/workflows/conditions/evaluate";
 import { Input, Switch } from "@repo/ui";
 import { listVariables, variablesBefore } from "@repo/workflows/definition/variables";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { getTwitchChannel, type TwitchChannelMatch } from "@/actions/workflows/twitch-lookup";
+import { getTwitchChannel } from "@/actions/workflows/twitch-lookup";
+import { answerOr } from "@/lib/answer-or";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { AudienceField } from "./audience-field";
 import { ChoicesField } from "./choices-field";
@@ -60,12 +61,12 @@ function TwitchAccountInput({ id, stored, userId, onChange }: { id: string; stor
     }
     setName(next);
   };
-  const [account, setAccount] = useState<TwitchChannelMatch | null>(null);
+  const [account, setAccount] = useState<{ id: string; name: string | null } | null>(null);
   useEffect(() => {
     if (!userId) return;
     let live = true;
-    void getTwitchChannel(userId).then((found) => {
-      if (live) setAccount(found);
+    void answerOr(getTwitchChannel(userId), null).then((found) => {
+      if (live) setAccount({ id: userId, name: found?.name ?? null });
     });
     return () => {
       live = false;
@@ -75,12 +76,14 @@ function TwitchAccountInput({ id, stored, userId, onChange }: { id: string; stor
     <div className="space-y-1.5">
       {userId && (
         <p className="text-sm">
-          {account?.id === userId ? (
+          {account?.id !== userId ? (
+            "Looking up the account…"
+          ) : account.name ? (
             <>
               Picked <span className="font-medium">{account.name}</span>
             </>
           ) : (
-            "Looking up the account…"
+            "An account is picked, but we can't look up its name right now."
           )}
         </p>
       )}

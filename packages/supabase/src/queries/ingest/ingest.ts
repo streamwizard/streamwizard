@@ -262,6 +262,19 @@ export async function getIngestSessionRoute(client: DBClient, sessionId: string)
   };
 }
 
+/** When the newest stored stats of a session were measured, or null when it has none. */
+export async function getLastIngestStatsAt(client: DBClient, sessionId: string): Promise<string | null> {
+  const { data, error } = await client
+    .from("ingest_session_stats")
+    .select("recorded_at")
+    .eq("session_id", sessionId)
+    .order("recorded_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  return data?.recorded_at ?? null;
+}
+
 export interface IngestSessionStatsInsert {
   session_id: string;
   user_id: string;

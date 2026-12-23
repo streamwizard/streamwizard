@@ -69,7 +69,8 @@ type ExecutorDeps = {
   now?: () => number;
 };
 
-export type StepOutcome =
+/** `unexpected`: an error nobody expected (not a StepError the streamer can act on). The worker reports it. */
+export type StepOutcome = { unexpected?: unknown } & (
   | { kind: "next"; nodeId: string; delayMs: number }
   /** A "Wait for" step parked the run, or found the wait already taken: nothing more for this job. */
   | { kind: "waiting" }
@@ -77,9 +78,8 @@ export type StepOutcome =
       kind: "finished";
       status: Exclude<WorkflowRunStatus, "running">;
       error: string | null;
-      /** An error nobody expected (not a StepError the streamer can act on): the worker reports it. */
-      unexpected?: unknown;
-    };
+    }
+);
 
 /**
  * What a step that gave nothing (skipped, or a wait that timed out) leaves for
@@ -153,7 +153,7 @@ export function createExecutor(deps: ExecutorDeps) {
 
   /**
    * Runs the step in `job`. `lastAttempt` says whether BullMQ will retry if
-   * this throws: on the last attempt a failure ends the run instead. A step's
+   * this throws: on the last attempt the step counts as failed instead. A step's
    * own failure does that sooner (HANDLER_ATTEMPTS).
    */
   async function run(job: StepJob, lastAttempt: boolean, attempt = 1): Promise<StepOutcome> {
@@ -195,11 +195,18 @@ export function createExecutor(deps: ExecutorDeps) {
     const timeZone = workflowTimeZone(definition);
     const scope = { event: job.event.data, steps: job.outputs, timeZone };
 
+    /** The step failed: the run stops there, or goes on when the streamer picked that. */
+    const fail = async (message: string, { note, unexpected }: { note?: OutcomeNote; unexpected?: unknown } = {}): Promise<StepOutcome> => {
+      const goesOn = node.ifFails === "go_on";
+      await log("failed", goesOn ? `${message} The workflow went on.` : message, note);
+      const outcome = goesOn
+        ? await advance(job, nextNodeId(definition, node.id, "next"), withEmptyOutputs(job.outputs, node.id, step))
+        : await finish(job, "failed", message);
+      return unexpected === undefined ? outcome : { ...outcome, unexpected };
+    };
+
     const config = step.config.safeParse(node.config);
-    if (!config.success) {
-      await log("failed", `"${step.label}" has a setting that isn't valid anymore.`);
-      return finish(job, "failed", `"${step.label}" has a setting that isn't valid anymore.`);
-    }
+    if (!config.success) return fail(`"${step.label}" has a setting that isn't valid anymore.`);
 
     if (node.type === "flow.end") {
       await log("ok", "Ended");
@@ -270,10 +277,7 @@ export function createExecutor(deps: ExecutorDeps) {
     }
 
     const handler = deps.handler(node.type);
-    if (!handler) {
-      await log("failed", `"${step.label}" can't run right now.`);
-      return finish(job, "failed", `"${step.label}" can't run right now.`);
-    }
+    if (!handler) return fail(`"${step.label}" can't run right now.`);
 
     // The plan is checked on save too, but it can end after that.
     const product = missingProduct(step, []);
@@ -295,14 +299,9 @@ export function createExecutor(deps: ExecutorDeps) {
       return advance(job, nextNodeId(definition, node.id, "next"), withEmptyOutputs(job.outputs, node.id, step));
     }
 
-    const fail = async (message: string, note?: OutcomeNote): Promise<StepOutcome> => {
-      await log("failed", message, note);
-      return finish(job, "failed", message);
-    };
-
     // A retry after the handler already ran (the bookkeeping below failed) reuses its result.
     const kept = await deps.stepResults.get(job.runId, job.seq);
-    if (kept && "failed" in kept) return fail(kept.failed, kept.note);
+    if (kept && "failed" in kept) return fail(kept.failed, { note: kept.note });
     let result: StepResult;
     try {
       const answer: StepResult =
@@ -332,9 +331,8 @@ export function createExecutor(deps: ExecutorDeps) {
       if (retryable && !lastAttempt && attempt < HANDLER_ATTEMPTS) throw error;
       const message = stepError?.userMessage ?? `"${step.label}" failed.`;
       if (!retryable) await deps.stepResults.save(job.runId, job.seq, { failed: message, ...(stepError?.note ? { note: stepError.note } : {}) });
-      await fail(message, stepError?.note);
       // A non-retryable StepError is an expected outcome (reconnect Twitch, refused); anything else gets reported.
-      return { kind: "finished", status: "failed", error: message, unexpected: retryable ? error : undefined };
+      return fail(message, { note: stepError?.note, unexpected: retryable ? error : undefined });
     }
 
     if ("retryAt" in result) {

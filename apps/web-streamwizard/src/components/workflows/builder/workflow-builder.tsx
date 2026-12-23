@@ -16,6 +16,7 @@ import { previewTryWorkflow, tryWorkflow } from "@/actions/workflows/run";
 import { saveWorkflow } from "@/actions/workflows/save";
 import { TwitchConnectButton } from "@/components/shared/twitch/twitch-scope-banner";
 import { UnsavedChangesDialog } from "@/components/shared/unsaved-changes-dialog";
+import { useBackGuard } from "@/hooks/use-back-guard";
 import { useLeavingLinkGuard } from "@/hooks/use-leaving-link-guard";
 import { useUnsavedChangesGuard } from "@/hooks/use-unsaved-changes-guard";
 import { useWorkflowRunFeed } from "@/hooks/workflows/use-workflow-run-feed";
@@ -92,9 +93,10 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
     load(name, definition);
   }, [workflowId, load, name, definition, initialVersion, initialEnabled]);
 
-  // Closing the tab and every link in the app ask first while there are unsaved edits.
+  // Closing the tab, every link in the app and the browser's Back ask first while there are unsaved edits.
   const { requestLeave, dialogProps: unsavedDialogProps } = useUnsavedChangesGuard(dirty);
   useLeavingLinkGuard(dirty, requestLeave);
+  useBackGuard(dirty, requestLeave);
 
   const validation = useMemo(() => validateDefinition(current, limits), [current, limits]);
   const missingScopeNodes = useMemo(() => new Set(nodesMissingScopes(current, grantedScopes)), [current, grantedScopes]);

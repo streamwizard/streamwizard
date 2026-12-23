@@ -47,7 +47,7 @@ export const blockedTermHandler = defineHandler(twitchBlockedTerm, async ({ conf
       await moderation.addBlockedTerm(term);
       return { ok: true, message: `Blocked "${term}"` };
     }
-    const match = (await moderation.getBlockedTerms()).find((t) => t.text.toLowerCase() === term.toLowerCase());
+    const match = await moderation.findBlockedTerm(term);
     if (!match) return { skip: `"${term}" wasn't a blocked term.` };
     await moderation.removeBlockedTerm(match.id);
   } catch (error) {

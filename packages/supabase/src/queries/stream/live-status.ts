@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "../../types/supabase";
+import type { Database, Json } from "../../types/supabase";
 
 type DBClient = SupabaseClient<Database>;
 
@@ -52,4 +52,47 @@ export async function getLiveBroadcasters(
   return (data ?? []).flatMap((row) =>
     row.stream_id ? [{ broadcaster_id: row.broadcaster_id, stream_id: row.stream_id }] : []
   );
+}
+
+/** Keeps a stream.online event until it is handled, so a restart meanwhile doesn't lose it. */
+export async function keepPendingOnline(client: DBClient, broadcaster: { id: string; name: string }, event: Json): Promise<void> {
+  await upsertBroadcasterLiveStatus(client, {
+    broadcaster_id: broadcaster.id,
+    broadcaster_name: broadcaster.name,
+    pending_online_event: event,
+    pending_online_at: new Date().toISOString(),
+  });
+}
+
+/** Takes the kept event of this stream. True for one caller only: that one handles it. */
+export async function takePendingOnline(client: DBClient, broadcasterId: string, streamId: string): Promise<boolean> {
+  const { data, error } = await client
+    .from("broadcaster_live_status")
+    .update({ pending_online_event: null, pending_online_at: null })
+    .eq("broadcaster_id", broadcasterId)
+    .eq("pending_online_event->>id", streamId)
+    .select("broadcaster_id");
+  if (error) throw error;
+  return (data ?? []).length > 0;
+}
+
+/** Drops whatever is kept for this channel: its stream ended. */
+export async function dropPendingOnline(client: DBClient, broadcasterId: string): Promise<void> {
+  const { error } = await client
+    .from("broadcaster_live_status")
+    .update({ pending_online_event: null, pending_online_at: null })
+    .eq("broadcaster_id", broadcasterId)
+    .not("pending_online_event", "is", null);
+  if (error) throw error;
+}
+
+/** The kept events that came in after `since`. */
+export async function listPendingOnline(client: DBClient, since: Date): Promise<Json[]> {
+  const { data, error } = await client
+    .from("broadcaster_live_status")
+    .select("pending_online_event")
+    .not("pending_online_event", "is", null)
+    .gte("pending_online_at", since.toISOString());
+  if (error) throw error;
+  return (data ?? []).flatMap((row) => (row.pending_online_event ? [row.pending_online_event] : []));
 }

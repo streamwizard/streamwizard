@@ -24,7 +24,7 @@ export function createStepsWorker(executor: Executor, connection: ConnectionOpti
       const lastAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
       try {
         const outcome = await executor.run(parsed.data, lastAttempt, job.attemptsMade + 1);
-        if (outcome.kind === "finished" && outcome.unexpected !== undefined) {
+        if (outcome.unexpected !== undefined) {
           reportError(outcome.unexpected, "steps.run", { runId: parsed.data.runId, nodeId: parsed.data.nodeId });
         }
         trackWorkflowJob(QUEUES.steps, outcome.kind === "finished" && outcome.status === "failed" ? "failed" : "completed", performance.now() - started);

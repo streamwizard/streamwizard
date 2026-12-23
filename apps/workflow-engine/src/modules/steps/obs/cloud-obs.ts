@@ -1,7 +1,7 @@
 import { MAX_COMMANDS, type ObsCommand, type ObsCommandResult, ObsNotRunningError, ObsRequestNotAllowedError } from "@repo/obs-command";
 import { obsSetSource, obsSwitchScene } from "@repo/workflows/catalog/obs";
 import { z } from "zod";
-import { defineHandler, StepError, type StepServices } from "../types";
+import { defineHandler, StepError, type StepResult, type StepServices } from "../types";
 
 const SceneListSchema = z.object({
   currentProgramSceneUuid: z.string().nullish(),
@@ -13,14 +13,29 @@ const SceneItemListSchema = z.object({
 
 const NOT_RUNNING = "Your Cloud OBS isn't running, so there was nothing to change.";
 const UNREACHABLE = "Couldn't reach your Cloud OBS.";
+const LOADING = "Your Cloud OBS was still loading.";
 
 /** obs-websocket's NotReady: OBS is loading, or changing its scene collection. */
 const NOT_READY = 207;
+/** A big scene collection takes a while to load, longer than a step is tried for. */
+const LOADING_WAIT_MS = 30_000;
+
+/** OBS is still loading and did nothing of what was asked. */
+class ObsLoadingError extends Error {
+  override name = "ObsLoadingError";
+}
+
+/** What the step does when OBS can't be asked now. Everything else fails it. */
+function notNow(error: unknown): StepResult {
+  if (error instanceof ObsNotRunningError) return { skip: NOT_RUNNING };
+  if (error instanceof ObsLoadingError) return { retryAt: new Date(Date.now() + LOADING_WAIT_MS), reason: LOADING };
+  throw error;
+}
 
 /**
  * Requests to the streamer's OBS, their answers unread. A node that can't be
- * reached and an OBS that is still loading are tried again. With `once`, only
- * when it's certain that OBS did none of them.
+ * reached is tried again, and an OBS that is still loading is waited for. With
+ * `once`, only when it's certain that OBS did none of them.
  */
 async function ask(services: StepServices, userId: string, commands: ObsCommand[], once = false): Promise<unknown[]> {
   const results: ObsCommandResult[] = [];
@@ -38,7 +53,8 @@ async function ask(services: StepServices, userId: string, commands: ObsCommand[
   if (failed.code === undefined) throw new StepError(UNREACHABLE, !once, { cause: failed.error });
   if (failed.code === NOT_READY) {
     const nothingDone = results.every((r) => !r.ok && r.code !== undefined);
-    throw new StepError("Your Cloud OBS was still loading.", !once || nothingDone, { cause: failed.error });
+    if (!once || nothingDone) throw new ObsLoadingError(failed.error);
+    throw new StepError(LOADING, false, { cause: failed.error });
   }
   throw new StepError("Your Cloud OBS didn't accept this.", false, { cause: failed.error });
 }
@@ -83,8 +99,7 @@ export const switchSceneHandler = defineHandler(obsSwitchScene, async ({ config,
     await ask(services, ctx.userId, [{ request: "SetCurrentProgramScene", params: { sceneUuid: scene.sceneUuid } }]);
     return { ok: true, message: `Switched to scene: ${scene.sceneName}` };
   } catch (error) {
-    if (error instanceof ObsNotRunningError) return { skip: NOT_RUNNING };
-    throw error;
+    return notNow(error);
   }
 });
 
@@ -107,7 +122,6 @@ export const setSourceHandler = defineHandler(obsSetSource, async ({ config, ctx
     await ask(services, ctx.userId, commands, config.action === "toggle");
     return { ok: true, message: `${sceneItemEnabled ? "Showed" : "Hid"} ${item.sourceName} in scene: ${scene.sceneName}` };
   } catch (error) {
-    if (error instanceof ObsNotRunningError) return { skip: NOT_RUNNING };
-    throw error;
+    return notNow(error);
   }
 });

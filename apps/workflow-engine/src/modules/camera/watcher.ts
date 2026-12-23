@@ -57,7 +57,7 @@ export type CameraWatcherDeps = {
   /** True for the first engine replica that asks: they all watch every camera. */
   claim(moment: string): Promise<boolean>;
   queue(job: EventJob, jobId: string): Promise<void>;
-  /** When this session ended (epoch ms), or null while it's open. */
+  /** When this session ended (epoch ms), or null while it may still be on. */
   sessionEndedAt(sessionId: string): Promise<number | null>;
   now?(): number;
 };

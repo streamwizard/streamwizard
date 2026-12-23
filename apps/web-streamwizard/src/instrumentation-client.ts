@@ -1,9 +1,14 @@
 import { hasGrantedConsent, initPostHog } from "@repo/posthog";
+import { listenForBack } from "@/lib/back-guard";
 import { rememberLanding } from "@/lib/tracking/signup-source";
 
 // Before anything can navigate: the page this tab opened on, with its UTM
 // tags. Kept in memory only, for the sign-up source (signup-source.ts).
 rememberLanding();
+
+// Before the router starts listening too: only the first listener can hold a
+// Back that would drop unsaved work.
+listenForBack();
 
 // Dev gets no analytics (same as Sentry below): the dev Doppler configs carry
 // the staging key, so localhost sessions would pollute the staging project —

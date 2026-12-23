@@ -3,9 +3,11 @@ import { OVERLAY_LIVE_STATE_EVENT, type OverlayLiveOp, type OverlayLiveOpResult 
 import { WORKFLOW_OVERLAY_EVENT, type WorkflowOverlayCommand } from "@repo/schemas/workflow-overlay";
 import { sendObsCommands } from "@repo/obs-command";
 import { serviceAuthHeader } from "@repo/service-token";
+import { reportError } from "@repo/sentry";
+import { createReportThrottle } from "@repo/sentry/throttle";
 import { supabase } from "@repo/supabase";
 import { applyOverlayItemLiveOp } from "@repo/supabase/queries/overlays/live-states";
-import { getIngestSessionRoute } from "@repo/supabase/queries/ingest/ingest";
+import { getIngestSessionRoute, getLastIngestStatsAt } from "@repo/supabase/queries/ingest/ingest";
 import { getWorkflowPlayerSceneId } from "@repo/supabase/queries/overlays/workflow-players";
 import { usersWithActiveSubscription } from "@repo/supabase/queries/subscriptions/subscriptions";
 import { isBroadcasterLive } from "@repo/supabase/queries/stream/live-status";
@@ -23,6 +25,7 @@ import { createQueues } from "@/lib/queues";
 import { bullConnection, createCommandClient } from "@/lib/redis";
 import { createAudienceLookups } from "@/modules/audience/lookups";
 import { createCameraService } from "@/modules/camera/service";
+import { createSessionEndLookup } from "@/modules/camera/session-end";
 import { createControl } from "@/modules/control/control";
 import { createControlSocket } from "@/modules/control/socket";
 import { createDefinitionCache } from "@/modules/definitions/cache";
@@ -58,6 +61,7 @@ export function createApp() {
   const limits = createPlanLimits(supabase);
   const twitch = (broadcasterId: string) => new TwitchApi(broadcasterId);
   const ws = { wsServerUrl: env.WS_SERVER_URL };
+  const allowOverlayReport = createReportThrottle({ intervalMs: 60 * 60_000 });
 
   // Token scopes change only when the streamer reconnects Twitch.
   const scopes = new TtlCache<string[]>({ ttlMs: 60_000, maxEntries: 5000 });
@@ -126,7 +130,12 @@ export function createApp() {
   // open now. One that isn't reads it when it opens.
   async function changeElement(userId: string, itemId: string, change: OverlayLiveOp, changeId: string): Promise<OverlayLiveOpResult["outcome"]> {
     const result = await applyOverlayItemLiveOp(supabase, userId, itemId, change, changeId);
-    if (result.outcome === "ok") void broadcastToUser(userId, OVERLAY_LIVE_STATE_EVENT, result.state, ws);
+    if (result.outcome === "ok") {
+      // The step did its work, so it doesn't wait on this: only an overlay that is open now runs behind until it reconnects.
+      void broadcastToUser(userId, OVERLAY_LIVE_STATE_EVENT, result.state, ws).then((sent) => {
+        if (!sent.ok && allowOverlayReport(sent.reason)) reportError(new Error(`Overlay change not broadcast: ${sent.reason}`), "overlay.live_state", { userId });
+      });
+    }
     return result.outcome;
   }
 
@@ -170,10 +179,10 @@ export function createApp() {
     triggers: (userId, eventType) => cache.triggers(userId, eventType),
     channelId: (userId) => channels.fetch(userId, async () => (await getTwitchLinkByUserId(supabase, userId))?.twitch_user_id ?? null),
     queue: queueEvent,
-    sessionEndedAt: async (sessionId) => {
-      const endedAt = (await getIngestSessionRoute(supabase, sessionId))?.ended_at;
-      return endedAt ? Date.parse(endedAt) : null;
-    },
+    sessionEndedAt: createSessionEndLookup({
+      endedAt: async (sessionId) => (await getIngestSessionRoute(supabase, sessionId))?.ended_at ?? null,
+      lastStatsAt: (sessionId) => getLastIngestStatsAt(supabase, sessionId),
+    }),
   });
 
   const control = createControl({

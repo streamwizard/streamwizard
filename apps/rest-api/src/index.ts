@@ -9,6 +9,7 @@ import { isAnalyticsOptedOut } from "@repo/supabase/queries/users/analytics-opt-
 import { isMetricsEnabled, initMetrics, BUCKETS } from "@repo/metrics";
 import { createApp } from "@/app";
 import { kidsWithoutSigner } from "@/lib/node-token-jwks";
+import { resumePendingOnline } from "@/modules/eventsub/resume-online";
 import { viewerCountPoller } from "@/modules/streams/viewer-count-poller";
 import { twitchTokenValidator } from "@/jobs/twitch-token-validator";
 import { liveRoleSweeper } from "@/modules/discord-live/role-sweeper";
@@ -73,6 +74,8 @@ if (unnamedKids.length > 0) {
 
 // Pollers live in memory only; pick up streams that were live across the restart.
 void viewerCountPoller.resume();
+// And the ones that went live just before it, which Twitch didn't list yet.
+void resumePendingOnline();
 // Twitch wants every user token validated on boot and hourly; the sweep also
 // keeps integrations_twitch.twitch_scopes current for the scope prompts.
 twitchTokenValidator.start();

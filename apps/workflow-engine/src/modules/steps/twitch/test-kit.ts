@@ -32,6 +32,11 @@ export function noAnswer(code = "ECONNRESET", url = "/helix"): Error {
   return Object.assign(new Error("socket hang up"), { isAxiosError: true, code, config: { url } });
 }
 
+/** `schedule.findSegment` for a schedule with these streams. */
+export function findIn<T>(segments: T[]) {
+  return async (matches: (segment: T) => boolean): Promise<T | null> => segments.find(matches) ?? null;
+}
+
 /** Services whose Twitch client is `twitch` (only the parts a test touches). */
 export function servicesWith(twitch: Record<string, unknown>): StepServices {
   const api = twitch as unknown as TwitchApi;

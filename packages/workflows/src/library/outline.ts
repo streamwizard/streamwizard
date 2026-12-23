@@ -160,10 +160,13 @@ function outlineStep(node: WorkflowNode, step: StepDef, content: SharedContent, 
     label: step.label,
     name: node.label ?? null,
     isTrigger: step.kind === "trigger",
-    settings: step.fields.flatMap((field) => {
-      const value = isFieldShown(field, node.config, step) ? settingText(field, node.config[field.key], names) : null;
-      return value === null ? [] : [{ label: field.label, value }];
-    }),
+    settings: [
+      ...step.fields.flatMap((field) => {
+        const value = isFieldShown(field, node.config, step) ? settingText(field, node.config[field.key], names) : null;
+        return value === null ? [] : [{ label: field.label, value }];
+      }),
+      ...(node.ifFails ? [{ label: "If this step fails", value: "Go on with the next step" }] : []),
+    ],
     toFillIn: step.fields.filter((field) => missing.has(field.key)).map(leftOutLabel),
   };
 }

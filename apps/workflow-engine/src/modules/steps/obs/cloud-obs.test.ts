@@ -69,9 +69,12 @@ describe("switch scene", () => {
   });
 });
 
-test("OBS that is still loading is tried again", async () => {
+/** Put off for half a minute, not failed: a big collection takes longer to load than a step is tried for. */
+const WAITS = { retryAt: expect.any(Date), reason: "Your Cloud OBS was still loading." };
+
+test("OBS that is still loading is waited for", async () => {
   for (const on of ["GetSceneList", "SetCurrentProgramScene"]) {
-    await expect(switchTo("BRB", obs({ on, error: NOT_READY }))).rejects.toMatchObject({ retryable: true, userMessage: "Your Cloud OBS was still loading." });
+    expect(await switchTo("BRB", obs({ on, error: NOT_READY }))).toEqual(WAITS);
   }
 });
 
@@ -146,9 +149,9 @@ describe("show or hide a source", () => {
     const answers = { GetSceneItemList: { sceneItems: [item(1, "Webcam", true), item(2, "Webcam", true)] } };
     const attempt = (action: string, error: ObsCommandResult[]) => source({ action }, obs({ on: "SetSceneItemEnabled", error }, answers));
     const lost = { ok: false, error: "timeout" };
-    await expect(attempt("toggle", [NOT_READY, NOT_READY])).rejects.toMatchObject({ retryable: true });
+    expect(await attempt("toggle", [NOT_READY, NOT_READY])).toEqual(WAITS);
     await expect(attempt("toggle", [{ ok: true }, NOT_READY])).rejects.toMatchObject({ retryable: false });
     await expect(attempt("toggle", [NOT_READY, lost])).rejects.toMatchObject({ retryable: false });
-    await expect(attempt("hide", [{ ok: true }, NOT_READY])).rejects.toMatchObject({ retryable: true });
+    expect(await attempt("hide", [{ ok: true }, NOT_READY])).toEqual(WAITS);
   });
 });
