@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import type { JwtPayload } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import { isAuthOutage } from "../auth/auth-outage";
+import { limitedFetch } from "../lib/limited-fetch";
 
 const PROTECTED_PREFIXES = ["/dashboard", "/settings", "/account", "/deck"];
 
@@ -32,6 +33,7 @@ export async function refreshSession(request: NextRequest): Promise<RefreshedSes
   const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLIC_KEY!;
 
   const supabase = createServerClient(supabaseUrl, supabaseKey, {
+    global: { fetch: limitedFetch },
     cookies: {
       getAll() {
         return request.cookies.getAll();

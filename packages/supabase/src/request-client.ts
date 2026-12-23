@@ -1,5 +1,6 @@
 import { createServerClient, parseCookieHeader, type CookieOptions } from "@supabase/ssr";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { limitedFetch } from "./lib/limited-fetch";
 import type { Database } from "./types/supabase";
 
 export type RequestClient = SupabaseClient<Database>;
@@ -36,6 +37,7 @@ export function createRequestClient(input: RequestClientInput): RequestClient {
       },
     },
     global: {
+      fetch: limitedFetch,
       headers: { Authorization: input.authorizationHeader ?? "" },
     },
   });

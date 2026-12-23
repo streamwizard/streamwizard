@@ -29,6 +29,8 @@ Environment variables are in [env.md](env.md).
 | Bun/Hono routes acting as the signed-in user (cookie or bearer session, RLS applies) | `createRequestClient({ cookieHeader, authorizationHeader, setCookie })` | `@repo/supabase/request-client` |
 | Bun services (rest-api, bots, workers, ws-server) | `supabase` (service role) | `@repo/supabase` |
 
+**Every client gets `limitedFetch`** (`src/lib/limited-fetch.ts`) as its `global.fetch`: a call to Supabase that gets no answer ends after 30 seconds with a `TimeoutError` in `error`, and is not repeated, because a write may have happened. Files (`/storage/v1/`) and Realtime sockets have no limit. A new client factory passes it too and gets a line in `limited-fetch.test.ts`. A read that needs less uses `.abortSignal(AbortSignal.timeout(ms))`.
+
 Prefer the user-scoped client. Use a service-role client when there is no user, or, in a signed-in action or page, only **after** `getAuthContext()` / `tryAuthContext()` has authenticated the user and only for tables or RPCs whose RLS deliberately gives users no access (node and ingest keys, asset quota, Discord settings). Every such query takes `user.id` and filters on it (`selectIngestKeyForUser(admin, id, user.id)`), so it can only touch the caller's rows. Never import a service-role client into a `"use client"` file.
 
 Shared packages other than `@repo/supabase` take a `SupabaseClient<Database>` argument. Legacy: twitch-api, twitch-assets and logger still import the root `supabase` singleton.

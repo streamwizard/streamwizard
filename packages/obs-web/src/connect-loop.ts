@@ -5,6 +5,10 @@
 
 export const RETRY_DELAY_MS = 3_000;
 export const MAX_AUTO_RETRIES = 30; // ~90 seconds of waiting
+/** How long one dial may take, from asking for its URL until OBS accepted it. */
+export const DIAL_TIMEOUT_MS = 12_000;
+/** A dial that got no answer took the time of this many quick ones, so the whole wait stays the same. */
+const SILENT_DIAL_TRIES = (DIAL_TIMEOUT_MS + RETRY_DELAY_MS) / RETRY_DELAY_MS;
 
 type ObsConnectionStatus = "closed" | "connecting" | "open";
 
@@ -40,6 +44,7 @@ export function createConnectLoop(deps: ConnectLoopDeps): ConnectLoop {
   const clearTimer = deps.clearTimer ?? ((id) => clearTimeout(id as ReturnType<typeof setTimeout>));
   let state: ConnectState = { status: "closed", isAutoRetrying: false, hasTimedOut: false };
   let failures = 0;
+  // The wait for the next try, or the limit of the dial in progress.
   let timer: unknown = null;
   let socket: { close: () => void } | null = null;
   // The dial in progress. disconnect() clears it, so a URL or a close that
@@ -56,8 +61,9 @@ export function createConnectLoop(deps: ConnectLoopDeps): ConnectLoop {
     timer = null;
   };
 
-  const failed = () => {
-    failures += 1;
+  const failed = (tries = 1) => {
+    cancelTimer();
+    failures += tries;
     const again = failures < MAX_AUTO_RETRIES;
     if (again) {
       timer = setTimer(() => {
@@ -73,6 +79,15 @@ export function createConnectLoop(deps: ConnectLoopDeps): ConnectLoop {
     cancelTimer();
     const mine = {};
     dial = mine;
+    let gaveUp = false;
+    timer = setTimer(() => {
+      gaveUp = true;
+      dial = null;
+      const silent = socket;
+      socket = null;
+      silent?.close();
+      failed(SILENT_DIAL_TRIES);
+    }, DIAL_TIMEOUT_MS);
     update({ status: "connecting" });
 
     deps
@@ -82,11 +97,14 @@ export function createConnectLoop(deps: ConnectLoopDeps): ConnectLoop {
         let reached = false;
         socket = deps.open(url, {
           connected: () => {
+            if (gaveUp) return;
             reached = true;
             failures = 0;
+            cancelTimer();
             update({ status: "open", isAutoRetrying: false, hasTimedOut: false });
           },
           closed: () => {
+            if (gaveUp) return;
             socket = null;
             const wanted = dial === mine;
             if (wanted) dial = null;
