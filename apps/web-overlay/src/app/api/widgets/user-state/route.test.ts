@@ -2,12 +2,16 @@ import { afterAll, beforeAll, beforeEach, describe, expect, mock, spyOn, test } 
 import { NextRequest } from "next/server";
 
 /**
- * /api/widgets/user-state is called by sandboxed widget code with the scene's
- * subscriber token. Widgets write their own keys only: sys. keys belong to the
- * server. The user always comes from the token.
+ * /api/widgets/user-state is called by sandboxed widget code with the widget's
+ * own token, and by the overlay page with the scene's subscriber token. Widgets
+ * write their own keys only: sys. keys belong to the server. The user always
+ * comes from the token.
  */
 
 const USER_ID = "22222222-2222-4222-8222-222222222222";
+const SCENE_ID = "1111aaaa-1111-4111-8111-111111111111";
+const ITEM_ID = "3333bbbb-3333-4333-8333-333333333333";
+const SCENE_TOKEN = "ab".repeat(32);
 
 let tokenCounter = 0;
 /** A fresh token per request, so the per-token rate limit doesn't carry over. */
@@ -36,6 +40,13 @@ const write =
 beforeAll(() => {
   spyOn(overlays, "getOverlaySceneBySubscriberToken").mockImplementation((async () => ({
     data: { id: "scene-1", user_id: USER_ID },
+    error: null,
+  })) as never);
+  spyOn(overlays, "getOverlayItemWidgetAuth").mockImplementation((async (_client: unknown, itemId: string, sceneId: string) => ({
+    data:
+      itemId === ITEM_ID && sceneId === SCENE_ID
+        ? { id: itemId, type: "custom_widget", scene: { id: sceneId, user_id: USER_ID, subscriber_token: SCENE_TOKEN } }
+        : null,
     error: null,
   })) as never);
   spyOn(sentry, "reportError").mockImplementation((_error: unknown, context: string) => void reported.push(context));
@@ -81,6 +92,18 @@ describe("POST /api/widgets/user-state", () => {
       ["increment", USER_ID, "deaths", 2],
       ["delete", USER_ID, "deaths"],
     ]);
+  });
+
+  test("a widget's own token writes for the scene's owner, and only while it matches the scene token", async () => {
+    const { deriveWidgetSessionToken } = await import("@repo/schemas/widgets/session-token");
+    const current = (await deriveWidgetSessionToken(SCENE_TOKEN, SCENE_ID, ITEM_ID))!;
+    const stale = (await deriveWidgetSessionToken("cd".repeat(32), SCENE_ID, ITEM_ID))!;
+
+    expect((await post({ op: "increment", key: "deaths", value: 1 }, current)).status).toBe(200);
+    expect((await post({ op: "increment", key: "deaths", value: 1 }, stale)).status).toBe(403);
+    expect((await post({ op: "increment", key: "deaths", value: 1 }, `${current}0`)).status).toBe(403);
+    expect((await post({ key: "sys.stream_id", value: 1 }, current)).status).toBe(403);
+    expect(writes).toEqual([["increment", USER_ID, "deaths", 1]]);
   });
 
   test("refuses sys. keys for every operation, as server-only", async () => {

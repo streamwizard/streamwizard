@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { reportError } from "@repo/sentry";
-import { bearerToken, corsHeaders, isPlausibleToken, isRateLimited, userIdForToken } from "@/lib/widget-api";
+import { bearerToken, corsHeaders, isRateLimited, isWidgetApiToken, userIdForToken } from "@/lib/widget-api";
 import { userStateService } from "@/lib/user-state-service";
 
 /**
@@ -44,7 +44,7 @@ export async function GET(req: NextRequest) {
   if (!token) {
     return NextResponse.json({ error: "Missing token" }, { status: 400, headers });
   }
-  if (!isPlausibleToken(token)) return unauthorized(req);
+  if (!isWidgetApiToken(token)) return unauthorized(req);
   if (isRateLimited(token)) {
     return NextResponse.json({ error: "Too many requests" }, { status: 429, headers });
   }
@@ -97,7 +97,7 @@ export async function POST(req: NextRequest) {
       { status: 400, headers }
     );
   }
-  if (!isPlausibleToken(token)) return unauthorized(req);
+  if (!isWidgetApiToken(token)) return unauthorized(req);
   if (isRateLimited(token)) {
     return NextResponse.json({ error: "Too many requests" }, { status: 429, headers });
   }
