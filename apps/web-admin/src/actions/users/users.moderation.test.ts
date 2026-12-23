@@ -60,7 +60,8 @@ mock.module("@/lib/env", () => ({ env: {} }));
 mock.module("next/cache", () => ({ revalidatePath: () => {} }));
 const realSentry = await import("@repo/sentry");
 mock.module("@repo/sentry", () => ({ ...realSentry, reportError: () => {} }));
-mock.module("@/lib/ws-revoke", () => ({ revokeWsSockets: async () => {} }));
+const realWsRevoke = await import("@/lib/ws-revoke");
+mock.module("@/lib/ws-revoke", () => ({ ...realWsRevoke, revokeWsSockets: async () => {} }));
 const realAdmin = await import("@repo/supabase/next/admin");
 mock.module("@repo/supabase/next/admin", () => ({
   ...realAdmin,
