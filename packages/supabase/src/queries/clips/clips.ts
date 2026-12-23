@@ -324,8 +324,9 @@ export interface ShowcaseClipRow {
 
 /**
  * Top clips by views for the public showcase, capped per broadcaster so one
- * channel cannot fill the row. Service role only: callers cache the result
- * server-side, and it returns no account ids.
+ * channel cannot fill the row, without channels that switched their clips off
+ * (user_preferences.show_clips_publicly). Service role only: callers cache the
+ * result server-side, and it returns no account ids.
  */
 export async function getShowcaseClips(client: DBClient, limit: number, perBroadcaster: number): Promise<ShowcaseClipRow[]> {
   // Cast until gen-types picks the function up from the deployed schema.
@@ -335,6 +336,13 @@ export async function getShowcaseClips(client: DBClient, limit: number, perBroad
   } as never);
   if (error) throw error;
   return (data ?? []) as ShowcaseClipRow[];
+}
+
+/** Of these Twitch names, the ones (lower case) whose owner keeps their clips off our public pages. Service role only. */
+export async function getHiddenShowcaseChannels(client: DBClient, names: string[]): Promise<Set<string>> {
+  const { data, error } = await client.rpc("get_hidden_showcase_channels", { p_names: names });
+  if (error) throw error;
+  return new Set(data);
 }
 
 export async function countClipsByUserId(client: DBClient, userId: string): Promise<number> {

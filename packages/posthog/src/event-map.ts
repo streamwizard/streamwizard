@@ -19,6 +19,7 @@ interface Preferences {
   show_stream_stats?: boolean;
   discord_live_notifications?: boolean;
   discord_live_role?: boolean;
+  show_clips_publicly?: boolean;
   onboarding_completed?: boolean;
 }
 

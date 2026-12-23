@@ -1,8 +1,10 @@
 /**
  * What "Download my data" (GDPR Art. 15 and 20) exports, table by table, and
- * what it leaves out on purpose. data-export.test.ts fails when a migration
- * adds a table with a user_id or broadcaster_id column that is in neither
- * list, so a new table can't silently drop out of the export.
+ * what it leaves out on purpose. Every table in the database has a place in
+ * one of the three lists below, whatever its columns are called: a user's data
+ * also sits in tables that only point at another row of theirs.
+ * data-export.test.ts fails for a table that is in none of them, so a new
+ * table can't silently drop out of the export.
  */
 
 import { maskDiscordWebhookUrl } from "@repo/schemas/discord-webhook";
@@ -119,6 +121,36 @@ export const EXPORT_TABLES: ExportSpec[] = [
     // Everything but subscriber_token, the overlay URL's credential.
     columns: OVERLAY_SCENE_EXPORT_COLUMNS,
   },
+  // What is on each overlay. The foreign keys these embeds name are checked in
+  // supabase/tests/database/data_export_joins.test.sql.
+  {
+    key: "overlay_items",
+    table: "overlay_items",
+    column: "scene_id",
+    owner: "user",
+    embed: "overlay_scenes!overlay_items_scene_id_fkey!inner()",
+    ownerThrough: "overlay_scenes.user_id",
+    orderBy: ["scene_id", "id"],
+    pageSize: 200,
+  },
+  {
+    key: "overlay_item_groups",
+    table: "overlay_item_groups",
+    column: "scene_id",
+    owner: "user",
+    embed: "overlay_scenes!overlay_item_groups_scene_id_fkey!inner()",
+    ownerThrough: "overlay_scenes.user_id",
+    orderBy: ["scene_id", "id"],
+  },
+  {
+    key: "overlay_obs_loads",
+    table: "overlay_scene_obs_loads",
+    column: "scene_id",
+    owner: "user",
+    embed: "overlay_scenes!overlay_scene_obs_loads_scene_id_fkey!inner()",
+    ownerThrough: "overlay_scenes.user_id",
+    orderBy: ["scene_id"],
+  },
   { key: "widgets", table: "overlay_widgets", column: "user_id", owner: "user" },
   { key: "widget_instances", table: "overlay_widget_instances", column: "user_id", owner: "user" },
   { key: "widget_library", table: "overlay_widget_library_entries", column: "user_id", owner: "user" },
@@ -171,7 +203,15 @@ export const EXPORT_TABLES: ExportSpec[] = [
   { key: "clip_folder_junction", table: "clip_folder_junction", column: "user_id", owner: "user" },
   { key: "twitch_clip_syncs", table: "twitch_clip_syncs", column: "user_id", owner: "user" },
   { key: "pending_clips", table: "pending_clips", column: "broadcaster_id", owner: "broadcaster" },
-  { key: "commands", table: "commands", column: "channel_id", owner: "broadcaster" },
+  {
+    key: "commands",
+    table: "commands",
+    column: "channel_id",
+    owner: "broadcaster",
+    // The text of a command they wrote themselves is in a table of its own.
+    embed: "custom_commands!commands_custom_command_id_fkey(command, message, action, created_at)",
+    orderBy: ["id"],
+  },
   { key: "vods", table: "vods", column: "broadcaster_id", owner: "broadcaster" },
   { key: "stream_events", table: "stream_events", column: "broadcaster_id", owner: "broadcaster" },
   { key: "stream_viewer_counts", table: "stream_viewer_counts", column: "broadcaster_id", owner: "broadcaster" },
@@ -212,6 +252,17 @@ export const EXPORT_TABLES: ExportSpec[] = [
   },
   { key: "ingest_session_stats", table: "ingest_session_stats", column: "user_id", owner: "user" },
 
+  // What happened to the account, kept for 30 days. Without the payload, which
+  // names the staff member who did it and what they noted.
+  {
+    key: "account_events",
+    table: "platform_events",
+    column: "subject_user_id",
+    owner: "user",
+    columns: "id, event_type, created_at",
+    orderBy: ["created_at", "id"],
+  },
+
   // Discord: live notifications for the user's channel
   { key: "discord_live_posts", table: "discord_live_posts", column: "user_id", owner: "user" },
   { key: "discord_live_roles", table: "discord_live_roles", column: "user_id", owner: "user" },
@@ -225,16 +276,146 @@ export const EXPORT_TABLES: ExportSpec[] = [
   { key: "discord_voice_rename_blocks", table: "discord_voice_rename_blocks", column: "discord_user_id", owner: "discord" },
   { key: "discord_tickets", table: "discord_tickets", column: "opener_discord_user_id", owner: "discord" },
   { key: "discord_ticket_messages", table: "discord_ticket_messages", column: "author_discord_id", owner: "discord" },
+  {
+    key: "discord_ticket_answers",
+    table: "discord_ticket_answers",
+    column: "ticket_id",
+    owner: "discord",
+    embed: "discord_tickets!discord_ticket_answers_ticket_id_fkey!inner()",
+    ownerThrough: "discord_tickets.opener_discord_user_id",
+    orderBy: ["ticket_id", "position", "id"],
+  },
+  {
+    key: "discord_ticket_memberships",
+    table: "discord_ticket_members",
+    column: "discord_user_id",
+    owner: "discord",
+    // Without who added them: that is someone else's id.
+    columns: "ticket_id, name, added_at",
+    orderBy: ["ticket_id"],
+  },
+  {
+    key: "discord_ticket_actions",
+    table: "discord_ticket_events",
+    column: "actor_discord_id",
+    owner: "discord",
+    // What they did themselves. The target is someone else.
+    columns: "id, ticket_id, type, detail, created_at",
+    orderBy: ["created_at", "id"],
+  },
+  {
+    key: "discord_voice_channels",
+    table: "discord_voice_channels",
+    column: "owner_discord_user_id",
+    owner: "discord",
+    // Without banned_user_ids, which are other people.
+    columns: "channel_id, guild_id, locked, hidden, created_at, updated_at",
+    orderBy: ["channel_id"],
+  },
 ];
 
-/** Tables with a user_id or broadcaster_id column that the export leaves out, and why. */
+/** Tables with data about users that the export leaves out, and why. */
 export const EXPORT_EXCLUSIONS: Record<string, string> = {
   banned_accounts: "A banned account can't sign in to use the download; handled by hand on request.",
   cms_agent_keys: "Keys of admins' AI agents, not streamer accounts; the admin page lists them.",
   workflow_waits: "Where a run waits for its next event, kept for minutes; the run itself is in workflow_runs.",
   obs_auto_switcher_outages: "Since when the stream is gone, kept only until it is back or stopped.",
   cms_authors: "Staff author profiles for the blog, not streamer accounts; handled by hand on request.",
+  banned_identities: "The sign-in ids of a banned account; same reason as banned_accounts.",
+  discord_settings_audit: "Which staff member changed what in our Discord server's settings; handled by hand on request.",
+  users: "Read on its own by exportUserData: it is the profile at the top of the file.",
+  workflow_resource_refs: "An index of what a workflow's steps point at; the steps themselves are in workflow_revisions.",
 };
+
+/** Tables that hold nothing about users, and why. */
+export const TABLES_WITHOUT_USER_DATA: { why: string; tables: string[] }[] = [
+  {
+    why: "Our catalog: what every account can pick from, the same for everyone.",
+    tables: [
+      "default_chat_commands",
+      "overlay_template_items",
+      "overlay_templates",
+      "overlay_widget_templates",
+      "plans",
+      "products",
+      "workflow_plan_limits",
+      "workflow_templates",
+    ],
+  },
+  {
+    why: "Posts and guides our team writes, with their files, drafts, notes and numbers. The people named in them are staff.",
+    tables: [
+      "cms_agent_writes",
+      "cms_assets",
+      "cms_categories",
+      "cms_comments",
+      "cms_content",
+      "cms_content_authors",
+      "cms_content_categories",
+      "cms_content_published",
+      "cms_content_stats",
+      "cms_content_tags",
+      "cms_guide_sections",
+      "cms_old_posts_reports",
+      "cms_page_redirects",
+      "cms_preview_tokens",
+      "cms_proposals",
+      "cms_related_content",
+      "cms_replaced_files",
+      "cms_revalidate_queue",
+      "cms_revisions",
+      "cms_schedule_failures",
+      "cms_slug_redirects",
+      "cms_tags",
+      "reader_comment_posts",
+    ],
+  },
+  {
+    why: "How our Discord server is set up and what our team posts there. The people named in them are staff.",
+    tables: [
+      "discord_activity_ignored_channels",
+      "discord_activity_settings",
+      "discord_announcements",
+      "discord_built_messages",
+      "discord_command_permissions",
+      "discord_guild_settings",
+      "discord_log_event_settings",
+      "discord_ticket_categories",
+      "discord_ticket_form_fields",
+      "discord_ticket_products",
+      "discord_ticket_settings",
+      "discord_ticket_tags",
+      "discord_voice_hubs",
+      "discord_voice_settings",
+    ],
+  },
+  {
+    why: "Our servers, their keys, backups and alerts.",
+    tables: [
+      "alert_events",
+      "alert_locks",
+      "alert_notification_config",
+      "alert_rule_config",
+      "alert_state",
+      "backup_events",
+      "backup_poll_state",
+      "ingest_node_api_keys",
+      "ingest_nodes",
+      "obs_node_api_keys",
+      "obs_nodes",
+      "proxmox_vm_alert_settings",
+      "twitch_app_token",
+    ],
+  },
+  {
+    why: "Numbers of StreamWizard's own social channels.",
+    tables: ["social_channel_days", "social_channel_snapshots", "social_post_snapshots", "social_posts", "social_traffic_days"],
+  },
+  {
+    why: "Public answers from Twitch, kept for a few days and not tied to an account.",
+    tables: ["twitch_asset_cache"],
+  },
+];
 
 /** Secrets that exist for the account but are never put in the file. */
 export const SECRETS_NOT_EXPORTED = [

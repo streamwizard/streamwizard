@@ -58,6 +58,7 @@ export async function ClipsVods({
   showHeader = true,
 }: { showProductLink?: boolean; showHeader?: boolean } = {}) {
   const clips = await getShowcaseClips();
+  if (clips.length === 0) return null;
 
   return (
     <section id="clip-library" className="relative scroll-mt-24 py-20">

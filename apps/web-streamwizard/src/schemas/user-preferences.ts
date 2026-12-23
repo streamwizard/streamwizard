@@ -7,4 +7,5 @@ export const userPreferencesSchema = z.object({
   show_stream_stats: z.boolean().optional(),
   discord_live_notifications: z.boolean().optional(),
   discord_live_role: z.boolean().optional(),
+  show_clips_publicly: z.boolean().optional(),
 });

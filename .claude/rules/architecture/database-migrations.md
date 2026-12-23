@@ -14,6 +14,7 @@ The CI check catches ordering problems, not insecure SQL. These rules cover the 
 ## Tables
 
 - **Every new table enables RLS** in the same migration that creates it (`alter table ... enable row level security`). No exceptions.
+- **Every new table gets a place in "Download my data"** (`packages/supabase/src/queries/users/data-export-tables.ts`): exported, left out with the reason, or holding nothing about users. Judge it by what the rows say, not by a `user_id` column; a row that points at a user's row is theirs too. `data-export.test.ts` fails until you choose.
 - **Write the policies with the table.** Owner access compares `user_id` to `(select auth.uid())` (the `select` wrapper lets Postgres cache it per statement). Admin access uses the existing helpers (`is_strong_admin()`), never a hand-written role check.
 - **Ownership without a `user_id`:** tables keyed by a Twitch channel compare the column with the caller's channel, `broadcaster_id = (select public.jwt_broadcaster_id())`. The `select` wrapper runs the lookup once per statement and lets the column's index be used; never call a function with the column as its argument (`user_owns_channel(broadcaster_id)`), which runs for every row. Child rows (overlay items, groups, widget instances) check the parent: `EXISTS (SELECT 1 FROM public.overlay_scenes s WHERE s.id = <table>.scene_id AND s.user_id = (SELECT auth.uid()))`, in both `USING` and `WITH CHECK`, so a row can't be moved under someone else's parent.
 - **Policies name their role** (`to authenticated`), never the implicit `public`.

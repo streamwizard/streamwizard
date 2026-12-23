@@ -1,10 +1,12 @@
 import "server-only";
 import { unstable_cache } from "next/cache";
+import { reportError } from "@repo/sentry";
 import { createAdminClient } from "@repo/supabase/next/admin";
-import { getShowcaseClips as queryShowcaseClips } from "@repo/supabase/queries/clips/clips";
+import { getHiddenShowcaseChannels, getShowcaseClips as queryShowcaseClips } from "@repo/supabase/queries/clips/clips";
 import { formatClipDuration } from "@/lib/format";
 import { getGameNames } from "@/lib/twitch/twitch-games";
 import { fallbackClipCards, type RealClipCard } from "@/components/public/home/demo-data";
+import { SHOWCASE_CLIPS_TAG } from "@/lib/public/showcase-clips-tag";
 
 /*
  * Clips for the landing-page marquee, via the get_showcase_clips RPC (top
@@ -17,6 +19,9 @@ import { fallbackClipCards, type RealClipCard } from "@/components/public/home/d
  * their owner only, the cookie-bound server client cannot be used inside
  * unstable_cache, and the function returns only public clip columns (no
  * account ids).
+ *
+ * A streamer can keep their clips off these pages (Settings → Preferences,
+ * user_preferences.show_clips_publicly). Saving it off empties this cache.
  */
 
 /* Clips the marquee scrolls and the filter demo below it works on. */
@@ -34,6 +39,22 @@ function isRenderableThumbnail(url: string): boolean {
     return ALLOWED_THUMBNAIL_HOSTS.has(new URL(url).hostname);
   } catch {
     return false;
+  }
+}
+
+/**
+ * The fixed example clips, without the channels that keep theirs off our
+ * public pages. None at all when that can't be checked: off always means off,
+ * and the sections leave themselves out without clips.
+ */
+async function exampleClips(): Promise<RealClipCard[]> {
+  try {
+    const names = [...new Set(fallbackClipCards.map((clip) => clip.broadcaster))];
+    const hidden = await getHiddenShowcaseChannels(createAdminClient(), names);
+    return fallbackClipCards.filter((clip) => !hidden.has(clip.broadcaster.toLowerCase()));
+  } catch (error) {
+    reportError(error, "showcase-clips.examples");
+    return [];
   }
 }
 
@@ -63,14 +84,15 @@ async function fetchShowcaseClips(size = SHOWCASE_SIZE, perBroadcaster = 2): Pro
     // local stack), so live clips come first and the snapshot pads the rest.
     if (live.length >= size) return live;
     const seen = new Set(live.map((clip) => clip.id));
-    return [...live, ...fallbackClipCards.filter((clip) => !seen.has(clip.id))].slice(0, size);
+    return [...live, ...(await exampleClips()).filter((clip) => !seen.has(clip.id))].slice(0, size);
   } catch {
-    return fallbackClipCards;
+    return exampleClips();
   }
 }
 
 export const getShowcaseClips = unstable_cache(() => fetchShowcaseClips(), ["showcase-clips", "v5"], {
   revalidate: 3600,
+  tags: [SHOWCASE_CLIPS_TAG],
 });
 
 /**
@@ -85,4 +107,5 @@ export const getShowcaseClips = unstable_cache(() => fetchShowcaseClips(), ["sho
  */
 export const getRotatorClips = unstable_cache(() => fetchShowcaseClips(24, 5), ["rotator-clips", "v1"], {
   revalidate: 3600,
+  tags: [SHOWCASE_CLIPS_TAG],
 });

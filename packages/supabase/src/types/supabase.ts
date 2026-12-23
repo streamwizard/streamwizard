@@ -5759,6 +5759,7 @@ export type Database = {
           id: string
           memes_enabled: boolean
           onboarding_completed: boolean
+          show_clips_publicly: boolean
           show_stream_stats: boolean
           sync_clips_on_end: boolean
           theme: Database["public"]["Enums"]["theme_type"] | null
@@ -5772,6 +5773,7 @@ export type Database = {
           id?: string
           memes_enabled?: boolean
           onboarding_completed?: boolean
+          show_clips_publicly?: boolean
           show_stream_stats?: boolean
           sync_clips_on_end?: boolean
           theme?: Database["public"]["Enums"]["theme_type"] | null
@@ -5785,6 +5787,7 @@ export type Database = {
           id?: string
           memes_enabled?: boolean
           onboarding_completed?: boolean
+          show_clips_publicly?: boolean
           show_stream_stats?: boolean
           sync_clips_on_end?: boolean
           theme?: Database["public"]["Enums"]["theme_type"] | null
@@ -7281,6 +7284,10 @@ export type Database = {
           view_count: number
           vod_offset: number
         }[]
+      }
+      get_hidden_showcase_channels: {
+        Args: { p_names: string[] }
+        Returns: string[]
       }
       get_label_period_leaders: {
         Args: { p_broadcaster_id: string }
