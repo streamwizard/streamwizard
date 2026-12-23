@@ -1,5 +1,5 @@
 -- A Twitch identity added to an existing account gets its channel row at once
--- (20270103120000), with the same rules as a Twitch sign-in (20261222160000).
+-- (20270203120000), with the same rules as a Twitch sign-in (20261222160000).
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
