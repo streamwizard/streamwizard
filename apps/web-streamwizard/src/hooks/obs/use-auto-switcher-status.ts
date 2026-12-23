@@ -3,9 +3,8 @@
 import { useEffect, useState } from "react";
 import type { AutoSwitcherStatus } from "@repo/schemas/auto-switcher/auto-switcher";
 import { withProgress } from "@repo/obs-web/auto-switcher-status-text";
-import { supabase } from "@repo/supabase/next/client";
-import { env } from "@/lib/env";
 import { connectStatusSocket } from "./status-socket";
+import { userChannel } from "./user-channel";
 
 // The engine heartbeats every 5s while a stream is being watched; if we go
 // this long without one, treat the status as stale rather than showing a
@@ -19,11 +18,7 @@ export function useAutoSwitcherStatus(): { status: AutoSwitcherStatus | null; co
   useEffect(() => {
     let staleTimer: ReturnType<typeof setTimeout> | null = null;
     const stop = connectStatusSocket({
-      getToken: async () => (await supabase.auth.getSession()).data.session?.access_token ?? null,
-      open: (token) =>
-        new WebSocket(
-          `${env.NEXT_PUBLIC_WS_SERVER_URL}/ws?role=subscriber&token=${encodeURIComponent(token)}&channels=streamwizard.auto_switcher_status`,
-        ),
+      ...userChannel("streamwizard.auto_switcher_status"),
       onConnected: setConnected,
       onMessage: (data) => {
         try {

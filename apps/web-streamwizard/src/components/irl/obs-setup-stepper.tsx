@@ -23,6 +23,8 @@ interface ObsSetupStepperProps {
   launching: boolean;
   togglingContainer: boolean;
   launchError: string | null;
+  /** The instance or its node couldn't be looked up; the page says so. */
+  loadFailed: boolean;
   onLaunch: () => void;
   onStartContainer: () => void;
   obsStatus: "closed" | "connecting" | "open";
@@ -57,6 +59,7 @@ export function ObsSetupStepper({
   launching,
   togglingContainer,
   launchError,
+  loadFailed,
   onLaunch,
   onStartContainer,
   obsStatus,
@@ -160,7 +163,7 @@ export function ObsSetupStepper({
               <div>
                 <Button
                   onClick={!instanceId ? onLaunch : onStartContainer}
-                  disabled={!canInteract || !canLaunch || containerBusy}
+                  disabled={!canInteract || !canLaunch || containerBusy || loadFailed}
                 >
                   {containerBusy ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
@@ -199,7 +202,7 @@ export function ObsSetupStepper({
                   Retry connection
                 </Button>
               </div>
-            ) : containerRunning ? (
+            ) : containerRunning && !loadFailed ? (
               <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 {isBooting ? "Booting…" : "Connecting…"}

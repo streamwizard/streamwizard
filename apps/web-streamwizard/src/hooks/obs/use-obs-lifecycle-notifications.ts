@@ -30,6 +30,8 @@ interface UseObsLifecycleNotificationsOptions {
   selfInitiatedRef: MutableRefObject<boolean>;
   /** Imperative side-effects the page still owns (disconnect / reconnect / hydrate). */
   onEvent: (payload: ObsInstanceLifecyclePayload) => void;
+  /** After the socket was gone: the event the page missed, if any. */
+  findMissedEvent: () => Promise<ObsInstanceLifecyclePayload | null>;
 }
 
 /**
@@ -39,7 +41,12 @@ interface UseObsLifecycleNotificationsOptions {
  * payload off to the page for the imperative work. Keeps both surfaces telling
  * the same story.
  */
-export function useObsLifecycleNotifications({ instanceId, selfInitiatedRef, onEvent }: UseObsLifecycleNotificationsOptions) {
+export function useObsLifecycleNotifications({
+  instanceId,
+  selfInitiatedRef,
+  onEvent,
+  findMissedEvent,
+}: UseObsLifecycleNotificationsOptions) {
   const [stopReason, setStopReason] = useState<ObsStopReason | null>(null);
   const [transition, setTransition] = useState<ObsTransition | null>(null);
   const clearStopReason = useCallback(() => setStopReason(null), []);
@@ -122,7 +129,7 @@ export function useObsLifecycleNotifications({ instanceId, selfInitiatedRef, onE
     [instanceId, selfInitiatedRef, onEvent],
   );
 
-  useObsInstanceLifecycle(handle);
+  useObsInstanceLifecycle({ onEvent: handle, findMissedEvent });
 
   return { stopReason, clearStopReason, setStopReason, transition };
 }

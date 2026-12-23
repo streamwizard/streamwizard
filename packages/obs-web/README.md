@@ -20,7 +20,7 @@ Other viewer exports: `selkiesViewerRoot()` (the page URL without a ticket), `Cl
 ## Other entry points
 
 - `ws-ticket.ts`: `mintWsUrl()` and `mintSelkiesViewerUrl()`, single-use tickets from the node, minted with a node token.
-- `use-obs-websocket.ts`: obs-websocket connection hook.
+- `use-obs-websocket.ts`: obs-websocket connection hook. `connect-loop.ts` decides when it dials, tries again and gives up.
 - `auto-switcher-form.tsx`: the whole auto switcher settings page (status block, place cards, scenes, options, save bar). The app passes the server actions. The other `auto-switcher-*` files are its parts.
 
 Subpaths, for a page that needs only a part and should not load the form:
