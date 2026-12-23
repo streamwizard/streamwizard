@@ -11,7 +11,7 @@ import {
   patchIngestNodeMeSchema,
 } from "@/modules/ingest-nodes/schemas";
 import { storeSessionStats } from "@/modules/ingest-nodes/session-stats";
-import { checkSession, endSession, openSession } from "@/modules/ingest-nodes/sessions";
+import { checkSession, endOpenSessions, endSession, openSession } from "@/modules/ingest-nodes/sessions";
 import { issueWsToken } from "@/modules/ingest-nodes/ws-token";
 
 // /api/ingest-nodes: called by ingest-server. /claim is open (one-time token
@@ -60,6 +60,11 @@ ingestNodeRoutes.post("/me/ws-token", ingestNodeAuth(), async (c) => {
   if (result.ok) return c.json({ token: result.token, ws_server_url: result.ws_server_url });
   if (result.reason === "unavailable") return c.json({ error: "No ws-server in this environment" }, 404);
   return c.json({ error: "Node not found" }, 404);
+});
+
+// Sent once when the node starts, for sessions its previous run left open.
+ingestNodeRoutes.post("/me/sessions/end-open", ingestNodeAuth(), async (c) => {
+  return c.json({ ended: await endOpenSessions(c.var.ingestNodeId) });
 });
 
 // Sessions the calling node opens, ends and reports stats for. The node never

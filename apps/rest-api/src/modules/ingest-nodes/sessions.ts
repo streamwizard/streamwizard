@@ -8,7 +8,7 @@ import {
   insertIngestSession,
   touchStreamKey,
 } from "@repo/supabase/queries/ingest/ingest";
-import { getValidIngestSession } from "@repo/supabase/queries/ingest/node-sessions";
+import { endOpenIngestSessionsForNode, getValidIngestSession } from "@repo/supabase/queries/ingest/node-sessions";
 import { MissLimiter } from "@repo/ttl-cache/miss-limiter";
 import { endIngestSessionOnWsServer, postInternalBroadcast, registerIngestSessionOnWs } from "@/lib/ws-server";
 import type { OpenIngestSessionInput } from "@/modules/ingest-nodes/schemas";
@@ -178,10 +178,26 @@ export async function endSession(nodeId: string, id: string, bitrate: number | n
   if (!ended) return false;
 
   void endIngestSessionOnWsServer(id);
-  if (ended.endedNow) {
-    // The node used to send this itself. The auto-switcher drops the session
-    // at once instead of waiting for its stats to time out.
-    void postInternalBroadcast(ended.user_id, "streamwizard.ingest_session_ended", { session_id: id, node_id: nodeId });
-  }
+  if (ended.endedNow) broadcastSessionEnded(nodeId, id, ended.user_id);
   return true;
+}
+
+/** The node used to send this itself. The auto-switcher drops the session at
+ *  once instead of waiting for its stats to time out. */
+function broadcastSessionEnded(nodeId: string, sessionId: string, userId: string): void {
+  void postInternalBroadcast(userId, "streamwizard.ingest_session_ended", { session_id: sessionId, node_id: nodeId });
+}
+
+/**
+ * POST /api/ingest-nodes/me/sessions/end-open: ends every session the node
+ * still has open, left by a run that stopped without ending them. The node
+ * calls it once at start, before it takes any streamer. Returns how many.
+ */
+export async function endOpenSessions(nodeId: string): Promise<number> {
+  const ended = await endOpenIngestSessionsForNode(supabase, nodeId);
+  for (const session of ended) {
+    void endIngestSessionOnWsServer(session.id);
+    broadcastSessionEnded(nodeId, session.id, session.user_id);
+  }
+  return ended.length;
 }

@@ -4,7 +4,8 @@ import { Hono } from "hono";
 
 // What a node asks about its running sessions: GET /sessions/:id every minute
 // (a 404 with `revoked: true` ends the stream, any other failure lets it go
-// on). And what rest-api reports when a session can't open.
+// on), what rest-api reports when a session can't open, and
+// POST /me/sessions/end-open when the node starts.
 
 mock.module("@repo/supabase", () => ({ supabase: {} }));
 mock.module("@/env", () => ({ env: { NODE_TOKEN_PUBLIC_JWKS: undefined, WS_SERVER_URL: "ws://ws.test" } }));
@@ -24,22 +25,28 @@ const newKeyId = () => crypto.randomUUID();
 
 let app: Hono;
 let valid: ReturnType<typeof spyOn<typeof sessionQueries, "getValidIngestSession">>;
+let endOpen: ReturnType<typeof spyOn<typeof sessionQueries, "endOpenIngestSessionsForNode">>;
 let outputKeys: ReturnType<typeof spyOn<typeof ingestQueries, "getOutputKeysForKey">>;
 let endOne: ReturnType<typeof spyOn<typeof ingestQueries, "endIngestSession">>;
 let insert: ReturnType<typeof spyOn<typeof ingestQueries, "insertIngestSession">>;
 let owner: ReturnType<typeof spyOn<typeof ingestQueries, "getStreamKeyOwner">>;
 let report: ReturnType<typeof spyOn<typeof sentry, "reportError">>;
+let wsEnd: ReturnType<typeof spyOn<typeof wsServer, "endIngestSessionOnWsServer">>;
+let broadcast: ReturnType<typeof spyOn<typeof wsServer, "postInternalBroadcast">>;
 
 beforeAll(async () => {
   spyOn(nodeQueries, "lookupIngestNodeByApiKeyHash").mockResolvedValue(NODE);
   spyOn(ingestQueries, "touchStreamKey").mockResolvedValue(undefined);
   spyOn(wsServer, "registerIngestSessionOnWs").mockResolvedValue(undefined);
   valid = spyOn(sessionQueries, "getValidIngestSession");
+  endOpen = spyOn(sessionQueries, "endOpenIngestSessionsForNode");
   outputKeys = spyOn(ingestQueries, "getOutputKeysForKey");
   endOne = spyOn(ingestQueries, "endIngestSession");
   insert = spyOn(ingestQueries, "insertIngestSession");
   owner = spyOn(ingestQueries, "getStreamKeyOwner");
   report = spyOn(sentry, "reportError");
+  wsEnd = spyOn(wsServer, "endIngestSessionOnWsServer");
+  broadcast = spyOn(wsServer, "postInternalBroadcast");
 
   const { ingestNodeRoutes } = await import("@/modules/ingest-nodes/routes");
   app = new Hono();
@@ -49,9 +56,12 @@ afterAll(() => mock.restore());
 
 beforeEach(() => {
   report.mockReset().mockReturnValue(undefined);
+  wsEnd.mockReset().mockResolvedValue(undefined);
+  broadcast.mockReset().mockResolvedValue(undefined);
   endOne.mockReset().mockResolvedValue({ user_id: USER, endedNow: true });
   outputKeys.mockReset().mockResolvedValue({ data: [{ output_key: "out-1" }, { output_key: "out-2" }], error: null });
   valid.mockReset();
+  endOpen.mockReset();
   insert.mockReset().mockResolvedValue({ data: { id: SESSION }, error: null } as never);
   owner.mockReset();
 });
@@ -158,5 +168,37 @@ describe("POST /sessions that can't open", () => {
       userId: USER,
       keyId,
     });
+  });
+});
+
+describe("POST /me/sessions/end-open", () => {
+  it("ends what the node still had open and tells ws-server and the auto switcher", async () => {
+    const other = { id: "5e550000-0000-4000-8000-000000000012", user_id: "0e0e0000-0000-4000-8000-000000000012" };
+    endOpen.mockResolvedValue([{ id: SESSION, user_id: USER }, other]);
+    const res = await call("POST", "/me/sessions/end-open", {});
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ended: 2 });
+    expect(endOpen.mock.calls[0]![1]).toBe(NODE);
+    expect(wsEnd.mock.calls).toEqual([[SESSION], [other.id]]);
+    expect(broadcast.mock.calls).toEqual([
+      [USER, "streamwizard.ingest_session_ended", { session_id: SESSION, node_id: NODE }],
+      [other.user_id, "streamwizard.ingest_session_ended", { session_id: other.id, node_id: NODE }],
+    ]);
+  });
+
+  it("answers 0 when nothing was open", async () => {
+    endOpen.mockResolvedValue([]);
+    expect(await (await call("POST", "/me/sessions/end-open", {})).json()).toEqual({ ended: 0 });
+    expect(broadcast).not.toHaveBeenCalled();
+  });
+
+  it("a database error is a 500, so the node tries again", async () => {
+    endOpen.mockRejectedValue(new Error("end-open refused"));
+    expect((await call("POST", "/me/sessions/end-open", {})).status).toBe(500);
+  });
+
+  it("needs a node API key", async () => {
+    expect((await call("POST", "/me/sessions/end-open", {}, null)).status).toBe(401);
+    expect(endOpen).not.toHaveBeenCalled();
   });
 });

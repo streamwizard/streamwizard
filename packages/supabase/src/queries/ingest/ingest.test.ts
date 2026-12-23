@@ -8,7 +8,7 @@ process.env.TOKEN_ENCRYPTION_KEY ??= randomBytes(32).toString("hex");
 
 const { encryptToken } = await import("../../crypto");
 const { getOutputKeysForKey, getStreamKeyOwner, hashStreamKey, setIngestKeysActiveForUser } = await import("./ingest");
-const { getValidIngestSession } = await import("./node-sessions");
+const { endOpenIngestSessionsForNode, getValidIngestSession } = await import("./node-sessions");
 
 /**
  * An ingest key only opens a session while its owner holds a plan that may
@@ -323,5 +323,31 @@ describe("getValidIngestSession", () => {
         getValidIngestSession(failingOn(table, tables()), "session-1", "node-1", "cloud_obs"),
       ).rejects.toMatchObject({ message: "connection refused" });
     }
+  });
+});
+
+describe("endOpenIngestSessionsForNode", () => {
+  const sessions = () => [
+    { id: "open-1", user_id: "u1", node_id: "node-1", ended_at: null as string | null },
+    { id: "open-2", user_id: "u2", node_id: "node-1", ended_at: null },
+    { id: "ended", user_id: "u1", node_id: "node-1", ended_at: "2026-11-02T10:00:00.000Z" },
+    { id: "other-node", user_id: "u1", node_id: "node-2", ended_at: null },
+  ];
+
+  test("ends that node's open sessions and leaves the rest alone", async () => {
+    const rows = sessions();
+    const ended = await endOpenIngestSessionsForNode(fakeClient({ ingest_sessions: rows }), "node-1");
+    expect(ended.map((s) => [s.id, s.user_id])).toEqual([
+      ["open-1", "u1"],
+      ["open-2", "u2"],
+    ]);
+    expect(rows.slice(0, 2).every((row) => row.ended_at !== null)).toBe(true);
+    expect(rows.slice(2).map((row) => row.ended_at)).toEqual(["2026-11-02T10:00:00.000Z", null]);
+  });
+
+  test("throws on a database error", async () => {
+    await expect(
+      endOpenIngestSessionsForNode(failingOn("ingest_sessions", { ingest_sessions: sessions() }), "node-1"),
+    ).rejects.toMatchObject({ message: "connection refused" });
   });
 });

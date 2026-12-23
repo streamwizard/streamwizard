@@ -45,3 +45,22 @@ export async function getValidIngestSession(
   if (!(await usersWithActiveSubscription(client, [data.user_id], productId)).has(data.user_id)) return null;
   return { user_id: data.user_id, key_id: data.key_id };
 }
+
+const closeOpenSessionsForNode = withMetrics("ingest_sessions", "update", async (client: DBClient, nodeId: string) =>
+  client
+    .from("ingest_sessions")
+    .update({ ended_at: new Date().toISOString() })
+    .eq("node_id", nodeId)
+    .is("ended_at", null)
+    .select("id, user_id"),
+);
+
+/** Ends every session the node still has open; returns the ones it ended. Throws on error. */
+export async function endOpenIngestSessionsForNode(
+  client: DBClient,
+  nodeId: string,
+): Promise<{ id: string; user_id: string }[]> {
+  const { data, error } = await closeOpenSessionsForNode(client, nodeId);
+  if (error) throw error;
+  return data ?? [];
+}
