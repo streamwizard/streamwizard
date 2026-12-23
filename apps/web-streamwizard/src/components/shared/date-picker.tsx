@@ -55,28 +55,28 @@ export function DatePickerWithPresets({ value, onChange, label, className }: Dat
       }),
     },
     {
-      name: "Last Week",
+      name: "This Week",
       dates: () => ({
         from: startOfWeek(subWeeks(new Date(), 0)),
         to: startOfDay(subDays(new Date(), 0)),
       }),
     },
     {
-      name: "Last 2 Weeks",
+      name: "Since Last Week",
       dates: () => ({
         from: startOfWeek(subWeeks(new Date(), 1)),
         to: startOfDay(subDays(new Date(), 0)),
       }),
     },
     {
-      name: "Last Month",
+      name: "This Month",
       dates: () => ({
         from: startOfMonth(subMonths(new Date(), 0)),
         to: startOfDay(subDays(new Date(), 0)),
       }),
     },
     {
-      name: "Last Year",
+      name: "This Year",
       dates: () => ({
         from: startOfYear(subYears(new Date(), 0)),
         to: startOfDay(subDays(new Date(), 0)),
