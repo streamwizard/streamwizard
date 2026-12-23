@@ -10,8 +10,7 @@ struct Revocable {
 impl Respond for Revocable {
     fn respond(&self, _: &Request) -> ResponseTemplate {
         if self.revoked.load(Ordering::Relaxed) {
-            ResponseTemplate::new(404)
-                .set_body_json(serde_json::json!({"error": "Session not found"}))
+            revoked()
         } else {
             ResponseTemplate::new(200).set_body_json(session_json(self.id, &self.key, in_a_day()))
         }

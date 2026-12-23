@@ -5,7 +5,7 @@
 //! | What | Where | When |
 //! |---|---|---|
 //! | session open | rest-api `POST /api/ingest-nodes/sessions` (201) | an SRT/SRTLA sender connects (stream key), or a phone session's first authentic packet (`swl`, wire id) |
-//! | session re-check | rest-api `GET /api/ingest-nodes/sessions/:id` (200 `{output_keys, srt_passphrase}`, 404 revoked) | every `recheck_interval` (60 s) per SRT/SRTLA session (SWIRL-457; 404 ends it, so does another `srt_passphrase` (SWIRL-502), other errors fail open) |
+//! | session re-check | rest-api `GET /api/ingest-nodes/sessions/:id` (200 `{output_keys, srt_passphrase}`, 404 `{"revoked": true}`) | every `recheck_interval` (60 s) per SRT/SRTLA session (SWIRL-457; that 404 ends it, so does another `srt_passphrase` (SWIRL-502), other errors fail open) |
 //! | SRT passphrase | rest-api `POST /api/ingest-nodes/srt-passphrase` `{stream_key}` (200 `{srt_passphrase}`; 403 invalid key; 429 miss limit) | a handshake with a stream key the SRT input has not cached, or cached over 60 s ago, in the background (SWIRL-502, [`srt_in`](crate::srt_in)) |
 //! | session end | rest-api `POST /api/ingest-nodes/sessions/:id/end` | the sender or phone leaves (or is silent [`DEFAULT_REPORT_GAP`]) |
 //! | stats rows | rest-api `POST /api/ingest-nodes/session-stats` | one batch per node every [`BATCH_INTERVAL`] (feeds `ingest_session_stats`) |
