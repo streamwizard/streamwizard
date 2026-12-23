@@ -220,8 +220,10 @@ function NormalContent() {
           those events: when the account was made, your plan, whether you
           finished onboarding, whether you are a Twitch affiliate or partner,
           and the size and settings of what you made (overlays, clips, Cloud
-          OBS, media files). Never your email, name, Twitch login, file names
-          or anything you typed. An objection covers this copy too. If your browser sends the Global Privacy Control signal,
+          OBS, media files). For your workflows: how many you have next to what
+          your plan allows, whether they are on, and which kinds of steps they
+          have and in what order. Never your email, name, Twitch login, file
+          names or anything you typed. An objection covers this copy too. If your browser sends the Global Privacy Control signal,
           we treat that as declining analytics and do not show the cookie
           banner. If you accept analytics, PostHog also records session
           replays: how the page looked and where you clicked, so we can see
@@ -955,7 +957,9 @@ function GenZContent() {
           cookies = ur browsing never gets linked to u, period. we also copy a few account facts from
           our database into PostHog: when u signed up, ur plan, if u finished
           onboarding, affiliate/partner or not, and how much stuff u made
-          (overlays, clips, Cloud OBS, files). never ur email, name, Twitch
+          (overlays, clips, Cloud OBS, files). for workflows: how many u have,
+          if they&apos;re on, and which kinds of steps are in them + in what
+          order. never ur email, name, Twitch
           login or anything u typed. delete ur account and it&apos;s gone from
           there at the next daily sync. don&apos;t want it? u can object, see ur
           rights below. said yes to cookies? PostHog also records session
