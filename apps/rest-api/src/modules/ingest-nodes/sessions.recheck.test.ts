@@ -1,0 +1,104 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
+import { randomBytes } from "crypto";
+import { Hono } from "hono";
+
+// What a node asks about its running sessions: GET /sessions/:id every minute
+// (a 404 with `revoked: true` ends the stream, any other failure lets it go
+// on).
+
+mock.module("@repo/supabase", () => ({ supabase: {} }));
+mock.module("@/env", () => ({ env: { NODE_TOKEN_PUBLIC_JWKS: undefined, WS_SERVER_URL: "ws://ws.test" } }));
+
+const nodeQueries = await import("@repo/supabase/queries/ingest/nodes");
+const ingestQueries = await import("@repo/supabase/queries/ingest/ingest");
+const sessionQueries = await import("@repo/supabase/queries/ingest/node-sessions");
+const sentry = await import("@repo/sentry");
+
+const NODE = "aaaaaaaa-0000-4000-8000-000000000011";
+const NODE_KEY = `ingest-recheck-node-${randomBytes(8).toString("hex")}`;
+const SESSION = "5e550000-0000-4000-8000-000000000011";
+const USER = "0e0e0000-0000-4000-8000-000000000011";
+/** A key id of its own per test: reports are throttled per key. */
+const newKeyId = () => crypto.randomUUID();
+
+let app: Hono;
+let valid: ReturnType<typeof spyOn<typeof sessionQueries, "getValidIngestSession">>;
+let outputKeys: ReturnType<typeof spyOn<typeof ingestQueries, "getOutputKeysForKey">>;
+let report: ReturnType<typeof spyOn<typeof sentry, "reportError">>;
+
+beforeAll(async () => {
+  spyOn(nodeQueries, "lookupIngestNodeByApiKeyHash").mockResolvedValue(NODE);
+  valid = spyOn(sessionQueries, "getValidIngestSession");
+  outputKeys = spyOn(ingestQueries, "getOutputKeysForKey");
+  report = spyOn(sentry, "reportError");
+
+  const { ingestNodeRoutes } = await import("@/modules/ingest-nodes/routes");
+  app = new Hono();
+  app.route("/api/ingest-nodes", ingestNodeRoutes);
+});
+afterAll(() => mock.restore());
+
+beforeEach(() => {
+  report.mockReset().mockReturnValue(undefined);
+  outputKeys.mockReset().mockResolvedValue({ data: [{ output_key: "out-1" }, { output_key: "out-2" }], error: null });
+  valid.mockReset();
+});
+
+const call = (method: string, path: string, body?: unknown, key: string | null = NODE_KEY) =>
+  app.request(`/api/ingest-nodes${path}`, {
+    method,
+    headers: { "Content-Type": "application/json", ...(key ? { Authorization: `Bearer ${key}` } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
+describe("GET /sessions/:id", () => {
+  it("answers a valid session with its current output keys, and only those", async () => {
+    const keyId = newKeyId();
+    valid.mockResolvedValue({ user_id: USER, key_id: keyId });
+    const res = await call("GET", `/sessions/${SESSION}`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(await res.json()).toEqual({ output_keys: ["out-1", "out-2"] });
+    // The calling node, and the product a session needs to open.
+    expect(valid.mock.calls[0]!.slice(1)).toEqual([SESSION, NODE, "cloud_obs"]);
+    expect(outputKeys.mock.calls[0]![1]).toBe(keyId);
+  });
+
+  it("answers revoked when the session is no longer valid", async () => {
+    valid.mockResolvedValue(null);
+    const res = await call("GET", `/sessions/${SESSION}`);
+    expect(res.status).toBe(404);
+    expect(await res.json()).toMatchObject({ revoked: true });
+  });
+
+  it("a failed session lookup is a 500, never revoked", async () => {
+    valid.mockRejectedValue(new Error("recheck lookup refused"));
+    const res = await call("GET", `/sessions/${SESSION}`);
+    expect(res.status).toBe(500);
+    expect(await res.json()).not.toHaveProperty("revoked");
+    // Every session asks again each minute: one report, not one per check.
+    await call("GET", `/sessions/${SESSION}`);
+    expect(report).toHaveBeenCalledTimes(1);
+  });
+
+  it("output keys that can't be read are a 500, never an empty list", async () => {
+    valid.mockResolvedValue({ user_id: USER, key_id: newKeyId() });
+    outputKeys.mockResolvedValue({ data: null, error: new Error("no key for this id") });
+    const res = await call("GET", `/sessions/${SESSION}`);
+    expect(res.status).toBe(500);
+    expect(await res.json()).not.toHaveProperty("output_keys");
+    expect(report).toHaveBeenCalledTimes(1);
+  });
+
+  it("an id that isn't a UUID is a plain 404: it names no session of ours", async () => {
+    const res = await call("GET", "/sessions/not-a-uuid");
+    expect(res.status).toBe(404);
+    expect(await res.json()).not.toHaveProperty("revoked");
+    expect(valid).not.toHaveBeenCalled();
+  });
+
+  it("needs a node API key", async () => {
+    expect((await call("GET", `/sessions/${SESSION}`, undefined, null)).status).toBe(401);
+    expect(valid).not.toHaveBeenCalled();
+  });
+});

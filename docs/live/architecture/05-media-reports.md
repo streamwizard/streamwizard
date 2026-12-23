@@ -12,6 +12,7 @@ ws-server on the node's own `role=ingest-node` socket
 | What | Call | When |
 |---|---|---|
 | open | rest-api `POST /api/ingest-nodes/sessions`: `{protocol: "srt"\|"srtla", stream_key, remote_ip?}` or `{protocol: "swl", live_session_id: <wire id, 16 hex>, remote_ip?}` → 201 `{session_id, user_id, output_keys}` | SRT/SRTLA connect; a phone session's first authentic packet (again after 5 s of silence) |
+| re-check | rest-api `GET /api/ingest-nodes/sessions/:id` → 200 `{output_keys}` still valid; 404 `{revoked: true}` when it ended, its stream key was deleted, turned off or rotated since the open (`ingest_sessions.stream_key_prefix`), or the plan is gone; anything else keeps the stream | every 60 s per SRT/SRTLA session (SWIRL-457) |
 | end | rest-api `POST /api/ingest-nodes/sessions/:id/end` `{last_bitrate_kbps, reason?}` (SWIRL-485; rest-api passes `reason` on in `streamwizard.ingest_session_ended`) | sender gone, phone stopped or silent 5 s |
 | privacy scene | rest-api `POST /api/ingest-nodes/sessions/:id/privacy-scene` `{scene_uuid}` → 200; 4xx final, 5xx retried for 30 s (§17.8) | `CMD_PRIVACY` on from the phone (SWIRL-441) |
 | rows | rest-api `POST /api/ingest-nodes/session-stats` `{rows}` (the `ingest_session_stats` columns) | one batch per node every 30 s and at shutdown |

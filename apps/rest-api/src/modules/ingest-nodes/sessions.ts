@@ -1,4 +1,5 @@
 import { reportError } from "@repo/sentry";
+import { createReportThrottle, errorFingerprint } from "@repo/sentry/throttle";
 import { supabase } from "@repo/supabase";
 import {
   endIngestSession,
@@ -7,6 +8,7 @@ import {
   insertIngestSession,
   touchStreamKey,
 } from "@repo/supabase/queries/ingest/ingest";
+import { getValidIngestSession } from "@repo/supabase/queries/ingest/node-sessions";
 import { MissLimiter } from "@repo/ttl-cache/miss-limiter";
 import { endIngestSessionOnWsServer, postInternalBroadcast, registerIngestSessionOnWs } from "@/lib/ws-server";
 import type { OpenIngestSessionInput } from "@/modules/ingest-nodes/schemas";
@@ -14,7 +16,11 @@ import type { OpenIngestSessionInput } from "@/modules/ingest-nodes/schemas";
 // An ingest node opens a session when a streamer connects and ends it when
 // they leave. The node never names the user: it comes from the stream key on
 // open and from the session row on end. A node can only end sessions it
-// opened; another node's session gets the same 404 as a missing one.
+// opened; another node's session gets the same 404 as a missing one. While the
+// streamer is live the node checks the session again every minute.
+
+/** The product the key's owner needs a plan for, to go live and to stay live. */
+const CLOUD_OBS_PRODUCT = "cloud_obs";
 
 /**
  * Stream keys that find nothing, per node: 30 per 10-minute window from the
@@ -28,6 +34,18 @@ const keyMisses = new MissLimiter({ limit: 30, windowMs: 10 * 60 * 1000, maxEntr
 /** Tests only. */
 export function resetKeyFailures(): void {
   keyMisses.clear();
+}
+
+/** Encoders retry a failed open and nodes check every live session each minute,
+ *  so the same failure for the same key is reported once an hour. */
+const allowReport = createReportThrottle({ intervalMs: 60 * 60_000 });
+
+function reportSessionError(
+  error: unknown,
+  context: string,
+  ids: { nodeId: string; sessionId?: string; userId?: string; keyId?: string },
+): void {
+  if (allowReport(`${context} ${ids.keyId} ${errorFingerprint(error)}`)) reportError(error, context, ids);
 }
 
 export interface OpenedSession {
@@ -49,14 +67,15 @@ export async function openSession(
   nodeId: string,
   input: OpenIngestSessionInput,
 ): Promise<{ ok: true; session: OpenedSession } | { ok: false; reason: "rate_limited" | "invalid_key" | "failed" }> {
+  const context = "ingest-nodes.open-session";
   const { protocol, stream_key, remote_ip } = input;
 
   let owner: Awaited<ReturnType<typeof getStreamKeyOwner>>;
   try {
-    owner = await getStreamKeyOwner(supabase, stream_key, "cloud_obs");
+    owner = await getStreamKeyOwner(supabase, stream_key, CLOUD_OBS_PRODUCT);
   } catch (err) {
     // A database error is not a miss.
-    reportError(err, "ingest-nodes.open-session", { node_id: nodeId });
+    reportSessionError(err, context, { nodeId });
     return { ok: false, reason: "failed" };
   }
   if (!owner) {
@@ -108,6 +127,40 @@ export async function openSession(
       output_keys: (outputs.data ?? []).map((o) => o.output_key),
     },
   };
+}
+
+/**
+ * GET /api/ingest-nodes/sessions/:id: may this running session go on? Its
+ * current output keys if so. "revoked" when it could not be opened again: it
+ * ended, its key was deleted, turned off or rotated, or the plan is gone. The
+ * node then ends the stream. It keeps the stream on "failed", so an error is
+ * never answered as "revoked".
+ */
+export async function checkSession(
+  nodeId: string,
+  sessionId: string,
+): Promise<{ ok: true; output_keys: string[] } | { ok: false; reason: "revoked" | "failed" }> {
+  const context = "ingest-nodes.check-session";
+  let session: Awaited<ReturnType<typeof getValidIngestSession>>;
+  try {
+    session = await getValidIngestSession(supabase, sessionId, nodeId, CLOUD_OBS_PRODUCT);
+  } catch (err) {
+    reportSessionError(err, context, { nodeId });
+    return { ok: false, reason: "failed" };
+  }
+  if (!session) return { ok: false, reason: "revoked" };
+
+  const outputs = await getOutputKeysForKey(supabase, session.key_id);
+  if (outputs.error || !outputs.data) {
+    reportSessionError(outputs.error, context, {
+      nodeId,
+      sessionId,
+      userId: session.user_id,
+      keyId: session.key_id,
+    });
+    return { ok: false, reason: "failed" };
+  }
+  return { ok: true, output_keys: outputs.data.map((o) => o.output_key) };
 }
 
 /**
