@@ -36,7 +36,7 @@ mock.module("@/clients/streamwizard-api/instances", () => ({
   },
 }));
 mock.module("@/services/storage/obs-config", () => ({
-  removeLocalConfig: async (id: string) => {
+  eraseLocalConfig: async (id: string) => {
     calls.localRemoved.push(id);
   },
   removeS3Config: async (_userId: string, id: string) => {
@@ -94,18 +94,19 @@ test("removes the local config dir when there is no container", async () => {
   await destroyInstance({ ...instance, container_id: null });
 
   expect(calls.localRemoved).toEqual([ID]);
+  expect(calls.s3Removed).toEqual([ID]);
   expect(calls.deleted).toEqual([ID]);
 });
 
-test("a container that is still there after a failed remove: data goes, the row stays for a retry", async () => {
+test("a container that is still there after a failed remove: nothing is erased, so the delete can be repeated", async () => {
   byName = { id: "stuck", running: true };
   removeError = new Error("docker timed out");
   statusAfterRemove = "running";
 
   await expect(destroyInstance({ ...instance, container_id: null })).rejects.toThrow("still there");
 
-  expect(calls.localRemoved).toEqual([ID]);
-  expect(calls.s3Removed).toEqual([ID]);
+  expect(calls.localRemoved).toEqual([]);
+  expect(calls.s3Removed).toEqual([]);
   expect(calls.deleted).toEqual([]);
   expect(logged).toContainEqual([
     "error",
@@ -122,13 +123,13 @@ test("a remove that fails because the container is already gone still deletes th
   expect(calls.deleted).toEqual([ID]);
 });
 
-test("Docker can't be asked: data goes, the row stays for a retry", async () => {
+test("Docker can't be asked: nothing is erased, so the delete can be repeated", async () => {
   lookupError = new Error("connect ENOENT docker.sock");
 
   await expect(destroyInstance({ ...instance, container_id: null })).rejects.toThrow("docker.sock");
 
-  expect(calls.localRemoved).toEqual([ID]);
-  expect(calls.s3Removed).toEqual([ID]);
+  expect(calls.localRemoved).toEqual([]);
+  expect(calls.s3Removed).toEqual([]);
   expect(calls.deleted).toEqual([]);
 });
 

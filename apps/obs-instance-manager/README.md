@@ -297,7 +297,7 @@ WebSocket upgrades (obs-websocket, the admin metrics stream) can't send headers,
 ### `DELETE /instances/:id`
 
 - **Auth:** required
-- **Behavior:** stops and force-removes the container, removes the local config and the instance's S3 folders, then deletes the instance row. If Docker can't remove the container the row stays, so the delete can be repeated.
+- **Behavior:** stops and force-removes the container, removes the local config and the instance's S3 folders, then deletes the instance row. If Docker can't remove the container nothing is erased and the row stays, so the delete can be repeated.
 - **Response:** `{ "success": true }`. `404` if not found/owned, `500` if the container is still there.
 
 ### `GET /metrics/snapshot`
