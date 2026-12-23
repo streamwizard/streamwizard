@@ -2,12 +2,12 @@
 
 import { Badge } from "@repo/ui";
 import { AlertTriangle, Loader2, WifiOff } from "lucide-react";
-import type { ObsFlowState } from "@/components/irl/cloud-obs/obs-flow-state";
+import type { ObsFlowState } from "@/components/shared/obs/obs-flow-state";
 
 /**
  * "Is OBS reachable" pill. Two flavours: the setup stepper only knows about the
- * launch flow, while the dashboard also reports crashes, deliberate stops and a
- * running container whose socket dropped.
+ * launch flow, while the dashboard and the deck also report crashes, deliberate
+ * stops and a running container whose socket dropped.
  */
 
 type BadgeVariant = "default" | "secondary" | "outline" | "destructive";
@@ -15,7 +15,7 @@ type BadgeVariant = "default" | "secondary" | "outline" | "destructive";
 function badgeVariant(obsOpen: boolean, flow: ObsFlowState): BadgeVariant {
   if (obsOpen) return "default";
   if (flow.hasTimedOut || flow.crashed) return "destructive";
-  if (flow.inLaunchFlow || flow.isStopping || flow.externalStarting) return "secondary";
+  if (flow.inLaunchFlow || flow.isReconnecting || flow.isStopping || flow.externalStarting) return "secondary";
   return "outline";
 }
 
@@ -24,7 +24,7 @@ export function ObsSetupStatusBadge({ obsOpen, flow }: { obsOpen: boolean; flow:
   return (
     <Badge variant={badgeVariant(obsOpen, flow)} className="gap-1.5">
       {obsOpen && <span className="h-1.5 w-1.5 rounded-full bg-green-400 inline-block animate-pulse" />}
-      {flow.inLaunchFlow && <Loader2 className="h-3 w-3 animate-spin" />}
+      {(flow.inLaunchFlow || flow.isReconnecting) && <Loader2 className="h-3 w-3 animate-spin" />}
       {flow.hasTimedOut && <AlertTriangle className="h-3 w-3" />}
       {obsOpen
         ? "OBS Connected"
@@ -34,7 +34,9 @@ export function ObsSetupStatusBadge({ obsOpen, flow }: { obsOpen: boolean; flow:
             ? "Starting up…"
             : flow.isBooting
               ? "OBS booting…"
-              : "Offline"}
+              : flow.isReconnecting
+                ? "Connecting…"
+                : "Offline"}
     </Badge>
   );
 }
@@ -49,7 +51,7 @@ export function ObsStatusBadge({
   flow: ObsFlowState;
 }) {
   const obsOpen = obsStatus === "open";
-  const transitioning = flow.inLaunchFlow || flow.isStopping || flow.externalStarting;
+  const transitioning = flow.inLaunchFlow || flow.isReconnecting || flow.isStopping || flow.externalStarting;
 
   return (
     <Badge variant={badgeVariant(obsOpen, flow)} className="gap-1.5">
@@ -71,11 +73,13 @@ export function ObsStatusBadge({
                 ? "Starting up…"
                 : flow.isBooting
                   ? "OBS booting…"
-                  : containerStatus === "running"
-                    ? "Disconnected"
-                    : containerStatus === "unknown"
-                      ? "Status unknown"
-                      : "Offline"}
+                  : flow.isReconnecting
+                    ? "Connecting…"
+                    : containerStatus === "running"
+                      ? "Disconnected"
+                      : containerStatus === "unknown"
+                        ? "Status unknown"
+                        : "Offline"}
     </Badge>
   );
 }

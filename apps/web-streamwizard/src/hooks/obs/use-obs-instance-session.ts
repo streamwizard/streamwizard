@@ -20,15 +20,15 @@ export type ContainerStatus = "running" | "stopped" | "unknown";
  * starts and stops from other devices" behaviour. What differs (launching a
  * first container, deck-only reconnect-on-wake) stays in the callers.
  */
-export function useObsInstanceSession(options?: {
-  /** Runs on any terminal stop (stopped / error / deleted) — e.g. to clear a boot flag. */
-  onStopped?: () => void;
-}) {
+export function useObsInstanceSession() {
   const [instanceId, setInstanceId] = useState<string | null>(null);
   const [apiUrl, setApiUrl] = useState<string | null>(null);
   const [obsWsPassword, setObsWsPassword] = useState<string | null>(null);
   const [containerStatus, setContainerStatus] = useState<ContainerStatus>("unknown");
   const [loadError, setLoadError] = useState<string | null>(null);
+  // True from a start, here or on another device, until OBS answers. Tells the
+  // wait for a box that boots from a connection that is only coming back.
+  const [justStarted, setJustStarted] = useState(false);
 
   // Only toast "OBS connected" for a connect the user initiated from this page,
   // not the passive connect when the page loads against an already-running box.
@@ -41,8 +41,6 @@ export function useObsInstanceSession(options?: {
   // True from a local launch/start/restart until the next lifecycle event, so
   // the event our own action produces doesn't fire a second (external) toast.
   const selfInitiatedRef = useRef(false);
-
-  const onStopped = options?.onStopped;
 
   // Everything the page needs to reach an instance; the OBS hook connects once
   // it is set.
@@ -127,6 +125,8 @@ export function useObsInstanceSession(options?: {
     password: obsWsPassword,
   });
 
+  if (obs.status === "open" && justStarted) setJustStarted(false);
+
   // Live container lifecycle from the manager (start/stop/delete/crash), so the
   // page reflects state changes from other devices or admins without a refresh
   // -- and, critically, learns about a "started" the OBS socket can't carry
@@ -150,7 +150,7 @@ export function useObsInstanceSession(options?: {
         case "stopped":
         case "error":
           setContainerStatus("stopped");
-          onStopped?.();
+          setJustStarted(false);
           obs.disconnect();
           break;
         case "deleted":
@@ -158,11 +158,12 @@ export function useObsInstanceSession(options?: {
           setApiUrl(null);
           setObsWsPassword(null);
           setContainerStatus("stopped");
-          onStopped?.();
+          setJustStarted(false);
           obs.disconnect();
           break;
         case "started":
           setContainerStatus("running");
+          setJustStarted(true);
           if (payload.instanceId !== instanceId || !apiUrl || !obsWsPassword) {
             // New instance, or one we never fully loaded: fetch its node URL +
             // password; the OBS hook auto-connects once all three are set.
@@ -173,7 +174,7 @@ export function useObsInstanceSession(options?: {
           break;
       }
     },
-    [instanceId, apiUrl, obsWsPassword, obs, hydrateInstance, onStopped],
+    [instanceId, apiUrl, obsWsPassword, obs, hydrateInstance],
   );
 
   const findMissedEvent = async () => {
@@ -214,6 +215,9 @@ export function useObsInstanceSession(options?: {
     obs,
     awaitingConnectRef,
     selfInitiatedRef,
+    justStarted,
+    setJustStarted,
+    loadingAddress: !obs.hasDialed && !loadError,
     stopReason,
     clearStopReason,
     setStopReason,

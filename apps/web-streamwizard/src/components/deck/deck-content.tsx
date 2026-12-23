@@ -13,7 +13,6 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  Badge,
   Button,
   Card,
   CardContent,
@@ -32,6 +31,8 @@ import { ObsBootProgress } from "@/components/shared/obs/obs-boot-progress";
 import { ObsLoadError } from "@/components/shared/obs/obs-load-error";
 import { ObsOfflineState } from "@/components/shared/obs/obs-offline-state";
 import { ObsLifecycleBanner } from "@/components/shared/obs/obs-lifecycle-banner";
+import { deriveObsFlowState } from "@/components/shared/obs/obs-flow-state";
+import { ObsStatusBadge } from "@/components/shared/obs/obs-status-badge";
 import { FeatureDisabledBanner } from "@/components/shared/feature-disabled-banner";
 import { AutoSwitcherHoldCard } from "@/components/deck/auto-switcher-hold-card";
 import { InstallPrompt } from "@/components/deck/install-prompt";
@@ -83,9 +84,6 @@ export function DeckContent({
   // drops the buffered messages nor churns the websocket connection.
   const chatRoom = useDeckChatRoom();
 
-  // True from a deck-initiated container start until OBS connects; gates the
-  // boot stepper so plain websocket reconnects don't look like OBS restarting.
-  const [startRequested, setStartRequested] = useState(false);
   const [togglingContainer, setTogglingContainer] = useState(false);
   const [bootElapsed, setBootElapsed] = useState(0);
   // Last override state the deck knows about (scene name held, or null), plus
@@ -104,15 +102,14 @@ export function DeckContent({
     obs,
     awaitingConnectRef,
     selfInitiatedRef,
+    justStarted,
+    setJustStarted,
+    loadingAddress,
     stopReason,
     clearStopReason,
     setStopReason,
     transition,
-  } = useObsInstanceSession({
-    // A crash mid-launch must clear the boot flag, or the stepper spins on
-    // "spinning up your container" forever.
-    onStopped: () => setStartRequested(false),
-  });
+  } = useObsInstanceSession();
 
   const handleStart = async () => {
     if (!apiUrl || !instanceId) return;
@@ -125,7 +122,7 @@ export function DeckContent({
       await toggleInstance(apiUrl, instanceId, "start");
       setContainerStatus("running");
       trackAction("cloud_obs_started", { location: "deck" });
-      setStartRequested(true);
+      setJustStarted(true);
       awaitingConnectRef.current = true;
       // reconnect (not connect) resets the retry budget, so a restart after a
       // previous boot timeout will actually retry instead of giving up at once.
@@ -173,55 +170,38 @@ export function DeckContent({
     setHeldAt(Date.now());
   };
 
-  // The boot stepper is only honest after the user actually started the
-  // container from this page. Every other connect (page load onto a running
-  // box, waking the phone, network change) is just the websocket coming back,
-  // so it gets a plain "Connecting" state instead of "Booting OBS".
-  if (obs.status === "open" && startRequested) {
-    setStartRequested(false);
-  }
-
-  // Start flow phases -- starting (start request in flight), booting (container
-  // up after a deck start, OBS WS connecting/retrying), connected, or timed out.
-  const isStarting = togglingContainer && containerStatus !== "running";
-  const connectingLike = obs.status === "connecting" || obs.isAutoRetrying;
-  const isBooting =
-    !isStarting && startRequested && containerStatus === "running" && obs.status !== "open" && !obs.hasTimedOut && connectingLike;
-  const isReconnecting =
-    !isStarting && !startRequested && containerStatus === "running" && obs.status !== "open" && !obs.hasTimedOut && connectingLike;
-  const inStartFlow = isStarting || isBooting;
-  const hasTimedOut = containerStatus === "running" && obs.hasTimedOut && obs.status !== "open";
+  const flow = deriveObsFlowState({
+    containerStatus,
+    // A first launch happens on the dashboard; the deck only starts what exists.
+    launching: false,
+    togglingContainer,
+    obsStatus: obs.status,
+    obsHasTimedOut: obs.hasTimedOut,
+    obsIsAutoRetrying: obs.isAutoRetrying,
+    justStarted,
+    loadingAddress,
+    stopReason,
+    transition,
+  });
+  const { inLaunchFlow } = flow;
   const hasNoInstance = containerStatus === "stopped" && !instanceId;
-  const crashed = containerStatus === "stopped" && stopReason === "crashed";
-  // Transitional states pushed from other devices/admin. The local actor sees
-  // its own flow (inStartFlow); these cover the "someone else did it" case so a
-  // deliberate stop reads "Stopping…", not a misleading reconnect spinner.
-  const isStopping = transition === "stopping" && obs.status !== "open";
-  const externalStarting = transition === "starting" && !inStartFlow && obs.status !== "open";
 
   // Reset the elapsed counter on the flow edges during render (the React-blessed
   // adjust-state-on-change pattern); the interval below only ever counts up.
   const [flowActive, setFlowActive] = useState(false);
-  if (inStartFlow !== flowActive) {
-    setFlowActive(inStartFlow);
+  if (inLaunchFlow !== flowActive) {
+    setFlowActive(inLaunchFlow);
     setBootElapsed(0);
   }
 
   // Single elapsed timer spanning the whole start flow. Keyed on the boolean so
   // it runs continuously across starting -> booting.
   useEffect(() => {
-    if (!inStartFlow) return;
+    if (!inLaunchFlow) return;
     const start = Date.now();
     const id = setInterval(() => setBootElapsed(Math.floor((Date.now() - start) / 1000)), 1000);
     return () => clearInterval(id);
-  }, [inStartFlow]);
-
-  useEffect(() => {
-    if (obs.status === "open" && awaitingConnectRef.current) {
-      awaitingConnectRef.current = false;
-      toast.success("OBS connected", { description: "You're ready to go live." });
-    }
-  }, [obs.status]);
+  }, [inLaunchFlow]);
 
   useObsReconnectOnWake({
     instanceId,
@@ -233,15 +213,6 @@ export function DeckContent({
     reconnect: obs.reconnect,
     disconnect: obs.disconnect,
   });
-
-  const statusVariant =
-    obs.status === "open"
-      ? "default"
-      : hasTimedOut || crashed
-      ? "destructive"
-      : inStartFlow || isReconnecting || isStopping || externalStarting
-      ? "secondary"
-      : "outline";
 
   // Any tab may own unsaved changes; only one is mounted at a time, so whatever
   // reported a save bar is the tab on screen.
@@ -289,33 +260,7 @@ export function DeckContent({
                   ? "Chat"
                   : "Stream Deck"}
           </h1>
-          <Badge variant={statusVariant} className="gap-1.5">
-            {obs.status === "open" && <span className="h-1.5 w-1.5 rounded-full bg-green-400 inline-block animate-pulse" />}
-            {(inStartFlow || isReconnecting || isStopping || externalStarting) && <Loader2 className="h-3 w-3 animate-spin" />}
-            {(hasTimedOut || crashed) && <AlertTriangle className="h-3 w-3" />}
-            {!inStartFlow && !isReconnecting && !isStopping && !externalStarting && !hasTimedOut && !crashed && obs.status === "closed" && (
-              <WifiOff className="h-3 w-3" />
-            )}
-            {obs.status === "open"
-              ? "OBS Connected"
-              : crashed
-              ? "Crashed"
-              : hasTimedOut
-              ? "Not responding"
-              : isStopping
-              ? "Stopping…"
-              : isStarting || externalStarting
-              ? "Starting up…"
-              : isBooting
-              ? "OBS booting…"
-              : isReconnecting
-              ? "Connecting…"
-              : containerStatus === "running"
-              ? "Disconnected"
-              : containerStatus === "unknown"
-              ? "Status unknown"
-              : "Offline"}
-          </Badge>
+          <ObsStatusBadge obsStatus={obs.status} containerStatus={containerStatus} flow={flow} />
         </div>
 
         {isChat ? (
@@ -351,14 +296,14 @@ export function DeckContent({
               <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
             </CardContent>
           </Card>
-        ) : isStopping ? (
+        ) : flow.isStopping ? (
           <Card>
             <CardContent className="flex items-center justify-center gap-3 py-12">
               <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
               <p className="text-sm text-muted-foreground">Stopping your container…</p>
             </CardContent>
           </Card>
-        ) : externalStarting ? (
+        ) : flow.externalStarting ? (
           <Card>
             <CardContent className="flex items-center justify-center gap-3 py-12">
               <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
@@ -380,16 +325,16 @@ export function DeckContent({
               </Button>
             </CardContent>
           </Card>
-        ) : inStartFlow ? (
-          <ObsBootProgress phase={isStarting ? "provisioning" : "booting"} elapsedSeconds={bootElapsed} />
-        ) : isReconnecting ? (
+        ) : inLaunchFlow ? (
+          <ObsBootProgress phase={flow.isProvisioning ? "provisioning" : "booting"} elapsedSeconds={bootElapsed} />
+        ) : flow.isReconnecting ? (
           <Card>
             <CardContent className="flex items-center justify-center gap-3 py-12">
               <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
               <p className="text-sm text-muted-foreground">Connecting to OBS…</p>
             </CardContent>
           </Card>
-        ) : hasTimedOut ? (
+        ) : flow.hasTimedOut ? (
           <Card>
             <CardContent className="flex flex-col items-center gap-4 py-10 text-center">
               <AlertTriangle className="h-6 w-6 text-destructive" />
@@ -407,7 +352,7 @@ export function DeckContent({
             starting={togglingContainer}
             onStart={canInteract && instanceId && apiUrl ? handleStart : undefined}
           />
-        ) : obs.status !== "open" ? (
+        ) : flow.connectionLost ? (
           <Card>
             <CardContent className="flex flex-col items-center gap-4 py-10 text-center">
               <WifiOff className="h-6 w-6 text-muted-foreground" />

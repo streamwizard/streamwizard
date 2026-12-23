@@ -23,6 +23,7 @@ export function useCloudObsInstance() {
     obs,
     awaitingConnectRef,
     selfInitiatedRef,
+    setJustStarted,
     clearStopReason,
   } = session;
 
@@ -47,6 +48,7 @@ export function useCloudObsInstance() {
       awaitingConnectRef.current = true;
       trackInstance({ id: data.instance.id, apiUrl: data.apiUrl, password: data.password });
       setContainerStatus("running");
+      setJustStarted(true);
       toast.success("Cloud OBS launched", {
         description: "Your container is booting. Give it a few seconds.",
       });
@@ -71,6 +73,7 @@ export function useCloudObsInstance() {
       await toggleInstance(apiUrl, instanceId, action);
       setContainerStatus(action === "start" ? "running" : "stopped");
       trackAction(action === "start" ? "cloud_obs_started" : "cloud_obs_stopped", { location: "dashboard" });
+      setJustStarted(action === "start");
       if (action === "start") {
         awaitingConnectRef.current = true;
         // reconnect (not connect) resets the retry budget, so a restart after a
@@ -113,6 +116,8 @@ export function useCloudObsInstance() {
     launchError,
     togglingContainer,
     awaitingConnectRef,
+    justStarted: session.justStarted,
+    loadingAddress: session.loadingAddress,
     handleLaunch,
     handleToggleContainer,
     stopReason: session.stopReason,

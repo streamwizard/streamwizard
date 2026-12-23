@@ -2,7 +2,7 @@
 
 import { Badge, Button, cn } from "@repo/ui";
 import { Loader2, Play, Radio, Rocket, Square } from "lucide-react";
-import type { ObsFlowState } from "@/components/irl/cloud-obs/obs-flow-state";
+import type { ObsFlowState } from "@/components/shared/obs/obs-flow-state";
 
 /** Go-live control. Only meaningful while the OBS socket is open. */
 export function ObsStreamControl({
@@ -61,6 +61,7 @@ function containerCopy({
   if (flow.externalStarting) return "Starting your container…";
   if (flow.isProvisioning) return "Provisioning your container…";
   if (flow.isBooting) return "Container's up. Waiting for OBS.";
+  if (flow.isReconnecting) return "Container's running. Connecting to OBS.";
   if (obsOpen) return "Your OBS container is running";
   if (flow.hasTimedOut) return "Container's running, but we can't reach OBS";
   if (containerStatus === "running") return "Your OBS container is running";

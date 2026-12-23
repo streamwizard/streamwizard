@@ -127,7 +127,8 @@ export function useObsWebSocket({ getWsUrl, password }: UseObsWebSocketOptions) 
   const sceneItemRemovedListenersRef = useRef(new Set<(event: SceneItemRemovedEvent) => void>());
   const inputListenersRef = useRef(new Set<(event: InputEvent) => void>());
 
-  const [{ status, isAutoRetrying, hasTimedOut }, setConnection] = useState(NOT_CONNECTED);
+  const [connection, setConnection] = useState(NOT_CONNECTED);
+  const { status, isAutoRetrying, hasTimedOut } = connection;
   const [scenes, setScenes] = useState<Scene[]>([]);
   const [sceneItems, setSceneItems] = useState<Record<string, SceneItem[]>>({});
   const [currentScene, setCurrentScene] = useState<string | null>(null);
@@ -574,6 +575,8 @@ export function useObsWebSocket({ getWsUrl, password }: UseObsWebSocketOptions) 
     status,
     isAutoRetrying,
     hasTimedOut,
+    /** False until the first dial to this URL; "closed" then doesn't mean a lost connection. */
+    hasDialed: connection !== NOT_CONNECTED,
     scenes,
     sceneItems,
     filteredScenes,
