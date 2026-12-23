@@ -326,19 +326,37 @@ describe("StreamWizard.twitch.users", () => {
     const { global, post } = boot("", {}, { overlayOrigin: "https://overlay.test", fetch });
     post({ type: "onWidgetLoad", payload: { session: { subscriberToken: "t" } } });
     const { twitch } = global.StreamWizard as { twitch: { users: (ids: string[]) => Promise<Record<string, unknown>> } };
-    const timers: (() => void)[] = [];
-    global.setTimeout = (run: () => void) => timers.push(run);
-    return { twitch, requests, runTimers: () => timers.splice(0).forEach((run) => run()) };
+    const timers: { run: () => void; ms: number }[] = [];
+    global.setTimeout = (run: () => void, ms: number) => timers.push({ run, ms });
+    return { twitch, requests, timers, runTimers: () => timers.splice(0).forEach(({ run }) => run()) };
   }
   const user = (id: string) => ({ id, login: `user${id}` });
 
-  test("a failed lookup is asked again by the next call", async () => {
-    let down = true;
-    const { twitch, requests } = bootUsers((ids) => (down ? { status: 429 } : { users: Object.fromEntries(ids.map((id) => [id, user(id)])) }));
+  const usersFor = (ids: string[]) => ({ users: Object.fromEntries(ids.map((id) => [id, user(id)])) });
+
+  test("after a failed lookup nobody is asked for until the wait is over", async () => {
+    let status = 200;
+    const { twitch, requests, timers, runTimers } = bootUsers((ids) => (status === 200 ? usersFor(ids) : { status }));
+    await twitch.users(["1"]);
+    status = 502;
+    await expect(twitch.users(["2"])).rejects.toThrow("502");
+    await expect(twitch.users(["2"])).rejects.toThrow("502");
+    await expect(twitch.users(["3"])).rejects.toThrow("502");
+    expect(requests).toEqual([["1"], ["2"]]);
+    expect(timers.map(({ ms }) => ms)).toEqual([30_000]);
+    // Users it already knows keep working meanwhile.
+    expect(await twitch.users(["1"])).toEqual({ "1": user("1") });
+
+    status = 200;
+    runTimers();
+    expect(await twitch.users(["2", "3"])).toEqual({ "2": user("2"), "3": user("3") });
+    expect(requests).toHaveLength(3);
+  });
+
+  test("a 429 waits a full minute", async () => {
+    const { twitch, timers } = bootUsers(() => ({ status: 429 }));
     await expect(twitch.users(["1"])).rejects.toThrow("429");
-    down = false;
-    expect(await twitch.users(["1", "2"])).toEqual({ "1": user("1"), "2": user("2") });
-    expect(requests).toEqual([["1"], ["1", "2"]]);
+    expect(timers.map(({ ms }) => ms)).toEqual([60_000]);
   });
 
   test("a user the answer leaves out is asked again after a while, a known one isn't", async () => {
@@ -354,7 +372,7 @@ describe("StreamWizard.twitch.users", () => {
   });
 
   test("calls at the same time share one request", async () => {
-    const { twitch, requests } = bootUsers((ids) => ({ users: Object.fromEntries(ids.map((id) => [id, user(id)])) }));
+    const { twitch, requests } = bootUsers(usersFor);
     await Promise.all([twitch.users(["1"]), twitch.users(["1"])]);
     expect(requests).toHaveLength(1);
   });

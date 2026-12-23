@@ -441,6 +441,8 @@ ${logForwarder}${editorMute}  <script nonce="${nonce}" src="https://cdn.tailwind
         // memoising them would reintroduce exactly the staleness the server
         // refuses to introduce.
         _assets: {},
+        // The last failed users() lookup, for as long as it holds back new ones.
+        _usersError: null,
         _require: function() {
           var sw = window.StreamWizard;
           if (!sw.twitch.twitchUrl || !sw.session || !sw.session.subscriberToken) {
@@ -453,7 +455,11 @@ ${logForwarder}${editorMute}  <script nonce="${nonce}" src="https://cdn.tailwind
           var res = await fetch(sw.twitch.twitchUrl + path, {
             headers: { 'Authorization': 'Bearer ' + sw.session.subscriberToken }
           });
-          if (!res.ok) throw new Error('Twitch lookup failed (' + res.status + ') for ' + path);
+          if (!res.ok) {
+            var err = new Error('Twitch lookup failed (' + res.status + ') for ' + path);
+            err.status = res.status;
+            throw err;
+          }
           return await res.json();
         },
         // One in-flight promise per asset key, kept forever: badge and emote
@@ -490,6 +496,9 @@ ${logForwarder}${editorMute}  <script nonce="${nonce}" src="https://cdn.tailwind
             return !self._assets['user:' + id] && ids.indexOf(id) === i;
           });
           if (wanted.length) {
+            // Chat widgets call this for every message. After a failure, wait
+            // before asking again: all widgets of the scene share one limit.
+            if (self._usersError) throw self._usersError;
             var pending = self._get('/users?ids=' + wanted.map(encodeURIComponent).join(','));
             wanted.forEach(function(id) {
               var key = 'user:' + id;
@@ -499,10 +508,15 @@ ${logForwarder}${editorMute}  <script nonce="${nonce}" src="https://cdn.tailwind
                 if (!b.users[id]) setTimeout(function() { delete self._assets[key]; }, 30000);
                 return b.users[id];
               }, function(err) {
-                // Don't cache the failure, same as _asset.
                 delete self._assets[key];
                 throw err;
               });
+            });
+            pending.catch(function(err) {
+              self._usersError = err;
+              setTimeout(function() {
+                if (self._usersError === err) self._usersError = null;
+              }, err.status === 429 ? 60000 : 30000);
             });
           }
           var found = await Promise.all(ids.map(function(id) { return self._assets['user:' + id]; }));
