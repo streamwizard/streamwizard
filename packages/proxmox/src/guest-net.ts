@@ -27,7 +27,7 @@ function isUsableGuestIpv4(ip: string): boolean {
  * Bridges that container runtimes create and remove on their own. Their
  * addresses say nothing about how to reach the guest.
  */
-const IGNORED_INTERFACE = /^(docker\d*|br-[0-9a-f]+|veth|cni|flannel|virbr|lxcbr|lxdbr)/;
+const IGNORED_INTERFACE = /^(docker\d*|br-([0-9a-f]+|obs-)|veth|cni|flannel|virbr|lxcbr|lxdbr)/;
 
 /** Sorts numerically by octet, so 10.0.0.9 comes before 10.0.0.10. */
 function sortIps(ips: Iterable<string>): string[] {

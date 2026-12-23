@@ -1,7 +1,8 @@
 name: OBS Container Check
 
 # Builds the cloud OBS image without pushing it, so a broken Dockerfile or
-# plugin shows on the PR. Called by ci.yml.
+# plugin shows on the PR, and tests the firewall the image runs behind on a
+# node. Called by ci.yml.
 on:
   workflow_call:
 
@@ -24,6 +25,11 @@ jobs:
 
       - name: Check the scripts
         run: bash -n infra/obs-cloud-container/entrypoint.sh && bash -n infra/obs-cloud-container/obs-go-live-autoconfirm.sh
+
+      - name: Test the firewall of the instances
+        run: |
+          command -v nft || { sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends nftables; }
+          sudo python3 apps/obs-instance-manager/scripts/instance-firewall.test.py
 
       - name: Build the image
         run: docker build infra/obs-cloud-container

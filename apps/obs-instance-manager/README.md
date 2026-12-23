@@ -19,14 +19,15 @@ containers pull SRT from an ingest node.
 
 `scripts/install.sh` provisions a fresh Ubuntu host end to end (Docker, the
 NVIDIA Container Toolkit, Tailscale, the `obs-net` Docker network, ufw rules,
-and a dedicated `obs` service account):
+the [firewall of the instances](#instance-networks), and a dedicated `obs`
+service account):
 
 ```bash
 sudo bash scripts/install.sh --start
 ```
 
 A node never gets a copy of this source. The installer fetches just
-`docker-compose.yml` and `.env.example` from GitHub into
+`docker-compose.yml`, `.env.example` and two scripts from GitHub into
 `/opt/obs-instance-manager` and pulls the prebuilt API image from GHCR
 (`ghcr.io/streamwizard/obs-instance-manager`), which CI builds
 (see `.github/workflows/obs-node-images.yml`): `:latest` from the `production`
@@ -121,10 +122,23 @@ sudo -u obs bash -c 'cd /opt/obs-instance-manager && docker compose pull && dock
 
 A plain restart or host reboot keeps the images `api` and `gpu-xserver` already run.
 
+**The [firewall of the instances](#instance-networks)** is a host rule, so no
+image update brings it. On a node installed before it existed, or for a newer
+version of the rules, update the manager first and then run:
+
+```bash
+cd /opt/obs-instance-manager
+sudo curl -fsSLO https://raw.githubusercontent.com/streamwizard/streamwizard/production/apps/obs-instance-manager/scripts/instance-firewall.sh
+sudo bash instance-firewall.sh install
+```
+
+This interrupts nobody. An instance that was already running keeps its old
+network, which the rules don't match, until its next stop and start.
+
 ### Removing a node
 
 `scripts/uninstall.sh` reverses `install.sh`: it stops the stack, removes the
-OBS containers/images and the `obs-net` network, deletes `/data/obs-configs`,
+OBS containers/images, the `obs-net` network and the instance firewall, deletes `/data/obs-configs`,
 `/data/obs-plugins` and `/opt/obs-instance-manager`, and removes the `obs`
 service account. The installer drops a copy at
 `/opt/obs-instance-manager/uninstall.sh`, so teardown needs no network access.
@@ -306,6 +320,21 @@ Each of these writes an `obs_instance_event` point (`crash`, `stopped`, `auto_re
 ### Instance networks
 
 Each instance container is on its own bridge network, `<OBS_NETWORK>-<instanceId>`, so one instance cannot reach another's ports. The manager and the `OBS_SHARED_CONTAINERS` join every instance network. They rejoin at boot, and again whenever one of them is restarted.
+
+On the node, the interface of such a network is called `br-obs-<first 8 characters of the instance id>`. `scripts/instance-firewall.sh` puts rules on those interfaces; the installer runs it. From an instance:
+
+- **Open:** the public internet, DNS (port 53, whichever resolver the node uses), the ingest on the tailnet (UDP 9000 and 9010 for SRT, 7001 for the plugin), and the containers on its own network.
+- **Closed:** every other private address (LAN, tailnet, link-local, other containers) and the node itself. A browser source with such an address stays empty.
+
+The rules are in their own nftables table, `streamwizard_obs`. Docker, ufw and Tailscale don't touch it, so a Docker restart changes nothing. The unit `streamwizard-obs-firewall` loads it at every boot before Docker starts.
+
+```bash
+sudo nft list table inet streamwizard_obs                              # what is loaded
+sudo bash /opt/obs-instance-manager/instance-firewall.sh remove        # take it off
+sudo python3 scripts/instance-firewall.test.py                         # from a checkout: test the rules with real packets
+```
+
+An ingest on another address or port needs a change at the top of the rules, in `instance-firewall.sh`: OBS can't pull its feed otherwise. The same goes for a `REST_API_URL` on a private address, which the plugin in the instance calls.
 
 ### Saved OBS config
 

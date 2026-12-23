@@ -32,7 +32,7 @@ area cms "$cms"
 cargo='^(Cargo\.(toml|lock)|rust-toolchain\.toml)$'
 area rust "$ci|$cargo|^crates/|^(rustfmt|deny)\.toml$|^\.config/nextest\.toml$|^scripts/dev/file-sizes\.sh$|^\.github/workflows/rust-check\.yml$"
 area android "$ci|$cargo|^mobile/android/|^crates/(protocol|sender|phone-ffi)/|^scripts/android/build-native\.sh$|^\.github/workflows/android-check\.yml$"
-area obs_container "$ci|^infra/obs-cloud-container/|^plugins/obs/SUPPORTED_OBS$|^\.github/workflows/obs-container-check\.yml$"
+area obs_container "$ci|^infra/obs-cloud-container/|^apps/obs-instance-manager/scripts/instance-firewall|^plugins/obs/SUPPORTED_OBS$|^\.github/workflows/obs-container-check\.yml$"
 area obs_plugin "$ci|$cargo|^plugins/obs/|^crates/(protocol|feed-client|ffi|plugin-auth)/|^\.github/workflows/obs-plugin-check\.yml$"
 area backup "$ci|^infra/supabase-backup/|^\.github/workflows/backup-check\.yml$"
 area scripts "$ci|^\.github/(scripts|workflows)/|^infra/supabase-backup/release/|^scripts/docker/|^\.dockerignore$|^apps/[^/]+/Dockerfile$"

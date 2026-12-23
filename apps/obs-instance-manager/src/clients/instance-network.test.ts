@@ -11,7 +11,7 @@ import {
 const err = (statusCode: number, message = "boom") => Object.assign(new Error(message), { statusCode });
 
 // In-memory stand-in for the dockerode network API.
-interface FakeNet { Labels: Record<string, string>; Containers: Record<string, object> }
+interface FakeNet { Labels: Record<string, string>; Options?: Record<string, string>; Containers: Record<string, object> }
 let nets: Record<string, FakeNet>;
 let existing: Set<string>; // containers Docker knows about
 let calls: string[];
@@ -42,7 +42,7 @@ const docker: any = {
   createNetwork: async (opts: any) => {
     calls.push(`create ${opts.Name}`);
     if (nets[opts.Name]) throw err(409, `network with name ${opts.Name} already exists`);
-    nets[opts.Name] = { Labels: opts.Labels, Containers: {} };
+    nets[opts.Name] = { Labels: opts.Labels, Options: opts.Options, Containers: {} };
   },
   // Container ids double as names here.
   listContainers: async (opts: any) =>
@@ -68,6 +68,18 @@ test("creates a labelled network and joins manager + shared containers", async (
   expect(name).toBe("obs-net-i1");
   expect(nets[name]!.Labels).toEqual({ [INSTANCE_NETWORK_LABEL]: "i1" });
   expect(Object.keys(nets[name]!.Containers).sort()).toEqual(["ingest", "mgr", "net"]);
+});
+
+test("the network's interface has a name the firewall of the instances matches", async () => {
+  await ensureInstanceNetwork(docker, "obs-net", "3f2b8c1d-9a47-4e0e-8f5b-6c1d2e3f4a5b", peers);
+  const bridge = Object.values(nets)[0]!.Options!["com.docker.network.bridge.name"]!;
+  expect(bridge).toBe("br-obs-3f2b8c1d");
+  expect(bridge.length).toBeLessThanOrEqual(15); // Linux refuses a longer one
+
+  const rules = await Bun.$`bash ${import.meta.dir}/../../scripts/instance-firewall.sh rules`.text();
+  const matched = [...rules.matchAll(/ifname (?:!= )?"([^"]+)\*"/g)].map((m) => m[1]!);
+  expect(matched).toHaveLength(3);
+  for (const prefix of matched) expect(bridge.startsWith(prefix)).toBe(true);
 });
 
 test("reuses an existing network and ignores already-connected peers", async () => {
