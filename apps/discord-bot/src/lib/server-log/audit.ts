@@ -28,8 +28,6 @@ interface MatchOptions {
   where?: (entry: GuildAuditLogsEntry) => boolean;
 }
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
 /** Pure matcher, exported for tests. */
 export function matchAuditEntry<T extends Pick<GuildAuditLogsEntry, "createdTimestamp" | "targetId" | "extra">>(
   entries: Iterable<T>,
@@ -64,7 +62,7 @@ export async function findAuditEntry(
     return null;
   }
 
-  await sleep(AUDIT_DELAY_MS);
+  await Bun.sleep(AUDIT_DELAY_MS);
   const logs = await guild.fetchAuditLogs({ type, limit: 6 }).catch(() => null);
   if (!logs) return null;
 
