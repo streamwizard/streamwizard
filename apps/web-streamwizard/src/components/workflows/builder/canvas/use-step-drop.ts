@@ -20,7 +20,8 @@ export function useSlotName(at: InsertPoint): string {
 /**
  * How a "+" looks: normal; bigger while a step is dragged; filled when the
  * sheet is aimed at it or a drag would land on it. The canvas itself takes
- * the drop (workflow-canvas.tsx) and picks the nearest "+".
+ * the drop (workflow-canvas.tsx) and picks the nearest "+". Not in the
+ * primary color: in light mode that is nearly white.
  */
 export function useSlotLook(at: InsertPoint, base: string, idle: string): string {
   const dragging = useWorkflowBuilderStore((s) => s.dragging !== null);
@@ -29,9 +30,9 @@ export function useSlotLook(at: InsertPoint, base: string, idle: string): string
   );
   return cn(
     // The icon inside takes no pointer events, so a drag over the middle of a + reaches the canvas's drop handling.
-    "nodrag nopan bg-background hover:border-primary hover:text-primary flex items-center justify-center rounded-full border transition-all [&_svg]:pointer-events-none",
+    "nodrag nopan bg-background hover:border-foreground hover:text-foreground flex items-center justify-center rounded-full border transition-all [&_svg]:pointer-events-none",
     base,
-    dragging ? "h-12 w-12 border-2 border-dashed border-primary/60" : idle,
-    active && "border-primary bg-primary text-primary-foreground hover:text-primary-foreground border-solid",
+    dragging ? "h-12 w-12 border-2 border-dashed border-foreground/60" : idle,
+    active && "border-foreground bg-foreground text-background hover:text-background border-solid",
   );
 }
