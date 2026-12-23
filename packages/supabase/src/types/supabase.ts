@@ -446,12 +446,13 @@ export type Database = {
           user_id?: string
         }
         Relationships: [
+          // Hand-edited for 20261231140100_clip_folder_parent_ownership (a full gen-types run pulls in unrelated drift); matches what gen-types emits.
           {
-            foreignKeyName: "clip_folders_parent_folder_id_fkey"
-            columns: ["parent_folder_id"]
+            foreignKeyName: "clip_folders_parent_folder_id_user_id_fkey"
+            columns: ["parent_folder_id", "user_id"]
             isOneToOne: false
             referencedRelation: "clip_folders"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "user_id"]
           },
         ]
       }
@@ -4398,6 +4399,9 @@ export type Database = {
           installs: number
           is_approved: boolean
           likes: number
+          // Hand-edited for 20270102100000_widget_library_review_hash (a full gen-types run pulls in unrelated drift).
+          // A generated column: readable, never written.
+          review_hash: string
           source: Json | null
           tags: string[]
           title: string
@@ -5176,12 +5180,13 @@ export type Database = {
             referencedRelation: "integrations_twitch"
             referencedColumns: ["twitch_user_id"]
           },
+          // Hand-edited for 20261231120100_stream_events_channel_scope (a full gen-types run pulls in unrelated drift); matches what gen-types emits.
           {
-            foreignKeyName: "stream_events_stream_id_fkey"
-            columns: ["stream_id"]
+            foreignKeyName: "stream_events_stream_id_broadcaster_id_fkey"
+            columns: ["stream_id", "broadcaster_id"]
             isOneToOne: false
             referencedRelation: "vods"
-            referencedColumns: ["stream_id"]
+            referencedColumns: ["stream_id", "broadcaster_id"]
           },
         ]
       }
@@ -6330,6 +6335,15 @@ export type Database = {
         Args: { p_widget_id: string }
         Returns: Json
       }
+      // Hand-edited for 20270102100000_widget_library_review_hash (a full gen-types run pulls in unrelated drift).
+      approve_widget_library_entry: {
+        Args: { p_entry_id: string; p_review_hash: string }
+        Returns: boolean
+      }
+      overlay_widget_library_review_hash: {
+        Args: { p_title: string; p_description: string; p_tags: string[]; p_source: Json }
+        Returns: string
+      }
       platform_event_identity: { Args: { p_user_id: string }; Returns: Json }
       emit_twitch_token_refresh_failed: {
         Args: { p_twitch_user_id: string; p_error: string; p_status?: number }
@@ -6373,6 +6387,34 @@ export type Database = {
       }
       get_clips_by_folder: {
         Args: { folder_href: string }
+        Returns: {
+          broadcaster_id: string
+          broadcaster_name: string
+          created_at: string
+          created_at_twitch: string
+          creator_id: string
+          creator_name: string
+          duration: number
+          embed_url: string
+          folders: Json
+          game_id: string
+          game_name: string
+          id: string
+          is_featured: boolean
+          language: string
+          thumbnail_url: string
+          title: string
+          twitch_clip_id: string
+          url: string
+          user_id: string
+          video_id: string
+          view_count: number
+          vod_offset: number
+        }[]
+      }
+      // Hand-edited for 20270114100500_clips_with_folders_scoped (a full gen-types run pulls in unrelated drift)
+      get_clips_with_folders: {
+        Args: { p_broadcaster_id?: string; p_limit?: number }
         Returns: {
           broadcaster_id: string
           broadcaster_name: string
