@@ -52,6 +52,13 @@ test.each(["alert.png", "Überraschung.mp4", "配信 開始 🎉.mp4", "100% & d
   },
 );
 
-test("a file name that can't be sent fails the upload instead of leaving it waiting", async () => {
-  await expect(uploadMediaFile("https://node.test", "inst-1", new File(["x"], "\ud800.png"))).rejects.toThrow();
+test("a request the browser refuses fails the upload instead of leaving it waiting", async () => {
+  const refuse = spyOn(FakeXhr.prototype, "setRequestHeader").mockImplementation(() => {
+    throw new TypeError("not a valid header value");
+  });
+  try {
+    await expect(uploadMediaFile("https://node.test", "inst-1", new File(["x"], "alert.png"))).rejects.toThrow(TypeError);
+  } finally {
+    refuse.mockRestore();
+  }
 });
