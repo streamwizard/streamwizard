@@ -179,4 +179,12 @@ cd apps/discord-bot
 bun run deploy-commands
 ```
 
-Set `DISCORD_GUILD_ID` in dev for instant propagation to a single test server. Omit it in staging/production to register commands globally (can take up to an hour to propagate).
+This always uses the `dev_discord_bot` config, so it only registers commands for the dev bot. With `DISCORD_GUILD_ID` set they go to that one server and show up right away; without it they are registered globally (can take up to an hour to propagate). The script prints which of the two it did.
+
+For staging and production, run the script with that environment's Doppler config, for example in a shell in the deployed bot container, which has `DOPPLER_TOKEN` and starts in `apps/discord-bot`:
+
+```bash
+doppler run -- env -u DISCORD_GUILD_ID bun run src/scripts/deploy-commands.ts
+```
+
+`env -u` leaves `DISCORD_GUILD_ID` out of this one run, so the commands are registered globally. Don't remove the variable from a config that other apps read: web-streamwizard doesn't start without it, and rest-api (go-live posts, live role) and web-admin (Discord pages) switch those features off.
