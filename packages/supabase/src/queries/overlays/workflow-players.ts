@@ -41,17 +41,17 @@ export async function listOverlayElements(client: DBClient, userId: string, type
 }
 
 /**
- * Whether an item is a visible Workflow player in one of this user's
- * overlays. The engine checks it before it sends anything to the item.
+ * The overlay a visible Workflow player of this user is in; null when there's
+ * no such player. The engine asks before it sends anything to the item.
  */
-export async function isUsableWorkflowPlayer(client: DBClient, userId: string, itemId: string): Promise<boolean> {
+export async function getWorkflowPlayerSceneId(client: DBClient, userId: string, itemId: string): Promise<string | null> {
   const { data, error } = await client
     .from("overlay_items")
-    .select("id, is_visible, overlay_scenes!inner(user_id)")
+    .select("scene_id, is_visible, overlay_scenes!inner(user_id)")
     .eq("id", itemId)
     .eq("type", WORKFLOW_PLAYER_ITEM_TYPE)
     .eq("overlay_scenes.user_id", userId)
     .maybeSingle();
   if (error) throw new Error(`Couldn't load workflow player: ${error.message}`);
-  return data !== null && data.is_visible;
+  return data?.is_visible ? data.scene_id : null;
 }

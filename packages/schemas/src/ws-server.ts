@@ -35,6 +35,8 @@ export const botBroadcastMessageSchema = z.object({
   userId: roomUserId,
   type: eventType,
   payload: z.unknown(),
+  /** What `delivered` in the answer is about: an open browser source of this overlay, not just any listener. */
+  sceneId: z.guid().optional(),
 });
 export type BotBroadcast = z.infer<typeof botBroadcastMessageSchema>;
 

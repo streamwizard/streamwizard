@@ -31,6 +31,7 @@ function clip(id: string, duration: number) {
 
 function services(opts: { clips?: ReturnType<typeof clip>[]; player?: boolean; delivery?: OverlayDelivery; changed?: OverlayLiveOpResult["outcome"] } = {}) {
   const changes: unknown[] = [];
+  const changeIds: string[] = [];
   const sent: WorkflowOverlayCommand[] = [];
   const calls: unknown[] = [];
   const twitch = {
@@ -45,18 +46,19 @@ function services(opts: { clips?: ReturnType<typeof clip>[]; player?: boolean; d
     ...servicesWith({}),
     twitch: () => twitch,
     overlay: {
-      isPlayer: async () => opts.player ?? true,
-      send: async (_u, command) => {
+      playerScene: async () => ((opts.player ?? true) ? "scene" : null),
+      send: async (_u, _scene, command) => {
         sent.push(command);
         return opts.delivery ?? "delivered";
       },
-      change: async (userId, itemId, change) => {
+      change: async (userId, itemId, change, changeId) => {
         changes.push([userId, itemId, change]);
+        changeIds.push(changeId);
         return opts.changed ?? "ok";
       },
     },
   };
-  return { s, sent, calls, twitch, changes };
+  return { s, sent, calls, twitch, changes, changeIds };
 }
 
 describe("overlay steps", () => {
@@ -143,6 +145,12 @@ describe("steps that change an element", () => {
       { ok: true, message: "Changed the text to: Last raid: SampleViewer" },
     ]);
     expect(await change(setTextHandler, { text: "" })).toEqual([{ op: "set_text", text: null }, { ok: true, message: "Put the text back" }]);
+  });
+
+  test("every change carries the step's key, so a step that runs again changes it once", async () => {
+    const { s, changeIds } = services();
+    await setVisibilityHandler.run({ config: { elementId: PLAYER, action: "toggle" }, scope, ctx: { ...ctx, idempotencyKey: "run:3" }, services: s });
+    expect(changeIds).toEqual(["run:3"]);
   });
 
   test("a timer gets time added or taken off in ms", async () => {

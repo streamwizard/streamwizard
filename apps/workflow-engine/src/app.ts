@@ -5,7 +5,8 @@ import { sendObsCommands } from "@repo/obs-command";
 import { serviceAuthHeader } from "@repo/service-token";
 import { supabase } from "@repo/supabase";
 import { applyOverlayItemLiveOp } from "@repo/supabase/queries/overlays/live-states";
-import { isUsableWorkflowPlayer } from "@repo/supabase/queries/overlays/workflow-players";
+import { getIngestSessionRoute } from "@repo/supabase/queries/ingest/ingest";
+import { getWorkflowPlayerSceneId } from "@repo/supabase/queries/overlays/workflow-players";
 import { usersWithActiveSubscription } from "@repo/supabase/queries/subscriptions/subscriptions";
 import { isBroadcasterLive } from "@repo/supabase/queries/stream/live-status";
 import { getTwitchLinkByUserId } from "@repo/supabase/queries/users/user";
@@ -115,16 +116,16 @@ export function createApp() {
     runId: (workflowId, eventJobId) => Bun.randomUUIDv5(`${workflowId}:${eventJobId}`, RUN_ID_NAMESPACE),
   });
 
-  async function sendToOverlay(userId: string, command: WorkflowOverlayCommand): Promise<OverlayDelivery> {
-    const result = await broadcastToUser(userId, WORKFLOW_OVERLAY_EVENT, command, ws);
+  async function sendToOverlay(userId: string, sceneId: string, command: WorkflowOverlayCommand): Promise<OverlayDelivery> {
+    const result = await broadcastToUser(userId, WORKFLOW_OVERLAY_EVENT, command, { ...ws, sceneId });
     if (!result.ok) return "unavailable";
     return result.delivered === false ? "not_open" : "delivered";
   }
 
   // The database holds the change; the message only tells overlays that are
   // open now. One that isn't reads it when it opens.
-  async function changeElement(userId: string, itemId: string, change: OverlayLiveOp): Promise<OverlayLiveOpResult["outcome"]> {
-    const result = await applyOverlayItemLiveOp(supabase, userId, itemId, change);
+  async function changeElement(userId: string, itemId: string, change: OverlayLiveOp, changeId: string): Promise<OverlayLiveOpResult["outcome"]> {
+    const result = await applyOverlayItemLiveOp(supabase, userId, itemId, change, changeId);
     if (result.outcome === "ok") void broadcastToUser(userId, OVERLAY_LIVE_STATE_EVENT, result.state, ws);
     return result.outcome;
   }
@@ -155,7 +156,7 @@ export function createApp() {
       discordWebhook: executeDiscordWebhook,
       obs: sendObsCommands,
       overlay: {
-        isPlayer: (userId, itemId) => isUsableWorkflowPlayer(supabase, userId, itemId),
+        playerScene: (userId, itemId) => getWorkflowPlayerSceneId(supabase, userId, itemId),
         send: sendToOverlay,
         change: changeElement,
       },
@@ -169,6 +170,10 @@ export function createApp() {
     triggers: (userId, eventType) => cache.triggers(userId, eventType),
     channelId: (userId) => channels.fetch(userId, async () => (await getTwitchLinkByUserId(supabase, userId))?.twitch_user_id ?? null),
     queue: queueEvent,
+    sessionEndedAt: async (sessionId) => {
+      const endedAt = (await getIngestSessionRoute(supabase, sessionId))?.ended_at;
+      return endedAt ? Date.parse(endedAt) : null;
+    },
   });
 
   const control = createControl({

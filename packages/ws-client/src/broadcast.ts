@@ -98,13 +98,14 @@ async function readDelivered(res: Response): Promise<boolean | undefined> {
   return parsed.success ? parsed.data.delivered : undefined;
 }
 
+/** With `sceneId`, only an open browser source of that overlay counts as `delivered`; everyone in the room still gets it. */
 export function broadcastToUser(
   userId: string,
   type: string,
   payload: unknown,
-  config: BroadcastConfig,
+  { sceneId, ...config }: BroadcastConfig & { sceneId?: string },
 ): Promise<BroadcastResult> {
-  return postInternal("/internal/broadcast", { userId, type, payload }, config);
+  return postInternal("/internal/broadcast", { userId, type, payload, ...(sceneId ? { sceneId } : {}) }, config);
 }
 
 /**

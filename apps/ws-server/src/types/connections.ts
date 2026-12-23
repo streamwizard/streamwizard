@@ -26,7 +26,7 @@ export interface ConnectionData {
   /**
    * Subscriber only: the credential the upgrade was authorised with,
    * so it can be re-checked later (see revoke.ts). "scene" is an overlay's
-   * subscriber_token, "session" a dashboard user's Supabase JWT.
+   * subscriber_token (with that overlay's id), "session" a dashboard user's Supabase JWT.
    */
-  credential?: { kind: "scene" | "session"; token: string };
+  credential?: { kind: "scene" | "session"; token: string; sceneId?: string };
 }

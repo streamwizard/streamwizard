@@ -11,7 +11,7 @@ const SKIPPED = {
 } as const;
 
 async function changeElement(services: StepServices, ctx: StepContext, itemId: string, change: OverlayLiveOp, done: string): Promise<StepResult> {
-  const outcome = await services.overlay.change(ctx.userId, itemId, change);
+  const outcome = await services.overlay.change(ctx.userId, itemId, change, ctx.idempotencyKey);
   return outcome === "ok" ? { ok: true, message: done } : { skip: SKIPPED[outcome] };
 }
 
