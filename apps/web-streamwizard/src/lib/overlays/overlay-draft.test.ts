@@ -3,26 +3,13 @@ import {
   clearOverlayDraft,
   createOpeningDraftReader,
   isDraftNewerThan,
-  openingDraftFor,
   parseOverlayDraft,
-  readOverlayDraft,
+  readOverlayDrafts,
   writeOverlayDraft,
   type OverlayDraft,
 } from "@/lib/overlays/overlay-draft";
+import { installBrowserStorage } from "@/lib/test-storage";
 import type { OverlayItem, OverlayItemGroup } from "@repo/ui/components/overlay/types/item";
-
-/** The helpers only touch getItem/setItem/removeItem, so this is enough of one. */
-function installLocalStorage() {
-  const rows = new Map<string, string>();
-  (globalThis as { window?: unknown }).window = {
-    localStorage: {
-      getItem: (key: string) => rows.get(key) ?? null,
-      setItem: (key: string, value: string) => void rows.set(key, value),
-      removeItem: (key: string) => void rows.delete(key),
-    },
-  };
-  return rows;
-}
 
 function makeItem(label: string): OverlayItem {
   return {
@@ -62,16 +49,26 @@ const sceneWith = (items: OverlayItem[], extra: { groups?: OverlayItemGroup[]; v
   ...extra,
 });
 
-let rows: Map<string, string>;
-beforeEach(() => {
-  rows = installLocalStorage();
-});
+const SAVED_AT = "2026-09-01T11:00:00Z";
+const BEFORE = "2026-09-01T10:00:00Z";
+const AFTER = "2026-09-01T12:00:00Z";
+const stored = { id: "scene-1", version: "v2", updated_at: SAVED_AT };
 
-// bun runs every test file in one process: a window left behind makes later
-// files think they're in a browser (next/image then reads `document`).
-afterAll(() => {
-  delete (globalThis as { window?: unknown }).window;
+let storage: ReturnType<typeof installBrowserStorage>;
+beforeEach(() => {
+  storage = installBrowserStorage();
 });
+afterAll(() => storage.remove());
+
+/** The draft that would be offered first. */
+const readOverlayDraft = (sceneId: string) => readOverlayDrafts(sceneId)[0]?.draft ?? null;
+
+/** A draft as another tab, or this one before a reload, left it. */
+const leaveDraft = (key: string, label: string, extra: object = {}) =>
+  storage.local.set(
+    `overlay-draft:scene-1${key}`,
+    JSON.stringify({ sceneId: "scene-1", items: [makeItem(label)], savedAt: BEFORE, baseVersion: "v1", ...extra })
+  );
 
 test("a written draft reads back with its items", () => {
   writeOverlayDraft(sceneWith([makeItem("Hello")]));
@@ -123,7 +120,7 @@ test("junk in storage parses as no draft", () => {
 
 test("a draft bigger than the cap is not stored", () => {
   writeOverlayDraft(sceneWith([makeItem("x".repeat(2_100_000))]));
-  expect(rows.size).toBe(0);
+  expect(storage.local.size).toBe(0);
 });
 
 test("an oversized write clears a draft that was already there", () => {
@@ -146,30 +143,63 @@ test("an unreadable timestamp never offers", () => {
   expect(isDraftNewerThan(draftAt("whenever"), "2026-09-01T11:00:00Z")).toBe(false);
 });
 
-const SAVED_AT = "2026-09-01T11:00:00Z";
-const BEFORE = "2026-09-01T10:00:00Z";
-const AFTER = "2026-09-01T12:00:00Z";
-const stored = { id: "scene-1", version: "v2", updated_at: SAVED_AT };
+test("a draft from when new widgets had temporary ids gets ids they can be stored under", () => {
+  const clips = { ...makeItem("Clips"), id: "temp-1", type: "clips_widget" };
+  const title = { ...makeItem("Title"), id: "temp-2", config: { parentClipItemId: "temp-1", fieldKey: "title" } };
+  leaveDraft("", "", { items: [clips, title, makeItem("Saved")] });
+  const [first, second, third] = readOverlayDraft("scene-1")!.items;
+  expect(first!.id).toMatch(/^[0-9a-f-]{36}$/);
+  expect(second!.id).not.toBe(first!.id);
+  expect(second!.config).toMatchObject({ parentClipItemId: first!.id, fieldKey: "title" });
+  expect(third!.id).toBe("item-1");
+});
 
 test.each([
-  ["based on the stored version", { ...draftAt(BEFORE), baseVersion: "v2" }, true, false],
-  ["from before a save made elsewhere", { ...draftAt(BEFORE), baseVersion: "v1" }, false, false],
-  ["still being worked on after a save made elsewhere", { ...draftAt(AFTER), baseVersion: "v1" }, true, true],
-  ["of the old kind, newer than the last save", draftAt(AFTER), true, false],
-  ["of the old kind, older than the last save", draftAt(BEFORE), false, false],
-] as const)("a draft %s", (_what, draft, offered, savedElsewhere) => {
-  expect(openingDraftFor(draft, stored)).toEqual({ draft: offered ? draft : null, savedElsewhere });
+  ["based on the stored version", { baseVersion: "v2" }, true, false],
+  // The clock says nothing here: it is the browser's, and it may be off.
+  ["based on an older version, written before the last save", { baseVersion: "v1" }, true, true],
+  ["based on an older version, written after the last save", { baseVersion: "v1", savedAt: AFTER }, true, true],
+  ["that has no version, newer than the last save", { baseVersion: undefined, savedAt: AFTER }, true, false],
+  ["that has no version, older than the last save", { baseVersion: undefined }, false, false],
+])("a draft %s", (_what, extra, offered, savedElsewhere) => {
+  leaveDraft("", "Unsaved", extra);
+  const opening = createOpeningDraftReader()(stored);
+  expect(opening.offered !== null).toBe(offered);
+  expect(opening.savedElsewhere).toBe(savedElsewhere);
+});
+
+test("a tab leaves the drafts of other tabs alone", async () => {
+  // Every tab loads the module for itself; a query makes this a second load.
+  const otherTab: typeof import("@/lib/overlays/overlay-draft") = await import(`./overlay-draft${"?tab=2"}`);
+  otherTab.writeOverlayDraft(sceneWith([makeItem("Refused there")]));
+  writeOverlayDraft(sceneWith([makeItem("Mine")]));
+  expect(readOverlayDrafts("scene-1")).toHaveLength(2);
+  clearOverlayDraft("scene-1");
+  expect(readOverlayDrafts("scene-1").map(({ draft }) => draft.items[0]!.label)).toEqual(["Refused there"]);
+});
+
+test("after a reload a tab gets its own draft before a newer one from another tab", () => {
+  leaveDraft(":this-tab-before-the-reload", "Mine");
+  leaveDraft(":other-tab", "Theirs", { savedAt: AFTER });
+  expect(readOverlayDraft("scene-1")?.items[0]?.label).toBe("Theirs");
+  storage.session.set("overlay-draft-key:scene-1", "overlay-draft:scene-1:this-tab-before-the-reload");
+  expect(readOverlayDraft("scene-1")?.items[0]?.label).toBe("Mine");
+});
+
+test("a tab remembers which draft was its own", () => {
+  writeOverlayDraft(sceneWith([makeItem("Mine")]));
+  expect(storage.session.get("overlay-draft-key:scene-1")).toBe(readOverlayDrafts("scene-1")[0]!.key);
 });
 
 test("an editor is offered the draft it found on opening, not the ones it writes itself", () => {
   const read = createOpeningDraftReader();
-  expect(read({ ...stored, version: "v1" }).draft).toBeNull();
+  expect(read(stored).offered).toBeNull();
   writeOverlayDraft(sceneWith([makeItem("Unsaved")]));
-  expect(read({ ...stored, version: "v1" }).draft).toBeNull();
+  expect(read(stored).offered).toBeNull();
 });
 
 test("opening the overlay again offers what the last visit left unsaved", () => {
-  createOpeningDraftReader()({ ...stored, version: "v1" });
+  createOpeningDraftReader()(stored);
   writeOverlayDraft(sceneWith([makeItem("Unsaved")]));
-  expect(createOpeningDraftReader()({ ...stored, version: "v1" }).draft?.items).toMatchObject([{ label: "Unsaved" }]);
+  expect(createOpeningDraftReader()(stored).offered?.draft.items).toMatchObject([{ label: "Unsaved" }]);
 });

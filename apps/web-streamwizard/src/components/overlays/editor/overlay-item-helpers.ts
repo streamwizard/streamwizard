@@ -17,13 +17,11 @@ import { asClipDisplayFieldConfig } from "@repo/ui/components/overlay/types/clip
 /** Pure geometry/item helpers behind the overlay editor store. No store access. */
 
 /**
- * Id for an item that isn't saved yet. Random rather than a counter: a counter
- * starts over on every reload or hot reload, while the scene can still hold
- * `temp-` items from before (a restored draft), so the next duplicate would
- * get an id already on the canvas.
+ * Id for a new item. It is the id the item is stored under too, so selection,
+ * undo steps and a drag that is under way stay valid when a save lands.
  */
-export function nextTempId(): string {
-  return `temp-${crypto.randomUUID()}`;
+export function newItemId(): string {
+  return crypto.randomUUID();
 }
 
 /**
@@ -229,7 +227,7 @@ export function buildDuplicate(
   // Offset down-right on screen whatever the anchor; a raw offset bump would
   // send a right-anchored copy the other way.
   const position = resolveAnchoredPosition(original, scene);
-  const newParentId = nextTempId();
+  const newParentId = newItemId();
   const duplicateParent: OverlayItem = {
     ...original,
     id: newParentId,
@@ -247,7 +245,7 @@ export function buildDuplicate(
       const cfg = asClipDisplayFieldConfig(ch.config);
       newItems.push({
         ...ch,
-        id: nextTempId(),
+        id: newItemId(),
         x: duplicateParent.x,
         y: duplicateParent.y,
         anchor_x: duplicateParent.anchor_x,

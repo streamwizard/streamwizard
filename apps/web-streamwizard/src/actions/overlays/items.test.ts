@@ -1,13 +1,13 @@
 import { afterAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
-import type { SavedOverlayItem } from "./items";
+import type { OverlayItem } from "@repo/ui/components/overlay/types/item";
 
 // saveAllOverlayItems is the only path that writes and deletes overlay items.
-// It runs here against an in-memory scene that behaves like the tables: ids
-// and timestamps come from the "database", and any step can be made to fail.
+// It runs here against an in-memory scene that behaves like the tables:
+// timestamps come from the "database", and any step can be made to fail.
 
 const SCENE_ID = "4a1f0c2e-8b7d-4c3a-9e5f-1d2c3b4a5e6f";
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-const [KEPT, REMOVED, DEAD] = [uuid(1), uuid(2), uuid(3)];
+const [KEPT, REMOVED, DEAD, NEW] = [uuid(1), uuid(2), uuid(3), uuid(4)];
 const GROUP = uuid(50);
 
 type Row = Record<string, unknown> & { id: string };
@@ -52,9 +52,8 @@ const fakes: Record<string, (...args: never[]) => Promise<unknown>> = {
   insertOverlayItemsReturningRows: async (_c: never, rows: Row[]) =>
     write("insertOverlayItemsReturningRows", () =>
       rows.map((row) => {
-        const id = uuid(nextId++);
-        items.set(id, { ...row, id, updated_at: now() });
-        return items.get(id);
+        items.set(row.id, { ...row, updated_at: now() });
+        return items.get(row.id);
       }),
     ),
   upsertOverlayItemGroups: async (_c: never, rows: Row[]) =>
@@ -79,10 +78,9 @@ spyOn(await import("@repo/sentry"), "reportError").mockImplementation(() => {});
 const { saveAllOverlayItems } = await import("./items");
 const { getOverlayScene } = await import("./scenes");
 
-function widget(id: string, extra: Partial<SavedOverlayItem> = {}): SavedOverlayItem {
+function widget(id: string, extra: Partial<OverlayItem> = {}): OverlayItem {
   return {
-    temp_id: id,
-    id: id.startsWith("temp-") ? undefined : id,
+    id,
     scene_id: SCENE_ID,
     type: "irl_speed_widget",
     x: 0,
@@ -114,16 +112,13 @@ const { getLibraryRootItemFactory } = await import("@/components/overlays/regist
 const fromLibrary = (type: "irl_speed_widget" | "clips_widget") =>
   getLibraryRootItemFactory(type)!({
     scene: { id: SCENE_ID, width: 1920, height: 1080, items: [] } as never,
-    nextId: () => `temp-${nextId++}`,
+    nextId: () => uuid(nextId++),
     maxZ: 0,
   });
-nextId = 0;
+nextId = 100;
 const speedConfig = fromLibrary("irl_speed_widget")[0]!.config;
 
-const stored = (id: string): Row => {
-  const { temp_id: _, ...columns } = widget(id);
-  return { ...columns, id, updated_at: now() };
-};
+const stored = (id: string): Row => ({ ...widget(id), updated_at: now() });
 const loaded = async () => (await getOverlayScene(SCENE_ID)).data!;
 const base = async (size: { width?: number; height?: number } = {}) => {
   const { version, width, height } = await loaded();
@@ -155,9 +150,9 @@ describe("what a save writes", () => {
   });
 
   test("only what the editor removed is deleted, and only what changed is written", async () => {
-    const result = await saveAllOverlayItems(SCENE_ID, [widget(KEPT), widget("temp-1")], [], await base());
+    const result = await saveAllOverlayItems(SCENE_ID, [widget(KEPT), widget(NEW)], [], await base());
     expect(result.success).toBe(true);
-    expect([...items.keys()]).toEqual([KEPT, result.idMap["temp-1"]!]);
+    expect([...items.keys()]).toEqual([KEPT, NEW]);
     expect(writes.sort()).toEqual([
       "deleteOverlayItemGroupsByIds",
       "deleteOverlayItemsByIds",
@@ -165,19 +160,19 @@ describe("what a save writes", () => {
     ]);
   });
 
-  test("an item brought back with undo after its row was deleted is stored again under a new id", async () => {
+  test("an item brought back with undo after its row was deleted is stored again", async () => {
     const result = await saveAllOverlayItems(SCENE_ID, [widget(KEPT), widget(DEAD)], [], await base());
-    expect(items.has(DEAD)).toBe(false);
-    expect(items.has(result.idMap[DEAD]!)).toBe(true);
+    expect(result.error).toBeNull();
+    expect(items.has(DEAD)).toBe(true);
   });
 
-  test("the fields of a new clips widget point at the id it was stored under", async () => {
-    const [clips, ...fields] = fromLibrary("clips_widget").map((item) => ({ ...item, temp_id: item.id, id: undefined }));
+  test("the fields of a new clips widget still point at it once stored", async () => {
+    const [clips, ...fields] = fromLibrary("clips_widget");
     const result = await saveAllOverlayItems(SCENE_ID, [clips!, ...fields], [], await base());
     expect(result.error).toBeNull();
     const saved = [...items.values()].filter((row) => row.type === "clip_display_field");
     expect(saved).toHaveLength(fields.length);
-    for (const row of saved) expect(row.config).toMatchObject({ parentClipItemId: result.idMap[clips!.temp_id] });
+    for (const row of saved) expect(row.config).toMatchObject({ parentClipItemId: clips!.id });
   });
 
   test("a changed canvas size is stored with the items", async () => {
@@ -185,6 +180,24 @@ describe("what a save writes", () => {
     expect(result.data).toMatchObject({ width: 1280, height: 720 });
     expect(scene).toMatchObject({ width: 1280, height: 720 });
     expect(items.get(KEPT)).toMatchObject({ x: 5 });
+  });
+});
+
+describe("a canvas size the editor doesn't offer", () => {
+  beforeEach(() => {
+    scene = { ...scene, width: 20000, height: 50 };
+  });
+
+  test("doesn't get in the way of saving an overlay that was imported with it", async () => {
+    const result = await saveAllOverlayItems(SCENE_ID, [widget(KEPT, { x: 5 })], [], await base());
+    expect(result.error).toBeNull();
+    expect(items.get(KEPT)).toMatchObject({ x: 5 });
+  });
+
+  test("can't be picked as a new size", async () => {
+    const result = await saveAllOverlayItems(SCENE_ID, [widget(KEPT)], [], await base({ width: 19999 }));
+    expect(result.error).toContain("canvas size");
+    expect(writes).toEqual([]);
   });
 });
 
@@ -207,11 +220,11 @@ describe("what a save refuses, without writing anything", () => {
   });
 
   test("a widget with settings that can't be stored, and says which one", async () => {
-    const save = async (bad: SavedOverlayItem) =>
+    const save = async (bad: OverlayItem) =>
       saveAllOverlayItems(SCENE_ID, [widget(KEPT), bad], [], await base({ width: 1280 }));
     expect((await save(widget(REMOVED, { label: "Tiny", w: 10 }))).error).toContain('"Tiny"');
-    expect((await save(widget("temp-1", { label: "New one", h: 10 }))).error).toContain('"New one"');
-    const orphan = widget("temp-2", { type: "clip_display_field", label: "Clip title", config: {} as never });
+    expect((await save(widget(NEW, { label: "New one", h: 10 }))).error).toContain('"New one"');
+    const orphan = widget(NEW, { type: "clip_display_field", label: "Clip title", config: {} as never });
     expect((await save(orphan)).error).toContain('"Clip title"');
     expect(writes).toEqual([]);
     expect(scene.width).toBe(1920);
@@ -221,14 +234,14 @@ describe("what a save refuses, without writing anything", () => {
 describe("saves from two places", () => {
   test("a save from an editor that is behind is refused, and nothing is lost", async () => {
     const [here, there] = [await base(), await base()];
-    const added = await saveAllOverlayItems(SCENE_ID, [widget(KEPT), widget(REMOVED), widget("temp-1")], [], there);
+    await saveAllOverlayItems(SCENE_ID, [widget(KEPT), widget(REMOVED), widget(NEW)], [], there);
     writes = [];
 
     const result = await saveAllOverlayItems(SCENE_ID, [widget(KEPT, { x: 5 })], [], here);
     expect(result).toMatchObject({ success: false, data: null });
     expect(result.error).toContain("saved somewhere else");
     expect(writes).toEqual([]);
-    expect(items.has(added.idMap["temp-1"]!)).toBe(true);
+    expect(items.has(NEW)).toBe(true);
   });
 
   test("an editor can keep saving on the version its last save gave back", async () => {
@@ -251,7 +264,7 @@ describe("saves from two places", () => {
 
   test("a save that broke off halfway can be tried again", async () => {
     const mine = await base();
-    const mineItems = [widget(KEPT, { x: 5 }), widget("temp-1")];
+    const mineItems = [widget(KEPT, { x: 5 }), widget(NEW)];
     failing = "insertOverlayItemsReturningRows";
     const broken = await saveAllOverlayItems(SCENE_ID, mineItems, [], mine);
     expect(broken).toMatchObject({ success: false, data: null });
@@ -260,6 +273,20 @@ describe("saves from two places", () => {
     const again = await saveAllOverlayItems(SCENE_ID, mineItems, [], { ...mine, version: broken.version! });
     expect(again.error).toBeNull();
     expect(items.size).toBe(2);
+  });
+
+  test("sending a save once more, after its answer got lost, gives that answer", async () => {
+    const mine = await base({ width: 1280, height: 720 });
+    const group = { id: uuid(51), scene_id: SCENE_ID, parent_group_id: null, label: "Header" };
+    const sent = [widget(KEPT, { x: 5.1, group_id: group.id }), ...fromLibrary("clips_widget")];
+    const first = await saveAllOverlayItems(SCENE_ID, sent, [group], mine);
+    expect(first.error).toBeNull();
+    writes = [];
+
+    const again = await saveAllOverlayItems(SCENE_ID, sent, [group], mine);
+    expect(again.error).toBeNull();
+    expect(again.data!.version).toBe(first.data!.version);
+    expect(writes).toEqual([]);
   });
 
   test("a group that couldn't be cleaned up doesn't block the next save", async () => {

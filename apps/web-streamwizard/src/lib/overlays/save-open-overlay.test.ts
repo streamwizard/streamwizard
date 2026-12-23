@@ -26,8 +26,9 @@ spyOn(await import("@/actions/overlays/items"), "saveAllOverlayItems").mockImple
 });
 
 const { saveOpenOverlay } = await import("./save-open-overlay");
-const { readOverlayDraft } = await import("./overlay-draft");
+const { readOverlayDrafts, writeOverlayDraft } = await import("./overlay-draft");
 const { useOverlayStore } = await import("@/stores/overlay-editor-store");
+const { installBrowserStorage } = await import("@/lib/test-storage");
 
 function makeItem(id: string, label = "Text"): OverlayItem {
   return {
@@ -72,98 +73,98 @@ const makeScene = (version: string, items: OverlayItem[]): EditorScene => ({
   items,
   groups: [],
 });
-const saved = (items: OverlayItem[], idMap: Record<string, string> = {}): SaveOverlayResult => ({
+const saved = (items: OverlayItem[], version = "v2"): SaveOverlayResult => ({
   success: true,
   error: null,
-  data: makeScene("v2", items),
-  idMap,
+  data: makeScene(version, items),
 });
-const refused = (error: string, version?: string): SaveOverlayResult => ({ success: false, error, data: null, idMap: {}, version });
+const refused = (error: string, version?: string): SaveOverlayResult => ({ success: false, error, data: null, version });
 
 const editor = () => useOverlayStore.getState();
 const labels = () => editor().scene!.items.map((item) => [item.id, item.label]);
 
+let removeStorage: () => void;
 beforeEach(() => {
-  const rows = new Map<string, string>();
-  (globalThis as { window?: unknown }).window = {
-    localStorage: {
-      getItem: (key: string) => rows.get(key) ?? null,
-      setItem: (key: string, value: string) => void rows.set(key, value),
-      removeItem: (key: string) => void rows.delete(key),
-    },
-  };
+  removeStorage = installBrowserStorage().remove;
   shown.length = 0;
   sent = [];
   reported.mockClear();
-  editor().setScene(makeScene("v1", [makeItem("temp-1"), makeItem("db-9")]));
-  editor().markDirty();
+  editor().restoreScene(makeScene("v1", [makeItem("db-9")]), { items: [makeItem("new-1"), makeItem("db-9")] });
 });
 afterAll(() => {
   mock.restore();
   mock.module("sonner", () => realSonner);
-  delete (globalThis as { window?: unknown }).window;
+  removeStorage();
 });
+
+const draft = () => readOverlayDrafts("scene-1")[0]?.draft;
 
 describe("a save with nothing changed since", () => {
   test("puts the stored scene in the editor, clean, with selection and undo intact", async () => {
-    editor().selectItem("temp-1");
-    editor().updateItem("temp-1", { config: { text: "hi" } as never });
+    editor().selectItem("new-1");
+    editor().updateItem("new-1", { config: { text: "hi" } as never });
+    const undoSteps = editor().history;
+    expect(editor().storedItemIds.has("new-1")).toBe(false);
     const saving = saveOpenOverlay();
     expect(sent[0]![3]).toEqual({ version: "v1", width: 1920, height: 1080 });
-    answer.resolve(saved([makeItem("db-1"), makeItem("db-9")], { "temp-1": "db-1" }));
+    answer.resolve(saved([makeItem("new-1"), makeItem("db-9")]));
     await saving;
 
-    expect(editor().isDirty).toBe(false);
-    expect(editor().scene!.version).toBe("v2");
-    expect(editor().selectedItemIds).toEqual(["db-1"]);
-    expect(editor().history.past.at(-1)!.items.map((item) => item.id)).toEqual(["db-1", "db-9"]);
+    expect(editor()).toMatchObject({ isDirty: false, selectedItemIds: ["new-1"], scene: { version: "v2" } });
+    expect(editor().history).toBe(undoSteps);
+    expect(editor().storedItemIds.has("new-1")).toBe(true);
     expect(shown).toEqual([["success", "Overlay saved"]]);
   });
 
-  test("a clip field in the undo stack follows its parent to the new id", async () => {
-    const field = { ...makeItem("temp-c"), config: { parentClipItemId: "temp-1", fieldKey: "title" } as never };
-    useOverlayStore.setState({
-      history: { past: [{ items: [makeItem("temp-1"), field], groups: [], width: 1920, height: 1080 }], future: [] },
-    });
+  test("removes the draft, also when the editor was closed meanwhile", async () => {
     const saving = saveOpenOverlay();
-    answer.resolve(saved([], { "temp-1": "db-1", "temp-c": "db-c" }));
+    writeOverlayDraft(editor().scene!);
+    answer.resolve(saved([makeItem("new-1")]));
     await saving;
-    expect(editor().history.past[0]!.items).toMatchObject([
-      { id: "db-1" },
-      { id: "db-c", config: { parentClipItemId: "db-1" } },
-    ]);
+    expect(draft()).toBeUndefined();
   });
 });
 
 describe("edits made while a save is under way", () => {
   test("stay in the editor as unsaved work, on the ids and version that are stored now", async () => {
-    editor().selectItem("temp-1");
+    editor().selectItem("new-1");
     const saving = saveOpenOverlay();
-    editor().updateItem("temp-1", { label: "Edited" });
+    editor().updateItem("new-1", { label: "Edited" });
     editor().removeItem("db-9");
     useOverlayStore.setState((state) => ({
-      scene: { ...state.scene!, items: [...state.scene!.items, makeItem("temp-2", "Added")] },
+      scene: { ...state.scene!, items: [...state.scene!.items, makeItem("new-2", "Added")] },
     }));
-    answer.resolve(saved([makeItem("db-1"), makeItem("db-9")], { "temp-1": "db-1" }));
+    answer.resolve(saved([makeItem("new-1"), makeItem("db-9")]));
     await saving;
 
-    expect(labels()).toEqual([
-      ["db-1", "Edited"],
-      ["temp-2", "Added"],
-    ]);
-    expect(editor().isDirty).toBe(true);
-    expect(editor().selectedItemIds).toEqual(["db-1"]);
+    const edits = [
+      ["new-1", "Edited"],
+      ["new-2", "Added"],
+    ];
+    expect(labels()).toEqual(edits);
+    expect(editor()).toMatchObject({ isDirty: true, selectedItemIds: ["new-1"] });
+    // The draft doesn't wait for the next edit: it has to be based on the new version.
+    expect(draft()).toMatchObject({ baseVersion: "v2", items: edits.map(([id, label]) => ({ id, label })) });
 
     void saveOpenOverlay();
-    expect(sent[1]![1].map((item) => item.id)).toEqual(["db-1", undefined]);
+    expect(sent[1]![1].map((item) => item.id)).toEqual(["new-1", "new-2"]);
     expect(sent[1]![3].version).toBe("v2");
+  });
+
+  test("undoing to before the save brings the same widget back", async () => {
+    editor().removeItem("db-9");
+    const saving = saveOpenOverlay();
+    answer.resolve(saved([makeItem("new-1")]));
+    await saving;
+    editor().undo();
+    expect(labels().map(([id]) => id)).toEqual(["new-1", "db-9"]);
   });
 
   test("a second save waits for the first, and a clean editor has nothing to save", async () => {
     const saving = saveOpenOverlay();
     await saveOpenOverlay();
     expect(sent).toHaveLength(1);
-    answer.resolve(saved([makeItem("db-1")]));
+    answer.resolve(saved([makeItem("new-1")]));
     await saving;
     await saveOpenOverlay();
     expect(sent).toHaveLength(1);
@@ -173,7 +174,7 @@ describe("edits made while a save is under way", () => {
     const saving = saveOpenOverlay();
     const other = { ...makeScene("other", [makeItem("db-5")]), id: "scene-2" };
     editor().setScene(other);
-    answer.resolve(saved([makeItem("db-1")]));
+    answer.resolve(saved([makeItem("new-1")]));
     await saving;
     expect(editor().scene).toMatchObject({ id: "scene-2", version: "other", items: [{ id: "db-5" }] });
   });
@@ -189,7 +190,7 @@ describe("a save that doesn't go through", () => {
     expect(shown).toEqual([["error", "Saved somewhere else."]]);
     expect(editor()).toMatchObject({ isDirty: true, pendingSave: null, scene: { version: "v1" } });
     expect(labels()).toContainEqual(["db-9", "Edited"]);
-    expect(readOverlayDraft("scene-1")!.items.map((item) => item.label)).toContain("Edited");
+    expect(draft()!.items.map((item) => item.label)).toContain("Edited");
   });
 
   test("after a save that got halfway, the next one goes out on the version that is stored now", async () => {
@@ -212,7 +213,27 @@ describe("a save that doesn't go through", () => {
     expect(shown[0]![1]).toContain("couldn't confirm the save");
     expect(reported).toHaveBeenCalledTimes(reports);
     expect(editor()).toMatchObject({ isDirty: true, pendingSave: null });
+    expect(draft()).toBeDefined();
     void saveOpenOverlay();
     expect(sent).toHaveLength(2);
+  });
+
+  test("saving again after no answer first repeats that save, then sends what was edited since", async () => {
+    const lost = saveOpenOverlay();
+    answer.reject(new TypeError("Failed to fetch"));
+    await lost;
+    editor().updateItem("db-9", { label: "Edited" });
+
+    const saving = saveOpenOverlay();
+    expect(sent[1]).toEqual(sent[0]!);
+    answer.resolve(saved([makeItem("new-1"), makeItem("db-9")]));
+    await Bun.sleep(0);
+    expect(sent[2]![1].map((item) => item.label)).toEqual(["Text", "Edited"]);
+    expect(sent[2]![3].version).toBe("v2");
+    answer.resolve(saved([makeItem("new-1"), makeItem("db-9", "Edited")], "v3"));
+    await saving;
+
+    expect(editor()).toMatchObject({ isDirty: false, unconfirmedSave: null, scene: { version: "v3" } });
+    expect(shown.map(([kind]) => kind)).toEqual(["error", "success"]);
   });
 });

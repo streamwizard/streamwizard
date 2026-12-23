@@ -82,12 +82,13 @@ describe("cloud OBS", () => {
 describe("overlays", () => {
   test("a save names a uuid scene and stays within bounds", () => {
     const base = { version: "v1", width: 1920, height: 1080 };
-    const save = { sceneId: ID, items: [{ temp_id: "temp-1" }], groups: [], base };
+    const save = { sceneId: ID, items: [{ id: ID }], groups: [], base };
     expect(saveOverlayItemsSchema.safeParse(save).success).toBe(true);
     expect(saveOverlayItemsSchema.safeParse({ ...save, sceneId: "x" }).success).toBe(false);
     expect(saveOverlayItemsSchema.safeParse({ ...save, base: { ...base, version: undefined } }).success).toBe(false);
-    expect(saveOverlayItemsSchema.safeParse({ ...save, base: { ...base, width: 50 } }).success).toBe(false);
-    const tooMany = Array.from({ length: 501 }, (_, i) => ({ temp_id: `temp-${i}` }));
+    expect(saveOverlayItemsSchema.safeParse({ ...save, items: [{ id: "temp-1" }] }).success).toBe(false);
+    expect(saveOverlayItemsSchema.safeParse({ ...save, base: { ...base, width: 0 } }).success).toBe(false);
+    const tooMany = Array.from({ length: 501 }, () => ({ id: ID }));
     expect(saveOverlayItemsSchema.safeParse({ ...save, items: tooMany }).success).toBe(false);
   });
 

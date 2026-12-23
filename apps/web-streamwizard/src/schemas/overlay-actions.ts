@@ -4,7 +4,6 @@ import {
   clipsWidgetItemConfigSchema,
   createSceneSchema,
   overlayItemGroupSchema,
-  updateSceneSchema,
 } from "@repo/ui/overlay-schemas";
 
 // Arguments of the overlay server actions. Item and config shapes themselves
@@ -29,14 +28,19 @@ const MAX_SAVED_GROUPS = 500;
 
 /**
  * The outer shape of a save. Each item is checked against `overlayItemSchema`
- * as it is written, so here it only has to carry its temp id.
+ * as it is written, so here it only has to carry its id.
  */
 export const saveOverlayItemsSchema = z.object({
   sceneId: guidSchema,
-  items: z.array(z.looseObject({ temp_id: z.string().max(100) })).max(MAX_SAVED_ITEMS),
+  items: z.array(z.looseObject({ id: guidSchema })).max(MAX_SAVED_ITEMS),
   groups: z.array(overlayItemGroupSchema.omit({ scene_id: true })).max(MAX_SAVED_GROUPS),
-  // The scene as the editor has it: its size, and the stored version it started from.
-  base: updateSceneSchema.pick({ width: true, height: true }).required().extend({ version: z.string().max(100) }),
+  // The scene as the editor has it: its size, and the stored version it started
+  // from. The save checks a size that changed; an imported one can be anything.
+  base: z.object({
+    width: z.number().int().positive(),
+    height: z.number().int().positive(),
+    version: z.string().max(100),
+  }),
 });
 
 /** Server actions take at most 1MB, and an export is plain JSON text. */

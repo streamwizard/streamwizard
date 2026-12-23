@@ -35,8 +35,7 @@ export interface OverlayDraftPrompt {
 export function useOverlayDraft(initialScene: EditorScene): OverlayDraftPrompt {
   const scene = useOverlayStore((state) => state.scene);
   const isDirty = useOverlayStore((state) => state.isDirty);
-  const setScene = useOverlayStore((state) => state.setScene);
-  const markDirty = useOverlayStore((state) => state.markDirty);
+  const restoreScene = useOverlayStore((state) => state.restoreScene);
 
   const sceneId = initialScene.id;
   const [readOpeningDraft] = useState(createOpeningDraftReader);
@@ -48,7 +47,7 @@ export function useOverlayDraft(initialScene: EditorScene): OverlayDraftPrompt {
     useCallback(() => readOpeningDraft(initialScene), [readOpeningDraft, initialScene]),
     () => null
   );
-  const offered = opening?.draft ?? null;
+  const offered = opening?.offered ?? null;
 
   /** The scene whose offer was answered. */
   const [decidedFor, setDecidedFor] = useState<string | null>(null);
@@ -61,8 +60,22 @@ export function useOverlayDraft(initialScene: EditorScene): OverlayDraftPrompt {
     return () => clearTimeout(timer);
   }, [settled, scene, isDirty]);
 
-  // A save, or any other return to clean, makes the draft redundant. So does
-  // opening the overlay with a draft that is too old to offer.
+  // Leaving doesn't wait for the timer above. This also puts the draft back if
+  // it was thrown away in another tab while the work is still open in this one.
+  useEffect(() => {
+    if (!settled) return;
+    const writeNow = () => {
+      const { scene: current, isDirty: unsaved } = useOverlayStore.getState();
+      if (unsaved && current?.id === sceneId) writeOverlayDraft(current);
+    };
+    window.addEventListener("pagehide", writeNow);
+    return () => {
+      window.removeEventListener("pagehide", writeNow);
+      writeNow();
+    };
+  }, [settled, sceneId]);
+
+  // A save, or any other return to clean, makes the draft redundant.
   useEffect(() => {
     if (!settled || !scene || isDirty) return;
     clearOverlayDraft(scene.id);
@@ -70,27 +83,29 @@ export function useOverlayDraft(initialScene: EditorScene): OverlayDraftPrompt {
 
   const onRestore = useCallback(() => {
     if (offered) {
-      setScene({
-        ...initialScene,
-        width: offered.width ?? initialScene.width,
-        height: offered.height ?? initialScene.height,
-        items: offered.items,
-        groups: offered.groups,
+      const { items, groups, width, height } = offered.draft;
+      restoreScene(initialScene, {
+        items,
+        groups,
+        width: width ?? initialScene.width,
+        height: height ?? initialScene.height,
       });
-      // setScene lands a clean scene; restored work is unsaved by definition.
-      markDirty();
+      // The work is this tab's from here on, so it moves to this tab's draft.
+      clearOverlayDraft(sceneId, offered.key);
+      const { scene: restored } = useOverlayStore.getState();
+      if (restored) writeOverlayDraft(restored);
     }
     setDecidedFor(sceneId);
-  }, [offered, initialScene, sceneId, setScene, markDirty]);
+  }, [offered, initialScene, sceneId, restoreScene]);
 
   const onDiscard = useCallback(() => {
-    clearOverlayDraft(sceneId);
+    if (offered) clearOverlayDraft(sceneId, offered.key);
     setDecidedFor(sceneId);
-  }, [sceneId]);
+  }, [offered, sceneId]);
 
   return {
     open,
-    savedAt: offered?.savedAt ?? null,
+    savedAt: offered?.draft.savedAt ?? null,
     savedElsewhere: opening?.savedElsewhere ?? false,
     onRestore,
     onDiscard,

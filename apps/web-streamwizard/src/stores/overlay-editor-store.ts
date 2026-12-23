@@ -45,7 +45,7 @@ import {
   clampGeometry,
   copyLabel,
   fromAbsoluteGeometry,
-  nextTempId,
+  newItemId,
   pinToSceneEdge,
   touchesGeometry,
 } from "@/components/overlays/editor/overlay-item-helpers";
@@ -71,7 +71,6 @@ import {
 import { resolveAnchoredPosition, withAbsolutePosition } from "@repo/ui/overlay";
 import type { RootOverlayItemType } from "@repo/ui/components/overlay/types/base";
 import type {
-  ClipDisplayFieldItemConfig,
   DisplayFieldKey,
 } from "@repo/ui/components/overlay/types/clips";
 import type {
@@ -145,6 +144,10 @@ interface OverlayEditorState {
    * none. Editing goes on meanwhile, so `scene` can be ahead of it.
    */
   pendingSave: EditorScene | null;
+  /** The scene as a save sent it that never got an answer. */
+  unconfirmedSave: EditorScene | null;
+  /** The items the database holds. Anything else on the canvas is new since the last save. */
+  storedItemIds: ReadonlySet<string>;
   zoom: number;
   /** Undo/redo snapshots of scene.items. Loading a scene starts an empty one; a save keeps it. */
   history: { past: EditorSnapshot[]; future: EditorSnapshot[] };
@@ -168,16 +171,24 @@ interface OverlayEditorState {
 
   /** Loads a scene: clean, with an empty undo stack. The answer to a save of the previous one is ignored. */
   setScene: (scene: EditorScene) => void;
-  /** Hands out the scene to save, or null when nothing changed or a save is already under way. */
+  /** Puts unsaved work back over the stored scene. It is still unsaved. */
+  restoreScene: (stored: EditorScene, unsaved: Partial<Pick<EditorScene, "items" | "groups" | "width" | "height">>) => void;
+  /**
+   * Hands out the scene to save, or null when nothing changed or a save is
+   * already under way. After a save without an answer that is the same scene
+   * once more: only then can the server tell a retry from someone else's save.
+   */
   startSave: () => EditorScene | null;
   /**
    * Takes in the answer to a save. When the scene is still as it was sent, the
    * stored one takes its place and the editor is clean. Edits made since stay
-   * as they are, unsaved, and only learn the ids their items were stored under.
+   * as they are, unsaved.
    */
-  finishSave: (sent: EditorScene, saved: EditorScene | null, idMap: Record<string, string>) => void;
-  /** Ends a save that didn't go through. `version` is what is stored now, if the save got halfway. */
+  finishSave: (sent: EditorScene, saved: EditorScene | null) => void;
+  /** Ends a save that was refused. `version` is what is stored now, if the save got halfway. */
   failSave: (sent: EditorScene, version?: string) => void;
+  /** Ends a save that got no answer, so it may or may not be stored. */
+  loseSave: (sent: EditorScene) => void;
   selectItem: (id: string | null) => void;
   toggleSelectItem: (id: string) => void;
   setSelectedItems: (ids: string[]) => void;
@@ -216,7 +227,6 @@ interface OverlayEditorState {
   /** Space and the middle button pan whatever the tool; this decides the plain left-drag. */
   activeTool: EditorTool;
   setActiveTool: (tool: EditorTool) => void;
-  markDirty: () => void;
   setRenameRequestId: (id: string | null) => void;
 
   pushHistory: (snapshot?: OverlayItem[]) => void;
@@ -351,56 +361,6 @@ function changedConfigPaths(
   return paths;
 }
 
-/** Clip-field children point at their parent by id; re-point them after a save. */
-function remapItemConfigRefs(
-  config: OverlayItem["config"],
-  idMap: Record<string, string>
-): OverlayItem["config"] {
-  if (typeof config !== "object" || !config || !("parentClipItemId" in config)) {
-    return config;
-  }
-  const c = config as ClipDisplayFieldItemConfig;
-  const nextParent = idMap[c.parentClipItemId];
-  if (!nextParent || nextParent === c.parentClipItemId) return config;
-  return { ...c, parentClipItemId: nextParent };
-}
-
-/** Gives items the ids a save stored them under. Hands back the same list when none of them changed. */
-function remapItems(items: OverlayItem[], idMap: Record<string, string>): OverlayItem[] {
-  let changed = false;
-  const next = items.map((item) => {
-    const id = idMap[item.id] ?? item.id;
-    const config = remapItemConfigRefs(item.config, idMap);
-    if (id === item.id && config === item.config) return item;
-    changed = true;
-    return { ...item, id, config };
-  });
-  return changed ? next : items;
-}
-
-/**
- * Rewrites the undo/redo stack from temp ids to the DB ids a save handed back,
- * so a snapshot taken before the save still describes rows the next save can
- * find. Snapshots that reference nothing in the map keep their identity, which
- * keeps `pushHistory`'s no-op check working.
- */
-function remapHistory(
-  history: { past: EditorSnapshot[]; future: EditorSnapshot[] },
-  idMap: Record<string, string>
-): { past: EditorSnapshot[]; future: EditorSnapshot[] } {
-  if (Object.keys(idMap).length === 0) return history;
-
-  const remapSnapshot = (snapshot: EditorSnapshot): EditorSnapshot => {
-    const items = remapItems(snapshot.items, idMap);
-    return items === snapshot.items ? snapshot : { ...snapshot, items };
-  };
-
-  return {
-    past: history.past.map(remapSnapshot),
-    future: history.future.map(remapSnapshot),
-  };
-}
-
 let lastNudgeAt = 0;
 let lastConfigEditAt = 0;
 let lastConfigEditKey: string | null = null;
@@ -512,6 +472,8 @@ export const useOverlayStore = create<OverlayEditorState>((set, get) => ({
   selectedItemIds: [],
   isDirty: false,
   pendingSave: null,
+  unconfirmedSave: null,
+  storedItemIds: new Set(),
   zoom: 0.5,
   panX: 0,
   panY: 0,
@@ -566,46 +528,57 @@ export const useOverlayStore = create<OverlayEditorState>((set, get) => ({
     const ids = new Set(scene.items.map((i) => i.id));
     set((state) => ({
       scene,
+      storedItemIds: ids,
       isDirty: false,
       pendingSave: null,
+      unconfirmedSave: null,
       selectedItemIds: state.selectedItemIds.filter((id) => ids.has(id)),
       history: { past: [], future: [] },
     }));
   },
 
-  startSave: () => {
-    const { scene, isDirty, pendingSave } = get();
-    if (!scene || !isDirty || pendingSave) return null;
-    set({ pendingSave: scene });
-    return scene;
+  restoreScene: (stored, unsaved) => {
+    get().setScene(stored);
+    set({ scene: withCleanGroups({ ...stored, ...unsaved }), selectedItemIds: [], isDirty: true });
   },
 
-  finishSave: (sent, saved, idMap) => {
-    const { scene: current, pendingSave, selectedItemIds, history } = get();
+  startSave: () => {
+    const { scene, isDirty, pendingSave, unconfirmedSave } = get();
+    if (!scene || !isDirty || pendingSave) return null;
+    const sent = unconfirmedSave ?? scene;
+    set({ pendingSave: sent });
+    return sent;
+  },
+
+  finishSave: (sent, saved) => {
+    const { scene: current, pendingSave, selectedItemIds } = get();
     if (!current || pendingSave !== sent) return;
 
     const untouched = current === sent;
     // The next edit starts a step of its own instead of joining one from before the save.
     if (untouched) resetConfigEditCoalescing();
     const scene =
-      untouched && saved
-        ? withCleanGroups(saved)
-        : { ...current, items: remapItems(current.items, idMap), version: saved?.version ?? current.version };
+      untouched && saved ? withCleanGroups(saved) : { ...current, version: saved?.version ?? current.version };
     const ids = new Set(scene.items.map((i) => i.id));
     set({
       scene,
+      storedItemIds: new Set((saved ?? sent).items.map((i) => i.id)),
       isDirty: !untouched,
       pendingSave: null,
-      // The streamer stays in the inspector panel they were editing in.
-      selectedItemIds: selectedItemIds.map((id) => idMap[id] ?? id).filter((id) => ids.has(id)),
-      history: remapHistory(history, idMap),
+      unconfirmedSave: null,
+      selectedItemIds: selectedItemIds.filter((id) => ids.has(id)),
     });
   },
 
   failSave: (sent, version) => {
     const { scene, pendingSave } = get();
     if (!scene || pendingSave !== sent) return;
-    set({ scene: version ? { ...scene, version } : scene, pendingSave: null });
+    set({ scene: version ? { ...scene, version } : scene, pendingSave: null, unconfirmedSave: null });
+  },
+
+  loseSave: (sent) => {
+    if (get().pendingSave !== sent) return;
+    set({ pendingSave: null, unconfirmedSave: sent });
   },
 
   selectItem: (id) => set({ selectedItemIds: id === null ? [] : [id] }),
@@ -725,8 +698,6 @@ export const useOverlayStore = create<OverlayEditorState>((set, get) => ({
 
   setActiveTool: (tool) => set({ activeTool: tool }),
 
-  markDirty: () => set({ isDirty: true }),
-
   setRenameRequestId: (id) => set({ renameRequestId: id }),
 
   pushHistory: (snapshot) => {
@@ -812,7 +783,7 @@ export const useOverlayStore = create<OverlayEditorState>((set, get) => ({
     if (!createRootItems) return;
 
     const maxZ = scene.items.reduce((max, item) => Math.max(max, item.z_index), 0);
-    const newItems = createRootItems({ scene, nextId: nextTempId, maxZ });
+    const newItems = createRootItems({ scene, nextId: newItemId, maxZ });
     if (newItems.length === 0) return;
 
     pushHistory();
@@ -831,7 +802,7 @@ export const useOverlayStore = create<OverlayEditorState>((set, get) => ({
     if (!def?.createRootItems) return;
 
     const maxZ = scene.items.reduce((max, item) => Math.max(max, item.z_index), 0);
-    const newItems = def.createRootItems({ scene, nextId: nextTempId, maxZ });
+    const newItems = def.createRootItems({ scene, nextId: newItemId, maxZ });
     if (newItems.length === 0) return;
 
     // Patch the widget_id into the config immediately so the canvas renders it right away
