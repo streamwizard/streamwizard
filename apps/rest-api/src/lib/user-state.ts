@@ -23,7 +23,9 @@ export const userStateService = createUserStateService({
 
 export async function setStreamUserState(
   broadcasterId: string,
-  stream: { id: string; startedAt: string } | null
+  stream: { id: string; startedAt: string } | null,
+  /** When the stream ended. Only read when `stream` is null. */
+  endedAt = new Date()
 ): Promise<void> {
   try {
     const { data } = await getTwitchIntegrationByBroadcasterId(supabase, broadcasterId);
@@ -43,7 +45,7 @@ export async function setStreamUserState(
       // Offline stamps the crash-guard clock; online leaves the previous
       // stamp in place (harmless once the reset above has consumed it).
       ...(stream === null
-        ? [{ key: "sys.stream_ended_at", value: new Date().toISOString() }]
+        ? [{ key: "sys.stream_ended_at", value: endedAt.toISOString() }]
         : []),
     ]);
   } catch (error) {

@@ -44,6 +44,8 @@ A deletion that stopped can be run again. If step 6 worked and step 7 didn't, th
 
 Migrations reach staging and production through CI on merge (see `.claude/rules/architecture/database.md`); never apply them by hand.
 
+When the deletion after a Twitch revoke fails, the webhook answers 503 and Twitch sends the event again; a run that stopped after the data was deleted is picked up from the `user.deleted` event. An account that was signed in to again after the revoke is kept, and when that can't be checked nothing is deleted until the next delivery.
+
 ### 1.1 Automatic deletion of inactive accounts
 
 rest-api deletes accounts with no activity for 24 months (storage limitation, GDPR Art. 5(1)(e)). Activity is the latest of sign-up, sign-in, a dashboard session refresh and a stream start (`account_last_activity()` in SQL). The job (`apps/rest-api/src/jobs/inactive-accounts.ts`, rules in `modules/accounts/inactivity-sweep.ts`) runs every 6 hours:
