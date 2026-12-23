@@ -1,5 +1,6 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { fsyncPath } from "./fsync";
 import { instanceDir } from "./paths";
 
 // ── Sync manifest ───────────────────────────────────────────────────────────
@@ -66,6 +67,7 @@ export async function writeManifest(dir: string, manifest: SyncManifest): Promis
   await mkdir(dirname(path), { recursive: true });
   const tmp = `${path}.tmp`;
   await writeFile(tmp, JSON.stringify(manifest));
+  await fsyncPath(tmp);
   await rename(tmp, path);
 }
 

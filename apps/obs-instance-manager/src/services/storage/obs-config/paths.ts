@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 export const PROFILE_NAME = "StreamWizard";
 
-const CONFIG_BASE = process.env.OBS_CONFIG_BASE ?? "/data/obs-configs";
+export const CONFIG_BASE = process.env.OBS_CONFIG_BASE ?? "/data/obs-configs";
 const TEMPLATES_BASE = process.env.OBS_TEMPLATES_PREFIX ?? "obs-templates/";
 export const DEFAULT_TEMPLATE = process.env.OBS_DEFAULT_TEMPLATE ?? "default";
 

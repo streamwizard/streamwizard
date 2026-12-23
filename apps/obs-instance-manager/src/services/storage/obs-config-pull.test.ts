@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { readdir, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { type FileHandle, open, readdir, readlink, rm } from "node:fs/promises";
+import { join, relative } from "node:path";
 import {
   bucket,
   cfgDir,
@@ -204,5 +204,41 @@ describe("a pull that fails partway", () => {
 
     expect(await localDirs()).toEqual([ID]);
     expect(await Bun.file(join(cfgDir, "basic/scenes/Extra.json")).exists()).toBe(false);
+  });
+});
+
+describe("what a pull writes", () => {
+  test("takes a file name as long as the file system allows", async () => {
+    const name = `${"n".repeat(250)}.json`;
+    bucket.set(`${OVERLAY}basic/scenes/${name}`, enc("{}"));
+    await pullObsConfig(USER, ID);
+    expect(await Bun.file(join(cfgDir, "basic/scenes", name)).text()).toBe("{}");
+  });
+
+  test("is on disk before the dir gets its name, and the name right after", async () => {
+    bucket.set(`${TEMPLATE}basic/scenes/Default.json`, enc("{}"));
+    bucket.set(`${OVERLAY}global.ini`, enc("user"));
+    bucket.set(`${MEDIA}intro.mp4`, enc("video"));
+
+    // Every fsync, by the path the file or folder had at that moment.
+    const synced: string[] = [];
+    const probe = await open(CONFIG_BASE);
+    const proto = Object.getPrototypeOf(probe);
+    await probe.close();
+    const original = proto.sync;
+    proto.sync = async function (this: FileHandle) {
+      synced.push(relative(CONFIG_BASE, await readlink(`/proc/self/fd/${this.fd}`)));
+      return original.call(this);
+    };
+    try {
+      await pullObsConfig(USER, ID);
+    } finally {
+      proto.sync = original;
+    }
+
+    const pulled = (await readdir(join(CONFIG_BASE, ID), { recursive: true })).map((p) => join(`.pull-${ID}`, p));
+    expect(pulled).toContain(`.pull-${ID}/.sync-manifest.json`);
+    expect(synced).toEqual(expect.arrayContaining([...pulled, `.pull-${ID}`]));
+    expect(synced.at(-1)).toBe("");
   });
 });

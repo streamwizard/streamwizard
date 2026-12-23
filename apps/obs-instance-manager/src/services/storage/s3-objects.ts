@@ -7,7 +7,7 @@ import {
 } from "@aws-sdk/client-s3";
 import { Upload } from "@aws-sdk/lib-storage";
 import { mkdir, rename, rm } from "node:fs/promises";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { s3ForKey, S3_BUCKET } from "@/clients/s3";
 import type { ContainedFile } from "@/services/storage/contained-file";
 
@@ -64,7 +64,8 @@ export async function downloadToFile(key: string, localPath: string): Promise<bo
   if (!res.Body) return false;
 
   await mkdir(dirname(localPath), { recursive: true });
-  const tmp = `${localPath}.sync-${crypto.randomUUID()}.tmp`;
+  // Not named after the target: a name may already be as long as is allowed.
+  const tmp = join(dirname(localPath), `.sync-${crypto.randomUUID()}.tmp`);
   try {
     await Bun.write(tmp, new Response(res.Body.transformToWebStream()));
     await rename(tmp, localPath);

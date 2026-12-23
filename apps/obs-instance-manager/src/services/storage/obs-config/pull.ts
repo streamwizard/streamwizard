@@ -4,7 +4,9 @@ import { debug, log } from "@/utils/logger";
 import { isPluginPath, isSyncedConfigPath, isSyncedMediaPath } from "@/services/storage/obs-sync-policy";
 import { listObjects } from "@/services/storage/s3-objects";
 import { emptyManifest, writeManifest, type SyncManifest } from "./manifest";
+import { fsyncPath, fsyncTree } from "./fsync";
 import {
+  CONFIG_BASE,
   CONFIG_SUBDIR,
   DEFAULT_TEMPLATE,
   instanceDir,
@@ -81,7 +83,9 @@ export async function pullObsConfig(userId: string, instanceId: string, template
   await rm(dir, { recursive: true, force: true }); // from a pull that was cut off
   try {
     await downloadConfig(userId, instanceId, template, dir);
+    await fsyncTree(dir);
     await rename(dir, instanceDir(instanceId));
+    await fsyncPath(CONFIG_BASE);
   } catch (e) {
     await rm(dir, { recursive: true, force: true }).catch((err) =>
       log("warn", "failed to remove a half-done config pull", { instanceId, error: (err as Error).message })
