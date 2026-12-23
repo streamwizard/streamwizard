@@ -522,7 +522,9 @@ progress (`AudioManager` mode in call / in communication / call screening).
   ("connected · no audio: microphone failed (...), restarting · mic muted ·
   12:34"), so the line can say both. The notification is reposted at once on
   every change of either part. The screen shows the line red while anything
-  in it is a problem, and the stats count restarts per half.
+  in it is a problem, and the stats count restarts per half. The live view
+  and the dark screen show the same failures as a banner in plain words
+  ("No video", "No sound"; `troubleBanner`).
 
 Android audio (SWIRL-17, `media/audio/`):
 
