@@ -104,6 +104,21 @@ describe("a config dir no pull finished", () => {
     expectSavedConfigUntouched();
   });
 
+  // Saves used to create a manifest too, also when nothing was pulled.
+  for (const [what, manifest] of [
+    ["nothing", { version: 1, config: {}, media: {} }],
+    ["only media", { version: 1, config: {}, media: { "a.mp4": { size: 1, mtimeMs: 1, hash: "", source: "overlay" } } }],
+  ] as const) {
+    test(`a manifest that lists ${what} and doesn't say it was pulled counts as none`, async () => {
+      await writeUnpulledDir();
+      await writeLocal(join(CONFIG_BASE, ID, ".sync-manifest.json"), JSON.stringify(manifest));
+      expect(await hasPulledConfig(ID)).toBe(false);
+      await pullObsConfig(USER, ID);
+      expectSavedConfigUntouched();
+      expect(await aside(SCENE)).toBe("template");
+    });
+  }
+
   test("media uploads, renames and deletes in it reach S3 but don't make it look pulled", async () => {
     await writeUnpulledDir();
     await writeLocal(join(mediaDir, "a.mp4"), "a");
@@ -113,6 +128,33 @@ describe("a config dir no pull finished", () => {
     expect(text(`${MEDIA}b.mp4`)).toBe("a");
     await deleteObsMediaFile(USER, ID, "b.mp4");
     expect(await hasPulledConfig(ID)).toBe(false);
+  });
+});
+
+describe("a pulled config dir", () => {
+  const manifestPath = join(CONFIG_BASE, ID, ".sync-manifest.json");
+
+  test("with a manifest from before it said so is still pushed, also once every file is gone", async () => {
+    await writeLocal(join(cfgDir, SCENE), "newer");
+    const entry = { size: 4, mtimeMs: 1, hash: "x", source: "overlay" };
+    await writeLocal(manifestPath, JSON.stringify({ version: 1, config: { [SCENE]: entry }, media: {} }));
+
+    await pushObsConfig(USER, ID);
+    expect(text(`${OVERLAY}${SCENE}`)).toBe("newer");
+
+    await rm(join(cfgDir, SCENE));
+    await pushObsConfig(USER, ID);
+    expect(ops.deleted).toEqual([`${OVERLAY}${SCENE}`]);
+    expect(await hasPulledConfig(ID)).toBe(true);
+  });
+
+  test("that held no files to sync is pushed once OBS writes some", async () => {
+    bucket.clear();
+    await pullObsConfig(USER, ID);
+    await pushObsConfig(USER, ID);
+    await writeLocal(join(cfgDir, SCENE), "first scene");
+    await pushObsConfig(USER, ID);
+    expect(text(`${OVERLAY}${SCENE}`)).toBe("first scene");
   });
 });
 

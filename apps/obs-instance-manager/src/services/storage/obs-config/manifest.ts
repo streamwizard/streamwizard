@@ -28,6 +28,8 @@ export interface ManifestEntry {
 
 export interface SyncManifest {
   version: 1;
+  // Set by the pull that made the dir and kept by every save after it.
+  pulled?: true;
   config: Record<string, ManifestEntry>;
   media: Record<string, ManifestEntry>;
 }
@@ -43,7 +45,9 @@ export async function hasPulledConfig(instanceId: string): Promise<boolean> {
   return (await loadManifest(instanceId)) !== null;
 }
 
-// Null when there is none, or none that can be read.
+// Null when there is none, none that can be read, or none from a pull. Older
+// versions didn't record the pull and also saved a manifest without one; that
+// one lists no config files, while a pull lists at least the template's.
 export async function loadManifest(instanceId: string): Promise<SyncManifest | null> {
   const raw = await readFile(join(instanceDir(instanceId), MANIFEST_FILE), "utf8").catch((e: NodeJS.ErrnoException) => {
     if (e.code === "ENOENT") return null;
@@ -52,7 +56,9 @@ export async function loadManifest(instanceId: string): Promise<SyncManifest | n
   if (raw === null) return null;
   try {
     const m = JSON.parse(raw);
-    return m?.version === 1 && m.config && m.media ? m : null;
+    if (m?.version !== 1 || !m.config || !m.media) return null;
+    if (m.pulled !== true && Object.keys(m.config).length === 0) return null;
+    return { ...m, pulled: true };
   } catch {
     return null;
   }

@@ -91,7 +91,7 @@ const event = (Action: string, id: string, exitCode = "143") =>
 async function writeConfig(): Promise<void> {
   await mkdir(join(BASE, ID, "obs-studio"), { recursive: true });
   await writeFile(join(BASE, ID, "obs-studio", "global.ini"), "x");
-  await writeFile(join(BASE, ID, ".sync-manifest.json"), '{"version":1,"config":{},"media":{}}');
+  await writeFile(join(BASE, ID, ".sync-manifest.json"), '{"version":1,"pulled":true,"config":{},"media":{}}');
 }
 
 // What Docker recreates for a removed bind source, plus a blank OBS writing into it.

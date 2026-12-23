@@ -141,7 +141,7 @@ async function downloadConfig(userId: string, instanceId: string, template: stri
   }
 
   await downloadMedia(userId, instanceId, manifest, join(dir, MEDIA_SUBDIR));
-  await writeManifest(dir, manifest);
+  await writeManifest(dir, { ...manifest, pulled: true });
 }
 
 // Restores whatever the user previously placed in OBS's media folder (see
