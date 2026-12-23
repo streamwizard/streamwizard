@@ -17,11 +17,17 @@ let existing: Existing = null;
 // between the pre-create probe and the post-failure probe.
 let probeQueue: Existing[] = [];
 let createError: Error | null = null;
+let startError: Error | null = null;
+let pullError: Error | null = null;
+let pulledConfig = true;
+let failStatus: string | null = null;
 let statusAtPull: unknown;
 const calls = {
   createContainer: 0,
   startContainer: 0,
   removeContainer: [] as string[],
+  removeLocalConfig: 0,
+  clearStreamKey: 0,
   pullObsConfig: 0,
   injectObsWsPassword: 0,
   updates: [] as Record<string, unknown>[],
@@ -39,6 +45,7 @@ mock.module("@/clients/docker", () => ({
   },
   startContainer: async () => {
     calls.startContainer++;
+    if (startError) throw startError;
   },
   removeContainer: async (id: string) => {
     calls.removeContainer.push(id);
@@ -48,8 +55,10 @@ mock.module("@/clients/docker", () => ({
   clearApiStopping: () => {},
 }));
 mock.module("@/clients/streamwizard-api/instances", () => ({
+  getInstanceByIdAdmin: async () => ({ ...instance, container_id: "c1" }),
   updateInstance: async (_id: string, patch: Record<string, unknown>) => {
     calls.updates.push(patch);
+    if (patch.status === failStatus) throw new Error("rest-api down");
     return { ...instance, ...patch };
   },
 }));
@@ -72,12 +81,19 @@ mock.module("@/services/storage/obs-config", () => ({
   pullObsConfig: async () => {
     calls.pullObsConfig++;
     statusAtPull = calls.updates.at(-1)?.status;
+    if (pullError) throw pullError;
+  },
+  hasPulledConfig: async () => pulledConfig,
+  removeLocalConfig: async () => {
+    calls.removeLocalConfig++;
   },
   injectObsWsPassword: async () => {
     calls.injectObsWsPassword++;
   },
   injectStreamKey: async () => {},
-  clearStreamKey: async () => {},
+  clearStreamKey: async () => {
+    calls.clearStreamKey++;
+  },
   persistAndRemoveLocalConfig: async () => true,
 }));
 // rest-api's plugin-token routes (SWIRL-221).
@@ -138,6 +154,12 @@ beforeEach(() => {
   existing = null;
   probeQueue = [];
   createError = null;
+  startError = null;
+  pullError = null;
+  pulledConfig = true;
+  failStatus = null;
+  calls.removeLocalConfig = 0;
+  calls.clearStreamKey = 0;
   streamKeyError = null;
   secrets = { obs_ws_password: "obs-pw", vnc_password: "vnc-pw" };
   secretsError = null;
@@ -191,6 +213,40 @@ test("stale exited container: removed, then a fresh one is created", async () =>
   expect(updated.status).toBe("running");
   expect(calls.removeContainer).toEqual(["dead-container"]);
   expect(calls.createContainer).toBe(1);
+});
+
+test("saved config can't be pulled: the start fails instead of booting without it", async () => {
+  pullError = new Error("connect ECONNREFUSED s3");
+  await expect(restartInstance(instance)).rejects.toThrow("Couldn't load your saved OBS settings");
+  expect(calls.createContainer).toBe(0);
+  expect(calls.updates).toEqual([{ status: "creating" }, { status: "error" }]);
+  expect(calls.lifecycle).toEqual(["starting", "error"]);
+});
+
+test("a failed start removes its container and clears the stream key, also when the status can't be saved", async () => {
+  startError = new Error("no GPU");
+  failStatus = "error";
+  await expect(restartInstance(instance)).rejects.toThrow("no GPU");
+  expect(calls.removeContainer).toEqual(["new-container"]);
+  expect(calls.clearStreamKey).toBe(1);
+  expect(calls.lifecycle).toEqual(["starting", "error"]);
+});
+
+test("a running container nobody linked, on a dir no pull made: replaced, with its blank config", async () => {
+  existing = { id: "blank-container", running: true };
+  pulledConfig = false;
+  const updated = await restartInstance({ ...instance, container_id: null });
+  expect(calls.removeContainer).toEqual(["blank-container"]);
+  expect(calls.removeLocalConfig).toBe(1);
+  expect(updated).toMatchObject({ container_id: "new-container", status: "running" });
+});
+
+test("a running container the row points at is adopted, manifest or not", async () => {
+  existing = { id: "old-container", running: true };
+  pulledConfig = false;
+  const updated = await restartInstance(instance);
+  expect(updated).toMatchObject({ container_id: "old-container", status: "running" });
+  expect(calls.createContainer).toBe(0);
 });
 
 test("create fails and nothing is running: marks error and rethrows", async () => {
