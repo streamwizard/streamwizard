@@ -178,7 +178,7 @@ export function buildWidgetSrcdoc(
       sw.userStateUrl = null;
       function canReadWidget() {
         var s = sw.session;
-        return !!(stateUrl && s && s.subscriberToken && s.overlayItemId && String(s.overlayItemId).indexOf('temp-') !== 0);
+        return !!(stateUrl && s && s.subscriberToken && s.overlayItemId);
       }
       function canReadUser() {
         return !!(userStateUrl && sw.session && sw.session.subscriberToken);
@@ -441,6 +441,8 @@ ${logForwarder}${editorMute}  <script nonce="${nonce}" src="https://cdn.tailwind
         // memoising them would reintroduce exactly the staleness the server
         // refuses to introduce.
         _assets: {},
+        // The last failed users() lookup, for as long as it holds back new ones.
+        _usersError: null,
         _require: function() {
           var sw = window.StreamWizard;
           if (!sw.twitch.twitchUrl || !sw.session || !sw.session.subscriberToken) {
@@ -453,7 +455,11 @@ ${logForwarder}${editorMute}  <script nonce="${nonce}" src="https://cdn.tailwind
           var res = await fetch(sw.twitch.twitchUrl + path, {
             headers: { 'Authorization': 'Bearer ' + sw.session.subscriberToken }
           });
-          if (!res.ok) throw new Error('Twitch lookup failed (' + res.status + ') for ' + path);
+          if (!res.ok) {
+            var err = new Error('Twitch lookup failed (' + res.status + ') for ' + path);
+            err.status = res.status;
+            throw err;
+          }
           return await res.json();
         },
         // One in-flight promise per asset key, kept forever: badge and emote
@@ -486,21 +492,36 @@ ${logForwarder}${editorMute}  <script nonce="${nonce}" src="https://cdn.tailwind
         /** Batched and memoised per id, so repeat chatters cost nothing. */
         users: async function(ids) {
           var self = this;
-          var wanted = [];
-          var out = {};
-          for (var i = 0; i < ids.length; i++) {
-            var key = 'user:' + ids[i];
-            if (self._assets[key]) out[ids[i]] = await self._assets[key];
-            else if (wanted.indexOf(ids[i]) === -1) wanted.push(ids[i]);
-          }
+          var wanted = ids.filter(function(id, i) {
+            return !self._assets['user:' + id] && ids.indexOf(id) === i;
+          });
           if (wanted.length) {
+            // Chat widgets call this for every message. After a failure, wait
+            // before asking again: all widgets of the scene share one limit.
+            if (self._usersError) throw self._usersError;
             var pending = self._get('/users?ids=' + wanted.map(encodeURIComponent).join(','));
             wanted.forEach(function(id) {
-              self._assets['user:' + id] = pending.then(function(b) { return b.users[id]; });
+              var key = 'user:' + id;
+              self._assets[key] = pending.then(function(b) {
+                // The server leaves out users it can't look up right now. Ask
+                // again later, but not on every message they send.
+                if (!b.users[id]) setTimeout(function() { delete self._assets[key]; }, 30000);
+                return b.users[id];
+              }, function(err) {
+                delete self._assets[key];
+                throw err;
+              });
             });
-            var body = await pending;
-            wanted.forEach(function(id) { out[id] = body.users[id]; });
+            pending.catch(function(err) {
+              self._usersError = err;
+              setTimeout(function() {
+                if (self._usersError === err) self._usersError = null;
+              }, err.status === 429 ? 60000 : 30000);
+            });
           }
+          var found = await Promise.all(ids.map(function(id) { return self._assets['user:' + id]; }));
+          var out = {};
+          ids.forEach(function(id, i) { out[id] = found[i]; });
           return out;
         },
         user: async function(id) {

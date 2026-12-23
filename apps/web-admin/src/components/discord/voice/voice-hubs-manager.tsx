@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
+import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import {
@@ -43,6 +43,7 @@ import {
 import { MultiPicker, Picker } from "@/components/discord/pickers";
 import { TicketRowMenu } from "@/components/discord/ticket-row-menu";
 import { toastResult } from "@/components/discord/toast-result";
+import { useActionTransition } from "@/hooks/use-action-transition";
 
 export interface VoiceHubView extends VoiceHubFormInput {
   id: string;
@@ -93,7 +94,7 @@ export function VoiceHubsManager({
   placeholders,
 }: VoiceHubsManagerProps) {
   const router = useRouter();
-  const [pending, start] = useTransition();
+  const [pending, start] = useActionTransition();
   const [editing, setEditing] = useState<VoiceHubView | "new" | null>(null);
   const [removing, setRemoving] = useState<VoiceHubView | null>(null);
   const label = (id: string | null, fallback: string) => (id ? (names[id] ?? `Unknown (${id})`) : fallback);

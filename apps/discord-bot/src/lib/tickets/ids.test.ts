@@ -18,6 +18,10 @@ describe("ticket customIds", () => {
     const id = ticketId(TICKET_IDS.submit, slug);
     expect(id.length).toBeLessThanOrEqual(100);
     expect(parseTicketId(id)).toEqual({ action: TICKET_IDS.submit, arg: slug });
+    const withNote = ticketId(TICKET_IDS.submit, slug, "for-12345678");
+    expect(withNote.length).toBeLessThanOrEqual(100);
+    expect(parseTicketId(withNote)).toEqual({ action: TICKET_IDS.submit, arg: `${slug}:for-12345678` });
+    expect(ticketId(TICKET_IDS.pickCategory, null)).toBe(TICKET_IDS.pickCategory);
     expect(ticketId(TICKET_IDS.create)).toBe("ticket:create");
   });
 });

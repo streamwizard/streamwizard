@@ -3,25 +3,27 @@ import { updateUserPreferences as _updateUserPreferences } from "@repo/supabase/
 import { userPreferencesSchema } from "@/schemas/user-preferences";
 import { z } from "zod";
 import { reportError } from "@repo/sentry";
+import { toActionError } from "@/lib/action-error";
 import { tryAuthContext } from "@/lib/auth";
 import { track } from "@/lib/tracking/track";
 import { parseSessionId } from "@repo/posthog/server";
 
 type UserPreferences = z.infer<typeof userPreferencesSchema>;
 
+const NOT_SAVED = "Couldn't save your preferences. Try again?";
+
 export async function updateUserPreferences(formData: UserPreferences) {
   const ctx = await tryAuthContext();
-  if (!ctx) return false;
+  if (!ctx) return { success: false, error: "You're signed out. Log in again, then save." };
   const parsed = userPreferencesSchema.safeParse(formData);
-  if (!parsed.success) return false;
+  if (!parsed.success) return { success: false, error: NOT_SAVED };
 
   try {
     await _updateUserPreferences(ctx.supabase, ctx.user.id, parsed.data);
     await track("preferences_saved", parsed.data, ctx.user);
-    return true;
+    return { success: true, error: null };
   } catch (error) {
-    reportError(error, "actions/user/settings");
-    return false;
+    return { success: false, error: toActionError(error, "settings.save-preferences", NOT_SAVED) };
   }
 }
 
@@ -39,7 +41,7 @@ export async function saveOnboardingProgress(preferences: Partial<UserPreference
     await _updateUserPreferences(ctx.supabase, ctx.user.id, parsed.data);
     return true;
   } catch (error) {
-    reportError(error, "actions/user/settings");
+    reportError(error, "onboarding.save-progress");
     return false;
   }
 }
@@ -66,7 +68,7 @@ export async function completeOnboarding(preferences: UserPreferences, sessionId
     );
     return true;
   } catch (error) {
-    reportError(error, "actions/user/settings");
+    reportError(error, "onboarding.complete");
     return false;
   }
 }

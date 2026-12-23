@@ -33,6 +33,22 @@ fn valid_body() -> serde_json::Value {
     body(&secret_b64(), ID, "2999-01-01T00:00:00.000Z")
 }
 
+/// rest-api's 404 of both lookups: the session is over.
+fn revoked_body() -> serde_json::Value {
+    json!({ "error": "Session not found", "revoked": true })
+}
+
+/// 404s that are not rest-api's: plain text, empty, JSON without
+/// `revoked: true`.
+fn foreign_404s() -> [ResponseTemplate; 4] {
+    [
+        ResponseTemplate::new(404).set_body_string("404 Not Found"),
+        ResponseTemplate::new(404),
+        ResponseTemplate::new(404).set_body_json(json!({ "error": "Not Found" })),
+        ResponseTemplate::new(404).set_body_json(json!({ "revoked": false })),
+    ]
+}
+
 fn vars(url: Option<&str>, key: Option<&str>) -> impl Fn(&str) -> Result<String, VarError> {
     let url = url.map(str::to_owned);
     let key = key.map(str::to_owned);

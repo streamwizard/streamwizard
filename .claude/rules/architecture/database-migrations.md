@@ -25,6 +25,7 @@ The CI check catches ordering problems, not insecure SQL. These rules cover the 
 - **Names:** `snake_case`, plural table names, `<table>_<column>_idx` / `_key` / `_check` for constraints and indexes.
 - **Views** in `public` (or any schema PostgREST exposes) are created `with (security_invoker = true)` so RLS applies. Owner-rights views (`security_invoker = false`) live only in the non-exposed `analytics` schema, list safe columns explicitly (no tokens, secrets, IPs or free text), and are readable only by `analytics_reader`.
 - **Realtime:** add a table to `supabase_realtime` only in a migration that also has a `SELECT` policy for the role that subscribes (`is_strong_admin()` for admin views). Realtime sends only the rows that policy allows. Leave tables no browser needs out of the publication, with a comment saying why.
+- **Private Realtime channels** get their policies on `realtime.messages` in a migration, `to authenticated`, for the channel's topics, and per `extension` (`presence`, `broadcast`). Joining needs `select` on `broadcast` too, also for a channel with only presence. That table belongs to Supabase: on hosted projects `postgres` may only create, change and drop policies there, so no `alter table` (RLS is on already) and no `comment on policy`, which do work on the local stack. Example: `20261230160000_cms_post_presence.sql`.
 
 ## Functions and triggers
 

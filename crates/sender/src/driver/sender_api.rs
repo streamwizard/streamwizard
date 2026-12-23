@@ -265,7 +265,8 @@ impl Sender {
     }
 
     /// Moves every link to a new socket (new local port) and announces
-    /// each from there, e.g. after a network change. Asynchronous.
+    /// each from there, e.g. after a network change. Asynchronous: a link
+    /// that can't get a new socket yet keeps the old one and is tried again.
     pub fn rebind(&self) {
         let _ = self.tx.send(Event::Rebind(None));
     }

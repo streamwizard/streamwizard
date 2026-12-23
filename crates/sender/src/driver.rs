@@ -432,7 +432,32 @@ pub(crate) struct DLink {
     bytes: u64,
     send_errors: u64,
     rebinds: u64,
+    /// The last rebind failed: when to try it again.
+    rebind_retry: Option<RebindRetry>,
     send_syscalls: u64,
+}
+
+/// A failed rebind waits this long for its next try, twice as long after
+/// each further failure up to the maximum.
+const REBIND_RETRY_US: u64 = 500_000;
+const REBIND_RETRY_MAX_US: u64 = 8_000_000;
+
+#[derive(Debug, Clone, Copy)]
+struct RebindRetry {
+    at_us: u64,
+    delay_us: u64,
+}
+
+impl RebindRetry {
+    fn after(last: Option<Self>, now: u64) -> Self {
+        let delay_us = last.map_or(REBIND_RETRY_US, |r| {
+            (r.delay_us * 2).min(REBIND_RETRY_MAX_US)
+        });
+        Self {
+            at_us: now + delay_us,
+            delay_us,
+        }
+    }
 }
 
 /// A silent standby link (SWIRL-477) that was never answered still gets
@@ -485,6 +510,7 @@ impl DLink {
             bytes: 0,
             send_errors: 0,
             rebinds: 0,
+            rebind_retry: None,
             send_syscalls: 0,
         })
     }

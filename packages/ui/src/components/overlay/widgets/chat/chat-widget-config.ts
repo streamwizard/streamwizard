@@ -2,6 +2,7 @@ import { DEFAULT_GOOGLE_FONT_FAMILY, type GoogleFontFamily } from "../../types/b
 import { resolvedTextWidgetFontFamily } from "../../types/widgets";
 import type { OverlayItemConfig } from "../../types/item";
 import type { ThirdPartyProvider } from "../../../chat/types";
+import { bool, clampInt, color, oneOf } from "../../lib/config-values";
 
 // ─── Presets ────────────────────────────────────────────────────────────────
 
@@ -216,25 +217,6 @@ export function createDefaultChatWidgetConfig(): ChatWidgetItemConfig {
     hideCommands: true,
     emoteProviders: { "7tv": true, bttv: true, ffz: true },
   };
-}
-
-const HEX_COLOR = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
-
-function color(value: unknown, fallback: string): string {
-  return typeof value === "string" && HEX_COLOR.test(value) ? value : fallback;
-}
-
-function bool(value: unknown, fallback: boolean): boolean {
-  return typeof value === "boolean" ? value : fallback;
-}
-
-function clampInt(value: unknown, { min, max }: { min: number; max: number }, fallback: number) {
-  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
-  return Math.min(max, Math.max(min, Math.round(value)));
-}
-
-function oneOf<T extends string>(value: unknown, options: readonly T[], fallback: T): T {
-  return options.includes(value as T) ? (value as T) : fallback;
 }
 
 /** Trims, lowercases, dedupes and caps a login list, dropping anything that can't be a login. */

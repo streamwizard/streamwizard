@@ -46,10 +46,6 @@ const groups = () =>
     group.querySelector("[cmdk-group-heading]")?.textContent,
     ...[...group.querySelectorAll("[cmdk-item]")].map((item) => item.querySelector("span")?.textContent),
   ]);
-async function waitFor(done: () => boolean) {
-  for (let i = 0; i < 100 && !done(); i++) await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
-  if (!done()) throw new Error(`still waiting, showing: ${dom.text()}`);
-}
 
 beforeEach(() => {
   findPosts = async () => ({ data: [], error: null });
@@ -71,7 +67,7 @@ test("finds a post by its text, in the search's order and above the users", asyn
   });
   await open();
   await type("mixer");
-  await waitFor(() => dom.text().includes("Mixer Mia"));
+  await dom.until(() => dom.text().includes("Mixer Mia"));
 
   expect(groups().map(([heading]) => heading)).toEqual(["Posts", "Users"]);
   expect([...document.querySelectorAll("[cmdk-item]")].slice(0, 3).map((item) => item.textContent)).toEqual([
@@ -87,7 +83,7 @@ test("a ticket number stays above posts with that number in them", async () => {
   findPosts = async () => ({ data: [post(1, { title: "123 ideas" })], error: null });
   await open();
   await type("123");
-  await waitFor(() => dom.text().includes("123 ideas"));
+  await dom.until(() => dom.text().includes("123 ideas"));
   expect(groups().map(([heading]) => heading)).toEqual(["Ticket", "Posts"]);
 });
 
@@ -95,18 +91,18 @@ test("a search that didn't work doesn't say that nothing matches", async () => {
   findPosts = async () => ({ data: null, error: "Couldn't search posts. Try again?" });
   await open();
   await type("zzz");
-  await waitFor(() => dom.text().includes("Couldn't search everything."));
+  await dom.until(() => dom.text().includes("Couldn't search everything."));
   expect(dom.text()).not.toContain("Nothing matches");
 
   findPosts = async () => {
     throw new TypeError("Failed to fetch");
   };
   await type("zzzz");
-  await waitFor(() => dom.text().includes("Couldn't search everything."));
+  await dom.until(() => dom.text().includes("Couldn't search everything."));
 
   findPosts = async () => ({ data: [], error: null });
   await type("zzz");
-  await waitFor(() => dom.text().includes("Nothing matches"));
+  await dom.until(() => dom.text().includes("Nothing matches"));
   expect(dom.text()).not.toContain("Couldn't search");
 });
 
@@ -122,9 +118,9 @@ test("a slow answer to an older text doesn't replace a newer one", async () => {
   findPosts = asked;
   await open();
   await type("old");
-  await waitFor(() => asked.mock.calls.length === 1);
+  await dom.until(() => asked.mock.calls.length === 1);
   await type("new");
-  await waitFor(() => dom.text().includes("New answer"));
+  await dom.until(() => dom.text().includes("New answer"));
   await act(async () => answerFirst());
   expect(dom.text()).not.toContain("Old answer");
 });
@@ -132,7 +128,7 @@ test("a slow answer to an older text doesn't replace a newer one", async () => {
 test("lists the posts opened last until something is typed", async () => {
   recent = [post(4), post(5, { title: " " })];
   await open();
-  await waitFor(() => dom.text().includes("Recent posts"));
+  await dom.until(() => dom.text().includes("Recent posts"));
   expect(groups()[0]).toEqual(["Recent posts", "Post 4", "Untitled guide"]);
   await type("a");
   expect(dom.text()).not.toContain("Recent posts");

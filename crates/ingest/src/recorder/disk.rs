@@ -10,9 +10,13 @@ pub struct DiskBudget {
     pub(super) max_total: u64,
     /// Delete old recordings to stay under `max_total` (`SWL_RECORD_CLEANUP`).
     pub(super) cleanup: bool,
-    /// Bytes in the output directory: scanned at start, plus what this
-    /// process writes, minus what it deletes.
-    pub(super) used: AtomicU64,
+    /// Bytes in the output directory outside the recordings being written:
+    /// scanned at start and whenever the cap looks reached, minus what
+    /// clean-up deletes. Changed only under the `active` lock.
+    pub(super) finished: AtomicU64,
+    /// Bytes of the recordings being written, their writers' buffers
+    /// included.
+    pub(super) writing: AtomicU64,
     /// Recording directories this process is writing. The lock also
     /// serialises clean-up with the creation of a recording directory.
     pub(super) active: Mutex<BTreeSet<PathBuf>>,
@@ -27,13 +31,14 @@ impl DiskBudget {
             root: root.to_owned(),
             max_total,
             cleanup,
-            used: AtomicU64::new(tree_size(root, 0)),
+            finished: AtomicU64::new(tree_size(root, 0, &BTreeSet::new())),
+            writing: AtomicU64::new(0),
             active: Mutex::new(BTreeSet::new()),
         }
     }
 
     pub fn used(&self) -> u64 {
-        self.used.load(Ordering::Relaxed)
+        self.finished.load(Ordering::Relaxed) + self.writing.load(Ordering::Relaxed)
     }
 
     pub fn max_total(&self) -> u64 {
@@ -48,37 +53,43 @@ impl DiskBudget {
         self.active.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// `n` more bytes were written to a recording.
     pub(super) fn add(&self, n: u64) {
-        self.used.fetch_add(n, Ordering::Relaxed);
+        self.writing.fetch_add(n, Ordering::Relaxed);
     }
 
-    /// Whether `need` more bytes fit under the total cap, after deleting
-    /// the oldest finished recordings if they do not and clean-up is on.
-    /// Without clean-up nothing is deleted. Blocking.
+    /// The recording in `dir` is closed, with `bytes` written.
+    pub(super) fn close(&self, dir: &Path, bytes: u64) {
+        let mut active = self.lock();
+        active.remove(dir);
+        self.finished.fetch_add(bytes, Ordering::Relaxed);
+        self.writing.fetch_sub(bytes, Ordering::Relaxed);
+    }
+
+    /// Whether `need` more bytes fit under the total cap. If not, the
+    /// output directory is scanned again (recordings deleted by hand free
+    /// their part), then the oldest finished recordings are deleted if
+    /// clean-up is on. Without clean-up nothing is deleted. Blocking.
     pub fn make_room(&self, need: u64) -> bool {
+        if self.used().saturating_add(need) <= self.max_total {
+            return true;
+        }
+        let active = self.lock();
+        self.finished
+            .store(tree_size(&self.root, 0, &active), Ordering::Relaxed);
         if self.used().saturating_add(need) <= self.max_total {
             return true;
         }
         if !self.cleanup {
             return false;
         }
-        let active = self.lock();
-        // Another writer may have cleaned up meanwhile.
-        if self.used().saturating_add(need) <= self.max_total {
-            return true;
-        }
         let low = self.max_total - self.max_total / 10;
         for dir in candidates(&self.root, &active) {
             if self.used().saturating_add(need) <= low {
                 break;
             }
-            match remove_recording(&dir) {
+            match self.remove_recording(&dir) {
                 Ok(Some(freed)) => {
-                    let _ = self
-                        .used
-                        .try_update(Ordering::Relaxed, Ordering::Relaxed, |u| {
-                            Some(u.saturating_sub(freed))
-                        });
                     info!(dir = %dir.display(), mib = freed / MIB, "old recording deleted to stay under SWL_RECORD_MAX_TOTAL_MIB");
                 }
                 Ok(None) => {}
@@ -89,12 +100,43 @@ impl DiskBudget {
         }
         self.used().saturating_add(need) <= self.max_total
     }
+
+    /// Deletes one recording directory if it holds only recording files;
+    /// the bytes it freed. `Ok(None)`: something else is in it; nothing was
+    /// deleted. Every deleted file counts as free at once, also when a
+    /// later one fails. The caller holds the `active` lock.
+    pub(super) fn remove_recording(&self, dir: &Path) -> io::Result<Option<u64>> {
+        let mut files = Vec::new();
+        for e in fs::read_dir(dir)? {
+            let e = e?;
+            let t = e.file_type()?;
+            let name = e.file_name();
+            if !t.is_file() || !name.to_str().is_some_and(is_recording_file) {
+                debug!(dir = %dir.display(), "not only recording files in it; not deleted");
+                return Ok(None);
+            }
+            files.push((e.path(), e.metadata()?.len()));
+        }
+        let mut freed = 0;
+        for (path, len) in files {
+            fs::remove_file(&path)?;
+            let _ = self
+                .finished
+                .try_update(Ordering::Relaxed, Ordering::Relaxed, |u| {
+                    Some(u.saturating_sub(len))
+                });
+            freed += len;
+        }
+        fs::remove_dir(dir)?;
+        Ok(Some(freed))
+    }
 }
 
 pub(super) const MIB: u64 = 1024 * 1024;
 
-/// Sum of the regular files under `dir`, symlinks not followed.
-fn tree_size(dir: &Path, depth: u32) -> u64 {
+/// Sum of the regular files under `dir`, symlinks not followed, without
+/// the directories in `skip`.
+fn tree_size(dir: &Path, depth: u32, skip: &BTreeSet<PathBuf>) -> u64 {
     let Ok(entries) = fs::read_dir(dir) else {
         return 0;
     };
@@ -104,8 +146,8 @@ fn tree_size(dir: &Path, depth: u32) -> u64 {
         let Ok(t) = e.file_type() else { continue };
         if t.is_file() {
             sum += e.metadata().map_or(0, |m| m.len());
-        } else if t.is_dir() && depth < 8 {
-            sum += tree_size(&e.path(), depth + 1);
+        } else if t.is_dir() && depth < 8 && !skip.contains(&e.path()) {
+            sum += tree_size(&e.path(), depth + 1, skip);
         }
     }
     sum
@@ -169,27 +211,4 @@ fn candidates(root: &Path, active: &BTreeSet<PathBuf>) -> Vec<PathBuf> {
         .collect();
     found.sort();
     found.into_iter().map(|(_, p)| p).collect()
-}
-
-/// Deletes one recording directory if it holds only recording files.
-/// `Ok(None)`: something else is in it; nothing was deleted.
-fn remove_recording(dir: &Path) -> io::Result<Option<u64>> {
-    let mut files = Vec::new();
-    for e in fs::read_dir(dir)? {
-        let e = e?;
-        let t = e.file_type()?;
-        let name = e.file_name();
-        if !t.is_file() || !name.to_str().is_some_and(is_recording_file) {
-            debug!(dir = %dir.display(), "not only recording files in it; not deleted");
-            return Ok(None);
-        }
-        files.push((e.path(), e.metadata()?.len()));
-    }
-    let mut freed = 0;
-    for (path, len) in files {
-        fs::remove_file(&path)?;
-        freed += len;
-    }
-    fs::remove_dir(dir)?;
-    Ok(Some(freed))
 }

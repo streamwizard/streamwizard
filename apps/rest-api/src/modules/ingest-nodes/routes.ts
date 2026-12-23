@@ -11,7 +11,7 @@ import {
   patchIngestNodeMeSchema,
 } from "@/modules/ingest-nodes/schemas";
 import { storeSessionStats } from "@/modules/ingest-nodes/session-stats";
-import { endSession, openSession } from "@/modules/ingest-nodes/sessions";
+import { checkSession, endOpenSessions, endSession, openSession } from "@/modules/ingest-nodes/sessions";
 import { issueWsToken } from "@/modules/ingest-nodes/ws-token";
 
 // /api/ingest-nodes: called by ingest-server. /claim is open (one-time token
@@ -62,6 +62,11 @@ ingestNodeRoutes.post("/me/ws-token", ingestNodeAuth(), async (c) => {
   return c.json({ error: "Node not found" }, 404);
 });
 
+// Sent once when the node starts, for sessions its previous run left open.
+ingestNodeRoutes.post("/me/sessions/end-open", ingestNodeAuth(), async (c) => {
+  return c.json({ ended: await endOpenSessions(c.var.ingestNodeId) });
+});
+
 // Sessions the calling node opens, ends and reports stats for. The node never
 // names the user: it comes from the stream key or the session row.
 ingestNodeRoutes.post("/sessions", ingestNodeAuth(), async (c) => {
@@ -77,6 +82,18 @@ ingestNodeRoutes.post("/sessions", ingestNodeAuth(), async (c) => {
     case "failed":
       return c.json({ error: "Could not open the session" }, 500);
   }
+});
+
+// The node's check of a running session. It ends the stream only on a 404 that
+// says `revoked`; any other failure lets the stream go on.
+ingestNodeRoutes.get("/sessions/:id", ingestNodeAuth(), async (c) => {
+  c.header("Cache-Control", "no-store");
+  const id = parseUuid(c.req.param("id"));
+  if (!id) return c.json({ error: "Session not found" }, 404);
+  const result = await checkSession(c.var.ingestNodeId, id);
+  if (result.ok) return c.json({ output_keys: result.output_keys });
+  if (result.reason === "revoked") return c.json({ error: "Session not found", revoked: true }, 404);
+  return c.json({ error: "Could not check the session" }, 500);
 });
 
 ingestNodeRoutes.post("/sessions/:id/end", ingestNodeAuth(), async (c) => {

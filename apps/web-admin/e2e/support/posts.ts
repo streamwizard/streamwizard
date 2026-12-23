@@ -24,7 +24,6 @@ export interface TestPost {
   siteUrl: string;
 }
 
-/** The author profile that new posts of this admin are credited to. */
 async function addAuthor(admin: TestAdmin): Promise<string> {
   const { data, error } = await saveCmsAuthor(
     database(),
@@ -34,6 +33,14 @@ async function addAuthor(admin: TestAdmin): Promise<string> {
   );
   if (error) throw error;
   return (data as { id: string }).id;
+}
+
+/** An admin has one author profile, for all of their posts. */
+const authors = new Map<string, Promise<string>>();
+function authorOf(admin: TestAdmin): Promise<string> {
+  const author = authors.get(admin.id) ?? addAuthor(admin);
+  authors.set(admin.id, author);
+  return author;
 }
 
 /** An image in the media library. Its file is nowhere: the fixtures answer for the CDN. */
@@ -68,7 +75,7 @@ export async function readyDraft(admin: TestAdmin): Promise<TestPost> {
   const title = `Post ${slug.slice(4, 12)}`;
   const text = `The first paragraph of ${title}.`;
   const [authorId, coverAssetId, created] = await Promise.all([
-    addAuthor(admin),
+    authorOf(admin),
     addImage(admin),
     insertCmsContent(database(), { type: "blog", slug, createdBy: admin.id }),
   ]);
@@ -119,9 +126,9 @@ export async function revisionTexts(id: string): Promise<string[]> {
   return revisions.map(({ data: revision }) => JSON.stringify(revision?.snapshot));
 }
 
-/** As if the time of a scheduled post came a minute ago. Not a shared query: no app may do this. */
+/** As if the time of a scheduled post, or of a planned update, came a minute ago. Not a shared query: no app may do this. */
 export async function makeDue(id: string) {
   const publishAt = new Date(Date.now() - 60_000).toISOString();
-  const { error } = await database().from("cms_content").update({ publish_at: publishAt }).eq("id", id).eq("status", "scheduled");
+  const { error } = await database().from("cms_content").update({ publish_at: publishAt }).eq("id", id).not("publish_at", "is", null);
   if (error) throw error;
 }

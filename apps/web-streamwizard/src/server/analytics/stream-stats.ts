@@ -5,7 +5,7 @@ import { createClient } from "@repo/supabase/next/server";
 import {
   getStreamViewerCounts,
   getStreamEvents,
-  getPreviousStreamForBroadcaster,
+  getPastStreams,
 } from "@repo/supabase/queries/stream/analytics";
 import { SUB_EVENT_TYPES } from "@/lib/stream-events/stream-events";
 
@@ -51,12 +51,11 @@ async function computeStats(
       return sum + dur;
     }, 0);
 
-  let durationSeconds: number | null = null;
-  if (startedAt && endedAt) {
-    durationSeconds = Math.floor(
-      (new Date(endedAt).getTime() - new Date(startedAt).getTime()) / 1000
-    );
-  }
+  // Up to the end time when there is one for this stream, else to the last
+  // viewer sample, which also covers a stream that is still live.
+  const wholeStream =
+    startedAt && endedAt ? Math.floor((new Date(endedAt).getTime() - new Date(startedAt).getTime()) / 1000) : 0;
+  const durationSeconds = wholeStream > 0 ? wholeStream : (viewerRows.at(-1)?.offset_seconds ?? null);
 
   return { peakViewers, avgViewers, durationSeconds, follows, subs, adTimeSeconds };
 }
@@ -70,20 +69,12 @@ export const getStatsRowData = cache(
   ): Promise<StatsRowData> => {
     const supabase = await createClient();
 
-    const [current, prevStream] = await Promise.all([
+    const [current, [prevStream]] = await Promise.all([
       computeStats(supabase, streamId, startedAt, endedAt),
-      getPreviousStreamForBroadcaster(supabase, broadcasterId, streamId),
+      getPastStreams(supabase, broadcasterId, { excludeStreamId: streamId, limit: 1 }),
     ]);
 
-    let previous: StreamStatValues | null = null;
-    if (prevStream?.stream_id) {
-      previous = await computeStats(
-        supabase,
-        prevStream.stream_id,
-        prevStream.stream_started_at,
-        prevStream.stream_ended_at
-      );
-    }
+    const previous = prevStream ? await computeStats(supabase, prevStream.stream_id, prevStream.started_at, null) : null;
 
     return { current, previous };
   }

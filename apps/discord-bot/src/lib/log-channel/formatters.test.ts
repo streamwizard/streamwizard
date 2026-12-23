@@ -112,6 +112,32 @@ describe("log channel formatters", () => {
     expect(failed({ publish_at: null })).toBe("The guide **Alerts** didn't go live at its time. It's a draft again.");
   });
 
+  test("a planned update: the post stays live, whatever happens to it", () => {
+    const describe = (type: Parameters<typeof event>[0], extra: Record<string, unknown> = {}) =>
+      formatPlatformEvent(
+        event(type, { content_type: "guide", title: "Alerts", slug: "alerts", update: true, ...extra }),
+      ).toJSON().description;
+    const publish_at = "2026-10-20T09:00:00.000Z";
+    expect(describe("content.scheduled", { publish_at })).toBe(
+      "An update to the guide **Alerts** goes live <t:1792486800:f> (<t:1792486800:R>).",
+    );
+    expect(describe("content.unscheduled")).toBe(
+      "The planned update to the guide **Alerts** is cancelled. The post stays live as it is.",
+    );
+    expect(describe("content.schedule_failed", { publish_at, error: "No." })).toBe(
+      "The planned update to the guide **Alerts** didn't go live at <t:1792486800:f> (<t:1792486800:R>). The post stays live as it was.",
+    );
+  });
+
+  test("content updated: says when the scheduler did it", () => {
+    const updated = (extra: Record<string, unknown>) =>
+      formatPlatformEvent(
+        event("content.updated", { content_type: "guide", title: "Alerts", slug: "alerts", minor_edit: false, ...extra }),
+      ).toJSON();
+    expect(fieldValue(updated({ scheduled: true }), "How")).toBe("Scheduled");
+    expect(updated({}).fields?.some((item) => item.name === "How")).toBe(false);
+  });
+
   test("content: the id of a post nobody could look up", () => {
     const id = "11111111-1111-4111-8111-111111111111";
     const describe = (title: string | null) =>

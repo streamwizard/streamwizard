@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@repo/ui";
@@ -10,6 +10,8 @@ import {
   saveNotificationConfig,
   sendTestNotification,
 } from "@/actions/alerts/notifications";
+import { useActionTransition } from "@/hooks/use-action-transition";
+import { requestFailureMessage } from "@/lib/actions/guard-request";
 import type { TestSendResult } from "@/types/alerts";
 
 type EnvName = "prod" | "staging" | "dev";
@@ -71,7 +73,7 @@ function SeveritySelect({
 
 function EnvCard({ view, tokens, isHome }: { view: EnvNotifyView; tokens: TokenStatus; isHome: boolean }) {
   const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useActionTransition();
   const [discordId, setDiscordId] = useState(view.discordChannelId ?? "");
   const [discordTarget, setDiscordTarget] = useState<DiscordTarget>(view.discordTarget);
   const [discordSeverity, setDiscordSeverity] = useState<SeverityGate>(view.discordSeverity);
@@ -118,7 +120,7 @@ function EnvCard({ view, tokens, isHome }: { view: EnvNotifyView; tokens: TokenS
         if (result.ok) toast.success(`${name} test sent for ${view.env}`, { description: result.detail });
         else toast.error(`${name} test failed for ${view.env}`, { description: result.detail });
       } catch (err) {
-        const detail = err instanceof Error ? err.message : "Couldn't send the test";
+        const detail = requestFailureMessage(err);
         setTestResult({ ok: false, detail });
         toast.error(`${name} test failed for ${view.env}`, { description: detail });
       }

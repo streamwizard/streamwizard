@@ -17,6 +17,8 @@ export const MIN_ITEM_SCALE = 0.05;
 export const MAX_ITEM_SCALE = 10;
 /** Smallest source region a crop may leave, in design px. */
 export const MIN_SOURCE_SIZE = 10;
+/** Smallest rendered width and height of a widget, in scene px. The save schema refuses less. */
+export const MIN_ITEM_SIZE = 50;
 
 export interface Size {
   w: number;

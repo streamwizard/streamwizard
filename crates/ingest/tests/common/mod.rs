@@ -102,6 +102,15 @@ pub fn lookup_path(id: SessionId) -> String {
     format!("/api/ingest-nodes/live-sessions/{id}")
 }
 
+/// rest-api's 404 of both session lookups: the session is over. Any other
+/// 404 (a proxy, a rest-api without the route) has no `revoked`.
+pub fn revoked() -> ResponseTemplate {
+    ResponseTemplate::new(404).set_body_json(serde_json::json!({
+        "error": "Session not found",
+        "revoked": true,
+    }))
+}
+
 /// Mounts a 200 for `id` (requires the node key).
 pub async fn mock_session(
     mock: &MockServer,

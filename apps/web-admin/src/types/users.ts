@@ -1,5 +1,5 @@
-/** What the ban, unban and delete actions on /users/[id] answer. */
-export interface ModerationResult {
+/** What an action answers when its main step can work while a side step fails: ban, unban, delete and plan changes. */
+export interface ResultWithWarnings {
   error: string | null;
   /** Side steps that failed without stopping the main one. */
   warnings: string[];

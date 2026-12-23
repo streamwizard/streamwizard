@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   BUTTON_STYLES,
@@ -21,6 +21,7 @@ import { saveTicketPanelAction } from "@/actions/discord/ticket-design";
 import { uploadBanner } from "@/lib/discord/messages/banner-upload-client";
 import { SaveBar, SettingRow } from "@/components/discord/setting-row";
 import { toastResult } from "@/components/discord/toast-result";
+import { useActionTransition } from "@/hooks/use-action-transition";
 
 const VALIDATE = { allowedVariables: TICKET_PANEL_VARIABLES.map((variable) => variable.key) };
 
@@ -50,7 +51,7 @@ interface TicketPanelEditorProps {
 export function TicketPanelEditor({ initial, postedIn, themes, bot, uploadsEnabled }: TicketPanelEditorProps) {
   const router = useRouter();
   const [panel, setPanel] = useState(initial);
-  const [saving, startSave] = useTransition();
+  const [saving, startSave] = useActionTransition();
   const set = <K extends keyof TicketPanel>(key: K, value: TicketPanel[K]) =>
     setPanel((current) => ({ ...current, [key]: value }));
 

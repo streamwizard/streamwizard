@@ -3,6 +3,7 @@ import { OverlaySceneCanvas, overlayItemFromDbRow } from "@repo/ui/overlay";
 import { ClipsWidgetContainer } from "@/components/overlay/widgets/clips-widget-container";
 import { CustomWidgetContainer } from "@/components/overlay/widgets/custom-widget-container";
 import { GpsOverlayCanvas } from "@/components/overlay/gps-overlay-canvas";
+import { OverlayReload } from "@/components/overlay/overlay-reload";
 import { OverlayTelemetry } from "@/components/overlay/overlay-telemetry";
 import { notFound } from "next/navigation";
 
@@ -28,32 +29,7 @@ export default async function OverlayByIdPage({
       notFound();
     }
 
-    return (
-      <div
-        style={{
-          width: "100vw",
-          height: "100vh",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          background: "#111",
-          color: "#eee",
-          fontFamily: "system-ui, sans-serif",
-          padding: 24,
-          textAlign: "center",
-          boxSizing: "border-box",
-        }}
-      >
-        <div>
-          <p style={{ margin: 0, fontSize: 18 }}>
-            Could not load this overlay ({result.code}).
-          </p>
-          <p style={{ marginTop: 12, opacity: 0.85, fontSize: 15 }}>
-            {result.message}
-          </p>
-        </div>
-      </div>
-    );
+    return <OverlayReload />;
   }
 
   // GPS overlays collect GPS on-device and feed it directly to IRL widgets.

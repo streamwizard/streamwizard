@@ -59,6 +59,15 @@ impl WindowSum {
         }
     }
 
+    pub(super) fn len(&self) -> usize {
+        self.q.len()
+    }
+
+    pub(super) fn clear(&mut self) {
+        self.q.clear();
+        self.sum = 0;
+    }
+
     pub fn sum(&mut self, now: u64) -> u64 {
         self.evict(now);
         self.sum

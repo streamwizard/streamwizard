@@ -6,6 +6,8 @@ export type Side = "preview" | "settings";
 interface SideColumnProps {
   side: Side;
   onSide: (side: Side) => void;
+  /** Focus mode: out of sight, at the size it had (use-focus-mode), so all of it is as it was afterwards. */
+  hidden: boolean;
   /** Nothing while the preview isn't open. */
   preview: React.ReactNode;
   /** The settings, which hide themselves. */
@@ -17,9 +19,15 @@ interface SideColumnProps {
  * An open preview stays where it is behind the settings, at the same size, so
  * it is still on the same page, scrolled to the same spot.
  */
-export function SideColumn({ side, onSide, preview, children }: SideColumnProps) {
+export function SideColumn({ side, onSide, hidden, preview, children }: SideColumnProps) {
   return (
-    <div className="relative flex min-w-0 flex-col gap-3 xl:sticky xl:top-[4.5rem] xl:max-h-[calc(100dvh-5.5rem)] xl:self-start">
+    <div
+      data-side-column
+      className={cn(
+        "flex min-w-0 flex-col gap-3 xl:max-h-[calc(100dvh-5.5rem)]",
+        hidden ? "invisible fixed top-0 left-0" : "relative xl:sticky xl:top-[4.5rem] xl:self-start",
+      )}
+    >
       <ToggleGroup
         type="single"
         variant="outline"

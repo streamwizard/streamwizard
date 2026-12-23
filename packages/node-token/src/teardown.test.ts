@@ -53,6 +53,20 @@ test("sends DELETE with an instances:delete token for that instance and node", a
   expect(payload.role).toBe("user");
 });
 
+test("on behalf of an admin, uses the node's admin route with an admin:instances token in the admin's name", async () => {
+  const { calls, impl } = fakeFetch([200]);
+  const failures = await destroyInstancesOnNodes([instance], "user-1", { fetch: impl, adminUserId: "admin-1" });
+
+  expect(failures).toEqual([]);
+  expect(calls[0]!.url).toBe("https://node-a.example/admin/instances/inst-1");
+  const token = calls[0]!.auth!.replace("Bearer ", "");
+  const { payload } = await jwtVerify(token, createLocalJWKSet(jwks), { issuer: NODE_TOKEN_ISSUER, audience: "node-a" });
+  expect(payload.sub).toBe("admin-1");
+  expect(payload.scope).toBe("admin:instances");
+  expect(payload.iid).toBe("inst-1");
+  expect(payload.role).toBe("admin");
+});
+
 test("a 404 counts as already gone", async () => {
   const { impl } = fakeFetch([404]);
   expect(await destroyInstancesOnNodes([instance], "user-1", { fetch: impl })).toEqual([]);

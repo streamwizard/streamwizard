@@ -228,6 +228,83 @@ fn total_cap_deletes_nothing_by_default() {
     fs::remove_dir_all(root).unwrap();
 }
 
+/// Recordings deleted by hand free their part of the total cap at once.
+#[test]
+fn deleting_recordings_by_hand_frees_the_total_cap() {
+    let root = root("total-by-hand");
+    let old = old_recording(&root, "00000000000000a1-20260101T000000Z", 90_000);
+    let budget = Arc::new(DiskBudget::open(&root, 100_000, false));
+    let record = |n: u64| {
+        let p = params(&root, n, 1 << 30, budget.clone());
+        let mut h = RecordingHandle::start(p).unwrap();
+        start(&mut h);
+        for _ in 0..5 {
+            h.frame(delta(4096));
+        }
+        rt().block_on(h.finish()).unwrap()
+    };
+    let full = record(6);
+    assert_eq!(full.stopped, Some(StopReason::TotalCap));
+
+    fs::remove_dir_all(&old).unwrap();
+    let after = record(7);
+    assert_eq!(after.stopped, None);
+    assert_eq!(budget.used(), full.stats.bytes + after.stats.bytes);
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// With clean-up on, a recording deleted by hand counts first: nothing
+/// more is deleted than needed.
+#[test]
+fn deleting_by_hand_spares_the_other_recordings() {
+    let root = root("total-by-hand-cleanup");
+    let old1 = old_recording(&root, "00000000000000a1-20260101T000000Z", 40_000);
+    let old2 = old_recording(&root, "00000000000000a2-20260102T000000Z", 40_000);
+    let budget = DiskBudget::open(&root, 100_000, true);
+    fs::remove_dir_all(&old2).unwrap();
+    assert!(budget.make_room(30_000));
+    assert!(old1.exists(), "40 000 + 30 000 fit without a deletion");
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// A recording being written counts with all its bytes, also those its
+/// writer still buffers.
+#[test]
+fn buffered_bytes_of_a_running_recording_count() {
+    let root = root("total-buffered");
+    let budget = Arc::new(DiskBudget::open(&root, 100_000, false));
+    let mut h = RecordingHandle::start(params(&root, 8, 1 << 30, budget.clone())).unwrap();
+    start(&mut h);
+    for _ in 0..5 {
+        h.frame(delta(4096));
+    }
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while budget.used() < 5 * 4096 {
+        assert!(Instant::now() < deadline, "{}", budget.used());
+        std::thread::yield_now();
+    }
+    let used = budget.used();
+    assert!(!budget.make_room(90_000));
+    assert_eq!(budget.used(), used);
+    rt().block_on(h.finish()).unwrap();
+    assert_eq!(budget.used(), used);
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// Files deleted before a clean-up failed are counted as free.
+#[cfg(unix)]
+#[test]
+fn a_failed_clean_up_counts_what_it_freed() {
+    let root = root("cleanup-partial");
+    let old = old_recording(&root, "00000000000000a1-20260101T000000Z", 40_000);
+    let budget = DiskBudget::open(&root, 100_000, true);
+    // The files go, but rmdir refuses a path that ends in `.`.
+    assert!(budget.remove_recording(&old.join(".")).is_err());
+    assert!(old.exists() && !old.join("feed0.h264").exists());
+    assert_eq!(budget.used(), 0);
+    fs::remove_dir_all(root).unwrap();
+}
+
 #[test]
 fn full_queue_drops_without_blocking_and_marks_a_video_gap() {
     let root = root("queue-full");

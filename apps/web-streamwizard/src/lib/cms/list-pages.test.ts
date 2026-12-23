@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { createClient } from "@supabase/supabase-js";
-import { cmsTags, tagsForChange, type PublicFootprint } from "@repo/cms";
+import { cmsTags, docLinks, tagsForChange, type PublicFootprint } from "@repo/cms";
 
 // The real cached reads, with a cache and a database of our own under them.
 // Every change below is made in the database first: the page has to keep its
@@ -14,6 +14,8 @@ mock.module("@repo/supabase/next/admin", () => ({ ...realAdmin, supabaseAdmin: s
 
 const { loadAuthorPage, loadCategoryPage } = await import("./list-pages");
 const { listSitemapEntries } = await import("./public");
+const { buildArticle } = await import("./article");
+const { siteUrl } = await import("@/lib/seo/seo");
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const SAM = id(1);
@@ -55,9 +57,11 @@ function answer(url: URL): Row[] {
     return id ? [{ column, id }] : [];
   });
   const deleted = url.searchParams.get("deleted_at");
+  const ids = url.searchParams.get("content_id")?.match(/^in\.\((.*)\)$/)?.[1]?.split(",");
   return db[table].filter(
     (row) =>
       contains.every(({ column, id }) => (row[column] as string[]).includes(id)) &&
+      (!ids || ids.includes(row.content_id as string)) &&
       (!deleted || (row.deleted_at === null) === (deleted === "is.null")),
   );
 }
@@ -278,5 +282,63 @@ describe("the sitemap entries", () => {
     expect(entries.map((entry) => [entry.slug, entry.authorIds, entry.categoryIds])).toEqual([
       ["first", [SAM], [OBS]],
     ]);
+  });
+});
+
+describe("the links in a post", () => {
+  const LINKED = id(41);
+  const [MANY, HOST] = [Array.from({ length: 130 }, (_, index) => id(100 + index)), new URL(siteUrl()).origin];
+  const link = (href: string, postId?: string) => ({
+    type: "paragraph",
+    content: [{ type: "text", text: "this", marks: [{ type: "link", attrs: postId ? { href, postId } : { href } }] }],
+  });
+  const body = (...links: unknown[]) => ({ type: "doc", content: links });
+  const guide = (first: unknown, inSection: unknown) =>
+    ({
+      ...post(id(40), "Guide", { type: "guide", slug: "guide", related_ids: [], prerequisites: [] }),
+      ...{ body: first, sections: [{ title: "Step", anchor: "step", body: inSection }] },
+    }) as unknown as Parameters<typeof buildArticle>[0];
+  const linksOf = async (row: Parameters<typeof buildArticle>[0]) => {
+    const { article } = await buildArticle(row, { authors: {}, categories: {}, tags: {} });
+    return [article.body, ...article.sections.map((section) => section.body)].flatMap(docLinks).map(({ href }) => href);
+  };
+  const linking = guide(
+    body(link("/blog/linked#audio", LINKED), link(`${HOST}/blog/linked?a=1`, LINKED), link("/blog/linked"), link("https://other.test/blog/linked", LINKED)),
+    body(link("/blog/linked", LINKED)),
+  );
+  const rest = ["/blog/linked", "https://other.test/blog/linked"];
+  const stored = ["/blog/linked#audio", `${HOST}/blog/linked?a=1`, ...rest, "/blog/linked"];
+
+  it("follow a post to its new address as soon as the rename is refreshed", async () => {
+    const linked = post(LINKED, "Linked");
+    db.cms_content_published.push(linked);
+    expect(await linksOf(linking)).toEqual(stored);
+    const renamed = { ...linked, slug: "renamed" };
+    db.cms_content_published = [renamed];
+    expect(await linksOf(linking)).toEqual(stored);
+    refresh(tagsForChange(footprint(linked), footprint(renamed)));
+    expect(await linksOf(linking)).toEqual(["/blog/renamed#audio", `${HOST}/blog/renamed?a=1`, ...rest, "/blog/renamed"]);
+  });
+
+  it("stay as they were stored for a post that isn't live, until it is", async () => {
+    expect(await linksOf(linking)).toEqual(stored);
+    const linked = post(LINKED, "Linked", { slug: "live-now" });
+    db.cms_content_published.push(linked);
+    refresh(tagsForChange(null, footprint(linked)));
+    expect((await linksOf(linking)).at(-1)).toBe("/blog/live-now");
+  });
+
+  it("cost the next visitor no read", async () => {
+    await linksOf(linking);
+    reads = [];
+    await linksOf(linking);
+    expect(reads).toEqual([]);
+  });
+
+  it("are all looked up when there are more than one cache entry can be tagged with", async () => {
+    db.cms_content_published = MANY.map((key, index) => post(key, `Post ${index}`, { slug: `now-${index}` }));
+    const hrefs = await linksOf(guide(body(...MANY.map((key) => link("/blog/before", key))), body()));
+    expect(hrefs).toEqual(MANY.map((_, index) => `/blog/now-${index}`));
+    for (const { tags } of cache.values()) expect(tags.length).toBeLessThanOrEqual(128);
   });
 });

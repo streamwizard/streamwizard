@@ -6,6 +6,7 @@ paths:
   - "apps/web-streamwizard/src/lib/cms/cms-revalidate.ts"
   - "apps/web-streamwizard/src/lib/cms/editor-channel.ts"
   - "apps/web-admin/src/hooks/use-preview-sync.ts"
+  - "apps/web-admin/src/lib/cms/presence/**"
   - "apps/web-admin/src/components/content/editor/preview/use-preview-places.ts"
   - "packages/schemas/src/cms-preview-messages.ts"
   - "apps/web-streamwizard/src/actions/obs/*.ts"
@@ -42,6 +43,7 @@ Every caller proves who it is with its own credential, scoped to what it may do.
 |-----------------|------------|-----------|
 | Streamer browser → web-streamwizard | Supabase session cookie (Twitch sign-in) | `src/proxy.ts` + `(protected)` layout; every server action starts with `tryAuthContext()` (or `getAuthContext()`) from `lib/auth.ts` and takes user and broadcaster ids only from it, never from its arguments; RLS in Postgres is the second line, not the only one |
 | Admin browser → web-admin | Supabase session + verified TOTP (`aal2`) + admin role | `src/proxy.ts` (deny by default), `requireAdminSession()` in layouts, the `lib/auth/admin-context.ts` helpers (built on `assertAdmin()`, `lib/auth/assert-admin.ts`) in every action, `getAdminSession()` in every route handler, SQL `is_strong_admin()` |
+| Admin browser → Supabase Realtime, a post's private channel (`cms-post:<id>`) | the admin's Supabase JWT | the policies on `realtime.messages`, which ask `is_strong_admin()`: read, and send presence, nothing else. It is for showing who is there, never for deciding what someone may do |
 | web-streamwizard server action → rest-api `/api/clips/*` | the signed-in user's Supabase JWT, forwarded by the server | `supabaseMiddleware()` / `supabaseAuth()` |
 | OBS browser source / native app → ws-server (`subscriber`) | the scene's `subscriber_token` (resettable), or a dashboard JWT; in `?token=` from browser sources, in `Authorization: Bearer` from native apps (preferred, keeps it out of URLs) | `modules/connections/upgrade.ts`; a key reset closes live sockets (`modules/revoke`) |
 | OBS browser source → web-overlay `/api/*` | the scene's `subscriber_token` in `Authorization: Bearer` | `lib/widget-api.ts` + `getOverlaySceneBySubscriberToken` |

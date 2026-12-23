@@ -2,7 +2,7 @@
 
 import { toActionError } from "@/lib/action-error";
 
-import type { ClipsWidgetConfig } from "@repo/ui/components/overlay/types/clips";
+import { activeClipSourceFilters, type ClipsWidgetConfig } from "@repo/ui/components/overlay/types/clips";
 import { tryAuthContext } from "@/lib/auth";
 import { getTwitchUserIdByUserIdMaybe } from "@repo/supabase/queries/users/user";
 import { getClipFolderJunctions, getOverlayClips } from "@repo/supabase/queries/clips/clips";
@@ -27,7 +27,7 @@ export async function getPreviewClips(widgetConfig: ClipsWidgetConfig): Promise<
 
   const parsed = previewClipsConfigSchema.safeParse(widgetConfig);
   if (!parsed.success) return { clips: [], error: "These clip filters aren't valid." };
-  const config = parsed.data;
+  const config = { ...parsed.data, ...activeClipSourceFilters(parsed.data) };
 
   const twitchUserId = await getTwitchUserIdByUserIdMaybe(supabase, user.id);
 

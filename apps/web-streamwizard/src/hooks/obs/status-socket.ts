@@ -1,6 +1,7 @@
-// The auto switcher status socket, reconnecting after a drop with backoff
-// (1, 2, 4, 8, then every 10 s) and a fresh token per dial. Kept apart from
-// the hook so the loop can be tested with a fake socket and clock.
+// The socket behind the auto switcher status and the container lifecycle
+// events, reconnecting after a drop with backoff (1, 2, 4, 8, then every 10 s)
+// and a fresh token per dial. Kept apart from the hooks so the loop can be
+// tested with a fake socket and clock.
 
 export const RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 10_000];
 

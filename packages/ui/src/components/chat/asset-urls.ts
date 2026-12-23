@@ -1,3 +1,4 @@
+import { ownValue } from "./own-value";
 import type { BadgeMap, CheermoteMap } from "./types";
 
 /**
@@ -50,7 +51,7 @@ export function cheermoteUrl(
   map: CheermoteMap,
   options: CheermoteUrlOptions = {},
 ): { url: string; color: string } | undefined {
-  const entry = map[fragment.prefix.toLowerCase()];
+  const entry = ownValue(map, fragment.prefix.toLowerCase());
   if (!entry) return undefined;
 
   // Tiers are sorted descending, so the first one the cheer covers wins.

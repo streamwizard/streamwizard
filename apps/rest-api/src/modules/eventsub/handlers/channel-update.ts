@@ -3,6 +3,7 @@ import { TwitchApi } from "@repo/twitch-api";
 import { ChannelUpdateEvent } from "@repo/schemas/eventsub/channel";
 import { supabase } from "@repo/supabase";
 import { upsertBroadcasterLiveStatus } from "@repo/supabase/queries/stream/live-status";
+import { backgroundWork } from "@/lib/background-work";
 import { refreshGoLive } from "@/modules/discord-live/posts";
 
 export async function handleChannelUpdate(event: ChannelUpdateEvent, twitchApi: TwitchApi) {
@@ -11,7 +12,10 @@ export async function handleChannelUpdate(event: ChannelUpdateEvent, twitchApi: 
   );
 
   // Keep the go-live post in Discord current. Never throws, nothing waits on it.
-  void refreshGoLive(event.broadcaster_user_id, { title: event.title, categoryName: event.category_name });
+  backgroundWork.run(
+    "eventsub.channel-update.discord-live",
+    refreshGoLive(event.broadcaster_user_id, { title: event.title, categoryName: event.category_name }),
+  );
 
   try {
     await upsertBroadcasterLiveStatus(supabase, {

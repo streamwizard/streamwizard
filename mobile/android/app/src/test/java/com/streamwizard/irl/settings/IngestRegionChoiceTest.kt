@@ -1,5 +1,6 @@
 package com.streamwizard.irl.settings
 
+import android.app.Application
 import com.streamwizard.irl.net.LiveSessionClient
 import com.streamwizard.irl.net.IngestEndpoint
 import com.streamwizard.irl.net.IngestRegion
@@ -21,8 +22,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
+// A plain Application: the real one clears the saved key id in the background while signed out.
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [35], application = Application::class)
 class IngestRegionChoiceTest {
     private val eu = IngestRegion("eu-west", "EU West")
 

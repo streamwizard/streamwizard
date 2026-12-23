@@ -1,9 +1,10 @@
 import { debug, log } from "@/utils/logger";
 import { isSyncedConfigPath, isSyncedMediaPath } from "@/services/storage/obs-sync-policy";
-import { loadManifest, saveManifest } from "./manifest";
+import { emptyManifest, loadManifest, saveManifest } from "./manifest";
 import { instanceDir, localConfigDir, localMediaDir, pathExists, s3MediaPrefix, s3Prefix } from "./paths";
 import { syncSection, type SyncStats } from "./sync";
 import { removeLocalConfig } from "./cleanup";
+import { hasUnpulledConfig, setAsideUnpulledConfig } from "./set-aside";
 
 // Push retries before a stop gives up and keeps the local dir for next start.
 const PUSH_ATTEMPTS = 3;
@@ -18,15 +19,22 @@ export interface PushOptions {
 
 // Uploads the instance's changed OBS config and media to S3 under the user's
 // key so it can be restored on any node. Throws if any file failed, after
-// saving progress, so callers can retry.
+// saving progress, so callers can retry. Also throws, with nothing uploaded,
+// for a config that no pull finished: it would replace the user's saved one.
 export async function pushObsConfig(userId: string, instanceId: string, options: PushOptions = {}): Promise<void> {
   if (!(await pathExists(instanceDir(instanceId)))) {
     debug("s3", `no local dir to push for instance ${instanceId}`);
     return;
   }
 
+  if (await hasUnpulledConfig(instanceId)) {
+    throw new Error("local config didn't come from a finished pull, not pushed");
+  }
+
   const deletes = options.deletes ?? true;
-  const manifest = await loadManifest(instanceId);
+  // Without one the dir only holds media, which is all uploaded.
+  const pulled = await loadManifest(instanceId);
+  const manifest = pulled ?? emptyManifest();
   let config: SyncStats;
   let media: SyncStats;
   try {
@@ -47,7 +55,7 @@ export async function pushObsConfig(userId: string, instanceId: string, options:
       deletes,
     });
   } finally {
-    await saveManifest(instanceId, manifest);
+    if (pulled) await saveManifest(instanceId, manifest);
   }
 
   const failed = config.failed + media.failed;
@@ -63,8 +71,19 @@ export async function pushObsConfig(userId: string, instanceId: string, options:
 // Final push for a stopped container, then local cleanup. Retries the push,
 // and only removes the local dir once it succeeded: the dir is the only copy
 // of anything changed since the last successful push, and the next start on
-// this node pushes it before pulling (see pullObsConfig).
+// this node pushes it before pulling (see pullObsConfig). A config that no pull
+// finished is set aside instead. Returns false when the dir is still there.
 export async function persistAndRemoveLocalConfig(userId: string, instanceId: string): Promise<boolean> {
+  try {
+    if (await setAsideUnpulledConfig(instanceId)) return true;
+  } catch (e) {
+    log("error", "failed to set local config dir aside, keeping it for the next start", {
+      instanceId,
+      error: (e as Error).message,
+    });
+    return false;
+  }
+
   for (let attempt = 1; ; attempt++) {
     try {
       await pushObsConfig(userId, instanceId);

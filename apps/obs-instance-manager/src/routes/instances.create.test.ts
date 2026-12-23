@@ -14,6 +14,7 @@ const calls = {
   insert: [] as Record<string, unknown>[],
   insertToken: [] as (string | null)[],
   delete: [] as string[],
+  removed: [] as string[],
   createContainer: 0,
   containerPasswords: [] as { obsWsPassword?: string; viewerPassword?: string }[],
   updates: [] as Record<string, unknown>[],
@@ -22,6 +23,9 @@ const calls = {
 let keyRefused = false;
 let testUser = 0;
 let secretsError: Error | null = null;
+let pullError: Error | null = null;
+let onPull: (() => void) | null = null;
+let failUpdates = false;
 
 class StreamKeyNotGrantedError extends Error {
   readonly code = "stream_key_not_granted";
@@ -38,6 +42,7 @@ mock.module("@/middleware/auth", () => ({
 }));
 mock.module("@/clients/streamwizard-api/instances", () => ({
   countActiveInstances: async () => 0,
+  getInstanceByIdAdmin: async () => null,
   insertInstance: async (row: Record<string, unknown>, nodeToken: string | null) => {
     calls.insert.push(row);
     calls.insertToken.push(nodeToken);
@@ -48,6 +53,7 @@ mock.module("@/clients/streamwizard-api/instances", () => ({
   },
   updateInstance: async (_id: string, patch: Record<string, unknown>) => {
     calls.updates.push(patch);
+    if (failUpdates) throw new Error("rest-api down");
     return { ...calls.insert[0], ...patch };
   },
   getInstanceById: async () => null,
@@ -85,7 +91,9 @@ mock.module("@/clients/docker", () => ({
     return "container-1";
   },
   startContainer: async () => {},
-  removeContainer: async () => {},
+  removeContainer: async (id: string) => {
+    calls.removed.push(id);
+  },
   getContainerStatus: async () => "running",
   instanceTarget: () => "",
   markApiStopping: () => {},
@@ -100,9 +108,14 @@ mock.module("@/clients/streamwizard-api/events", () => ({
   },
 }));
 mock.module("@/services/storage/obs-config", () => ({
-  pullObsConfig: async () => {},
+  pullObsConfig: async () => {
+    onPull?.();
+    if (pullError) throw pullError;
+  },
+  hasPulledConfig: async () => true,
   pushObsConfig: async () => {},
   persistAndRemoveLocalConfig: async () => true,
+  eraseLocalConfig: async () => {},
   removeLocalConfig: async () => {},
   removeS3Config: async () => {},
   injectStreamKey: async () => {},
@@ -128,6 +141,7 @@ mock.module("@/services/cache/instance-secrets-cache", () => ({
 }));
 
 const { default: instances } = await import("./instances");
+const { isInstanceLocked } = await import("@/utils/instance-lock");
 
 function makeApp() {
   const app = new Hono();
@@ -156,7 +170,11 @@ beforeEach(() => {
   calls.updates = [];
   calls.lifecycle = [];
   keyRefused = false;
+  calls.removed = [];
   secretsError = null;
+  pullError = null;
+  onPull = null;
+  failUpdates = false;
   testUser++;
 });
 
@@ -209,5 +227,31 @@ test("secrets call fails: 500, the instance is marked error, nothing boots", asy
   expect(res.status).toBe(500);
   expect(calls.createContainer).toBe(0);
   expect(calls.updates).toContainEqual({ status: "error" });
+  expect(calls.lifecycle).toEqual(["starting", "error"]);
+});
+
+test("holds the instance lock while it provisions, so a start can't run next to it", async () => {
+  let lockedDuringPull = false;
+  onPull = () => {
+    lockedDuringPull = isInstanceLocked(calls.insert[0]?.id as string);
+  };
+  await makeApp().request(createRequest());
+  expect(lockedDuringPull).toBe(true);
+});
+
+test("config can't be pulled: 500 with a message for the user, marked error, nothing boots", async () => {
+  pullError = new Error("connect ECONNREFUSED s3");
+  const res = await makeApp().request(createRequest());
+  expect(res.status).toBe(500);
+  expect(await res.json()).toEqual({ error: "Couldn't load your saved OBS settings. Try starting it again in a minute." });
+  expect(calls.createContainer).toBe(0);
+  expect(calls.updates).toEqual([{ status: "error" }]);
+});
+
+test("the row can't be updated after the boot: the container is removed again", async () => {
+  failUpdates = true;
+  const res = await makeApp().request(createRequest());
+  expect(res.status).toBe(500);
+  expect(calls.removed).toEqual(["container-1"]);
   expect(calls.lifecycle).toEqual(["starting", "error"]);
 });

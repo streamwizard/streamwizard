@@ -505,8 +505,7 @@ These are the exact strings to use in `if (listener === '...')` checks.
 ### StreamWizard-specific
 | Listener string | Description |
 |----------------|-------------|
-| `streamwizard.geo` | IRL GPS location update (from phone) |
-| `streamwizard.status` | IRL status change (e.g. `{ status: "offline" }`) |
+| `streamwizard.geo` | IRL GPS location update from the phone, or `{ status: "offline" }` when it stops sending |
 
 ---
 
@@ -589,13 +588,26 @@ event.redeemed_at
 
 ### `streamwizard.geo` (IRL streaming)
 ```
-event.latitude
-event.longitude
-event.altitude            — metres, null if unavailable
-event.speed               — m/s, null if unavailable
-event.heading             — degrees 0–360, null if unavailable
-event.accuracy            — metres
-event.timestamp           — Unix ms
+event.status              — "connected" | "offline"
+event.payload             — only when connected:
+event.payload.latitude
+event.payload.longitude
+event.payload.altitude    — metres, null if unavailable
+event.payload.speed       — m/s, null if unavailable
+event.payload.heading     — degrees 0–360, null if unavailable
+event.payload.accuracy    — metres
+event.payload.timestamp   — Unix ms
+```
+
+Check the status first. An offline event has no `payload`:
+
+```js
+window.addEventListener('onEventReceived', (e) => {
+  if (e.detail.listener !== 'streamwizard.geo') return;
+  if (e.detail.event.status === 'offline') return; // no GPS right now
+  const geo = e.detail.event.payload;
+  // geo.latitude, geo.speed, ...
+});
 ```
 
 ---

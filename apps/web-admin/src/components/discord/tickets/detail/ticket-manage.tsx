@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
+import { useId, useState } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -28,6 +28,7 @@ import {
 } from "@/components/shared/responsive-dialog";
 import { TicketPanel } from "@/components/discord/tickets/detail/ticket-panel";
 import { toastResult } from "@/components/discord/toast-result";
+import { useActionTransition } from "@/hooks/use-action-transition";
 
 interface TicketManageProps {
   ticketNumber: number;
@@ -64,7 +65,7 @@ function useDraft(value: string): [string, (next: string) => void] {
 /** The staff actions on an open ticket that aren't claim or close. Same ones `/ticket` has in Discord. */
 export function TicketManage({ ticketNumber, subject, priority, category, categories, members, linked, flat }: TicketManageProps) {
   const id = useId();
-  const [pending, start] = useTransition();
+  const [pending, start] = useActionTransition();
   const [draftSubject, setDraftSubject] = useDraft(subject);
   // Priority and category wait for their button: a slipped thumb on a select
   // shouldn't re-rank a ticket or move it to other staff roles.
@@ -294,7 +295,7 @@ function MemberSearch({
   const id = useId();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<MemberSearchResult[] | null>(null);
-  const [searching, startSearch] = useTransition();
+  const [searching, startSearch] = useActionTransition();
 
   const search = () => startSearch(async () => setResults(await searchGuildMembers(query)));
 

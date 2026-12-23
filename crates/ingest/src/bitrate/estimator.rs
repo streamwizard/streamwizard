@@ -255,10 +255,16 @@ impl Estimator {
             self.video_queue_us = self.queue_us(now);
         }
         self.last_excess_us = excess;
-        // Offered rate on the phone's clock.
-        if p.capture_ts > self.newest_capture {
+        // Offered rate on the phone's clock. The window starts over on
+        // another timeline, and when it is full (a capture time that stands
+        // still never leaves it).
+        if p.capture_ts.abs_diff(self.newest_capture) > CAPTURE_JUMP_US
+            || self.offered.len() >= MAX_OFFERED
+        {
+            self.offered.clear();
             self.newest_capture = p.capture_ts;
         }
+        self.newest_capture = self.newest_capture.max(p.capture_ts);
         self.offered.push(p.capture_ts, p.wire_len as u64);
         if reordered {
             self.on_late_fragment(p);

@@ -1,7 +1,7 @@
 import { InteractionContextType, MessageFlags, SlashCommandBuilder } from "discord.js";
 import { VOICE_RENAME_BLOCK_REASON_MAX } from "@repo/supabase/queries/discord/voice";
 import type { Command } from "../../types/discord";
-import { isServerVoiceStaff, resetOwnedChannelName } from "../../lib/voice/rename-block";
+import { enforceRenameBlock, isServerVoiceStaff } from "../../lib/voice/rename-block";
 import { renameBlockRefusal } from "../../lib/voice/rules";
 import { addRenameBlock, isRenameBlocked } from "../../lib/voice/store";
 
@@ -51,7 +51,7 @@ export default {
       blocked_by_username: interaction.user.username,
       reason: interaction.options.getString("reason"),
     });
-    const renamed = await resetOwnedChannelName(target, `Rename blocked by ${interaction.user.tag} (/voice-rename-block)`);
+    const renamed = await enforceRenameBlock(target, `Rename blocked by ${interaction.user.tag} (/voice-rename-block)`);
     await interaction.editReply({
       content: [`Blocked ${user} from renaming voice channels. Their channels use the lobby's name until /voice-rename-unblock.`, renamed]
         .filter(Boolean)

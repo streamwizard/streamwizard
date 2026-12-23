@@ -70,7 +70,7 @@
 
 /* The "decoder" property. */
 enum swirl_decoder_mode {
-	SWIRL_DECODER_AUTO = 0,     /* hardware when available, else software */
+	SWIRL_DECODER_AUTO = 0,     /* Windows: hardware, else software; Linux: software */
 	SWIRL_DECODER_HARDWARE = 1, /* hardware only, no fallback */
 	SWIRL_DECODER_SOFTWARE = 2,
 };
@@ -286,7 +286,7 @@ void swirl_pipeline_fault_delay(struct swirl_pipeline *p, uint32_t ms);
 void swirl_pipeline_fault_present_delay(struct swirl_pipeline *p, uint32_t ms);
 #endif
 
-/* Name of the platform's hardware decoder ("D3D11VA"), NULL if none. */
+/* Name of the platform's hardware decoder: "D3D11VA" on Windows, "CUDA" on Linux. */
 const char *swirl_hw_decoder_name(void);
 
 /* "libavcodec 61.19.101, libavutil 59.39.100, libswresample 5.3.100" (the

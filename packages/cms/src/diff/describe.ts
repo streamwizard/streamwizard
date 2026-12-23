@@ -82,6 +82,8 @@ function markNotes(was: DocMark[], now: DocMark[]): ChangeNote[] {
       if (before && after) return [{ text: "Link changed", from: href(before), to: href(after) }];
       return after ? [{ text: `Link added to ${href(after)}` }] : [{ text: `Link removed, it went to ${href(before)}` }];
     }
+    if (type === "link" && before?.attrs?.postId !== after?.attrs?.postId)
+      return [{ text: `Link goes to another post now, at the same address: ${href(after)}` }];
     if (before && after) return [{ text: UNKNOWN }];
     return [{ text: `${name} ${after ? "added" : "removed"}` }];
   });
@@ -108,12 +110,17 @@ function attrNotes({ type, name, from, to }: AttrChange): ChangeNote[] {
   ];
 }
 
+/** "Moved up 3 places", for a block or a guide section. */
+export function movedWords(moved: number): string {
+  const places = Math.abs(moved);
+  return `Moved ${moved > 0 ? "down" : "up"} ${places} ${places === 1 ? "place" : "places"}`;
+}
+
 /** Everything about a changed block that its marked-up text doesn't show. */
 export function changeNotes(change: ChangedBlock): ChangeNote[] {
   const { before, after, moved, parts, attrs, boundary } = change;
   const notes: ChangeNote[] = [];
-  if (moved !== 0)
-    notes.push({ text: `Moved ${moved > 0 ? "down" : "up"} ${Math.abs(moved)} ${Math.abs(moved) === 1 ? "place" : "places"}` });
+  if (moved !== 0) notes.push({ text: movedWords(moved) });
   const was = blockName(before);
   const now = blockName(after);
   if (was !== now) notes.push({ text: `${was} is now a ${lower(now)}`.replace("a heading", "heading") });

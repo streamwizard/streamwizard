@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
+import { useId, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArchiveRestore, FileText, Pencil, Plus, Trash2 } from "lucide-react";
@@ -43,6 +43,8 @@ import {
 import { Picker } from "@/components/discord/pickers";
 import { MoveMenuItems, TicketRowMenu } from "@/components/discord/ticket-row-menu";
 import { toastResult } from "@/components/discord/toast-result";
+import { useActionTransition } from "@/hooks/use-action-transition";
+import { guardRequest } from "@/lib/actions/guard-request";
 
 /** A category or a product, flattened to what the list and the dialog need. */
 export interface TicketOption {
@@ -91,7 +93,7 @@ const EMPTY: TicketOptionDraft = { name: "", description: "", emoji: null, enabl
 export function TicketOptionsManager(props: TicketOptionsManagerProps) {
   const { kind, title, description, items, limit } = props;
   const router = useRouter();
-  const [pending, start] = useTransition();
+  const [pending, start] = useActionTransition();
   // Local order so a drag lands at once; the server copy replaces it on refresh.
   const [order, setOrder] = useState<string[] | null>(null);
   const [editing, setEditing] = useState<TicketOption | "new" | null>(null);
@@ -116,7 +118,8 @@ export function TicketOptionsManager(props: TicketOptionsManagerProps) {
     const ids = next.map((item) => item.id);
     setOrder(ids);
     start(async () => {
-      const result = await props.onReorder(ids);
+      const result = await guardRequest(() => props.onReorder(ids));
+      if (!result) return setOrder(null);
       if (result.error) {
         toast.error(result.error);
         setOrder(null);

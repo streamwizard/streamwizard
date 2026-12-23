@@ -36,6 +36,7 @@ jobs:
       android: ${{ steps.areas.outputs.android }}
       obs_plugin: ${{ steps.areas.outputs.obs_plugin }}
       obs_container: ${{ steps.areas.outputs.obs_container }}
+      backup: ${{ steps.areas.outputs.backup }}
     steps:
       # A PR run checks out the merge commit, so its first parent is the base
       # branch and the diff against it is exactly what the PR changes.
@@ -105,6 +106,12 @@ jobs:
     if: needs.changes.outputs.obs_container == 'true'
     uses: ./.github/workflows/obs-container-check.yml
 
+  backup:
+    name: Backup script
+    needs: changes
+    if: needs.changes.outputs.backup == 'true'
+    uses: ./.github/workflows/backup-check.yml
+
   secrets:
     name: Secret scan
     runs-on: ubuntu-latest
@@ -133,7 +140,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [changes, code, packages, db, cms, docs, rust, android, obs-plugin, obs-container, secrets]
+    needs: [changes, code, packages, db, cms, docs, rust, android, obs-plugin, obs-container, backup, secrets]
     runs-on: ubuntu-latest
     steps:
       - name: Fail if any check failed or was cancelled

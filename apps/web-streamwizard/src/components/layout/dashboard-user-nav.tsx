@@ -17,6 +17,7 @@ import {
   DropdownMenuTrigger,
 } from "@repo/ui";
 import { logout } from "@/actions/auth/logout";
+import { guardRequest } from "@/lib/actions/guard-request";
 import { resetUser } from "@repo/posthog";
 
 export function DashboardUserNav({ username, profile_img }: { username: string; profile_img: string }) {
@@ -24,7 +25,10 @@ export function DashboardUserNav({ username, profile_img }: { username: string; 
 
   const signOut = async () => {
     resetUser(); // unlink PostHog identity before session is destroyed
-    await logout();
+    await guardRequest(
+      () => logout(),
+      "We didn't get an answer, so you may still be signed in. Check your connection, then log out again.",
+    );
   };
 
   return (

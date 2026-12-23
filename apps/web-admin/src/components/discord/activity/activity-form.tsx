@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, Switch } from "@repo/ui";
 import { saveActivitySettings } from "@/actions/discord/activity";
@@ -9,6 +9,7 @@ import type { PickerOption } from "@/lib/discord/options";
 import { MultiPicker } from "@/components/discord/pickers";
 import { SaveBar, SettingRow } from "@/components/discord/setting-row";
 import { toastResult } from "@/components/discord/toast-result";
+import { useActionTransition } from "@/hooks/use-action-transition";
 
 type Toggle = Exclude<keyof ActivitySettingsInput, "ignoredChannelIds">;
 
@@ -33,7 +34,7 @@ const TRACKED: { key: Toggle; label: string; hint: string; voiceOnly?: boolean }
 export function ActivityForm({ initial, channels }: { initial: ActivitySettingsInput; channels: PickerOption[] }) {
   const router = useRouter();
   const [values, setValues] = useState(initial);
-  const [saving, startSave] = useTransition();
+  const [saving, startSave] = useActionTransition();
 
   const normalise = (v: ActivitySettingsInput) => JSON.stringify({ ...v, ignoredChannelIds: [...v.ignoredChannelIds].sort() });
   const dirty = normalise(values) !== normalise(initial);

@@ -1,5 +1,5 @@
 import { ChannelType, DiscordAPIError, PermissionFlagsBits } from "discord.js";
-import type { GuildMember, TextChannel } from "discord.js";
+import type { GuildMember, OverwriteData, TextChannel } from "discord.js";
 import { supabase } from "@repo/supabase";
 import { getDiscordIntegrationByDiscordUserId } from "@repo/supabase/queries/discord/discord";
 import { isActiveCategory, type TicketCategory } from "@repo/supabase/queries/tickets/config";
@@ -28,6 +28,10 @@ import { findIntroMessage, withTicketState } from "@/lib/tickets/intro";
 // the dashboard: the race-safe DB write, the channel brought in line, a line in
 // the channel, the timeline + log event. Callers check who is allowed; nothing
 // here does.
+//
+// The row is written before Discord, so a step Discord refuses leaves the two
+// apart. Doing the same action again then finishes it: an action is only "already
+// done" when the channel agrees with the row.
 
 export type TicketActionResult = { ok: true; ticket: DiscordTicket } | { ok: false; message: string };
 
@@ -48,20 +52,34 @@ export async function loadTicketContext(channel: TextChannel): Promise<TicketCon
   return { ticket, config, category: findCategory(config, ticket.category) ?? null };
 }
 
+/** The channel's permissions as the ticket row, its members and its category's staff say they should be. */
+async function ticketOverwrites(channel: TextChannel, ticket: DiscordTicket, config: TicketConfig): Promise<OverwriteData[]> {
+  const members = await listTicketMembers(supabase, ticket.id);
+  return computeTicketOverwrites({
+    everyoneRoleId: channel.guild.roles.everyone.id,
+    botId: channel.client.user.id,
+    settings: config.settings,
+    category: findCategory(config, ticket.category) ?? null,
+    ticket,
+    memberIds: members.map((member) => member.discord_user_id),
+  });
+}
+
 /** Rewrites the channel's permissions from the ticket row, its members and its category's staff. */
 export async function applyTicketOverwrites(channel: TextChannel, ticket: DiscordTicket, config: TicketConfig): Promise<void> {
-  const members = await listTicketMembers(supabase, ticket.id);
-  await channel.permissionOverwrites.set(
-    computeTicketOverwrites({
-      everyoneRoleId: channel.guild.roles.everyone.id,
-      botId: channel.client.user.id,
-      settings: config.settings,
-      category: findCategory(config, ticket.category) ?? null,
-      ticket,
-      memberIds: members.map((member) => member.discord_user_id),
-    }),
-    "Ticket permissions",
-  );
+  await channel.permissionOverwrites.set(await ticketOverwrites(channel, ticket, config), "Ticket permissions");
+}
+
+/**
+ * Whether the channel lets in other people or roles than the ticket's data
+ * says, or, with `id`, disagrees about that one. True after an earlier change
+ * whose Discord step failed.
+ */
+async function isOutOfStep(channel: TextChannel, ticket: DiscordTicket, config: TicketConfig, id?: string): Promise<boolean> {
+  const wanted = new Set((await ticketOverwrites(channel, ticket, config)).map((overwrite) => String(overwrite.id)));
+  const current = channel.permissionOverwrites.cache;
+  if (id !== undefined) return wanted.has(id) !== current.has(id);
+  return wanted.size !== current.size || [...wanted].some((wantedId) => !current.has(wantedId));
 }
 
 /** The bot can't change who sees a channel without Manage Roles there. Says so instead of a bare Discord error. */
@@ -87,17 +105,25 @@ const nudgeDashboard = (channel: TextChannel, ticket: DiscordTicket) => {
   forgetOpenTickets(channel.guild.id);
 };
 
+/** The ticket, when it was released already but its channel still hides it from staff. Null otherwise. */
+async function stillHidden(channel: TextChannel, config: TicketConfig): Promise<DiscordTicket | null> {
+  const ticket = await getTicketByChannelId(supabase, channel.id);
+  if (!ticket || ticket.status !== "open" || ticket.claimed_by_discord_user_id) return null;
+  return (await isOutOfStep(channel, ticket, config, config.settings?.staff_role_id ?? undefined)) ? ticket : null;
+}
+
 export async function releaseTicket(
   channel: TextChannel,
   actor: GuildMember,
   source: TicketEventSource = "discord",
 ): Promise<TicketActionResult> {
-  const released = await unclaimTicket(supabase, channel.id);
-  if (!released) return fail("This ticket isn't claimed.");
   const config = await getTicketConfig(channel.guild.id);
-
   // A hidden claim took the staff roles off the channel; releasing brings them back.
-  if (config.settings?.claim_hides_from_other_staff && canEditPermissions(channel)) {
+  const showsToStaff = Boolean(config.settings?.claim_hides_from_other_staff && canEditPermissions(channel));
+  const released = (await unclaimTicket(supabase, channel.id)) ?? (showsToStaff ? await stillHidden(channel, config) : null);
+  if (!released) return fail("This ticket isn't claimed.");
+
+  if (showsToStaff) {
     await applyTicketOverwrites(channel, released, config);
   }
   await refreshIntro(channel, released, config);
@@ -167,7 +193,9 @@ export async function addMember(
     name: target.displayName,
     addedByDiscordUserId: actor.id,
   });
-  if (!added) return fail(`${target.displayName} is already in this ticket.`);
+  if (!added && !(await isOutOfStep(channel, ticket, config, target.id))) {
+    return fail(`${target.displayName} is already in this ticket.`);
+  }
 
   await applyTicketOverwrites(channel, ticket, config);
   await say(channel, `➕ ${actor} added ${target} to this ticket.`, target.id);
@@ -191,7 +219,10 @@ export async function removeMember(
   if (target.id === ticket.opener_discord_user_id) return fail("The opener can't be removed from their own ticket.");
   if (!canEditPermissions(channel)) return fail(NEEDS_MANAGE_ROLES);
 
-  if (!(await removeTicketMember(supabase, ticket.id, target.id))) return fail(`${target.displayName} wasn't added to this ticket.`);
+  const removed = await removeTicketMember(supabase, ticket.id, target.id);
+  if (!removed && !(await isOutOfStep(channel, ticket, config, target.id))) {
+    return fail(`${target.displayName} wasn't added to this ticket.`);
+  }
 
   await applyTicketOverwrites(channel, ticket, config);
   await say(channel, `➖ ${actor} removed **${target.displayName.replace(/\*/g, "")}** from this ticket.`);
@@ -216,22 +247,27 @@ export async function moveTicket(
   const { ticket, config } = context;
   const target = config.categories.find((c) => c.slug === categorySlug && isActiveCategory(c));
   if (!target) return fail("That category doesn't exist, or isn't open for tickets.");
-  if (target.slug === ticket.category) return fail(`This ticket is already in ${target.name}.`);
-  if (!canEditPermissions(channel)) return fail(NEEDS_MANAGE_ROLES);
 
   // Only moves the channel when the new category keeps its tickets somewhere else.
   const parentId = target.discord_category_id ?? config.settings?.category_id ?? null;
-  if (parentId && parentId !== channel.parentId) {
+  const changesParent = parentId !== null && parentId !== channel.parentId;
+  if (target.slug === ticket.category && !changesParent && !(await isOutOfStep(channel, ticket, config))) {
+    return fail(`This ticket is already in ${target.name}.`);
+  }
+  if (!canEditPermissions(channel)) return fail(NEEDS_MANAGE_ROLES);
+
+  if (changesParent) {
     const parent = await channel.guild.channels.fetch(parentId).catch(() => null);
     if (parent?.type !== ChannelType.GuildCategory) return fail(`${target.name} has no Discord category to move the channel to.`);
     if (parent.children.cache.size >= DISCORD_CATEGORY_CHANNELS) return fail(`${target.name} is full: a Discord category holds 50 channels.`);
   }
 
+  // Before the row: a Discord category the bot can't use leaves the ticket where it was.
+  // lockPermissions false: the ticket's own overwrites are set right after, from the new category's staff.
+  if (changesParent) await channel.setParent(parentId, { lockPermissions: false });
   const moved = await setTicketCategory(supabase, channel.id, target.slug);
   if (!moved) return fail(NOT_A_TICKET);
 
-  // lockPermissions false: the ticket's own overwrites are set right after, from the new category's staff.
-  if (parentId && parentId !== channel.parentId) await channel.setParent(parentId, { lockPermissions: false });
   await applyTicketOverwrites(channel, moved, config);
   await refreshIntro(channel, moved, config);
   await say(channel, `📂 ${actor} moved this ticket to **${target.name}**.`);
@@ -252,7 +288,8 @@ export async function transferTicket(
   if (!context) return fail(NOT_A_TICKET);
   const { ticket, config } = context;
   if (target.user.bot) return fail("A ticket can't be handed to a bot.");
-  if (target.id === ticket.opener_discord_user_id) return fail("They already own this ticket.");
+  const alreadyOwner = target.id === ticket.opener_discord_user_id;
+  if (alreadyOwner && !(await isOutOfStep(channel, ticket, config, target.id))) return fail("They already own this ticket.");
   if (!canEditPermissions(channel)) return fail(NEEDS_MANAGE_ROLES);
 
   const { data: integration } = await getDiscordIntegrationByDiscordUserId(supabase, target.id);
@@ -265,7 +302,7 @@ export async function transferTicket(
 
   // The previous owner stays in the conversation as an added member; the new one no longer needs that row.
   await removeTicketMember(supabase, ticket.id, target.id);
-  if (ticket.opener_discord_user_id !== "deleted") {
+  if (!alreadyOwner && ticket.opener_discord_user_id !== "deleted") {
     await addTicketMember(supabase, {
       ticketId: ticket.id,
       discordUserId: ticket.opener_discord_user_id,

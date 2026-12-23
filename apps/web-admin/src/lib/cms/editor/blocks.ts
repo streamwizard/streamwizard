@@ -1,4 +1,5 @@
 import { CHALLENGE_BLOCKS, CONTENT_TYPES, type ContentType } from "@repo/cms";
+import { MARKDOWN } from "@/lib/cms/shortcuts";
 
 // Everything a writer can add to a page, named the way they'd ask for it.
 // One catalog, so the "+" button, the slash menu and the toolbar can never
@@ -93,6 +94,21 @@ export const BLOCKS: readonly BlockOption[] = [
     keywords: ["readme", "config"],
   },
 ];
+
+/** What to type at the start of a line for a block. */
+export const BLOCK_MARKDOWN: Partial<Record<BlockId, string>> = {
+  heading: MARKDOWN.h2,
+  subheading: MARKDOWN.h3,
+  smallHeading: MARKDOWN.h4,
+  bulletList: MARKDOWN.bulletList,
+  orderedList: MARKDOWN.orderedList,
+  quote: MARKDOWN.blockquote,
+  note: MARKDOWN.note,
+  tip: MARKDOWN.tip,
+  warning: MARKDOWN.warning,
+  codeBlock: MARKDOWN.codeBlock,
+  divider: MARKDOWN.divider,
+};
 
 /** Some blocks to choose from, under the name of their group or without one. */
 export interface BlockSection {

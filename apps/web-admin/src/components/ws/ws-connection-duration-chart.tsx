@@ -15,13 +15,15 @@ import {
   AXIS_TICK,
   CHART_TOOLTIP_STYLE,
   ChartBody,
+  ChartUnavailable,
   LEGEND_WRAPPER_STYLE,
   rowsByTime,
   useMetricsPoll,
 } from "@/components/shared/charts/chart-kit";
 
 interface Props {
-  initialData: WsConnectionDurationPoint[];
+  /** Null when it couldn't be read. */
+  initialData: WsConnectionDurationPoint[] | null;
 }
 
 const ROLE_COLORS: Record<string, string> = {
@@ -31,11 +33,12 @@ const ROLE_COLORS: Record<string, string> = {
 };
 
 export function WsConnectionDurationChart({ initialData }: Props) {
-  const { connectionDuration } = useMetricsPoll("/api/metrics/ws", {
+  const { connectionDuration: durations = initialData } = useMetricsPoll("/api/metrics/ws", {
     connectionDuration: initialData,
   });
 
-  const durations = connectionDuration ?? initialData;
+  if (durations === null) return <ChartUnavailable title="Connection duration" />;
+
   // Convert ms → seconds for readability
   const chartData = rowsByTime(durations, (row, point) => {
     row[point.role] = Math.round(point.avgMs / 1000);

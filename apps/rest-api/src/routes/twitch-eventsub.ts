@@ -6,9 +6,8 @@ import {
 } from "@/modules/eventsub/message";
 import type { EventSubVerificationPayload, EventSubNotificationPayload, EventSubRevocationPayload } from "@repo/types/eventsub";
 import { trackEventSubReceived, trackEventSubRevocation } from "@repo/metrics";
-import { reportError } from "@repo/sentry";
 import handleEventsub from "@/modules/eventsub/dispatch";
-import { TwitchApi } from "@repo/twitch-api";
+import { replaceRevokedSubscription } from "@/modules/eventsub/revoked-subscription";
 
 export async function handleTwitchEventSub(c: Context) {
   // Get verified notification and message type from context (set by middleware)
@@ -76,13 +75,17 @@ function handleVerification(
  *
  * Process actual events from Twitch (e.g., channel.follow, stream.online, etc.)
  * Must respond quickly (within a few seconds) or Twitch will revoke the subscription.
+ *
+ * A 503 makes Twitch deliver the same message again, so it is only for an event
+ * that still has to be handled.
  */
 async function handleNotification(
   c: Context,
   notification: EventSubNotificationPayload,
 ) {
-  await handleEventsub(notification);
-  trackEventSubReceived("rest-api", notification.subscription.type, true, "webhook");
+  const outcome = await handleEventsub(notification, c.get("twitchEventHappenedBy") as Date);
+  trackEventSubReceived("rest-api", notification.subscription.type, outcome === "done", "webhook");
+  if (outcome === "retry") return c.json({ error: "Not handled, send it again" }, 503);
   return c.body(null, 204);
 }
 
@@ -104,15 +107,8 @@ function handleRevocation(c: Context, notification: EventSubRevocationPayload) {
     status: subscription.status,
   });
 
-  // Delete the revoked subscription so it stops counting against quota.
-  // Twitch marks it authorization_revoked but never deletes it automatically.
-  // Fire-and-forget — respond 204 immediately so Twitch doesn't time out.
-  new TwitchApi().eventsub.deleteSubscription(subscription.id, "").catch((err) => {
-    reportError(err, "eventsub.delete-revoked-subscription", {
-      subscriptionId: subscription.id,
-      subscriptionType: subscription.type,
-    });
-  });
+  // Never throws, and nothing waits on it: Twitch gets its 204 right away.
+  void replaceRevokedSubscription(subscription);
 
   trackEventSubRevocation("rest-api", subscription.type, "webhook");
 

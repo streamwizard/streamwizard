@@ -14,7 +14,8 @@
  *
  * Keep PII minimal: Twitch username and id, Discord user id and name. Never
  * emails. Message text only on message.* events, blanked after 30 days, and
- * the first 200 characters of a comment on content.commented. A reader's
+ * the first 200 characters of a comment, and of the draft text it quotes, on
+ * content.commented. A reader's
  * comment never: the message stays in Discord when they delete their account.
  */
 

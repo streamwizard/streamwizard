@@ -3,6 +3,7 @@ import { supabase } from "@repo/supabase";
 import { userIdForBroadcaster } from "@repo/supabase/queries/users/broadcaster-error";
 import { listTwitchIntegrationsWithToken, setTwitchScopesByBroadcasterId } from "@repo/supabase/queries/twitch/scopes";
 import { TwitchApi } from "@repo/twitch-api";
+import { createIntervalJob } from "@/lib/interval-job";
 
 /**
  * Twitch requires apps to validate every user token on start-up and hourly
@@ -32,66 +33,50 @@ export interface SweepResult {
 }
 
 export function createTwitchTokenValidator(deps: TwitchTokenValidatorDeps) {
-  let timer: ReturnType<typeof setInterval> | null = null;
-  let inFlight: Promise<SweepResult> | null = null;
-
   /**
    * One pass over every stored token. A failure for one broadcaster is
    * counted and reported, never thrown: a dead token (revoked, refresh
    * rejected) is the normal reason, and user.authorization.revoke already
    * cleans those accounts up.
    */
-  async function sweep(): Promise<SweepResult> {
-    if (inFlight) return inFlight;
-    inFlight = (async () => {
-      const result: SweepResult = { checked: 0, synced: 0, failed: 0 };
-      let broadcasters: string[];
-      try {
-        broadcasters = await deps.listBroadcasters();
-      } catch (error) {
-        reportError(error, "twitch-token-validator: list");
-        return result;
-      }
-
-      const queue = [...broadcasters];
-      const worker = async () => {
-        for (let id = queue.shift(); id !== undefined; id = queue.shift()) {
-          result.checked++;
-          try {
-            const { scopes } = await deps.validate(id);
-            await deps.saveScopes(id, scopes);
-            result.synced++;
-          } catch (error) {
-            result.failed++;
-            deps.onError?.(id, error);
-          }
-        }
-      };
-      await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+  async function sweep(signal: AbortSignal): Promise<SweepResult> {
+    const result: SweepResult = { checked: 0, synced: 0, failed: 0 };
+    let broadcasters: string[];
+    try {
+      broadcasters = await deps.listBroadcasters();
+    } catch (error) {
+      reportError(error, "twitch-token-validator: list");
       return result;
-    })().finally(() => {
-      inFlight = null;
-    });
-    return inFlight;
+    }
+
+    const queue = [...broadcasters];
+    const worker = async () => {
+      for (let id = queue.shift(); id !== undefined && !signal.aborted; id = queue.shift()) {
+        result.checked++;
+        try {
+          const { scopes } = await deps.validate(id);
+          await deps.saveScopes(id, scopes);
+          result.synced++;
+        } catch (error) {
+          result.failed++;
+          deps.onError?.(id, error);
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+    return result;
   }
 
-  function start(): void {
-    if (timer) return;
-    const run = () =>
-      sweep()
-        .then((r) => console.log(`[twitch-token-validator] checked ${r.checked}, synced ${r.synced}, failed ${r.failed}`))
-        .catch((error) => reportError(error, "twitch-token-validator: sweep"));
-    setTimeout(run, FIRST_SWEEP_DELAY_MS).unref?.();
-    timer = setInterval(run, SWEEP_INTERVAL_MS);
-    timer.unref?.();
-  }
+  const job = createIntervalJob({
+    name: "twitch-token-validator",
+    firstDelayMs: FIRST_SWEEP_DELAY_MS,
+    intervalMs: SWEEP_INTERVAL_MS,
+    pass: sweep,
+    onDone: (r) => console.log(`[twitch-token-validator] checked ${r.checked}, synced ${r.synced}, failed ${r.failed}`),
+    errorContext: "twitch-token-validator: sweep",
+  });
 
-  function stop(): void {
-    if (timer) clearInterval(timer);
-    timer = null;
-  }
-
-  return { sweep, start, stop };
+  return { ...job, sweep: job.run };
 }
 
 export const twitchTokenValidator = createTwitchTokenValidator({

@@ -11,6 +11,8 @@ import {
 } from "@repo/telegram-api";
 import * as Sentry from "@sentry/core";
 import { alertConfig } from "./config";
+import { shouldReportError } from "./error-reports";
+import type { FailedDelivery } from "./state";
 import type { AlertNotification, Env, NodeStats } from "./types";
 
 // Tiered routing, editable from /alerts/notifications (alert_notification_config
@@ -209,9 +211,11 @@ function telegramText(n: AlertNotification): string {
   return `${icon} <b>[${n.env}] ${escapeTelegramHtml(n.ruleTitle)}</b>${entitySuffix} — ${label}\n${escapeTelegramHtml(n.message)}`;
 }
 
-async function withRetries(send: () => Promise<void>): Promise<void> {
+const MAX_ATTEMPTS = 3;
+
+async function withRetries(send: () => Promise<void>, attempts: number): Promise<void> {
   let lastError: unknown;
-  for (let attempt = 0; attempt <= 2; attempt++) {
+  for (let attempt = 0; attempt < attempts; attempt++) {
     try {
       await send();
       return;
@@ -222,7 +226,7 @@ async function withRetries(send: () => Promise<void>): Promise<void> {
         err instanceof TelegramRateLimitError
           ? err.retryAfterSeconds
           : 2 ** attempt; // 1s, 2s backoff
-      if (attempt < 2)
+      if (attempt < attempts - 1)
         await new Promise((r) =>
           setTimeout(r, Math.min(retryAfterS, 10) * 1000),
         );
@@ -233,17 +237,20 @@ async function withRetries(send: () => Promise<void>): Promise<void> {
 
 export interface DispatchResult {
   /** (ruleId, entityId) pairs whose delivery completely failed. */
-  failed: { ruleId: string; entityId: string }[];
+  failed: FailedDelivery[];
 }
 
 export async function dispatchNotifications(
   notifications: AlertNotification[],
   route: EnvRoute,
 ): Promise<DispatchResult> {
-  const failed: { ruleId: string; entityId: string }[] = [];
+  const failed: FailedDelivery[] = [];
 
   for (const n of notifications) {
-    const sends: Promise<void>[] = [];
+    const sends: { channel: "discord" | "telegram"; sent: Promise<void> }[] = [];
+    // A message sent again has already had its quick retries; one attempt per
+    // pass keeps a dead channel from holding up the pass.
+    const attempts = n.resend ? 1 : MAX_ATTEMPTS;
     const discordGateOpen = gateAllows(route.discordSeverity, n.severity);
     const telegramGateOpen = gateAllows(route.telegramSeverity, n.severity);
     if (route.discordId && alertConfig.discordBotToken && discordGateOpen) {
@@ -254,13 +261,14 @@ export async function dispatchNotifications(
           : async () => {
               await sendDiscordChannelMessage(discordId, discordPayload(n));
             };
-      sends.push(withRetries(send));
+      sends.push({ channel: "discord", sent: withRetries(send, attempts) });
     }
     if (route.telegramChatId && alertConfig.telegramBotToken && telegramGateOpen) {
       const chatId = route.telegramChatId;
-      sends.push(
-        withRetries(() => sendTelegramMessage(telegramText(n), { chatId })),
-      );
+      sends.push({
+        channel: "telegram",
+        sent: withRetries(() => sendTelegramMessage(telegramText(n), { chatId }), attempts),
+      });
     }
     if (sends.length === 0) {
       // A gate said "notify" but no channel could carry it (missing channel id,
@@ -273,25 +281,23 @@ export async function dispatchNotifications(
         (telegramGateOpen && (!route.telegramChatId || !alertConfig.telegramBotToken));
       if (misconfigured) {
         failed.push({ ruleId: n.ruleId, entityId: n.entityId });
-        Sentry.captureMessage(
-          `Alert notification for ${n.ruleId} passed its severity gate but no channel is configured`,
-          "warning",
-        );
+        const message = `Alert notification for ${n.ruleId} passed its severity gate but no channel is configured`;
+        if (shouldReportError(n.env, `notify:${n.ruleId}`, message, Date.now())) {
+          Sentry.captureMessage(message, "warning");
+        }
       }
       continue;
     }
 
-    const results = await Promise.allSettled(sends);
-    if (results.every((r) => r.status === "rejected")) {
-      failed.push({ ruleId: n.ruleId, entityId: n.entityId });
-      for (const r of results) {
-        if (r.status === "rejected") Sentry.captureException(r.reason);
+    const results = await Promise.allSettled(sends.map((s) => s.sent));
+    // One channel that got the message is enough: sending it again would
+    // repeat it there.
+    if (results.every((r) => r.status === "rejected")) failed.push({ ruleId: n.ruleId, entityId: n.entityId });
+    results.forEach((r, i) => {
+      if (r.status === "rejected" && shouldReportError(n.env, `notify:${sends[i]?.channel}`, r.reason, Date.now())) {
+        Sentry.captureException(r.reason);
       }
-    } else {
-      for (const r of results) {
-        if (r.status === "rejected") Sentry.captureException(r.reason);
-      }
-    }
+    });
   }
 
   return { failed };

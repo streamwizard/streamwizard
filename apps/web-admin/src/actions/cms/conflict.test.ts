@@ -47,6 +47,7 @@ mock.module("@repo/sentry", () => ({ ...realSentry, reportError: () => {} }));
 
 const contentQueries = await import("@repo/supabase/queries/cms/content");
 const taxonomyQueries = await import("@repo/supabase/queries/cms/taxonomy");
+const linkQueries = await import("@repo/supabase/queries/cms/links");
 const people = await import("@/lib/cms/people");
 const { keepBothAction } = await import("./conflict");
 const { saveContentDraftAction, saveDraftAction } = await import("./content");
@@ -54,6 +55,7 @@ const { saveContentDraftAction, saveDraftAction } = await import("./content");
 beforeAll(() => {
   spyOn(contentQueries, "getCmsContentForEditor").mockImplementation((async () => row) as never);
   spyOn(taxonomyQueries, "listCmsTags").mockImplementation((async () => ({ data: [{ id: TAG, name: "New tag" }], error: null })) as never);
+  spyOn(linkQueries, "listCmsLiveSlugs").mockImplementation((async () => ({ data: [{ content_id: SAM, slug: "news" }], error: null })) as never);
   spyOn(people, "loadCmsPeople").mockImplementation(async () => (id) => (id ? { name: "Sam", avatarUrl: null } : null));
 });
 afterAll(() => mock.restore());
@@ -128,6 +130,16 @@ describe("keepBothAction", () => {
     ]);
     await keep(null);
     expect(rpcs[1]![1].p_expected_content_version).toBeNull();
+  });
+
+  test("stores the id of the post in a link to one", async () => {
+    refused = null;
+    const linking = (attrs: Record<string, unknown>) => ({
+      type: "doc" as const,
+      content: [{ type: "paragraph", content: [{ type: "text", text: "News", marks: [{ type: "link", attrs }] }] }],
+    });
+    await keepBothAction({ id: POST, type: "blog", draft: { ...mine, body: linking({ href: "/blog/news" }) }, contentVersion: 4 });
+    expect(rpcs[0]![1].p_fields).toMatchObject({ body: linking({ href: "/blog/news", postId: SAM }) });
   });
 
   test("gives back what they saved since", async () => {

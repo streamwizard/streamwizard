@@ -1,4 +1,5 @@
 import { cheermoteUrl, twitchEmoteUrl } from "./asset-urls";
+import { ownValue } from "./own-value";
 import type { ChatAssets, ChatFragment, ChatRenderOptions, ChatToken } from "./types";
 
 /**
@@ -48,7 +49,7 @@ function tokenizeText(
       continue;
     }
 
-    const emote = assets.thirdPartyEmotes[chunk];
+    const emote = ownValue(assets.thirdPartyEmotes, chunk);
     if (emote) {
       tokens.push({
         kind: "emote",

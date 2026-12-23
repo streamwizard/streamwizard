@@ -49,8 +49,8 @@ export interface VmView {
   guest: ProxmoxGuestLatest;
   metrics: ProxmoxGuestSnapshot | null;
   spark: ProxmoxGuestSparkline | null;
-  /** vm.* rule ids switched on for this VM. */
-  alertRules: string[];
+  /** vm.* rule ids switched on for this VM. Null when they couldn't be read, which is not "all off". */
+  alertRules: string[] | null;
   /** No push from Proxmox for a while: status and numbers may be old. */
   stale: boolean;
 }
@@ -113,7 +113,7 @@ export async function getVmOverview(host?: string): Promise<VmOverview> {
       throw new Error(METRICS_DOWN);
     }),
     soft("nodes", () => queryLatestProxmoxNodes(LIST_RANGE), []),
-    soft("alert settings", alertRulesByVm, new Map<string, string[]>()),
+    soft("alert settings", alertRulesByVm, null),
     soft("snapshot", () => queryProxmoxGuestSnapshot(host), [] as ProxmoxGuestSnapshot[]),
     soft("sparklines", () => queryProxmoxGuestSparklines("1h", "5m", host), [] as ProxmoxGuestSparkline[]),
     soft("node snapshot", () => queryProxmoxNodeSnapshot(host), [] as ProxmoxNodeSnapshot[]),
@@ -132,7 +132,7 @@ export async function getVmOverview(host?: string): Promise<VmOverview> {
         guest,
         metrics: byKey.get(key) ?? null,
         spark: sparkByKey.get(key) ?? null,
-        alertRules: rules.get(key) ?? [],
+        alertRules: rules && (rules.get(key) ?? []),
         stale: isStale(guest.time, now),
       };
     });
@@ -189,7 +189,7 @@ export interface VmTableRow {
   stale: boolean;
   lastSeen: string;
   uptimeS: number | null;
-  alertRules: string[];
+  alertRules: string[] | null;
   cpuPct: number | null;
   cpus: number | null;
   memUsed: number | null;

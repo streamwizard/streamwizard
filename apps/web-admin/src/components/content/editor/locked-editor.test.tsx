@@ -105,9 +105,11 @@ const show = (type: ContentType, change: Partial<ContentEditorProps> = {}) => {
         initial: DRAFT,
         publishedSlug: null,
         publishedAt: null,
+        live: null,
         draftSavedAt: null,
         liveUrl: null,
         publishAt: null,
+        planned: null,
         scheduleNotice: null,
         scheduleCheckMs: null,
         wasPublic: false,
@@ -122,6 +124,8 @@ const show = (type: ContentType, change: Partial<ContentEditorProps> = {}) => {
         replacing: false,
         beside: false,
         setBeside: () => {},
+        focused: false,
+        setFocused: () => {},
         replaceDraft: () => {},
         readerCommentsOpen: false,
         proposals: [PROPOSAL],
@@ -191,7 +195,7 @@ afterAll(async () => {
 
 /** Controls that stay on: they only show or fold something, or talk about the post. */
 const HARMLESS = [
-  /^(Comments|Preview|Settings|Preview next to the editor|More actions)$/,
+  /^(Comments|Preview|Settings|Preview next to the editor|More actions|Focus mode)$/,
   /^(Restore|Reload)$/,
   // Not of a post in the trash: sharing ends there.
   /^Share a preview link$/,

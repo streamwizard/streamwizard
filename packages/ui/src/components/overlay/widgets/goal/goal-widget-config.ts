@@ -3,6 +3,7 @@ import {
   isValidGoogleFontFamilyName,
   type GoogleFontFamily,
 } from "../../types/base";
+import { bool, clampInt, color, oneOf } from "../../lib/config-values";
 
 // ─── Metrics ────────────────────────────────────────────────────────────────
 
@@ -220,25 +221,6 @@ export function createDefaultGoalWidgetConfig(): GoalWidgetItemConfig {
     arcadeRestoreFont: "",
     arcadeRestoreRadius: -1,
   };
-}
-
-const HEX_COLOR = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
-
-function color(value: unknown, fallback: string): string {
-  return typeof value === "string" && HEX_COLOR.test(value) ? value : fallback;
-}
-
-function bool(value: unknown, fallback: boolean): boolean {
-  return typeof value === "boolean" ? value : fallback;
-}
-
-function oneOf<T extends string>(value: unknown, options: readonly T[], fallback: T): T {
-  return options.includes(value as T) ? (value as T) : fallback;
-}
-
-function clampInt(value: unknown, { min, max }: { min: number; max: number }, fallback: number): number {
-  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
-  return Math.min(max, Math.max(min, Math.round(value)));
 }
 
 /** Fills gaps and clamps a stored config, so a partial or old row still renders. */

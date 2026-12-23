@@ -49,12 +49,12 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Too many requests" }, { status: 429, headers });
   }
 
-  const userId = await userIdForToken(token);
-  if (!userId) return unauthorized(req);
-
   const key = req.nextUrl.searchParams.get("key");
 
   try {
+    const userId = await userIdForToken(token);
+    if (!userId) return unauthorized(req);
+
     // Reads go through the service so a key with a daily reset policy is
     // lazily reset before it is returned — a widget loading just after
     // midnight must not render yesterday's counter.
@@ -142,10 +142,10 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const userId = await userIdForToken(token);
-  if (!userId) return unauthorized(req);
-
   try {
+    const userId = await userIdForToken(token);
+    if (!userId) return unauthorized(req);
+
     const result =
       op === "increment"
         ? await userStateService.increment(userId, key, value as number)

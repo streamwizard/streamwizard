@@ -129,11 +129,19 @@ function fieldChange(key: keyof ContentDraft, before: ContentDraft, after: Conte
   }
 }
 
-function sectionChanges(before: DraftSection[], after: DraftSection[]): SectionChange[] {
+/** One object, so `compare` can remember what it said about it. */
+const NOTHING = emptyDoc();
+
+/** What differs between the sections of two states, images by their id only. `compare` can be one that remembers. */
+export function sectionChanges(
+  before: DraftSection[],
+  after: DraftSection[],
+  compare: (before: Doc, after: Doc) => DocDiff = diffDocs,
+): SectionChange[] {
   const whole = (kind: "added" | "removed", section: DraftSection): SectionChange => {
-    const [from, to]: [Doc, Doc] = kind === "added" ? [emptyDoc(), section.body] : [section.body, emptyDoc()];
+    const [from, to]: [Doc, Doc] = kind === "added" ? [NOTHING, section.body] : [section.body, NOTHING];
     const { id, title } = section;
-    return { id, kind, title, titleParts: [], moved: 0, anchor: null, body: diffDocs(from, to) };
+    return { id, kind, title, titleParts: [], moved: 0, anchor: null, body: compare(from, to) };
   };
   return diffIds(
     before.map((section) => section.id),
@@ -143,7 +151,7 @@ function sectionChanges(before: DraftSection[], after: DraftSection[]): SectionC
     if (step.kind === "added") return [whole("added", after[step.b]!)];
     const was = before[step.a]!;
     const now = after[step.b]!;
-    const body = diffDocs(was.body, now.body);
+    const body = compare(was.body, now.body);
     const anchor = was.anchor === now.anchor ? null : { from: was.anchor ?? "", to: now.anchor ?? "" };
     if (step.moved === 0 && was.title === now.title && !anchor && !body.changed) return [];
     const { id, title } = now;
