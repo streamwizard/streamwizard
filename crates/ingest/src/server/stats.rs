@@ -305,6 +305,9 @@ counters! {
     srtla_unexpected,
     srtla_pending_capped,
     srtla_send_failed,
+    /// SRTLA groups that had sent no SRT packet yet and made room for a new
+    /// one at the cap of pending groups.
+    srtla_pending_replaced,
     /// Callers of the internal SRT listener that are no SRTLA group's
     /// socket (a local process, or a group removed since); closed.
     srtla_callers_unclaimed,

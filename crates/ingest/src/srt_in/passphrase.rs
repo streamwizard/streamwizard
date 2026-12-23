@@ -136,7 +136,7 @@ impl Passphrases {
 
     /// A lookup's answer (asked at `asked`): a 200 is cached unless newer
     /// data came meanwhile, nothing else. Returns whether the sender's
-    /// address is charged (403, an invalid key).
+    /// address is charged (a wrong key).
     fn finish(
         &self,
         id: &KeyId,
@@ -150,8 +150,7 @@ impl Passphrases {
                 self.store_unless_newer(*id, pass, asked, now);
                 false
             }
-            Err(ControlError::Refused) => true,
-            Err(_) => false,
+            Err(e) => e.is_wrong_key(),
         }
     }
 

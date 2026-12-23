@@ -71,12 +71,12 @@ fn cache_is_capped_oldest_goes() {
 }
 
 #[test]
-fn only_a_200_is_cached_and_only_a_403_charges() {
+fn only_a_200_is_cached_and_only_a_wrong_key_charges() {
     let p = Passphrases::new(4);
     let now = Instant::now();
     let id = key_id("k");
     for e in [
-        ControlError::RateLimited,
+        ControlError::BadRequest,
         ControlError::UnexpectedStatus(StatusCode::SERVICE_UNAVAILABLE),
         ControlError::InvalidBody,
     ] {
@@ -84,12 +84,11 @@ fn only_a_200_is_cached_and_only_a_403_charges() {
         assert!(!p.finish(&id, Err(e), now, now), "not charged");
         assert!(p.handshake(&id, now).1, "nothing cached");
     }
-    assert!(p.begin(id));
-    assert!(
-        p.finish(&id, Err(ControlError::Refused), now, now),
-        "403 charges"
-    );
-    assert!(p.handshake(&id, now).1, "nothing cached");
+    for wrong_key in [ControlError::Refused, ControlError::RateLimited] {
+        assert!(p.begin(id));
+        assert!(p.finish(&id, Err(wrong_key), now, now), "charged");
+        assert!(p.handshake(&id, now).1, "nothing cached");
+    }
     assert!(p.begin(id));
     assert!(!p.finish(&id, Ok(pass("correct-horse-battery")), now, now));
     let (got, fetch) = p.handshake(&id, now);

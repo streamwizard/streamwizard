@@ -1,14 +1,24 @@
 //! REG1 and REG2 handling (wire notes B1, B7; design §4.6, §4.7).
 
+use std::cmp::Reverse;
+use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
 use std::time::Instant;
 
-use super::{Event, Group, GroupNum, Link, Outcome, Registry, reply, source_key};
+use super::{Event, Group, GroupEnd, GroupNum, Link, Outcome, Registry, reply, source_key};
 use crate::LinkId;
 use crate::packet::{GroupId, Message};
 
 fn answer(m: Message) -> Outcome {
     reply(m.encode(), None)
+}
+
+/// Whether a new group fits under the caps.
+enum Room {
+    Free,
+    /// Once this group is gone.
+    Replacing(GroupNum),
+    Refused,
 }
 
 impl Registry {
@@ -37,6 +47,7 @@ impl Registry {
         id: &GroupId,
         len: usize,
     ) -> Outcome {
+        let mut made_room = None;
         let (num, created) = match self.ids.get(id) {
             Some(&num) => (num, false),
             None => {
@@ -44,8 +55,16 @@ impl Registry {
                     return answer(Message::RegNgp);
                 };
                 // One socket is one link of one group.
-                if self.addrs.contains_key(&from) || !self.may_create(now, creator) {
+                if self.addrs.contains_key(&from) {
                     return answer(Message::RegErr);
+                }
+                match self.room(now, creator) {
+                    Room::Free => {}
+                    Room::Replacing(old) => {
+                        self.remove(old, GroupEnd::Replaced, &mut Vec::new());
+                        made_room = Some(old);
+                    }
+                    Room::Refused => return answer(Message::RegErr),
                 }
                 (self.new_group(now, creator, id), true)
             }
@@ -90,7 +109,11 @@ impl Registry {
         group.last_seen = now;
         self.addrs.insert(from, (num, link));
         let event = if created {
-            Event::GroupCreated { group: num, link }
+            Event::GroupCreated {
+                group: num,
+                link,
+                replaced: made_room,
+            }
         } else {
             Event::LinkAdded {
                 group: num,
@@ -102,8 +125,10 @@ impl Registry {
     }
 
     /// The caps of §4.7 rule 5 for a new group of `creator`; takes a token
-    /// of its creation bucket.
-    fn may_create(&mut self, now: Instant, creator: SocketAddr) -> bool {
+    /// of its creation bucket unless it is refused. A full table still has
+    /// room while a pending group has not sent an SRT packet; a sender whose
+    /// handshake is on its way keeps its place.
+    fn room(&mut self, now: Instant, creator: SocketAddr) -> Room {
         let src = source_key(creator.ip());
         let (mut pending, mut pending_here) = (0, 0);
         for g in self.groups.values().filter(|g| !g.authorized) {
@@ -111,10 +136,39 @@ impl Registry {
             pending_here += usize::from(source_key(g.creator.ip()) == src);
         }
         let c = &self.config;
-        self.groups.len() < c.max_groups
-            && pending < c.max_pending_groups
-            && pending_here < c.max_pending_per_source
-            && self.take_create_token(now, src)
+        if pending_here >= c.max_pending_per_source {
+            return Room::Refused;
+        }
+        let full = self.groups.len() >= c.max_groups || pending >= c.max_pending_groups;
+        let room = match self.silent_group().filter(|_| full) {
+            Some(old) => Room::Replacing(old),
+            None if full => return Room::Refused,
+            None => Room::Free,
+        };
+        if self.take_create_token(now, src) {
+            room
+        } else {
+            Room::Refused
+        }
+    }
+
+    /// The pending group that goes first when room is needed: of those
+    /// without an SRT packet, the oldest of the source that holds most.
+    fn silent_group(&self) -> Option<GroupNum> {
+        let silent = || {
+            self.groups
+                .iter()
+                .filter(|(_, g)| !g.authorized && g.first_srt.is_none())
+                .map(|(&num, g)| (num, source_key(g.creator.ip())))
+        };
+        let mut held: HashMap<IpAddr, usize> = HashMap::new();
+        for (_, src) in silent() {
+            *held.entry(src).or_default() += 1;
+        }
+        // Group numbers count up, so the lowest is the oldest.
+        silent()
+            .max_by_key(|(num, src)| (held.get(src).copied(), Reverse(*num)))
+            .map(|(num, _)| num)
     }
 
     fn new_group(&mut self, now: Instant, creator: SocketAddr, id: &GroupId) -> GroupNum {

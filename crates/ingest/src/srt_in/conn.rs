@@ -304,8 +304,8 @@ fn rejected(
         return;
     }
     inc(&shared.stats.srt_in_auth_refused);
-    // Only a refused key is the sender's doing.
-    if matches!(e, ControlError::Refused)
+    // Only a wrong key is the sender's doing.
+    if e.is_wrong_key()
         && charge
         && let Some(p) = peer
     {

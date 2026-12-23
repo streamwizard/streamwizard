@@ -52,7 +52,7 @@ impl Registry {
         out
     }
 
-    fn remove(&mut self, num: GroupNum, reason: GroupEnd, out: &mut Vec<Removed>) {
+    pub(super) fn remove(&mut self, num: GroupNum, reason: GroupEnd, out: &mut Vec<Removed>) {
         let Some(g) = self.groups.remove(&num) else {
             return;
         };

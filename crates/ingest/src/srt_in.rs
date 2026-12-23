@@ -25,8 +25,8 @@
 //!   `parse_stream_key`).
 //! - **Authorization.** After the handshake, rest-api's
 //!   `POST /api/ingest-nodes/sessions` with `{protocol, stream_key,
-//!   remote_ip}` and the node API key (SWIRL-413; its 429 closes the
-//!   sender);
+//!   remote_ip}` and the node API key (SWIRL-413; its 403 and 429 are a
+//!   wrong key and charge the refused-key budget);
 //!   any error (refused, unreachable, timeout, 5xx) closes the sender, as
 //!   ingest-media does: a control-plane outage fails closed for new
 //!   senders. `remote_ip` is the peer address of the SRT connection: behind
@@ -48,8 +48,8 @@
 //!   passphrase is refused once and gets in on its retry; an entry over 60 s old is
 //!   still used and refreshed. Lookups are one per key, at most
 //!   `max_pending` at once; the cache holds SHA-256 of the key, at most
-//!   4096 keys (the oldest goes). A 403 charges the sender's address in
-//!   the refused-key budget (as a refused authorize); 403, 429 and
+//!   4096 keys (the oldest goes). A 403 or 429 charges the sender's address
+//!   in the refused-key budget (as a refused authorize); these and other
 //!   errors cache nothing. The authorize and every re-check's 200 update the cache.
 //! - **Re-check** (SWIRL-457, [`SrtInputSettings::recheck_interval`], 60 s):
 //!   a running session looks itself up again

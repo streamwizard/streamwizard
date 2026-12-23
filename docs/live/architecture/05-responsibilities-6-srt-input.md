@@ -32,8 +32,8 @@
   report are gone). Every session, SRT inputs and phone sessions alike,
   goes to rest-api through the node's `SessionClient` (`SWL_REST_API_URL`,
   `SWL_NODE_API_KEY`): open `POST /api/ingest-nodes/sessions` (SRT: stream
-  key; phone: `protocol: "swl"` and the wire id; 201; 403 refused and
-  charged to the source's budget; 429 closes the sender), end
+  key; phone: `protocol: "swl"` and the wire id; 201; 403 and 429 are a
+  wrong key: refused and charged to the source's budget), end
   `POST /api/ingest-nodes/sessions/:id/end`, and stats rows (the
   `ingest_session_stats` columns) batched per node to
   `POST /api/ingest-nodes/session-stats` every 30 s (at most 5000 rows a
@@ -86,11 +86,21 @@
     timeouts to the refused-key budget (slows real users when rest-api is
     slow), a cache of refused keys, authorizing
     inside the listen callback (blocks every handshake).
+  - *Places of the SRTLA front* (SWIRL-469, SW-806, `crates/srtla`
+    `registry/register.rs`): at most 128 groups, 96 of them not authorized
+    yet, 2 of those per source. When it is full, a new sender takes the
+    place of a group that has registered but not sent an SRT packet yet:
+    the oldest one of the source that holds most of them (counter
+    `srtla_pending_replaced`). A group whose SRT handshake is on its way is
+    never replaced. A group without an SRT packet goes after 15 s; the
+    longest wait seen in a real sender is 6 s.
   - *Authorize:* one thread per sender; the stream key (the `streamid`, or
     `r=` of `#!::r=<key>,...`) goes into rest-api's open (above) with
     `{protocol, stream_key, remote_ip}`; `remote_ip` is the SRT peer
     (`srtla_rec`'s address behind SRTLA). Any error closes the sender:
-    refused (400, 401, 403, bad answer; a 403 charges the source's budget)
+    refused (400, 401, 403, bad answer; a 403 or 429 charges the source's
+    budget: rest-api answers 429 only to a key it does not know, once it
+    saw too many of those from the node, SW-806)
     or rest-api unreachable, slow (the session client's 5 s) or failing, which fails closed for new senders. Running sessions never
     call it again, so an outage does not touch them.
   - *Passphrase* (SWIRL-502): optional per stream key
@@ -105,7 +115,7 @@
     the handshake goes on without a passphrase (a key without one behaves
     exactly as before) and a background lookup
     (`POST /api/ingest-nodes/srt-passphrase {stream_key}`, de-duplicated,
-    capped in flight; a 403 charges the source's refused-key budget)
+    capped in flight; a 403 or 429 charges the source's refused-key budget)
     fills the cache, so an encoder with a passphrase is refused once and
     gets in on its retry. An entry older than 60 s is still used and
     refreshed in the background. The passphrase each handshake used is

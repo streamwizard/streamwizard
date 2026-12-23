@@ -17,11 +17,12 @@
 //!   new session; callers of kept keys see nothing. Unknown keys and callers without a `streamid` are rejected in the SRT
 //!   handshake (reject codes 1404 / 1400), so they never get a socket.
 //!   OBS retries. Logs show no part of a key, only the peer and
-//!   the reason. A source with too many refused keys (60, then 5 per
-//!   second, [`REFUSED_LIMIT`]) is rejected (1402) before any route lookup
-//!   (SWIRL-503). 1404 also answers a known key whose phone is not live
-//!   yet, so the budget is loose: it limits repeated refused callers (keys
-//!   are long random strings).
+//!   the reason. A source that tried too many wrong keys (60, then 5 per
+//!   second; each key counts once) is rejected (1402) before any route
+//!   lookup, except with a key it used before (`srt_out/key_budget.rs`,
+//!   SWIRL-503, SW-806). 1404 also answers a known key whose phone is not
+//!   live yet, and an OBS that retries one delays no other OBS behind the
+//!   same address.
 //! - **Sessions sharing a key** (an app restart gives a new session with
 //!   the same output keys before the old one idles out). Each key has a
 //!   stack of registrations, oldest first; the newest one still registered
@@ -214,7 +215,6 @@ use tracing::{debug, info, warn};
 use zeroize::Zeroizing;
 
 use crate::frame_grid::HandoverConfig;
-use crate::ratelimit::{InvalidLimiter, RateLimit};
 use crate::server::{LogLimiter, ServerStats, add, inc, lock};
 use crate::session::SessionId;
 use crate::ts::{
@@ -224,6 +224,7 @@ use crate::ts_gate::{GateStats, TsGate};
 
 mod caller;
 mod fanout;
+mod key_budget;
 mod listener;
 mod routes;
 mod session_build;
@@ -288,15 +289,6 @@ impl Default for CallerCaps {
         DEFAULT_CALLER_CAPS
     }
 }
-/// Refused output keys a source may try: a burst, then this many per
-/// second. About 10 OBS sources behind one NAT, each retrying every ~2 s
-/// while its phone is offline, stay under it indefinitely.
-const REFUSED_LIMIT: RateLimit = RateLimit {
-    burst: 60,
-    per_second: 5.0,
-};
-/// Sources the refused-key budget tracks (as the SRT input).
-const REFUSED_SOURCES: usize = 65_536;
 /// A lead holds at most the lead at this rate (bytes per second,
 /// 20 Mbit/s) ...
 const LEAD_CAP_BYTES_PER_SEC: u64 = 20_000_000 / 8;

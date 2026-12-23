@@ -1,5 +1,6 @@
 //! The per-source budget of wrong output keys in the handshake (SWIRL-503).
 
+use super::super::key_budget::REFUSED_LIMIT;
 use super::*;
 
 /// A burst of wrong keys is answered "not found"; one more, and then even
@@ -35,4 +36,38 @@ fn a_source_with_too_many_wrong_keys_is_rejected_before_the_lookup() {
         let e = r.expect_err("no lookup while over budget");
         assert_eq!(e.reject_reason(), Some(1402), "{e}");
     }
+}
+
+/// Two OBS containers behind one address: one keeps asking for a key
+/// without a live session, the other gets in at once (SW-806).
+#[test]
+fn a_dead_key_does_not_hold_up_another_caller_of_the_address() {
+    let _timing = timing();
+    let out = output();
+    let (_reg, _rx) = out.register(sid(806), &keys(&[K]));
+    for i in 0..2 * REFUSED_LIMIT.burst {
+        let e = connect(&out, "dead").unwrap_err();
+        assert_eq!(e.reject_reason(), Some(1404), "try {i}: {e}");
+    }
+    connect(&out, K).expect("the other caller is not held up");
+}
+
+/// A key that got in before is let in while new keys from its address are
+/// turned away.
+#[test]
+fn a_key_used_before_gets_in_while_its_address_is_over_budget() {
+    let _timing = timing();
+    let out = output();
+    let (_reg, _rx) = out.register(sid(807), &keys(&[K]));
+    drop(connect(&out, K).expect("first call"));
+    let mut tried = 0u32;
+    while connect(&out, &format!("wrong-{tried}"))
+        .unwrap_err()
+        .reject_reason()
+        != Some(1402)
+    {
+        tried += 1;
+        assert!(tried < 10 * REFUSED_LIMIT.burst, "never over budget");
+    }
+    connect(&out, K).expect("used before");
 }
