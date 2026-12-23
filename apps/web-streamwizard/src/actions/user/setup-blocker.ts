@@ -1,7 +1,7 @@
 "use server";
 
 import { recordSetupBlockerDismissal, saveSetupBlockerAnswer } from "@repo/supabase/queries/users/setup-blocker";
-import { reportError } from "@repo/sentry";
+import { reportActionError } from "@/lib/action-error";
 import { tryAuthContext } from "@/lib/auth";
 import { track } from "@/lib/tracking/track";
 import { setupBlockerAnswerSchema } from "@/schemas/setup-blocker";
@@ -28,7 +28,7 @@ export async function answerSetupBlocker(input: unknown): Promise<boolean> {
     );
     return true;
   } catch (error) {
-    reportError(error, "actions/user/setup-blocker");
+    reportActionError(error, "actions/user/setup-blocker");
     return false;
   }
 }
@@ -42,7 +42,7 @@ export async function dismissSetupBlocker(): Promise<boolean> {
     await track("setup_blocker_dismissed", { dismiss_count: dismissCount }, ctx.user);
     return true;
   } catch (error) {
-    reportError(error, "actions/user/setup-blocker");
+    reportActionError(error, "actions/user/setup-blocker");
     return false;
   }
 }

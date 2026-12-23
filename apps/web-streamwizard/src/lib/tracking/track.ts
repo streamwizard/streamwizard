@@ -2,10 +2,13 @@ import { headers } from "next/headers";
 import {
   configureTracking,
   isInternalEmail,
+  sendsEvents,
   syncMarketingConsent,
   trackServer,
+  trackSignedOut,
   type AppEvent,
   type EventMap,
+  type LoginFailure,
   type PersonUpdate,
   type SetupStep,
 } from "@repo/posthog/server";
@@ -80,6 +83,7 @@ export async function track<E extends AppEvent>(
   user?: TrackedUser,
   options?: TrackActionOptions,
 ): Promise<void> {
+  if (!sendsEvents()) return;
   try {
     const account = user ?? (await currentUser());
     if (!account) return;
@@ -92,6 +96,17 @@ export async function track<E extends AppEvent>(
     });
   } catch (error) {
     reportError(error, "posthog: track");
+  }
+}
+
+// A sign-in that went wrong, with the reason. Under the account when we got as
+// far as knowing it, otherwise under nobody.
+export async function trackLoginFailed(reason: LoginFailure, user?: TrackedUser): Promise<void> {
+  if (user) return track("login_failed", { reason }, user);
+  try {
+    trackSignedOut("login_failed", { reason }, { request: { headers: await headers() } });
+  } catch (error) {
+    reportError(error, "posthog: login failed");
   }
 }
 

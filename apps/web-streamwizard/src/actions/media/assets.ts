@@ -2,7 +2,7 @@
 
 import { guidSchema } from "@repo/schemas/ids";
 import { reportError } from "@repo/sentry";
-import { ActionError, toActionError } from "@/lib/action-error";
+import { ActionError, reportActionError, toActionError } from "@/lib/action-error";
 import type { R2Storage } from "@repo/storage";
 import { assetKey, isAssetKeyOf } from "@repo/storage/asset-key";
 import { getAssetsStorage } from "@/lib/media/assets-storage";
@@ -105,7 +105,7 @@ export async function listAssets(): Promise<{ data: AssetListing | null; error: 
 
   const { data, error } = await selectReadyAssets(supabase, user.id);
   if (error) {
-    reportError(error, "actions/assets");
+    reportActionError(error, "actions/assets");
     return { data: null, error: "Failed to load your media." };
   }
 
@@ -173,7 +173,7 @@ export async function createAssetUpload(input: {
       reservationCutoff: reservationCutoff(),
     });
     if (reserveError) {
-      reportError(reserveError, "actions/assets");
+      reportActionError(reserveError, "actions/assets");
       return { data: null, error: "Failed to start the upload." };
     }
     if (!reserved) {
@@ -224,7 +224,7 @@ export async function confirmAssetUpload(
         reservationCutoff: reservationCutoff(),
       });
       if (confirmError) {
-        reportError(confirmError, "actions/assets");
+        reportActionError(confirmError, "actions/assets");
         return { data: null, error: "Failed to finish the upload." };
       }
       if (outcome === "no_room") {
@@ -238,7 +238,7 @@ export async function confirmAssetUpload(
     revalidatePath("/dashboard/media");
     return listAssets();
   } catch (err) {
-    reportError(err, "actions/assets");
+    reportActionError(err, "actions/assets");
     return { data: null, error: "Failed to finish the upload." };
   }
 }
@@ -258,7 +258,7 @@ export async function deleteAsset(assetId: string): Promise<{ data: AssetListing
   // Rows written before the RLS lockdown could carry a rewritten key; only
   // ever delete objects under this user's own prefix.
   if (!isAssetKeyOf(asset.key, user.id, asset.id)) {
-    reportError(new Error("Asset key outside the owner's prefix"), "actions/assets", { assetId: asset.id });
+    reportActionError(new Error("Asset key outside the owner's prefix"), "actions/assets", { assetId: asset.id });
     return { data: null, error: "Failed to delete the file." };
   }
 
@@ -267,7 +267,7 @@ export async function deleteAsset(assetId: string): Promise<{ data: AssetListing
     // hourly reconcile sweep removes, instead of a broken entry in the library.
     const { error: deleteError } = await dropAssetRow(asset, user.id);
     if (deleteError) {
-      reportError(deleteError, "actions/assets");
+      reportActionError(deleteError, "actions/assets");
       return { data: null, error: "Failed to delete the file." };
     }
     await getR2()
@@ -277,7 +277,7 @@ export async function deleteAsset(assetId: string): Promise<{ data: AssetListing
     revalidatePath("/dashboard/media");
     return listAssets();
   } catch (err) {
-    reportError(err, "actions/assets");
+    reportActionError(err, "actions/assets");
     return { data: null, error: "Failed to delete the file." };
   }
 }

@@ -8,9 +8,11 @@ import { updateTwitchTokens } from "@repo/supabase/queries/users/user";
 import { getTwitchScopes, setTwitchScopesByUserId } from "@repo/supabase/queries/twitch/scopes";
 import { lostTwitchFeatures } from "@repo/schemas/twitch-scopes";
 import { validateTwitchToken } from "@repo/twitch-api";
-import { track } from "@/lib/tracking/track";
+import { track, trackLoginFailed } from "@/lib/tracking/track";
 import { reportError } from "@repo/sentry";
 import { safeNextPath } from "@repo/supabase/auth/safe-next-path";
+import type { LoginFailure } from "@repo/posthog/server";
+import type { User } from "@supabase/supabase-js";
 import { twitchAuthorizationUrl } from "@/lib/twitch/twitch-authorize";
 import { resolveBroadcasterId } from "@/lib/auth";
 import { env } from "@/lib/env";
@@ -39,8 +41,16 @@ export async function GET(request: Request) {
   const oauthErrorCode = searchParams.get("error_code");
   const oauthErrorDescription = searchParams.get("error_description");
 
-  const errorRedirect = (reason: string) =>
+  // A signed-in user granting more rights comes back here too. Neither that nor
+  // its failure is a sign-in; "restore" is the second leg of one.
+  const isSignIn = !scopeUpgrade || scopeUpgrade === "restore";
+
+  const errorRedirect = (reason: LoginFailure | "missing_code") =>
     NextResponse.redirect(`${origin}/auth/auth-code-error?provider=twitch&reason=${reason}`);
+  const failed = async (reason: LoginFailure, user?: User) => {
+    if (isSignIn) await trackLoginFailed(reason, user);
+    return errorRedirect(reason);
+  };
 
   // access_denied is the user saying no at Twitch; anything else is Twitch or
   // GoTrue failing the sign-in.
@@ -60,7 +70,7 @@ export async function GET(request: Request) {
         status: error?.status,
         code: error?.code,
       });
-      return errorRedirect("exchange_failed");
+      return failed("exchange_failed");
     }
 
     if (
@@ -72,7 +82,7 @@ export async function GET(request: Request) {
         hasProviderRefreshToken: !!data.session?.provider_refresh_token,
         userId: data.session?.user?.id,
       });
-      return errorRedirect("missing_tokens");
+      return failed("missing_tokens", data.session?.user);
     }
 
     // An account keeps the channel it signed up with, but it can hold a second
@@ -91,11 +101,11 @@ export async function GET(request: Request) {
       grantedScopes = token.scopes;
     } catch (checkErr) {
       reportError(checkErr, "auth/callback/twitch: channel check", { userId: data.session.user.id });
-      return errorRedirect("channel_check_failed");
+      return failed("channel_check_failed", data.session.user);
     }
     if (broadcasterId && tokenOwnerId !== broadcasterId) {
       console.warn("[twitch callback] sign-in with another channel than the account's, token not saved");
-      return errorRedirect("other_channel");
+      return failed("other_channel", data.session.user);
     }
 
     // The token this one replaces, read before it is overwritten: a plain
@@ -125,7 +135,7 @@ export async function GET(request: Request) {
 
     if (err) {
       reportError(err, "auth/callback/twitch: save tokens", { userId: data.session.user.id });
-      return errorRedirect("token_save_failed");
+      return failed("token_save_failed", data.session.user);
     }
 
     // Best-effort: the hourly sweep in rest-api fills it in if this fails.
@@ -167,9 +177,7 @@ export async function GET(request: Request) {
       // A signed-in user granting extra Twitch rights (authorizeTwitchFeature)
       // comes back through this same callback. That is not a login, and
       // counting it as one inflated the number.
-      // "restore" is the second leg of a sign-in that kept earlier grants
-      // (above), so it counts as the login, once.
-      if (scopeUpgrade && scopeUpgrade !== "restore") {
+      if (!isSignIn) {
         for (const feature of scopeUpgrade.split(",")) await track("twitch_scope_granted", { feature }, data.session.user);
       } else {
         const createdAt = Date.parse(data.session.user.created_at);
@@ -205,10 +213,11 @@ export async function GET(request: Request) {
   }
 
   if (oauthError) {
-    return errorRedirect(oauthError === "access_denied" ? "access_denied" : "provider_error");
+    return failed(oauthError === "access_denied" ? "access_denied" : "provider_error");
   }
 
-  // Crawlers and stale bookmarks land here without a code.
+  // Crawlers and stale bookmarks land here without a code, so it isn't counted
+  // as a failed sign-in.
   console.warn("[twitch callback] no code and no error param on request");
 
   // return the user to an error page with instructions

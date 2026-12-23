@@ -2,6 +2,7 @@
 
 import { guidSchema } from "@repo/schemas/ids";
 import { randomUUID } from "crypto";
+import { countActionError, reportActionError } from "@/lib/action-error";
 import { track } from "@/lib/tracking/track";
 import { tryAuthContext } from "@/lib/auth";
 import { getCloudObsAccess, instanceLimitReached, NO_CLOUD_OBS_PLAN } from "@/lib/obs/cloud-obs-access";
@@ -10,7 +11,6 @@ import { createAdminClient } from "@repo/supabase/next/admin";
 import { getTwitchScopes } from "@repo/supabase/queries/twitch/scopes";
 import { missingTwitchScopes } from "@repo/schemas/twitch-scopes";
 import { signNodeToken } from "@repo/node-token";
-import { reportError } from "@repo/sentry";
 import { getProductAccess, getUserActiveSubscriptionId } from "@repo/supabase/queries/subscriptions/subscriptions";
 import { type NodeObsInstance, type ObsInstance, countObsInstancesForUser, getInstanceNodeApiUrl, getUserRunningInstance, getUserLatestInstance, pickAvailableNode } from "@repo/supabase/queries/obs-nodes/instances";
 import { getInstanceObsWsPasswordFields } from "@repo/supabase/queries/obs-nodes/instance-details";
@@ -77,7 +77,7 @@ export async function getInstanceObsWsPasswordAction(
     const { decryptToken } = await import("@repo/supabase/crypto");
     return { data: { password: decryptToken(ciphertext, iv, tag) }, error: null };
   } catch (err) {
-    reportError(err, "cloud-obs.decrypt-ws-password", { instanceId: parsed.data });
+    reportActionError(err, "cloud-obs.decrypt-ws-password", { instanceId: parsed.data });
     return { data: null, error: "Couldn't read this instance's password. Try again in a minute." };
   }
 }
@@ -152,7 +152,7 @@ export async function launchMyInstanceAction(options: { resolution?: string; tem
   try {
     token = await signNodeToken({ nodeId: node.id, userId, scope: "instances:create", role: "user" });
   } catch (err) {
-    reportError(err, "node-token: sign", { scope: "instances:create" });
+    reportActionError(err, "node-token: sign", { scope: "instances:create" });
     return { data: null, error: "Couldn't reach Cloud OBS right now. Please try again later." };
   }
 
@@ -174,13 +174,14 @@ export async function launchMyInstanceAction(options: { resolution?: string; tem
     if (!res.ok) {
       const body = await res.json().catch(() => ({})) as { error?: string };
       await track("cloud_obs_launch_failed", { reason: "node_refused", status: res.status }, ctx.user);
+      countActionError({ status: res.status }, "cloud-obs.launch");
       return { data: null, error: body.error ?? `Failed to launch instance (${res.status})` };
     }
 
     instance = (await res.json()) as ObsInstance;
   } catch (err) {
     // The node never answered, or answered with something that isn't JSON.
-    reportError(err, "cloud-obs.launch", { nodeId: node.id });
+    reportActionError(err, "cloud-obs.launch", { nodeId: node.id });
     return { data: null, error: "Couldn't reach Cloud OBS right now. Please try again later." };
   }
 

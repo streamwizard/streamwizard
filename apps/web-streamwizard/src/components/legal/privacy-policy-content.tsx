@@ -196,12 +196,19 @@ function NormalContent() {
           reads or which demo they try) in cookieless mode instead: no
           cookies, no identifiers, no profile. Only anonymous, aggregated statistics
           that cannot be tied to you. Separately, our servers record what you
-          do with your account (for example signing in, finishing onboarding,
+          do with your account (for example signing in, opening the dashboard
+          (once a day, for which we keep the date of your last visit),
+          finishing onboarding,
           creating or saving an overlay, making, changing, testing or sharing
           a workflow, uploading a file, syncing clips, starting Cloud
-          OBS, or one of your overlays loading in OBS), tied to your account
+          OBS, your plan starting, changing or ending, something in the
+          dashboard giving an error, or one of your overlays loading in OBS),
+          tied to your account
           ID under legitimate interest, whether or not you
-          accepted analytics. For a workflow they say what starts it and which
+          accepted analytics. For an error they say which part of the
+          dashboard it was in and what kind of error it was, never what you
+          typed. When a sign-in fails, we count that with the reason, and
+          without an account if we don&apos;t know whose it was. For a workflow they say what starts it and which
           kinds of steps it has, never its name, your texts or settings, or
           anything about your viewers. While your workflows are switched on, we
           also count how often they run, which kinds of steps run, and how
@@ -1021,10 +1028,15 @@ function GenZContent() {
           count page views, clicks + what happens on a page (how far ppl read,
           which demo they try). nothing traces back to u.
           separate thing: our servers log what u do with ur account (logging
-          in, finishing onboarding, making or saving an overlay, making,
+          in, opening the dashboard (once a day, we keep the date of ur last
+          visit for that), finishing onboarding, making or saving an overlay, making,
           changing, testing or sharing a workflow, uploading stuff, syncing
-          clips, starting Cloud OBS, an overlay of urs loading in OBS) so
-          we know what actually gets used. that happens whether u said yes to cookies or not. it&apos;s tied to ur account ID, never ur IP
+          clips, starting Cloud OBS, ur plan starting or ending, something
+          giving an error, an overlay of urs loading in OBS) so
+          we know what actually gets used + what&apos;s broken. for errors
+          it&apos;s only which part and what kind, never what u typed. a login
+          that fails gets counted too, with no account on it if we can&apos;t
+          tell whose it was. that happens whether u said yes to cookies or not. it&apos;s tied to ur account ID, never ur IP
           or location. for workflows we note what starts it + which kinds of
           steps are in it, never the name, ur texts or ur viewers. we also
           count how often ur workflows and their steps run, and if it worked.

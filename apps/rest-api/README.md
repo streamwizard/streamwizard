@@ -42,7 +42,7 @@ src/
   schemas/        legacy: env and Proxmox webhook schemas
   middleware/     HTTP middleware: user auth, OBS/ingest node auth, AI agent keys, Twitch signature check, raw body, security/
   lib/            generic helpers (R2, ws-server, Tailscale keys, node field schemas, node token JWKS), and what every job and shutdown is built on: interval-job.ts, background-work.ts, shutdown.ts
-  jobs/           standalone background loops (asset reconciler, CMS scheduler, token validator, inactive accounts)
+  jobs/           standalone background loops (asset reconciler, CMS scheduler, token validator, plan changes, inactive accounts)
   modules/
     auto-switcher/ routes.ts (service), user-routes.ts (signed-in user), configs, OBS commands, switch reports, chat notices
     backups/      PBS/PVE poller, cache, store, config
@@ -138,6 +138,10 @@ All of it is off, with one line in the log, unless these are set:
 | `POSTHOG_PROJECT_ID` | The PostHog project the site's events go to |
 | `POSTHOG_READ_API_KEY` | Personal API key with only the `query:read` scope, limited to that project (secret). Not the project secret key of `POSTHOG_MESSAGING_API_KEY` |
 | `POSTHOG_API_HOST` | Optional, default `https://eu.posthog.com` |
+
+## Plan changes
+
+`jobs/plan-changes.ts` sends one `plan_changed` event to PostHog for every plan that started, changed or ended: every 5 minutes, first pass a minute after boot. `take_plan_changes()` in the database compares the plans that run now with what was told last time (`reported_plans`) and hands out each difference once, also with two servers. That covers a grant or a change in web-admin, a payment provider, and an end date that passed. It only runs where events are sent (staging and production).
 
 ## Inactive accounts
 

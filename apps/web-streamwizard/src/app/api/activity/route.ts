@@ -1,7 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@repo/supabase/next/server";
 import { createWindowLimit } from "@repo/ttl-cache/window-limit";
-import { parseSessionId } from "@repo/posthog/server";
+import { isInternalEmail, parseSessionId, sendsEvents } from "@repo/posthog/server";
+import { reportError } from "@repo/sentry";
+import { supabaseAdmin } from "@repo/supabase/next/admin";
+import { countAccountVisit } from "@repo/supabase/queries/users/account-visits";
 import { isRelayedEvent, RELAYED_EVENTS } from "@/lib/tracking/activity-events";
 import { track } from "@/lib/tracking/track";
 
@@ -42,6 +45,20 @@ function refuse(error: string, status: number) {
   return NextResponse.json({ error }, { status });
 }
 
+// Null when there is nothing to send: today was already counted, by another
+// tab or another server, or the account is one of ours. A count that failed
+// sends nothing either, and is reported.
+async function firstVisitToday(user: { id: string; email: string | null }) {
+  if (!sendsEvents() || isInternalEmail(user.email)) return null;
+  try {
+    const visit = await countAccountVisit(supabaseAdmin, user.id);
+    return visit && { days_since_last_visit: visit.daysSinceLastVisit };
+  } catch (error) {
+    reportError(error, "activity.count-visit", { userId: user.id });
+    return null;
+  }
+}
+
 export async function POST(request: NextRequest) {
   if (!isSameOrigin(request)) return refuse("Forbidden", 403);
 
@@ -71,10 +88,17 @@ export async function POST(request: NextRequest) {
   if (!claims?.sub) return refuse("Unauthorized", 401);
   if (isRateLimited(claims.sub)) return refuse("Too many requests", 429);
 
+  const user = { id: claims.sub, email: typeof claims.email === "string" ? claims.email : null };
+  if (event === "account_active") {
+    const visit = await firstVisitToday(user);
+    if (!visit) return new NextResponse(null, { status: 204 });
+    Object.assign(properties, visit);
+  }
+
   await track(
     event,
     properties,
-    { id: claims.sub, email: typeof claims.email === "string" ? claims.email : null },
+    user,
     // Only sent by a browser that accepted cookies. A malformed one is left
     // off rather than refused.
     { relayed: true, sessionId: parseSessionId(session_id) },

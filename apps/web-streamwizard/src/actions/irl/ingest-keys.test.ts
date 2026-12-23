@@ -68,9 +68,9 @@ describe("createIngestKey", () => {
     expect(error).toBe("Couldn't create your ingest key. Try again?");
     expect(deleteKey.mock.calls.map((args) => args.slice(1))).toEqual([[KEY.id, USER]]);
     expect(report.mock.calls.map((args) => args[0])).toEqual([dbError]);
-    // No key to use, so nothing to send or count.
+    // No key to use, so nothing to send, and only the error to count.
     expect(discordUser).not.toHaveBeenCalled();
-    expect(track).not.toHaveBeenCalled();
+    expect(track.mock.calls).toEqual([["action_failed", { area: "irl", error_code: "unknown" }]]);
   });
 
   test("reports an ingest key it could not take back", async () => {

@@ -22,8 +22,16 @@ mock.module("posthog-node", () => ({
 }));
 
 process.env.POSTHOG_KEY = "phc_test";
-const { configureTracking, flushTracking, parseSessionId, resetOptOutCache, syncMarketingConsent, trackServer } =
-  await import("./server");
+const {
+  configureTracking,
+  flushTracking,
+  parseSessionId,
+  resetOptOutCache,
+  sendsEvents,
+  syncMarketingConsent,
+  trackServer,
+  trackSignedOut,
+} = await import("./server");
 
 // The ids the test opt-out table holds, and how many times it was asked.
 let optedOut = new Set<string>();
@@ -234,6 +242,60 @@ describe("trackServer", () => {
     await flushTracking();
     expect(captured).toHaveLength(0);
     expect(errors).toHaveLength(1);
+  });
+});
+
+describe("the events about other people's use", () => {
+  const send = (internal: boolean) => {
+    trackServer("user-1", "login_failed", { reason: "exchange_failed" }, { internal });
+    trackServer("user-1", "account_active", { area: "overlays", days_since_last_visit: 3 }, { internal });
+    trackServer("user-1", "plan_changed", { plan: "big", previous_plan: null, reason: "granted" }, { internal });
+    trackServer("user-1", "action_failed", { area: "clips", error_code: "timeout" }, { internal });
+  };
+
+  it("leave our own accounts out", async () => {
+    send(true);
+    trackServer("user-1", "clip_played", {}, { internal: true });
+    await flushTracking();
+    expect(captured.map((one) => one.event)).toEqual(["clip_played"]);
+  });
+
+  it("hold their own fields and what every event has, for anyone else", async () => {
+    send(false);
+    await flushTracking();
+    const common = { app: "test-app", environment: "staging", $process_person_profile: false };
+    expect(captured.map((one) => one.properties)).toEqual([
+      { reason: "exchange_failed", ...common },
+      { area: "overlays", days_since_last_visit: 3, ...common },
+      { plan: "big", previous_plan: null, reason: "granted", ...common },
+      { area: "clips", error_code: "timeout", ...common },
+    ]);
+  });
+});
+
+describe("trackSignedOut", () => {
+  it("files everything under one id, without a profile or an opt-out to look up", async () => {
+    const headers = new Headers({ "user-agent": "Mozilla/5.0 Test", "x-forwarded-for": "203.0.113.7", cookie: "a=b" });
+    trackSignedOut("login_failed", { reason: "access_denied" }, { request: { headers } });
+    trackSignedOut("login_failed", { reason: "not_started" });
+    await flushTracking();
+    expect(captured.map((one) => one.distinctId)).toEqual(["signed-out", "signed-out"]);
+    expect(captured[0]?.properties).toEqual({
+      reason: "access_denied",
+      $raw_user_agent: "Mozilla/5.0 Test",
+      app: "test-app",
+      environment: "staging",
+      $process_person_profile: false,
+    });
+    expect(lookups).toBe(0);
+  });
+
+  it("sends nothing from a computer of ours", async () => {
+    process.env.NODE_ENV = "development";
+    expect(sendsEvents()).toBe(false);
+    trackSignedOut("login_failed", { reason: "access_denied" });
+    await flushTracking();
+    expect(captured).toEqual([]);
   });
 });
 

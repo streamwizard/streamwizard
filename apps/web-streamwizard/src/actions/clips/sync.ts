@@ -1,6 +1,6 @@
 "use server";
+import { countActionError, reportActionError } from "@/lib/action-error";
 import { track } from "@/lib/tracking/track";
-import { reportError } from "@repo/sentry";
 import { clipSyncErrorMessage } from "@/lib/clips/clip-sync-error";
 import { tryAuthContext } from "@/lib/auth";
 import axios from "axios";
@@ -59,11 +59,14 @@ export async function SyncBroadcasterClips(): Promise<{
       // No response means the request never got an answer (API down, wrong
       // URL): report it. rest-api reports its own 5xx, and a 4xx is the
       // user's own state (no Twitch link, expired token).
-      if (!error.response) reportError(error, "clips: sync request");
-      else console.warn(`[clip-sync] rest-api answered ${error.response.status}`);
+      if (!error.response) reportActionError(error, "clips: sync request");
+      else {
+        countActionError(error, "clips: sync request");
+        console.warn(`[clip-sync] rest-api answered ${error.response.status}`);
+      }
       return { message: clipSyncErrorMessage(error.response?.status), success: false };
     }
-    reportError(error, "clips: sync request");
+    reportActionError(error, "clips: sync request");
     return { message: clipSyncErrorMessage(500), success: false };
   }
 }

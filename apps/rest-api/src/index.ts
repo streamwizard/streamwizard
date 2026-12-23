@@ -22,6 +22,7 @@ import { backupPoller } from "@/modules/backups/poller";
 import { assetReconciler } from "@/jobs/asset-reconciler";
 import { bannedAccounts } from "@/jobs/banned-accounts";
 import { inactiveAccounts } from "@/jobs/inactive-accounts";
+import { planChanges } from "@/jobs/plan-changes";
 import { obsStorageSweeper } from "@/modules/obs-nodes/storage-sweeper";
 import { cmsScheduler } from "@/jobs/cms-scheduler";
 import { emptyCmsDrafts } from "@/modules/cms/empty-drafts";
@@ -88,6 +89,8 @@ const jobs = [
   // How posts are read, counted in PostHog once a day for web-admin. Needs the
   // project id and the key to read with.
   contentStats,
+  // Plans that started, changed or ended, told to PostHog once each. Always on.
+  planChanges,
   // Cloud OBS storage folders whose instance row is gone (an account deletion
   // while the node was down). Daily. Needs OBS_STORAGE_SWEEP_ENABLED.
   obsStorageSweeper,

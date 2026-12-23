@@ -63,6 +63,7 @@ export const EXPORT_TABLES: ExportSpec[] = [
   { key: "analytics_opt_out", table: "analytics_opt_outs", column: "user_id", owner: "user" },
   { key: "inactivity_warning", table: "account_inactivity_warnings", column: "user_id", owner: "user" },
   { key: "twitch_disconnect", table: "twitch_disconnects", column: "user_id", owner: "user" },
+  { key: "last_dashboard_visit", table: "account_visits", column: "user_id", owner: "user" },
   { key: "roles", table: "user_roles", column: "user_id", owner: "user", columns: "role, created_at" },
   {
     key: "subscriptions",
@@ -318,6 +319,7 @@ export const EXPORT_TABLES: ExportSpec[] = [
 export const EXPORT_EXCLUSIONS: Record<string, string> = {
   banned_accounts: "A banned account can't sign in to use the download; handled by hand on request.",
   cms_agent_keys: "Keys of admins' AI agents, not streamer accounts; the admin page lists them.",
+  reported_plans: "A copy of which plan runs, kept to notice a change; the plans themselves are in user_subscriptions.",
   workflow_waits: "Where a run waits for its next event, kept for minutes; the run itself is in workflow_runs.",
   obs_auto_switcher_outages: "Since when the stream is gone, kept only until it is back or stopped.",
   cms_authors: "Staff author profiles for the blog, not streamer accounts; handled by hand on request.",

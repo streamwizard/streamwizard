@@ -3,8 +3,7 @@ import { updateUserPreferences as _updateUserPreferences } from "@repo/supabase/
 import { userPreferencesSchema } from "@/schemas/user-preferences";
 import { revalidateTag } from "next/cache";
 import { z } from "zod";
-import { reportError } from "@repo/sentry";
-import { toActionError } from "@/lib/action-error";
+import { reportActionError, toActionError } from "@/lib/action-error";
 import { tryAuthContext } from "@/lib/auth";
 import { SHOWCASE_CLIPS_TAG } from "@/lib/public/showcase-clips-tag";
 import { track } from "@/lib/tracking/track";
@@ -45,7 +44,7 @@ export async function saveOnboardingProgress(preferences: Partial<UserPreference
     await _updateUserPreferences(ctx.supabase, ctx.user.id, parsed.data);
     return true;
   } catch (error) {
-    reportError(error, "onboarding.save-progress");
+    reportActionError(error, "onboarding.save-progress");
     return false;
   }
 }
@@ -72,7 +71,7 @@ export async function completeOnboarding(preferences: UserPreferences, sessionId
     );
     return true;
   } catch (error) {
-    reportError(error, "onboarding.complete");
+    reportActionError(error, "onboarding.complete");
     return false;
   }
 }

@@ -73,6 +73,69 @@ export type SetupBlockerAnswer =
   | "just_looking"
   | "other";
 
+// Why a sign-in with Twitch failed. `access_denied`: they said no at Twitch.
+// `other_channel`: they came back with another channel than the account's own.
+export type LoginFailure =
+  | "not_started"
+  | "access_denied"
+  | "provider_error"
+  | "exchange_failed"
+  | "missing_tokens"
+  | "channel_check_failed"
+  | "other_channel"
+  | "token_save_failed";
+
+// The parts of the dashboard, for "which part do people come for".
+export type ProductArea =
+  | "home"
+  | "overlays"
+  | "widgets"
+  | "clips"
+  | "vods"
+  | "media"
+  | "workflows"
+  | "irl"
+  | "cloud_obs"
+  | "deck"
+  | "settings"
+  | "upgrade"
+  | "other";
+
+// The parts server actions belong to.
+export type ActionArea =
+  | "overlays"
+  | "widgets"
+  | "clips"
+  | "vods"
+  | "media"
+  | "workflows"
+  | "irl"
+  | "cloud_obs"
+  | "twitch"
+  | "reader_comments"
+  | "account"
+  | "other";
+
+// What kind of error an action gave. `refused`: we said no and told them why (a
+// limit, a name that is taken). `service`: Twitch, storage or one of our own
+// services answered with an error.
+export type ActionErrorCode =
+  | "refused"
+  | "denied"
+  | "not_found"
+  | "conflict"
+  | "rate_limited"
+  | "timeout"
+  | "network"
+  | "service"
+  | "database"
+  | "invalid_data"
+  | "unknown";
+
+// `granted` and `revoked` by us, `purchased` and `canceled` through a payment
+// provider, `expired` when the end date passed.
+export type PlanChangeReason = "granted" | "purchased" | "expired" | "revoked" | "canceled";
+
 // Where a new workflow came from. `template` is one of our own slugs.
 export type WorkflowOrigin =
   | { source: "blank" }
@@ -225,6 +288,15 @@ export interface EventMap {
   stream_info_updated: NoProps;
 
   // Account.
+  login_failed: { reason: LoginFailure };
+  // The account's first visit to the dashboard of a day (UTC). `area` is the
+  // part that visit started in. Null days: the first visit we counted.
+  account_active: { area: ProductArea; days_since_last_visit: number | null };
+  // A plan started (`previous_plan` null), changed, or ended (`plan` null).
+  // Plan ids, one event per product. Sent by rest-api, within minutes.
+  plan_changed: { plan: string | null; previous_plan: string | null; reason: PlanChangeReason };
+  // A server action of the dashboard answered with an error. Never the message.
+  action_failed: { area: ActionArea; error_code: ActionErrorCode };
   preferences_saved: Preferences;
   data_export_requested: NoProps;
   discord_unlinked: NoProps;

@@ -116,7 +116,7 @@ const remove = (async (_client: unknown, id: string) => {
 const overlays = await import("@repo/supabase/queries/overlays/overlays");
 const widgets = await import("@repo/supabase/queries/overlays/widgets");
 spyOn(await import("@/lib/auth"), "tryAuthContext").mockResolvedValue({ supabase: {}, user: { id: "user-1" }, broadcasterId: "1" } as never);
-spyOn(await import("@/lib/tracking/track"), "track").mockResolvedValue(undefined);
+const track = spyOn(await import("@/lib/tracking/track"), "track").mockResolvedValue(undefined);
 spyOn(await import("@repo/sentry"), "reportError").mockImplementation(() => {});
 spyOn(await import("next/cache"), "revalidatePath").mockImplementation(() => {});
 spyOn(overlays, "getOverlayScene").mockResolvedValue(SCENE as never);
@@ -189,10 +189,14 @@ describe("importOverlayScene", () => {
     async (step) => {
       const file = await exportedFile();
       failing = step;
+      track.mockClear();
       const { data, error } = await importOverlayScene(file);
       expect(data).toBeNull();
       expect(error).toBeString();
       expect(deleted).toEqual([NEW_SCENE, NEW_WIDGET]);
+      expect(track.mock.calls.filter(([event]) => event === "action_failed")).toEqual([
+        ["action_failed", { area: "overlays", error_code: "unknown" }],
+      ]);
     },
   );
 });

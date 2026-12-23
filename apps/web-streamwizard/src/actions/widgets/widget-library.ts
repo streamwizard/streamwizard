@@ -2,8 +2,7 @@
 
 import { guidSchema } from "@repo/schemas/ids";
 import { revalidatePath } from "next/cache";
-import { reportError } from "@repo/sentry";
-import { toActionError, zodErrorMessage } from "@/lib/action-error";
+import { reportActionError, toActionError, zodErrorMessage } from "@/lib/action-error";
 import { sameConfig } from "@/lib/overlays/save-diff";
 import { track } from "@/lib/tracking/track";
 import {
@@ -297,13 +296,13 @@ export async function installWidgetFromLibrary(rawEntryId: string) {
 
   if (entryError || !entry) {
     // PGRST116 is .single() finding no row: an unknown or unapproved entry.
-    if (entryError && entryError.code !== "PGRST116") reportError(entryError, ERROR_SCOPE);
+    if (entryError && entryError.code !== "PGRST116") reportActionError(entryError, ERROR_SCOPE);
     return { data: null, error: "Entry not found" };
   }
 
   const source = widgetSnapshotSchema.safeParse(entry.source);
   if (!source.success) {
-    reportError(source.error, ERROR_SCOPE, { entryId });
+    reportActionError(source.error, ERROR_SCOPE, { entryId });
     return { data: null, error: "Couldn't install that widget. Try again?" };
   }
 

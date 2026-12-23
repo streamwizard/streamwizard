@@ -1,9 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { reportError } from "@repo/sentry";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { saveMarketingConsent } from "@repo/supabase/queries/users/marketing-consents";
+import { reportActionError } from "@/lib/action-error";
 import { tryAuthContext } from "@/lib/auth";
 import { MARKETING_EMAIL_WORDING } from "@/lib/marketing/consent-wording";
 import { syncMarketingEmailOptOut } from "@/lib/marketing/email-opt-out";
@@ -36,7 +36,7 @@ export async function saveMarketingEmailConsent(
     revalidatePath("/dashboard", "layout");
     return { success: true };
   } catch (error) {
-    reportError(error, "marketing-consent.save", { userId: ctx.user.id });
+    reportActionError(error, "marketing-consent.save", { userId: ctx.user.id });
     return { success: false, error: "That didn't save. Try again?" };
   }
 }

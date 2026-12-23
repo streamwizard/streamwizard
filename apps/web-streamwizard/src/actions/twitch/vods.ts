@@ -9,7 +9,7 @@ import type { GetStreamDataResult, StreamEvent, Clip } from "@/types/stream-even
 import { ActionResponse } from "@/types/actions";
 import { track } from "@/lib/tracking/track";
 import { tryAuthContext } from "@/lib/auth";
-import { toActionError } from "@/lib/action-error";
+import { countActionError, toActionError } from "@/lib/action-error";
 import { twitchIdSchema } from "@/schemas/ids";
 import {
   createClipFromVodSchema,
@@ -22,11 +22,12 @@ const UNAUTHORIZED = { success: false, error: "Unauthorized" } as const;
 
 /**
  * A failed Twitch or Supabase call, as the browser sees it. Helix 4xx answers
- * (not live, no permission, expired link) are expected and only logged;
- * anything else is reported. Either way the caller gets the fallback.
+ * (not live, no permission, expired link) are expected, so counted and logged;
+ * anything else is reported too. Either way the caller gets the fallback.
  */
 function failure(error: unknown, fallback: string) {
   if (axios.isAxiosError(error) && error.response && error.response.status < 500) {
+    countActionError(error, "actions/vods");
     console.warn(`[vods] Twitch answered ${error.response.status}`);
     return { success: false, error: fallback } as const;
   }

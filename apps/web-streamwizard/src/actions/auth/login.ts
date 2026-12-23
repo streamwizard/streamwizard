@@ -9,6 +9,7 @@ import { reportAndRedirect } from "@/lib/report-redirect";
 import { safeNextPath } from "@repo/supabase/auth/safe-next-path";
 import { nextPathSchema, signupSourceSchema } from "@/schemas/auth";
 import { encodeSignupSource, SIGNUP_SOURCE_PARAM } from "@/lib/tracking/signup-attribution";
+import { trackLoginFailed } from "@/lib/tracking/track";
 
 /**
  * Starts Twitch sign-in, so it runs before there is a session to check.
@@ -44,6 +45,7 @@ export async function login(next?: string | null, source?: unknown) {
   });
 
   if (error) {
+    await trackLoginFailed("not_started");
     reportAndRedirect(error, "/error?code=auth");
   }
 
