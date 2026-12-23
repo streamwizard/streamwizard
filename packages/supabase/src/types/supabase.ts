@@ -6292,7 +6292,7 @@ export type Database = {
         Args: { p_actor_user_id?: string; p_reason?: string; p_twitch_user_id: string }
         Returns: string
       }
-      // Hand-edited for 20270104100200_delete_user_data_by_user_id (a full gen-types run pulls in unrelated drift)
+      // Hand-edited for 20270204100200_delete_user_data_by_user_id (a full gen-types run pulls in unrelated drift)
       delete_user_data_by_user_id: {
         Args: { p_actor_user_id?: string; p_reason?: string; p_user_id: string }
         Returns: string

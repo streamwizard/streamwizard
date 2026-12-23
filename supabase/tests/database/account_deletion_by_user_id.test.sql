@@ -1,11 +1,11 @@
 -- delete_user_data_by_user_id finds the account by its user id
--- (20270104100200), so an account without a Twitch link is cleared like one
+-- (20270204100200), so an account without a Twitch link is cleared like one
 -- with: its rows, its clip folders at every depth, the linked Discord member's
 -- activity and the text of their tickets. A second run does nothing.
 -- The same step clears what they wrote from the event log and the ticket
 -- timeline, their Discord id from the settings audit, and their ingest keys.
 -- Clip folders, overlay widgets, widget instances and library entries also go
--- with the sign-in account on their own (20270104100000).
+-- with the sign-in account on their own (20270204100000).
 -- delete_user_data(twitch id) itself is covered in account_deletion.test.sql.
 -- Run: supabase test db --local
 BEGIN;

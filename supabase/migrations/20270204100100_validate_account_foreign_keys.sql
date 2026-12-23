@@ -1,4 +1,4 @@
--- Validates the foreign keys 20270104100000_account_rows_go_with_the_account.sql
+-- Validates the foreign keys 20270204100000_account_rows_go_with_the_account.sql
 -- added as NOT VALID. In its own migration so the scan doesn't hold that
 -- migration's lock: VALIDATE lets reads and writes on both tables go on.
 
