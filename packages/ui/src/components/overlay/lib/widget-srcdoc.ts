@@ -1,5 +1,5 @@
 import { proxyGoogleFontUrls } from "@repo/fonts/stylesheet";
-import { WIDGET_CONNECT_HOSTS } from "@repo/schemas/widgets/content-hosts";
+import { MEDIA_CDN, WIDGET_CONNECT_HOSTS } from "@repo/schemas/widgets/content-hosts";
 import { mergeFieldValues, resolveWidgetTemplate, type WidgetFieldSchema } from "./widget-fields";
 
 /**
@@ -38,8 +38,7 @@ export function buildWidgetSrcdoc(
   fields: WidgetFieldSchema,
   fieldValues: Record<string, unknown>,
   overlayOrigin?: string,
-  // Media-library CDN origin: lets widget JS fetch() uploaded assets. Plain
-  // <img>/<audio>/<video> tags don't need it — this CSP only sets connect-src.
+  // Media-library CDN origin: lets the widget play and fetch() uploaded assets.
   assetCdnOrigin?: string,
   opts?: {
     /**
@@ -67,11 +66,10 @@ export function buildWidgetSrcdoc(
   // line instead of only after onWidgetLoad arrives.
   const initialFieldData = inlineScriptJson(mergeFieldValues(fields, fieldValues));
   const nonce = documentNonce();
-  const connectSrc = [
-    overlayOrigin,
-    assetCdnOrigin,
-    ...WIDGET_CONNECT_HOSTS,
-  ].filter(Boolean).join(" ");
+  // On top of the policy the frame inherits from the page, and only ever
+  // narrower: what our own widgets may load and a custom widget may not.
+  const connectSrc = [overlayOrigin, assetCdnOrigin, ...WIDGET_CONNECT_HOSTS].filter(Boolean).join(" ");
+  const mediaSrc = ["blob: data:", overlayOrigin, assetCdnOrigin, MEDIA_CDN].filter(Boolean).join(" ");
   // Installed before anything else so it also catches library load failures and
   // errors thrown while the widget's own script is still evaluating.
   const logForwarder = opts?.forwardLogs
@@ -280,7 +278,7 @@ export function buildWidgetSrcdoc(
 <html style="background:transparent!important;background-color:transparent!important;color-scheme:normal">
 <head>
   <meta name="color-scheme" content="normal">
-  <meta http-equiv="Content-Security-Policy" content="connect-src ${connectSrc}">
+  <meta http-equiv="Content-Security-Policy" content="connect-src ${connectSrc}; media-src ${mediaSrc}">
 ${logForwarder}${editorMute}  <script nonce="${nonce}" src="https://cdn.tailwindcss.com"><\/script>
   <script nonce="${nonce}" src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"><\/script>
   <script nonce="${nonce}" src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/TextPlugin.min.js"><\/script>

@@ -4,6 +4,7 @@ import { Badge, Button, Card, CardContent, CardFooter, CardHeader, CardTitle } f
 import { Download, Loader2 } from "lucide-react";
 import { buildWidgetSrcdoc, mergeFieldValues } from "@repo/ui/overlay";
 import type { WidgetFieldSchema } from "@repo/ui/overlay";
+import { env } from "@/lib/env";
 
 export interface LibraryEntry {
   id: string;
@@ -33,7 +34,9 @@ export function LibraryCard({
     entry.source.js,
     entry.source.extra_css,
     entry.source.fields,
-    mergeFieldValues(entry.source.fields, {})
+    mergeFieldValues(entry.source.fields, {}),
+    undefined,
+    env.NEXT_PUBLIC_ASSET_CDN_URL
   );
 
   return (

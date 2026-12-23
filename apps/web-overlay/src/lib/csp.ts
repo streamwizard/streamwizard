@@ -1,6 +1,7 @@
 import {
   CLIP_PLAYER_HOST,
   CLIP_VIDEO_HOST,
+  MEDIA_CDN,
   WIDGET_CONNECT_HOSTS,
   WIDGET_IMAGE_HOSTS,
 } from "@repo/schemas/widgets/content-hosts";
@@ -27,10 +28,10 @@ export interface OverlayCspOrigins {
  * outside hosts come from the list all three web apps share.
  */
 export function overlayCsp({ overlayUrl, assetCdnUrl, wsServerUrl }: OverlayCspOrigins): string {
-  // Media-library uploads. Hardcoded host kept as a fallback for deployments that
-  // don't set the env var; without the CDN here, alert sounds and videos fail to
-  // play with no error a streamer would ever see.
-  const mediaHosts = ["https://cdn.streamwizard.org", assetCdnUrl];
+  // Media-library uploads. MEDIA_CDN is the fallback for deployments that don't
+  // set the env var; without the CDN here, alert sounds and videos fail to play
+  // with no error a streamer would ever see.
+  const mediaHosts = [MEDIA_CDN, assetCdnUrl];
 
   const directives = [
     ["default-src 'self'"],

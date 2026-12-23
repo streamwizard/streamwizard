@@ -35,6 +35,11 @@ export default function RootLayout({
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
+      <head>
+        {/* Addresses on the page and in the custom widgets on it (srcdoc iframes, which take
+            their base address from here) resolve from our origin. */}
+        <base href="/" />
+      </head>
       <body className="min-h-full flex flex-col">
         <OverlayWsUrlProvider url={env.NEXT_PUBLIC_WS_SERVER_URL}>{children}</OverlayWsUrlProvider>
       </body>

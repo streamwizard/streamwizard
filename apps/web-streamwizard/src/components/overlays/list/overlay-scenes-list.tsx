@@ -55,13 +55,12 @@ import {
   ShieldAlert,
   Star,
   Trash2,
-  Upload,
   Monitor,
   Smartphone,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { requestOverlay } from "@/lib/overlays/overlay-request";
 import { overlayUrl } from "@/lib/overlays/overlay-url";
@@ -75,8 +74,9 @@ import {
   updateOverlayScene,
 } from "@/actions/overlays/scenes";
 import { createOverlayFromTemplate } from "@/actions/overlays/templates";
+import { ImportOverlay } from "@/components/overlays/list/import-overlay";
 import { WorkflowUsesNote } from "@/components/overlays/list/workflow-uses-note";
-import { exportOverlayScene, importOverlayScene } from "@/actions/overlays/transfer";
+import { exportOverlayScene } from "@/actions/overlays/transfer";
 import {
   DEFAULT_OVERLAY_SORT,
   OVERLAY_SORT_OPTIONS,
@@ -130,8 +130,6 @@ export function OverlayScenesList({
   const [newUrlScene, setNewUrlScene] = useState<OverlayScene | null>(null);
   const [deleteScene, setDeleteScene] = useState<OverlayScene | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [isImporting, setIsImporting] = useState(false);
-  const importInputRef = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState("");
   // The saved sort lives in localStorage; the server snapshot is the default so
   // hydration matches, and the real choice lands right after.
@@ -246,24 +244,6 @@ export function OverlayScenesList({
     toast.success("Overlay exported");
   }
 
-  async function handleImportFile(file: File) {
-    setIsImporting(true);
-    const result = await requestOverlay(async () => importOverlayScene(await file.text()));
-    setIsImporting(false);
-    if (!result) return;
-    const { data, error, notes } = result;
-
-    if (!data) {
-      toast.error(error ?? "Couldn't import that file");
-      return;
-    }
-
-    toast.success(`${data.name} imported`, {
-      description: notes.length > 0 ? notes.join(" ") : undefined,
-    });
-    router.refresh();
-  }
-
   async function handleDuplicate(id: string) {
     const result = await requestOverlay(() => duplicateOverlayScene(id));
     if (!result) return;
@@ -372,27 +352,7 @@ export function OverlayScenesList({
         )}
         {/* Pushes the desktop-only actions to the right edge. */}
         <div className="hidden flex-1 md:block" />
-        <input
-          ref={importInputRef}
-          type="file"
-          accept="application/json,.json"
-          className="hidden"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            // Reset first, so picking the same file twice still fires.
-            e.target.value = "";
-            if (file) handleImportFile(file);
-          }}
-        />
-        <Button
-          variant="outline"
-          className="hidden md:inline-flex"
-          onClick={() => importInputRef.current?.click()}
-          disabled={isImporting}
-        >
-          <Upload className="mr-2 h-4 w-4" />
-          {isImporting ? "Importing..." : "Import"}
-        </Button>
+        <ImportOverlay />
         <Dialog open={dialogOpen} onOpenChange={closeCreateDialog}>
           <DialogTrigger asChild>
             <Button className="hidden md:inline-flex">

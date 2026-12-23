@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Check, PackageCheck, X } from "lucide-react";
 import { approveLibraryEntry, rejectLibraryEntry } from "@/actions/widget-library/widget-library";
 import { buildWidgetSrcdoc, mergeFieldValues } from "@repo/ui/overlay";
+import { env } from "@/lib/env";
 import type { PendingEntry } from "@/types/widget-library";
 import { LocalTime } from "@/components/shared/local-time";
 import { SubmissionSourceDialog } from "@/components/widget-library/submission-source-dialog";
@@ -82,7 +83,9 @@ export function AdminWidgetLibraryClient({ entries }: { entries: PendingEntry[] 
             entry.source.js,
             entry.source.extra_css,
             entry.source.fields,
-            mergeFieldValues(entry.source.fields, {})
+            mergeFieldValues(entry.source.fields, {}),
+            undefined,
+            env.NEXT_PUBLIC_ASSET_CDN_URL
           );
           const busy = isPending && actionId === entry.id;
           return (

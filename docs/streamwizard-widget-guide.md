@@ -788,10 +788,10 @@ addEventListener('onEventReceived', (obj) => {
 ## Rules and constraints
 
 1. **No external scripts.** Only GSAP and Tailwind from the bundled CDNs are available. Do not add `<script src>` tags.
-2. **Images can come from anywhere** — the CSP only restricts `fetch()`, not `<img>`. Twitch artwork (badges, avatars, emotes, box art) is resolved through `StreamWizard.twitch`; for the streamer's own graphics use an `image` field so they can pick from the media library.
+2. **Images come from a fixed list of hosts.** The streamer's media library, the StreamWizard CDN, Twitch (`static-cdn.jtvnw.net`), 7TV, BTTV, FrankerFaceZ and GIPHY. `data:` and `blob:` images work too. Twitch artwork (badges, avatars, emotes, box art) is resolved through `StreamWizard.twitch`; for the streamer's own graphics use an `image` field so they can pick from the media library.
 3. **Background is always transparent.** Never set a background on `body` or `html`.
 4. **`fieldData` is read-only.** Writing to it changes nothing. Read the initial values in `onWidgetLoad` and re-read them in `onFieldsUpdate` when the streamer edits a setting.
-5. **`fetch()` is limited to an allowlist.** The overlay origin (widget state and `StreamWizard.twitch`), the StreamWizard media CDN, `api.open-meteo.com` and `nominatim.openstreetmap.org`. Everything else is blocked, including `api.twitch.tv`, 7TV, BTTV and FrankerFaceZ — use `StreamWizard.twitch` for those. `<img>`, `<audio>` and `<video>` tags can load any URL.
+5. **`fetch()` is limited to an allowlist.** The overlay origin (widget state and `StreamWizard.twitch`), the StreamWizard media CDN, `api.open-meteo.com` and `nominatim.openstreetmap.org`. Everything else is blocked, including `api.twitch.tv`, 7TV, BTTV and FrankerFaceZ — use `StreamWizard.twitch` for those. `<audio>` and `<video>` play files from the media library, the StreamWizard CDN, `data:` and `blob:`; let the streamer pick them with an `audio` or `video` field.
 6. **GSAP TextPlugin** must be registered before use:
    ```js
    gsap.registerPlugin(TextPlugin);

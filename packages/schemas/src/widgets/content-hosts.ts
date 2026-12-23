@@ -23,10 +23,14 @@ export const WIDGET_IMAGE_HOSTS = [
 /** The weather and geocoding APIs custom widgets may fetch() from. */
 export const WIDGET_CONNECT_HOSTS = ["https://api.open-meteo.com", "https://nominatim.openstreetmap.org"] as const;
 
+/** Our CDN: the media library in production, and the files templates and demos use in every environment. */
+export const MEDIA_CDN = "https://cdn.streamwizard.org";
+
 /**
  * Where Twitch's signed clip MP4s live, for the clips widget. Matched by
  * wildcard: the CloudFront distribution is Twitch's to change, and a pinned
- * host would fail silently.
+ * host would fail silently. Custom widgets don't get this host
+ * (buildWidgetSrcdoc in @repo/ui).
  */
 export const CLIP_VIDEO_HOST = "https://*.cloudfront.net";
 
