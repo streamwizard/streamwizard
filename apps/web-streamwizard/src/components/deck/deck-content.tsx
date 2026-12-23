@@ -24,6 +24,7 @@ import { getMyLatestInstanceAction } from "@/actions/obs/nodes";
 import { setSceneOverride } from "@/actions/irl/auto-switcher";
 import type { AutoSwitcherConfigRow } from "@repo/supabase/queries/irl/auto-switcher";
 import { toggleInstance } from "@/lib/obs/instance-actions";
+import { switchSceneFromButton, toggleStreamFromButton } from "@/lib/obs/obs-controls";
 import type { Scene } from "@repo/obs-web";
 import { useObsInstanceSession } from "@/hooks/obs/use-obs-instance-session";
 import { useObsReconnectOnWake } from "@/hooks/obs/use-obs-reconnect-on-wake";
@@ -140,9 +141,7 @@ export function DeckContent({
 
   const handleSceneSwitch = (scene: Scene) => {
     // Switch immediately; don't wait on the override round-trip.
-    obs.switchScene(scene.sceneName).catch((err) => {
-      toast.error("Couldn't switch the scene", { description: err instanceof Error ? err.message : "Try again?" });
-    });
+    void switchSceneFromButton(obs, scene.sceneName);
 
     trackAction("deck_scene_switched", { held: switcherEnabled });
     if (!switcherEnabled) return;
@@ -427,7 +426,7 @@ export function DeckContent({
             <Button
               variant={obs.isStreaming ? "destructive" : "default"}
               disabled={!canInteract || obs.togglingStream}
-              onClick={obs.toggleStream}
+              onClick={() => void toggleStreamFromButton(obs)}
               className={cn(deckButtonClass, "w-full")}
             >
               {obs.togglingStream ? (

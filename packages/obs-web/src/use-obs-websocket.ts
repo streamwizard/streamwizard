@@ -149,13 +149,14 @@ export function useObsWebSocket({ getWsUrl, password }: UseObsWebSocketOptions) 
 
   // Registers a pending reply before the frame goes out, and fails it after
   // REQUEST_TIMEOUT_MS (OBS busy, or the frame dropped on the way).
-  const awaitReply = useCallback((requestId: string, label: string) => {
+  // The pages show these messages, so they say what the streamer should know.
+  const awaitReply = useCallback((requestId: string) => {
     return new Promise<unknown>((resolve, reject) => {
       pendingRef.current.set(requestId, { resolve, reject });
       setTimeout(() => {
         if (pendingRef.current.has(requestId)) {
           pendingRef.current.delete(requestId);
-          reject(new Error(`Request "${label}" timed out`));
+          reject(new Error("OBS didn't answer in time. It may still have gone through, so check before you try again."));
         }
       }, REQUEST_TIMEOUT_MS);
     });
@@ -163,7 +164,7 @@ export function useObsWebSocket({ getWsUrl, password }: UseObsWebSocketOptions) 
 
   const request = useCallback(<T = unknown>(requestType: string, requestData?: unknown): Promise<T> => {
     const requestId = crypto.randomUUID();
-    const reply = awaitReply(requestId, requestType);
+    const reply = awaitReply(requestId);
     send(OP_REQUEST, { requestType, requestId, requestData });
     return reply as Promise<T>;
   }, [send, awaitReply]);
@@ -175,7 +176,7 @@ export function useObsWebSocket({ getWsUrl, password }: UseObsWebSocketOptions) 
   const requestBatch = useCallback(
     (requests: { requestType: string; requestData?: unknown }[]): Promise<BatchResult[]> => {
       const requestId = crypto.randomUUID();
-      const reply = awaitReply(requestId, `batch of ${requests.length}`);
+      const reply = awaitReply(requestId);
       send(OP_REQUEST_BATCH, { requestId, requests });
       return reply as Promise<BatchResult[]>;
     },
@@ -281,10 +282,14 @@ export function useObsWebSocket({ getWsUrl, password }: UseObsWebSocketOptions) 
     try {
       await request("ToggleStream");
       setIsStreaming((prev) => !prev);
+    } catch (err) {
+      // Without an answer the stream may still have started or stopped: ask OBS.
+      fetchStreamStatus().catch(() => {});
+      throw err;
     } finally {
       setTogglingStream(false);
     }
-  }, [request]);
+  }, [request, fetchStreamStatus]);
 
   const setSceneItemEnabled = useCallback(async (sceneName: string, sourceUuid: string, enabled: boolean) => {
     const sceneItemId = sceneItemMapRef.current.get(`${sceneName}:${sourceUuid}`);
@@ -427,7 +432,7 @@ export function useObsWebSocket({ getWsUrl, password }: UseObsWebSocketOptions) 
       sceneItemRefreshRef.current = null;
     }
     socketRef.current = null;
-    pendingRef.current.forEach((p) => p.reject(new Error("Connection closed")));
+    pendingRef.current.forEach((p) => p.reject(new Error("Lost the connection to OBS. Try again once it's back.")));
     pendingRef.current.clear();
     sceneItemMapRef.current.clear();
     setScenes([]);
