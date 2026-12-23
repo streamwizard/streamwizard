@@ -1,8 +1,11 @@
 -- alert_worker_tick_persist no longer writes silenced_until on a row that
 -- already exists. Only web-admin sets or clears a silence; the worker sends
 -- back the value it read at the start of its pass, which can be older than a
--- change an admin made while that pass was running. Everything else is
--- unchanged from 20260816100000_alert_worker_tick_rpcs.
+-- change an admin made while that pass was running.
+--
+-- An event can also carry its own created_at: what the worker found out while
+-- the database was unreachable is saved later, with the time it happened.
+-- Everything else is unchanged from 20260816100000_alert_worker_tick_rpcs.
 
 CREATE OR REPLACE FUNCTION public.alert_worker_tick_persist(
   p_states     jsonb,
@@ -44,13 +47,14 @@ BEGIN
 
   IF p_events IS NOT NULL AND jsonb_array_length(p_events) > 0 THEN
     INSERT INTO public.alert_events
-      (rule_id, env, entity_id, event_type, severity, value, message)
+      (rule_id, env, entity_id, event_type, severity, value, message, created_at)
     SELECT
       e.rule_id, e.env, COALESCE(e.entity_id, ''), e.event_type,
-      e.severity, e.value, e.message
+      e.severity, e.value, e.message, COALESCE(e.created_at, now())
     FROM jsonb_to_recordset(p_events) AS e(
       rule_id text, env text, entity_id text, event_type text,
-      severity text, value double precision, message text);
+      severity text, value double precision, message text,
+      created_at timestamptz);
   END IF;
 
   IF p_lock_name IS NOT NULL THEN

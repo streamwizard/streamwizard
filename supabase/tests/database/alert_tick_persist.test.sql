@@ -3,7 +3,7 @@
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(9);
+SELECT plan(10);
 
 SELECT ok(NOT has_function_privilege('anon', 'public.alert_worker_tick_persist(jsonb, jsonb, text, text)', 'EXECUTE')
   AND NOT has_function_privilege('authenticated', 'public.alert_worker_tick_persist(jsonb, jsonb, text, text)', 'EXECUTE'),
@@ -24,7 +24,8 @@ SELECT lives_ok($$SELECT public.alert_worker_tick_persist(
      "severity": null, "consecutive_breaches": 0, "silenced_until": "2027-01-01T12:00:00Z"},
     {"rule_id": "pgtap.rule", "env": "dev", "entity_id": "new", "status": "ok",
      "severity": "warn", "consecutive_breaches": 1}]'::jsonb,
-  '[{"rule_id": "pgtap.rule", "env": "dev", "entity_id": "unsilenced-meanwhile", "event_type": "resolved"}]'::jsonb,
+  '[{"rule_id": "pgtap.rule", "env": "dev", "entity_id": "unsilenced-meanwhile", "event_type": "resolved"},
+    {"rule_id": "pgtap.rule", "env": "dev", "entity_id": "new", "event_type": "fired", "created_at": "2026-01-01T12:00:00Z"}]'::jsonb,
   'pgtap-lock', 'pass-1')$$, 'the worker saves a pass');
 RESET ROLE;
 
@@ -41,8 +42,10 @@ SELECT results_eq($$SELECT status, severity, consecutive_breaches FROM public.al
 SELECT results_eq($$SELECT status, consecutive_breaches, silenced_until FROM public.alert_state
     WHERE rule_id = 'pgtap.rule' AND entity_id = 'new'$$,
   $$VALUES ('ok', 1, NULL::timestamptz)$$, 'a new row is added');
-SELECT is((SELECT count(*)::int FROM public.alert_events WHERE rule_id = 'pgtap.rule' AND event_type = 'resolved'),
-  1, 'the history event is added');
+SELECT is((SELECT created_at FROM public.alert_events WHERE rule_id = 'pgtap.rule' AND event_type = 'resolved'),
+  now(), 'a history event gets the time it is saved');
+SELECT is((SELECT created_at FROM public.alert_events WHERE rule_id = 'pgtap.rule' AND event_type = 'fired'),
+  '2026-01-01T12:00:00Z'::timestamptz, 'unless it brings the time it happened');
 SELECT is((SELECT count(*)::int FROM public.alert_locks WHERE name = 'pgtap-lock'), 0, 'the lock is released');
 
 SELECT * FROM finish();
