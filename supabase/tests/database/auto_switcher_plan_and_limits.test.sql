@@ -1,4 +1,4 @@
--- Auto switcher configs (20270107100000, 20270107100100): a signed-in user
+-- Auto switcher configs (20270207100000, 20270207100100): a signed-in user
 -- needs a Cloud OBS plan that may start things to write their row, releasing a
 -- hold always works, the service role is not checked, and the size limits hold.
 -- Run: supabase test db --local
