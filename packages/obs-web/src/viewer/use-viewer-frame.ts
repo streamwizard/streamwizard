@@ -1,9 +1,10 @@
 "use client";
 
+import type { ViewerCommand } from "@repo/obs-node-contract/viewer-relay";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createReconnectGuard } from "./reconnect-guard";
 import { waitForViewer } from "./readiness";
-import { parseRelayMessage, type ViewerCommand } from "./relay-protocol";
+import { parseRelayMessage } from "./relay-protocol";
 
 // Runs one framed viewer: wait for the node, mint a ticket, frame the node's
 // Selkies page, pair with the relay OIM serves in it, and load a new frame

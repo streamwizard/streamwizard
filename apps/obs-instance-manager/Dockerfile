@@ -19,8 +19,8 @@ RUN dpkg-deb -x /tmp/selkies.deb /tmp/selkies \
  && cp -a "$web" /selkies-web \
  && find /selkies-web \( -name '*.py' -o -name __pycache__ \) -prune -exec rm -rf {} +
 
-# Only this app's dependencies, from the frozen lockfile of the workspace. It
-# imports no @repo/* package; when it does, copy packages/ to the final stage.
+# Only this app's dependencies and those of the @repo/* packages it uses, from
+# the frozen lockfile of the workspace.
 FROM oven/bun:1.3.12 AS deps
 WORKDIR /app
 COPY . .
@@ -35,6 +35,9 @@ WORKDIR /app
 
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/package.json ./
+# The shared packages it imports at runtime. A new @repo/* dependency needs a line
+# here, and its folder in the paths of .github/workflows/obs-node-images.yml.
+COPY --from=deps /app/packages/obs-node-contract ./packages/obs-node-contract
 COPY --from=deps /app/apps/obs-instance-manager ./apps/obs-instance-manager
 COPY --from=selkies-web /selkies-web ./selkies-web
 

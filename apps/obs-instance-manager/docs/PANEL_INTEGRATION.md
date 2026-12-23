@@ -220,7 +220,7 @@ but a spent ticket.
 `sw-hello` from the frame's direct parent whose origin is in `PANEL_ORIGIN`
 (injected into the page on each request, never fetched). With
 `PANEL_ORIGIN=*` or unset it refuses to pair and logs once; the viewer still
-works, without the app's controls. Messages:
+works, without the app's controls. Messages (`@repo/obs-node-contract/viewer-relay`):
 
 | Direction | `type` | Fields |
 |-----------|--------|--------|

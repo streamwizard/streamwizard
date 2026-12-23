@@ -1,11 +1,11 @@
+import { NODE_DEADLINE_MS, obsCommandAnswerSchema, type ObsCommandResult } from "@repo/obs-node-contract/command";
 import { supabase } from "@repo/supabase";
 import { decryptToken } from "@repo/supabase/crypto";
 import { getRunningInstanceWithNodeUrl } from "@repo/supabase/queries/obs-nodes/instances";
 import { getNodeCommandKeyEncrypted } from "@repo/supabase/queries/obs-nodes/node-api-keys";
 import { TtlCache } from "@repo/ttl-cache";
-import { z } from "zod";
 import { readConfigRow } from "./configs";
-import { obsCommandResultSchema, type ObsCommand, type ObsCommandResult } from "./schemas";
+import type { ObsCommand } from "./schemas";
 
 // Runs an allowlisted OBS command batch on a user's own running cloud OBS,
 // through the node's /obs/instances/:id/command route with the node's
@@ -22,8 +22,6 @@ export const nodeCall = { deadlineMs: 7_000 };
 
 /** Taken off the time left for the hop to the node and its answer back. */
 export const BUDGET_MARGIN_MS = 250;
-/** The most the node takes as `budget_ms`. */
-const BUDGET_MAX_MS = 5_000;
 
 /**
  * What the node may still spend (`budget_ms`, SWIRL-488): the time left of
@@ -31,7 +29,7 @@ const BUDGET_MAX_MS = 5_000;
  * spent, so a switch never lands after we gave up. An old node ignores it.
  */
 export function nodeBudgetMs(deadlineAt: number, now = Date.now()): number {
-  return Math.min(BUDGET_MAX_MS, Math.max(1, Math.floor(deadlineAt - now - BUDGET_MARGIN_MS)));
+  return Math.min(NODE_DEADLINE_MS, Math.max(1, Math.floor(deadlineAt - now - BUDGET_MARGIN_MS)));
 }
 
 /** A deadline: its abort signal and when it fires (epoch ms). */
@@ -94,8 +92,6 @@ async function resolveTarget(userId: string): Promise<Target | Refusal> {
   return loaded;
 }
 
-const nodeAnswerSchema = z.object({ results: z.array(obsCommandResultSchema) });
-
 /** `resendable`: the node certainly did not run the batch, so another instance may. */
 type Sent = { outcome: ObsCommandOutcome; resendable: boolean };
 
@@ -120,7 +116,7 @@ async function post(userId: string, target: Target, commands: ObsCommand[], { si
   }
 
   if (res.ok) {
-    const answer = nodeAnswerSchema.safeParse(await res.json().catch(() => null));
+    const answer = obsCommandAnswerSchema.safeParse(await res.json().catch(() => null));
     if (answer.success && answer.data.results.length === commands.length) {
       return { outcome: { ok: true, results: answer.data.results }, resendable: false };
     }

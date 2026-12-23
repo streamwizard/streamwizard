@@ -1,7 +1,8 @@
+import type { ContainerMetrics, HostMetrics, MetricsPayload } from "@repo/obs-node-contract/metrics";
 import { getContainerCpuRam } from "@/services/metrics/cadvisor";
 import { getDiskUsedPct, getHostBandwidth, getHostCpuPercent, getHostMemMb } from "@/services/metrics/host-stats";
 import { queryNvidiaSmiComputeApps, queryNvidiaSmiGpu } from "@/services/metrics/nvidia-smi";
-import type { ContainerMetrics, HostMetrics, Instance, MetricsPayload } from "@/types";
+import type { Instance } from "@/types";
 import { docker } from "@/clients/docker";
 
 export async function getHostMetrics(): Promise<HostMetrics> {

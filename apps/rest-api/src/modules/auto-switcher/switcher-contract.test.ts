@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
+import { obsCommandAnswerSchema } from "@repo/obs-node-contract/command";
 import { autoSwitcherConfigSchema, autoSwitcherStatusSchema } from "@repo/schemas/auto-switcher/auto-switcher";
 import { autoSwitcherSceneRefSchema, autoSwitcherSettingsSchema } from "@repo/schemas/auto-switcher/settings";
 import {
@@ -11,7 +12,7 @@ import {
 } from "@repo/schemas/streamwizard-events";
 import { consumerMessageSchema, ingestSessionEndedPayloadSchema } from "@repo/schemas/ws-server";
 import type { SwitcherConfig } from "./configs";
-import { obsCommandBodySchema, obsCommandResultSchema, outageBodySchema, transitionSchema } from "./schemas";
+import { obsCommandBodySchema, outageBodySchema, transitionSchema } from "./schemas";
 
 // The contract with the switcher service (SWIRL-487). That service owns these
 // fixtures and parses them with its own code; this folder is a copy, checked
@@ -92,7 +93,7 @@ describe("switcher contract fixtures", () => {
         z.strictObject({ error: z.string() }).parse(answer);
         continue;
       }
-      const parsed = z.object({ results: z.array(obsCommandResultSchema) }).parse(answer);
+      const parsed = obsCommandAnswerSchema.parse(answer);
       // Nothing the switcher reads is dropped on the way (current_scene, code, error).
       expect(parsed).toEqual(answer as typeof parsed);
     }

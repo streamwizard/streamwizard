@@ -78,6 +78,7 @@
   },
   "dependencies": {
     "@repo/metrics": "workspace:*",
+    "@repo/obs-node-contract": "workspace:*",
     "@repo/schemas": "workspace:*",
     "@repo/sentry": "workspace:*",
     "@repo/ttl-cache": "workspace:*",

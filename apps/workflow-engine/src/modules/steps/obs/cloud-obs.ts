@@ -117,7 +117,7 @@ export const setSourceHandler = defineHandler(obsSetSource, async ({ config, ctx
     const sceneItemEnabled = config.action === "toggle" ? !item.sceneItemEnabled : config.action === "show";
     const commands = items
       .filter((i) => i.sourceName === item.sourceName)
-      .map((i) => ({ request: "SetSceneItemEnabled", params: { ...i.parent, sceneItemId: i.sceneItemId, sceneItemEnabled } }));
+      .map((i): ObsCommand => ({ request: "SetSceneItemEnabled", params: { ...i.parent, sceneItemId: i.sceneItemId, sceneItemEnabled } }));
     // A switch whose answer got lost may have happened: trying it again would switch it back.
     await ask(services, ctx.userId, commands, config.action === "toggle");
     return { ok: true, message: `${sceneItemEnabled ? "Showed" : "Hid"} ${item.sourceName} in scene: ${scene.sceneName}` };

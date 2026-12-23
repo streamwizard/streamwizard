@@ -15,9 +15,9 @@
     "test": "bun test"
   },
   "dependencies": {
+    "@repo/obs-node-contract": "workspace:*",
     "@repo/supabase": "workspace:*",
-    "@repo/ttl-cache": "workspace:*",
-    "zod": "^4.4.3"
+    "@repo/ttl-cache": "workspace:*"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",

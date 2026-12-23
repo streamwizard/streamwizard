@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
+import type { ObsCommand } from "@repo/obs-node-contract/command";
 
 const instance = { id: "i-1", node_id: "n-1", status: "running", apiUrl: "https://node.test/" };
 let found: (typeof instance | null)[] = [];
@@ -12,7 +13,7 @@ mock.module("@repo/supabase/queries/obs-nodes/node-api-keys", () => ({
 }));
 
 const { invalidateInstanceCache, ObsNotRunningError, ObsRequestNotAllowedError, sendObsCommands } = await import("./index");
-const COMMANDS = [{ request: "GetSceneList" }];
+const COMMANDS: ObsCommand[] = [{ request: "GetSceneList" }];
 const realFetch = globalThis.fetch;
 let calls: { url: string; auth: string | null }[] = [];
 

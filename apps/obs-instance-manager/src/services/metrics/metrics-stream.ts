@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { MetricsFrame } from "@repo/obs-node-contract/metrics";
 import { upgradeWebSocket } from "hono/bun";
 import { consumeTicket } from "@/services/auth/ws-tickets";
 import { getCachedNodeInstances } from "@/services/cache/instance-cache";
@@ -24,7 +25,8 @@ const metricsSockets = new Set<MetricsSocket>();
 // node drain/redeploy doesn't surface as a dropped stream. Mirrors Twitch
 // EventSub's session_reconnect.
 export function notifyMetricsDrain(reconnectUrl: string) {
-  const message = JSON.stringify({ type: "session_reconnect", session: { reconnect_url: reconnectUrl } });
+  const frame: MetricsFrame = { type: "session_reconnect", session: { reconnect_url: reconnectUrl } };
+  const message = JSON.stringify(frame);
   for (const ws of metricsSockets) {
     try {
       ws.send(message);
@@ -45,8 +47,8 @@ export const metricsStreamHandler = upgradeWebSocket((c) => {
   let lastSendAt = 0;
   let registered: MetricsSocket | null = null;
 
-  const send = (ws: MetricsSocket, message: unknown) => {
-    ws.send(JSON.stringify(message));
+  const send = (ws: MetricsSocket, frame: MetricsFrame) => {
+    ws.send(JSON.stringify(frame));
     lastSendAt = Date.now();
   };
 

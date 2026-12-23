@@ -1,6 +1,8 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, setSystemTime, test } from "bun:test";
 import { calculateJwkThumbprint, exportJWK, generateKeyPair, SignJWT } from "jose";
 import type { AutoSwitcherDecision } from "@repo/metrics";
+import { COMMAND_CASES } from "@repo/obs-node-contract/cases/command";
+import { obsCommandBodySchema } from "@repo/obs-node-contract/command";
 import type { AutoSwitcherConfigRow, AutoSwitcherOutageRow } from "@repo/supabase/queries/irl/auto-switcher";
 
 // /internal/auto-switcher end to end through Hono: real service tokens, real
@@ -382,6 +384,16 @@ describe("obs-command", () => {
       expect((await cmd({ commands })).status).toBe(400);
     }
     expect(nodeCalls).toHaveLength(1);
+  });
+
+  test.each(COMMAND_CASES)("the node's case: $name", async ({ body, results }) => {
+    nodeHandler = () => Response.json({ results });
+    const res = await cmd({ commands: body.commands });
+    expect([res.status, JSON.parse(res.text)]).toEqual([200, { results }]);
+    // The node reads everything we send: nothing is dropped by its schema.
+    const sent = nodeCalls.at(-1)!.body as object;
+    expect(sent).toEqual({ commands: body.commands, budget_ms: expect.any(Number) });
+    expect(obsCommandBodySchema.parse(sent)).toEqual(sent as never);
   });
 
   test("passes on a guard refusal with the scene OBS shows, and the node's other results", async () => {

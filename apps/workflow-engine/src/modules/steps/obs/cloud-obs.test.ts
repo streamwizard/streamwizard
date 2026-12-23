@@ -20,6 +20,7 @@ type Answer = Error | ObsCommandResult;
  */
 function obs(fail?: { on: string; error: Answer | Answer[] }, answers: Record<string, unknown> = {}) {
   const sent: ObsCommand[] = [];
+  const all: Record<string, unknown> = { GetSceneList: SCENES, GetSceneItemList: ITEMS, ...answers };
   const failures = fail && Array.isArray(fail.error) ? [...fail.error] : null;
   const services = {
     ...servicesWith({}),
@@ -29,7 +30,7 @@ function obs(fail?: { on: string; error: Answer | Answer[] }, answers: Record<st
         if (failure instanceof Error) throw failure;
         if (failure && !failure.ok) return failure;
         sent.push(command);
-        return { ok: true, response: { GetSceneList: SCENES, GetSceneItemList: ITEMS, ...answers }[command.request] ?? {} };
+        return { ok: true, response: all[command.request] ?? {} };
       }),
   };
   return { sent, services };

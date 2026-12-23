@@ -1,22 +1,11 @@
+import { MAX_COMMANDS, type ObsCommand, obsCommandAnswerSchema, type ObsCommandResult } from "@repo/obs-node-contract/command";
 import { supabase } from "@repo/supabase";
 import { decryptToken } from "@repo/supabase/crypto";
 import { getRunningInstanceWithNodeUrl } from "@repo/supabase/queries/obs-nodes/instances";
 import { getNodeCommandKeyEncrypted } from "@repo/supabase/queries/obs-nodes/node-api-keys";
 import { TtlCache } from "@repo/ttl-cache";
-import { z } from "zod";
 
-export type ObsCommand = { request: string; params?: Record<string, unknown> };
-
-const ObsCommandResultSchema = z.object({
-  ok: z.boolean(),
-  response: z.unknown().optional(),
-  error: z.string().optional(),
-  /** OBS's own status when it refused the request; without one, no answer came and OBS may still have done it. */
-  code: z.number().optional(),
-});
-const NodeAnswerSchema = z.object({ results: z.array(ObsCommandResultSchema) });
-
-export type ObsCommandResult = z.infer<typeof ObsCommandResultSchema>;
+export { MAX_COMMANDS, type ObsCommand, type ObsCommandResult };
 
 /** The user has no Cloud OBS that is running right now. */
 export class ObsNotRunningError extends Error {
@@ -42,9 +31,6 @@ type ResolvedInstance = {
 };
 
 const REQUEST_TIMEOUT_MS = 10_000;
-
-/** The most requests the node takes in one batch. */
-export const MAX_COMMANDS = 10;
 
 // "No running instance" is not cached (negativeTtlMs 0): OBS that was just
 // started must be reachable on the next attempt, not 30s later.
@@ -85,7 +71,7 @@ async function post(resolved: ResolvedInstance, commands: ObsCommand[]): Promise
   if (res.status === 404 || res.status === 409) throw new ObsNotRunningError();
   if (res.status === 400) throw new ObsRequestNotAllowedError();
   if (!res.ok) throw new Error(`obs command HTTP ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}`);
-  const answer = NodeAnswerSchema.parse(await res.json());
+  const answer = obsCommandAnswerSchema.parse(await res.json());
   if (answer.results.length !== commands.length) throw new Error("obs command: the node answered for another number of commands");
   return answer.results;
 }

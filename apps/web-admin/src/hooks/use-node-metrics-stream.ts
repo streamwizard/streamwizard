@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { ContainerMetrics, HostMetrics, MetricsFrame, MetricsPayload } from "@repo/obs-node-contract/metrics";
 import { mintWsUrl } from "@repo/obs-web";
 import { adminNodeToken } from "@/lib/nodes/node-token";
 
@@ -12,32 +13,6 @@ const MAX_BUFFER_SIZE = 100; // ~5 min at the server's 3000ms push interval
 // window, the socket is treated as dead and we reconnect.
 const DEFAULT_KEEPALIVE_TIMEOUT_MS = 15000;
 
-export interface HostMetrics {
-  gpu_name: string;
-  vram_used_mb: number;
-  vram_total_mb: number;
-  gpu_util_pct: number;
-  mem_controller_util_pct: number;
-  nvenc_avg_fps: number;
-  gpu_temp_c: number;
-  cpu_pct: number;
-  ram_used_mb: number;
-  ram_total_mb: number;
-}
-
-export interface ContainerMetrics {
-  cpu_pct: number;
-  ram_used_mb: number;
-  ram_limit_mb: number;
-  vram_used_mb: number;
-}
-
-export interface MetricsMessage {
-  timestamp: string;
-  host: HostMetrics;
-  containers: Record<string, ContainerMetrics>;
-}
-
 export interface MetricsSample {
   timestamp: number;
   host: HostMetrics;
@@ -45,13 +20,6 @@ export interface MetricsSample {
 }
 
 export type ConnectionStatus = "not_linked" | "connecting" | "live" | "unreachable";
-
-// Twitch EventSub-style session envelope sent by the node.
-type ServerMessage =
-  | { type: "session_welcome"; session: { id: string; keepalive_timeout_seconds: number } }
-  | { type: "session_keepalive" }
-  | { type: "session_reconnect"; session: { reconnect_url: string } }
-  | { type: "notification"; payload: MetricsMessage };
 
 // Connects straight to obs-instance-manager's /admin/metrics/stream from the
 // browser. Auth is a short-lived single-use ws-ticket minted over an
@@ -64,7 +32,7 @@ export function useNodeMetricsStream(nodeId: string, nodeStatus: string, apiUrl:
   // since it's purely a function of props -- only "connecting"/"live"/"unreachable"
   // are genuine connection state set from the WebSocket lifecycle below.
   const [connectionState, setStatus] = useState<Exclude<ConnectionStatus, "not_linked">>("connecting");
-  const [latest, setLatest] = useState<MetricsMessage | null>(null);
+  const [latest, setLatest] = useState<MetricsPayload | null>(null);
   const [buffer, setBuffer] = useState<MetricsSample[]>([]);
   const isLinked = nodeStatus === "linked" && !!apiUrl;
   const status: ConnectionStatus = isLinked ? connectionState : "not_linked";
@@ -94,7 +62,7 @@ export function useNodeMetricsStream(nodeId: string, nodeStatus: string, apiUrl:
       }, keepaliveTimeoutMs);
     };
 
-    const handleMetrics = (message: MetricsMessage) => {
+    const handleMetrics = (message: MetricsPayload) => {
       setLatest(message);
       setStatus("live");
       sampleBuffer = [...sampleBuffer, { timestamp: Date.now(), host: message.host, containers: message.containers }];
@@ -135,9 +103,9 @@ export function useNodeMetricsStream(nodeId: string, nodeStatus: string, apiUrl:
         // Any frame proves the connection is alive.
         armWatchdog();
 
-        let message: ServerMessage;
+        let message: MetricsFrame;
         try {
-          message = JSON.parse(event.data) as ServerMessage;
+          message = JSON.parse(event.data) as MetricsFrame;
         } catch {
           return; // ignore malformed payloads, keep last-known-good metrics
         }

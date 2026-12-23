@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { sceneGuardSchema } from "@repo/obs-node-contract/command";
 import { autoSwitcherSwitchReasonSchema } from "@repo/schemas/auto-switcher/auto-switcher";
 
 // Bodies of /internal/auto-switcher/*, sent by the switcher (Rust). Strict:
@@ -6,17 +7,6 @@ import { autoSwitcherSwitchReasonSchema } from "@repo/schemas/auto-switcher/auto
 // must never carry an instance id or anything else the route didn't ask for.
 
 const sceneUuid = z.string().min(1).max(200);
-
-/**
- * The node's scene guard (SWIRL-488): switch only while OBS shows one of
- * these scenes (canonical lower-case UUIDs, 1 to 25). A node without the guard drops
- * the field, so an old node switches unguarded.
- */
-// The node's own rule (obs-instance-manager UUID_RE): any lower-case
-// 8-4-4-4-12 hex id, no version or variant check. z.uuid() is stricter and
-// would make a scene with another valid-looking id impossible to leave.
-export const SCENE_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const onlyIfSceneIn = z.array(z.string().regex(SCENE_UUID_RE)).min(1).max(25);
 
 /**
  * The commands the switcher may run: read the scene, set the
@@ -28,7 +18,8 @@ export const obsCommandSchema = z.discriminatedUnion("request", [
   z.strictObject({
     request: z.literal("SetCurrentProgramScene"),
     params: z.strictObject({ sceneUuid }),
-    only_if_scene_in: onlyIfSceneIn.optional(),
+    /** Switch only while one of these scenes is on air. An old node drops this and switches always. */
+    only_if_scene_in: sceneGuardSchema.optional(),
   }),
   z.strictObject({ request: z.literal("GetSceneItemList"), params: z.strictObject({ sceneUuid }) }),
   z.strictObject({
@@ -41,22 +32,6 @@ export const obsCommandSchema = z.discriminatedUnion("request", [
 export type ObsCommand = z.infer<typeof obsCommandSchema>;
 
 export const obsCommandBodySchema = z.strictObject({ commands: z.array(obsCommandSchema).min(1).max(8) });
-
-/**
- * The node's answer per command: `code` is the obs-websocket status when OBS
- * refused (600 = not found, 501 = output not running). `error` "scene_guard":
- * the guard refused, nothing switched, and `current_scene` is what OBS shows
- * (either part may be null); "timeout": OBS did not answer in time and the
- * switch may still land; "skipped": not run.
- */
-export const obsCommandResultSchema = z.object({
-  ok: z.boolean(),
-  response: z.unknown().optional(),
-  error: z.string().optional(),
-  code: z.number().optional(),
-  current_scene: z.object({ uuid: z.string().nullable(), name: z.string().nullable() }).optional(),
-});
-export type ObsCommandResult = z.infer<typeof obsCommandResultSchema>;
 
 const nullableNumber = z.number().nullable();
 

@@ -22,6 +22,8 @@
 // Pure logic, no DOM: relay-browser.ts wires it to the real window, and
 // relay.test.ts drives it with fakes.
 
+import type { CoreMessage, RelayMessage } from "@repo/obs-node-contract/viewer-relay";
+
 export const RELAY_VERSION = 1;
 
 const ROLE_LIMIT = 32;
@@ -37,22 +39,7 @@ export const PARENT_TO_CORE_TYPES = ["setMute", "setVolume", "pipelineControl", 
  */
 export const CORE_TO_PARENT_TYPES = ["pipelineStatusUpdate", "clientRoleUpdate"] as const;
 
-export type CoreMessage =
-  | { type: "setMute"; value: boolean }
-  | { type: "setVolume"; value: number }
-  | { type: "pipelineControl"; pipeline: "audio"; enabled: boolean }
-  // false draws the desktop at one pixel per screen pixel instead of
-  // stretching it to the frame, so text stays sharp on bigger screens.
-  | { type: "setScaleLocally"; value: boolean };
-
-export type ParentMessage =
-  | { type: "pipelineStatusUpdate"; video?: boolean; audio?: boolean }
-  | { type: "clientRoleUpdate"; role: string };
-
-export type RelayMessage =
-  | { type: "sw-ready"; version: number }
-  | { type: "viewer-expired" }
-  | { type: "audio-state"; blocked: boolean };
+type ParentMessage = Extract<RelayMessage, { type: (typeof CORE_TO_PARENT_TYPES)[number] }>;
 
 type Fields = Record<string, unknown>;
 
@@ -245,7 +232,7 @@ export interface RelayEnv {
   /** window.parent when the page is framed, else null. */
   parent: unknown;
   postToCore: (message: CoreMessage) => void;
-  postToParent: (target: unknown, message: ParentMessage | RelayMessage, origin: string) => void;
+  postToParent: (target: unknown, message: RelayMessage, origin: string) => void;
   /** Shows the "session ended" text, for a page with no parent to tell. */
   showEnded: () => void;
   warn: (text: string) => void;
@@ -268,7 +255,7 @@ export function createRelay(env: RelayEnv) {
   let role: ParentMessage | null = null;
   let audioBlocked: boolean | null = null;
 
-  function toParent(message: ParentMessage | RelayMessage) {
+  function toParent(message: RelayMessage) {
     if (paired) env.postToParent(paired.source, message, paired.origin);
   }
 

@@ -1,21 +1,8 @@
+import type { CloudObsPlanLimits } from "@repo/obs-node-contract/plan-limits";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
 
 type DBClient = SupabaseClient<Database>;
-
-export interface CloudObsPlanLimits {
-  resolution: string;
-  fps: number;
-  max_instances: number;
-  memory_mb: number;
-  cpu_quota: number;
-  shm_size: string;
-  vram_mb: number;
-  // Names the plan-owned OBS template folder under obs-templates/ whose profile
-  // (resolution/fps/encoder) each instance is seeded from. Optional: plans seeded
-  // before this key exists fall back to the manager's DEFAULT_TEMPLATE.
-  config_template?: string;
-}
 
 /**
  * Highest asset-storage quota (media library, R2) granted by any of the user's

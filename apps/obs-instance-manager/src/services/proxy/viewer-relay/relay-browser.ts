@@ -2,14 +2,8 @@
 // script by viewer-page.ts. It runs in <head>, before the Selkies client
 // module, so its fetch wrapper is in place when the client's auth guard binds
 // window.fetch.
-import {
-  blockRawPointerUpdates,
-  createAudioWatch,
-  createRelay,
-  type CoreMessage,
-  type ParentMessage,
-  type RelayMessage,
-} from "./relay";
+import type { CoreMessage, RelayMessage } from "@repo/obs-node-contract/viewer-relay";
+import { blockRawPointerUpdates, createAudioWatch, createRelay } from "./relay";
 
 // The few DOM members used here. OIM type-checks without the DOM lib.
 interface Target {
@@ -65,7 +59,7 @@ const relay = createRelay({
   parent: framed ? win.parent : null,
   // The client only accepts messages whose origin is its own.
   postToCore: (message: CoreMessage) => win.postMessage(message, win.location.origin),
-  postToParent: (target: unknown, message: ParentMessage | RelayMessage, origin: string) =>
+  postToParent: (target: unknown, message: RelayMessage, origin: string) =>
     (target as Target).postMessage(message, origin),
   showEnded,
   warn: (text: string) => console.warn(text),
