@@ -27,7 +27,7 @@ export default async function DatabaseDashboard() {
             description="Most recent clip sync across all users"
           />
         </StatGrid>
-        <StatGrid cols={3}>
+        <StatGrid cols={2}>
           <StatCard
             title="Active syncs"
             value={stats.activeClipSyncs}
@@ -40,7 +40,6 @@ export default async function DatabaseDashboard() {
             description={stats.failedClipSyncs === 0 ? "All good" : "Users with failed sync"}
             className={stats.failedClipSyncs > 0 ? "border-destructive/50" : undefined}
           />
-          <StatCard title="Pending clips" value={stats.pendingClips} description="Awaiting processing" />
         </StatGrid>
       </section>
 

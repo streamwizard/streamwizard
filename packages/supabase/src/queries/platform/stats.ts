@@ -29,7 +29,6 @@ export interface PlatformStats {
   activeClipSyncs: number;
   failedClipSyncs: number;
   lastClipSyncAt: string | null;
-  pendingClips: number;
   clipFolders: number;
   enabledCommands: number;
   customCommands: number;
@@ -48,7 +47,6 @@ export async function getPlatformStats(client: DBClient): Promise<PlatformStats>
     activeClipSyncs,
     failedClipSyncs,
     lastSyncRow,
-    pendingClips,
     clipFolders,
     enabledCommands,
     customCommands,
@@ -64,7 +62,6 @@ export async function getPlatformStats(client: DBClient): Promise<PlatformStats>
     countRows(client, "twitch_clip_syncs", { column: "sync_status", value: "syncing" }),
     countRows(client, "twitch_clip_syncs", { column: "sync_status", value: "failed" }),
     client.from("twitch_clip_syncs").select("last_sync").order("last_sync", { ascending: false }).limit(1).maybeSingle(),
-    countRows(client, "pending_clips"),
     countRows(client, "clip_folders"),
     countRows(client, "commands", { column: "enabled", value: true }),
     countRows(client, "custom_commands"),
@@ -82,7 +79,6 @@ export async function getPlatformStats(client: DBClient): Promise<PlatformStats>
     activeClipSyncs,
     failedClipSyncs,
     lastClipSyncAt: lastSyncRow.data?.last_sync ?? null,
-    pendingClips,
     clipFolders,
     enabledCommands,
     customCommands,

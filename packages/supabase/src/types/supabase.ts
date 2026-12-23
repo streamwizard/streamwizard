@@ -6201,10 +6201,6 @@ export type Database = {
         Args: { p_by_staff: boolean; p_counts: boolean; p_message: Json; p_ticket_id: string }
         Returns: undefined
       }
-      add_clip_to_folder: {
-        Args: { p_clip_id: string; p_folder_id: string }
-        Returns: undefined
-      }
       admin_query_stats: {
         Args: { limit_count?: number }
         Returns: {
@@ -6409,10 +6405,6 @@ export type Database = {
         Returns: number
       }
       release_platform_event_locks: { Args: never; Returns: number }
-      remove_clip_from_folder: {
-        Args: { p_clip_id: string; p_folder_id: string }
-        Returns: undefined
-      }
       sync_all_default_commands: {
         Args: never
         Returns: {
