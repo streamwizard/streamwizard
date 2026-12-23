@@ -36,3 +36,20 @@ jobs:
       # database, no network), so they run without secrets.
       - name: Test (affected only)
         run: SKIP_ENV_VALIDATION=true bun x turbo run test --filter=...[origin/${{ github.base_ref }}]
+
+  # The one check the branch rules require. On staging, ci.yml reports it. main
+  # doesn't have that file yet, so without this job no hotfix PR to main can be
+  # merged. When staging reaches main, keep staging's version of this file.
+  ci-ok:
+    name: ci-ok
+    needs: check
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Require the check above to have passed
+        env:
+          RESULT: ${{ needs.check.result }}
+        run: |
+          echo "Lint, Types & Build: $RESULT"
+          [ "$RESULT" = "success" ]
