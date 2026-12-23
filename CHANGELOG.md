@@ -19,6 +19,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Auto-bootstrap Twitch app token on fresh deploy
 - Missing `auth.users` trigger migrations
 - CI build checks and PR workflows
+- Backend services sent an extra error to Sentry for every trace and lost the trace itself. The code that hides CMS preview links in Sentry events wrote to a read-only property and crashed. It now only writes values it changed
+- Database queries reach Sentry without their filter values and row contents, in traces, breadcrumbs, errors and log lines
 
 ## [0.1.0] - 2025-01-01
 
