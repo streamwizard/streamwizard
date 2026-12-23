@@ -59,10 +59,10 @@ test("what an admin can do depends on where the comment stands", async () => {
   expect(buttons()).toEqual(["Show it", "Delete", "Block"]);
 });
 
-test("approving sends the status on the screen", async () => {
-  await show();
+test("approving sends the status on the screen, and when that comment was posted", async () => {
+  await show({ posted_at: "2026-12-22T10:00:00.123456+00:00" });
   await press("Approve");
-  expect(calls).toEqual([{ id: "c1", action: "approve", expected: "waiting" }]);
+  expect(calls).toEqual([{ id: "c1", action: "approve", expected: "waiting", postedAt: "2026-12-22T10:00:00.123456+00:00" }]);
 });
 
 test("deleting and blocking ask first", async () => {
@@ -70,7 +70,7 @@ test("deleting and blocking ask first", async () => {
   await press("Delete");
   expect(calls).toEqual([]);
   await press("Delete", "[role=alertdialog]");
-  expect(calls).toEqual([{ id: "c1", action: "delete", expected: "waiting" }]);
+  expect(calls).toEqual([{ id: "c1", action: "delete", expected: "waiting", postedAt: comment.posted_at }]);
   await press("Block");
   await press("Block", "[role=alertdialog]");
   expect(calls[1]).toEqual({ userId: "u1", blocked: true });
