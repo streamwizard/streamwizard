@@ -216,6 +216,13 @@ const RECV_WINDOW_US: u64 = 500_000;
 /// Several links: most seqs waiting to be judged lost or reordered (about
 /// 6 s of a 6 Mbit/s stream).
 const MAX_PENDING: usize = 4096;
+/// A capture time this far from the newest one is on another timeline: the
+/// offered rate starts over. Longer than any latency budget (10 s), so late
+/// packets stay on theirs.
+const CAPTURE_JUMP_US: u64 = 15_000_000;
+/// Most packets in the offered rate's 500 ms window (about 150 Mbit/s of
+/// full datagrams).
+const MAX_OFFERED: usize = 8192;
 /// Several links: a link that delivered no first send for this long no
 /// longer holds back the loss judgement of the seqs it may carry. A stall
 /// of one link shorter than this is late delivery, not loss (a cellular

@@ -9,7 +9,16 @@ import { DiscardDialog } from "./discard-dialog";
 import { ReplacingDialog } from "./replacing-dialog";
 
 /** On the compare page: puts the draft back to what is on the site and opens it. */
-export function DiscardButton({ contentId, lockVersion }: { contentId: string; lockVersion: number }) {
+export function DiscardButton({
+  contentId,
+  lockVersion,
+  planned,
+}: {
+  contentId: string;
+  lockVersion: number;
+  /** An update to the post waits for its time. */
+  planned: boolean;
+}) {
   const router = useRouter();
   const { replacement, replace } = useDraftReplacement(() => {
     router.push(`/content/${contentId}`);
@@ -22,7 +31,7 @@ export function DiscardButton({ contentId, lockVersion }: { contentId: string; l
         <Undo2 aria-hidden />
         Discard changes
       </Button>
-      <DiscardDialog {...discard} />
+      <DiscardDialog {...discard} planned={planned} />
       <ReplacingDialog replacement={replacement} />
     </>
   );

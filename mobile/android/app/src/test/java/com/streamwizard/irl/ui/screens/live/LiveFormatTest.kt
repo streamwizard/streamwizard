@@ -5,7 +5,10 @@ import com.streamwizard.irl.net.LimitState
 import com.streamwizard.irl.net.LinkKind
 import com.streamwizard.irl.net.SenderLinkStats
 import com.streamwizard.irl.net.SenderStats
+import com.streamwizard.irl.stream.MediaHealth
+import com.streamwizard.irl.stream.PartHealth
 import com.streamwizard.irl.stream.PowerWarning
+import com.streamwizard.irl.stream.RecordingProblem
 import com.streamwizard.irl.stream.RecoveryState
 import com.streamwizard.irl.stream.StreamPhase
 import com.streamwizard.irl.stream.StreamState
@@ -178,5 +181,47 @@ class LiveFormatTest {
             troubleBanner(live(wifi.copy(alive = false), cell)),
         )
         assertNull("no action on link banners", troubleBanner(live(wifi, cell.copy(alive = false)))?.action)
+    }
+
+    private fun failed(restartable: Boolean = true) =
+        PartHealth.Failed("camera 0: ERROR_CAMERA_DEVICE", sinceUs = 0, failedAttempts = 2, restarting = false, restartable = restartable)
+
+    @Test
+    fun `no video says so in plain words, only recovery wins over it`() {
+        val noVideo = live(wifi, cell).copy(media = MediaHealth(video = failed()))
+        assertEquals(NO_VIDEO_BANNER, troubleBanner(noVideo))
+        assertEquals(NoticeTone.ERROR, NO_VIDEO_BANNER.tone)
+        val empty = PowerWarning("Battery very low", "4 % left. The stream stops at 2 %.", urgent = true)
+        assertEquals("No video", troubleBanner(noVideo.copy(powerWarning = empty))?.title)
+        assertEquals("No video", troubleBanner(noVideo.copy(links = listOf(wifi, cell.copy(alive = false))))?.title)
+        assertEquals("Reconnecting", troubleBanner(noVideo.copy(recovery = RecoveryState.NEW_SESSION))?.title)
+        assertNull("only while streaming", troubleBanner(noVideo.copy(phase = StreamPhase.STARTING)))
+        assertEquals(NO_ENCODER_BANNER, troubleBanner(noVideo.copy(media = MediaHealth(video = failed(restartable = false)))))
+    }
+
+    @Test
+    fun `no sound says so, after no video and all links lost, before one lost link`() {
+        val noSound = live(wifi, cell).copy(media = MediaHealth(audio = failed()))
+        assertEquals(NO_SOUND_BANNER, troubleBanner(noSound))
+        assertEquals("No sound", troubleBanner(noSound.copy(links = listOf(wifi, cell.copy(alive = false))))?.title)
+        assertEquals("All connections lost", troubleBanner(noSound.copy(links = listOf(cell.copy(alive = false))))?.title)
+        assertEquals("No video", troubleBanner(noSound.copy(media = MediaHealth(video = failed(), audio = failed())))?.title)
+        val taken = noSound.copy(media = MediaHealth(audio = PartHealth.Taken("mic in use by a call")))
+        assertEquals(
+            TroubleBanner("No sound", "Mic in use by a call. Viewers hear you again once it's free.", tone = NoticeTone.ERROR),
+            troubleBanner(taken),
+        )
+        assertNull("no mic in this stream", troubleBanner(noSound.copy(media = MediaHealth(audio = PartHealth.Off))))
+    }
+
+    @Test
+    fun `a phone recording problem shows while nothing else is wrong`() {
+        val problem = RecordingProblem("Phone recording stopped", "The storage was too slow. The stream goes on.")
+        val stopped = TroubleBanner(problem.title, problem.body)
+        assertEquals(stopped, troubleBanner(live(wifi, cell), recording = problem))
+        assertEquals(NoticeTone.WARN, stopped.tone)
+        assertEquals("Microphone", troubleBanner(live(wifi, cell), "Phone mic in use", problem)?.title)
+        assertEquals("No video", troubleBanner(live(wifi, cell).copy(media = MediaHealth(video = failed())), recording = problem)?.title)
+        assertNull("only while streaming", troubleBanner(StreamState(), recording = problem))
     }
 }

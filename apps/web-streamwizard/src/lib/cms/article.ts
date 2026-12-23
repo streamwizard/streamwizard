@@ -1,9 +1,11 @@
 import "server-only";
-import { CONTENT_TYPE_IDS, type ContentType } from "@repo/cms";
+import { CONTENT_TYPE_IDS, linkedPostIds, withPostPaths, type ContentType } from "@repo/cms";
+import { reportError } from "@repo/sentry";
 import type { ArticleData } from "@/components/public/cms/cms-article";
 import { getChallengeRelease, type ChallengeRelease } from "@/lib/minecraft/releases";
+import { siteUrl } from "@/lib/seo/seo";
 import { cmsImageUrl } from "./images";
-import { listPostsById, listPublishedPosts } from "./public";
+import { listPostPaths, listPostsById, listPublishedPosts } from "./public";
 import {
   inOrder,
   publishedAssets,
@@ -58,10 +60,29 @@ async function newestOthers(type: ContentType, row: ArticleRow, taxonomy: Public
     .map((other) => toCard(other, taxonomy, cmsImageUrl));
 }
 
+/**
+ * The text with every link that has a post's id going to where that post lives
+ * now, so a rename needs no redirect. A post that isn't live leaves its links
+ * at the address they were stored with, and so does a lookup that fails: the
+ * redirect still works.
+ */
+async function withLiveLinks<Text extends Pick<ArticleData, "body" | "sections">>(text: Text): Promise<Text> {
+  const host = new URL(siteUrl()).host;
+  const ids = linkedPostIds(text, host);
+  if (ids.length === 0) return text;
+  try {
+    return withPostPaths(text, await listPostPaths(ids), host);
+  } catch (error) {
+    reportError(error, "cms.link-paths");
+    return text;
+  }
+}
+
 export async function buildArticle(row: ArticleRow, taxonomy: PublicTaxonomy): Promise<BuiltArticle> {
-  const article = toArticle(row, taxonomy, cmsImageUrl);
-  const { type, challenge } = article;
-  const [related, release] = await Promise.all([
+  const stored = toArticle(row, taxonomy, cmsImageUrl);
+  const { type, challenge } = stored;
+  const [article, related, release] = await Promise.all([
+    withLiveLinks(stored),
     RELATED_BY[type] === "newest" ? newestOthers(type, row, taxonomy) : relatedPosts(row, taxonomy),
     challenge?.releaseSlug ? getChallengeRelease(challenge.releaseSlug) : null,
   ]);

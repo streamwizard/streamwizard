@@ -231,7 +231,7 @@ Built, both in the ingest:
   back at 2 Mbit/s about 1.6 s later than before (simulated: 16.1 instead
   of 14.5 s after a 20 s squeeze), since the target grows from 200.
   The local fallback can now step below 500 too (after about 13 s
-  without an answer; session recovery comes after 3 s).
+  without an answer; session recovery comes after about 10 s, §6).
 - **No hopeless NACK** (receiver, §4.5 "Receiver: NACK"): what the
   retransmits added made the drain uneven (with the deep floor alone a
   second freeze in 1 of 7 runs).

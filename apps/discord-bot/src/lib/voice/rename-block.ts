@@ -1,6 +1,6 @@
 import { escapeMarkdown, PermissionFlagsBits, time, TimestampStyles, type GuildMember } from "discord.js";
 import { DEFAULT_VOICE_NAME_TEMPLATE } from "@repo/supabase/queries/discord/voice";
-import { asTempVoiceChannel, refreshVoicePanel } from "./channel";
+import { applyTempPermissions, asTempVoiceChannel, refreshVoicePanel } from "./channel";
 import { isVoiceStaff, serialized } from "./command";
 import { renameTempChannel } from "./rename";
 import { ensureLoaded, findOwnedChannel, getAllStaffRoleIds, getHubs, getTempChannel } from "./store";
@@ -8,7 +8,8 @@ import { renderChannelName } from "./template";
 
 // Voice staff block a member from renaming temp channels, for a bad name. The
 // block covers the whole server until it's lifted; while it holds, the
-// member's channels use their lobby's name.
+// member's channels use their lobby's name and they don't get Manage Channels
+// on them, which would let them rename in Discord itself.
 
 /** Voice staff anywhere in the server, or Manage Channels. Who may block and unblock. */
 export async function isServerVoiceStaff(member: GuildMember): Promise<boolean> {
@@ -17,11 +18,11 @@ export async function isServerVoiceStaff(member: GuildMember): Promise<boolean> 
 }
 
 /**
- * Renames the channel `target` owns right now back to its lobby's name (the
- * default template when the lobby is gone). Null when they own none. Otherwise
- * the sentence to add to the answer.
+ * After a block: takes renaming off the channel `target` owns right now and
+ * puts it back to its lobby's name (the default template when the lobby is
+ * gone). Null when they own none. Otherwise the sentence to add to the answer.
  */
-export async function resetOwnedChannelName(target: GuildMember, reason: string): Promise<string | null> {
+export async function enforceRenameBlock(target: GuildMember, reason: string): Promise<string | null> {
   await ensureLoaded();
   const owned = findOwnedChannel(target.guild.id, target.id);
   const channel = asTempVoiceChannel(owned ? target.guild.channels.cache.get(owned.channelId) : null);
@@ -30,6 +31,8 @@ export async function resetOwnedChannelName(target: GuildMember, reason: string)
   return serialized(channel.id, async () => {
     const temp = getTempChannel(channel.id);
     if (!temp || temp.ownerId !== target.id) return null;
+    // Permissions first, so the name can't be changed back in between.
+    await applyTempPermissions(channel, temp, { reason });
     const hub = temp.hubId ? (await getHubs(temp.guildId)).find((h) => h.id === temp.hubId) : null;
     const name = renderChannelName(hub?.name_template ?? DEFAULT_VOICE_NAME_TEMPLATE, {
       username: target.user.username,

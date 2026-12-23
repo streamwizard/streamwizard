@@ -7,6 +7,7 @@ import { Loader2, Plus } from "lucide-react";
 import { Button, Input, Label } from "@repo/ui";
 import { cn } from "@repo/ui";
 import type { Scene, SceneItem } from "@repo/obs-web";
+import { addAlertSource } from "@/lib/obs/alert-sources";
 import { ALERTS_SCENE_NAME, WELCOME_SCENE_NAME } from "@/lib/obs/obs-irl";
 
 interface ObsAlertsSourcesProps {
@@ -52,16 +53,25 @@ export function ObsAlertsSources({
     const sourceName = label.trim() || "Alert widget";
     setSubmitting(true);
     try {
-      await onAddSource(ALERTS_SCENE_NAME, sourceName, trimmedUrl);
-      await Promise.all(
-        selectedScenes.map((sceneName) => onAddSourceClone(sceneName, `${sourceName} clone`, sourceName)),
-      );
-      toast.success("Alert source added", {
-        description:
-          selectedScenes.length > 0
-            ? `Dropped into "${ALERTS_SCENE_NAME}" and cloned into ${selectedScenes.length} scene${selectedScenes.length > 1 ? "s" : ""}.`
-            : `Dropped into your "${ALERTS_SCENE_NAME}" scene.`,
+      const { failedScenes } = await addAlertSource({
+        sourceName,
+        url: trimmedUrl,
+        scenes: selectedScenes,
+        addSource: onAddSource,
+        addClone: onAddSourceClone,
       });
+      if (failedScenes.length > 0) {
+        toast.warning("Alert source added, but not everywhere", {
+          description: `It's in "${ALERTS_SCENE_NAME}", but didn't make it into ${failedScenes.join(", ")}. Add it there from inside OBS.`,
+        });
+      } else {
+        toast.success("Alert source added", {
+          description:
+            selectedScenes.length > 0
+              ? `Dropped into "${ALERTS_SCENE_NAME}" and cloned into ${selectedScenes.length} scene${selectedScenes.length > 1 ? "s" : ""}.`
+              : `Dropped into your "${ALERTS_SCENE_NAME}" scene.`,
+        });
+      }
       setLabel("");
       setUrl("");
       setSelectedScenes([]);

@@ -1,6 +1,7 @@
 import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
 import { deleteEndedCmsPreviewTokens, type CmsPreviewPurpose } from "@repo/supabase/queries/cms/preview";
+import { createIntervalJob } from "@/lib/interval-job";
 
 /**
  * Blog and guide preview links that don't work any more. Once a day the
@@ -23,7 +24,6 @@ export interface EndedPreviewLinksDeps {
 
 export function createEndedPreviewLinksSweeper(deps: EndedPreviewLinksDeps) {
   const now = deps.now ?? Date.now;
-  let timers: ReturnType<typeof setTimeout>[] = [];
 
   async function sweep(): Promise<Record<CmsPreviewPurpose, number>> {
     const removed = { editor: 0, share: 0 };
@@ -40,19 +40,15 @@ export function createEndedPreviewLinksSweeper(deps: EndedPreviewLinksDeps) {
     return removed;
   }
 
-  function start(): void {
-    if (timers.length) return;
-    timers = [setTimeout(sweep, FIRST_SWEEP_DELAY_MS), setInterval(sweep, SWEEP_INTERVAL_MS)];
-    for (const timer of timers) timer.unref?.();
-  }
+  const job = createIntervalJob({
+    name: "cms-preview-links",
+    firstDelayMs: FIRST_SWEEP_DELAY_MS,
+    intervalMs: SWEEP_INTERVAL_MS,
+    pass: sweep,
+    errorContext: "cms-preview-links.sweep",
+  });
 
-  /** Each delete is one statement, so there's no half-done pass to wait for. */
-  function stop(): void {
-    for (const timer of timers) clearTimeout(timer);
-    timers = [];
-  }
-
-  return { sweep, start, stop };
+  return { ...job, sweep: job.run };
 }
 
 export const endedPreviewLinks = createEndedPreviewLinksSweeper({

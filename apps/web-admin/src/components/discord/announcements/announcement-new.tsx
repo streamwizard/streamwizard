@@ -1,16 +1,16 @@
 "use client";
 
-import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@repo/ui";
 import { createAnnouncementAction } from "@/actions/discord/announcements";
+import { useActionTransition } from "@/hooks/use-action-transition";
 
 /** "New announcement": a blank draft, then straight into the editor. */
 export function NewAnnouncementButton() {
   const router = useRouter();
-  const [pending, start] = useTransition();
+  const [pending, start] = useActionTransition();
 
   const create = () =>
     start(async () => {

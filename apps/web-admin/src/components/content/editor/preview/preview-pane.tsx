@@ -11,11 +11,13 @@ import { SizedFrame } from "@/components/content/editor/preview/sized-frame";
 import { SizeSwitch } from "@/components/content/editor/preview/size-switch";
 import type { AutosaveStatus } from "@/hooks/use-autosave";
 import { usePreviewSync } from "@/hooks/use-preview-sync";
+import { usePreviewPlaces } from "@/components/content/editor/preview/use-preview-places";
 import { guardRequest } from "@/lib/actions/guard-request";
 
 // The saved draft as the site shows it, next to the editor. After every save
 // the page in it gets the new draft in place, or loads again when it can't
-// (lib/cms/editor/preview-sync.ts). The pane keeps extending its own one-hour
+// (lib/cms/editor/preview-sync.ts). A click in it goes to that place in the
+// editor, and it shows where the cursor is. The pane keeps extending its own one-hour
 // preview link while it is open.
 
 const CHECK_LINK_EVERY_MS = 60 * 1000;
@@ -41,7 +43,8 @@ export function PreviewPane({
   const [size, setSize] = useState<PreviewSize>("fit");
   const [error, setError] = useState<string | null>(null);
   const latest = useRef<PreviewFrame | null>(null);
-  const { sync, tell, frame: frameRef } = usePreviewSync(version, frame && frame.url);
+  const { sync, tell, frame: frameRef, origin } = usePreviewSync(version, frame && frame.url);
+  usePreviewPlaces(frameRef, origin);
   const { renewals, view } = sync;
   const canCompare = live && sync.hasLive;
   // Without a link there is nothing on screen to say anything about.

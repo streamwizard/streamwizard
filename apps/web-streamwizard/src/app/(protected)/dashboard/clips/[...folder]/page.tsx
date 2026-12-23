@@ -1,18 +1,20 @@
 import { AddClipsHelpDialog } from "@/components/clips/add-clips-help-dialog";
 import { ClipsDisplay } from "@/components/clips/clips-display";
+import { CLIPS_LOAD_ERROR, ClipsNotice, NO_CLIPS_FOR_FILTERS } from "@/components/clips/clips-notice";
 import { ClipsPaginationBar } from "@/components/clips/clips-pagination-bar";
 import { Button } from "@repo/ui/components/ui/button";
 import { createClient } from "@repo/supabase/next/server";
 import { reportError } from "@repo/sentry";
 import { getClipFolders } from "@repo/supabase/queries/clips/clips";
 import buildClipQuery from "@/lib/clips/build-clip-query";
-import { parseClipPageSize } from "@/lib/clips/clip-pagination";
+import { hasClipFilters } from "@/lib/clips/clip-filter-params";
+import { firstClipPageHref, isPastLastClipPage, parseClipPage, parseClipPageSize } from "@/lib/clips/clip-pagination";
 import { parseClipView } from "@/lib/clips/clip-view";
 import { findFolderByUrlSegments, getFolderBreadcrumb, getFolderUrl } from "@/lib/clips/clip-folders";
 import { normalizeClipsWithFolders } from "@/lib/clips/clips-with-folders";
 import { ClipSearchParams } from "@/types/pages";
-import { FolderX } from "lucide-react";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
 type PageProps = {
   params: Promise<{ folder: string[] }>;
@@ -35,13 +37,11 @@ export default async function Page({ params, searchParams }: PageProps) {
 
   if (!folderHref) {
     return (
-      <div className="mt-32 flex flex-col items-center justify-center space-y-4 p-6 text-center">
-        <FolderX className="h-16 w-16 text-muted-foreground" />
-        <p className="text-muted-foreground">Folder not found</p>
+      <ClipsNotice message="Folder not found">
         <Button variant="outline" asChild>
           <Link href="/dashboard/clips">Back to all clips</Link>
         </Button>
-      </div>
+      </ClipsNotice>
     );
   }
 
@@ -61,10 +61,11 @@ export default async function Page({ params, searchParams }: PageProps) {
 
   const { data, error, count } = await query;
   if (error) {
+    if (isPastLastClipPage(error)) redirect(firstClipPageHref(getFolderUrl(folderHref), parsedSearchParams));
     reportError(error, "clips-page: list folder clips");
-    return null;
+    return <ClipsNotice message={CLIPS_LOAD_ERROR} />;
   }
-  const pageIndex = parsedSearchParams.page ? parseInt(parsedSearchParams.page, 10) : 1;
+  const pageIndex = parseClipPage(parsedSearchParams.page);
   const pageSize = parseClipPageSize(parsedSearchParams.per_page);
   const clipView = parseClipView(parsedSearchParams.view);
   const totalCount = count ?? 0;
@@ -103,12 +104,12 @@ export default async function Page({ params, searchParams }: PageProps) {
           <ClipsDisplay clips={normalizeClipsWithFolders(data)} view={clipView} />
           <ClipsPaginationBar {...paginationProps} placement="bottom" />
         </div>
+      ) : hasClipFilters(parsedSearchParams) ? (
+        <ClipsNotice message={NO_CLIPS_FOR_FILTERS} />
       ) : (
-        <div className="mt-32 flex flex-col items-center justify-center space-y-4 p-6 text-center">
-          <FolderX className="h-16 w-16 text-muted-foreground " />
-          <p className="text-muted-foreground">This folder is empty</p>
+        <ClipsNotice message="This folder is empty">
           <AddClipsHelpDialog />
-        </div>
+        </ClipsNotice>
       )}
     </>
   );

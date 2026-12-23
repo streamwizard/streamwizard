@@ -1,8 +1,5 @@
 import { supabaseAdmin } from "@repo/supabase/next/admin";
-import {
-  getAlertNotificationConfigs,
-  type AlertNotificationConfig,
-} from "@repo/supabase/queries/alerts/notification-config";
+import { getAlertNotificationConfigs } from "@repo/supabase/queries/alerts/notification-config";
 import { PageHeader } from "@/components/shared/page/page-header";
 import { NotificationsEditor, type EnvNotifyView } from "@/components/alerts/notifications-editor";
 import { defaultRoute } from "@repo/alerting/notify";
@@ -15,12 +12,8 @@ export const dynamic = "force-dynamic";
 const ALL_ENVS: Env[] = ["prod", "staging", "dev"];
 
 export default async function AlertNotificationsPage() {
-  let rows: AlertNotificationConfig[] = [];
-  try {
-    rows = await getAlertNotificationConfigs(supabaseAdmin);
-  } catch {
-    // Table unreachable — page renders code defaults.
-  }
+  // No catch: an editor filled with the code defaults would save them over the real addresses.
+  const rows = await getAlertNotificationConfigs(supabaseAdmin);
   const byEnv = new Map(rows.map((r) => [r.env, r]));
 
   const envs: EnvNotifyView[] = ALL_ENVS.map((alertEnv) => {

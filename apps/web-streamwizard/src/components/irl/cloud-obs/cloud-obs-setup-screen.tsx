@@ -2,6 +2,7 @@
 
 import type { IngestStreamKey } from "@repo/supabase/queries/ingest/ingest";
 import { FeatureDisabledBanner } from "@/components/shared/feature-disabled-banner";
+import { ObsLoadError } from "@/components/shared/obs/obs-load-error";
 import { ObsSetupStepper } from "@/components/irl/obs-setup-stepper";
 import { ObsDesktopPreview } from "@/components/irl/obs-desktop-preview";
 import { ALERTS_SCENE_NAME } from "@/lib/obs/obs-irl";
@@ -26,6 +27,8 @@ export function CloudObsSetupScreen({
   ingestKeys,
   launching,
   launchError,
+  loadError,
+  onRetryLoad,
   togglingContainer,
   hasOpenedViewer,
   ingestWired,
@@ -44,6 +47,8 @@ export function CloudObsSetupScreen({
   ingestKeys: IngestStreamKey[];
   launching: boolean;
   launchError: string | null;
+  loadError: string | null;
+  onRetryLoad: () => void;
   togglingContainer: boolean;
   hasOpenedViewer: boolean;
   /** The "IRL" scene already holds the StreamWizard ingest source. */
@@ -57,6 +62,7 @@ export function CloudObsSetupScreen({
   return (
     <div className="w-full space-y-6">
       {!canInteract && <FeatureDisabledBanner />}
+      {loadError && <ObsLoadError message={loadError} onRetry={onRetryLoad} />}
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
         <ObsDesktopPreview
@@ -79,6 +85,7 @@ export function CloudObsSetupScreen({
             launching={launching}
             togglingContainer={togglingContainer}
             launchError={launchError}
+            loadFailed={loadError !== null}
             onLaunch={onLaunch}
             onStartContainer={onStartContainer}
             obsStatus={obs.status}

@@ -83,7 +83,7 @@ pub struct DatagramInfo {
 /// [`Sender::add_link`] and after every rebind) before it is used: e.g.
 /// `android_setsocknetwork` on its raw fd (`AsRawFd`). An error leaves the
 /// link without that socket (start and `add_link` fail; a rebind keeps the
-/// old socket).
+/// old socket and is tried again until it works).
 pub type SocketSetup = Arc<dyn Fn(&UdpSocket) -> io::Result<()> + Send + Sync>;
 
 /// One more link of a session ([`SenderConfig::links`],

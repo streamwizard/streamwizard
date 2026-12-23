@@ -15,7 +15,8 @@ internal val sessionJson = Json {
 
 /**
  * supabase-kt [SessionManager] that keeps the session encrypted with a Keystore key.
- * An unreadable or undecodable session is wiped and reported as "no session" (logged out).
+ * A session that can never be read is wiped and reported as "no session" (logged out); while the
+ * Keystore fails [loadSession] throws its error and the session stays stored ([EncryptedStore]).
  */
 class SecureSessionManager(
     private val store: EncryptedStore,

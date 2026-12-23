@@ -66,6 +66,18 @@ describe("markdownToHtml", () => {
     );
   });
 
+  test("blank lines between and inside items stay in the list, and the ones after it end it", () => {
+    expect(markdownToHtml("- one\n\n\n- two\n\n\n  more of two\n\n\nAfter")).toBe(
+      "<ul><li><p>one</p></li><li><p>two</p><p>more of two</p></li></ul><p>After</p>",
+    );
+  });
+
+  // Reading on from every blank line would take minutes here, far over the time one test gets.
+  test("a list with very many blank lines in it", () => {
+    const gap = "\n".repeat(200_000);
+    expect(markdownToHtml(`- one${gap}- two${gap}After`)).toBe("<ul><li><p>one</p></li><li><p>two</p></li></ul><p>After</p>");
+  });
+
   test("two kinds of list are two lists", () => {
     expect(markdownToHtml("- one\n1. first")).toBe("<ul><li><p>one</p></li></ul><ol><li><p>first</p></li></ol>");
   });

@@ -1,10 +1,10 @@
 "use client";
 
-import { useTransition } from "react";
 import { toast } from "sonner";
 import { BellOff, ChevronDown } from "lucide-react";
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@repo/ui";
 import { silenceAlert } from "@/actions/alerts/silence";
+import { useActionTransition } from "@/hooks/use-action-transition";
 
 const DURATIONS = [
   { label: "1 hour", hours: 1 },
@@ -13,7 +13,7 @@ const DURATIONS = [
 ];
 
 export function SilenceMenu({ stateId, silenced }: { stateId: string; silenced: boolean }) {
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useActionTransition();
   const silence = async (hours: number | null) => {
     const { error } = await silenceAlert(stateId, hours);
     if (error) toast.error(error);

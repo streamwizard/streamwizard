@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { loadWithRetry } from "../../../../lib/load-with-retry";
 import { subscribeToWsRoom } from "../../lib/ws-store";
 import type { OverlayItem, OverlayScene } from "../../types/item";
 import {
@@ -140,19 +141,18 @@ export function EmoteWidgetRenderer({ item, scene, isEditor = false }: EmoteWidg
   );
   const { assets } = useChatAssets(fetcher, { providers });
 
-  // The channel's own emotes, for bursts. Loaded once; a failure just means
-  // bursts fall back to the emotes in the message, then Kappa.
+  // The channel's own emotes, for bursts. Until they load, bursts fall back to
+  // the emotes in the message, then Kappa.
   const [channelEmotes, setChannelEmotes] = useState<ChannelEmoteMap>({});
   useEffect(() => {
     if (!fetcher) return;
-    let cancelled = false;
-    void fetcher("emotes", { provider: "twitch" }).then((body) => {
-      const emotes = (body as { emotes?: ChannelEmoteMap } | null)?.emotes;
-      if (!cancelled && emotes && typeof emotes === "object") setChannelEmotes(emotes);
+    return loadWithRetry(() => fetcher("emotes", { provider: "twitch" }), {
+      label: "channel emotes",
+      onLoaded: (body) => {
+        const emotes = (body as { emotes?: ChannelEmoteMap } | null)?.emotes;
+        if (emotes && typeof emotes === "object") setChannelEmotes(emotes);
+      },
     });
-    return () => {
-      cancelled = true;
-    };
   }, [fetcher]);
 
   const engineRef = useRef<EmoteEngine | null>(null);

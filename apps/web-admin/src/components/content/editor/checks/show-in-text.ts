@@ -1,5 +1,6 @@
 import type { Editor } from "@tiptap/react";
 import { Selection } from "@tiptap/pm/state";
+import type { EditorView } from "@tiptap/pm/view";
 import type { CheckCode } from "@repo/cms/publish/readiness";
 import { selectionAtPlace, type BlockPlace } from "@/lib/cms/editor/check-place";
 import { showPlace } from "../show-place";
@@ -19,13 +20,20 @@ export function focusIn(holder: HTMLElement): void {
   (control ?? holder).focus({ preventScroll: true });
 }
 
+/** To the text, without scrolling. One that can't be edited doesn't take focus by itself. */
+export function focusEditor(view: EditorView): void {
+  if (view.editable) return view.focus();
+  view.dom.tabIndex = -1;
+  view.dom.focus({ preventScroll: true });
+}
+
 /**
- * Puts the cursor at the place of a check and scrolls there. Without a place:
+ * Puts the cursor at the place of a check, or just at a place, and scrolls there. Without a place:
  * at the top. False when the text no longer has that place.
  */
 export function showInText(
   { view }: Editor,
-  code: CheckCode,
+  code: CheckCode | null,
   place: BlockPlace | null,
   unfold: (sectionId: string) => void,
 ): boolean {
@@ -39,12 +47,7 @@ export function showInText(
   const block = at instanceof HTMLElement ? at : (at?.parentElement ?? view.dom);
   // In the middle, with the text around it. The top of something tall would be off screen there.
   showPlace(block, unfold, ({ height }) => (height > window.innerHeight / 2 ? "start" : "center"));
-  if (view.editable) view.focus();
-  else {
-    // Then the editor doesn't take focus by itself.
-    view.dom.tabIndex = -1;
-    view.dom.focus({ preventScroll: true });
-  }
+  focusEditor(view);
 
   if (code === "image_missing_alt") {
     // The bar with its button comes with the selection, a frame later.

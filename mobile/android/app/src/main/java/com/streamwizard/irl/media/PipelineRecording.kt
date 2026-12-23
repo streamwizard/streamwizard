@@ -30,6 +30,9 @@ internal class PipelineRecording(
 
     /** Set while [recorder] is a stream recording (SWIRL-199); under the lock. */
     private var streamRecording: StreamRecordingRun? = null
+
+    /** A stream recording between parts: the last video restart left no encoder to record. Under the lock. */
+    private var waitingForVideo: StreamRecordingRun? = null
     private val recordingPolicy = StreamRecordingPolicy()
 
     /**
@@ -49,16 +52,25 @@ internal class PipelineRecording(
      * ([continueStreamRecording]), or null. The restart stops the recording either way.
      */
     fun continuingStreamRecording(): StreamRecordingRun? {
+        waitingForVideo?.let { return it }
         val streamRun = streamRecording
         val continues = streamRun != null && recordingPolicy.continuesAfterVideoRestart(recorder?.endReason)
         return streamRun.takeIf { continues }
     }
 
-    /** After a video restart: [streamRun] goes on in its next part on the new encoder. */
+    /**
+     * After a video restart: [streamRun] goes on in its next part on the new encoder. Without one
+     * (the camera or encoder did not start) it waits for the next restart; a part that cannot be
+     * created ends it.
+     */
     fun continueStreamRecording(streamRun: StreamRecordingRun) {
+        if (encoderInfo() == null) {
+            waitingForVideo = streamRun
+            return
+        }
         val part = streamRun.parts.incrementAndGet()
         val rec = startRecorderLocked(streamRun.layout.partDir(streamRun.dir, part), streamRun.onEnded, streamRun.layout, part, streamRun.parts)
-        if (rec != null) streamRecording = streamRun
+        if (rec != null) streamRecording = streamRun else streamRun.onEnded(StreamRecordingPolicy.EndReason.CANNOT_CREATE)
     }
 
     /**
@@ -97,6 +109,7 @@ internal class PipelineRecording(
                 firstPart = part,
                 partUs = mp4?.partUs,
                 nextPart = parts::incrementAndGet,
+                onPartFailed = mp4?.onPartFailed ?: {},
             )
         } catch (e: IllegalStateException) {
             setError(e.message)
@@ -122,7 +135,7 @@ internal class PipelineRecording(
      * for the disk. The streamer's recordings share their folder: the layout's stem tells them apart.
      */
     fun stopStreamRecording(dir: File, layout: StreamRecordingLayout) {
-        val run = streamRecording ?: return
+        val run = streamRecording ?: waitingForVideo ?: return
         if (run.dir != dir || run.layout != layout) return
         stopRecording()
     }
@@ -132,6 +145,7 @@ internal class PipelineRecording(
      * logs its summary there (returns null); the camera test's waits (up to 5 s) for its summary.
      */
     fun stopRecording(): LocalRecorder.Summary? {
+        waitingForVideo = null
         val rec = recorder ?: return null
         fanOut.remove(rec)
         recorder = null

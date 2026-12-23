@@ -1,49 +1,25 @@
 "use client";
 
 import type { CSSProperties } from "react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ClipsWidgetConfig, DisplayFieldKey, ClipDataRow } from "../../types/clips";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { ClipsWidgetConfig, DisplayFieldKey } from "../../types/clips";
 import { formatClipField } from "../../lib/format-clip-fields";
 import { reportOverlayActivity } from "../../lib/overlay-activity";
+import { CLIP_SLOT_COUNT, ClipRotation, type ClipRotationView, type NextClipResult } from "./clip-rotation";
 import { describeMediaError } from "./media-error";
 
-/** Opaque to the renderer — handed back to `fetchNextClip` to continue the rotation. */
-export type ClipRotationCursor = unknown;
-
-export interface NextClipResult {
-  clip: ClipDataRow;
-  videoUrl: string;
-  cursor: ClipRotationCursor;
-}
-
-export interface ClipsWidgetRendererProps {
+export interface ClipsWidgetRendererProps<TCursor> {
   /**
    * Fetches the next clip to play, already carrying a playable URL. Called once
    * per transition; the renderer keeps one clip buffered ahead so this never
-   * blocks what is on screen. Returns null when nothing matches the filters.
+   * blocks what is on screen. Must be stable: a new one starts the rotation over.
    */
-  fetchNextClip: (
-    cursor: ClipRotationCursor,
-    excludeClipIds: string[]
-  ) => Promise<NextClipResult | null>;
+  fetchNextClip: (cursor: TCursor | null, excludeClipIds: string[]) => Promise<NextClipResult<TCursor>>;
   /** Composite config including display field visibility, layout, and playback settings. */
   config: ClipsWidgetConfig;
 }
 
-/** How long a clip stays ineligible for a random re-draw. */
-const RECENTLY_PLAYED_MS = 10 * 60 * 1000;
-
-/** Give up waiting for `canplay` and swap anyway rather than freezing the rotation. */
-const BUFFER_TIMEOUT_MS = 8000;
-
-const SLOT_COUNT = 3;
-
 const DEFAULT_FIELD_LAYOUT = { x: 0, y: 88, w: 100, h: 12, fontSize: 16 };
-
-type Slot = {
-  clip: ClipDataRow;
-  videoUrl: string;
-};
 
 const EMPTY_STATE_STYLE: CSSProperties = {
   width: "100%",
@@ -59,15 +35,10 @@ const EMPTY_STATE_STYLE: CSSProperties = {
 
 /**
  * Three `<video>` elements in a ring: one visible, one fully buffered behind it,
- * one being fetched. A clip transition promotes the buffered element and starts
- * the next fetch, so the widget never shows a loading state mid-rotation.
+ * one being fetched (see ClipRotation). While there is no clip to play the
+ * widget is transparent, so a failed load never covers the stream.
  */
-export function ClipsWidgetRenderer({
-  fetchNextClip,
-  config,
-}: ClipsWidgetRendererProps) {
-  const isRandomMode = config.sort === "random";
-
+export function ClipsWidgetRenderer<TCursor>({ fetchNextClip, config }: ClipsWidgetRendererProps<TCursor>) {
   const clipCrossfadeMs = useMemo(() => {
     if (config.clipTransition !== "crossfade") return 0;
     return Math.min(3000, Math.max(200, config.clipTransitionMs));
@@ -83,235 +54,31 @@ export function ClipsWidgetRenderer({
     [clipCrossfadeMs]
   );
 
-  const [slots, setSlots] = useState<(Slot | null)[]>(() =>
-    Array.from({ length: SLOT_COUNT }, () => null)
-  );
-  const [activeSlot, setActiveSlot] = useState(0);
-  const [status, setStatus] = useState<"initial" | "playing" | "empty">("initial");
+  const [view, setView] = useState<ClipRotationView>({ status: "waiting", activeSlot: 0, clip: null });
+  const { activeSlot, clip: currentClip } = view;
+  const playing = view.status === "playing";
 
   const videoRefs = useRef<(HTMLVideoElement | null)[]>(
-    Array.from({ length: SLOT_COUNT }, () => null)
+    Array.from({ length: CLIP_SLOT_COUNT }, () => null)
   );
-  const cursorRef = useRef<ClipRotationCursor>(null);
-  const recentlyPlayedRef = useRef<Map<string, number>>(new Map());
-  const transitioningRef = useRef(false);
-  const mountedRef = useRef(true);
-  /** Serialises fetches — two transitions must not race for the same cursor. */
-  const fillQueueRef = useRef<Promise<unknown>>(Promise.resolve());
-  /** Mirrors `slots` for reads inside async work, where state would be stale. */
-  const slotsRef = useRef<(Slot | null)[]>(slots);
+  const rotationRef = useRef<ClipRotation<TCursor> | null>(null);
+  // Read by the rotation, which must not start over on every config edit.
+  const settingsRef = useRef({ random: false, crossfadeMs: 0 });
+  settingsRef.current = { random: config.sort === "random", crossfadeMs: clipCrossfadeMs };
 
   useEffect(() => {
-    slotsRef.current = slots;
-  }, [slots]);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
-  const recentlyPlayedIds = useCallback((): string[] => {
-    if (!isRandomMode) return [];
-    const now = Date.now();
-    const ids: string[] = [];
-    for (const [clipId, playedAt] of recentlyPlayedRef.current) {
-      if (now - playedAt > RECENTLY_PLAYED_MS) {
-        recentlyPlayedRef.current.delete(clipId);
-      } else {
-        ids.push(clipId);
-      }
-    }
-    return ids;
-  }, [isRandomMode]);
-
-  /** Resolves once the element can play through, or once we stop waiting on it. */
-  const waitForBuffer = useCallback(
-    (el: HTMLVideoElement, slotIndex: number): Promise<void> => {
-      if (el.readyState >= 3) return Promise.resolve();
-
-      return new Promise<void>((resolve) => {
-        let settled = false;
-        const finish = (reason: string) => {
-          if (settled) return;
-          settled = true;
-          el.removeEventListener("canplay", onCanPlay);
-          el.removeEventListener("error", onError);
-          window.clearTimeout(timeoutId);
-          if (reason !== "canplay") {
-            console.warn(
-              `[clips] slot ${slotIndex} buffer ended on "${reason}"`,
-              describeMediaError(el)
-            );
-          }
-          resolve();
-        };
-        const onCanPlay = () => finish("canplay");
-        const onError = () => finish("error");
-        const timeoutId = window.setTimeout(
-          () => finish(`timeout after ${BUFFER_TIMEOUT_MS}ms`),
-          BUFFER_TIMEOUT_MS
-        );
-        el.addEventListener("canplay", onCanPlay);
-        el.addEventListener("error", onError);
-      });
-    },
-    []
-  );
-
-  /**
-   * Loads the next clip into `slotIndex` and buffers it. Queued rather than
-   * dropped when another fill is in flight: a clip ending mid-prefetch must wait
-   * its turn, not bail and leave the rotation stuck.
-   */
-  const fillSlot = useCallback(
-    (slotIndex: number): Promise<boolean> => {
-      const run = async (): Promise<boolean> => {
-        try {
-          const excluded = recentlyPlayedIds();
-          console.debug(`[clips] slot ${slotIndex}: requesting next clip`, {
-            excludedCount: excluded.length,
-          });
-
-          const next = await fetchNextClip(cursorRef.current, excluded);
-          if (!mountedRef.current) return false;
-          if (!next) {
-            console.warn(`[clips] slot ${slotIndex}: no clip returned`);
-            return false;
-          }
-
-          console.debug(`[clips] slot ${slotIndex}: got clip`, {
-            title: next.clip.title,
-            clipId: next.clip.clipId,
-            videoUrl: next.videoUrl,
-          });
-
-          cursorRef.current = next.cursor;
-          const slot = { clip: next.clip, videoUrl: next.videoUrl };
-          slotsRef.current = slotsRef.current.map((existing, i) =>
-            i === slotIndex ? slot : existing
-          );
-          setSlots(slotsRef.current);
-
-          const el = videoRefs.current[slotIndex];
-          if (!el) {
-            // Previously silent, and it meant the clip never played: the fill
-            // had nowhere to attach a src.
-            console.error(
-              `[clips] slot ${slotIndex}: no <video> element to load into`
-            );
-            return false;
-          }
-
-          el.src = next.videoUrl;
-          el.load();
-          await waitForBuffer(el, slotIndex);
-          console.debug(`[clips] slot ${slotIndex}: buffered`, {
-            readyState: el.readyState,
-            duration: el.duration,
-            ...describeMediaError(el),
-          });
-          return true;
-        } catch (err) {
-          console.error(`[clips] slot ${slotIndex}: fill failed`, err);
-          return false;
-        }
-      };
-
-      const chained = fillQueueRef.current.then(run, run);
-      fillQueueRef.current = chained.catch(() => undefined);
-      return chained;
-    },
-    [fetchNextClip, recentlyPlayedIds, waitForBuffer]
-  );
-
-  // First clip: fill the visible slot, then buffer the one behind it.
-  useEffect(() => {
-    let cancelled = false;
-
-    void (async () => {
-      console.debug("[clips] widget mounted, loading first clip");
-      const ok = await fillSlot(0);
-      if (cancelled || !mountedRef.current) return;
-
-      if (!ok) {
-        console.warn("[clips] first clip failed — showing empty state");
-        setStatus("empty");
-        return;
-      }
-
-      setStatus("playing");
-      videoRefs.current[0]
-        ?.play()
-        .catch((err) => console.warn("[clips] slot 0 autoplay rejected", err));
-      reportOverlayActivity("clip_played");
-      await fillSlot(1);
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-    // Rotation restarts only when the widget's clip source changes.
-  }, [fetchNextClip]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const advance = useCallback(async () => {
-    if (transitioningRef.current) {
-      console.debug("[clips] advance ignored — transition already running");
-      return;
-    }
-    transitioningRef.current = true;
-
-    try {
-      const current = activeSlot;
-      const nextSlot = (current + 1) % SLOT_COUNT;
-      const followingSlot = (current + 2) % SLOT_COUNT;
-      console.debug(`[clips] advancing ${current} -> ${nextSlot}`);
-
-      // The buffered slot may be missing if the previous fetch failed — fetch it
-      // now. Costs a visible pause, but only in the already-degraded case.
-      if (!slotsRef.current[nextSlot]) {
-        console.warn(
-          `[clips] slot ${nextSlot} was not buffered — fetching inline (visible stall)`
-        );
-        const filled = await fillSlot(nextSlot);
-        if (!filled || !mountedRef.current) return;
-      }
-
-      const nextEl = videoRefs.current[nextSlot];
-      if (nextEl) {
-        await waitForBuffer(nextEl, nextSlot);
-        if (!mountedRef.current) return;
-        nextEl.currentTime = 0;
-        nextEl
-          .play()
-          .catch((err) =>
-            console.warn(`[clips] slot ${nextSlot} play rejected`, err)
-          );
-      }
-
-      const outgoing = slotsRef.current[current];
-      if (outgoing) {
-        recentlyPlayedRef.current.set(outgoing.clip.clipId, Date.now());
-      }
-
-      setActiveSlot(nextSlot);
-      reportOverlayActivity("clip_played");
-
-      // Let the crossfade finish before stopping the clip that just left.
-      const outgoingEl = videoRefs.current[current];
-      if (outgoingEl) {
-        window.setTimeout(() => {
-          outgoingEl.pause();
-        }, clipCrossfadeMs);
-      }
-
-      // Refill the slot we just vacated so one clip is always buffered ahead.
-      void fillSlot(followingSlot);
-    } finally {
-      transitioningRef.current = false;
-    }
-  }, [activeSlot, fillSlot, waitForBuffer, clipCrossfadeMs]);
+    const rotation = new ClipRotation<TCursor>({
+      fetchNextClip,
+      player: (slot) => videoRefs.current[slot] ?? null,
+      onView: (next) => {
+        setView(next);
+        if (next.status === "playing") reportOverlayActivity("clip_played");
+      },
+      settings: () => settingsRef.current,
+    });
+    rotationRef.current = rotation;
+    return rotation.start();
+  }, [fetchNextClip]);
 
   useEffect(() => {
     for (const el of videoRefs.current) {
@@ -321,19 +88,8 @@ export function ClipsWidgetRenderer({
     }
   }, [config.clipMuted, config.clipVolume]);
 
-  const currentClip = slots[activeSlot]?.clip;
-
-  // The players stay mounted in every state. Returning a bare status message
-  // instead would unmount them, and the first fill runs before the widget has
-  // any clip — with no element to attach it to, the first clip's src was never
-  // set and it silently never played.
-  const statusMessage =
-    status === "initial"
-      ? "Loading clips…"
-      : status === "empty"
-        ? "No clips match this widget."
-        : null;
-
+  // The players stay mounted in every state: the first clip loads into one
+  // before there is anything to show.
   return (
     <div
       style={{
@@ -341,10 +97,10 @@ export function ClipsWidgetRenderer({
         width: "100%",
         height: "100%",
         overflow: "hidden",
-        background: "#000",
+        background: playing ? "#000" : "transparent",
       }}
     >
-      {Array.from({ length: SLOT_COUNT }, (_, slotIndex) => (
+      {Array.from({ length: CLIP_SLOT_COUNT }, (_, slotIndex) => (
         <video
           key={slotIndex}
           ref={(el) => {
@@ -356,16 +112,13 @@ export function ClipsWidgetRenderer({
             width: "100%",
             height: "100%",
             objectFit: "contain",
-            opacity: activeSlot === slotIndex ? 1 : 0,
+            opacity: playing && activeSlot === slotIndex ? 1 : 0,
             zIndex: activeSlot === slotIndex ? 1 : 0,
             ...videoOpacityTransitionStyle,
           }}
           muted={config.clipMuted}
           playsInline
-          onEnded={() => {
-            console.debug(`[clips] slot ${slotIndex}: ended`);
-            if (activeSlot === slotIndex) void advance();
-          }}
+          onEnded={() => rotationRef.current?.finished(slotIndex)}
           onError={() => {
             // The element never sees the HTTP status behind the failure — a
             // proxy 502/503 arrives here as a bare MEDIA_ERR_SRC_NOT_SUPPORTED.
@@ -374,18 +127,18 @@ export function ClipsWidgetRenderer({
               `[clips] slot ${slotIndex}: video error`,
               describeMediaError(videoRefs.current[slotIndex])
             );
-            if (activeSlot === slotIndex) void advance();
+            rotationRef.current?.finished(slotIndex);
           }}
         />
       ))}
 
-      {statusMessage ? (
+      {view.status === "empty" ? (
         <div style={{ ...EMPTY_STATE_STYLE, position: "absolute", inset: 0, zIndex: 4 }}>
-          {statusMessage}
+          No clips match this widget.
         </div>
       ) : null}
 
-      {currentClip && !statusMessage ? (
+      {currentClip ? (
         <div style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
           {config.displayFieldOrder.map((key: DisplayFieldKey) => {
             if (!config.displayFields[key]) return null;

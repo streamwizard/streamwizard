@@ -3,8 +3,9 @@ import "server-only";
 import { cache } from "react";
 import { createClient } from "@repo/supabase/next/server";
 import {
-  getRecentStreamsForBroadcaster,
   getBulkStreamPeakViewers,
+  getLastViewerSample,
+  getPastStreams,
 } from "@repo/supabase/queries/stream/analytics";
 import type { RecentStream } from "@/types/stream-analytics";
 
@@ -12,33 +13,20 @@ export const getRecentStreamsData = cache(
   async (broadcasterId: string, excludeStreamId?: string): Promise<RecentStream[]> => {
     const supabase = await createClient();
 
-    const streams = await getRecentStreamsForBroadcaster(supabase, broadcasterId, 6);
+    const streams = await getPastStreams(supabase, broadcasterId, { excludeStreamId, limit: 5 });
 
-    const filtered = excludeStreamId
-      ? streams.filter((s) => s.stream_id !== excludeStreamId).slice(0, 5)
-      : streams.slice(0, 5);
+    const [peakViewers, lastSamples] = await Promise.all([
+      getBulkStreamPeakViewers(supabase, streams.map((s) => s.stream_id)),
+      Promise.all(streams.map((s) => getLastViewerSample(supabase, s.stream_id))),
+    ]);
 
-    if (filtered.length === 0) return [];
-
-    const streamIds = filtered.map((s) => s.stream_id!).filter(Boolean);
-    const peakViewersMap = await getBulkStreamPeakViewers(supabase, streamIds);
-
-    return filtered.map((s) => {
-      let durationSeconds: number | null = null;
-      if (s.stream_started_at && s.stream_ended_at) {
-        durationSeconds = Math.floor(
-          (new Date(s.stream_ended_at).getTime() - new Date(s.stream_started_at).getTime()) / 1000
-        );
-      }
-      return {
-        streamId: s.stream_id!,
-        title: s.title,
-        categoryName: s.category_name,
-        startedAt: s.stream_started_at,
-        endedAt: s.stream_ended_at,
-        durationSeconds,
-        peakViewers: peakViewersMap.get(s.stream_id!) ?? 0,
-      };
-    });
+    return streams.map((stream, i) => ({
+      streamId: stream.stream_id,
+      title: lastSamples[i]?.title ?? null,
+      categoryName: lastSamples[i]?.game_name ?? null,
+      startedAt: stream.started_at,
+      durationSeconds: lastSamples[i]?.offset_seconds ?? null,
+      peakViewers: peakViewers.get(stream.stream_id) ?? 0,
+    }));
   }
 );

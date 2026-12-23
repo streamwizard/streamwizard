@@ -11,6 +11,7 @@ import {
   type ProfileLink,
 } from "@repo/cms";
 import { focusPointOf, objectPosition } from "@repo/cms/focus-point";
+import { isRecord } from "@repo/schemas/is-record";
 import type { ArticleData } from "@/components/public/cms/cms-article";
 import { toChallengeSummary, toChallengeView, type ChallengeSummary } from "./challenge";
 import type { AssetRecord } from "./images";
@@ -123,6 +124,8 @@ export function isListable(row: Pick<PublishedRow, "noindex" | "canonical_url">)
 export interface PublicAuthor {
   id: string;
   slug: string;
+  /** Slugs their page had before. A deleted author has none here. */
+  oldSlugs?: string[];
   name: string;
   roleTitle: string | null;
   avatarKey: string | null;
@@ -141,6 +144,8 @@ export interface Term {
 export interface PublicCategory extends Term {
   /** What only its own page shows. A draft's preview goes without. */
   description?: string | null;
+  /** Slugs its page had before. */
+  oldSlugs?: string[];
 }
 
 export interface PublicTaxonomy {
@@ -192,9 +197,6 @@ export const LONG_DATE = new Intl.DateTimeFormat("en", { day: "numeric", month: 
 type ImageUrl = (key: string) => string;
 
 const DIFFICULTIES = new Set(Object.keys(DIFFICULTY_LABELS));
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const asDoc = (value: unknown): Doc => migrateDoc(value).doc;
 

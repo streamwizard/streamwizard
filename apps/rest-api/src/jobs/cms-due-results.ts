@@ -2,7 +2,7 @@ import { asScheduleFailureCode, scheduleFailureReason, type ScheduleFailureCode 
 import { reportError } from "@repo/sentry";
 import type { DueResult } from "@/jobs/cms-scheduler";
 
-/** A row of cms_finish_scheduled: the post went live, waits for another try, or is a draft again. */
+/** A row of cms_finish_scheduled: the post went live, waits for another try, or didn't make it. */
 export interface ClaimedPost {
   content_id: string;
   scheduled_by: string | null;

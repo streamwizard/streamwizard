@@ -282,8 +282,7 @@ impl Respond for MissLimitedApi {
             429 => ResponseTemplate::new(429)
                 .insert_header("Retry-After", answer.retry_after.unwrap().to_string())
                 .set_body_json(serde_json::json!({ "error": "Too many unknown sessions" })),
-            _ => ResponseTemplate::new(404)
-                .set_body_json(serde_json::json!({ "error": "Session not found" })),
+            _ => revoked(),
         };
         template.set_delay(st.delay)
     }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
+import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatTicketNumber } from "@repo/supabase/queries/tickets/tickets";
 import {
@@ -19,6 +19,7 @@ import {
 } from "@repo/ui";
 import { changeTicketFromDashboard, claimTicketFromDashboard, closeTicketFromDashboard } from "@/actions/discord/tickets";
 import { toastResult } from "@/components/discord/toast-result";
+import { useActionTransition } from "@/hooks/use-action-transition";
 
 interface TicketActionsProps {
   ticketNumber: number;
@@ -36,8 +37,8 @@ const REASON_MAX = 1000;
 export function TicketActions({ ticketNumber, claimed, claiming, linked }: TicketActionsProps) {
   const reasonId = useId();
   const [reason, setReason] = useState("");
-  const [claimPending, startClaim] = useTransition();
-  const [closing, startClose] = useTransition();
+  const [claimPending, startClaim] = useActionTransition();
+  const [closing, startClose] = useActionTransition();
   const busy = claimPending || closing;
   const unlinkedHint = "Link your Discord account in StreamWizard to work tickets from here";
 
@@ -119,7 +120,7 @@ export function TicketActions({ ticketNumber, claimed, claiming, linked }: Ticke
  */
 export function TicketClaimButton({ ticketNumber }: { ticketNumber: number }) {
   const router = useRouter();
-  const [pending, start] = useTransition();
+  const [pending, start] = useActionTransition();
 
   const claim = () =>
     start(async () => {

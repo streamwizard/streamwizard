@@ -169,3 +169,60 @@ async fn a_failing_transition_is_given_up_after_its_window() {
     })
     .await;
 }
+
+/// Changes user 1's saved bitrate limit; the status shows when it is used.
+fn save_limit(s: &Stack, kbps: u32) {
+    let u = user(1);
+    s.rest.lock().configs.get_mut(&u).unwrap()["settings"]["low_bitrate_kbps"] = json!(kbps);
+    s.ws.push(frame(&u, "auto_switcher_config", json!({"user_id": u})));
+}
+
+async fn limit_in_use(s: &Stack, kbps: f64) {
+    s.feed(1, 750, good).await;
+    wait_for("the saved settings in the status", 3_000, || {
+        s.last_status(&user(1))["payload"]["settings"]["low_bitrate_kbps"].as_f64() == Some(kbps)
+    })
+    .await;
+}
+
+fn full_loads(s: &Stack) -> usize {
+    let st = s.rest.lock();
+    let all = st.log.iter().filter(|(_, p, _)| p.ends_with("/configs"));
+    all.count()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_failed_config_reload_is_made_up_for_by_a_full_load() {
+    bounded(async {
+        let s = stack(1, false).await;
+        s.ready().await;
+        // Past the full load the first feed connect asks for.
+        tokio::time::sleep(Duration::from_millis(1_500)).await;
+        let before = full_loads(&s);
+        s.rest.lock().fail_config = vec![503];
+        save_limit(&s, 900);
+        limit_in_use(&s, 900.0).await;
+        assert_eq!(full_loads(&s), before + 1, "once, then no more");
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_failed_full_load_after_the_start_is_retried() {
+    bounded(async {
+        let s = stack(1, false).await;
+        s.ready().await;
+        tokio::time::sleep(Duration::from_millis(1_500)).await;
+        let before = full_loads(&s);
+        {
+            let mut st = s.rest.lock();
+            st.fail_config = vec![503];
+            st.configs_status = Some(503);
+        }
+        save_limit(&s, 900);
+        wait_for("retries", 3_000, || full_loads(&s) >= before + 3).await;
+        s.rest.lock().configs_status = None;
+        limit_in_use(&s, 900.0).await;
+    })
+    .await;
+}

@@ -31,15 +31,18 @@ function relativeTime(iso: string | null): string {
   return days === 1 ? "a day ago" : `${days} days ago`;
 }
 
-export function RestoreDraftDialog({ open, savedAt, onRestore, onDiscard }: OverlayDraftPrompt) {
+export function RestoreDraftDialog({ open, savedAt, savedElsewhere, onRestore, onDiscard }: OverlayDraftPrompt) {
   return (
-    <AlertDialog open={open} onOpenChange={(next) => !next && onDiscard()}>
+    // Only the buttons answer it: Escape would throw away the unsaved changes.
+    <AlertDialog open={open}>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Pick up where you left off?</AlertDialogTitle>
           <AlertDialogDescription>
             You have changes from {relativeTime(savedAt)} that were never saved. Bring
             them back, or start from the version that is saved.
+            {savedElsewhere &&
+              " This overlay was also saved somewhere else since. If you restore and save, your changes replace that version."}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

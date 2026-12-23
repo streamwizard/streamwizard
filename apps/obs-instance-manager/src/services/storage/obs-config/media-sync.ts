@@ -1,6 +1,5 @@
-import { lstat } from "node:fs/promises";
-import { join } from "node:path";
 import { debug } from "@/utils/logger";
+import { openContained, type ContainedFile } from "@/services/storage/contained-file";
 import { isSyncedMediaPath } from "@/services/storage/obs-sync-policy";
 import { copyObject, deleteKeys, uploadFile } from "@/services/storage/s3-objects";
 import { loadManifest, saveManifest, type SyncManifest } from "./manifest";
@@ -10,21 +9,27 @@ import { localMediaDir, s3MediaPrefix } from "./paths";
 // The media routes change one file at a time under the instance lock, so they
 // sync just that key instead of the whole dir.
 
-async function trackMediaFile(manifest: SyncManifest, instanceId: string, relPath: string): Promise<void> {
-  const st = await lstat(join(localMediaDir(instanceId), relPath));
-  manifest.media[relPath] = { size: st.size, mtimeMs: st.mtimeMs, hash: "", source: "overlay" };
+function trackMediaFile(manifest: SyncManifest, relPath: string, file: ContainedFile): void {
+  manifest.media[relPath] = { size: file.size, mtimeMs: file.mtimeMs, hash: "", source: "overlay" };
+}
+
+// Never creates a manifest: only a pull does (see manifest.ts).
+async function updateManifest(instanceId: string, change: (manifest: SyncManifest) => void): Promise<void> {
+  const manifest = await loadManifest(instanceId);
+  if (!manifest) return;
+  change(manifest);
+  await saveManifest(instanceId, manifest);
 }
 
 export async function pushObsMediaFile(userId: string, instanceId: string, relPath: string): Promise<void> {
   if (!isSyncedMediaPath(relPath)) return;
-  const abs = join(localMediaDir(instanceId), relPath);
-  const st = await lstat(abs);
-  if (!st.isFile()) return;
-
-  await uploadFile(`${s3MediaPrefix(userId, instanceId)}${relPath}`, abs, st.size);
-  const manifest = await loadManifest(instanceId);
-  await trackMediaFile(manifest, instanceId, relPath);
-  await saveManifest(instanceId, manifest);
+  const file = await openContained(localMediaDir(instanceId), relPath);
+  try {
+    await uploadFile(`${s3MediaPrefix(userId, instanceId)}${relPath}`, file);
+    await updateManifest(instanceId, (manifest) => trackMediaFile(manifest, relPath, file));
+  } finally {
+    await file.close();
+  }
   debug("s3", `pushed media object ${relPath} for instance ${instanceId}`);
 }
 
@@ -34,20 +39,23 @@ export async function pushObsMediaFile(userId: string, instanceId: string, relPa
 // name, so the next full push uploads the new one and deletes the old one.
 export async function moveObsMediaFile(userId: string, instanceId: string, fromRel: string, toRel: string): Promise<void> {
   const prefix = s3MediaPrefix(userId, instanceId);
-  const abs = join(localMediaDir(instanceId), toRel);
-
+  const file = await openContained(localMediaDir(instanceId), toRel);
   try {
-    await copyObject(`${prefix}${fromRel}`, `${prefix}${toRel}`);
-  } catch (e) {
-    debug("s3", `copy failed for ${prefix}${fromRel}, uploading instead: ${(e as Error).message}`);
-    await uploadFile(`${prefix}${toRel}`, abs, (await lstat(abs)).size);
-  }
-  await deleteKeys([`${prefix}${fromRel}`]);
+    try {
+      await copyObject(`${prefix}${fromRel}`, `${prefix}${toRel}`);
+    } catch (e) {
+      debug("s3", `copy failed for ${prefix}${fromRel}, uploading instead: ${(e as Error).message}`);
+      await uploadFile(`${prefix}${toRel}`, file);
+    }
+    await deleteKeys([`${prefix}${fromRel}`]);
 
-  const manifest = await loadManifest(instanceId);
-  delete manifest.media[fromRel];
-  await trackMediaFile(manifest, instanceId, toRel);
-  await saveManifest(instanceId, manifest);
+    await updateManifest(instanceId, (manifest) => {
+      delete manifest.media[fromRel];
+      trackMediaFile(manifest, toRel, file);
+    });
+  } finally {
+    await file.close();
+  }
   debug("s3", `moved media object ${fromRel} -> ${toRel} for instance ${instanceId}`);
 }
 
@@ -59,10 +67,8 @@ export async function deleteObsMediaFile(userId: string, instanceId: string, rel
   const deleted = await deleteKeys([key]);
   if (deleted.length === 0) throw new Error(`S3 refused to delete ${key}`);
 
-  const manifest = await loadManifest(instanceId);
-  if (manifest.media[relPath]) {
+  await updateManifest(instanceId, (manifest) => {
     delete manifest.media[relPath];
-    await saveManifest(instanceId, manifest);
-  }
+  });
   debug("s3", `deleted media object ${key}`);
 }

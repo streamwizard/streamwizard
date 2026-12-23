@@ -1,10 +1,10 @@
 "use client";
 
-import { useTransition } from "react";
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@repo/ui";
 import { changeTicketFromDashboard } from "@/actions/discord/tickets";
 import { LocalTime } from "@/components/shared/local-time";
 import { toastResult } from "@/components/discord/toast-result";
+import { useActionTransition } from "@/hooks/use-action-transition";
 
 interface TicketCloseRequestProps {
   ticketNumber: number;
@@ -17,7 +17,7 @@ interface TicketCloseRequestProps {
 
 /** The opener asked to close the ticket. Same accept and reject as the buttons in Discord. */
 export function TicketCloseRequest({ ticketNumber, requestedAt, expiresAt, requestedBy, linked }: TicketCloseRequestProps) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useActionTransition();
 
   const answer = (change: "close-accept" | "close-reject", done: string) =>
     start(async () => {

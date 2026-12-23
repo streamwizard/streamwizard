@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { isFramed, leavesPage, previewNotice } from "./preview-page";
+import { forEditorPane, isFramed, leavesPage, previewNotice } from "./preview-page";
 
 const page = new URL("https://streamwizard.org/preview/token#setup");
 
@@ -39,4 +39,10 @@ it("knows the editor's pane from a tab", () => {
   expect(isFramed(new Headers({ "sec-fetch-dest": "iframe" }))).toBe(true);
   expect(isFramed(new Headers({ "sec-fetch-dest": "document" }))).toBe(false);
   expect(isFramed(new Headers())).toBe(false);
+});
+
+it("knows a refresh in the editor's pane from a page that is opened by itself", () => {
+  const dest = (value: string) => forEditorPane(new Headers({ "sec-fetch-dest": value }));
+  expect([dest("iframe"), dest("empty"), dest("document")]).toEqual([true, true, false]);
+  expect(forEditorPane(new Headers())).toBe(false);
 });

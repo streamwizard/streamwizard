@@ -3,6 +3,7 @@ import {
   isValidGoogleFontFamilyName,
   type GoogleFontFamily,
 } from "../../types/base";
+import { bool, color, oneOf } from "../../lib/config-values";
 
 /**
  * Tells viewers about ad breaks: a heads-up in the last minutes before one
@@ -102,20 +103,6 @@ export function createDefaultAdWidgetConfig(): AdWidgetItemConfig {
     animationIn: "slide_up",
     animationOut: "fade",
   };
-}
-
-const HEX_COLOR = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
-
-function color(value: unknown, fallback: string): string {
-  return typeof value === "string" && HEX_COLOR.test(value) ? value : fallback;
-}
-
-function bool(value: unknown, fallback: boolean): boolean {
-  return typeof value === "boolean" ? value : fallback;
-}
-
-function oneOf<T extends string>(value: unknown, options: readonly T[], fallback: T): T {
-  return options.includes(value as T) ? (value as T) : fallback;
 }
 
 function clamp(value: unknown, { min, max }: { min: number; max: number }, fallback: number, round = true): number {

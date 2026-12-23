@@ -21,8 +21,9 @@ import { liveEnv, resolveLiveTarget, type LiveTarget } from "@/modules/discord-l
 // a separate switch. Each user can turn it off in the main app.
 //
 // discord_live_roles records what was handed out. reconcileLiveRoles diffs
-// it against broadcaster_live_status on boot and on a timer, so a missed
-// stream.offline, a swapped role or an opt-out heals itself.
+// it against broadcaster_live_status on boot and on a timer, so a swapped role
+// or an opt-out heals itself. So does a missed stream.offline, once the viewer
+// poller has cleared the live row.
 //
 // Every entry point swallows everything: the stream pipeline never waits on
 // Discord and never fails because of it.

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { type ConnectLoop, type ConnectLoopDeps, type ConnectState, createConnectLoop } from "./connect-loop";
 import { type InputEvent, parseInputEvent } from "./input-events";
 
 // obs-websocket v5 op codes
@@ -32,8 +33,6 @@ const INPUT_REFRESH_EVENTS = new Set(["InputNameChanged", "InputSettingsChanged"
 // Removing several sources at once fires one event each; one scene refresh
 // after they settle is enough.
 const SCENE_ITEM_REFRESH_DELAY_MS = 250;
-
-export type ObsConnectionStatus = "closed" | "connecting" | "open";
 
 export interface Scene {
   sceneName: string;
@@ -114,25 +113,20 @@ interface UseObsWebSocketOptions {
   password: string | null;
 }
 
-const RETRY_DELAY_MS = 3_000;
-const MAX_AUTO_RETRIES = 30; // ~90 seconds of waiting
+const NOT_CONNECTED: ConnectState = { status: "closed", isAutoRetrying: false, hasTimedOut: false };
 
 export function useObsWebSocket({ getWsUrl, password }: UseObsWebSocketOptions) {
   const socketRef = useRef<WebSocket | null>(null);
-  const connectingRef = useRef(false);
+  const loopRef = useRef<ConnectLoop | null>(null);
   const pendingRef = useRef<Map<string, { resolve: (data: unknown) => void; reject: (err: Error) => void }>>(new Map());
   const statsIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const retryCountRef = useRef(0);
   // Map of `${sceneName}:${uuid}` → sceneItemId (integer) for SetSceneItemEnabled
   const sceneItemMapRef = useRef<Map<string, number>>(new Map());
   const sceneItemRefreshRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sceneItemRemovedListenersRef = useRef(new Set<(event: SceneItemRemovedEvent) => void>());
   const inputListenersRef = useRef(new Set<(event: InputEvent) => void>());
 
-  const [status, setStatus] = useState<ObsConnectionStatus>("closed");
-  const [isAutoRetrying, setIsAutoRetrying] = useState(false);
-  const [hasTimedOut, setHasTimedOut] = useState(false);
+  const [{ status, isAutoRetrying, hasTimedOut }, setConnection] = useState(NOT_CONNECTED);
   const [scenes, setScenes] = useState<Scene[]>([]);
   const [sceneItems, setSceneItems] = useState<Record<string, SceneItem[]>>({});
   const [currentScene, setCurrentScene] = useState<string | null>(null);
@@ -155,13 +149,14 @@ export function useObsWebSocket({ getWsUrl, password }: UseObsWebSocketOptions) 
 
   // Registers a pending reply before the frame goes out, and fails it after
   // REQUEST_TIMEOUT_MS (OBS busy, or the frame dropped on the way).
-  const awaitReply = useCallback((requestId: string, label: string) => {
+  // The pages show these messages, so they say what the streamer should know.
+  const awaitReply = useCallback((requestId: string) => {
     return new Promise<unknown>((resolve, reject) => {
       pendingRef.current.set(requestId, { resolve, reject });
       setTimeout(() => {
         if (pendingRef.current.has(requestId)) {
           pendingRef.current.delete(requestId);
-          reject(new Error(`Request "${label}" timed out`));
+          reject(new Error("OBS didn't answer in time. It may still have gone through, so check before you try again."));
         }
       }, REQUEST_TIMEOUT_MS);
     });
@@ -169,7 +164,7 @@ export function useObsWebSocket({ getWsUrl, password }: UseObsWebSocketOptions) 
 
   const request = useCallback(<T = unknown>(requestType: string, requestData?: unknown): Promise<T> => {
     const requestId = crypto.randomUUID();
-    const reply = awaitReply(requestId, requestType);
+    const reply = awaitReply(requestId);
     send(OP_REQUEST, { requestType, requestId, requestData });
     return reply as Promise<T>;
   }, [send, awaitReply]);
@@ -181,7 +176,7 @@ export function useObsWebSocket({ getWsUrl, password }: UseObsWebSocketOptions) 
   const requestBatch = useCallback(
     (requests: { requestType: string; requestData?: unknown }[]): Promise<BatchResult[]> => {
       const requestId = crypto.randomUUID();
-      const reply = awaitReply(requestId, `batch of ${requests.length}`);
+      const reply = awaitReply(requestId);
       send(OP_REQUEST_BATCH, { requestId, requests });
       return reply as Promise<BatchResult[]>;
     },
@@ -287,10 +282,14 @@ export function useObsWebSocket({ getWsUrl, password }: UseObsWebSocketOptions) 
     try {
       await request("ToggleStream");
       setIsStreaming((prev) => !prev);
+    } catch (err) {
+      // Without an answer the stream may still have started or stopped: ask OBS.
+      fetchStreamStatus().catch(() => {});
+      throw err;
     } finally {
       setTogglingStream(false);
     }
-  }, [request]);
+  }, [request, fetchStreamStatus]);
 
   const setSceneItemEnabled = useCallback(async (sceneName: string, sourceUuid: string, enabled: boolean) => {
     const sceneItemId = sceneItemMapRef.current.get(`${sceneName}:${sourceUuid}`);
@@ -422,188 +421,151 @@ export function useObsWebSocket({ getWsUrl, password }: UseObsWebSocketOptions) 
     await fetchScenes();
   }, [request, fetchScenes]);
 
-  const connect = useCallback(() => {
-    if (!getWsUrl || socketRef.current || connectingRef.current) return;
-    if (retryTimerRef.current) {
-      clearTimeout(retryTimerRef.current);
-      retryTimerRef.current = null;
+  // Forgets the current connection and everything read over it.
+  const clearConnection = useCallback(() => {
+    if (statsIntervalRef.current) {
+      clearInterval(statsIntervalRef.current);
+      statsIntervalRef.current = null;
     }
-    connectingRef.current = true;
-    setStatus("connecting");
-
-    getWsUrl().then((wsUrl) => {
-      connectingRef.current = false;
-      if (socketRef.current) return;
-
-      let everConnected = false;
-      const socket = new WebSocket(wsUrl);
-      socketRef.current = socket;
-
-      socket.addEventListener("message", (event) => {
-        const message = JSON.parse(event.data as string);
-
-        if (message.op === OP_HELLO) {
-          const { rpcVersion, authentication } = message.d as {
-            rpcVersion: number;
-            authentication?: { challenge: string; salt: string };
-          };
-          if (authentication && password) {
-            computeAuth(password, authentication.salt, authentication.challenge).then((authString) => {
-              send(OP_IDENTIFY, { rpcVersion, authentication: authString, eventSubscriptions: EVENT_SUBSCRIPTIONS });
-            });
-          } else {
-            send(OP_IDENTIFY, { rpcVersion, eventSubscriptions: EVENT_SUBSCRIPTIONS });
-          }
-        } else if (message.op === OP_IDENTIFIED) {
-          everConnected = true;
-          retryCountRef.current = 0;
-          setIsAutoRetrying(false);
-          setHasTimedOut(false);
-          setStatus("open");
-          fetchScenes().catch(() => {});
-          fetchStreamStatus().catch(() => {});
-          const pollStats = () => {
-            request<ObsStats>("GetStats").then(setObsStats).catch(() => {});
-          };
-          pollStats();
-          statsIntervalRef.current = setInterval(pollStats, 2000);
-        } else if (message.op === OP_REQUEST_BATCH_RESPONSE) {
-          const { requestId, results } = message.d as { requestId: string; results: BatchResult[] };
-          const pending = pendingRef.current.get(requestId);
-          if (pending) {
-            pendingRef.current.delete(requestId);
-            pending.resolve(results);
-          }
-        } else if (message.op === OP_REQUEST_RESPONSE) {
-          const { requestId, requestStatus, responseData } = message.d as {
-            requestId: string;
-            requestStatus?: { result: boolean; code: number; comment?: string };
-            responseData: unknown;
-          };
-          const pending = pendingRef.current.get(requestId);
-          if (pending) {
-            pendingRef.current.delete(requestId);
-            if (requestStatus && !requestStatus.result) {
-              pending.reject(new Error(requestStatus.comment || `Request failed (code ${requestStatus.code})`));
-            } else {
-              pending.resolve(responseData);
-            }
-          }
-        } else if (message.op === OP_EVENT) {
-          const { eventType, eventData } = message.d as {
-            eventType: string;
-            eventData: Record<string, unknown>;
-          };
-          if (eventType === "CurrentProgramSceneChanged") {
-            setCurrentScene(eventData.sceneName as string);
-            setSceneChangedAt(new Date());
-          } else if (eventType === "StreamStateChanged") {
-            setIsStreaming(eventData.outputActive as boolean);
-          } else if (eventType === "SceneListChanged") {
-            fetchScenes().catch(() => {});
-          } else if (eventType === "SceneItemCreated" || eventType === "SceneItemRemoved") {
-            const { sceneName, sourceName } = eventData;
-            if (eventType === "SceneItemRemoved" && typeof sceneName === "string" && typeof sourceName === "string") {
-              for (const listener of sceneItemRemovedListenersRef.current) listener({ sceneName, sourceName });
-            }
-            scheduleSceneItemRefresh();
-          } else if (INPUT_REFRESH_EVENTS.has(eventType)) {
-            const inputEvent = parseInputEvent(eventType, eventData);
-            if (inputEvent) for (const listener of inputListenersRef.current) listener(inputEvent);
-            scheduleSceneItemRefresh();
-          } else if (eventType === "VendorEvent") {
-            // vendorName lives inside eventData for VendorEvent, not at the top level
-            const { vendorName, eventType: innerType, eventData: innerData } = eventData as {
-              vendorName: string;
-              eventType: string;
-              eventData: SourceStatsPayload;
-            };
-            if (vendorName === "streamwizard-stats" && innerType === "SourceStats") {
-              setSourceStats(innerData);
-            }
-          }
-        }
-      });
-
-      socket.addEventListener("close", () => {
-        if (statsIntervalRef.current) {
-          clearInterval(statsIntervalRef.current);
-          statsIntervalRef.current = null;
-        }
-        if (sceneItemRefreshRef.current) {
-          clearTimeout(sceneItemRefreshRef.current);
-          sceneItemRefreshRef.current = null;
-        }
-        socketRef.current = null;
-        pendingRef.current.forEach((p) => p.reject(new Error("Connection closed")));
-        pendingRef.current.clear();
-        sceneItemMapRef.current.clear();
-        setStatus("closed");
-        setScenes([]);
-        setSceneItems({});
-        setCurrentScene(null);
-        setSceneChangedAt(null);
-        setIsStreaming(false);
-        setSourceStats(null);
-        setObsStats(null);
-
-        // OBS wasn't ready yet — schedule a retry while we still have a URL.
-        // Once OBS has connected at least once, close means the user stopped
-        // the container intentionally, so we don't auto-retry.
-        if (!everConnected) {
-          retryCountRef.current += 1;
-          if (retryCountRef.current < MAX_AUTO_RETRIES) {
-            setIsAutoRetrying(true);
-            retryTimerRef.current = setTimeout(() => {
-              retryTimerRef.current = null;
-              connect();
-            }, RETRY_DELAY_MS);
-          } else {
-            // Exhausted the retry budget without OBS ever coming up. Surface a
-            // distinct "timed out" state so the UI can offer a clear recovery
-            // path instead of an indistinguishable "Disconnected".
-            setIsAutoRetrying(false);
-            setHasTimedOut(true);
-          }
-        }
-      });
-
-      socket.addEventListener("error", () => {
-        socketRef.current?.close();
-      });
-    }).catch(() => {
-      connectingRef.current = false;
-      setStatus("closed");
-    });
-  }, [getWsUrl, password, send, fetchScenes, fetchStreamStatus, scheduleSceneItemRefresh]);
-
-  const disconnect = useCallback(() => {
-    socketRef.current?.close();
+    if (sceneItemRefreshRef.current) {
+      clearTimeout(sceneItemRefreshRef.current);
+      sceneItemRefreshRef.current = null;
+    }
+    socketRef.current = null;
+    pendingRef.current.forEach((p) => p.reject(new Error("Lost the connection to OBS. Try again once it's back.")));
+    pendingRef.current.clear();
+    sceneItemMapRef.current.clear();
+    setScenes([]);
+    setSceneItems({});
+    setCurrentScene(null);
+    setSceneChangedAt(null);
+    setIsStreaming(false);
+    setSourceStats(null);
+    setObsStats(null);
   }, []);
 
-  // Manual reconnect after a timeout: the auto-retry loop reuses `connect`, so
-  // we must reset the retry budget here or a timed-out socket would refuse to
-  // try again (retryCount is already at MAX).
-  const reconnect = useCallback(() => {
-    retryCountRef.current = 0;
-    setHasTimedOut(false);
-    setIsAutoRetrying(false);
-    connect();
-  }, [connect]);
+  const openSocket = useCallback<ConnectLoopDeps["open"]>((wsUrl, on) => {
+    const socket = new WebSocket(wsUrl);
+    socketRef.current = socket;
+
+    socket.addEventListener("message", (event) => {
+      const message = JSON.parse(event.data as string);
+
+      if (message.op === OP_HELLO) {
+        const { rpcVersion, authentication } = message.d as {
+          rpcVersion: number;
+          authentication?: { challenge: string; salt: string };
+        };
+        if (authentication && password) {
+          computeAuth(password, authentication.salt, authentication.challenge).then((authString) => {
+            send(OP_IDENTIFY, { rpcVersion, authentication: authString, eventSubscriptions: EVENT_SUBSCRIPTIONS });
+          });
+        } else {
+          send(OP_IDENTIFY, { rpcVersion, eventSubscriptions: EVENT_SUBSCRIPTIONS });
+        }
+      } else if (message.op === OP_IDENTIFIED) {
+        on.connected();
+        fetchScenes().catch(() => {});
+        fetchStreamStatus().catch(() => {});
+        const pollStats = () => {
+          request<ObsStats>("GetStats").then(setObsStats).catch(() => {});
+        };
+        pollStats();
+        statsIntervalRef.current = setInterval(pollStats, 2000);
+      } else if (message.op === OP_REQUEST_BATCH_RESPONSE) {
+        const { requestId, results } = message.d as { requestId: string; results: BatchResult[] };
+        const pending = pendingRef.current.get(requestId);
+        if (pending) {
+          pendingRef.current.delete(requestId);
+          pending.resolve(results);
+        }
+      } else if (message.op === OP_REQUEST_RESPONSE) {
+        const { requestId, requestStatus, responseData } = message.d as {
+          requestId: string;
+          requestStatus?: { result: boolean; code: number; comment?: string };
+          responseData: unknown;
+        };
+        const pending = pendingRef.current.get(requestId);
+        if (pending) {
+          pendingRef.current.delete(requestId);
+          if (requestStatus && !requestStatus.result) {
+            pending.reject(new Error(requestStatus.comment || `Request failed (code ${requestStatus.code})`));
+          } else {
+            pending.resolve(responseData);
+          }
+        }
+      } else if (message.op === OP_EVENT) {
+        const { eventType, eventData } = message.d as {
+          eventType: string;
+          eventData: Record<string, unknown>;
+        };
+        if (eventType === "CurrentProgramSceneChanged") {
+          setCurrentScene(eventData.sceneName as string);
+          setSceneChangedAt(new Date());
+        } else if (eventType === "StreamStateChanged") {
+          setIsStreaming(eventData.outputActive as boolean);
+        } else if (eventType === "SceneListChanged") {
+          fetchScenes().catch(() => {});
+        } else if (eventType === "SceneItemCreated" || eventType === "SceneItemRemoved") {
+          const { sceneName, sourceName } = eventData;
+          if (eventType === "SceneItemRemoved" && typeof sceneName === "string" && typeof sourceName === "string") {
+            for (const listener of sceneItemRemovedListenersRef.current) listener({ sceneName, sourceName });
+          }
+          scheduleSceneItemRefresh();
+        } else if (INPUT_REFRESH_EVENTS.has(eventType)) {
+          const inputEvent = parseInputEvent(eventType, eventData);
+          if (inputEvent) for (const listener of inputListenersRef.current) listener(inputEvent);
+          scheduleSceneItemRefresh();
+        } else if (eventType === "VendorEvent") {
+          // vendorName lives inside eventData for VendorEvent, not at the top level
+          const { vendorName, eventType: innerType, eventData: innerData } = eventData as {
+            vendorName: string;
+            eventType: string;
+            eventData: SourceStatsPayload;
+          };
+          if (vendorName === "streamwizard-stats" && innerType === "SourceStats") {
+            setSourceStats(innerData);
+          }
+        }
+      }
+    });
+
+    socket.addEventListener("close", () => {
+      // A replaced socket's connection is already cleared.
+      if (socketRef.current === socket) clearConnection();
+      on.closed();
+    });
+
+    socket.addEventListener("error", () => socket.close());
+
+    return socket;
+  }, [password, request, send, fetchScenes, fetchStreamStatus, scheduleSceneItemRefresh, clearConnection]);
+
+  const connect = useCallback(() => loopRef.current?.connect(), []);
+  // Manual reconnect after a timeout: starts over with a full set of tries.
+  const reconnect = useCallback(() => loopRef.current?.reconnect(), []);
+  const disconnect = useCallback(() => loopRef.current?.disconnect(), []);
 
   useEffect(() => {
-    retryCountRef.current = 0;
-    setIsAutoRetrying(false);
-    setHasTimedOut(false);
-    if (getWsUrl) connect();
+    if (!getWsUrl) return;
+    let current = true;
+    const loop = createConnectLoop({
+      getUrl: getWsUrl,
+      open: openSocket,
+      onState: (state) => {
+        if (current) setConnection(state);
+      },
+    });
+    loopRef.current = loop;
+    loop.connect();
     return () => {
-      if (retryTimerRef.current) {
-        clearTimeout(retryTimerRef.current);
-        retryTimerRef.current = null;
-      }
-      socketRef.current?.close();
+      current = false;
+      loopRef.current = null;
+      loop.disconnect();
+      clearConnection();
+      setConnection(NOT_CONNECTED);
     };
-  }, [getWsUrl, connect]);
+  }, [getWsUrl, openSocket, clearConnection]);
 
   return {
     status,

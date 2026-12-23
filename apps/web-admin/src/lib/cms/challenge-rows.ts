@@ -6,16 +6,13 @@ import {
   type ChallengeSetting,
   type ChallengeStep,
 } from "@repo/cms";
+import { isRecord } from "@repo/schemas/is-record";
 
 // Editing the rows of a quick start, commands or settings block. Pure: a node
 // view calls these and hands the result to updateAttributes, so every change
 // is one editor transaction (undo and autosave work as usual). Rows here are
 // drafts: half-typed values stay in the block until sanitizeDoc drops what
 // isn't valid on save, and the warnings below say which rows that will be.
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 /** Every row of an attrs list as plain strings, nothing dropped (a new row is empty on purpose). */
 function draftRows<K extends string>(value: unknown, keys: readonly K[], max: number): Record<K, string>[] {

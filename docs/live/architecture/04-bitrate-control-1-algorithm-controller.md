@@ -88,7 +88,7 @@ in Docker Desktop, 2 s budget).** One phone, one run each; not cellular.
 | Start | 2500 → 6000 kbit/s in 3.1 s (the dispersion ramp runs on Wi-Fi); 0 lost, 0 late |
 | Encoder | `setParameters` returns 1–3 ms after it is asked; output is within 20 % of a new, lower target after 37–65 ms (9 cuts). About 10 small changes per second while growing caused no lost or late frame |
 | Phone path shaped to 3 Mbit/s for 20 s (`tc` tbf, 500 ms queue, on the container's ingress) | 0 lost, 0 late, 0 keyframe requests; target between about 1.8 and 2.8 Mbit/s, a cut every 2–4 s; about 2.3–2.5 Mbit/s received of the 3 available; 6000 kbit/s again 2.5 s after the lift |
-| Return path dead for 10 s (all ingest → phone packets dropped) | fallback 6000 → 3000 after 1 s, → 2100 after 3 s. Then session recovery (§6, 3 s without an answer) leaves the session: no media flows until the return path is back, so on the real system the fallback only covers the first 3 s (the simulation has no recovery and showed 10 s without a freeze). The new session started from the encoder's 2100 kbit/s and was at 6000 after 2.3 s |
+| Return path dead for 10 s (all ingest → phone packets dropped) | fallback 6000 → 3000 after 1 s, → 2100 after 3 s. Then session recovery left the session: no media flowed until the return path was back, so on the real system the fallback only covered the first 3 s (the simulation has no recovery and showed 10 s without a freeze). Recovery took 3 s without an answer then; since SWIRL-496 it takes about 10 s (§6), not measured again here. The new session started from the encoder's 2100 kbit/s and was at 6000 after 2.3 s |
 
 **First cellular run (2026-11-22, S24 indoors on 5G, Wi-Fi off, to a
 test server through a VPN, direct path, ping 46–123 ms).** One location, a few
@@ -121,7 +121,7 @@ the 200 ms the simulation assumed. Still open: the phone confirmation of
 the cellular tuning (below), dispersion with the pacer on a real cellular
 uplink (SWIRL-135, see the limits below),
 the cautious use of a shaped link (about 80 %), and what should happen
-after 3 s of a dead return path while the uplink still works (today: session
+after about 10 s of a dead return path while the uplink still works (today: session
 recovery, so the stream stops until the return path is back).
 
 **Built (SWIRL-38).** `crates/ingest/src/bitrate.rs` (closed), sans-IO,

@@ -24,14 +24,9 @@ import { SectionHeading } from "@/components/shared/page/section-heading";
 import { ChartGrid } from "@/components/shared/stat-grid";
 import { homeEnv } from "@/lib/home-env";
 import { EMPTY_SUPABASE_METRICS, fetchSupabaseMetrics, type SupabaseMetrics } from "@/lib/supabase/supabase-metrics";
+import { formatFileSize } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
-
-function formatBytes(bytes: number): string {
-  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
-  if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
-  return `${Math.round(bytes / 1024)} KB`;
-}
 
 const SECTION_ICON = "h-4 w-4";
 
@@ -244,7 +239,7 @@ export default async function SupabasePlatformPage() {
                       .map((s) => (
                         <TableRow key={s.database}>
                           <TableCell className="font-mono text-xs">{s.database}</TableCell>
-                          <TableCell className="text-right tabular-nums">{formatBytes(s.sizeBytes)}</TableCell>
+                          <TableCell className="text-right tabular-nums">{formatFileSize(s.sizeBytes)}</TableCell>
                         </TableRow>
                       ))}
                   </TableBody>

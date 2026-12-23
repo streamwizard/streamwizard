@@ -18,6 +18,7 @@ import {
 import { ScrollArea, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch } from "@repo/ui";
 import { cn } from "@repo/ui";
 import type { SourceStatNode, SourceStatsPayload } from "@repo/obs-web";
+import { runObsControl } from "@/lib/obs/obs-controls";
 
 // ─── types ──────────────────────────────────────────────────────────────────
 
@@ -138,15 +139,14 @@ function NodeRow({
 
   const handleToggle = async (checked: boolean) => {
     setToggling(true);
-    try {
+    await runObsControl(`Couldn't turn ${node.name} ${checked ? "on" : "off"}`, async () => {
       if (isFilter && parentSourceName) {
         await onSetSourceFilterEnabled(parentSourceName, node.name, checked);
       } else if (node.uuid && parentSceneName) {
         await onSetSceneItemEnabled(parentSceneName, node.uuid, checked);
       }
-    } finally {
-      setToggling(false);
-    }
+    });
+    setToggling(false);
   };
 
   const dimmed = search && !matchesSearch(node, search);

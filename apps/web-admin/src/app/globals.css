@@ -164,3 +164,9 @@
     scroll-padding-top: 7rem;
   }
 }
+
+/* The CMS editor's focus mode. The menus only go out of sight, so they come
+   back as they were. Outside the layers, to win from the classes on them. */
+html:has([data-focus-mode]) :is([data-admin-menu], [data-slot="sidebar"]) {
+  display: none;
+}

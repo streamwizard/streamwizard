@@ -6,9 +6,13 @@ import {
   PutObjectCommand,
 } from "@aws-sdk/client-s3";
 import { Upload } from "@aws-sdk/lib-storage";
+import { createWriteStream } from "node:fs";
 import { mkdir, rename, rm } from "node:fs/promises";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { s3ForKey, S3_BUCKET } from "@/clients/s3";
+import type { ContainedFile } from "@/services/storage/contained-file";
 
 // Object-level helpers shared by the config/media sync (obs-config/) and the
 // plugin mirror (plugins.ts). Everything here streams: files are never held in
@@ -57,15 +61,23 @@ export async function listObjects(prefix: string): Promise<S3ObjectInfo[]> {
 // Streams an object to localPath via a temp file + rename, so the target is
 // replaced with a new inode rather than truncated in place -- a running OBS
 // may have the old file mmapped (plugin .so files) or open. Returns false if
-// the object had no body.
+// the object had no body, throws when the body ends early.
 export async function downloadToFile(key: string, localPath: string): Promise<boolean> {
   const res = await s3ForKey(key).send(new GetObjectCommand({ Bucket: S3_BUCKET, Key: key }));
   if (!res.Body) return false;
+  // Always the case outside a browser; the SDK's type covers both.
+  if (!(res.Body instanceof Readable)) throw new Error(`S3 body of ${key} is not a Node stream`);
 
   await mkdir(dirname(localPath), { recursive: true });
-  const tmp = `${localPath}.sync-${crypto.randomUUID()}.tmp`;
+  // Not named after the target: a name may already be as long as is allowed.
+  const tmp = join(dirname(localPath), `.sync-${crypto.randomUUID()}.tmp`);
   try {
-    await Bun.write(tmp, new Response(res.Body.transformToWebStream()));
+    // Not Bun.write with a Response: Bun 1.3 never finishes that for an HTTP body.
+    const file = createWriteStream(tmp, { flags: "wx" });
+    await pipeline(res.Body, file);
+    if (res.ContentLength !== undefined && file.bytesWritten !== res.ContentLength) {
+      throw new Error(`S3 sent ${file.bytesWritten} of ${res.ContentLength} bytes of ${key}`);
+    }
     await rename(tmp, localPath);
   } catch (err) {
     await rm(tmp, { force: true }).catch(() => {});
@@ -74,14 +86,15 @@ export async function downloadToFile(key: string, localPath: string): Promise<bo
   return true;
 }
 
-export async function uploadFile(key: string, localPath: string, size: number): Promise<void> {
-  const file = Bun.file(localPath);
-  if (size <= SINGLE_PUT_MAX_BYTES) {
+// Takes an opened file, not a path: the content sent is that of the file the
+// caller checked (and hashed).
+export async function uploadFile(key: string, file: ContainedFile): Promise<void> {
+  if (file.size <= SINGLE_PUT_MAX_BYTES) {
     await s3ForKey(key).send(
       new PutObjectCommand({
         Bucket: S3_BUCKET,
         Key: key,
-        Body: new Uint8Array(await file.arrayBuffer()),
+        Body: new Uint8Array(await new Response(file.stream()).arrayBuffer()),
       })
     );
     return;

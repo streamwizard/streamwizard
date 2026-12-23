@@ -6,6 +6,8 @@ import { claimClipSync, updateClipSyncStatus } from "@repo/supabase/queries/clip
 import { upsertClips } from "@repo/supabase/queries/clips/clips";
 import { getVodsByVideoIds } from "@repo/supabase/queries/stream/vods";
 import type { TwitchApi } from "@repo/twitch-api";
+import type { TwitchClip } from "@repo/types/helix";
+import { backgroundWork } from "@/lib/background-work";
 import { createClipSyncStarter, type ClipSyncSkipped } from "./clip-sync-start";
 
 /** One full sync per user per hour. Each one fans out over Helix /clips on the shared app token. */
@@ -69,11 +71,11 @@ export function startTwitchSync(broadcaster_id: string, TwitchAPI: TwitchApi) {
   return createClipSyncStarter({
     claim: claimTwitchSync,
     run: (userId) => runClaimedSync(userId, TwitchAPI),
-    reportError,
+    inBackground: backgroundWork.run,
   })(broadcaster_id);
 }
 
-export async function syncTwitchClips(user_id: string, TwitchAPI: TwitchApi) {
+export async function syncTwitchClips(user_id: string, TwitchAPI: TwitchApi, stopping: AbortSignal = backgroundWork.stopping) {
   let hasMoreClips = true;
   let cursor: string | undefined;
   let totalClips = 0;
@@ -92,6 +94,10 @@ export async function syncTwitchClips(user_id: string, TwitchAPI: TwitchApi) {
   console.log("Starting sync for user:", user_id);
   // loop until there are no more clips
   while (hasMoreClips) {
+    // Ends here, with the row marked failed, so the sync can be started again
+    // right away. A row left on "syncing" would block it for the cooldown.
+    if (stopping.aborted) throw new Error("The server restarted before the clip sync was done");
+
     // Safety check: prevent infinite loops
     if (iterationCount >= MAX_ITERATIONS) {
       console.warn(`Sync stopped at ${MAX_ITERATIONS} iterations (${totalClips} clips synced). Possible infinite loop detected.`);
@@ -165,26 +171,6 @@ export async function fetchAndFormatTwitchClips(broadcasterId: string, TwitchAPI
     pagination: res.pagination,
   };
 }
-
-export type TwitchClip = {
-  id: string;
-  url: string;
-  embed_url: string;
-  broadcaster_id: string;
-  broadcaster_name: string;
-  creator_id: string;
-  creator_name: string;
-  video_id: string;
-  game_id: string;
-  language: string;
-  title: string;
-  view_count: number;
-  created_at: string;
-  thumbnail_url: string;
-  duration: number;
-  vod_offset: number | null;
-  is_featured: boolean;
-};
 
 async function getExistingVodVideoIds(videoIds: string[]): Promise<Set<string>> {
   if (!videoIds.length) {

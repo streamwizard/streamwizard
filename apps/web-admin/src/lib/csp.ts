@@ -58,8 +58,8 @@ export function buildCsp(nonce: string): string {
       supabaseWs,
       wsServerUrl,
       // Cloud OBS / ingest nodes are provisioned dynamically as
-      // *.streamwizard.org subdomains: the node/instance pages fetch
-      // obs-instance-manager REST (start/stop/remove, ws-tickets) and open
+      // *.streamwizard.org subdomains: the node/instance pages mint
+      // ws-tickets at obs-instance-manager, probe its viewer page and open
       // WebSockets (metrics stream, obsws) straight from the browser.
       // Single-label names only — Cloudflare Universal SSL covers one level.
       "wss://*.streamwizard.org",

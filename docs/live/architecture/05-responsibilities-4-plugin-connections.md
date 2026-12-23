@@ -83,7 +83,8 @@
     live, and joins its feed like a new subscriber. `FEED_STATE` goes out
     before any media of the change. `latency_ms`, user and instance of a
     re-check are not applied. **Fail open:** a re-check without an answer
-    (unreachable, timeout, 5xx, 429, bad body) changes nothing, and the
+    (unreachable, timeout, 5xx, 429, a 404 without `revoked: true`, bad
+    body) changes nothing, and the
     next one tries again (`plugin_recheck_failures`, a warning each).
     Running connections continue during a rest-api outage, at most until
     the session expires, as for phones (SWIRL-143).
