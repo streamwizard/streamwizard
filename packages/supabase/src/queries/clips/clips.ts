@@ -173,18 +173,8 @@ export async function editClipFolder(client: DBClient, folderId: string, folderN
   }
 }
 
+/** Deletes the folder; its subfolders and their entries go with it (ON DELETE CASCADE). */
 export async function deleteClipFolder(client: DBClient, folderId: string) {
-  const { data: children, error: childrenError } = await client
-    .from("clip_folders")
-    .select("id")
-    .eq("parent_folder_id", folderId);
-
-  if (childrenError) throw childrenError;
-
-  for (const child of children ?? []) {
-    await deleteClipFolder(client, child.id);
-  }
-
   const { error } = await client.from("clip_folders").delete().eq("id", folderId);
   if (error) throw error;
 }
