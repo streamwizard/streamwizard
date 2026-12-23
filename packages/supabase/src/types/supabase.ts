@@ -6168,6 +6168,16 @@ export type Database = {
         }
         Returns: Json
       }
+      // Hand-edited for 20270213120000_user_asset_quota_on_confirm (a full gen-types run pulls in unrelated drift)
+      confirm_user_asset: {
+        Args: {
+          p_user_id: string
+          p_id: string
+          p_quota_bytes: number
+          p_reservation_cutoff: string
+        }
+        Returns: string
+      }
       reserve_user_asset: {
         Args: {
           p_user_id: string
