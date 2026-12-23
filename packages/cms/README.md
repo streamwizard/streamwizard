@@ -45,6 +45,8 @@ have their own entry point.
   on a stored post and does the lookups, server only. web-admin calls it for
   "Publish" and "Schedule", rest-api right before a scheduled post or a planned update goes live. A
   check that needs something new to look up gets it there, so every caller has it.
+  `checkPosts` next to it does many posts in the same few lookups, for the content
+  calendar; `checkRow` is that for one post.
 - `placesIn` and `blockPlace` from `@repo/cms/publish/post-place`: where each block of a
   text is and what it starts with, for the editor and its preview. `findPlace` from
   `@repo/cms/publish/find-place` finds one again after the text changed, or says it can't.

@@ -3,7 +3,7 @@ import { CalendarClock, Clock } from "lucide-react";
 import { Button } from "@repo/ui";
 import { LocalTime } from "@/components/shared/local-time";
 import type { PlannedUpdate } from "@/lib/cms/publish/planned-update";
-import { lateText, type ScheduleNotice } from "@/lib/cms/publish/schedule-notice";
+import { lateReason, lateText, type ScheduleNotice } from "@/lib/cms/publish/schedule-notice";
 import { PLANNED_VERSION } from "@/lib/cms/revisions/revision-kinds";
 import type { PublishDialogsRef } from "./publish-dialogs";
 
@@ -35,9 +35,7 @@ export function PlannedUpdateBanner({
         {late ? (
           <>
             <strong className="font-medium">{lateText(late.minutes, "The planned update should")}.</strong>{" "}
-            {late.retrying
-              ? "Something went wrong on our side, so we're trying again. You don't have to do anything."
-              : "The scheduler hasn't picked it up yet."}
+            {lateReason(late)}
           </>
         ) : (
           <>

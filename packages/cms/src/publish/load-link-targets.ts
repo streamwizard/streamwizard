@@ -6,6 +6,7 @@ import { CONTENT_TYPE_IDS, type ContentType } from "../content-types";
 import { linkAddress } from "../links";
 import { contentPath } from "../paths";
 import { isValidSlug } from "../slug";
+import { inParts } from "./in-parts";
 import type { LinkTarget, OffSiteReason } from "./link-check";
 
 // Server-only: what the public site answers at the address of a post, in the
@@ -15,31 +16,11 @@ import type { LinkTarget, OffSiteReason } from "./link-check";
 
 type DBClient = SupabaseClient<Database>;
 
-/** Slugs travel in the request's URL, so a long list goes in parts. */
-const SLUGS_PER_QUERY = 50;
-
 interface Holder {
   slug: string;
   title: string;
   status: string;
   deleted_at: string | null;
-}
-
-async function inParts<T>(
-  slugs: string[],
-  query: (part: string[]) => PromiseLike<{ data: T[] | null; error: unknown }>,
-): Promise<T[]> {
-  const parts = Array.from({ length: Math.ceil(slugs.length / SLUGS_PER_QUERY) }, (_, index) =>
-    slugs.slice(index * SLUGS_PER_QUERY, (index + 1) * SLUGS_PER_QUERY),
-  );
-  const answers = await Promise.all(
-    parts.map(async (part) => {
-      const { data, error } = await query(part);
-      if (error) throw error;
-      return data ?? [];
-    }),
-  );
-  return answers.flat();
 }
 
 // The holder closest to being live explains the link best.

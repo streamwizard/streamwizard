@@ -8,7 +8,7 @@ export interface CmsLinkTables {
   cms_content_published: Row[];
   cms_slug_redirects: Row[];
   cms_assets?: Row[];
-  /** The lookups of a list of slugs fail with this. Reads of one post still work. */
+  /** Looking up where links lead fails with this. Everything else still works. */
   error?: Error;
   /** Every query on this table fails. */
   broken?: TableName;
@@ -27,7 +27,7 @@ export function fakeCmsLinks(tables: () => CmsLinkTables, onQuery: (table: Table
         data: error
           ? null
           : rows.map((row) =>
-              // The aliases of listCmsOldSlugHolders.
+              // The aliases of the queries on old slugs.
               table === "cms_slug_redirects"
                 ? { ...row, slug: row.old_slug, post: posts.find((post) => post.id === row.content_id) }
                 : row,
@@ -39,14 +39,17 @@ export function fakeCmsLinks(tables: () => CmsLinkTables, onQuery: (table: Table
         return query;
       };
       const query = {
-        select: () => query,
+        select: (columns?: string) => {
+          // What listCmsLiveSlugs reads, the first lookup of the links.
+          if (columns === "slug") error ??= failure ?? null;
+          return query;
+        },
         order: () => query,
         limit: () => query,
         eq: equals,
         is: equals,
         in: (column: string, values: unknown[]) => {
           rows = rows.filter((row) => values.includes(row[column]));
-          error ??= failure ?? null;
           return query;
         },
         maybeSingle: async () => ({ data: answer().data?.[0] ?? null, error }),

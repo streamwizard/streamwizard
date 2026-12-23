@@ -14,6 +14,7 @@ import { cmsIdSchema, lockVersionSchema } from "@/schemas/cms";
 // Server-only: what every action does that moves a post on or off the site, now or later.
 
 const CONTENT_PATH = "/content";
+const CALENDAR_PATH = "/content/calendar";
 const GONE = "That post doesn't exist anymore, or it's in the trash.";
 export const MOVED = "Someone else changed this post. Reload to get their version, then try again.";
 
@@ -64,5 +65,6 @@ export async function eventBase(id: string, row: EditorRow, actor: string) {
 
 export function refreshAdmin(id: string) {
   revalidatePath(CONTENT_PATH);
+  revalidatePath(CALENDAR_PATH);
   revalidatePath(`${CONTENT_PATH}/${id}`, "layout");
 }

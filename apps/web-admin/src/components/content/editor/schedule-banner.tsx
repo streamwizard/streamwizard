@@ -9,7 +9,7 @@ import { dismissScheduleFailureAction } from "@/actions/cms/schedule";
 import { useActionTransition } from "@/hooks/use-action-transition";
 import { useHydrated } from "@/hooks/use-hydrated";
 import type { PlannedUpdate } from "@/lib/cms/publish/planned-update";
-import { lateText, type ScheduleNotice } from "@/lib/cms/publish/schedule-notice";
+import { lateReason, lateText, type ScheduleNotice } from "@/lib/cms/publish/schedule-notice";
 import { PlannedUpdateBanner } from "./planned-update-banner";
 import type { PublishDialogsRef } from "./publish-dialogs";
 
@@ -96,9 +96,8 @@ export function ScheduleBanner(props: ScheduleBannerProps) {
         ) : (
           <>
             <strong className="font-medium">{lateText(notice.minutes)}.</strong>{" "}
-            {notice.retrying
-              ? "Something went wrong on our side, so we're trying again. You don't have to do anything."
-              : "The scheduler hasn't picked it up yet. If it can't wait, publish it now."}
+            {lateReason(notice)}
+            {!notice.retrying && " If it can't wait, publish it now."}
           </>
         )}
       </span>
