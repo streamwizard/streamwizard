@@ -46,7 +46,7 @@ export function TitleField({ value, onChange, disabled }: TitleFieldProps) {
   const [mention, setMention] = useState<{ query: string; start: number } | null>(null);
   // Suggestions carry the query they belong to, so a stale set is simply not
   // shown rather than needing to be cleared on every keystroke.
-  const [suggestions, setSuggestions] = useState<{ query: string; items: ChannelSearchResult[] }>({
+  const [suggestions, setSuggestions] = useState<{ query: string; items: ChannelSearchResult[]; error?: string }>({
     query: "",
     items: [],
   });
@@ -63,7 +63,8 @@ export function TitleField({ value, onChange, disabled }: TitleFieldProps) {
       try {
         const found = await searchTwitchChannels(mentionQuery, 6);
         if (requestRef.current !== requestId) return;
-        setSuggestions({ query: mentionQuery, items: found ?? [] });
+        if (found && "error" in found) setSuggestions({ query: mentionQuery, items: [], error: found.error });
+        else setSuggestions({ query: mentionQuery, items: found ?? [] });
       } catch {
         if (requestRef.current === requestId) setSuggestions({ query: mentionQuery, items: [] });
       }
@@ -158,7 +159,7 @@ export function TitleField({ value, onChange, disabled }: TitleFieldProps) {
               Searching…
             </div>
           ) : suggestions.items.length === 0 ? (
-            <p className="px-3 py-4 text-center text-sm text-muted-foreground">No channels found.</p>
+            <p className="px-3 py-4 text-center text-sm text-muted-foreground">{suggestions.error ?? "No channels found."}</p>
           ) : (
             suggestions.items.map((channel) => (
               <button
