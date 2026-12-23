@@ -1,5 +1,5 @@
 -- A clip folder's parent belongs to the same user, a folder is never its own
--- ancestor, and deleting a folder deletes its subfolders (20261230120100).
+-- ancestor, and deleting a folder deletes its subfolders (20261230123100).
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
