@@ -178,7 +178,8 @@ export function IngestNodeTable({ rows }: { rows: IngestNodeListRow[] }) {
 
 export interface IngestFleetData {
   ingestNodes: IngestNode[];
-  activeSignals: ActiveIngestSignal[];
+  /** Null when they couldn't be read: not the same as nobody live. */
+  activeSignals: ActiveIngestSignal[] | null;
   /** The fleet-wide CPU series; only used to count which nodes reported. */
   hostCpu: NodeMetricPoint[];
   fleet: FleetNode[];
@@ -204,7 +205,7 @@ export function IngestFleetOverview({ initial, initialReporting, initialRegister
   });
 
   const ingestNodes = data?.ingestNodes ?? initial.ingestNodes;
-  const activeSignals = data?.activeSignals ?? initial.activeSignals;
+  const { activeSignals = initial.activeSignals } = data ?? {};
 
   // Network prefers the 1s WebSocket reading over the polled InfluxDB snapshot
   // (registry node id == WS node_id == the InfluxDB node_id tag). Nodes
@@ -235,9 +236,11 @@ export function IngestFleetOverview({ initial, initialReporting, initialRegister
   // full answer may move the count, or one failed poll would paint it red.
   const reporting = data?.hostCpu && data.ingestNodes ? new Set(data.hostCpu.map((p) => p.nodeId)).size : initialReporting;
   const registered = data?.fleet && data.fleet.length > 0 ? data.fleet.length : initialRegistered;
-  const userCount = new Set(activeSignals.map((s) => s.userId)).size;
-  const totalKbps = activeSignals.reduce((acc, s) => acc + s.kbps, 0);
+  const userCount = activeSignals && new Set(activeSignals.map((s) => s.userId)).size;
+  const totalKbps = (activeSignals ?? []).reduce((acc, s) => acc + s.kbps, 0);
   const totalIncoming = totalKbps >= 1000 ? `${(totalKbps / 1000).toFixed(1)} Mbps` : `${totalKbps.toFixed(0)} kbps`;
+
+  const unread = activeSignals === null ? "Couldn't load" : null;
 
   // Node health drives the card colour: green when every registered node is
   // reporting, amber when some are silent, red when nothing is reporting.
@@ -253,9 +256,9 @@ export function IngestFleetOverview({ initial, initialReporting, initialRegister
           tone={nodesTone}
           icon={Server}
         />
-        <StatCard title="Active signals" value={activeSignals.length} description="Incoming streams right now" icon={Radio} />
-        <StatCard title="Streaming users" value={userCount} description="Distinct users currently live" icon={Users} />
-        <StatCard title="Total incoming" value={totalIncoming} description="Sum across active signals" icon={ArrowDownToLine} />
+        <StatCard title="Active signals" value={activeSignals?.length ?? "—"} description={unread ?? "Incoming streams right now"} icon={Radio} />
+        <StatCard title="Streaming users" value={userCount ?? "—"} description={unread ?? "Distinct users currently live"} icon={Users} />
+        <StatCard title="Total incoming" value={unread ? "—" : totalIncoming} description={unread ?? "Sum across active signals"} icon={ArrowDownToLine} />
       </StatGrid>
       <IngestNodeTable rows={rows} />
     </>

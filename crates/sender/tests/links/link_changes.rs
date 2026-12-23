@@ -93,6 +93,45 @@ fn killing_either_link_mid_stream_loses_no_frame() {
     eprintln!("{st:?}\n{ls:#?}");
 }
 
+/// A rebind that fails once (the network was only just there) is tried again
+/// without another call, and the link streams on its old socket until then.
+#[test]
+fn a_failed_rebind_is_tried_again() {
+    let ingest = TestIngest::start();
+    let failures = Arc::new(AtomicUsize::new(0));
+    let mut c = SenderConfig::new(SID, Zeroizing::new(secret()), ingest.addr);
+    c.reliability = ReliabilityConfig::with_latency(LATENCY_US);
+    c.bind = Some("127.0.0.1:0".parse().unwrap());
+    let left = failures.clone();
+    c.socket_setup = Some(Arc::new(move |_: &UdpSocket| {
+        let failed = left.try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1));
+        match failed {
+            Ok(_) => Err(std::io::ErrorKind::NetworkUnreachable.into()),
+            Err(_) => Ok(()),
+        }
+    }));
+    let s = Sender::start(c, Box::new(NoCallbacks)).unwrap();
+    assert!(wait_for(Duration::from_secs(2), || s.stats().state
+        == State::Connected));
+    failures.store(2, Ordering::Relaxed);
+    s.rebind_link(0);
+    assert!(wait_for(Duration::from_secs(2), || failures
+        .load(Ordering::Relaxed)
+        == 1));
+    let mut sent = Vec::new();
+    stream(&s, Duration::from_millis(200), &mut 0, &mut sent);
+    assert_eq!(s.stats().rebinds, 0, "still on the old socket");
+    assert!(wait_for(Duration::from_secs(5), || s.stats().rebinds == 1));
+    // Done: no further try.
+    std::thread::sleep(Duration::from_millis(1200));
+    assert_eq!(s.stats().rebinds, 1);
+    assert_eq!(s.stats().state, State::Connected);
+    assert!(wait_for(Duration::from_secs(3), || {
+        *ingest.frames.lock().unwrap() == sent
+    }));
+    s.stop();
+}
+
 #[test]
 fn links_are_added_and_removed_at_runtime() {
     let ingest = TestIngest::start();

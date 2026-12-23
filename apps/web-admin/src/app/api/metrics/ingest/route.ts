@@ -9,12 +9,12 @@ import {
   queryHostTailscaleRx,
   queryHostTailscaleTx,
   queryHostSnapshot,
-  queryActiveIngestSignals,
 } from "@repo/metrics";
 import { NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/auth/admin-session";
 import { getRegisteredNodeIds, filterToRegistered, labelNodes } from "@/lib/nodes/registry-nodes";
 import { getFleet } from "@/lib/nodes/node-fleet";
+import { readActiveSignals } from "@/lib/nodes/active-signals";
 import { mergeIngestNodes } from "@/lib/nodes/ingest-nodes";
 
 export const dynamic = "force-dynamic";
@@ -43,7 +43,7 @@ export async function GET(request: Request) {
         queryHostTailscaleRx(fluxRange, window).catch(() => []),
         queryHostTailscaleTx(fluxRange, window).catch(() => []),
         queryHostSnapshot().catch(() => []),
-        queryActiveIngestSignals().catch(() => []),
+        readActiveSignals(),
         getRegisteredNodeIds("ingest_nodes").catch(() => null),
         getFleet("ingest").catch(() => []),
       ]);
@@ -67,6 +67,6 @@ export async function GET(request: Request) {
     });
   } catch (err) {
     console.warn("[ingest metrics]", err);
-    return NextResponse.json({ hostCpu: [], hostMem: [], hostRx: [], hostTx: [], activeSignals: [] });
+    return NextResponse.json({ hostCpu: [], hostMem: [], hostRx: [], hostTx: [], activeSignals: null });
   }
 }

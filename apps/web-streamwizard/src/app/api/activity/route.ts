@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@repo/supabase/next/server";
-import { TtlCache } from "@repo/ttl-cache";
+import { createWindowLimit } from "@repo/ttl-cache/window-limit";
 import { parseSessionId } from "@repo/posthog/server";
 import { isRelayedEvent, RELAYED_EVENTS } from "@/lib/tracking/activity-events";
 import { track } from "@/lib/tracking/track";
@@ -22,17 +22,7 @@ import { track } from "@/lib/tracking/track";
 
 const MAX_BODY_BYTES = 2048;
 const MAX_REQUESTS_PER_MINUTE = 30;
-const requestCounts = new TtlCache<{ count: number }>({ ttlMs: 60_000, maxEntries: 5000 });
-
-function isRateLimited(userId: string): boolean {
-  const entry = requestCounts.get(userId);
-  if (!entry) {
-    requestCounts.set(userId, { count: 1 });
-    return false;
-  }
-  entry.count++;
-  return entry.count > MAX_REQUESTS_PER_MINUTE;
-}
+const isRateLimited = createWindowLimit({ limit: MAX_REQUESTS_PER_MINUTE, windowMs: 60_000, maxEntries: 5000 });
 
 // Browsers put Sec-Fetch-Site on every fetch and a page cannot forge it. The
 // few that predate the header fall back to comparing Origin with our own host.

@@ -1,16 +1,14 @@
 // Provisioning flow behind POST /instances: capacity checks, row insert,
-// stream-key lookup, config/plugin pull, then container create + start.
-import { countActiveInstances, deleteInstance, insertInstance, updateInstance } from "@/clients/streamwizard-api/instances";
+// stream-key lookup, then the shared container bring-up.
+import { countActiveInstances, deleteInstance, insertInstance } from "@/clients/streamwizard-api/instances";
 import { getSubscriptionLimits } from "@/clients/streamwizard-api/subscriptions";
-import { createContainer, removeContainer, startContainer } from "@/clients/docker";
 import { broadcastLifecycle } from "@/clients/streamwizard-api/events";
 import { refreshNode } from "@/services/cache/node-cache";
-import { pullObsConfig, injectStreamKey, injectObsWsPassword } from "@/services/storage/obs-config";
-import { syncPlugins } from "@/services/storage/plugins";
+import { bringUpInstance } from "@/services/instances/bring-up";
 import { requireStreamKey } from "@/services/instances/twitch";
-import { issuePluginTokenOrNull } from "@/services/instances/plugin-token";
 import { getInstanceSecrets } from "@/services/cache/instance-secrets-cache";
-import { debug, log } from "@/utils/logger";
+import { withInstanceLock } from "@/utils/instance-lock";
+import { log } from "@/utils/logger";
 import type { Instance } from "@/types";
 
 // A request the node refuses before anything is provisioned (bad
@@ -80,104 +78,65 @@ export async function createInstance(userId: string, input: CreateInstanceInput)
   const instanceId = crypto.randomUUID();
   const containerName = `obs-instance-${instanceId}`;
 
-  await insertInstance({
-    id: instanceId,
-    user_id: userId,
-    node_id: node.id,
-    container_id: null,
-    container_name: containerName,
-    resolution: planLimits.resolution,
-    status: "creating",
-    vram_allocated_mb: planLimits.vram_mb,
-    memory_mb: planLimits.memory_mb,
-    cpu_quota: planLimits.cpu_quota,
-    shm_size: planLimits.shm_size,
-    config_template: planLimits.config_template ?? null,
-    subscription_id: subscriptionId,
-    // Plaintext; rest-api encrypts it and generates the VNC password.
-    obs_ws_password: obsWsPassword,
-  }, input.nodeToken);
-
-  // After the row insert, not before: rest-api only releases a user's stream
-  // key to a node that already hosts an instance for them (403 otherwise), so
-  // a first-ever create has to exist as a row before the key can be looked up.
-  // A refusal (or a lookup failure) removes the row again so nothing is left
-  // behind in "creating" -- an instance that boots without the user's stream
-  // key is useless, so the dashboard sends them to Twitch first.
-  let streamKey: string | null;
-  try {
-    streamKey = await requireStreamKey(userId);
-  } catch (err) {
-    await deleteInstance(instanceId).catch((e) =>
-      log("warn", "failed to remove instance row after stream key refusal", {
-        instanceId,
-        error: (e as Error).message,
-      })
-    );
-    throw err;
-  }
-
-  // Leading-edge signal for the fresh-launch flow (status "creating"): show
-  // "Starting…" on every device while the container is provisioned.
-  broadcastLifecycle(instanceId, "starting");
-
-  let containerId: string | null = null;
-  try {
-    await Promise.all([
-      pullObsConfig(userId, instanceId, planLimits.config_template ?? template).catch((e) =>
-        log("warn", "obs config pull failed, starting with empty config", {
-          instanceId,
-          error: (e as Error).message,
-        })
-      ),
-      syncPlugins().catch((e) =>
-        log("warn", "plugin sync failed, starting with existing local plugins", {
-          instanceId,
-          error: (e as Error).message,
-        })
-      ),
-    ]);
-
-    // rest-api generated the viewer password (its vnc_password column) when
-    // it stored the row; this node only ever gets it in plaintext, for its
-    // own instances.
-    const { vnc_password: viewerPassword } = await getInstanceSecrets(instanceId);
-
-    await injectObsWsPassword(instanceId, obsWsPassword);
-
-    if (streamKey) await injectStreamKey(instanceId, streamKey);
-
-    const pluginToken = await issuePluginTokenOrNull(instanceId);
-
-    containerId = await createContainer({
-      instanceId,
-      containerName,
+  // Locked before the row exists: from the moment another tab can see the
+  // instance, a start of it is refused and a delete waits, instead of either
+  // working on the same config dir and container name as this create.
+  return withInstanceLock(instanceId, async () => {
+    const instance = await insertInstance({
+      id: instanceId,
+      user_id: userId,
+      node_id: node.id,
+      container_id: null,
+      container_name: containerName,
       resolution: planLimits.resolution,
-      obsWsPassword,
-      viewerPassword,
-      pluginToken,
+      status: "creating",
+      vram_allocated_mb: planLimits.vram_mb,
       memory_mb: planLimits.memory_mb,
       cpu_quota: planLimits.cpu_quota,
       shm_size: planLimits.shm_size,
-    });
-    await startContainer(containerId);
+      config_template: planLimits.config_template ?? null,
+      subscription_id: subscriptionId,
+      // Plaintext; rest-api encrypts it and generates the VNC password.
+      obs_ws_password: obsWsPassword,
+    }, input.nodeToken);
 
-    const updated = await updateInstance(instanceId, {
-      container_id: containerId,
-      status: "running",
-    });
-
-    broadcastLifecycle(instanceId, "started");
-    return updated;
-  } catch (err) {
-    log("error", "instance create failed", { instanceId, error: (err as Error).message });
-    await updateInstance(instanceId, { status: "error" });
-    broadcastLifecycle(instanceId, "error");
-    if (containerId) {
-      await removeContainer(containerId).catch((e) =>
-        debug("docker", `cleanup of orphaned container ${containerId} failed: ${(e as Error).message}`),
+    // After the row insert, not before: rest-api only releases a user's stream
+    // key to a node that already hosts an instance for them (403 otherwise), so
+    // a first-ever create has to exist as a row before the key can be looked up.
+    // A refusal (or a lookup failure) removes the row again so nothing is left
+    // behind in "creating" -- an instance that boots without the user's stream
+    // key is useless, so the dashboard sends them to Twitch first.
+    let streamKey: string | null;
+    try {
+      streamKey = await requireStreamKey(userId);
+    } catch (err) {
+      await deleteInstance(instanceId).catch((e) =>
+        log("warn", "failed to remove instance row after stream key refusal", {
+          instanceId,
+          error: (e as Error).message,
+        })
       );
+      throw err;
     }
-    throw new InstanceProvisionError((err as Error).message, { cause: err });
-  }
+
+    // Leading-edge signal for the fresh-launch flow (status "creating"): show
+    // "Starting…" on every device while the container is provisioned.
+    broadcastLifecycle(instanceId, "starting");
+
+    try {
+      return await bringUpInstance(instance, {
+        streamKey,
+        // rest-api generated the viewer password (its vnc_password column) when
+        // it stored the row; this node only ever gets it in plaintext, for its
+        // own instances.
+        loadSecrets: async () => ({
+          obs_ws_password: obsWsPassword,
+          vnc_password: (await getInstanceSecrets(instanceId)).vnc_password,
+        }),
+        template: planLimits.config_template ?? template,
+      });
+    } catch (err) {
+      throw new InstanceProvisionError((err as Error).message, { cause: err });
+    }
+  });
 }

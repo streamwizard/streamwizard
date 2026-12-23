@@ -1,3 +1,5 @@
+import type { BackgroundWork } from "@/lib/background-work";
+
 /** Why a sync didn't start: one is running, or one started within the cooldown. */
 export type ClipSyncSkipped = { skipped: true; running: boolean; lastSync: string | null };
 
@@ -8,7 +10,8 @@ interface ClipSyncStarterDeps {
   claim: (broadcasterId: string) => Promise<{ claimed: true; userId: string } | ClipSyncSkipped>;
   /** Runs a claimed sync to the end and records the result on the sync row. */
   run: (userId: string) => Promise<number>;
-  reportError: (error: unknown, context: string, extra?: Record<string, unknown>) => void;
+  /** Takes over the running sync: reports a failure and lets shutdown wait for it. */
+  inBackground: BackgroundWork["run"];
 }
 
 /**
@@ -23,9 +26,7 @@ export function createClipSyncStarter(deps: ClipSyncStarterDeps) {
     if (!("claimed" in claim)) return claim;
 
     const { userId } = claim;
-    deps.run(userId).catch((error: unknown) => {
-      deps.reportError(error, "clips-sync.run", { userId });
-    });
+    deps.inBackground("clips-sync.run", deps.run(userId), { userId });
     return { started: true };
   };
 }

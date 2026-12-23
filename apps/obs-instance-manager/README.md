@@ -31,12 +31,14 @@ A node never gets a copy of this source. The installer fetches just
 (`ghcr.io/streamwizard/obs-instance-manager`), which CI builds
 (see `.github/workflows/obs-node-images.yml`): `:latest` from the `production`
 branch, `:edge` from `staging`. Pass `--ref=staging` to install a staging node:
-it fetches the files from that branch and pins the image to `:edge`.
+it fetches the files from that branch and sets the manager image to `:edge`.
 
 By default it only opens SSH to your auto-detected LAN network (override with
 `--ssh-cidr`), allows the API port in on `tailscale0` only, and expects you
-to fill in `.env` by hand afterward (`NODE_ID`, `NODE_API_KEY`,
-`REST_API_URL`, `TAILSCALE_IP`). Pass `--tailscale-authkey`
+to fill in `.env` by hand afterward: `NODE_ID`, `NODE_API_KEY`,
+`REST_API_URL`, `GPU_BUSID` (see [GPU bus id](#gpu-bus-id)), `S3_ENDPOINT`,
+`S3_BUCKET`, `S3_REGION` and `TAILSCALE_IP`. `--start` refuses to start the
+stack while one of these is blank. Pass `--tailscale-authkey`
 to have it join the tailnet for you in this manual mode. If a panel
 implementing the claim handshake in `docs/PANEL_INTEGRATION.md` exists, pass
 `--rest-api-url` and `--token` instead: the script links itself, joins
@@ -61,21 +63,63 @@ a oneshot systemd unit with the same arguments; follow it with
 `tail -f /var/log/streamwizard-install.log`. Secure Boot must be off, since
 an unattended run can't enrol a MOK key for the module.
 
+### After linking a node
+
+The claim flow writes `PANEL_ORIGIN=*` to `.env`. Replace it with the origins
+of the web app and web-admin that use this node (see
+[Environment variables](#environment-variables)) and recreate the `api`
+container, or both apps show the Selkies viewer without its controls:
+
+```bash
+sudo -u obs bash -c 'cd /opt/obs-instance-manager && docker compose up -d --no-deps api'
+```
+
 ### Updating a node
+
+A node runs two images, and they update separately.
+
+**The manager** (`obs-instance-manager`) can be updated while people
+stream. Their OBS containers keep running; the viewer and the OBS websocket
+drop until the new manager is up:
+
+```bash
+sudo -u obs bash -c 'cd /opt/obs-instance-manager && docker compose pull api && docker compose up -d --no-deps api'
+```
+
+It runs the tag in `OBS_IMAGE_TAG`: blank is `:latest` (production), `edge` is
+what `--ref=staging` installs. To pin the manager to one build, set the
+variable in `/opt/obs-instance-manager/.env` to a tag CI published (e.g.
+`OBS_IMAGE_TAG=sha-abc1234`) and run the command above. To follow releases
+again, make it blank, or `edge` on a staging node.
+
+**The OBS image** (`obs-cloud-container`) is used by every instance and by
+`gpu-xserver`, the X server they all render through. `OBS_IMAGE_TAG` does not
+apply to it:
+
+- Instances use `OBS_INSTANCE_IMAGE`, by default
+  `ghcr.io/streamwizard/obs-cloud-container:latest`, also on a staging node.
+  The manager pulls it every time it creates or starts an instance, so
+  instances get a new release without anyone updating the node. To hold them
+  on one build, or to test the staging one, set `OBS_INSTANCE_IMAGE` in `.env`
+  to the full image name with a `sha-` tag or `:edge`, then recreate the `api`
+  container.
+- `gpu-xserver` always uses `:latest` (`docker-compose.yml`) and keeps its
+  image until compose recreates it.
+
+> **Recreating `gpu-xserver` stops every stream on the node.** OBS crashes in
+> every running instance when its X server goes away. A `docker compose up -d`
+> without a service name recreates `gpu-xserver` as soon as the node has a
+> newer `:latest`, and starting an instance is enough to download one. The
+> manager restarts the crashed instances only when it saw both the X server
+> and the instances stop, and the same command can restart the manager too.
+
+So update the whole stack only when no instance on the node is running:
 
 ```bash
 sudo -u obs bash -c 'cd /opt/obs-instance-manager && docker compose pull && docker compose up -d'
 ```
 
-Production nodes track the `:latest` tag, so this picks up whatever the last
-release built. Note that a plain restart or host reboot re-uses the cached image: a
-node only moves forward on an explicit `pull`.
-
-To pin a node to a specific build instead, set `OBS_IMAGE_TAG` in
-`/opt/obs-instance-manager/.env` to a tag CI published (e.g.
-`OBS_IMAGE_TAG=sha-abc1234`) and re-run the command above. Leave it blank to
-go back to tracking `:latest`. This never requires editing
-`docker-compose.yml`.
+A plain restart or host reboot keeps the images `api` and `gpu-xserver` already run.
 
 ### Removing a node
 
@@ -114,7 +158,8 @@ The included `docker-compose.yml` pulls the prebuilt API image and runs it along
 
 ```bash
 cp .env.example .env
-# fill in .env with this node's NODE_ID, NODE_API_KEY and REST_API_URL
+# fill in .env: NODE_ID, NODE_API_KEY, REST_API_URL, GPU_BUSID, S3_ENDPOINT,
+# S3_BUCKET, S3_REGION and TAILSCALE_IP
 docker compose up -d
 ```
 
@@ -139,13 +184,19 @@ Runs the manager against the local StreamWizard stack (local Supabase,
 rest-api, web panel) with instance containers that use the box's NVIDIA GPU
 directly. Every setting below defaults to the production value.
 
+> **The instance image for this is not in this repo.** These steps need an
+> `obs-cloud-container-local:selkies` image that understands `OBS_GL_MODE`.
+> `infra/obs-cloud-container` builds `obs-cloud-container:latest`, which always
+> renders through `gpu-xserver` and exits when that isn't there.
+
 WSL2 has no NVIDIA DRM driver, so the shared `gpu-xserver` (real Xorg +
 VirtualGL) cannot run. Instances get the GPU directly instead and OBS renders
 through Mesa's d3d12 driver (`/dev/dxg`); NVENC works as usual. The Selkies
 viewer stream is CPU x264, as in production.
 
-1. Build the instance image in `infra/obs-cloud-container`:
-   `docker compose build` (tags `obs-cloud-container-local:selkies`).
+1. Tag your local instance image `obs-cloud-container-local:selkies`, or set
+   `OBS_INSTANCE_IMAGE` in `.env.local` (written in step 3) to its name.
+   `scripts/local/up.sh` stops when Docker doesn't have it.
 2. Start local Supabase and rest-api
    (`supabase start`, `cd apps/rest-api && bun run dev`).
 3. Link this box as a node and write `.env.local`:
@@ -185,22 +236,30 @@ Set `CADVISOR_URL` (default `http://localhost:8080`) if it's reachable somewhere
 ```bash
 bun install
 cp .env.example .env
-# fill in .env with this node's NODE_ID, NODE_API_KEY and REST_API_URL
+# fill in .env: NODE_ID, NODE_API_KEY, REST_API_URL, S3_ENDPOINT, S3_BUCKET
+# and S3_REGION
 ```
 
 ## Database schema
 
 The `obs_nodes` and `obs_instances` tables come from `supabase/migrations/20260623000000_obs_instances.sql` at the repo root. Migrations run by hand only on the local database; CI runs them on staging and production.
 
-It creates the `obs_nodes` and `obs_instances` tables, enables RLS on both (`obs_nodes` is service-role only; `obs_instances` allows owners to read/delete their own rows), and seeds one default `obs_nodes` row. Before going to production, update the seeded `gpu_bus_id` to match the actual host:
-
-```bash
-nvidia-smi --query-gpu=pci.bus_id --format=csv,noheader
-```
+It creates the `obs_nodes` and `obs_instances` tables, enables RLS on both (`obs_nodes` is service-role only; `obs_instances` allows owners to read/delete their own rows), and seeds one default `obs_nodes` row. Before going to production, update the seeded `gpu_bus_id` to match the actual host.
 
 For multi-node setups, see `docs/PANEL_INTEGRATION.md`: it documents the
 schema changes (dropping the now-unused per-instance port-range columns) and
 the node-claim handshake a future panel would implement.
+
+### GPU bus id
+
+`gpu_bus_id` and `GPU_BUSID` in `.env` hold the GPU's address the way Xorg wants it: `PCI:<bus>:<device>:<function>` in decimal. `nvidia-smi` prints it in hex as `<domain>:<bus>:<device>.<function>`, so convert it:
+
+```bash
+nvidia-smi --query-gpu=pci.bus_id --format=csv,noheader
+# 00000000:0A:10.0  ->  PCI:10:16:0
+```
+
+`install.sh` does this for you when it links the node to a panel. In a manual setup, fill in `GPU_BUSID` yourself: while it is blank, `gpu-xserver` looks for the GPU at `PCI:0:16:0`.
 
 ## Running the dev server
 
@@ -217,17 +276,39 @@ The server listens on `PORT` (default `3000`) and logs the port on startup.
 | `NODE_ID` | The `obs_nodes.id` row this process represents. Required: every instance-manager process serves exactly one node. |
 | `NODE_API_KEY` | This node's key for authenticating to `streamwizard-api` (issued by the panel at claim time) |
 | `REST_API_URL` | Base URL of the panel's `streamwizard-api` |
+| `S3_ENDPOINT` | Endpoint of the bucket with OBS configs and plugins. Required: the manager doesn't start without it. No keys: temporary credentials come from rest-api |
+| `S3_BUCKET`, `S3_REGION` | That bucket and its region |
+| `GPU_BUSID` | Read by `docker-compose.yml` for `gpu-xserver`, not the app. See [GPU bus id](#gpu-bus-id) |
+| `TAILSCALE_IP` | Read by `docker-compose.yml`, not the app: the address the API port is bound to, next to loopback |
 | `PORT` | Port the API listens on (default `3000`) |
-| `OBS_IMAGE_TAG` | Read by `docker-compose.yml`, not the app. Blank tracks `:latest`; set to `sha-<short>` to pin the node to a specific build |
+| `OBS_IMAGE_TAG` | Read by `docker-compose.yml`, not the app. The tag of the manager image: blank is `:latest`, `sha-<short>` pins one build. It does not change the OBS image |
+| `OBS_INSTANCE_IMAGE` | Full name of the image instances run (default `ghcr.io/streamwizard/obs-cloud-container:latest`), pulled every time an instance is created or started |
 | `CADVISOR_URL` | Base URL of the cAdvisor instance used for container CPU/RAM metrics (default `http://localhost:8080`) |
 | `OBS_NETWORK` | Base name of the Docker networks: each instance gets its own bridge network `<OBS_NETWORK>-<instanceId>`, joined by this manager, so instances cannot reach each other. The manager also stays on `<OBS_NETWORK>` itself (default `obs-net`) |
 | `OBS_SHARED_CONTAINERS` | Comma-separated containers joined to every instance network, so the OBS plugin can reach them (e.g. `net,ingest`). Default empty |
 | `OIM_CONTAINER_ID` | This manager's container id or name, joined to every instance network. Default: the hostname (the container's short id in Docker) |
 | `PANEL_ORIGIN` | Comma-separated origin(s) of the StreamWizard apps that call this node from a browser, e.g. `https://streamwizard.org,https://admin.streamwizard.org`. Used for CORS, and as the only origins that may frame the Selkies viewer and pair with its relay. Default `*`: CORS stays open, but the viewer relay refuses to pair, so the apps show the viewer without their controls. Set it on every node |
 
+### Crash recovery
+
+The manager keeps `obs_instances` in line with what the containers do (`src/services/docker/`):
+
+- **While it runs** it follows Docker's event stream. A container that exits with 0 or 143 is marked `stopped`, any other exit `error`, and its config is saved to S3. After a dropped stream it asks Docker for everything since the last event.
+- **Every minute** it compares the `running` rows with Docker, so a death that couldn't be saved (rest-api was down) is still handled.
+- **When `gpu-xserver` dies**, instances that crash within 15 seconds of it are started again 25 seconds after it is back. One that doesn't start is tried 5 times, 30 seconds apart.
+- **At boot** it starts every instance again whose row says `running` but whose container is gone or exited, for example after a node reboot. If `gpu-xserver` has just started too, it waits for that first. A container that exited with 0 (OBS was closed from the inside) is marked `stopped` instead.
+
+Each of these writes an `obs_instance_event` point (`crash`, `stopped`, `auto_restarted`, `restart_failed`) that the alert rules read.
+
 ### Instance networks
 
 Each instance container is on its own bridge network, `<OBS_NETWORK>-<instanceId>`, so one instance cannot reach another's ports. The manager and the `OBS_SHARED_CONTAINERS` join every instance network. They rejoin at boot, and again whenever one of them is restarted.
+
+### Saved OBS config
+
+An instance's config and media live in S3 and are copied to `OBS_CONFIG_BASE/<instanceId>` while it runs. A pull downloads the plan template and then the user's files to `.pull-<instanceId>`, and renames that to `<instanceId>` only when everything is there. So `<instanceId>` always holds a complete config, and only that dir is ever pushed back (every 5 minutes, at a stop, after a crash, and before the next pull if it was left behind). A dir is renamed to `.removed-<instanceId>` before it is deleted. Both dot dirs are safe to delete when no start or stop is running.
+
+A pull also writes `.sync-manifest.json`. A dir with an `obs-studio/` but no readable manifest came from something else: a start that was cut off, or a blank dir Docker made for a container started by hand. It is never pushed or booted from. An autosave skips it with a warning, and the next start or stop moves it to `.set-aside-<instanceId>`, without the stream key. Only the newest one is kept, until the instance is deleted. Nothing reads it: look there by hand if a user misses changes, and copy files back into the instance's S3 folder while it is stopped.
 
 ## API reference
 
@@ -256,7 +337,7 @@ WebSocket upgrades (obs-websocket, the admin metrics stream) can't send headers,
 
 - **Auth:** required
 - **Body:** `{ "resolution"?: string }`, defaults to `"1920x1080"`.
-- **Behavior:** loads this node's config (`NODE_ID`), checks `max_instances` and `total_vram_mb` capacity, creates and starts the Docker container on its own `obs-net-<instanceId>` network (no host ports published), and persists the instance row.
+- **Behavior:** loads this node's config (`NODE_ID`), checks `max_instances` and `total_vram_mb` capacity, creates and starts the Docker container on its own `obs-net-<instanceId>` network (no host ports published), and persists the instance row. When the saved OBS config can't be loaded, no container is created: the row is marked `error` and the call answers `500`. The instance can be started later.
 - **Response:** `201` with the full instance row. `409` if the node is at capacity or VRAM would be exceeded.
 
 ### `GET /instances/:id/obsws`
@@ -279,8 +360,8 @@ WebSocket upgrades (obs-websocket, the admin metrics stream) can't send headers,
 ### `POST /instances/:id/start`
 
 - **Auth:** required
-- **Behavior:** starts the container and sets `status` to `running`.
-- **Response:** the updated instance row. `404` if not found/owned.
+- **Behavior:** pulls the saved OBS config, creates and starts the container and sets `status` to `running`. A start never falls back to a blank config: when the saved one can't be loaded, the row is marked `error` and nothing boots.
+- **Response:** the updated instance row. `404` if not found/owned, `409` while another operation on the instance runs, `500` when the start failed.
 
 ### `POST /instances/:id/stop`
 
@@ -291,8 +372,8 @@ WebSocket upgrades (obs-websocket, the admin metrics stream) can't send headers,
 ### `DELETE /instances/:id`
 
 - **Auth:** required
-- **Behavior:** stops (ignoring errors) and force-removes the container, then deletes the instance row.
-- **Response:** `{ "success": true }`. `404` if not found/owned.
+- **Behavior:** stops and force-removes the container, removes the local config and the instance's S3 folders, then deletes the instance row. If Docker can't remove the container nothing is erased and the row stays, so the delete can be repeated.
+- **Response:** `{ "success": true }`. `404` if not found/owned, `500` if the container is still there.
 
 ### `GET /metrics/snapshot`
 

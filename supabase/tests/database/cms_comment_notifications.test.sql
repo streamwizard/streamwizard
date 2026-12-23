@@ -39,7 +39,7 @@ SELECT results_eq('SELECT content_id, anchor, parent_id, body, created_by FROM p
 SELECT is(pg_temp.payload(1), jsonb_build_object(
   'content_id', pg_temp.e(1), 'content_type', 'guide', 'title', 'Set up OBS', 'slug', 'notify-set-up-obs',
   'actor_twitch_username', 'cms_notify_lee', 'actor_avatar_url', 'https://example.com/lee.png',
-  'comment_id', pg_temp.c(1), 'reply', false, 'section', 'Audio', 'excerpt', 'Hi', 'mention_discord_ids', '[]'::jsonb
+  'comment_id', pg_temp.c(1), 'reply', false, 'section', 'Audio', 'quote', NULL, 'excerpt', 'Hi', 'mention_discord_ids', '[]'::jsonb
 ), 'its event says who, where and what');
 SELECT results_eq($$SELECT actor_user_id, subject_user_id, status FROM pg_temp.events('content.commented')$$,
   $$SELECT pg_temp.u(1), NULL::uuid, 'pending'$$, 'and waits for the bot');
@@ -105,8 +105,8 @@ SELECT is((SELECT count(*)::int FROM pg_temp.events('content.commented')), 8, 'w
 RESET ROLE;
 
 -- Access ----------------------------------------------------------------------------------------
-SELECT ok(NOT has_function_privilege('anon', 'public.cms_add_comment(uuid, uuid, uuid, text, uuid, text, uuid, text, uuid[])', 'EXECUTE'), 'signed out, nobody comments');
-SELECT ok(NOT has_function_privilege('authenticated', 'public.cms_add_comment(uuid, uuid, uuid, text, uuid, text, uuid, text, uuid[])', 'EXECUTE'), 'nor does a signed-in user');
+SELECT ok(NOT has_function_privilege('anon', 'public.cms_add_comment(uuid, uuid, uuid, text, uuid, text, uuid, text, uuid[], text, jsonb)', 'EXECUTE'), 'signed out, nobody comments');
+SELECT ok(NOT has_function_privilege('authenticated', 'public.cms_add_comment(uuid, uuid, uuid, text, uuid, text, uuid, text, uuid[], text, jsonb)', 'EXECUTE'), 'nor does a signed-in user');
 SELECT ok(NOT has_function_privilege('anon', 'public.cms_emit_content_event(text, uuid, uuid, jsonb, uuid[])', 'EXECUTE'), 'or queue an event');
 SELECT ok(NOT has_function_privilege('authenticated', 'public.cms_emit_content_event(text, uuid, uuid, jsonb, uuid[])', 'EXECUTE'), 'signed in or not');
 SELECT ok(NOT has_function_privilege('authenticated', 'public.cms_set_review_state(uuid, text, uuid)', 'EXECUTE'), 'or review a post');

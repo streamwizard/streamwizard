@@ -40,29 +40,36 @@ const NOT_FOUND = { data: null, error: { code: "P0001", message: "cms_not_found"
 const GONE = { error: "That author doesn't exist anymore. Go back to the list." };
 
 describe("authors", () => {
-  test("saving refreshes what the database queued", async () => {
-    answers = [{ data: { id: ID, refresh_id: 7 }, error: null }];
+  test("saving refreshes what the database queued, the way it queued it", async () => {
+    answers = [
+      { data: { id: ID, refresh_id: 7, mode: "stale" }, error: null },
+      { data: { id: ID, refresh_id: 8, mode: "immediate" }, error: null },
+    ];
+    expect(await saveAuthorAction(ID, INPUT)).toEqual({ error: null });
     expect(await saveAuthorAction(ID, INPUT)).toEqual({ error: null });
     expect(rpcs[0]).toMatchObject({ name: "cms_save_author", args: { p_id: ID, p_slug: "sam", p_cache_tags: TAGS } });
-    expect(refresh.mock.calls).toEqual([[TAGS, "stale", { queuedIds: [7] }]]);
+    expect(refresh.mock.calls).toEqual([
+      [TAGS, "stale", { queuedIds: [7] }],
+      [TAGS, "immediate", { queuedIds: [8] }],
+    ]);
   });
 
   test("a new author is refreshed too, under the first free slug", async () => {
-    answers = [TAKEN, { data: { id: ID, refresh_id: 7 }, error: null }];
+    answers = [TAKEN, { data: { id: ID, refresh_id: 7, mode: "immediate" }, error: null }];
     expect(await createAuthorAction("Sam")).toEqual({ error: null, id: ID });
     expect(rpcs.map(({ args }) => args.p_slug)).toEqual(["sam", "sam-2"]);
     expect(rpcs[1]!.args.p_cache_tags).toEqual(["cms:taxonomy"]);
-    expect(refresh.mock.calls).toEqual([[["cms:taxonomy"], "stale", { queuedIds: [7] }]]);
+    expect(refresh.mock.calls).toEqual([[["cms:taxonomy"], "immediate", { queuedIds: [7] }]]);
   });
 
-  test("deleting is immediate, bringing back isn't", async () => {
+  test("deleting is immediate, and so is bringing back", async () => {
     answers = [{ data: 7, error: null }, { data: 8, error: null }];
     expect(await setAuthorDeletedAction(ID, true)).toEqual({ error: null });
     expect(await setAuthorDeletedAction(ID, false)).toEqual({ error: null });
     expect(rpcs.map(({ args }) => [args.p_deleted, args.p_cache_tags])).toEqual([[true, TAGS], [false, TAGS]]);
     expect(refresh.mock.calls).toEqual([
       [TAGS, "immediate", { queuedIds: [7] }],
-      [TAGS, "stale", { queuedIds: [8] }],
+      [TAGS, "immediate", { queuedIds: [8] }],
     ]);
   });
 

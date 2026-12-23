@@ -28,6 +28,8 @@ import { revalidatePath } from "next/cache";
 
 const INGEST_SETTINGS_PATH = "/dashboard/irl/ingest";
 
+const CREATE_FAILED = "Couldn't create your ingest key. Try again?";
+
 const STREAMWIZARD_BLURPLE = 0x7c5cff;
 
 /** Public host encoders push to — the linked ingest node's public domain when
@@ -108,8 +110,9 @@ export async function createIngestKey(label: string): Promise<{ data: RevealedIn
 
   // One key per user. If they've got one already, they rotate it, not stack a
   // second one. Guards against a double-click or a stale UI as much as intent.
-  const { data: existing } = await selectIngestKeyIds(adminClient, user.id);
-  if (existing && existing.length > 0) {
+  const { data: existing, error: existingError } = await selectIngestKeyIds(adminClient, user.id);
+  if (existingError) return { data: null, error: toActionError(existingError, "actions/ingest-keys", CREATE_FAILED) };
+  if (existing.length > 0) {
     return { data: null, error: "You've already got an ingest key. Rotate it instead." };
   }
 
@@ -120,18 +123,23 @@ export async function createIngestKey(label: string): Promise<{ data: RevealedIn
     label: parsedLabel.data || "My Ingest Key",
   });
 
-  if (error) {
-    return { data: null, error: toActionError(error, "actions/ingest-keys", "Couldn't create your ingest key. Try again?") };
-  }
+  if (error) return { data: null, error: toActionError(error, "actions/ingest-keys", CREATE_FAILED) };
 
   // Every incoming key needs an OBS output key to be pullable. The user never
   // manages this directly, so it's created here rather than surfaced as a step.
-  await insertOutputKey(adminClient, {
+  const { error: outputError } = await insertOutputKey(adminClient, {
     user_id: user.id,
     key_id: data.id,
     outputKey: randomHexKey(),
     label: "OBS output",
   });
+  if (outputError) {
+    // Without its output key OBS can't show the feed, and a key left behind
+    // would block the next try.
+    const { error: deleteError } = await deleteIngestKeyRow(adminClient, data.id, user.id);
+    if (deleteError) reportError(deleteError, "ingest-keys.undo-create", { userId: user.id, keyId: data.id });
+    return { data: null, error: toActionError(outputError, "actions/ingest-keys", CREATE_FAILED) };
+  }
 
   await notifyDiscord(user.id, data.label, streamKey);
 

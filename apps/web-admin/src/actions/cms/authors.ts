@@ -70,9 +70,9 @@ export async function createAuthorAction(name: string): Promise<CreateAuthorResu
       const { data, error } = await saveCmsAuthor(supabaseAdmin, null, { ...BLANK, name: trimmed, slug }, cacheTags);
       if (isUniqueViolation(error)) continue;
       if (error) throw error;
-      const { id, refresh_id } = savedSchema.parse(data);
+      const { id, refresh_id, mode } = savedSchema.parse(data);
       // The site skips an author it doesn't know yet on the posts they're on.
-      await refreshChange(refresh_id, cacheTags);
+      await refreshChange(refresh_id, cacheTags, mode);
       revalidatePath(AUTHORS_PATH);
       return { error: null, id };
     }
@@ -113,7 +113,8 @@ export async function saveAuthorAction(rawId: string, input: AuthorInput): Promi
     }
     if (error) throwContentError(error, { conflict: GONE, notFound: GONE });
 
-    await refreshChange(savedSchema.parse(saved).refresh_id, cacheTags);
+    const { refresh_id, mode } = savedSchema.parse(saved);
+    await refreshChange(refresh_id, cacheTags, mode);
     revalidatePath(AUTHORS_PATH, "layout");
     return { error: null };
   } catch (error) {
@@ -131,7 +132,7 @@ export async function setAuthorDeletedAction(rawId: string, rawDeleted: boolean)
     if (isUniqueViolation(error))
       throw new CmsError("Another author took this slug in the meantime. Change theirs or this one first.");
     if (error) throwContentError(error, { conflict: GONE, notFound: GONE });
-    await refreshChange(refreshId, cacheTags, deleted ? "immediate" : "stale");
+    await refreshChange(refreshId, cacheTags, "immediate");
     revalidatePath(AUTHORS_PATH, "layout");
     return { error: null };
   } catch (error) {

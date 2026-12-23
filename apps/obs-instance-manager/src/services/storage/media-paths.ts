@@ -1,5 +1,5 @@
 import { lstat, mkdir, realpath } from "node:fs/promises";
-import { join, relative, sep } from "node:path";
+import { join } from "node:path";
 import { MediaError } from "@/services/storage/media-error";
 
 // SECURITY: the media dir is a bind mount the OBS container writes to, so
@@ -8,9 +8,9 @@ import { MediaError } from "@/services/storage/media-error";
 //   2. Anchor at realpath(base) -- the mount root itself is root-owned and not
 //      container-replaceable.
 //   3. Walk every path component and reject if any existing component is a
-//      symlink (intermediate or final). Writers additionally use temp-file +
-//      rename (see uploadFile), so a symlink at the destination is replaced,
-//      never followed.
+//      symlink (intermediate or final).
+// The result holds as long as nothing changes the tree, so use it only while no
+// container runs on it; otherwise openContained or openContainedDir.
 export function lexicalClean(relPath: string): string {
   // Reject control chars (incl. NUL, CR, LF) up front: they have no place in a
   // filename and would otherwise ride through to headers (Content-Disposition)
@@ -47,8 +47,4 @@ export async function resolveSafe(base: string, relPath: string): Promise<string
     }
   }
   return cur;
-}
-
-export function toRel(base: string, abs: string): string {
-  return relative(base, abs).split(sep).join("/");
 }

@@ -5,7 +5,7 @@ import { Button } from "@repo/ui/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@repo/ui/components/ui/empty";
 import { PageHeader } from "@/components/shared/page/page-header";
 import type { ContentDiff } from "@/lib/cms/revisions/compare-content";
-import { LIVE_VERSION, REVISION_KIND_LABELS, REVISION_PERSON_LABELS } from "@/lib/cms/revisions/revision-kinds";
+import { LIVE_VERSION, PLANNED_VERSION, REVISION_KIND_LABELS, REVISION_PERSON_LABELS } from "@/lib/cms/revisions/revision-kinds";
 import { PageCrumb } from "@/lib/nav/crumbs";
 import { LocalTime } from "@/components/shared/local-time";
 import { cn } from "@/lib/utils";
@@ -49,6 +49,8 @@ export function RevisionCompare({
   lockVersion,
   lock,
   live,
+  planned,
+  hasPlanned,
   goesLiveAt,
   revision,
   version,
@@ -65,7 +67,11 @@ export function RevisionCompare({
   lock: EditLock | null;
   /** The version is the one that is on the site. */
   live: boolean;
-  /** When a scheduled post goes live. */
+  /** What it is next to is the planned update, not the draft. */
+  planned: boolean;
+  /** The post has one, also when this isn't it. */
+  hasPlanned: boolean;
+  /** When a scheduled post, or the planned update, goes live. */
   goesLiveAt: string | null;
   revision: RevisionRow;
   version: Pick<VersionParts, "draft" | "images">;
@@ -76,20 +82,39 @@ export function RevisionCompare({
   names: RevisionNames;
   images: RevisionImages;
 }) {
-  const editable = !lock?.readOnly;
+  // Nothing here goes back into the draft: neither side is the draft.
+  const editable = !lock?.readOnly && !planned;
+  const address = planned ? PLANNED_VERSION : live ? LIVE_VERSION : revision.id;
   return (
     <div className="flex flex-col gap-6">
       <PageCrumb label={title} href={`/content/${contentId}`} />
       <PageCrumb label="Revisions" href={`/content/${contentId}/revisions`} />
-      <PageCrumb label="Compare" href={`/content/${contentId}/revisions/${live ? LIVE_VERSION : revision.id}`} />
+      <PageCrumb label="Compare" href={`/content/${contentId}/revisions/${address}`} />
       <PageHeader
-        title={live ? "What changed since publishing" : "Compare with the draft"}
+        title={
+          planned
+            ? "What the planned update changes"
+            : live
+              ? "What changed since publishing"
+              : "Compare with the draft"
+        }
         description={
-          <>
-            {REVISION_KIND_LABELS[revision.kind]}, <LocalTime iso={revision.createdAt} format="relative" /> (
-            <LocalTime iso={revision.createdAt} />
-            ). Red {live ? "is on the site" : "was in that version"}, green is in the draft now.
-          </>
+          planned ? (
+            <>
+              {goesLiveAt && (
+                <>
+                  Goes live <LocalTime iso={goesLiveAt} format="weekday" />.{" "}
+                </>
+              )}
+              Red is on the site now, green takes its place.
+            </>
+          ) : (
+            <>
+              {REVISION_KIND_LABELS[revision.kind]}, <LocalTime iso={revision.createdAt} format="relative" /> (
+              <LocalTime iso={revision.createdAt} />
+              ). Red {live ? "is on the site" : "was in that version"}, green is in the draft now.
+            </>
+          )
         }
       >
         <Button variant="ghost" size="sm" className="h-11 md:h-8" asChild>
@@ -99,7 +124,7 @@ export function RevisionCompare({
           </Link>
         </Button>
         {editable && !live && <RestoreButton contentId={contentId} lockVersion={lockVersion} revision={revision} />}
-        {editable && live && diff.changed && <DiscardButton contentId={contentId} lockVersion={lockVersion} />}
+        {editable && live && diff.changed && <DiscardButton contentId={contentId} lockVersion={lockVersion} planned={hasPlanned} />}
       </PageHeader>
       {lock?.readOnly && <EditLockBanner contentId={contentId} reason={lock.reason} />}
 
@@ -112,11 +137,16 @@ export function RevisionCompare({
           className="bg-destructive/15 line-through decoration-destructive"
         />
         {draftPerson !== undefined && (
-          <Side label="Draft now" verb="last edited by" person={draftPerson} className="bg-added/20 underline decoration-added decoration-2 underline-offset-2" />
+          <Side
+            label={planned ? "Planned update" : "Draft now"}
+            verb={planned ? REVISION_PERSON_LABELS.planned : "last edited by"}
+            person={draftPerson}
+            className="bg-added/20 underline decoration-added decoration-2 underline-offset-2"
+          />
         )}
       </div>
 
-      {goesLiveAt && diff.changed && (
+      {goesLiveAt && !planned && diff.changed && (
         <p className="text-sm text-muted-foreground">
           This post is scheduled, so what you bring back goes live on <LocalTime iso={goesLiveAt} />.
         </p>
@@ -138,9 +168,11 @@ export function RevisionCompare({
             </EmptyMedia>
             <EmptyTitle>No changes</EmptyTitle>
             <EmptyDescription>
-              {live
-                ? "Your draft is what's on the site, settings included."
-                : "These two are the same, settings included."}
+              {planned
+                ? "The planned update is what's on the site already, settings included."
+                : live
+                  ? "Your draft is what's on the site, settings included."
+                  : "These two are the same, settings included."}
             </EmptyDescription>
           </EmptyHeader>
         </Empty>

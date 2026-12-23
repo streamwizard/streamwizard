@@ -1,3 +1,4 @@
+import { isRecord } from "@repo/schemas/is-record";
 import { DOC_VERSION, isFutureDoc } from "../doc-version";
 import { inlineText, sanitizeDoc, walk, type Doc, type DocNode } from "../doc";
 import { MAX_FORMATTED_TEXT } from "../markdown/markdown-html";
@@ -33,9 +34,6 @@ export function plainTextProblem(text: string): string | null {
   if (HIDDEN.test(text)) return NO_HIDDEN;
   return HTML.test(text) ? "Raw HTML isn't allowed here." : null;
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
  * Children that sanitizeDoc drops without a word: what isn't a block at all,

@@ -15,11 +15,12 @@ import { focusIn, showInText } from "./show-in-text";
 // that follows them would move the cursor while someone types.
 
 type FieldPlace = Extract<CheckPlace, { kind: "field" }>;
+type Jump = (to: Pick<ReadinessItem, "place"> & { code: ReadinessItem["code"] | null }) => void;
 
-const JumpContext = createContext<(item: ReadinessItem) => void>(() => {});
+const JumpContext = createContext<Jump>(() => {});
 const TabContext = createContext<{ tab: string; setTab: (tab: string) => void }>({ tab: "details", setTab: () => {} });
 
-/** Goes to the place of a check, once. */
+/** Goes to the place of a check, once. Without a check: to a place someone clicked in the preview. */
 export const useCheckJump = () => useContext(JumpContext);
 
 /** Which tab beside the text is open. */
@@ -31,7 +32,7 @@ export function CheckJumps({
   children,
 }: {
   onUnfold: (sectionId: string) => void;
-  /** Makes room for the sidebar when the preview has its place. */
+  /** Shows the sidebar when the preview has its place, or focus mode hides it. */
   onShowSidebar: () => void;
   children: React.ReactNode;
 }) {
@@ -40,14 +41,14 @@ export function CheckJumps({
   // A post with some structure opens on its outline; a fresh one on its details.
   const [tab, setTab] = useState(() => (toc.length > 1 ? "outline" : "details"));
 
-  const jump = useCallback(
-    ({ code, place }: ReadinessItem) => {
+  const jump = useCallback<Jump>(
+    ({ code, place }) => {
       const showField = ({ field, index }: FieldPlace) => {
         const { tab } = DRAFT_FIELDS[field];
         if (tab) flushSync(() => setTab(tab));
         const holder = document.querySelector<HTMLElement>(`[data-check-field="${field}"]`);
         if (!holder) return;
-        if (tab && holder.getClientRects().length === 0) flushSync(onShowSidebar);
+        if (tab) flushSync(onShowSidebar);
         const part = (index !== undefined && holder.querySelectorAll("li")[index]) || holder;
         // The sidebar scrolls inside itself. "start" would move the text next to it too.
         showPlace(part, undefined, () => "nearest");

@@ -1,23 +1,14 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { reportError } from "@repo/sentry";
+import { liveFollowerTotal, liveSubscriberTotal, resolveGame } from "@repo/twitch-assets";
 import {
-  isThirdPartyProvider,
-  liveFollowerTotal,
-  liveGoals,
-  livePoll,
-  livePrediction,
-  liveAdSchedule,
-  liveCredits,
-  liveLabels,
-  liveStream,
-  liveSubscriberTotal,
-  resolveBadges,
-  resolveCheermotes,
-  resolveGame,
-  resolveThirdPartyEmotes,
-  resolveChannelEmotes,
-  resolveUsers,
-} from "@repo/twitch-assets";
+  answerSharedResource,
+  ASSET_CACHE_CONTROL,
+  isSharedResource,
+  LIVE_CACHE_CONTROL,
+  type ResourceAnswer,
+  type SharedResource,
+} from "@repo/twitch-assets/request";
 import {
   bearerToken,
   broadcasterIdForToken,
@@ -50,50 +41,10 @@ import {
  *   once it has ended (nothing changes after that). The handler picks per call.
  */
 
-// Asset responses may sit in the browser for a bit; the server-side TTLs are far
-// longer, so this only smooths repeat calls within a single page load.
-const ASSET_CACHE_CONTROL = "private, max-age=60";
-const LIVE_CACHE_CONTROL = "no-store";
-/** Credits for a finished stream: the roll-up can't change any more. */
-const ENDED_CREDITS_CACHE_CONTROL = "private, max-age=300";
-
-const LIVE_RESOURCES = new Set(["followers", "subscribers", "stream", "goals", "poll", "prediction", "ads", "labels"]);
-
-type Resource =
-  | "badges"
-  | "cheermotes"
-  | "users"
-  | "game"
-  | "emotes"
-  | "followers"
-  | "subscribers"
-  | "stream"
-  | "goals"
-  | "poll"
-  | "prediction"
-  | "ads"
-  | "credits"
-  | "labels";
-
-const RESOURCES = new Set<Resource>([
-  "badges",
-  "cheermotes",
-  "users",
-  "game",
-  "emotes",
-  "followers",
-  "subscribers",
-  "stream",
-  "goals",
-  "poll",
-  "prediction",
-  "ads",
-  "credits",
-  "labels",
-]);
+type Resource = SharedResource | "game" | "followers" | "subscribers";
 
 function isResource(value: string): value is Resource {
-  return RESOURCES.has(value as Resource);
+  return isSharedResource(value) || value === "game" || value === "followers" || value === "subscribers";
 }
 
 export function OPTIONS(req: NextRequest) {
@@ -122,24 +73,22 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/twitch/[reso
     return NextResponse.json({ error: "Rate limited" }, { status: 429, headers });
   }
 
-  // Never from the request. See broadcasterIdForToken.
-  const broadcasterId = await broadcasterIdForToken(token);
-  if (!broadcasterId) {
-    return NextResponse.json(
-      { error: "Not found or unauthorized" },
-      { status: 403, headers }
-    );
-  }
-
   try {
+    // Never from the request. See broadcasterIdForToken.
+    const broadcasterId = await broadcasterIdForToken(token);
+    if (!broadcasterId) {
+      return NextResponse.json(
+        { error: "Not found or unauthorized" },
+        { status: 403, headers }
+      );
+    }
+
     const body = await handle(resource, broadcasterId, req.nextUrl.searchParams);
     if ("error" in body) {
-      return NextResponse.json(body, { status: body.status ?? 400, headers });
+      return NextResponse.json(body, { status: body.status, headers });
     }
-    const cacheControl =
-      body.cacheControl ?? (LIVE_RESOURCES.has(resource) ? LIVE_CACHE_CONTROL : ASSET_CACHE_CONTROL);
     return NextResponse.json(body.data, {
-      headers: { ...headers, "Cache-Control": cacheControl },
+      headers: { ...headers, "Cache-Control": body.cacheControl },
     });
   } catch (error) {
     reportError(error, `api/twitch/${resource}`);
@@ -147,85 +96,24 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/twitch/[reso
   }
 }
 
-type Handled = { data: unknown; cacheControl?: string } | { error: string; status?: number };
-
-async function handle(
-  resource: Resource,
-  broadcasterId: string,
-  params: URLSearchParams
-): Promise<Handled> {
+async function handle(resource: Resource, broadcasterId: string, params: URLSearchParams): Promise<ResourceAnswer> {
   switch (resource) {
-    case "badges":
-      return { data: { badges: await resolveBadges(broadcasterId) } };
-
-    case "cheermotes":
-      return { data: { cheermotes: await resolveCheermotes(broadcasterId) } };
-
-    case "users": {
-      // The one resource taking caller-supplied ids: a chat widget resolves
-      // arbitrary chatters, which is public data. Bounded and validated so it
-      // can't be used as a bulk scraper.
-      const raw = (params.get("ids") ?? "").split(",").map((id) => id.trim()).filter(Boolean);
-      if (raw.length === 0) return { error: "Missing ids", status: 400 };
-      if (raw.length > 100) return { error: "At most 100 ids per request", status: 400 };
-      if (raw.some((id) => !/^\d+$/.test(id))) {
-        return { error: "Ids must be numeric Twitch user ids", status: 400 };
-      }
-      if (isUsersLookupLimited(broadcasterId)) return { error: "Rate limited", status: 429 };
-      return { data: { users: await resolveUsers(raw, { allowFetch: takeUsersHelixBudget }) } };
-    }
-
     case "game": {
       const id = params.get("id")?.trim();
       if (!id) return { error: "Missing id", status: 400 };
       if (!/^\d+$/.test(id)) return { error: "Id must be a numeric game id", status: 400 };
-      return { data: { game: (await resolveGame(id)) ?? null } };
-    }
-
-    case "emotes": {
-      const provider = params.get("provider")?.trim() ?? "";
-      // The channel's own Twitch emotes, for the emote widget's event bursts.
-      if (provider === "twitch") {
-        return { data: { emotes: await resolveChannelEmotes(broadcasterId) } };
-      }
-      if (!isThirdPartyProvider(provider)) {
-        return { error: "Unknown provider", status: 400 };
-      }
-      return { data: { emotes: await resolveThirdPartyEmotes(provider, broadcasterId) } };
+      return { data: { game: (await resolveGame(id)) ?? null }, cacheControl: ASSET_CACHE_CONTROL };
     }
 
     case "followers":
-      return { data: { total: await liveFollowerTotal(broadcasterId) } };
+      return { data: { total: await liveFollowerTotal(broadcasterId) }, cacheControl: LIVE_CACHE_CONTROL };
 
     case "subscribers":
-      return { data: { total: await liveSubscriberTotal(broadcasterId) } };
+      return { data: { total: await liveSubscriberTotal(broadcasterId) }, cacheControl: LIVE_CACHE_CONTROL };
 
-    case "stream":
-      return { data: { stream: await liveStream(broadcasterId) } };
-
-    case "goals":
-      return { data: await liveGoals(broadcasterId) };
-
-    case "poll":
-      return { data: await livePoll(broadcasterId) };
-
-    case "prediction":
-      return { data: await livePrediction(broadcasterId) };
-
-    case "ads":
-      return { data: await liveAdSchedule(broadcasterId) };
-
-    case "credits": {
-      // `stream` picks one of the broadcaster's own streams; the query is
-      // scoped by broadcaster underneath, so a stranger's id comes back 404.
-      const stream = params.get("stream")?.trim() || undefined;
-      if (stream && !/^\d+$/.test(stream)) return { error: "Stream must be a numeric stream id", status: 400 };
-      const data = await liveCredits(broadcasterId, { streamId: stream, avatars: params.get("avatars") === "1" });
-      if (stream && data.missing.stream) return { error: "Stream not found", status: 404 };
-      return { data, cacheControl: data.is_live ? LIVE_CACHE_CONTROL : ENDED_CREDITS_CACHE_CONTROL };
-    }
-
-    case "labels":
-      return { data: await liveLabels(broadcasterId) };
+    default:
+      return answerSharedResource(resource, broadcasterId, params, {
+        usersLimit: { isLimited: () => isUsersLookupLimited(broadcasterId), allowFetch: takeUsersHelixBudget },
+      });
   }
 }

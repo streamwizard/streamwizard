@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import type { ChallengeRelease } from "@/lib/minecraft/releases";
-import { formatBytes, toChallengeSummary, toChallengeView } from "./challenge";
+import { toChallengeSummary, toChallengeView } from "./challenge";
 import { challengeSchema } from "./challenge-schema";
 import type { PublishedRow } from "./published";
 
@@ -60,15 +60,6 @@ describe("toChallengeView", () => {
   it("is null for anything that isn't an object", () => {
     expect(toChallengeView(null, NO_BLOCKS)).toBeNull();
     expect(toChallengeSummary("paper")).toBeNull();
-  });
-});
-
-describe("formatBytes", () => {
-  it("rounds to what a person reads", () => {
-    expect(formatBytes(512)).toBe("512 B");
-    expect(formatBytes(48_300)).toBe("47 KB");
-    expect(formatBytes(2_621_440)).toBe("2.5 MB");
-    expect(formatBytes(-1)).toBe("");
   });
 });
 

@@ -16,13 +16,15 @@ import {
   AXIS_TICK,
   CHART_TOOLTIP_STYLE,
   ChartBody,
+  ChartUnavailable,
   LEGEND_WRAPPER_STYLE,
   stackByTime,
   useMetricsPoll,
 } from "@/components/shared/charts/chart-kit";
 
 interface Props {
-  initialData: WsAuthFailurePoint[];
+  /** Null when it couldn't be read. */
+  initialData: WsAuthFailurePoint[] | null;
 }
 
 const REASONS = [
@@ -43,11 +45,12 @@ const COLORS: Record<string, string> = {
 };
 
 export function WsAuthFailureChart({ initialData }: Props) {
-  const { authFailures } = useMetricsPoll("/api/metrics/ws", {
+  const { authFailures: failures = initialData } = useMetricsPoll("/api/metrics/ws", {
     authFailures: initialData,
   });
 
-  const failures = authFailures ?? initialData;
+  if (failures === null) return <ChartUnavailable title="Auth failures" />;
+
   const chartData = stackByTime(failures, (point) => point.reason);
   const totalFailures = failures.reduce((acc, f) => acc + f.count, 0);
   const activeReasons = REASONS.filter((r) =>

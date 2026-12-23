@@ -7,6 +7,7 @@ Our settings for [Sentry](https://sentry.io), where unexpected errors go. It tak
 | Import | What it gives you |
 |---|---|
 | `@repo/sentry` | `getSentryOptions`, `reportError`, `reportFatal`, `flushSentry` |
+| `@repo/sentry/request-failure` | Why a server action call got no answer in the browser: no connection, an outdated page, or something to report |
 | `@repo/sentry/safe-error` | A short, safe description of an error |
 | `@repo/sentry/throttle` | Stops one repeating error from being sent a thousand times |
 

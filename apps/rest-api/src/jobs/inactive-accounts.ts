@@ -10,6 +10,7 @@ import {
   releaseInactivityWarning,
 } from "@repo/supabase/queries/users/inactive-accounts";
 import { env } from "@/env";
+import { createIntervalJob } from "@/lib/interval-job";
 import { deleteAccount } from "@/modules/accounts/delete-account";
 import { inactivityMessaging, inactivityWarningEmail } from "@/modules/accounts/inactivity-email";
 import { createInactivitySweep } from "@/modules/accounts/inactivity-sweep";
@@ -17,8 +18,11 @@ import { createInactivitySweep } from "@/modules/accounts/inactivity-sweep";
 // Inactive accounts: a warning email, then deletion 30 days later. The rules
 // live in modules/accounts/inactivity-sweep.ts; this file wires the services.
 
+const SWEEP_INTERVAL_MS = 6 * 60 * 60 * 1000;
+const FIRST_SWEEP_DELAY_MS = 5 * 60 * 1000;
+
 function createLiveInactiveAccountsJob(messaging: MessagingConfig) {
-  return createInactivitySweep({
+  const { sweep } = createInactivitySweep({
     now: () => new Date(),
     clearStaleWarnings: () => clearStaleInactivityWarnings(supabase),
     listInactive: (inactiveBefore, limit) => listInactiveAccounts(supabase, inactiveBefore, limit),
@@ -38,6 +42,18 @@ function createLiveInactiveAccountsJob(messaging: MessagingConfig) {
     isStillDue: (userId, inactiveBefore) => isInactiveAccountDue(supabase, userId, inactiveBefore),
     deleteAccount: (userId, stillDue) => deleteAccount(userId, { reason: "inactive", revokeTwitch: true, stillDue }),
     report: reportError,
+  });
+  return createIntervalJob({
+    name: "inactive-accounts",
+    firstDelayMs: FIRST_SWEEP_DELAY_MS,
+    intervalMs: SWEEP_INTERVAL_MS,
+    pass: sweep,
+    onDone: (r) => {
+      if (r.warned || r.deleted || r.skipped || r.failed) {
+        console.log(`[inactive-accounts] warned ${r.warned}, deleted ${r.deleted}, skipped ${r.skipped}, failed ${r.failed}`);
+      }
+    },
+    errorContext: "inactive-accounts: sweep",
   });
 }
 

@@ -1,5 +1,9 @@
 import type { ClipsWidgetItemConfig } from "@repo/ui/components/overlay/types/clips";
 
+/** The date inputs give a day without a time; the end counts that whole day (UTC). */
+const DAY_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+const endOfRange = (end: string) => new Date(DAY_ONLY.test(end) ? `${end}T23:59:59.999Z` : end).toISOString();
+
 export function getTimeWindowDates(
   timeWindow: ClipsWidgetItemConfig["timeWindow"],
   customRange?: { start?: string; end?: string }
@@ -11,9 +15,7 @@ export function getTimeWindowDates(
       start: customRange.start
         ? new Date(customRange.start).toISOString()
         : undefined,
-      end: customRange.end
-        ? new Date(customRange.end).toISOString()
-        : undefined,
+      end: customRange.end ? endOfRange(customRange.end) : undefined,
     };
   }
 

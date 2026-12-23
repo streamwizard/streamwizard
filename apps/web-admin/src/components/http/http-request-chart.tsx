@@ -14,21 +14,25 @@ import {
   AXIS_TICK,
   CHART_TOOLTIP_STYLE,
   ChartCard,
+  ChartUnavailable,
   LEGEND_WRAPPER_STYLE,
   rowsByTime,
   useMetricsPoll,
 } from "@/components/shared/charts/chart-kit";
 
 interface Props {
-  initialData: HttpRequestPoint[];
+  /** Null when it couldn't be read. */
+  initialData: HttpRequestPoint[] | null;
 }
 
 export function HttpRequestChart({ initialData }: Props) {
-  const { requests } = useMetricsPoll("/api/metrics/http", {
+  const { requests = initialData } = useMetricsPoll("/api/metrics/http", {
     requests: initialData,
   });
 
-  const chartData = rowsByTime(requests ?? initialData, (row, point) => {
+  if (requests === null) return <ChartUnavailable title="Avg response time (ms)" />;
+
+  const chartData = rowsByTime(requests, (row, point) => {
     row["avg_ms"] = Math.round(
       (Number(row["avg_ms"] ?? 0) + point.durationMs) / 2,
     );

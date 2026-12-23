@@ -48,6 +48,8 @@ for (const kind of ["success", "error", "message"] as const) spyOn(toast, kind).
 
 const localDraft = await import("@/lib/cms/editor/local-draft");
 const { readLocalDrafts } = localDraft;
+const { stubEditorLookups } = await import("@/lib/cms/editor/__fixtures__/editor-lookups");
+stubEditorLookups();
 const { ContentEditor } = await import("./content-editor");
 
 const paragraph = (text: string): DocNode => ({ type: "paragraph", content: [{ type: "text", text }] });
@@ -103,9 +105,11 @@ const show = (type: ContentType, change: Partial<ContentEditorProps> = {}) => {
         initial: DRAFT,
         publishedSlug: null,
         publishedAt: null,
+        live: null,
         draftSavedAt: null,
         liveUrl: null,
         publishAt: null,
+        planned: null,
         scheduleNotice: null,
         scheduleCheckMs: null,
         wasPublic: false,
@@ -120,6 +124,8 @@ const show = (type: ContentType, change: Partial<ContentEditorProps> = {}) => {
         replacing: false,
         beside: false,
         setBeside: () => {},
+        focused: false,
+        setFocused: () => {},
         replaceDraft: () => {},
         readerCommentsOpen: false,
         proposals: [PROPOSAL],
@@ -189,7 +195,7 @@ afterAll(async () => {
 
 /** Controls that stay on: they only show or fold something, or talk about the post. */
 const HARMLESS = [
-  /^(Comments|Preview|Preview next to the editor|More actions)$/,
+  /^(Comments|Preview|Settings|Preview next to the editor|More actions|Focus mode)$/,
   /^(Restore|Reload)$/,
   // Not of a post in the trash: sharing ends there.
   /^Share a preview link$/,

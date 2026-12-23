@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "../../types/supabase";
+import type { Database, Json } from "../../types/supabase";
 import { withMetrics } from "../../lib/with-metrics";
 
 type DBClient = SupabaseClient<Database>;
@@ -10,7 +10,7 @@ export type CmsComment = Database["public"]["Tables"]["cms_comments"]["Row"];
 // who may read and write, the same way the rest of the CMS works.
 
 export const COMMENT_COLUMNS =
-  "id, content_id, section_id, anchor, parent_id, body, created_by, created_at, deleted_at, resolved_at, resolved_by";
+  "id, content_id, section_id, anchor, parent_id, body, quote, quote_place, created_by, created_at, deleted_at, resolved_at, resolved_by";
 
 /** The 500 newest comments on a post, newest first, plus the comments they reply to. */
 export const listCmsComments = withMetrics("cms_comments", "select", async (client: DBClient, contentId: string) =>
@@ -25,6 +25,8 @@ export interface NewCmsComment {
   anchor?: string | null;
   parentId?: string | null;
   body: string;
+  /** The text of the post it is about, and what that is found again by. */
+  quote?: { text: string; place: Json } | null;
   authorId: string;
   /** The text of the heading at `anchor`, for the Discord message. Not stored. */
   heading?: string | null;
@@ -44,6 +46,8 @@ export const addCmsComment = withMetrics("cms_comments", "insert", async (client
     p_parent_id: input.parentId ?? undefined,
     p_section: input.heading ?? undefined,
     p_mentions: input.mentions ?? [],
+    p_quote: input.quote?.text,
+    p_quote_place: input.quote?.place,
   }),
 );
 

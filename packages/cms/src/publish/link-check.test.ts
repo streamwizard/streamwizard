@@ -20,6 +20,18 @@ describe("linksToCheck", () => {
     expect(linksToCheck("guide", post)).toEqual(["/blog/a", "/guides/b#audio"]);
     expect(linksToCheck("blog", post)).toEqual(["/blog/a"]);
   });
+
+  test("the same address for two posts is two questions, and each link gets its own answer", () => {
+    const [mark] = body(["alerts", "/blog/a"]).content[0]!.content![0]!.marks!;
+    const byId = (postId: string) => ({ type: "text", text: postId, marks: [{ ...mark!, attrs: { href: "/blog/a", postId } }] });
+    const post = draft({ body: { type: "doc", content: [{ type: "paragraph", content: [byId("one"), byId("two")] }] } });
+    expect(linksToCheck("blog", post)).toEqual(["one /blog/a", "two /blog/a"]);
+    const off: LinkTarget = { state: "off", path: "/blog/b", title: "B", reason: "archived" };
+    const findings = linkFindings("blog", post, { "one /blog/a": { state: "live", path: "/blog/c" }, "two /blog/a": off });
+    expect(findings.map((finding) => finding.message)).toEqual([
+      'The link "two" goes to "B", which is archived. Readers get a missing page.',
+    ]);
+  });
 });
 
 describe("linkFindings", () => {

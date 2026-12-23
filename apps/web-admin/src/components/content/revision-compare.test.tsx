@@ -25,7 +25,7 @@ const compare = (
   live: boolean,
   before: ContentDraft,
   after: ContentDraft,
-  { images = {}, goesLiveAt = null as string | null, lock = null as EditLock | null } = {},
+  { images = {}, goesLiveAt = null as string | null, lock = null as EditLock | null, planned = false } = {},
 ) => {
   const revision = {
     id: "r",
@@ -44,6 +44,8 @@ const compare = (
       lockVersion={1}
       lock={lock}
       live={live}
+      planned={planned}
+      hasPlanned={planned}
       goesLiveAt={goesLiveAt}
       version={{ draft: before, images }}
       revision={revision}
@@ -112,4 +114,18 @@ test("a scheduled post says when what you bring back goes live", () => {
   const said = (goesLiveAt: string | null) =>
     compare(false, before, after, { goesLiveAt }).includes("what you bring back goes live on");
   expect([said("2026-12-30T10:00:00Z"), said(null)]).toEqual([true, false]);
+});
+
+test("a planned update is next to the site, and nothing there goes into the draft", () => {
+  const page = compare(
+    true,
+    { ...emptyDraft(), title: "Before" },
+    { ...emptyDraft(), title: "After" },
+    { planned: true, goesLiveAt: "2026-12-24T09:00:00Z" },
+  );
+  expect(page).toContain("What the planned update changes");
+  expect(page).toContain('dateTime="2026-12-24T09:00:00Z"');
+  expect(page).not.toContain("Discard changes");
+  expect(page).not.toContain("Bring this back");
+  expect(page).not.toContain("what you bring back goes live on");
 });

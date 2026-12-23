@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.streamwizard.irl.R
 import com.streamwizard.irl.settings.ChatSettingsPrefs
+import com.streamwizard.irl.stream.PhoneRecording
 import com.streamwizard.irl.switcher.AutoSwitcher
 import com.streamwizard.irl.auth.AccountUser
 import com.streamwizard.irl.overlay.clearOverlayWebData
@@ -215,7 +216,8 @@ private fun TabContent(
                         vm::setInfinityFocus,
                     )
                     pip?.let { PipOptions(it, state.videoFormat) }
-                    RecordingGroup(state.recordOnPhone, vm::setRecordOnPhone)
+                    val recordingProblem by PhoneRecording.problem.collectAsState()
+                    RecordingGroup(state.recordOnPhone, vm::setRecordOnPhone, recordingProblem)
                     DisplayOptions(state, vm::setOrientationLock, vm::setKeepScreenOn, vm::updateLiveView)
                 }
             }

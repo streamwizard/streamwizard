@@ -433,6 +433,7 @@
       "name": "@repo/logger",
       "version": "0.0.0",
       "dependencies": {
+        "@repo/schemas": "workspace:*",
         "@repo/supabase": "workspace:*",
       },
       "devDependencies": {

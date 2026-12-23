@@ -69,6 +69,9 @@ jobs:
 
       - name: Report
         if: steps.files.outputs.count != '0'
+        # Naming the shell turns on pipefail, so the script's verdict isn't
+        # hidden by tee.
+        shell: bash
         run: .github/scripts/link-report.sh lychee/report.json | tee -a "$GITHUB_STEP_SUMMARY"
 
   live-site:

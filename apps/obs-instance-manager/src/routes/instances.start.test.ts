@@ -38,6 +38,7 @@ mock.module("@/middleware/auth", () => ({
 }));
 mock.module("@/clients/streamwizard-api/instances", () => ({
   countActiveInstances: async () => 0,
+  getInstanceByIdAdmin: async () => null,
   insertInstance: async (row: Record<string, unknown>) => {
     calls.insert.push(row);
     return row;
@@ -101,7 +102,9 @@ mock.module("@/services/storage/obs-config", () => ({
   pullObsConfig: async () => {},
   pushObsConfig: async () => {},
   persistAndRemoveLocalConfig: async () => true,
+  eraseLocalConfig: async () => {},
   removeLocalConfig: async () => {},
+  hasPulledConfig: async () => true,
   removeS3Config: async () => {},
   injectStreamKey: async () => {},
   clearStreamKey: async () => {},

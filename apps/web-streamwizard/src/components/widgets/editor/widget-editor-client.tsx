@@ -22,6 +22,8 @@ import {
   sendDemoEventLive,
   type DemoFireRequest,
 } from "@/components/shared/demo/demo-fire";
+import { parseWidgetFields } from "@/components/widgets/editor/widget-editor-fields";
+import { FieldsPanelBoundary } from "@/components/widgets/editor/fields-panel-boundary";
 import { WidgetFieldsPanel } from "@/components/widgets/editor/widget-fields-panel";
 import { WidgetConsolePanel } from "@/components/widgets/editor/widget-console-panel";
 import {
@@ -77,7 +79,9 @@ export function WidgetEditorClient({ widget }: { widget: Widget }) {
   const sources: WidgetSources = { html: htmlRef, js: jsRef, css: cssRef, fieldsJson: fieldsJsonRef };
   const [activeTab, setActiveTab] = useState<EditorTab>("html");
   const [editorDefaultValue, setEditorDefaultValue] = useState(widget.html);
-  const [fieldsError, setFieldsError] = useState<string | null>(null);
+  const [fieldsError, setFieldsError] = useState<string | null>(
+    () => parseWidgetFields(JSON.stringify(widget.fields)).problem,
+  );
 
   const preview = useWidgetPreview({ widget, sources });
   const draft = useWidgetDraft(widget, { sources, onSaved: preview.refreshPreview });
@@ -177,13 +181,9 @@ export function WidgetEditorClient({ widget }: { widget: Widget }) {
     else if (activeTab === "css") cssRef.current = val;
     else {
       fieldsJsonRef.current = val;
-      try {
-        JSON.parse(val);
-        setFieldsError(null);
-      } catch {
-        setFieldsError("Invalid JSON");
-        validChange = false;
-      }
+      const { problem } = parseWidgetFields(val);
+      setFieldsError(problem);
+      validChange = problem === null;
     }
 
     if (validChange) scheduleHotReload(activeTab);
@@ -421,7 +421,7 @@ export function WidgetEditorClient({ widget }: { widget: Widget }) {
               </button>
             </TabsList>
 
-            <div className="flex-1 min-h-0">
+            <div className="relative flex-1 min-h-0">
               <MonacoEditor
                 height="100%"
                 theme="vs-dark"
@@ -432,6 +432,15 @@ export function WidgetEditorClient({ widget }: { widget: Widget }) {
                 options={EDITOR_OPTIONS}
                 path={activeTab}
               />
+              {/* Over the editor, so it doesn't jump while the author types. */}
+              {fieldsError && (
+                <p
+                  role="status"
+                  className="pointer-events-none absolute inset-x-0 bottom-0 border-t bg-background/95 px-3 py-1.5 text-xs text-destructive"
+                >
+                  Can&apos;t save yet. {fieldsError}
+                </p>
+              )}
             </div>
           </Tabs>
         </div>
@@ -521,12 +530,14 @@ export function WidgetEditorClient({ widget }: { widget: Widget }) {
               title="Widget preview"
             />
             {fieldsPanelOpen && (
-              <WidgetFieldsPanel
-                fields={fieldsSchema}
-                overrides={fieldOverrides}
-                onChange={setFieldOverride}
-                onReset={() => refreshPreview({})}
-              />
+              <FieldsPanelBoundary resetKey={refreshKey}>
+                <WidgetFieldsPanel
+                  fields={fieldsSchema}
+                  overrides={fieldOverrides}
+                  onChange={setFieldOverride}
+                  onReset={() => refreshPreview({})}
+                />
+              </FieldsPanelBoundary>
             )}
           </div>
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input, Switch } from "@repo/ui";
@@ -10,6 +10,7 @@ import type { PickerOption } from "@/lib/discord/options";
 import { MultiPicker, Picker } from "@/components/discord/pickers";
 import { SaveBar, SettingRow } from "@/components/discord/setting-row";
 import { toastResult } from "@/components/discord/toast-result";
+import { useActionTransition } from "@/hooks/use-action-transition";
 
 interface TicketsFormProps {
   initial: TicketSettingsInput;
@@ -22,8 +23,8 @@ interface TicketsFormProps {
 export function TicketsForm({ initial, textChannels, categories, roles, hasPanel }: TicketsFormProps) {
   const router = useRouter();
   const [values, setValues] = useState(initial);
-  const [saving, startSave] = useTransition();
-  const [posting, startPost] = useTransition();
+  const [saving, startSave] = useActionTransition();
+  const [posting, startPost] = useActionTransition();
 
   const dirty = JSON.stringify(values) !== JSON.stringify(initial);
   const complete = !!(values.staffRoleId && values.categoryId && values.panelChannelId);

@@ -1,10 +1,12 @@
 import type { ReactNode } from "react";
 import Image from "next/image";
 import { Info, Lightbulb, TriangleAlert } from "lucide-react";
+import { blockPlace } from "@repo/cms/publish/post-place";
 import { isEmbedProvider, sanitizeHref, type CalloutVariant, type Doc, type DocMark, type DocNode } from "@repo/cms";
 import { blockKeys } from "@/lib/cms/block-keys";
 import { isChallengeBlock, renderChallengeBlock } from "@/components/public/minecraft/challenge-block";
 import type { ChallengeSummary } from "@/lib/cms/challenge";
+import { placeAttribute } from "@/lib/cms/place-attribute";
 import { EmbedFrame } from "./embed-frame";
 
 // Renders a stored Tiptap document as React, node by node. The document was
@@ -36,6 +38,8 @@ export interface CmsDocumentProps {
    * the article typography never reaches their lists and tables.
    */
   proseClassName?: string;
+  /** Only in the editor's preview: put on each block where it is, in the body or in this section. */
+  places?: { section?: number };
 }
 
 interface Context {
@@ -44,6 +48,7 @@ interface Context {
   resolveImage: CmsDocumentProps["resolveImage"];
   parentHost: string;
   challenge: ChallengeSummary | null;
+  places: CmsDocumentProps["places"];
 }
 
 const CALLOUTS: Record<CalloutVariant, { label: string; icon: typeof Info; className: string }> = {
@@ -88,25 +93,31 @@ function renderText(node: DocNode, key: string): ReactNode {
   return marks.reduce<ReactNode>((child, mark, index) => wrapMark(mark, child, `${key}-${index}`), node.text ?? "");
 }
 
-function children(node: DocNode, ctx: Context, key: string): ReactNode[] {
-  return (node.content ?? []).map((child, index) => renderNode(child, ctx, `${key}.${index}`));
+function children(node: DocNode, ctx: Context, key: string, path: number[]): ReactNode[] {
+  return (node.content ?? []).map((child, index) => renderNode(child, ctx, `${key}.${index}`, [...path, index]));
 }
 
-function renderNode(node: DocNode, ctx: Context, key: string): ReactNode {
+/** `path`: child indexes from the root of the document. */
+function renderNode(node: DocNode, ctx: Context, key: string, path: number[]): ReactNode {
+  const place = ctx.places && placeAttribute(blockPlace(node, path, ctx.places.section));
   switch (node.type) {
     case "text":
       return renderText(node, key);
     case "hardBreak":
       return <br key={key} />;
     case "paragraph":
-      return <p key={key}>{children(node, ctx, key)}</p>;
+      return (
+        <p key={key} {...place}>
+          {children(node, ctx, key, path)}
+        </p>
+      );
     case "heading": {
       const level = node.attrs?.level === 3 ? 3 : node.attrs?.level === 4 ? 4 : 2;
       const id = ctx.anchors[ctx.heading++];
       const Tag = `h${level}` as "h2" | "h3" | "h4";
       return (
-        <Tag key={key} id={id} className="group scroll-mt-24">
-          {children(node, ctx, key)}
+        <Tag key={key} id={id} className="group scroll-mt-24" {...place}>
+          {children(node, ctx, key, path)}
           {id && (
             <a
               href={`#${id}`}
@@ -120,23 +131,23 @@ function renderNode(node: DocNode, ctx: Context, key: string): ReactNode {
       );
     }
     case "bulletList":
-      return <ul key={key}>{children(node, ctx, key)}</ul>;
+      return <ul key={key}>{children(node, ctx, key, path)}</ul>;
     case "orderedList": {
       const start = typeof node.attrs?.start === "number" && node.attrs.start !== 1 ? node.attrs.start : undefined;
       return (
         <ol key={key} start={start}>
-          {children(node, ctx, key)}
+          {children(node, ctx, key, path)}
         </ol>
       );
     }
     case "listItem":
-      return <li key={key}>{children(node, ctx, key)}</li>;
+      return <li key={key}>{children(node, ctx, key, path)}</li>;
     case "blockquote":
-      return <blockquote key={key}>{children(node, ctx, key)}</blockquote>;
+      return <blockquote key={key}>{children(node, ctx, key, path)}</blockquote>;
     case "codeBlock": {
       const language = typeof node.attrs?.language === "string" ? node.attrs.language : null;
       return (
-        <pre key={key} tabIndex={0}>
+        <pre key={key} tabIndex={0} {...place}>
           <code className={language ? `language-${language}` : undefined}>
             {(node.content ?? []).map((child) => child.text ?? "").join("")}
           </code>
@@ -144,7 +155,7 @@ function renderNode(node: DocNode, ctx: Context, key: string): ReactNode {
       );
     }
     case "horizontalRule":
-      return <hr key={key} />;
+      return <hr key={key} {...place} />;
     case "callout": {
       const variant =
         (node.attrs?.variant as CalloutVariant) in CALLOUTS ? (node.attrs!.variant as CalloutVariant) : "info";
@@ -157,7 +168,7 @@ function renderNode(node: DocNode, ctx: Context, key: string): ReactNode {
           className={`not-prose my-6 flex gap-3 rounded-xl border-l-4 px-4 py-3 ${className}`}
         >
           <Icon aria-hidden className="mt-1 size-4 shrink-0" />
-          <div className="cms-callout min-w-0 space-y-2 [&_p]:m-0">{children(node, ctx, key)}</div>
+          <div className="cms-callout min-w-0 space-y-2 [&_p]:m-0">{children(node, ctx, key, path)}</div>
         </aside>
       );
     }
@@ -177,7 +188,12 @@ function renderNode(node: DocNode, ctx: Context, key: string): ReactNode {
             ? "ml-auto text-right"
             : "mx-auto text-center";
       return (
-        <figure key={key} className={`my-8 ${align}`} style={size < 100 ? { width: `${size}%` } : undefined}>
+        <figure
+          key={key}
+          className={`my-8 ${align}`}
+          style={size < 100 ? { width: `${size}%` } : undefined}
+          {...place}
+        >
           {image.width && image.height ? (
             <Image
               src={image.src}
@@ -204,18 +220,20 @@ function renderNode(node: DocNode, ctx: Context, key: string): ReactNode {
       const provider = node.attrs?.provider;
       const id = node.attrs?.id;
       if (!isEmbedProvider(provider) || typeof id !== "string") return null;
-      return <EmbedFrame key={key} embed={{ provider, id }} parentHost={ctx.parentHost} className="my-8" />;
+      return (
+        <EmbedFrame key={key} embed={{ provider, id }} parentHost={ctx.parentHost} className="my-8" place={place} />
+      );
     }
     case "table":
       return (
         <div key={key} className="my-6 overflow-x-auto" tabIndex={0}>
           <table>
-            <tbody>{children(node, ctx, key)}</tbody>
+            <tbody>{children(node, ctx, key, path)}</tbody>
           </table>
         </div>
       );
     case "tableRow":
-      return <tr key={key}>{children(node, ctx, key)}</tr>;
+      return <tr key={key}>{children(node, ctx, key, path)}</tr>;
     case "tableHeader":
     case "tableCell": {
       const Cell = node.type === "tableHeader" ? "th" : "td";
@@ -225,7 +243,7 @@ function renderNode(node: DocNode, ctx: Context, key: string): ReactNode {
         typeof node.attrs?.rowspan === "number" && node.attrs.rowspan > 1 ? node.attrs.rowspan : undefined;
       return (
         <Cell key={key} colSpan={colSpan} rowSpan={rowSpan} scope={node.type === "tableHeader" ? "col" : undefined}>
-          {children(node, ctx, key)}
+          {children(node, ctx, key, path)}
         </Cell>
       );
     }
@@ -233,7 +251,7 @@ function renderNode(node: DocNode, ctx: Context, key: string): ReactNode {
       if (!ctx.challenge || !isChallengeBlock(node.type)) return null;
       const block = renderChallengeBlock(node.type, node.attrs ?? {}, ctx.challenge);
       return block ? (
-        <div key={key} data-cms-block={node.type} className="my-10">
+        <div key={key} data-cms-block={node.type} className="my-10" {...place}>
           {block}
         </div>
       ) : null;
@@ -256,7 +274,7 @@ function splitProse(doc: Doc, ctx: Context, proseClassName: string): ReactNode[]
   };
   const keys = blockKeys(doc.content);
   doc.content.forEach((node, index) => {
-    const rendered = renderNode(node, ctx, keys[index]!);
+    const rendered = renderNode(node, ctx, keys[index]!, [index]);
     if (!isChallengeBlock(node.type)) run.push(rendered);
     else if (rendered) {
       flush();
@@ -267,11 +285,11 @@ function splitProse(doc: Doc, ctx: Context, proseClassName: string): ReactNode[]
   return out;
 }
 
-export function CmsDocument({ doc, anchors, resolveImage, parentHost, challenge, proseClassName }: CmsDocumentProps) {
-  const ctx: Context = { anchors, heading: 0, resolveImage, parentHost, challenge: challenge ?? null };
+export function CmsDocument({ doc, anchors, resolveImage, parentHost, challenge, proseClassName, places }: CmsDocumentProps) {
+  const ctx: Context = { anchors, heading: 0, resolveImage, parentHost, challenge: challenge ?? null, places };
   if (proseClassName) return <>{splitProse(doc, ctx, proseClassName)}</>;
   const keys = blockKeys(doc.content);
-  return <>{doc.content.map((node, index) => renderNode(node, ctx, keys[index]!))}</>;
+  return <>{doc.content.map((node, index) => renderNode(node, ctx, keys[index]!, [index]))}</>;
 }
 
 /**

@@ -293,3 +293,64 @@ fn skipped_by_a_hold_and_by_obs_not_running() {
     let (t, why) = sim.engine.skipped(sim.now).unwrap();
     assert_eq!((why, t.from, t.to), ("obs_unavailable", None, Some(live())));
 }
+
+/// (time, scene, visible) of the warning commands after `t`.
+fn warnings(sim: &Sim, t: u64) -> Vec<(u64, String, bool)> {
+    sim.effects
+        .iter()
+        .filter(|(at, _)| *at > t)
+        .filter_map(|(at, e)| match e {
+            Effect::SetWarning { scene, visible, .. } => Some((*at, scene.name.clone(), *visible)),
+            _ => None,
+        })
+        .collect()
+}
+
+fn with_warning() -> switcher_core::Config {
+    switcher_core::Config {
+        warning_source: true,
+        ..config(MOVE)
+    }
+}
+
+/// A new engine cannot know what an earlier one left on screen.
+#[test]
+fn a_warning_left_visible_is_hidden_once_per_live_scene() {
+    let mut sim = Sim::new(with_warning(), live(), START);
+    assert_eq!(warnings(&sim, 0), vec![(START, "live".into(), false)]);
+    feed(&mut sim, START, 40_000, |_| good("s1"));
+    for scene in [live2(), live(), live2()] {
+        sim.manual(other()); // from there a managed scene is no pause
+        sim.manual(scene);
+    }
+    assert_eq!(
+        warnings(&sim, START),
+        vec![(40_000, "live2".into(), false)],
+        "each live scene once, when it is on air"
+    );
+}
+
+#[test]
+fn a_live_scene_without_the_source_has_nothing_to_hide() {
+    let mut sim = Sim::new(with_warning(), other(), START);
+    sim.warning_error = Some(CmdError::Missing);
+    sim.manual(live2());
+    sim.warning_error = None;
+    assert_eq!(warnings(&sim, 0), vec![(START, "live2".into(), false)]);
+    assert_eq!(sim.engine.status(START).last_error, None);
+    feed(&mut sim, START, 30_000, |_| good("s1"));
+    sim.manual(other());
+    sim.manual(live());
+    feed(&mut sim, 31_000, 33_000, |_| low_rate("s1", 300.0));
+    assert_eq!(sim.warning, Some(live()), "still works on the other one");
+}
+
+#[test]
+fn an_unmanaged_scene_or_a_config_without_a_source_gets_no_hide() {
+    let mut sim = Sim::new(with_warning(), other(), START);
+    feed(&mut sim, START, 30_000, |_| good("s1"));
+    assert_eq!(warnings(&sim, 0), vec![]);
+    let mut sim = Sim::new(config(MOVE), live(), START);
+    feed(&mut sim, START, 30_000, |_| good("s1"));
+    assert_eq!(warnings(&sim, 0), vec![]);
+}

@@ -38,8 +38,8 @@ impl Engine {
     /// before the next switch.
     fn lost(&mut self, f: Inflight, now: u64) {
         let read = matches!(f.cmd, Cmd::Read);
-        // A warning keeps its last known state: a show that may not have
-        // run stays hidden, a hide is retried.
+        // A warning needs nothing here: the scene of a show is not known to
+        // be hidden since it was sent, a hide is retried.
         if let Cmd::Set(scene, _) = f.cmd {
             // Not if it was seen on air: then it surely ran.
             let on_air = self
@@ -114,7 +114,15 @@ impl Engine {
                     self.hold.set = true;
                 }
             }
-            (Cmd::Warning(scene, visible), Ok(())) => self.warning_on = visible.then_some(scene),
+            (Cmd::Warning(scene, true), Ok(())) => self.warning_on = Some(scene),
+            (Cmd::Warning(scene, false), Ok(())) => {
+                self.warning_on = None;
+                self.warning_hidden.insert(scene.uuid);
+            }
+            // A scene without the source that was never shown there.
+            (Cmd::Warning(scene, false), Err(CmdError::Missing)) if self.warning_on.is_none() => {
+                self.warning_hidden.insert(scene.uuid);
+            }
             (Cmd::Warning(..), Err(CmdError::Missing)) => {
                 self.warning_on = None;
                 self.warning_broken = true;
@@ -158,24 +166,40 @@ impl Engine {
         let Some(prev) = prev else {
             // First look (startup check): no judgement about who changed it.
             self.obs.since = now;
-            self.pause = if kind == Kind::Other {
-                Pause::Unmanaged
-            } else {
-                Pause::None
-            };
+            self.pause = Pause::on(kind);
             return;
         };
         if !changed {
             return;
         }
         self.obs.since = now;
-        self.pause = if kind == Kind::Other {
-            Pause::Unmanaged
-        } else if !ours && cfg.kind(&prev.uuid) != Kind::Other {
+        self.pause = if kind != Kind::Other && !ours && cfg.kind(&prev.uuid) != Kind::Other {
             Pause::Manual(self.health.screen)
         } else {
-            Pause::None
+            Pause::on(kind)
         };
+    }
+
+    /// The kind of the scene on air; `None`: not read yet, or switched off.
+    pub(super) fn kind_on_air(&self) -> Option<Kind> {
+        let scene = self.obs.actual.as_ref()?;
+        Some(self.cfg.as_ref()?.kind(&scene.uuid))
+    }
+
+    /// After a config change: the scene on air is judged as on a first look
+    /// when the change made it managed or unmanaged, or switched the engine
+    /// on. `was`: [`Self::kind_on_air`] before. Else the pause stays as it
+    /// is, also none on an unmanaged scene (taking over after a hold).
+    pub(super) fn rejudge(&mut self, was: Option<Kind>) {
+        let Some(kind) = self.kind_on_air() else {
+            return;
+        };
+        if kind == Kind::Live {
+            self.last_live = self.obs.actual.as_ref().map(|s| s.uuid.clone());
+        }
+        if was.is_none_or(|w| (w == Kind::Other) != (kind == Kind::Other)) {
+            self.pause = Pause::on(kind);
+        }
     }
 
     /// Our change: the target of the command in flight, of one in the last

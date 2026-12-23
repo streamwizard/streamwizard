@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Check, ImagePlus, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
@@ -61,6 +61,7 @@ import { DeleteAnnouncementButton } from "@/components/discord/announcements/ann
 import { AnnouncementPreview } from "@/components/discord/announcements/announcement-preview";
 import { LocalTime } from "@/components/shared/local-time";
 import { Picker } from "@/components/discord/pickers";
+import { useActionTransition } from "@/hooks/use-action-transition";
 
 interface AnnouncementEditorProps {
   id: string;
@@ -121,7 +122,7 @@ export function AnnouncementEditor({ id, initial, state, channels, roles, bot, u
   const [when, setWhen] = useState(state.scheduledFor ? toLocalInputValue(state.scheduledFor) : "");
   const [confirm, setConfirm] = useState<null | "post" | "schedule">(null);
   const [uploading, setUploading] = useState(false);
-  const [working, startWork] = useTransition();
+  const [working, startWork] = useActionTransition();
   const fileInput = useRef<HTMLInputElement>(null);
   // The reader's zone and the picker's times exist only in the browser: left out until both renders agree.
   const hydrated = useHydrated();
