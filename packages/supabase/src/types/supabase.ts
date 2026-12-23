@@ -332,36 +332,6 @@ export type Database = {
         }
         Relationships: []
       }
-      // Hand-edited for 20270220100000_banned_identities (a full gen-types run pulls in unrelated drift)
-      banned_identities: {
-        Row: {
-          ban_id: string
-          created_at: string
-          provider: string
-          provider_id: string
-        }
-        Insert: {
-          ban_id: string
-          created_at?: string
-          provider: string
-          provider_id: string
-        }
-        Update: {
-          ban_id?: string
-          created_at?: string
-          provider?: string
-          provider_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "banned_identities_ban_id_fkey"
-            columns: ["ban_id"]
-            isOneToOne: false
-            referencedRelation: "banned_accounts"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       broadcaster_live_status: {
         Row: {
           broadcaster_id: string
@@ -476,7 +446,6 @@ export type Database = {
           user_id?: string
         }
         Relationships: [
-          // Hand-edited for 20261231140100_clip_folder_parent_ownership (a full gen-types run pulls in unrelated drift); matches what gen-types emits.
           {
             foreignKeyName: "clip_folders_parent_folder_id_user_id_fkey"
             columns: ["parent_folder_id", "user_id"]
@@ -608,6 +577,32 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      cms_agent_writes: {
+        Row: {
+          agent_key_id: string
+          id: number
+          written_at: string
+        }
+        Insert: {
+          agent_key_id: string
+          id?: never
+          written_at: string
+        }
+        Update: {
+          agent_key_id?: string
+          id?: never
+          written_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cms_agent_writes_agent_key_id_fkey"
+            columns: ["agent_key_id"]
+            isOneToOne: false
+            referencedRelation: "cms_agent_keys"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       cms_assets: {
         Row: {
@@ -745,6 +740,76 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      cms_comments: {
+        Row: {
+          anchor: string | null
+          body: string
+          content_id: string
+          created_at: string
+          created_by: string | null
+          deleted_at: string | null
+          id: string
+          parent_id: string | null
+          quote: string | null
+          quote_place: Json | null
+          resolved_at: string | null
+          resolved_by: string | null
+          section_id: string | null
+        }
+        Insert: {
+          anchor?: string | null
+          body: string
+          content_id: string
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          id?: string
+          parent_id?: string | null
+          quote?: string | null
+          quote_place?: Json | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          section_id?: string | null
+        }
+        Update: {
+          anchor?: string | null
+          body?: string
+          content_id?: string
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          id?: string
+          parent_id?: string | null
+          quote?: string | null
+          quote_place?: Json | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          section_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cms_comments_content_id_fkey"
+            columns: ["content_id"]
+            isOneToOne: false
+            referencedRelation: "cms_content"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cms_comments_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "cms_comments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cms_comments_section_id_fkey"
+            columns: ["section_id"]
+            isOneToOne: false
+            referencedRelation: "cms_guide_sections"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       cms_content: {
         Row: {
@@ -995,8 +1060,8 @@ export type Database = {
           body: Json
           body_text: string
           canonical_url: string | null
-          challenge: Json | null
           category_ids: string[]
+          challenge: Json | null
           comments_enabled: boolean
           content_id: string
           content_updated_at: string
@@ -1032,8 +1097,8 @@ export type Database = {
           body: Json
           body_text?: string
           canonical_url?: string | null
-          challenge?: Json | null
           category_ids?: string[]
+          challenge?: Json | null
           comments_enabled: boolean
           content_id: string
           content_updated_at: string
@@ -1069,8 +1134,8 @@ export type Database = {
           body?: Json
           body_text?: string
           canonical_url?: string | null
-          challenge?: Json | null
           category_ids?: string[]
+          challenge?: Json | null
           comments_enabled?: boolean
           content_id?: string
           content_updated_at?: string
@@ -1374,10 +1439,31 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "cms_proposals_agent_key_id_fkey"
+            columns: ["agent_key_id"]
+            isOneToOne: false
+            referencedRelation: "cms_agent_keys"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "cms_proposals_content_id_fkey"
             columns: ["content_id"]
             isOneToOne: false
             referencedRelation: "cms_content"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cms_proposals_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cms_proposals_decided_by_fkey"
+            columns: ["decided_by"]
+            isOneToOne: false
+            referencedRelation: "users"
             referencedColumns: ["id"]
           },
         ]
@@ -1475,115 +1561,6 @@ export type Database = {
         }
         Relationships: []
       }
-      cms_schedule_failures: {
-        Row: {
-          attempts: number
-          code: string
-          content_id: string
-          failed_at: string
-          problems: string[]
-          publish_at: string
-          retry_at: string | null
-        }
-        Insert: {
-          attempts?: number
-          code: string
-          content_id: string
-          failed_at?: string
-          problems?: string[]
-          publish_at: string
-          retry_at?: string | null
-        }
-        Update: {
-          attempts?: number
-          code?: string
-          content_id?: string
-          failed_at?: string
-          problems?: string[]
-          publish_at?: string
-          retry_at?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "cms_schedule_failures_content_id_fkey"
-            columns: ["content_id"]
-            isOneToOne: true
-            referencedRelation: "cms_content"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      cms_comments: {
-        Row: {
-          anchor: string | null
-          body: string
-          content_id: string
-          created_at: string
-          created_by: string | null
-          deleted_at: string | null
-          id: string
-          parent_id: string | null
-          quote: string | null
-          quote_place: Json | null
-          resolved_at: string | null
-          resolved_by: string | null
-          section_id: string | null
-        }
-        Insert: {
-          anchor?: string | null
-          body: string
-          content_id: string
-          created_at?: string
-          created_by?: string | null
-          deleted_at?: string | null
-          id?: string
-          parent_id?: string | null
-          quote?: string | null
-          quote_place?: Json | null
-          resolved_at?: string | null
-          resolved_by?: string | null
-          section_id?: string | null
-        }
-        Update: {
-          anchor?: string | null
-          body?: string
-          content_id?: string
-          created_at?: string
-          created_by?: string | null
-          deleted_at?: string | null
-          id?: string
-          parent_id?: string | null
-          quote?: string | null
-          quote_place?: Json | null
-          resolved_at?: string | null
-          resolved_by?: string | null
-          section_id?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "cms_comments_content_id_fkey"
-            columns: ["content_id"]
-            isOneToOne: false
-            referencedRelation: "cms_content"
-            referencedColumns: ["id"]
-          },
-          // Hand-edited for 20270211120200_cms_comment_reply_same_post (a full gen-types run pulls in unrelated drift)
-          {
-            foreignKeyName: "cms_comments_parent_id_fkey"
-            columns: ["parent_id", "content_id"]
-            isOneToOne: false
-            referencedRelation: "cms_comments"
-            referencedColumns: ["id", "content_id"]
-          },
-          {
-            foreignKeyName: "cms_comments_section_id_fkey"
-            columns: ["section_id"]
-            isOneToOne: false
-            referencedRelation: "cms_guide_sections"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       cms_revisions: {
         Row: {
           agent_key_id: string | null
@@ -1620,9 +1597,54 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "cms_revisions_agent_key_id_fkey"
+            columns: ["agent_key_id"]
+            isOneToOne: false
+            referencedRelation: "cms_agent_keys"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "cms_revisions_content_id_fkey"
             columns: ["content_id"]
             isOneToOne: false
+            referencedRelation: "cms_content"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      cms_schedule_failures: {
+        Row: {
+          attempts: number
+          code: string
+          content_id: string
+          failed_at: string
+          problems: string[]
+          publish_at: string
+          retry_at: string | null
+        }
+        Insert: {
+          attempts?: number
+          code: string
+          content_id: string
+          failed_at?: string
+          problems?: string[]
+          publish_at: string
+          retry_at?: string | null
+        }
+        Update: {
+          attempts?: number
+          code?: string
+          content_id?: string
+          failed_at?: string
+          problems?: string[]
+          publish_at?: string
+          retry_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cms_schedule_failures_content_id_fkey"
+            columns: ["content_id"]
+            isOneToOne: true
             referencedRelation: "cms_content"
             referencedColumns: ["id"]
           },
@@ -2238,126 +2260,6 @@ export type Database = {
         }
         Relationships: []
       }
-      discord_ticket_tags: {
-        Row: {
-          auto_reply: boolean
-          content: string
-          created_at: string
-          guild_id: string
-          id: string
-          name: string
-          position: number
-          trigger_keywords: string[]
-          updated_at: string
-        }
-        Insert: {
-          auto_reply?: boolean
-          content: string
-          created_at?: string
-          guild_id: string
-          id?: string
-          name: string
-          position?: number
-          trigger_keywords?: string[]
-          updated_at?: string
-        }
-        Update: {
-          auto_reply?: boolean
-          content?: string
-          created_at?: string
-          guild_id?: string
-          id?: string
-          name?: string
-          position?: number
-          trigger_keywords?: string[]
-          updated_at?: string
-        }
-        Relationships: []
-      }
-      discord_ticket_settings: {
-        Row: {
-          category_id: string | null
-          created_at: string
-          defaults_seeded_at: string | null
-          dm_on_close: boolean
-          dm_open_enabled: boolean
-          enabled: boolean
-          guild_id: string
-          id: string
-          blocked_role_ids: string[]
-          claim_hides_from_other_staff: boolean
-          close_on_member_leave: boolean
-          max_open_per_user: number | null
-          messages: Json
-          panel: Json | null
-          panel_channel_id: string | null
-          panel_message_id: string | null
-          panel_message_ids: string[]
-          staff_role_id: string | null
-          stale_after_hours: number | null
-          auto_close_after_hours: number | null
-          close_mode: string
-          close_request_hours: number
-          working_hours: Json
-          ticket_counter: number
-          updated_at: string
-        }
-        Insert: {
-          category_id?: string | null
-          created_at?: string
-          defaults_seeded_at?: string | null
-          dm_on_close?: boolean
-          dm_open_enabled?: boolean
-          enabled?: boolean
-          guild_id: string
-          id?: string
-          blocked_role_ids?: string[]
-          claim_hides_from_other_staff?: boolean
-          close_on_member_leave?: boolean
-          max_open_per_user?: number | null
-          messages?: Json
-          panel?: Json | null
-          panel_channel_id?: string | null
-          panel_message_id?: string | null
-          panel_message_ids?: string[]
-          staff_role_id?: string | null
-          stale_after_hours?: number | null
-          auto_close_after_hours?: number | null
-          close_mode?: string
-          close_request_hours?: number
-          working_hours?: Json
-          ticket_counter?: number
-          updated_at?: string
-        }
-        Update: {
-          category_id?: string | null
-          created_at?: string
-          defaults_seeded_at?: string | null
-          dm_on_close?: boolean
-          dm_open_enabled?: boolean
-          enabled?: boolean
-          guild_id?: string
-          id?: string
-          blocked_role_ids?: string[]
-          claim_hides_from_other_staff?: boolean
-          close_on_member_leave?: boolean
-          max_open_per_user?: number | null
-          messages?: Json
-          panel?: Json | null
-          panel_channel_id?: string | null
-          panel_message_id?: string | null
-          panel_message_ids?: string[]
-          staff_role_id?: string | null
-          stale_after_hours?: number | null
-          auto_close_after_hours?: number | null
-          close_mode?: string
-          close_request_hours?: number
-          working_hours?: Json
-          ticket_counter?: number
-          updated_at?: string
-        }
-        Relationships: []
-      }
       discord_ticket_answers: {
         Row: {
           created_at: string
@@ -2388,72 +2290,17 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "discord_ticket_answers_field_id_fkey"
+            columns: ["field_id"]
+            isOneToOne: false
+            referencedRelation: "discord_ticket_form_fields"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "discord_ticket_answers_ticket_id_fkey"
             columns: ["ticket_id"]
             isOneToOne: false
             referencedRelation: "discord_tickets"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      discord_ticket_form_fields: {
-        Row: {
-          category_id: string
-          created_at: string
-          id: string
-          kind: string
-          label: string
-          max_files: number | null
-          max_length: number | null
-          min_files: number | null
-          min_length: number | null
-          options: Json
-          placeholder: string
-          position: number
-          required: boolean
-          style: string
-          updated_at: string
-        }
-        Insert: {
-          category_id: string
-          created_at?: string
-          id?: string
-          kind: string
-          label: string
-          max_files?: number | null
-          max_length?: number | null
-          min_files?: number | null
-          min_length?: number | null
-          options?: Json
-          placeholder?: string
-          position?: number
-          required?: boolean
-          style?: string
-          updated_at?: string
-        }
-        Update: {
-          category_id?: string
-          created_at?: string
-          id?: string
-          kind?: string
-          label?: string
-          max_files?: number | null
-          max_length?: number | null
-          min_files?: number | null
-          min_length?: number | null
-          options?: Json
-          placeholder?: string
-          position?: number
-          required?: boolean
-          style?: string
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "discord_ticket_form_fields_category_id_fkey"
-            columns: ["category_id"]
-            isOneToOne: false
-            referencedRelation: "discord_ticket_categories"
             referencedColumns: ["id"]
           },
         ]
@@ -2536,76 +2383,37 @@ export type Database = {
         }
         Relationships: []
       }
-      discord_ticket_products: {
-        Row: {
-          archived_at: string | null
-          created_at: string
-          description: string
-          emoji: string | null
-          guild_id: string
-          id: string
-          label: string
-          position: number
-          slug: string
-          updated_at: string
-        }
-        Insert: {
-          archived_at?: string | null
-          created_at?: string
-          description?: string
-          emoji?: string | null
-          guild_id: string
-          id?: string
-          label: string
-          position?: number
-          slug: string
-          updated_at?: string
-        }
-        Update: {
-          archived_at?: string | null
-          created_at?: string
-          description?: string
-          emoji?: string | null
-          guild_id?: string
-          id?: string
-          label?: string
-          position?: number
-          slug?: string
-          updated_at?: string
-        }
-        Relationships: []
-      }
       discord_ticket_events: {
         Row: {
           actor_discord_id: string | null
           actor_name: string | null
+          created_at: string
           detail: Json
+          id: string
           target_discord_id: string | null
           target_name: string | null
-          created_at: string
-          id: string
           ticket_id: string
           type: string
         }
         Insert: {
           actor_discord_id?: string | null
           actor_name?: string | null
+          created_at?: string
           detail?: Json
+          id?: string
           target_discord_id?: string | null
           target_name?: string | null
-          created_at?: string
-          id?: string
           ticket_id: string
           type: string
         }
         Update: {
           actor_discord_id?: string | null
           actor_name?: string | null
+          created_at?: string
           detail?: Json
+          id?: string
           target_discord_id?: string | null
           target_name?: string | null
-          created_at?: string
-          id?: string
           ticket_id?: string
           type?: string
         }
@@ -2615,6 +2423,68 @@ export type Database = {
             columns: ["ticket_id"]
             isOneToOne: false
             referencedRelation: "discord_tickets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      discord_ticket_form_fields: {
+        Row: {
+          category_id: string
+          created_at: string
+          id: string
+          kind: string
+          label: string
+          max_files: number | null
+          max_length: number | null
+          min_files: number | null
+          min_length: number | null
+          options: Json
+          placeholder: string
+          position: number
+          required: boolean
+          style: string
+          updated_at: string
+        }
+        Insert: {
+          category_id: string
+          created_at?: string
+          id?: string
+          kind: string
+          label: string
+          max_files?: number | null
+          max_length?: number | null
+          min_files?: number | null
+          min_length?: number | null
+          options?: Json
+          placeholder?: string
+          position?: number
+          required?: boolean
+          style?: string
+          updated_at?: string
+        }
+        Update: {
+          category_id?: string
+          created_at?: string
+          id?: string
+          kind?: string
+          label?: string
+          max_files?: number | null
+          max_length?: number | null
+          min_files?: number | null
+          min_length?: number | null
+          options?: Json
+          placeholder?: string
+          position?: number
+          required?: boolean
+          style?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "discord_ticket_form_fields_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "discord_ticket_categories"
             referencedColumns: ["id"]
           },
         ]
@@ -2710,27 +2580,186 @@ export type Database = {
           },
         ]
       }
+      discord_ticket_products: {
+        Row: {
+          archived_at: string | null
+          created_at: string
+          description: string
+          emoji: string | null
+          guild_id: string
+          id: string
+          label: string
+          position: number
+          slug: string
+          updated_at: string
+        }
+        Insert: {
+          archived_at?: string | null
+          created_at?: string
+          description?: string
+          emoji?: string | null
+          guild_id: string
+          id?: string
+          label: string
+          position?: number
+          slug: string
+          updated_at?: string
+        }
+        Update: {
+          archived_at?: string | null
+          created_at?: string
+          description?: string
+          emoji?: string | null
+          guild_id?: string
+          id?: string
+          label?: string
+          position?: number
+          slug?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      discord_ticket_settings: {
+        Row: {
+          auto_close_after_hours: number | null
+          blocked_role_ids: string[]
+          category_id: string | null
+          claim_hides_from_other_staff: boolean
+          close_mode: string
+          close_on_member_leave: boolean
+          close_request_hours: number
+          created_at: string
+          defaults_seeded_at: string | null
+          dm_on_close: boolean
+          dm_open_enabled: boolean
+          enabled: boolean
+          guild_id: string
+          id: string
+          max_open_per_user: number | null
+          messages: Json
+          panel: Json | null
+          panel_channel_id: string | null
+          panel_message_id: string | null
+          panel_message_ids: string[]
+          staff_role_id: string | null
+          stale_after_hours: number | null
+          ticket_counter: number
+          updated_at: string
+          working_hours: Json
+        }
+        Insert: {
+          auto_close_after_hours?: number | null
+          blocked_role_ids?: string[]
+          category_id?: string | null
+          claim_hides_from_other_staff?: boolean
+          close_mode?: string
+          close_on_member_leave?: boolean
+          close_request_hours?: number
+          created_at?: string
+          defaults_seeded_at?: string | null
+          dm_on_close?: boolean
+          dm_open_enabled?: boolean
+          enabled?: boolean
+          guild_id: string
+          id?: string
+          max_open_per_user?: number | null
+          messages?: Json
+          panel?: Json | null
+          panel_channel_id?: string | null
+          panel_message_id?: string | null
+          panel_message_ids?: string[]
+          staff_role_id?: string | null
+          stale_after_hours?: number | null
+          ticket_counter?: number
+          updated_at?: string
+          working_hours?: Json
+        }
+        Update: {
+          auto_close_after_hours?: number | null
+          blocked_role_ids?: string[]
+          category_id?: string | null
+          claim_hides_from_other_staff?: boolean
+          close_mode?: string
+          close_on_member_leave?: boolean
+          close_request_hours?: number
+          created_at?: string
+          defaults_seeded_at?: string | null
+          dm_on_close?: boolean
+          dm_open_enabled?: boolean
+          enabled?: boolean
+          guild_id?: string
+          id?: string
+          max_open_per_user?: number | null
+          messages?: Json
+          panel?: Json | null
+          panel_channel_id?: string | null
+          panel_message_id?: string | null
+          panel_message_ids?: string[]
+          staff_role_id?: string | null
+          stale_after_hours?: number | null
+          ticket_counter?: number
+          updated_at?: string
+          working_hours?: Json
+        }
+        Relationships: []
+      }
+      discord_ticket_tags: {
+        Row: {
+          auto_reply: boolean
+          content: string
+          created_at: string
+          guild_id: string
+          id: string
+          name: string
+          position: number
+          trigger_keywords: string[]
+          updated_at: string
+        }
+        Insert: {
+          auto_reply?: boolean
+          content: string
+          created_at?: string
+          guild_id: string
+          id?: string
+          name: string
+          position?: number
+          trigger_keywords?: string[]
+          updated_at?: string
+        }
+        Update: {
+          auto_reply?: boolean
+          content?: string
+          created_at?: string
+          guild_id?: string
+          id?: string
+          name?: string
+          position?: number
+          trigger_keywords?: string[]
+          updated_at?: string
+        }
+        Relationships: []
+      }
       discord_tickets: {
         Row: {
-          product: string | null
-          claimed_by_name: string | null
-          close_code: string | null
-          close_reason: string | null
-          closed_by_name: string | null
-          opener_name: string | null
-          transcript_message_count: number | null
-          // Hand-edited for 20270205100000_discord_ticket_files_purged_at (a full gen-types run pulls in unrelated drift)
-          transcript_files_purged_at: string | null
-          transcript_purged_at: string | null
-          transcript_saved_at: string | null
           category: string
           channel_id: string
           claimed_at: string | null
           claimed_by_discord_user_id: string | null
+          claimed_by_name: string | null
+          close_code: string | null
+          close_reason: string | null
+          close_request_expires_at: string | null
+          close_requested_at: string | null
+          close_requested_by: string | null
           closed_at: string | null
           closed_by_discord_user_id: string | null
+          closed_by_name: string | null
           created_at: string
+          created_by_discord_user_id: string | null
           description: string
+          feedback_at: string | null
+          feedback_comment: string | null
+          feedback_rating: number | null
           first_response_at: string | null
           github_issue_number: number | null
           github_issue_url: string | null
@@ -2739,42 +2768,40 @@ export type Database = {
           last_message_at: string | null
           last_message_by_staff: boolean | null
           opener_discord_user_id: string
+          opener_name: string | null
           opener_user_id: string | null
           priority: string | null
-          stale_warned_at: string | null
-          close_requested_at: string | null
-          close_requested_by: string | null
-          close_request_expires_at: string | null
-          feedback_rating: number | null
-          feedback_comment: string | null
-          feedback_at: string | null
+          product: string | null
           references_message_url: string | null
-          created_by_discord_user_id: string | null
+          stale_warned_at: string | null
           status: Database["public"]["Enums"]["discord_ticket_status"]
           subject: string
           ticket_number: number
+          transcript_message_count: number | null
+          transcript_purged_at: string | null
+          transcript_saved_at: string | null
           updated_at: string
         }
         Insert: {
-          product?: string | null
-          claimed_by_name?: string | null
-          close_code?: string | null
-          close_reason?: string | null
-          closed_by_name?: string | null
-          opener_name?: string | null
-          transcript_message_count?: number | null
-          // Hand-edited for 20270205100000_discord_ticket_files_purged_at (a full gen-types run pulls in unrelated drift)
-          transcript_files_purged_at?: string | null
-          transcript_purged_at?: string | null
-          transcript_saved_at?: string | null
           category: string
           channel_id: string
           claimed_at?: string | null
           claimed_by_discord_user_id?: string | null
+          claimed_by_name?: string | null
+          close_code?: string | null
+          close_reason?: string | null
+          close_request_expires_at?: string | null
+          close_requested_at?: string | null
+          close_requested_by?: string | null
           closed_at?: string | null
           closed_by_discord_user_id?: string | null
+          closed_by_name?: string | null
           created_at?: string
+          created_by_discord_user_id?: string | null
           description: string
+          feedback_at?: string | null
+          feedback_comment?: string | null
+          feedback_rating?: number | null
           first_response_at?: string | null
           github_issue_number?: number | null
           github_issue_url?: string | null
@@ -2783,42 +2810,40 @@ export type Database = {
           last_message_at?: string | null
           last_message_by_staff?: boolean | null
           opener_discord_user_id: string
+          opener_name?: string | null
           opener_user_id?: string | null
           priority?: string | null
-          stale_warned_at?: string | null
-          close_requested_at?: string | null
-          close_requested_by?: string | null
-          close_request_expires_at?: string | null
-          feedback_rating?: number | null
-          feedback_comment?: string | null
-          feedback_at?: string | null
+          product?: string | null
           references_message_url?: string | null
-          created_by_discord_user_id?: string | null
+          stale_warned_at?: string | null
           status?: Database["public"]["Enums"]["discord_ticket_status"]
           subject: string
           ticket_number: number
+          transcript_message_count?: number | null
+          transcript_purged_at?: string | null
+          transcript_saved_at?: string | null
           updated_at?: string
         }
         Update: {
-          product?: string | null
-          claimed_by_name?: string | null
-          close_code?: string | null
-          close_reason?: string | null
-          closed_by_name?: string | null
-          opener_name?: string | null
-          transcript_message_count?: number | null
-          // Hand-edited for 20270205100000_discord_ticket_files_purged_at (a full gen-types run pulls in unrelated drift)
-          transcript_files_purged_at?: string | null
-          transcript_purged_at?: string | null
-          transcript_saved_at?: string | null
           category?: string
           channel_id?: string
           claimed_at?: string | null
           claimed_by_discord_user_id?: string | null
+          claimed_by_name?: string | null
+          close_code?: string | null
+          close_reason?: string | null
+          close_request_expires_at?: string | null
+          close_requested_at?: string | null
+          close_requested_by?: string | null
           closed_at?: string | null
           closed_by_discord_user_id?: string | null
+          closed_by_name?: string | null
           created_at?: string
+          created_by_discord_user_id?: string | null
           description?: string
+          feedback_at?: string | null
+          feedback_comment?: string | null
+          feedback_rating?: number | null
           first_response_at?: string | null
           github_issue_number?: number | null
           github_issue_url?: string | null
@@ -2827,29 +2852,41 @@ export type Database = {
           last_message_at?: string | null
           last_message_by_staff?: boolean | null
           opener_discord_user_id?: string
+          opener_name?: string | null
           opener_user_id?: string | null
           priority?: string | null
-          stale_warned_at?: string | null
-          close_requested_at?: string | null
-          close_requested_by?: string | null
-          close_request_expires_at?: string | null
-          feedback_rating?: number | null
-          feedback_comment?: string | null
-          feedback_at?: string | null
+          product?: string | null
           references_message_url?: string | null
-          created_by_discord_user_id?: string | null
+          stale_warned_at?: string | null
           status?: Database["public"]["Enums"]["discord_ticket_status"]
           subject?: string
           ticket_number?: number
+          transcript_message_count?: number | null
+          transcript_purged_at?: string | null
+          transcript_saved_at?: string | null
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "discord_tickets_category_fkey"
+            columns: ["guild_id", "category"]
+            isOneToOne: false
+            referencedRelation: "discord_ticket_categories"
+            referencedColumns: ["guild_id", "slug"]
+          },
           {
             foreignKeyName: "discord_tickets_opener_user_id_fkey"
             columns: ["opener_user_id"]
             isOneToOne: false
             referencedRelation: "users"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "discord_tickets_product_fkey"
+            columns: ["guild_id", "product"]
+            isOneToOne: false
+            referencedRelation: "discord_ticket_products"
+            referencedColumns: ["guild_id", "slug"]
           },
         ]
       }
@@ -3210,7 +3247,6 @@ export type Database = {
         }
         Relationships: []
       }
-      // Hand-edited for 20261222145000_hash_ingest_stream_keys (gen-types needs a full local stack).
       ingest_output_keys: {
         Row: {
           created_at: string
@@ -3359,22 +3395,21 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "ingest_sessions_node_id_fkey"
-            columns: ["node_id"]
-            isOneToOne: false
-            referencedRelation: "ingest_nodes"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "ingest_sessions_key_id_fkey"
             columns: ["key_id"]
             isOneToOne: false
             referencedRelation: "ingest_stream_keys"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "ingest_sessions_node_id_fkey"
+            columns: ["node_id"]
+            isOneToOne: false
+            referencedRelation: "ingest_nodes"
+            referencedColumns: ["id"]
+          },
         ]
       }
-      // Hand-edited for 20261222145000_hash_ingest_stream_keys (gen-types needs a full local stack).
       ingest_stream_keys: {
         Row: {
           created_at: string
@@ -3635,46 +3670,6 @@ export type Database = {
           },
         ]
       }
-      // Hand-edited for 20270220120000_marketing_consent_events (a full gen-types run pulls in unrelated drift)
-      marketing_consent_events: {
-        Row: {
-          answered_at: string
-          created_at: string
-          email_opt_in: boolean
-          id: number
-          source: string
-          user_id: string
-          wording_version: string
-        }
-        Insert: {
-          answered_at: string
-          created_at?: string
-          email_opt_in: boolean
-          id?: never
-          source: string
-          user_id: string
-          wording_version: string
-        }
-        Update: {
-          answered_at?: string
-          created_at?: string
-          email_opt_in?: boolean
-          id?: never
-          source?: string
-          user_id?: string
-          wording_version?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "marketing_consent_events_user_id_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "users"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      // Hand-added with migration 20261216120000 (written without a local DB); the next gen-types run replaces it.
       marketing_consents: {
         Row: {
           answered_at: string
@@ -4200,7 +4195,6 @@ export type Database = {
           },
         ]
       }
-      // Hand-added with migration 20261215130000_overlay_scene_obs_loads (no local DB to run gen-types against); matches what gen-types emits.
       overlay_scene_obs_loads: {
         Row: {
           first_loaded_at: string
@@ -4415,7 +4409,7 @@ export type Database = {
           {
             foreignKeyName: "overlay_widget_instances_overlay_item_id_fkey"
             columns: ["overlay_item_id"]
-            isOneToOne: false
+            isOneToOne: true
             referencedRelation: "overlay_items"
             referencedColumns: ["id"]
           },
@@ -4436,8 +4430,6 @@ export type Database = {
           installs: number
           is_approved: boolean
           likes: number
-          // Hand-edited for 20270102100000_widget_library_review_hash (a full gen-types run pulls in unrelated drift).
-          // A generated column: readable, never written.
           review_hash: string
           source: Json | null
           tags: string[]
@@ -4452,6 +4444,7 @@ export type Database = {
           installs?: number
           is_approved?: boolean
           likes?: number
+          review_hash?: string
           source?: Json | null
           tags?: string[]
           title: string
@@ -4465,6 +4458,7 @@ export type Database = {
           installs?: number
           is_approved?: boolean
           likes?: number
+          review_hash?: string
           source?: Json | null
           tags?: string[]
           title?: string
@@ -4781,7 +4775,6 @@ export type Database = {
         }
         Relationships: []
       }
-      // Hand-added with 20261216090000_setup_blocker_responses.sql (no local Supabase to regenerate from); a later gen-types run replaces it.
       reader_comment_posts: {
         Row: {
           content_id: string
@@ -4986,7 +4979,6 @@ export type Database = {
           },
         ]
       }
-      // Hand-added with 20261215120000_social_stats.sql (no local Supabase to regenerate from); a later gen-types run replaces it.
       social_channel_days: {
         Row: {
           avg_view_duration_seconds: number | null
@@ -5217,13 +5209,65 @@ export type Database = {
             referencedRelation: "integrations_twitch"
             referencedColumns: ["twitch_user_id"]
           },
-          // Hand-edited for 20261231120100_stream_events_channel_scope (a full gen-types run pulls in unrelated drift); matches what gen-types emits.
           {
             foreignKeyName: "stream_events_stream_id_broadcaster_id_fkey"
             columns: ["stream_id", "broadcaster_id"]
             isOneToOne: false
             referencedRelation: "vods"
             referencedColumns: ["stream_id", "broadcaster_id"]
+          },
+        ]
+      }
+      stream_labels: {
+        Row: {
+          broadcaster_id: string
+          latest_cheer: Json | null
+          latest_follower: Json | null
+          latest_gift: Json | null
+          latest_hype_train: Json | null
+          latest_new_subscriber: Json | null
+          latest_raid: Json | null
+          latest_redemption: Json | null
+          latest_resubscriber: Json | null
+          latest_shoutout: Json | null
+          latest_subscriber: Json | null
+          updated_at: string
+        }
+        Insert: {
+          broadcaster_id: string
+          latest_cheer?: Json | null
+          latest_follower?: Json | null
+          latest_gift?: Json | null
+          latest_hype_train?: Json | null
+          latest_new_subscriber?: Json | null
+          latest_raid?: Json | null
+          latest_redemption?: Json | null
+          latest_resubscriber?: Json | null
+          latest_shoutout?: Json | null
+          latest_subscriber?: Json | null
+          updated_at?: string
+        }
+        Update: {
+          broadcaster_id?: string
+          latest_cheer?: Json | null
+          latest_follower?: Json | null
+          latest_gift?: Json | null
+          latest_hype_train?: Json | null
+          latest_new_subscriber?: Json | null
+          latest_raid?: Json | null
+          latest_redemption?: Json | null
+          latest_resubscriber?: Json | null
+          latest_shoutout?: Json | null
+          latest_subscriber?: Json | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stream_labels_broadcaster_id_fkey"
+            columns: ["broadcaster_id"]
+            isOneToOne: true
+            referencedRelation: "integrations_twitch"
+            referencedColumns: ["twitch_user_id"]
           },
         ]
       }
@@ -5266,8 +5310,7 @@ export type Database = {
         }
         Relationships: [
           {
-            // Hand-edited for 20270215120600_stream_viewer_counts_fkey_name (a full gen-types run pulls in unrelated drift)
-            foreignKeyName: "stream_viewer_counts_broadcaster_id_fkey"
+            foreignKeyName: "fk_broadcaster"
             columns: ["broadcaster_id"]
             isOneToOne: false
             referencedRelation: "integrations_twitch"
@@ -5548,6 +5591,54 @@ export type Database = {
           },
         ]
       }
+      user_state_definitions: {
+        Row: {
+          key: string
+          reset_grace_seconds: number
+          reset_policy: string
+          reset_value: Json
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          key: string
+          reset_grace_seconds?: number
+          reset_policy?: string
+          reset_value?: Json
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          key?: string
+          reset_grace_seconds?: number
+          reset_policy?: string
+          reset_value?: Json
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      user_states: {
+        Row: {
+          key: string
+          updated_at: string
+          user_id: string
+          value: Json
+        }
+        Insert: {
+          key: string
+          updated_at?: string
+          user_id: string
+          value: Json
+        }
+        Update: {
+          key?: string
+          updated_at?: string
+          user_id?: string
+          value?: Json
+        }
+        Relationships: []
+      }
       user_storage_usage: {
         Row: {
           updated_at: string
@@ -5686,6 +5777,109 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      account_has_plan: { Args: { p_user_id: string }; Returns: boolean }
+      account_last_activity: { Args: { p_user_id: string }; Returns: string }
+      add_clip_to_folder: {
+        Args: { p_clip_id: string; p_folder_id: string }
+        Returns: undefined
+      }
+      admin_query_stats: {
+        Args: { limit_count?: number }
+        Returns: {
+          calls: number
+          mean_exec_ms: number
+          query: string
+          rows_returned: number
+          total_exec_ms: number
+        }[]
+      }
+      admin_revoke_user_sessions: {
+        Args: { p_user_id: string }
+        Returns: number
+      }
+      alert_worker_tick_persist: {
+        Args: {
+          p_events: Json
+          p_lock_name: string
+          p_owner: string
+          p_states: Json
+        }
+        Returns: undefined
+      }
+      alert_worker_tick_snapshot: {
+        Args: {
+          p_env: string
+          p_lock_name: string
+          p_lock_ttl_seconds: number
+          p_owner: string
+        }
+        Returns: Json
+      }
+      apply_user_state_op: {
+        Args: { p_key: string; p_op: string; p_user_id: string; p_value?: Json }
+        Returns: Json
+      }
+      approve_widget_library_entry: {
+        Args: { p_entry_id: string; p_review_hash: string }
+        Returns: boolean
+      }
+      archive_ticket_message: {
+        Args: {
+          p_by_staff: boolean
+          p_counts: boolean
+          p_message: Json
+          p_ticket_id: string
+        }
+        Returns: undefined
+      }
+      auto_switcher_legacy_config: {
+        Args: {
+          p_advanced_thresholds: Json
+          p_mode: string
+          p_scene_live_name: string
+          p_scene_live_uuid: string
+          p_sensitivity_preset: string
+        }
+        Returns: Json
+      }
+      banned_account_is_due: { Args: { p_user_id: string }; Returns: boolean }
+      check_product_access: { Args: { p_product_id: string }; Returns: boolean }
+      check_user_role:
+        | { Args: { p_role: string }; Returns: boolean }
+        | { Args: { p_role: string; p_user_id: string }; Returns: boolean }
+      claim_inactivity_warning: {
+        Args: { p_user_id: string }
+        Returns: boolean
+      }
+      claim_platform_events: {
+        Args: { p_lease_seconds: number; p_limit: number }
+        Returns: {
+          actor_user_id: string | null
+          attempts: number
+          created_at: string
+          delivered_at: string | null
+          discord_message_id: string | null
+          event_type: string
+          id: number
+          last_error: string | null
+          locked_until: string | null
+          next_attempt_at: string
+          payload: Json
+          status: string
+          subject_user_id: string | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "platform_events"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      clear_stale_inactivity_warnings: { Args: never; Returns: number }
+      close_stale_ingest_sessions: {
+        Args: { p_batch?: number }
+        Returns: number
+      }
       cms_add_comment: {
         Args: {
           p_anchor?: string
@@ -5722,9 +5916,47 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      cms_agent_begin_write: {
+        Args: { p_key_id: string }
+        Returns: {
+          created_at: string
+          expires_at: string
+          id: string
+          key_hash: string
+          last_used_at: string | null
+          name: string
+          public_id: string
+          revoked_at: string | null
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "cms_agent_keys"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       cms_agent_create_draft: {
-        Args: { p_fields: Json; p_key_id: string; p_sections: Json; p_type: string }
+        Args: {
+          p_fields: Json
+          p_key_id: string
+          p_sections: Json
+          p_type: string
+        }
         Returns: string
+      }
+      cms_agent_insert_draft: {
+        Args: {
+          p_fields: Json
+          p_key_id: string
+          p_sections: Json
+          p_type: string
+        }
+        Returns: string
+      }
+      cms_agent_key_works: {
+        Args: { k: Database["public"]["Tables"]["cms_agent_keys"]["Row"] }
+        Returns: boolean
       }
       cms_agent_propose: {
         Args: {
@@ -5737,15 +5969,29 @@ export type Database = {
         }
         Returns: string
       }
-      cms_create_agent_key: {
-        Args: { p_days: number; p_key_hash: string; p_name: string; p_public_id: string; p_user_id: string }
-        Returns: { expires_at: string; id: string }[]
+      cms_assert_publishable: {
+        Args: { p_content_id: string }
+        Returns: undefined
       }
-      cms_find_agent_key: {
-        Args: { p_public_id: string }
-        Returns: { id: string; key_hash: string; name: string; user_id: string; works: boolean }[]
+      cms_assert_version_publishable: {
+        Args: {
+          p_content_id: string
+          p_slug_is_claimed: boolean
+          p_version: Json
+        }
+        Returns: undefined
       }
-      cms_assert_publishable: { Args: { p_content_id: string }; Returns: undefined }
+      cms_asset_id_array: { Args: { p_value: Json }; Returns: string[] }
+      cms_asset_places: {
+        Args: never
+        Returns: {
+          asset_id: string
+          author_id: string
+          content_id: string
+          place: string
+          section_id: string
+        }[]
+      }
       cms_asset_usage: {
         Args: { p_asset_ids: string[] }
         Returns: {
@@ -5760,52 +6006,24 @@ export type Database = {
           versions: number
         }[]
       }
-      // Hand-edited for 20270211120000_cms_drop_single_step_scheduler: cms_claim_due_scheduled is gone (a full gen-types run pulls in unrelated drift)
-      cms_claim_unfinished_uploads: {
-        Args: { p_limit: number; p_older_than: string }
+      cms_claim_due_scheduled: {
+        Args: { p_limit?: number }
         Returns: {
-          id: string
-          key: string
+          content_id: string
+          detail: string
+          error: string
+          ok: boolean
+          result: Json
+          retry_at: string
+          scheduled_by: string
         }[]
-      }
-      cms_content_snapshot: { Args: { p_content_id: string }; Returns: Json }
-      cms_delete_asset_from_versions: {
-        Args: { p_asset_id: string }
-        Returns: string
-      }
-      cms_doc_links: {
-        Args: { p_doc: Json }
-        Returns: {
-          href: string
-          post_id: string
-        }[]
-      }
-      cms_href_path: {
-        Args: { p_href: string; p_site_host: string }
-        Returns: string
-      }
-      cms_is_valid_slug: { Args: { p_slug: string }; Returns: boolean }
-      cms_jsonb_asset_ids: { Args: { p_value: Json }; Returns: string[] }
-      cms_keep_both: {
-        Args: {
-          p_actor: string
-          p_author_ids?: string[]
-          p_category_ids?: string[]
-          p_content_id: string
-          p_expected_content_version: number
-          p_fields: Json
-          p_related_ids?: string[]
-          p_sections?: Json
-          p_tag_ids?: string[]
-        }
-        Returns: undefined
       }
       cms_claim_revalidations: {
         Args: { p_lease_seconds: number; p_limit: number }
         Returns: {
-          after: Json
+          after: Json | null
           attempts: number
-          before: Json
+          before: Json | null
           created_at: string
           id: number
           index_now_paths: string[]
@@ -5821,6 +6039,31 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      cms_claim_unfinished_uploads: {
+        Args: { p_limit: number; p_older_than: string }
+        Returns: {
+          id: string
+          key: string
+        }[]
+      }
+      cms_content_snapshot: { Args: { p_content_id: string }; Returns: Json }
+      cms_create_agent_key: {
+        Args: {
+          p_days: number
+          p_key_hash: string
+          p_name: string
+          p_public_id: string
+          p_user_id: string
+        }
+        Returns: {
+          expires_at: string
+          id: string
+        }[]
+      }
+      cms_delete_asset_from_versions: {
+        Args: { p_asset_id: string }
+        Returns: string
+      }
       cms_delete_category: {
         Args: { p_cache_tags: string[]; p_id: string }
         Returns: number
@@ -5833,59 +6076,20 @@ export type Database = {
         Args: { p_cache_tags: string[]; p_id: string }
         Returns: number
       }
-      cms_linked_from: {
-        Args: {
-          p_base_paths: Json
-          p_content_id: string
-          p_site_host?: string
-        }
-        Returns: {
-          content_id: string
-          draft_link: boolean
-          draft_related: boolean
-          live_link: boolean
-          live_related: boolean
-          status: string
-          title: string
-          type: string
-        }[]
-      }
-      count_reader_comments_to_review: { Args: never; Returns: { reported: number; waiting: number }[] }
-      delete_own_reader_comment: { Args: { p_id: string }; Returns: boolean }
-      list_blocked_readers: {
-        Args: { p_page?: number }
-        Returns: { blocked_at: string; comments: number; name: string | null; user_id: string }[]
-      }
-      list_reader_comments_for_review: {
-        Args: { p_page?: number; p_view: string }
-        Returns: {
-          body: string
-          content_id: string
-          content_type: string
-          id: string
-          live_slug: string | null
-          name: string | null
-          open_reports: number
-          posted_at: string
-          status: string
-          title: string | null
-          user_id: string
-        }[]
-      }
-      // Hand-edited for 20270211100000_reader_comment_decision_names_the_comment (a full gen-types run pulls in unrelated drift)
-      moderate_reader_comment: {
-        Args: { p_action: string; p_actor: string; p_expected: string; p_id: string; p_posted_at: string }
-        Returns: string
-      }
-      post_reader_comment: { Args: { p_body: string; p_content_id: string; p_id: string }; Returns: string }
-      read_reader_comments: { Args: { p_content_id: string; p_page?: number }; Returns: Json }
-      reader_comments_are_open: { Args: { p_content_id: string }; Returns: boolean }
-      report_reader_comment: { Args: { p_id: string }; Returns: string }
-      set_reader_blocked: { Args: { p_actor: string; p_blocked: boolean; p_user_id: string }; Returns: boolean }
-      set_reader_comments_open: { Args: { p_actor: string; p_content_id: string; p_open: boolean }; Returns: string }
       cms_discard_changes: {
-        Args: { p_actor: string; p_content_id: string; p_expected_lock_version: number }
+        Args: {
+          p_actor: string
+          p_content_id: string
+          p_expected_lock_version: number
+        }
         Returns: Json
+      }
+      cms_doc_links: {
+        Args: { p_doc: Json }
+        Returns: {
+          href: string
+          post_id: string
+        }[]
       }
       cms_due_scheduled: {
         Args: { p_limit: number }
@@ -5896,8 +6100,93 @@ export type Database = {
         }[]
       }
       cms_duplicate: {
-        Args: { p_actor: string; p_content_id: string; p_slug: string; p_title: string }
+        Args: {
+          p_actor: string
+          p_content_id: string
+          p_slug: string
+          p_title: string
+        }
         Returns: string
+      }
+      cms_emit_content_event: {
+        Args: {
+          p_actor: string
+          p_content_id: string
+          p_event_type: string
+          p_extra: Json
+          p_mentions?: string[]
+        }
+        Returns: undefined
+      }
+      cms_find_agent_key: {
+        Args: { p_public_id: string }
+        Returns: {
+          id: string
+          key_hash: string
+          name: string
+          user_id: string
+          works: boolean
+        }[]
+      }
+      cms_finish_scheduled: {
+        Args: {
+          p_content_id: string
+          p_lock_version: number
+          p_outcome: string
+          p_problems?: string[]
+          p_revision_id?: string
+        }
+        Returns: {
+          content_id: string
+          detail: string
+          error: string
+          ok: boolean
+          result: Json
+          retry_at: string
+          scheduled_by: string
+        }[]
+      }
+      cms_href_path: {
+        Args: { p_href: string; p_site_host: string }
+        Returns: string
+      }
+      cms_is_empty_draft: {
+        Args: { p_content_id: string; p_untouched_since: string }
+        Returns: boolean
+      }
+      cms_is_valid_slug: { Args: { p_slug: string }; Returns: boolean }
+      cms_jsonb_asset_ids: { Args: { p_value: Json }; Returns: string[] }
+      cms_jsonb_uuids: { Args: { p_ids: Json }; Returns: string[] }
+      cms_keep_both: {
+        Args: {
+          p_actor: string
+          p_author_ids?: string[]
+          p_category_ids?: string[]
+          p_content_id: string
+          p_expected_content_version: number
+          p_fields: Json
+          p_related_ids?: string[]
+          p_sections?: Json
+          p_tag_ids?: string[]
+        }
+        Returns: undefined
+      }
+      cms_left_out: {
+        Args: { p_found: string[]; p_key: string; p_wanted: string[] }
+        Returns: Json
+      }
+      cms_linked_from: {
+        Args: { p_base_paths: Json; p_content_id: string; p_site_host?: string }
+        Returns: {
+          content_id: string
+          draft_link: boolean
+          draft_related: boolean
+          live_link: boolean
+          live_related: boolean
+          status: string
+          title: string
+          type: string
+        }[]
       }
       cms_list_comments: {
         Args: { p_content_id: string; p_limit?: number }
@@ -5923,65 +6212,36 @@ export type Database = {
           isSetofReturn: true
         }
       }
-      cms_emit_content_event: {
-        Args: {
-          p_actor: string
-          p_content_id: string
-          p_event_type: string
-          p_extra: Json
-          p_mentions?: string[]
-        }
-        Returns: undefined
-      }
-      cms_finish_scheduled: {
-        Args: {
-          p_content_id: string
-          p_lock_version: number
-          p_outcome: string
-          p_problems?: string[]
-          p_revision_id?: string
-        }
-        Returns: {
-          content_id: string
-          detail: string
-          error: string
-          ok: boolean
-          result: Json
-          retry_at: string
-          scheduled_by: string
-        }[]
-      }
-      cms_is_empty_draft: {
-        Args: { p_content_id: string; p_untouched_since: string }
-        Returns: boolean
-      }
-      cms_left_out: {
-        Args: { p_found: string[]; p_key: string; p_wanted: string[] }
-        Returns: Json
-      }
       cms_lock_content: {
         Args: { p_content_id: string; p_expected_lock_version: number }
         Returns: {
           body: Json
+          body_asset_ids: string[]
           body_text: string
           canonical_url: string | null
           challenge: Json | null
           comments_enabled: boolean
           content_updated_at: string | null
+          content_version: number
           cover_asset_id: string | null
           created_at: string
           created_by: string | null
           deleted_at: string | null
           difficulty: string | null
+          draft_saved_at: string | null
+          draft_saved_by: string | null
           estimated_minutes: number | null
           excerpt: string | null
           first_published_at: string | null
           id: string
           is_featured: boolean
+          last_save_editor: string | null
+          last_save_number: number | null
           lock_version: number
           noindex: boolean
           og_asset_id: string | null
           pinned_rank: number | null
+          planned_revision_id: string | null
           prerequisites: Json
           primary_category_id: string | null
           publish_at: string | null
@@ -6027,8 +6287,6 @@ export type Database = {
         }
         Returns: Json
       }
-      // Hand-edited for 20270210120000_cms_agent_role_scope (a full gen-types run pulls in unrelated drift)
-      cms_post_version: { Args: { p_content_id: string }; Returns: number }
       cms_publish: {
         Args: {
           p_actor: string
@@ -6038,26 +6296,39 @@ export type Database = {
         }
         Returns: Json
       }
+      cms_publish_planned: {
+        Args: { c: Database["public"]["Tables"]["cms_content"]["Row"] }
+        Returns: Json
+      }
       cms_published_footprint: {
         Args: {
           p: Database["public"]["Tables"]["cms_content_published"]["Row"]
         }
         Returns: Json
       }
-      cms_referenced_asset_ids: {
-        Args: never
-        Returns: {
-          asset_id: string
-        }[]
+      cms_put_live: {
+        Args: {
+          c: Database["public"]["Tables"]["cms_content"]["Row"]
+          p_actor: string
+          p_minor_edit: boolean
+          p_version: Json
+          p_version_at: string
+        }
+        Returns: Json
+      }
+      cms_queue_cache_tags: {
+        Args: { p_cache_tags: string[]; p_mode: string }
+        Returns: number
       }
       cms_queue_refresh: {
         Args: { p_after: Json; p_before: Json }
         Returns: number
       }
-      cms_report_old_posts: { Args: { p_payload: Json }; Returns: boolean }
-      cms_queue_cache_tags: {
-        Args: { p_cache_tags: string[]; p_mode: string }
-        Returns: number
+      cms_referenced_asset_ids: {
+        Args: never
+        Returns: {
+          asset_id: string
+        }[]
       }
       cms_replace_asset: {
         Args: { p_asset_id: string; p_upload_id: string }
@@ -6070,6 +6341,7 @@ export type Database = {
           key: string
         }[]
       }
+      cms_report_old_posts: { Args: { p_payload: Json }; Returns: boolean }
       cms_restore_revision: {
         Args: {
           p_actor: string
@@ -6080,6 +6352,7 @@ export type Database = {
         }
         Returns: Json
       }
+      cms_same_version: { Args: { p_a: Json; p_b: Json }; Returns: boolean }
       cms_save_author: {
         Args: {
           p_avatar_asset_id?: string
@@ -6105,7 +6378,6 @@ export type Database = {
         }
         Returns: Json
       }
-      cms_same_version: { Args: { p_a: Json; p_b: Json }; Returns: boolean }
       cms_save_draft: {
         Args: {
           p_actor: string
@@ -6132,27 +6404,6 @@ export type Database = {
           p_slug: string
         }
         Returns: Json
-      }
-      cms_set_asset_alt: {
-        Args: {
-          p_alt: string
-          p_cache_tags: string[]
-          p_decorative: boolean
-          p_id: string
-        }
-        Returns: number
-      }
-      cms_set_asset_focus: {
-        Args: { p_cache_tags: string[]; p_id: string; p_x: number; p_y: number }
-        Returns: Json
-      }
-      cms_set_author_deleted: {
-        Args: { p_cache_tags: string[]; p_deleted: boolean; p_id: string }
-        Returns: number
-      }
-      cms_set_review_state: {
-        Args: { p_actor: string; p_content_id: string; p_state: string }
-        Returns: boolean
       }
       cms_schedule: {
         Args: {
@@ -6188,9 +6439,41 @@ export type Database = {
           total: number
         }[]
       }
-      cms_snapshot_has_content: {
-        Args: { p_snapshot: Json }
+      cms_set_asset_alt: {
+        Args: {
+          p_alt: string
+          p_cache_tags: string[]
+          p_decorative: boolean
+          p_id: string
+        }
+        Returns: number
+      }
+      cms_set_asset_focus: {
+        Args: { p_cache_tags: string[]; p_id: string; p_x: number; p_y: number }
+        Returns: Json
+      }
+      cms_set_author_deleted: {
+        Args: { p_cache_tags: string[]; p_deleted: boolean; p_id: string }
+        Returns: number
+      }
+      cms_set_review_state: {
+        Args: { p_actor: string; p_content_id: string; p_state: string }
         Returns: boolean
+      }
+      cms_slug_claims: {
+        Args: { p_slug: string; p_type: string }
+        Returns: {
+          content_id: string
+          title: string
+        }[]
+      }
+      cms_snapshot_has_content: { Args: { p_snapshot: Json }; Returns: boolean }
+      cms_store_planned_version: {
+        Args: {
+          c: Database["public"]["Tables"]["cms_content"]["Row"]
+          p_actor: string
+        }
+        Returns: string
       }
       cms_take_proposal: {
         Args: {
@@ -6238,92 +6521,7 @@ export type Database = {
         }
         Returns: Json
       }
-      // Hand-edited for 20270213120000_user_asset_quota_on_confirm (a full gen-types run pulls in unrelated drift)
-      confirm_user_asset: {
-        Args: {
-          p_user_id: string
-          p_id: string
-          p_quota_bytes: number
-          p_reservation_cutoff: string
-        }
-        Returns: string
-      }
-      reserve_user_asset: {
-        Args: {
-          p_user_id: string
-          p_id: string
-          p_key: string
-          p_file_name: string
-          p_mime_type: string
-          p_size_bytes: number
-          p_kind: string
-          p_quota_bytes: number
-          p_reservation_cutoff: string
-        }
-        Returns: boolean
-      }
-      ticket_stats_summary: {
-        Args: { p_guild_id: string; p_from: string; p_to: string }
-        Returns: {
-          opened: number
-          closed: number
-          avg_first_response_seconds: number | null
-          avg_resolution_seconds: number | null
-          avg_rating: number | null
-          rating_count: number
-        }[]
-      }
-      ticket_stats_by_day: {
-        Args: { p_guild_id: string; p_from: string; p_to: string }
-        Returns: { day: string; opened: number; closed: number }[]
-      }
-      ticket_stats_by_category: {
-        Args: { p_guild_id: string; p_from: string; p_to: string }
-        Returns: { category: string; opened: number; closed: number; avg_rating: number | null; rating_count: number }[]
-      }
-      archive_ticket_message: {
-        Args: { p_by_staff: boolean; p_counts: boolean; p_message: Json; p_ticket_id: string }
-        Returns: undefined
-      }
-      admin_query_stats: {
-        Args: { limit_count?: number }
-        Returns: {
-          calls: number
-          mean_exec_ms: number
-          query: string
-          rows_returned: number
-          total_exec_ms: number
-        }[]
-      }
-      check_product_access: { Args: { p_product_id: string }; Returns: boolean }
-      check_user_role:
-        | { Args: { p_role: string }; Returns: boolean }
-        | { Args: { p_role: string; p_user_id: string }; Returns: boolean }
-      claim_platform_events: {
-        Args: { p_lease_seconds: number; p_limit: number }
-        Returns: {
-          actor_user_id: string | null
-          attempts: number
-          created_at: string
-          delivered_at: string | null
-          discord_message_id: string | null
-          event_type: string
-          id: number
-          last_error: string | null
-          locked_until: string | null
-          next_attempt_at: string
-          payload: Json
-          status: string
-          subject_user_id: string | null
-        }[]
-        SetofOptions: {
-          from: "*"
-          to: "platform_events"
-          isOneToOne: false
-          isSetofReturn: true
-        }
-      }
-      purge_old_discord_ticket_transcripts: { Args: never; Returns: number }
+      cms_version_without_deleted: { Args: { p_version: Json }; Returns: Json }
       complete_platform_event: {
         Args: {
           p_discord_message_id?: string
@@ -6334,61 +6532,29 @@ export type Database = {
         }
         Returns: undefined
       }
-      admin_revoke_user_sessions: { Args: { p_user_id: string }; Returns: number }
-      account_has_plan: { Args: { p_user_id: string }; Returns: boolean }
-      account_last_activity: { Args: { p_user_id: string }; Returns: string }
-      banned_account_is_due: { Args: { p_user_id: string }; Returns: boolean }
-      claim_inactivity_warning: { Args: { p_user_id: string }; Returns: boolean }
-      clear_stale_inactivity_warnings: { Args: never; Returns: number }
       confirm_inactivity_warning: {
         Args: { p_deletion_due_at: string; p_user_id: string }
         Returns: boolean
       }
-      inactive_account_is_due: {
-        Args: { p_inactive_before: string; p_user_id: string }
-        Returns: boolean
-      }
-      list_banned_accounts_due: { Args: { p_limit: number }; Returns: { user_id: string }[] }
-      list_inactive_accounts: {
-        Args: { p_inactive_before: string; p_limit: number }
+      count_reader_comments_to_review: {
+        Args: never
         Returns: {
-          deletion_due_at: string | null
-          email: string | null
-          last_active_at: string
-          user_id: string
-          warned_at: string | null
+          reported: number
+          waiting: number
         }[]
       }
       delete_discord_member_activity: {
         Args: { p_guild_id: string; p_opt_out?: boolean; p_user_id: string }
         Returns: undefined
       }
+      delete_own_reader_comment: { Args: { p_id: string }; Returns: boolean }
       delete_user_data: {
-        Args: { p_actor_user_id?: string; p_reason?: string; p_twitch_user_id: string }
+        Args: {
+          p_actor_user_id?: string
+          p_reason?: string
+          p_twitch_user_id: string
+        }
         Returns: string
-      }
-      // Hand-edited for 20270204100200_delete_user_data_by_user_id (a full gen-types run pulls in unrelated drift)
-      delete_user_data_by_user_id: {
-        Args: { p_actor_user_id?: string; p_reason?: string; p_user_id: string }
-        Returns: string
-      }
-      overlay_widget_source_snapshot: {
-        Args: { p_widget_id: string }
-        Returns: Json
-      }
-      // Hand-edited for 20270102100000_widget_library_review_hash (a full gen-types run pulls in unrelated drift).
-      approve_widget_library_entry: {
-        Args: { p_entry_id: string; p_review_hash: string }
-        Returns: boolean
-      }
-      overlay_widget_library_review_hash: {
-        Args: { p_title: string; p_description: string; p_tags: string[]; p_source: Json }
-        Returns: string
-      }
-      platform_event_identity: { Args: { p_user_id: string }; Returns: Json }
-      emit_twitch_token_refresh_failed: {
-        Args: { p_twitch_user_id: string; p_error: string; p_status?: number }
-        Returns: number
       }
       emit_platform_event: {
         Args: {
@@ -6397,6 +6563,10 @@ export type Database = {
           p_payload?: Json
           p_subject_user_id?: string
         }
+        Returns: number
+      }
+      emit_twitch_token_refresh_failed: {
+        Args: { p_error: string; p_status?: number; p_twitch_user_id: string }
         Returns: number
       }
       get_all_clips_with_folders: {
@@ -6453,7 +6623,6 @@ export type Database = {
           vod_offset: number
         }[]
       }
-      // Hand-edited for 20270114100500_clips_with_folders_scoped (a full gen-types run pulls in unrelated drift)
       get_clips_with_folders: {
         Args: { p_broadcaster_id?: string; p_limit?: number }
         Returns: {
@@ -6481,6 +6650,10 @@ export type Database = {
           vod_offset: number
         }[]
       }
+      get_label_period_leaders: {
+        Args: { p_broadcaster_id: string }
+        Returns: Json
+      }
       get_product_access: {
         Args: { p_product_id: string }
         Returns: {
@@ -6492,10 +6665,28 @@ export type Database = {
           status: string
         }[]
       }
+      get_showcase_clips: {
+        Args: { p_limit?: number; p_per_broadcaster?: number }
+        Returns: {
+          broadcaster_name: string
+          created_at_twitch: string
+          creator_name: string
+          duration: number
+          embed_url: string
+          game_id: string
+          thumbnail_url: string
+          title: string
+          twitch_clip_id: string
+          url: string
+          view_count: number
+        }[]
+      }
       get_stream_data: { Args: { p_video_id: string }; Returns: Json }
       get_user_twitch_ids: { Args: never; Returns: string[] }
-      // Hand-edited for 20270208120000_role_change_actor (a full gen-types run pulls in unrelated drift)
-      grant_user_role: { Args: { p_actor: string; p_role: string; p_user_id: string }; Returns: string }
+      inactive_account_is_due: {
+        Args: { p_inactive_before: string; p_user_id: string }
+        Returns: boolean
+      }
       increment_daily_activity: {
         Args: {
           p_date: string
@@ -6517,27 +6708,181 @@ export type Database = {
         Args: { p_user_id: string; provider_data: Json }
         Returns: boolean
       }
+      is_strong_admin: { Args: never; Returns: boolean }
+      is_synced_clip: { Args: { p_twitch_clip_id: string }; Returns: boolean }
       jwt_broadcaster_id: { Args: never; Returns: string }
-      // Hand-edited for 20270219120100_link_discord_from_identity (a full gen-types run pulls in unrelated drift)
-      link_discord_integration:
-        | { Args: { p_discord_user_id: string }; Returns: undefined }
-        | {
-            Args: {
-              p_avatar: string
-              p_discord_user_id: string
-              p_discord_username: string
-              p_email: string
-            }
-            Returns: undefined
-          }
+      link_discord_integration: {
+        Args: {
+          p_avatar: string
+          p_discord_user_id: string
+          p_discord_username: string
+          p_email: string
+        }
+        Returns: undefined
+      }
+      list_banned_accounts_due: {
+        Args: { p_limit: number }
+        Returns: {
+          user_id: string
+        }[]
+      }
+      list_blocked_readers: {
+        Args: { p_page?: number }
+        Returns: {
+          blocked_at: string
+          comments: number
+          name: string
+          user_id: string
+        }[]
+      }
+      list_inactive_accounts: {
+        Args: { p_inactive_before: string; p_limit: number }
+        Returns: {
+          deletion_due_at: string
+          email: string
+          last_active_at: string
+          user_id: string
+          warned_at: string
+        }[]
+      }
+      list_reader_comments_for_review: {
+        Args: { p_page?: number; p_view: string }
+        Returns: {
+          body: string
+          content_id: string
+          content_type: string
+          id: string
+          live_slug: string
+          name: string
+          open_reports: number
+          posted_at: string
+          status: string
+          title: string
+          user_id: string
+        }[]
+      }
+      moderate_reader_comment: {
+        Args: {
+          p_action: string
+          p_actor: string
+          p_expected: string
+          p_id: string
+        }
+        Returns: string
+      }
       next_ticket_number: { Args: { p_guild_id: string }; Returns: number }
+      overlay_widget_library_review_hash: {
+        Args: {
+          p_description: string
+          p_source: Json
+          p_tags: string[]
+          p_title: string
+        }
+        Returns: string
+      }
+      overlay_widget_source_snapshot: {
+        Args: { p_widget_id: string }
+        Returns: Json
+      }
+      pick_random_overlay_clip: {
+        Args: {
+          p_broadcaster_id: string
+          p_clip_twitch_ids: string[]
+          p_creator_ids: string[]
+          p_end: string
+          p_exclude_twitch_ids: string[]
+          p_game_ids: string[]
+          p_is_featured_only: boolean
+          p_min_view_count: number
+          p_start: string
+          p_user_id: string
+        }
+        Returns: {
+          broadcaster_id: string
+          broadcaster_name: string
+          created_at: string
+          created_at_twitch: string
+          creator_id: string
+          creator_name: string
+          duration: number | null
+          embed_url: string | null
+          game_id: string | null
+          game_name: string | null
+          id: string
+          is_featured: boolean
+          language: string | null
+          thumbnail_url: string | null
+          title: string
+          twitch_clip_id: string
+          url: string
+          user_id: string | null
+          video_id: string | null
+          view_count: number | null
+          vod_offset: number | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "clips"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      platform_event_identity: { Args: { p_user_id: string }; Returns: Json }
+      post_reader_comment: {
+        Args: { p_body: string; p_content_id: string; p_id: string }
+        Returns: string
+      }
+      purge_data_past_retention: { Args: { p_batch?: number }; Returns: Json }
+      purge_old_discord_ticket_transcripts: { Args: never; Returns: number }
+      purge_platform_event_message_text: { Args: never; Returns: number }
+      purge_stream_event_text: { Args: never; Returns: number }
+      read_reader_comments: {
+        Args: { p_content_id: string; p_page?: number }
+        Returns: Json
+      }
+      reader_comment_caller: { Args: never; Returns: string }
+      reader_comments_are_open: {
+        Args: { p_content_id: string }
+        Returns: boolean
+      }
       record_guild_member_join: {
         Args: { p_guild_id: string; p_member_count: number; p_user_id: string }
         Returns: number
       }
       release_platform_event_locks: { Args: never; Returns: number }
-      // Hand-edited for 20270208120000_role_change_actor (a full gen-types run pulls in unrelated drift)
-      revoke_user_role: { Args: { p_actor: string; p_role_id: string }; Returns: undefined }
+      remove_clip_from_folder: {
+        Args: { p_clip_id: string; p_folder_id: string }
+        Returns: undefined
+      }
+      report_reader_comment: { Args: { p_id: string }; Returns: string }
+      reserve_user_asset: {
+        Args: {
+          p_file_name: string
+          p_id: string
+          p_key: string
+          p_kind: string
+          p_mime_type: string
+          p_quota_bytes: number
+          p_reservation_cutoff: string
+          p_size_bytes: number
+          p_user_id: string
+        }
+        Returns: boolean
+      }
+      reset_stream_states: { Args: { p_user_id: string }; Returns: Json[] }
+      set_reader_blocked: {
+        Args: { p_actor: string; p_blocked: boolean; p_user_id: string }
+        Returns: boolean
+      }
+      set_reader_comments_open: {
+        Args: { p_actor: string; p_content_id: string; p_open: boolean }
+        Returns: string
+      }
+      strip_hidden_characters: { Args: { p_text: string }; Returns: string }
+      strip_platform_event_text: {
+        Args: { p_keys: string[]; p_payload: Json }
+        Returns: Json
+      }
       sync_all_default_commands: {
         Args: never
         Returns: {
@@ -6550,6 +6895,35 @@ export type Database = {
         Returns: {
           commands_added: number
           returned_channel_id: string
+        }[]
+      }
+      ticket_stats_by_category: {
+        Args: { p_from: string; p_guild_id: string; p_to: string }
+        Returns: {
+          avg_rating: number
+          category: string
+          closed: number
+          opened: number
+          rating_count: number
+        }[]
+      }
+      ticket_stats_by_day: {
+        Args: { p_from: string; p_guild_id: string; p_to: string }
+        Returns: {
+          closed: number
+          day: string
+          opened: number
+        }[]
+      }
+      ticket_stats_summary: {
+        Args: { p_from: string; p_guild_id: string; p_to: string }
+        Returns: {
+          avg_first_response_seconds: number
+          avg_rating: number
+          avg_resolution_seconds: number
+          closed: number
+          opened: number
+          rating_count: number
         }[]
       }
       upsert_user_row: { Args: { p_user_id: string }; Returns: undefined }

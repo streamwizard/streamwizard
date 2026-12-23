@@ -74,6 +74,12 @@ expect_both fail "a malformed name" "Migration names must be"
 
 new_repo
 git checkout -q feature
+migration 20260102126000_minute_sixty.sql 'SELECT 1;'
+commit minute
+expect_both fail "a timestamp with minute 60" "is not a date and time"
+
+new_repo
+git checkout -q feature
 migration 20260101000000_first.sql 'SELECT 2;'
 commit edit
 expect_both fail "an edited migration" "already exists on"
