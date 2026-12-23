@@ -81,50 +81,70 @@ impl Core {
         }
     }
 
-    /// Moves one link (or every link) to a new socket.
+    /// Moves one link (or every link) to a new socket. A link that can't get
+    /// one keeps the old socket and is tried again ([`Self::retry_rebinds`]).
     pub(super) fn rebind(&mut self, which: Option<u8>) -> Result<(), Fatal> {
         for i in 0..self.links.len() {
-            let l = &self.links[i];
-            if which.is_some_and(|id| id != l.id) {
-                continue;
+            if which.is_none_or(|id| id == self.links[i].id) {
+                self.links[i].rebind_retry = None;
+                self.rebind_one(i)?;
             }
-            let Ok(socket) = open_socket(l.bind, l.setup.as_ref()) else {
-                self.c.send_errors += 1;
-                continue;
-            };
-            let generation = l.generation.wrapping_add(1);
-            let Ok(rx) = RxThread::spawn(
-                &socket,
-                l.id,
-                generation,
-                self.tx.clone(),
-                self.shared.clone(),
-                l.rx_counters.clone(),
-            ) else {
-                self.c.send_errors += 1;
-                continue;
-            };
-            // The old receive thread ends at its next read timeout; joined
-            // at the end. Late answers to the old port are still handled.
-            let l = &mut self.links[i];
-            let old = std::mem::replace(&mut l.rx, rx);
-            old.signal();
-            self.retired_rx
-                .retain(|t| t.handle.as_ref().is_some_and(|h| !h.is_finished()));
-            self.retired_rx.push(old);
-            l.socket = socket;
-            l.generation = generation;
-            l.received_on_socket = 0;
-            l.answered = false;
-            l.rebinds += 1;
-            self.c.rebinds += 1;
-            let now = self.now();
-            self.links[i].next_hello_us = now + self.hello_interval_us;
-            self.links[i].hello_since_us = now;
-            let id = self.links[i].id;
-            self.send_hello(id, now)?;
         }
         Ok(())
+    }
+
+    /// Runs the rebinds that failed before and are due again.
+    pub(super) fn retry_rebinds(&mut self, now: u64) -> Result<(), Fatal> {
+        for i in 0..self.links.len() {
+            if self.links[i].rebind_retry.is_some_and(|r| now >= r.at_us) {
+                self.rebind_one(i)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn rebind_one(&mut self, i: usize) -> Result<(), Fatal> {
+        let l = &self.links[i];
+        let generation = l.generation.wrapping_add(1);
+        let opened = open_socket(l.bind, l.setup.as_ref())
+            .ok()
+            .and_then(|socket| {
+                let rx = RxThread::spawn(
+                    &socket,
+                    l.id,
+                    generation,
+                    self.tx.clone(),
+                    self.shared.clone(),
+                    l.rx_counters.clone(),
+                )
+                .ok()?;
+                Some((socket, rx))
+            });
+        let now = self.now();
+        let l = &mut self.links[i];
+        let Some((socket, rx)) = opened else {
+            self.c.send_errors += 1;
+            l.rebind_retry = Some(RebindRetry::after(l.rebind_retry, now));
+            return Ok(());
+        };
+        l.rebind_retry = None;
+        // The old receive thread ends at its next read timeout; joined
+        // at the end. Late answers to the old port are still handled.
+        let old = std::mem::replace(&mut l.rx, rx);
+        old.signal();
+        self.retired_rx
+            .retain(|t| t.handle.as_ref().is_some_and(|h| !h.is_finished()));
+        self.retired_rx.push(old);
+        l.socket = socket;
+        l.generation = generation;
+        l.received_on_socket = 0;
+        l.answered = false;
+        l.rebinds += 1;
+        self.c.rebinds += 1;
+        l.next_hello_us = now + self.hello_interval_us;
+        l.hello_since_us = now;
+        let id = l.id;
+        self.send_hello(id, now)
     }
 
     /// The one place the effective bitrate changes: an ingest target or a
