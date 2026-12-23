@@ -43,7 +43,7 @@ afterAll(() => {
 // Other test files mock "@/lib/auth" and bun shares module mocks across files,
 // so load this file under its own specifier to get the real module.
 const realAuthSpecifier = "./auth?real";
-const { resolveBroadcasterId, getAuthContext, tryAuthContext, tryUser } = (await import(
+const { resolveBroadcasterId, getAuthContext, getPageAuthContext, tryAuthContext, tryUser } = (await import(
   realAuthSpecifier
 )) as typeof import("./auth");
 
@@ -183,5 +183,26 @@ describe("tryUser", () => {
     signIn = { data: { user: null }, error: outage };
     expect(await tryUser()).toBeNull();
     expect(reported).toEqual([{ error: outage, tag: "auth.context" }]);
+  });
+});
+
+describe("getPageAuthContext", () => {
+  test("signed out, or without a Twitch link: the login page", async () => {
+    const toLogin = { digest: expect.stringContaining("/login") };
+    signIn = { data: { user: null }, error: new AuthSessionMissingError() };
+    await expect(getPageAuthContext()).rejects.toMatchObject(toLogin);
+
+    signIn = { data: { user: userWith({}) }, error: null };
+    await expect(getPageAuthContext()).rejects.toMatchObject(toLogin);
+  });
+
+  test("a check that failed is an error, not a trip to the login page", async () => {
+    const outage = new AuthRetryableFetchError("fetch failed", 0);
+    signIn = { data: { user: null }, error: outage };
+    await expect(getPageAuthContext()).rejects.toBe(outage);
+
+    signIn = { data: { user: userWith({}) }, error: null };
+    integrationError = new Error("db down");
+    await expect(getPageAuthContext()).rejects.toBe(integrationError);
   });
 });

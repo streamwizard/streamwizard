@@ -16,19 +16,12 @@ import { FieldInput } from "./field-input";
 import { IfFailsField } from "./if-fails-field";
 import { TimeZoneField } from "./time-zone-field";
 
-function withValue(config: Record<string, unknown>, key: string, value: unknown): Record<string, unknown> {
-  const next = { ...config };
-  if (value === undefined) delete next[key];
-  else next[key] = value;
-  return next;
-}
-
 /** The side panel for the selected step: its settings, what's wrong with it, and remove. */
 export function SettingsPanel() {
   const selectedId = useWorkflowBuilderStore((s) => s.selectedId);
   const node = useWorkflowBuilderStore((s) => s.definition.nodes.find((n) => n.id === s.selectedId));
   const select = useWorkflowBuilderStore((s) => s.select);
-  const setConfig = useWorkflowBuilderStore((s) => s.setConfig);
+  const changeSetting = useWorkflowBuilderStore((s) => s.changeSetting);
   const rename = useWorkflowBuilderStore((s) => s.rename);
   const openDetails = useWorkflowBuilderStore((s) => s.openDetails);
   const openPicker = useWorkflowBuilderStore((s) => s.openPicker);
@@ -56,7 +49,13 @@ export function SettingsPanel() {
         <Label id={`${id}-label`} htmlFor={id} data-record="true">
           {field.label}
         </Label>
-        <FieldInput id={id} field={drawn} value={value} onChange={(next) => setConfig(node.id, withValue(config, field.key, next))} />
+        <FieldInput
+          id={id}
+          field={drawn}
+          value={value}
+          onChange={(next) => changeSetting(node.id, field.key, () => next)}
+          onUpdate={(change) => changeSetting(node.id, field.key, change)}
+        />
         {field.help && (
           <p className="text-muted-foreground text-xs" data-record="true">
             {field.help}

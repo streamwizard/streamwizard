@@ -9,6 +9,7 @@ import { getTwitchChannel } from "@/actions/workflows/twitch-lookup";
 import { requestOrFail } from "@/lib/actions/guard-request";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { AudienceField } from "./audience-field";
+import { readAudience } from "./audience-value";
 import { ChoicesField } from "./choices-field";
 import { ConditionField } from "./condition-field";
 import { CooldownField } from "./cooldown-field";
@@ -31,6 +32,8 @@ type FieldInputProps = {
   field: FieldDef;
   value: unknown;
   onChange(value: unknown): void;
+  /** A change to what the step holds by then, for one that waited for an answer. */
+  onUpdate(change: (now: unknown) => unknown): void;
 };
 
 function asText(value: unknown): string {
@@ -146,7 +149,7 @@ function PersonSelect({ id, value, placeholder, onChange }: { id: string; value:
 }
 
 /** One setting in the side panel, drawn by its catalog input type. */
-export function FieldInput({ id, field, value, onChange }: FieldInputProps) {
+export function FieldInput({ id, field, value, onChange, onUpdate }: FieldInputProps) {
   switch (field.input) {
     case "template":
       if (field.twitchLookup) {
@@ -197,7 +200,7 @@ export function FieldInput({ id, field, value, onChange }: FieldInputProps) {
     case "condition":
       return <ConditionField value={value} onChange={(next: Condition) => onChange(next)} />;
     case "audience":
-      return <AudienceField id={id} value={value} onChange={onChange} />;
+      return <AudienceField id={id} value={value} onUpdate={(change) => onUpdate((now) => change(readAudience(now)))} />;
     case "cooldown":
       return <CooldownField id={id} value={value} onChange={onChange} />;
     case "overlay_player":

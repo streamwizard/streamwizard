@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { countWorkflows } from "@repo/supabase/queries/workflows/manage";
 import { CopyWorkflowButton } from "@/components/workflows/library/copy-workflow-button";
 import { LibraryFacts } from "@/components/workflows/library/library-cards";
 import { WorkflowSteps } from "@/components/workflows/library/workflow-steps";
-import { tryAuthContext } from "@/lib/auth";
+import { getPageAuthContext } from "@/lib/auth";
 import { loadLibraryPage } from "@/lib/workflows/library";
 import { loadWorkflowLimits } from "@/lib/workflows/limits";
 import { sharedSlugSchema } from "@/schemas/workflows";
@@ -13,8 +13,7 @@ import { sharedSlugSchema } from "@/schemas/workflows";
 export const metadata: Metadata = { title: "Workflow library" };
 
 export default async function SharedWorkflowPage({ params }: { params: Promise<{ slug: string }> }) {
-  const ctx = await tryAuthContext();
-  if (!ctx) redirect("/login");
+  const ctx = await getPageAuthContext();
   const slug = sharedSlugSchema.safeParse((await params).slug);
   if (!slug.success) notFound();
 

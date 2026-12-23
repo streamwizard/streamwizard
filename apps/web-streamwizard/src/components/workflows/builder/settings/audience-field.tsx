@@ -19,7 +19,7 @@ const SUB_TIERS = [
 type AudienceFieldProps = {
   id: string;
   value: unknown;
-  onChange(value: Audience): void;
+  onUpdate(change: (now: Audience) => Audience): void;
 };
 
 type ListedUser = Audience["allowUsers"][number];
@@ -27,11 +27,11 @@ type ListedUser = Audience["allowUsers"][number];
 function UserList({
   label,
   users,
-  onChange,
+  onUpdate,
 }: {
   label: string;
   users: ListedUser[];
-  onChange(users: ListedUser[]): void;
+  onUpdate(change: (now: ListedUser[]) => ListedUser[]): void;
 }) {
   const [login, setLogin] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -53,8 +53,9 @@ function UserList({
         return;
       }
       setError(null);
-      setLogin("");
-      if (!users.some((u) => u.id === data.id)) onChange([...users, data]);
+      // The next name may be in the box already.
+      setLogin((now) => (now === login ? "" : now));
+      onUpdate((now) => (now.some((u) => u.id === data.id) ? now : [...now, data]));
     });
   }
 
@@ -68,7 +69,7 @@ function UserList({
           {users.map((user) => (
             <Badge key={user.id} variant="secondary" className="gap-1">
               {user.login}
-              <button type="button" onClick={() => onChange(users.filter((u) => u.id !== user.id))} aria-label={`Remove ${user.login}`}>
+              <button type="button" onClick={() => onUpdate((now) => now.filter((u) => u.id !== user.id))} aria-label={`Remove ${user.login}`}>
                 <X className="h-3 w-3" />
               </button>
             </Badge>
@@ -98,9 +99,9 @@ function UserList({
 }
 
 /** "Who can use this?": roles, sub and follow age, and named viewers who are always or never allowed. */
-export function AudienceField({ id, value, onChange }: AudienceFieldProps) {
+export function AudienceField({ id, value, onUpdate }: AudienceFieldProps) {
   const audience = readAudience(value);
-  const update = (patch: Partial<Audience>) => onChange({ ...audience, ...patch });
+  const update = (patch: Partial<Audience>) => onUpdate((now) => ({ ...now, ...patch }));
   const has = (role: AudienceRole) => audience.roles.includes(role);
 
   return (
@@ -108,7 +109,7 @@ export function AudienceField({ id, value, onChange }: AudienceFieldProps) {
       <div className="grid grid-cols-2 gap-2">
         {AUDIENCE_ROLES.map((role) => (
           <div key={role} className="flex items-center gap-2">
-            <Checkbox id={`${id}-${role}`} checked={has(role)} onCheckedChange={(on) => update({ roles: toggleRole(audience.roles, role, on === true) })} />
+            <Checkbox id={`${id}-${role}`} checked={has(role)} onCheckedChange={(on) => onUpdate((now) => ({ ...now, roles: toggleRole(now.roles, role, on === true) }))} />
             <Label htmlFor={`${id}-${role}`} className="text-sm font-normal" data-record="true">
               {AUDIENCE_ROLE_LABELS[role]}
             </Label>
@@ -153,8 +154,16 @@ export function AudienceField({ id, value, onChange }: AudienceFieldProps) {
         </div>
       )}
 
-      <UserList label="Always allowed" users={audience.allowUsers} onChange={(allowUsers) => update({ allowUsers })} />
-      <UserList label="Never allowed" users={audience.blockUsers} onChange={(blockUsers) => update({ blockUsers })} />
+      <UserList
+        label="Always allowed"
+        users={audience.allowUsers}
+        onUpdate={(change) => onUpdate((now) => ({ ...now, allowUsers: change(now.allowUsers) }))}
+      />
+      <UserList
+        label="Never allowed"
+        users={audience.blockUsers}
+        onUpdate={(change) => onUpdate((now) => ({ ...now, blockUsers: change(now.blockUsers) }))}
+      />
 
       <div className="flex items-center justify-between gap-2">
         <Label htmlFor={`${id}-shared`} className="text-sm font-normal">

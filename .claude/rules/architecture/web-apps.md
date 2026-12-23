@@ -55,6 +55,7 @@ All three use the Next.js App Router (Next 16, which differs from older docs: re
   3. Call a `@repo/supabase/queries/*` function.
   4. Return a plain `{ data, error }` or `{ success, error }`. Do not throw to the client.
 - Broadcaster ids come from `resolveBroadcasterId`: the account's own `integrations_twitch` row, the same row the channel policies check. Never take one from the session's user object: `user_metadata` is editable by the user, and a Twitch identity on the account is not always its channel.
+- A page asks for the signed-in user with `getSessionUser()` (`src/lib/session.ts`) or `getPageAuthContext()` (`src/lib/auth.ts`). Signed out goes to `/login`; a check that failed throws and shows the error screen.
 - Pages and layouts are server components; editors, modals and forms are `"use client"`.
 
 ### Admin (`apps/web-admin`)

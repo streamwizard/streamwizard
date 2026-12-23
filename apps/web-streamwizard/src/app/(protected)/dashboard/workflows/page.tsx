@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { listWorkflows } from "@repo/supabase/queries/workflows/manage";
 import { listShareStates } from "@repo/supabase/queries/workflows/shared";
-import { tryAuthContext } from "@/lib/auth";
+import { getPageAuthContext } from "@/lib/auth";
 import { loadStepProducts, loadWorkflowLimits } from "@/lib/workflows/limits";
 import { type ShareStatus, shareStatus } from "@/lib/workflows/share-status";
 import { NewWorkflowGallery } from "@/components/workflows/list/new-workflow-gallery";
@@ -12,8 +11,7 @@ import { WorkflowList } from "@/components/workflows/list/workflow-list";
 export const metadata: Metadata = { title: "Workflows" };
 
 export default async function WorkflowsPage() {
-  const ctx = await tryAuthContext();
-  if (!ctx) redirect("/login");
+  const ctx = await getPageAuthContext();
 
   const [workflows, limits, products, shares] = await Promise.all([
     listWorkflows(ctx.supabase, ctx.user.id),

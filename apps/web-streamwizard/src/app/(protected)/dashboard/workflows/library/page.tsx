@@ -1,14 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { LibraryCards } from "@/components/workflows/library/library-cards";
-import { tryAuthContext } from "@/lib/auth";
+import { getPageAuthContext } from "@/lib/auth";
 import { loadLibrary } from "@/lib/workflows/library";
 
 export const metadata: Metadata = { title: "Workflow library" };
 
 export default async function WorkflowLibraryPage() {
-  if (!(await tryAuthContext())) redirect("/login");
+  await getPageAuthContext();
   const workflows = await loadLibrary();
 
   return (

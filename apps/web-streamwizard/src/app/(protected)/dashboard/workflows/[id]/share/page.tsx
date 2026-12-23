@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { guidSchema } from "@repo/schemas/ids";
 import { getTwitchProfile } from "@repo/supabase/queries/users/user";
 import { getWorkflowForEdit } from "@repo/supabase/queries/workflows/manage";
@@ -9,7 +9,7 @@ import { allSteps, outlineOf } from "@repo/workflows/library/outline";
 import { makeShared } from "@repo/workflows/library/shared-content";
 import { ShareForm } from "@/components/workflows/library/share-form";
 import { WorkflowSteps } from "@/components/workflows/library/workflow-steps";
-import { tryAuthContext } from "@/lib/auth";
+import { getPageAuthContext } from "@/lib/auth";
 import { workflowLibraryLink } from "@/lib/constant";
 import { checkWorkflow } from "@/lib/workflows/persist";
 import { SHARE_STATUS_TEXT, shareStatus } from "@/lib/workflows/share-status";
@@ -17,8 +17,7 @@ import { SHARE_STATUS_TEXT, shareStatus } from "@/lib/workflows/share-status";
 export const metadata: Metadata = { title: "Share workflow" };
 
 export default async function ShareWorkflowPage({ params }: { params: Promise<{ id: string }> }) {
-  const ctx = await tryAuthContext();
-  if (!ctx) redirect("/login");
+  const ctx = await getPageAuthContext();
   const id = guidSchema.safeParse((await params).id);
   if (!id.success) notFound();
 
