@@ -74,6 +74,11 @@ ENV SENTRY_RELEASE=$SENTRY_RELEASE
 # The commit the health answer names (@repo/sentry/commit).
 COPY --from=source /commit /commit
 
+# `doppler run` keeps the last settings here, encrypted, and starts the app with
+# them when Doppler doesn't answer. For the next container to have them too, mount
+# a volume here (docs/dokploy-deploy.md). If it can't write, the app still starts.
+RUN install -d -o bun -g bun -m 700 /home/bun/.doppler /home/bun/.doppler/fallback
+
 USER bun
 
 # Liveness only: the process answers on its own port. Swarm replaces a
@@ -84,5 +89,5 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --start-interval=2s 
   CMD curl -fsS -o /dev/null "http://127.0.0.1:${PORT:-8080}/health" || exit 1
 
 # DOPPLER_TOKEN must be set in Dokploy's Environment Variables section at runtime
-ENTRYPOINT ["doppler", "run", "--"]
+ENTRYPOINT ["doppler", "run", "--no-exit-on-write-failure", "--"]
 CMD ["bun", "run", "start"]

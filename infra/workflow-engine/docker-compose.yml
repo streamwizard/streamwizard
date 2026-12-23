@@ -46,6 +46,9 @@ services:
         condition: service_healthy
     environment:
       - DOPPLER_TOKEN=${DOPPLER_TOKEN:?set DOPPLER_TOKEN}
+    volumes:
+      # The last settings, encrypted, for a start while Doppler doesn't answer.
+      - workflow-engine-settings:/home/bun/.doppler/fallback
     networks:
       - workflows
     # SIGTERM lets the workers finish the jobs in progress before exiting.
@@ -53,6 +56,7 @@ services:
 
 volumes:
   workflow-redis-data:
+  workflow-engine-settings:
 
 networks:
   workflows:

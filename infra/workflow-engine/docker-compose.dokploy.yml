@@ -30,6 +30,7 @@ services:
 
 volumes:
   workflow-redis-data:
+  workflow-engine-settings:
 
 networks:
   workflows:

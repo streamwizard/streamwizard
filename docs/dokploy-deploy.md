@@ -103,6 +103,39 @@ ws-server https://…/health
 Apps without an address are listed in the run as not checked. The addresses are
 never printed.
 
+## Starting while Doppler doesn't answer
+
+Each app gets its settings from Doppler when it starts (`doppler run`). It keeps
+the last ones in an encrypted file, in `/home/bun/.doppler/fallback`, and starts
+with those when Doppler gives an error or no answer. That takes 10 to 70 seconds
+longer than a normal start.
+
+The file is part of the container, and Dokploy makes a new container after a
+crash and for every deploy. So give each app a volume there, once it has been
+deployed with a version of its Dockerfile that makes this folder:
+
+1. App > **Advanced** > **Volumes** > Add volume, type **Volume Mount** (not a
+   bind mount: that folder would belong to root).
+2. Volume name `<app>-<environment>-settings`, for example
+   `rest-api-production-settings`. Mount path `/home/bun/.doppler/fallback`.
+3. Deploy the app.
+
+The workflow engine's compose file has its volume already.
+
+- Every normal start refreshes the file. A setting that was changed while
+  Doppler didn't answer is used from the next normal start.
+- The key of the file comes from the app's `DOPPLER_TOKEN`. After a change of
+  the token the app needs one normal start.
+- A token that was withdrawn stops the app from starting, and removes the file.
+- `Unable to write to fallback file` in the log of an app means that the volume
+  has the wrong owner. The app runs, but keeps nothing.
+- An older version, whose Dockerfile doesn't make this folder yet, doesn't start
+  with the volume (`permission denied` on `.doppler.yaml`). Remove the volume
+  from the app before you go back to one.
+- A build of a web app still needs Doppler.
+
+To test an image: `scripts/docker/doppler-fallback.test.sh <image>`.
+
 ## Server actions key (web-streamwizard, web-admin, web-overlay)
 
 `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` keeps Next.js server action ids the same
