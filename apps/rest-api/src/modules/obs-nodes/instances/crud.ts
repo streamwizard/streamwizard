@@ -32,8 +32,9 @@ export function countActiveInstances(nodeId: string): Promise<number> {
 // Running instances on this node whose owner has lost their Cloud OBS plan or
 // is banned. The node polls this and stops them, which covers a grant that
 // simply expires (no event fires for that) and an instance that was still
-// starting, and backs up the stop web-admin sends on a revoke or a ban. A lookup failure throws (a 500), never an empty "stop nothing" or a
-// full "stop everything" answer.
+// starting, and backs up the stop web-admin sends on a revoke or a ban. A
+// lookup failure throws (a 500), never an empty "stop nothing" or a full
+// "stop everything" answer.
 export async function listUnentitledInstances(nodeId: string): Promise<string[]> {
   const running = await listRunningObsInstancesByNode(supabase, nodeId);
   return unentitledInstanceIds(
