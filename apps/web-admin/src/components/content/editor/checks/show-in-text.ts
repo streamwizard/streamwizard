@@ -20,12 +20,12 @@ export function focusIn(holder: HTMLElement): void {
 }
 
 /**
- * Puts the cursor at the place of a check and scrolls there. Without a place:
+ * Puts the cursor at the place of a check, or just at a place, and scrolls there. Without a place:
  * at the top. False when the text no longer has that place.
  */
 export function showInText(
   { view }: Editor,
-  code: CheckCode,
+  code: CheckCode | null,
   place: BlockPlace | null,
   unfold: (sectionId: string) => void,
 ): boolean {

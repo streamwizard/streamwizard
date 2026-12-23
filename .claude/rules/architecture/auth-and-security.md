@@ -6,6 +6,7 @@ paths:
   - "apps/web-streamwizard/src/lib/cms/cms-revalidate.ts"
   - "apps/web-streamwizard/src/lib/cms/editor-channel.ts"
   - "apps/web-admin/src/hooks/use-preview-sync.ts"
+  - "apps/web-admin/src/components/content/editor/preview/use-preview-places.ts"
   - "packages/schemas/src/cms-preview-messages.ts"
   - "apps/web-streamwizard/src/actions/obs/*.ts"
   - "apps/web-admin/src/lib/auth/admin-session.ts"
@@ -63,7 +64,7 @@ Every caller proves who it is with its own credential, scoped to what it may do.
 
 Every web-streamwizard server action except `login()` / `logout()` starts with `tryAuthContext()`.
 
-**Pages of ours that frame each other** (the CMS editor and its draft preview) talk with `postMessage`. Read a message only through a helper that checks the window, the exact origin and the shape (`readMessage` in `@repo/schemas/cms-preview-messages`), and post to an exact origin, never `"*"`. A message can ask for a refresh or say what is on screen. It never changes content and never carries a token or text.
+**Pages of ours that frame each other** (the CMS editor and its draft preview) talk with `postMessage`. Read a message only through a helper that checks the window, the exact origin and the shape (`readMessage` in `@repo/schemas/cms-preview-messages`), and post to an exact origin, never `"*"`. A message can ask for a refresh, say what is on screen, or point at a place in the post, which only moves the cursor, scrolls or marks. It never changes content, never carries a token, and carries no more text than the first 80 characters of the block it points at.
 
 **New calls between our services use service tokens, not a shared secret.** Add the scope to `SERVICE_SCOPES`, the service that handles it to `SCOPE_AUDIENCE` (the token's audience comes from there, so a token for one service is refused by every other), grant it to the caller in `SERVICE_POLICY`, and check it on the receiving side with `createServiceAuth({ audience, jwks })`. The receiver holds only public keys; without its JWKS the routes answer 404. Shared secrets are left only where the caller isn't one of our services (Proxmox webhooks) and for `CMS_REVALIDATE_SECRET`.
 

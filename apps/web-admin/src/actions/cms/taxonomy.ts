@@ -66,7 +66,8 @@ export async function saveCategoryAction(rawId: string | null, input: CategoryIn
     if (isUniqueViolation(error)) throw new CmsError(`Another category already uses the slug "${row.slug}".`);
     if (error) throwContentError(error, { conflict: GONE, notFound: GONE });
 
-    await refreshChange(savedSchema.parse(data).refresh_id, cacheTags);
+    const { refresh_id, mode } = savedSchema.parse(data);
+    await refreshChange(refresh_id, cacheTags, mode);
     revalidatePath(CATEGORIES_PATH);
     return { error: null };
   } catch (error) {

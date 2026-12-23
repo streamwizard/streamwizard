@@ -7,8 +7,12 @@ import { revalidateCms, type RevalidateMode } from "@/lib/cms/publish/revalidate
 // authors, alt texts. The database queued their refresh together with the
 // change and says under which id. This does it right away.
 
-/** What cms_save_category, cms_save_tag and cms_save_author return. */
-export const savedSchema = z.object({ id: z.string(), refresh_id: z.number().nullable() });
+/** What cms_save_category, cms_save_tag and cms_save_author return. A tag has no page, so no mode: it can't change address. */
+export const savedSchema = z.object({
+  id: z.string(),
+  refresh_id: z.number().nullable(),
+  mode: z.enum(["stale", "immediate"]).default("stale"),
+});
 
 /** Refreshes `cacheTags`. Without a `refreshId` nothing changed, so there is nothing to refresh. */
 export async function refreshChange(

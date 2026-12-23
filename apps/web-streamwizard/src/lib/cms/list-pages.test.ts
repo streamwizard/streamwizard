@@ -25,7 +25,7 @@ const SOUND = id(22);
 
 type Row = Record<string, unknown>;
 const author = (key: string, slug: string, name: string) => ({
-  ...{ id: key, slug, name, role_title: "Editor", bio: `${name} streams.`, social_links: {}, avatar: null },
+  ...{ id: key, slug, name, role_title: "Editor", bio: `${name} streams.`, social_links: {}, avatar: null, old: [] },
   deleted_at: null as string | null,
 });
 const post = (key: string, title: string, fields: Row = {}) => ({
@@ -37,7 +37,7 @@ const post = (key: string, title: string, fields: Row = {}) => ({
 
 const start = () => ({
   cms_authors: [author(SAM, "sam", "Sam"), author(ALEX, "alex", "Alex")] as Row[],
-  cms_categories: [{ id: OBS, slug: "obs", name: "OBS", description: "Scenes and sources." }] as Row[],
+  cms_categories: [{ id: OBS, slug: "obs", name: "OBS", description: "Scenes and sources.", old: [] }] as Row[],
   cms_tags: [
     { id: ALERTS, slug: "alerts", name: "Alerts" },
     { id: SOUND, slug: "sound", name: "Sound" },
@@ -96,6 +96,12 @@ const authorPage = async (slug: string) => {
   const page = await loadAuthorPage(props(slug));
   return page && { name: page.author.name, posts: page.list.cards.map((card) => card.title) };
 };
+/** Where the site sends a visitor of this address: nowhere for a page, null for a 404. */
+const sentTo = async (load: typeof loadAuthorPage | typeof loadCategoryPage, slug: string) => {
+  const page = await load(props(slug));
+  return page && (page.moved ? page.path : "stays");
+};
+const oldSlugs = (...slugs: string[]) => slugs.map((old_slug) => ({ old_slug }));
 const footprint = (row: Row): PublicFootprint => ({
   id: row.content_id as string,
   type: "blog",
@@ -146,6 +152,32 @@ describe("an author's page", () => {
     expect(await authorPage("sam")).toBeNull();
   });
 
+  it("sends an old address straight to the current one, from the refresh on", async () => {
+    expect([await sentTo(loadAuthorPage, "sam"), await sentTo(loadAuthorPage, "samira")]).toEqual(["stays", null]);
+    Object.assign(db.cms_authors[0]!, { slug: "samira", old: oldSlugs("sam", "sammy") });
+    refresh(authorTags);
+    const answers = await Promise.all(["sam", "sammy", "samira"].map((slug) => sentTo(loadAuthorPage, slug)));
+    expect(answers).toEqual(["/authors/samira", "/authors/samira", "stays"]);
+    expect(await sentTo(loadCategoryPage, "sam")).toBeNull();
+  });
+
+  it("gives an address to who has it now, even with an old redirect still there", async () => {
+    Object.assign(db.cms_authors[1]!, { old: oldSlugs("sam") });
+    expect(await sentTo(loadAuthorPage, "sam")).toBe("stays");
+    expect((await authorPage("sam"))?.name).toBe("Sam");
+  });
+
+  it("sends nobody to a deleted author", async () => {
+    Object.assign(db.cms_authors[0]!, { slug: "samira", old: oldSlugs("sam"), deleted_at: "2026-12-01T10:00:00Z" });
+    expect([await sentTo(loadAuthorPage, "sam"), await sentTo(loadAuthorPage, "samira")]).toEqual([null, null]);
+  });
+
+  it("has a redirect without a post too, but not for a page of the list that isn't there", async () => {
+    Object.assign(db.cms_authors[1]!, { slug: "alexa", old: oldSlugs("alex") });
+    expect(await sentTo(loadAuthorPage, "alex")).toBe("/authors/alexa");
+    expect(await loadAuthorPage({ ...props("alex"), searchParams: Promise.resolve({ page: "2" }) })).toBeNull();
+  });
+
   it("is gone with the author and back with them, whoever took the slug in between", async () => {
     await authorPage("sam");
     db.cms_authors[0]!.deleted_at = "2026-12-01T10:00:00Z";
@@ -178,7 +210,7 @@ describe("a category's page", () => {
     return page && { name: page.category.name, posts: page.list.cards.map((card) => card.title) };
   };
   const addOverlays = () => {
-    db.cms_categories.push({ id: OVERLAYS, slug: "overlays", name: "Overlays", description: null });
+    db.cms_categories.push({ id: OVERLAYS, slug: "overlays", name: "Overlays", description: null , old: [] });
   };
 
   it("has blog posts and guides, and follows them on and off the site", async () => {
@@ -214,12 +246,14 @@ describe("a category's page", () => {
   // The tags of these are the ones web-admin's actions send; taxonomy.test.ts there pins them.
   it("moves with a new name, slug and description", async () => {
     await categoryPage("obs");
-    Object.assign(db.cms_categories[0]!, { slug: "obs-setup", name: "OBS setup", description: "New." });
+    Object.assign(db.cms_categories[0]!, { slug: "obs-setup", name: "OBS setup", description: "New.", old: oldSlugs("obs") });
     refresh([cmsTags.taxonomy, cmsTags.category(OBS)]);
     expect((await loadCategoryPage(props("obs-setup")))?.category).toEqual({
-      ...{ id: OBS, slug: "obs-setup", name: "OBS setup", description: "New." },
+      ...{ id: OBS, slug: "obs-setup", name: "OBS setup", description: "New.", oldSlugs: ["obs"] },
     });
-    expect(await categoryPage("obs")).toBeNull();
+    const answers = await Promise.all(["obs", "obs-setup"].map((slug) => sentTo(loadCategoryPage, slug)));
+    expect(answers).toEqual(["/categories/obs-setup", "stays"]);
+    expect(await sentTo(loadAuthorPage, "obs")).toBeNull();
   });
 
   it("is gone with the category, and so is its name on an author's cards", async () => {
