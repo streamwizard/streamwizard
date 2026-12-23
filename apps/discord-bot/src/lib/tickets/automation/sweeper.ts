@@ -4,6 +4,7 @@ import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
 import { claimStaleWarning, clearStaleWarning, listOpenTicketsForSweep, type SweepTicketRow } from "@repo/supabase/queries/tickets/sweep";
 import { getTicketByChannelId, type DiscordTicket } from "@repo/supabase/queries/tickets/tickets";
+import { startWorkLoop, type WorkLoop } from "@repo/work-loop";
 import { guildVariableValues } from "@/lib/built-message";
 import { reconcileTicketTranscript } from "@/lib/tickets/transcript/ticket-transcript";
 import { finalizeTicketClose } from "@/lib/tickets/close/close";
@@ -27,21 +28,7 @@ import { selectDueTickets, type SweepSettings } from "@/lib/tickets/automation/s
 
 const TICK_MS = 5 * 60 * 1000;
 
-let stopped = true;
-let loop: Promise<void> | null = null;
-let wake: (() => void) | undefined;
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(done, ms);
-    function done() {
-      clearTimeout(timer);
-      wake = undefined;
-      resolve();
-    }
-    wake = done;
-  });
-}
+let loop: WorkLoop | null = null;
 
 function sweepSettings(config: TicketConfig): SweepSettings | null {
   if (!config.settings) return null;
@@ -169,9 +156,9 @@ export async function sweepGuildTickets(
   return result;
 }
 
-async function sweep(client: Client<true>): Promise<void> {
+async function sweep(client: Client<true>, signal: AbortSignal): Promise<void> {
   for (const guild of client.guilds.cache.values()) {
-    if (stopped) return;
+    if (signal.aborted) return;
     try {
       const { warned, closed, expired } = await sweepGuildTickets(guild);
       if (warned || closed || expired) {
@@ -184,23 +171,17 @@ async function sweep(client: Client<true>): Promise<void> {
 }
 
 export function startTicketSweeper(client: Client<true>): void {
-  if (!stopped) return;
-  stopped = false;
-  loop = (async () => {
-    while (!stopped) {
-      await sweep(client);
-      if (stopped) break;
-      await sleep(TICK_MS);
-    }
-  })();
+  if (loop) return;
+  loop = startWorkLoop({
+    intervalMs: TICK_MS,
+    pass: (signal) => sweep(client, signal),
+    onError: (error) => reportError(error, "discord-bot tickets: sweeper"),
+  });
   console.log("[tickets] Stale sweeper started");
 }
 
 /** Stops the loop and waits for a pass in progress to finish its current ticket. */
 export async function stopTicketSweeper(): Promise<void> {
-  if (stopped) return;
-  stopped = true;
-  wake?.();
-  await loop;
+  await loop?.stop();
   loop = null;
 }

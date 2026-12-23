@@ -38,7 +38,15 @@ export function isNodeTokenSigner(value: unknown): value is NodeTokenSigner {
   return typeof value === "string" && (NODE_TOKEN_SIGNERS as readonly string[]).includes(value);
 }
 
-const SIGNER_POLICY: Record<NodeTokenSigner, { role: NodeTokenRole; scopes: readonly NodeTokenScope[] }> = {
+/**
+ * The table itself. Exported so the node's own test can compare its copy with
+ * it (apps/obs-instance-manager/src/services/auth/node-token-policy.test.ts);
+ * everything else asks signerMay().
+ */
+export const NODE_TOKEN_SIGNER_POLICY: Record<
+  NodeTokenSigner,
+  { role: NodeTokenRole; scopes: readonly NodeTokenScope[] }
+> = {
   // instances:create is the admin panel's "create instance" (role admin).
   "web-admin": { role: "admin", scopes: [...ADMIN_NODE_SCOPES, "instances:create"] },
   // What a signed-in streamer does, plus their own account deletion (teardown.ts).
@@ -48,6 +56,6 @@ const SIGNER_POLICY: Record<NodeTokenSigner, { role: NodeTokenRole; scopes: read
 };
 
 export function signerMay(signer: NodeTokenSigner, role: NodeTokenRole, scope: NodeTokenScope): boolean {
-  const policy = SIGNER_POLICY[signer];
+  const policy = NODE_TOKEN_SIGNER_POLICY[signer];
   return policy.role === role && policy.scopes.includes(scope);
 }

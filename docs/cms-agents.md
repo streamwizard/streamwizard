@@ -13,7 +13,7 @@ The CMS never calls an AI model. Your agent calls the CMS, with a key you made.
 
 Keep the key where your agent keeps its secrets, never in a prompt, a repo or a chat. Every key starts with `swcms_`, so a leaked one is easy to search for. Lost it, or did it leak? Turn it off on the same page and make a new one. That works right away, for your own keys and for those of other admins.
 
-A key also stops working when its time is up, and when you're not an admin anymore.
+A key also stops working when its time is up, when you're not an admin anymore, and when your account is banned or deleted.
 
 ## What an agent can and can't do
 
