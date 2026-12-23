@@ -17,20 +17,20 @@ class NoAuthContextError extends Error {
 }
 
 /**
- * The caller's Twitch user id, taken only from places the user cannot edit.
+ * The caller's Twitch channel: the id on their own integrations_twitch row.
  *
- * Never read user_metadata.sub for this: user_metadata is writable by the
- * signed-in user (supabase.auth.updateUser / PUT /auth/v1/user), so anyone
- * could point it at another streamer's id, and service-role callers such as
- * deleteAccount would then act on that streamer. GoTrue writes identity_data
- * from the Twitch provider itself. Password accounts (the local smoke user)
- * have no Twitch identity, so they fall back to their own integration row;
- * a failed read of it throws.
+ * That row is the one place a channel belongs to an account. The database's
+ * channel policies check it (user_owns_channel), so the app and the database
+ * always mean the same channel, also for service-role work like the data
+ * export. The sign-in triggers write the row from Twitch's own data, and the
+ * user can't change its id columns.
+ *
+ * Never take the id from the session's user object. user_metadata is writable
+ * by the signed-in user (supabase.auth.updateUser / PUT /auth/v1/user), and an
+ * account can hold a Twitch identity that is not its channel. A failed read of
+ * the row throws.
  */
-export async function resolveBroadcasterId(supabase: SupabaseClient, user: User): Promise<string | null> {
-  const twitch = user.identities?.find((identity) => identity.provider === "twitch");
-  const fromIdentity = twitch?.identity_data?.provider_id ?? twitch?.identity_data?.sub;
-  if (typeof fromIdentity === "string" && fromIdentity) return fromIdentity;
+export async function resolveBroadcasterId(supabase: SupabaseClient, user: Pick<User, "id">): Promise<string | null> {
   return getTwitchUserIdByUserId(supabase, user.id);
 }
 
