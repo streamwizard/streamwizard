@@ -9,7 +9,6 @@ const liveIngestEndpointSchema = z.object({
   host: z.string().trim().min(1).max(253),
   port: z.number().int().min(1).max(65535),
 });
-const liveIngestEndpointsSchema = z.array(liveIngestEndpointSchema).max(32);
 export type LiveIngestEndpoint = z.infer<typeof liveIngestEndpointSchema>;
 
 /** The delay a StreamWizard Live session can have, in ms. The phone and the ingest node refuse one outside it. */
@@ -26,8 +25,11 @@ const LIVE_LATENCY_MS_MAX = 5000;
 const LIVE_SESSION_LIFETIME_S_MIN = 60;
 const LIVE_SESSION_LIFETIME_S_MAX = 86_400;
 
-/** An optional JSON array of {"host","port"}. Unset, blank or [] is an empty list. */
-function ingestEndpointList() {
+/** The most addresses the OBS plugin takes in one answer (crates/plugin-auth). */
+const PLUGIN_INGEST_ENDPOINTS_MAX = 8;
+
+/** An optional JSON array of at most `max` {"host","port"}. Unset, blank or [] is an empty list. */
+function ingestEndpointList(max = 32) {
   return z
     .string()
     .optional()
@@ -39,9 +41,9 @@ function ingestEndpointList() {
       } catch {
         json = undefined;
       }
-      const parsed = liveIngestEndpointsSchema.safeParse(json);
+      const parsed = z.array(liveIngestEndpointSchema).max(max).safeParse(json);
       if (!parsed.success) {
-        ctx.addIssue({ code: "custom", message: 'must be a JSON array of {"host": string, "port": 1-65535}' });
+        ctx.addIssue({ code: "custom", message: `must be a JSON array of at most ${max} {"host": string, "port": 1-65535}` });
         return z.NEVER;
       }
       return parsed.data;
@@ -279,7 +281,7 @@ export const envSchema = z.object({
   LIVE_SESSION_LIFETIME_S: wholeNumberInRange(LIVE_SESSION_LIFETIME_S_MIN, LIVE_SESSION_LIFETIME_S_MAX, 86_400, "seconds"),
   // The same three for the OBS plugin, which connects to another port of the
   // node. Its delay is lower: node to OBS is one steady connection.
-  LIVE_PLUGIN_INGEST_ENDPOINTS: ingestEndpointList(),
+  LIVE_PLUGIN_INGEST_ENDPOINTS: ingestEndpointList(PLUGIN_INGEST_ENDPOINTS_MAX),
   LIVE_PLUGIN_LATENCY_MS: wholeNumberInRange(100, 2000, 300, "milliseconds"),
   LIVE_PLUGIN_SESSION_LIFETIME_S: wholeNumberInRange(LIVE_SESSION_LIFETIME_S_MIN, LIVE_SESSION_LIFETIME_S_MAX, 86_400, "seconds"),
   // The oldest Android app and OBS plugin that may open a session. An older one

@@ -167,12 +167,15 @@ describe("LIVE_PLUGIN_* (OBS plugin sessions)", () => {
     ).toBe(300);
   });
 
-  test("LIVE_PLUGIN_INGEST_ENDPOINTS takes a JSON array of host and port, else boot stops", () => {
+  test("LIVE_PLUGIN_INGEST_ENDPOINTS takes a JSON array of at most 8 hosts with a port, else boot stops", () => {
     expect(
       parse({ LIVE_PLUGIN_INGEST_ENDPOINTS: '[{"host":"ingest.example.test","port":7001}]' }).data
         ?.LIVE_PLUGIN_INGEST_ENDPOINTS,
     ).toEqual([{ host: "ingest.example.test", port: 7001 }]);
+    const endpoints = (count: number) => JSON.stringify(Array(count).fill({ host: "a", port: 7001 }));
+    expect(parse({ LIVE_PLUGIN_INGEST_ENDPOINTS: endpoints(8) }).success).toBe(true);
     for (const bad of [
+      endpoints(9),
       "ingest.example.test:7001",
       "{}",
       '[{"host":"a"}]',

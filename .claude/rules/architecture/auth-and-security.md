@@ -23,6 +23,7 @@ paths:
   - "apps/rest-api/src/lib/secret-compare.ts"
   - "apps/rest-api/src/modules/auto-switcher/**"
   - "apps/rest-api/src/modules/obs-nodes/**"
+  - "apps/rest-api/src/modules/obs-plugin/**"
   - "apps/rest-api/src/modules/ingest-nodes/**"
   - "apps/ws-server/src/**"
   - "apps/discord-bot/src/http/**"
@@ -61,6 +62,7 @@ Every caller proves who it is with its own credential, scoped to what it may do.
 | rest-api (for the auto switcher), workflow engine → OBS node | per-node `obs_command` key, stored encrypted | the node's `/obs` route |
 | Auto switcher → rest-api `/internal/auto-switcher/*` | 60-second service token, scope `auto-switcher`, audience `rest-api`, signed as `obs-auto-switcher` | `middleware/internal-auth.ts`, public keys in `REST_API_SERVICE_JWKS`; rest-api runs the OBS commands with the node's `obs_command` key, so the switcher holds no node keys |
 | StreamWizard Live phone app → rest-api `/api/live`, `/api/auto-switcher`, `/api/account` | the user's Supabase JWT in `Authorization: Bearer` | `supabaseAuth()`; the user id comes only from the token |
+| StreamWizard plugin in OBS → rest-api `/api/obs-plugin/*` | a plugin token (`swlp_` and 32 random bytes), one per OBS, given out once, only its SHA-256 stored (`obs_plugin_instances`) | `modules/obs-plugin/authorize.ts`, looked up on every call, so a revoked one stops at the next. Plan, ban and deletion are checked before a session is opened or renewed and before feeds are listed (`modules/live-sessions/access.ts`). A Cloud OBS gets its token through its node (`POST /api/obs-nodes/instances/:id/plugin-token`, only for the node's own instances): a new one per container, revoked when the container is gone |
 | Twitch → rest-api webhook | HMAC signature, timestamp freshness, message-id dedupe | `middleware/twitch-eventsub.ts` |
 | Proxmox VE / PBS → rest-api `/webhooks/proxmox` | `x-proxmox-webhook-token` header = `BACKUP_WEBHOOK_SECRET` | `routes/proxmox-webhook.ts`, `secretsMatch` |
 | web-admin → rest-api `/internal/backups/*` | 60-second service token, scope `backups`, audience `rest-api` (the old `REST_API_INTERNAL_SECRET` is still accepted until SW-494's follow-up removes it) | `middleware/internal-auth.ts`, public keys in `REST_API_SERVICE_JWKS` |

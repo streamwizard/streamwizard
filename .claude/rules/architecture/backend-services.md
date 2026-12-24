@@ -39,6 +39,7 @@ src/
   middleware/          cross-cutting HTTP guards only: auth, rate limits, security headers
   lib/                 generic helpers with no domain (secret-compare, r2 client)
   scripts/             one-off CLI scripts run from a package.json script
+  dev/                 scripts for your own computer only, which refuse any other database (rest-api)
   types/<domain>.ts    exported app-wide types (see types.md; shared contracts go in @repo/types)
 ```
 

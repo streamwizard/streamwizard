@@ -13,6 +13,7 @@ import { ipAddress } from "@/lib/node-schemas";
 import { reportThrottled } from "@/lib/report-throttled";
 import { accountHasLiveAccess } from "@/modules/live-sessions/access";
 import { newSessionSecret, newWireId } from "@/modules/live-sessions/credentials";
+import { LIVE_PROTOCOL_VERSION, type LiveSessionExpiry, sessionExpiry } from "@/modules/live-sessions/expiry";
 import { chooseLatencyMaxMs, chooseLatencyMs, sessionLatencyMs } from "@/modules/live-sessions/latency";
 import {
   boundNode,
@@ -34,9 +35,6 @@ import type { LiveIngestEndpoint } from "@/schemas/env";
 //
 // The secret goes to the phone once and is stored encrypted. It never gets into
 // a log, a report or a URL.
-
-/** Version of the protocol (crates/protocol) that sessions are opened for. */
-export const LIVE_PROTOCOL_VERSION = 1;
 
 const MINUTE_MS = 60 * 1000;
 
@@ -68,19 +66,6 @@ const rateLimited = (retryAfterSeconds: number): RateLimited => ({
   reason: "rate_limited",
   retryAfterSeconds,
 });
-
-/** When a session ends, as the answers of create and renew state it. */
-interface LiveSessionExpiry {
-  /** ISO 8601 in UTC. */
-  expires_at: string;
-  /** Whole seconds until then, rounded down and never negative. */
-  expires_in: number;
-}
-
-export function sessionExpiry(expiresAt: string, now: number): LiveSessionExpiry {
-  const at = new Date(expiresAt);
-  return { expires_at: at.toISOString(), expires_in: Math.max(0, Math.floor((at.getTime() - now) / 1000)) };
-}
 
 export interface LiveSessionRequest {
   userId: string;
@@ -182,7 +167,7 @@ async function openSession(
         stream_key_id: key.id,
         ingest: target.ingest,
         region: target.region,
-        ...sessionExpiry(session.expires_at, Date.now()),
+        ...sessionExpiry(session.expires_at, env.LIVE_SESSION_LIFETIME_S),
         latency_ms: sessionLatencyMs(session.latency_ms),
         ...(session.latency_max_ms === null ? {} : { latency_max_ms: session.latency_max_ms }),
       },
@@ -268,7 +253,7 @@ export async function renewLiveSession(userId: string, wireId: string): Promise<
     if (!(await accountHasLiveAccess(userId))) return { ok: false, reason: "not_found" };
     const renewed = await renewLiveSessionForUser(supabase, wireId, userId, env.LIVE_SESSION_LIFETIME_S);
     if (!renewed) return { ok: false, reason: "not_found" };
-    return { ok: true, session: { session_id: renewed.wire_id, ...sessionExpiry(renewed.expires_at, Date.now()) } };
+    return { ok: true, session: { session_id: renewed.wire_id, ...sessionExpiry(renewed.expires_at, env.LIVE_SESSION_LIFETIME_S) } };
   } catch (err) {
     reportThrottled(err, "live-sessions.renew", { userId });
     return { ok: false, reason: "failed" };
