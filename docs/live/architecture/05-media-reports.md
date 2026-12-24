@@ -48,8 +48,9 @@ ws-server also writes `ingest_stream` for these nodes (SW-883): one point
 per `ingest_stats` frame of a running session, so one per second and
 session, with ingest-control's tags (`session_id`, `user_id`, `protocol`,
 `stream_key_id`) and fields. It takes only the field names it knows
-(`STREAM_FIELDS` in `packages/metrics/src/ingest-metrics.ts`), and the
-fields of SWIRL-485 are not among them. ingest-control writes its own
+(`STREAM_FIELDS` in `packages/metrics/src/ingest-metrics.ts`): those of
+ingest-control, `latency_start_ms` and the fields of SWIRL-485. A new number
+in the `stats` needs its name there. ingest-control writes its own
 points and sends no `node_health`, so ws-server starts with these points
 only after the first `node_health` on a socket. No session has them twice.
 The ingest sends `node_health` only while its dispatcher heartbeat is
