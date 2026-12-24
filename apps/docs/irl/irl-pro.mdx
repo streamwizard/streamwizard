@@ -11,9 +11,9 @@ import IrlComingSoon from '/snippets/irl-coming-soon.mdx';
 
 [IRL Pro](https://irlpro.app) is a free Android streaming app built for IRL.
 It streams SRT and SRTLA, shows your bitrate live, and keeps going when you
-lock the screen. This page gets it talking to your StreamWizard ingest.
+lock the screen. This page gets it talking to your StreamWizard ingest server.
 
-Before you start you need an ingest key.
+Before you start you need a [stream key](/irl/ingest-keys).
 [Set up your cloud OBS](/irl/cloud-obs) first if you haven't.
 
 ## SRT or SRTLA
@@ -47,20 +47,27 @@ to SRT or SRTLA if you can. The longer comparison is in the guide
       <img src="/images/irl/irl-pro-01-first-launch.png" alt="IRL Pro first launch" />
     </Frame>
   </Step>
-  <Step title="Add your ingest as a connection">
+  <Step title="Add StreamWizard as a connection">
     Tap the gear (top left), then **Connections**, then **New connection**.
     Fill it in with your details from the
-    [Ingest keys page](https://streamwizard.org/dashboard/irl/ingest):
+    [Stream keys page](https://streamwizard.org/dashboard/irl/ingest):
 
     - **Name**: anything, `StreamWizard` works
     - **URL**: `srt://<your-server>:8888` for SRT, or
       `srtla://<your-server>:5000` for SRTLA
-    - **streamid**: your ingest key
+    - **streamid**: your stream key
+    - **passphrase**: only if you turned on an
+      [SRT passphrase](/irl/ingest-keys#encrypt-your-video-with-an-srt-passphrase)
+      for that key
 
     The key goes in the **streamid** field, not in the URL. If you paste a
     URL with `?streamid=` in it, IRL Pro refuses it and asks you to move the
     key. With Discord linked, the key lands in your DMs when you create or
     rotate it, which beats typing 64 characters on a phone keyboard.
+
+    The form for an SRTLA connection has no **passphrase** field in the version
+    we took these pictures with. If yours has none either, leave the SRT
+    passphrase off for the key you bond with.
 
     Leave the rest alone. The defaults (sender mode Caller, latency 2500 ms)
     work with StreamWizard as they are.
@@ -108,8 +115,8 @@ to SRT or SRTLA if you can. The longer comparison is in the guide
     The Cloud OBS page shows what's arriving, which is the quickest way to
     tell whether the phone side is working:
 
-    <Frame caption="Live ingest status, on the Cloud OBS page.">
-      <img src="/images/irl/live-ingest-status.png" alt="Live ingest status showing bitrate, RTT, packet loss and bandwidth estimate" />
+    <Frame caption="Incoming stream, on the Cloud OBS page and the Stream keys page.">
+      <img src="/images/irl/incoming-stream.png" alt="Incoming stream showing bitrate, round trip, lost packets and bandwidth estimate" />
     </Frame>
 
     While you're sending, the app's overlay shows your connection name,
@@ -249,6 +256,8 @@ SRTLA connections.
 ## It's not connecting
 
 - Key just rotated? The old key is dead, copy the new one into streamid.
+- Turned on an SRT passphrase, or changed it? Copy it into the passphrase
+  field. Right after a change your phone may need a second try.
 - Protocol and port must match: SRT is 8888, SRTLA is 5000. An `srt://` URL
   on port 5000 (or the reverse) connects to nothing.
 - Container stopped? The ingest accepts your feed either way, but you'll see

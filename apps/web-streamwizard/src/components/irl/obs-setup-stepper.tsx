@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { AlertTriangle, Check, ExternalLink, Loader2, Rocket, Wifi } from "lucide-react";
 import { Button, Card, CardContent, Input, Label } from "@repo/ui";
 import { createIngestKey } from "@/actions/irl/ingest-keys";
-import { IngestKeyFields } from "@/components/irl/ingest-key-fields";
+import { StreamKeyField } from "@/components/irl/stream-keys/stream-key-field";
 import type { IngestStreamKey } from "@repo/supabase/queries/ingest/ingest";
 import type { Scene, SceneItem } from "@repo/obs-web";
 import { ObsAlertsSources } from "@/components/irl/obs-alerts-sources";
@@ -44,7 +44,7 @@ interface ObsSetupStepperProps {
 
 /**
  * Walks a first-time (or not-yet-fully-set-up) user through the whole path
- * from "no ingest key" to "OBS is open and ready to go live," one step at a
+ * from "no stream key" to "OBS is open and ready to go live," one step at a
  * time, with a plain-language line per step. This setup involves several
  * moving pieces (a stream key, a cloud container, OBS itself) that aren't
  * obvious if you're not already familiar with OBS or streaming infra.
@@ -93,8 +93,8 @@ export function ObsSetupStepper({
     const { stream_key: streamKey, ...key } = data;
     setNewKey({ streamKey, prefix: key.stream_key_prefix });
     onKeyCreated(key);
-    toast.success("Ingest key created", {
-      description: "Copy the stream ID into your encoder now. We'll wire it into your IRL scene once OBS connects.",
+    toast.success("Stream key created", {
+      description: "Copy it into your app now. We'll wire your feed into the IRL scene once OBS connects.",
     });
   };
 
@@ -126,12 +126,12 @@ export function ObsSetupStepper({
             )}
           </Step>
 
-          <Step number={2} done={hasKey} label="Create an ingest key">
+          <Step number={2} done={hasKey} label="Create your StreamWizard stream key">
             <p className="text-xs text-muted-foreground">
-              The private address your phone or encoder streams to. Treat it like a password.
+              The key your phone or encoder streams to us with. Treat it like a password.
             </p>
             {hasKey && newKey ? (
-              <IngestKeyFields streamKey={newKey.streamKey} prefix={newKey.prefix} />
+              <StreamKeyField id="setup-stream-key" streamKey={newKey.streamKey} prefix={newKey.prefix} />
             ) : hasKey ? (
               <p className="text-sm text-muted-foreground">Done. Key created.</p>
             ) : (

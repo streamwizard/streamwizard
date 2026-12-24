@@ -29,6 +29,9 @@ export const WELCOME_SCENE_NAME = "Welcome (Delete me)";
 const DEFAULT_PULL_LATENCY_MS = 300;
 export const OBS_PULL_LATENCY_MS = env.NEXT_PUBLIC_OBS_PULL_LATENCY_MS ?? DEFAULT_PULL_LATENCY_MS;
 
+/** Whether a new Cloud OBS shows the feed with our OBS plugin where it has one. */
+export const OBS_PLUGIN_SOURCES = env.NEXT_PUBLIC_OBS_PLUGIN_SOURCES !== "off";
+
 /** The SRT URL an OBS Media Source uses to pull a feed from the ingest server.
  * `host` is the ingest node's tailnet IP, resolved server-side from the linked
  * node and threaded down (see CloudObsPage). */

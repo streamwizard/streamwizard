@@ -36,7 +36,8 @@ import { openViewerWindow } from "@repo/obs-web";
 import type { AutoSwitcherConfigRow } from "@repo/supabase/queries/irl/auto-switcher";
 import { AutoSwitcherTab } from "@/components/irl/auto-switcher/auto-switcher-tab";
 import { listOutputKeys } from "@/actions/irl/ingest-output-keys";
-import { ALERTS_SCENE_NAME, IRL_SCENE_NAME, IRL_SOURCE_NAME, obsPullUrl } from "@/lib/obs/obs-irl";
+import { addIrlSource } from "@/lib/obs/add-irl-source";
+import { ALERTS_SCENE_NAME, IRL_SCENE_NAME, IRL_SOURCE_NAME } from "@/lib/obs/obs-irl";
 import { setStreamingFromButton, switchSceneFromButton } from "@/lib/obs/obs-controls";
 import { useIngestSourceGuard } from "@/hooks/obs/use-ingest-source-guard";
 import { IngestSourceProblemDialog } from "@/components/irl/ingest-source-problem-dialog";
@@ -192,14 +193,14 @@ export function CloudObsContent({
       const justCreated = justCreatedKeyIdRef.current === primaryKey.id;
       if (justCreated || showSetupStepper) {
         try {
-          await obs.addMediaSourceToScene(IRL_SCENE_NAME, IRL_SOURCE_NAME, obsPullUrl(obsPullHost, outputKey.output_key));
+          if (!(await addIrlSource(obs, { obsPullHost, outputKey, stillWanted: () => !cancelled }))) return;
           justCreatedKeyIdRef.current = null;
           toast.success("Ingest source added to OBS", {
             description: `Your feed is now wired into the "${IRL_SCENE_NAME}" scene.`,
           });
         } catch (err) {
           toast.error("Couldn't auto-add your ingest source", {
-            description: err instanceof Error ? err.message : "Add it manually from the Ingest tab.",
+            description: err instanceof Error ? err.message : "Add it yourself with Add source, below Incoming stream.",
           });
         }
       }

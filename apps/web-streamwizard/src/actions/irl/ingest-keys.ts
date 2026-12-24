@@ -17,65 +17,25 @@ import {
   selectIngestKeys,
 } from "@repo/supabase/queries/ingest/ingest";
 import { tryAuthContext } from "@/lib/auth";
-import { ingestKeyLabelSchema } from "@/schemas/ingest";
+import { ingestKeyLabelSchema, srtPassphraseInputSchema } from "@/schemas/ingest";
 import { canCreateIngestKeys, INGEST_PLAN_REQUIRED } from "@/lib/obs/ingest-access";
 import { planRefusal } from "@/lib/plan-refusal";
+import { getIngestHost } from "@/lib/irl/ingest-host";
+import { srtPassphraseProblem } from "@/lib/irl/srt-passphrase";
+import { streamKeyDmEmbed } from "@/lib/irl/stream-key-dm";
 import { track } from "@/lib/tracking/track";
 import { createAdminClient } from "@repo/supabase/next/admin";
 import { getDiscordUserIdForUser } from "@repo/supabase/queries/discord/discord";
-import { getActiveIngestNodeHosts } from "@repo/supabase/queries/ingest/nodes";
-import { sendDiscordDirectMessage, type DiscordMessagePayload } from "@repo/discord-api";
+import { setIngestKeySrtPassphrase } from "@repo/supabase/queries/ingest/srt-passphrase";
+import { ingestKeyHasOpenSession } from "@repo/supabase/queries/ingest/user-sessions";
+import { sendDiscordDirectMessage } from "@repo/discord-api";
 import { revalidatePath } from "next/cache";
 
 const INGEST_SETTINGS_PATH = "/dashboard/irl/ingest";
 
-const CREATE_FAILED = "Couldn't create your ingest key. Try again?";
-
-const STREAMWIZARD_BLURPLE = 0x7c5cff;
-
-/** Public host encoders push to — the linked ingest node's public domain when
- * ops has set one, else its public IP, falling back to env/placeholder only
- * when no node is linked. Mirrors CloudObsPage. */
-async function resolveIngestHost(adminClient: ReturnType<typeof createAdminClient>): Promise<string> {
-  const hosts = await getActiveIngestNodeHosts(adminClient);
-  return (
-    hosts?.public_hostname ?? hosts?.public_ip ?? env.NEXT_PUBLIC_INGEST_HOST ?? "your-stream-server"
-  );
-}
-
-function ingestKeyDmEmbed(label: string, streamKey: string, host: string): DiscordMessagePayload {
-  return {
-    embeds: [
-      {
-        title: "🔑 Ingest Key",
-        description: `**Don't share this. Don't show it on stream.** Anyone who gets this key can stream to your channel.\n\nConnection info for **${label}** is below. Your stream ID is blurred. Tap it to reveal, tap the code block to copy. Most encoders have separate fields for the URL and the stream ID.`,
-        color: STREAMWIZARD_BLURPLE,
-        fields: [
-          { name: "SRT URL", value: `\`\`\`srt://${host}:8888\`\`\`` },
-          { name: "SRTLA URL", value: `\`\`\`srtla://${host}:5000\`\`\`` },
-          { name: "Stream ID", value: `||\`\`\`${streamKey}\`\`\`||` },
-          {
-            name: "Key leaked?",
-            value: "Rotate it right away from Manage keys below. Streaming won't stop until you do.",
-          },
-        ],
-      },
-    ],
-    components: [
-      {
-        type: 1,
-        components: [
-          {
-            type: 2,
-            style: 5,
-            label: "Manage keys",
-            url: `${env.NEXT_PUBLIC_BASE_URL}${INGEST_SETTINGS_PATH}`,
-          },
-        ],
-      },
-    ],
-  };
-}
+const CREATE_FAILED = "Couldn't create your stream key. Try again?";
+const DELETE_FAILED = "Couldn't delete your stream key. Try again?";
+const PASSPHRASE_FAILED = "Couldn't save the passphrase. Try again?";
 
 /**
  * Best-effort: DMs the key straight to the user's Discord if they've linked
@@ -91,14 +51,14 @@ async function notifyDiscord(userId: string, label: string, streamKey: string) {
     const discordUserId = await getDiscordUserIdForUser(adminClient, userId);
     if (!discordUserId) return;
 
-    const host = await resolveIngestHost(adminClient);
-    await sendDiscordDirectMessage(discordUserId, ingestKeyDmEmbed(label, streamKey, host));
+    const manageUrl = `${env.NEXT_PUBLIC_BASE_URL}${INGEST_SETTINGS_PATH}`;
+    await sendDiscordDirectMessage(discordUserId, streamKeyDmEmbed(label, streamKey, await getIngestHost(), manageUrl));
   } catch (err) {
     reportError(err, "ingest-keys.notifyDiscord");
   }
 }
 
-/** Creates the user's ingest key. The returned `stream_key` is the only time the key is readable. */
+/** Creates the user's stream key. The returned `stream_key` is the only time the key is readable. */
 export async function createIngestKey(label: string): Promise<{ data: RevealedIngestKey | null; error: string | null }> {
   const ctx = await tryAuthContext();
   if (!ctx) return { data: null, error: "Unauthorized" };
@@ -115,14 +75,14 @@ export async function createIngestKey(label: string): Promise<{ data: RevealedIn
   const { data: existing, error: existingError } = await selectIngestKeyIds(adminClient, user.id);
   if (existingError) return { data: null, error: toActionError(existingError, "actions/ingest-keys", CREATE_FAILED) };
   if (existing.length > 0) {
-    return { data: null, error: "You've already got an ingest key. Rotate it instead." };
+    return { data: null, error: "You've already got a stream key. Rotate it instead." };
   }
 
   const streamKey = randomHexKey();
   const { data, error } = await insertIngestKey(adminClient, {
     user_id: user.id,
     streamKey,
-    label: parsedLabel.data || "My Ingest Key",
+    label: parsedLabel.data || "My stream key",
   });
 
   if (error) return { data: null, error: toActionError(error, "actions/ingest-keys", CREATE_FAILED) };
@@ -158,7 +118,7 @@ export async function listIngestKeys(): Promise<{ data: IngestStreamKey[] | null
   const adminClient = createAdminClient();
   const { data, error } = await selectIngestKeys(adminClient, user.id);
 
-  return { data, error: error ? toActionError(error, "actions/ingest-keys", "Couldn't load your ingest keys. Try again?") : null };
+  return { data, error: error ? toActionError(error, "actions/ingest-keys", "Couldn't load your stream keys. Try again?") : null };
 }
 
 /** Replaces the key. The returned `stream_key` is the only time the new key is readable. */
@@ -176,7 +136,7 @@ export async function rotateIngestKey(id: string): Promise<{ data: RevealedInges
   const { data, error } = await rotateIngestKeySecret(adminClient, parsedId.data, user.id, streamKey);
 
   if (error) {
-    return { data: null, error: toActionError(error, "actions/ingest-keys", "Couldn't rotate your ingest key. Try again?") };
+    return { data: null, error: toActionError(error, "actions/ingest-keys", "Couldn't rotate your stream key. Try again?") };
   }
 
   await notifyDiscord(user.id, data.label, streamKey);
@@ -186,6 +146,7 @@ export async function rotateIngestKey(id: string): Promise<{ data: RevealedInges
   return { data: { ...data, stream_key: streamKey }, error: null };
 }
 
+/** Deletes the key, unless a stream is using it: that stream would lose its key and its history. */
 export async function deleteIngestKey(id: string): Promise<{ error: string | null }> {
   const ctx = await tryAuthContext();
   if (!ctx) return { error: "Unauthorized" };
@@ -194,10 +155,50 @@ export async function deleteIngestKey(id: string): Promise<{ error: string | nul
   if (!parsedId.success) return { error: "Key not found" };
 
   const adminClient = createAdminClient();
+  try {
+    // Not one step with the delete below: a stream that starts in between still ends.
+    if (await ingestKeyHasOpenSession(adminClient, parsedId.data, user.id)) {
+      return { error: "This key is streaming right now. End the stream first, then delete it." };
+    }
+  } catch (error) {
+    return { error: toActionError(error, "actions/ingest-keys", DELETE_FAILED) };
+  }
   const { error } = await deleteIngestKeyRow(adminClient, parsedId.data, user.id);
 
   revalidatePath(INGEST_SETTINGS_PATH);
-  if (error) return { error: toActionError(error, "actions/ingest-keys", "Couldn't delete your ingest key. Try again?") };
+  if (error) return { error: toActionError(error, "actions/ingest-keys", DELETE_FAILED) };
   await track("ingest_key_deleted", { kind: "ingest" }, user);
+  return { error: null };
+}
+
+/**
+ * Sets the SRT passphrase of one of the user's keys; null turns it off. The
+ * passphrase is a secret, so nothing here logs or tracks it.
+ */
+export async function setSrtPassphrase(id: string, passphrase: string | null): Promise<{ error: string | null }> {
+  const ctx = await tryAuthContext();
+  if (!ctx) return { error: "Unauthorized" };
+  const { user } = ctx;
+  const parsedId = guidSchema.safeParse(id);
+  if (!parsedId.success) return { error: "Key not found" };
+  const parsed = srtPassphraseInputSchema.safeParse(passphrase);
+  if (!parsed.success) return { error: "That passphrase can't be used." };
+  const refusal = await planRefusal(() => canCreateIngestKeys(ctx.supabase), INGEST_PLAN_REQUIRED);
+  if (refusal) return { error: refusal };
+
+  const adminClient = createAdminClient();
+  const { data: keys, error: keysError } = await selectIngestKeys(adminClient, user.id);
+  if (keysError) return { error: toActionError(keysError, "actions/ingest-keys", PASSPHRASE_FAILED) };
+  const key = keys.find((row) => row.id === parsedId.data);
+  if (!key) return { error: "Key not found" };
+  const problem = parsed.data === null ? null : srtPassphraseProblem(parsed.data, key.stream_key_prefix);
+  if (problem) return { error: problem };
+
+  try {
+    if (!(await setIngestKeySrtPassphrase(adminClient, key.id, user.id, parsed.data))) return { error: "Key not found" };
+  } catch (error) {
+    return { error: toActionError(error, "actions/ingest-keys", PASSPHRASE_FAILED) };
+  }
+  revalidatePath(INGEST_SETTINGS_PATH);
   return { error: null };
 }
