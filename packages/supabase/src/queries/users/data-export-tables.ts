@@ -242,7 +242,7 @@ export const EXPORT_TABLES: ExportSpec[] = [
     table: "ingest_stream_keys",
     column: "user_id",
     owner: "user",
-    columns: "id, label, is_active, created_at, last_used_at",
+    columns: "id, label, is_active, created_at, last_used_at, outage_degraded_ms, outage_down_ms, outage_back_ms",
   },
   {
     key: "ingest_output_keys",
@@ -257,9 +257,31 @@ export const EXPORT_TABLES: ExportSpec[] = [
     column: "user_id",
     owner: "user",
     // Without stream_key_prefix, like the keys above.
-    columns: "id, user_id, key_id, node_id, protocol, remote_ip, started_at, ended_at, last_bitrate_kbps",
+    columns: "id, user_id, key_id, node_id, live_session_id, protocol, remote_ip, started_at, ended_at, last_bitrate_kbps",
   },
   { key: "ingest_session_stats", table: "ingest_session_stats", column: "user_id", owner: "user" },
+  {
+    key: "live_sessions",
+    table: "live_sessions",
+    column: "user_id",
+    owner: "user",
+    columns:
+      "id, key_id, node_id, protocol_version, latency_ms, latency_max_ms, created_ip, created_at, expires_at, ended_at, revoked_at",
+  },
+  {
+    key: "obs_plugin_instances",
+    table: "obs_plugin_instances",
+    column: "user_id",
+    owner: "user",
+    columns: "id, kind, name, obs_instance_id, plugin_version, os, last_ip, created_at, last_used_at, revoked_at",
+  },
+  {
+    key: "plugin_sessions",
+    table: "plugin_sessions",
+    column: "user_id",
+    owner: "user",
+    columns: "id, instance_id, node_id, protocol_version, client_build, created_ip, created_at, expires_at, ended_at, revoked_at",
+  },
 
   // What happened to the account, kept for 30 days. Without the payload, which
   // names the staff member who did it and what they noted.
@@ -412,6 +434,7 @@ export const TABLES_WITHOUT_USER_DATA: { why: string; tables: string[] }[] = [
       "backup_poll_state",
       "ingest_node_api_keys",
       "ingest_nodes",
+      "ingest_regions",
       "obs_node_api_keys",
       "obs_nodes",
       "proxmox_vm_alert_settings",
@@ -438,4 +461,6 @@ export const SECRETS_NOT_EXPORTED = [
   "Discord access and refresh tokens (encrypted), if Discord is linked",
   "Cloud OBS WebSocket and viewer passwords (encrypted)",
   "IRL ingest stream keys and output keys",
+  "SRT passphrases of stream keys (encrypted)",
+  "Secrets of StreamWizard Live and OBS plugin sessions (encrypted), and OBS plugin tokens",
 ] as const;
