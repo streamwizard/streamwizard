@@ -111,6 +111,26 @@ async fn live_session_reports_start_stats_and_end() {
             == 1)
         .await
     );
+    // The last sample waits for the socket task while the end goes out over
+    // HTTP, so it may come after the end. ws-server then drops it and
+    // rest-api keeps its row, so what counts is that every sample arrives.
+    // The 30 s batch goes out on shutdown: one row per sample, swl.
+    let counters = ingest.control.clone().unwrap();
+    ingest.stop().await;
+    assert_eq!(control.count(&end_path()), 1, "ended once");
+    let rows: Vec<serde_json::Value> = control
+        .calls(ROWS)
+        .iter()
+        .flat_map(|c| c.body["rows"].as_array().unwrap().clone())
+        .collect();
+    assert!(
+        wait_for(Duration::from_secs(3), || one_hz(&control).len()
+            >= rows.len())
+        .await,
+        "{} rows: {:?}",
+        rows.len(),
+        control.all()
+    );
 
     // Session open: our wire id, protocol swl, the phone's address.
     let open = control.calls(OPEN);
@@ -231,9 +251,8 @@ async fn live_session_reports_start_stats_and_end() {
         (avg - expected_kbps).abs() < 0.25 * expected_kbps,
         "average {avg} vs {expected_kbps:.0}"
     );
-    assert!(end.at > posts.last().unwrap().at);
 
-    let c = ingest.control.as_ref().unwrap().snapshot();
+    let c = counters.snapshot();
     assert_eq!(
         (
             c.sessions_authorized,
@@ -250,15 +269,12 @@ async fn live_session_reports_start_stats_and_end() {
     assert!(health >= 1, "the running ingest sends node_health");
     let sent = c.ws_sent as usize - control.count(FRAME);
     assert!(sent.abs_diff(health) <= 1, "{sent} vs {health}");
-    // The 30 s batch goes out on shutdown: one row per frame, swl.
-    ingest.stop().await;
-    assert_eq!(control.count(&end_path()), 1, "ended once");
-    let rows: Vec<serde_json::Value> = control
-        .calls(ROWS)
-        .iter()
-        .flat_map(|c| c.body["rows"].as_array().unwrap().clone())
-        .collect();
+    // The rows are the same samples, the last one with all bytes included.
     assert_eq!(rows.len(), posts.len(), "{rows:?}");
+    assert_eq!(
+        rows.last().unwrap()["byte_recv_total"].as_f64(),
+        Some(bytes)
+    );
     assert!(
         rows.iter()
             .all(|r| r["protocol"] == "swl" && r["session_id"] == INGEST_SESSION)

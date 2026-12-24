@@ -28,14 +28,17 @@ also makes the node ready (`ingest_nodes.ready_at`, SW-829): it comes with
 the first `node_health` frame, so when every listener is up and `/health`
 is good. Streams go to the most recently claimed node that is ready
 (`getActiveIngestNodeHosts`); a node whose install still runs is linked,
-not ready. Frames never wait:
-a full queue or a down socket drops them (counted, `/health` `ws_*`). The
-`stats` object uses the names below plus `loss_pct`, `drop_pct` and
-`retrans_pct`, derived as ingest-control did (count / (`pkt_recv` +
-`pkt_recv_loss`) × 100, two decimals; left out when nothing was expected
-or the count is missing); `feed_state` moves next to it. TLS uses an
-explicit rustls config (aws-lc-rs, system roots). The backoff starts over
-only after a socket stayed up 30 s; one warning per trouble.
+not ready. Frames never wait: a full queue or a down socket drops them
+(counted, `/health` `ws_*`). The end is an HTTP call of its own, so a
+session's last sample may reach ws-server after it: ws-server drops it
+(`ended_session`), and rest-api stores its row with the last batch all
+the same. The `stats` object uses the names below plus `loss_pct`,
+`drop_pct` and `retrans_pct`, derived as ingest-control did (count /
+(`pkt_recv` + `pkt_recv_loss`) × 100, two decimals; left out when
+nothing was expected or the count is missing); `feed_state` moves next
+to it. TLS uses an explicit rustls config (aws-lc-rs, system roots). The
+backoff starts over only after a socket stayed up 30 s; one warning per
+trouble.
 InfluxDB (SWIRL-424): ws-server writes `host_system` into the
 `ingest-nodes` bucket: one point per `node_health` frame, tag `node_id`,
 fields `ingest_clock_drift_ppm_max`, `ingest_clock_error_ms_max` and the
