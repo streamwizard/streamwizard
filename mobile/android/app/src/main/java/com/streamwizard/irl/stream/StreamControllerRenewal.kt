@@ -3,8 +3,6 @@ package com.streamwizard.irl.stream
 import com.streamwizard.irl.net.LiveSession
 import com.streamwizard.irl.net.RenewSessionResult
 import com.streamwizard.irl.stream.StreamController.Companion.RENEW_TIMEOUT_MS
-import com.streamwizard.irl.stream.StreamController.SessionAnswer
-import com.streamwizard.irl.stream.StreamController.Stream
 import java.time.Duration
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch

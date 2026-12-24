@@ -5,7 +5,6 @@ import com.streamwizard.irl.net.LinkEndpoints
 import com.streamwizard.irl.net.LiveSession
 import com.streamwizard.irl.net.LiveSessionResult
 import com.streamwizard.irl.net.ProtocolSink
-import com.streamwizard.irl.stream.StreamController.Stream
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -82,7 +81,7 @@ internal suspend fun StreamController.switchSession(old: Stream) {
     renewJob = null
     renewal.switchTo(answer.atMs, s.sessionId, answer.expiresInS)
     // Before its first frame; later changes reach it through `stream` (main thread).
-    sink.setVideoActive(videoLaneActive)
+    sink.setVideoActive(videoLane.active)
     log("session ${old.session.sessionId} -> ${s.sessionId}: sending to ${endpoint.logText()}, ${s.latencyText()}")
     _state.update {
         it.copy(

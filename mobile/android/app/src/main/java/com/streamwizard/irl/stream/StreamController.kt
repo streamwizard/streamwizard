@@ -65,6 +65,8 @@ import kotlinx.coroutines.withContext
  * Threads: public calls and state changes run on the main thread ([scope] must be confined to
  * it); pipeline and uplink calls that block (camera, codecs, `nativeDestroy`) run on one control
  * thread ([control]); `nativeCreate` runs on [ProtocolUplink]'s create context (Dispatchers.IO).
+ * Each field belongs to one of the two and only this class sets it: a debug build stops when it
+ * is changed from another thread ([OwnerThread]).
  * [setPreview] with null blocks the caller until the camera has let go of the surface.
  *
  * Stop order (control thread): no more frames to the sink, pipeline off, rest of the merger out,
@@ -117,7 +119,7 @@ class StreamController(
     internal val api: LiveSessionClient,
     private val foreground: StreamForeground,
     internal val scope: CoroutineScope,
-    internal val control: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "swirl-stream-control") },
+    control: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "swirl-stream-control") },
     internal val newUplink: (VideoEncoderControl) -> ProtocolUplink = { ProtocolUplink(it) },
     internal val clockUs: () -> Long = CaptureClock::nowUs,
     internal val log: (String) -> Unit = { Log.i(TAG, it) },
@@ -137,7 +139,7 @@ class StreamController(
     /** The ingest server choice (SWIRL-313), read when a stream starts (a switch keeps its session's region). */
     private val regions: IngestRegionStore = InMemoryIngestRegions(),
     /** Cameras becoming free (SWIRL-168); watched only while streaming. */
-    internal val cameraAvailability: CameraAvailability = NoCameraAvailability,
+    cameraAvailability: CameraAvailability = NoCameraAvailability,
     /** Wall clock, only for a create answer without `expires_in` (SWIRL-140; an older rest-api). */
     internal val wallClock: () -> Instant = Instant::now,
     /**
@@ -158,8 +160,11 @@ class StreamController(
     internal val privacyStore: PrivacyStore = InMemoryPrivacyStore(),
     /** The privacy scene setting now (SWIRL-441), for the ingest. */
     privacyScene: () -> String? = { null },
+    /** The thread of [scope]; by default the one that makes the controller. */
+    internal val mainThread: OwnerThread = OwnerThread.current(),
 ) {
-    internal val controlDispatcher = control.asCoroutineDispatcher()
+    internal val control = ControlThread(control)
+    internal val controlDispatcher = this.control.asCoroutineDispatcher()
 
     internal val _state = MutableStateFlow(
         StreamState(maxBitrateKbps = MaxVideoBitrate.normalize(settings.loadMaxBitrateKbps()), videoFormat = settings.loadVideoFormat(), micProcessing = micProcessingStore.load())
@@ -167,65 +172,41 @@ class StreamController(
     )
     val state: StateFlow<StreamState> = _state.asStateFlow()
 
-    /**
-     * One streaming attempt on one session: everything [teardown] must undo. The session's key id
-     * ([LiveSession.keyId]) and [endpointOverride] carry over to the next session on a switch.
-     * [answer] is when the session's create answer came, for its renewal (SWIRL-140).
-     */
-    internal class Stream(
-        val session: LiveSession,
-        val uplink: ProtocolUplink,
-        val sink: ProtocolSink,
-        val endpointOverride: IngestEndpoint?,
-        val answer: SessionAnswer,
-        /** Debug: the ingest of the cellular link (SWIRL-35); carries over like [endpointOverride]. */
-        val cellularOverride: IngestEndpoint? = null,
-    )
-
-    /** A create answer at [atMs] (monotonic, [clockUs]) whose session expires [expiresInS] after it. */
-    internal class SessionAnswer(val atMs: Long, val expiresInS: Long)
-
     // Main thread only.
-    private var prepared = false
-    private var session: LiveSession? = null
+    private var prepared by mainThread.field(false)
+    private var session: LiveSession? by mainThread.field(null)
 
     /** When [session]'s create answer came (SWIRL-140). */
-    private var sessionAnswer: SessionAnswer? = null
-    internal var stream: Stream? = null
-    private var startJob: Job? = null
-    internal var refreshJob: Job? = null
-    internal var switchJob: Job? = null
+    private var sessionAnswer: SessionAnswer? by mainThread.field(null)
+    internal var stream: Stream? by mainThread.field(null)
+    private var startJob: Job? by mainThread.field(null)
+    internal var refreshJob: Job? by mainThread.field(null)
+        private set
+    internal var switchJob: Job? by mainThread.field(null)
 
     /** The stream [switchJob] replaces, until it made the new one current. */
-    internal var switchingFrom: Stream? = null
-    private var audioActive: Boolean? = null
-
-    /** The video lane of the current stream's sink (SWIRL-169); every new sink gets it. */
-    internal var videoLaneActive = true
+    internal var switchingFrom: Stream? by mainThread.field(null)
+    private var audioActive: Boolean? by mainThread.field(null)
+    internal val videoLane = VideoLane(mainThread)
     internal val recovery = SessionRecovery()
     internal val renewal = SessionRenewal()
 
     /** The renew request in flight, if any (SWIRL-140). */
-    internal var renewJob: Job? = null
+    internal var renewJob: Job? by mainThread.field(null)
     internal val watchdog = MediaWatchdog()
     internal val privacyBackup = PrivacyBackup(privacyScene)
+    internal val netTestChoice = NetTestChoice(mainThread)
+    internal val netTest: StateFlow<NetTest> get() = netTestChoice.test
+    internal val cameraWatch = CameraWatch(cameraAvailability, mainThread)
 
-    /** The debug bad-connection test (SWIRL-493, StreamControllerNetTest.kt); set with [setNetTest]. */
-    internal val netTest = MutableStateFlow(NetTest.NORMAL)
-
-    /** Counts camera availability watches; a report of an older one (stopped) is dropped. */
-    internal var cameraWatch = 0
+    /** The live screen wants the camera ([startPreview]); the control thread reads it. */
+    internal var previewWanted by mainThread.field(false)
+        private set
 
     // Control thread only.
-    internal var preview: Surface? = null
-    internal var pipelineRunning = false
-    internal var pipelineRun: PipelineRun? = null
-
-    /** A stream's sink is on the pipeline (start to teardown). */
-    internal var pipelineLive = false
-
-    /** The live screen wants the camera ([startPreview]); main thread writes, control thread reads. */
-    @Volatile internal var previewWanted = false
+    internal var previewSurface: Surface? by this.control.owner.field(null)
+        private set
+    internal val pipelineRuns = PipelineRuns(this.control.owner)
 
     /** Reads the camera plan once (on the control thread) for [StreamState.previewSize]. */
     fun prepare() {
@@ -247,8 +228,8 @@ class StreamController(
     fun setPreview(surface: Surface?) {
         if (surface != null) {
             control.execute {
-                preview = surface
-                if (pipelineRunning) pipeline.attachPreview(surface)
+                previewSurface = surface
+                if (pipelineRuns.running) pipeline.attachPreview(surface)
             }
             return
         }
@@ -263,9 +244,9 @@ class StreamController(
 
     private fun detachPreview(only: Surface?) {
         val task = control.submit {
-            if (only != null && preview !== only) return@submit
-            preview = null
-            if (pipelineRunning) pipeline.detachPreview()
+            if (only != null && previewSurface !== only) return@submit
+            previewSurface = null
+            if (pipelineRuns.running) pipeline.detachPreview()
         }
         try {
             task.get(DETACH_WAIT_MS, TimeUnit.MILLISECONDS)
@@ -326,7 +307,7 @@ class StreamController(
             sessionAnswer = null
             audioActive = null
             // A new sink starts with both lanes active; so does a new stream's watchdog.
-            videoLaneActive = true
+            videoLane.reset()
             _state.update {
                 it.copy(
                     session = s.info(),
@@ -405,7 +386,7 @@ class StreamController(
         renewal.clear()
         network.stop()
         links?.stop()
-        stopCameraWatch()
+        cameraWatch.stop()
         stream = null
         if (current == null) {
             // Stopped while the session was still being created (or nothing ran).
@@ -426,7 +407,7 @@ class StreamController(
                 job?.join()
                 switch?.join()
                 // The live screen's preview keeps its refresh.
-                if (!previewWanted) refreshJob?.cancel()
+                if (!previewWanted) stopRefresh()
                 _state.update {
                     it.copy(
                         phase = idlePhase(),
@@ -553,6 +534,16 @@ class StreamController(
                 delay(REFRESH_MS)
             }
         }
+    }
+
+    internal fun stopRefresh() {
+        refreshJob?.cancel()
+        refreshJob = null
+    }
+
+    /** The live screen shows or is gone ([startPreview], [stopPreview]). */
+    internal fun wantPreview(wanted: Boolean) {
+        previewWanted = wanted
     }
 
     private fun refresh() {

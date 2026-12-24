@@ -85,6 +85,7 @@ import com.streamwizard.irl.settings.SharedPreferencesIngestRegions
 import com.streamwizard.irl.settings.SharedPreferencesRecordingSettings
 import com.streamwizard.irl.settings.SharedPreferencesStreamSettings
 import com.streamwizard.irl.stream.EventLog
+import com.streamwizard.irl.stream.OwnerThread
 import com.streamwizard.irl.stream.PhoneStreamRecorder
 import com.streamwizard.irl.stream.PowerGuard
 import com.streamwizard.irl.stream.PrivacyStore
@@ -291,6 +292,7 @@ class AppContainer(context: Context) {
             micProcessingStore = SharedPreferencesMicProcessingStore(appContext),
             privacyStore = privacyStore,
             privacyScene = { privacyScenePrefs.state.value?.uuid },
+            mainThread = OwnerThread.main(),
         ).also {
             // SWIRL-441: privacy on from before a restart is in the cover before anything can start the camera, not left to the collector below.
             streamPipeline.setStreamCover(it.state.value.cover)

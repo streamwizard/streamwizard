@@ -1,7 +1,6 @@
 package com.streamwizard.irl.stream
 
 import com.streamwizard.irl.net.LiveSession
-import com.streamwizard.irl.stream.StreamController.Stream
 
 // Log lines of [StreamController]: a stream's counters and a session's latency text.
 

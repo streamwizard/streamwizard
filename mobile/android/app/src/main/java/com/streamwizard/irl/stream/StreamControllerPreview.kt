@@ -5,7 +5,6 @@ import com.streamwizard.irl.media.audio.MicChoice
 import com.streamwizard.irl.net.BitrateLimits
 import com.streamwizard.irl.net.ProtocolSink
 import com.streamwizard.irl.settings.VideoFormat
-import com.streamwizard.irl.stream.StreamController.Stream
 import kotlinx.coroutines.flow.update
 
 // Pre-live camera and microphone of [StreamController] (SWIRL-318): a "warm" pipeline that runs
@@ -16,6 +15,33 @@ import kotlinx.coroutines.flow.update
 
 /** What a running pipeline was started with; a start that wants the same reuses it. */
 internal data class PipelineRun(val allowSoftware: Boolean, val withAudio: Boolean, val format: VideoFormat, val audioKbps: Int, val mic: MicChoice)
+
+/** What runs on the pipeline. Control thread only. */
+internal class PipelineRuns(controlThread: OwnerThread) {
+    var current: PipelineRun? by controlThread.field(null)
+        private set
+
+    /** A stream's sink is on the pipeline (start to teardown). */
+    var live by controlThread.field(false)
+        private set
+    val running get() = current != null
+
+    fun started(run: PipelineRun) {
+        current = run
+    }
+
+    fun stopped() {
+        current = null
+    }
+
+    fun wentLive() {
+        live = true
+    }
+
+    fun leftLive() {
+        live = false
+    }
+}
 
 /**
  * A run worth going live on (pre-live no watchdog looks at it): no fault, and fresh frames or
@@ -40,13 +66,13 @@ internal fun usableRun(s: MediaHealthSample, nowUs: Long, withAudio: Boolean): B
  * A running stream is left alone; a pre-live run with another microphone choice restarts.
  */
 fun StreamController.startPreview(withAudio: Boolean) {
-    previewWanted = true
+    wantPreview(true)
     startRefresh()
     val run = PipelineRun(allowSoftware = false, withAudio = withAudio, format = _state.value.videoFormat, audioKbps = audioBitrate.loadKbps(), mic = micChoices.choice)
     val bps = BitrateLimits.startKbps(_state.value.maxBitrateKbps) * 1_000
     control.execute {
         // A run kept behind another screen (SWIRL-402) may have lost the camera or mic meanwhile: reuse only a delivering one.
-        if (pipelineLive || (pipelineRunning && pipelineRun == run && usableRun(pipeline.health(), clockUs(), withAudio))) return@execute
+        if (pipelineRuns.live || (pipelineRuns.current == run && usableRun(pipeline.health(), clockUs(), withAudio))) return@execute
         startPipeline(run, bps, encode = false)
         _state.update { it.copy(pipeline = pipeline.snapshot() ?: it.pipeline) }
     }
@@ -54,16 +80,12 @@ fun StreamController.startPreview(withAudio: Boolean) {
 
 /** The live screen is gone (main thread): camera and microphone off, unless a stream uses them. */
 fun StreamController.stopPreview() {
-    previewWanted = false
-    if (stream == null) {
-        refreshJob?.cancel()
-        refreshJob = null
-    }
+    wantPreview(false)
+    if (stream == null) stopRefresh()
     control.execute {
-        if (!pipelineRunning || pipelineLive) return@execute
+        if (!pipelineRuns.running || pipelineRuns.live) return@execute
         pipeline.stop()
-        pipelineRunning = false
-        pipelineRun = null
+        pipelineRuns.stopped()
     }
 }
 
@@ -77,17 +99,17 @@ internal fun StreamController.startLivePipeline(sink: ProtocolSink, startKbps: I
     // A maximum lowered while the sender started already caps the start.
     val encoderBps = minOf(startKbps, _state.value.maxBitrateKbps) * 1_000
     val run = PipelineRun(allowSoftware, withAudio, _state.value.videoFormat, audioBitrate.loadKbps(), micChoices.choice)
-    val reuse = pipelineRunning && pipelineRun == run && usableRun(pipeline.health(), clockUs(), withAudio)
+    val reuse = pipelineRuns.current == run && usableRun(pipeline.health(), clockUs(), withAudio)
     if (reuse) {
         log("going live on the running camera")
         pipeline.setBitrate(encoderBps)
         // SWIRL-373: the pre-live encoder idled; frames from now on, the keyframe below as before.
         pipeline.setVideoEncoding(true)
     } else {
-        if (pipelineRunning && pipelineRun == run) log("the running camera or microphone is not delivering, starting them again")
+        if (pipelineRuns.current == run) log("the running camera or microphone is not delivering, starting them again")
         startPipeline(run, encoderBps, encode = true)
     }
-    pipelineLive = true
+    pipelineRuns.wentLive()
     try {
         onPipelineStarted(_state.value.maxBitrateKbps * 1_000)
     } catch (e: RuntimeException) {
@@ -105,12 +127,11 @@ internal fun StreamController.startLivePipeline(sink: ProtocolSink, startKbps: I
  */
 internal fun StreamController.teardown(s: Stream) {
     pipeline.removeSink(s.sink)
-    pipelineLive = false
+    pipelineRuns.leftLive()
     onLiveEnded()
     if (!previewWanted) {
         pipeline.stop()
-        pipelineRunning = false
-        pipelineRun = null
+        pipelineRuns.stopped()
     } else {
         pipeline.setVideoEncoding(false) // SWIRL-373: back to the preview alone, nothing is sent
     }
@@ -126,7 +147,6 @@ private fun StreamController.startPipeline(run: PipelineRun, bitrateBps: Int, en
     applyMicProcessing()
     pipeline.setVideoFormat(run.format)
     // With the start, not before it: a running run is stopped first, never restarted for it.
-    pipeline.start(preview?.takeIf { it.isValid }, bitrateBps, run.allowSoftware, run.withAudio, encodeVideo = encode)
-    pipelineRunning = true
-    pipelineRun = run
+    pipeline.start(previewSurface?.takeIf { it.isValid }, bitrateBps, run.allowSoftware, run.withAudio, encodeVideo = encode)
+    pipelineRuns.started(run)
 }

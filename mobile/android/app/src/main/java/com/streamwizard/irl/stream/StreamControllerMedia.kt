@@ -1,10 +1,46 @@
 package com.streamwizard.irl.stream
 
+import com.streamwizard.irl.media.camera.CameraAvailability
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 // Media failures of [StreamController] (SWIRL-123, SWIRL-168, SWIRL-169): watchdog tick, camera availability, restarts, video lane.
+
+/** The video lane of the current stream's sink (SWIRL-169); every new sink gets it. */
+internal class VideoLane(mainThread: OwnerThread) {
+    var active by mainThread.field(true)
+        private set
+
+    /** False when it was that already. */
+    fun set(active: Boolean): Boolean {
+        if (this.active == active) return false
+        this.active = active
+        return true
+    }
+
+    fun reset() {
+        active = true
+    }
+}
+
+/** Watches [cameras] becoming free (SWIRL-168) and numbers each watch, so a report of an older one (stopped) can be dropped. */
+internal class CameraWatch(private val cameras: CameraAvailability, mainThread: OwnerThread) {
+    private var current by mainThread.field(0)
+
+    fun start(onAvailable: (cameraId: String, watch: Int) -> Unit) {
+        val watch = ++current
+        cameras.start { onAvailable(it, watch) }
+    }
+
+    /** Safe when nothing is watched. */
+    fun stop() {
+        current++
+        cameras.stop()
+    }
+
+    fun isCurrent(watch: Int) = watch == current
+}
 
 /**
  * Media watchdog tick (main thread, every [StreamController.REFRESH_MS] while streaming, SWIRL-123): reads the
@@ -33,23 +69,16 @@ internal fun StreamController.mediaTick() {
 
 /**
  * Watches cameras becoming free while this stream streams (SWIRL-168). Main thread; the
- * reports are handled on [scope], and dropped once [stopCameraWatch] ran (one Android had
+ * reports are handled on [scope], and dropped once the watch stopped (one Android had
  * already queued) or for another stream.
  */
 internal fun StreamController.startCameraWatch() {
-    val watch = ++cameraWatch
-    cameraAvailability.start { id ->
+    cameraWatch.start { id, watch ->
         // The report's own time (SWIRL-340): a late main thread must not move our own camera
         // close after the new run's fault, where it would count as another app letting go.
         val atUs = clockUs()
         scope.launch { onCameraAvailable(id, watch, atUs) }
     }
-}
-
-/** Every stop path ([stop]); safe when nothing is watched. */
-internal fun StreamController.stopCameraWatch() {
-    cameraWatch++
-    cameraAvailability.stop()
 }
 
 /**
@@ -58,7 +87,7 @@ internal fun StreamController.stopCameraWatch() {
  * camera right after the start do nothing). A restart due now runs from a media tick at once.
  */
 internal fun StreamController.onCameraAvailable(cameraId: String, watch: Int, atUs: Long) {
-    if (watch != cameraWatch || stream == null || _state.value.phase != StreamPhase.STREAMING) return
+    if (!cameraWatch.isCurrent(watch) || stream == null || _state.value.phase != StreamPhase.STREAMING) return
     if (!pipeline.isVideoCamera(cameraId)) return
     when (watchdog.onCameraAvailable(atUs, pipeline.health())) {
         CameraAvailableOutcome.RESTART_NOW -> mediaTick()
@@ -92,10 +121,10 @@ internal fun StreamController.restart(part: MediaPart) {
     scope.launch {
         withContext(controlDispatcher) {
             // Stopped meanwhile: the teardown queued after this stops everything anyway.
-            if (!pipelineRunning || _state.value.phase != StreamPhase.STREAMING) return@withContext
+            if (!pipelineRuns.running || _state.value.phase != StreamPhase.STREAMING) return@withContext
             when (part) {
                 MediaPart.VIDEO -> {
-                    pipeline.restartVideo(preview?.takeIf { it.isValid })
+                    pipeline.restartVideo(previewSurface?.takeIf { it.isValid })
                     // The new encoder opens with a keyframe; ask anyway, for an encoder that
                     // only came back from an error.
                     pipeline.requestKeyframe()
@@ -113,8 +142,7 @@ internal fun StreamController.restart(part: MediaPart) {
  * One log line per change.
  */
 internal fun StreamController.setVideoLane(active: Boolean) {
-    if (videoLaneActive == active) return
-    videoLaneActive = active
+    if (!videoLane.set(active)) return
     stream?.sink?.setVideoActive(active)
     log(if (active) "capture order: audio waits for video again" else "capture order: audio no longer waits for video")
 }
