@@ -1,0 +1,107 @@
+import { describe, expect, test } from "bun:test";
+import {
+  deleteDiscordChannelMessage,
+  DiscordButtonStyle,
+  DiscordComponentType,
+  DiscordErrorCode,
+  DiscordMessageFlag,
+  editDiscordChannelMessage,
+  sendDiscordChannelMessage,
+  sendDiscordDirectMessage,
+  type DiscordMessagePayload,
+} from "../index";
+import { fakeDiscord } from "../test/fake-discord";
+
+const discord = fakeDiscord();
+
+describe("a channel message", () => {
+  const newStyle: DiscordMessagePayload = {
+    flags: DiscordMessageFlag.IsComponentsV2 | DiscordMessageFlag.SuppressNotifications,
+    components: [
+      { type: DiscordComponentType.TextDisplay, content: "<@&3>" },
+      {
+        type: DiscordComponentType.Container,
+        accent_color: 0x9146ff,
+        components: [
+          {
+            type: DiscordComponentType.ActionRow,
+            components: [
+              { type: DiscordComponentType.Button, style: DiscordButtonStyle.Link, label: "Watch", url: "https://twitch.tv/example" },
+              { type: DiscordComponentType.Button, style: DiscordButtonStyle.Primary, label: "Remind me", custom_id: "remind:1" },
+            ],
+          },
+        ],
+      },
+    ],
+    allowed_mentions: { parse: [], roles: ["3"] },
+    nonce: "abc",
+    enforce_nonce: true,
+  };
+
+  test("is sent as given, buttons, flags and nonce included, and gives its id", async () => {
+    discord.answer(200, { id: "5", content: "" });
+    expect(await sendDiscordChannelMessage("4", newStyle)).toEqual({ id: "5" });
+    expect(discord.last()).toMatchObject({ method: "POST", path: "/channels/4/messages" });
+    expect(discord.last().headers.get("content-type")).toBe("application/json");
+    expect(discord.last().body).toEqual({
+      flags: 36864,
+      components: [
+        { type: 10, content: "<@&3>" },
+        {
+          type: 17,
+          accent_color: 0x9146ff,
+          components: [
+            {
+              type: 1,
+              components: [
+                { type: 2, style: 5, label: "Watch", url: "https://twitch.tv/example" },
+                { type: 2, style: 1, label: "Remind me", custom_id: "remind:1" },
+              ],
+            },
+          ],
+        },
+      ],
+      allowed_mentions: { parse: [], roles: ["3"] },
+      nonce: "abc",
+      enforce_nonce: true,
+    });
+  });
+
+  test("never pings on an edit, also when the payload would", async () => {
+    discord.answer(200, { id: "5" });
+    expect(await editDiscordChannelMessage("4", "5", { content: "@everyone", allowed_mentions: { parse: ["everyone"], roles: ["3"] } })).toEqual({ id: "5" });
+    expect(discord.last()).toMatchObject({ method: "PATCH", path: "/channels/4/messages/5" });
+    expect(discord.last().body).toEqual({ content: "@everyone", allowed_mentions: { parse: [] } });
+  });
+
+  test("that is already gone counts as deleted, a channel that is gone doesn't", async () => {
+    discord.answer(204);
+    await deleteDiscordChannelMessage("4", "5", "Workflow");
+    expect(discord.last()).toMatchObject({ method: "DELETE", path: "/channels/4/messages/5" });
+    expect(discord.last().headers.get("x-audit-log-reason")).toBe("Workflow");
+    discord.refuse(404, DiscordErrorCode.UnknownMessage);
+    await expect(deleteDiscordChannelMessage("4", "5")).resolves.toBeUndefined();
+    discord.refuse(404, DiscordErrorCode.UnknownChannel);
+    await expect(deleteDiscordChannelMessage("4", "5")).rejects.toMatchObject({ kind: "gone", code: DiscordErrorCode.UnknownChannel });
+  });
+});
+
+describe("a direct message", () => {
+  test("opens the channel with somebody and posts there", async () => {
+    discord.answer(200, { id: "9" });
+    discord.answer(200, { id: "5" });
+    await sendDiscordDirectMessage("2", { content: "hi" });
+    expect(discord.seen.map(({ method, path, body }) => ({ method, path, body }))).toEqual([
+      { method: "POST", path: "/users/@me/channels", body: { recipient_id: "2" } },
+      { method: "POST", path: "/channels/9/messages", body: { content: "hi" } },
+    ]);
+  });
+
+  test("to somebody who takes none is not allowed", async () => {
+    discord.answer(200, { id: "9" });
+    discord.refuse(403, DiscordErrorCode.CannotMessageUser);
+    const error = await sendDiscordDirectMessage("2", { content: "hi" }).catch((e: unknown) => e);
+    expect(error).toMatchObject({ kind: "not_allowed", code: DiscordErrorCode.CannotMessageUser });
+    expect(String(error)).toContain("Couldn't send DM to 2: 403");
+  });
+});

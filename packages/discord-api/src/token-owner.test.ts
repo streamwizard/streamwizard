@@ -11,6 +11,7 @@ test("asks Discord whose token it is, with the user's own token", async () => {
   const [url, init] = fetchSpy.mock.calls.at(-1)!;
   expect(url).toBe("https://discord.com/api/v10/users/@me");
   expect(new Headers(init?.headers).get("authorization")).toBe("Bearer user-token");
+  expect(new Headers(init?.headers).get("user-agent")).toStartWith("DiscordBot (");
 });
 
 test("gives no address when Discord gives none", async () => {

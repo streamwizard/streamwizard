@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { inspect } from "node:util";
-import { DiscordRateLimitError } from "./channel";
+import { DiscordRateLimitError } from "../errors";
 import { DiscordWebhookGoneError, DiscordWebhookRefusedError, executeDiscordWebhook } from "./webhook";
 
 const webhook = { id: "123456789012345678", token: "t".repeat(68) };
@@ -25,6 +25,7 @@ describe("executeDiscordWebhook", () => {
     expect(await executeDiscordWebhook(webhook, { content: "Live! @everyone", username: "StreamWizard" })).toEqual({ id: "m1" });
     expect(calls[0]?.url).toBe(`https://discord.com/api/v10/webhooks/${webhook.id}/${webhook.token}?wait=true`);
     expect(calls[0]?.init.redirect).toBe("error");
+    expect(new Headers(calls[0]?.init.headers).get("user-agent")).toStartWith("DiscordBot (");
     expect(JSON.parse(String(calls[0]?.init.body))).toEqual({ content: "Live! @everyone", username: "StreamWizard", allowed_mentions: { parse: [] } });
   });
 

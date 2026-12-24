@@ -1,3 +1,5 @@
+import { USER_AGENT } from "./lib/user-agent";
+
 /**
  * The Discord user who gave this OAuth access token, as Discord answers it. The
  * address comes along when the token may read it. Throws when Discord doesn't
@@ -5,7 +7,7 @@
  */
 export async function getDiscordTokenOwner(accessToken: string): Promise<{ id: string; email: string | null }> {
   const response = await fetch("https://discord.com/api/v10/users/@me", {
-    headers: { Authorization: `Bearer ${accessToken}` },
+    headers: { Authorization: `Bearer ${accessToken}`, "User-Agent": USER_AGENT },
     signal: AbortSignal.timeout(10_000),
   });
   if (!response.ok) throw new Error(`Discord token owner lookup failed: ${response.status}`);

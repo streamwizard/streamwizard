@@ -1,5 +1,7 @@
-import { DiscordRateLimitError } from "./channel";
-import type { DiscordEmbed } from "./dm";
+import { DiscordRateLimitError } from "../errors";
+import { retryAfterSeconds } from "../lib/retry-after";
+import { USER_AGENT } from "../lib/user-agent";
+import type { DiscordEmbed } from "./payload";
 
 /**
  * Posts a message through a Discord webhook (a workflow's "Post to Discord"
@@ -48,12 +50,6 @@ function requestErrorCode(error: unknown): string {
   return [code, name].find((value): value is string => typeof value === "string" && /^[A-Za-z_]{1,40}$/.test(value)) ?? "unknown";
 }
 
-/** A wait in seconds as Discord gives it (a number, or a header's text), or null when there is none. */
-function seconds(value: unknown): number | null {
-  const wait = typeof value === "string" ? Number.parseFloat(value) : value;
-  return typeof wait === "number" && Number.isFinite(wait) ? wait : null;
-}
-
 export type DiscordWebhookMessage = {
   /** The text above the embeds; may be empty when there are embeds. */
   content: string;
@@ -70,7 +66,7 @@ export async function executeDiscordWebhook(webhook: { id: string; token: string
   if (!WEBHOOK_ID.test(webhook.id) || !WEBHOOK_TOKEN.test(webhook.token)) throw new DiscordWebhookGoneError();
   const res = await fetch(`https://discord.com/api/v10/webhooks/${webhook.id}/${webhook.token}?wait=true`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "User-Agent": USER_AGENT },
     body: JSON.stringify({
       content: message.content.slice(0, 2000),
       ...(message.username ? { username: message.username.slice(0, 80) } : {}),
@@ -85,8 +81,7 @@ export async function executeDiscordWebhook(webhook: { id: string; token: string
     throw new DiscordWebhookRequestError(requestErrorCode(error));
   });
   const body = ((await res.json().catch(() => null)) ?? {}) as { id?: unknown; code?: unknown; retry_after?: unknown };
-  // A block in front of Discord answers with a page instead of JSON, and says how long only in the header.
-  if (res.status === 429) throw new DiscordRateLimitError(seconds(body.retry_after) ?? seconds(res.headers.get("retry-after")) ?? 60);
+  if (res.status === 429) throw new DiscordRateLimitError(retryAfterSeconds(res.headers, body.retry_after));
   if (res.status === 404 || res.status === 401) throw new DiscordWebhookGoneError();
   if (res.status >= 400 && res.status < 500) throw new DiscordWebhookRefusedError(res.status, typeof body.code === "number" ? body.code : undefined);
   if (!res.ok) throw new DiscordWebhookRequestError("status", res.status);
