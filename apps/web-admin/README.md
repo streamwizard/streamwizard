@@ -6,7 +6,7 @@ The dashboard we use to run StreamWizard. It's for the team, not for streamers. 
 
 - **Health:** the database, the API, Twitch events, live connections, alerts and backups.
 - **Servers:** cloud OBS and ingest servers, apps and virtual machines.
-- **People:** users, plans and access.
+- **People:** users, plans and access, and the diagnostics they send from the Live app.
 - **Content:** the blog, the guides, the Discord server and the widget library.
 
 The graphs use [`@repo/metrics`](../../packages/metrics) for the numbers, and [React Flow](https://reactflow.dev) to draw the maps. How sign-in and each page work is in [docs/web-admin.md](../../docs/web-admin.md).

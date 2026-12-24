@@ -46,6 +46,7 @@ beforeEach(() => {
     getTwitchUserId: async (id) => accounts.get(id)?.twitch ?? null,
     getDiscordUserId: async () => null,
     listObsInstances: async () => [],
+    deleteDiagnosticsFiles: async () => {},
     deleteTicketFiles: async () => {},
     deleteUserData: async (id, reason) => void calls.push(`data ${id} ${reason}`),
     deleteAuthUser: async (id) => void accounts.delete(id),

@@ -3857,6 +3857,59 @@ export type Database = {
           },
         ]
       }
+      live_diagnostics: {
+        Row: {
+          android: string
+          app_version: string
+          created_at: string
+          device: string
+          expires_at: string
+          files: Json
+          id: string
+          includes_location: boolean
+          note: string | null
+          ref: string
+          size_bytes: number
+          user_id: string
+        }
+        Insert: {
+          android: string
+          app_version: string
+          created_at?: string
+          device: string
+          expires_at?: string
+          files?: Json
+          id?: string
+          includes_location?: boolean
+          note?: string | null
+          ref: string
+          size_bytes?: number
+          user_id: string
+        }
+        Update: {
+          android?: string
+          app_version?: string
+          created_at?: string
+          device?: string
+          expires_at?: string
+          files?: Json
+          id?: string
+          includes_location?: boolean
+          note?: string | null
+          ref?: string
+          size_bytes?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "live_diagnostics_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       live_sessions: {
         Row: {
           created_at: string

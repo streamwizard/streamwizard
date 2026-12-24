@@ -15,6 +15,13 @@ export const LARGER_BODIES: Readonly<Record<string, number>> = {
   "/api/ingest-nodes/session-stats": 2 * MAX_BODY_BYTES,
 };
 
+/**
+ * Routes with a limit of their own, by path. They check who is asking first and
+ * read nothing before that, so a large body is never taken in for a request
+ * that is refused.
+ */
+const OWN_LIMIT: ReadonlySet<string> = new Set(["/api/live/diagnostics"]);
+
 const limitOf = (maxSize: number) => bodyLimit({ maxSize, onError: (c) => c.json({ error: "Payload too large" }, 413) });
 
 /**
@@ -24,5 +31,5 @@ const limitOf = (maxSize: number) => bodyLimit({ maxSize, onError: (c) => c.json
 export function limitBody(): MiddlewareHandler {
   const usual = limitOf(MAX_BODY_BYTES);
   const larger = new Map(Object.entries(LARGER_BODIES).map(([path, bytes]) => [path, limitOf(bytes)]));
-  return (c, next) => (larger.get(c.req.path) ?? usual)(c, next);
+  return (c, next) => (OWN_LIMIT.has(c.req.path) ? next() : (larger.get(c.req.path) ?? usual)(c, next));
 }
