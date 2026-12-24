@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, setSystemTime } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, statSync, symlinkSync } from "fs";
+import { mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { notLocalReason } from "@/dev/local-plugin-token";
@@ -127,6 +127,7 @@ describe("the commands", () => {
 
   it("create --out: the token only in a file that its owner can read, never through a link", async () => {
     const file = join(folder, "token");
+    writeFileSync(file, "an older token", { mode: 0o644 });
     const { code, out, err } = await run(["create", "--user", "streamer_a", "--out", file]);
     expect(code).toBe(0);
     expect(out + err).not.toContain("swlp_");
