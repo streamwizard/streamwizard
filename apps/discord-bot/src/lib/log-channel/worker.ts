@@ -14,6 +14,7 @@ import {
 } from "@repo/supabase/queries/platform/events";
 import { startWorkLoop, type WorkLoop } from "@repo/work-loop";
 import { env } from "../env";
+import { isOwnGuild } from "../own-guild";
 import { sendLogMessage } from "./message";
 
 // Delivers platform events (SW-334) to the StreamWizard log channel.
@@ -46,11 +47,14 @@ async function getRoutings(): Promise<LogRouting[]> {
 }
 
 /**
- * Routing for a guild the bot is in. Server events carry their guild id;
- * platform events go to the (single) StreamWizard guild with log settings.
+ * Routing for the StreamWizard server, the only one with a log channel. Server
+ * events carry their guild id; platform events (signups, plans, bans) have none
+ * and are StreamWizard's own, so log settings of any other server are ignored.
  */
 export async function getLogRoutingFor(client: Client, guildId?: string | null): Promise<LogRouting | null> {
-  const routings = (await getRoutings()).filter((routing) => client.guilds.cache.has(routing.guildId));
+  const routings = (await getRoutings()).filter(
+    (routing) => isOwnGuild(routing.guildId) && client.guilds.cache.has(routing.guildId),
+  );
   if (guildId) return routings.find((routing) => routing.guildId === guildId) ?? null;
   return (
     routings.find((routing) => routing.defaultChannelId || Object.values(routing.events).some((e) => e?.channelId)) ??

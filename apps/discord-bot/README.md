@@ -137,7 +137,7 @@ To add a route: create or extend a router in `src/http/routes/`, read the guild 
 
 ## Log channels (platform and server events)
 
-`src/lib/log-channel/` posts events to the log channels picked in web-admin under `/discord/logs/settings`. Each event type can go to its own channel; types without one use the default channel.
+`src/lib/log-channel/` posts events to the log channels picked in web-admin under `/discord/logs/settings`. Each event type can go to its own channel; types without one use the default channel. Only the StreamWizard server (`DISCORD_GUILD_ID`) has a log channel: log settings of any other server are ignored.
 
 Five groups of events share one pipeline:
 - **Platform events**: new user, Discord linked or unlinked, account deleted (with the reason: requested, or revoked on Twitch), plan granted, changed or revoked, admin role granted or revoked (with the admin who did it, when it was done in web-admin), feedback submitted, dashboard setting changed. Emitted by SQL triggers (`emit_platform_event`) and web-admin (`emitPlatformEvent`). Always stored, even when turned off.
