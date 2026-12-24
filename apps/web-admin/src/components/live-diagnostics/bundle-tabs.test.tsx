@@ -22,7 +22,7 @@ describe("bundle tabs", () => {
     const html = renderToStaticMarkup(
       <BundleSummary
         server={null}
-        summary={buildSummary({ server: { tagCounts: { "switch:skipped": 1 }, feed: [] }, phone, appCrashes: 0 })}
+        summary={buildSummary({ server: { tagCounts: { "switch:skipped": 1 }, feed: [] }, phone, appCrashes: 0, unread: [] })}
         timeline={timeline}
         unreadPhoneFiles={["event log"]}
       />,

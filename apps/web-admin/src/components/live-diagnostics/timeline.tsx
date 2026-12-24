@@ -33,7 +33,8 @@ export function TimelineRow({ item }: { item: TimelineItem }) {
       {item.problem && (
         <Badge variant="destructive">
           <AlertTriangle aria-hidden />
-          Problem
+          {/* The badge lines up with the row on its word, not on its icon. */}
+          <span className="self-baseline">Problem</span>
         </Badge>
       )}
       <span className={item.source === "phone" ? "font-mono text-xs break-all" : "break-words"}>{item.title}</span>

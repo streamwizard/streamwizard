@@ -52,12 +52,19 @@ export function composeBundle(input: {
   const appCrashes = countAppCrashes(input.exitText, file("crash"), covered, offset);
 
   const timelineNotes: string[] = [];
+  const missing = [...(server ? server.failedEventSources : ["what the servers stored"]), ...input.unreadPhoneFiles.map((name) => `the phone's ${name}`)];
+  if (missing.length > 0) timelineNotes.push(`Couldn't load: ${missing.join(", ")}. Not on this list.`);
   if (server?.eventsCut) {
     timelineNotes.push(`Showing the newest ${MAX_EVENTS} server events; ${server.eventsCut} older ones are counted in the summary but not listed.`);
   }
   if (allPhone.length > phone.length) {
     timelineNotes.push(`Showing the newest ${MAX_PHONE_EVENTS} phone lines; ${allPhone.length - phone.length} older ones are in the event log file.`);
   }
+
+  // The bundle may also simply not have the file.
+  const unread = [...(server?.failedEventSources ?? [])];
+  if (input.eventLogText === null) unread.push("event log");
+  if (input.exitText === null) unread.push("exit reasons");
 
   let marks: ChartMarks | null = null;
   if (server) {
@@ -74,7 +81,7 @@ export function composeBundle(input: {
       obsOutput: server.obsOutput,
       failedEventSources: server.failedEventSources,
     },
-    summary: buildSummary({ server, phone: allPhone, appCrashes }),
+    summary: buildSummary({ server, phone: allPhone, appCrashes, unread }),
     timeline: buildTimeline(server?.events ?? [], phone),
     timelineNotes,
     marks,

@@ -160,20 +160,22 @@ export function TextPanel({ text, onClose, note, heatToggle = false }: { text: s
               e.preventDefault();
               step(e.shiftKey ? -1 : 1);
             }}
-            placeholder="Search this file"
-            aria-label="Search this file. Enter for next, Shift+Enter for previous."
+            placeholder="Search this text"
+            aria-label="Search this text. Enter for next, Shift+Enter for previous."
             className="h-11 pl-8 font-mono text-xs md:h-8"
           />
         </div>
         <span className="min-w-24 text-xs text-muted-foreground tabular-nums" aria-live="polite">
           {!deferredQuery ? `${visible.length} lines` : matchRows.length ? `${at + 1} of ${matchRows.length} lines` : "No matches"}
         </span>
-        <IconButton label="Previous match" variant="outline" onClick={() => step(-1)} disabled={!matchRows.length}>
-          <ChevronUp aria-hidden />
-        </IconButton>
-        <IconButton label="Next match" variant="outline" onClick={() => step(1)} disabled={!matchRows.length}>
-          <ChevronDown aria-hidden />
-        </IconButton>
+        <div className="flex gap-2">
+          <IconButton label="Previous match" variant="outline" onClick={() => step(-1)} disabled={!matchRows.length}>
+            <ChevronUp aria-hidden />
+          </IconButton>
+          <IconButton label="Next match" variant="outline" onClick={() => step(1)} disabled={!matchRows.length}>
+            <ChevronDown aria-hidden />
+          </IconButton>
+        </div>
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <LabelledSwitch label="Only matching lines" checked={onlyMatching} onChange={reset(setOnlyMatching)} />

@@ -43,7 +43,7 @@ describe("composeBundle", () => {
     expect(texts).toContain("8 switches skipped");
     expect(texts).toContain("1 app crash during this time");
     expect(texts).toContain("1 phone error");
-    expect(view.timelineNotes[0]).toContain("newest 1000 server events; 7 older");
+    expect(view.timelineNotes).toEqual(["Couldn't load: the phone's exit reasons. Not on this list.", expect.stringContaining("newest 1000 server events; 7 older")]);
   });
 
   test("unread phone files are passed on; charts fit the data", () => {
@@ -53,10 +53,20 @@ describe("composeBundle", () => {
   });
 
   test("no server side: phone counts only, no marks", () => {
-    const v = composeBundle({ files, createdAt: new Date(T).toISOString(), server: null, eventLogText: null, exitText: null, unreadPhoneFiles: [] });
+    const v = composeBundle({ files, createdAt: new Date(T).toISOString(), server: null, eventLogText: "", exitText: "", unreadPhoneFiles: [] });
     expect(v.server).toBeNull();
     expect(v.marks).toBeNull();
     expect(v.summary.map((i) => i.text)).toEqual(["No app crashes during this time", "No phone errors"]);
+  });
+
+  test("the summary doesn't say \"none\" about what wasn't read", () => {
+    const createdAt = new Date(T).toISOString();
+    const v = composeBundle({ files, createdAt, server: null, eventLogText: null, exitText: null, unreadPhoneFiles: ["event log", "exit reasons"] });
+    expect(v.summary).toEqual([]);
+    const partly = { ...server, tagCounts: {}, failedEventSources: ["Scene switches"] };
+    const texts = composeBundle({ files, createdAt, server: partly, eventLogText: "", exitText: "", unreadPhoneFiles: [] }).summary.map((i) => i.text);
+    expect(texts).toContain("No API errors");
+    expect(texts).not.toContain("No skipped switches");
   });
 
   test(`the timeline keeps the newest ${MAX_PHONE_EVENTS} phone lines and says so`, () => {
@@ -64,7 +74,7 @@ describe("composeBundle", () => {
     const v = composeBundle({ files, createdAt: new Date(T).toISOString(), server: null, eventLogText: many, exitText: null, unreadPhoneFiles: [] });
     expect(v.timeline).toHaveLength(MAX_PHONE_EVENTS);
     expect(v.timeline[0]!.title).toBe("stream: 5");
-    expect(v.timelineNotes).toEqual([`Showing the newest ${MAX_PHONE_EVENTS} phone lines; 5 older ones are in the event log file.`]);
+    expect(v.timelineNotes).toEqual(["Couldn't load: what the servers stored. Not on this list.", `Showing the newest ${MAX_PHONE_EVENTS} phone lines; 5 older ones are in the event log file.`]);
   });
 });
 

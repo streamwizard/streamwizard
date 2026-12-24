@@ -77,7 +77,7 @@ describe("buildSummary", () => {
   ];
 
   test("counts from sample data, problems first, every count in words", () => {
-    expect(buildSummary({ server: { tagCounts: tagCounts(events), feed }, phone, appCrashes: 0 }).map((i) => [i.text, i.problem])).toEqual([
+    expect(buildSummary({ server: { tagCounts: tagCounts(events), feed }, phone, appCrashes: 0, unread: [] }).map((i) => [i.text, i.problem])).toEqual([
       ["Feed down 2× (55 s)", true],
       ["Feed degraded 1×", true],
       ["1 reconnect", true],
@@ -91,7 +91,21 @@ describe("buildSummary", () => {
   });
 
   test("without the server side only the phone counts show", () => {
-    expect(buildSummary({ server: null, phone: [], appCrashes: 2 }).map((i) => i.text)).toEqual(["2 app crashes during this time", "No phone errors"]);
+    expect(buildSummary({ server: null, phone: [], appCrashes: 2, unread: [] }).map((i) => i.text)).toEqual(["2 app crashes during this time", "No phone errors"]);
+  });
+
+  test("a source that wasn't read says nothing, unless something was counted", () => {
+    const server = { tagCounts: { "connection:reconnect": 1 }, feed: [] };
+    const unread = ["Sessions", "Feed state", "Scene switches", "OBS events", "API errors", "event log", "exit reasons"];
+    expect(buildSummary({ server, phone: [], appCrashes: 0, unread }).map((i) => i.text)).toEqual(["1 reconnect"]);
+    expect(buildSummary({ server, phone: [], appCrashes: 0, unread: ["Feed state", "event log"] }).map((i) => i.text)).toEqual([
+      "1 reconnect",
+      "No skipped switches",
+      "No failed switches",
+      "No API errors",
+      "No Cloud OBS problems",
+      "No app crashes during this time",
+    ]);
   });
 
   test("formatDuration", () => {

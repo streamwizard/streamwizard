@@ -49,6 +49,7 @@ function Section({ title, note, children }: { title: string; note?: string; chil
 }
 
 function SummaryCard({ items }: { items: SummaryItem[] }) {
+  if (items.length === 0) return null;
   return (
     <Card>
       <CardHeader>

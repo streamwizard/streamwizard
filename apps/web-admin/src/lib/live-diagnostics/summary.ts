@@ -68,11 +68,15 @@ export interface SummaryInput {
   server: { tagCounts: Readonly<Record<string, number>>; feed: readonly FeedPeriod[] } | null;
   phone: readonly PhoneEvent[];
   appCrashes: number;
+  /** Names of the sources that weren't read ("Feed state", "event log"): nothing counted there doesn't mean nothing happened. */
+  unread: readonly string[];
 }
 
-export function buildSummary({ server, phone, appCrashes }: SummaryInput): SummaryItem[] {
+export function buildSummary({ server, phone, appCrashes, unread }: SummaryInput): SummaryItem[] {
   const items: SummaryItem[] = [];
-  const add = (key: string, n: number, problemText: string, fineText: string) => items.push({ key, text: n > 0 ? problemText : fineText, problem: n > 0 });
+  const add = (source: string, key: string, n: number, problemText: string, fineText: string) => {
+    if (n > 0 || !unread.includes(source)) items.push({ key, text: n > 0 ? problemText : fineText, problem: n > 0 });
+  };
 
   if (server) {
     const tags = Object.entries(server.tagCounts);
@@ -81,20 +85,20 @@ export function buildSummary({ server, phone, appCrashes }: SummaryInput): Summa
     const down = server.feed.filter((p) => p.state === "down");
     const downMs = down.reduce((total, p) => total + p.toMs - p.fromMs, 0);
     const degraded = server.feed.filter((p) => p.state === "degraded").length;
-    add("feed-down", down.length, `Feed down ${down.length}× (${formatDuration(downMs)})`, "Feed never down");
-    add("feed-degraded", degraded, `Feed degraded ${degraded}×`, "Feed never degraded");
-    add("reconnects", count("connection:reconnect"), plural(count("connection:reconnect"), "reconnect", "reconnects"), "No reconnects");
-    add("skipped", count("switch:skipped"), plural(count("switch:skipped"), "switch skipped", "switches skipped"), "No skipped switches");
-    add("failed", count("switch:failed"), plural(count("switch:failed"), "failed switch", "failed switches"), "No failed switches");
+    add("Feed state", "feed-down", down.length, `Feed down ${down.length}× (${formatDuration(downMs)})`, "Feed never down");
+    add("Feed state", "feed-degraded", degraded, `Feed degraded ${degraded}×`, "Feed never degraded");
+    add("Sessions", "reconnects", count("connection:reconnect"), plural(count("connection:reconnect"), "reconnect", "reconnects"), "No reconnects");
+    add("Scene switches", "skipped", count("switch:skipped"), plural(count("switch:skipped"), "switch skipped", "switches skipped"), "No skipped switches");
+    add("Scene switches", "failed", count("switch:failed"), plural(count("switch:failed"), "failed switch", "failed switches"), "No failed switches");
     const api = sum((tag) => tag.startsWith("api:"));
-    add("api", api, plural(api, "API error", "API errors"), "No API errors");
+    add("API errors", "api", api, plural(api, "API error", "API errors"), "No API errors");
     // Every Cloud OBS event but an automatic restart is a problem (server-events.ts).
     const obs = sum((tag) => tag.startsWith("obs:") && tag !== "obs:auto_restarted");
-    add("obs", obs, plural(obs, "Cloud OBS problem", "Cloud OBS problems"), "No Cloud OBS problems");
+    add("OBS events", "obs", obs, plural(obs, "Cloud OBS problem", "Cloud OBS problems"), "No Cloud OBS problems");
   }
-  add("crashes", appCrashes, `${plural(appCrashes, "app crash", "app crashes")} during this time`, "No app crashes during this time");
+  add("exit reasons", "crashes", appCrashes, `${plural(appCrashes, "app crash", "app crashes")} during this time`, "No app crashes during this time");
   const phoneErrors = phone.filter((p) => p.problem).length;
-  add("phone-errors", phoneErrors, plural(phoneErrors, "phone error", "phone errors"), "No phone errors");
+  add("event log", "phone-errors", phoneErrors, plural(phoneErrors, "phone error", "phone errors"), "No phone errors");
   // Problems first; the sort is stable, so each group keeps its order.
   return items.sort((a, b) => Number(b.problem) - Number(a.problem));
 }
