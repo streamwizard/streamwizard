@@ -2,8 +2,8 @@
 -- used, so the bot compares the use counts before and after a join and stores
 -- the answer here.
 --
--- Service role only, both tables: the bot writes them, and the dashboard reads
--- them after checking whose server it is.
+-- Service role only, all three tables: the bot writes them, and the dashboard
+-- reads them after checking whose server it is.
 
 CREATE TABLE public.discord_invite_links (
   guild_id text NOT NULL REFERENCES public.discord_servers (guild_id) ON DELETE CASCADE,
@@ -42,7 +42,11 @@ CREATE TABLE public.discord_invite_joins (
   discord_user_id text CHECK (discord_user_id ~ '^[0-9]{1,20}$'),
   joined_at timestamptz NOT NULL DEFAULT now(),
   left_at timestamptz,
-  CONSTRAINT discord_invite_joins_left_check CHECK (left_at IS NULL OR discord_user_id IS NULL)
+  -- This person's link is only known as a number: they are one of the people in
+  -- the rows of discord_invite_crowds with this guild and crowd_at.
+  crowd_at timestamptz,
+  CONSTRAINT discord_invite_joins_left_check CHECK (left_at IS NULL OR discord_user_id IS NULL),
+  CONSTRAINT discord_invite_joins_crowd_check CHECK (crowd_at IS NULL OR code IS NULL)
 );
 
 CREATE UNIQUE INDEX discord_invite_joins_here_key ON public.discord_invite_joins (guild_id, discord_user_id)
@@ -52,31 +56,103 @@ CREATE INDEX discord_invite_joins_guild_code_idx ON public.discord_invite_joins 
 CREATE INDEX discord_invite_joins_discord_user_id_idx ON public.discord_invite_joins (discord_user_id)
   WHERE discord_user_id IS NOT NULL;
 
+-- When people come in through different links within the same seconds (a raid, a
+-- shoutout), it's clear how often each link was used, but not by whom. Then
+-- everybody has a row in discord_invite_joins without a link, and how many
+-- people each link brought in is here. Nobody's id: it can't be told whose row
+-- belongs to which link. Written by save_discord_invite_crowd() only.
+CREATE TABLE public.discord_invite_crowds (
+  guild_id text NOT NULL REFERENCES public.discord_servers (guild_id) ON DELETE CASCADE,
+  -- No foreign key, as in discord_invite_joins.
+  code text NOT NULL CHECK (char_length(code) BETWEEN 1 AND 100),
+  -- When the last of them joined. The rows with the same guild and time are one crowd.
+  crowd_at timestamptz NOT NULL,
+  people integer NOT NULL CHECK (people > 0),
+  PRIMARY KEY (guild_id, code, crowd_at)
+);
+
 ALTER TABLE public.discord_invite_links ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.discord_invite_joins ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON public.discord_invite_links, public.discord_invite_joins FROM PUBLIC, anon, authenticated;
-GRANT SELECT, INSERT, UPDATE, DELETE ON public.discord_invite_links, public.discord_invite_joins TO service_role;
+ALTER TABLE public.discord_invite_crowds ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.discord_invite_links, public.discord_invite_joins, public.discord_invite_crowds
+  FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.discord_invite_links, public.discord_invite_joins, public.discord_invite_crowds
+  TO service_role;
 
--- How many people each link brought in since p_since (null: ever), and how many
--- of those are still in the server. Best link first. Two rows have no code:
--- source 'voice' is every link made for a temporary voice channel together, and
--- source null is the joins we couldn't tie to a link.
+-- Saves how many people each link brought in ({"code": people}) for joins that
+-- are saved already, without a link. p_joined_at has the moment of each of them:
+-- that also finds the row of somebody who left again.
+--
+-- A join is in one crowd at most, so nobody counts twice when the same crowd
+-- comes again (an answer got lost, or two bots run during a deploy, which can
+-- also draw the line between two crowds in another place). Unless every one of
+-- these joins is there and still free, nothing is saved and the answer is false:
+-- those people stay unknown.
+CREATE FUNCTION public.save_discord_invite_crowd(p_guild_id text, p_joined_at timestamptz[], p_links jsonb)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_crowd_at CONSTANT timestamptz := (SELECT max(moment) FROM unnest(p_joined_at) moment);
+  v_joins bigint[];
+BEGIN
+  IF cardinality(p_joined_at) IS DISTINCT FROM (SELECT sum(people::integer) FROM jsonb_each_text(p_links) l(code, people)) THEN
+    RAISE EXCEPTION 'a crowd needs one link per person' USING ERRCODE = '22023';
+  END IF;
+
+  -- Always in the same order, so two bots wait for each other instead of getting stuck.
+  v_joins := ARRAY(
+    SELECT j.id FROM public.discord_invite_joins j
+    WHERE j.guild_id = p_guild_id AND j.joined_at = ANY (p_joined_at) AND j.code IS NULL AND j.crowd_at IS NULL
+    ORDER BY j.id
+    FOR UPDATE);
+  IF cardinality(v_joins) <> cardinality(p_joined_at) THEN
+    RETURN false;
+  END IF;
+
+  UPDATE public.discord_invite_joins SET crowd_at = v_crowd_at WHERE id = ANY (v_joins);
+  INSERT INTO public.discord_invite_crowds (guild_id, code, crowd_at, people)
+    SELECT p_guild_id, l.code, v_crowd_at, l.people::integer FROM jsonb_each_text(p_links) l(code, people);
+  RETURN true;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.save_discord_invite_crowd(text, timestamptz[], jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.save_discord_invite_crowd(text, timestamptz[], jsonb) TO service_role;
+
+-- How many people each link brought in since p_since (null: ever). Best link
+-- first. in_crowds is how many of them came in a crowd: nobody can say which of
+-- those left again, so still_here is only about the others. Two rows have no
+-- code: source 'voice' is every link made for a temporary voice channel
+-- together, and source null is the joins we couldn't tie to a link in any way.
+-- All rows together are all joins, because a crowd counts as a whole: by the
+-- moment the last of them joined.
 CREATE FUNCTION public.discord_invite_stats(p_guild_id text, p_since timestamptz DEFAULT NULL)
-RETURNS TABLE (code text, source text, joined bigint, still_here bigint)
+RETURNS TABLE (code text, source text, joined bigint, still_here bigint, in_crowds bigint)
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path = ''
 AS $$
   SELECT
-    CASE WHEN l.source = 'voice' THEN NULL ELSE j.code END,
+    CASE WHEN l.source = 'voice' THEN NULL ELSE c.code END,
     l.source,
-    count(*),
-    count(*) FILTER (WHERE j.left_at IS NULL)
-  FROM public.discord_invite_joins j
-  LEFT JOIN public.discord_invite_links l ON l.guild_id = j.guild_id AND l.code = j.code
-  WHERE j.guild_id = p_guild_id
-    AND (p_since IS NULL OR j.joined_at >= p_since)
+    sum(c.joined)::bigint,
+    sum(c.still_here)::bigint,
+    sum(c.in_crowds)::bigint
+  FROM (
+    SELECT j.code, count(*) AS joined, count(*) FILTER (WHERE j.left_at IS NULL) AS still_here, 0 AS in_crowds
+    FROM public.discord_invite_joins j
+    WHERE j.guild_id = p_guild_id AND j.crowd_at IS NULL AND (p_since IS NULL OR j.joined_at >= p_since)
+    GROUP BY j.code
+    UNION ALL
+    SELECT w.code, sum(w.people), 0, sum(w.people)
+    FROM public.discord_invite_crowds w
+    WHERE w.guild_id = p_guild_id AND (p_since IS NULL OR w.crowd_at >= p_since)
+    GROUP BY w.code
+  ) c
+  LEFT JOIN public.discord_invite_links l ON l.guild_id = p_guild_id AND l.code = c.code
   GROUP BY 1, 2
   ORDER BY 3 DESC, 4 DESC, 1;
 $$;

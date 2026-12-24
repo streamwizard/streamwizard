@@ -62,6 +62,7 @@ BEGIN
     SELECT i.guild_id, i.code FROM public.discord_invite_links i
     WHERE i.gone_at < now() - interval '1 day'
       AND NOT EXISTS (SELECT 1 FROM public.discord_invite_joins j WHERE j.guild_id = i.guild_id AND j.code = i.code)
+      AND NOT EXISTS (SELECT 1 FROM public.discord_invite_crowds c WHERE c.guild_id = i.guild_id AND c.code = i.code)
     ORDER BY i.gone_at LIMIT p_batch) old
   WHERE l.guild_id = old.guild_id AND l.code = old.code AND l.gone_at < now() - interval '1 day';
   GET DIAGNOSTICS v_count = ROW_COUNT;

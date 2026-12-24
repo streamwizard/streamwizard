@@ -93,7 +93,8 @@ CREATE TRIGGER discord_role_rules_end_grants_on_role_change
   EXECUTE FUNCTION public.end_discord_rule_grants();
 
 -- Ends a link, found by one of its two ids: the roles it brought are taken
--- back in every server, and the pair is kept nowhere. False: there was no link.
+-- back in every server, and what is left of them forgets the Twitch account.
+-- False: there was no link.
 CREATE FUNCTION public.unlink_discord_viewer(
   p_discord_user_id text DEFAULT NULL,
   p_twitch_user_id text DEFAULT NULL

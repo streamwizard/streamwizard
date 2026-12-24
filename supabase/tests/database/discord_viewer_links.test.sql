@@ -17,8 +17,9 @@ CREATE FUNCTION pg_temp.grant_role(
   p_already_had boolean DEFAULT NULL, p_attempts integer DEFAULT 0, p_rule uuid DEFAULT NULL
 ) RETURNS void LANGUAGE sql AS $$
   INSERT INTO public.discord_role_grants
-    (guild_id, discord_user_id, twitch_user_id, role_id, source, source_key, state, already_had, attempts, rule_id)
-  VALUES ('953000000000000001', p_discord, p_twitch, '1', p_source, 'viewer-test:' || p_name, p_state, p_already_had, p_attempts, p_rule)
+    (guild_id, discord_user_id, twitch_user_id, role_id, source, source_key, state, already_had, attempts, rule_id, give_before)
+  VALUES ('953000000000000001', p_discord, p_twitch, '1', p_source, 'viewer-test:' || p_name, p_state, p_already_had, p_attempts, p_rule,
+    now() + interval '30 days')
 $$;
 CREATE FUNCTION pg_temp.grants() RETURNS TABLE (name text, state text, twitch_user_id text) LANGUAGE sql AS $$
   SELECT substr(source_key, 13), state, twitch_user_id FROM public.discord_role_grants

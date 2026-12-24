@@ -1,6 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import type { TestRow } from "../../../lib/server-test-client";
-import { createViewerTestClient } from "../../../lib/viewer-test-client";
+import { createServerTestClient, type TestRow } from "../../../lib/server-test-client";
 import {
   claimMessageSchedules,
   createMessageSchedule,
@@ -43,7 +42,7 @@ function setUp(values: TestRow = {}) {
     last_error: null,
     ...values,
   };
-  const { client, tables, calls } = createViewerTestClient({
+  const { client, tables, calls } = createServerTestClient({
     discord_built_messages: [
       { id: "m1", guild_id: "one" },
       { id: "m2", guild_id: "one" },
@@ -161,7 +160,7 @@ describe("updateMessageSchedule", () => {
 
 describe("a run", () => {
   it("is claimed with a limit", async () => {
-    const { client, calls } = createViewerTestClient({}, { claim_discord_message_schedules: [{ id: "s1" }] });
+    const { client, calls } = createServerTestClient({}, { claim_discord_message_schedules: [{ id: "s1" }] });
     expect(await claimMessageSchedules(client, 5)).toHaveLength(1);
     expect(calls[0]?.args).toEqual({ p_limit: 5 });
   });

@@ -180,13 +180,26 @@ export interface InviteJoin {
   code: string | null;
   /** When they joined, as Discord gives it with the member: a join that is told twice has the same time. */
   joinedAt: Date;
+  /** How many people joined in this very millisecond, this one included. In a raid that happens. */
+  sameMoment?: number;
 }
 
 /** Counts a join. False when this one was counted already. */
 export async function recordInviteJoin(
   client: DBClient,
-  { guildId, discordUserId, code, joinedAt }: InviteJoin,
+  { guildId, discordUserId, code, joinedAt, sameMoment = 1 }: InviteJoin,
 ): Promise<boolean> {
+  // A join that comes again (two bots during a deploy) can be of somebody who is
+  // gone by now. Their row has no id any more, so only the moment tells: it was
+  // counted when there is a row for everybody who joined right then.
+  const { data: counted, error: countedError } = await client
+    .from("discord_invite_joins")
+    .select("left_at")
+    .eq("guild_id", guildId)
+    .eq("joined_at", joinedAt.toISOString());
+  if (countedError) throw countedError;
+  if (counted.length >= sameMoment && counted.some((join) => join.left_at !== null)) return false;
+
   const insert = async () => {
     const { error } = await client
       .from("discord_invite_joins")
@@ -209,6 +222,30 @@ export async function recordInviteJoin(
   return missed.length > 0 && (await insert());
 }
 
+/** People who came in together through different links: how many used each link is known, not who used which. */
+export interface InviteCrowd {
+  /** When each of them joined, exactly as it was saved with recordInviteJoin. */
+  joinedAt: Date[];
+  /** How many of them each link brought in. Together as many as there are in `joinedAt`. */
+  links: ReadonlyMap<string, number>;
+}
+
+/**
+ * Counts a crowd for its links, after the join of each of them was saved
+ * without a code. False when nothing was saved: they are in a crowd already, or
+ * one of these joins isn't there or has a link. Safe to repeat, and two bots
+ * that see the same people never count them twice.
+ */
+export async function recordInviteCrowd(client: DBClient, guildId: string, { joinedAt, links }: InviteCrowd): Promise<boolean> {
+  const { data, error } = await client.rpc("save_discord_invite_crowd", {
+    p_guild_id: guildId,
+    p_joined_at: joinedAt.map((at) => at.toISOString()),
+    p_links: Object.fromEntries(links),
+  });
+  if (error) throw error;
+  return data;
+}
+
 /** Only the count stays of somebody who left, not who it was. */
 const leftAt = (at: Date) => ({ left_at: at.toISOString(), discord_user_id: null });
 
@@ -220,6 +257,8 @@ async function recordLeaves(client: DBClient, guildId: string, discordUserIds: s
       .eq("guild_id", guildId)
       .in("discord_user_id", ids)
       .is("left_at", null)
+      // A leave that comes late isn't about somebody who joined again after it.
+      .lt("joined_at", at.toISOString())
       .select("id"),
   );
   return left.length;
@@ -271,12 +310,16 @@ export async function recordMissedLeaves(
  *   code, no source       a link we no longer have a row for
  *   no code, "voice"      every link of a voice channel's owner together
  *   neither               joins nobody knows the link of
+ * All lines together are all joins.
  */
 export interface InviteStat {
   code: string | null;
   source: InviteSource | null;
   joined: number;
+  /** Without the people in `in_crowds`: nobody knows which of them left. */
   still_here: number;
+  /** How many of `joined` came in a crowd (InviteCrowd). */
+  in_crowds: number;
 }
 
 /** How many people each link brought in since `since` (null: ever) and how many of them are still here. The best one on top. */

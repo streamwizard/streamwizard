@@ -146,6 +146,18 @@ export async function getDiscordUserIdForUser(client: DBClient, userId: string):
   return data?.discord_user_id || null;
 }
 
+/**
+ * Every Discord account we know is this user's: the one on their profile, and
+ * the one linked to their Twitch account for roles in streamers' servers. The
+ * database decides it (discord_accounts_of_user), the same way for an account
+ * deletion and "Download my data". Service role. Throws on a failed read.
+ */
+export async function listDiscordAccountsOfUser(client: DBClient, userId: string): Promise<string[]> {
+  const { data, error } = await client.rpc("discord_accounts_of_user", { p_user_id: userId });
+  if (error) throw error;
+  return data;
+}
+
 export type PublicTwitchIntegration = {
   twitch_username: string;
   broadcaster_type: string | null;

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "bun:test";
-import { createViewerTestClient } from "../../../lib/viewer-test-client";
+import { createServerTestClient } from "../../../lib/server-test-client";
 import {
   addServerViewer,
   claimServerViewers,
+  countServerViewers,
   findLinkedViewer,
   finishViewerChecks,
   getViewerLink,
@@ -35,7 +36,7 @@ const server = (guildId: string, userId: string, removedAt: string | null = null
 
 describe("findLinkedViewer", () => {
   const setUp = () =>
-    createViewerTestClient({
+    createServerTestClient({
       discord_servers: [
         server("one", "u1"),
         server("two", "u1"),
@@ -78,14 +79,14 @@ describe("findLinkedViewer", () => {
 
 describe("the link of an account", () => {
   it("is found by either account", async () => {
-    const { client } = createViewerTestClient({ discord_viewer_links: [link("5"), link("6")] });
+    const { client } = createServerTestClient({ discord_viewer_links: [link("5"), link("6")] });
     expect((await getViewerLink(client, { discordUserId: "6" }))?.twitch_user_id).toBe("t6");
     expect((await getViewerLink(client, { twitchUserId: "t5" }))?.discord_user_id).toBe("5");
     expect(await getViewerLink(client, { twitchUserId: "5" })).toBeNull();
   });
 
   it("is made and ended with the ids in the right place", async () => {
-    const { client, calls } = createViewerTestClient({}, { link_discord_viewer: true, unlink_discord_viewer: false });
+    const { client, calls } = createServerTestClient({}, { link_discord_viewer: true, unlink_discord_viewer: false });
     expect(
       await linkViewer(client, { discordUserId: "5", twitchUserId: "t5", twitchLogin: "a", twitchDisplayName: "A" }),
     ).toBe(true);
@@ -105,7 +106,7 @@ describe("who is in a server", () => {
     rows?.map((row) => `${row.guild_id}:${row.discord_user_id}`).sort();
 
   it("adds a linked person once, and nobody else", async () => {
-    const { client, tables } = createViewerTestClient({
+    const { client, tables } = createServerTestClient({
       discord_viewer_links: [link("5")],
       discord_server_viewers: [viewer("one", "5")],
     });
@@ -118,7 +119,7 @@ describe("who is in a server", () => {
   });
 
   it("removes a person from one server only", async () => {
-    const { client, tables } = createViewerTestClient({
+    const { client, tables } = createServerTestClient({
       discord_server_viewers: [viewer("one", "5"), viewer("two", "5"), viewer("one", "6")],
     });
     await removeServerViewer(client, "one", "5");
@@ -126,7 +127,7 @@ describe("who is in a server", () => {
   });
 
   it("follows the member list: who is linked comes in, who left goes out", async () => {
-    const { client, tables } = createViewerTestClient({
+    const { client, tables } = createServerTestClient({
       discord_viewer_links: [link("5"), link("6"), link("7")],
       discord_server_viewers: [viewer("one", "5"), viewer("one", "6"), viewer("two", "5")],
     });
@@ -136,7 +137,7 @@ describe("who is in a server", () => {
   });
 
   it("keeps somebody who came in after the member list was asked for", async () => {
-    const { client, tables } = createViewerTestClient({
+    const { client, tables } = createServerTestClient({
       discord_server_viewers: [{ ...viewer("one", "5"), created_at: "2027-03-01T12:00:01.000Z" }],
     });
     expect(await syncServerViewers(client, "one", ["6"], ASKED)).toEqual({ joined: [], left: [] });
@@ -144,14 +145,14 @@ describe("who is in a server", () => {
   });
 
   it("removes nobody by a member list that didn't load", async () => {
-    const { client, tables } = createViewerTestClient({ discord_server_viewers: [viewer("one", "5")] });
+    const { client, tables } = createServerTestClient({ discord_server_viewers: [viewer("one", "5")] });
     await expect(syncServerViewers(client, "one", [], ASKED)).rejects.toThrow("member list is empty");
     expect(tables.discord_server_viewers).toHaveLength(1);
   });
 
   it("handles more people than fit in one request", async () => {
     const ids = Array.from({ length: 2300 }, (_, n) => String(10_000 + n));
-    const { client, tables } = createViewerTestClient({
+    const { client, tables } = createServerTestClient({
       discord_viewer_links: ids.map(link),
       discord_server_viewers: ids.slice(0, 1200).map((id) => viewer("one", id)),
     });
@@ -173,13 +174,13 @@ describe("looking at their Twitch status", () => {
 
   it("claims with its limits", async () => {
     const due = [{ guild_id: "one", discord_user_id: "5", twitch_user_id: "t5", twitch_login: "login5" }];
-    const { client, calls } = createViewerTestClient({}, { claim_discord_server_viewers: due });
+    const { client, calls } = createServerTestClient({}, { claim_discord_server_viewers: due });
     expect(await claimServerViewers(client, { limit: 20, perServer: 5 })).toMatchObject(due);
     expect(calls[0]?.args).toEqual({ p_limit: 20, p_per_server: 5 });
   });
 
   it("finishes the people of one server until the next time", async () => {
-    const { client, tables } = createViewerTestClient({
+    const { client, tables } = createServerTestClient({
       discord_server_viewers: [viewer("one", "5"), viewer("one", "6"), viewer("two", "5")],
     });
     await finishViewerChecks(client, "one", ["5"], at);
@@ -191,7 +192,7 @@ describe("looking at their Twitch status", () => {
   });
 
   it("moves everybody of a server", async () => {
-    const { client, tables } = createViewerTestClient({
+    const { client, tables } = createServerTestClient({
       discord_server_viewers: [viewer("one", "5"), viewer("one", "6"), viewer("two", "5")],
     });
     await rescheduleViewerChecks(client, "one", at);
@@ -200,5 +201,15 @@ describe("looking at their Twitch status", () => {
       ["one", "6", true, true],
       ["two", "5", false, false],
     ]);
+  });
+});
+
+describe("countServerViewers", () => {
+  it("counts the linked viewers of this server only", async () => {
+    const { client } = createServerTestClient({
+      discord_server_viewers: [viewer("one", "5"), viewer("one", "6"), viewer("two", "5")],
+    });
+    expect(await countServerViewers(client, "one")).toBe(2);
+    expect(await countServerViewers(client, "three")).toBe(0);
   });
 });

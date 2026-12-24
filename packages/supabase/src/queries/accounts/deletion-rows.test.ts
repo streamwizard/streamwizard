@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
+import { createTestClient } from "../../lib/test-client";
 import { accountDeletionRows } from "./deletion-rows";
 
 /** A client whose auth API answers each deleteUser call with the next status (null: it worked). */
@@ -31,6 +32,29 @@ describe("deleteAuthUser", () => {
     const { rows, calls } = authClient([404]);
     await rows.deleteAuthUser("u1");
     expect(calls()).toBe(1);
+  });
+});
+
+describe("deleteTicketFiles", () => {
+  const files = (author: string, key: string) => ({ author_discord_id: author, author_is_bot: false, attachments: [{ r2_key: key }] });
+  /** The database answers `accounts` for the Discord accounts of "u1". */
+  const deletedWith = async (accounts: { data: string[] | null; error: Error | null }) => {
+    const client = Object.assign(
+      createTestClient({ discord_ticket_messages: [files("111", "profile"), files("222", "linked"), files("333", "neighbour")] }),
+      { rpc: async (name: string, { p_user_id }: { p_user_id: string }) => (name === "discord_accounts_of_user" && p_user_id === "u1" ? accounts : null) },
+    ) as unknown as SupabaseClient<Database>;
+    const deleted: string[] = [];
+    await accountDeletionRows(client).deleteTicketFiles("u1", async (key) => void deleted.push(key));
+    return deleted;
+  };
+
+  it("reaches the files of every Discord account of theirs", async () => {
+    expect(await deletedWith({ data: ["111", "222"], error: null })).toEqual(["profile", "linked"]);
+    expect(await deletedWith({ data: [], error: null })).toEqual([]);
+  });
+
+  it("throws when it isn't known which accounts are theirs", async () => {
+    await expect(deletedWith({ data: null, error: new Error("db down") })).rejects.toThrow("db down");
   });
 });
 

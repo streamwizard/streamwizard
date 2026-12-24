@@ -8,6 +8,7 @@ import {
   listActiveClipRules,
   listClipsShortOfViews,
   listClipsToPost,
+  listPostedClips,
   markClipPosted,
   openClipPost,
   updateClipRule,
@@ -185,5 +186,36 @@ describe("posts", () => {
       ["a", "posted", "m1"],
       ["b", "sending", undefined],
     ]);
+  });
+
+  it("lists what a server really posted, newest first, also when the clip is gone", async () => {
+    const post = (id: string, at: string, values: TestRow = {}): TestRow => ({
+      rule_id: "r1",
+      twitch_clip_id: id,
+      guild_id: "one",
+      channel_id: "c1",
+      message_id: `m-${id}`,
+      state: "posted",
+      created_at: at,
+      ...values,
+    });
+    const { client } = createServerTestClient({
+      discord_clip_posts: [
+        post("a", "2027-03-08T00:00:00Z"),
+        post("b", "2027-03-10T00:00:00Z"),
+        post("gone", "2027-03-09T00:00:00Z"),
+        post("waiting", "2027-03-10T01:00:00Z", { state: "sending", message_id: null }),
+        post("refused", "2027-03-10T02:00:00Z", { state: "failed", message_id: null }),
+        post("elsewhere", "2027-03-10T03:00:00Z", { guild_id: "two" }),
+      ],
+      clips: [clip("a", OLD, { title: "First" }), clip("b", OLD, { title: "Second" })],
+    });
+    const posted = await listPostedClips(client, "one");
+    expect(posted.map((row) => [row.twitch_clip_id, row.message_id, row.clip?.title ?? null])).toEqual([
+      ["b", "m-b", "Second"],
+      ["gone", "m-gone", null],
+      ["a", "m-a", "First"],
+    ]);
+    expect(ids(await listPostedClips(client, "one", 1))).toEqual(["b"]);
   });
 });

@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
-import { getDiscordUserIdForUser } from "../discord/discord";
+import { getDiscordUserIdForUser, listDiscordAccountsOfUser } from "../discord/discord";
 import { listUserInstanceNodes } from "../obs-nodes/instances";
 import { deleteTicketAttachments } from "../tickets/tickets";
 import { countActiveObsInstances } from "../users/admin-users";
@@ -24,7 +24,8 @@ export function accountDeletionRows(client: SupabaseClient<Database>): AccountDe
     getDiscordUserId: (userId) => getDiscordUserIdForUser(client, userId),
     listDiscordServers: (userId) => listOwnedDiscordServers(client, userId),
     listObsInstances: (userId) => listUserInstanceNodes(client, userId),
-    deleteTicketFiles: (discordUserId, deleteObject) => deleteTicketAttachments(client, discordUserId, deleteObject),
+    deleteTicketFiles: async (userId, deleteObject) =>
+      deleteTicketAttachments(client, await listDiscordAccountsOfUser(client, userId), deleteObject),
     deleteUserData: async (userId, reason, actorUserId) => {
       const { error } = await deleteUserData(client, userId, reason, actorUserId);
       if (error) throw error;

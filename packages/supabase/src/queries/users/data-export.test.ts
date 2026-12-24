@@ -143,6 +143,12 @@ describe("data export coverage", () => {
     }
   });
 
+  it("holds every column of a ticket, with the form or with the rest", () => {
+    const selected = EXPORT_TABLES.filter((spec) => spec.table === "discord_tickets").flatMap((spec) => spec.columns!.split(", "));
+    // A new column goes with the form when the person the ticket was opened for wrote it.
+    expect([...tables.get("discord_tickets")!].filter((column) => !selected.includes(column))).toEqual([]);
+  });
+
   it("gives every list in the file its own name", () => {
     const keys = EXPORT_TABLES.map((spec) => spec.key);
     expect(keys.filter((key, index) => keys.indexOf(key) !== index)).toEqual([]);

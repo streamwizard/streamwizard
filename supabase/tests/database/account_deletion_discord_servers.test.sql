@@ -31,11 +31,12 @@ INSERT INTO public.discord_role_grants (guild_id, discord_user_id, twitch_user_i
   ('958000000000000003', '95801', 'swtest-958x', '1', 'twitch', 'deletion-test: a on', 'active', false),
   ('958000000000000003', '95801', NULL, '1', 'live', 'deletion-test: b live role', 'active', false),
   ('958000000000000003', '95802', 'swtest-958a', '1', 'reward', 'deletion-test: c other Discord account', 'active', false),
-  ('958000000000000003', NULL, 'swtest-958a', '1', 'reward', 'deletion-test: d waiting', 'waiting', NULL),
   ('958000000000000003', '95801', NULL, '1', 'reward', 'deletion-test: e done', 'done', false),
   ('958000000000000003', '95803', 'swtest-958c', '1', 'reward', 'deletion-test: f somebody else', 'active', false),
   ('958000000000000003', '95802', NULL, '2', 'live', 'deletion-test: g other Discord account, live role', 'active', false),
   ('958000000000000003', '95802', NULL, '1', 'workflow', 'deletion-test: h other Discord account, done', 'done', false);
+INSERT INTO public.discord_role_grants (guild_id, twitch_user_id, role_id, source, source_key, state, give_before)
+  VALUES ('958000000000000003', 'swtest-958a', '1', 'reward', 'deletion-test: d waiting', 'waiting', now() + interval '30 days');
 INSERT INTO public.discord_role_marks (guild_id, discord_user_id, role_id)
   SELECT '958000000000000003', d, '1' FROM unnest(ARRAY['95801', '95802', '95803']) d;
 INSERT INTO public.discord_invite_links (guild_id, code, name, inviter_discord_user_id) VALUES

@@ -28,7 +28,7 @@ CREATE SEQUENCE pg_temp.roles;
 CREATE FUNCTION pg_temp.grant_role(
   p_name text, p_state text, p_guild integer DEFAULT 1, p_discord text DEFAULT '9551', p_twitch text DEFAULT 'swtest-1',
   p_role text DEFAULT NULL, p_source text DEFAULT 'reward', p_already_had boolean DEFAULT NULL,
-  p_expires interval DEFAULT NULL, p_give_before interval DEFAULT NULL
+  p_expires interval DEFAULT NULL, p_give_before interval DEFAULT '30 days'
 ) RETURNS void LANGUAGE sql AS $$
   INSERT INTO public.discord_role_grants
     (guild_id, discord_user_id, twitch_user_id, role_id, source, source_key, state, already_had, attempts, expires_at, give_before)

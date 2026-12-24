@@ -210,15 +210,17 @@ export async function linkServer(client: DBClient, link: ServerLink): Promise<Li
 /**
  * The bot is in the server again without our own page, for example through
  * Discord's own button. The server goes on for the account that had it, with
- * its posting points moved to now. "unknown": no account had it. The account
- * that added the bot stays the one to check for access, so check it right after.
+ * its posting points moved to now. "unknown": no account had it, or whoever
+ * added the bot deleted theirs, so there is nobody to check for access. The bot
+ * leaves then. The person that added the bot stays the one to check for access,
+ * so check it right after.
  */
 export async function markServerReturned(
   client: DBClient,
   { guildId, name, iconHash }: Pick<ServerLink, "guildId" | "name" | "iconHash">,
 ): Promise<LinkServerResult | "unknown"> {
   const server = await getServer(client, guildId);
-  if (!server) return "unknown";
+  if (!server?.added_by_discord_user_id) return "unknown";
   return linkServer(client, {
     guildId,
     userId: server.user_id,
@@ -263,11 +265,13 @@ export async function restartPosting(client: DBClient, guildId: string): Promise
 /**
  * Whether the account that added the bot can still manage the server. Only
  * call it with an answer from Discord: a question that failed says nothing.
- * Returns whether this changed anything.
+ * Returns whether this changed anything. Without somebody who added the bot
+ * access stays lost: only linkServer() gives such a server back.
  */
 export async function setAccessLost(client: DBClient, guildId: string, lost: boolean): Promise<boolean> {
   const server = await getServer(client, guildId);
   if (!server || (server.access_lost_at !== null) === lost) return false;
+  if (!lost && server.added_by_discord_user_id === null) return false;
   if (!lost) await restartPosting(client, guildId);
 
   const { error } = await client

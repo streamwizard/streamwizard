@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { createViewerTestClient } from "../../../lib/viewer-test-client";
+import { createServerTestClient } from "../../../lib/server-test-client";
 import {
   createRoleRule,
   deleteRoleRule,
@@ -19,7 +19,7 @@ const rule = (id: string, guildId: string, kind: string) => ({
   created_at: `2027-01-0${id}T00:00:00Z`,
 });
 const setUp = () =>
-  createViewerTestClient({
+  createServerTestClient({
     discord_servers: [
       { guild_id: "one", user_id: "u1" },
       { guild_id: "off", user_id: "u1" },

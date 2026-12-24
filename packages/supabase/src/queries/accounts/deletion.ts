@@ -84,12 +84,13 @@ export interface AccountDeletionRows {
   getAuthUser: (userId: string) => Promise<{ createdAt: string } | null>;
   countActiveObsInstances: (userId: string) => Promise<number>;
   getTwitchUserId: (userId: string) => Promise<string | null>;
+  /** The Discord account they connected in their settings: the only one that can have a role in our server. */
   getDiscordUserId: (userId: string) => Promise<string | null>;
   /** The Discord servers they added our bot to. */
   listDiscordServers: (userId: string) => Promise<OwnedDiscordServer[]>;
   listObsInstances: (userId: string) => Promise<InstanceOnNode[]>;
-  /** Deletes the files a Discord user posted in tickets, one `deleteObject` call per file. */
-  deleteTicketFiles: (discordUserId: string, deleteObject: (key: string) => Promise<void>) => Promise<unknown>;
+  /** Deletes the files they posted in tickets, with any Discord account of theirs, one `deleteObject` call per file. */
+  deleteTicketFiles: (userId: string, deleteObject: (key: string) => Promise<void>) => Promise<unknown>;
   /**
    * Emits user.deleted with the reason and wipes every row the user owns, with
    * or without a Twitch link. Does nothing when an earlier run already did.
@@ -109,9 +110,10 @@ export interface AccountDeletionServices {
   /**
    * Takes the roles the bot gave off again, as many as it can in a short time,
    * and makes the bot leave the server. A server it already left counts as
-   * done. Without it (no bot token) the step is reported as failed.
+   * done. createServerLeaver() of @repo/discord-api, a new one per deletion.
+   * Undefined without a bot token: the step is then reported as failed.
    */
-  leaveDiscordServer?: (server: OwnedDiscordServer) => Promise<void>;
+  leaveDiscordServer: ((server: OwnedDiscordServer) => Promise<void>) | undefined;
   /** Destroys the instances on their nodes and returns the ones that failed (@repo/node-token/teardown). */
   destroyObsInstances: (instances: InstanceOnNode[], userId: string) => Promise<{ instanceId: string; reason: string }[]>;
   /** The bucket with ticket files and media library uploads. Null when it isn't configured. */
@@ -189,11 +191,10 @@ export function createAccountDeleter(deps: AccountDeleterDeps) {
     // goes for the tickets of other people in this account's own servers.
     if (!storage) {
       deps.report(new Error("Storage isn't configured; user files kept"), "accounts.delete: storage", { userId });
-      if (discordUserId || servers.length > 0) failedSteps.push("ticket_files");
-      failedSteps.push("media");
+      failedSteps.push("ticket_files", "media");
     } else {
       const deleteTicketFiles = async () => {
-        if (discordUserId) await deps.deleteTicketFiles(discordUserId, (key) => storage.deleteObject(key));
+        await deps.deleteTicketFiles(userId, (key) => storage.deleteObject(key));
         for (const { guildId } of servers) await storage.deletePrefix(serverTicketFilesPrefix(guildId));
       };
       if (canRunAgain) await deleteTicketFiles();

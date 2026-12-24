@@ -268,6 +268,30 @@ export async function getClipToPost(client: DBClient, twitchClipId: string): Pro
 // Posts
 // ---------------------------------------------------------------------------
 
+export type PostedClip = Pick<
+  DiscordClipPost,
+  "rule_id" | "twitch_clip_id" | "channel_id" | "message_id" | "created_at"
+> & {
+  /** Null when we no longer have the clip. */
+  clip: ClipToPost | null;
+};
+
+/** What the rules of a server posted lately, newest first. Without what is still on its way or never went out. */
+export async function listPostedClips(client: DBClient, guildId: string, limit = 10): Promise<PostedClip[]> {
+  const { data: posts, error } = await client
+    .from("discord_clip_posts")
+    .select("rule_id, twitch_clip_id, channel_id, message_id, created_at")
+    .eq("guild_id", guildId)
+    .eq("state", "posted")
+    .order("created_at", { ascending: false })
+    .order("twitch_clip_id")
+    .limit(limit);
+  if (error) throw error;
+  const clips = await readClips(client, posts.map((post) => post.twitch_clip_id));
+  const byId = new Map(clips.map((clip) => [clip.twitch_clip_id, clip]));
+  return posts.map((post) => ({ ...post, clip: byId.get(post.twitch_clip_id) ?? null }));
+}
+
 type ClipPostKey = Pick<DiscordClipPost, "rule_id" | "twitch_clip_id">;
 const keyOf = ({ rule_id, twitch_clip_id }: ClipPostKey) => ({ rule_id, twitch_clip_id });
 

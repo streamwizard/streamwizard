@@ -58,6 +58,7 @@ describe("the account's own Discord servers", () => {
   it("lose their ticket files and the bot before the data goes", async () => {
     expect(await run()).toEqual({ status: "deleted", failedSteps: [] });
     expect(steps).toEqual([
+      "their own ticket files",
       "discord-tickets/g1/",
       "discord-tickets/g2/",
       "discord-tickets/g3/",
@@ -100,12 +101,12 @@ describe("the account's own Discord servers", () => {
     await expect(run({ listDiscordServers: fails("db down") }, "admin")).rejects.toThrow("db down");
     const storage = { deleteObject: async () => {}, deletePrefix: fails("r2 down") };
     await expect(run({ storage }, "admin")).rejects.toThrow("r2 down");
-    expect(steps).toEqual([]);
+    expect(steps).toEqual(["their own ticket files"]);
   });
 
   it("don't stop the user's own deletion", async () => {
     expect(await run({ listDiscordServers: fails("db down") })).toEqual({ status: "deleted", failedSteps: ["discord_servers"] });
-    expect(steps).toEqual(["assets/u1/", "data", "auth"]);
+    expect(steps).toEqual(["their own ticket files", "assets/u1/", "data", "auth"]);
   });
 
   it("are left before a data delete that fails, so the next run finds them and leaves again", async () => {

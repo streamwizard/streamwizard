@@ -125,6 +125,16 @@ export async function addServerViewer(client: DBClient, guildId: string, discord
   return true;
 }
 
+/** How many linked viewers are in a server, as far as the bot has seen them. */
+export async function countServerViewers(client: DBClient, guildId: string): Promise<number> {
+  const { count, error } = await client
+    .from("discord_server_viewers")
+    .select("discord_user_id", { count: "exact", head: true })
+    .eq("guild_id", guildId);
+  if (error) throw error;
+  return count ?? 0;
+}
+
 /** Somebody left a server. Their roles are up to releaseLeaverGrants(). */
 export async function removeServerViewer(client: DBClient, guildId: string, discordUserId: string): Promise<void> {
   const { error } = await client

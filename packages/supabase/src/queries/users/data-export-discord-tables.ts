@@ -1,7 +1,7 @@
 /**
  * The Discord part of "Download my data": EXPORT_TABLES in
  * data-export-tables.ts includes this list. Rows about somebody as a member are
- * found by their Discord id. Rows of a server somebody added our bot to are
+ * found by their Discord ids. Rows of a server somebody added our bot to are
  * found by that server (owner "server").
  */
 
@@ -9,7 +9,14 @@ import type { ExportSpec } from "./data-export-tables";
 
 /** What the user set up in their own Discord servers, and what the bot posted there. */
 const OWN_SERVER_TABLES: ExportSpec[] = [
-  { key: "discord_servers", table: "discord_servers", column: "user_id", owner: "user" },
+  {
+    key: "discord_servers",
+    table: "discord_servers",
+    column: "user_id",
+    owner: "user",
+    // Without who added the bot: that can be someone else's id.
+    columns: "guild_id, name, icon_hash, added_at, access_lost_at, ended_at, removed_at, created_at, updated_at",
+  },
   { key: "discord_server_settings", table: "discord_server_settings", column: "guild_id", owner: "server" },
   {
     key: "discord_server_problems",
@@ -43,6 +50,14 @@ const OWN_SERVER_TABLES: ExportSpec[] = [
     columns:
       "guild_id, code, name, source, channel_id, last_uses, max_uses, invite_created_at, expires_at, gone_at, created_at, updated_at",
     orderBy: ["guild_id", "code"],
+  },
+  // Only how many people came through a link: the joins themselves are other people's.
+  {
+    key: "discord_invite_crowds",
+    table: "discord_invite_crowds",
+    column: "guild_id",
+    owner: "server",
+    orderBy: ["guild_id", "code", "crowd_at"],
   },
   {
     key: "discord_workflow_messages",
@@ -111,23 +126,32 @@ const OWN_SERVER_TABLES: ExportSpec[] = [
 
 /** The user as a viewer in other streamers' servers. */
 const VIEWER_TABLES: ExportSpec[] = [
-  { key: "discord_viewer_link", table: "discord_viewer_links", column: "discord_user_id", owner: "viewer" },
+  // Also a server of another account.
+  {
+    key: "discord_servers_bot_added_to",
+    table: "discord_servers",
+    column: "added_by_discord_user_id",
+    owner: "discord",
+    columns: "guild_id, name, added_by_discord_user_id, added_at, removed_at",
+    orderBy: ["guild_id"],
+  },
+  { key: "discord_viewer_link", table: "discord_viewer_links", column: "discord_user_id", owner: "discord" },
   {
     key: "discord_viewer_servers",
     table: "discord_server_viewers",
     column: "discord_user_id",
-    owner: "viewer",
+    owner: "discord",
     orderBy: ["guild_id", "discord_user_id"],
   },
-  { key: "discord_roles_given", table: "discord_role_grants", column: "discord_user_id", owner: "viewer", orderBy: ["id"] },
+  { key: "discord_roles_given", table: "discord_role_grants", column: "discord_user_id", owner: "discord", orderBy: ["id"] },
   // Also the roles that wait for a link, which only know the Twitch account.
   { key: "discord_roles_given_by_twitch", table: "discord_role_grants", column: "twitch_user_id", owner: "broadcaster", orderBy: ["id"] },
-  { key: "discord_invite_joins", table: "discord_invite_joins", column: "discord_user_id", owner: "viewer", orderBy: ["id"] },
+  { key: "discord_invite_joins", table: "discord_invite_joins", column: "discord_user_id", owner: "discord", orderBy: ["id"] },
   {
     key: "discord_invite_links_made",
     table: "discord_invite_links",
     column: "inviter_discord_user_id",
-    owner: "viewer",
+    owner: "discord",
     columns: "guild_id, code, source, channel_id, inviter_discord_user_id, invite_created_at, expires_at, gone_at",
     orderBy: ["guild_id", "code"],
   },
@@ -138,24 +162,59 @@ export const DISCORD_EXPORT_TABLES: ExportSpec[] = [
   { key: "discord_live_posts", table: "discord_live_posts", column: "user_id", owner: "user" },
   { key: "discord_live_roles", table: "discord_live_roles", column: "user_id", owner: "user" },
 
-  // Discord community activity of the linked Discord account (keyed by Discord id)
+  // Activity in our Discord community (keyed by Discord id)
   { key: "discord_activity_opt_outs", table: "discord_activity_opt_outs", column: "user_id", owner: "discord" },
   { key: "discord_daily_activity", table: "discord_daily_activity", column: "user_id", owner: "discord" },
   { key: "discord_voice_sessions", table: "discord_voice_sessions", column: "user_id", owner: "discord" },
   { key: "discord_server_membership", table: "discord_guild_members", column: "user_id", owner: "discord" },
   { key: "discord_voice_preferences", table: "discord_voice_owner_prefs", column: "discord_user_id", owner: "discord" },
   { key: "discord_voice_rename_blocks", table: "discord_voice_rename_blocks", column: "discord_user_id", owner: "discord" },
-  { key: "discord_tickets", table: "discord_tickets", column: "opener_discord_user_id", owner: "discord" },
-  { key: "discord_ticket_messages", table: "discord_ticket_messages", column: "author_discord_id", owner: "discord" },
+  // A ticket can be handed to somebody else. What its form holds belongs to the
+  // person it was opened for (the next three), the rest to the opener now.
+  {
+    key: "discord_ticket_forms",
+    table: "discord_tickets",
+    column: "form_discord_user_id",
+    owner: "discord",
+    columns:
+      "id, guild_id, ticket_number, form_discord_user_id, form_user_id, category, product, subject, description, references_message_url, created_at",
+    orderBy: ["created_at", "id"],
+  },
   {
     key: "discord_ticket_answers",
     table: "discord_ticket_answers",
     column: "ticket_id",
     owner: "discord",
     embed: "discord_tickets!discord_ticket_answers_ticket_id_fkey!inner()",
-    ownerThrough: "discord_tickets.opener_discord_user_id",
+    ownerThrough: "discord_tickets.form_discord_user_id",
     orderBy: ["ticket_id", "position", "id"],
   },
+  {
+    key: "discord_ticket_form_files",
+    table: "discord_ticket_messages",
+    column: "ticket_id",
+    owner: "discord",
+    // The bot posts the files of a form, and no others.
+    only: [
+      ["author_is_bot", "eq", true],
+      ["attachments", "neq", "[]"],
+    ],
+    columns: "ticket_id, attachments, created_at",
+    embed: "discord_tickets!discord_ticket_messages_ticket_id_fkey!inner()",
+    ownerThrough: "discord_tickets.form_discord_user_id",
+    orderBy: ["created_at", "id"],
+  },
+  {
+    key: "discord_tickets",
+    table: "discord_tickets",
+    column: "opener_discord_user_id",
+    owner: "discord",
+    // Everything but the form.
+    columns:
+      "id, guild_id, ticket_number, channel_id, opener_discord_user_id, opener_user_id, opener_name, category, status, priority, created_at, updated_at, created_by_discord_user_id, claimed_by_discord_user_id, claimed_by_name, claimed_at, first_response_at, last_message_at, last_message_by_staff, stale_warned_at, close_requested_at, close_requested_by, close_request_expires_at, closed_by_discord_user_id, closed_by_name, closed_at, close_code, close_reason, feedback_rating, feedback_comment, feedback_at, github_issue_number, github_issue_url, transcript_saved_at, transcript_message_count, transcript_purged_at, transcript_files_purged_at",
+    orderBy: ["created_at", "id"],
+  },
+  { key: "discord_ticket_messages", table: "discord_ticket_messages", column: "author_discord_id", owner: "discord" },
   {
     key: "discord_ticket_memberships",
     table: "discord_ticket_members",

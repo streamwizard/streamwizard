@@ -144,6 +144,14 @@ describe("who has a server", () => {
     expect(calls).toHaveLength(1);
   });
 
+  it("stays without access when whoever added the bot deleted their account", async () => {
+    const { client, tables, calls } = setUp([server("one", { added_by_discord_user_id: null, access_lost_at: LONG_AGO })]);
+    expect(await markServerReturned(client, { guildId: "one", name: "X", iconHash: null })).toBe("unknown");
+    expect(await setAccessLost(client, "one", false)).toBe(false);
+    expect(tables.discord_servers?.[0]?.access_lost_at).toBe(LONG_AGO);
+    expect(calls).toEqual([]);
+  });
+
   it("marks a server removed once", async () => {
     const { client, tables } = setUp([server("one")]);
     expect(await markServerRemoved(client, "one")).toBe(true);

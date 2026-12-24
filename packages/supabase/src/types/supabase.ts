@@ -2490,9 +2490,39 @@ export type Database = {
         }
         Relationships: []
       }
+      discord_invite_crowds: {
+        Row: {
+          code: string
+          crowd_at: string
+          guild_id: string
+          people: number
+        }
+        Insert: {
+          code: string
+          crowd_at: string
+          guild_id: string
+          people: number
+        }
+        Update: {
+          code?: string
+          crowd_at?: string
+          guild_id?: string
+          people?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "discord_invite_crowds_guild_id_fkey"
+            columns: ["guild_id"]
+            isOneToOne: false
+            referencedRelation: "discord_servers"
+            referencedColumns: ["guild_id"]
+          },
+        ]
+      }
       discord_invite_joins: {
         Row: {
           code: string | null
+          crowd_at: string | null
           discord_user_id: string | null
           guild_id: string
           id: number
@@ -2501,6 +2531,7 @@ export type Database = {
         }
         Insert: {
           code?: string | null
+          crowd_at?: string | null
           discord_user_id?: string | null
           guild_id: string
           id?: never
@@ -2509,6 +2540,7 @@ export type Database = {
         }
         Update: {
           code?: string | null
+          crowd_at?: string | null
           discord_user_id?: string | null
           guild_id?: string
           id?: never
@@ -3251,7 +3283,7 @@ export type Database = {
         Row: {
           access_lost_at: string | null
           added_at: string
-          added_by_discord_user_id: string
+          added_by_discord_user_id: string | null
           created_at: string
           ended_at: string | null
           guild_id: string
@@ -3264,7 +3296,7 @@ export type Database = {
         Insert: {
           access_lost_at?: string | null
           added_at?: string
-          added_by_discord_user_id: string
+          added_by_discord_user_id?: string | null
           created_at?: string
           ended_at?: string | null
           guild_id: string
@@ -3277,7 +3309,7 @@ export type Database = {
         Update: {
           access_lost_at?: string | null
           added_at?: string
-          added_by_discord_user_id?: string
+          added_by_discord_user_id?: string | null
           created_at?: string
           ended_at?: string | null
           guild_id?: string
@@ -3917,6 +3949,8 @@ export type Database = {
           feedback_comment: string | null
           feedback_rating: number | null
           first_response_at: string | null
+          form_discord_user_id: string | null
+          form_user_id: string | null
           github_issue_number: number | null
           github_issue_url: string | null
           guild_id: string
@@ -3960,6 +3994,8 @@ export type Database = {
           feedback_comment?: string | null
           feedback_rating?: number | null
           first_response_at?: string | null
+          form_discord_user_id?: string | null
+          form_user_id?: string | null
           github_issue_number?: number | null
           github_issue_url?: string | null
           guild_id: string
@@ -4003,6 +4039,8 @@ export type Database = {
           feedback_comment?: string | null
           feedback_rating?: number | null
           first_response_at?: string | null
+          form_discord_user_id?: string | null
+          form_user_id?: string | null
           github_issue_number?: number | null
           github_issue_url?: string | null
           guild_id?: string
@@ -4032,6 +4070,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "discord_ticket_categories"
             referencedColumns: ["guild_id", "slug"]
+          },
+          {
+            foreignKeyName: "discord_tickets_form_user_id_fkey"
+            columns: ["form_user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
           },
           {
             foreignKeyName: "discord_tickets_opener_user_id_fkey"
@@ -7626,7 +7671,7 @@ export type Database = {
         Returns: {
           access_lost_at: string | null
           added_at: string
-          added_by_discord_user_id: string
+          added_by_discord_user_id: string | null
           created_at: string
           ended_at: string | null
           guild_id: string
@@ -7678,6 +7723,10 @@ export type Database = {
           p_owner: string
         }
         Returns: Json
+      }
+      anonymise_discord_tickets: {
+        Args: { p_discord_user_ids: string[] }
+        Returns: undefined
       }
       apply_overlay_item_live_op: {
         Args: {
@@ -8604,10 +8653,15 @@ export type Database = {
         Args: { p_actor_user_id?: string; p_reason?: string; p_user_id: string }
         Returns: string
       }
+      discord_accounts_of_user: {
+        Args: { p_user_id: string }
+        Returns: string[]
+      }
       discord_invite_stats: {
         Args: { p_guild_id: string; p_since?: string }
         Returns: {
           code: string
+          in_crowds: number
           joined: number
           source: string
           still_here: number
@@ -8820,6 +8874,10 @@ export type Database = {
       is_dashboard_ticket_reply: { Args: { p_embeds: Json }; Returns: boolean }
       is_strong_admin: { Args: never; Returns: boolean }
       is_synced_clip: { Args: { p_twitch_clip_id: string }; Returns: boolean }
+      is_ticket_form_post: {
+        Args: { p_attachments: Json; p_embeds: Json }
+        Returns: boolean
+      }
       jwt_broadcaster_id: { Args: never; Returns: string }
       link_discord_integration:
         | { Args: { p_discord_user_id: string }; Returns: undefined }
@@ -9011,6 +9069,14 @@ export type Database = {
         Args: { p_guild_id: string; p_member_count: number; p_user_id: string }
         Returns: number
       }
+      redeem_discord_reward_role: {
+        Args: {
+          p_redemption_id: string
+          p_rule_id: string
+          p_twitch_user_id: string
+        }
+        Returns: string
+      }
       refresh_sign_in_providers: {
         Args: { p_user_ids: string[] }
         Returns: undefined
@@ -9040,6 +9106,10 @@ export type Database = {
       revoke_user_role: {
         Args: { p_actor: string; p_role_id: string }
         Returns: undefined
+      }
+      save_discord_invite_crowd: {
+        Args: { p_guild_id: string; p_joined_at: string[]; p_links: Json }
+        Returns: boolean
       }
       save_overlay_scene: {
         Args: {

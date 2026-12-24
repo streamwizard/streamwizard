@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { createViewerTestClient } from "../../../lib/viewer-test-client";
+import { createServerTestClient } from "../../../lib/server-test-client";
 import {
   createTicketPanel,
   deleteTicketPanel,
@@ -19,7 +19,7 @@ const panel = (id: string, guildId: string, position: number, created = "2027-01
   message_ids: [] as string[],
 });
 const setUp = () =>
-  createViewerTestClient({
+  createServerTestClient({
     discord_ticket_panels: [
       panel("shop", "one", 1),
       panel("new", "one", 0, "2027-01-02T00:00:00Z"),

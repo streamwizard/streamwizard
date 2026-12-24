@@ -24,18 +24,21 @@ import {
   listClipRules,
   listClipsShortOfViews,
   listClipsToPost,
+  listPostedClips,
   openClipPost,
 } from "../queries/discord/servers/clips";
 import {
   getInviteStats,
   listInviteLinks,
   nameInviteLink,
+  recordInviteCrowd,
   recordInviteJoin,
   recordInviteLeave,
   recordMissedLeaves,
   saveInviteSnapshot,
 } from "../queries/discord/servers/invites";
 import { countLimitUsage, countOtherCommands, getDiscordLimitsForUser } from "../queries/discord/servers/limits";
+import { listOpenLiveRoleGrants } from "../queries/discord/servers/live-role-grants";
 import {
   claimMessageSchedules,
   createMessageSchedule,
@@ -53,6 +56,7 @@ import {
   isRoleStillWanted,
   startGivingRole,
 } from "../queries/discord/servers/role-grant-worker";
+import { listReservedRoleIds } from "../queries/discord/servers/reserved-roles";
 import { applyTwitchAnswers, endRoleGrants, redeemRewardRole, requestLiveRole } from "../queries/discord/servers/role-grants";
 import { findOwnRoleChanges } from "../queries/discord/servers/role-marks";
 import { getRoleRule, listActiveRewardRules, listRoleRules, updateRoleRule } from "../queries/discord/servers/role-rules";
@@ -82,6 +86,7 @@ import { getTicketPanel, listTicketPanels, recordTicketPanelPost, updateTicketPa
 import {
   addServerViewer,
   claimServerViewers,
+  countServerViewers,
   findLinkedViewer,
   getViewerLink,
   syncServerViewers,
@@ -157,12 +162,12 @@ const ID = "11111111-0000-4000-8000-000000000001";
 const many = (count: number, answer: Answer) => Array.from({ length: count }, () => answer);
 const found = (data: unknown): Answer => ({ data, count: 0, error: null });
 
-const SERVER = { guild_id: "guild", user_id: ID, access_lost_at: null, discord_server_settings: {} };
+const SERVER = { guild_id: "guild", user_id: ID, added_by_discord_user_id: "5", access_lost_at: null, discord_server_settings: {} };
 const CLIP_RULE = { userId: ID, rule: { id: ID, scope: "all", min_views: 1, post_from: "2027-01-01T00:00:00Z" } } as never;
 const CLAIMED = { id: ID, already_had: false, grant_days: null, expires_at: null, claimed_at: "2027-01-01T00:00:00Z", updated_at: "2027-01-01T00:00:00Z" };
 const GIVE = { ...CLAIMED, state: "give" } as never;
 const TAKE = { ...CLAIMED, state: "take" } as never;
-const REDEMPTION = { redemptionId: ID, rule: { id: ID, guild_id: "guild", role_id: "1", grant_days: 7 }, twitchUserId: "1001" };
+const REDEMPTION = { redemptionId: ID, rule: { id: ID }, twitchUserId: "1001" };
 const NEW_SCHEDULE = { message_id: ID, next_run_at: "2027-01-01T00:00:00Z", every_minutes: 1440, timezone: "UTC" } as never;
 
 /**
@@ -265,6 +270,7 @@ const QUERIES: [run: (client: Client) => Promise<unknown>, empty: Answer, nothin
   [(c) => listActiveClipRules(c), NO_ROWS, [], [NO_ROWS]],
   [(c) => listClipsToPost(c, CLIP_RULE), NO_ROWS, [], [found([{ twitch_clip_id: "clip" }]), NO_ROWS]],
   [(c) => listClipsShortOfViews(c, CLIP_RULE), NO_ROWS, [], [found([{ twitch_clip_id: "clip" }]), NO_ROWS]],
+  [(c) => listPostedClips(c, "guild"), NO_ROWS, []],
   [(c) => getClipToPost(c, "clip"), NO_ROW, null],
   [(c) => openClipPost(c, {} as never, "clip"), NO_ROW, null],
   [(c) => claimClipPosts(c), NO_ROWS, []],
@@ -288,19 +294,22 @@ const QUERIES: [run: (client: Client) => Promise<unknown>, empty: Answer, nothin
   [(c) => addServerViewer(c, "guild", "5"), NO_ROW, false, [found({})]],
   [(c) => syncServerViewers(c, "guild", ["5"], new Date()), NO_ROWS, { joined: [], left: [] }, [NO_ROWS, found([{ discord_user_id: "5" }])]],
   [(c) => claimServerViewers(c), NO_ROWS, []],
+  [(c) => countServerViewers(c, "guild"), NO_ROW, 0],
   [(c) => listRoleRules(c, "guild"), NO_ROWS, []],
+  [(c) => listReservedRoleIds(c, "guild"), NO_ROWS, []],
   [(c) => getRoleRule(c, "guild", ID), NO_ROW, null],
   [(c) => listActiveRewardRules(c, ID), NO_ROWS, [], [found([SERVER])]],
   [(c) => updateRoleRule(c, "guild", ID, {}), NO_ROW, null],
   [(c) => findOwnRoleChanges(c, { guildId: "guild", discordUserId: "5", roleIds: ["1"] }), NO_ROWS, new Set()],
   [(c) => requestLiveRole(c, { guildId: "guild", streamId: "stream", discordUserId: "5", roleId: "1" }), NO_ROW, undefined, [NO_ROW]],
+  [(c) => listOpenLiveRoleGrants(c), NO_ROWS, []],
   [
     (c) => applyTwitchAnswers(c, "guild", [{ rule: { id: ID, role_id: "1" }, discordUserId: "5", twitchUserId: "1001", applies: true }]),
     NO_ROWS,
     undefined,
     [NO_ROWS],
   ],
-  [(c) => redeemRewardRole(c, REDEMPTION), NO_ROW, "opened", [DUPLICATE, NO_ROW]],
+  [(c) => redeemRewardRole(c, REDEMPTION), found("opened"), "opened"],
   [(c) => endRoleGrants(c, { guildId: "guild" }), found(0), 0],
   [(c) => syncMemberGrants(c, "guild", ["5"], new Date()), NO_ROWS, undefined],
   [(c) => claimRoleGrants(c), NO_ROWS, []],
@@ -322,7 +331,8 @@ const QUERIES: [run: (client: Client) => Promise<unknown>, empty: Answer, nothin
   [(c) => listInviteLinks(c, "guild"), NO_ROWS, []],
   [(c) => saveInviteSnapshot(c, "guild", { invites: [], askedAt: new Date() }), NO_ROWS, undefined],
   [(c) => nameInviteLink(c, "guild", "code", null), NO_ROWS, false],
-  [(c) => recordInviteJoin(c, { guildId: "guild", discordUserId: "5", code: null, joinedAt: new Date() }), NO_ROW, true, [DUPLICATE]],
+  [(c) => recordInviteJoin(c, { guildId: "guild", discordUserId: "5", code: null, joinedAt: new Date() }), NO_ROWS, true, [NO_ROWS, DUPLICATE]],
+  [(c) => recordInviteCrowd(c, "guild", { joinedAt: [new Date()], links: new Map([["code", 1]]) }), found(false), false],
   [(c) => recordInviteLeave(c, "guild", "5"), NO_ROWS, false],
   [(c) => recordMissedLeaves(c, "guild", ["5"], new Date()), NO_ROWS, 0],
   [(c) => getInviteStats(c, "guild"), NO_ROWS, []],

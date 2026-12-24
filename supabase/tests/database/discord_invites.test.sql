@@ -1,9 +1,9 @@
--- Which invite link brings people in (20270227101500): discord_invite_stats()
--- and what stays of somebody who left.
+-- Which invite link brings people in (20270227101500): discord_invite_stats(),
+-- what stays of somebody who left, and people who came in together.
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(9);
+SELECT plan(25);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('5d600000-0000-4000-8000-0000000000a1', 'discord-invites@test.local', '{"provider":"email"}', '{}');
@@ -33,19 +33,19 @@ INSERT INTO public.discord_invite_joins (guild_id, code, discord_user_id, joined
   ('956000000000000002', 'youtube', '1', now(), NULL);
 
 SELECT results_eq($$SELECT * FROM public.discord_invite_stats('956000000000000001')$$, $$VALUES
-  ('youtube', 'dashboard', 3::bigint, 1::bigint),
-  ('twitch', 'dashboard', 2, 2),
-  (NULL, 'voice', 2, 1),
-  (NULL, NULL, 1, 1),
-  ('old', NULL, 1, 0)$$,
+  ('youtube', 'dashboard', 3::bigint, 1::bigint, 0::bigint),
+  ('twitch', 'dashboard', 2, 2, 0),
+  (NULL, 'voice', 2, 1, 0),
+  (NULL, NULL, 1, 1, 0),
+  ('old', NULL, 1, 0, 0)$$,
   'the link that brought most people first, voice links together, and the joins we could not tie to a link');
 SELECT results_eq($$SELECT * FROM public.discord_invite_stats('956000000000000001', now() - interval '7 days')$$, $$VALUES
-  ('twitch', 'dashboard', 2::bigint, 2::bigint),
-  ('youtube', 'dashboard', 2, 1),
-  (NULL, 'voice', 2, 1),
-  (NULL, NULL, 1, 1)$$, 'since a date, that date included');
+  ('twitch', 'dashboard', 2::bigint, 2::bigint, 0::bigint),
+  ('youtube', 'dashboard', 2, 1, 0),
+  (NULL, 'voice', 2, 1, 0),
+  (NULL, NULL, 1, 1, 0)$$, 'since a date, that date included');
 SELECT results_eq($$SELECT * FROM public.discord_invite_stats('956000000000000002')$$,
-  $$VALUES ('youtube', 'discord', 1::bigint, 1::bigint)$$, 'another server has its own numbers');
+  $$VALUES ('youtube', 'discord', 1::bigint, 1::bigint, 0::bigint)$$, 'another server has its own numbers');
 SELECT is_empty($$SELECT * FROM public.discord_invite_stats('956000000000000003')$$, 'a server without joins has none');
 
 SELECT throws_ok($$INSERT INTO public.discord_invite_joins (guild_id, discord_user_id) VALUES ('956000000000000001', '1')$$,
@@ -59,6 +59,73 @@ SELECT lives_ok($$INSERT INTO public.discord_invite_joins (guild_id, code, disco
 SELECT results_eq($$SELECT joined, still_here FROM public.discord_invite_stats('956000000000000001') WHERE code = 'youtube'$$,
   $$VALUES (4::bigint, 1::bigint)$$, 'which counts as a new join');
 
+-- People who came in together through different links ------------------------------
+-- Minute m of the evening is when person m joined. Person 5 left before it was
+-- saved, 1 has a link, 9 is still unknown and 7 joined at the same moment elsewhere.
+
+INSERT INTO public.discord_invite_links (guild_id, code, source) VALUES
+  ('956000000000000003', 'bio', 'discord'), ('956000000000000003', 'panel', 'discord'),
+  ('956000000000000003', 'talk1', 'voice'), ('956000000000000003', 'talk2', 'voice');
+CREATE FUNCTION pg_temp.moment(m integer) RETURNS timestamptz LANGUAGE sql IMMUTABLE
+  AS $$ SELECT timestamptz '2027-03-01 20:00:00.123+00' + make_interval(mins => m) $$;
+CREATE FUNCTION pg_temp.moments(VARIADIC m integer[]) RETURNS timestamptz[] LANGUAGE sql IMMUTABLE
+  AS $$ SELECT array_agg(pg_temp.moment(n)) FROM unnest(m) n $$;
+CREATE FUNCTION pg_temp.stats(p_since integer DEFAULT 0) RETURNS TABLE (code text, source text, joined bigint, still_here bigint, in_crowds bigint)
+  LANGUAGE sql AS $$ SELECT * FROM public.discord_invite_stats('956000000000000003', pg_temp.moment(p_since)) $$;
+INSERT INTO public.discord_invite_joins (guild_id, code, discord_user_id, joined_at, left_at)
+  SELECT '956000000000000003', CASE WHEN m = 1 THEN 'bio' END, CASE WHEN m <> 5 THEN m::text END, pg_temp.moment(m),
+    CASE WHEN m = 5 THEN pg_temp.moment(6) END
+  FROM generate_series(1, 9) m;
+INSERT INTO public.discord_invite_joins (guild_id, discord_user_id, joined_at) VALUES ('956000000000000002', '7', pg_temp.moment(7));
+
+SELECT ok(public.save_discord_invite_crowd('956000000000000003', pg_temp.moments(2, 3, 4, 5, 6), '{"bio": 2, "panel": 2, "talk1": 1}'),
+  'a crowd is saved, also when somebody of them left already');
+CREATE TEMP TABLE after_one_crowd ON COMMIT DROP AS SELECT * FROM pg_temp.stats();
+SELECT results_eq('SELECT * FROM after_one_crowd', $$VALUES
+  (NULL::text, NULL::text, 3::bigint, 3::bigint, 0::bigint),
+  ('bio', 'discord', 3, 1, 2),
+  ('panel', 'discord', 2, 0, 2),
+  (NULL, 'voice', 1, 0, 1)$$,
+  'it counts for its links, also for one with nothing else, and only who has no link in any way is unknown');
+SELECT is((SELECT sum(joined) FROM pg_temp.stats()), 9::numeric, 'all lines together are all joins');
+
+SELECT ok(NOT public.save_discord_invite_crowd('956000000000000003', pg_temp.moments(2, 3, 4, 5, 6), '{"bio": 2, "panel": 2, "talk1": 1}'),
+  'the same crowd again is not');
+SELECT ok(NOT public.save_discord_invite_crowd('956000000000000003', pg_temp.moments(5, 6, 7), '{"bio": 1, "panel": 1, "talk1": 1}'),
+  'nor is one that shares people with it');
+SELECT ok(NOT public.save_discord_invite_crowd('956000000000000003', pg_temp.moments(1, 7), '{"bio": 1, "panel": 1}'),
+  'nor one with somebody whose link is known');
+SELECT ok(NOT public.save_discord_invite_crowd('956000000000000003', pg_temp.moments(7, 10), '{"bio": 1, "panel": 1}'),
+  'nor one with somebody whose join was not saved');
+SELECT results_eq('SELECT * FROM pg_temp.stats()', 'SELECT * FROM after_one_crowd', 'none of these changed a number');
+SELECT throws_ok($$SELECT public.save_discord_invite_crowd('956000000000000003', pg_temp.moments(7, 8), '{"bio": 2, "panel": 1}')$$,
+  '22023', NULL, 'a crowd never has more people than joined');
+
+SELECT ok(public.save_discord_invite_crowd('956000000000000003', pg_temp.moments(7, 8), '{"talk2": 1, "deleted": 1}'), 'the next crowd is saved');
+SELECT results_eq('SELECT * FROM pg_temp.stats()', $$VALUES
+  ('bio', 'discord', 3::bigint, 1::bigint, 2::bigint),
+  ('panel', 'discord', 2, 0, 2),
+  (NULL, 'voice', 2, 0, 2),
+  (NULL, NULL, 1, 1, 0),
+  ('deleted', NULL, 1, 0, 1)$$,
+  'voice links are one line here too, and a link without a row of its own stays');
+SELECT results_eq('SELECT * FROM pg_temp.stats(6)', $$VALUES
+  ('bio', 'discord', 2::bigint, 0::bigint, 2::bigint),
+  ('panel', 'discord', 2, 0, 2),
+  (NULL, 'voice', 2, 0, 2),
+  (NULL, NULL, 1, 1, 0),
+  ('deleted', NULL, 1, 0, 1)$$,
+  'a period that starts in the middle of a crowd has all of it, so nothing goes below zero');
+SELECT is((SELECT sum(joined) FROM pg_temp.stats(7)), 3::numeric, 'and one that starts after it has none of it');
+
+SELECT throws_ok($$UPDATE public.discord_invite_joins SET crowd_at = joined_at WHERE guild_id = '956000000000000003' AND code = 'bio'$$,
+  '23514', NULL, 'somebody with a link is in no crowd');
+SELECT results_eq($$SELECT * FROM public.discord_invite_stats('956000000000000002') WHERE code IS NULL$$,
+  $$VALUES (NULL::text, NULL::text, 1::bigint, 1::bigint, 0::bigint)$$, 'a join of the same moment in another server is left alone');
+
+RESET ROLE;
+SET LOCAL ROLE authenticated;
+SELECT throws_ok($$SELECT public.save_discord_invite_crowd('956000000000000003', '{}', '{}')$$, '42501', NULL, 'a signed-in user cannot save one');
 RESET ROLE;
 SELECT * FROM finish();
 ROLLBACK;

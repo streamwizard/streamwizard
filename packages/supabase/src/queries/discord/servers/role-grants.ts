@@ -3,12 +3,7 @@ import type { Database } from "../../../types/supabase";
 import { isDuplicateRow } from "../../../lib/discord-posts";
 import { fetchAllPages } from "../../../lib/fetch-all-pages";
 import { readByIds } from "../../../lib/read-by-ids";
-import {
-  changeRoleGrant,
-  MAX_CHANGE_ATTEMPTS,
-  OPEN_GRANT_STATES,
-  UNFINISHED_GRANT_STATES,
-} from "../../../lib/role-grant-rows";
+import { OPEN_GRANT_STATES, UNFINISHED_GRANT_STATES } from "../../../lib/role-grant-rows";
 import type { DiscordRoleRule } from "./role-rules";
 
 type DBClient = SupabaseClient<Database>;
@@ -26,11 +21,8 @@ export type RoleGrantSource = "live" | "twitch" | "reward" | "workflow";
 const DAY_MS = 86_400_000;
 /** The longest a role can be given for; the table's check. */
 export const ROLE_GRANT_DAYS_MAX = 365;
-/** How long a reward waits for its viewer to link their account and be in the server. */
-export const REWARD_WAIT_DAYS = 30;
 
-const daysAfter = (from: Date | string, days: number) =>
-  new Date(new Date(from).getTime() + days * DAY_MS).toISOString();
+const daysAfter = (from: Date, days: number) => new Date(from.getTime() + days * DAY_MS).toISOString();
 
 // ---------------------------------------------------------------------------
 // Asking for a role
@@ -163,7 +155,7 @@ export async function applyTwitchAnswers(
 
 export interface RewardRedemption {
   redemptionId: string;
-  rule: Pick<DiscordRoleRule, "id" | "guild_id" | "role_id" | "grant_days">;
+  rule: Pick<DiscordRoleRule, "id">;
   twitchUserId: string;
 }
 
@@ -171,93 +163,19 @@ export interface RewardRedemption {
  * The role of a channel point reward. The viewer gets it once they are linked
  * and in the server, within 30 days. Redeeming again while it is open adds the
  * days to it ("extended"). "duplicate": this redemption was counted already.
+ * When it throws nothing was counted, so the same redemption can be sent again.
  */
 export async function redeemRewardRole(
   client: DBClient,
   { redemptionId, rule, twitchUserId }: RewardRedemption,
-  now = new Date(),
 ): Promise<"opened" | "extended" | "duplicate"> {
-  const sourceKey = `reward:${redemptionId}:${rule.id}`;
-  const insert = async (state: "waiting" | "done") => {
-    const { error } = await client.from("discord_role_grants").insert({
-      guild_id: rule.guild_id,
-      twitch_user_id: twitchUserId,
-      role_id: rule.role_id,
-      source: "reward",
-      rule_id: rule.id,
-      source_key: sourceKey,
-      state,
-      grant_days: rule.grant_days,
-      give_before: daysAfter(now, REWARD_WAIT_DAYS),
-    });
-    if (error && !isDuplicateRow(error)) throw error;
-    return error === null;
-  };
-
-  if (await insert("waiting")) return "opened";
-  // There is an open one for this reward, or this redemption came twice. A
-  // finished row tells which, and keeps the redemption from counting again.
-  if (!(await insert("done"))) return "duplicate";
-
-  try {
-    return await addToOpenGrant(client, rule, twitchUserId, sourceKey, now);
-  } catch (error) {
-    // Nothing was added, so the same redemption has to count when it is tried again.
-    await client.from("discord_role_grants").delete().eq("source_key", sourceKey).eq("state", "done");
-    throw error;
-  }
-}
-
-async function addToOpenGrant(
-  client: DBClient,
-  rule: RewardRedemption["rule"],
-  twitchUserId: string,
-  sourceKey: string,
-  now: Date,
-): Promise<"opened" | "extended"> {
-  for (let attempt = 0; attempt < MAX_CHANGE_ATTEMPTS; attempt++) {
-    if (await extendRewardGrant(client, rule, twitchUserId, now)) return "extended";
-    // It ended just now, so this redemption gets a grant of its own.
-    const { error } = await client.from("discord_role_grants").update({ state: "waiting" }).eq("source_key", sourceKey);
-    if (!error) return "opened";
-    if (!isDuplicateRow(error)) throw error;
-  }
-  throw new Error("The role grant of a reward kept changing");
-}
-
-async function extendRewardGrant(
-  client: DBClient,
-  rule: RewardRedemption["rule"],
-  twitchUserId: string,
-  now: Date,
-): Promise<boolean> {
-  const { data: open, error } = await client
-    .from("discord_role_grants")
-    .select("*")
-    .eq("rule_id", rule.id)
-    .eq("twitch_user_id", twitchUserId)
-    .eq("source", "reward")
-    .in("state", OPEN_GRANT_STATES)
-    .maybeSingle();
-  if (error) throw error;
-  if (!open) return false;
-
-  const extended = await changeRoleGrant(client, open, OPEN_GRANT_STATES, (grant) => {
-    // Without an end, before or from now on: it stays.
-    if (rule.grant_days === null || (grant.grant_days === null && grant.expires_at === null)) {
-      return { grant_days: null, expires_at: null };
-    }
-    if (grant.expires_at !== null) {
-      const end = Math.max(Date.parse(grant.expires_at), now.getTime());
-      return { expires_at: daysAfter(new Date(end), rule.grant_days) };
-    }
-    // Not given yet: the days start when it is.
-    return {
-      grant_days: Math.min((grant.grant_days ?? 0) + rule.grant_days, ROLE_GRANT_DAYS_MAX),
-      give_before: grant.give_before && daysAfter(now, REWARD_WAIT_DAYS),
-    };
+  const { data, error } = await client.rpc("redeem_discord_reward_role", {
+    p_rule_id: rule.id,
+    p_redemption_id: redemptionId,
+    p_twitch_user_id: twitchUserId,
   });
-  return extended !== null;
+  if (error) throw error;
+  return data as "opened" | "extended" | "duplicate";
 }
 
 export interface WorkflowRoleRequest {

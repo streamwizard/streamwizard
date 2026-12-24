@@ -399,13 +399,24 @@ export async function getAdminUserUsage(client: DBClient, userId: string): Promi
   };
 }
 
-/** Tickets the user opened, by account or by their linked Discord id. Newest first. */
-export async function listUserTickets(client: DBClient, userId: string, discordUserId: string | null, limit = 100) {
-  const clauses = [`opener_user_id.eq.${userId}`];
-  if (discordUserId && DIGITS.test(discordUserId)) clauses.push(`opener_discord_user_id.eq.${discordUserId}`);
+/**
+ * The newest tickets the user opened in one server, by account or by their
+ * linked Discord id: the ones that are theirs now, and the ones that were
+ * handed to somebody else. Streamers' servers have theirs in the same table.
+ */
+export async function listUserTickets(
+  client: DBClient,
+  { userId, discordUserId, guildId }: { userId: string; discordUserId: string | null; guildId: string },
+  limit = 100,
+) {
+  const clauses = [`opener_user_id.eq.${userId}`, `form_user_id.eq.${userId}`];
+  if (discordUserId && DIGITS.test(discordUserId)) {
+    clauses.push(`opener_discord_user_id.eq.${discordUserId}`, `form_discord_user_id.eq.${discordUserId}`);
+  }
   const { data, error } = await client
     .from("discord_tickets")
     .select("id, ticket_number, subject, status, category, product, priority, created_at, closed_at, close_code, claimed_by_name, last_message_at")
+    .eq("guild_id", guildId)
     .or(clauses.join(","))
     .order("created_at", { ascending: false })
     .limit(limit);

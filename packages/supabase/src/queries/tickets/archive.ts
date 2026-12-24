@@ -66,9 +66,10 @@ export async function markArchivedMessagesDeleted(client: DBClient, messageIds: 
 
 /** Which messages of a ticket are already archived, for the reconcile that fills gaps. */
 export async function listArchivedMessageIds(client: DBClient, ticketId: string): Promise<Set<string>> {
-  const { data, error } = await client.from("discord_ticket_messages").select("message_id").eq("ticket_id", ticketId);
-  if (error) throw error;
-  return new Set(data.map((row) => row.message_id));
+  const rows = await fetchAllPages((from, to) =>
+    client.from("discord_ticket_messages").select("message_id").eq("ticket_id", ticketId).order("id").range(from, to),
+  );
+  return new Set(rows.map((row) => row.message_id));
 }
 
 /** Inserts messages the archive missed (bot down, gateway hiccup). Rows already there are left alone. */
@@ -103,10 +104,11 @@ export async function stampTicketTranscript(client: DBClient, ticketId: string):
 
 /** How many images of a ticket already have an R2 copy, so the per-ticket cap survives a restart. */
 export async function countCopiedImages(client: DBClient, ticketId: string): Promise<number> {
-  const { data, error } = await client.from("discord_ticket_messages").select("attachments").eq("ticket_id", ticketId);
-  if (error) throw error;
+  const rows = await fetchAllPages((from, to) =>
+    client.from("discord_ticket_messages").select("attachments").eq("ticket_id", ticketId).order("id").range(from, to),
+  );
   let copied = 0;
-  for (const row of data) {
+  for (const row of rows) {
     for (const attachment of (row.attachments as { r2_key?: string | null }[] | null) ?? []) {
       if (attachment.r2_key) copied++;
     }
@@ -119,6 +121,8 @@ export interface OpenTicketRef {
   number: number;
   channelId: string;
   openerId: string;
+  /** Whose form it is: the opener, until the ticket is handed over. Null once that person's data is removed. */
+  formOwnerId: string | null;
   categorySlug: string;
 }
 
@@ -126,7 +130,7 @@ export interface OpenTicketRef {
 export async function listOpenTicketRefs(client: DBClient, guildId: string): Promise<Map<string, OpenTicketRef>> {
   const { data, error } = await client
     .from("discord_tickets")
-    .select("id, ticket_number, channel_id, opener_discord_user_id, category")
+    .select("id, ticket_number, channel_id, opener_discord_user_id, form_discord_user_id, category")
     .eq("guild_id", guildId)
     .eq("status", "open");
   if (error) throw error;
@@ -138,6 +142,7 @@ export async function listOpenTicketRefs(client: DBClient, guildId: string): Pro
         number: row.ticket_number,
         channelId: row.channel_id,
         openerId: row.opener_discord_user_id,
+        formOwnerId: row.form_discord_user_id,
         categorySlug: row.category,
       },
     ]),

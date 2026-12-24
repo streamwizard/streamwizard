@@ -14,15 +14,17 @@ CREATE TABLE public.discord_servers (
   user_id uuid NOT NULL REFERENCES auth.users (id) ON DELETE RESTRICT,
   name text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 100),
   icon_hash text CHECK (char_length(icon_hash) <= 64),
-  added_by_discord_user_id text NOT NULL CHECK (added_by_discord_user_id ~ '^[0-9]{1,20}$'),
+  added_by_discord_user_id text CHECK (added_by_discord_user_id ~ '^[0-9]{1,20}$'),
   added_at timestamptz NOT NULL DEFAULT now(),
   access_lost_at timestamptz,
   ended_at timestamptz,
   removed_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now()
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  -- Nobody left to check means that the access is lost.
+  CONSTRAINT discord_servers_access_check CHECK (added_by_discord_user_id IS NOT NULL OR access_lost_at IS NOT NULL)
 );
-COMMENT ON COLUMN public.discord_servers.added_by_discord_user_id IS 'The Discord account that added the bot. The server stops when it can no longer manage the server.';
+COMMENT ON COLUMN public.discord_servers.added_by_discord_user_id IS 'The Discord account that added the bot. The server stops when it can no longer manage the server. Null: that person deleted their account, so the owner has to add the bot again.';
 COMMENT ON COLUMN public.discord_servers.access_lost_at IS 'Since when that account can no longer manage the server.';
 COMMENT ON COLUMN public.discord_servers.ended_at IS 'When we first saw that the server may not start anything any more. Null while it may.';
 COMMENT ON COLUMN public.discord_servers.removed_at IS 'When the bot left or was removed.';

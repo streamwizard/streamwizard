@@ -11,11 +11,11 @@ import { maskDiscordWebhookUrl } from "@repo/schemas/discord-webhook";
 import { DISCORD_EXPORT_TABLES } from "./data-export-discord-tables";
 
 /**
- * Which of the user's ids a table's owner column holds. "server": the Discord
- * servers they added our bot to. "viewer": the Discord accounts they are a
- * viewer with in other streamers' servers.
+ * Which of the user's ids a table's owner column holds. "discord": their
+ * Discord accounts, the one on their profile and the one linked to their Twitch
+ * account. "server": the Discord servers they added our bot to.
  */
-export type OwnerKind = "user" | "broadcaster" | "discord" | "server" | "viewer";
+export type OwnerKind = "user" | "broadcaster" | "discord" | "server";
 
 export interface ExportSpec {
   /** Key in the exported JSON. */
@@ -30,6 +30,8 @@ export interface ExportSpec {
   ownerThrough?: string;
   /** Joined rows to select along, in PostgREST's syntax. */
   embed?: string;
+  /** For a table where only some of those rows belong in the export. */
+  only?: [column: string, operator: "eq" | "neq", value: string | boolean][];
   /** Unique together, so no row repeats or goes missing between pages. */
   orderBy?: string[];
   /** For tables with large rows. Defaults to PAGE_SIZE. */

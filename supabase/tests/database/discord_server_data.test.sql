@@ -108,6 +108,7 @@ BEGIN
   INSERT INTO public.discord_ticket_panels (guild_id, name, panel) VALUES (g, 'Panel', '{}');
   INSERT INTO public.discord_invite_links (guild_id, code) VALUES (g, 'abc');
   INSERT INTO public.discord_invite_joins (guild_id, code, discord_user_id) VALUES (g, 'abc', '9511');
+  INSERT INTO public.discord_invite_crowds (guild_id, code, crowd_at, people) VALUES (g, 'abc', now(), 2);
   INSERT INTO public.discord_workflow_messages (guild_id, channel_id, message_id, workflow_id, user_id)
     VALUES (g, right(g, 9), '1', '5d100000-0000-4000-8000-0000000000f1', '5d100000-0000-4000-8000-0000000000a1');
   INSERT INTO public.discord_blocked_servers (guild_id, reason) VALUES (g, 'Test');

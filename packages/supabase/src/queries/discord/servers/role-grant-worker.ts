@@ -141,3 +141,23 @@ export async function pauseServerRoleGrants(client: DBClient, guildId: string, a
     .in("state", ["give", "take"]);
   if (error) throw error;
 }
+
+/**
+ * The same for one role: for when it may not be given or taken off, but others
+ * in the server can. Thousands of people can wait for that role, and each round
+ * only takes a few grants of one server. `state` keeps the two apart, because a
+ * role that may no longer be given still has to come off.
+ */
+export async function pauseRoleGrantsOf(
+  client: DBClient,
+  { guildId, roleId, state }: { guildId: string; roleId: string; state: "give" | "take" },
+  at: Date,
+): Promise<void> {
+  const { error } = await client
+    .from("discord_role_grants")
+    .update({ next_attempt_at: at.toISOString(), claimed_at: null })
+    .eq("guild_id", guildId)
+    .eq("role_id", roleId)
+    .eq("state", state);
+  if (error) throw error;
+}

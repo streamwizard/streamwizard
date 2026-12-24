@@ -11,10 +11,15 @@ type Grants = Database["public"]["Tables"]["discord_role_grants"];
 // Role grants of people who leave a streamer's server or come back to it.
 // Discord takes all roles of somebody who leaves. What they are on Twitch, or
 // being live, is asked again when they are back. A role from a reward or a
-// workflow waits for them, and its days go on.
+// workflow waits for them, and its days go on. Without an end it waits half a
+// year at most: that is how long we keep who they are for it.
 
 const WAITS_FOR_THEM = ["reward", "workflow"];
 const ASKED_AGAIN = ["live", "twitch"];
+
+const DAY_MS = 86_400_000;
+/** How long a role without an end waits for somebody who left. */
+export const LEAVER_WAIT_DAYS = 180;
 
 /** For a grant that is given from the start again. */
 const fromTheStart = (now: Date) => ({
@@ -32,23 +37,34 @@ async function release(
   now: Date,
   changedBefore?: Date,
 ): Promise<void> {
-  const change = (sources: string[], states: string[], values: Grants["Update"]) =>
+  const change = (
+    sources: string[],
+    states: string[],
+    values: Grants["Update"],
+    empty: ("expires_at" | "give_before")[] = [],
+  ) =>
     readByIds(discordUserIds, (ids) => {
-      const grants = client
+      let grants = client
         .from("discord_role_grants")
         .update(values)
         .eq("guild_id", guildId)
         .in("discord_user_id", ids)
         .in("source", sources)
         .in("state", states);
+      for (const column of empty) grants = grants.is(column, null);
       return (changedBefore ? grants.lt("changed_at", changedBefore.toISOString()) : grants).select("id");
     });
+  const waits = { state: "waiting", ...fromTheStart(now) };
+  const atMost = new Date(now.getTime() + LEAVER_WAIT_DAYS * DAY_MS).toISOString();
 
   await change(ASKED_AGAIN, UNFINISHED_GRANT_STATES, { state: "done" });
   await change(WAITS_FOR_THEM, ["take"], { state: "done" });
-  await change(WAITS_FOR_THEM, ["give"], { state: "waiting", ...fromTheStart(now) });
-  // They had it already, so the time to claim it is no longer running.
-  await change(WAITS_FOR_THEM, ["active"], { state: "waiting", ...fromTheStart(now), give_before: null });
+  // On its way to them: the time they have to claim it goes on, if it has one.
+  await change(WAITS_FOR_THEM, ["give"], { ...waits, give_before: atMost }, ["give_before", "expires_at"]);
+  await change(WAITS_FOR_THEM, ["give"], waits);
+  // They had it already, so that time is no longer running. Its own end is.
+  await change(WAITS_FOR_THEM, ["active"], { ...waits, give_before: atMost }, ["expires_at"]);
+  await change(WAITS_FOR_THEM, ["active"], { ...waits, give_before: null });
 }
 
 async function resume(client: DBClient, guildId: string, discordUserIds: string[], now: Date): Promise<void> {

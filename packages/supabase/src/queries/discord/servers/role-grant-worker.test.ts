@@ -1,12 +1,12 @@
 import { describe, expect, it } from "bun:test";
-import type { TestRow } from "../../../lib/server-test-client";
-import { createViewerTestClient } from "../../../lib/viewer-test-client";
+import { createServerTestClient, type TestRow } from "../../../lib/server-test-client";
 import {
   type ClaimedRoleGrant,
   claimRoleGrants,
   finishGivingRole,
   finishTakingRole,
   isRoleStillWanted,
+  pauseRoleGrantsOf,
   pauseServerRoleGrants,
   postponeRoleGrants,
   startGivingRole,
@@ -36,7 +36,7 @@ const grant = (id: string, state: string, values: TestRow = {}): TestRow => ({
 
 /** `row` is what the worker claimed; the others are in the table as well. */
 function setUp(row: TestRow, ...others: TestRow[]) {
-  const { client, tables } = createViewerTestClient({ discord_role_grants: [row, ...others] });
+  const { client, tables } = createServerTestClient({ discord_role_grants: [row, ...others] });
   return { client, tables, row, claimed: { ...row } as unknown as ClaimedRoleGrant };
 }
 
@@ -45,7 +45,7 @@ const meanwhile = (row: TestRow, values: TestRow) =>
   Object.assign(row, { updated_at: "2027-03-01T11:59:30.000Z" }, values);
 
 it("claims with its limits", async () => {
-  const { client, calls } = createViewerTestClient({}, { claim_discord_role_grants: [grant("a", "give")] });
+  const { client, calls } = createServerTestClient({}, { claim_discord_role_grants: [grant("a", "give")] });
   expect(await claimRoleGrants(client, { limit: 9, perServer: 3 })).toHaveLength(1);
   expect(calls[0]?.args).toEqual({ p_limit: 9, p_per_server: 3 });
 });
@@ -190,5 +190,20 @@ describe("trying later", () => {
       false,
       false,
     ]);
+  });
+
+  it("leaves one role of a server alone, only to give or only to take", async () => {
+    const { client, tables } = createServerTestClient({
+      discord_role_grants: [
+        grant("same", "give"),
+        grant("coming off", "take", { already_had: false }),
+        grant("is on", "active", { already_had: false }),
+        grant("other role", "give", { role_id: "r2" }),
+        grant("other server", "give", { guild_id: "two" }),
+      ],
+    });
+    await pauseRoleGrantsOf(client, { guildId: "one", roleId: "r1", state: "give" }, later);
+    const paused = tables.discord_role_grants?.filter((row) => row.next_attempt_at === later.toISOString());
+    expect(paused?.map((row) => [row.id, row.claimed_at])).toEqual([["same", null]]);
   });
 });

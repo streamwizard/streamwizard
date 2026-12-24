@@ -4,7 +4,7 @@
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(12);
+SELECT plan(13);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('5d700000-0000-4000-8000-0000000000a1', 'discord-retention@test.local', '{"provider":"email"}', '{}');
@@ -29,16 +29,20 @@ INSERT INTO public.discord_role_marks (guild_id, discord_user_id, role_id, chang
 INSERT INTO public.discord_role_grants (guild_id, discord_user_id, role_id, source, source_key, state, already_had, give_before, changed_at) VALUES
   ('957000000000000001', '1', '1', 'reward', 'a waited too long', 'waiting', NULL, now() - interval '1 minute', now()),
   ('957000000000000001', '1', '1', 'reward', 'b still waits', 'waiting', NULL, now() + interval '1 minute', now() - interval '1 year'),
-  ('957000000000000001', '1', '1', 'workflow', 'c waits for good', 'waiting', NULL, NULL, now() - interval '1 year'),
   ('957000000000000001', '1', '1', 'reward', 'd done 8 days ago', 'done', false, now() - interval '1 year', now() - interval '8 days'),
   ('957000000000000001', '1', '1', 'reward', 'e done 6 days ago', 'done', false, NULL, now() - interval '6 days'),
   ('957000000000000001', '1', '1', 'reward', 'f has it for good', 'active', false, now() - interval '1 year', now() - interval '1 year'),
   ('957000000000000001', '1', '1', 'reward', 'g still has to come off', 'take', false, NULL, now() - interval '1 year');
+INSERT INTO public.discord_role_grants (guild_id, discord_user_id, role_id, source, source_key, state, expires_at, changed_at)
+  VALUES ('957000000000000001', '1', '1', 'workflow', 'c waits until its end', 'waiting', now() + interval '1 minute', now() - interval '1 year');
 INSERT INTO public.discord_invite_links (guild_id, code, gone_at) VALUES
   ('957000000000000001', 'a gone, brought nobody', now() - interval '25 hours'),
   ('957000000000000001', 'b gone, brought somebody', now() - interval '1 year'),
   ('957000000000000001', 'c works, brought nobody', NULL),
-  ('957000000000000001', 'd only just gone', now() - interval '23 hours');
+  ('957000000000000001', 'd only just gone', now() - interval '23 hours'),
+  ('957000000000000001', 'e gone, brought a crowd', now() - interval '1 year');
+INSERT INTO public.discord_invite_crowds (guild_id, code, crowd_at, people)
+  VALUES ('957000000000000001', 'e gone, brought a crowd', now() - interval '1 year', 4);
 INSERT INTO public.discord_invite_joins (guild_id, code, joined_at, left_at)
   VALUES ('957000000000000001', 'b gone, brought somebody', now() - interval '1 year', now());
 
@@ -55,11 +59,13 @@ SELECT set_eq($$SELECT twitch_segment_id FROM public.discord_schedule_events WHE
   ARRAY['29 days', '-7 days'], 'schedule events: 30 days after they started');
 SELECT set_eq($$SELECT discord_user_id FROM public.discord_role_marks WHERE guild_id = '957000000000000001'$$, ARRAY['23'], 'role marks: a day');
 SELECT set_eq($$SELECT source_key FROM public.discord_role_grants WHERE guild_id = '957000000000000001'$$,
-  ARRAY['b still waits', 'c waits for good', 'e done 6 days ago', 'f has it for good', 'g still has to come off'],
+  ARRAY['b still waits', 'c waits until its end', 'e done 6 days ago', 'f has it for good', 'g still has to come off'],
   'roles: what is over goes, and a role somebody has never does');
 SELECT set_eq($$SELECT code FROM public.discord_invite_links WHERE guild_id = '957000000000000001'$$,
-  ARRAY['b gone, brought somebody', 'c works, brought nobody', 'd only just gone'], 'invite links: gone for a day and never brought anybody in');
+  ARRAY['b gone, brought somebody', 'c works, brought nobody', 'd only just gone', 'e gone, brought a crowd'], 'invite links: gone for a day and never brought anybody in');
 
+SELECT throws_ok($$UPDATE public.discord_role_grants SET expires_at = NULL WHERE source_key = 'c waits until its end'$$, '23514', NULL,
+  'a role never waits for somebody without a last day');
 SELECT is((SELECT count(*)::integer FROM public.discord_clip_rules WHERE guild_id = '957000000000000001'), 1, 'what somebody set up stays');
 SELECT is(
   (SELECT sum(value::integer)::integer FROM jsonb_each_text(public.purge_data_past_retention()) WHERE key LIKE 'discord\_%'), 0,

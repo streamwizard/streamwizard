@@ -117,7 +117,11 @@ export const setTicketSubject = (client: DBClient, channelId: string, subject: s
 export const setTicketCategory = (client: DBClient, channelId: string, category: string) =>
   updateOpenTicket(client, channelId, { category });
 
-/** Hands the ticket to another member: they become its opener. `openerUserId` is their linked StreamWizard account, if any. */
+/**
+ * Hands the ticket to another member: they become its opener. `userId` is their
+ * linked StreamWizard account, if any. What the form holds stays with whoever
+ * the ticket was opened for (`form_discord_user_id`).
+ */
 export const setTicketOpener = (
   client: DBClient,
   channelId: string,

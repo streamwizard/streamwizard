@@ -97,8 +97,8 @@ export async function countLimitUsage(client: DBClient, owner: LimitOwner, limit
 
 /**
  * Switched-on workflows of an account that start with a slash command, not
- * counting `exceptWorkflowId`. No trigger holds this limit: compare with
- * max_commands before a workflow is saved or switched on.
+ * counting `exceptWorkflowId`. Compare with max_commands before a workflow is
+ * saved or switched on, to say what to do: the database only refuses it.
  */
 export async function countOtherCommands(client: DBClient, userId: string, exceptWorkflowId: string): Promise<number> {
   const { count, error } = await switchedOnCommands(client, userId).neq("workflow_id", exceptWorkflowId);

@@ -74,14 +74,14 @@ describe("exportUserData: rows that belong to the user through another row", () 
       commands: [{ id: "c1", custom_commands: { command: "!socials", message: "Find me there" } }],
       discord_ticket_answers: [{ id: "a1", ticket_id: "t1", label: "What happened?", value: "My overlay is black" }],
     };
-    const { client, reads } = fakeClient(tables, "300");
+    const { client, reads } = fakeClient(tables, ["300"]);
     expect(await exportUserData(client, OWNER)).toMatchObject(tables);
 
     const owners = Object.fromEntries(reads.map((read) => [read.table, read.owner]));
     expect(owners.overlay_items).toEqual(["overlay_scenes.user_id", "user-1"]);
     expect(owners.overlay_item_groups).toEqual(["overlay_scenes.user_id", "user-1"]);
     expect(owners.commands).toEqual(["channel_id", "100"]);
-    expect(owners.discord_ticket_answers).toEqual(["discord_tickets.opener_discord_user_id", "300"]);
+    expect(owners.discord_ticket_answers).toEqual(["discord_tickets.form_discord_user_id", ["300"]]);
   });
 
   test("leaves the Discord tables out without a linked Discord", async () => {
@@ -109,7 +109,7 @@ describe("exportUserData: signing in", () => {
   };
 
   test("holds what Twitch and Discord told us about the person", async () => {
-    const { client } = fakeClient({}, "300", user);
+    const { client } = fakeClient({}, ["300"], user);
     expect((await exportUserData(client, OWNER)).sign_in).toEqual({
       email: "me@example.com",
       ...at,
@@ -124,13 +124,13 @@ describe("exportUserData: signing in", () => {
 
   test("leaves out a Discord whose link isn't finished", async () => {
     const unfinished = { ...user.identities[1], id: "301", identity_data: { ...discord, link_finished: false } };
-    const { client } = fakeClient({}, null, { ...user, identities: [...user.identities, unfinished] });
+    const { client } = fakeClient({}, [], { ...user, identities: [...user.identities, unfinished] });
     expect((await exportUserData(client, OWNER)).sign_in).toMatchObject({ identities: [{ provider: "twitch" }, { provider: "discord", details: discord }] });
   });
 
   test("never holds a token, wherever one would sit", async () => {
     const leaky = { ...twitch, provider_token: "secret-1", custom_claims: { ...twitch.custom_claims, refresh_token: "secret-2" } };
-    const { client } = fakeClient({}, null, { ...user, user_metadata: leaky, identities: [{ ...user.identities[0], identity_data: leaky }] });
+    const { client } = fakeClient({}, [], { ...user, user_metadata: leaky, identities: [{ ...user.identities[0], identity_data: leaky }] });
     const { sign_in } = await exportUserData(client, OWNER);
     expect(JSON.stringify(sign_in)).not.toContain("secret-");
     expect(sign_in).toMatchObject({ last_sign_in_details: twitch, identities: [{ details: twitch }] });

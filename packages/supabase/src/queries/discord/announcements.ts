@@ -96,11 +96,12 @@ export async function unscheduleAnnouncement(client: DBClient, guildId: string, 
   return data.length > 0;
 }
 
-/** Everything due across guilds, oldest first. The scheduler claims each one before posting. */
-export async function listDueAnnouncements(client: DBClient, now = new Date()): Promise<DiscordAnnouncement[]> {
+/** Everything due in these servers, oldest first. The scheduler claims each one before posting. */
+export async function listDueAnnouncements(client: DBClient, guildIds: string[], now = new Date()): Promise<DiscordAnnouncement[]> {
   const { data, error } = await client
     .from("discord_announcements")
     .select("*")
+    .in("guild_id", guildIds)
     .eq("status", "scheduled")
     .lte("scheduled_for", now.toISOString())
     .order("scheduled_for", { ascending: true });

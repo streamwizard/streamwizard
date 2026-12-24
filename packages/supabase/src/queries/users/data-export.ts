@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { listDiscordAccountsOfUser } from "../discord/discord";
 import { EXPORT_TABLES, type ExportSpec, type OwnerKind, SECRETS_NOT_EXPORTED } from "./data-export-tables";
 
 /**
@@ -42,6 +43,7 @@ async function fetchAllPages(
     const columns = [spec.columns ?? "*", spec.embed].filter(Boolean).join(", ");
     const table = client.from(spec.table).select(columns);
     let query = typeof ownerValue === "string" ? table.eq(ownerColumn, ownerValue) : table.in(ownerColumn, ownerValue);
+    for (const [column, operator, value] of spec.only ?? []) query = query.filter(column, operator, value);
     for (const column of spec.orderBy ?? []) query = query.order(column);
     const { data, error } = await query.range(from, from + pageSize - 1);
 
@@ -108,15 +110,6 @@ const OWN_DISCORD_SERVERS: ExportSpec = {
   columns: "guild_id",
 };
 
-/** The Discord account linked to their Twitch account. It can be another one than their profile's. */
-const LINKED_VIEWER: ExportSpec = {
-  key: "discord_viewer_links",
-  table: "discord_viewer_links",
-  column: "twitch_user_id",
-  owner: "broadcaster",
-  columns: "discord_user_id",
-};
-
 /**
  * Collects everything the user owns. Rejects if any table fails — a partial
  * export that looks complete is worse than none.
@@ -125,26 +118,17 @@ export async function exportUserData(
   client: AnyClient,
   owner: { userId: string; broadcasterId: string },
 ): Promise<Record<string, unknown>> {
-  // Discord community tables are keyed by the Discord id of the linked account.
-  const { data: discord, error: discordError } = await client
-    .from("integrations_discord")
-    .select("discord_user_id")
-    .eq("user_id", owner.userId)
-    .maybeSingle();
-  if (discordError) throw new Error("data export: discord link lookup failed", { cause: discordError });
-  const discordUserId: string | null = discord?.discord_user_id ?? null;
-
+  const discordUserIds = await listDiscordAccountsOfUser(client, owner.userId).catch((error: unknown) => {
+    throw new Error("data export: Discord accounts lookup failed", { cause: error });
+  });
   const servers = (await fetchAllPages(client, OWN_DISCORD_SERVERS, owner.userId)) as { guild_id: string }[];
   const guildIds = servers.map((server) => server.guild_id);
-  const links = (await fetchAllPages(client, LINKED_VIEWER, owner.broadcasterId)) as { discord_user_id: string }[];
-  const viewerIds = new Set([...(discordUserId ? [discordUserId] : []), ...links.map((link) => link.discord_user_id)]);
 
   const ownerValues: Record<OwnerKind, OwnerValue | null> = {
     user: owner.userId,
     broadcaster: owner.broadcasterId,
-    discord: discordUserId,
+    discord: discordUserIds.length ? discordUserIds : null,
     server: guildIds.length ? guildIds : null,
-    viewer: viewerIds.size ? [...viewerIds] : null,
   };
   const specs = EXPORT_TABLES.filter((spec) => ownerValues[spec.owner] !== null);
 

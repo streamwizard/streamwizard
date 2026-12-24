@@ -9,7 +9,7 @@ export const OPEN_GRANT_STATES = ["waiting", "give", "active"];
 export const UNFINISHED_GRANT_STATES = [...OPEN_GRANT_STATES, "take"];
 
 /** Each new try means somebody else changed the row in between, which happens once at most in practice. */
-export const MAX_CHANGE_ATTEMPTS = 5;
+const MAX_CHANGE_ATTEMPTS = 5;
 
 /**
  * Changes one role grant while it is in one of `states`, based on what is in

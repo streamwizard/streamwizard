@@ -83,6 +83,7 @@ CREATE TABLE public.discord_role_grants (
   already_had boolean,
   -- How long the role stays, counted from when it is given. Null: until something ends it.
   grant_days integer CHECK (grant_days BETWEEN 1 AND 365),
+  -- The last moment to give a role that waits for its person.
   give_before timestamptz,
   expires_at timestamptz,
   attempts integer NOT NULL DEFAULT 0,
@@ -94,6 +95,8 @@ CREATE TABLE public.discord_role_grants (
   updated_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT discord_role_grants_person_check CHECK (discord_user_id IS NOT NULL OR twitch_user_id IS NOT NULL),
   CONSTRAINT discord_role_grants_member_check CHECK (discord_user_id IS NOT NULL OR state IN ('waiting', 'done')),
+  -- We don't keep who somebody is for a role they may never come back for.
+  CONSTRAINT discord_role_grants_waiting_check CHECK (state <> 'waiting' OR num_nonnulls(give_before, expires_at) > 0),
   CONSTRAINT discord_role_grants_active_check CHECK (state <> 'active' OR already_had IS NOT NULL),
   -- We only take what we gave.
   CONSTRAINT discord_role_grants_take_check CHECK (state <> 'take' OR already_had IS FALSE)
