@@ -4,6 +4,7 @@ import {
   depsFor,
   fails,
   instance,
+  page,
   reports,
   resetCloudObs,
   sent,
@@ -97,16 +98,46 @@ test("not_configured without a key to sign with, with one report", async () => {
   expect(reports.map(({ action }) => action)).toEqual(["live-sessions.cloud-obs-node"]);
 });
 
-test("what the node knows better: the instance is gone, stopped, or asked for too often", async () => {
+test("what the node knows better: the instance is stopped, or asked for too often", async () => {
   const open = (node: ReturnType<typeof answers>) => openCloudObsSession(USER, depsFor(running, node));
   const wait = (retryAfterSeconds: number) => ({ ...refused("rate_limited"), retryAfterSeconds });
-  expect(await open(answers(404))).toEqual(refused("no_instance"));
-  expect(await open(answers(409))).toEqual(refused("not_running"));
+  const stopped = { error: "Instance is not running (status: stopped)" };
+  expect(await open(answers(409, stopped))).toEqual(refused("not_running"));
   expect(await open(answers(429, {}, { "Retry-After": "7" }))).toEqual(wait(7));
   expect(await open(answers(429, {}, { "Retry-After": "86400" }))).toEqual(wait(60));
   expect(await open(answers(429, {}, { "Retry-After": "soon" }))).toEqual(wait(1));
   expect(await open(answers(429))).toEqual(wait(1));
   expect(reports).toEqual([]);
+});
+
+// The database just said that it runs, so "it isn't there" can't be passed on as the truth.
+test.each([
+  ["the node doesn't know the instance", answers(404, { error: "Instance not found" })],
+  ["something in front of the node answers 404", page(404)],
+  ["something in front of the node answers 409", page(409)],
+])("obs_unreachable, with a report, when %s", async (_name, node) => {
+  expect(await openCloudObsSession(USER, depsFor(running, node))).toEqual(refused("obs_unreachable"));
+  expect(reports).toHaveLength(1);
+});
+
+test("an answer or a ticket that is far too long is refused, and not read to its end", async () => {
+  const long = depsFor(running, ticket("t".repeat(201)));
+  expect(await openCloudObsSession(USER, long)).toEqual(refused("obs_unreachable"));
+
+  const KB = 1024;
+  let sentKb = 0;
+  const body = new ReadableStream<Uint8Array>({
+    pull(stream) {
+      if (sentKb === 0) stream.enqueue(new TextEncoder().encode('{"ticket":"t","filler":"'));
+      stream.enqueue(new Uint8Array(KB).fill(97));
+      if (++sentKb < 4 * KB) return;
+      stream.enqueue(new TextEncoder().encode('"}'));
+      stream.close();
+    },
+  });
+  const flood = depsFor(running, () => new Response(body));
+  expect(await openCloudObsSession(USER, flood)).toEqual(refused("obs_unreachable"));
+  expect(sentKb).toBeLessThan(100);
 });
 
 test("obs_unreachable for every other answer, and none", async () => {

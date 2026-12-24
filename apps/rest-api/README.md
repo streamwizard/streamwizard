@@ -271,7 +271,7 @@ The routes under `/api/live`, for the signed-in user (`src/modules/live-sessions
 | `POST /cloud-obs/session` | The address of a WebSocket to the running Cloud OBS, with a ticket for one connection | 30 |
 | `POST /ingest-sessions/reset-latency` | "Reset delay" on the dashboard, for all of the user's running streams | 10 |
 
-A failed database read is a 500 (503 for a start), never a 403 or 404, so a phone tries again instead of giving up.
+A failed database read is a 500 (503 for a start), never a 403 or 404, so a phone tries again instead of giving up. The same goes for Cloud OBS when what comes back isn't the node's own answer, such as a page of the tunnel in front of it: that is reported, and the app gets a 503 for a start and a 502 for a session.
 
 ## Good to know
 

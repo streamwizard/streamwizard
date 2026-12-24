@@ -40,25 +40,62 @@ export function nodeUrl(apiUrl: string | null, path: string): URL | null {
   return new URL(`${base.origin}${base.pathname.replace(/\/+$/, "")}${path}`);
 }
 
-interface NodeCall {
+export interface NodeAnswer {
+  status: number;
+  /** null when it isn't JSON, or longer than MAX_ANSWER_BYTES. */
+  body: unknown;
+  retryAfter: string | null;
+}
+
+interface NodeCall<Result> {
   instance: UserInstanceNode;
   userId: string;
   scope: "instances:control" | "obs:command";
   /** Under the node's address. */
   path: string;
   signal: AbortSignal;
-  /** The statuses that aren't a fault. Any other one is reported. */
-  expected: number[];
+  /**
+   * What the node's answer means. null when it isn't one the node gives here:
+   * a fault, or a page from what stands in front of the node. That is reported.
+   */
+  read: (answer: NodeAnswer) => Result | null;
 }
 
-export type NodeAnswer =
-  /** `body` is null when it isn't JSON. */
-  | { ok: true; status: number; body: unknown; retryAfter: string | null }
-  /** not_configured: rest-api has no key to sign with. gave_up: `signal` ended the call. */
+export type NodeCallResult<Result> =
+  | { ok: true; result: Result }
+  /**
+   * not_configured: rest-api has no key to sign with. gave_up: `signal` ended the
+   * call, and the node may go on with it. unreachable: the node wasn't asked, or
+   * gave no answer of its own.
+   */
   | { ok: false; reason: "not_configured" | "gave_up" | "unreachable" };
 
+/** Room for every answer of a node that is read here: a ticket, or a refusal with its code. */
+const MAX_ANSWER_BYTES = 16 * 1024;
+
+async function readJson(res: Response): Promise<unknown> {
+  const reader = res.body?.getReader();
+  if (!reader) return null;
+  const decoder = new TextDecoder();
+  let text = "";
+  let size = 0;
+  try {
+    for (let part = await reader.read(); !part.done; part = await reader.read()) {
+      size += part.value.byteLength;
+      if (size > MAX_ANSWER_BYTES) {
+        await reader.cancel();
+        return null;
+      }
+      text += decoder.decode(part.value, { stream: true });
+    }
+    return JSON.parse(text + decoder.decode());
+  } catch {
+    return null;
+  }
+}
+
 /** One POST to the node of an instance. Never throws. */
-export async function callNode(deps: CloudObsDeps, call: NodeCall): Promise<NodeAnswer> {
+export async function callNode<Result>(deps: CloudObsDeps, call: NodeCall<Result>): Promise<NodeCallResult<Result>> {
   const { instance, userId, scope } = call;
   // Its own words, not the error's: that one can quote the key or the address.
   const report = (problem: string) =>
@@ -80,6 +117,9 @@ export async function callNode(deps: CloudObsDeps, call: NodeCall): Promise<Node
     report("NODE_TOKEN_SIGNING_JWK is missing, unreadable or another app's key");
     return { ok: false, reason: "not_configured" };
   }
+  // Nothing was sent yet, so the node won't go on with it.
+  if (call.signal.aborted) return { ok: false, reason: "unreachable" };
+  let answer: NodeAnswer;
   try {
     const res = await deps.fetch(url.href, {
       method: "POST",
@@ -87,12 +127,15 @@ export async function callNode(deps: CloudObsDeps, call: NodeCall): Promise<Node
       redirect: "error",
       signal: call.signal,
     });
-    if (!call.expected.includes(res.status)) report(`it ${res.status < 500 ? "refused" : "failed"} (${res.status})`);
-    const body: unknown = await res.json().catch(() => null);
-    return { ok: true, status: res.status, body, retryAfter: res.headers.get("Retry-After") };
+    answer = { status: res.status, body: await readJson(res), retryAfter: res.headers.get("Retry-After") };
   } catch (err) {
     if (call.signal.aborted) return { ok: false, reason: "gave_up" };
     report(`no answer (${(err as { code?: string }).code ?? (err as Error).name})`);
     return { ok: false, reason: "unreachable" };
   }
+  const result = call.read(answer);
+  if (result !== null) return { ok: true, result };
+  const { status } = answer;
+  report(`it ${status >= 500 ? "failed" : status >= 400 ? "refused" : "gave no usable answer"} (${status})`);
+  return { ok: false, reason: "unreachable" };
 }
