@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, mock, spyOn, test } from "bun:test";
 import path from "node:path";
 import { Axios } from "axios";
+import { redirect } from "next/navigation";
 import { NextRequest } from "next/server";
 
 // Every server action and route handler checks the session itself, before it
@@ -142,6 +143,10 @@ beforeAll(() => {
     checks.push("getAuthContext");
     throw new Error("Unauthenticated");
   });
+  spyOn(auth, "getAuthContextOrRedirect").mockImplementation(async () => {
+    checks.push("getAuthContextOrRedirect");
+    redirect("/login");
+  });
   spyOn(auth, "tryUser").mockImplementation(async () => {
     checks.push("tryUser");
     return null;
@@ -188,7 +193,7 @@ describe("every server action refuses a signed-out caller before anything else",
 
     for (const [name, action] of actions) {
       const wordless = WORDLESS[name];
-      const allowed = ACCOUNT_ACTIONS.includes(name) ? ["tryUser"] : ["tryAuthContext", "getAuthContext"];
+      const allowed = ACCOUNT_ACTIONS.includes(name) ? ["tryUser"] : ["tryAuthContext", "getAuthContext", "getAuthContextOrRedirect"];
       // No arguments: an action that looks at its input first answers about the
       // input, or never asks for the session.
       for (const input of wordless ? [[], wordless.input] : [[]]) {

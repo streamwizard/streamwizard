@@ -50,7 +50,7 @@ All three use the Next.js App Router (Next 16, which differs from older docs: re
 
 - Route groups: `(public)`, `(auth)`, `(protected)` dashboard, and `api`. `src/proxy.ts` plus the `(protected)` layout gate signed-in routes.
 - **Mutations are server actions in `src/actions/`**, following one pattern:
-  1. `getAuthContext()` (throws) or `tryAuthContext()` (returns `null`) from `src/lib/auth.ts` gives `{ supabase, user, broadcasterId }`.
+  1. `getAuthContext()` (throws) or `tryAuthContext()` (returns `null`) from `src/lib/auth.ts`, or `getAuthContextOrRedirect()` in an action that ends on another page, gives `{ supabase, user, broadcasterId }`.
   2. Validate input with Zod (schemas in `src/schemas/`).
   3. Call a `@repo/supabase/queries/*` function.
   4. Return a plain `{ data, error }` or `{ success, error }`. Do not throw to the client.

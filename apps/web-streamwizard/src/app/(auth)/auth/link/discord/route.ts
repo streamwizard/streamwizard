@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { createClient } from "@repo/supabase/next/server";
+import { isAuthOutage } from "@repo/supabase/auth/auth-outage";
 import { reportError } from "@repo/sentry";
 import { env } from "@/lib/env";
 import { discordConsentUrl } from "@/server/discord/link";
@@ -18,6 +19,11 @@ export async function GET(request: Request) {
   const supabase = await createClient();
 
   const { data: userData, error: userError } = await supabase.auth.getUser();
+  // No answer from Supabase Auth isn't "signed out".
+  if (isAuthOutage(userError)) {
+    reportError(userError, "auth/link/discord: the session check failed");
+    return NextResponse.redirect(`${origin}/error?code=discord_link`);
+  }
   if (userError || !userData.user) {
     return NextResponse.redirect(`${origin}/login?next=${encodeURIComponent("/auth/link/discord")}`);
   }

@@ -77,6 +77,7 @@ export type SetupBlockerAnswer =
 // `other_channel`: they came back with another channel than the account's own.
 // `no_channel`: the account has none. `second_twitch_account` and
 // `other_sign_in_method`: the database's rules for sign-in methods said no.
+// `account_banned`: we banned the account.
 export type LoginFailure =
   | "not_started"
   | "access_denied"
@@ -88,6 +89,7 @@ export type LoginFailure =
   | "no_channel"
   | "second_twitch_account"
   | "other_sign_in_method"
+  | "account_banned"
   | "token_save_failed";
 
 // The parts of the dashboard, for "which part do people come for".

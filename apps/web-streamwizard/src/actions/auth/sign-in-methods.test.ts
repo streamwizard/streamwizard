@@ -75,6 +75,7 @@ const user = { id: "11111111-0000-4000-8000-0000000000aa" };
 const auth = await import("@/lib/auth");
 spyOn(auth, "tryAuthContext").mockImplementation((async () =>
   signedIn ? { user: { ...user, identities }, broadcasterId: CHANNEL, supabase } : null) as never);
+spyOn(auth, "getAuthContextOrRedirect").mockImplementation((async () => ({ user, broadcasterId: CHANNEL, supabase })) as never);
 spyOn(auth, "tryUser").mockImplementation((async () => (signedIn ? user : null)) as never);
 spyOn(await import("@/lib/tracking/track"), "track").mockImplementation(async () => {});
 spyOn(await import("@/lib/overlays/ws-revoke"), "revokeWsSockets").mockImplementation(

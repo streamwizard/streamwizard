@@ -48,6 +48,13 @@ describe("/auth/link/discord", () => {
     expect(report).toHaveBeenCalledTimes(2);
   });
 
+  test("says it isn't working when Supabase Auth doesn't answer, instead of asking for a login", async () => {
+    getUser.mockResolvedValue({ data: { user: null }, error: { name: "AuthRetryableFetchError", status: 0 } });
+    expect(await destination()).toBe("/error?code=discord_link");
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(startLink).not.toHaveBeenCalled();
+  });
+
   test("a signed-out visitor logs in first and comes back", async () => {
     getUser.mockResolvedValue({ data: { user: null }, error: { name: "AuthSessionMissingError", status: 400 } });
     expect(await destination()).toBe("/login?next=%2Fauth%2Flink%2Fdiscord");

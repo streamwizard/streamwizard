@@ -5,7 +5,7 @@ import { headers } from "next/headers";
 
 import type { TwitchScopeFeature } from "@repo/schemas/twitch-scopes";
 import { countActionError } from "@/lib/action-error";
-import { tryAuthContext } from "@/lib/auth";
+import { getAuthContextOrRedirect } from "@/lib/auth";
 import { reportAndRedirect } from "@/lib/report-redirect";
 import { safeNextPath } from "@repo/supabase/auth/safe-next-path";
 import { twitchAuthorizationUrl } from "@/lib/twitch/twitch-authorize";
@@ -22,9 +22,7 @@ import { authorizeTwitchFeatureSchema } from "@/schemas/auth";
  * The callback route overwrites the stored tokens and records the new scopes.
  */
 export async function authorizeTwitchFeature(features: (TwitchScopeFeature | "base")[], next?: string | null) {
-  const ctx = await tryAuthContext();
-  if (!ctx) redirect("/login");
-  const { supabase } = ctx;
+  const { supabase } = await getAuthContextOrRedirect();
 
   const parsed = authorizeTwitchFeatureSchema.safeParse({ features, next });
   if (!parsed.success) redirect("/dashboard");

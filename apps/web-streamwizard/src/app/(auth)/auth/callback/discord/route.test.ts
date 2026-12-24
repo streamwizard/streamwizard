@@ -107,7 +107,34 @@ describe("Discord callback", () => {
     expect(await reasonFor({ ...refused, next: "/dashboard?onboarding=discord" })).toBe("unverified_address");
     // Only as an error, and only these exact words.
     expect(await reasonFor({ error_description: "unverified_address" })).toBe("missing_code");
-    expect(await reasonFor({ error: "server_error", error_description: "Error creating identity" })).toBe("missing_code");
+    expect(await reasonFor({ error: "server_error", error_description: "Error creating identity" })).toBe("provider_error");
+    expect(link).not.toHaveBeenCalled();
+  });
+
+  it("says when the Discord account is taken, or already on this account", async () => {
+    const exists = { error: "server_error", error_code: "identity_already_exists" };
+    expect(await reasonFor({ ...exists, error_description: "Identity is already linked to another user" })).toBe("already_linked");
+    expect(await reasonFor({ ...exists, error_description: "Identity is already linked" })).toBe("already_connected");
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it("reports any other error of Supabase Auth, and doesn't call it a missing code or a no", async () => {
+    const refusals: Record<string, string>[] = [
+      { error: "server_error", error_code: "unexpected_failure", error_description: "Error creating identity" },
+      { error: "invalid_request", error_code: "bad_oauth_state" },
+      { error: "access_denied", error_code: "user_banned", error_description: "User is banned" },
+    ];
+    for (const [index, refusal] of refusals.entries()) {
+      expect(await reasonFor({ ...refusal, next: "/dashboard?onboarding=discord" })).toBe("provider_error");
+      expect(report).toHaveBeenCalledTimes(index + 1);
+    }
+    expect(link).not.toHaveBeenCalled();
+  });
+
+  it("doesn't blame the visitor's browser when Supabase Auth didn't answer", async () => {
+    exchange.mockResolvedValue({ data: { session: null, user: null }, error: { name: "AuthRetryableFetchError", status: 0 } });
+    expect(await reasonFor({ code: "code" })).toBe("link_failed");
+    expect(report).toHaveBeenCalledTimes(1);
     expect(link).not.toHaveBeenCalled();
   });
 

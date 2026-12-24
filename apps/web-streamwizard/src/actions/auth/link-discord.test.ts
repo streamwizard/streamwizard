@@ -4,6 +4,7 @@ import * as sentry from "@repo/sentry";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import * as discordQueries from "@repo/supabase/queries/discord/discord";
 import * as userQueries from "@repo/supabase/queries/users/user";
+import { redirect } from "next/navigation";
 import * as auth from "@/lib/auth";
 import * as tracking from "@/lib/tracking/track";
 import * as roles from "@/server/discord/roles";
@@ -24,7 +25,7 @@ mock.module("next/headers", () => ({ ...realHeaders, headers: async () => new He
 const realCache = { ...(await import("next/cache")) };
 mock.module("next/cache", () => ({ ...realCache, revalidatePath: () => {} }));
 
-const signedIn = spyOn(auth, "tryAuthContext");
+const signedIn = spyOn(auth, "getAuthContextOrRedirect");
 const startLink = spyOn(userQueries, "startDiscordLink");
 const integration = spyOn(userQueries, "getDiscordIntegrationByUserId");
 const guildSettings = spyOn(discordQueries, "getGuildSettings");
@@ -85,7 +86,7 @@ describe("linkDiscord", () => {
   });
 
   test("asks nothing of Discord for a signed-out caller", async () => {
-    signedIn.mockResolvedValue(null);
+    signedIn.mockImplementation(async () => redirect("/login"));
     expect(await destination(linkDiscord())).toBe("/login");
     expect(startLink).not.toHaveBeenCalled();
     expect(linkIdentity).not.toHaveBeenCalled();
@@ -109,7 +110,7 @@ describe("reassignDiscordRole", () => {
   });
 
   test("gives no role to a signed-out caller, or without a linked account", async () => {
-    signedIn.mockResolvedValueOnce(null);
+    signedIn.mockImplementationOnce(async () => redirect("/login"));
     expect(await destination(reassignDiscordRole())).toBe("/login");
 
     integration.mockResolvedValue({ data: null, error: { code: "PGRST116" } } as never);

@@ -33,6 +33,18 @@ it("starts a new Discord link when the button is pressed, not when the page is s
   expect(buttons.map((props) => props.prefetch)).toEqual([false, false]);
 });
 
+it("tells a banned account so, not that it said no", async () => {
+  const text = await textFor("account_banned");
+  expect(text).toContain("This StreamWizard account is banned");
+  expect(text).not.toContain("YOU BLOCKED US");
+});
+
+it("says what a refused Discord link needs", async () => {
+  expect(await textFor("already_linked", "discord")).toContain("connected to a different StreamWizard account");
+  expect(await textFor("already_connected", "discord")).toContain("already on your StreamWizard account");
+  expect(await textFor("provider_error", "discord")).toContain("so we saved nothing. Try again in a minute.");
+});
+
 it("says what to do about a sign-in method the account can't have", async () => {
   expect(await textFor("second_twitch_account")).toContain("an account has one channel");
   expect(await textFor("unverified_address", "discord")).toContain("Confirm your email address at Discord first, then try again.");

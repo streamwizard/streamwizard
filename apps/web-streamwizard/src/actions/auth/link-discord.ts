@@ -14,7 +14,7 @@ import { dropDiscordLink } from "@/server/discord/unlink";
 import { env } from "@/lib/env";
 import { reportAndRedirect } from "@/lib/report-redirect";
 import { safeNextPath } from "@repo/supabase/auth/safe-next-path";
-import { tryAuthContext } from "@/lib/auth";
+import { getAuthContextOrRedirect } from "@/lib/auth";
 import { nextPathSchema } from "@/schemas/auth";
 
 function failAndRedirect(error: unknown, destination = "/error"): never {
@@ -23,9 +23,7 @@ function failAndRedirect(error: unknown, destination = "/error"): never {
 }
 
 export async function linkDiscord(next?: string) {
-  const ctx = await tryAuthContext();
-  if (!ctx) redirect("/login");
-  const { supabase, user } = ctx;
+  const { supabase, user } = await getAuthContextOrRedirect();
   const parsedNext = nextPathSchema.safeParse(next);
 
   const headersList = await headers();
@@ -50,9 +48,7 @@ export async function linkDiscord(next?: string) {
 // it was removed manually or never landed (no OAuth needed — the role is
 // assigned directly via the bot, see server/discord/roles.ts).
 export async function reassignDiscordRole() {
-  const ctx = await tryAuthContext();
-  if (!ctx) redirect("/login");
-  const { supabase, user } = ctx;
+  const { supabase, user } = await getAuthContextOrRedirect();
 
   const { data: integration, error: integrationError } = await getDiscordIntegrationByUserId(supabase, user.id);
   if (integrationError || !integration?.discord_user_id) {
@@ -83,9 +79,7 @@ export async function reassignDiscordRole() {
 }
 
 export async function unlinkDiscord() {
-  const ctx = await tryAuthContext();
-  if (!ctx) redirect("/login");
-  const { supabase, user } = ctx;
+  const { supabase, user } = await getAuthContextOrRedirect();
 
   const { data: identitiesData, error: identitiesError } = await supabase.auth.getUserIdentities();
   if (identitiesError) {
