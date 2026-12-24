@@ -23,6 +23,7 @@ import { endIngestSessionOnWsServer, postInternalBroadcast, registerIngestSessio
 import { findServableSession } from "@/modules/ingest-nodes/live-sessions";
 import { NODE_REQUEST_RATE } from "@/modules/ingest-nodes/lookup-limits";
 import type { OpenIngestSessionInput } from "@/modules/ingest-nodes/schemas";
+import { accountHasLiveAccess } from "@/modules/live-sessions/access";
 
 // An ingest node opens a session when a streamer connects and ends it when
 // they leave. The node never names the user: it comes from the stream key or the
@@ -105,6 +106,12 @@ async function liveSessionOwner(nodeId: string, wireId: string): Promise<Session
   };
 }
 
+/** The owner of a stream key, if that account may stream now: the same rule as for a phone's live session. */
+async function streamKeyOwner(streamKey: string): Promise<StreamKeyOwner | null> {
+  const owner = await getStreamKeyOwner(supabase, streamKey, CLOUD_OBS_PRODUCT);
+  return owner && (await accountHasLiveAccess(owner.user_id)) ? owner : null;
+}
+
 /**
  * Inserts the session row. A live session has one open row per node, so the row
  * this node left open (it asked again after a lost answer, or restarted) is
@@ -147,7 +154,7 @@ export async function openSession(
     owner =
       input.protocol === "swl"
         ? await liveSessionOwner(nodeId, input.live_session_id)
-        : await getStreamKeyOwner(supabase, input.stream_key, CLOUD_OBS_PRODUCT);
+        : await streamKeyOwner(input.stream_key);
   } catch (err) {
     // A database error is not a miss.
     reportSessionError(err, context, { nodeId });
@@ -220,7 +227,7 @@ export async function lookupSrtPassphrase(
   streamKey: string,
 ): Promise<{ ok: true; srt_passphrase: string | null } | { ok: false; reason: "rate_limited" | "invalid_key" | "failed" }> {
   try {
-    const owner = await getStreamKeyOwner(supabase, streamKey, CLOUD_OBS_PRODUCT);
+    const owner = await streamKeyOwner(streamKey);
     return owner ? { ok: true, srt_passphrase: owner.srt_passphrase } : countMiss(nodeId);
   } catch (err) {
     reportSessionError(err, "ingest-nodes.srt-passphrase", { nodeId });
@@ -231,10 +238,11 @@ export async function lookupSrtPassphrase(
 /**
  * GET /api/ingest-nodes/sessions/:id: may this running session go on? Its
  * current output keys and its key's current SRT passphrase if so (the node ends
- * a stream that came in with another one). "revoked" when it could not be opened again: it
- * ended, its key was deleted, turned off or rotated, or the plan is gone. The
- * node then ends the stream. It keeps the stream on anything else, so an error
- * is never answered as "revoked".
+ * a stream that came in with another one; null for a phone's session, as at the
+ * open). "revoked" when it could not be opened again: it ended, its key was
+ * deleted, turned off or rotated, the plan is gone, or the account is banned or
+ * deleted. The node then ends the stream. It keeps the stream on anything else,
+ * so an error is never answered as "revoked".
  */
 export async function checkSession(
   nodeId: string,
@@ -251,6 +259,7 @@ export async function checkSession(
   let session: Awaited<ReturnType<typeof getValidIngestSession>>;
   try {
     session = await getValidIngestSession(supabase, sessionId, nodeId, CLOUD_OBS_PRODUCT);
+    if (session && !(await accountHasLiveAccess(session.user_id))) session = null;
   } catch (err) {
     reportSessionError(err, context, { nodeId });
     return { ok: false, reason: "failed" };

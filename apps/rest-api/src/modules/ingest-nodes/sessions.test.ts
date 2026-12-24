@@ -238,6 +238,20 @@ describe("POST /sessions", () => {
     expect(sessions.size).toBe(0);
   });
 
+  it("a key of an account without access gets the same 403, also while the key is still on", async () => {
+    hasAccess.mockResolvedValue(false);
+    expect((await open()).status).toBe(403);
+    expect(sessions.size).toBe(0);
+    expect(hasAccess.mock.calls).toEqual([[USER]]);
+  });
+
+  it("an account that can't be read is a 500 and not counted as a wrong key", async () => {
+    hasAccess.mockRejectedValue(new Error("open: ban read refused"));
+    for (let i = 0; i < 31; i++) expect((await open()).status).toBe(500);
+    hasAccess.mockResolvedValue(false);
+    expect((await open()).status).toBe(403);
+  });
+
   it("carries the key's SRT passphrase", async () => {
     passphrase = "Secret-pass-123";
     expect(await (await open()).json()).toMatchObject({ srt_passphrase: "Secret-pass-123" });
@@ -465,6 +479,14 @@ describe("POST /srt-passphrase", () => {
     expect((await lookup("nope")).status).toBe(403);
     // Asked again and again, reported once, and never with the key.
     expect(report.mock.calls).toEqual([[expect.any(Error), "ingest-nodes.srt-passphrase", { nodeId: NODE_A }]]);
+  });
+
+  it("a key of an account without access is refused as at the open; one that can't be read is a 500", async () => {
+    passphrase = "Secret-pass-123";
+    hasAccess.mockResolvedValue(false);
+    expect((await lookup("good-key")).status).toBe(403);
+    hasAccess.mockRejectedValue(new Error("passphrase: ban read refused"));
+    expect((await lookup("good-key")).status).toBe(500);
   });
 
   it("wrong keys count together with the ones at the open; a good key is always answered", async () => {
