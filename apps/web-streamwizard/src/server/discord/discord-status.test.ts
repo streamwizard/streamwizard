@@ -1,6 +1,10 @@
-import { describe, expect, it, mock } from "bun:test";
+import { afterAll, describe, expect, it, mock } from "bun:test";
 
-mock.module("@repo/sentry", () => ({ reportError: () => {} }));
+const realSentry = { ...(await import("@repo/sentry")) };
+mock.module("@repo/sentry", () => ({ ...realSentry, reportError: () => {} }));
+afterAll(() => {
+  mock.module("@repo/sentry", () => realSentry);
+});
 
 const { getDiscordStatus } = await import("./discord-status");
 

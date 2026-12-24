@@ -1,4 +1,4 @@
-import { beforeEach, expect, test } from "bun:test";
+import { afterAll, beforeEach, expect, test } from "bun:test";
 import { useOverlayStore } from "./overlay-editor-store";
 import { makeItem, makeScene } from "./overlay-editor-store.test-kit";
 
@@ -11,6 +11,9 @@ beforeEach(() => {
   state().setScene(makeScene([makeItem("a", 0), makeItem("b", 1), makeItem("c", 2)]));
   state().setWorkflowUses([{ itemId: "b", workflowName: "Raid hype" }]);
 });
+
+// The store is shared with the other test files.
+afterAll(() => state().setWorkflowUses([]));
 
 test("an element no workflow uses goes right away", () => {
   state().removeItem("a");
