@@ -41,7 +41,8 @@ it("tells a banned account so, not that it said no", async () => {
 
 it("says what a refused Discord link needs", async () => {
   expect(await textFor("already_linked", "discord")).toContain("connected to a different StreamWizard account");
-  expect(await textFor("already_connected", "discord")).toContain("already on your StreamWizard account");
+  // Also what a second tab gets while the first one's try isn't finished.
+  expect(await textFor("already_connected", "discord")).toContain("If they don&#x27;t, an earlier try got in the way, so try again.");
   expect(await textFor("provider_error", "discord")).toContain("so we saved nothing. Try again in a minute.");
 });
 

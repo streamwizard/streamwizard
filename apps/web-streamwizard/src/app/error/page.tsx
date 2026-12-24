@@ -31,6 +31,13 @@ const CODE_COPY: Record<string, Copy> = {
     retryHref: "/auth/link/discord",
     retryLabel: "Try connecting again",
   },
+  // Supabase Auth doesn't take the approval any more (redirects in next.config.ts).
+  expired: {
+    title: "That approval didn't count",
+    body: "An approval at Twitch or Discord is good for five minutes, and for one try. Start again where you left off: log in, or connect Discord from your settings.",
+    retryHref: "/dashboard",
+    retryLabel: "Back to StreamWizard",
+  },
   auth: {
     title: "Couldn't sign you in",
     body: "The login handshake didn't finish. Not your Wi-Fi, and probably not your fault. Give it another shot.",

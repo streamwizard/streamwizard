@@ -40,6 +40,19 @@ const nextConfig = {
     "/guides/**": ["./src/app/fonts/Geist-*.ttf"],
   },
   skipTrailingSlashRedirect: true,
+  // An approval at Twitch or Discord that came too late, or a second time.
+  // Supabase Auth then no longer knows which callback it was for and sends the
+  // visitor to the site's own address.
+  async redirects() {
+    return [
+      {
+        source: "/",
+        has: [{ type: "query", key: "error_code", value: "(bad_oauth_state|flow_state_.*)" }],
+        destination: "/error?code=expired",
+        permanent: false,
+      },
+    ];
+  },
   async headers() {
     return [
       {

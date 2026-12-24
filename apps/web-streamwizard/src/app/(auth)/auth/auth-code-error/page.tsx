@@ -30,11 +30,11 @@ const NO_MATCH_COPY =
 const REASON_COPY: Record<Provider, Record<string, string>> = {
   discord: {
     missing_code: "Discord didn't send back a login code. The link probably expired before you clicked it.",
-    exchange_failed: "This connection was started in another browser, or more than five minutes ago, so we didn't save it. Start again from your own StreamWizard settings. If your Discord shows as taken, wait ten minutes and try again.",
+    exchange_failed: "This connection was started in another browser or an older tab, or more than five minutes ago, so we didn't save it. Start again from your own StreamWizard settings. If your Discord shows as taken, wait ten minutes and try again.",
     missing_identity: "Discord didn't hand over enough profile info for us to link your account.",
     link_failed: "We had your Discord info but couldn't save the connection. That's on us.",
     already_linked: "That Discord account is already connected to a different StreamWizard account. Disconnect it there first, or use a different Discord account. Did a connection just go wrong? Wait ten minutes and try again.",
-    already_connected: "That Discord account is already on your StreamWizard account, so there's nothing to do. Want to connect it again anyway? Disconnect Discord in your settings first.",
+    already_connected: "That Discord account is already on your StreamWizard account. If your settings show it as connected, there's nothing to do. If they don't, an earlier try got in the way, so try again.",
     unverified_address: "Discord hasn't confirmed the email address on that account yet. Confirm your email address at Discord first, then try again.",
     access_denied: "You hit Cancel instead of Authorize. Respect the commitment, but the bot still can't find you in the server.",
     provider_error: "Discord sent back an error instead of a connection, so we saved nothing. Try again in a minute.",
