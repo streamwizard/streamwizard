@@ -52,6 +52,13 @@ async function fetchAllPages(
   return rows;
 }
 
+const SECRET_KEY = /token|secret|password/i;
+
+/** What Twitch or Discord told Supabase Auth about the person. It keeps no tokens in here; a key that names one stays out. */
+function withoutSecrets(details: Record<string, unknown> | undefined): Record<string, unknown> {
+  return JSON.parse(JSON.stringify(details ?? {}, (key, value) => (SECRET_KEY.test(key) ? undefined : value)));
+}
+
 /** Sign-in details from Supabase Auth, without tokens or factors' secrets. */
 async function fetchSignInDetails(client: AnyClient, userId: string): Promise<Record<string, unknown> | null> {
   const { data, error } = await client.auth.admin.getUserById(userId);
@@ -62,12 +69,17 @@ async function fetchSignInDetails(client: AnyClient, userId: string): Promise<Re
     email: user.email ?? null,
     created_at: user.created_at,
     last_sign_in_at: user.last_sign_in_at ?? null,
+    last_sign_in_details: withoutSecrets(user.user_metadata),
     providers: user.app_metadata?.providers ?? [],
-    identities: (user.identities ?? []).map((identity) => ({
-      provider: identity.provider,
-      created_at: identity.created_at ?? null,
-      last_sign_in_at: identity.last_sign_in_at ?? null,
-    })),
+    // A Discord whose link isn't finished isn't one of the user's yet (20270226210000).
+    identities: (user.identities ?? [])
+      .filter((identity) => identity.identity_data?.link_finished !== false)
+      .map((identity) => ({
+        provider: identity.provider,
+        created_at: identity.created_at ?? null,
+        last_sign_in_at: identity.last_sign_in_at ?? null,
+        details: withoutSecrets(identity.identity_data),
+      })),
   };
 }
 

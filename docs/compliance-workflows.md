@@ -122,6 +122,10 @@ The job is off unless `POSTHOG_PROJECT_ID` and `POSTHOG_DELETE_API_KEY` (scopes 
 
 What PostHog does itself: session recordings go after 30 days (project settings, Replay), and events without a profile, of visitors who never signed in, stay as long as the PostHog plan keeps events.
 
+### 1.6 Download my data (Art. 15 and 20)
+
+**Dashboard → Settings → Account → Download my data** gives an account holder their data as one JSON file. The tables are listed in `packages/supabase/src/queries/users/data-export-tables.ts`, with the ones left out and why. `sign_in` comes from Supabase Auth: the address, and per sign-in method what Twitch or Discord told us (name, account id, picture, email address). Tokens and keys are never in the file; it names the ones that exist.
+
 ---
 
 ## 2. Manual erasure
