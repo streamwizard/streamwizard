@@ -123,8 +123,9 @@ export const env = createEnv({
     // Separate from NEXT_PUBLIC_CDN_URL, which serves our own static assets.
     NEXT_PUBLIC_ASSET_CDN_URL: z.string().url().optional(),
     NEXT_PUBLIC_DOCS_URL: z.string().url().optional(),
-    // Shown in the IRL setup when the user has no ingest node with a public
-    // host or Tailscale IP yet (placeholders otherwise).
+    // Used while no ingest node with a public host or Tailscale IP is linked.
+    // Without NEXT_PUBLIC_INGEST_HOST the stream keys page then says that no
+    // server is set up.
     NEXT_PUBLIC_INGEST_HOST: z.string().min(1).optional(),
     NEXT_PUBLIC_OBS_PULL_HOST: z.string().min(1).optional(),
     // SRT latency of the OBS pull from the ingest node (lib/obs/obs-irl.ts).

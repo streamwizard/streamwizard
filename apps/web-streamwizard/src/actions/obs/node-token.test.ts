@@ -72,6 +72,11 @@ test("refuses admin scopes", async () => {
   expect(await mintNodeTokenAction(MINE, "admin:instances")).toEqual({ data: null, error: "Invalid request" });
 });
 
+test("refuses obs:command, which only rest-api signs", async () => {
+  // @ts-expect-error the client can send any string
+  expect(await mintNodeTokenAction(MINE, "obs:command")).toEqual({ data: null, error: "Invalid request" });
+});
+
 test("refuses an instance id that isn't a uuid", async () => {
   expect(await mintNodeTokenAction("../instances", "files")).toEqual({ data: null, error: "Invalid request" });
 });

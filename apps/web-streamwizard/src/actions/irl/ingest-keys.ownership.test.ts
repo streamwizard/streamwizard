@@ -85,8 +85,8 @@ const rowOf = (table: string, id: string) => tables[table]!.find((row) => row.id
 beforeEach(() => {
   tables = {
     ingest_stream_keys: [
-      { id: MY_KEY, user_id: ME, label: "Camera", stream_key_hash: "my hash" },
-      { id: OTHER_KEY, user_id: OTHER, label: "Their camera", stream_key_hash: "their hash" },
+      { id: MY_KEY, user_id: ME, label: "Camera", stream_key_hash: "my hash", stream_key_prefix: "a3f9c2e1" },
+      { id: OTHER_KEY, user_id: OTHER, label: "Their camera", stream_key_hash: "their hash", stream_key_prefix: "b4e8d3f2" },
     ],
     ingest_output_keys: [
       outputKey(MY_OUTPUT, ME, MY_KEY, "my secret"),
@@ -128,7 +128,29 @@ describe("ingest keys", () => {
 
     expect(await ingest.deleteIngestKey(MY_KEY)).toEqual({ error: null });
     expect(rowOf("ingest_stream_keys", MY_KEY)).toBeUndefined();
-    expectOnlyMe(2);
+    // Each time: two questions about a running stream, then the delete.
+    expectOnlyMe(6);
+  });
+
+  test("a key with a stream on it stays", async () => {
+    tables.ingest_sessions = [{ id: "s", user_id: ME, key_id: MY_KEY, started_at: new Date().toISOString(), ended_at: null }];
+    expect((await ingest.deleteIngestKey(MY_KEY)).error).toContain("streaming right now");
+    expect(rowOf("ingest_stream_keys", MY_KEY)).toBeDefined();
+    expectOnlyMe(1);
+  });
+
+  test("a passphrase goes on the caller's own key, stored encrypted, and on nobody else's", async () => {
+    const passphrase = "correct-horse-battery";
+    expect((await ingest.setSrtPassphrase(OTHER_KEY, passphrase)).error).toBe("Key not found");
+    expect(rowOf("ingest_stream_keys", OTHER_KEY)).not.toHaveProperty("srt_passphrase_ciphertext");
+
+    expect(await ingest.setSrtPassphrase(MY_KEY, passphrase)).toEqual({ error: null });
+    expect(rowOf("ingest_stream_keys", MY_KEY)?.srt_passphrase_ciphertext).toBeString();
+    expect(JSON.stringify(tables)).not.toContain(passphrase);
+
+    expect(await ingest.setSrtPassphrase(MY_KEY, null)).toEqual({ error: null });
+    expect(rowOf("ingest_stream_keys", MY_KEY)?.srt_passphrase_ciphertext).toBeNull();
+    expectOnlyMe(5);
   });
 
   test("a new key and its output key belong to the caller", async () => {
