@@ -87,7 +87,7 @@ If you find yourself writing one of these again, import it instead.
 
 ## Secrets
 
-Overlay URLs, stream keys, ingest keys and subscriber tokens are secrets. Any
+Overlay URLs, stream keys, SRT passphrases and subscriber tokens are secrets. Any
 page that tells someone to copy one carries the warning snippet, and no
 screenshot ever shows one.
 
