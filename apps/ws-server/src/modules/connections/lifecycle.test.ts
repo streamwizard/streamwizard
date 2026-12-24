@@ -12,7 +12,8 @@ process.env.SUPABASE_SECRET_KEY ??= "test-secret";
 const serviceAuth = await import("@/middleware/service-auth");
 const { rooms } = await import("@/modules/rooms/rooms");
 const { getBotSockets } = await import("@/modules/monitor/broadcast");
-const { revokeUser, REVOKED_CLOSE_CODE } = await import("@/modules/revoke/revoke");
+const ingestNodes = await import("@repo/supabase/queries/ingest/nodes");
+const { revokeUser, sweepCredentials, REVOKED_CLOSE_CODE } = await import("@/modules/revoke/revoke");
 const { revokeRoutes } = await import("@/modules/revoke/routes");
 const { websocketHandlers } = await import("./socket");
 
@@ -74,8 +75,23 @@ describe("an ingest node", () => {
     mock.restore();
   });
 
+  const nodeSocket = (ingestNodeId: string) => open({ role: "ingest-node", userId: "_bot", ingestNodeId });
+
+  test("loses its socket within the minute once it isn't linked any more", async () => {
+    const linked = spyOn(ingestNodes, "selectLinkedIngestNodeIds").mockRejectedValueOnce(new Error("db down"));
+    const [revoked, other] = [nodeSocket(NODE_A), nodeSocket(NODE_B)];
+
+    // A failed read says nothing about the nodes.
+    expect(await sweepCredentials()).toBe(0);
+
+    linked.mockResolvedValue([NODE_B]);
+    expect(await sweepCredentials()).toBe(1);
+    expect(revoked.closedWith).toEqual([REVOKED_CLOSE_CODE]);
+    expect(other.closedWith).toEqual([]);
+    websocketHandlers.close(other.ws);
+  });
+
   test("loses every socket when it is revoked, and no other node does", async () => {
-    const nodeSocket = (ingestNodeId: string) => open({ role: "ingest-node", userId: "_bot", ingestNodeId });
     const revoked = [nodeSocket(NODE_A), nodeSocket(NODE_A)];
     const other = nodeSocket(NODE_B);
 

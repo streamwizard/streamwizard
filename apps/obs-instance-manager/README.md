@@ -288,7 +288,7 @@ The server listens on `PORT` (default `3000`) and logs the port on startup.
 | Variable | Description |
 |---|---|
 | `NODE_ID` | The `obs_nodes.id` row this process represents. Required: every instance-manager process serves exactly one node. |
-| `NODE_API_KEY` | This node's key for authenticating to `streamwizard-api` (issued by the panel at claim time) |
+| `NODE_API_KEY` | This node's key for authenticating to `streamwizard-api` (issued by the panel at claim time). To replace it, use **Key** on web-admin's `/obs?tab=manage`: it gives a command that changes this line and restarts only the `api` container |
 | `REST_API_URL` | Base URL of the panel's `streamwizard-api` |
 | `S3_ENDPOINT` | Endpoint of the bucket with OBS configs and plugins. Required: the manager doesn't start without it. No keys: temporary credentials come from rest-api |
 | `S3_BUCKET`, `S3_REGION` | That bucket and its region |

@@ -2,7 +2,7 @@
 
 import { randomUUID } from "crypto";
 import { z } from "zod";
-import { ADMIN_NODE_SCOPES, signNodeToken, type AdminNodeScope, type NodeTokenScope } from "@repo/node-token";
+import { signNodeToken, type NodeTokenScope } from "@repo/node-token";
 import { guidSchema } from "@repo/schemas/ids";
 import { revalidatePath } from "next/cache";
 import { logged } from "@/lib/admin-log/logged";
@@ -26,7 +26,8 @@ const nodeIdSchema = guidSchema;
 const instanceIdSchema = guidSchema;
 const mintSchema = z.object({
   target: z.union([z.object({ instanceId: guidSchema }), z.object({ nodeId: guidSchema })]),
-  scope: z.enum(ADMIN_NODE_SCOPES),
+  // The only thing a page asks a node for itself. Every other call goes through callInstanceManagerAdmin.
+  scope: z.literal("admin:ws-ticket"),
 });
 // Sent to the node as-is; it checks the values against what it offers.
 const createInstanceSchema = z.object({
@@ -50,7 +51,7 @@ function signAdminNodeToken(userId: string, nodeId: string, scope: NodeTokenScop
 // actually hosts it.
 export async function mintAdminNodeTokenAction(
   target: { instanceId: string } | { nodeId: string },
-  scope: AdminNodeScope,
+  scope: "admin:ws-ticket",
 ): Promise<DataResult<{ token: string }>> {
   const ctx = await tryAdminContext();
   if (!ctx) return { data: null, error: FORBIDDEN };

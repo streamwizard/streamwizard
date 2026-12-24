@@ -5,6 +5,7 @@ import { trackWsAuthFailure } from "@repo/metrics";
 import { clientAddress } from "@repo/client-address";
 import { isRateLimited, recordBadToken } from "@/middleware/rate-limit";
 import { authorizeService, serviceAuthConfigured } from "@/middleware/service-auth";
+import { isIngestNodeLinked } from "@/modules/revoke/revoke";
 import { overlaySocket } from "@/modules/rooms/overlay-events";
 import { isRoomFull } from "@/modules/rooms/rooms";
 import type { ConnectionData } from "@/types/connections";
@@ -155,7 +156,8 @@ export async function handleUpgrade(req: Request, server: BunServer): Promise<Re
     }
     const auth = await authorizeService(req.headers.get("authorization"), "ingest-node");
     const nodeId = auth.ok ? auth.claims.node : undefined;
-    if (!auth.ok || !nodeId) {
+    // Asked again here: a token is good for a minute, also when the node's key was revoked in that minute.
+    if (!auth.ok || !nodeId || !(await isIngestNodeLinked(nodeId))) {
       trackWsAuthFailure("bot", "invalid_bot_key");
       return new Response("Unauthorized", { status: 401 });
     }

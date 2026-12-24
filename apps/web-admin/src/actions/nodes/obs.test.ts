@@ -90,9 +90,11 @@ describe("bad input", () => {
 
   // toggleInstanceAdminAction isn't tested here: subscriptions.test.ts mocks
   // it process-wide, so which copy this file gets depends on the run order.
-  test("a node token is never signed for an unknown scope or a bad target", async () => {
-    expect(await mintAdminNodeTokenAction({ nodeId: NODE_A }, "files" as never)).toEqual({ data: null, error: expect.any(String) });
-    expect(await mintAdminNodeTokenAction({ nodeId: "node-a" }, "admin:instances")).toEqual({ data: null, error: expect.any(String) });
+  test("a page gets a node token for a ws-ticket only, and never for a bad target", async () => {
+    for (const scope of ["files", "admin:instances"]) {
+      expect(await mintAdminNodeTokenAction({ nodeId: NODE_A }, scope as never)).toEqual({ data: null, error: expect.any(String) });
+    }
+    expect(await mintAdminNodeTokenAction({ nodeId: "node-a" }, "admin:ws-ticket")).toEqual({ data: null, error: expect.any(String) });
     expect((await removeInstanceAdminAction(NODE_B, "not-an-instance")).error).toBeString();
     expect(lookups).toEqual([]);
   });

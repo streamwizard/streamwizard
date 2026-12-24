@@ -1,6 +1,8 @@
 "use client";
 
 import { Input, Label } from "@repo/ui";
+import { isTailnetIpv4 } from "@repo/schemas/tailnet";
+import type { NodeKeyState } from "@repo/supabase/queries/obs-nodes/node-keys";
 import type { IngestNode, IngestNodeCapacity } from "@repo/supabase/queries/ingest/nodes";
 import { createIngestNodeAction, deleteIngestNodeAction, updateIngestNodeAction } from "@/actions/nodes/ingest";
 import type { NodeKind } from "@/components/shared/nodes/node-kind";
@@ -21,6 +23,20 @@ function HardwareSummary({ node }: { node: IngestNode }) {
         {node.public_ip ?? "no public IP"} · lan {node.lan_ip ?? "—"} · tailscale {node.tailscale_ip ?? "—"}
       </p>
     </div>
+  );
+}
+
+/** The public domain, and the feed address when it isn't one a node may report now. */
+function Addresses({ node }: { node: IngestNode }) {
+  return (
+    <>
+      {node.public_hostname && <span className="block text-xs font-normal break-all text-muted-foreground">{node.public_hostname}</span>}
+      {node.tailscale_ip && !isTailnetIpv4(node.tailscale_ip) && (
+        <span className="block text-xs font-normal text-amber-600 dark:text-amber-400">
+          OBS fetches streams from <span className="font-mono break-all">{node.tailscale_ip}</span>, which isn&apos;t a Tailscale address
+        </span>
+      )}
+    </>
   );
 }
 
@@ -68,6 +84,13 @@ const INGEST_NODES: NodeKind<IngestNode, IngestNodeCapacity> = {
   installDescription:
     "This is the only time the claim token will be shown. The node joins Tailscale automatically during install, so no auth key needs to be pasted in.",
   leftRunning: "sessions",
+  keys: {
+    of: "ingest",
+    work: "streams",
+    afterRevoke: "Streams that run on it now can go on until they end.",
+    restart: "The ingest on the node restarts: streams that run on it stop and connect again, which can take half a minute.",
+    runCommand: "Run the command on the node, in the folder with its docker-compose.yml and .env.",
+  },
   namePlaceholder: "ingest-box-1",
   schema: ingestNodeCapacitySchema,
   emptyForm: { name: "", max_concurrent_sessions: null, public_hostname: null },
@@ -77,8 +100,7 @@ const INGEST_NODES: NodeKind<IngestNode, IngestNodeCapacity> = {
     public_hostname: node.public_hostname,
   }),
   Fields: CapacityFields,
-  subline: (node) =>
-    node.public_hostname && <span className="block text-xs font-normal break-all text-muted-foreground">{node.public_hostname}</span>,
+  subline: (node) => <Addresses node={node} />,
   columns: [
     {
       key: "max",
@@ -93,6 +115,10 @@ const INGEST_NODES: NodeKind<IngestNode, IngestNodeCapacity> = {
   remove: deleteIngestNodeAction,
 };
 
-export function IngestNodesSection({ initialNodes, error }: { initialNodes: IngestNode[]; error: string | null }) {
-  return <NodesManageSection kind={INGEST_NODES} initialNodes={initialNodes} error={error} />;
+export function IngestNodesSection(section: {
+  initialNodes: IngestNode[];
+  initialKeyStates: Record<string, NodeKeyState> | null;
+  error: string | null;
+}) {
+  return <NodesManageSection kind={INGEST_NODES} {...section} />;
 }

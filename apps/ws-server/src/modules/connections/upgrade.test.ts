@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, mock, setSystemTime, test } from "bun:test";
+import { beforeAll, beforeEach, describe, expect, mock, setSystemTime, spyOn, test } from "bun:test";
 import { calculateJwkThumbprint, exportJWK, generateKeyPair } from "jose";
 import {
   createServiceAuth,
@@ -52,6 +52,7 @@ mock.module("@/middleware/service-auth", () => ({
   authorizeService: (header: string | null, scope: ServiceScope) => serviceAuth.authorize(header, scope),
 }));
 
+const ingestNodes = await import("@repo/supabase/queries/ingest/nodes");
 const { handleUpgrade } = await import("./upgrade");
 
 let upgraded: { data: Record<string, unknown> } | null = null;
@@ -164,7 +165,7 @@ describe("subscriber token in the Authorization header", () => {
   });
 });
 
-describe("monitor and consumer upgrades", () => {
+describe("upgrades with a service token", () => {
   const signing = new Map<ServiceName, string>();
   const keys: ServiceJwk[] = [];
 
@@ -182,10 +183,10 @@ describe("monitor and consumer upgrades", () => {
     serviceAuth = wsAuth({ keys });
   });
 
-  async function token(svc: ServiceName, scope: ServiceScope) {
+  async function token(svc: ServiceName, scope: ServiceScope, options?: Parameters<typeof signServiceToken>[1]) {
     process.env.WS_SERVICE_SIGNING_JWK = signing.get(svc)!;
     resetSigningKey();
-    return signServiceToken(scope);
+    return signServiceToken(scope, options);
   }
 
   test("a web-admin monitor token in ?token= upgrades", async () => {
@@ -235,6 +236,27 @@ describe("monitor and consumer upgrades", () => {
       expect(await handleUpgrade(new Request(`http://ws.local/ws?role=consumer&types=a${query}`, { headers }), server)).toBeUndefined();
       expect(upgraded?.data).toMatchObject({ role: "consumer", source: "obs-auto-switcher", dryRun });
     }
+  });
+
+  test("an ingest node connects while it is linked, or when that can't be read", async () => {
+    const node = "aaaaaaaa-0000-4000-8000-00000000000a";
+    const linked = spyOn(ingestNodes, "selectLinkedIngestNodeIds");
+    const headers = { authorization: `Bearer ${await token("rest-api", "ingest-node", { node })}` };
+    const dial = () => handleUpgrade(new Request("http://ws.local/ws?role=ingest-node", { headers }), server);
+
+    linked.mockResolvedValueOnce([]);
+    expect((await dial())?.status).toBe(401);
+    expect(upgraded).toBeNull();
+
+    linked.mockResolvedValueOnce([node]);
+    expect(await dial()).toBeUndefined();
+    expect(upgraded?.data).toMatchObject({ role: "ingest-node", ingestNodeId: node });
+
+    upgraded = null;
+    linked.mockRejectedValueOnce(new Error("db down"));
+    expect(await dial()).toBeUndefined();
+    expect(upgraded).not.toBeNull();
+    linked.mockRestore();
   });
 
   test("without service keys the monitor is not configured", async () => {

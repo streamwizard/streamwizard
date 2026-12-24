@@ -46,7 +46,7 @@ ingestNodeRoutes.post("/claim", async (c) => {
 ingestNodeRoutes.patch("/me", ingestNodeAuth(), async (c) => {
   const parsed = patchIngestNodeMeSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) {
-    return c.json({ error: "tailscale_ip must be an IPv4 address" }, 400);
+    return c.json({ error: "tailscale_ip must be a Tailscale IPv4 address (100.64.0.0/10)" }, 400);
   }
   const result = await updateIngestNodeMe(c.var.ingestNodeId, parsed.data.tailscale_ip);
   if (!result.ok) return c.json({ error: "Could not update the node" }, 500);

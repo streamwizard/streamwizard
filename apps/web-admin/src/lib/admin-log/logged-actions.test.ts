@@ -26,6 +26,7 @@ const READS: Record<string, string[]> = {
   "actions/discord/tickets.ts": ["getTicketSnapshot", "listTicketMembersForDashboard", "lookupDiscordNames", "searchGuildMembers"],
   "actions/nodes/auto-switcher.ts": ["getAutoSwitcherConfigForUser"],
   "actions/nodes/ingest.ts": ["getIngestNodeAction", "listIngestNodesAction"],
+  "actions/nodes/keys.ts": ["listNodeKeyStatesAction"],
   "actions/nodes/obs.ts": [
     "getInstanceAction",
     "getInstanceNodeApiUrlAction",

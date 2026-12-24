@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { claimIngestNodeSchema, patchIngestNodeMeSchema } from "./schemas";
 import { parseUuid } from "@/lib/node-schemas";
 
@@ -22,10 +22,30 @@ describe("ingest node bodies", () => {
     expect(claimIngestNodeSchema.safeParse({ ...claim, ram_total_mb: -1 }).success).toBe(false);
   });
 
-  test("PATCH /me needs an IPv4 address", () => {
-    expect(patchIngestNodeMeSchema.safeParse({ tailscale_ip: "100.64.0.9" }).success).toBe(true);
-    expect(patchIngestNodeMeSchema.safeParse({ tailscale_ip: "" }).success).toBe(false);
-    expect(patchIngestNodeMeSchema.safeParse({}).success).toBe(false);
+  describe("the address OBS fetches the feed from", () => {
+    const appEnv = process.env.APP_ENV;
+    afterEach(() => {
+      if (appEnv === undefined) delete process.env.APP_ENV;
+      else process.env.APP_ENV = appEnv;
+    });
+    const reports = (tailscale_ip: unknown) => patchIngestNodeMeSchema.safeParse({ tailscale_ip }).success;
+    const outside = ["203.0.113.4", "192.168.1.20", "127.0.0.1", "100.63.255.255", "100.128.0.0"];
+
+    test.each(["production", "staging"])("in %s it is a tailnet IPv4 address", (name) => {
+      process.env.APP_ENV = name;
+      expect(["100.64.0.0", "100.100.20.3", "100.127.255.255"].map(reports)).toEqual([true, true, true]);
+      for (const ip of [...outside, "fd7a:115c:a1e0::1", "ingest.test", "", undefined]) expect(reports(ip)).toBe(false);
+      // The install goes on: the node reports its address once it has joined.
+      for (const ip of outside) expect(claimIngestNodeSchema.parse({ ...claim, tailscale_ip: ip }).tailscale_ip).toBeNull();
+      expect(claimIngestNodeSchema.parse({ ...claim, tailscale_ip: "100.64.0.9" }).tailscale_ip).toBe("100.64.0.9");
+    });
+
+    test("in local development it can be any IPv4 address", () => {
+      process.env.APP_ENV = "development";
+      expect(outside.every(reports)).toBe(true);
+      expect(claimIngestNodeSchema.parse({ ...claim, tailscale_ip: "192.168.1.20" }).tailscale_ip).toBe("192.168.1.20");
+      expect(["ingest.test", "", undefined].some(reports)).toBe(false);
+    });
   });
 });
 

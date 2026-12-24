@@ -1,6 +1,7 @@
 "use client";
 
 import { Badge, Input, Label } from "@repo/ui";
+import type { NodeKeyState } from "@repo/supabase/queries/obs-nodes/node-keys";
 import type { ObsNode, ObsNodeCapacity } from "@repo/supabase/queries/obs-nodes/nodes";
 import type { NodeHealthStatus } from "@/lib/nodes/node-health";
 import { createNodeAction, deleteNodeAction, updateNodeAction } from "@/actions/nodes/obs";
@@ -66,6 +67,13 @@ const OBS_NODES: NodeKind<ObsNode, ObsNodeCapacity> = {
   editTitle: "Edit node",
   installDescription: "This is the only time the claim token will be shown. Run this on the node to link it.",
   leftRunning: "instances",
+  keys: {
+    of: "obs",
+    work: "instances",
+    afterRevoke: "OBS instances that run on it now keep running, and lose access to their files within an hour.",
+    restart: "The manager on the node restarts for a few seconds. OBS instances keep running.",
+    runCommand: "Run the command on the node.",
+  },
   namePlaceholder: "gpu-box-1",
   schema: obsNodeCapacitySchema,
   emptyForm: { name: "", max_instances: 10, api_url: "" },
@@ -83,11 +91,11 @@ const OBS_NODES: NodeKind<ObsNode, ObsNodeCapacity> = {
 };
 
 export function NodesSection({
-  initialNodes,
-  error,
   healthByNodeId,
+  ...section
 }: {
   initialNodes: ObsNode[];
+  initialKeyStates: Record<string, NodeKeyState> | null;
   error: string | null;
   healthByNodeId: Record<string, NodeHealthStatus>;
 }) {
@@ -106,5 +114,5 @@ export function NodesSection({
       ...OBS_NODES.columns,
     ],
   };
-  return <NodesManageSection kind={kind} initialNodes={initialNodes} error={error} />;
+  return <NodesManageSection kind={kind} {...section} />;
 }

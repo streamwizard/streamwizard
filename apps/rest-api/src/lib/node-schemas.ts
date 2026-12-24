@@ -1,3 +1,4 @@
+import { isTailnetIpv4 } from "@repo/schemas/tailnet";
 import { z } from "zod";
 
 // Field formats both node kinds (OBS and ingest) send to rest-api.
@@ -10,12 +11,8 @@ export const mbCount = z.number().int().min(0).max(1_000_000_000_000);
 
 export const ipv4 = z.ipv4();
 
-/** A node's tailnet address (`tailscale ip -4`): an IPv4 address inside
- *  100.64.0.0/10, the range Tailscale assigns from. */
-export const tailnetIpv4 = z.ipv4().refine((ip) => {
-  const [first, second] = ip.split(".").map(Number);
-  return first === 100 && second !== undefined && second >= 64 && second <= 127;
-});
+/** A node's tailnet address. */
+export const tailnetIpv4 = ipv4.refine(isTailnetIpv4);
 
 /** Any IP address. */
 export const ipAddress = z.union([z.ipv4(), z.ipv6()]);

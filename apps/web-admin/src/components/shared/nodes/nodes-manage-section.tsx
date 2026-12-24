@@ -2,30 +2,43 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
-import { Pencil, Trash2 } from "lucide-react";
+import { KeyRound, Pencil, Trash2 } from "lucide-react";
 import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@repo/ui";
+import type { NodeKeyState } from "@repo/supabase/queries/obs-nodes/node-keys";
 import { DataList, type DataColumn } from "@/components/shared/data-list";
 import { LocalTime } from "@/components/shared/local-time";
 import { NodeFormDialog } from "@/components/shared/nodes/node-form-dialog";
+import { NodeKeyDialog } from "@/components/shared/nodes/node-key-dialog";
 import type { ManagedNode, NodeKind } from "@/components/shared/nodes/node-kind";
-import { DeleteNodeDialog, InstallCommandCard } from "@/components/shared/nodes/node-manage-kit";
+import { DeleteNodeDialog, NodeCommandCard, type NodeCommand } from "@/components/shared/nodes/node-manage-kit";
 import { useAwaitedRequest } from "@/hooks/use-awaited-request";
 import { nodeStatusVariant } from "@/lib/nodes/node-ui";
 
 interface NodesManageSectionProps<Node, Form> {
   kind: NodeKind<Node, Form>;
   initialNodes: Node[];
+  /** Per node id. Null when they couldn't be read. */
+  initialKeyStates: Record<string, NodeKeyState> | null;
   error: string | null;
 }
 
-/** The Manage tab of the OBS and the ingest page: the list, and add, edit and delete. */
+/** What to know about a node's key, next to its link status. */
+function keyNote(status: string, key: NodeKeyState | undefined): string | null {
+  if (status === "disabled") return "Key revoked";
+  if (status === "pending") return key ? "Waits for its new key" : null;
+  return key?.replacementWaits ? "New key not used yet" : null;
+}
+
+/** The Manage tab of the OBS and the ingest page: the list, and add, edit, delete and the node's key. */
 export function NodesManageSection<Node extends ManagedNode, Form extends { name: string }>({
   kind,
   initialNodes,
+  initialKeyStates,
   error,
 }: NodesManageSectionProps<Node, Form>) {
   const [nodes, setNodes] = useState(initialNodes);
-  const [installCommand, setInstallCommand] = useState<string | null>(null);
+  const [keyStates, setKeyStates] = useState(initialKeyStates ?? {});
+  const [command, setCommand] = useState<(NodeCommand & { nodeId: string }) | null>(null);
 
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [createForm, setCreateForm] = useState(kind.emptyForm);
@@ -37,6 +50,8 @@ export function NodesManageSection<Node extends ManagedNode, Form extends { name
 
   const [deletingNode, setDeletingNode] = useState<Node | null>(null);
   const [deleting, runDelete] = useAwaitedRequest();
+
+  const [keyNode, setKeyNode] = useState<Node | null>(null);
 
   if (error) {
     return <p className="text-destructive text-sm">{error}</p>;
@@ -54,7 +69,12 @@ export function NodesManageSection<Node extends ManagedNode, Form extends { name
     const { node, installCommand } = result.data;
     setNodes((prev) => [node, ...prev]);
     setIsCreateOpen(false);
-    setInstallCommand(installCommand);
+    setCommand({
+      nodeId: node.id,
+      title: "Install command: copy it now",
+      description: kind.installDescription,
+      command: installCommand,
+    });
   };
 
   const openEdit = (node: Node) => {
@@ -82,6 +102,35 @@ export function NodesManageSection<Node extends ManagedNode, Form extends { name
     toast.success("Node deleted.");
   };
 
+  const setStatus = (id: string, status: string) => {
+    setNodes((prev) => prev.map((n) => (n.id === id ? { ...n, status } : n)));
+    setKeyNode(null);
+  };
+
+  const handleRevoked = (id: string) => {
+    setStatus(id, "disabled");
+    setKeyStates((prev) => Object.fromEntries(Object.entries(prev).filter(([nodeId]) => nodeId !== id)));
+    // A command for this node that is still on the screen holds a key that just ended.
+    setCommand((shown) => (shown?.nodeId === id ? null : shown));
+  };
+
+  const handleReplaced = ({ id, name }: ManagedNode, { status, command }: { status: "linked" | "pending"; command: string }) => {
+    setStatus(id, status);
+    setKeyStates((prev) => ({
+      ...prev,
+      [id]: { since: prev[id]?.since ?? new Date().toISOString(), replacementWaits: status === "linked" },
+    }));
+    setCommand({
+      nodeId: id,
+      title: `New key for ${name}: copy the command now`,
+      description: `This is the only time the key is shown. ${kind.keys.runCommand} Lost it? Make another one: the lost key then stops working.`,
+      command,
+    });
+  };
+
+  /** A node that never ran its install command has no key and no hardware to show. */
+  const isInstalled = (node: Node) => node.status !== "pending" || node.id in keyStates;
+
   const columns: DataColumn<Node>[] = [
     {
       key: "name",
@@ -99,7 +148,15 @@ export function NodesManageSection<Node extends ManagedNode, Form extends { name
       key: "status",
       header: "Link status",
       mobile: "badge",
-      cell: (node) => <Badge variant={nodeStatusVariant(node.status)}>{node.status}</Badge>,
+      cell: (node) => {
+        const note = keyNote(node.status, keyStates[node.id]);
+        return (
+          <>
+            <Badge variant={nodeStatusVariant(node.status)}>{node.status}</Badge>
+            {note && <span className="mt-1 block text-xs text-muted-foreground">{note}</span>}
+          </>
+        );
+      },
     },
     ...kind.columns,
     {
@@ -108,7 +165,7 @@ export function NodesManageSection<Node extends ManagedNode, Form extends { name
       className: "hidden min-w-44 whitespace-normal @5xl:table-cell",
       headClassName: "hidden @5xl:table-cell",
       cell: (node) =>
-        node.status === "linked" ? kind.hardware(node) : <span className="text-xs text-muted-foreground">Not linked yet</span>,
+        isInstalled(node) ? kind.hardware(node) : <span className="text-xs text-muted-foreground">Not linked yet</span>,
     },
     {
       key: "created",
@@ -122,19 +179,14 @@ export function NodesManageSection<Node extends ManagedNode, Form extends { name
 
   return (
     <div className="space-y-4">
-      {installCommand && (
-        <InstallCommandCard
-          command={installCommand}
-          description={kind.installDescription}
-          onDismiss={() => setInstallCommand(null)}
-        />
-      )}
+      {command && <NodeCommandCard {...command} onDismiss={() => setCommand(null)} />}
 
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 px-4 sm:px-6">
           <div className="min-w-0">
             <CardTitle>{kind.title}</CardTitle>
             <CardDescription>{kind.description}</CardDescription>
+            {!initialKeyStates && <p className="mt-1 text-sm text-destructive">Couldn&apos;t load the state of the keys. Reload the page.</p>}
           </div>
           <Button className="h-11 md:h-9" onClick={openCreate}>
             Add node
@@ -156,6 +208,12 @@ export function NodesManageSection<Node extends ManagedNode, Form extends { name
                     <Pencil aria-hidden="true" />
                     Edit
                   </Button>
+                  {isInstalled(node) && (
+                    <Button size="sm" variant="outline" className="h-11 md:h-8" onClick={() => setKeyNode(node)}>
+                      <KeyRound aria-hidden="true" />
+                      Key
+                    </Button>
+                  )}
                   <Button
                     size="sm"
                     variant="outline"
@@ -198,6 +256,15 @@ export function NodesManageSection<Node extends ManagedNode, Form extends { name
         pendingLabel="Saving…"
         pending={saving}
         onSubmit={handleEdit}
+      />
+
+      <NodeKeyDialog
+        node={keyNode}
+        keyState={keyNode ? keyStates[keyNode.id] : undefined}
+        kind={kind}
+        onClose={() => setKeyNode(null)}
+        onRevoked={handleRevoked}
+        onReplaced={handleReplaced}
       />
 
       <DeleteNodeDialog

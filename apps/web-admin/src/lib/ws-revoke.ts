@@ -14,8 +14,9 @@ export async function revokeWsSockets(userId: string, scope: "scene" | "session"
   }
 }
 
-/** Closes a deleted ingest node's live socket to ws-server. Best effort: the
- *  node can't open a new one, since rest-api won't sign a token for it. */
+/** Closes the live ws-server socket of an ingest node that was deleted or lost
+ *  its key. Best effort: the node can't open a new one, and ws-server's minute
+ *  sweep closes the one this misses. */
 export async function revokeIngestNodeWsSockets(nodeId: string): Promise<void> {
   const result = await revokeIngestNodeSockets(nodeId, { wsServerUrl: env.WS_SERVER_URL });
   if (!result.ok && result.reason !== "unconfigured") {

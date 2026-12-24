@@ -21,29 +21,28 @@ import {
 } from "@repo/ui";
 import { copyToClipboard } from "@/lib/nodes/node-ui";
 
-// Two pieces of the Manage tab (nodes-manage-section.tsx): the one-time install
-// command and the type-the-name delete confirm.
+// Two pieces of the Manage tab (nodes-manage-section.tsx): a command that is
+// shown once and the type-the-name delete confirm.
 
-export function InstallCommandCard({
-  command,
-  description,
-  onDismiss,
-}: {
-  command: string;
+/** A command with a secret in it, to run on a node. */
+export interface NodeCommand {
+  title: string;
   description: string;
-  onDismiss: () => void;
-}) {
+  command: string;
+}
+
+export function NodeCommandCard({ title, description, command, onDismiss }: NodeCommand & { onDismiss: () => void }) {
   return (
     <Card className="border-amber-500/50">
       <CardHeader>
-        <CardTitle>Install command: copy it now</CardTitle>
+        <CardTitle>{title}</CardTitle>
         <CardDescription>{description}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         {/* A long one-liner: it wraps and scrolls inside this box, never the page. */}
         <pre className="max-h-60 overflow-auto rounded-md bg-muted p-3 text-xs break-all whitespace-pre-wrap">{command}</pre>
         <div className="flex flex-wrap gap-2">
-          <Button className="h-11 md:h-9" onClick={() => copyToClipboard(command, "Install command")}>
+          <Button className="h-11 md:h-9" onClick={() => copyToClipboard(command, "Command")}>
             <Copy aria-hidden="true" />
             Copy command
           </Button>

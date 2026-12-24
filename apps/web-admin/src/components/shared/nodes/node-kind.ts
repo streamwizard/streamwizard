@@ -1,4 +1,5 @@
 import type { ComponentType, ReactNode } from "react";
+import type { KeyedNode } from "@repo/supabase/queries/obs-nodes/node-keys";
 import type { z } from "zod";
 import type { DataColumn } from "@/components/shared/data-list";
 import type { DataResult } from "@/lib/actions/action-error";
@@ -22,6 +23,18 @@ export interface NodeKind<Node, Form> {
   installDescription: string;
   /** What keeps running on the box after a delete: "instances" or "sessions". */
   leftRunning: string;
+  /** For replacing and revoking the key a node signs in with (node-key-dialog.tsx). */
+  keys: {
+    of: KeyedNode;
+    /** What the node gets no more of after a revoke. */
+    work: string;
+    /** What a revoke leaves alone. */
+    afterRevoke: string;
+    /** What the replace command interrupts. */
+    restart: string;
+    /** Where to run that command. */
+    runCommand: string;
+  };
 
   namePlaceholder: string;
   schema: z.ZodType<unknown>;
