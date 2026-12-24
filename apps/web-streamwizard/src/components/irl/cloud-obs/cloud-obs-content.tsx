@@ -200,7 +200,7 @@ export function CloudObsContent({
           });
         } catch (err) {
           toast.error("Couldn't auto-add your ingest source", {
-            description: err instanceof Error ? err.message : "Add it manually from the Ingest tab.",
+            description: err instanceof Error ? err.message : "Add it yourself with Add source, below Incoming stream.",
           });
         }
       }

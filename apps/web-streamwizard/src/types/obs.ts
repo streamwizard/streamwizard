@@ -5,7 +5,7 @@ export type IngestSourceAlertState = "hidden" | "open" | "restoring" | "failed";
 export type IngestSourceProblem =
   /** Taken out of a scene. */
   | { kind: "removed"; sceneName: string; sourceName: string }
-  /** Its URL no longer pulls one of the user's feeds. */
+  /** It no longer shows one of the user's feeds. */
   | { kind: "broken"; sourceName: string };
 
 /** What the OBS viewer's "Add browser source" dialog adds. */

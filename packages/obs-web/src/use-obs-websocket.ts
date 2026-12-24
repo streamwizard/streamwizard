@@ -16,7 +16,7 @@ const OP_REQUEST_BATCH_RESPONSE = 9;
 const OP_EVENT = 5;
 
 /** The source kind of the StreamWizard OBS plugin (plugins/obs). */
-const STREAMWIZARD_SOURCE_KIND = "streamwizard_source";
+export const STREAMWIZARD_SOURCE_KIND = "streamwizard_source";
 
 const REQUEST_TIMEOUT_MS = 10_000;
 
