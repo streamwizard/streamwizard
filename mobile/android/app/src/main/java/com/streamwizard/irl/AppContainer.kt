@@ -5,6 +5,7 @@ import android.util.Log
 import com.streamwizard.irl.auth.AccountLeft
 import com.streamwizard.irl.auth.AuthRepository
 import com.streamwizard.irl.auth.AuthState
+import com.streamwizard.irl.auth.SignInLink
 import com.streamwizard.irl.auth.TokenWatchdog
 import com.streamwizard.irl.auth.storage.EncryptedStore
 import com.streamwizard.irl.auth.storage.KeystoreSessionCipher
@@ -143,8 +144,6 @@ class AppContainer(context: Context) {
         httpEngine = OkHttp.create()
         install(Auth) {
             flowType = FlowType.PKCE
-            scheme = AuthRepository.CALLBACK_SCHEME
-            host = AuthRepository.CALLBACK_HOST
             alwaysAutoRefresh = true
             autoLoadFromStorage = true
             autoSaveToStorage = true
@@ -163,6 +162,7 @@ class AppContainer(context: Context) {
     val authRepository = AuthRepository(
         supabase,
         appScope,
+        SignInLink(config.signInHost),
         isOnline = { hasUsableNetwork(appContext) },
     )
 

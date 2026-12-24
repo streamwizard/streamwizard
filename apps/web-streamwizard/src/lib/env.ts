@@ -2,6 +2,7 @@ import { createEnv } from "@t3-oss/env-nextjs"
 import { z } from "zod"
 import { serviceSigningJwkEnv } from "@repo/service-token/signing-jwk"
 import { serverActionsKeySchema } from "@repo/schemas/server-actions-key"
+import { certFingerprintsSchema } from "./live-app"
 
 // Derive NEXT_PUBLIC_ vars from their non-prefixed Doppler counterparts so they
 // exist in process.env before createEnv validates them. The next.config.ts env:
@@ -94,6 +95,11 @@ export const env = createEnv({
     WS_SERVICE_SIGNING_JWK: serviceSigningJwkEnv(process.env.APP_ENV || process.env.NODE_ENV),
     // web-admin's origin, allowed to frame the CMS draft previews (src/proxy.ts).
     CMS_ADMIN_URL: z.url().optional(),
+    // SHA-256 fingerprints (AA:BB:..., comma-separated) of the certificates the
+    // Android app is signed with. Android opens the app for our sign-in link
+    // only when its certificate is listed (lib/live-app.ts). Without it the
+    // link opens a page with a button that goes to the app.
+    ANDROID_APP_CERT_SHA256: certFingerprintsSchema.optional(),
     // Comma-separated extra hosts allowed to reach the dev server and its HMR
     // websocket (next.config.ts allowedDevOrigins), e.g. a LAN address for
     // testing from another device. Dev only; 127.0.0.1 is always allowed.
@@ -160,6 +166,7 @@ export const env = createEnv({
     POSTHOG_MESSAGING_API_KEY: process.env.POSTHOG_MESSAGING_API_KEY,
     POSTHOG_API_HOST: process.env.POSTHOG_API_HOST,
     CMS_ADMIN_URL: process.env.CMS_ADMIN_URL,
+    ANDROID_APP_CERT_SHA256: process.env.ANDROID_APP_CERT_SHA256,
     DEV_ALLOWED_ORIGINS: process.env.DEV_ALLOWED_ORIGINS,
     GITHUB_TOKEN: process.env.GITHUB_TOKEN,
     // Derived in next.config.ts env: block from their non-prefixed Doppler counterparts

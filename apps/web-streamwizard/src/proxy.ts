@@ -21,6 +21,8 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
   // to refresh, and a refreshed cookie on the response would stop a CDN from
   // caching it.
   if (request.nextUrl.pathname.startsWith("/api/fonts/")) return NextResponse.next();
+  // Read by Android itself to verify the app's sign-in link (lib/live-app.ts).
+  if (request.nextUrl.pathname === "/.well-known/assetlinks.json") return NextResponse.next();
   // Browser errors on their way to Sentry (app/sentry-tunnel): no session needed.
   if (request.nextUrl.pathname === "/monitoring") return NextResponse.next();
 

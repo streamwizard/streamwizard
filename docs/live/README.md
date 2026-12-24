@@ -184,7 +184,9 @@ app. Locally it uses this repo's Supabase stack:
    swirl.restApiUrl=http://localhost:8080
    ```
 
-   Never the secret/service key; the build refuses one.
+   Never the secret/service key; the build refuses one. Leave
+   `swirl.signInHost` out: the browser then comes back on the app's own scheme
+   ([Sign-in link](../../mobile/android/README.md#sign-in-link)).
 3. `adb reverse tcp:54321 tcp:54321` on the device (`emu.sh install` does it),
    because Twitch redirects to `http://localhost:54321/auth/v1/callback`.
 

@@ -67,6 +67,23 @@ fun sentryDsn(): String {
     return dsn
 }
 
+// The website that takes the user back to the app after signing in with Twitch (SignInLink), e.g.
+// `swirl.signInHost=streamwizard.org`. "Sign-in link" in README.md says what must be ready before a
+// build gets it. A debug build without it uses the app's own scheme; a release can't go without.
+fun signInHost(buildType: String?): String {
+    val host = localProperties.getProperty("swirl.signInHost")?.trim().orEmpty()
+    if (host.isEmpty() && buildType == "release") {
+        throw GradleException(
+            "Missing 'swirl.signInHost' in mobile/android/local.properties: a release signs in through our website. " +
+                "Do the steps under \"Sign-in link\" in mobile/android/README.md first.",
+        )
+    }
+    if (host.isNotEmpty() && !Regex("[a-z0-9-]+(\\.[a-z0-9-]+)+").matches(host)) {
+        throw GradleException("swirl.signInHost must be a host name in lowercase, like streamwizard.org.")
+    }
+    return host
+}
+
 // --- Rust sender (crates/phone-ffi, SWIRL-18) -------------------------------------------------
 //
 // `buildRustJni` runs scripts/android/build-native.sh (cargo-ndk, release, arm64-v8a + x86_64)
@@ -250,6 +267,11 @@ androidComponents {
         if (variant.buildType == "debug") {
             variant.sources.res?.addGeneratedSourceDirectory(debugNetworkConfig, DebugNetworkConfigTask::outputDir)
         }
+        // Never empty in the manifest: a host that can't exist keeps the filter valid and unused.
+        variant.manifestPlaceholders.put(
+            "signInHost",
+            providers.provider { signInHost(variant.buildType).ifEmpty { "sign-in.invalid" } },
+        )
         val fields = variant.buildConfigFields ?: return@onVariants
         fields.put(
             "SUPABASE_URL",
@@ -286,6 +308,12 @@ androidComponents {
                 val fallback = if (variant.buildType == "release") "wss://ws.streamwizard.org" else "ws://localhost:8000"
                 val url = localProperties.getProperty("swirl.wsUrl")?.trim()?.takeIf { it.isNotEmpty() } ?: fallback
                 BuildConfigField("String", quoted(url), "ws-server origin for the built-in chat (SWIRL-64)")
+            },
+        )
+        fields.put(
+            "SIGN_IN_HOST",
+            providers.provider {
+                BuildConfigField("String", quoted(signInHost(variant.buildType)), "Website of the sign-in link; empty: the app's own scheme")
             },
         )
         fields.put(
