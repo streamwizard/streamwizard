@@ -143,6 +143,9 @@ export async function queryActiveIngestSignals(recentWindow = "2m"): Promise<Act
           or r._field == "rtt_ms" or r._field == "loss_pct" or r._field == "retrans_pct")
       |> pivot(rowKey: ["_time"], columnKey: ["_field"], valueColumn: "_value")
       |> group(columns: ["stream_key_id"])
+      // A camera that reconnected has a series per session, and group() puts
+      // those one after the other, not by time.
+      |> sort(columns: ["_time"])
       // pivot drops the _value column, so bare last() (which targets _value)
       // errors the moment any signal is present — target kbps explicitly.
       |> last(column: "kbps")

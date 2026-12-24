@@ -68,6 +68,8 @@ const HOST_SYSTEM_ALERT_FIELDS = [
   "disk_used_pct",
 ] as const;
 
+// A node that changes to another ingest stops some fields and starts others, and
+// pivot() puts the rows of the one field after those of the other: not by time.
 export async function queryLatestHostSystemFields(range = "10m"): Promise<HostSystemLatest[]> {
   assertValidFluxDuration(range, "range");
   const query = `
@@ -75,6 +77,7 @@ export async function queryLatestHostSystemFields(range = "10m"): Promise<HostSy
       |> filter(fn: (r) => r._measurement == "host_system")
       |> pivot(rowKey: ["_time"], columnKey: ["_field"], valueColumn: "_value")
       |> group(columns: ["node_id"])
+      |> sort(columns: ["_time"])
       |> last(column: "_time")
       |> yield(name: "host_system_latest")
   `;
@@ -478,14 +481,17 @@ export async function queryDbQueryErrorRate(range = "5m"): Promise<DbQueryErrorR
 }
 
 /** The events the bot gets over its sockets. rest-api's webhooks keep coming
- *  when those are silent, so they don't count. */
+ *  when those are silent, so they don't count. Every event type is a series of its
+ *  own: their last points are sorted before the newest is taken. */
 export function buildEventsubLastEventQuery(range: string): string {
   assertValidFluxDuration(range, "range");
   return `
     ${fluxFrom("eventsub_event", `-${range}`)}
       |> filter(fn: (r) => r._measurement == "eventsub_event" and r.transport == "websocket")
       |> filter(fn: (r) => r._field == "count")
+      |> last()
       |> group()
+      |> sort(columns: ["_time"])
       |> last(column: "_time")
       |> yield(name: "eventsub_last")
   `;

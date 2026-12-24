@@ -129,13 +129,15 @@ const bool = (v: unknown): boolean => v === true || v === "true";
 export async function queryObsOutputLatest(instanceId: string): Promise<ObsOutputLatest | null> {
   assertInstanceId(instanceId);
   // pivot() dissolves _value into one column per field, so last() must be told
-  // to check _time (see queryObsNodeSnapshot).
+  // to check _time (see queryObsNodeSnapshot). Sorted first, as in
+  // queryObsInstanceSnapshot.
   const query = `
     ${fluxFrom("obs_output", "-2m")}
       |> filter(fn: (r) => r._measurement == "obs_output")
       |> filter(fn: (r) => r.instance_id == "${instanceId}")
       |> pivot(rowKey: ["_time"], columnKey: ["_field"], valueColumn: "_value")
       |> group(columns: ["instance_id"])
+      |> sort(columns: ["_time"])
       |> last(column: "_time")
       |> yield(name: "obs_output_latest")
   `;
