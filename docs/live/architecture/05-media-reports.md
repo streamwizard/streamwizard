@@ -114,7 +114,7 @@ rest-api closes the row, which sends `streamwizard.ingest_session_ended`.
   sample for `offline_timeout_seconds` → offline. Presets in
   `packages/schemas/src/auto-switcher/constants.ts`.
 - *Live status card* (`web-streamwizard` `ingest-live-stats.tsx`): `kbps`,
-  `rtt_ms`, `pkt_recv_loss` (labelled "/2s", but it is per 1 s sample),
+  `rtt_ms`, `pkt_recv_loss` (shown as "/s": both ingests count it per 1 s sample),
   `mbps_bandwidth`; badge "unstable" at any `pkt_recv_loss` or RTT > 150 ms,
   "poor" at loss > 20 or RTT > 400 ms; blank after 6 s without a sample.
 - *Alert rules* (`packages/alerting` `rules/ingest.ts`): `ingest.node_silent`
@@ -215,7 +215,8 @@ keeps their intent:
   `packages/schemas` `IngestStatsPayloadSchema`, with optional
   `latency_ms` and `feed_state`. rest-api takes the protocol from the same
   schema, so a session and its rows can be `swl`.
-- Status card: "/2s" → "/s"; the protocol shows as "SWL".
+- Done (SW-885): the status card shows packet loss per second; the protocol
+  shows as "SWL".
 - rest-api session lookup (SWIRL-40, SWIRL-286): optional
   `outage_degraded_ms`, `outage_down_ms`, `outage_back_ms` (§6 "On
   the ingest" has the ranges), per stream key: nullable

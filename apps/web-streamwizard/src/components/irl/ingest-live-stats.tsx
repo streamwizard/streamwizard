@@ -7,8 +7,8 @@ import { Badge, Card, CardContent, CardDescription, CardHeader, CardTitle } from
 import { env } from "@/lib/env";
 import { useSession } from "@/providers/session-provider";
 
-// No update for this long means the stream has likely ended — the media plane
-// reports roughly every 2s while a session is active.
+// No update for this long means the stream has likely ended — every ingest
+// server sends a sample once a second while a session is active.
 const STALE_MS = 6_000;
 
 type ConnStatus = "connecting" | "connected" | "disconnected";
@@ -90,25 +90,27 @@ export function IngestLiveStats() {
           {status === "connected" && stats && `Receiving over ${stats.protocol.toUpperCase()}.`}
         </CardDescription>
       </CardHeader>
-      {stats && (
-        <CardContent className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-          <Stat label="Bitrate" value={stats.kbps != null ? `${Math.round(stats.kbps)} kbps` : "—"} />
-          {stats.protocol !== "rtmp" && (
-            <>
-              <Stat label="RTT" value={stats.rtt_ms != null ? `${stats.rtt_ms.toFixed(0)} ms` : "—"} />
-              <Stat
-                label="Packet loss"
-                value={stats.pkt_recv_loss != null ? `${stats.pkt_recv_loss}/2s` : "—"}
-              />
-              <Stat
-                label="Bandwidth est."
-                value={stats.mbps_bandwidth != null ? `${stats.mbps_bandwidth.toFixed(1)} Mbps` : "—"}
-              />
-            </>
-          )}
-        </CardContent>
-      )}
+      {stats && <LiveStats stats={stats} />}
     </Card>
+  );
+}
+
+/** The numbers of one sample. pkt_recv_loss counts since the previous one, a second earlier. */
+export function LiveStats({ stats }: { stats: IngestStatsPayload }) {
+  return (
+    <CardContent className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+      <Stat label="Bitrate" value={stats.kbps != null ? `${Math.round(stats.kbps)} kbps` : "—"} />
+      {stats.protocol !== "rtmp" && (
+        <>
+          <Stat label="RTT" value={stats.rtt_ms != null ? `${stats.rtt_ms.toFixed(0)} ms` : "—"} />
+          <Stat label="Packet loss" value={stats.pkt_recv_loss != null ? `${stats.pkt_recv_loss}/s` : "—"} />
+          <Stat
+            label="Bandwidth est."
+            value={stats.mbps_bandwidth != null ? `${stats.mbps_bandwidth.toFixed(1)} Mbps` : "—"}
+          />
+        </>
+      )}
+    </CardContent>
   );
 }
 
