@@ -64,6 +64,10 @@ function emptyDatabase() {
     sessions: new Map<string, SessionRow>(),
     names: new Map<string, string | null>(),
     planHolders: new Set<string>(),
+    /** Accounts whose plan is past_due. */
+    pastDue: new Set<string>(),
+    /** Accounts with an ingest session that is open or ended just now. */
+    streaming: new Set<string>(),
     banned: new Set<string>(),
     /** Active output keys only, oldest first. */
     outputKeys: [] as KeyRow[],
@@ -111,7 +115,18 @@ mock.module("@repo/supabase/queries/subscriptions/subscriptions", () => ({
     mayFail("plan");
     return new Set(product === "cloud_obs" ? ids.filter((id) => db.planHolders.has(id)) : []);
   },
+  usersWithPlan: async (_c: unknown, ids: string[], product: string) => {
+    mayFail("plan");
+    return new Set(product === "cloud_obs" ? ids.filter((id) => db.planHolders.has(id) || db.pastDue.has(id)) : []);
+  },
 }));
+const realUserSessions = await import("@repo/supabase/queries/ingest/user-sessions");
+mock.module("@repo/supabase/queries/ingest/user-sessions", () => ({
+  ...realUserSessions,
+  hasIngestSessionSince: async (_c: unknown, userId: string) => db.streaming.has(userId),
+}));
+const realLiveStatus = await import("@repo/supabase/queries/stream/live-status");
+mock.module("@repo/supabase/queries/stream/live-status", () => ({ ...realLiveStatus, getLiveStreamOfUser: async () => null }));
 const realBanned = await import("@repo/supabase/queries/users/banned-accounts");
 mock.module("@repo/supabase/queries/users/banned-accounts", () => ({
   ...realBanned,
@@ -252,6 +267,12 @@ export function resetPluginApi(): void {
   addInstance(INSTANCE_B, USER_B, "PC of B");
   resetPluginAuthorization();
   resetPluginSessionCounts();
+}
+
+/** The account's payment failed. */
+export function failPayment(userId: string): void {
+  db.planHolders.delete(userId);
+  db.pastDue.add(userId);
 }
 
 /** The three ways an account loses its access. */

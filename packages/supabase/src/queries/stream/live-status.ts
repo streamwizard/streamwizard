@@ -50,6 +50,19 @@ export async function getLiveStream(
   return { streamId: data.stream_id, startedAt: data.stream_started_at ? new Date(data.stream_started_at) : null };
 }
 
+/** When the user's channel went live, or null when it isn't live. `startedAt` is null when that isn't known. Throws on a failed read. */
+export async function getLiveStreamOfUser(client: DBClient, userId: string): Promise<{ startedAt: Date | null } | null> {
+  const { data, error } = await client
+    .from("broadcaster_live_status")
+    .select("stream_started_at, integrations_twitch!inner(user_id)")
+    .eq("integrations_twitch.user_id", userId)
+    .eq("is_live", true)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  return { startedAt: data.stream_started_at ? new Date(data.stream_started_at) : null };
+}
+
 /** Whether a channel is live now. Throws when that can't be read, so "we don't know" is never taken for "no". */
 export async function isBroadcasterLive(client: DBClient, broadcasterId: string): Promise<boolean> {
   const { data, error } = await client

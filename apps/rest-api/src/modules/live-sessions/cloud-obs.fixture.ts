@@ -35,6 +35,7 @@ export function depsFor(
   return {
     listInstances: async (userId) => (userId === USER ? instances : []),
     hasAccess: async () => true,
+    mayControl: async () => true,
     sign: async (input) => {
       signed.push(input);
       return TOKEN;

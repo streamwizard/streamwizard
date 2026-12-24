@@ -107,7 +107,7 @@ mock.module("@repo/supabase/queries/subscriptions/subscriptions", () => ({
   },
   updateSubscriptionGrant: async (_client: unknown, _id: string, updates: unknown) => write("update", updates),
   upsertSubscriptionGrant: async (_client: unknown, row: unknown) => write("upsert", row),
-  usersWithActiveSubscription: async (_client: unknown, userIds: string[], productId: string) => {
+  usersWithPlan: async (_client: unknown, userIds: string[], productId: string) => {
     if (planLookupFails) throw new Error("db down");
     expect(productId).toBe("cloud_obs");
     return new Set(userIds.filter((id) => usersWithPlan.has(id)));
@@ -195,10 +195,17 @@ describe("revokeSubscriptionAction", () => {
 });
 
 describe("updateSubscriptionAction", () => {
-  test("a change that ends the plan (past_due or a past expiry) turns the ingest keys off", async () => {
-    await updateSubscriptionAction(SUB, { status: "past_due", expiresAt: null, note: null });
+  test("a past expiry ends the plan: it turns the ingest keys off", async () => {
+    await updateSubscriptionAction(SUB, { status: "active", expiresAt: "2026-01-31T22:59:59.999Z", note: null });
     expect(keyChanges).toEqual([{ userId: USER, active: false }]);
     expect(stops).toEqual(["inst-1"]);
+  });
+
+  test("past_due still counts as a plan: a running stream may finish", async () => {
+    usersWithPlan.add(USER);
+    await updateSubscriptionAction(SUB, { status: "past_due", expiresAt: null, note: null });
+    expect(keyChanges).toEqual([{ userId: USER, active: true }]);
+    expect(stops).toEqual([]);
   });
 
   test("a change back to an active plan turns the ingest keys on", async () => {

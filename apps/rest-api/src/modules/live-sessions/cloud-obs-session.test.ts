@@ -82,9 +82,9 @@ test("nothing is signed without an instance that runs and access", async () => {
   expect(await openCloudObsSession("someone-else", depsFor(running, ticket("t1")))).toEqual(refused("no_instance"));
   const off = [instance("a", "stopped"), instance("b", "creating")];
   expect(await openCloudObsSession(USER, depsFor(off, ticket("t1")))).toEqual(refused("not_running"));
-  const noAccess = depsFor(running, ticket("t1"), { hasAccess: async () => false });
+  const noAccess = depsFor(running, ticket("t1"), { mayControl: async () => false });
   expect(await openCloudObsSession(USER, noAccess)).toEqual(refused("plan_required"));
-  for (const broken of [{ listInstances: fails }, { hasAccess: fails }]) {
+  for (const broken of [{ listInstances: fails }, { mayControl: fails }]) {
     expect(await openCloudObsSession(USER, depsFor(running, ticket("t1"), broken))).toEqual(refused("failed"));
   }
   expect(signed).toEqual([]);

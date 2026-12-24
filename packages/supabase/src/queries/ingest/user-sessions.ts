@@ -19,6 +19,25 @@ export async function listOpenIngestSessionIdsForUser(client: DBClient, userId: 
   return (data ?? []).map((row) => row.id);
 }
 
+const selectSessionSince = withMetrics(
+  "ingest_sessions",
+  "select",
+  async (client: DBClient, userId: string, since: Date) =>
+    client
+      .from("ingest_sessions")
+      .select("id")
+      .eq("user_id", userId)
+      .or(`ended_at.is.null,ended_at.gt.${since.toISOString()}`)
+      .limit(1),
+);
+
+/** Whether the user has an ingest session that is open or ended after `since`. Throws on error. */
+export async function hasIngestSessionSince(client: DBClient, userId: string, since: Date): Promise<boolean> {
+  const { data, error } = await selectSessionSince(client, userId, since);
+  if (error) throw error;
+  return data.length > 0;
+}
+
 /** A past or running stream of a key, for the stream keys page. No remote IP. */
 export type RecentIngestSession = Pick<
   Database["public"]["Tables"]["ingest_sessions"]["Row"],

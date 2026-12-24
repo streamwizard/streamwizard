@@ -23,7 +23,7 @@ import { endIngestSessionOnWsServer, postInternalBroadcast, registerIngestSessio
 import { findServableSession } from "@/modules/ingest-nodes/live-sessions";
 import { NODE_REQUEST_RATE } from "@/modules/ingest-nodes/lookup-limits";
 import type { OpenIngestSessionInput } from "@/modules/ingest-nodes/schemas";
-import { accountHasLiveAccess } from "@/modules/live-sessions/access";
+import { accountMayKeepSessions, accountMayOpenSession } from "@/modules/live-sessions/access";
 
 // An ingest node opens a session when a streamer connects and ends it when
 // they leave. The node never names the user: it comes from the stream key or the
@@ -116,10 +116,10 @@ async function liveSessionOwner(nodeId: string, wireId: string): Promise<Session
   };
 }
 
-/** The owner of a stream key, if that account may stream now: the same rule as for a phone's live session. */
+/** The owner of a stream key, if that account may open a stream now: the same rule as for a phone's live session. */
 async function streamKeyOwner(streamKey: string): Promise<StreamKeyOwner | null> {
   const owner = await getStreamKeyOwner(supabase, streamKey, CLOUD_OBS_PRODUCT);
-  return owner && (await accountHasLiveAccess(owner.user_id)) ? owner : null;
+  return owner && (await accountMayOpenSession(owner.user_id)) ? owner : null;
 }
 
 /**
@@ -262,10 +262,10 @@ export async function lookupSrtPassphrase(
  * GET /api/ingest-nodes/sessions/:id: may this running session go on? Its
  * current output keys and its key's current SRT passphrase if so (the node ends
  * a stream that came in with another one; null for a phone's session, as at the
- * open). "revoked" when it could not be opened again: it ended, its key was
- * deleted, turned off or rotated, the plan is gone, or the account is banned or
- * deleted. The node then ends the stream. It keeps the stream on anything else,
- * so an error is never answered as "revoked".
+ * open). "revoked" when it ended, its key was deleted, turned off or rotated,
+ * the plan is gone (not past_due), or the account is banned or deleted. The node
+ * then ends the stream. It keeps the stream on anything else, so an error is
+ * never answered as "revoked".
  */
 export async function checkSession(
   nodeId: string,
@@ -282,7 +282,7 @@ export async function checkSession(
   let session: Awaited<ReturnType<typeof getValidIngestSession>>;
   try {
     session = await getValidIngestSession(supabase, sessionId, nodeId, CLOUD_OBS_PRODUCT);
-    if (session && !(await accountHasLiveAccess(session.user_id))) session = null;
+    if (session && !(await accountMayKeepSessions(session.user_id))) session = null;
   } catch (err) {
     reportSessionError(err, context, { nodeId });
     return { ok: false, reason: "failed" };

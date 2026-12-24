@@ -4,6 +4,7 @@ import {
   answer,
   call,
   db,
+  failPayment,
   feeds,
   INSTANCE_A,
   INSTANCE_B,
@@ -75,6 +76,11 @@ it("one 401 for a revoked, unknown, malformed or missing token", async () => {
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(await answer(Promise.resolve(res))).toEqual(INVALID_TOKEN);
   }
+});
+
+it("still answers after a failed payment", async () => {
+  failPayment(USER_A);
+  expect((await feeds()).status).toBe(200);
 });
 
 it.each(LOST_ACCESS)("403 for an account when %s", async (_why, loseAccess) => {

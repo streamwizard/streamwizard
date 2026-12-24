@@ -4,7 +4,7 @@ import { Badge, Button, cn } from "@repo/ui";
 import { Loader2, Play, Radio, Rocket, Square } from "lucide-react";
 import type { ObsFlowState } from "@/components/shared/obs/obs-flow-state";
 
-/** Go-live control. Only meaningful while the OBS socket is open. */
+/** Go-live control. Only meaningful while the OBS socket is open. Ending a stream works without canInteract. */
 export function ObsStreamControl({
   canInteract,
   isStreaming,
@@ -28,7 +28,7 @@ export function ObsStreamControl({
       <Button
         size="sm"
         variant={isStreaming ? "destructive" : "default"}
-        disabled={!canInteract || toggling}
+        disabled={(!canInteract && !isStreaming) || toggling}
         onClick={onToggle}
       >
         {toggling ? (
@@ -73,7 +73,7 @@ function containerCopy({
 /**
  * Container lifecycle strip: what the box is doing right now, plus the one
  * button that changes it — "Launch" for a user who has never had an instance,
- * start/stop afterwards.
+ * start/stop afterwards. Stopping works without canInteract.
  */
 export function ObsContainerControl({
   canInteract,
@@ -140,7 +140,7 @@ export function ObsContainerControl({
         <Button
           size="sm"
           variant={running ? "destructive" : "default"}
-          disabled={!canInteract || togglingContainer || !instanceId || !apiUrl || (startBlocked && !running)}
+          disabled={togglingContainer || !instanceId || !apiUrl || (!running && (!canInteract || startBlocked))}
           onClick={onToggleContainer}
           className="ml-auto"
         >

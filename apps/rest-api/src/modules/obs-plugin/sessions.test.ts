@@ -6,6 +6,7 @@ import {
   create,
   type CreatedSession,
   db,
+  failPayment,
   end,
   env,
   feeds,
@@ -101,6 +102,13 @@ describe("POST /api/obs-plugin/sessions", () => {
     loseAccess();
     expect(await answer(create())).toEqual(NO_ACCESS);
     expect(db.inserts).toBe(0);
+  });
+
+  it("after a failed payment only while a stream is running", async () => {
+    failPayment(USER_A);
+    expect(await answer(create())).toEqual(NO_ACCESS);
+    db.streaming.add(USER_A);
+    await open();
   });
 
   it("the token still works once the account has a plan again", async () => {
@@ -213,6 +221,12 @@ describe("POST /api/obs-plugin/sessions/:session_id/renew", () => {
     const expired = await open(INSTANCE_B);
     setSystemTime(new Date("2026-11-27T11:00:00.000Z"));
     expect(await answer(renew(expired.session_id, INSTANCE_B))).toEqual(NOT_FOUND);
+  });
+
+  it("goes on after a failed payment", async () => {
+    const { session_id } = await open();
+    failPayment(USER_A);
+    expect((await renew(session_id)).status).toBe(200);
   });
 
   it.each(LOST_ACCESS)("404 for an account when %s: the session runs out", async (_why, loseAccess) => {

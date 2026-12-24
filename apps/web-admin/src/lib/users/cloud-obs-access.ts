@@ -1,7 +1,7 @@
 import { reportError } from "@repo/sentry";
 import { setIngestKeysActiveForUser } from "@repo/supabase/queries/ingest/ingest";
 import { listActiveObsInstancesByUser } from "@repo/supabase/queries/obs-nodes/instances";
-import { usersWithActiveSubscription } from "@repo/supabase/queries/subscriptions/subscriptions";
+import { usersWithPlan } from "@repo/supabase/queries/subscriptions/subscriptions";
 import { toggleInstanceAdminAction } from "@/actions/nodes/obs";
 import type { AdminContext } from "@/lib/auth/admin-context";
 import { loadUserAuthState } from "@/lib/users/user-auth";
@@ -25,14 +25,16 @@ const STILL_STARTING =
 const KEYS_STILL_OFF = "Their ingest keys are still off. Edit their Cloud OBS plan and save it to try again.";
 
 /**
- * With a plan that may start things, turns the user's ingest keys back on.
- * Without one, or while they're banned, does what suspendCloudObs does. A
+ * With a plan that counts, turns the user's ingest keys back on. past_due is
+ * such a plan: a stream that is running may finish, rest-api refuses a new one,
+ * and the node's plan sweep stops the containers once the user isn't live.
+ * Without a plan, or while they're banned, does what suspendCloudObs does. A
  * failed plan or ban lookup changes nothing.
  */
 export async function applyCloudObsPlan(client: AdminClient, userId: string): Promise<string[]> {
   try {
-    const entitled = await usersWithActiveSubscription(client, [userId], CLOUD_OBS_PRODUCT_ID);
-    if (!entitled.has(userId)) return await suspendCloudObs(client, userId);
+    const holders = await usersWithPlan(client, [userId], CLOUD_OBS_PRODUCT_ID);
+    if (!holders.has(userId)) return await suspendCloudObs(client, userId);
   } catch (e) {
     reportError(e, "cloud-obs-access.plan-lookup", { userId });
     return [UNKNOWN];

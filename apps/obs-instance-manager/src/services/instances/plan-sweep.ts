@@ -1,6 +1,6 @@
 // Stops running instances whose owner no longer has a Cloud OBS plan that may
-// run them: revoked, set to past_due, or a grant whose expiry passed (nothing
-// fires an event for that last one). rest-api decides who that is; a failed
+// run them: revoked, past_due once they aren't live any more, or a grant whose
+// expiry passed (nothing fires an event for that last one). rest-api decides who that is; a failed
 // lookup throws, so a rest-api outage stops nothing.
 import { getInstanceByIdAdmin, listUnentitledInstanceIds } from "@/clients/streamwizard-api/instances";
 import { stopInstance } from "@/services/instances/stop-instance";

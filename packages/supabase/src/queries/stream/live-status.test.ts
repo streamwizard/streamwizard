@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { getLiveStream, markBroadcasterOffline } from "./live-status";
+import { createTestClient, type TestRow } from "../../lib/test-client";
+import { getLiveStream, getLiveStreamOfUser, markBroadcasterOffline } from "./live-status";
 
 // The fake keeps one broadcaster_live_status table in memory and applies the
 // filters the query sends, so these tests check when the row is left alone.
@@ -77,6 +78,25 @@ describe("getLiveStream", () => {
   test("throws when the read fails", async () => {
     failRead = true;
     await expect(getLiveStream(client, "b1")).rejects.toThrow("read failed");
+  });
+});
+
+describe("getLiveStreamOfUser", () => {
+  const stream = (is_live: boolean, stream_started_at: string | null, user_id = "u1"): TestRow => ({
+    is_live,
+    stream_started_at,
+    integrations_twitch: { user_id },
+  });
+  const ask = (...rows: TestRow[]) => getLiveStreamOfUser(createTestClient({ broadcaster_live_status: rows }), "u1");
+
+  test("when the user's own channel went live", async () => {
+    const startedAt = "2026-10-01T18:00:00.000Z";
+    expect(await ask(stream(true, "2026-10-01T10:00:00.000Z", "u2"), stream(true, startedAt))).toEqual({ startedAt: new Date(startedAt) });
+    expect(await ask(stream(true, null))).toEqual({ startedAt: null });
+  });
+
+  test("null while it isn't live", async () => {
+    expect(await ask(stream(false, "2026-10-01T18:00:00.000Z"), stream(true, null, "u2"))).toBeNull();
   });
 });
 

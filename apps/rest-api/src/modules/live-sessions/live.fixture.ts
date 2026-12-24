@@ -3,6 +3,8 @@ import { mock, spyOn } from "bun:test";
 import * as metrics from "@repo/metrics";
 import * as sentry from "@repo/sentry";
 import * as accountKeys from "@repo/supabase/queries/ingest/account-keys";
+import * as userSessions from "@repo/supabase/queries/ingest/user-sessions";
+import * as liveStatus from "@repo/supabase/queries/stream/live-status";
 import * as liveSessions from "@repo/supabase/queries/ingest/live-sessions";
 import type { LiveSessionInsert } from "@repo/supabase/queries/ingest/live-sessions";
 import * as regions from "@repo/supabase/queries/ingest/regions";
@@ -57,6 +59,10 @@ export const db = {
   keys: new Map<string, Key>(),
   sessions: new Map<string, Session>(),
   withPlan: new Set<string>(),
+  /** Accounts whose plan is past_due. */
+  pastDue: new Set<string>(),
+  /** Accounts with an ingest session that is open or ended just now. */
+  streaming: new Set<string>(),
   banned: new Set<string>(),
   withoutProfile: new Set<string>(),
   nodes: [] as LiveIngestNodeRow[],
@@ -72,6 +78,11 @@ export const db = {
 };
 export const addKey = (id: string, user_id: string, is_active = true) =>
   db.keys.set(id, { id, user_id, hash: `hash-of-${id}`, is_active });
+/** The account's payment failed. */
+export const failPayment = (user: string) => {
+  db.withPlan.delete(user);
+  db.pastDue.add(user);
+};
 export const queriesOf = (name: string) => db.queries.filter((query) => query === name).length;
 
 /** Everything given to reportError and trackLiveApiError. */
@@ -97,6 +108,9 @@ function fake<Module extends object, Name extends keyof Module & string>(
 }
 
 fake(subscriptions, "usersWithActiveSubscription", (ids) => new Set(ids.filter((id) => db.withPlan.has(id))));
+fake(subscriptions, "usersWithPlan", (ids) => new Set(ids.filter((id) => db.withPlan.has(id) || db.pastDue.has(id))));
+fake(userSessions, "hasIngestSessionSince", (user) => db.streaming.has(user));
+fake(liveStatus, "getLiveStreamOfUser", () => null);
 fake(bans, "listBannedUserIds", (ids) => new Set(ids.filter((id) => db.banned.has(id))));
 fake(users, "hasProfile", (id) => !db.withoutProfile.has(id));
 fake(regions, "listLiveIngestNodes", () => regions.liveNodesFromRows(db.nodes));
@@ -176,7 +190,9 @@ export function resetLive(): void {
   addKey(KEY_OFF, USER_A, false);
   addKey(KEY_B1, USER_B);
   db.withPlan = new Set([USER_A, USER_B]);
-  for (const collection of [db.sessions, db.banned, db.withoutProfile, db.pluginNodes, db.failing]) collection.clear();
+  for (const collection of [db.sessions, db.pastDue, db.streaming, db.banned, db.withoutProfile, db.pluginNodes, db.failing]) {
+    collection.clear();
+  }
   db.nodes = [];
   db.queries = [];
   db.afterKeyRead = undefined;

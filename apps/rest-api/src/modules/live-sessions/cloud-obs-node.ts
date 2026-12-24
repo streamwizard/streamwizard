@@ -2,7 +2,7 @@ import { type NodeTokenInput, signNodeToken } from "@repo/node-token";
 import { supabase } from "@repo/supabase";
 import { listUserInstanceNodes, type UserInstanceNode } from "@repo/supabase/queries/obs-nodes/instances";
 import { reportThrottled } from "@/lib/report-throttled";
-import { accountHasLiveAccess } from "@/modules/live-sessions/access";
+import { accountHasLiveAccess, accountMayKeepSessions } from "@/modules/live-sessions/access";
 
 // How rest-api reaches a streamer's Cloud OBS for the phone app: which instance,
 // and one call to its node, with a node token that rest-api signs for that
@@ -13,8 +13,10 @@ import { accountHasLiveAccess } from "@/modules/live-sessions/access";
 export interface CloudObsDeps {
   /** The user's own instances. Throws when they can't be read. */
   listInstances: (userId: string) => Promise<UserInstanceNode[]>;
-  /** Throws when it can't be read. */
+  /** Whether the user may start their instance. Throws when it can't be read. */
   hasAccess: (userId: string) => Promise<boolean>;
+  /** Whether the user may control a running one, also with a past_due plan. Throws when it can't be read. */
+  mayControl: (userId: string) => Promise<boolean>;
   sign: (input: NodeTokenInput) => Promise<string>;
   fetch: (url: string, init: RequestInit) => Promise<Response>;
 }
@@ -22,6 +24,7 @@ export interface CloudObsDeps {
 export const cloudObsDeps: CloudObsDeps = {
   listInstances: (userId) => listUserInstanceNodes(supabase, userId),
   hasAccess: accountHasLiveAccess,
+  mayControl: accountMayKeepSessions,
   sign: signNodeToken,
   fetch: (url, init) => fetch(url, init),
 };

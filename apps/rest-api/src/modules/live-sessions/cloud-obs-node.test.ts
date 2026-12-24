@@ -5,6 +5,7 @@ import { instance, reports, resetCloudObs, USER } from "./cloud-obs.fixture";
 
 mock.module("@repo/supabase", () => ({ supabase: {} }));
 const { callNode, cloudObsDeps } = await import("./cloud-obs-node");
+const access = await import("./access");
 
 // One call over a real connection, to a node that checks the token as a real
 // one does. rest-api has a key of its own, and with another app's key or none
@@ -108,4 +109,9 @@ test("a caller that gave up before the node was asked is told that it wasn't", a
   expect(await post("obs:command", AbortSignal.abort())).toEqual({ ok: false, reason: "unreachable" });
   expect(calls).toBe(0);
   expect(reports).toEqual([]);
+});
+
+test("a failed payment stops starting a Cloud OBS, not controlling one that runs", () => {
+  expect(cloudObsDeps.hasAccess).toBe(access.accountHasLiveAccess);
+  expect(cloudObsDeps.mayControl).toBe(access.accountMayKeepSessions);
 });

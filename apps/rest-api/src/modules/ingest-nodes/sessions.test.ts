@@ -151,10 +151,14 @@ mock.module("@repo/ws-client", () => ({
 
 const access = await import("@/modules/live-sessions/access");
 const sentry = await import("@repo/sentry");
-const hasAccess = spyOn(access, "accountHasLiveAccess");
+/** For a stream key. */
+const mayOpen = spyOn(access, "accountMayOpenSession");
+/** For a phone, whose live session is open already. */
+const mayKeep = spyOn(access, "accountMayKeepSessions");
 const report = spyOn(sentry, "reportError");
 afterAll(() => {
-  hasAccess.mockRestore();
+  mayOpen.mockRestore();
+  mayKeep.mockRestore();
   report.mockRestore();
 });
 
@@ -203,7 +207,7 @@ beforeEach(async () => {
   conflicts = 0;
   passphrase = null;
   touched = [];
-  hasAccess.mockReset().mockImplementation(async (userId) => userId === USER);
+  for (const access of [mayOpen, mayKeep]) access.mockReset().mockImplementation(async (userId) => userId === USER);
   report.mockReset().mockReturnValue(undefined);
   statsInserted = [];
   registered = [];
@@ -258,16 +262,16 @@ describe("POST /sessions", () => {
   });
 
   it("a key of an account without access gets the same 403, also while the key is still on", async () => {
-    hasAccess.mockResolvedValue(false);
+    mayOpen.mockResolvedValue(false);
     expect((await open()).status).toBe(403);
     expect(sessions.size).toBe(0);
-    expect(hasAccess.mock.calls).toEqual([[USER]]);
+    expect(mayOpen.mock.calls).toEqual([[USER]]);
   });
 
   it("an account that can't be read is a 500 and not counted as a wrong key", async () => {
-    hasAccess.mockRejectedValue(new Error("open: ban read refused"));
+    mayOpen.mockRejectedValue(new Error("open: ban read refused"));
     for (let i = 0; i < 31; i++) expect((await open()).status).toBe(500);
-    hasAccess.mockResolvedValue(false);
+    mayOpen.mockResolvedValue(false);
     expect((await open()).status).toBe(403);
   });
 
@@ -533,11 +537,19 @@ describe("POST /sessions for a phone's live session", () => {
     expect((await openLive("00000000000000ff", NODE_B_KEY)).status).toBe(403);
   });
 
+  it("goes on for an account that may keep its sessions but not start a new stream", async () => {
+    mayOpen.mockResolvedValue(false);
+    expect((await openLive()).status).toBe(201);
+    expect((await open()).status).toBe(403);
+    mayKeep.mockResolvedValue(false);
+    expect((await openLive()).status).toBe(403);
+  });
+
   it("a failed read is a 500 and not counted", async () => {
     liveReadFails = true;
     for (let i = 0; i < 31; i++) expect((await openLive()).status).toBe(500);
     liveReadFails = false;
-    hasAccess.mockRejectedValue(new Error("plan lookup refused"));
+    mayKeep.mockRejectedValue(new Error("plan lookup refused"));
     expect((await openLive()).status).toBe(500);
     expect((await openLive("00000000000000ff")).status).toBe(403);
     expect(sessions.size).toBe(0);
@@ -580,9 +592,9 @@ describe("POST /srt-passphrase", () => {
 
   it("a key of an account without access is refused as at the open; one that can't be read is a 500", async () => {
     passphrase = "Secret-pass-123";
-    hasAccess.mockResolvedValue(false);
+    mayOpen.mockResolvedValue(false);
     expect((await lookup("good-key")).status).toBe(403);
-    hasAccess.mockRejectedValue(new Error("passphrase: ban read refused"));
+    mayOpen.mockRejectedValue(new Error("passphrase: ban read refused"));
     expect((await lookup("good-key")).status).toBe(500);
   });
 

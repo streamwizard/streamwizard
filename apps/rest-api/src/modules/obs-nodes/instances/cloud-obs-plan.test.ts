@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { launchSubscriptionId, unentitledInstanceIds } from "@/modules/obs-nodes/instances/cloud-obs-plan";
+import { launchSubscriptionId, unentitledInstanceIds, usersWhoKeepRunning } from "@/modules/obs-nodes/instances/cloud-obs-plan";
 
 const instances = [
   { id: "i-1", user_id: "paid" },
@@ -57,6 +57,40 @@ describe("unentitledInstanceIds", () => {
       throw new Error("auth down");
     };
     await expect(unentitledInstanceIds(instances, async () => new Set(["paid"]), failing)).rejects.toThrow("auth down");
+  });
+});
+
+describe("usersWhoKeepRunning", () => {
+  const ask = (live: string[], extra: Partial<Parameters<typeof usersWhoKeepRunning>[1]> = {}) => {
+    const askedLive: string[] = [];
+    const answer = usersWhoKeepRunning(["paid", "due", "revoked"], {
+      mayStart: async (ids) => new Set(ids.filter((id) => id === "paid")),
+      hasPlan: async (ids) => new Set(ids.filter((id) => id !== "revoked")),
+      mayBeLive: async (id) => {
+        askedLive.push(id);
+        return live.includes(id);
+      },
+      ...extra,
+    });
+    return { answer, askedLive };
+  };
+
+  it("keeps a past_due user's instance on only while they may be live", async () => {
+    expect([...(await ask(["due"]).answer)]).toEqual(["paid", "due"]);
+    expect([...(await ask([]).answer)]).toEqual(["paid"]);
+  });
+
+  it("being live keeps nothing on without a plan, and is only asked for past_due", async () => {
+    const { answer, askedLive } = ask(["due", "revoked"]);
+    expect((await answer).has("revoked")).toBe(false);
+    expect(askedLive).toEqual(["due"]);
+  });
+
+  it.each(["mayStart", "hasPlan", "mayBeLive"])("passes a failed %s lookup on instead of answering with fewer users", async (lookup) => {
+    const failing = async () => {
+      throw new Error("db down");
+    };
+    await expect(ask(["due"], { [lookup]: failing }).answer).rejects.toThrow("db down");
   });
 });
 
