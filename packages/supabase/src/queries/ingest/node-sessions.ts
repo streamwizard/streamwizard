@@ -18,7 +18,7 @@ const selectOpenSessionWithKey = withMetrics(
     const withPassphrase = await client
       .from("ingest_sessions")
       .select(
-        `user_id, key_id, stream_key_prefix, live_session_id, ingest_stream_keys(is_active, stream_key_prefix, ${SRT_PASSPHRASE_COLUMNS})`,
+        `user_id, key_id, protocol, stream_key_prefix, live_session_id, ingest_stream_keys(is_active, stream_key_prefix, ${SRT_PASSPHRASE_COLUMNS})`,
       )
       .eq("id", sessionId)
       .eq("node_id", nodeId)
@@ -28,7 +28,7 @@ const selectOpenSessionWithKey = withMetrics(
     if (withPassphrase.error?.code !== "42703") return withPassphrase;
     const { data, error } = await client
       .from("ingest_sessions")
-      .select("user_id, key_id, stream_key_prefix, ingest_stream_keys(is_active, stream_key_prefix)")
+      .select("user_id, key_id, protocol, stream_key_prefix, ingest_stream_keys(is_active, stream_key_prefix)")
       .eq("id", sessionId)
       .eq("node_id", nodeId)
       .is("ended_at", null)
@@ -47,7 +47,10 @@ const selectOpenSessionWithKey = withMetrics(
 export interface ValidIngestSession {
   user_id: string;
   key_id: string;
-  /** The key's current SRT passphrase, decrypted; null for none. A secret: never logged. */
+  /**
+   * The key's current SRT passphrase, decrypted; null for none, and for a "swl"
+   * session, which has no use for it. A secret: never logged.
+   */
   srt_passphrase: string | null;
 }
 
@@ -55,8 +58,9 @@ export interface ValidIngestSession {
  * The node's own session if it could be opened again right now: still open, on
  * a key that is active and not rotated since, by an owner who holds a plan for
  * `productId` that may start things (the rule of `getStreamKeyOwner`), and for a
- * "swl" session while its live session is open. Null otherwise. Deleting a key
- * deletes its sessions, so that is null too.
+ * "swl" session while its live session is open. Null otherwise, also once that
+ * live session was cleaned up. Deleting a key deletes its sessions, so that is
+ * null too.
  *
  * Throws when a query fails or the passphrase can't be decrypted, so neither
  * ends a stream.
@@ -73,12 +77,13 @@ export async function getValidIngestSession(
   const key = data.ingest_stream_keys;
   // Null on sessions opened before the prefix was stored: nothing to compare.
   if (data.stream_key_prefix !== null && data.stream_key_prefix !== key.stream_key_prefix) return null;
-  if (data.live_session_id !== null && !(await isLiveSessionOpen(client, data.live_session_id))) return null;
+  const isPhone = data.protocol === "swl";
+  if (isPhone && (data.live_session_id === null || !(await isLiveSessionOpen(client, data.live_session_id)))) return null;
   if (!(await usersWithActiveSubscription(client, [data.user_id], productId)).has(data.user_id)) return null;
   return {
     user_id: data.user_id,
     key_id: data.key_id,
-    srt_passphrase: readSrtPassphrase(key),
+    srt_passphrase: isPhone ? null : readSrtPassphrase(key),
   };
 }
 
@@ -86,13 +91,20 @@ const selectSessionState = withMetrics(
   "ingest_sessions",
   "select",
   async (client: DBClient, sessionId: string, nodeId: string) =>
-    client.from("ingest_sessions").select("user_id, ended_at").eq("id", sessionId).eq("node_id", nodeId).maybeSingle(),
+    client
+      .from("ingest_sessions")
+      .select("user_id, ended_at, protocol, live_sessions(ended_at, revoked_at, expires_at)")
+      .eq("id", sessionId)
+      .eq("node_id", nodeId)
+      .maybeSingle(),
 );
 
 /**
  * Whose session it is and when it ended (null: still open), ended ones
  * included: a phone's request can reach the node just after its stream ended.
- * null when no session with this id was opened by this node. Throws on error.
+ * A "swl" session is over as soon as its live session is, also while the node
+ * hasn't reported its end. null when no session with this id was opened by this
+ * node, or its live session was cleaned up. Throws on error.
  */
 export async function getIngestSessionStateForNode(
   client: DBClient,
@@ -101,7 +113,13 @@ export async function getIngestSessionStateForNode(
 ): Promise<{ user_id: string; ended_at: string | null } | null> {
   const { data, error } = await selectSessionState(client, sessionId, nodeId);
   if (error) throw error;
-  return data;
+  if (!data) return null;
+  const { user_id, ended_at, protocol, live_sessions: live } = data;
+  if (protocol !== "swl") return { user_id, ended_at };
+  if (!live) return null;
+  const ends = [ended_at, live.ended_at, live.revoked_at, live.expires_at].flatMap((end) => (end ? [Date.parse(end)] : []));
+  const first = Math.min(...ends);
+  return { user_id, ended_at: first <= Date.now() ? new Date(first).toISOString() : null };
 }
 
 const closeOpenSessionsForLiveSession = withMetrics(

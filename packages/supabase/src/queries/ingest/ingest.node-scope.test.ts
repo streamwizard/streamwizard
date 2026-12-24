@@ -1,4 +1,4 @@
-import { beforeEach, expect, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
 import { createTestClient, type TestRow } from "../../lib/test-client";
@@ -69,6 +69,33 @@ test("getIngestSessionStateForNode answers for the node's own session, also afte
   sessions[0]!.ended_at = "2026-11-02T10:00:00.000Z";
   expect(await getIngestSessionStateForNode(client, "session-a", "node-a")).toMatchObject({ ended_at: "2026-11-02T10:00:00.000Z" });
   expect(await getIngestSessionStateForNode(client, "session-a", "node-b")).toBeNull();
+});
+
+describe("getIngestSessionStateForNode for a phone's session that the node left open", () => {
+  const HOUR = 3_600_000;
+  const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+  const open = { ended_at: null, revoked_at: null, expires_at: ago(-HOUR) };
+  const stateOf = (live: TestRow | null, ended_at: string | null = null) => {
+    Object.assign(sessions[0]!, { protocol: "swl", live_sessions: live, ended_at });
+    return getIngestSessionStateForNode(client, "session-a", "node-a");
+  };
+
+  test("is open while its live session is", async () => {
+    expect(await stateOf(open)).toEqual({ user_id: "u1", ended_at: null });
+  });
+
+  test("ended when its live session did: ended, revoked or expired, whichever was first", async () => {
+    const [first, later] = [ago(2 * HOUR), ago(HOUR)];
+    expect(await stateOf({ ...open, ended_at: first })).toEqual({ user_id: "u1", ended_at: first });
+    expect(await stateOf({ ...open, revoked_at: first })).toEqual({ user_id: "u1", ended_at: first });
+    expect(await stateOf({ ...open, expires_at: first })).toEqual({ user_id: "u1", ended_at: first });
+    expect(await stateOf({ ended_at: later, revoked_at: first, expires_at: later }, later)).toEqual({ user_id: "u1", ended_at: first });
+    expect(await stateOf(open, first)).toEqual({ user_id: "u1", ended_at: first });
+  });
+
+  test("is no session any more once its live session was cleaned up", async () => {
+    expect(await stateOf(null)).toBeNull();
+  });
 });
 
 test("endOpenIngestSessionsForLiveSession ends this node's open rows of that live session only", async () => {

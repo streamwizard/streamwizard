@@ -311,6 +311,7 @@ describe("getValidIngestSession", () => {
           user_id: "u1",
           key_id: "key-1",
           node_id: "node-1",
+          protocol: "srt",
           ended_at: null,
           stream_key_prefix: "aaaaaaaa",
           live_session_id: null,
@@ -336,7 +337,7 @@ describe("getValidIngestSession", () => {
   });
 
   test("a session stays valid on a database without the passphrase columns", async () => {
-    const session = { user_id: "u1", key_id: "key-1", stream_key_prefix: "aaaaaaaa" };
+    const session = { user_id: "u1", key_id: "key-1", protocol: "srt", stream_key_prefix: "aaaaaaaa" };
     const { client, requests } = createAnsweringClient([
       { error: { code: "42703" } },
       { data: [{ ...session, ingest_stream_keys: { is_active: true, stream_key_prefix: "aaaaaaaa" } }] },
@@ -380,8 +381,8 @@ describe("getValidIngestSession", () => {
   });
 
   /** `tables()` for a phone's session, on a live session. */
-  const phone = (live: Row = {}) => ({
-    ...tables({ live_session_id: "live-1" }),
+  const phone = (live: Row = {}, session: Row = {}, key: Row = {}) => ({
+    ...tables({ protocol: "swl", live_session_id: "live-1", ...session }, key),
     live_sessions: [{ id: "live-1", ended_at: null, revoked_at: null, expires_at: inDays(1), ...live }],
   });
 
@@ -389,6 +390,16 @@ describe("getValidIngestSession", () => {
     expect(await check(phone())).not.toBeNull();
     for (const over of [{ revoked_at: inDays(-1) }, { ended_at: inDays(-1) }, { expires_at: inDays(-1) }]) {
       expect(await check(phone(over))).toBeNull();
+    }
+  });
+
+  test("a phone's session is over once its live session was cleaned up", async () => {
+    expect(await check(phone({}, { live_session_id: null }))).toBeNull();
+  });
+
+  test("a phone's session gets no SRT passphrase, and doesn't need a readable one", async () => {
+    for (const stored of [storedPassphrase("a-made-up-passphrase"), UNREADABLE]) {
+      expect(await check(phone({}, {}, stored))).toEqual({ user_id: "u1", key_id: "key-1", srt_passphrase: null });
     }
   });
 
