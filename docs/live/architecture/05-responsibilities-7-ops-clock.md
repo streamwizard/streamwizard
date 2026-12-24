@@ -46,13 +46,23 @@
   `ingest_clock_drift_ppm_max`, `ingest_clock_error_ms_max`,
   `ingest_sessions_refused_full` and `ingest_lookup_failures` (ws-server
   turns the frame's totals into increases). Each has an alert rule, with
-  numbers an admin can change: `ingest.clock_drift` (above 200 ppm, critical
-  above 450), `ingest.clock_error` (100 ms, 500 ms),
-  `ingest.sessions_refused_full` (more than 20 in 5 min) and
-  `ingest.lookup_failures` (more than 5 in 5 min, critical above 30). While
-  no phone is connected there is no clock, so an open clock alert closes; a
-  silent node keeps its alerts open. `ingest.node_silent` only looks at the
-  age of the point.
+  numbers an admin can change:
+  - `ingest.clock_drift`: above 200 ppm for 2 minutes, critical above 450.
+    The fit starts with four 1 s minima (§4.5), so the first estimates of a
+    stream can be hundreds of ppm off for up to a minute.
+  - `ingest.clock_error`: above 100 ms for 2 minutes, critical above 500 ms,
+    and only while the drift is above 450 ppm. Without such a drift the error
+    is the extra latency of a queued start or of a path that got faster, which
+    is slewed out by itself (§4.5: 1 s in about 33 min).
+  - `ingest.sessions_refused_full`: more than 20 in 5 min.
+  - `ingest.lookup_failures`: more than 3 in 5 min, critical above 30. The
+    count is of the whole node: one phone whose re-checks (every 60 s) all fail
+    is a warning, and with 200 phones a gap of 10 s is critical.
+
+  While no phone is connected there is no clock, so an open clock alert closes.
+  A node that sent no frame for 45 s has no numbers: its open alerts stay open
+  and no new one starts. These four rules leave a node in maintenance alone.
+  `ingest.node_silent` only looks at the age of the point.
   ws-server also writes the `ingest_stream` points of a Rust node, one per
   `ingest_stats` frame (§5.4). The rule `ingest.stream_stall` looks for
   them: it fires for a session over 2 minutes old without one in the last
