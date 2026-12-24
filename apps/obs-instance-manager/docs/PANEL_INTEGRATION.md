@@ -92,7 +92,7 @@ out that `NODE_ID`, along with the rest of the node's `.env`, during linking.
    hardware fields on the row, slugify the node's `name` into a `hostname`
    (e.g. `"GPU Box 1"` → `gpu-box-1`) and store that too, set
    `status = 'linked'`, and return (actual current shape, see
-   `apps/rest-api/src/routes/nodes.ts`):
+   `apps/rest-api/src/modules/obs-nodes/node/claim.ts`):
 
    ```json
    {

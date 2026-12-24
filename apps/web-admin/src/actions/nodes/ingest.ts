@@ -20,10 +20,9 @@ import {
 } from "@repo/supabase/queries/ingest/nodes";
 
 const INGEST_NODES_PATH = "/ingest";
-// Shorter than obs.ts's 30 minutes: the claim response for an ingest
-// node includes the raw SUPABASE_SECRET_KEY (full service-role DB access),
-// since ingest-control talks to Supabase directly rather than through
-// rest-api. A tighter window shrinks the exposure if a claim command leaks.
+// Half of obs.ts's 30 minutes. A claim answers with this node's own API key
+// and secrets, never with database credentials (rest-api,
+// modules/ingest-nodes/claim.ts).
 const CLAIM_TOKEN_TTL_MS = 15 * 60 * 1000;
 const NODE_NOT_FOUND = "Node not found.";
 

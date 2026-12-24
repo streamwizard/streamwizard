@@ -39,8 +39,12 @@ updates:
       - "/apps/rest-api"
       - "/apps/streamwizard-bot"
       - "/apps/ws-server"
+      - "/apps/discord-bot"
+      - "/apps/alert-worker"
+      - "/apps/workflow-engine"
       - "/apps/web-streamwizard"
       - "/apps/web-overlay"
+      - "/apps/web-admin"
       - "/apps/obs-instance-manager"
       - "/infra/obs-cloud-container"
     schedule:

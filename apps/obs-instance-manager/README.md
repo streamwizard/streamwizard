@@ -258,7 +258,7 @@ cp .env.example .env
 
 The `obs_nodes` and `obs_instances` tables come from `supabase/migrations/20260623000000_obs_instances.sql` at the repo root. Migrations run by hand only on the local database; CI runs them on staging and production.
 
-It creates the `obs_nodes` and `obs_instances` tables, enables RLS on both (`obs_nodes` is service-role only; `obs_instances` allows owners to read/delete their own rows), and seeds one default `obs_nodes` row. Before going to production, update the seeded `gpu_bus_id` to match the actual host.
+RLS is on for both. `obs_nodes` is service-role only; owners can read their own `obs_instances` rows, without the columns that hold credentials, and only the server changes or deletes them. There is no default node: a host gets its `obs_nodes` row when it is added in web-admin, and fills in its own `gpu_bus_id` when it claims it.
 
 For multi-node setups, see `docs/PANEL_INTEGRATION.md`: it documents the
 schema changes (dropping the now-unused per-instance port-range columns) and

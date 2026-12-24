@@ -92,7 +92,7 @@ Each app has a `README.md` with app-specific detail. `bun run dev:main` starts w
 
 ## Checking your work
 
-- Types: run `bunx tsc --noEmit` inside each app you touched. `bun run check-types` at the root skips the apps.
+- Types: `bun run check-types` at the root covers every workspace but web-streamwizard. There, run `bunx tsc --noEmit` in `apps/web-streamwizard`.
 - Tests: `bun test` in the app or package (web apps: `SKIP_ENV_VALIDATION=1 bun test`). Tests sit next to the code as `*.test.ts`.
 - Duplicates: `bun run check:dupes` at the root (about 15 seconds).
 - Lint, imports and dead code: no tool checks these for the whole repo yet (see repo hygiene).

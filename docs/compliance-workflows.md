@@ -90,6 +90,8 @@ The database deletes logs, ingest history and feedback after a fixed period (`pu
 | `feedback` | 1 year | when it was sent |
 | `obs_beta_feedback` | 1 year | when it was sent, or a draft's last change |
 | `setup_blocker_responses.details` (cleared, the row stays) | 1 year | when it was answered |
+| `irl_geo_track` (own job, `purge-irl-geo-track`, nightly; nothing writes it at the moment) | 30 days | when it was saved |
+| `workflow_runs`, finished, with their steps (own job in workflow-engine, `purge_expired_workflow_runs()`, daily) | the history period of the owner's plan | when the run finished |
 
 Message text in `platform_events` goes after 30 days whatever the status (`purge_platform_event_message_text()`), and so does the text viewers typed in `stream_events` (`purge_stream_event_text()`). PostHog's copy of `ingest_sessions` (section 3.1) is a full refresh, so it also holds 90 days.
 
@@ -112,7 +114,7 @@ Never deleted this way: an account without an email address. At most 25 deletion
 
 The Twitch subscription for this event is one for the whole app. rest-api creates it at start and checks it every hour (`modules/eventsub/app-subscriptions.ts`); web-admin's `/eventsub` page lists the type as missing when it isn't there.
 
-### 1.4 Automatic deletion of old analytics
+### 1.5 Automatic deletion of old analytics
 
 rest-api deletes a PostHog profile, with its events and recordings, 12 months after it was last used (`apps/rest-api/src/modules/analytics-retention/`, once a day, at most 100 per run). It uses the call from section 3 and does the same for the profile of an account that was deleted: that one stays, without email address and name, until its 12 months are over. An account our own database saw in those 12 months is kept. How a run guards itself, and what to do when it stops, is in the rest-api README ("Old analytics").
 

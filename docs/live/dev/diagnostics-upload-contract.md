@@ -66,7 +66,8 @@ or the note.
   users, on delete cascade), `created_at`, `expires_at` (created + 30 days),
   `app_version`, `device`, `android`, `note`, `includes_location`,
   `files` (jsonb: name, kind, size_bytes, from_ms, to_ms), `size_bytes`.
-- RLS on. Only staff (`is_strong_admin()`: admin role plus TOTP or passkey) can select. Inserts and deletes
+- RLS on. Only staff (`is_strong_admin()`: admin role plus an authenticator code entered in the last 12 hours)
+  can select. Inserts and deletes
   by the service role only. Storage objects: staff read only.
 - Retention: an hourly rest-api job deletes expired rows and their objects.
   Deleting an account deletes its bundles (objects too).

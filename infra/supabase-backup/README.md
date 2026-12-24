@@ -136,7 +136,9 @@ Bringing production back after a bad release, from the backup each release makes
 gpg --decrypt streamwizard-2026-06-01_01-00.sql.gz.gpg | zcat | head -50
 ```
 
-### Full restore + browse with DBeaver
+### A copy to look at, with DBeaver
+
+This puts a backup in a temporary, empty database. It isn't how production comes back: for that, see [going back](../../docs/going-back.md#bring-back-the-database).
 
 The copy holds everything production holds. Do this on your own computer, keep the `127.0.0.1:` in step 1 (only this computer can reach the database then), and don't skip step 4.
 

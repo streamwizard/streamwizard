@@ -24,10 +24,10 @@ await streamEventsLogger.logTwitchEvent({
 
 ## Viewer data, and how long we keep it
 
-Twitch payloads name viewers, so the logger stores only the allow-listed fields, never the raw payload. Two daily `pg_cron` jobs limit how long it is kept:
+Twitch payloads name viewers, so the logger stores only the allow-listed fields, never the raw payload. Two `pg_cron` jobs limit how long it is kept:
 
 - `purge-stream-event-text` clears free text (resub, cheer and chat notification messages, redemption input, ban reasons) after 30 days.
-- `purge-stream-events` deletes `stream_events` rows after 180 days.
+- `purge-data-past-retention` deletes `stream_events` rows after 180 days, with the other tables that have a period (`docs/compliance-workflows.md`, section 1.3).
 
 This package reads no environment variables of its own; it uses the `@repo/supabase` service client.
 - `src/index.ts`: Unified export for all logging utilities.

@@ -56,6 +56,7 @@ the same on plain Linux. WSL stays on its default NAT networking; see "Local dev
 - Android SDK in `~/Android/Sdk` with platforms 35/36, build-tools 36,
   platform-tools (adb) and NDK `27.2.12479018`
 - CMake, a host C compiler (`gcc` or `clang`)
+- The SRT library `crates/srt` links: `sudo apt-get install libsrt-openssl-dev`
 - Docker Desktop on Windows (for phone tests against the ingest)
 
 ### Environment
@@ -132,7 +133,7 @@ Rust (repo root):
 cargo fmt --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo run -p ingest
+cargo run -p ingest -- serve                 # without "serve" it only prints its version
 cargo ndk -t arm64-v8a build -p phone-ffi    # Android shared library (libphone_ffi.so)
 ```
 

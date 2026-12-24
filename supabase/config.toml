@@ -207,7 +207,8 @@ web3 = 30
 
 [auth.email]
 # Allow/disallow new user signups via email to your project.
-# Off: sign-in is Twitch only. Keep the hosted projects' Email provider off too.
+# Off: sign-in goes through the [auth.external] providers below: Twitch, and Discord,
+# which people link to their account. Keep the hosted projects' Email provider off too.
 enable_signup = false
 # If enabled, a user will be required to confirm any email change on both the old, and new email
 # addresses. If disabled, only the new email is required to confirm.
