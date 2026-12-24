@@ -1,9 +1,9 @@
 -- Key tables (20270216100000): a signed-in session reads the columns that
--- describe a key; the key columns are for the service role.
+-- describe a key; the key columns and the SRT passphrase are for the service role.
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(34);
+SELECT plan(37);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('71600000-0000-4000-8000-0000000000a1', 'sw-keycols-owner@test.local', '{"provider":"email"}', '{}'),
@@ -61,6 +61,12 @@ SELECT throws_ok('SELECT stream_key FROM public.ingest_stream_keys', '42501', NU
   'the owner''s session cannot read the stream key column');
 SELECT throws_ok('SELECT stream_key_hash FROM public.ingest_stream_keys', '42501', NULL,
   'the owner''s session cannot read the stream key hash');
+SELECT throws_ok('SELECT srt_passphrase_ciphertext FROM public.ingest_stream_keys', '42501', NULL,
+  'the owner''s session cannot read the encrypted SRT passphrase');
+SELECT throws_ok('SELECT srt_passphrase_iv FROM public.ingest_stream_keys', '42501', NULL,
+  'the owner''s session cannot read the SRT passphrase iv');
+SELECT throws_ok('SELECT srt_passphrase_tag FROM public.ingest_stream_keys', '42501', NULL,
+  'the owner''s session cannot read the SRT passphrase tag');
 SELECT throws_ok('SELECT * FROM public.ingest_stream_keys', '42501', NULL,
   'the owner''s session cannot read whole ingest key rows');
 SELECT throws_ok($$SELECT id FROM public.ingest_stream_keys WHERE stream_key_hash = repeat('c', 64)$$, '42501', NULL,

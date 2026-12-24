@@ -1,4 +1,4 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../types/supabase";
 
 export type TestRow = Record<string, unknown>;
@@ -99,4 +99,42 @@ export function createTestClient(tables: Partial<Record<TableName, TestRow[]>>):
     return query;
   };
   return { from } as unknown as SupabaseClient<Database>;
+}
+
+/** What a query sent to PostgREST. */
+export interface TestRequest {
+  method: string;
+  /** The table, or `rpc/<function>`. */
+  path: string;
+  params: Record<string, string>;
+  body: unknown;
+}
+
+/** The rows (or value) PostgREST answers, or its error. */
+export type TestAnswer = { data: unknown } | { error: { code: string; message?: string; details?: string } };
+
+/**
+ * A real client without a database: every request is kept in `requests` and
+ * gets the next of `answers`. For what a query asks for (its columns, a
+ * function's arguments) and what it makes of an answer.
+ */
+export function createAnsweringClient(answers: TestAnswer[]): { client: SupabaseClient<Database>; requests: TestRequest[] } {
+  const requests: TestRequest[] = [];
+  const left = [...answers];
+  const fetch = async (input: string, init: RequestInit = {}) => {
+    const url = new URL(input);
+    requests.push({
+      method: init.method ?? "GET",
+      path: url.pathname.replace("/rest/v1/", ""),
+      params: Object.fromEntries(url.searchParams),
+      body: init.body ? JSON.parse(String(init.body)) : undefined,
+    });
+    const answer = left.shift();
+    if (!answer) throw new Error(`No answer left for ${url.pathname}`);
+    return "error" in answer ? Response.json(answer.error, { status: 400 }) : Response.json(answer.data);
+  };
+  const client = createClient<Database>("http://db.test", "key", {
+    global: { fetch: fetch as unknown as typeof globalThis.fetch },
+  });
+  return { client, requests };
 }

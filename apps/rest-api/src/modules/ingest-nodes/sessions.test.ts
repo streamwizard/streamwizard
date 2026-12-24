@@ -60,9 +60,9 @@ mock.module("@repo/supabase/queries/ingest/ingest", () => ({
   endIngestSession: async (_c: unknown, id: string, nodeId: string, bitrate: number | null) => {
     const row = sessions.get(id);
     if (!row || row.node_id !== nodeId) return null;
-    if (row.ended_at) return { user_id: row.user_id, endedNow: false };
-    Object.assign(row, { ended_at: "now", last_bitrate_kbps: bitrate });
-    return { user_id: row.user_id, endedNow: true };
+    if (row.last_bitrate_kbps !== null) return { user_id: row.user_id, firstReport: false };
+    Object.assign(row, { ended_at: row.ended_at ?? "now", last_bitrate_kbps: bitrate });
+    return { user_id: row.user_id, firstReport: true };
   },
   getIngestSessionOwnersForNode: async (_c: unknown, ids: string[], nodeId: string) =>
     new Map(ids.flatMap((id) => (sessions.get(id)?.node_id === nodeId ? [[id, sessions.get(id)!.user_id]] : []))),
@@ -220,6 +220,18 @@ describe("POST /sessions/:id/end", () => {
     await settle();
     expect(sessions.get(session_id)!.last_bitrate_kbps).toBe(100);
     expect(broadcasts).toHaveLength(1);
+  });
+
+  it("stores the bitrate and broadcasts once for a session that a key change had ended", async () => {
+    const { session_id } = (await (await open()).json()) as { session_id: string };
+    sessions.get(session_id)!.ended_at = "earlier";
+    await post(`/sessions/${session_id}/end`, { last_bitrate_kbps: 4500 });
+    await post(`/sessions/${session_id}/end`, { last_bitrate_kbps: 999 });
+    await settle();
+    expect(sessions.get(session_id)).toMatchObject({ ended_at: "earlier", last_bitrate_kbps: 4500 });
+    expect(broadcasts).toEqual([
+      { userId: USER, type: "streamwizard.ingest_session_ended", payload: { session_id, node_id: NODE_A } },
+    ]);
   });
 
   it("another node's session gets the same 404 as a missing one", async () => {
