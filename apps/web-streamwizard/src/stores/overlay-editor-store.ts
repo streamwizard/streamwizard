@@ -1,12 +1,11 @@
 import { create } from "zustand";
 import type { FireMode } from "@/components/shared/demo/demo-fire";
 import {
-  getOverlayWidgetDefinition,
-  isRootLayerType,
-  isRootOverlayDefinition,
-  OVERLAY_WIDGET_REGISTRY,
   getLibraryRootItemFactory,
-} from "@/components/overlays/registry/overlay-widget-registry";
+  getRootWidgetData,
+  isRootLayerType,
+  OVERLAY_WIDGET_DATA,
+} from "@/components/overlays/registry/overlay-widget-data";
 import { clampZoom } from "@/components/overlays/editor/canvas/canvas-zoom";
 import {
   clampGridLineWidth,
@@ -826,11 +825,8 @@ export const useOverlayStore = create<OverlayEditorState>((set, get) => ({
     const { scene, pushHistory } = get();
     if (!scene) return;
 
-    const def = OVERLAY_WIDGET_REGISTRY["custom_widget"];
-    if (!def?.createRootItems) return;
-
     const maxZ = scene.items.reduce((max, item) => Math.max(max, item.z_index), 0);
-    const newItems = def.createRootItems({ scene, nextId: newItemId, maxZ });
+    const newItems = OVERLAY_WIDGET_DATA.custom_widget.createRootItems({ scene, nextId: newItemId, maxZ });
     if (newItems.length === 0) return;
 
     // Patch the widget_id into the config immediately so the canvas renders it right away
@@ -866,11 +862,8 @@ export const useOverlayStore = create<OverlayEditorState>((set, get) => ({
     );
 
     const updated = nextItems.find((i) => i.id === id);
-    const parentDef = updated ? getOverlayWidgetDefinition(updated.type) : undefined;
     if (
-      parentDef &&
-      isRootOverlayDefinition(parentDef) &&
-      parentDef.syncChildGeometryFromParent &&
+      getRootWidgetData(target.type)?.syncChildGeometryFromParent &&
       (touchesGeometry(nextUpdates) || nextUpdates.z_index !== undefined)
     ) {
       nextItems = nextItems.map((ch) => {

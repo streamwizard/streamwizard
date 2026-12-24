@@ -34,7 +34,8 @@ import {
 } from "lucide-react";
 import type { OverlayItem, OverlayItemGroup } from "@repo/ui/components/overlay/types/item";
 import { NO_CROP, getAnchor, type CropInsets } from "@repo/ui/overlay";
-import { getOverlayWidgetDefinition, isRootLayerType } from "@/components/overlays/registry/overlay-widget-registry";
+import { isRootLayerType } from "@/components/overlays/registry/overlay-widget-data";
+import { getOverlayWidgetDefinition } from "@/components/overlays/registry/overlay-widget-registry";
 import { AnchorPicker } from "@/components/overlays/editor/inspector/anchor-picker";
 import { InspectorHint } from "@/components/overlays/editor/inspector/inspector-hint";
 import { InspectorSection } from "@/components/shared/inspector-section";

@@ -166,7 +166,7 @@ apps/web-overlay      → data container (only if the widget needs live/private 
 Adding a widget:
 
 1. `packages/ui/src/components/overlay/widgets/<name>/`: `*WidgetRenderer.tsx` and `*-widget-definition.ts`. Add the config schema to `src/overlay-schemas.ts` and export from `src/overlay-exports.ts`.
-2. `apps/web-streamwizard`: settings panel plus an entry in `src/components/overlays/registry/overlay-widget-registry.tsx`.
+2. `apps/web-streamwizard`: a settings panel, and an entry in both files of `src/components/overlays/registry/`: `overlay-widget-data.ts` for what the widget is (library card, size, the items it adds) and `overlay-widget-registry.tsx` for its icon, canvas and panel. The panels use the editor's store, so the store and its helpers import only the data file; a test walks their imports.
 3. `apps/web-overlay`: if data is needed, a container in `src/components/overlay/widgets/` (like `clips-widget-container.tsx`) registered in `OVERLAY_WIDGETS` (`src/components/overlay/live-overlay-canvas.tsx`). Static widgets need nothing here.
 4. Twitch-backed data goes in `@repo/twitch-assets`; per-user widget state in `@repo/user-state`. A value that starts over with a new stream has a row in `user_state_definitions`; for the walking distance a trigger on `overlay_items` writes it when the widget is placed (`sync_walking_distance_rule`), so no app code has to.
 5. The live events it listens to go in `OVERLAY_WIDGET_EVENTS` (`@repo/schemas/widgets/overlay-events`). ws-server sends an overlay link only the events its widgets use, so an event missing there works in the editor, which joins as the signed-in streamer, and never arrives on stream. A test in `@repo/ui` compares the list with the widgets' code.

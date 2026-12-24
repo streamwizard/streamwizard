@@ -41,10 +41,8 @@ import {
   asClipDisplayFieldConfig,
   buildCompositeClipsConfig,
 } from "@repo/ui/components/overlay/types/clips";
-import {
-  getRootOverlayWidgetDefinition,
-  isRootLayerType,
-} from "@/components/overlays/registry/overlay-widget-registry";
+import { isRootLayerType } from "@/components/overlays/registry/overlay-widget-data";
+import { getRootOverlayWidgetDefinition } from "@/components/overlays/registry/overlay-widget-registry";
 import { DISPLAY_FIELD_LABELS } from "@/components/overlays/widgets/clips/nested-fields/registry";
 import {
   ClipFieldContextMenu,

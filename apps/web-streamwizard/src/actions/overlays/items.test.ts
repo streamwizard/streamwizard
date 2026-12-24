@@ -108,7 +108,7 @@ function widget(id: string, extra: Partial<OverlayItem> = {}): OverlayItem {
     ...extra,
   };
 }
-const { getLibraryRootItemFactory } = await import("@/components/overlays/registry/overlay-widget-registry");
+const { getLibraryRootItemFactory } = await import("@/components/overlays/registry/overlay-widget-data");
 const fromLibrary = (type: "irl_speed_widget" | "clips_widget") =>
   getLibraryRootItemFactory(type)!({
     scene: { id: SCENE_ID, width: 1920, height: 1080, items: [] } as never,

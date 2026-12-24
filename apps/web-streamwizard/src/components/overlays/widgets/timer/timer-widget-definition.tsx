@@ -1,5 +1,3 @@
-"use client";
-
 import type { OverlayItem } from "@repo/ui/components/overlay/types/item";
 import { createDefaultTimerWidgetConfig, TIMER_WIDGET_DEFAULT_SIZE } from "@repo/ui/overlay";
 import type { CreateRootItemContext } from "@/components/overlays/registry/overlay-widget-registry.types";

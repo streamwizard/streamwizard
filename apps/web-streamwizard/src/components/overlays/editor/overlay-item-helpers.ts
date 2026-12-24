@@ -6,11 +6,7 @@ import {
   resolveAnchoredPosition,
   toAnchoredOffset,
 } from "@repo/ui/overlay";
-import {
-  getOverlayWidgetDefinition,
-  isRootLayerType,
-  isRootOverlayDefinition,
-} from "@/components/overlays/registry/overlay-widget-registry";
+import { getRootWidgetData, isRootLayerType } from "@/components/overlays/registry/overlay-widget-data";
 import type { OverlayItem, OverlaySceneWithItems } from "@repo/ui/components/overlay/types/item";
 import { asClipDisplayFieldConfig } from "@repo/ui/components/overlay/types/clips";
 
@@ -197,12 +193,8 @@ export function reanchorInPlace(
 export function cascadeIds(scene: OverlaySceneWithItems, id: string): Set<string> {
   const ids = new Set<string>([id]);
   const item = scene.items.find((i) => i.id === id);
-  const def = item ? getOverlayWidgetDefinition(item.type) : undefined;
-  if (item && def && isRootOverlayDefinition(def) && def.getChildItems) {
-    for (const ch of def.getChildItems(scene.items, id)) {
-      ids.add(ch.id);
-    }
-  }
+  const children = item ? getRootWidgetData(item.type)?.getChildItems?.(scene.items, id) : undefined;
+  for (const ch of children ?? []) ids.add(ch.id);
   return ids;
 }
 
@@ -238,9 +230,9 @@ export function buildDuplicate(
 
   const newItems: OverlayItem[] = [duplicateParent];
 
-  const origDef = getOverlayWidgetDefinition(original.type);
-  if (isRootOverlayDefinition(origDef) && origDef.getChildItems) {
-    const children = origDef.getChildItems(scene.items, id);
+  const origData = getRootWidgetData(original.type);
+  if (origData?.getChildItems) {
+    const children = origData.getChildItems(scene.items, id);
     for (const ch of children) {
       const cfg = asClipDisplayFieldConfig(ch.config);
       newItems.push({

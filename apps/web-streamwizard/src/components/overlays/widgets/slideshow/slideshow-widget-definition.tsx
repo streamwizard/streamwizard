@@ -1,5 +1,3 @@
-"use client";
-
 import type { OverlayItem } from "@repo/ui/components/overlay/types/item";
 import { SLIDESHOW_WIDGET_DEFAULT_SIZE, createDefaultSlideshowWidgetConfig } from "@repo/ui/overlay";
 import type { CreateRootItemContext } from "@/components/overlays/registry/overlay-widget-registry.types";

@@ -1,11 +1,13 @@
 /**
  * Single registry object for every root widget (library, canvas, inspector, nested
- * `childFields`). Add new roots here; keep heavy logic in `widgets/<name>/`.
+ * `childFields`): the data of `overlay-widget-data.ts` plus the icon and the
+ * components. The panels here use the editor's store, so the store and its
+ * helpers import the data file, never this one.
  *
  * To add a root widget:
  * 1. Extend `OverlayItemType` (`base.ts`) and its config (`item.ts`) in `packages/ui/src/components/overlay/types/`
  * 2. Add Zod in `src/schemas/overlay.ts` (and DB enum if applicable)
- * 3. Add a key to `OVERLAY_WIDGET_REGISTRY` and any helpers under `widgets/<name>/`
+ * 3. Add a key to `OVERLAY_WIDGET_DATA` and to `OVERLAY_WIDGET_REGISTRY`, and any helpers under `widgets/<name>/`
  */
 
 "use client";
@@ -49,120 +51,30 @@ import type {
   RootOverlayItemType,
 } from "@repo/ui/components/overlay/types/base";
 import { isRootOverlayItemType } from "@repo/ui/components/overlay/types/base";
-import { getClipDisplayChildren } from "@repo/ui/components/overlay/types/clips";
-import {
-  CLIPS_WIDGET_DEFAULT_SIZE,
-  createClipsWidgetRootItems,
-} from "../widgets/clips/clips-widget-definition";
 import { ClipDisplayFieldSettings } from "../widgets/clips/clip-display-field-settings";
 import { ClipsWidgetCanvas } from "../widgets/clips/clips-widget-canvas";
 import { ClipsWidgetSettings } from "../widgets/clips/clips-widget-settings";
-import {
-  createTextWidgetRootItems,
-  TEXT_WIDGET_DEFAULT_SIZE,
-} from "../widgets/text/text-widget-definition";
 import { TextWidgetSettings } from "../widgets/text/text-widget-settings";
-import {
-  IMAGE_WIDGET_DEFAULT_SIZE,
-  VIDEO_WIDGET_DEFAULT_SIZE,
-  createMediaWidgetRootItems,
-} from "../widgets/media/media-widget-definition";
 import { MediaWidgetSettings } from "../widgets/media/media-widget-settings";
-import {
-  SHAPE_WIDGET_DEFAULT_SIZE,
-  createShapeWidgetRootItems,
-} from "../widgets/shape/shape-widget-definition";
 import { ShapeWidgetSettings } from "../widgets/shape/shape-widget-settings";
-import {
-  SLIDESHOW_WIDGET_DEFAULT_SIZE,
-  createSlideshowWidgetRootItems,
-} from "../widgets/slideshow/slideshow-widget-definition";
 import { SlideshowWidgetSettings } from "../widgets/slideshow/slideshow-widget-settings";
-import {
-  createTimerWidgetRootItems,
-  TIMER_WIDGET_DEFAULT_SIZE,
-} from "../widgets/timer/timer-widget-definition";
 import { TimerWidgetSettings } from "../widgets/timer/timer-widget-settings";
-import {
-  CLOCK_WIDGET_DEFAULT_SIZE,
-  createClockWidgetRootItems,
-} from "../widgets/clock/clock-widget-definition";
 import { ClockWidgetSettings } from "../widgets/clock/clock-widget-settings";
-import {
-  IRL_FIELD_WIDGET_DEFAULT_SIZE,
-  createIrlSpeedWidgetRootItems,
-  createIrlHeadingWidgetRootItems,
-  createIrlAltitudeWidgetRootItems,
-  createIrlLatitudeWidgetRootItems,
-  createIrlLongitudeWidgetRootItems,
-  createIrlAccuracyWidgetRootItems,
-} from "../widgets/irl/irl-field-widget-definition";
 import { IrlFieldWidgetSettings } from "../widgets/irl/irl-field-widget-settings";
-import {
-  CUSTOM_WIDGET_DEFAULT_SIZE,
-  createCustomWidgetRootItems,
-} from "../widgets/custom/custom-widget-definition";
 import { CustomWidgetSettings } from "../widgets/custom/custom-widget-settings";
 import { CustomWidgetCanvas } from "../widgets/custom/custom-widget-canvas";
-import {
-  ALERT_WIDGET_DEFAULT_SIZE,
-  createAlertWidgetRootItems,
-} from "../widgets/alert/alert-widget-definition";
 import { AlertWidgetSettings } from "../widgets/alert/alert-widget-settings";
-import {
-  CHAT_WIDGET_DEFAULT_SIZE,
-  createChatWidgetRootItems,
-} from "../widgets/chat/chat-widget-definition";
 import { ChatWidgetSettings } from "../widgets/chat/chat-widget-settings";
-import {
-  GOAL_WIDGET_DEFAULT_SIZE,
-  createGoalWidgetRootItems,
-} from "../widgets/goal/goal-widget-definition";
 import { GoalWidgetSettings } from "../widgets/goal/goal-widget-settings";
-import {
-  POLL_WIDGET_DEFAULT_SIZE,
-  createPollWidgetRootItems,
-} from "../widgets/poll/poll-widget-definition";
 import { PollWidgetSettings } from "../widgets/poll/poll-widget-settings";
-import {
-  PREDICTION_WIDGET_DEFAULT_SIZE,
-  createPredictionWidgetRootItems,
-} from "../widgets/prediction/prediction-widget-definition";
 import { PredictionWidgetSettings } from "../widgets/prediction/prediction-widget-settings";
-import {
-  AD_WIDGET_DEFAULT_SIZE,
-  createAdWidgetRootItems,
-} from "../widgets/ads/ad-widget-definition";
 import { AdWidgetSettings } from "../widgets/ads/ad-widget-settings";
-import {
-  UPTIME_WIDGET_DEFAULT_SIZE,
-  createUptimeWidgetRootItems,
-} from "../widgets/uptime/uptime-widget-definition";
 import { UptimeWidgetSettings } from "../widgets/uptime/uptime-widget-settings";
-import {
-  WORKFLOW_PLAYER_WIDGET_DEFAULT_SIZE,
-  createWorkflowPlayerWidgetRootItems,
-} from "../widgets/workflow-player/workflow-player-widget-definition";
 import { WorkflowPlayerWidgetSettings } from "../widgets/workflow-player/workflow-player-widget-settings";
-import {
-  CREDITS_WIDGET_DEFAULT_SIZE,
-  createCreditsWidgetRootItems,
-} from "../widgets/credits/credits-widget-definition";
 import { CreditsWidgetSettings } from "../widgets/credits/credits-widget-settings";
-import {
-  LABEL_WIDGET_DEFAULT_SIZE,
-  createEventListRootItems,
-  createLabelWidgetRootItems,
-} from "../widgets/label/label-widget-definition";
 import { LabelWidgetSettings } from "../widgets/label/label-widget-settings";
-import { EMOTE_WIDGET_DEFAULT_SIZE, createEmoteWidgetRootItems } from "../widgets/emote/emote-widget-definition";
 import { EmoteWidgetSettings } from "../widgets/emote/emote-widget-settings";
-import { COMBO_WIDGET_DEFAULT_SIZE, createComboWidgetRootItems } from "../widgets/combo/combo-widget-definition";
 import { ComboWidgetSettings } from "../widgets/combo/combo-widget-settings";
-import {
-  HYPE_TRAIN_WIDGET_DEFAULT_SIZE,
-  createHypeTrainWidgetRootItems,
-} from "../widgets/hype-train/hype-train-widget-definition";
 import { HypeTrainWidgetSettings } from "../widgets/hype-train/hype-train-widget-settings";
 import {
   AlertWidgetRenderer,
@@ -187,6 +99,7 @@ import {
   ClockWidgetRenderer,
   IrlFieldWidgetRenderer,
 } from "@repo/ui/overlay";
+import { EVENT_LIST_PRESET, OVERLAY_WIDGET_DATA } from "./overlay-widget-data";
 import type {
   OverlayCanvasProps,
   OverlayChildResolvedDefinition,
@@ -290,469 +203,190 @@ export const OVERLAY_WIDGET_REGISTRY: Record<
   OverlayRootWidgetDefinition
 > = {
   clips_widget: {
-    type: "clips_widget",
-    layerScope: "root",
+    ...OVERLAY_WIDGET_DATA.clips_widget,
     icon: Clapperboard,
-    showInLibrary: true,
-    category: "media",
-    library: {
-      title: "Clips",
-      description: "Rotating Twitch clips with customizable display fields.",
-    },
-    defaultSize: { ...CLIPS_WIDGET_DEFAULT_SIZE },
-    createRootItems: createClipsWidgetRootItems,
-    getChildItems: getClipDisplayChildren,
-    syncChildGeometryFromParent: true,
     CanvasContent: ClipsWidgetCanvas,
     SettingsPanel: ClipsWidgetSettings,
     childFields: [
       {
         type: "clip_display_field",
-        defaultSize: { ...CLIPS_WIDGET_DEFAULT_SIZE },
+        defaultSize: OVERLAY_WIDGET_DATA.clips_widget.defaultSize,
         SettingsPanel: ClipDisplayFieldSettings,
       },
     ],
   },
   alert_widget: {
-    type: "alert_widget",
-    layerScope: "root",
+    ...OVERLAY_WIDGET_DATA.alert_widget,
     icon: Bell,
-    showInLibrary: true,
-    category: "alerts",
-    library: {
-      title: "Alert box",
-      description:
-        "Follow, sub, cheer, and raid alerts with your own images, videos, and sounds. No code needed.",
-    },
-    defaultSize: { ...ALERT_WIDGET_DEFAULT_SIZE },
-    createRootItems: createAlertWidgetRootItems,
     CanvasContent: AlertWidgetCanvas,
     SettingsPanel: AlertWidgetSettings,
   },
   chat_widget: {
-    type: "chat_widget",
-    layerScope: "root",
+    ...OVERLAY_WIDGET_DATA.chat_widget,
     icon: MessagesSquare,
-    showInLibrary: true,
-    category: "alerts",
-    library: {
-      title: "Chat box",
-      description:
-        "Your Twitch chat on stream, with badges and 7TV, BTTV and FFZ emotes. Deleted messages disappear.",
-    },
-    defaultSize: { ...CHAT_WIDGET_DEFAULT_SIZE },
-    createRootItems: createChatWidgetRootItems,
     CanvasContent: ChatWidgetCanvas,
     SettingsPanel: ChatWidgetSettings,
   },
   emote_widget: {
-    type: "emote_widget",
-    layerScope: "root",
+    ...OVERLAY_WIDGET_DATA.emote_widget,
     icon: Sparkles,
-    showInLibrary: true,
-    category: "alerts",
-    library: {
-      title: "Emote wall",
-      description:
-        "Chat emotes fly across your stream, and follows, subs, cheers and raids set off a big burst. Works with 7TV, BTTV and FFZ.",
-    },
-    defaultSize: { ...EMOTE_WIDGET_DEFAULT_SIZE },
-    createRootItems: createEmoteWidgetRootItems,
     CanvasContent: EmoteWidgetCanvas,
     SettingsPanel: EmoteWidgetSettings,
   },
   combo_widget: {
-    type: "combo_widget",
-    layerScope: "root",
+    ...OVERLAY_WIDGET_DATA.combo_widget,
     icon: Flame,
-    showInLibrary: true,
-    category: "alerts",
-    library: {
-      title: "Emote combo",
-      description:
-        "When chat spams the same emote, a counter shows it on stream and punches up with every hit. Works with 7TV, BTTV and FFZ.",
-    },
-    defaultSize: { ...COMBO_WIDGET_DEFAULT_SIZE },
-    createRootItems: createComboWidgetRootItems,
     CanvasContent: ComboWidgetCanvas,
     SettingsPanel: ComboWidgetSettings,
   },
   hype_train_widget: {
-    type: "hype_train_widget",
-    layerScope: "root",
+    ...OVERLAY_WIDGET_DATA.hype_train_widget,
     icon: TrainFront,
-    showInLibrary: true,
-    category: "alerts",
-    library: {
-      title: "Hype train",
-      description:
-        "During a hype train, a train bounces around your stream with a wagon for everyone who cheered, subbed or gifted. Picture and name on every one.",
-    },
-    defaultSize: { ...HYPE_TRAIN_WIDGET_DEFAULT_SIZE },
-    createRootItems: createHypeTrainWidgetRootItems,
     CanvasContent: HypeTrainWidgetCanvas,
     SettingsPanel: HypeTrainWidgetSettings,
   },
   follower_goal_widget: {
-    type: "follower_goal_widget",
-    layerScope: "root",
+    ...OVERLAY_WIDGET_DATA.follower_goal_widget,
     icon: UserPlus,
-    showInLibrary: true,
-    category: "goals",
-    library: {
-      title: "Follower goal",
-      description:
-        "Your Twitch follower goal as a live progress bar. Make the goal on Twitch, watch it fill here.",
-    },
-    defaultSize: { ...GOAL_WIDGET_DEFAULT_SIZE },
-    createRootItems: createGoalWidgetRootItems("follower_goal_widget"),
     CanvasContent: GoalWidgetCanvas,
     SettingsPanel: GoalWidgetSettings,
   },
   sub_goal_widget: {
-    type: "sub_goal_widget",
-    layerScope: "root",
+    ...OVERLAY_WIDGET_DATA.sub_goal_widget,
     icon: Star,
-    showInLibrary: true,
-    category: "goals",
-    library: {
-      title: "Sub goal",
-      description:
-        "Your Twitch sub goal, whichever kind you run: total or new, subs or sub points.",
-    },
-    defaultSize: { ...GOAL_WIDGET_DEFAULT_SIZE },
-    createRootItems: createGoalWidgetRootItems("sub_goal_widget"),
     CanvasContent: GoalWidgetCanvas,
     SettingsPanel: GoalWidgetSettings,
   },
   bits_goal_widget: {
-    type: "bits_goal_widget",
-    layerScope: "root",
+    ...OVERLAY_WIDGET_DATA.bits_goal_widget,
     icon: Gem,
-    showInLibrary: true,
-    category: "goals",
-    library: {
-      title: "Bits goal",
-      description:
-        "Your Twitch Bits goal, counting Bits or cheerers. Fills with every cheer.",
-    },
-    defaultSize: { ...GOAL_WIDGET_DEFAULT_SIZE },
-    createRootItems: createGoalWidgetRootItems("bits_goal_widget"),
     CanvasContent: GoalWidgetCanvas,
     SettingsPanel: GoalWidgetSettings,
   },
   poll_widget: {
-    type: "poll_widget",
-    layerScope: "root",
+    ...OVERLAY_WIDGET_DATA.poll_widget,
     icon: Vote,
-    showInLibrary: true,
-    category: "polls",
-    library: {
-      title: "Poll",
-      description:
-        "Your Twitch poll with live votes, a countdown and the winner when it closes. Start the poll on Twitch.",
-    },
-    defaultSize: { ...POLL_WIDGET_DEFAULT_SIZE },
-    createRootItems: createPollWidgetRootItems,
     CanvasContent: PollWidgetCanvas,
     SettingsPanel: PollWidgetSettings,
   },
   prediction_widget: {
-    type: "prediction_widget",
-    layerScope: "root",
+    ...OVERLAY_WIDGET_DATA.prediction_widget,
     icon: Scale,
-    showInLibrary: true,
-    category: "polls",
-    library: {
-      title: "Prediction",
-      description:
-        "Your Twitch prediction with live channel points, a countdown until it locks and the winner when you call it. Start the prediction on Twitch.",
-    },
-    defaultSize: { ...PREDICTION_WIDGET_DEFAULT_SIZE },
-    createRootItems: createPredictionWidgetRootItems,
     CanvasContent: PredictionWidgetCanvas,
     SettingsPanel: PredictionWidgetSettings,
   },
   ad_widget: {
-    type: "ad_widget",
-    layerScope: "root",
+    ...OVERLAY_WIDGET_DATA.ad_widget,
     icon: Megaphone,
-    showInLibrary: true,
-    category: "ads",
-    library: {
-      title: "Ads",
-      description:
-        "A heads-up before your ad break and a countdown while it runs, so viewers know when you're back.",
-    },
-    defaultSize: { ...AD_WIDGET_DEFAULT_SIZE },
-    createRootItems: createAdWidgetRootItems,
     CanvasContent: AdWidgetCanvas,
     SettingsPanel: AdWidgetSettings,
   },
   uptime_widget: {
-    type: "uptime_widget",
-    layerScope: "root",
+    ...OVERLAY_WIDGET_DATA.uptime_widget,
     icon: Radio,
-    showInLibrary: true,
-    category: "layout",
-    library: {
-      title: "Uptime",
-      description: "How long you have been live, straight from Twitch. Hides itself when you are offline.",
-    },
-    defaultSize: { ...UPTIME_WIDGET_DEFAULT_SIZE },
-    createRootItems: createUptimeWidgetRootItems,
     CanvasContent: UptimeWidgetCanvas,
     SettingsPanel: UptimeWidgetSettings,
-  },  workflow_player_widget: {
-    type: "workflow_player_widget",
-    layerScope: "root",
+  },
+  workflow_player_widget: {
+    ...OVERLAY_WIDGET_DATA.workflow_player_widget,
     icon: Workflow,
-    showInLibrary: true,
-    category: "media",
-    library: {
-      title: "Workflow player",
-      description: "Plays the clips and messages your workflows send, like a raider's clip or a thank-you for a big cheer.",
-    },
-    defaultSize: { ...WORKFLOW_PLAYER_WIDGET_DEFAULT_SIZE },
-    createRootItems: createWorkflowPlayerWidgetRootItems,
     CanvasContent: WorkflowPlayerWidgetCanvas,
     SettingsPanel: WorkflowPlayerWidgetSettings,
   },
-
   credits_widget: {
-    type: "credits_widget",
-    layerScope: "root",
+    ...OVERLAY_WIDGET_DATA.credits_widget,
     icon: ScrollText,
-    showInLibrary: true,
-    category: "credits",
-    library: {
-      title: "End credits",
-      description:
-        "Rolls the names from your stream when your ending scene comes up: followers, subs, gifts, Bits, raids and more.",
-    },
-    defaultSize: { ...CREDITS_WIDGET_DEFAULT_SIZE },
-    createRootItems: createCreditsWidgetRootItems,
     CanvasContent: CreditsWidgetCanvas,
     SettingsPanel: CreditsWidgetSettings,
   },
   label_widget: {
-    type: "label_widget",
-    layerScope: "root",
+    ...OVERLAY_WIDGET_DATA.label_widget,
     icon: Tag,
-    showInLibrary: true,
-    category: "labels",
-    library: {
-      title: "Label",
-      description:
-        "Latest follower, top cheerer, sub count, recent raids and more. Pick one and it updates the second it happens.",
-    },
-    defaultSize: { ...LABEL_WIDGET_DEFAULT_SIZE },
-    createRootItems: createLabelWidgetRootItems,
-    libraryPresets: [
-      {
-        id: "label_widget:event_list",
-        icon: ListOrdered,
-        title: "Event list",
-        description:
-          "A running feed of your latest follows, subs, cheers, raids and rewards. Pick which ones show.",
-        createRootItems: createEventListRootItems,
-      },
-    ],
+    libraryPresets: [{ ...EVENT_LIST_PRESET, icon: ListOrdered }],
     CanvasContent: LabelWidgetCanvas,
     SettingsPanel: LabelWidgetSettings,
   },
   text_widget: {
-    type: "text_widget",
-    layerScope: "root",
+    ...OVERLAY_WIDGET_DATA.text_widget,
     icon: Type,
-    showInLibrary: true,
-    category: "layout",
-    library: {
-      title: "Text",
-      description: "Static text with font size, color, and alignment.",
-    },
-    defaultSize: { ...TEXT_WIDGET_DEFAULT_SIZE },
-    createRootItems: createTextWidgetRootItems,
     CanvasContent: TextWidgetRenderer,
     SettingsPanel: TextWidgetSettings,
   },
   image_widget: {
-    type: "image_widget",
-    layerScope: "root",
+    ...OVERLAY_WIDGET_DATA.image_widget,
     icon: ImageIcon,
-    showInLibrary: true,
-    category: "media",
-    library: {
-      title: "Image",
-      description: "A picture from your media library: logo, webcam frame, sponsor, anything. GIFs move.",
-    },
-    defaultSize: { ...IMAGE_WIDGET_DEFAULT_SIZE },
-    createRootItems: createMediaWidgetRootItems("image_widget"),
     CanvasContent: ImageWidgetCanvas,
     SettingsPanel: MediaWidgetSettings,
   },
   video_widget: {
-    type: "video_widget",
-    layerScope: "root",
+    ...OVERLAY_WIDGET_DATA.video_widget,
     icon: Video,
-    showInLibrary: true,
-    category: "media",
-    library: {
-      title: "Video",
-      description: "A video from your media library, looping or played once. Animated backgrounds, stingers, transparent WebM.",
-    },
-    defaultSize: { ...VIDEO_WIDGET_DEFAULT_SIZE },
-    createRootItems: createMediaWidgetRootItems("video_widget"),
     CanvasContent: VideoWidgetCanvas,
     SettingsPanel: MediaWidgetSettings,
   },
   slideshow_widget: {
-    type: "slideshow_widget",
-    layerScope: "root",
+    ...OVERLAY_WIDGET_DATA.slideshow_widget,
     icon: Images,
-    showInLibrary: true,
-    category: "media",
-    library: {
-      title: "Slideshow",
-      description: "Several pictures taking turns in one spot. Sponsors, socials, your schedule, fan art.",
-    },
-    defaultSize: { ...SLIDESHOW_WIDGET_DEFAULT_SIZE },
-    createRootItems: createSlideshowWidgetRootItems,
     CanvasContent: SlideshowWidgetCanvas,
     SettingsPanel: SlideshowWidgetSettings,
   },
   shape_widget: {
-    type: "shape_widget",
-    layerScope: "root",
+    ...OVERLAY_WIDGET_DATA.shape_widget,
     icon: Shapes,
-    showInLibrary: true,
-    category: "layout",
-    library: {
-      title: "Shape",
-      description:
-        "Rectangle, circle, triangle, diamond, star or line. Pick a color and an outline to build frames, backdrops and dividers.",
-    },
-    defaultSize: { ...SHAPE_WIDGET_DEFAULT_SIZE },
-    createRootItems: createShapeWidgetRootItems,
     CanvasContent: ShapeWidgetRenderer,
     SettingsPanel: ShapeWidgetSettings,
   },
   timer_widget: {
-    type: "timer_widget",
-    layerScope: "root",
+    ...OVERLAY_WIDGET_DATA.timer_widget,
     icon: Timer,
-    showInLibrary: true,
-    category: "layout",
-    library: {
-      title: "Countdown",
-      description:
-        "Count down to a date and time—starting soon, breaks, or anything you schedule.",
-    },
-    defaultSize: { ...TIMER_WIDGET_DEFAULT_SIZE },
-    createRootItems: createTimerWidgetRootItems,
     CanvasContent: TimerWidgetRenderer,
     SettingsPanel: TimerWidgetSettings,
   },
   clock_widget: {
-    type: "clock_widget",
-    layerScope: "root",
+    ...OVERLAY_WIDGET_DATA.clock_widget,
     icon: Clock,
-    showInLibrary: true,
-    category: "layout",
-    library: {
-      title: "Time",
-      description:
-        "Live date and time—local or a fixed time zone, with typography you control.",
-    },
-    defaultSize: { ...CLOCK_WIDGET_DEFAULT_SIZE },
-    createRootItems: createClockWidgetRootItems,
     CanvasContent: ClockWidgetRenderer,
     SettingsPanel: ClockWidgetSettings,
   },
   irl_speed_widget: {
-    type: "irl_speed_widget",
-    layerScope: "root",
+    ...OVERLAY_WIDGET_DATA.irl_speed_widget,
     icon: Gauge,
-    showInLibrary: true,
-    category: "irl",
-    library: { title: "IRL · Speed", description: "Live GPS speed from an IRL stream." },
-    defaultSize: { ...IRL_FIELD_WIDGET_DEFAULT_SIZE },
-    createRootItems: createIrlSpeedWidgetRootItems,
     CanvasContent: IrlFieldWidgetCanvas,
     SettingsPanel: IrlFieldWidgetSettings,
   },
   irl_heading_widget: {
-    type: "irl_heading_widget",
-    layerScope: "root",
+    ...OVERLAY_WIDGET_DATA.irl_heading_widget,
     icon: Compass,
-    showInLibrary: true,
-    category: "irl",
-    library: { title: "IRL · Heading", description: "Live GPS heading direction from an IRL stream." },
-    defaultSize: { ...IRL_FIELD_WIDGET_DEFAULT_SIZE },
-    createRootItems: createIrlHeadingWidgetRootItems,
     CanvasContent: IrlFieldWidgetCanvas,
     SettingsPanel: IrlFieldWidgetSettings,
   },
   irl_altitude_widget: {
-    type: "irl_altitude_widget",
-    layerScope: "root",
+    ...OVERLAY_WIDGET_DATA.irl_altitude_widget,
     icon: Mountain,
-    showInLibrary: true,
-    category: "irl",
-    library: { title: "IRL · Altitude", description: "Live GPS altitude from an IRL stream." },
-    defaultSize: { ...IRL_FIELD_WIDGET_DEFAULT_SIZE },
-    createRootItems: createIrlAltitudeWidgetRootItems,
     CanvasContent: IrlFieldWidgetCanvas,
     SettingsPanel: IrlFieldWidgetSettings,
   },
   irl_latitude_widget: {
-    type: "irl_latitude_widget",
-    layerScope: "root",
+    ...OVERLAY_WIDGET_DATA.irl_latitude_widget,
     icon: MoveVertical,
-    showInLibrary: true,
-    category: "irl",
-    library: { title: "IRL · Latitude", description: "Live GPS latitude from an IRL stream." },
-    defaultSize: { ...IRL_FIELD_WIDGET_DEFAULT_SIZE },
-    createRootItems: createIrlLatitudeWidgetRootItems,
     CanvasContent: IrlFieldWidgetCanvas,
     SettingsPanel: IrlFieldWidgetSettings,
   },
   irl_longitude_widget: {
-    type: "irl_longitude_widget",
-    layerScope: "root",
+    ...OVERLAY_WIDGET_DATA.irl_longitude_widget,
     icon: MoveHorizontal,
-    showInLibrary: true,
-    category: "irl",
-    library: { title: "IRL · Longitude", description: "Live GPS longitude from an IRL stream." },
-    defaultSize: { ...IRL_FIELD_WIDGET_DEFAULT_SIZE },
-    createRootItems: createIrlLongitudeWidgetRootItems,
     CanvasContent: IrlFieldWidgetCanvas,
     SettingsPanel: IrlFieldWidgetSettings,
   },
   irl_accuracy_widget: {
-    type: "irl_accuracy_widget",
-    layerScope: "root",
+    ...OVERLAY_WIDGET_DATA.irl_accuracy_widget,
     icon: Crosshair,
-    showInLibrary: true,
-    category: "irl",
-    library: { title: "IRL · Accuracy", description: "Live GPS accuracy from an IRL stream." },
-    defaultSize: { ...IRL_FIELD_WIDGET_DEFAULT_SIZE },
-    createRootItems: createIrlAccuracyWidgetRootItems,
     CanvasContent: IrlFieldWidgetCanvas,
     SettingsPanel: IrlFieldWidgetSettings,
   },
   custom_widget: {
-    type: "custom_widget",
-    layerScope: "root",
+    ...OVERLAY_WIDGET_DATA.custom_widget,
     icon: Code2,
-    showInLibrary: false,
-    category: "other",
-    library: {
-      title: "Custom Widget",
-      description: "Build your own widget with HTML, JavaScript, and Tailwind CSS.",
-    },
-    defaultSize: { ...CUSTOM_WIDGET_DEFAULT_SIZE },
-    createRootItems: createCustomWidgetRootItems,
     CanvasContent: CustomWidgetCanvas,
     SettingsPanel: CustomWidgetSettings,
   },
@@ -797,10 +431,6 @@ export function getRootOverlayWidgetDefinition(
   type: RootOverlayItemType
 ): OverlayRootWidgetDefinition {
   return OVERLAY_WIDGET_REGISTRY[type];
-}
-
-export function isRootLayerType(type: OverlayItemType): boolean {
-  return isRootOverlayItemType(type);
 }
 
 export function getLibraryWidgetDefinitions(): OverlayRootWidgetDefinition[] {
@@ -856,13 +486,6 @@ export function entriesForRenderMode(
 
 export function getLibraryEntries(renderMode: OverlayRenderMode): OverlayLibraryEntry[] {
   return entriesForRenderMode(buildLibraryEntries(getLibraryWidgetDefinitions()), renderMode);
-}
-
-/** The `createRootItems` behind a library card: the preset's, or the widget's own. */
-export function getLibraryRootItemFactory(type: RootOverlayItemType, presetId?: string) {
-  const def = OVERLAY_WIDGET_REGISTRY[type];
-  if (!presetId) return def?.createRootItems;
-  return def?.libraryPresets?.find((preset) => preset.id === presetId)?.createRootItems;
 }
 
 export function groupLibraryEntriesByCategory(

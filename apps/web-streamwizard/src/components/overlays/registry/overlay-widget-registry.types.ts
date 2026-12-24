@@ -94,15 +94,18 @@ export interface OverlayChildFieldDeclaration {
  * an event list thinks to open Label first. What lands on the scene is an
  * ordinary item of the parent's type.
  */
-export interface OverlayLibraryPreset {
+export interface OverlayLibraryPresetData {
   /** Unique across the whole library; also what analytics records. */
   id: string;
-  icon: LucideIcon;
   /** Defaults to the parent widget's category. */
   category?: WidgetCategory;
   title: string;
   description?: string;
   createRootItems: (ctx: CreateRootItemContext) => OverlayItem[];
+}
+
+export interface OverlayLibraryPreset extends OverlayLibraryPresetData {
+  icon: LucideIcon;
 }
 
 /** One card in the widget library: a widget, or one of its presets. */
@@ -118,16 +121,11 @@ export interface OverlayLibraryEntry {
   library: { title: string; description?: string };
 }
 
-/**
- * Root entry in `OVERLAY_WIDGET_REGISTRY` only.
- * Extends the shared `WidgetBaseDefinition` with editor-specific capabilities.
- */
-export interface OverlayRootWidgetDefinition extends WidgetBaseDefinition {
+/** Entry in `OVERLAY_WIDGET_DATA`: everything about a root widget that isn't drawn. */
+export interface OverlayRootWidgetData extends Pick<WidgetBaseDefinition, "type" | "defaultSize"> {
   layerScope: "root";
   showInLibrary: boolean;
   category?: WidgetCategory;
-  /** Marks the widget's rows in the layers panel so a type reads at a glance. */
-  icon: LucideIcon;
   library?: {
     title: string;
     description?: string;
@@ -136,13 +134,21 @@ export interface OverlayRootWidgetDefinition extends WidgetBaseDefinition {
   createRootItems?: (ctx: CreateRootItemContext) => OverlayItem[];
 
   /** More library cards for this widget, each adding it preconfigured. */
-  libraryPresets?: OverlayLibraryPreset[];
+  libraryPresets?: OverlayLibraryPresetData[];
 
   newLabel?: (scene: OverlaySceneWithItems) => string;
 
   getChildItems?: (items: OverlayItem[], parentId: string) => OverlayItem[];
 
   syncChildGeometryFromParent?: boolean;
+}
+
+/** Root entry in `OVERLAY_WIDGET_REGISTRY` only: the widget's data and how the editor draws it. */
+export interface OverlayRootWidgetDefinition extends OverlayRootWidgetData {
+  /** Marks the widget's rows in the layers panel so a type reads at a glance. */
+  icon: LucideIcon;
+
+  libraryPresets?: OverlayLibraryPreset[];
 
   CanvasContent?: ComponentType<OverlayCanvasProps>;
   SettingsPanel?: ComponentType<OverlayInspectorAppendProps>;

@@ -1,5 +1,3 @@
-"use client";
-
 import type { OverlayItem } from "@repo/ui/components/overlay/types/item";
 import {
   GOAL_WIDGET_DEFAULT_SIZE,

@@ -9,7 +9,7 @@ import {
   withAbsolutePosition,
 } from "@repo/ui/overlay";
 import type { OverlayItem } from "@repo/ui/components/overlay/types/item";
-import { isRootLayerType } from "@/components/overlays/registry/overlay-widget-registry";
+import { isRootLayerType } from "@/components/overlays/registry/overlay-widget-data";
 import {
   computeSnap,
   type GapBadge,
