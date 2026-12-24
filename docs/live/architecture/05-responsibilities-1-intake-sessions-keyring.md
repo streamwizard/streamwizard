@@ -115,15 +115,16 @@ the rest.
   flight, and each miss (404, a refused session, a 429) costs a token of a
   bucket with burst 10, refilled 1 per 30 s; a lookup in flight reserves
   its token, a found session costs nothing, a lookup error (rest-api down,
-  5xx) is free. A 429 counts because rest-api answers it to misses over the
-  node's limit (§4.2). Node-wide, at most 10
+  5xx) is free. A 429 counts because an older rest-api answers it to misses
+  over the node's limit. Node-wide, at most 10
   new-id lookups per second (burst 32). Over budget, the datagram is
   dropped without a charge or a negative entry (`lookups_budget_dropped`,
   a rate-limited log line). Resume lookups of parked ids and the session
   tasks' re-checks are never limited. A 429 from rest-api is logged
   (rate-limited) and counted (`lookups_rate_limited`). Reason: rest-api
-  limits a node's misses (§4.2), so unauthenticated traffic must not be
-  able to spend them, and valid sessions must not wait behind junk. The
+  reports a node with many misses and limits its requests (§4.2), so
+  unauthenticated traffic must not be able to spend them, and valid sessions
+  must not wait behind junk. The
   values are reasoned, not measured (`ServerConfig::lookup_limits`).
   Slots for resumes (SWIRL-261): new-id lookups may hold at most
   `max_new_lookups` (24) of the `max_pending_lookups` (32) slots, and a
@@ -198,10 +199,9 @@ the rest.
   - New ids have a lookup budget (SWIRL-179, "Lookup budget" above).
     Resumes and re-checks are never limited. A 429 is cached for 10 s at
     most.
-  - rest-api reads first and counts only misses; a lookup that finds a
-    servable session is always answered. It reports a security event once
-    per node and window, and has a per-node request limit (30/s, burst
-    100) for load (SWIRL-180).
+  - rest-api reads first and counts only misses. It reports a node with too
+    many once per window, answers each miss with the same 404, and has a
+    per-node request limit (30/s, burst 100) for load (SWIRL-180).
 - **Links** are their `link_id` from authentic packets. A link's address is
   the source of its newest authentic packet (highest `tx_counter`) once the
   path check below has passed, so a NAT rebinding moves the link to the new

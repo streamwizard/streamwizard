@@ -70,13 +70,12 @@ Endpoints (SWIRL-46, in rest-api):
   expired, ended and revoked sessions, an inactive key and a lost plan all
   get the same 404 with `{"error", "revoked": true}`. The ingest acts only
   on that body; any other 404 (a proxy without a backend, a rest-api
-  without the route) is a failed lookup to it, like a 5xx. A node's lookups of
-  ids it has no session for are limited (60 per 10 min per replica); over the
-  limit such a lookup gets 429 with `Retry-After` and rest-api reports it, but
-  a lookup that finds a servable session is always answered (SWIRL-142,
-  SWIRL-180), and a session that is over always gets its 404. The route also
-  has a per-node request limit for load (30/s, burst 100, 429 with
-  `Retry-After: 1`) that real use never reaches.
+  without the route) is a failed lookup to it, like a 5xx. rest-api counts a
+  node's lookups of ids it has no session for and reports a node with more
+  than 60 in 10 min (per replica); the answer stays the 404, because the id
+  can be a running session that was deleted. The route also has a per-node
+  request limit for load (30/s, burst 100, 429 with `Retry-After: 1`) that
+  real use never reaches.
 - `latency_ms` is the session's own value (SWIRL-374): the app's choice from
   the create request (800..=10000 ms, capped at `LIVE_MAX_LATENCY_MS`,
   default 5000, §4.10), stored in the `latency_ms` column. A request without

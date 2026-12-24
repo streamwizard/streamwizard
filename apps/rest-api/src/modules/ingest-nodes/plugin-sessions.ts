@@ -11,7 +11,12 @@ import { pluginSessionLatencyMs } from "@/modules/obs-plugin/latency";
 // plugin is connected. It gets the session secret, the owner, the plugin
 // instance and the account's OBS output keys back.
 
-const limits = new NodeLookupLimits({ action: "ingest-nodes.plugin-session", what: "plugin session" });
+const limits = new NodeLookupLimits({
+  action: "ingest-nodes.plugin-session",
+  what: "plugin session",
+  // A full node has 1024 plugins and checks each of them every 30 s: 34 a second.
+  rate: { ratePerSecond: 60, burst: 200 },
+});
 
 /** Tests only. */
 export function resetPluginSessionLookupLimits(): void {

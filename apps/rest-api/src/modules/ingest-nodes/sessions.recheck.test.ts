@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, mock, setSystemTime, spyOn } from "bun:test";
 import { randomBytes } from "crypto";
 import { Hono } from "hono";
 
@@ -15,6 +15,7 @@ const ingestQueries = await import("@repo/supabase/queries/ingest/ingest");
 const sessionQueries = await import("@repo/supabase/queries/ingest/node-sessions");
 const sentry = await import("@repo/sentry");
 const wsServer = await import("@/lib/ws-server");
+const access = await import("@/modules/live-sessions/access");
 
 const NODE = "aaaaaaaa-0000-4000-8000-000000000011";
 const NODE_KEY = `ingest-recheck-node-${randomBytes(8).toString("hex")}`;
@@ -25,18 +26,20 @@ const newKeyId = () => crypto.randomUUID();
 
 let app: Hono;
 let resetKeyFailures: () => void;
+let nodeByKey: ReturnType<typeof spyOn<typeof nodeQueries, "lookupIngestNodeByApiKeyHash">>;
 let valid: ReturnType<typeof spyOn<typeof sessionQueries, "getValidIngestSession">>;
 let endOpen: ReturnType<typeof spyOn<typeof sessionQueries, "endOpenIngestSessionsForNode">>;
 let outputKeys: ReturnType<typeof spyOn<typeof ingestQueries, "getOutputKeysForKey">>;
 let endOne: ReturnType<typeof spyOn<typeof ingestQueries, "endIngestSession">>;
 let insert: ReturnType<typeof spyOn<typeof ingestQueries, "insertIngestSession">>;
 let owner: ReturnType<typeof spyOn<typeof ingestQueries, "getStreamKeyOwner">>;
+let hasAccess: ReturnType<typeof spyOn<typeof access, "accountHasLiveAccess">>;
 let report: ReturnType<typeof spyOn<typeof sentry, "reportError">>;
 let wsEnd: ReturnType<typeof spyOn<typeof wsServer, "endIngestSessionOnWsServer">>;
 let broadcast: ReturnType<typeof spyOn<typeof wsServer, "postInternalBroadcast">>;
 
 beforeAll(async () => {
-  spyOn(nodeQueries, "lookupIngestNodeByApiKeyHash").mockResolvedValue(NODE);
+  nodeByKey = spyOn(nodeQueries, "lookupIngestNodeByApiKeyHash").mockResolvedValue(NODE);
   spyOn(ingestQueries, "touchStreamKey").mockResolvedValue(undefined);
   spyOn(wsServer, "registerIngestSessionOnWs").mockResolvedValue(undefined);
   valid = spyOn(sessionQueries, "getValidIngestSession");
@@ -45,6 +48,7 @@ beforeAll(async () => {
   endOne = spyOn(ingestQueries, "endIngestSession");
   insert = spyOn(ingestQueries, "insertIngestSession");
   owner = spyOn(ingestQueries, "getStreamKeyOwner");
+  hasAccess = spyOn(access, "accountHasLiveAccess");
   report = spyOn(sentry, "reportError");
   wsEnd = spyOn(wsServer, "endIngestSessionOnWsServer");
   broadcast = spyOn(wsServer, "postInternalBroadcast");
@@ -58,6 +62,7 @@ afterAll(() => mock.restore());
 
 beforeEach(() => {
   resetKeyFailures();
+  hasAccess.mockReset().mockResolvedValue(true);
   report.mockReset().mockReturnValue(undefined);
   wsEnd.mockReset().mockResolvedValue(undefined);
   broadcast.mockReset().mockResolvedValue(undefined);
@@ -116,6 +121,23 @@ describe("GET /sessions/:id", () => {
     const res = await call("GET", `/sessions/${SESSION}`);
     expect(res.status).toBe(404);
     expect(await res.json()).toMatchObject({ revoked: true });
+  });
+
+  it("answers revoked for an account that may not stream any more, also while its key is still on", async () => {
+    valid.mockResolvedValue({ user_id: USER, key_id: newKeyId(), srt_passphrase: null });
+    hasAccess.mockResolvedValue(false);
+    const res = await call("GET", `/sessions/${SESSION}`);
+    expect(res.status).toBe(404);
+    expect(await res.json()).toMatchObject({ revoked: true });
+    expect(hasAccess.mock.calls).toEqual([[USER]]);
+  });
+
+  it("an account that can't be read is a 500, never revoked", async () => {
+    valid.mockResolvedValue({ user_id: USER, key_id: newKeyId(), srt_passphrase: null });
+    hasAccess.mockRejectedValue(new Error("recheck ban read refused"));
+    const res = await call("GET", `/sessions/${SESSION}`);
+    expect(res.status).toBe(500);
+    expect(await res.json()).not.toHaveProperty("revoked");
   });
 
   it("a failed session lookup is a 500, never revoked", async () => {
@@ -209,6 +231,23 @@ describe("POST /me/sessions/end-open", () => {
       [USER, "streamwizard.ingest_session_ended", { session_id: SESSION, node_id: NODE }],
       [other.user_id, "streamwizard.ingest_session_ended", { session_id: other.id, node_id: NODE }],
     ]);
+  });
+
+  it("only ends sessions from before the node asked, however long the call waited", async () => {
+    const asked = new Date("2026-12-01T10:00:00.000Z");
+    const waited = Promise.withResolvers<string>();
+    nodeByKey.mockReturnValueOnce(waited.promise);
+    endOpen.mockResolvedValue([]);
+    setSystemTime(asked);
+    try {
+      const answer = call("POST", "/me/sessions/end-open", {}, `${NODE_KEY}-not-cached`);
+      setSystemTime(new Date(asked.getTime() + 8000));
+      waited.resolve(NODE);
+      expect((await answer).status).toBe(200);
+    } finally {
+      setSystemTime();
+    }
+    expect(endOpen.mock.calls[0]!.slice(1)).toEqual([NODE, asked]);
   });
 
   it("answers 0 when nothing was open", async () => {
