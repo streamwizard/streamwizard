@@ -77,7 +77,8 @@ function mapOutputKey<R extends { data: OutputKeyRow | null; error: unknown }>(r
   return { ...result, data: result.data ? toOutputKey(result.data) : null };
 }
 
-export type IngestProtocol = "rtmp" | "srt" | "srtla";
+/** "swl": StreamWizard Live, the phone apps' own. */
+export type IngestProtocol = "rtmp" | "srt" | "srtla" | "swl";
 
 export interface StreamKeyOwner {
   user_id: string;

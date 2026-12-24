@@ -19,10 +19,6 @@ import { obsCommandBodySchema, outageBodySchema, transitionSchema } from "./sche
 // here with the Zod schemas both sides speak. With SWITCHER_CONTRACT_DIR set to
 // the service's fixture folder, the copy must equal the source.
 
-// The fixtures already hold StreamWizard Live samples (protocol "swl"), which
-// this ingest does not send yet, so the protocol is any string here.
-const statsPayloadSchema = IngestStatsPayloadSchema.extend({ protocol: z.string() });
-
 const here = join(import.meta.dir, "switcher-contract");
 const read = (name: string): Record<string, unknown> => JSON.parse(readFileSync(join(here, name), "utf8"));
 
@@ -64,8 +60,8 @@ describe("switcher contract fixtures", () => {
 
   test("consumer frames: the envelope and each payload", () => {
     const payloads = {
-      "streamwizard.ingest_stats": statsPayloadSchema,
-      "streamwizard.ingest_stats_now": statsPayloadSchema,
+      "streamwizard.ingest_stats": IngestStatsPayloadSchema,
+      "streamwizard.ingest_stats_now": IngestStatsPayloadSchema,
       "streamwizard.ingest_session_ended": ingestSessionEndedPayloadSchema,
       "streamwizard.auto_switcher_config": autoSwitcherConfigSchema.pick({ user_id: true }),
       "streamwizard.obs_scene_changed": ObsSceneChangedPayloadSchema,

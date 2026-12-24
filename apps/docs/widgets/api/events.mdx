@@ -84,7 +84,7 @@ type StreamWizardGeoEvent = {
 ```ts
 type IngestStatsPayload = {
     session_id: string;
-    protocol: "rtmp" | "srt" | "srtla";
+    protocol: "rtmp" | "srt" | "srtla" | "swl";
     node_id?: string | undefined;
     stream_key_id?: string | undefined;
     label?: string | undefined;
@@ -110,6 +110,8 @@ type IngestStatsPayload = {
     loss_pct?: number | undefined;
     drop_pct?: number | undefined;
     retrans_pct?: number | undefined;
+    latency_ms?: number | undefined;
+    feed_state?: string | undefined;
     [x: string]: unknown;
 };
 ```

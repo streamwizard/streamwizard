@@ -58,11 +58,11 @@ export const ObsSceneChangedPayloadSchema = z.object({
 });
 
 /**
- * Full raw + derived stat set broadcast by ingest-control's session-stats
- * handler. Everything below session identity is optional because RTMP only
- * reports throughput -- the SRT/SRTLA transport fields simply never appear.
+ * Full raw + derived stat set of one ingest session, sent once a second.
+ * Everything below session identity is optional because RTMP only reports
+ * throughput -- the transport fields of the others simply never appear.
  *
- * Deliberately `.loose()`: ingest-control ships independently and adds fields
+ * Deliberately `.loose()`: the ingest ships independently and adds fields
  * ahead of this package, and this schema doubles as the validator for
  * hand-edited demo payloads. A strict object would reject a payload carrying a
  * field the real producer already emits.
@@ -70,7 +70,8 @@ export const ObsSceneChangedPayloadSchema = z.object({
 export const IngestStatsPayloadSchema = z
   .object({
     session_id: z.string(),
-    protocol: z.enum(["rtmp", "srt", "srtla"]),
+    /** "swl": StreamWizard Live, the phone apps' own. */
+    protocol: z.enum(["rtmp", "srt", "srtla", "swl"]),
     /** Ingest node this session landed on (INGEST_NODE_ID). */
     node_id: z.string().optional(),
     /** Durable "camera" identity the session was authorized under. */
@@ -104,6 +105,10 @@ export const IngestStatsPayloadSchema = z
     loss_pct: z.number().optional(),
     drop_pct: z.number().optional(),
     retrans_pct: z.number().optional(),
+    /** How long the ingest holds the stream back to repair it, in ms. */
+    latency_ms: z.number().optional(),
+    /** How the feed is doing: "live", "degraded", "down" or "recovering". Only swl sessions have one. */
+    feed_state: z.string().optional(),
   })
   .loose();
 
