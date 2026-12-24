@@ -7,7 +7,6 @@ import {
   ALERT_EVENT_SUBSCRIPTION_TYPES,
   ALERT_EVENT_TYPES,
   ALERT_EVENT_TWITCH_FEATURES,
-  ALERT_LOOK_KEYS,
   ALERT_NAME_LABELS,
   ALERT_MAX_HOLD_MS,
   ALERT_MEDIA_END_GRACE_MS,
@@ -19,15 +18,11 @@ import {
   alertSkipReason,
   alertTimeline,
   alertTokensForEvent,
-  migrateAlertAnimationIn,
-  migrateAlertAnimationOut,
-  alertPresentationOf,
   alertVariationParameters,
   alertVariationOperators,
   alertVariationSummary,
   createAlertVariation,
   pickAlertVariation,
-  ALERT_PRESENTATION_KEYS,
   ALERT_VARIATION_EVENTS,
   type AlertInstance,
   type AlertVariation,
@@ -42,6 +37,13 @@ import {
   truncateAlertName,
   type AlertEventType,
 } from "./alert-widget-config";
+import {
+  ALERT_LOOK_KEYS,
+  migrateAlertAnimationIn,
+  migrateAlertAnimationOut,
+  alertPresentationOf,
+  ALERT_PRESENTATION_KEYS,
+} from "./alert-presentation";
 import { buildWidgetTestEvent } from "@repo/schemas/widgets/test-events";
 import {
   ALERT_ENTER_ANIMATIONS,

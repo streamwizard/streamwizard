@@ -1,17 +1,21 @@
 import { buildWidgetTestEvent, type WidgetTestEventType } from "@repo/schemas/widgets/test-events";
 import { type TwitchScopeFeature } from "@repo/schemas/twitch-scopes";
-import {
-  ALERT_ENTER_ANIMATIONS,
-  ALERT_EXIT_ANIMATIONS,
-  ALERT_HIGHLIGHT_ANIMATIONS,
-  type AlertEnterAnimation,
-  type AlertExitAnimation,
-  type AlertHighlightAnimation,
-} from "./alert-animations";
-import { DEFAULT_GOOGLE_FONT_FAMILY, type GoogleFontFamily } from "../../types/base";
+import type { GoogleFontFamily } from "../../types/base";
 import { resolvedTextWidgetFontFamily } from "../../types/widgets";
 import type { OverlayItemConfig } from "../../types/item";
-import { oneOf } from "../../lib/config-values";
+import { bool, clamped, oneOf } from "../../lib/config-values";
+import {
+  ALERT_LAYOUTS,
+  ALERT_LIVE_KEYS,
+  ALERT_LOOK_KEYS,
+  ALERT_PRESENTATION_DEFAULTS,
+  alertPresentationOf,
+  migrateAlertAnimationIn,
+  migrateAlertAnimationOut,
+  readAlertPresentation,
+  readAlertSetting,
+  type AlertPresentation,
+} from "./alert-presentation";
 
 // ─── Event types ────────────────────────────────────────────────────────────
 
@@ -335,186 +339,8 @@ const ALERT_NAMELESS_EVENTS: readonly AlertEventType[] = [
 
 // ─── Config ─────────────────────────────────────────────────────────────────
 
-export const ALERT_MEDIA_KINDS = ["", "image", "video"] as const;
-export type AlertMediaKind = (typeof ALERT_MEDIA_KINDS)[number];
-
-export const ALERT_DURATION_MODES = ["fixed", "media"] as const;
-/** fixed: `durationSeconds` on screen · media: as long as the video itself runs */
-export type AlertDurationMode = (typeof ALERT_DURATION_MODES)[number];
-
-export const ALERT_LAYOUTS = ["stacked", "row", "overlay"] as const;
-/** stacked: media above text · row: media beside text · overlay: text over media */
-export type AlertLayout = (typeof ALERT_LAYOUTS)[number];
-
-export const ALERT_ANIMATIONS_IN = ALERT_ENTER_ANIMATIONS;
-export type AlertAnimationIn = AlertEnterAnimation;
-
-export const ALERT_ANIMATIONS_OUT = ALERT_EXIT_ANIMATIONS;
-export type AlertAnimationOut = AlertExitAnimation;
-
-/** Longest any one animation, text delay or early text exit can be set to. */
-export const ALERT_ANIMATION_MAX_SECONDS = 10;
-
-/**
- * The five entrances and three exits the alert box had before it took the full
- * effect list, and the effect each one is now. A saved alert still on one of
- * these is read as its nearest equivalent, at the speed it always had.
- */
-const LEGACY_ANIMATIONS_IN: Record<string, AlertAnimationIn> = {
-  fade: "fade_in",
-  slide_up: "fade_in_up",
-  slide_down: "fade_in_down",
-  zoom: "zoom_in",
-  bounce: "bounce_in",
-};
-const LEGACY_ANIMATIONS_OUT: Record<string, AlertAnimationOut> = {
-  fade: "fade_out",
-  slide_down: "fade_out_down",
-  zoom: "zoom_out",
-};
-
-/** A saved entrance as a current one; anything unknown comes back as `fallback`. */
-export function migrateAlertAnimationIn(value: unknown, fallback: AlertAnimationIn): AlertAnimationIn {
-  if (typeof value !== "string") return fallback;
-  if ((ALERT_ENTER_ANIMATIONS as readonly string[]).includes(value)) return value as AlertAnimationIn;
-  return LEGACY_ANIMATIONS_IN[value] ?? fallback;
-}
-
-/** A saved exit as a current one; anything unknown comes back as `fallback`. */
-export function migrateAlertAnimationOut(value: unknown, fallback: AlertAnimationOut): AlertAnimationOut {
-  if (typeof value !== "string") return fallback;
-  if ((ALERT_EXIT_ANIMATIONS as readonly string[]).includes(value)) return value as AlertAnimationOut;
-  return LEGACY_ANIMATIONS_OUT[value] ?? fallback;
-}
-
-/**
- * How one alert looks, sounds and moves: media, copy, timing and look & feel.
- * The alert for an event has one, and so does each of its variations.
- */
-export interface AlertPresentation {
-  /** CDN URL from the media library. Empty = no media. */
-  mediaUrl: string;
-  mediaKind: AlertMediaKind;
-  /** CDN URL from the media library. Empty = no sound. */
-  soundUrl: string;
-  /** 0–1. The sound file's volume. */
-  volume: number;
-  /**
-   * 0–1. The video's own audio. Configs saved before it existed get 0 when they
-   * have a sound file, since the video used to be muted then, and `volume`
-   * otherwise.
-   */
-  videoVolume: number;
-  /** e.g. `{name} just followed!` */
-  titleTemplate: string;
-  /** Secondary line; empty = hidden. `{message}` shows the viewer's message. */
-  messageTemplate: string;
-  /** Seconds on screen. Ignored while `durationMode` is `media`. */
-  durationSeconds: number;
-  /**
-   * `media` holds the alert for the video's own length instead of
-   * `durationSeconds`, and falls back to it when there is no video or its
-   * length never resolves.
-   */
-  durationMode: AlertDurationMode;
-
-  layout: AlertLayout;
-
-  /** How the whole alert, media and text together, comes on. */
-  animationIn: AlertAnimationIn;
-  /** Seconds the entrance takes. It runs inside `durationSeconds`, from 0. */
-  animationInSeconds: number;
-  /** How the whole alert leaves. */
-  animationOut: AlertAnimationOut;
-  /** Seconds the exit takes. It runs after `durationSeconds`, so it adds to the time on screen. */
-  animationOutSeconds: number;
-
-  /** The text's own entrance, on its own schedule inside the alert's. */
-  textAnimationIn: AlertAnimationIn;
-  textAnimationInSeconds: number;
-  textAnimationOut: AlertAnimationOut;
-  textAnimationOutSeconds: number;
-  /** Seconds after the alert appears before its text does. */
-  textDelaySeconds: number;
-  /** Seconds before the alert's exit that its text leaves. */
-  textEarlyExitSeconds: number;
-  /** What `{name}` and `{amount}` keep doing in the title while it shows. */
-  highlightAnimation: AlertHighlightAnimation;
-
-  fontFamily: GoogleFontFamily;
-  fontSize: number;
-  fontWeight: 400 | 500 | 600 | 700;
-  align: "left" | "center" | "right";
-  titleColor: string;
-  messageColor: string;
-  /** Highlights `{name}` and `{amount}` inside the title. */
-  accentColor: string;
-  textShadow: boolean;
-  /** The title's line height; the second line sits 0.1 looser, as it always has. */
-  lineHeight: number;
-  /** px between letters, on both lines. */
-  letterSpacing: number;
-  /** px added between words, on both lines. */
-  wordSpacing: number;
-  /** The second line's size as a share of `fontSize`. */
-  messageFontScale: number;
-  /**
-   * The streamer's own CSS for this alert, scoped to its box by `scopeCss`.
-   * Targets the documented `data-part` hooks; see ALERT_CSS_PARTS.
-   */
-  customCss: string;
-}
-
 /** The `data-part` hooks an alert's custom CSS can target. Keep the docs in step. */
 export const ALERT_CSS_PARTS = ["box", "media", "text", "title", "message", "name", "amount"] as const;
-
-/** Most characters of custom CSS one alert keeps. */
-export const ALERT_CUSTOM_CSS_MAX_LENGTH = 5000;
-
-/** Every key of `AlertPresentation`, for lifting one out of a larger object. */
-export const ALERT_PRESENTATION_KEYS = [
-  "mediaUrl",
-  "mediaKind",
-  "soundUrl",
-  "volume",
-  "videoVolume",
-  "titleTemplate",
-  "messageTemplate",
-  "durationSeconds",
-  "durationMode",
-  "layout",
-  "animationIn",
-  "animationInSeconds",
-  "animationOut",
-  "animationOutSeconds",
-  "textAnimationIn",
-  "textAnimationInSeconds",
-  "textAnimationOut",
-  "textAnimationOutSeconds",
-  "textDelaySeconds",
-  "textEarlyExitSeconds",
-  "highlightAnimation",
-  "fontFamily",
-  "fontSize",
-  "fontWeight",
-  "align",
-  "titleColor",
-  "messageColor",
-  "accentColor",
-  "textShadow",
-  "lineHeight",
-  "letterSpacing",
-  "wordSpacing",
-  "messageFontScale",
-  "customCss",
-] as const satisfies readonly (keyof AlertPresentation)[];
-
-/** Just the presentation of an alert or variation, as its own object. */
-export function alertPresentationOf(source: AlertPresentation): AlertPresentation {
-  return Object.fromEntries(
-    ALERT_PRESENTATION_KEYS.map((key) => [key, source[key]])
-  ) as unknown as AlertPresentation;
-}
 
 // ─── Variations ─────────────────────────────────────────────────────────────
 
@@ -702,46 +528,14 @@ export function createDefaultAlertVariantConfig(
   event: AlertEventType
 ): AlertVariantConfig {
   return {
+    ...ALERT_PRESENTATION_DEFAULTS,
+    videoVolume: 0.8,
+    titleTemplate: DEFAULT_ALERT_VARIANT_TITLES[event],
+    messageTemplate: DEFAULT_ALERT_VARIANT_MESSAGES[event],
     enabled: ALERT_DEFAULT_ON_EVENTS.includes(event),
     minAmount: 0,
     variations: [],
     randomPick: false,
-    mediaUrl: "",
-    mediaKind: "",
-    soundUrl: "",
-    volume: 0.8,
-    videoVolume: 0.8,
-    titleTemplate: DEFAULT_ALERT_VARIANT_TITLES[event],
-    messageTemplate: DEFAULT_ALERT_VARIANT_MESSAGES[event],
-    durationSeconds: 6,
-    durationMode: "fixed",
-    layout: "stacked",
-    // The speeds the alert box always had, back when they could not be set.
-    animationIn: "zoom_in",
-    animationInSeconds: 0.5,
-    animationOut: "fade_out",
-    animationOutSeconds: 0.35,
-    textAnimationIn: "none",
-    textAnimationInSeconds: 1,
-    textAnimationOut: "none",
-    textAnimationOutSeconds: 1,
-    textDelaySeconds: 0,
-    textEarlyExitSeconds: 0,
-    highlightAnimation: "none",
-    fontFamily: DEFAULT_GOOGLE_FONT_FAMILY,
-    fontSize: 32,
-    fontWeight: 700,
-    align: "center",
-    titleColor: "#ffffff",
-    messageColor: "#d4d4d8",
-    accentColor: "#9e7aff",
-    textShadow: true,
-    // What the alert box always rendered, before these could be set.
-    lineHeight: 1.2,
-    letterSpacing: 0,
-    wordSpacing: 0,
-    messageFontScale: 0.6,
-    customCss: "",
   };
 }
 
@@ -758,38 +552,6 @@ export function createDefaultAlertWidgetConfig(): AlertWidgetItemConfig {
   };
 }
 
-/**
- * What "Use this look for all alerts" copies: how an alert looks and moves,
- * never what it says, plays, or when it fires.
- */
-export const ALERT_LOOK_KEYS = [
-  "layout",
-  "animationIn",
-  "animationInSeconds",
-  "animationOut",
-  "animationOutSeconds",
-  "textAnimationIn",
-  "textAnimationInSeconds",
-  "textAnimationOut",
-  "textAnimationOutSeconds",
-  "textDelaySeconds",
-  "textEarlyExitSeconds",
-  "highlightAnimation",
-  "fontFamily",
-  "fontSize",
-  "fontWeight",
-  "align",
-  "titleColor",
-  "messageColor",
-  "accentColor",
-  "textShadow",
-  "lineHeight",
-  "letterSpacing",
-  "wordSpacing",
-  "messageFontScale",
-  "customCss",
-] as const satisfies readonly (keyof AlertVariantConfig)[];
-
 /** Gives every alert the look of `from`, leaving the rest of each one alone. */
 export function applyAlertLookToAll(
   cfg: AlertWidgetItemConfig,
@@ -804,31 +566,6 @@ export function applyAlertLookToAll(
     ) as Record<AlertEventType, AlertVariantConfig>,
   };
 }
-
-/**
- * What an alert already on screen takes from the settings as they change: how
- * its text reads and looks. Media, sound and every length stay as they were
- * when it started, since its timers and its video are already running on them.
- */
-export const ALERT_LIVE_KEYS = [
-  "titleTemplate",
-  "messageTemplate",
-  "layout",
-  "highlightAnimation",
-  "fontFamily",
-  "fontSize",
-  "fontWeight",
-  "align",
-  "titleColor",
-  "messageColor",
-  "accentColor",
-  "textShadow",
-  "lineHeight",
-  "letterSpacing",
-  "wordSpacing",
-  "messageFontScale",
-  "customCss",
-] as const satisfies readonly (keyof AlertPresentation)[];
 
 /**
  * The look of an alert that is playing, with the live keys read from the
@@ -876,35 +613,6 @@ export function truncateAlertName(name: string, max: number): string {
   const chars = Array.from(name);
   return chars.length > max ? `${chars.slice(0, max).join("")}…` : name;
 }
-
-const clamp01 = (n: unknown, fallback: number) =>
-  typeof n === "number" && Number.isFinite(n)
-    ? Math.min(1, Math.max(0, n))
-    : fallback;
-
-/**
- * Seconds for an animation setting: 0 to the limit. Hundredths, not the tenths
- * the editor steps in, so the 0.35 s exit every alert always had survives.
- */
-const animationSeconds = (n: unknown, fallback: number) =>
-  typeof n === "number" && Number.isFinite(n)
-    ? Math.round(Math.min(ALERT_ANIMATION_MAX_SECONDS, Math.max(0, n)) * 100) / 100
-    : fallback;
-
-/** A number kept in range and rounded to `places` decimals, or the fallback. */
-const inRange = (n: unknown, min: number, max: number, places: number, fallback: number) => {
-  if (typeof n !== "number" || !Number.isFinite(n)) return fallback;
-  const f = 10 ** places;
-  return Math.round(Math.min(max, Math.max(min, n)) * f) / f;
-};
-
-/** Ranges for the spacing settings, shared with the save schema and the panel. */
-export const ALERT_TYPOGRAPHY_LIMITS = {
-  lineHeight: { min: 0.8, max: 2.5 },
-  letterSpacing: { min: -5, max: 20 },
-  wordSpacing: { min: -10, max: 40 },
-  messageFontScale: { min: 0.3, max: 1 },
-} as const;
 
 /**
  * Look & feel used to live on the widget instead of per event type. Older saved
@@ -967,98 +675,22 @@ function normalizeAlertVariant(
 ): AlertVariantConfig {
   const base = variantBaseFromLegacy(event, legacy);
   if (!raw || typeof raw !== "object") return base;
-  const r = raw as Partial<AlertVariantConfig> & Record<string, unknown>;
-  const soundUrl = typeof r.soundUrl === "string" && r.soundUrl ? r.soundUrl : base.soundUrl;
-  const volume = clamp01(r.volume, base.volume);
+  const { titleTemplate, ...rest } = raw as Record<string, unknown>;
+  const r = event === "resub" && titleTemplate === LEGACY_RESUB_TITLE ? rest : { ...rest, titleTemplate };
   return {
-    enabled: typeof r.enabled === "boolean" ? r.enabled : base.enabled,
-    // Media is per event now; an empty variant URL means "no media", except on
-    // legacy configs where the shared media becomes this variant's base.
-    mediaUrl: typeof r.mediaUrl === "string" && r.mediaUrl ? r.mediaUrl : base.mediaUrl,
-    mediaKind:
-      typeof r.mediaUrl === "string" && r.mediaUrl
-        ? r.mediaKind === "image" || r.mediaKind === "video"
-          ? r.mediaKind
-          : ""
-        : base.mediaKind,
-    soundUrl,
-    volume,
-    // Saved before the video had its own volume: it was muted under a sound
-    // file and followed `volume` otherwise, so it keeps sounding that way.
-    videoVolume: clamp01(r.videoVolume, soundUrl ? 0 : volume),
-    titleTemplate:
-      typeof r.titleTemplate === "string" &&
-      r.titleTemplate.length <= 200 &&
-      !(event === "resub" && r.titleTemplate === LEGACY_RESUB_TITLE)
-        ? r.titleTemplate
-        : base.titleTemplate,
-    messageTemplate:
-      typeof r.messageTemplate === "string" && r.messageTemplate.length <= 200
-        ? r.messageTemplate
-        : base.messageTemplate,
-    // 0 used to mean "inherit the widget duration" — keep those alerts sane.
-    durationSeconds:
-      typeof r.durationSeconds === "number" &&
-      Number.isFinite(r.durationSeconds) &&
-      r.durationSeconds > 0
-        ? Math.min(60, Math.max(1, Math.round(r.durationSeconds)))
-        : base.durationSeconds,
-    durationMode: oneOf(r.durationMode, ALERT_DURATION_MODES, base.durationMode),
+    ...readAlertPresentation(r, {
+      ...base,
+      // Saved before the video had its own volume: it was muted under a sound
+      // file and followed `volume` otherwise, so it keeps sounding that way.
+      videoVolume: readAlertSetting("soundUrl", r, base) ? 0 : readAlertSetting("volume", r, base),
+    }),
+    enabled: bool(r.enabled, base.enabled),
     minAmount:
       typeof r.minAmount === "number" && Number.isFinite(r.minAmount)
         ? Math.max(0, Math.round(r.minAmount))
         : base.minAmount,
-    layout: oneOf(r.layout, ALERT_LAYOUTS, base.layout),
-    animationIn: migrateAlertAnimationIn(r.animationIn, base.animationIn),
-    animationInSeconds: animationSeconds(r.animationInSeconds, base.animationInSeconds),
-    animationOut: migrateAlertAnimationOut(r.animationOut, base.animationOut),
-    animationOutSeconds: animationSeconds(r.animationOutSeconds, base.animationOutSeconds),
-    textAnimationIn: migrateAlertAnimationIn(r.textAnimationIn, base.textAnimationIn),
-    textAnimationInSeconds: animationSeconds(r.textAnimationInSeconds, base.textAnimationInSeconds),
-    textAnimationOut: migrateAlertAnimationOut(r.textAnimationOut, base.textAnimationOut),
-    textAnimationOutSeconds: animationSeconds(
-      r.textAnimationOutSeconds,
-      base.textAnimationOutSeconds
-    ),
-    textDelaySeconds: animationSeconds(r.textDelaySeconds, base.textDelaySeconds),
-    textEarlyExitSeconds: animationSeconds(r.textEarlyExitSeconds, base.textEarlyExitSeconds),
-    highlightAnimation: oneOf<AlertHighlightAnimation>(
-      r.highlightAnimation,
-      ALERT_HIGHLIGHT_ANIMATIONS,
-      base.highlightAnimation
-    ),
-    fontFamily:
-      typeof r.fontFamily === "string"
-        ? resolvedTextWidgetFontFamily(r as { fontFamily?: string })
-        : base.fontFamily,
-    fontSize:
-      typeof r.fontSize === "number" && r.fontSize >= 8 && r.fontSize <= 200
-        ? Math.round(r.fontSize)
-        : base.fontSize,
-    fontWeight:
-      r.fontWeight === 400 ||
-      r.fontWeight === 500 ||
-      r.fontWeight === 600 ||
-      r.fontWeight === 700
-        ? r.fontWeight
-        : base.fontWeight,
-    align: oneOf(r.align, ["left", "center", "right"], base.align),
-    titleColor: typeof r.titleColor === "string" ? r.titleColor : base.titleColor,
-    messageColor:
-      typeof r.messageColor === "string" ? r.messageColor : base.messageColor,
-    accentColor:
-      typeof r.accentColor === "string" ? r.accentColor : base.accentColor,
-    textShadow: typeof r.textShadow === "boolean" ? r.textShadow : base.textShadow,
-    lineHeight: inRange(r.lineHeight, ALERT_TYPOGRAPHY_LIMITS.lineHeight.min, ALERT_TYPOGRAPHY_LIMITS.lineHeight.max, 2, base.lineHeight),
-    letterSpacing: inRange(r.letterSpacing, ALERT_TYPOGRAPHY_LIMITS.letterSpacing.min, ALERT_TYPOGRAPHY_LIMITS.letterSpacing.max, 1, base.letterSpacing),
-    wordSpacing: inRange(r.wordSpacing, ALERT_TYPOGRAPHY_LIMITS.wordSpacing.min, ALERT_TYPOGRAPHY_LIMITS.wordSpacing.max, 1, base.wordSpacing),
-    messageFontScale: inRange(r.messageFontScale, ALERT_TYPOGRAPHY_LIMITS.messageFontScale.min, ALERT_TYPOGRAPHY_LIMITS.messageFontScale.max, 2, base.messageFontScale),
-    customCss:
-      typeof r.customCss === "string"
-        ? r.customCss.slice(0, ALERT_CUSTOM_CSS_MAX_LENGTH)
-        : base.customCss,
     variations: normalizeAlertVariations(r.variations, event),
-    randomPick: typeof r.randomPick === "boolean" ? r.randomPick : false,
+    randomPick: bool(r.randomPick, false),
   };
 }
 
@@ -1194,7 +826,7 @@ export function normalizeAlertWidgetConfig(
       typeof r.gapSeconds === "number" && Number.isFinite(r.gapSeconds)
         ? Math.min(30, Math.max(0, Math.round(r.gapSeconds)))
         : base.gapSeconds,
-    masterVolume: clamp01(r.masterVolume, base.masterVolume),
+    masterVolume: clamped(r.masterVolume, { min: 0, max: 1 }, base.masterVolume),
     waitForSound: typeof r.waitForSound === "boolean" ? r.waitForSound : base.waitForSound,
     maxQueue:
       typeof r.maxQueue === "number" && Number.isFinite(r.maxQueue)

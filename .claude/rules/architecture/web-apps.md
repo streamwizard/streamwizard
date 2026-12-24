@@ -172,6 +172,8 @@ Adding a widget:
 5. The live events it listens to go in `OVERLAY_WIDGET_EVENTS` (`@repo/schemas/widgets/overlay-events`). ws-server sends an overlay link only the events its widgets use, so an event missing there works in the editor, which joins as the signed-in streamer, and never arrives on stream. A test in `@repo/ui` compares the list with the widgets' code.
 6. An outside host it loads from (pictures, video, frames, APIs) goes in `@repo/schemas/widgets/content-hosts`. The content policies of all three web apps are built from that list, so the editor, the review preview and the stream allow the same things. A custom widget's frame gets less than the page around it: `buildWidgetSrcdoc` (`@repo/ui`) names what it may request and play.
 
+A new alert setting is one entry in `ALERT_SETTINGS` (`packages/ui/src/components/overlay/widgets/alert/alert-presentation.ts`): the type, the save schema, the default, what is read from a stored alert and what "Use this look for all alerts" copies follow from it. Then add its field to `alert-presentation-fields.tsx`. Tests fail for a setting without a field, and for one that gets lost in a save.
+
 The programs of the walking stats and auto switcher templates are source files in `packages/schemas/widget-programs/`, with a type check and tests. A script writes the migration from them (`packages/schemas/README.md`), and CI fails when the two differ. Never write a widget's JavaScript into a migration by hand.
 
 The overlay page has `<base href="/">`: addresses on the page and in the custom widgets on it resolve from the overlay origin. So links and files on an overlay page start with `/`.
