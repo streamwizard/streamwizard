@@ -6,6 +6,7 @@ import { getCloudObsAccess, NO_CLOUD_OBS_PLAN } from "@/lib/obs/cloud-obs-access
 import { createAdminClient } from "@repo/supabase/next/admin";
 import { getInstanceNode } from "@repo/supabase/queries/obs-nodes/instances";
 import { signNodeToken, type UserNodeScope } from "@repo/node-token";
+import { planRefusal } from "@/lib/plan-refusal";
 import { mintNodeTokenSchema } from "@/schemas/obs";
 
 // The browser calls the OBS node directly (start/stop, media files, ws-tickets)
@@ -27,15 +28,16 @@ export async function mintNodeTokenAction(
   if (!parsed.success) return { data: null, error: "Invalid request" };
   const { instanceId: id, scope: tokenScope } = parsed.data;
 
-  const access = await getCloudObsAccess(ctx.supabase);
-  if (!access.canAccess || (tokenScope === "instances:create" && !access.canInteract)) {
-    return { data: null, error: NO_CLOUD_OBS_PLAN };
-  }
-
-  const node = await getInstanceNode(createAdminClient(), id, ctx.user.id);
-  if (!node) return { data: null, error: "Instance not found." };
+  const refusal = await planRefusal(async () => {
+    const access = await getCloudObsAccess(ctx.supabase);
+    return access.canAccess && (tokenScope !== "instances:create" || access.canInteract);
+  }, NO_CLOUD_OBS_PLAN);
+  if (refusal) return { data: null, error: refusal };
 
   try {
+    const node = await getInstanceNode(createAdminClient(), id, ctx.user.id);
+    if (!node) return { data: null, error: "Instance not found." };
+
     const token = await signNodeToken({ nodeId: node.nodeId, userId: ctx.user.id, scope: tokenScope, instanceId: id, role: "user" });
     return { data: { token }, error: null };
   } catch (err) {

@@ -110,7 +110,14 @@ export async function GET(request: Request) {
 
     // The token this one replaces, read before it is overwritten: a plain
     // sign-in asks for base only, and anything it dropped is put back below.
-    const scopesBefore = scopeUpgrade ? null : await getTwitchScopes(supabase);
+    // Without knowing what it held, the new token stays unsaved.
+    let scopesBefore: string[] | null;
+    try {
+      scopesBefore = scopeUpgrade ? null : await getTwitchScopes(supabase);
+    } catch (readErr) {
+      reportError(readErr, "auth/callback/twitch: read scopes", { userId: data.session.user.id });
+      return errorRedirect("token_save_failed");
+    }
 
     // Encrypt tokens before storing
     const encryptedAccessToken = encryptToken(data.session.provider_token);

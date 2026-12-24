@@ -5,6 +5,7 @@ const USER = { id: "user-1", created_at: "2026-01-01T00:00:00Z" };
 
 let channel: string | null;
 let tokenOwner: string | null | Error;
+let scopesError: Error | null;
 /** The service-role writes to integrations_twitch. */
 let saved: Record<string, unknown>[];
 
@@ -15,7 +16,7 @@ mock.module("@repo/supabase/next/server", () => ({
   ...realServer,
   createClient: async () => ({
     auth: { exchangeCodeForSession: async () => ({ data: { session, user: USER }, error: null }) },
-    from: () => ({ select: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }),
+    from: () => ({ select: () => ({ maybeSingle: async () => ({ data: null, error: scopesError }) }) }),
   }),
 }));
 mock.module("@repo/supabase/next/admin", () => ({
@@ -60,6 +61,7 @@ async function signIn(): Promise<URL> {
 beforeEach(() => {
   channel = CHANNEL;
   tokenOwner = CHANNEL;
+  scopesError = null;
   saved = [];
 });
 
@@ -85,6 +87,12 @@ describe("Twitch callback", () => {
       expect(to.pathname).toBe("/auth/auth-code-error");
       expect(saved).toEqual([]);
     }
+  });
+
+  it("saves nothing when the permissions of the current token can't be read", async () => {
+    scopesError = new Error("statement timeout");
+    expect((await signIn()).searchParams.get("reason")).toBe("token_save_failed");
+    expect(saved).toEqual([]);
   });
 
   it("saves nothing for an account without a channel", async () => {

@@ -17,14 +17,16 @@ export async function getInstanceByIdWithOwner(
   client: DBClient,
   instanceId: string,
 ): Promise<ObsNodeInstanceDetail | null> {
-  const { data: instance } = await client
+  const { data: instance, error } = await client
     .from("obs_instances")
     .select("id, user_id, node_id, container_id, container_name, resolution, status, vram_allocated_mb, memory_mb, cpu_quota, shm_size, subscription_id, config_template, storage_quota_mb, used_storage_bytes, created_at, updated_at")
     .eq("id", instanceId)
     .maybeSingle();
+  if (error) throw error;
   if (!instance) return null;
 
-  const { data: owner } = await client.from("users").select("name, email").eq("id", instance.user_id).maybeSingle();
+  const { data: owner, error: ownerError } = await client.from("users").select("name, email").eq("id", instance.user_id).maybeSingle();
+  if (ownerError) throw ownerError;
 
   return {
     ...instance,
@@ -50,7 +52,8 @@ export async function getInstanceObsWsPasswordFields(
     .eq("id", instanceId);
 
   const { data, error } = await (userId ? query.eq("user_id", userId) : query).maybeSingle();
-  if (error || !data) return null;
+  if (error) throw error;
+  if (!data) return null;
 
   return {
     owner: data.user_id,

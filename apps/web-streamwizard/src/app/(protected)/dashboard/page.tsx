@@ -20,6 +20,7 @@ import { getDiscordStatus } from "@/server/discord/discord-status";
 import { discordStatusDeps } from "@/server/discord/discord-status-deps";
 import { ClipDialogProvider } from "@/providers/clip-dialog-provider";
 import { resolveBroadcasterId } from "@/lib/auth";
+import { orNull } from "@/lib/or-null";
 import { getSessionUser } from "@/lib/session";
 import { BroadcasterProfileStrip } from "@/components/stream/broadcaster-profile-strip";
 import { StatsRow } from "@/components/stream/stats-row";
@@ -73,9 +74,9 @@ export default async function DashboardPage() {
   // from before the OBS tick existed have no load on record, and the card is
   // for getting started, not a nag. The OBS read alone comes first, so anyone
   // past that step pays for one cheap query, not the whole checklist.
-  const [profile, videoId, setup] = await Promise.all([
-    getBroadcasterProfile(supabase),
-    getStreamVideoId(supabase, stream.stream_id),
+  const [profile, vod, setup] = await Promise.all([
+    orNull(getBroadcasterProfile(supabase), "dashboard.broadcaster-profile", { userId: user.id }),
+    orNull(getStreamVideoId(supabase, stream.stream_id).then((videoId) => ({ videoId })), "dashboard.stream-video", { userId: user.id }),
     isNewAccount(user.created_at)
       ? hasAnyOverlayLoadedInObs(supabase).then(async (obs) => {
           if (obs.loaded) return null;
@@ -93,7 +94,8 @@ export default async function DashboardPage() {
       }
     : null;
 
-  const hasVod = !!videoId;
+  // A read that failed doesn't mean Twitch kept none.
+  const hasNoVod = vod?.videoId === null;
   const isLive = stream.is_live;
   const showStats = prefs?.show_stream_stats ?? true;
 
@@ -107,7 +109,7 @@ export default async function DashboardPage() {
           <p className="mt-0.5 text-sm text-muted-foreground">
             Everything from your last broadcast.
           </p>
-          {!hasVod && !isLive && (
+          {hasNoVod && !isLive && (
             <p className="mt-2 max-w-prose text-sm text-muted-foreground">
               Twitch didn&apos;t keep a VOD for this stream, so there&apos;s no replay to scrub through. Stats, clips
               and the activity feed are all still here.
@@ -205,7 +207,7 @@ async function loadSetupProgress(
   knownObs?: Awaited<ReturnType<typeof hasAnyOverlayLoadedInObs>>,
 ) {
   const [clipSync, overlays, obs, discordStatus] = await Promise.all([
-    getClipSync(supabase, userId),
+    orNull(getClipSync(supabase, userId), "dashboard.setup-clip-sync", { userId }),
     countOverlayScenes(supabase, userId),
     knownObs ?? hasAnyOverlayLoadedInObs(supabase),
     getDiscordStatus(discordStatusDeps(supabase), userId),

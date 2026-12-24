@@ -7,6 +7,7 @@ import {
   getStreamEvents,
   getPastStreams,
 } from "@repo/supabase/queries/stream/analytics";
+import { orNull } from "@/lib/or-null";
 import { SUB_EVENT_TYPES } from "@/lib/stream-events/stream-events";
 
 export interface StreamStatValues {
@@ -69,12 +70,15 @@ export const getStatsRowData = cache(
   ): Promise<StatsRowData> => {
     const supabase = await createClient();
 
-    const [current, [prevStream]] = await Promise.all([
+    const statsOfPrevious = async () => {
+      const [prevStream] = await getPastStreams(supabase, broadcasterId, { excludeStreamId: streamId, limit: 1 });
+      return prevStream ? computeStats(supabase, prevStream.stream_id, prevStream.started_at, null) : null;
+    };
+    // The comparison is an extra: this stream's own numbers also show without it.
+    const [current, previous] = await Promise.all([
       computeStats(supabase, streamId, startedAt, endedAt),
-      getPastStreams(supabase, broadcasterId, { excludeStreamId: streamId, limit: 1 }),
+      orNull(statsOfPrevious(), "dashboard.previous-stream-stats"),
     ]);
-
-    const previous = prevStream ? await computeStats(supabase, prevStream.stream_id, prevStream.started_at, null) : null;
 
     return { current, previous };
   }

@@ -7,6 +7,8 @@ import { calculateJwkThumbprint, createLocalJWKSet, exportJWK, generateKeyPair, 
 
 let signedIn: { id: string } | null = { id: "user-1" };
 let access = { canAccess: true, canInteract: true };
+let planError: Error | null = null;
+let instanceError: Error | null = null;
 const MINE = "4a1f0c2e-8b7d-4c3a-9e5f-1d2c3b4a5e6f";
 const THEIRS = "9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
 const instances: Record<string, { userId: string; nodeId: string }> = {
@@ -25,7 +27,10 @@ mock.module("@/lib/auth", () => ({
 const realSubscriptions = await import("@repo/supabase/queries/subscriptions/subscriptions");
 mock.module("@repo/supabase/queries/subscriptions/subscriptions", () => ({
   ...realSubscriptions,
-  getProductAccess: async () => ({ ...access, status: "active", plan: null }),
+  getProductAccess: async () => {
+    if (planError) throw planError;
+    return { ...access, status: "active", plan: null };
+  },
 }));
 const realAdmin = await import("@repo/supabase/next/admin");
 mock.module("@repo/supabase/next/admin", () => ({ ...realAdmin, createAdminClient: () => ({}) }));
@@ -33,6 +38,7 @@ const realObsNodes = await import("@repo/supabase/queries/obs-nodes/instances");
 mock.module("@repo/supabase/queries/obs-nodes/instances", () => ({
   ...realObsNodes,
   getInstanceNode: async (_client: unknown, instanceId: string, userId: string) => {
+    if (instanceError) throw instanceError;
     const row = instances[instanceId];
     return row && row.userId === userId ? { nodeId: row.nodeId, apiUrl: "http://node" } : null;
   },
@@ -49,6 +55,7 @@ beforeAll(async () => {
 });
 
 const { mintNodeTokenAction } = await import("./node-token");
+const { PLAN_CHECK_FAILED } = await import("@/lib/plan-refusal");
 
 test("signs a token for the node that hosts the user's instance", async () => {
   const { data } = await mintNodeTokenAction(MINE, "files");
@@ -86,6 +93,21 @@ test("refuses every scope once the plan is revoked", async () => {
     }
   } finally {
     access = { canAccess: true, canInteract: true };
+  }
+});
+
+test("gives no token when the plan or the instance can't be read, and asks to try again", async () => {
+  try {
+    planError = new Error("statement timeout");
+    expect(await mintNodeTokenAction(MINE, "files")).toEqual({ data: null, error: PLAN_CHECK_FAILED });
+    planError = null;
+    instanceError = new Error("statement timeout");
+    expect(await mintNodeTokenAction(MINE, "files")).toEqual({
+      data: null,
+      error: "Couldn't authorize this request. Try again in a moment.",
+    });
+  } finally {
+    planError = instanceError = null;
   }
 });
 

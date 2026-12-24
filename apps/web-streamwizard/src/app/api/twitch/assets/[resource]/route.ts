@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@repo/supabase/next/server";
-import { getTwitchProfile, getTwitchUserIdByUserIdMaybe } from "@repo/supabase/queries/users/user";
+import { getTwitchProfile, getTwitchUserIdByUserId } from "@repo/supabase/queries/users/user";
 import { reportError } from "@repo/sentry";
 import { isEmoteSearchProvider, resolveEmoteLibrary, searchEmotes } from "@repo/twitch-assets";
 import {
@@ -10,6 +10,7 @@ import {
   type ResourceAnswer,
   type SharedResource,
 } from "@repo/twitch-assets/request";
+import { orNull } from "@/lib/or-null";
 import { isAssetRequestLimited, isUsersLookupLimited, takeSharedLookup } from "@/lib/twitch/lookup-limits";
 
 /**
@@ -58,12 +59,12 @@ export async function GET(
 
   if (isAssetRequestLimited(user.id)) return rateLimited();
 
-  const broadcasterId = await getTwitchUserIdByUserIdMaybe(supabase, user.id);
-  if (!broadcasterId) {
-    return NextResponse.json({ error: "No Twitch integration" }, { status: 403 });
-  }
-
   try {
+    const broadcasterId = await getTwitchUserIdByUserId(supabase, user.id);
+    if (!broadcasterId) {
+      return NextResponse.json({ error: "No Twitch integration" }, { status: 403 });
+    }
+
     const [body, login] = await Promise.all([
       handle(resource, broadcasterId, user.id, req.nextUrl.searchParams),
       WITH_LOGIN.has(resource) ? twitchLogin(supabase) : null,
@@ -83,8 +84,9 @@ export async function GET(
 const rateLimited = () =>
   NextResponse.json({ error: "Rate limited" }, { status: 429, headers: { "Retry-After": "60" } });
 
+/** Only for a link in the settings, so the widget's own data still comes when this read fails. */
 async function twitchLogin(supabase: Awaited<ReturnType<typeof createClient>>): Promise<string | null> {
-  const profile = await getTwitchProfile(supabase);
+  const profile = await orNull(getTwitchProfile(supabase), "api/twitch/assets: login");
   return profile?.twitch_username?.trim().toLowerCase() || null;
 }
 

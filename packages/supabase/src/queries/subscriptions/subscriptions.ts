@@ -15,9 +15,10 @@ export async function getUserAssetQuotaMb(
   supabase: SupabaseClient<Database>,
   userId: string,
 ): Promise<number | null> {
-  const { data } = await whereCounts(supabase.from("user_subscriptions").select("plans(limits)").eq("user_id", userId));
+  const { data, error } = await whereCounts(supabase.from("user_subscriptions").select("plans(limits)").eq("user_id", userId));
+  if (error) throw error;
   let max: number | null = null;
-  for (const row of data ?? []) {
+  for (const row of data) {
     const plan = Array.isArray(row.plans) ? row.plans[0] : row.plans;
     const limits = plan?.limits as { storage?: { asset_quota_mb?: number } } | null;
     const quota = limits?.storage?.asset_quota_mb;
@@ -41,7 +42,8 @@ export async function getPlanLimits(
   supabase: SupabaseClient<Database>,
   planId: string,
 ): Promise<CloudObsPlanLimits | null> {
-  const { data } = await supabase.from("plans").select("limits").eq("id", planId).maybeSingle();
+  const { data, error } = await supabase.from("plans").select("limits").eq("id", planId).maybeSingle();
+  if (error) throw error;
   if (!data) return null;
   return data.limits as unknown as CloudObsPlanLimits;
 }
@@ -52,13 +54,14 @@ export async function getSubscriptionLimits(
   subscriptionId: string,
   productId: string,
 ): Promise<CloudObsPlanLimits | null> {
-  const { data } = await whereMayStart(
+  const { data, error } = await whereMayStart(
     supabase
       .from("user_subscriptions")
       .select("plans!inner(limits, product_id)")
       .eq("id", subscriptionId)
       .eq("plans.product_id", productId),
   ).maybeSingle();
+  if (error) throw error;
   if (!data) return null;
   const plan = Array.isArray(data.plans) ? data.plans[0] : data.plans;
   if (!plan) return null;
@@ -72,7 +75,7 @@ export async function isActiveSubscriptionOfUser(
   userId: string,
   productId: string,
 ): Promise<boolean> {
-  const { data } = await whereMayStart(
+  const { data, error } = await whereMayStart(
     supabase
       .from("user_subscriptions")
       .select("id, plans!inner(product_id)")
@@ -80,6 +83,7 @@ export async function isActiveSubscriptionOfUser(
       .eq("user_id", userId)
       .eq("plans.product_id", productId),
   ).maybeSingle();
+  if (error) throw error;
   return data !== null;
 }
 
@@ -92,7 +96,7 @@ export async function getUserActiveSubscriptionId(
   userId: string,
   productId: string,
 ): Promise<string | null> {
-  const { data } = await whereMayStart(
+  const { data, error } = await whereMayStart(
     supabase
       .from("user_subscriptions")
       .select("id, plans!inner(product_id)")
@@ -102,6 +106,7 @@ export async function getUserActiveSubscriptionId(
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
+  if (error) throw error;
   return data?.id ?? null;
 }
 
@@ -127,13 +132,19 @@ export async function usersWithActiveSubscription(
   return new Set((data ?? []).map((row) => row.user_id));
 }
 
+/**
+ * What the signed-in user may do with a product. "No access" means they have
+ * no plan that counts; a check that fails throws, so a page shows its error
+ * screen and an action refuses with "couldn't check", never "buy a plan".
+ */
 export async function getProductAccess(
   supabase: SupabaseClient<Database>,
   productId: string
 ): Promise<ProductAccess> {
-  const { data } = await supabase.rpc("get_product_access", { p_product_id: productId });
+  const { data, error } = await supabase.rpc("get_product_access", { p_product_id: productId });
+  if (error) throw error;
 
-  const row = data?.[0];
+  const row = data[0];
   if (!row) {
     return { canAccess: false, canInteract: false, status: "none", plan: null };
   }
@@ -152,14 +163,16 @@ export async function getProductAccess(
   };
 }
 
-/** Boolean form of the access check, for gates that only need yes/no. */
+/** Boolean form of the access check, for gates that only need yes/no. Throws when the check fails. */
 export async function checkProductAccess(client: DBClient, productId: string): Promise<boolean> {
-  const { data } = await client.rpc("check_product_access", { p_product_id: productId });
-  return data ?? false;
+  const { data, error } = await client.rpc("check_product_access", { p_product_id: productId });
+  if (error) throw error;
+  return data;
 }
 
 export async function getProductName(client: DBClient, productId: string): Promise<string | null> {
-  const { data } = await client.from("products").select("name").eq("id", productId).maybeSingle();
+  const { data, error } = await client.from("products").select("name").eq("id", productId).maybeSingle();
+  if (error) throw error;
   return data?.name ?? null;
 }
 
@@ -168,7 +181,8 @@ export async function getProductName(client: DBClient, productId: string): Promi
 // Stripe, so these bypass RLS by design.
 
 export async function getPlanProductId(client: DBClient, planId: string): Promise<string | null> {
-  const { data } = await client.from("plans").select("product_id").eq("id", planId).single();
+  const { data, error } = await client.from("plans").select("product_id").eq("id", planId).maybeSingle();
+  if (error) throw error;
   return data?.product_id ?? null;
 }
 

@@ -96,7 +96,10 @@ mock.module("@repo/supabase/queries/subscriptions/subscriptions", () => ({
   cancelSubscriptions: async (_client: unknown, ids: string[]) => write("cancel", ids),
   getUncanceledSubscriptionsForUser: async () => (broken.has("live") ? { data: null, error: new Error("live failed") } : { data: live, error: null }),
   getPlanLimits: async () => LIMITS,
-  getPlanProductId: async () => before.plans.product_id,
+  getPlanProductId: async () => {
+    if (broken.has("plan")) throw new Error("plan failed");
+    return before.plans.product_id;
+  },
   getPlanWithProduct: async () => ({ id: before.plan_id, name: before.plans.name, product_id: before.plans.product_id }),
   getSubscriptionWithPlan: async () => {
     if (broken.has("load")) throw new Error("load failed");
@@ -273,6 +276,12 @@ describe("grantSubscriptionAction", () => {
   test("grants nothing when the current plans can't be read", async () => {
     broken.add("live");
     expect((await grantSubscriptionAction(USER, "plan-1", "active", null, null)).error).toBeString();
+    expect(writes).toEqual([]);
+  });
+
+  test("grants nothing when the new plan can't be read, and doesn't say it is gone", async () => {
+    broken.add("plan");
+    expect(await grantSubscriptionAction(USER, "plan-1", "active", null, null)).toMatchObject({ error: "Couldn't grant the plan. Try again?" });
     expect(writes).toEqual([]);
   });
 

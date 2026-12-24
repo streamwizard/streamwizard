@@ -66,7 +66,7 @@ function fakeClient() {
               filters.push((row) => row[column] === value);
               return chain;
             },
-            async single() {
+            async maybeSingle() {
               const row = rows.find((r) => filters.every((f) => f(r)));
               return { data: row ?? null, error: row ? null : { message: "no rows" } };
             },

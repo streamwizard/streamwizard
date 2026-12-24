@@ -1,6 +1,6 @@
 import { streamEventsLogger } from "@repo/logger";
 import { supabase } from "@repo/supabase";
-import { getTwitchUserIdByUserIdMaybe } from "@repo/supabase/queries/users/user";
+import { getTwitchUserIdByUserId } from "@repo/supabase/queries/users/user";
 import type { AutoSwitcherSwitchEntry } from "@repo/schemas/auto-switcher/auto-switcher";
 
 // The metrics come from the switcher's transition (SWIRL-486) instead of a
@@ -26,7 +26,7 @@ export async function logSwitchEvent(
   metrics: SwitchMetricsSnapshot | null,
 ): Promise<void> {
   try {
-    const broadcasterId = await getTwitchUserIdByUserIdMaybe(supabase, userId);
+    const broadcasterId = await getTwitchUserIdByUserId(supabase, userId);
     if (!broadcasterId) return;
 
     await streamEventsLogger.logStreamwizardEvent({

@@ -1,5 +1,7 @@
 import { getHourlyViewerStatsData } from "@/server/analytics/hourly-stats";
 import { HourlyViewerChart } from "@/components/shared/stats/hourly-viewer-chart";
+import { orNull } from "@/lib/or-null";
+import { SectionFailed } from "./section-failed";
 
 interface HourlyStatsSectionProps {
   streamId: string;
@@ -12,7 +14,8 @@ export async function HourlyStatsSection({
   broadcasterId,
   streamStartedAt,
 }: HourlyStatsSectionProps) {
-  const hourly = await getHourlyViewerStatsData(streamId, broadcasterId, streamStartedAt);
+  const hourly = await orNull(getHourlyViewerStatsData(streamId, broadcasterId, streamStartedAt), "dashboard.hourly-stats");
+  if (!hourly) return <SectionFailed name="Your hourly stats" />;
 
   return <HourlyViewerChart hourlyStats={hourly} />;
 }

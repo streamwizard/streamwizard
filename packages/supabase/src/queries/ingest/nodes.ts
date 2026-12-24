@@ -64,7 +64,8 @@ export async function listIngestNodeRegistryRows(
 }
 
 export async function getIngestNodeById(client: DBClient, id: string): Promise<IngestNode | null> {
-  const { data } = await client.from("ingest_nodes").select(INGEST_NODE_COLUMNS).eq("id", id).maybeSingle();
+  const { data, error } = await client.from("ingest_nodes").select(INGEST_NODE_COLUMNS).eq("id", id).maybeSingle();
+  if (error) throw error;
   return data;
 }
 
@@ -156,7 +157,12 @@ export async function deleteIngestNode(client: DBClient, id: string): Promise<{ 
  * near-simultaneous replay is still found (lets the claim endpoint return 409
  * instead of a misleading 404). */
 export async function claimIngestNodeByTokenHash(client: DBClient, tokenHash: string): Promise<IngestNode | null> {
-  const { data } = await client.from("ingest_nodes").select(INGEST_NODE_COLUMNS).eq("claim_token_hash", tokenHash).maybeSingle();
+  const { data, error } = await client
+    .from("ingest_nodes")
+    .select(INGEST_NODE_COLUMNS)
+    .eq("claim_token_hash", tokenHash)
+    .maybeSingle();
+  if (error) throw error;
   return data;
 }
 
@@ -189,7 +195,7 @@ export async function consumeIngestClaimToken(
   tokenHash: string,
   fields: IngestNodeSelfReportedFields,
 ): Promise<IngestNode | null> {
-  const { data } = await client
+  const { data, error } = await client
     .from("ingest_nodes")
     .update({
       status: "linked",
@@ -202,6 +208,7 @@ export async function consumeIngestClaimToken(
     .gt("claim_token_expires_at", new Date().toISOString())
     .select(INGEST_NODE_COLUMNS)
     .maybeSingle();
+  if (error) throw error;
   return data;
 }
 

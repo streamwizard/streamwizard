@@ -15,7 +15,8 @@ export async function getUserPreferences(client: DBClient) {
 
 /** The signed-in user's Twitch identity (RLS-scoped), for UI that names the channel. */
 export async function getTwitchProfile(client: DBClient) {
-  const { data } = await client.from("integrations_twitch").select("twitch_user_id, twitch_username").maybeSingle();
+  const { data, error } = await client.from("integrations_twitch").select("twitch_user_id, twitch_username").maybeSingle();
+  if (error) throw error;
   return data;
 }
 
@@ -41,7 +42,8 @@ export async function getUserNames(client: DBClient, userIds: string[]): Promise
 }
 
 export async function getTwitchUsernameByUserId(client: DBClient, userId: string): Promise<string | null> {
-  const { data } = await client.from("integrations_twitch").select("twitch_username").eq("user_id", userId).maybeSingle();
+  const { data, error } = await client.from("integrations_twitch").select("twitch_username").eq("user_id", userId).maybeSingle();
+  if (error) throw error;
   return data?.twitch_username ?? null;
 }
 
@@ -70,11 +72,6 @@ export async function getTwitchUserIdByUserId(client: DBClient, userId: string):
 
   if (error) throw error;
   return data?.twitch_user_id?.trim() || null;
-}
-
-/** getTwitchUserIdByUserId for callers that treat a failed read like "no Twitch link". */
-export function getTwitchUserIdByUserIdMaybe(client: DBClient, userId: string): Promise<string | null> {
-  return getTwitchUserIdByUserId(client, userId).catch(() => null);
 }
 
 export async function updateTwitchTokens(

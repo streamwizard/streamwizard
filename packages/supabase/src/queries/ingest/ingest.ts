@@ -111,7 +111,6 @@ export async function getStreamKeyOwner(
 
   if (error) throw error;
   if (!data) return null;
-  // Not getUserActiveSubscriptionId: that answers "no plan" when its query fails.
   if (!(await usersWithActiveSubscription(client, [data.user_id], productId)).has(data.user_id)) return null;
   return { user_id: data.user_id, key_id: data.id, label: data.label, key_prefix: data.stream_key_prefix };
 }
@@ -360,12 +359,13 @@ export const deleteIngestKey = withMetrics(
 
 /** Ownership check before an output key is attached to an ingest key. */
 export const ingestKeyBelongsToUser = async (client: DBClient, keyId: string, userId: string) => {
-  const { data } = await client
+  const { data, error } = await client
     .from("ingest_stream_keys")
     .select("id")
     .eq("id", keyId)
     .eq("user_id", userId)
     .maybeSingle();
+  if (error) throw error;
   return !!data;
 };
 

@@ -3,13 +3,15 @@
 import axios from "axios";
 import { TwitchApi } from "@repo/twitch-api";
 import { describeError } from "@repo/sentry/safe-error";
-import { getCurrentStreamDetails as _getCurrentStreamDetails, getStreamData as _getStreamData } from "@repo/supabase/queries/stream/vods";
+import { getLiveStream } from "@repo/supabase/queries/stream/live-status";
+import { getStreamData as _getStreamData } from "@repo/supabase/queries/stream/vods";
 import type { TwitchVideo, GetVideosResult, DeleteVideosResult, CreateClipResult, TwitchStreamMarkersResponse, GetStreamMarkersResult, CreateStreamMarkerResponse } from "@/types/twitch-video";
 import type { GetStreamDataResult, StreamEvent, Clip } from "@/types/stream-events";
 import { ActionResponse } from "@/types/actions";
 import { track } from "@/lib/tracking/track";
 import { tryAuthContext } from "@/lib/auth";
 import { countActionError, toActionError } from "@/lib/action-error";
+import { orNull } from "@/lib/or-null";
 import { twitchIdSchema } from "@/schemas/ids";
 import {
   createClipFromVodSchema,
@@ -47,7 +49,8 @@ export async function getVideos(cursor?: string): Promise<GetVideosResult> {
 
   try {
     const { broadcasterId, supabase } = ctx;
-    const streamId = await _getCurrentStreamDetails(supabase, broadcasterId);
+    // Only for the "Live" badge: the videos themselves come from Twitch.
+    const live = await orNull(getLiveStream(supabase, broadcasterId), "vods.live-badge", { userId: ctx.user.id });
 
     const api = new TwitchApi(broadcasterId);
     const response = await api.videos.getVods({
@@ -59,7 +62,7 @@ export async function getVideos(cursor?: string): Promise<GetVideosResult> {
 
     const videos = response.data.map((video) => ({
       ...video,
-      is_live: streamId === video.stream_id,
+      is_live: !!live?.streamId && live.streamId === video.stream_id,
     })) as unknown as TwitchVideo[];
 
     return {

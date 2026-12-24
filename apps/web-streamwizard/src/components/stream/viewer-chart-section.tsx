@@ -1,5 +1,7 @@
 import { getViewerChartData } from "@/server/analytics/viewer-chart";
 import { ViewerCountChart } from "@/components/shared/stats/viewer-count-chart";
+import { orNull } from "@/lib/or-null";
+import { SectionFailed } from "./section-failed";
 
 interface ViewerChartSectionProps {
   streamId: string;
@@ -7,10 +9,9 @@ interface ViewerChartSectionProps {
 }
 
 export async function ViewerChartSection({ streamId, broadcasterId }: ViewerChartSectionProps) {
-  const { viewerBuckets, subEvents, followEvents, clips } = await getViewerChartData(
-    streamId,
-    broadcasterId
-  );
+  const chart = await orNull(getViewerChartData(streamId, broadcasterId), "dashboard.viewer-chart");
+  if (!chart) return <SectionFailed name="Your viewer chart" />;
+  const { viewerBuckets, subEvents, followEvents, clips } = chart;
 
   return (
     <ViewerCountChart

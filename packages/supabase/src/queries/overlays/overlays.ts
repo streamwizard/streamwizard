@@ -217,12 +217,13 @@ export async function getActiveOverlaySceneBySubscriberToken(client: DBClient, t
 
 /** Whether an item sits in the given scene; the overlay API's ownership check. */
 export async function overlayItemBelongsToScene(client: DBClient, itemId: string, sceneId: string): Promise<boolean> {
-  const { data } = await client
+  const { data, error } = await client
     .from("overlay_items")
     .select("id")
     .eq("id", itemId)
     .eq("scene_id", sceneId)
     .maybeSingle();
+  if (error) throw error;
   return !!data;
 }
 

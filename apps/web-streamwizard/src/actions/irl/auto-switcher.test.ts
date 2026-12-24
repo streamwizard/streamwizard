@@ -3,6 +3,7 @@ import { defaultsFrom } from "@repo/schemas/auto-switcher/form";
 import { AUTO_SWITCHER_PRESET_SETTINGS } from "@repo/schemas/auto-switcher/constants";
 import * as auth from "@/lib/auth";
 import * as cloudObs from "@/lib/obs/cloud-obs-access";
+import { PLAN_CHECK_FAILED } from "@/lib/plan-refusal";
 import * as tracking from "@/lib/tracking/track";
 
 // A save writes the new columns (preset, custom_settings, live_scenes) and the
@@ -16,10 +17,14 @@ let presetUpdate: Record<string, unknown> | null = null;
 let overrides: Record<string, unknown>[] = [];
 let hasRow = true;
 let hasPlan = true;
+let planError: Error | null = null;
 
 const spies = [
   spyOn(auth, "tryAuthContext").mockResolvedValue({ user: { id: "user-1" }, supabase: {} } as never),
-  spyOn(cloudObs, "getCloudObsAccess").mockImplementation(async () => ({ canAccess: hasPlan, canInteract: hasPlan }) as never),
+  spyOn(cloudObs, "getCloudObsAccess").mockImplementation(async () => {
+    if (planError) throw planError;
+    return { canAccess: hasPlan, canInteract: hasPlan } as never;
+  }),
   spyOn(tracking, "track").mockResolvedValue(undefined),
 ];
 afterAll(() => spies.forEach((spy) => spy.mockRestore()));
@@ -67,6 +72,18 @@ beforeEach(() => {
   overrides = [];
   hasRow = true;
   hasPlan = true;
+  planError = null;
+});
+
+test("saves nothing when the plan can't be read, and doesn't say there is none", async () => {
+  planError = new Error("statement timeout");
+  const answers = [
+    await upsertAutoSwitcherConfig(form()),
+    await saveAutoSwitcherPreset({ preset: "city", custom_settings: null }),
+    await setSceneOverride("live-1", "Live", null),
+  ];
+  for (const answer of answers) expect(answer).toEqual({ ok: false, error: PLAN_CHECK_FAILED });
+  expect([upserted, presetUpdate, overrides]).toEqual([null, null, []]);
 });
 
 test("a place save writes the new columns, the first live scene and the old columns", async () => {

@@ -87,7 +87,8 @@ export async function listNodeRegistryRows(
 }
 
 export async function getNodeById(client: DBClient, id: string): Promise<ObsNode | null> {
-  const { data } = await client.from("obs_nodes").select(OBS_NODE_COLUMNS).eq("id", id).maybeSingle();
+  const { data, error } = await client.from("obs_nodes").select(OBS_NODE_COLUMNS).eq("id", id).maybeSingle();
+  if (error) throw error;
   return data;
 }
 
@@ -165,7 +166,8 @@ export async function deleteNode(client: DBClient, id: string): Promise<{ error:
  * near-simultaneous replay is still found (lets the claim endpoint return 409
  * instead of a misleading 404). */
 export async function claimNodeByTokenHash(client: DBClient, tokenHash: string): Promise<ObsNode | null> {
-  const { data } = await client.from("obs_nodes").select(OBS_NODE_COLUMNS).eq("claim_token_hash", tokenHash).maybeSingle();
+  const { data, error } = await client.from("obs_nodes").select(OBS_NODE_COLUMNS).eq("claim_token_hash", tokenHash).maybeSingle();
+  if (error) throw error;
   return data;
 }
 
@@ -195,7 +197,7 @@ export async function consumeClaimToken(
   tokenHash: string,
   fields: ObsNodeSelfReportedFields,
 ): Promise<ObsNode | null> {
-  const { data } = await client
+  const { data, error } = await client
     .from("obs_nodes")
     .update({
       status: "linked",
@@ -208,6 +210,7 @@ export async function consumeClaimToken(
     .gt("claim_token_expires_at", new Date().toISOString())
     .select(OBS_NODE_COLUMNS)
     .maybeSingle();
+  if (error) throw error;
   return data;
 }
 
@@ -219,16 +222,18 @@ export async function listInstancesByNodeWithOwner(
   client: DBClient,
   nodeId: string,
 ): Promise<ObsNodeInstanceOwner[]> {
-  const { data: instances } = await client
+  const { data: instances, error } = await client
     .from("obs_instances")
     .select("id, user_id, container_name, status")
     .eq("node_id", nodeId);
 
-  if (!instances || instances.length === 0) return [];
+  if (error) throw error;
+  if (instances.length === 0) return [];
 
   const userIds = [...new Set(instances.map((i) => i.user_id))];
-  const { data: owners } = await client.from("users").select("id, name, email").in("id", userIds);
-  const ownerById = new Map((owners ?? []).map((o) => [o.id, o]));
+  const { data: owners, error: ownersError } = await client.from("users").select("id, name, email").in("id", userIds);
+  if (ownersError) throw ownersError;
+  const ownerById = new Map(owners.map((o) => [o.id, o]));
 
   return instances.map((row) => ({
     id: row.id,

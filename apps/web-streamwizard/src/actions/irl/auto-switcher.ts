@@ -22,6 +22,7 @@ import { broadcastToUser } from "@repo/ws-client";
 import { env } from "@/lib/env";
 import { tryAuthContext } from "@/lib/auth";
 import { getCloudObsAccess, NO_CLOUD_OBS_PLAN } from "@/lib/obs/cloud-obs-access";
+import { planRefusal } from "@/lib/plan-refusal";
 import { sceneOverrideSchema } from "@/schemas/auto-switcher";
 
 // Every write ends with a push through ws-server /internal/broadcast so the
@@ -37,6 +38,11 @@ async function pushConfigToEngine(row: AutoSwitcherConfigRow): Promise<void> {
   }
 }
 
+/** Why this user may not change the switcher now, or null when their plan allows it. */
+function cloudObsRefusal(supabase: Parameters<typeof getCloudObsAccess>[0]): Promise<string | null> {
+  return planRefusal(async () => (await getCloudObsAccess(supabase)).canInteract, NO_CLOUD_OBS_PLAN);
+}
+
 export async function upsertAutoSwitcherConfig(
   values: AutoSwitcherFormValues,
 ): Promise<{ ok: boolean; data?: AutoSwitcherConfigRow; error?: string }> {
@@ -48,7 +54,8 @@ export async function upsertAutoSwitcherConfig(
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid settings" };
   }
-  if (!(await getCloudObsAccess(supabase)).canInteract) return { ok: false, error: NO_CLOUD_OBS_PLAN };
+  const refusal = await cloudObsRefusal(supabase);
+  if (refusal) return { ok: false, error: refusal };
 
   const label = parsed.data.pinned_stream_key_label;
   const pin = label ? await selectStreamKeyIdByLabel(supabase, user.id, label) : { data: null, error: null };
@@ -89,7 +96,8 @@ export async function saveAutoSwitcherPreset(
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid settings" };
   }
-  if (!(await getCloudObsAccess(supabase)).canInteract) return { ok: false, error: NO_CLOUD_OBS_PLAN };
+  const refusal = await cloudObsRefusal(supabase);
+  if (refusal) return { ok: false, error: refusal };
 
   const { data, error } = await updateAutoSwitcherPreset(supabase, user.id, autoSwitcherPresetToRow(parsed.data));
   if (error) {
@@ -123,7 +131,8 @@ export async function setSceneOverride(
   const parsed = sceneOverrideSchema.safeParse({ sceneUuid, sceneName, durationMinutes });
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid scene" };
   const override = parsed.data;
-  if (!(await getCloudObsAccess(supabase)).canInteract) return { ok: false, error: NO_CLOUD_OBS_PLAN };
+  const refusal = await cloudObsRefusal(supabase);
+  if (refusal) return { ok: false, error: refusal };
 
   const { data, error } = await updateSceneOverride(supabase, user.id, {
     override_scene_uuid: override.sceneUuid,
