@@ -9,7 +9,7 @@
     "start": "next start",
     "lint": "eslint",
     "check-types": "SKIP_ENV_VALIDATION=1 next typegen && tsc --noEmit",
-    "test": "SKIP_ENV_VALIDATION=1 bun test",
+    "test": "SKIP_ENV_VALIDATION=1 bun test --isolate",
     "dev-local": "next dev -H 0.0.0.0 "
   },
   "dependencies": {

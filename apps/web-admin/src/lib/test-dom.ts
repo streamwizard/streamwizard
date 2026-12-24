@@ -2,8 +2,7 @@ import { act, type ReactNode } from "react";
 import { Window } from "happy-dom";
 
 // Only for tests: a small DOM to render a component in. Call installDom()
-// before importing the component, and restore() in afterAll, because the
-// globals are shared with every other test file in the run.
+// before importing the component, and restore() in afterAll.
 
 const GLOBALS = [
   "window",
