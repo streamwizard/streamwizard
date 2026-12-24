@@ -24,6 +24,7 @@ type SessionRow = {
   key_id: string;
   stream_key_prefix: string;
   live_session_id?: string;
+  started_at: string;
   ended_at: string | null;
   last_bitrate_kbps: number | null;
 };
@@ -33,6 +34,11 @@ const WIRE_ID = "9f3c2a71e04b5d18";
 const LIVE_ID = "11110000-0000-4000-8000-000000000001";
 let liveSessions: Map<string, Record<string, unknown>>;
 let liveReadFails: boolean;
+/** Holds the next read of a live session, or the next insert, back until the promise resolves. */
+let holdRead: Promise<void> | null;
+let holdInsert: Promise<void> | null;
+/** Calls that got as far as the reads and inserts above. */
+let reached: { reads: number; inserts: number };
 /** Rows the database refused: a live session has one open row per node. */
 let conflicts: number;
 /** The SRT passphrase of "good-key". */
@@ -76,6 +82,10 @@ mock.module("@repo/supabase/queries/ingest/ingest", () => ({
   },
   getOutputKeysForKey: async () => ({ data: [{ output_key: "out-1" }, { output_key: "out-2" }], error: null }),
   insertIngestSession: async (_c: unknown, row: Omit<SessionRow, "id" | "ended_at" | "last_bitrate_kbps">) => {
+    const hold = holdInsert;
+    holdInsert = null;
+    reached.inserts++;
+    if (hold) await hold;
     const isOpen = (s: SessionRow) => s.live_session_id === row.live_session_id && s.node_id === row.node_id && !s.ended_at;
     if (row.live_session_id && [...sessions.values()].some(isOpen)) {
       conflicts++;
@@ -102,8 +112,10 @@ mock.module("@repo/supabase/queries/ingest/ingest", () => ({
 const realNodeSessions = await import("@repo/supabase/queries/ingest/node-sessions");
 mock.module("@repo/supabase/queries/ingest/node-sessions", () => ({
   ...realNodeSessions,
-  endOpenIngestSessionsForLiveSession: async (_c: unknown, liveSessionId: string, nodeId: string) => {
-    const open = [...sessions.values()].filter((s) => s.live_session_id === liveSessionId && s.node_id === nodeId && !s.ended_at);
+  endOpenIngestSessionsForLiveSession: async (_c: unknown, liveSessionId: string, nodeId: string, startedBefore: Date) => {
+    const open = [...sessions.values()].filter(
+      (s) => s.live_session_id === liveSessionId && s.node_id === nodeId && !s.ended_at && Date.parse(s.started_at) < startedBefore.getTime(),
+    );
     for (const session of open) session.ended_at = "now";
     return open.map(({ id, user_id }) => ({ id, user_id }));
   },
@@ -112,6 +124,10 @@ const realLiveSessions = await import("@repo/supabase/queries/ingest/live-sessio
 mock.module("@repo/supabase/queries/ingest/live-sessions", () => ({
   ...realLiveSessions,
   getLiveSessionByWireId: async (_c: unknown, wireId: string) => {
+    const hold = holdRead;
+    holdRead = null;
+    reached.reads++;
+    if (hold) await hold;
     if (liveReadFails) throw new Error("connection reset");
     return liveSessions.get(wireId) ?? null;
   },
@@ -182,6 +198,8 @@ beforeEach(async () => {
     ],
   ]);
   liveReadFails = false;
+  holdRead = holdInsert = null;
+  reached = { reads: 0, inserts: 0 };
   conflicts = 0;
   passphrase = null;
   touched = [];
@@ -203,9 +221,10 @@ beforeEach(async () => {
 });
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
-const post = (path: string, body: unknown, key: string | null = NODE_A_KEY) =>
+const post = (path: string, body: unknown, key: string | null = NODE_A_KEY, signal?: AbortSignal) =>
   app.request(`/api/ingest-nodes${path}`, {
     method: "POST",
+    signal,
     headers: { "Content-Type": "application/json", ...(key ? { Authorization: `Bearer ${key}` } : {}) },
     body: JSON.stringify(body),
   });
@@ -250,6 +269,16 @@ describe("POST /sessions", () => {
     for (let i = 0; i < 31; i++) expect((await open()).status).toBe(500);
     hasAccess.mockResolvedValue(false);
     expect((await open()).status).toBe(403);
+  });
+
+  it("keeps when the node asked as the start of the session", async () => {
+    const asked = new Date("2026-12-01T10:00:00.000Z");
+    setSystemTime(asked);
+    try {
+      expect(sessions.get(await idOf(open()))!.started_at).toBe(asked.toISOString());
+    } finally {
+      setSystemTime();
+    }
   });
 
   it("carries the key's SRT passphrase", async () => {
@@ -352,6 +381,15 @@ describe("POST /sessions", () => {
 });
 
 describe("POST /sessions for a phone's live session", () => {
+  const START = Date.now();
+  const at = (ms: number) => setSystemTime(new Date(START + ms));
+  afterEach(() => {
+    setSystemTime();
+  });
+  const until = async (reachedIt: () => boolean) => {
+    while (!reachedIt()) await settle();
+  };
+
   it("opens it for the live session's owner and key, without the key's SRT passphrase", async () => {
     passphrase = "Secret-pass-123";
     const res = await openLive();
@@ -381,7 +419,9 @@ describe("POST /sessions for a phone's live session", () => {
   });
 
   it("asked again, ends the row this node left open and tells ws-server and the owner", async () => {
+    at(0);
     const first = await idOf(openLive());
+    at(6000);
     const second = await idOf(openLive());
     await settle();
     expect(sessions.get(first)!.ended_at).not.toBeNull();
@@ -402,12 +442,69 @@ describe("POST /sessions for a phone's live session", () => {
     expect(unregistered).toEqual([]);
   });
 
-  it("two calls at once both open, and leave one open row", async () => {
+  it("two calls at the same moment: one opens, the other is told to ask again and reports nothing", async () => {
+    at(0);
     const answers = await Promise.all([openLive(), openLive()]);
-    expect(answers.map((res) => res.status)).toEqual([201, 201]);
-    expect(conflicts).toBe(1);
-    expect([...sessions.values()].filter((s) => !s.ended_at)).toHaveLength(1);
-    expect(sessions.size).toBe(2);
+    expect(answers.map((res) => res.status).sort()).toEqual([201, 500]);
+    expect(conflicts).toBe(2);
+    const opened = answers.find((res) => res.status === 201)!;
+    expect([...sessions.values()]).toEqual([expect.objectContaining({ id: await idOf(opened), ended_at: null })]);
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it("a call that took too long leaves the row of the later call alone", async () => {
+    const read = Promise.withResolvers<void>();
+    at(0);
+    holdRead = read.promise;
+    const slow = openLive();
+    await until(() => reached.reads === 1);
+    // The node gives up after 5 s and asks again.
+    at(6000);
+    const inUse = await idOf(openLive());
+    at(8000);
+    read.resolve();
+    expect((await slow).status).toBe(500);
+    await settle();
+    expect([...sessions.values()]).toEqual([expect.objectContaining({ id: inUse, ended_at: null })]);
+    expect([unregistered, broadcasts]).toEqual([[], []]);
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it("the later call gets the open row, also when the earlier one's insert came just before its own", async () => {
+    const [read, insert] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    at(0);
+    holdRead = read.promise;
+    const slow = openLive();
+    await until(() => reached.reads === 1);
+    at(6000);
+    holdInsert = insert.promise;
+    const again = openLive();
+    await until(() => reached.inserts === 1);
+    read.resolve();
+    const late = await idOf(slow);
+    insert.resolve();
+    const inUse = await idOf(again);
+    await settle();
+    expect(sessions.get(inUse)!.ended_at).toBeNull();
+    expect(sessions.get(late)!.ended_at).not.toBeNull();
+    expect(unregistered).toEqual([late]);
+  });
+
+  it("a call that the node gave up on opens nothing and ends nothing", async () => {
+    at(0);
+    const inUse = await idOf(openLive());
+    touched = [];
+    const read = Promise.withResolvers<void>();
+    const node = new AbortController();
+    at(6000);
+    holdRead = read.promise;
+    const left = post("/sessions", { protocol: "swl", live_session_id: WIRE_ID }, NODE_A_KEY, node.signal);
+    await until(() => reached.reads === 2);
+    node.abort();
+    read.resolve();
+    expect((await left).status).toBe(500);
+    expect([...sessions.values()]).toEqual([expect.objectContaining({ id: inUse, ended_at: null })]);
+    expect(touched).toEqual([]);
   });
 
   it("refuses one that is unknown, over, or bound to another node, and opens nothing", async () => {

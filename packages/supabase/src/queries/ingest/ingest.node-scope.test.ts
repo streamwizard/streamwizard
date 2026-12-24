@@ -98,12 +98,13 @@ describe("getIngestSessionStateForNode for a phone's session that the node left 
   });
 });
 
-test("endOpenIngestSessionsForLiveSession ends this node's open rows of that live session only", async () => {
+test("endOpenIngestSessionsForLiveSession ends this node's older open rows of that live session only", async () => {
   const live = (id: string, node_id: string, live_session_id: string | null, ended_at: string | null = null): TestRow => ({
     id,
     user_id: "u1",
     node_id,
     live_session_id,
+    started_at: "2026-11-02T09:00:00.000Z",
     ended_at,
   });
   const rows = [
@@ -112,8 +113,10 @@ test("endOpenIngestSessionsForLiveSession ends this node's open rows of that liv
     live("other-node", "node-b", "live-1"),
     live("other-session", "node-a", "live-2"),
     live("no-session", "node-a", null),
+    { ...live("of-a-later-call", "node-a", "live-1"), started_at: "2026-11-02T12:00:00.000Z" },
   ];
-  const ended = await endOpenIngestSessionsForLiveSession(createTestClient({ ingest_sessions: rows }), "live-1", "node-a");
+  const asked = new Date("2026-11-02T12:00:00.000Z");
+  const ended = await endOpenIngestSessionsForLiveSession(createTestClient({ ingest_sessions: rows }), "live-1", "node-a", asked);
   expect(ended.map((row) => row.id)).toEqual(["open"]);
-  expect(rows.map((row) => row.ended_at)).toEqual([expect.any(String), "2026-11-02T10:00:00.000Z", null, null, null]);
+  expect(rows.map((row) => row.ended_at)).toEqual([expect.any(String), "2026-11-02T10:00:00.000Z", null, null, null, null]);
 });

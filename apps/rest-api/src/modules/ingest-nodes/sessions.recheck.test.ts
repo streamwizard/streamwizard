@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, mock, setSystemTime, spyOn } from "bun:test";
 import { randomBytes } from "crypto";
 import { Hono } from "hono";
 
@@ -26,6 +26,7 @@ const newKeyId = () => crypto.randomUUID();
 
 let app: Hono;
 let resetKeyFailures: () => void;
+let nodeByKey: ReturnType<typeof spyOn<typeof nodeQueries, "lookupIngestNodeByApiKeyHash">>;
 let valid: ReturnType<typeof spyOn<typeof sessionQueries, "getValidIngestSession">>;
 let endOpen: ReturnType<typeof spyOn<typeof sessionQueries, "endOpenIngestSessionsForNode">>;
 let outputKeys: ReturnType<typeof spyOn<typeof ingestQueries, "getOutputKeysForKey">>;
@@ -38,7 +39,7 @@ let wsEnd: ReturnType<typeof spyOn<typeof wsServer, "endIngestSessionOnWsServer"
 let broadcast: ReturnType<typeof spyOn<typeof wsServer, "postInternalBroadcast">>;
 
 beforeAll(async () => {
-  spyOn(nodeQueries, "lookupIngestNodeByApiKeyHash").mockResolvedValue(NODE);
+  nodeByKey = spyOn(nodeQueries, "lookupIngestNodeByApiKeyHash").mockResolvedValue(NODE);
   spyOn(ingestQueries, "touchStreamKey").mockResolvedValue(undefined);
   spyOn(wsServer, "registerIngestSessionOnWs").mockResolvedValue(undefined);
   valid = spyOn(sessionQueries, "getValidIngestSession");
@@ -230,6 +231,23 @@ describe("POST /me/sessions/end-open", () => {
       [USER, "streamwizard.ingest_session_ended", { session_id: SESSION, node_id: NODE }],
       [other.user_id, "streamwizard.ingest_session_ended", { session_id: other.id, node_id: NODE }],
     ]);
+  });
+
+  it("only ends sessions from before the node asked, however long the call waited", async () => {
+    const asked = new Date("2026-12-01T10:00:00.000Z");
+    const waited = Promise.withResolvers<string>();
+    nodeByKey.mockReturnValueOnce(waited.promise);
+    endOpen.mockResolvedValue([]);
+    setSystemTime(asked);
+    try {
+      const answer = call("POST", "/me/sessions/end-open", {}, `${NODE_KEY}-not-cached`);
+      setSystemTime(new Date(asked.getTime() + 8000));
+      waited.resolve(NODE);
+      expect((await answer).status).toBe(200);
+    } finally {
+      setSystemTime();
+    }
+    expect(endOpen.mock.calls[0]!.slice(1)).toEqual([NODE, asked]);
   });
 
   it("answers 0 when nothing was open", async () => {

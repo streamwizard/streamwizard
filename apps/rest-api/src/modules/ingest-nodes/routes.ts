@@ -57,7 +57,21 @@ const PRIVACY_SCENE_STATUS = {
   obs_timeout: 504,
 } as const satisfies Record<Exclude<PrivacySceneResult, "ok">, number>;
 
+declare module "hono" {
+  interface ContextVariableMap {
+    /** When a call to one of these routes came in. */
+    ingestRequestedAt: Date;
+  }
+}
+
 export const ingestNodeRoutes = new Hono();
+
+// Before the node's key is looked up: calls that waited for the database
+// together still know which one came first.
+ingestNodeRoutes.use(async (c, next) => {
+  c.set("ingestRequestedAt", new Date());
+  await next();
+});
 
 ingestNodeRoutes.post("/claim", async (c) => {
   // Parsed before anything else: a malformed body costs no lookup.
@@ -97,7 +111,7 @@ ingestNodeRoutes.post("/me/ws-token", ingestNodeAuth(), async (c) => {
 
 // Sent once when the node starts, for sessions its previous run left open.
 ingestNodeRoutes.post("/me/sessions/end-open", ingestNodeAuth(), async (c) => {
-  return c.json({ ended: await endOpenSessions(c.var.ingestNodeId) });
+  return c.json({ ended: await endOpenSessions(c.var.ingestNodeId, c.var.ingestRequestedAt) });
 });
 
 // Sessions the calling node opens, ends and reports stats for. The node never
@@ -106,7 +120,10 @@ ingestNodeRoutes.post("/me/sessions/end-open", ingestNodeAuth(), async (c) => {
 ingestNodeRoutes.post("/sessions", ingestNodeAuth(), async (c) => {
   const parsed = openIngestSessionSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json(INVALID_BODY, 400);
-  const result = await openSession(c.var.ingestNodeId, parsed.data);
+  const result = await openSession(c.var.ingestNodeId, parsed.data, {
+    requestedAt: c.var.ingestRequestedAt,
+    signal: c.req.raw.signal,
+  });
   if (result.ok) return c.json(result.session, 201);
   switch (result.reason) {
     case "rate_limited":

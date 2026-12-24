@@ -73,6 +73,10 @@ function fakeClient(tables: Record<string, Row[]>) {
           filters.push((row) => new Date(valueOf(row, column) as string) > new Date(value));
           return chain;
         },
+        lt: (column: string, value: string) => {
+          filters.push((row) => new Date(valueOf(row, column) as string) < new Date(value));
+          return chain;
+        },
         or: (expr: string) => {
           filters.push((row) => expr.split(",").some((term) => orTermMatches(row, term)));
           return chain;
@@ -413,27 +417,30 @@ describe("getValidIngestSession", () => {
 });
 
 describe("endOpenIngestSessionsForNode", () => {
+  const ASKED = new Date("2026-11-02T12:00:00.000Z");
+  const before = { started_at: "2026-11-02T09:00:00.000Z", ended_at: null as string | null };
   const sessions = () => [
-    { id: "open-1", user_id: "u1", node_id: "node-1", ended_at: null as string | null },
-    { id: "open-2", user_id: "u2", node_id: "node-1", ended_at: null },
-    { id: "ended", user_id: "u1", node_id: "node-1", ended_at: "2026-11-02T10:00:00.000Z" },
-    { id: "other-node", user_id: "u1", node_id: "node-2", ended_at: null },
+    { ...before, id: "open-1", user_id: "u1", node_id: "node-1" },
+    { ...before, id: "open-2", user_id: "u2", node_id: "node-1" },
+    { ...before, id: "ended", user_id: "u1", node_id: "node-1", ended_at: "2026-11-02T10:00:00.000Z" },
+    { ...before, id: "other-node", user_id: "u1", node_id: "node-2" },
+    { ...before, id: "came-in-since", user_id: "u1", node_id: "node-1", started_at: "2026-11-02T12:00:01.000Z" },
   ];
 
-  test("ends that node's open sessions and leaves the rest alone", async () => {
+  test("ends that node's open sessions from before it asked and leaves the rest alone", async () => {
     const rows = sessions();
-    const ended = await endOpenIngestSessionsForNode(fakeClient({ ingest_sessions: rows }), "node-1");
+    const ended = await endOpenIngestSessionsForNode(fakeClient({ ingest_sessions: rows }), "node-1", ASKED);
     expect(ended.map((s) => [s.id, s.user_id])).toEqual([
       ["open-1", "u1"],
       ["open-2", "u2"],
     ]);
     expect(rows.slice(0, 2).every((row) => row.ended_at !== null)).toBe(true);
-    expect(rows.slice(2).map((row) => row.ended_at)).toEqual(["2026-11-02T10:00:00.000Z", null]);
+    expect(rows.slice(2).map((row) => row.ended_at)).toEqual(["2026-11-02T10:00:00.000Z", null, null]);
   });
 
   test("throws on a database error", async () => {
     await expect(
-      endOpenIngestSessionsForNode(failingOn("ingest_sessions", { ingest_sessions: sessions() }), "node-1"),
+      endOpenIngestSessionsForNode(failingOn("ingest_sessions", { ingest_sessions: sessions() }), "node-1", ASKED),
     ).rejects.toMatchObject({ message: "connection refused" });
   });
 });

@@ -125,46 +125,59 @@ export async function getIngestSessionStateForNode(
 const closeOpenSessionsForLiveSession = withMetrics(
   "ingest_sessions",
   "update",
-  async (client: DBClient, liveSessionId: string, nodeId: string) =>
+  async (client: DBClient, liveSessionId: string, nodeId: string, startedBefore: Date) =>
     client
       .from("ingest_sessions")
       .update({ ended_at: new Date().toISOString() })
       .eq("live_session_id", liveSessionId)
       .eq("node_id", nodeId)
       .is("ended_at", null)
+      .lt("started_at", startedBefore.toISOString())
       .select("id, user_id"),
 );
 
 /**
  * Ends this node's open rows of a live session (a call repeated after a lost
  * answer, or a node that restarted). Another node's rows are left alone: a node
- * only ends what it opened. Returns the ones it ended. Throws on error.
+ * only ends what it opened. `startedBefore`: when the node asked, so a call that
+ * is overtaken leaves the row of the later one alone. Returns the ones it ended.
+ * Throws on error.
  */
 export async function endOpenIngestSessionsForLiveSession(
   client: DBClient,
   liveSessionId: string,
   nodeId: string,
+  startedBefore: Date,
 ): Promise<{ id: string; user_id: string }[]> {
-  const { data, error } = await closeOpenSessionsForLiveSession(client, liveSessionId, nodeId);
+  const { data, error } = await closeOpenSessionsForLiveSession(client, liveSessionId, nodeId, startedBefore);
   if (error) throw error;
   return data ?? [];
 }
 
-const closeOpenSessionsForNode = withMetrics("ingest_sessions", "update", async (client: DBClient, nodeId: string) =>
-  client
-    .from("ingest_sessions")
-    .update({ ended_at: new Date().toISOString() })
-    .eq("node_id", nodeId)
-    .is("ended_at", null)
-    .select("id, user_id"),
+const closeOpenSessionsForNode = withMetrics(
+  "ingest_sessions",
+  "update",
+  async (client: DBClient, nodeId: string, startedBefore: Date) =>
+    client
+      .from("ingest_sessions")
+      .update({ ended_at: new Date().toISOString() })
+      .eq("node_id", nodeId)
+      .is("ended_at", null)
+      .lt("started_at", startedBefore.toISOString())
+      .select("id, user_id"),
 );
 
-/** Ends every session the node still has open; returns the ones it ended. Throws on error. */
+/**
+ * Ends every session the node still has open from before `startedBefore` (when
+ * it asked): a call the database gets to late leaves the streams that came in
+ * since alone. Returns the ones it ended. Throws on error.
+ */
 export async function endOpenIngestSessionsForNode(
   client: DBClient,
   nodeId: string,
+  startedBefore: Date,
 ): Promise<{ id: string; user_id: string }[]> {
-  const { data, error } = await closeOpenSessionsForNode(client, nodeId);
+  const { data, error } = await closeOpenSessionsForNode(client, nodeId, startedBefore);
   if (error) throw error;
   return data ?? [];
 }

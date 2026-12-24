@@ -75,6 +75,16 @@ function countMiss(nodeId: string): { ok: false; reason: "invalid_key" | "rate_l
   return { ok: false, reason: "rate_limited" };
 }
 
+/**
+ * A node gives up on a call after 5 s and sends it again, while we may still be
+ * working on the first one. `requestedAt` tells the two apart: a call only ends
+ * what is older than itself. `signal` is aborted when the node has given up.
+ */
+export interface NodeCall {
+  requestedAt: Date;
+  signal: AbortSignal;
+}
+
 export interface OpenedSession {
   session_id: string;
   user_id: string;
@@ -113,24 +123,28 @@ async function streamKeyOwner(streamKey: string): Promise<StreamKeyOwner | null>
 }
 
 /**
- * Inserts the session row. A live session has one open row per node, so the row
- * this node left open (it asked again after a lost answer, or restarted) is
- * ended first. When two of these calls run at once the database refuses the
- * second row (23505); that call then ends the first one's row and tries again.
+ * Inserts the session row; "overtaken" when a later call already did. A live
+ * session has one open row per node, so the row this node left open (it asked
+ * again after a lost answer, or restarted) is ended first. When two of these
+ * calls run at once the database refuses the second row (23505): the later call
+ * then ends the earlier one's row and tries again, and the earlier call finds
+ * nothing to end and stops there.
  */
 async function insertSession(
   row: IngestSessionInsert,
-): Promise<{ data: { id: string } | null; error: unknown }> {
+  requestedAt: Date,
+): Promise<{ data: { id: string } | null; error: unknown } | "overtaken"> {
   if (!row.live_session_id) return insertIngestSession(supabase, row);
   for (let retry = false; ; retry = true) {
     try {
-      const ended = await endOpenIngestSessionsForLiveSession(supabase, row.live_session_id, row.node_id);
+      const ended = await endOpenIngestSessionsForLiveSession(supabase, row.live_session_id, row.node_id, requestedAt);
       for (const session of ended) announceEnded(row.node_id, session.id, session.user_id);
     } catch (error) {
       return { data: null, error };
     }
     const inserted = await insertIngestSession(supabase, row);
-    if (retry || inserted.error?.code !== "23505") return inserted;
+    if (inserted.error?.code !== "23505") return inserted;
+    if (retry) return "overtaken";
   }
 }
 
@@ -140,11 +154,13 @@ async function insertSession(
  * "invalid_key" for a key or live session that is unknown or not in use any
  * more (the node rejects the streamer).
  *
- * Latency matters: the media plane gives up after 5s.
+ * Latency matters: the media plane gives up after 5s. "failed" also answers a
+ * call that a later one overtook: the node asks again by itself.
  */
 export async function openSession(
   nodeId: string,
   input: OpenIngestSessionInput,
+  { requestedAt, signal }: NodeCall,
 ): Promise<{ ok: true; session: OpenedSession } | { ok: false; reason: "rate_limited" | "invalid_key" | "failed" }> {
   const context = "ingest-nodes.open-session";
   const { protocol, remote_ip } = input;
@@ -161,22 +177,29 @@ export async function openSession(
     return { ok: false, reason: "failed" };
   }
   if (!owner) return countMiss(nodeId);
+  // Nobody would report or end the session.
+  if (signal.aborted) return { ok: false, reason: "failed" };
 
   void touchStreamKey(supabase, owner.key_id).catch(() => {});
 
   const [inserted, outputs] = await Promise.all([
-    insertSession({
-      user_id: owner.user_id,
-      key_id: owner.key_id,
-      stream_key_prefix: owner.key_prefix,
-      protocol,
-      remote_ip: remote_ip ?? null,
-      node_id: nodeId,
-      // Left out for a stream key, so an older database takes the row.
-      ...(owner.live_session_id ? { live_session_id: owner.live_session_id } : {}),
-    }),
+    insertSession(
+      {
+        user_id: owner.user_id,
+        key_id: owner.key_id,
+        stream_key_prefix: owner.key_prefix,
+        protocol,
+        remote_ip: remote_ip ?? null,
+        started_at: requestedAt.toISOString(),
+        node_id: nodeId,
+        // Left out for a stream key, so an older database takes the row.
+        ...(owner.live_session_id ? { live_session_id: owner.live_session_id } : {}),
+      },
+      requestedAt,
+    ),
     getOutputKeysForKey(supabase, owner.key_id),
   ]);
+  if (inserted === "overtaken") return { ok: false, reason: "failed" };
   const ids = { nodeId, userId: owner.user_id, keyId: owner.key_id };
   if (inserted.error || !inserted.data) {
     reportSessionError(inserted.error, context, ids);
@@ -314,11 +337,11 @@ function announceEnded(nodeId: string, sessionId: string, userId: string, reason
 
 /**
  * POST /api/ingest-nodes/me/sessions/end-open: ends every session the node
- * still has open, left by a run that stopped without ending them. The node
- * calls it once at start, before it takes any streamer. Returns how many.
+ * had open at `requestedAt`, left by a run that stopped without ending them. The
+ * node calls it at start, before it takes any streamer. Returns how many.
  */
-export async function endOpenSessions(nodeId: string): Promise<number> {
-  const ended = await endOpenIngestSessionsForNode(supabase, nodeId);
+export async function endOpenSessions(nodeId: string, requestedAt: Date): Promise<number> {
+  const ended = await endOpenIngestSessionsForNode(supabase, nodeId, requestedAt);
   for (const session of ended) announceEnded(nodeId, session.id, session.user_id);
   return ended.length;
 }
