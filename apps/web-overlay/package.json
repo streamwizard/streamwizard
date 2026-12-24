@@ -13,6 +13,7 @@
     "dev-local": "next dev -H 0.0.0.0 "
   },
   "dependencies": {
+    "@repo/client-address": "workspace:*",
     "@repo/fonts": "workspace:*",
     "@repo/posthog": "workspace:*",
     "@repo/schemas": "workspace:*",

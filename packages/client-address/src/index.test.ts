@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { clientAddress } from "./index";
+import { clientAddress, nextClientAddress } from "./index";
 
 const PROXY = "10.0.1.7";
 const CLOUDFLARE = "172.68.10.20";
@@ -48,4 +48,11 @@ describe("clientAddress", () => {
     expect(behind("104.28.0.0")).toBe("104.28.0.0");
     expect(behind("104.15.255.255")).toBe("104.15.255.255");
   });
+});
+
+test("in a Next.js app the proxy's X-Forwarded-For stands in for the socket", () => {
+  const next = (headers: Record<string, string>) => nextClientAddress(new Headers(headers));
+  expect(next({ "cf-connecting-ip": VISITOR, "x-forwarded-for": CLOUDFLARE })).toBe(VISITOR);
+  expect(next({ "cf-connecting-ip": OTHER, "x-forwarded-for": VISITOR })).toBe(VISITOR);
+  expect(next({ "x-forwarded-for": "::1" })).toBe("::1");
 });

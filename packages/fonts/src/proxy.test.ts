@@ -296,11 +296,14 @@ describe("limits", () => {
 
 test("the route handler counts per visitor's address", async () => {
   const file = spyOn(fontProxy, "file").mockResolvedValue(new Response());
-  await handleFontFile(
-    new Request("https://example.com/api/fonts/files/s/inter/v21/a.woff2", { headers: { "cf-connecting-ip": "203.0.113.9" } }),
-    { params: Promise.resolve({ path: ["s", "inter", "v21", "a.woff2"] }) },
-  );
+  // Once behind Cloudflare, once straight to our proxy.
+  for (const caller of ["172.68.10.20", "198.51.100.7"]) {
+    const headers = { "cf-connecting-ip": "203.0.113.9", "x-forwarded-for": caller };
+    await handleFontFile(new Request("https://example.com/api/fonts/files/s/inter/v21/a.woff2", { headers }), {
+      params: Promise.resolve({ path: ["s", "inter", "v21", "a.woff2"] }),
+    });
+  }
   expect(file.mock.calls[0]?.[0]).toBe("s/inter/v21/a.woff2");
-  expect(file.mock.calls[0]?.[2]).toBe("203.0.113.9");
+  expect(file.mock.calls.map((call) => call[2])).toEqual(["203.0.113.9", "198.51.100.7"]);
   file.mockRestore();
 });

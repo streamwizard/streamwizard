@@ -44,7 +44,7 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
 | `@repo/obs-command` | Runs OBS requests on a user's own running Cloud OBS, through the node's `/obs` command route: the only client for it (workflow engine, and rest-api for the auto switcher). The caller picks the time limit. Server only. |
 | `@repo/workflow-intake` | Handing events to the workflow engine's `workflow-events` queue (the bot's EventSub notifications, rest-api's stream online/offline). |
 | `@repo/ttl-cache` | The in-process TTL cache (`TtlCache`), `createWindowLimit` and `MissLimiter`. Every cache, cooldown and fixed-window counter (see [caching.md](caching.md)). |
-| `@repo/client-address` | `clientAddress(headers, peer)`: the address a request came from, behind our proxy and Cloudflare. For rate limits and lockouts in Bun services; never read `CF-Connecting-IP` or `X-Forwarded-For` yourself there. |
+| `@repo/client-address` | `clientAddress(headers, peer)`: the address a request came from, behind our proxy and Cloudflare. For rate limits and lockouts; Next apps use `nextClientAddress(headers)`. Never read `CF-Connecting-IP` or `X-Forwarded-For` yourself. |
 | `@repo/work-loop` | `startWorkLoop`: a background loop that waits between passes, can be woken early and stops quickly. |
 | `@repo/workflows` | Workflow step catalog, definition schema and validator, neutral events, conditions, variables, queue contracts ([workflows.md](workflows.md)). |
 | `@repo/user-state` | Per-user widget state service. |

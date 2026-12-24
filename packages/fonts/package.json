@@ -20,6 +20,7 @@
     "test": "bun test"
   },
   "dependencies": {
+    "@repo/client-address": "workspace:*",
     "@repo/sentry": "workspace:*",
     "@repo/ttl-cache": "workspace:*",
     "zod": "^4.6.7"

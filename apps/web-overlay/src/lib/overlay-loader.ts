@@ -14,6 +14,7 @@ import { safeDecodeOverlaySegment } from "@/lib/overlay-route-params";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { isRetiredSlug } from "@repo/supabase/overlay-slug";
 import { reportError } from "@repo/sentry";
+import { nextClientAddress } from "@repo/client-address";
 import { MissLimiter } from "@repo/ttl-cache/miss-limiter";
 import { headers } from "next/headers";
 import {
@@ -292,17 +293,17 @@ export async function loadOverlaySceneByOverlayId(
 
   // The slug is the overlay's only secret, so a caller that keeps missing is
   // guessing. Past the limit every slug answers "not found" without a query.
-  const ip = (await headers()).get("cf-connecting-ip")?.trim();
-  if (ip && slugMisses.isBlocked(ip)) return SLUG_NOT_FOUND;
+  const ip = nextClientAddress(await headers());
+  if (slugMisses.isBlocked(ip)) return SLUG_NOT_FOUND;
 
   // Short pre-suffix slugs are guessable; past the cutoff they answer "not
   // found" whether or not a scene still has one, and count as a miss.
   if (isRetiredSlug(slug)) {
-    if (ip) slugMisses.recordMiss(ip);
+    slugMisses.recordMiss(ip);
     return SLUG_NOT_FOUND;
   }
 
   const result = await loadOverlay(getActiveOverlaySceneBySlugMaybe(supabaseAdmin, slug));
-  if (ip && !result.ok && result.code === "SCENE_NOT_FOUND") slugMisses.recordMiss(ip);
+  if (!result.ok && result.code === "SCENE_NOT_FOUND") slugMisses.recordMiss(ip);
   return result;
 }
