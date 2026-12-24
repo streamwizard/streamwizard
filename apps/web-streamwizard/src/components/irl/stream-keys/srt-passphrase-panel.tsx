@@ -14,6 +14,8 @@ import { SecretField } from "./secret-field";
 
 interface SrtPassphrasePanelProps {
   streamKey: IngestStreamKey;
+  /** The stream key itself, while this visit still has it. */
+  revealedKey: string | null;
   /** The passphrase that is on now, or null when it's off. */
   saved: string | null;
   canInteract: boolean;
@@ -25,14 +27,17 @@ interface SrtPassphrasePanelProps {
  * Generate fills the field, the streamer may also type one, and Save sends
  * what is in it.
  */
-export function SrtPassphrasePanel({ streamKey, saved, canInteract, onSaved }: SrtPassphrasePanelProps) {
+export function SrtPassphrasePanel({ streamKey, revealedKey, saved, canInteract, onSaved }: SrtPassphrasePanelProps) {
   const [value, setValue] = useState(saved ?? "");
   const [busyWith, setBusyWith] = useState<"save" | "off" | null>(null);
+  // The button that was used is off or gone after saving and Cancel, so the
+  // keyboard goes on from the panel. Not from the field: that opens the
+  // keyboard on a phone.
   const panelRef = useRef<HTMLElement>(null);
 
   const fieldId = `srt-passphrase-${streamKey.id}`;
   const hintId = `${fieldId}-hint`;
-  const { problem, changed, canSave } = passphraseFieldState(value, saved, streamKey.stream_key_prefix);
+  const { problem, changed, canSave } = passphraseFieldState(value, saved, streamKey.stream_key_prefix, revealedKey);
   const busy = busyWith !== null;
   const disabled = !canInteract || busy;
 
@@ -40,9 +45,6 @@ export function SrtPassphrasePanel({ streamKey, saved, canInteract, onSaved }: S
     setBusyWith(next === null ? "off" : "save");
     const answer = await guardRequest(() => setSrtPassphrase(streamKey.id, next));
     setBusyWith(null);
-    // The button that was used is off or gone now, so the keyboard goes on from
-    // the panel. Not from the field: that opens the keyboard on a phone.
-    requestAnimationFrame(() => panelRef.current?.focus());
     if (!answer) return;
     if (answer.error) {
       toast.error(answer.error);
@@ -53,16 +55,28 @@ export function SrtPassphrasePanel({ streamKey, saved, canInteract, onSaved }: S
     toast.success(done);
   };
 
-  const saveButton = (
-    <Button
-      size="sm"
-      className="h-11 md:h-8"
-      disabled={disabled || !canSave}
-      onClick={saved ? undefined : () => void save(value, "Passphrase on. Add it to your app.")}
-    >
-      {busyWith === "save" ? "Saving…" : "Save"}
-    </Button>
-  );
+  const cancel = () => {
+    setValue(saved ?? "");
+    panelRef.current?.focus();
+  };
+
+  // The stream server ends a stream whose passphrase is no longer the one it
+  // started with, also when it started without one.
+  const saving = saved
+    ? {
+        title: "Change the passphrase?",
+        description: "A stream that uses the old one ends within about a minute.",
+        action: "Change",
+        done: "Passphrase changed. Update your app.",
+      }
+    : {
+        title: "Turn on the passphrase?",
+        description:
+          "A stream that is running on this key ends within about a minute. Your app needs the passphrase to connect again.",
+        action: "Turn on",
+        cancel: "Leave it off",
+        done: "Passphrase on. Add it to your app.",
+      };
 
   return (
     <section
@@ -122,19 +136,21 @@ export function SrtPassphrasePanel({ streamKey, saved, canInteract, onSaved }: S
           <KeyRound aria-hidden />
           Generate
         </Button>
-        {saved ? (
-          <ConfirmDialog
-            trigger={saveButton}
-            title="Change the passphrase?"
-            description="A stream that uses the old one ends within about a minute."
-            action="Change"
-            onConfirm={() => void save(value, "Passphrase changed. Update your app.")}
-          />
-        ) : (
-          saveButton
-        )}
+        <ConfirmDialog
+          trigger={
+            <Button size="sm" className="h-11 md:h-8" disabled={disabled || !canSave}>
+              {busyWith === "save" ? "Saving…" : "Save"}
+            </Button>
+          }
+          title={saving.title}
+          description={saving.description}
+          action={saving.action}
+          cancel={saving.cancel}
+          onConfirm={() => void save(value, saving.done)}
+          focusAfter={panelRef}
+        />
         {changed && (
-          <Button size="sm" variant="ghost" className="h-11 md:h-8" disabled={busy} onClick={() => setValue(saved ?? "")}>
+          <Button size="sm" variant="ghost" className="h-11 md:h-8" disabled={busy} onClick={cancel}>
             Cancel
           </Button>
         )}
@@ -149,6 +165,7 @@ export function SrtPassphrasePanel({ streamKey, saved, canInteract, onSaved }: S
             description="Your video is no longer encrypted, and an app only needs the stream key again. A stream that uses the passphrase ends within about a minute."
             action="Turn off"
             onConfirm={() => void save(null, "Passphrase off. Take it out of your app.")}
+            focusAfter={panelRef}
           />
         )}
       </div>

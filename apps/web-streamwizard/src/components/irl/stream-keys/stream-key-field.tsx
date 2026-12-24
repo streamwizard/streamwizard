@@ -8,10 +8,12 @@ interface StreamKeyFieldProps {
   streamKey: string | null;
   /** The first characters of the key, to tell keys apart once the key itself is gone. */
   prefix: string;
+  /** No app can connect with it. */
+  turnedOff?: boolean;
 }
 
 /** A stream key: to show and copy right after it was made, only its first characters after that. */
-export function StreamKeyField({ id, streamKey, prefix }: StreamKeyFieldProps) {
+export function StreamKeyField({ id, streamKey, prefix, turnedOff = false }: StreamKeyFieldProps) {
   const hintId = `${id}-hint`;
   return (
     <div className="space-y-2">
@@ -29,8 +31,10 @@ export function StreamKeyField({ id, streamKey, prefix }: StreamKeyFieldProps) {
         <>
           <Input id={id} readOnly value={`${prefix}…`} aria-describedby={hintId} className="h-11 font-mono text-sm md:h-9" />
           <p id={hintId} className="text-muted-foreground text-sm">
-            We don&apos;t keep your key, only a fingerprint of it. Your app keeps working with the one it has. Lost it?
-            Rotate the key and you get a new one.
+            We don&apos;t keep your key, only a fingerprint of it.{" "}
+            {turnedOff
+              ? "It's turned off, so no app can connect with it."
+              : "Your app keeps working with the one it has. Lost it? Rotate the key and you get a new one."}
           </p>
         </>
       )}

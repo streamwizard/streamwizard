@@ -44,20 +44,28 @@ export function StreamKeyCard({ streamKey, revealed, canInteract, onRotate, onDe
       </CardHeader>
       <CardContent className="grid gap-6 2xl:grid-cols-2 2xl:items-start">
         <div className="space-y-4">
-          <StreamKeyField id={`stream-key-${streamKey.id}`} streamKey={revealed} prefix={streamKey.stream_key_prefix} />
+          <StreamKeyField
+            id={`stream-key-${streamKey.id}`}
+            streamKey={revealed}
+            prefix={streamKey.stream_key_prefix}
+            turnedOff={!streamKey.is_active}
+          />
           <div className="flex flex-wrap gap-2">
-            <ConfirmDialog
-              trigger={
-                <Button size="sm" variant="outline" className="h-11 md:h-8" disabled={!canInteract}>
-                  <RefreshCw aria-hidden />
-                  Rotate
-                </Button>
-              }
-              title="Rotate this key?"
-              description={`You get a new key. The old one stops working right away, so update "${streamKey.label}" in your app.`}
-              action="Rotate"
-              onConfirm={onRotate}
-            />
+            {/* Rotating doesn't turn a key on, so the new one wouldn't work either. */}
+            {streamKey.is_active && (
+              <ConfirmDialog
+                trigger={
+                  <Button size="sm" variant="outline" className="h-11 md:h-8" disabled={!canInteract}>
+                    <RefreshCw aria-hidden />
+                    Rotate
+                  </Button>
+                }
+                title="Rotate this key?"
+                description={`You get a new key. The old one stops working right away, so update "${streamKey.label}" in your app.`}
+                action="Rotate"
+                onConfirm={onRotate}
+              />
+            )}
             <ConfirmDialog
               trigger={
                 <Button size="sm" variant="ghost" className="h-11 md:h-8" disabled={!canInteract}>

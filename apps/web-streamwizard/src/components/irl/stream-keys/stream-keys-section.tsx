@@ -42,6 +42,7 @@ export function StreamKeysSection({
   // The plaintext of a key created or rotated in this visit. The server keeps
   // only its hash, so after a reload this is gone for good.
   const [revealed, setRevealed] = useState<{ id: string; streamKey: string } | null>(null);
+  const revealedKeyOf = (id: string) => (revealed?.id === id ? revealed.streamKey : null);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   // What the reader just used is gone after creating or deleting, so the
@@ -106,10 +107,11 @@ export function StreamKeysSection({
 
       {keys.length > 0 && !keys.some((key) => key.is_active) && (
         <p className="text-muted-foreground text-sm">
-          Your stream key is turned off. This happens when your plan ends.{" "}
-          <Link href="/dashboard/upgrade?feature=cloud_obs" className="text-foreground underline underline-offset-4">
-            See plans
-          </Link>
+          Your stream key is turned off.{" "}
+          <Link href="/contact" className="text-foreground underline underline-offset-4">
+            Tell us
+          </Link>{" "}
+          and we&apos;ll turn it on again.
         </p>
       )}
 
@@ -119,7 +121,7 @@ export function StreamKeysSection({
         <StreamKeyCard
           key={key.id}
           streamKey={key}
-          revealed={revealed?.id === key.id ? revealed.streamKey : null}
+          revealed={revealedKeyOf(key.id)}
           canInteract={canInteract}
           onRotate={() => void handleRotate(key.id)}
           onDelete={() => void handleDelete(key.id)}
@@ -127,6 +129,7 @@ export function StreamKeysSection({
             passphrases ? (
               <SrtPassphrasePanel
                 streamKey={key}
+                revealedKey={revealedKeyOf(key.id)}
                 saved={passphrases[key.id] ?? null}
                 canInteract={canInteract}
                 onSaved={(passphrase) => savePassphrase(key.id, passphrase)}

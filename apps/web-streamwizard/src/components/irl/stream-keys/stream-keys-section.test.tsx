@@ -21,6 +21,7 @@ function render(props: Partial<ComponentProps<typeof StreamKeysSection>> = {}): 
 }
 
 const buttons = (html: string) => html.match(/<button[^>]*>[^]*?<\/button>/g) ?? [];
+const asking = (all: string[]) => all.filter((button) => button.includes('aria-haspopup="dialog"')).map(nameOf);
 const nameOf = (button: string) => button.match(/aria-label="([^"]+)"/)?.[1] ?? button.replace(/<[^>]*>/g, "");
 
 test("every button of a key has a name, and the ones that end something ask first", () => {
@@ -43,8 +44,9 @@ test("every button of a key has a name, and the ones that end something ask firs
     "Moblin",
     "BELABOX",
   ]);
-  const asking = all.filter((button) => button.includes('aria-haspopup="dialog"')).map(nameOf);
-  expect(asking).toEqual(["Rotate", "Delete", "Save", "Turn off"]);
+  expect(asking(all)).toEqual(["Rotate", "Delete", "Save", "Turn off"]);
+  // Turning the passphrase on ends a running stream as well.
+  expect(asking(buttons(render()))).toEqual(["Rotate", "Delete", "Save"]);
 });
 
 test("every field has a label", () => {
@@ -81,10 +83,14 @@ test("a passphrase that couldn't be read doesn't show as off", () => {
   expect(html).not.toContain("Off</span>");
 });
 
-test("a key that is turned off says so, with a way back", () => {
+test("a key that is turned off says so, with a way back and nothing that suggests it works", () => {
   const html = render({ initialKeys: [{ ...KEY, is_active: false }] });
   expect(html).toContain("Turned off");
-  expect(html).toContain("/dashboard/upgrade?feature=cloud_obs");
+  expect(html).toContain('href="/contact"');
+  expect(html).toContain("no app can connect with it");
+  expect(html).not.toContain("keeps working");
+  // A new key would be turned off as well.
+  expect(buttons(html).map(nameOf)).not.toContain("Rotate");
 });
 
 test("without a key it asks for a name, and a plan that may only look can't make one", () => {

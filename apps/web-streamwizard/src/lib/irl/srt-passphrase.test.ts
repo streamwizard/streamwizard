@@ -28,6 +28,15 @@ describe("srtPassphraseProblem", () => {
     expect(srtPassphraseProblem(KEY.slice(0, 24), PREFIX)).toContain("stream key");
   });
 
+  test("refuses any part of a key that is still on the page", () => {
+    const parts = [KEY.slice(1), KEY.slice(-32), KEY.slice(20, 36)];
+    for (const part of parts) {
+      expect(srtPassphraseProblem(part, PREFIX, KEY)).toContain("stream key");
+      expect(passphraseFieldState(part, null, PREFIX, KEY).canSave).toBe(false);
+    }
+    expect(srtPassphraseProblem(generateSrtPassphrase(), PREFIX, KEY)).toBeNull();
+  });
+
   test("a key without a known start only has the other rules", () => {
     expect(srtPassphraseProblem("abcdefghijklmnop", "")).toBeNull();
   });
