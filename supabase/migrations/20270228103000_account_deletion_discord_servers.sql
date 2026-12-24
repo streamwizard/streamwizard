@@ -31,8 +31,8 @@ $$;
 REVOKE ALL ON FUNCTION public.discord_accounts_of_user(uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.discord_accounts_of_user(uuid) TO service_role;
 
--- The body of 20270224100000_account_deletion_media_and_ticket_card.sql, for
--- every Discord account of theirs instead of one, plus the servers at the
+-- The body of 20270227100200_obs_plugin_sessions.sql, for every
+-- Discord account of theirs instead of one, plus the servers at the
 -- start, the voice channels and ban lists they are in, and the viewer data
 -- before the clips.
 CREATE OR REPLACE FUNCTION public.delete_user_data_by_user_id(p_user_id uuid, p_reason text DEFAULT 'requested'::text, p_actor_user_id uuid DEFAULT NULL::uuid)
@@ -285,6 +285,8 @@ BEGIN
   DELETE FROM public.irl_geo_track WHERE user_id = v_user_id;
   -- Their sessions and output keys go with the stream keys (ON DELETE CASCADE).
   DELETE FROM public.ingest_stream_keys WHERE user_id = v_user_id;
+  -- Their sessions go with the plugin instances (ON DELETE CASCADE).
+  DELETE FROM public.obs_plugin_instances WHERE user_id = v_user_id;
   DELETE FROM public.user_state_definitions WHERE user_id = v_user_id;
   DELETE FROM public.user_states WHERE user_id = v_user_id;
   -- user_roles rows go with the account; that isn't a revoke, so no event.

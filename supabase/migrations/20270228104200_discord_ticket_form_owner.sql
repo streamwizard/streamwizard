@@ -411,6 +411,8 @@ BEGIN
   DELETE FROM public.irl_geo_track WHERE user_id = v_user_id;
   -- Their sessions and output keys go with the stream keys (ON DELETE CASCADE).
   DELETE FROM public.ingest_stream_keys WHERE user_id = v_user_id;
+  -- Their sessions go with the plugin instances (ON DELETE CASCADE).
+  DELETE FROM public.obs_plugin_instances WHERE user_id = v_user_id;
   DELETE FROM public.user_state_definitions WHERE user_id = v_user_id;
   DELETE FROM public.user_states WHERE user_id = v_user_id;
   -- user_roles rows go with the account; that isn't a revoke, so no event.
