@@ -45,7 +45,7 @@ src/
   sentry.ts       preloaded before index.ts
   schemas/        legacy: env and Proxmox webhook schemas
   middleware/     HTTP middleware: user auth, OBS/ingest node auth, AI agent keys, Twitch signature check, raw body, security/
-  lib/            generic helpers (R2, ws-server, Tailscale keys, node field schemas, node token JWKS), and what every job and shutdown is built on: interval-job.ts, background-work.ts, shutdown.ts
+  lib/            generic helpers (R2, ws-server, limits, reports that repeat, Tailscale keys, node field schemas, node token JWKS), and what every job and shutdown is built on: interval-job.ts, background-work.ts, shutdown.ts
   jobs/           standalone background loops (asset reconciler, CMS scheduler, token validator, plan changes, inactive accounts)
   modules/
     accounts/     routes.ts (the user's own deletion), delete-account.ts (its steps, wired), and the rules of the jobs that delete accounts
@@ -63,6 +63,7 @@ src/
       node/       node-level domain code (claim, me, reconcile, plan limits, users, shared storage)
       instances/  domain code for one of the node's instances (CRUD, secrets, events, storage, stream key), create token, plan sweep
     ingest-nodes/ routes.ts, schemas.ts, domain code (claim, me, sessions, session-stats, ws-token)
+    live-sessions/ what every StreamWizard Live route shares: who has access, the regions and which ingest node a session gets, session ids and secrets, the delay, minimum app and plugin builds, failed calls as metrics
     streams/      routes.ts (clip sync mount), clip sync, viewer-count poller, stream video lookup
     social-stats/ jobs.ts (6-hourly sync of our own social channel stats), youtube/ (client, schemas, sync)
 ```

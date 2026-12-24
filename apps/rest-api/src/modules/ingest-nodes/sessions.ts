@@ -9,6 +9,7 @@ import {
   touchStreamKey,
 } from "@repo/supabase/queries/ingest/ingest";
 import { endOpenIngestSessionsForNode, getValidIngestSession } from "@repo/supabase/queries/ingest/node-sessions";
+import { CLOUD_OBS_PRODUCT } from "@repo/supabase/queries/subscriptions/subscriptions";
 import { MissLimiter } from "@repo/ttl-cache/miss-limiter";
 import { endIngestSessionOnWsServer, postInternalBroadcast, registerIngestSessionOnWs } from "@/lib/ws-server";
 import type { OpenIngestSessionInput } from "@/modules/ingest-nodes/schemas";
@@ -18,9 +19,6 @@ import type { OpenIngestSessionInput } from "@/modules/ingest-nodes/schemas";
 // open and from the session row on end. A node can only end sessions it
 // opened; another node's session gets the same 404 as a missing one. While the
 // streamer is live the node checks the session again every minute.
-
-/** The product the key's owner needs a plan for, to go live and to stay live. */
-const CLOUD_OBS_PRODUCT = "cloud_obs";
 
 /**
  * Stream keys that find nothing, per node: 30 per 10-minute window from the

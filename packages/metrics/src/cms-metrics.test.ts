@@ -14,6 +14,7 @@ mock.module("@influxdata/influxdb-client", () => ({
 const { trackCmsEvent } = await import("./cms-metrics");
 const { trackJobRun } = await import("./job-metrics");
 const { trackIngestNodeHealth, trackIngestStream } = await import("./ingest-metrics");
+const { trackLiveApiError } = await import("./live-api-metrics");
 
 const VARIABLES = ["INFLUXDB_URL", "INFLUXDB_TOKEN", "INFLUXDB_ORG"] as const;
 const before = VARIABLES.map((name) => process.env[name]);
@@ -32,6 +33,14 @@ test("counts an event without saying whose or on which post, also from an app wi
   expect(written).toHaveLength(1);
   expect(written[0]!.bucket).toBe("rest-api");
   expect(written[0]!.line).toMatch(/^cms_event,event=save_conflict count=1i( \d+)?$/);
+});
+
+test("a failed call of the phone app is one point with codes only, in rest-api's bucket", () => {
+  written.length = 0;
+  trackLiveApiError({ userId: "user-1", action: "create", reason: "no_access", status: 403 });
+  expect(written).toHaveLength(1);
+  expect(written[0]!.bucket).toBe("rest-api");
+  expect(written[0]!.line).toMatch(/^live_api_error,action=create,reason=no_access,status=403,user_id=user-1 count=1i( \d+)?$/);
 });
 
 test("an app that never called initMetrics still writes none of its other metrics", () => {

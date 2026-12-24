@@ -5,6 +5,9 @@ import { PLAN_STATUSES, whereCounts, whereMayStart } from "./plan-rule";
 
 type DBClient = SupabaseClient<Database>;
 
+/** The product behind Cloud OBS, the auto switcher, the ingest keys and StreamWizard Live. */
+export const CLOUD_OBS_PRODUCT = "cloud_obs";
+
 /**
  * Highest asset-storage quota (media library, R2) granted by any of the user's
  * subscriptions that count as a plan (plan-rule.ts), from
