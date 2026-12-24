@@ -6,8 +6,8 @@ interface AdminActionInfo {
   /** Reads after the admin's name: "removed an authenticator". */
   label: string;
   /**
-   * It opens a customer's screen or hands over a password. Without its row in
-   * the log it doesn't go through (logged.ts).
+   * It opens a customer's screen, logs or files, or hands over a password.
+   * Without its row in the log it doesn't go through (logged.ts).
    */
   opens?: true;
   /** The page does this by itself, over and over (autosave, a lost connection): one row an hour per admin and target. */
@@ -27,6 +27,14 @@ const ACTIONS = {
   "subscriptions.grant": { label: "granted a plan" },
   "subscriptions.revoke": { label: "revoked a plan" },
   "subscriptions.update": { label: "changed a plan" },
+
+  // Diagnostics that users sent from the Live app
+  "live-diagnostics.open": { label: "opened a user's Live diagnostics", opens: true, repeats: true },
+  "live-diagnostics.read-file": { label: "read a file of a user's Live diagnostics", opens: true },
+  "live-diagnostics.download-file": { label: "downloaded a file of a user's Live diagnostics", opens: true },
+  "live-diagnostics.read-server-logs": { label: "read the server logs of a user's streams", opens: true, repeats: true },
+  "live-diagnostics.read-obs-log": { label: "read a user's OBS log", opens: true },
+  "live-diagnostics.download-obs-log": { label: "downloaded a user's OBS log", opens: true },
 
   // Cloud OBS, ingest and the auto-switcher
   "nodes.open-instance": { label: "opened a Cloud OBS (screen or controls)", opens: true, repeats: true },
