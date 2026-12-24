@@ -1,7 +1,8 @@
 import { DiscordRateLimitError, DiscordWebhookGoneError, DiscordWebhookRefusedError, DiscordWebhookRequestError } from "@repo/discord-api";
 import { parseDiscordWebhookUrl } from "@repo/schemas/discord-webhook";
 import { discordWebhookPost } from "@repo/workflows/catalog/discord";
-import { maybeDone, mayHaveArrived } from "../twitch/once";
+import { MaybeDoneError, maybeDone } from "../twitch/errors";
+import { mayHaveArrived, sendAtMostOnce } from "../twitch/once";
 import { stepText } from "../twitch/text";
 import { defineHandler, StepError } from "../types";
 import { buildEmbed } from "./embed";
@@ -18,6 +19,9 @@ function refusal(error: DiscordWebhookRefusedError): string {
   return error.status === 400 ? "Discord refused the post. Check the name, picture and embed." : "Discord refused the post.";
 }
 
+/** Whether the post may be in Discord although the call failed. */
+const answerLost = (error: unknown) => error instanceof DiscordWebhookRequestError && mayHaveArrived(error.status, error.code);
+
 export const webhookPostHandler = defineHandler(discordWebhookPost, async ({ config, scope, ctx, services }) => {
   const webhook = parseDiscordWebhookUrl(config.webhookUrl);
   if (!webhook) throw new StepError("That isn't a Discord webhook URL. Paste it again from Discord.", false);
@@ -30,15 +34,17 @@ export const webhookPostHandler = defineHandler(discordWebhookPost, async ({ con
   const username = FORBIDDEN_IN_NAME.test(name) ? "" : name;
   const avatarUrl = fill(config.avatarUrl, 2048);
   try {
-    const sent = await services.discordWebhook(webhook, {
+    const post = {
       content: message === "[test] " ? "[test]" : message,
       ...(username ? { username } : {}),
       ...(/^https:\/\/\S+$/.test(avatarUrl) ? { avatarUrl } : {}),
       ...(embed ? { embeds: [embed] } : {}),
-    });
+    };
+    const sent = await sendAtMostOnce({ ctx, services }, () => services.discordWebhook(webhook, post), { lost: answerLost });
     const renamed = name === username ? "" : ` under the webhook's own name: Discord doesn't allow "${name}"`;
     return { ok: true, message: `Posted to Discord${renamed}`, outputs: { messageId: sent.id } };
   } catch (error) {
+    if (error instanceof MaybeDoneError) return maybeDone("Discord");
     if (error instanceof DiscordRateLimitError) {
       return { retryAt: new Date(Date.now() + Math.max(1, error.retryAfterSeconds) * 1000), reason: "Discord asked us to wait before posting." };
     }
@@ -48,7 +54,6 @@ export const webhookPostHandler = defineHandler(discordWebhookPost, async ({ con
     if (error instanceof DiscordWebhookRefusedError) {
       throw new StepError(refusal(error), false, { cause: error });
     }
-    if (error instanceof DiscordWebhookRequestError && mayHaveArrived(error.status, error.code)) return maybeDone("Discord");
     // Network trouble or Discord having a bad moment: BullMQ tries again. The message holds no token.
     throw new StepError("Posting to Discord failed.", true, { cause: error });
   }

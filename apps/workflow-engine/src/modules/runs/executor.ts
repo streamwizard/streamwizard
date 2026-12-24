@@ -1,5 +1,5 @@
-import { getStep, missingProduct } from "@repo/workflows/catalog/registry";
-import { STEP_PRODUCTS, type StepDef } from "@repo/workflows/catalog/types";
+import { getStep, productsFor } from "@repo/workflows/catalog/registry";
+import { outputsOf, STEP_PRODUCTS, type StepDef } from "@repo/workflows/catalog/types";
 import { missingScopesForStep } from "@repo/workflows/catalog/scopes";
 import { evaluateCondition, type Condition } from "@repo/workflows/conditions/evaluate";
 import { choosePath, type WorkflowPath } from "@repo/workflows/conditions/paths";
@@ -9,17 +9,20 @@ import { eventPerson } from "@repo/workflows/events/person";
 import type { Json } from "@repo/supabase";
 import { branchesOf, END_STEP, findNode, nextNodeId } from "@repo/workflows/definition/graph";
 import type { CheckedDefinition } from "@/modules/definitions/checked";
-import { type EdgeKind, isEdgeKind } from "@repo/workflows/definition/schema";
+import { type EdgeKind, isEdgeKind, type WorkflowNode } from "@repo/workflows/definition/schema";
 import { workflowTimeZone } from "@repo/workflows/definition/time-zone";
 import { neededFromFailed } from "@repo/workflows/definition/usage";
 import { cutText } from "@repo/workflows/lib/text";
 import { RUN_TEXT_MAX, type WorkflowRunMessage } from "@repo/workflows/messages";
 import { MAX_RUN_JOBS, stepJobId, type StepJob, type StepOutputs } from "@repo/workflows/queues";
+import type { WaitSettings } from "@repo/workflows/waits/waits";
+import type { ViewerAccount } from "@repo/supabase/queries/discord/servers/viewers";
 import type { WorkflowRunInfo } from "@repo/supabase/queries/workflows/workflows";
 import type { WorkflowRunStatus, WorkflowStepOutcome } from "@repo/supabase/queries/workflows/runs";
 import type { BoundHandler, StepOutputValues, StepResult, StepServices } from "@/modules/steps/types";
 import { StepError } from "@/modules/steps/types";
 import type { RunCounts } from "@/modules/counts/counts";
+import { type FindLinkedViewer, findWaitMatch } from "@/modules/waits/match";
 import type { StepResults } from "./step-results";
 import type { OutcomeNote } from "@repo/workflows/outcome-notes";
 import { type StepRunDetail, stepRunDetail } from "@repo/workflows/run-detail";
@@ -35,7 +38,7 @@ import { type StepRunDetail, stepRunDetail } from "@repo/workflows/run-detail";
 /** How a run that started can end. Runs that never start are the intake's. */
 type RunEnd = Exclude<WorkflowRunStatus, "running" | "skipped">;
 
-type ExecutorDeps = {
+export type ExecutorDeps = {
   workflow(workflowId: string): Promise<WorkflowRunInfo | null>;
   /** The revision, validated against the owner's plan (definitions/checked), or null when it's gone. */
   definition(workflowId: string, version: number, userId: string): Promise<CheckedDefinition | null>;
@@ -49,6 +52,8 @@ type ExecutorDeps = {
     keepJob(waitId: string, job: StepJob, seconds: number): Promise<void>;
     /** True when the run goes down "Time ran out"; also on a retry of the timeout job that got it. */
     claimTimeout(waitId: string): Promise<boolean>;
+    /** Who an account belongs to on the other platform, for "the same person". */
+    linkedViewer(userId: string, account: ViewerAccount): ReturnType<FindLinkedViewer>;
   };
   /** What a step's handler did, kept so a retried job doesn't run it twice (runs/step-results). */
   stepResults: StepResults;
@@ -93,9 +98,9 @@ export type StepOutcome = { unexpected?: unknown } & (
  * later steps: every value it declares, empty. Their fallback applies then,
  * while a value no step declares still fails the step that uses it.
  */
-function withEmptyOutputs(outputs: StepOutputs, nodeId: string, step: StepDef): StepOutputs {
-  const declared = step.kind === "action" ? (step.outputs ?? []) : [];
-  return declared.length === 0 ? outputs : { ...outputs, [nodeId]: Object.fromEntries(declared.map((output) => [output.key, null])) };
+function withEmptyOutputs(outputs: StepOutputs, node: WorkflowNode, step: StepDef): StepOutputs {
+  const declared = step.kind === "action" ? outputsOf(step, node.config) : [];
+  return declared.length === 0 ? outputs : { ...outputs, [node.id]: Object.fromEntries(declared.map((output) => [output.key, null])) };
 }
 
 /** In the history of a step that has a way out for when it doesn't work. */
@@ -229,12 +234,12 @@ export function createExecutor(deps: ExecutorDeps) {
     const otherWay = branchesOf(node).some((branch) => branch.kind === "failed");
     /** On without this one's values, the other way when it has one: the steps that need them are skipped. */
     const advanceWithout = () =>
-      advance({ ...job, failed: [...(job.failed ?? []), node.id] }, nextNodeId(definition, node.id, otherWay ? "failed" : "next"), withEmptyOutputs(job.outputs, node.id, step));
+      advance({ ...job, failed: [...(job.failed ?? []), node.id] }, nextNodeId(definition, node.id, otherWay ? "failed" : "next"), withEmptyOutputs(job.outputs, node, step));
 
     /** The step didn't do its work, and that's fine: the run goes on, the other way when it has one. */
     const skip = async (message: string, note?: OutcomeNote): Promise<StepOutcome> => {
       await log("skipped", otherWay ? `${message} ${WENT_OTHER_WAY}` : message, note);
-      return otherWay ? advanceWithout() : advance(job, nextNodeId(definition, node.id, "next"), withEmptyOutputs(job.outputs, node.id, step));
+      return otherWay ? advanceWithout() : advance(job, nextNodeId(definition, node.id, "next"), withEmptyOutputs(job.outputs, node, step));
     };
 
     /** The step failed: the run stops there, or goes on or another way when the streamer picked that. */
@@ -277,10 +282,15 @@ export function createExecutor(deps: ExecutorDeps) {
       await log("ok", `Took path: ${path.label} (at random)`);
       return advance(job, nextNodeId(definition, node.id, path.kind), job.outputs);
     }
+    // The plan is checked on save too, but it can end after that.
+    const noProduct = async (): Promise<string | null> => {
+      for (const product of productsFor(step, config.data as Record<string, unknown>)) {
+        if (!(await deps.hasProduct(job.userId, product))) return `This step comes with ${STEP_PRODUCTS[product]}, which isn't ${product === "discord_bot" ? "on your account" : "in your plan"} right now.`;
+      }
+      return null;
+    };
     if (node.type === "flow.wait_for") {
-      const waitFor = config.data as { event: string; who: "anyone" | "same"; command: string; seconds: number };
-      // The command stays in the step when its event is changed from chat to something else.
-      const command = waitFor.event === "stream.chat_message" ? waitFor.command : "";
+      const waitFor = config.data as WaitSettings & { seconds: number };
       if (job.resume?.outcome === "happened") {
         const values = job.resume.values ?? {};
         await log("ok", `It happened${values.name ? `: ${values.name}` : ""}`, undefined, values);
@@ -290,14 +300,22 @@ export function createExecutor(deps: ExecutorDeps) {
         // The event got here first and already moved the run on.
         if (!(await deps.waits.claimTimeout(job.resume.waitId))) return { kind: "waiting" };
         await log("ok", "Time ran out");
-        return advance(job, nextNodeId(definition, node.id, "no"), withEmptyOutputs(job.outputs, node.id, step));
+        return advance(job, nextNodeId(definition, node.id, "no"), withEmptyOutputs(job.outputs, node, step));
       }
+      // It can't happen to this run, so there's nothing to wait for.
+      const goOnWithout = async (reason: string) => {
+        await log("skipped", reason);
+        return advance(job, nextNodeId(definition, node.id, "no"), withEmptyOutputs(job.outputs, node, step));
+      };
+      const lacking = await noProduct();
+      if (lacking) return goOnWithout(lacking);
+      const match = await findWaitMatch(waitFor, { startedBy: job.event, definition, outputs: job.outputs }, (account) => deps.waits.linkedViewer(job.userId, account));
+      if ("never" in match) return goOnWithout(match.never);
       // Logged as the wait starts: the dashboard shows it as waiting until the next step logs.
       // Before the wait is saved, so a run that ends because this keeps failing has nothing that moves it on.
       await log("ok", `${waitFor.seconds} s`);
       // Start waiting. The wait id is the run and step, so a retried job saves the same wait.
       const waitId = deps.waits.idFor(job.runId, job.seq);
-      const personId = waitFor.who === "same" ? eventPerson(job.event)?.id : undefined;
       // The job first: an event may end the wait as soon as its row is there.
       await deps.waits.keepJob(waitId, job, waitFor.seconds);
       await deps.waits.create({
@@ -306,7 +324,7 @@ export function createExecutor(deps: ExecutorDeps) {
         userId: job.userId,
         nodeId: node.id,
         topic: waitFor.event,
-        match: { ...(personId ? { personId } : {}), ...(command ? { command } : {}) },
+        match,
         expiresAt: new Date(now() + waitFor.seconds * 1000).toISOString(),
       });
       const seq = job.seq + 1;
@@ -330,11 +348,8 @@ export function createExecutor(deps: ExecutorDeps) {
       return advanceWithout();
     }
 
-    // The plan is checked on save too, but it can end after that.
-    const product = missingProduct(step, []);
-    if (product && !(await deps.hasProduct(job.userId, product))) {
-      return skip(`This step comes with ${STEP_PRODUCTS[product]}, which isn't in your plan right now.`);
-    }
+    const lacking = await noProduct();
+    if (lacking) return skip(lacking);
 
     // Scopes are checked on save too, but a token can lose one after that.
     // They may have reconnected just now, so a missing one is looked up again.
@@ -346,7 +361,7 @@ export function createExecutor(deps: ExecutorDeps) {
     // Not the other way: a test leaves it out, it didn't go wrong.
     if (job.test && step.kind === "action" && step.skippedInTest) {
       await log("skipped", step.skippedInTest);
-      return advance(job, nextNodeId(definition, node.id, "next"), withEmptyOutputs(job.outputs, node.id, step));
+      return advance(job, nextNodeId(definition, node.id, "next"), withEmptyOutputs(job.outputs, node, step));
     }
 
     // A retry after the handler already ran (the bookkeeping below failed) reuses its result.
@@ -362,6 +377,7 @@ export function createExecutor(deps: ExecutorDeps) {
           ctx: {
             userId: job.userId,
             broadcasterId: job.event.broadcasterId,
+            workflowId: job.workflowId,
             runId: job.runId,
             seq: job.seq,
             tries: job.tries,
@@ -371,6 +387,7 @@ export function createExecutor(deps: ExecutorDeps) {
             chainDepth: job.chainDepth,
             chatterId: job.event.type === "stream.chat_message" ? job.event.data.user.id : null,
             starterId: eventPerson(job.event)?.id ?? null,
+            eventServerId: "server" in job.event.data ? job.event.data.server.id : null,
           },
           services: deps.services,
         }));

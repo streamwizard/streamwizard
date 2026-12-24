@@ -37,6 +37,8 @@ export const DiscordErrorCode = {
   /** The person doesn't take direct messages from the bot. */
   CannotMessageUser: 50007,
   MissingPermissions: 50013,
+  /** A message in a thread that Discord closed can't be edited. */
+  ThreadIsArchived: 50083,
   ThreadAlreadyExists: 160004,
   EventIsOver: 180000,
 } as const;

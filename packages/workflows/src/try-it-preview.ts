@@ -1,4 +1,5 @@
 import { maskDiscordWebhookUrl } from "@repo/schemas/discord-webhook";
+import type { DiscordButton } from "./catalog/discord-fields";
 import { getStep } from "./catalog/registry";
 import { type FieldDef, isFieldShown, type TriggerDef } from "./catalog/types";
 import { type Condition, conditionFields, evaluateCondition } from "./conditions/evaluate";
@@ -35,15 +36,25 @@ export type PreviewAction = {
 };
 
 const LATER = "(filled in when it runs)";
-const PERSON_TOKEN = /^\{\{\s*event\.([A-Za-z0-9_.]+)\.id\s*\}\}$/;
+const PICKED_ID = /^\{\{\s*event\.([A-Za-z0-9_.]+)\.id\s*\}\}$/;
 
-/** A user field ("{{ event.from.id }}") as the person's name in this event; a fixed account by its id. */
-function personName(value: string, event: NeutralEvent): string {
-  if (/^\d{1,20}$/.test(value.trim())) return `Twitch account ${value.trim()}`;
+/** A picked id ("{{ event.from.id }}") as the name that goes with it in this event; a fixed one by its id. */
+function pickedName(value: string, event: NeutralEvent, words: { fixed: string; unknown: string }): string {
+  if (/^\d{1,20}$/.test(value.trim())) return words.fixed;
   if (/^\{\{\s*steps\./.test(value.trim())) return LATER;
-  const match = PERSON_TOKEN.exec(value.trim());
+  const match = PICKED_ID.exec(value.trim());
   const name = match ? readPath(event.data, `${match[1]}.name`) : undefined;
-  return typeof name === "string" && name ? name : "Someone from the event";
+  return typeof name === "string" && name ? name : words.unknown;
+}
+
+/** A text with its values in place, or LATER when one of them comes from a step that didn't run yet. */
+function filledIn(text: string, scope: TemplateScope): string {
+  try {
+    return resolveTemplate(text, scope);
+  } catch (error) {
+    if (error instanceof UnknownVariableError) return LATER;
+    throw error;
+  }
 }
 
 function fieldText(field: FieldDef, raw: unknown, scope: TemplateScope, event: NeutralEvent): string | null {
@@ -52,16 +63,31 @@ function fieldText(field: FieldDef, raw: unknown, scope: TemplateScope, event: N
   switch (field.input) {
     case "template": {
       if (typeof raw !== "string") return null;
-      try {
-        const text = resolveTemplate(raw, scope);
-        return field.testTagged ? `${TEST_CHAT_TAG}${text}` : text;
-      } catch (error) {
-        if (error instanceof UnknownVariableError) return LATER;
-        throw error;
-      }
+      const text = filledIn(raw, scope);
+      return field.testTagged && text !== LATER ? `${TEST_CHAT_TAG}${text}` : text;
     }
     case "user":
-      return typeof raw === "string" ? personName(raw, event) : null;
+      return typeof raw === "string" ? pickedName(raw, event, { fixed: `Twitch account ${raw.trim()}`, unknown: "Someone from the event" }) : null;
+    case "discord_user":
+      return typeof raw === "string" ? pickedName(raw, event, { fixed: `Discord account ${raw.trim()}`, unknown: "Someone from the event" }) : null;
+    case "discord_channel":
+      return typeof raw === "string" ? pickedName(raw, event, { fixed: "A channel in your Discord server", unknown: "The channel from the event" }) : null;
+    case "discord_forum":
+      return "A forum in your Discord server";
+    case "discord_tags": {
+      const tags = Array.isArray(raw) ? raw.length : 0;
+      return tags === 0 ? null : `${tags} ${tags === 1 ? "tag" : "tags"} of the forum`;
+    }
+    case "discord_message":
+      return "The message from an earlier step";
+    case "discord_role":
+      return "A role in your Discord server";
+    case "discord_server":
+      return "Your Discord server";
+    case "discord_ping":
+      return "Nobody: a test doesn't ping";
+    case "discord_buttons":
+      return Array.isArray(raw) && raw.length > 0 ? (raw as DiscordButton[]).map((button) => filledIn(button.label, scope)).join(", ") : null;
     case "select":
     case "boolean":
     case "choices":
@@ -74,13 +100,7 @@ function fieldText(field: FieldDef, raw: unknown, scope: TemplateScope, event: N
     case "discord_embed": {
       if (!raw || typeof raw !== "object") return null;
       const title = (raw as { title?: unknown }).title;
-      if (typeof title !== "string" || !title) return "An embed";
-      try {
-        return `An embed: ${resolveTemplate(title, scope)}`;
-      } catch (error) {
-        if (error instanceof UnknownVariableError) return `An embed: ${LATER}`;
-        throw error;
-      }
+      return typeof title === "string" && title ? `An embed: ${filledIn(title, scope)}` : "An embed";
     }
     case "overlay_element":
       return "An element of your overlay";

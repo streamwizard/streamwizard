@@ -39,6 +39,56 @@ export interface EndedAlertInput extends AlertStream {
   lengthSeconds: number | null;
 }
 
+/** A channel and what is on, as Twitch and the followed channel's row give them. */
+export interface AlertFacts {
+  login: string;
+  name: string;
+  /** The profile picture. */
+  avatarUrl: string | null;
+  title: string | null;
+  /** The category's name. */
+  game: string | null;
+  /** Twitch's address of the category's cover, as it comes: with {width} and {height} in it. */
+  boxArtUrl: string | null;
+  startedAt: Date;
+}
+
+/** From how long after the start the post shows the stream itself. Before that Twitch has no picture of it, or still the last stream's. */
+export const PREVIEW_AFTER_MS = 5 * 60_000;
+
+const sized = (template: string, width: number, height: number): string =>
+  template.replace("{width}", String(width)).replace("{height}", String(height));
+
+/** What every form of the post says about a channel. */
+export const alertStream = ({ login, name, avatarUrl, title, game }: Omit<AlertFacts, "startedAt" | "boxArtUrl">): AlertStream => ({
+  streamer: name,
+  url: `https://twitch.tv/${login}`,
+  title,
+  game,
+  avatarUrl,
+});
+
+/** What buildLiveAlert() and buildUpdatedAlert() need for a stream that is on at `now`: the game's cover at first, then the stream's own picture. */
+export function liveAlertInput(facts: AlertFacts, text: string, now = new Date()): LiveAlertInput {
+  const hasPreview = now.getTime() - facts.startedAt.getTime() >= PREVIEW_AFTER_MS;
+  return {
+    ...alertStream(facts),
+    text,
+    previewUrl: hasPreview ? `https://static-cdn.jtvnw.net/previews-ttv/live_user_${facts.login}-1280x720.jpg` : null,
+    previewVersion: Math.floor(now.getTime() / 1000),
+    boxArtUrl: facts.boxArtUrl && sized(facts.boxArtUrl, 285, 380),
+  };
+}
+
+/** A stream to show in the dashboard's preview and in a test post while the channel is offline. */
+export const sampleAlertFacts = (channel: Pick<AlertFacts, "login" | "name" | "avatarUrl">, now = new Date()): AlertFacts => ({
+  ...channel,
+  title: "Your stream title",
+  game: "Just Chatting",
+  boxArtUrl: "https://static-cdn.jtvnw.net/ttv-boxart/509658-{width}x{height}.jpg",
+  startedAt: now,
+});
+
 const textDisplay = (content: string): DiscordTextDisplay => ({ type: 10, content });
 
 function pingOf(ping: AlertPing): { line: string; allowed: DiscordAllowedMentions } | null {

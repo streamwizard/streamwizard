@@ -29,4 +29,4 @@ It reads none. The app gives the bot's address and the function that signs a cal
 
 ## Who uses it
 
-`web-admin`.
+`web-admin` (`src/lib/discord/bot-bridge.ts`) and `web-streamwizard` (`src/server/discord/servers/bot.ts`). The bot imports only `/contract`.

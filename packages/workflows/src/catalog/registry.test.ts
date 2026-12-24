@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { NEUTRAL_EVENT_TYPES, NeutralEventSchema } from "../events/types";
 import { resolveTemplate } from "../variables/resolve";
-import { getStep, listSteps, triggersForEvent } from "./registry";
+import { getStep, listSteps, missingProduct, triggersForEvent } from "./registry";
 
 const all = listSteps({ includeHidden: true });
 
@@ -44,6 +44,29 @@ describe("step catalog", () => {
 test("a person is named as a noun, so the Who picker's \"The …\" reads right", () => {
   for (const step of listSteps({ includeHidden: true })) {
     const outputs = "outputs" in step ? (step.outputs ?? []) : [];
-    for (const output of outputs) if (output.person) expect(output.person.toLowerCase().startsWith("the ")).toBe(false);
+    for (const output of outputs) {
+      for (const noun of [output.person, output.discordPerson, output.discordChannel]) if (noun) expect(noun.toLowerCase().startsWith("the ")).toBe(false);
+    }
   }
+});
+
+test("an id is of one platform: a value never fits a Twitch person and something in Discord at once", () => {
+  for (const step of all) {
+    for (const output of "outputs" in step ? (step.outputs ?? []) : []) {
+      const kinds = [output.person, output.discordPerson, output.discordChannel, output.discordMessage].filter(Boolean);
+      expect([step.type, output.key, kinds.length > 1]).toEqual([step.type, output.key, false]);
+    }
+  }
+});
+
+test("every Discord step needs the bot but the webhook one, which works without it", () => {
+  const without = listSteps({ provider: "discord", includeHidden: true }).filter((step) => !missingProduct(step, []));
+  expect(without.map((step) => step.type)).toEqual(["discord.webhook_post"]);
+});
+
+test("a server, channel or role in an event is marked as the streamer's own", () => {
+  const unmarked = listSteps({ provider: "discord", kind: "trigger" }).flatMap((step) =>
+    step.kind === "trigger" ? step.outputs.filter((output) => /^(server|channel|role)\./.test(output.key) && !output.ownAccount).map((output) => `${step.type} ${output.key}`) : [],
+  );
+  expect(unmarked).toEqual([]);
 });

@@ -7,6 +7,7 @@ The Twitch bot. It listens to everything that happens on a channel, answers chat
 - **Chat commands:** someone types `!uptime`, the bot answers. A command answers once every 5 seconds per channel, and a chat message gets one reply even when Twitch delivers it twice.
 - **Events:** follows, subs, gifts, raids, cheers and more. It checks each one and saves what we need.
 - **Overlays:** it sends every event to [`ws-server`](../ws-server), which passes it on to the overlays.
+- **Roles for channel points:** somebody redeems a reward that gives a role in the streamer's Discord server. The bot saves that they should get it; [`rest-api`](../rest-api) puts the role on once they have linked their Discord account and are in the server.
 - **Workflows:** raids, follows, subs, chat and more start a streamer's workflows. The bot hands those events to [`workflow-engine`](../workflow-engine), but only if the streamer has a workflow switched on for it. Off unless `REDIS_URL` is set.
 
 ## Where to find things
@@ -18,6 +19,7 @@ The Twitch bot. It listens to everything that happens on a channel, answers chat
 | `src/modules` | New code, one folder per domain. `chat-commands` decides when a command answers |
 | `src/lib` | Settings, logs and the connection to Twitch |
 | `src/modules/workflows` | Handing events to the workflow engine |
+| `src/modules/reward-roles` | Channel point rewards that give a Discord role |
 
 The bot connects to Twitch itself. The only thing it serves is a health check on port `8030`.
 

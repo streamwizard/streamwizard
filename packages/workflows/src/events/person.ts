@@ -1,6 +1,10 @@
 import type { NeutralEvent } from "./types";
 
-/** The viewer behind an event (the raider, the gifter, the chatter), or null when there is none or they're anonymous. */
+/**
+ * The viewer behind an event (the raider, the gifter, the chatter), or null
+ * when there is none or they're anonymous. Always a Twitch account: who did
+ * something in Discord is the event's member (`eventMember`).
+ */
 export function eventPerson(event: NeutralEvent): { id: string; name: string } | null {
   switch (event.type) {
     case "stream.raid":
@@ -15,18 +19,40 @@ export function eventPerson(event: NeutralEvent): { id: string; name: string } |
     case "stream.chat_message":
     case "stream.automod_hold":
     case "stream.unban_request":
+    case "discord.account_linked":
       return event.data.user;
     default:
       return null;
   }
 }
 
-/** What they wrote with it: a chat message, or the text sent along with a redemption, a cheer or a resub. "" for anything else. */
+/** The Discord member behind an event, or null for an event that isn't from Discord. */
+export function eventMember(event: NeutralEvent): { id: string; name: string } | null {
+  switch (event.type) {
+    case "discord.command_used":
+    case "discord.button_clicked":
+    case "discord.member_joined":
+    case "discord.role_gained":
+    case "discord.role_lost":
+    case "discord.account_linked":
+      return event.data.member;
+    default:
+      return null;
+  }
+}
+
+/** Who did it, on the platform it happened on: for an event from Discord the member, else the viewer. For a cooldown per person and "the same person". */
+export function eventActor(event: NeutralEvent): { id: string; name: string } | null {
+  return eventMember(event) ?? eventPerson(event);
+}
+
+/** What they wrote with it: a chat message, or the text sent along with a redemption, a cheer, a resub or a slash command. "" for anything else. */
 export function eventText(event: NeutralEvent): string {
   switch (event.type) {
     case "stream.chat_message":
     case "stream.automod_hold":
     case "stream.unban_request":
+    case "discord.command_used":
       return event.data.text;
     case "stream.redemption":
       return event.data.input;

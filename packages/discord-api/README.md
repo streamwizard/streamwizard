@@ -23,10 +23,14 @@ The mentions, permissions and role rules ask Discord nothing, so they also work 
 - `events`: list, make, change and delete scheduled events
 - `invites`: the invite links with how often each was used, and the server's own address
 
+`readServerRoles({ guildId, actorUserId })` reads everything `whyRoleNotAllowed` asks for, except the roles the bot itself uses: those come from `listReservedRoleIds` in `@repo/supabase`. It throws when a part couldn't be read.
+
+`createServerLeaver({ ownGuildId })` gives a function that takes the roles the bot gave off again, for at most 20 seconds, and then leaves the server. It never leaves our own server. The clean-up and the account deletions use it.
+
 ### One channel
 
 - Messages: `sendDiscordChannelMessage`, `editDiscordChannelMessage` (never pings), `deleteDiscordChannelMessage`, `sendDiscordDirectMessage`, `executeDiscordWebhook`
-- Threads: `createDiscordThread`, `createDiscordForumPost`
+- Threads: `createDiscordThread`, `createDiscordForumPost`, `deleteDiscordThread`. `forumNeedsTag` says whether a forum asks for a tag on every post
 - The channel: `getDiscordChannel`, `renameDiscordChannel`, `getDiscordChannelMemberPermissions`, `createDiscordInvite`
 
 A message is either text with embeds and buttons, or new-style: only components, with `DiscordMessageFlag.IsComponentsV2`. The types keep the two apart.
@@ -57,4 +61,4 @@ Webhooks have their own errors (`DiscordWebhookGoneError`, `DiscordWebhookRefuse
 
 ## Who uses it
 
-`rest-api`, `web-admin`, `web-streamwizard`, `workflow-engine`, `@repo/alerting` and `@repo/discord-message`. The bot itself is [`apps/discord-bot`](../../apps/discord-bot).
+`rest-api`, `web-admin`, `web-streamwizard`, `workflow-engine`, `@repo/alerting`, `@repo/discord-message` and `@repo/ui`. The bot itself, [`apps/discord-bot`](../../apps/discord-bot), talks to Discord through discord.js and uses this for the rules (roles, mentions, permissions) and the odd call without a client.

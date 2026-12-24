@@ -1,13 +1,17 @@
 import { isHttpClientError } from "@repo/sentry/safe-error";
-import type { StepInput, StepResult } from "../types";
-import { helixStatus } from "./errors";
+import type { StepInput } from "../types";
+import { helixStatus, MaybeDoneError } from "./errors";
 
 /**
- * Steps that must not happen twice. When the connection breaks or times out,
- * Twitch may have done the work without us hearing it. A step that can look
- * it up does so before it tries again (`sendOnce`); one that Twitch refuses
- * to do twice may just be sent again (`sendAgain`); any other leaves it and
- * says so (`MAYBE_DONE`).
+ * Steps that must not happen twice. When the connection breaks, when a call
+ * takes too long or when this engine stops halfway, Twitch may have done the
+ * work without us hearing it. So each of these notes that it sends before it
+ * does (`sendRemembered`), and only a clear "no" takes that note back.
+ *
+ * What the next try does with the note: a step that can look it up does so
+ * and only sends again when it isn't there (`sendOnce`); one that Twitch
+ * refuses to do twice is just sent again (`sendAgain`); any other leaves it
+ * and says so (`sendAtMostOnce`).
  */
 
 type OnceInput = Pick<StepInput<unknown>, "ctx" | "services">;
@@ -29,55 +33,76 @@ export function answerLost(error: unknown): boolean {
   return mayHaveArrived(helixStatus(error), error.code);
 }
 
-/** For a step that can't be asked about afterwards. */
-export function maybeDone(who: string): StepResult {
-  return { skip: `${who} didn't answer, so this may not have happened. We didn't try again, to keep it from happening twice.` };
-}
-
-export const MAYBE_DONE = maybeDone("Twitch");
-
-/** Whether an earlier try of this step got no answer, so what it asked for may be done already. */
+/** Whether an earlier try of this step got as far as sending, so what it asked for may be done already. */
 export async function answerWasLost({ ctx, services }: OnceInput): Promise<boolean> {
   return (await services.lostAnswers.get(ctx.idempotencyKey)) !== null;
 }
 
 /**
- * Sends something that does no harm when it's sent twice, and remembers a lost
- * answer for the next try (`answerWasLost`). `alreadyDone`: the statuses
- * Twitch refuses a second time with. After a lost answer such a refusal means
- * the first try worked, so it isn't an error.
+ * Runs `send` and keeps when this step first did, from before the call: an
+ * engine that stops halfway can't say afterwards whether it was done.
+ * `isNo` tells an error that says it wasn't. Only such a "no" to the first
+ * try takes the note back: a later one says nothing about the try before it.
  */
-export async function sendAgain(input: OnceInput, send: () => Promise<unknown>, ...alreadyDone: number[]): Promise<void> {
-  const lost = await answerWasLost(input);
+export async function sendRemembered<T>({ ctx, services }: OnceInput, send: () => Promise<T>, isNo: (error: unknown) => boolean = (error) => !answerLost(error)): Promise<T> {
+  const sentBefore = await services.lostAnswers.get(ctx.idempotencyKey);
+  if (sentBefore === null) await services.lostAnswers.save(ctx.idempotencyKey, Date.now());
   try {
-    await send();
+    return await send();
   } catch (error) {
-    const status = helixStatus(error);
-    if (lost && status !== undefined && alreadyDone.includes(status)) return;
-    if (answerLost(error)) await input.services.lostAnswers.save(input.ctx.idempotencyKey, Date.now());
+    if (sentBefore === null && isNo(error)) await services.lostAnswers.forget(ctx.idempotencyKey);
     throw error;
   }
 }
 
 /**
- * Sends, unless an earlier try of this step whose answer got lost did get
- * through: `find` looks for that one, given when it was sent. The retry comes
- * a few seconds later, so what was sent has had time to show up.
+ * Sends something that can't be looked up afterwards and would happen again.
+ * Throws MaybeDoneError when an earlier try may have done it, and when this
+ * one's answer gets lost: the step then leaves it. `lost` and `isNo` are for a
+ * step that asks somewhere else than Twitch.
  */
-export async function sendOnce<T>(
-  { ctx, services }: OnceInput,
-  { find, send }: { find(sentAt: number): Promise<T | null>; send(): Promise<T> },
+export async function sendAtMostOnce<T>(
+  input: OnceInput,
+  send: () => Promise<T>,
+  { lost = answerLost, isNo = (error) => !lost(error) }: { lost?(error: unknown): boolean; isNo?(error: unknown): boolean } = {},
 ): Promise<T> {
-  const lostAt = await services.lostAnswers.get(ctx.idempotencyKey);
-  const found = lostAt === null ? null : await find(lostAt);
-  if (found !== null) return found;
-  const sentAt = Date.now();
+  if (await answerWasLost(input)) throw new MaybeDoneError();
   try {
-    return await send();
+    return await sendRemembered(input, send, isNo);
   } catch (error) {
-    if (answerLost(error)) await services.lostAnswers.save(ctx.idempotencyKey, lostAt ?? sentAt);
+    throw lost(error) ? new MaybeDoneError({ cause: error }) : error;
+  }
+}
+
+/**
+ * Sends something that does no harm when it's sent twice. `alreadyDone`: the
+ * statuses Twitch refuses a second time with. When an earlier try may have
+ * done it, such a refusal means that it did, so it isn't an error.
+ */
+export async function sendAgain(input: OnceInput, send: () => Promise<unknown>, ...alreadyDone: number[]): Promise<void> {
+  const lost = await answerWasLost(input);
+  try {
+    await sendRemembered(input, send);
+  } catch (error) {
+    const status = helixStatus(error);
+    if (lost && status !== undefined && alreadyDone.includes(status)) return;
     throw error;
   }
+}
+
+/**
+ * Sends, unless an earlier try of this step did get through: `find` looks for
+ * that one, given when it was sent. The retry comes a few seconds later, so
+ * what was sent has had time to show up. `isNo` is the one of
+ * `sendRemembered`, for a step that asks somewhere else than Twitch.
+ */
+export async function sendOnce<T>(
+  input: OnceInput,
+  { find, send, isNo }: { find(sentAt: number): Promise<T | null>; send(): Promise<T>; isNo?(error: unknown): boolean },
+): Promise<T> {
+  const sentAt = await input.services.lostAnswers.get(input.ctx.idempotencyKey);
+  const found = sentAt === null ? null : await find(sentAt);
+  return found ?? (await sendRemembered(input, send, isNo));
 }
 
 /** Room for our clock and Twitch's to differ. */

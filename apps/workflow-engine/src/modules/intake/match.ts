@@ -1,4 +1,5 @@
 import type { Audience, Cooldown } from "@repo/workflows/audience/schema";
+import { sameButton } from "@repo/workflows/catalog/discord-fields";
 import { getStep } from "@repo/workflows/catalog/registry";
 import { evaluateCondition, type Condition } from "@repo/workflows/conditions/evaluate";
 import { globalScope } from "@repo/workflows/variables/resolve";
@@ -14,6 +15,11 @@ type TriggerConfig = {
   cooldown?: Cooldown;
   filter?: Condition;
   onlyLive?: boolean;
+  commandName?: string;
+  buttonName?: string;
+  /** "" is every server of the streamer. */
+  serverId?: string;
+  roleId?: string;
 };
 
 function parseConfig(trigger: StoredTrigger, event: NeutralEvent): TriggerConfig | null {
@@ -25,9 +31,10 @@ function parseConfig(trigger: StoredTrigger, event: NeutralEvent): TriggerConfig
 
 /**
  * Does a saved trigger want this event? Pure: the trigger's type must listen
- * to the event, then its own settings (command, reward, gifted subs, filter)
- * must agree. A trigger whose stored config no longer parses never matches.
- * "Who can use this?" and cooldowns need lookups and state: see `chatRules`.
+ * to the event, then its own settings (command, reward, gifted subs, button,
+ * role, server, filter) must agree. A trigger whose stored config no longer
+ * parses never matches. "Who can use this?" and cooldowns need lookups and
+ * state: see `usageRules`.
  */
 export function triggerMatches(trigger: StoredTrigger, event: NeutralEvent): boolean {
   const config = parseConfig(trigger, event);
@@ -43,15 +50,19 @@ export function triggerMatches(trigger: StoredTrigger, event: NeutralEvent): boo
   if (config.rewardId !== undefined) {
     if (event.type !== "stream.redemption" || event.data.reward.id !== config.rewardId) return false;
   }
+  if (config.commandName !== undefined && !(event.type === "discord.command_used" && event.data.command === config.commandName)) return false;
+  if (config.buttonName !== undefined && !(event.type === "discord.button_clicked" && sameButton(event.data.button, config.buttonName))) return false;
+  if (config.serverId && !("server" in event.data && event.data.server.id === config.serverId)) return false;
+  if (config.roleId !== undefined && !("role" in event.data && event.data.role.id === config.roleId)) return false;
   if (event.type === "stream.subscribe" && event.data.isGift && !config.includeGifted) return false;
   if (config.filter && !evaluateCondition(config.filter, { event: event.data, ...globalScope() })) return false;
   return true;
 }
 
-/** The chat trigger's audience and cooldown, or null for triggers without them. */
-export function chatRules(trigger: StoredTrigger, event: NeutralEvent): { who: Audience; cooldown: Cooldown } | null {
+/** The cooldown of a trigger people set off themselves, with who may do that when it's in chat. Null for triggers without them. */
+export function usageRules(trigger: StoredTrigger, event: NeutralEvent): { who: Audience | null; cooldown: Cooldown } | null {
   const config = parseConfig(trigger, event);
-  return config?.who && config.cooldown ? { who: config.who, cooldown: config.cooldown } : null;
+  return config?.cooldown ? { who: config.who ?? null, cooldown: config.cooldown } : null;
 }
 
 /** Whether this trigger only wants the event while the streamer is live on Twitch (the camera triggers have the setting). */

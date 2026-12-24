@@ -1,4 +1,4 @@
-import { DiscordChannelType } from "../guilds/types";
+import { type DiscordChannel, DiscordChannelType } from "../guilds/types";
 import { discordRequest } from "../lib/request";
 import { route } from "../lib/route";
 import type { DiscordMessageBody } from "../messages/payload";
@@ -38,6 +38,14 @@ export async function createDiscordThread(channelId: string, { messageId, type, 
   });
 }
 
+/** Discord's channel flag REQUIRE_TAG. */
+const REQUIRE_TAG = 1 << 4;
+
+/** Whether every post in this forum or media channel must have a tag. */
+export function forumNeedsTag({ flags = 0 }: Pick<DiscordChannel, "flags">): boolean {
+  return (flags & REQUIRE_TAG) !== 0;
+}
+
 export interface DiscordForumPostInput extends DiscordNewThread {
   message: DiscordMessageBody;
   /** Ids of the forum's tags, at most 5. Some forums ask for one: without it, DiscordRefusedError with ForumPostNeedsTag. */
@@ -57,4 +65,13 @@ export async function createDiscordForumPost(channelId: string, { reason, ...pos
     reason,
     failed: `Couldn't start a post in forum ${channelId}`,
   });
+}
+
+/**
+ * Deletes a thread or a forum post with everything in it. Needs Manage Threads.
+ * Discord deletes any channel this way, so only pass the id of a thread the bot
+ * started itself. Throws DiscordUnknownChannelError when it's gone already.
+ */
+export async function deleteDiscordThread(threadId: string, reason?: string): Promise<void> {
+  await discordRequest<unknown>(route`/channels/${threadId}`, { method: "DELETE", reason, failed: `Couldn't delete thread ${threadId}` });
 }

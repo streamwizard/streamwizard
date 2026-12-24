@@ -6,12 +6,13 @@ import { nextNodeId } from "@repo/workflows/definition/graph";
 import type { RunCounts, SkippedRunReason } from "@/modules/counts/counts";
 import type { CheckedDefinition } from "@/modules/definitions/checked";
 import { type EventJob, eventJobId, MAX_CHAIN_DEPTH, type StepJob, stepJobId } from "@repo/workflows/queues";
+import { eventActor } from "@repo/workflows/events/person";
 import type { NeutralEvent } from "@repo/workflows/events/types";
 import type { WorkflowRunMessage } from "@repo/workflows/messages";
 import type { ActiveWorkflowTrigger } from "@repo/supabase/queries/workflows/triggers";
 import type { Json } from "@repo/supabase";
 import { type RunBudget, runBudget } from "@/modules/limits/rate";
-import { chatRules, onlyWhileLive, triggerMatches } from "./match";
+import { onlyWhileLive, triggerMatches, usageRules } from "./match";
 
 /**
  * Turns one neutral event into runs: finds the streamer's switched-on
@@ -85,6 +86,13 @@ const CHECK_MESSAGE = "Skipped: we couldn't check whether this may run now.";
 const LATE_MESSAGE = "Skipped: this happened more than 10 minutes before we could handle it.";
 const LOOP_MESSAGE = "Skipped: this looked like a loop between chat bots.";
 
+/** Who started too many runs in one minute, per budget. */
+const TOO_MANY: Record<RunBudget, (max: number) => string> = {
+  chat: (max) => `Skipped: chat started more than ${max} runs in one minute.`,
+  discord: (max) => `Skipped: your Discord server started more than ${max} runs in one minute.`,
+  events: (max) => `Skipped: more than ${max} runs started in one minute.`,
+};
+
 /** A message our bot sent: said in chat, or held by AutoMod before it got there. */
 function isBotMessage(event: NeutralEvent): boolean {
   return (event.type === "stream.chat_message" || event.type === "stream.automod_hold") && event.data.user.id === STREAMWIZARD_BOT_USER_ID;
@@ -112,25 +120,25 @@ export function createIntake(deps: IntakeDeps) {
     return job.workflowId ? all.filter((t) => t.workflow_id === job.workflowId) : all;
   }
 
-  /** "Who can use this?" and the cooldown. */
-  async function chatAllowed(job: EventJob, trigger: ActiveWorkflowTrigger): Promise<boolean> {
-    const { event } = job;
-    if (event.type !== "stream.chat_message") return true;
-    const rules = chatRules(trigger, event);
+  /** "Who can use this?" in chat, and the cooldown of chat, a slash command or a button. */
+  async function mayUse({ event }: EventJob, trigger: ActiveWorkflowTrigger): Promise<boolean> {
+    const rules = usageRules(trigger, event);
     if (!rules) return true;
-    const decision = await checkAudience(rules.who, event, deps.audienceLookups(event.broadcasterId));
-    if (!decision.allowed) return false;
-    return deps.passCooldown(trigger.workflow_id, event.data.user.id, rules.cooldown, eventJobId(event));
+    if (rules.who && event.type === "stream.chat_message") {
+      const decision = await checkAudience(rules.who, event, deps.audienceLookups(event.broadcasterId));
+      if (!decision.allowed) return false;
+    }
+    return deps.passCooldown(trigger.workflow_id, eventActor(event)?.id ?? null, rules.cooldown, eventJobId(event));
   }
 
-  /** What the trigger needs besides the event itself: its paid product, being live, and the chat rules. Not checked for a test run. */
+  /** What the trigger needs besides the event itself: its paid product, being live, and who may use it how often. Not checked for a test run. */
   async function allowedNow(job: EventJob, trigger: ActiveWorkflowTrigger): Promise<boolean> {
     if (job.test) return true;
     const step = getStep(trigger.trigger_type);
     const product = step && missingProduct(step, []);
     if (product && !(await deps.hasProduct(job.userId, product))) return false;
     if (onlyWhileLive(trigger, job.event) && !(await deps.isLive(job.event.broadcasterId))) return false;
-    return chatAllowed(job, trigger);
+    return mayUse(job, trigger);
   }
 
   /**
@@ -221,11 +229,7 @@ export function createIntake(deps: IntakeDeps) {
         continue;
       }
       if (!(await deps.allowRun(job.userId, budget, maxPerMinute, run.id))) {
-        const error =
-          budget === "chat"
-            ? `Skipped: chat started more than ${maxPerMinute} runs in one minute.`
-            : `Skipped: more than ${maxPerMinute} runs started in one minute.`;
-        await refuse(run, "rate_limited", error);
+        await refuse(run, "rate_limited", TOO_MANY[budget](maxPerMinute));
         result.skipped.push({ workflowId: trigger.workflow_id, reason: "rate_limited" });
         missed.push({ trigger, reason: "rate_limited" });
         continue;

@@ -47,6 +47,18 @@ export function describeEvent(event: NeutralEvent): string {
       return `${event.data.camera} came back after ${plural(event.data.awaySeconds, "second", "seconds")}`;
     case "camera.bitrate_low":
       return `${event.data.camera} dropped to ${event.data.kbps} kbps`;
+    case "discord.command_used":
+      return `${event.data.member.name} used /${event.data.command}${event.data.text ? `: ${event.data.text.slice(0, 80)}` : ""}`;
+    case "discord.button_clicked":
+      return `${event.data.member.name} pressed the button "${event.data.button}"`;
+    case "discord.member_joined":
+      return `${event.data.member.name} joined ${event.data.server.name}`;
+    case "discord.role_gained":
+      return `${event.data.member.name} got the role ${event.data.role.name}`;
+    case "discord.role_lost":
+      return `${event.data.member.name} lost the role ${event.data.role.name}`;
+    case "discord.account_linked":
+      return `${event.data.member.name} linked the Twitch account ${event.data.user.name}`;
     case "schedule.time":
       return `Scheduled: ${event.data.weekday} ${event.data.time}`;
   }

@@ -3,26 +3,14 @@ import type { OverlayLiveOpResult } from "@repo/schemas/overlay-live";
 import type { WorkflowOverlayCommand } from "@repo/schemas/workflow-overlay";
 import type { TwitchApi } from "@repo/twitch-api";
 import { twitchRaid } from "@repo/workflows/catalog/twitch";
-import { servicesWith } from "../twitch/test-kit";
-import type { OverlayDelivery, StepContext, StepServices } from "../types";
+import { ctx, servicesWith } from "../twitch/test-kit";
+import type { OverlayDelivery, StepServices } from "../types";
 import { controlTimerHandler, setTextHandler, setVisibilityHandler } from "./change-element";
 import { pickClip, playClipHandler } from "./play-clip";
 import { playSoundHandler, playVideoHandler } from "./play-media";
 import { showMessageHandler } from "./show-message";
 
 const PLAYER = "0f6b7a52-3c1d-4e8f-9a2b-6c5d4e3f2a1b";
-const ctx: StepContext = {
-  userId: "33333333-3333-4333-8333-333333333333",
-  broadcasterId: "12345",
-  runId: "11111111-1111-4111-8111-111111111111",
-  seq: 2,
-  tries: 0,
-  idempotencyKey: "x",
-  test: false,
-  chainDepth: 0,
-  chatterId: null,
-  starterId: null,
-};
 const scope = { event: twitchRaid.sample.data, steps: {} };
 
 function clip(id: string, duration: number) {

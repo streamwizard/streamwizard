@@ -1,6 +1,8 @@
 import { z } from "zod";
-import { eventPerson, eventText } from "../events/person";
-import type { WorkflowDefinition } from "../definition/schema";
+import { sameButton, storedButtons } from "../catalog/discord-fields";
+import type { StepProduct } from "../catalog/types";
+import type { WorkflowDefinition, WorkflowNode } from "../definition/schema";
+import { eventActor, eventMember, eventPerson, eventText } from "../events/person";
 import type { NeutralEvent, NeutralEventType } from "../events/types";
 
 /**
@@ -9,6 +11,9 @@ import type { NeutralEvent, NeutralEventType } from "../events/types";
  * keeps one workflow_waits row per waiting run; whoever claims it first (the
  * event or the timeout) moves the run on.
  */
+
+/** A press of a workflow button in Discord: the one event here that isn't from Twitch. */
+export const BUTTON_EVENT = "discord.button_clicked";
 
 /** Events a run can wait for, with how the step names them. */
 export const WAITABLE_EVENTS = [
@@ -19,21 +24,70 @@ export const WAITABLE_EVENTS = [
   { value: "stream.redemption", label: "A channel point redemption" },
   { value: "stream.chat_message", label: "A chat message or command" },
   { value: "stream.raid", label: "A raid" },
-] as const satisfies readonly { value: NeutralEventType; label: string }[];
+  { value: BUTTON_EVENT, label: "A button press in Discord", product: "discord_bot" },
+] as const satisfies readonly { value: NeutralEventType; label: string; product?: StepProduct }[];
 
 export type WaitableEvent = (typeof WAITABLE_EVENTS)[number]["value"];
 
 /** What a waiting run's row matches on (workflow_waits.match). */
 export const WaitMatchSchema = z.object({
-  /** Only this Twitch user (the trigger's person, for "the same person"). */
+  /** Only this person (the trigger's, for "the same person"): a Twitch user, or for a button press a Discord member. */
   personId: z.string().min(1).optional(),
   /** For chat: only a message starting with this command ("!yes"), any case. Says nothing about other events. */
   command: z.string().min(1).optional(),
+  /** For a button press: the messages this run sent, one of which it has to be under. A press never matches without them. */
+  messageIds: z.array(z.string().min(1)).optional(),
+  /** For a button press: only a button with this name. */
+  button: z.string().min(1).optional(),
 });
 export type WaitMatch = z.infer<typeof WaitMatchSchema>;
 
+/** The parsed settings of a "Wait for" step. */
+export type WaitSettings = { event: WaitableEvent; who: "anyone" | "same"; command: string; button: string };
+
+/** The steps that leave a message of ours in Discord. */
+const MESSAGE_STEPS: ReadonlySet<string> = new Set(["discord.send_message", "discord.edit_message", "discord.create_forum_post"]);
+
+/** Whether a step puts a button with this name under its message; with "" any button. */
+export function hasButton(node: Pick<WorkflowNode, "type" | "config">, name: string): boolean {
+  return MESSAGE_STEPS.has(node.type) && storedButtons(node.config).some((button) => typeof button.name === "string" && (name === "" || sameButton(button.name, name)));
+}
+
+/**
+ * What a run that starts waiting matches on, or null when what it waits for
+ * can't happen to it: none of its messages with the button were sent, or "the
+ * same person" is known on the other platform only. The engine then takes the
+ * way of "Time ran out" at once.
+ *
+ * `outputs` are the values of the steps this run did. A press of a button
+ * with the same name under another run's message, or another workflow's,
+ * never moves this one on.
+ */
+export function waitMatchFor(
+  settings: WaitSettings,
+  run: { startedBy: NeutralEvent; definition: Pick<WorkflowDefinition, "nodes">; outputs: Record<string, Record<string, unknown>> },
+): WaitMatch | null {
+  const inDiscord = settings.event === BUTTON_EVENT;
+  const person = settings.who === "same" ? (inDiscord ? eventMember(run.startedBy) : eventPerson(run.startedBy)) : null;
+  // Nobody at all (a schedule, an anonymous gifter) means anyone. Somebody without an account over there doesn't.
+  if (settings.who === "same" && !person && eventActor(run.startedBy)) return null;
+  const who = person ? { personId: person.id } : {};
+  if (!inDiscord) return { ...who, ...(settings.command ? { command: settings.command } : {}) };
+
+  const messageIds = run.definition.nodes
+    .filter((node) => hasButton(node, settings.button))
+    .map((node) => run.outputs[node.id]?.messageId)
+    .filter((id): id is string => typeof id === "string" && id !== "");
+  if (messageIds.length === 0) return null;
+  return { ...who, messageIds: [...new Set(messageIds)], ...(settings.button ? { button: settings.button } : {}) };
+}
+
 export function waitMatches(match: WaitMatch, event: NeutralEvent): boolean {
-  if (match.personId && eventPerson(event)?.id !== match.personId) return false;
+  if (match.personId && eventActor(event)?.id !== match.personId) return false;
+  if (event.type === BUTTON_EVENT) {
+    if (!match.messageIds?.includes(event.data.messageId)) return false;
+    if (match.button && !sameButton(match.button, event.data.button)) return false;
+  }
   // Only events the run waits for get here, so a command next to another event is left from when the step waited for chat.
   if (match.command && event.type === "stream.chat_message") {
     const first = event.data.text.trim().split(/\s+/, 1)[0] ?? "";
@@ -53,6 +107,7 @@ export function waitTopics(definition: Pick<WorkflowDefinition, "nodes">): strin
 
 /** The values a "Wait for" step gives later steps when it happened (its outputs). */
 export function waitValues(event: NeutralEvent): Record<string, string> {
-  const person = eventPerson(event);
-  return { name: person?.name ?? "", id: person?.id ?? "", text: eventText(event) };
+  const actor = eventActor(event);
+  const values = { name: actor?.name ?? "", id: actor?.id ?? "", text: eventText(event) };
+  return event.type === BUTTON_EVENT ? { ...values, button: event.data.button } : values;
 }

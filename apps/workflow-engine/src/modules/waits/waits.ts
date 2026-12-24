@@ -1,5 +1,5 @@
 import type { Json } from "@repo/supabase";
-import { eventPerson } from "@repo/workflows/events/person";
+import { eventActor } from "@repo/workflows/events/person";
 import type { NeutralEvent } from "@repo/workflows/events/types";
 import { type EventJob, eventJobId, type StepJob, StepJobSchema, stepJobId } from "@repo/workflows/queues";
 import { WaitMatchSchema, waitMatches, waitValues } from "@repo/workflows/waits/waits";
@@ -103,7 +103,7 @@ export function happenedJob(waiting: StepJob, waitId: string, event: NeutralEven
 export async function resumeWaitingRuns(deps: WaitDeps, job: EventJob): Promise<number> {
   if (job.test) return 0;
   let moved = 0;
-  for (const wait of await deps.openFor(job.userId, job.event.type, eventPerson(job.event)?.id ?? null)) {
+  for (const wait of await deps.openFor(job.userId, job.event.type, eventActor(job.event)?.id ?? null)) {
     const match = WaitMatchSchema.safeParse(wait.match);
     if (!match.success || !waitMatches(match.data, job.event)) continue;
     // Without its job an event can't move the run on; the wait stays free for the timeout.

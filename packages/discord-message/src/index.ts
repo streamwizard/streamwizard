@@ -9,4 +9,5 @@ export * from "./plan";
 export * from "./presets";
 export * from "./fields";
 export * from "./tickets";
+export * from "./ticket-channel";
 export * from "./announcement";

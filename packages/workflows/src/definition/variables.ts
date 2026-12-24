@@ -1,4 +1,5 @@
 import { getStep } from "../catalog/registry";
+import { outputsOf } from "../catalog/types";
 import { WEEKDAY_OPTIONS } from "../schedule/schedule";
 import { GLOBAL_VARIABLES } from "../variables/resolve";
 import type { WorkflowDefinition, WorkflowEdge } from "./schema";
@@ -16,6 +17,14 @@ export type WorkflowVariable = {
   category?: GlobalCategory;
   /** Set when the value is a Twitch user id: who it is ("Raider"), for "user" fields. */
   person?: string;
+  /** Set when the value is a Discord member's id: who it is ("Member"), for "discord_user" fields. */
+  discordPerson?: string;
+  /** Set when the value is the id of a Discord channel or thread: which one ("New thread"), for "discord_channel" fields. */
+  discordChannel?: string;
+  /** The id of a Discord message this workflow sent, for "discord_message" fields. */
+  discordMessage?: true;
+  /** Names something of the streamer's own account (OutputDef.ownAccount). */
+  ownAccount?: true;
   /** Left out of the value pickers, still valid where it's used (OutputDef.hidden). */
   hidden?: boolean;
   /** A fixed set of values (OutputDef.options): pickers offer a dropdown. */
@@ -55,11 +64,15 @@ export function listVariables(def: WorkflowDefinition): WorkflowVariable[] {
   const variables: WorkflowVariable[] = [];
   for (const node of def.nodes) {
     const step = getStep(node.type);
-    if (!step || step.kind === "condition") continue;
+    if (!step) continue;
     const prefix = step.kind === "trigger" ? "event" : `steps.${node.id}`;
-    for (const output of step.outputs ?? []) {
+    for (const output of outputsOf(step, node.config)) {
       const extra = {
         ...(output.person ? { person: output.person } : {}),
+        ...(output.discordPerson ? { discordPerson: output.discordPerson } : {}),
+        ...(output.discordChannel ? { discordChannel: output.discordChannel } : {}),
+        ...(output.discordMessage ? { discordMessage: output.discordMessage } : {}),
+        ...(output.ownAccount ? { ownAccount: output.ownAccount } : {}),
         ...(output.hidden ? { hidden: true } : {}),
         ...(output.options ? { options: output.options } : {}),
         ...(output.format ? { format: output.format } : {}),
@@ -75,13 +88,11 @@ export function listVariables(def: WorkflowDefinition): WorkflowVariable[] {
 }
 
 /**
- * The values a step can use when it runs: the built-in ones and those of the
- * steps before it on its way from the trigger, not its own or later ones. The
- * save check uses the same list, so a chip the builder offers is never
- * rejected on save. "Wait for something" counts on both its ways out; a step
- * that didn't work has no values for the steps on that way.
+ * The steps that ran and worked when this one starts: those on its way from
+ * the trigger, which is one of them. "Wait for something" counts on both its
+ * ways out; a step that didn't work doesn't on that way.
  */
-export function variablesBefore(def: WorkflowDefinition, nodeId: string): WorkflowVariable[] {
+export function stepsBefore(def: WorkflowDefinition, nodeId: string): Set<string> {
   const earlier = new Set<string>();
   const passed = new Set<string>();
   let into = def.edges.find((edge) => edge.to === nodeId);
@@ -91,6 +102,16 @@ export function variablesBefore(def: WorkflowDefinition, nodeId: string): Workfl
     if (kind !== "failed") earlier.add(from);
     into = def.edges.find((edge) => edge.to === from);
   }
+  return earlier;
+}
+
+/**
+ * The values a step can use when it runs: the built-in ones and those of the
+ * steps before it, not its own or later ones. The save check uses the same
+ * list, so a chip the builder offers is never rejected on save.
+ */
+export function variablesBefore(def: WorkflowDefinition, nodeId: string): WorkflowVariable[] {
+  const earlier = stepsBefore(def, nodeId);
   return listVariables(def).filter((variable) => variable.nodeId === undefined || earlier.has(variable.nodeId));
 }
 

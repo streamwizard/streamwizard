@@ -2,7 +2,7 @@ import { twitchChatMode, twitchClearChat, twitchDeleteMessage, twitchShieldMode,
 import type { ChatSettingsUpdate } from "@repo/twitch-api";
 import { defineHandler, StepError } from "../types";
 import { helixStatus, isNotAllowed, twitchFailure } from "./errors";
-import { answerLost, MAYBE_DONE, sendAgain } from "./once";
+import { sendAgain, sendAtMostOnce } from "./once";
 import { botLeftAlone, stepPersonId, stepText } from "./text";
 
 /** The chat settings one mode change sends. */
@@ -75,10 +75,9 @@ export const warnHandler = defineHandler(twitchWarn, async ({ config, scope, ctx
   if (bot) return bot;
   const reason = stepText(config.reason, scope, false, 500);
   try {
-    await services.twitch(ctx.broadcasterId).moderation.warnUser({ userId, reason: reason || "Please follow the chat rules." });
+    await sendAtMostOnce({ ctx, services }, () => services.twitch(ctx.broadcasterId).moderation.warnUser({ userId, reason: reason || "Please follow the chat rules." }));
   } catch (error) {
     if (helixStatus(error) === 400) return { skip: "Twitch didn't warn them: they may be a mod, or can't be warned." };
-    if (answerLost(error)) return MAYBE_DONE;
     return twitchFailure(error, "Warning");
   }
   return { ok: true, message: "Warned them" };

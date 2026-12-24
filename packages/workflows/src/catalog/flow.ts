@@ -3,7 +3,8 @@ import { ConditionSchema } from "../conditions/evaluate";
 import { OTHERWISE_LABEL, PathsSchema, storedPaths } from "../conditions/paths";
 import { pathShares, RandomPathsSchema, storedRandomPaths } from "../conditions/random-split";
 import { pathEdgeKind } from "../definition/schema";
-import { WAITABLE_EVENTS, type WaitableEvent } from "../waits/waits";
+import { BUTTON_EVENT, WAITABLE_EVENTS, type WaitableEvent } from "../waits/waits";
+import { BUTTON_NAME_MAX } from "./discord-fields";
 import { defineAction, defineCondition, type StepDef } from "./types";
 
 /** Longest single wait. Delays live in Redis only, so they stay short in v1. */
@@ -89,6 +90,11 @@ export const flowWait = defineAction({
   summary: (c) => `Wait ${formatSeconds(c.seconds)}`,
 });
 
+/** A label inside a sentence. Names in it, like Discord, keep their capital. */
+const midSentence = (label: string) => label.charAt(0).toLowerCase() + label.slice(1);
+
+const TWITCH_EVENTS = WAITABLE_EVENTS.map((e) => e.value).filter((event) => event !== BUTTON_EVENT);
+
 export const flowWaitFor = defineAction({
   type: "flow.wait_for",
   kind: "action",
@@ -106,6 +112,8 @@ export const flowWaitFor = defineAction({
       .string()
       .regex(/^(![A-Za-z0-9_]{1,30})?$/, "A command is ! and a word, like !yes.")
       .default(""),
+    /** Discord only: the name of a button this workflow put under a message. "" is any of them. */
+    button: z.string().trim().max(BUTTON_NAME_MAX).default(""),
     seconds: z.number().int().min(5).max(MAX_WAIT_SECONDS).default(60),
   }),
   fields: [
@@ -120,6 +128,14 @@ export const flowWaitFor = defineAction({
       ],
     },
     { key: "command", label: "Command", input: "text", placeholder: "!yes", help: "Only a message starting with this. Leave empty for any message.", showWhen: { key: "event", in: ["stream.chat_message"] } },
+    {
+      key: "button",
+      label: "Button name",
+      input: "text",
+      placeholder: "join",
+      help: "Only counts under a message this workflow sent in this run. Leave empty for any of its buttons.",
+      showWhen: { key: "event", in: [BUTTON_EVENT] },
+    },
     { key: "seconds", label: "Give up after", input: "duration_seconds", min: 5, max: MAX_WAIT_SECONDS },
   ],
   initialConfig: { event: "stream.follow", who: "same", command: "", seconds: 300 },
@@ -129,10 +145,12 @@ export const flowWaitFor = defineAction({
   ],
   outputs: [
     { key: "name", label: "Their name", type: "string" },
-    { key: "id", label: "Their Twitch id", type: "string", person: "Person who did it", hidden: true },
-    { key: "text", label: "What they wrote", type: "string" },
+    { key: "id", label: "Their Twitch id", type: "string", person: "Person who did it", hidden: true, showWhen: { key: "event", in: TWITCH_EVENTS } },
+    { key: "id", label: "Their Discord id", type: "string", discordPerson: "Person who pressed it", hidden: true, showWhen: { key: "event", in: [BUTTON_EVENT] } },
+    { key: "text", label: "What they wrote", type: "string", showWhen: { key: "event", in: TWITCH_EVENTS } },
+    { key: "button", label: "Button they pressed", type: "string", showWhen: { key: "event", in: [BUTTON_EVENT] } },
   ],
-  summary: (c) => `Wait up to ${formatSeconds(c.seconds)} for ${(WAITABLE_EVENTS.find((e) => e.value === c.event)?.label ?? "it").toLowerCase()}`,
+  summary: (c) => `Wait up to ${formatSeconds(c.seconds)} for ${midSentence(WAITABLE_EVENTS.find((e) => e.value === c.event)?.label ?? "it")}`,
 });
 
 export const flowEnd = defineAction({

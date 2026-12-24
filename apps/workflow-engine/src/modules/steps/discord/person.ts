@@ -1,0 +1,44 @@
+import { DiscordApi, type DiscordMember } from "@repo/discord-api";
+import type { LinkedViewer } from "@repo/supabase/queries/discord/servers/viewers";
+import { isSnowflake } from "@repo/schemas/ids";
+import type { TemplateScope } from "@repo/workflows/variables/resolve";
+import { stepPersonId, stepText } from "../twitch/text";
+import type { StepContext } from "../types";
+import type { DiscordServices } from "./services";
+
+/**
+ * Who a Discord step is about. From a Twitch account to a Discord one goes
+ * only through `linkedViewer`, which knows nobody who isn't in one of the
+ * streamer's own servers. Somebody like that reads the same as somebody who
+ * never linked, and every sentence about them says both.
+ */
+export const NOT_LINKED = "They haven't linked Discord and Twitch, or they aren't in your Discord server.";
+
+export type StepPerson = { discordUserId: string | null; twitchUserId: string | null };
+
+type Picked = { personFrom: "discord" | "twitch"; memberId: string; userId: string };
+
+/** A Discord account's id from a member field, or null when it isn't one. */
+export function stepMemberId(template: string, scope: TemplateScope): string | null {
+  const id = stepText(template, scope, false, 50);
+  return isSnowflake(id) ? id : null;
+}
+
+/** Both accounts of the person, as far as this streamer may know them in that server. Null when the setting gave nobody. */
+export async function pickedPerson(discord: Pick<DiscordServices, "linkedViewer">, { userId }: Pick<StepContext, "userId">, config: Picked, scope: TemplateScope, serverId: string): Promise<StepPerson | null> {
+  const here = (viewer: LinkedViewer | null) => (viewer?.guildIds.includes(serverId) ? viewer : null);
+  if (config.personFrom === "discord") {
+    const discordUserId = stepMemberId(config.memberId, scope);
+    if (!discordUserId) return null;
+    return { discordUserId, twitchUserId: here(await discord.linkedViewer(userId, { discordUserId }))?.twitch_user_id ?? null };
+  }
+  const twitchUserId = stepPersonId(config.userId, scope);
+  if (!twitchUserId) return null;
+  return { twitchUserId, discordUserId: here(await discord.linkedViewer(userId, { twitchUserId }))?.discord_user_id ?? null };
+}
+
+/** Somebody in a server, or null when they aren't in it. */
+export const memberOf = (serverId: string, discordUserId: string): Promise<DiscordMember | null> => new DiscordApi({ guildId: serverId }).guilds.getMember(discordUserId);
+
+/** The name people see in that server. */
+export const memberName = ({ nick, user }: DiscordMember): string => nick ?? user.global_name ?? user.username;

@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { DiscordRateLimitError, DiscordWebhookGoneError, DiscordWebhookRefusedError, DiscordWebhookRequestError } from "@repo/discord-api";
+import { createRateLimits } from "@/modules/limits/rate";
+import { memoryStore } from "@/modules/limits/test-kit";
 import { ctx, scope, servicesWith } from "../twitch/test-kit";
 import { DiscordEmbedSchema } from "@repo/workflows/catalog/discord";
 import { StepError } from "../types";
@@ -44,6 +46,15 @@ describe("Post to Discord", () => {
     for (const error of [new DiscordWebhookRequestError("ECONNREFUSED"), new DiscordWebhookRequestError("status", 503)]) {
       await expect(webhookPostHandler.run({ config, scope, ctx, services: services(async () => Promise.reject(error)) })).rejects.toMatchObject({ retryable: true });
     }
+  });
+
+  test("a post isn't sent again when the engine stops right after Discord took it", async () => {
+    let sent = 0;
+    const s = { ...services(async () => (sent++, { id: "m1" })), lostAnswers: createRateLimits(memoryStore()).lostAnswers };
+    const run = () => webhookPostHandler.run({ config, scope, ctx, services: s });
+    expect(await run()).toMatchObject({ ok: true });
+    expect(await run()).toEqual({ skip: expect.stringContaining("may not have happened") });
+    expect(sent).toBe(1);
   });
 
   test("a forum channel's webhook and a plain refusal each say what is wrong", async () => {

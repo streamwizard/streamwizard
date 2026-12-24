@@ -17,6 +17,8 @@ roles.deleteWhere((key) => key.startsWith(guildId)); // a prefix
 roles.clear();                                       // everything
 ```
 
+- `delete`, `deleteWhere` and `clear` are for a value that changed: a load that is running then isn't
+  kept, and the next `fetch` loads again.
 - Expiry is lazy (checked on read), so there is no timer to leak.
 - `null` is a cached negative result (its own `negativeTtlMs`); `undefined` from `get()` means
   "not cached".

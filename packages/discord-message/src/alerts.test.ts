@@ -1,6 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import type { DiscordMessageBody, DiscordMessageComponent } from "@repo/discord-api";
-import { buildEndedAlert, buildLiveAlert, buildUpdatedAlert, type LiveAlertInput } from "./alerts";
+import {
+  alertStream,
+  buildEndedAlert,
+  buildLiveAlert,
+  buildUpdatedAlert,
+  liveAlertInput,
+  PREVIEW_AFTER_MS,
+  sampleAlertFacts,
+  type AlertFacts,
+  type LiveAlertInput,
+} from "./alerts";
 import { COMPONENTS_V2_FLAG, countComponents, countText, type ComponentsPayload } from "./components";
 
 const ROLE_ID = "123456789012345678";
@@ -160,5 +170,47 @@ describe("the end", () => {
 
   test("an unknown length isn't made up", () => {
     expect(texts(buildEndedAlert({ ...live(), lengthSeconds: null }))[1]).toBe("**Wumpus** was live on Twitch\nElden Ring");
+  });
+});
+
+describe("the input from what Twitch says", () => {
+  const startedAt = new Date("2027-03-01T20:00:00Z");
+  const facts: AlertFacts = {
+    login: "wumpus",
+    name: "Wumpus",
+    avatarUrl: null,
+    title: "First playthrough",
+    game: "Elden Ring",
+    boxArtUrl: "https://static-cdn.jtvnw.net/ttv-boxart/1-{width}x{height}.jpg",
+    startedAt,
+  };
+  const pictureOf = (now: Date) => {
+    const found = /"url":"(https:\/\/static-cdn[^"]+)"/.exec(json(buildLiveAlert(liveAlertInput(facts, "", now), null)));
+    return found?.[1];
+  };
+
+  test("a stream that just started shows the game's cover, and later its own picture, a new one each time", () => {
+    const [ready, later] = [PREVIEW_AFTER_MS, PREVIEW_AFTER_MS + 10 * 60_000].map((after) => new Date(startedAt.getTime() + after));
+    expect(pictureOf(startedAt)).toBe(BOX_ART);
+    expect(pictureOf(ready!)).toStartWith(`${PREVIEW}?t=`);
+    expect(pictureOf(later!)).toStartWith(`${PREVIEW}?t=`);
+    expect(pictureOf(later!)).not.toBe(pictureOf(ready!));
+  });
+
+  test("names the channel, with a link to it", () => {
+    expect(alertStream(facts)).toEqual({
+      streamer: "Wumpus",
+      url: "https://twitch.tv/wumpus",
+      title: "First playthrough",
+      game: "Elden Ring",
+      avatarUrl: null,
+    });
+  });
+
+  test("the sample is a whole post without a stream", () => {
+    const post = buildLiveAlert(liveAlertInput(sampleAlertFacts({ login: "wumpus", name: "Wumpus", avatarUrl: null }), "{streamer} plays {game}"), null);
+    expect(texts(post)).toContain("Wumpus plays Just Chatting");
+    expect(json(post)).not.toContain("{width}");
+    expect(json(post)).toContain("https://twitch.tv/wumpus");
   });
 });

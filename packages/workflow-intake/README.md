@@ -1,6 +1,6 @@
 # @repo/workflow-intake
 
-Hands events to the workflow engine's `workflow-events` queue (BullMQ in the engine's Redis). Used by every service that receives events workflows can start on: the bot (EventSub notifications) and rest-api (`stream.online` / `stream.offline` from its webhook).
+Hands events to the workflow engine's `workflow-events` queue (BullMQ in the engine's Redis). Used by every service that receives events workflows can start on: the bot (EventSub notifications), rest-api (`stream.online` / `stream.offline` from its webhook) and discord-bot (what happens in a streamer's Discord server).
 
 ```ts
 import { createLiveWorkflowIntake } from "@repo/workflow-intake/live";
@@ -9,7 +9,8 @@ import { createLiveWorkflowIntake } from "@repo/workflow-intake/live";
 const intake = createLiveWorkflowIntake({ redisUrl: env.REDIS_URL, client: supabase, source: "rest-api" });
 
 await intake?.send(notification); // a raw EventSub notification (mapped with @repo/workflows/events/twitch)
-await intake?.submit(userId, event); // a neutral event the caller built, for the user whose channel it is
+await intake?.submit(userId, event); // a neutral event the caller built, for the user whose channel it is (Discord: @repo/workflows/events/discord)
+await intake?.handIn(userId, event); // the same for discord-bot, which keeps the live workflows itself: no lookup, false when the queue didn't take it
 await intake?.close();
 ```
 

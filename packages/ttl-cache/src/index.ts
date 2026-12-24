@@ -80,7 +80,7 @@ export class TtlCache<V> {
       return undefined;
     }
     if (hit.expiresAt <= this.now()) {
-      this.delete(key);
+      this.drop(key);
       this.misses++;
       return undefined;
     }
@@ -95,7 +95,7 @@ export class TtlCache<V> {
   set(key: string, value: V | null, options: { ttlMs?: number; expiresAt?: number } = {}): void {
     const bytes = this.byteLimit ? key.length + (value === null ? 0 : this.byteLimit.of(value)) : 0;
     if (this.byteLimit) {
-      this.delete(key);
+      this.drop(key);
       if (bytes > this.byteLimit.max) return;
       while (this.totalBytes + bytes > this.byteLimit.max) this.deleteOldest();
     }
@@ -107,23 +107,35 @@ export class TtlCache<V> {
 
   private deleteOldest(): void {
     const oldest = this.entries.keys().next();
-    if (!oldest.done) this.delete(oldest.value);
+    if (!oldest.done) this.drop(oldest.value);
   }
 
-  delete(key: string): void {
+  private drop(key: string): void {
     this.totalBytes -= this.entries.get(key)?.bytes ?? 0;
     this.entries.delete(key);
   }
 
-  /** Drops every entry whose key matches, e.g. all commands of one guild. */
+  /**
+   * For a value that changed. A `fetch` that is loading right now may still
+   * have read the old one, so what it brings isn't kept, and the next `fetch`
+   * loads again.
+   */
+  delete(key: string): void {
+    this.drop(key);
+    this.inFlight.delete(key);
+  }
+
+  /** `delete` for every key that matches, e.g. all commands of one guild. */
   deleteWhere(predicate: (key: string) => boolean): void {
-    for (const key of this.entries.keys()) {
+    for (const key of [...this.entries.keys(), ...this.inFlight.keys()]) {
       if (predicate(key)) this.delete(key);
     }
   }
 
+  /** `delete` for every key. */
   clear(): void {
     this.entries.clear();
+    this.inFlight.clear();
     this.totalBytes = 0;
   }
 
@@ -142,13 +154,14 @@ export class TtlCache<V> {
     const existing = this.inFlight.get(key);
     if (existing) return existing;
 
-    const promise = loader()
+    const isCurrent = () => this.inFlight.get(key) === promise;
+    const promise: Promise<V | null> = loader()
       .then((value) => {
-        this.set(key, value);
+        if (isCurrent()) this.set(key, value);
         return value;
       })
       .finally(() => {
-        this.inFlight.delete(key);
+        if (isCurrent()) this.inFlight.delete(key);
       });
 
     this.inFlight.set(key, promise);

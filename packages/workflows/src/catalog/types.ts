@@ -10,8 +10,12 @@ import type { NeutralEvent, NeutralEventType } from "../events/types";
  */
 
 export type StepProvider = "twitch" | "overlay" | "obs" | "camera" | "discord" | "flow";
-/** The paid products a step can need, with the name the streamer knows them by. */
-export const STEP_PRODUCTS = { cloud_obs: "Cloud OBS" } as const;
+/**
+ * The products a step can need, with the name the streamer knows them by. It
+ * is read after "comes with" and "needs". Nobody can buy the Discord bot: an
+ * account is invited, and the name says so wherever the step is shown.
+ */
+export const STEP_PRODUCTS = { cloud_obs: "Cloud OBS", discord_bot: "the Discord bot (invite only)" } as const;
 export type StepProduct = keyof typeof STEP_PRODUCTS;
 
 export type StepKind = "trigger" | "condition" | "action";
@@ -38,9 +42,24 @@ export type FieldInput =
   | "image" // a picture from the streamer's media library, stored as its CDN link
   | "sound" // a sound from the streamer's media library, stored as its CDN link
   | "video" // a video from the streamer's media library, stored as its CDN link
-  | "discord_embed" // "Post to Discord": an optional embed, every text a template (catalog/discord.ts)
+  | "discord_embed" // an optional embed under a Discord message, every text a template (catalog/discord.ts)
+  | "discord_server" // one of the streamer's Discord servers, stored as its id; "" is all of them, or the only one
+  | "discord_channel" // a text or announcement channel of their servers, stored as its id, or a channel or thread of the workflow (an output with `discordChannel`) as "{{ … }}"
+  | "discord_forum" // a forum channel of their servers, stored as its id
+  | "discord_tags" // tags of the forum picked in the step's `channelId`, stored as a list of their ids
+  | "discord_role" // a role of their servers, stored as its id
+  | "discord_user" // a member of their server: an output with `discordPerson` as "{{ event.member.id }}", or a Discord account's id
+  | "discord_message" // a message this workflow sent: an output with `discordMessage` as "{{ steps.n2.messageId }}"
+  | "discord_ping" // who a Discord message pings (catalog/discord-fields.ts `readPing`)
+  | "discord_buttons" // the buttons under a Discord message (catalog/discord-fields.ts)
   | "schedule" // "On a schedule": days, time and timezone in one value (schedule/schedule.ts)
   | "choices"; // a short list of plain-text answers (poll choices, prediction outcomes); FieldDef min/max is the count
+
+/** Counts only while another setting has one of these values. */
+export type ShowWhen = { key: string; in: readonly string[] };
+
+/** One choice of a "select" field. `product`: it only works with this product, like the step's own `requires`. */
+export type FieldOption = { value: string; label: string; product?: StepProduct };
 
 export type FieldDef = {
   key: string;
@@ -50,7 +69,7 @@ export type FieldDef = {
   placeholder?: string;
   /** Hidden behind "More options". */
   advanced?: boolean;
-  options?: readonly { value: string; label: string }[];
+  options?: readonly FieldOption[];
   /** A reward picker that lists only rewards StreamWizard made (the ones workflows may change), with a button to make one. */
   streamwizardRewards?: boolean;
   /** Holds a secret (a webhook URL's token): never shown back in full, and the panel's box hides it. */
@@ -61,11 +80,15 @@ export type FieldDef = {
   testTagged?: boolean;
   /** A template field holding a Twitch channel name or category: the panel checks typed text against Twitch and suggests matches. */
   twitchLookup?: "channel" | "category";
+  /** A role the bot puts on or takes off, so the picker only offers the ones it may (whyRoleNotAllowed). Without it any role will do. */
+  assignable?: boolean;
   /** Lowest and highest value a number or duration field accepts. */
   min?: number;
   max?: number;
   /** Shown only while another setting has one of these values ("How much time?" only for adding or taking off). */
-  showWhen?: { key: string; in: readonly string[] };
+  showWhen?: ShowWhen;
+  /** Settings that belong to what is picked here (the tags of a forum): the builder empties them when this one changes. */
+  clears?: readonly string[];
 };
 
 type FieldSchema = { safeParse(value: unknown): { success: boolean; data?: unknown } };
@@ -77,8 +100,8 @@ export function fieldDefault(step: Pick<StepDef, "config"> | undefined, key: str
   return parsed?.success ? parsed.data : undefined;
 }
 
-/** Whether a field counts with these settings: without `showWhen` always. A setting left unset counts as its default. */
-export function isFieldShown(field: FieldDef, config: Record<string, unknown>, step?: Pick<StepDef, "config">): boolean {
+/** Whether a field (or an output) counts with these settings: without `showWhen` always. A setting left unset counts as its default. */
+export function isFieldShown(field: { showWhen?: ShowWhen }, config: Record<string, unknown>, step?: Pick<StepDef, "config">): boolean {
   if (!field.showWhen) return true;
   const { key } = field.showWhen;
   return field.showWhen.in.includes(String(config[key] ?? fieldDefault(step, key) ?? ""));
@@ -93,6 +116,18 @@ export type OutputDef = {
   /** Set on a Twitch user id: who it is, as a noun without "the" ("Raider"), so "user" fields can offer it as "The raider". */
   person?: string;
   /**
+   * Set on a Discord user id: who it is, worded like `person` ("Member"), for
+   * "discord_user" fields. Never next to `person`: the two are different
+   * accounts, and an id of one means nothing on the other.
+   */
+  discordPerson?: string;
+  /** Set on the id of a Discord channel or thread: what it is ("Channel of the command"), for "discord_channel" fields. */
+  discordChannel?: string;
+  /** The id of a Discord message the workflow sent itself, for "discord_message" fields. */
+  discordMessage?: true;
+  /** Names something of the streamer's own account (their server, a channel, a role): a shared check doesn't say what it compares with. */
+  ownAccount?: true;
+  /**
    * Left out of the value pickers (@ list, condition values): a username that
    * only differs from the display name in case, an id nobody reads. Still valid
    * in templates and conditions, so workflows that use it keep working.
@@ -102,6 +137,8 @@ export type OutputDef = {
   options?: readonly { value: string; label: string }[];
   /** A text that is a time of day ("20:00"): checks can ask whether it's before or after another. */
   format?: "time";
+  /** Only given while a setting has one of these values. The same key can be there twice, once per kind of value ("Wait for something"). */
+  showWhen?: ShowWhen;
 };
 
 type StepBase<C extends z.ZodType> = {
@@ -140,7 +177,7 @@ export type TriggerDef<C extends z.ZodType = z.ZodType> = StepBase<C> & {
   kind: "trigger";
   /**
    * `scopes`: what the token needs before Twitch sends this event at all (its EventSub subscription's scope).
-   * `product`: a paid product the streamer needs besides their workflow plan.
+   * `product`: a product the streamer needs besides their workflow plan.
    */
   requires?: { scopes?: readonly TwitchScope[]; product?: StepProduct };
   event: NeutralEventType;
@@ -156,7 +193,7 @@ export type ConditionDef<C extends z.ZodType = z.ZodType> = StepBase<C> & {
 export type ActionDef<C extends z.ZodType = z.ZodType> = StepBase<C> & {
   kind: "action";
   outputs?: readonly OutputDef[];
-  /** `product`: a paid product the streamer needs besides their workflow plan. */
+  /** `product`: a product the streamer needs besides their workflow plan. */
   requires?: { scopes?: readonly TwitchScope[]; product?: StepProduct };
   /** Config keys that point at an overlay element; saved to workflow_resource_refs. */
   overlayItemKeys?: readonly string[];
@@ -167,6 +204,12 @@ export type ActionDef<C extends z.ZodType = z.ZodType> = StepBase<C> & {
 };
 
 export type StepDef = TriggerDef | ConditionDef | ActionDef;
+
+/** The values a step gives with these settings. */
+export function outputsOf(step: StepDef, config: Record<string, unknown>): readonly OutputDef[] {
+  if (step.kind === "condition") return [];
+  return (step.outputs ?? []).filter((output) => isFieldShown(output, config, step));
+}
 
 export function defineTrigger<C extends z.ZodType>(def: TriggerDef<C>): TriggerDef<C> {
   return def;

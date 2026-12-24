@@ -26,12 +26,25 @@ export interface DiscordGuild {
   approximate_presence_count?: number;
 }
 
+/** A tag that posts in a forum or media channel can have. */
+export interface DiscordForumTag {
+  id: string;
+  /** Up to 20 characters. */
+  name: string;
+  /** Only who has Manage Threads may put it on a post. */
+  moderated: boolean;
+}
+
 export interface DiscordChannel {
   id: string;
   name: string;
   type: number;
   parent_id: string | null;
   position: number;
+  /** Discord's channel flags as one number (`forumNeedsTag`). */
+  flags?: number;
+  /** The tags of a forum or media channel, at most 20. */
+  available_tags?: DiscordForumTag[];
 }
 
 /** What a role or a member may do in one channel. */

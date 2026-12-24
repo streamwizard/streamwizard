@@ -21,6 +21,7 @@ export {
   type DiscordErrorKind,
 } from "./errors";
 export type { DiscordApiConfig } from "./guilds/client";
+export { createServerLeaver, type ServerLeaverOptions, type ServerToLeave } from "./guilds/leave-server";
 export { DiscordEventStatus, type DiscordEventChanges, type DiscordEventInput, type DiscordScheduledEvent } from "./guilds/events";
 export {
   DiscordChannelType,
@@ -28,6 +29,7 @@ export {
   type DiscordChannel,
   type DiscordCreateChannelInput,
   type DiscordCreateRoleInput,
+  type DiscordForumTag,
   type DiscordGuild,
   type DiscordInvite,
   type DiscordMember,
@@ -46,11 +48,14 @@ export {
 export {
   createDiscordForumPost,
   createDiscordThread,
+  deleteDiscordThread,
+  forumNeedsTag,
   type DiscordCreateThreadInput,
   type DiscordForumPost,
   type DiscordForumPostInput,
   type DiscordThread,
 } from "./channels/threads";
+export { readServerRoles, type ServerRoles } from "./roles/server-roles";
 export { deleteDiscordChannelMessage, editDiscordChannelMessage, sendDiscordChannelMessage } from "./messages/channel";
 export {
   DiscordButtonStyle,
@@ -80,7 +85,7 @@ export {
   DiscordWebhookRequestError,
   type DiscordWebhookMessage,
 } from "./messages/webhook";
-export { getDiscordTokenOwner } from "./token-owner";
+export { type DiscordConnection, getDiscordTokenConnections, getDiscordTokenOwner } from "./token-owner";
 
 /** One server, seen by the bot. */
 export class DiscordApi {

@@ -3,11 +3,13 @@ import {
   createDiscordForumPost,
   createDiscordInvite,
   createDiscordThread,
+  deleteDiscordThread,
   DiscordChannelType,
   DiscordErrorCode,
   DiscordForbiddenError,
   DiscordMessageFlag,
   DiscordUnknownChannelError,
+  forumNeedsTag,
   getDiscordChannel,
   getDiscordChannelMemberPermissions,
   renameDiscordChannel,
@@ -88,5 +90,17 @@ describe("threads", () => {
     });
     expect(discord.last()).toMatchObject({ method: "POST", path: "/channels/4/threads" });
     expect(discord.last().body).toEqual({ name: "Tonight", message, applied_tags: ["70"] });
+  });
+
+  test("a forum asks for a tag only with its own flag for that", () => {
+    expect([{}, { flags: 0 }, { flags: 1 << 1 }, { flags: 1 << 4 }, { flags: (1 << 4) | (1 << 15) }].map(forumNeedsTag)).toEqual([false, false, false, true, true]);
+  });
+
+  test("go with everything in them, and one that is gone already says so", async () => {
+    discord.answer(200, { id: "9" });
+    await deleteDiscordThread("9", "Workflow");
+    expect(discord.last()).toMatchObject({ method: "DELETE", path: "/channels/9" });
+    discord.refuse(404, DiscordErrorCode.UnknownChannel);
+    await expect(deleteDiscordThread("9")).rejects.toBeInstanceOf(DiscordUnknownChannelError);
   });
 });

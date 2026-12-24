@@ -1,0 +1,60 @@
+import { describe, expect, test } from "bun:test";
+import { eventJobId } from "../queues";
+import { eventActor, eventMember, eventPerson } from "./person";
+import { accountLinked, buttonClicked, commandUsed, memberJoined, roleChanged } from "./discord";
+import { COMMAND_TEXT_MAX, eventProvider, type NeutralEvent, NeutralEventSchema } from "./types";
+
+const at = new Date("2026-12-24T20:00:30.000Z");
+const e = { broadcasterId: "12345", server: { id: "100000000000000001", name: "Server" }, member: { id: "200000000000000002", name: "Mem" }, at };
+const channel = { id: "300000000000000003", name: "general" };
+const role = { id: "400000000000000004", name: "VIP" };
+const user = { id: "777", login: "viewer", name: "Viewer" };
+
+const later = (seconds: number) => ({ ...e, at: new Date(at.getTime() + seconds * 1000) });
+
+const EVENTS: NeutralEvent[] = [
+  commandUsed({ ...e, interactionId: "900000000000000001", channel, command: "vote", text: "Tetris" }),
+  buttonClicked({ ...e, interactionId: "900000000000000002", channel, messageId: "500000000000000005", button: "join" }),
+  memberJoined(e),
+  roleChanged({ ...e, role, change: "gained" }),
+  roleChanged({ ...e, role, change: "lost" }),
+  accountLinked({ ...e, user }),
+];
+
+describe("events from a Discord server", () => {
+  test("each is a valid event for the streamer's own Twitch channel, with a job id of its own that BullMQ takes", () => {
+    for (const event of EVENTS) {
+      expect(NeutralEventSchema.parse(event)).toEqual(event);
+      expect([event.provider, eventProvider(event.type), event.broadcasterId]).toEqual(["discord", "discord", "12345"]);
+      expect(eventJobId(event)).toMatch(/^evt_discord_[^:]+$/);
+    }
+    expect(new Set(EVENTS.map(eventJobId)).size).toBe(EVENTS.length);
+  });
+
+  test("the same thing handed in twice has the same id, happening again a new one", () => {
+    expect(memberJoined({ ...e }).id).toBe(memberJoined(e).id);
+    expect(memberJoined(later(5)).id).not.toBe(memberJoined(e).id);
+    expect(accountLinked({ ...later(5), user }).id).not.toBe(accountLinked({ ...e, user }).id);
+  });
+
+  test("a role that goes on and off starts a workflow at most once a minute each way", () => {
+    const gained = (seconds: number, change: "gained" | "lost" = "gained") => roleChanged({ ...later(seconds), role, change }).id;
+    expect(gained(20)).toBe(gained(0));
+    expect(gained(40)).not.toBe(gained(0));
+    expect(gained(0, "lost")).not.toBe(gained(0));
+  });
+
+  test("long names and texts are cut, so the event stays valid", () => {
+    const long = commandUsed({ ...e, server: { ...e.server, name: "x".repeat(300) }, interactionId: "900000000000000001", channel, command: "vote", text: ` ${"y".repeat(5000)}` });
+    expect(NeutralEventSchema.safeParse(long).success).toBe(true);
+    expect(long.data.text.length).toBe(COMMAND_TEXT_MAX);
+  });
+
+  test("a member is never taken for a Twitch viewer; linking their accounts is the one event with both", () => {
+    for (const event of EVENTS) {
+      expect(eventMember(event)).toEqual(e.member);
+      expect(eventActor(event)).toEqual(e.member);
+      expect(eventPerson(event)).toEqual(event.type === "discord.account_linked" ? user : null);
+    }
+  });
+});

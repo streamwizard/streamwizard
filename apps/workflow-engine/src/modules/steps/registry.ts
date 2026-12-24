@@ -8,6 +8,12 @@ import { setSourceHandler, switchSceneHandler } from "./obs/cloud-obs";
 import { markerHandler } from "./twitch/marker";
 import { sendChatHandler } from "./twitch/send-chat";
 import { shoutoutHandler } from "./twitch/shoutout";
+import { createEventHandler } from "./discord/events";
+import { createForumPostHandler } from "./discord/forum";
+import { lookupMemberHandler, lookupTwitchHandler } from "./discord/lookups";
+import { deleteDiscordMessageHandler, editMessageHandler, sendMessageHandler } from "./discord/messages";
+import { giveRoleHandler, removeRoleHandler } from "./discord/roles";
+import { createThreadHandler } from "./discord/threads";
 import { webhookPostHandler } from "./discord/webhook-post";
 import { channelInfoHandler } from "./twitch/channel-info";
 import { runAdHandler, snoozeAdHandler } from "./twitch/ads";
@@ -85,6 +91,16 @@ const HANDLERS: readonly BoundHandler[] = [
   latestFollowerHandler,
   charityNowHandler,
   webhookPostHandler,
+  sendMessageHandler,
+  editMessageHandler,
+  deleteDiscordMessageHandler,
+  createThreadHandler,
+  createForumPostHandler,
+  createEventHandler,
+  giveRoleHandler,
+  removeRoleHandler,
+  lookupMemberHandler,
+  lookupTwitchHandler,
   playClipHandler,
   showMessageHandler,
   playSoundHandler,

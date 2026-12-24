@@ -35,10 +35,14 @@ export type TwitchNotificationInput = {
 const TRIGGER_TYPES: ReadonlySet<string> = new Set(TWITCH_TRIGGER_SUBSCRIPTIONS);
 
 export function createWorkflowIntake(deps: WorkflowIntakeDeps) {
+  /** Queues an event the caller knows a workflow listens to, or a run may wait for. Nothing is looked up. */
+  const queueKnown = (userId: string, event: NeutralEvent): Promise<void> =>
+    deps.queue({ event, userId, chainDepth: 0, test: false }, eventJobId(event));
+
   /** Queues an event for the owner of its channel. Returns whether a job was queued. */
   async function queueFor(userId: string, event: NeutralEvent): Promise<boolean> {
     if (!(await deps.activeEventTypes(userId)).includes(event.type)) return false;
-    await deps.queue({ event, userId, chainDepth: 0, test: false }, eventJobId(event));
+    await queueKnown(userId, event);
     return true;
   }
 
@@ -67,7 +71,7 @@ export function createWorkflowIntake(deps: WorkflowIntakeDeps) {
     return queueFor(userId, event);
   }
 
-  return { handleTwitch, submit: queueFor };
+  return { handleTwitch, submit: queueFor, queueKnown };
 }
 
 export type WorkflowIntake = ReturnType<typeof createWorkflowIntake>;
