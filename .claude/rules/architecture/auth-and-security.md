@@ -88,7 +88,7 @@ Both kinds of node work the same (`queries/obs-nodes/node-keys.ts`, actions in w
 ## Ingest nodes
 
 1. The install script claims the node (`POST /api/ingest-nodes/claim`) with a one-time claim token and gets the node's API key.
-2. With that key the node opens and ends sessions and posts stats on rest-api. rest-api registers each session with ws-server (`/internal/ingest-sessions`, scope `ingest-sessions`).
+2. With that key the node opens and ends sessions and posts stats on rest-api. rest-api registers each session with ws-server (`/internal/ingest-sessions`, scope `ingest-sessions`). With the same scope it asks ws-server to pass a delay reset on to the node of a running session (`/internal/ingest-sessions/:id/reset-latency`).
 3. Before every WebSocket dial the node asks `POST /api/ingest-nodes/me/ws-token` for a fresh token and connects with `role=ingest-node`. It only ever sends session ids; ws-server looks up the user and stream key itself, so a node can't send stats into someone else's room.
 4. Deleting a node or revoking its key in web-admin closes its socket (`/internal/ingest-nodes/:id/revoke`), and rest-api stops signing tokens for it. Its API key stops working on rest-api within a minute. ws-server checks the nodes of its open sockets once a minute too.
 5. The address a node reports for OBS to fetch its feed from (`PATCH /api/ingest-nodes/me`) has to be a tailnet IPv4 address (`isTailnetIpv4` in `@repo/schemas/tailnet`); local development takes any IPv4 address. Instances reach no other private range (`instance-firewall.sh`). web-admin marks a stored address outside it. With the same call the ingest reports its version at each start.

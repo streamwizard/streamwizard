@@ -76,3 +76,11 @@ test("a sample of a stream is one point with the tags and fields older nodes wri
     /^ingest_stream,protocol=swl,session_id=session-1,stream_key_id=key-1,user_id=user-1 feed_state="live",kbps=4500,label="My phone",loss_pct=0.5( \d+)?$/,
   );
 });
+
+test("the numbers older nodes don't have are fields of the point too", () => {
+  written.length = 0;
+  const added = { latency_start_ms: 1500, fps: 59.9, frames_lost: 2, freeze_ms: 40, target_kbps: 6000, floor_kbps: 800, links: 2, links_alive: 1 };
+  trackIngestStream("user-1", { session_id: "session-1", protocol: "swl", ...added });
+  const fields = written[0]!.line!.split(" ")[1]!.split(",");
+  expect(fields.sort()).toEqual(Object.entries(added).map(([name, value]) => `${name}=${value}`).sort());
+});

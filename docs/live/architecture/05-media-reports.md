@@ -48,8 +48,9 @@ ws-server also writes `ingest_stream` for these nodes (SW-883): one point
 per `ingest_stats` frame of a running session, so one per second and
 session, with ingest-control's tags (`session_id`, `user_id`, `protocol`,
 `stream_key_id`) and fields. It takes only the field names it knows
-(`STREAM_FIELDS` in `packages/metrics/src/ingest-metrics.ts`), and the
-fields of SWIRL-485 are not among them. ingest-control writes its own
+(`STREAM_FIELDS` in `packages/metrics/src/ingest-metrics.ts`): those of
+ingest-control, `latency_start_ms` and the fields of SWIRL-485. A new number
+in the `stats` needs its name there. ingest-control writes its own
 points and sends no `node_health`, so ws-server starts with these points
 only after the first `node_health` on a socket. No session has them twice.
 The ingest sends `node_health` only while its dispatcher heartbeat is
@@ -73,10 +74,12 @@ stops leaves its rows open: `ingest.node_silent` is then the one alert,
 and the streams on that node get none of their own.
 What ingest-control did and the Rust ingest still does not: host CPU,
 memory, disk and bandwidth fields in `host_system` (those rules stay
-quiet for Rust nodes), and no `reset_latency` reply
-(SWIRL-375's reset was removed with it; SWIRL-426 brings a new trigger). The rest
-of this section describes the stats of ingest-media and ingest-control,
-which the field mapping below still follows.
+quiet for Rust nodes), and no reply to `reset_latency`. It takes that frame
+from ws-server's `POST /internal/ingest-sessions/:id/reset-latency` (SWIRL-426,
+§4.5), which answers rest-api by itself: 200 when the node's socket took the
+frame, 404 for a session that isn't running, 503 when the node isn't connected.
+The rest of this section describes the stats of ingest-media and
+ingest-control, which the field mapping below still follows.
 
 **ingest-media's stats.** One sample per second and session.
 `session_id` and `user_id` are UUIDs (the `ingest_sessions` row and its
@@ -122,7 +125,10 @@ rest-api closes the row, which sends `streamwizard.ingest_session_ended`.
   so independent of the media plane, and by ws-server for the Rust ingest),
   `ingest.stream_stall` (an open `ingest_sessions` row older than 2 min
   without a `kbps` > 0 point in the last 2 min, on a node that isn't
-  silent), CPU, RAM, disk, bandwidth.
+  silent), CPU, RAM, disk, bandwidth, and four on the numbers of the Rust
+  ingest's health frames: `ingest.clock_drift`, `ingest.clock_error`,
+  `ingest.sessions_refused_full` and `ingest.lookup_failures`
+  (SWIRL-151, §5.3).
 
 **Our stats, field by field** (`stats_bridge::swl_stats`; "window" = since
 the previous sample):

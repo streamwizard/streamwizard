@@ -93,6 +93,23 @@ export const STREAM_MIN_FRAMES = 900;
 export const STREAM_RECONNECT_LOOP_COUNT = 3;
 export const STREAM_RECONNECT_LOOP_WINDOW_MIN = 10;
 export const INGEST_STALL_MIN_SESSION_AGE_MS = 2 * 60 * 1000;
+// What an ingest node says in its health frames (ingest.clock_* and the two counting rules).
+/** How far a phone's clock and the node's drift apart. Real ones stay under 100
+ * ppm, and the playout clock follows at most 500 ppm. */
+export const INGEST_CLOCK_DRIFT_WARN_PPM = 200;
+export const INGEST_CLOCK_DRIFT_CRIT_PPM = 450;
+/** How far the playout clock is off its target. The ingest logs a warning of its
+ * own from 100 ms; half a second is a delay the viewer notices. */
+export const INGEST_CLOCK_ERROR_WARN_MS = 100;
+export const INGEST_CLOCK_ERROR_CRIT_MS = 500;
+/** How far back the counting rules look. */
+export const INGEST_COUNTER_WINDOW = "5m";
+/** Sessions refused because the node was full. The node counts each session
+ * once, so one phone that keeps trying doesn't get here. */
+export const INGEST_REFUSED_FULL_WARN = 20;
+/** Session checks at rest-api without a usable answer. */
+export const INGEST_LOOKUP_FAILURES_WARN = 5;
+export const INGEST_LOOKUP_FAILURES_CRIT = 30;
 // Proxmox backups: the defaults live in @repo/backups so the /backups page
 // and these rules share one source.
 export const BACKUP_STALE_WARN_HOURS = BACKUP_THRESHOLDS.staleWarnHours;

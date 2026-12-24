@@ -55,6 +55,14 @@ node's socket; the node can't open a new one, because rest-api only signs tokens
 for linked nodes and the upgrade checks it again. Once a minute every open node
 socket is checked too. When that check can't be read, the sockets stay.
 
+The other way around there is one message besides the answer to a ping. rest-api
+calls `POST /internal/ingest-sessions/:id/reset-latency` (same scope) when a
+delay that grew by itself should go back to where the session started, and the
+session's node gets `{"kind":"reset_latency","session_id":"…"}`
+(`src/modules/ingest/node-sockets.ts`). The answer is 404 for a session that
+isn't running and 503 when its node isn't connected to this server. 200 only says
+the socket took the message: nodes don't answer it, and an older node ignores it.
+
 The Rust ingest also sends `node_health` every 10 s. Each one becomes a
 `host_system` point in the `ingest-nodes` bucket (`src/modules/ingest/health.ts`),
 which is how the alert `ingest.node_silent` knows the node is up. From then on
@@ -137,7 +145,7 @@ src/
     consumers/             trusted firehose consumers
     broadcast/             route-broadcast.ts (one routing path), socket.ts (bot messages), routes.ts (/internal/broadcast)
     revoke/                credential revocation, routes.ts (/internal/revoke, node revoke), jobs.ts (sweep)
-    ingest/                sessions.ts (registry), messages.ts, bandwidth.ts, health.ts, socket.ts, routes.ts (/internal/ingest-sessions)
+    ingest/                sessions.ts (registry), messages.ts, bandwidth.ts, health.ts, socket.ts, node-sockets.ts (messages to a node), routes.ts (/internal/ingest-sessions)
     monitor/               ops monitor feed, sanitizing, jobs.ts (snapshots)
 ```
 

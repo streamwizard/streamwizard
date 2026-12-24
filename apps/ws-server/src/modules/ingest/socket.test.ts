@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import type { IngestStreamSample } from "@repo/metrics";
+import { IngestStatsPayloadSchema } from "@repo/schemas/streamwizard-events";
 
 mock.module("@repo/supabase", () => ({ supabase: {} }));
 let points: { userId: string; sample: IngestStreamSample }[] = [];
@@ -14,6 +15,7 @@ mock.module("@repo/metrics", () => ({
 
 const { websocketHandlers } = await import("@/modules/connections/socket");
 const { consumers } = await import("@/modules/consumers/consumers");
+const { rooms } = await import("@/modules/rooms/rooms");
 const { ingestSessions } = await import("./sessions");
 
 const NODE = "aaaaaaaa-0000-4000-8000-000000000883";
@@ -125,6 +127,30 @@ describe.each(["ingest_stats", "ingest_stats_now"])("%s", (kind) => {
   test.each(["bot", "subscriber", "consumer", "monitor"])("from a %s goes nowhere", async (role) => {
     await socket(role)(stats({ kind }));
     expect(got).toEqual([]);
+  });
+});
+
+describe("a phone's sample of every second", () => {
+  const PHONE = { kbps: 630, latency_ms: 3000, latency_start_ms: 2000, fps: 29.5, frames_lost: 2, freeze_ms: 800, target_kbps: 1800, floor_kbps: 500, links: 2, links_alive: 1 };
+
+  test("reaches the user's own room with its delay, picture and link numbers", async () => {
+    const seen: string[] = [];
+    rooms.set(USER, { subscribers: new Set([{ data: { channels: new Set() }, send: (raw: string) => void seen.push(raw) }]) } as never);
+    try {
+      await node()(HEALTH, stats({ stats: PHONE, feed_state: "recovering" }));
+    } finally {
+      rooms.delete(USER);
+    }
+    const [event] = seen.map((raw) => JSON.parse(raw));
+    expect(event.type).toBe("streamwizard.ingest_stats");
+    expect(IngestStatsPayloadSchema.parse(event.payload)).toMatchObject({ ...PHONE, feed_state: "recovering", session_id: SESSION });
+    expect(points[0]!.sample).toMatchObject(PHONE);
+  });
+
+  test("isn't lost when many come at once", async () => {
+    await node()(HEALTH, ...Array.from({ length: 200 }, (_, i) => stats({ stats: { kbps: i } })));
+    expect(got.map((frame) => frame.payload.kbps)).toEqual(Array.from({ length: 200 }, (_, i) => i));
+    expect(points).toHaveLength(200);
   });
 });
 

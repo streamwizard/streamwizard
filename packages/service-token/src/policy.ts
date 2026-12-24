@@ -19,7 +19,8 @@ export const SERVICE_SCOPES = [
   /** role=ingest-node socket: one ingest node's live data. rest-api signs
    *  these for a node (claim `node`); the node holds the token, not a key. */
   "ingest-node",
-  /** POST /internal/ingest-sessions(/:id/end): the live session registry */
+  /** POST /internal/ingest-sessions(/:id/end, /:id/reset-latency): the live
+   *  session registry and the delay reset of a running session */
   "ingest-sessions",
   /** role=monitor socket: the sanitized ops feed. web-admin signs these in a
    *  server action after its admin check; the admin's browser holds the
