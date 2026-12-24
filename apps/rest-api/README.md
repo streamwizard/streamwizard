@@ -20,7 +20,9 @@ The StreamWizard API. Twitch, our own servers and some background jobs all go th
 - `/api/cms-drafts`: an admin's AI agent lists and reads posts, has a text checked, adds a draft that waits for a read (at most 50 waiting per key) and proposes changes to a post (at most 50 open ones per key). The key comes from web-admin (Content, AI agents). 60 writes an hour and 120 requests a minute per key. Nothing here can publish, change or delete a post, and neither can the database role behind it. Guide: `docs/cms-agents.md`.
 - `/api/auto-switcher`: the signed-in user's own switcher for the phone app (`GET /`, `PUT /place`, `PUT /frozen-time`, `PUT` and `DELETE /hold`), 30 reads and 30 writes a minute per user.
 - `/api/ingest-nodes`: what a stream server calls with its node API key: claim itself, report its address and version (`PATCH /me`), open, check and end sessions, and send stats. `GET /live-sessions/:session_id` and `GET /plugin-sessions/:session_id` give it the session of a phone or an OBS plugin, `POST /srt-passphrase` a stream key's SRT passphrase, and `POST /sessions/:id/privacy-scene` puts the owner's running cloud OBS on one scene. A stream ends only on a 404 with `"revoked": true`; a database error is a 500 and the stream goes on. The rules are in `.claude/rules/architecture/auth-and-security.md`, "Ingest nodes".
+- `GET /api/account`: whether the signed-in user has connected Twitch on the website, for the phone app: `{ web_setup }`. A failed read is a 500, never `false`.
 - `DELETE /api/account`: deletes the signed-in user's account, for the phone app, with the same steps as the website (`docs/compliance-workflows.md`, 1). The account comes from the access token only. Answers 204 when it's gone, up to 90 seconds later; 5 tries per user in 15 minutes.
+- `/api/live`: the signed-in user's streams with the StreamWizard Live phone app. Every answer has `Cache-Control: no-store`, and a call over its limit gets 429 with `Retry-After`. See [StreamWizard Live](#streamwizard-live).
 
 At the start the log has one line per background job: `[name] active`, or `[name] off: needs ...` with the settings that are missing. web-admin shows the same list at the bottom of its API page.
 
@@ -49,7 +51,7 @@ src/
   lib/            generic helpers (R2, ws-server, limits, reports that repeat, Tailscale keys, node field schemas, node token JWKS), and what every job and shutdown is built on: interval-job.ts, background-work.ts, shutdown.ts
   jobs/           standalone background loops (asset reconciler, CMS scheduler, token validator, plan changes, inactive accounts)
   modules/
-    accounts/     routes.ts (the user's own deletion), delete-account.ts (its steps, wired), and the rules of the jobs that delete accounts
+    accounts/     routes.ts (is it set up, the user's own deletion), delete-account.ts (its steps, wired), and the rules of the jobs that delete accounts
     auto-switcher/ routes.ts (service), user-routes.ts (signed-in user), configs, OBS commands, switch reports, chat notices
     backups/      PBS/PVE poller, cache, store, config
     cms/          the check and publishing of a scheduled post that is due, cleanup of blog and guide images (uploads that were never finished, files that were replaced) and of ended preview links, content-stats/ (how posts are read), monthly message about old posts
@@ -64,7 +66,7 @@ src/
       node/       node-level domain code (claim, me, reconcile, plan limits, users, shared storage)
       instances/  domain code for one of the node's instances (CRUD, secrets, events, storage, stream key), create token, plan sweep
     ingest-nodes/ routes.ts, schemas.ts, domain code (claim, me, sessions, live-sessions, plugin-sessions, lookup-limits, privacy-scene, session-stats, ws-token)
-    live-sessions/ what every StreamWizard Live route shares: who has access, the regions and which ingest node a session gets, session ids and secrets, the delay, minimum app and plugin builds, failed calls as metrics
+    live-sessions/ routes.ts (`/api/live`), sessions.ts (open, renew, end, keys), cloud-obs*.ts (state, start, the socket's address), reset-latency.ts, and what every StreamWizard Live route shares: who has access, the regions and which ingest node a session gets, session ids and secrets, the delay, minimum app and plugin builds, failed calls as metrics
     streams/      routes.ts (clip sync mount), clip sync, viewer-count poller, stream video lookup
     social-stats/ jobs.ts (6-hourly sync of our own social channel stats), youtube/ (client, schemas, sync)
 ```
@@ -254,7 +256,23 @@ The addresses normally come from the database: every ingest node that is linked 
 | `LIVE_MIN_APP_VERSION` | none | The oldest Android app that may open a session, `x.y.z`. An older one gets 426 and asks the streamer to update |
 | `LIVE_PLUGIN_MIN_VERSION` | none | The same for the OBS plugin |
 
-`TOKEN_ENCRYPTION_KEY` encrypts the secret of every session, and `NODE_TOKEN_SIGNING_JWK` is what lets the app start and steer Cloud OBS.
+`TOKEN_ENCRYPTION_KEY` encrypts the secret of every session, and `NODE_TOKEN_SIGNING_JWK` is what lets the app start and steer Cloud OBS. Without it those two routes answer 503 `not_configured` and the rest keeps working.
+
+The routes under `/api/live`, for the signed-in user (`src/modules/live-sessions/routes.ts`). Phones keep an old version of the app for a long time: fields and codes can be added, not renamed or removed.
+
+| Route | What | Limit a minute |
+|-------|------|----------------|
+| `POST /sessions` | Opens a session for one of the account's stream keys, named by id (`stream_key_id`). Without one it takes the only active key, or answers 422 `no_key` or `key_required`. Also takes `region`, `latency_ms` and `latency_max_ms` | 10 per user, 5 per key, 30 per address. A key that isn't the account's: 10 per user and 20 per address in 10 minutes |
+| `POST /sessions/:session_id/renew` | The same session for one more lifetime. 404 means it's over and the app opens a new one | 10 |
+| `POST /sessions/:session_id/end` | Ends it, 204. Also when it had ended already | none |
+| `GET /keys` | The active stream keys by id and name | 30 |
+| `GET /regions` | The regions to pick from, each with an address to ping | 30 |
+| `GET /cloud-obs` | `running`, `starting`, `off` or `none` | 30 |
+| `POST /cloud-obs/start` | Starts the stopped Cloud OBS: 202, and the app follows it with `GET /cloud-obs` | 5 |
+| `POST /cloud-obs/session` | The address of a WebSocket to the running Cloud OBS, with a ticket for one connection | 30 |
+| `POST /ingest-sessions/reset-latency` | "Reset delay" on the dashboard, for all of the user's running streams | 10 |
+
+A failed database read is a 500 (503 for a start), never a 403 or 404, so a phone tries again instead of giving up.
 
 ## Good to know
 

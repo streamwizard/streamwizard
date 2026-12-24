@@ -16,6 +16,8 @@ const { createAccountRoutes } = await import("./routes");
 
 interface Account {
   twitch: string;
+  /** Connected Twitch on the website. */
+  setUp: boolean;
   files: string[];
 }
 
@@ -23,6 +25,7 @@ let accounts: Map<string, Account>;
 /** What the steps outside the database were asked, in order. */
 let calls: string[];
 let deps: AccountDeleterDeps;
+let isSetUp: (userId: string) => Promise<boolean>;
 let app: Hono;
 
 /** A token here is the id of the account it was given to. */
@@ -33,9 +36,10 @@ beforeEach(() => {
   reported.length = 0;
   calls = [];
   accounts = new Map([
-    [USER, { twitch: "111", files: [`assets/${USER}/a.png`] }],
-    [NEIGHBOUR, { twitch: "222", files: [`assets/${NEIGHBOUR}/b.png`] }],
+    [USER, { twitch: "111", setUp: true, files: [`assets/${USER}/a.png`] }],
+    [NEIGHBOUR, { twitch: "222", setUp: false, files: [`assets/${NEIGHBOUR}/b.png`] }],
   ]);
+  isSetUp = async (id) => accounts.get(id)?.setUp ?? false;
   deps = {
     getAuthUser: async (id) => (accounts.has(id) ? { createdAt: "2026-01-01T00:00:00Z" } : null),
     countActiveObsInstances: async () => 0,
@@ -72,7 +76,39 @@ beforeEach(() => {
     await next();
   });
   // Looked up per call, so a test can change a step.
-  app.route("/api/account", createAccountRoutes({ deleteAccount: (...args) => createAccountDeleter(deps)(...args) }));
+  app.route(
+    "/api/account",
+    createAccountRoutes({
+      deleteAccount: (...args) => createAccountDeleter(deps)(...args),
+      isSetUp: (userId) => isSetUp(userId),
+    }),
+  );
+});
+
+describe("GET /api/account", () => {
+  const read = (token: string | null) =>
+    app.request("/api/account", { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+
+  it("says whether the caller's own account is set up on the website", async () => {
+    const res = await read(USER);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(await res.json()).toEqual({ web_setup: true });
+    expect(await (await read(NEIGHBOUR)).json()).toEqual({ web_setup: false });
+  });
+
+  it("needs a session", async () => {
+    expect((await read(null)).status).toBe(401);
+    expect((await read("someone-else")).status).toBe(401);
+  });
+
+  it("is a 500 when it can't be read, so nobody is sent to the website for nothing", async () => {
+    isSetUp = () => Promise.reject(new Error("db down"));
+    const res = await read(USER);
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "failed" });
+    expect(reported).toEqual(["accounts.web-setup"]);
+  });
 });
 
 describe("DELETE /api/account", () => {
@@ -80,7 +116,7 @@ describe("DELETE /api/account", () => {
     const res = await deleteAs(USER);
     expect(res.status).toBe(204);
     expect(res.headers.get("cache-control")).toBe("no-store");
-    expect([...accounts]).toEqual([[NEIGHBOUR, { twitch: "222", files: [`assets/${NEIGHBOUR}/b.png`] }]]);
+    expect([...accounts]).toEqual([[NEIGHBOUR, { twitch: "222", setUp: false, files: [`assets/${NEIGHBOUR}/b.png`] }]]);
     expect(calls).toEqual(["twitch 111", "eventsub 111", `data ${USER} requested`, `sockets ${USER}`]);
   });
 

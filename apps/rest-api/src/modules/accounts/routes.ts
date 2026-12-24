@@ -3,13 +3,14 @@ import { getBunServer } from "hono/bun";
 import { reportError } from "@repo/sentry";
 import type { createAccountDeleter } from "@repo/supabase/queries/accounts/deletion";
 import { AttemptLimiter } from "@/lib/attempt-limiter";
+import { reportThrottled } from "@/lib/report-throttled";
 import { supabaseAuth } from "@/middleware/auth";
 
 // /api/account: the signed-in user's own account, for the StreamWizard Live
-// phone app (Bearer access token). The account comes from the token, never from
-// the request, so nobody can name another one. The app asks "Delete account?"
-// first, like the website does. Mounted after the "/api/*" CORS and Supabase
-// middleware in app.ts.
+// phone app (Bearer access token): whether it is set up, and deleting it. The
+// account comes from the token, never from the request, so nobody can name
+// another one. The app asks "Delete account?" first, like the website does.
+// Mounted after the "/api/*" CORS and Supabase middleware in app.ts.
 
 /** A deletion that stopped can be asked for again, a few times. */
 const DELETES_PER_USER = 5;
@@ -19,9 +20,11 @@ const DELETE_ANSWER_WITHIN_S = 90;
 
 interface AccountRouteDeps {
   deleteAccount: ReturnType<typeof createAccountDeleter>;
+  /** Whether the user connected Twitch on the website, where every account is set up. Throws when it can't be read. */
+  isSetUp: (userId: string) => Promise<boolean>;
 }
 
-export function createAccountRoutes({ deleteAccount }: AccountRouteDeps): Hono {
+export function createAccountRoutes({ deleteAccount, isSetUp }: AccountRouteDeps): Hono {
   const routes = new Hono();
   const deletes = new AttemptLimiter({ windowMs: DELETE_WINDOW_MS });
   /** Deletions in progress. A phone that stopped waiting and asks again gets the answer of the first one. */
@@ -35,6 +38,19 @@ export function createAccountRoutes({ deleteAccount }: AccountRouteDeps): Hono {
     }
     return deletion;
   }
+
+  // The app sends the user to the website first while web_setup is false.
+  routes.get("/", supabaseAuth(), async (c) => {
+    c.header("Cache-Control", "no-store");
+    const user = c.var.user;
+    if (!user) return c.json({ error: "Unauthorized" }, 401);
+    try {
+      return c.json({ web_setup: await isSetUp(user.id) });
+    } catch (error) {
+      reportThrottled(error, "accounts.web-setup", { userId: user.id });
+      return c.json({ error: "failed" }, 500);
+    }
+  });
 
   routes.delete("/", supabaseAuth(), async (c) => {
     c.header("Cache-Control", "no-store");
