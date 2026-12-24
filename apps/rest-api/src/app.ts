@@ -24,6 +24,7 @@ import { draftStore, findAgentKey, noteAgentKeyUsed } from "@/modules/cms-drafts
 import { eventsubRoutes } from "@/modules/eventsub/routes";
 import { ingestNodeRoutes } from "@/modules/ingest-nodes/routes";
 import { obsNodeRoutes } from "@/modules/obs-nodes/routes";
+import { obsPluginRoutes } from "@/modules/obs-plugin/routes";
 import { clipSyncRoutes } from "@/modules/streams/routes";
 import { internalBackups, proxmoxWebhook } from "@/routes/backups";
 import { createEmailPreferenceRoutes } from "@/modules/email-preferences/routes";
@@ -141,6 +142,10 @@ export function createApp(backgroundJobs: () => BackgroundJob[]): Hono {
 
   // Same rationale as above, for ingest-server's install script.
   app.route("/api/ingest-nodes", ingestNodeRoutes);
+
+  // The StreamWizard plugin in OBS, with its plugin token: no browser and no
+  // Supabase session either.
+  app.route("/api/obs-plugin", obsPluginRoutes);
 
   // Drafts of an admin's AI agent, with a key of its own. Before the "/api/*"
   // middleware as well: no browser calls it, and a user session means nothing here.
