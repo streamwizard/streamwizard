@@ -63,10 +63,17 @@ function openNode(ingestNodeId: string, answer = 1) {
   return { got, close: () => websocketHandlers.close(ws) };
 }
 
+/** What a token has to name, for the scopes that are for one node, server or person. */
+const NAMED: Partial<Record<ServiceScope, Record<string, string>>> = {
+  "ingest-node": { node: NODE },
+  "discord-servers": { guild: "1001" },
+  "discord-viewers": { viewer: "2001" },
+};
+
 async function bearer(svc: ServiceName, scope: ServiceScope): Promise<string> {
   process.env.WS_SERVICE_SIGNING_JWK = signing.get(svc)!;
   resetSigningKey();
-  return `Bearer ${await signServiceToken(scope, scope === "ingest-node" ? { node: NODE } : {})}`;
+  return `Bearer ${await signServiceToken(scope, NAMED[scope])}`;
 }
 
 async function reset(sessionId: string, authorization?: string, method = "POST"): Promise<Response> {
