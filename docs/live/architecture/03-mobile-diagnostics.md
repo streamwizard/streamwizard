@@ -13,6 +13,12 @@ confirm screen, every time.
 (about 4 h live with heat lines), appended to `files/event-log.txt` and trimmed
 when the file passes 10000 lines.
 
+The app reads the saved log once at a start (SW-876). When its last `stream:`
+line says `streaming`, the app went away during that stream, and Home says that
+the last stream was cut off, with a way to the battery help. Showing it adds a
+`stream: cut off` line, so the next start does not say it again. Trimming keeps
+the `streaming` line of a stream that is longer than the log.
+
 **"Record diagnostics"** (Settings > Account, off by default, saved; code in
 `diagnostics/`). Off: nothing beyond the event log. On, from the next stream:
 - the app's own logcat lines (`AppLogRecorder`, SWIRL-200) into

@@ -55,6 +55,7 @@ import com.streamwizard.irl.stream.Diagnostics
 import com.streamwizard.irl.stream.EventLog
 import com.streamwizard.irl.stream.StreamingService
 import com.streamwizard.irl.ui.screens.BatteryHelpScreen
+import com.streamwizard.irl.ui.screens.CutOffNotice
 import com.streamwizard.irl.ui.screens.EventLogScreen
 import com.streamwizard.irl.ui.screens.HomeScreen
 import com.streamwizard.irl.ui.screens.KeepScreenOn
@@ -171,6 +172,7 @@ private fun SignedInOrOutNavHost(container: AppContainer, authState: AuthState, 
                 keyStatus = keyStatus,
                 live = live,
                 cloudObs = container.cloudObs,
+                notice = { CutOffNotice(container.eventLog, onOpenBatteryHelp = { nav.navigate(Routes.BATTERY_HELP_SETTINGS) }) },
                 onOpenSettings = { nav.navigate(Routes.SETTINGS) },
                 onOpenIngestKey = { nav.navigate("${Routes.SETTINGS}?$SETTINGS_TAB_ARG=${SettingsTab.NETWORK.name}") },
                 // The battery help once, before the first stream (SWIRL-303); never when nothing in it is left to do.

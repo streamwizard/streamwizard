@@ -101,6 +101,8 @@ fun HomeScreen(
     fahrenheit: Boolean = false,
     /** The account's Cloud OBS (SWIRL-414/415), shared with the live view. */
     cloudObs: CloudObsControl,
+    /** Above the headline while not live ([CutOffNotice]). */
+    notice: @Composable () -> Unit = {},
 ) {
     val context = LocalContext.current
     val battery by rememberBattery()
@@ -124,6 +126,7 @@ fun HomeScreen(
         onGoLive = onGoLive,
         onBackToStream = onBackToStream,
         onConnect = { openInternetSettings(context) },
+        notice = notice,
     )
 }
 
@@ -167,6 +170,7 @@ internal fun HomeContent(
     onConnect: () -> Unit = {},
     // The Ingest key group is on the Network tab, not the tab Settings opens on.
     onOpenIngestKey: () -> Unit = onOpenSettings,
+    notice: @Composable () -> Unit = {},
 ) {
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     // A start in flight reads as starting before the server says so.
@@ -179,6 +183,7 @@ internal fun HomeContent(
             Spacer(Modifier.height(Spacing.space6))
             Header(name, avatarUrl, live, onOpenSettings)
             Spacer(Modifier.height(Spacing.space6))
+            if (!live) notice()
             Text(if (live) "You're live" else readiness.headline, fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(Spacing.space1))
             Text(summaryText(rows), fontSize = 15.sp, color = SwTheme.colors.mutedForeground)
