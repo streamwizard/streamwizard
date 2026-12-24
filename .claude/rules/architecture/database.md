@@ -48,7 +48,7 @@ Shared packages other than `@repo/supabase` take a `SupabaseClient<Database>` ar
 - Functions take the client as the first argument (`SupabaseClient<Database>`), so callers choose RLS or service role.
 - Query modules import only types and `@supabase/supabase-js` types, never a client instance, so client components can import their pure helpers and constants (`formatTicketNumber`).
 - `exports` publishes the whole folder with one pattern, `"./queries/*": "./src/queries/*.ts"`, so a new module needs no `package.json` change; import it by its path, `@repo/supabase/queries/<domain>/<name>`.
-- Legacy: `queries/twitch/tokens.ts` (the Twitch token helpers; the ones a token refresh uses already take a client) and `queries/feedback.ts` use the root service-role `supabase` singleton instead of taking a client.
+- Legacy: `queries/twitch/tokens.ts` (the Twitch token helpers; the ones a token refresh uses already take a client) and `queries/users/feedback.ts` use the root service-role `supabase` singleton instead of taking a client.
 
 ## Realtime and types
 

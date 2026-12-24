@@ -95,7 +95,7 @@ The sidebar has six groups and 28 items (`src/lib/nav/nav-config.ts`). Sub-pages
 - **Search** (the header button, or Ctrl/Cmd+K) jumps to any page or tab, a post by anything in it, a ticket by number, or a user by name, email or Twitch name (`src/components/layout/command-palette.tsx`). Empty, it lists the last five posts opened in this browser. It can start a new post and open the trash; publishing isn't in it, because its checks have to be on screen.
 - **Dashboard** (`/overview`): what needs attention, one status chip per subsystem (read from the alert engine's state, so it agrees with `/alerts`), live streamers and Cloud OBS load, who is live, shortcuts. Logic in `src/lib/overview/overview.ts`, loading in `src/lib/overview/overview-data.ts`.
 - **Desktop-only tools**: the message builder, the WebSocket live feed, the topology graphs and `/obs-desktop` show a notice below 768px and are not mounted there (`src/components/shared/page/desktop-only.tsx`).
-- **Shared page building blocks** live in `src/components/shared/` (`page/` for the page frame, `charts/` for chart pieces): `PageHeader`, `StatGrid` / `ChartGrid`, `DataList` (a table that becomes cards when narrow), `FilterPanel`, `SaveBar`, `ResponsiveDialog` (a drawer on phones). New pages should start from these. The plan behind the layout is `docs/admin-redesign-plan.md`.
+- **Shared page building blocks** live in `src/components/shared/` (`page/` for the page frame, `charts/` for chart pieces): `PageHeader`, `StatGrid` / `ChartGrid`, `DataList` (a table that becomes cards when narrow), `FilterPanel`, `SaveBar`, `ResponsiveDialog` (a drawer on phones). New pages should start from these.
 
 ## Pages
 
