@@ -51,6 +51,24 @@ describe("LIVE_INGEST_ENDPOINTS", () => {
     ]);
   });
 
+  test("a host is a hostname or an IP address; anything around it stops boot", () => {
+    const hosts = (host: string) => parse(JSON.stringify([{ host, port: 7000 }])).data?.LIVE_INGEST_ENDPOINTS;
+    for (const host of ["localhost", "ingest-1.example.test", "203.0.113.9", "2001:db8::1"]) {
+      expect(hosts(host)).toEqual([{ host, port: 7000 }]);
+    }
+    expect(hosts(" ingest.example.test ")).toEqual([{ host: "ingest.example.test", port: 7000 }]);
+    for (const bad of [
+      "udp://ingest.example.test",
+      "ingest.example.test:7000",
+      "ingest.example.test/live",
+      "two words",
+      "[2001:db8::1]",
+      `${"a".repeat(63)}.`.repeat(4),
+    ]) {
+      expect(hosts(bad)).toBeUndefined();
+    }
+  });
+
   test("a malformed value stops boot", () => {
     for (const bad of [
       "not json",
@@ -167,12 +185,15 @@ describe("LIVE_PLUGIN_* (OBS plugin sessions)", () => {
     ).toBe(300);
   });
 
-  test("LIVE_PLUGIN_INGEST_ENDPOINTS takes a JSON array of host and port, else boot stops", () => {
+  test("LIVE_PLUGIN_INGEST_ENDPOINTS takes a JSON array of at most 8 hosts with a port, else boot stops", () => {
     expect(
       parse({ LIVE_PLUGIN_INGEST_ENDPOINTS: '[{"host":"ingest.example.test","port":7001}]' }).data
         ?.LIVE_PLUGIN_INGEST_ENDPOINTS,
     ).toEqual([{ host: "ingest.example.test", port: 7001 }]);
+    const endpoints = (count: number) => JSON.stringify(Array(count).fill({ host: "a", port: 7001 }));
+    expect(parse({ LIVE_PLUGIN_INGEST_ENDPOINTS: endpoints(8) }).success).toBe(true);
     for (const bad of [
+      endpoints(9),
       "ingest.example.test:7001",
       "{}",
       '[{"host":"a"}]',

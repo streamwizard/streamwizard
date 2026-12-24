@@ -243,11 +243,11 @@ The addresses normally come from the database: every ingest node that is linked 
 
 | Variable | Default | What |
 |----------|---------|------|
-| `LIVE_INGEST_ENDPOINTS` | none | Where the phone sends its stream when the database has no node for it: a JSON array of `{"host": "ingest.example.com", "port": 7000}`, at most 32. Without a node and without this, opening a session answers 503 |
+| `LIVE_INGEST_ENDPOINTS` | none | Where the phone sends its stream when the database has no node for it: a JSON array of `{"host": "ingest.example.com", "port": 7000}`, at most 32. `host` is a hostname or an IP address and nothing else: no `udp://`, port or brackets. Without a node and without this, opening a session answers 503 |
 | `LIVE_LATENCY_MS` | `2000` | Delay of a session whose app doesn't ask for one, in ms. 800 to 5000, and not above `LIVE_MAX_LATENCY_MS` |
 | `LIVE_MAX_LATENCY_MS` | `5000` | The highest delay a session gets, in ms, also when it grows by itself. 800 to 10000. Go above 5000 only when every ingest node takes it |
 | `LIVE_SESSION_LIFETIME_S` | `86400` | How long a phone's session lasts after it was opened or renewed, in seconds. 60 to 86400 |
-| `LIVE_PLUGIN_INGEST_ENDPOINTS` | none | The same list for the OBS plugin, with the node's plugin port |
+| `LIVE_PLUGIN_INGEST_ENDPOINTS` | none | The same list for the OBS plugin, with the node's plugin port, at most 8 |
 | `LIVE_PLUGIN_LATENCY_MS` | `300` | Delay of a plugin session, in ms. 100 to 2000 |
 | `LIVE_PLUGIN_SESSION_LIFETIME_S` | `86400` | How long a plugin session lasts, in seconds. 60 to 86400 |
 | `LIVE_MIN_APP_VERSION` | none | The oldest Android app that may open a session, `x.y.z`. An older one gets 426 and asks the streamer to update |
