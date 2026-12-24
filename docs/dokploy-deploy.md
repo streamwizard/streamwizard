@@ -44,7 +44,8 @@ Examples:
 The workflow engine is a Compose service instead: see "Workflow engine" below.
 
 The Dockerfile path is relative to the context root, so it keeps its folders
-(`apps/<app-name>/`) even though the context is `.`.
+(`apps/<app-name>/`) even though the context is `.`. These paths are about to
+change: see [the two shared Dockerfiles](#changing-over-to-the-two-shared-dockerfiles).
 
 ## How to confirm the context is correct
 
@@ -54,6 +55,79 @@ In the build log, check the context transfer near the top:
   `.dockerignore` load shows a few hundred bytes (the repo-root `.dockerignore`).
 - ❌ Wrong (app folder): `transferring context: ~68 kB` and `.dockerignore`
   shows `2B`: the context is the app directory and `packages/` is missing.
+
+## Changing over to the two shared Dockerfiles
+
+Nine apps have a Dockerfile of their own, and those are copies of two:
+`infra/docker/service.Dockerfile` for the services and
+`infra/docker/web.Dockerfile` for the web apps. The build argument `APP` says
+which app to build. Dokploy still builds from the nine. This is how each app
+changes over, one at a time. The image stays the same, so nothing changes for
+users.
+
+| App | Docker File | Build argument |
+| --- | --- | --- |
+| alert-worker | `infra/docker/service.Dockerfile` | `APP=alert-worker` |
+| discord-bot | `infra/docker/service.Dockerfile` | `APP=discord-bot` |
+| rest-api | `infra/docker/service.Dockerfile` | `APP=rest-api` |
+| streamwizard-bot | `infra/docker/service.Dockerfile` | `APP=streamwizard-bot` |
+| ws-server | `infra/docker/service.Dockerfile` | `APP=ws-server` |
+| web-admin | `infra/docker/web.Dockerfile` | `APP=web-admin` |
+| web-overlay | `infra/docker/web.Dockerfile` | `APP=web-overlay` |
+| web-streamwizard | `infra/docker/web.Dockerfile` | `APP=web-streamwizard` |
+| workflow-engine | `infra/docker/service.Dockerfile` | `APP=workflow-engine`, [in its Compose file](#the-workflow-engine) |
+
+**The order.** Staging first: `alert-worker`, then `web-admin`, and when both
+run well, the others. Production after staging ran on them for a few days, in
+the same order. The two files have to be on the branch the environment deploys
+from, so for production that is after the next release.
+
+**For each app:**
+
+1. **Environment** tab > **Build-time Arguments**: add the line `APP=…` from the
+   table. Leave what is there, such as `DOPPLER_TOKEN`. Save. The old Dockerfile
+   ignores it, so a deploy at this moment does no harm.
+2. **Build** tab > **Docker File**: the path from the table. Build Path (`/`) and
+   Docker Context Path (`.`) stay as they are. Save.
+3. Does the app have watch paths? Paste its line from
+   [`watch-paths.txt`](../infra/dokploy/watch-paths.txt) again: the new file is in
+   it.
+4. Press **Deploy**. The build log says `load build definition from
+   service.Dockerfile` (or `web.Dockerfile`) and copies `/app/apps/<app>` with the
+   name of this app. Then check that the app works and is healthy.
+
+Without `APP`, or with a name that doesn't exist, the build stops and the version
+that runs keeps running. With the name of *another* app it builds that app, so
+check the name in step 4.
+
+**To go back:** set **Docker File** to `apps/<app>/Dockerfile` again and deploy.
+`APP` can stay. Do this too before you bring back a version from before these two
+files.
+
+### The workflow engine
+
+Its Dockerfile is named in the repository, not in Dokploy. Change it in a pull
+request once the services on staging run well. In
+`infra/workflow-engine/docker-compose.yml`:
+
+```yaml
+    build:
+      context: ../..
+      dockerfile: infra/docker/service.Dockerfile
+      args:
+        APP: workflow-engine
+```
+
+It reaches staging with the merge and production with the next release.
+
+### When every app has changed over
+
+On staging and on production. Then the nine files can go, in one pull request.
+`git grep -E 'apps/.+/Dockerfile'` finds what else uses them: the workflows that
+build images, the local stacks, the checks in `.github/scripts` and this page.
+The Compose files of the local stacks start a web app with
+`bun apps/<app>/server.js`. In an image from the shared file that is
+`bun server.js`.
 
 ## Staging waits for its migration
 

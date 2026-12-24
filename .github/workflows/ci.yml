@@ -37,6 +37,7 @@ jobs:
       obs_plugin: ${{ steps.areas.outputs.obs_plugin }}
       obs_container: ${{ steps.areas.outputs.obs_container }}
       backup: ${{ steps.areas.outputs.backup }}
+      app_images: ${{ steps.areas.outputs.app_images }}
       scripts: ${{ steps.areas.outputs.scripts }}
     steps:
       # A PR run checks out the merge commit, so its first parent is the base
@@ -113,6 +114,12 @@ jobs:
     if: needs.changes.outputs.backup == 'true'
     uses: ./.github/workflows/backup-check.yml
 
+  app-images:
+    name: App images
+    needs: changes
+    if: needs.changes.outputs.app_images == 'true'
+    uses: ./.github/workflows/app-images-check.yml
+
   scripts:
     name: CI scripts
     needs: changes
@@ -147,7 +154,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [changes, code, packages, db, cms, docs, rust, android, obs-plugin, obs-container, backup, scripts, secrets]
+    needs: [changes, code, packages, db, cms, docs, rust, android, obs-plugin, obs-container, backup, app-images, scripts, secrets]
     runs-on: ubuntu-latest
     steps:
       - name: Fail if any check failed or was cancelled

@@ -6,6 +6,7 @@ paths:
   - ".github/dependabot.yml"
   - ".github/workflows/**"
   - "apps/*/Dockerfile"
+  - "infra/docker/*.Dockerfile"
 ---
 
 # Adding and updating dependencies
@@ -23,7 +24,7 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
 - **No known serious vulnerabilities.** `package-audit.yml` runs `bun audit` on every PR that changes packages and every Monday. Fix a failure by updating the package, or the package that pulls it in. Ignore an advisory only when it can't reach a running app and no fix exists, with the reason in the workflow.
 - **Pin versions** of CLI tools run through `bunx`. GitHub Actions are pinned by full commit SHA with the version in a comment (`uses: owner/action@<sha> # vX.Y.Z`), never by a tag like `@v7`.
 - **One Bun version:** `packageManager` in the root `package.json`, `bun-version` in the workflows and the `oven/bun` tag in each Dockerfile move together, so CI tests on the Bun that runs. `.github/scripts/check-app-images.sh` fails when one differs. Next.js 16.3 doesn't load on Bun 1.3, so don't go back below 1.4.
-- **The app Dockerfiles are copies of each other:** the six services, and the three web apps. Make a change in all of a group; the same script fails when one differs in more than its name and health address.
+- **The app Dockerfiles are copies of two:** `infra/docker/service.Dockerfile` for the six services, `infra/docker/web.Dockerfile` for the three web apps. Dokploy still builds from the copies and changes over app by app ([docs/dokploy-deploy.md](../../../docs/dokploy-deploy.md#changing-over-to-the-two-shared-dockerfiles)); after that the copies go. Until then, make a change in the shared file and in each of its copies; the same script fails when one makes another image.
 - **A `@repo/*` package that an app or package starts or stops using** changes when Dokploy has to build the app again. Run `.github/scripts/app-paths.sh --watch > infra/dokploy/watch-paths.txt` in the same PR (`app-paths.test.sh` fails without it), and change the line in Dokploy after the merge ([docs/dokploy-deploy.md](../../../docs/dokploy-deploy.md)).
 - **Root `overrides`** are for two things only: a security fix (the version that fixes it) and pinning a library that must be a single copy across workspaces (next, `@sentry/*`). Say which in the PR. Remove an override once nothing needs it.
 - **Updates are done by hand.** Dependabot version-update PRs are paused (`open-pull-requests-limit: 0`); only security updates open PRs. Update in a PR of its own, one per major version, after reading the changelog, and run types and tests in every app that uses the package. Every app with a Dockerfile is listed under the `docker` ecosystem in `.github/dependabot.yml`.

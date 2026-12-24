@@ -32,6 +32,7 @@ jobs:
           for app in web-streamwizard web-overlay; do
             infra/dev-stack/next-dockerfile.sh "apps/$app/Dockerfile" > /dev/null
           done
+          infra/dev-stack/next-dockerfile.sh infra/docker/web.Dockerfile > /dev/null
 
       - name: Tests
         run: |
