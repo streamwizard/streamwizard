@@ -1,4 +1,4 @@
-import { reportBroadcasterError } from "@repo/supabase/queries/users/broadcaster-error";
+import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
 import { getGuildSettings, type DiscordGuildSettings } from "@repo/supabase/queries/discord/discord";
 import { getUserIdentity } from "@repo/supabase/queries/users/identity";
@@ -42,12 +42,12 @@ export interface LiveTarget {
 }
 
 /**
- * The guild settings, Discord id and preferences for a broadcaster, or null
+ * The guild settings, Discord id and preferences for a streamer, or null
  * when any Discord live feature is impossible for them: env not set, no
  * guild row, no linked Discord. Never throws; a database error is reported
  * and reads as "nothing to do".
  */
-export async function resolveLiveTarget(broadcasterId: string): Promise<LiveTarget | null> {
+export async function resolveLiveTarget(userId: string): Promise<LiveTarget | null> {
   try {
     const live = liveEnv();
     if (!live) return null;
@@ -55,19 +55,19 @@ export async function resolveLiveTarget(broadcasterId: string): Promise<LiveTarg
     const settings = await getGuildSettings(supabase, live.guildId);
     if (!settings) return null;
 
-    const identity = await getUserIdentity(supabase, { twitchUserId: broadcasterId });
+    const identity = await getUserIdentity(supabase, { userId });
     if (!identity?.discord) return null;
 
-    const preferences = await getUserPreferencesByUserId(supabase, identity.userId);
+    const preferences = await getUserPreferencesByUserId(supabase, userId);
     return {
       guildId: live.guildId,
       settings,
-      userId: identity.userId,
+      userId,
       discordUserId: identity.discord.userId,
       preferences: preferences ?? null,
     };
   } catch (error) {
-    reportBroadcasterError(supabase, error, "eventsub.discord-live.resolve-target", broadcasterId);
+    reportError(error, "eventsub.discord-live.resolve-target", { userId });
     return null;
   }
 }

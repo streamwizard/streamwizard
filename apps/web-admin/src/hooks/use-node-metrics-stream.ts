@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { ContainerMetrics, HostMetrics, MetricsFrame, MetricsPayload } from "@repo/obs-node-contract/metrics";
 import { mintWsUrl } from "@repo/obs-web";
+import { useReportUpToDate } from "@/hooks/use-up-to-date";
 import { adminNodeToken } from "@/lib/nodes/node-token";
 
 const INITIAL_RECONNECT_DELAY_MS = 1000;
@@ -19,7 +20,8 @@ export interface MetricsSample {
   containers: Record<string, ContainerMetrics>;
 }
 
-export type ConnectionStatus = "not_linked" | "connecting" | "live" | "unreachable";
+/** "behind": the node answers, but it can't measure right now, so the last numbers are old. */
+export type ConnectionStatus = "not_linked" | "connecting" | "live" | "behind" | "unreachable";
 
 // Connects straight to obs-instance-manager's /admin/metrics/stream from the
 // browser. Auth is a short-lived single-use ws-ticket minted over an
@@ -29,13 +31,14 @@ export type ConnectionStatus = "not_linked" | "connecting" | "live" | "unreachab
 // session_keepalive heartbeats and session_reconnect on node drain.
 export function useNodeMetricsStream(nodeId: string, nodeStatus: string, apiUrl: string | null) {
   // "not_linked" is derived at render time rather than set from the effect,
-  // since it's purely a function of props -- only "connecting"/"live"/"unreachable"
-  // are genuine connection state set from the WebSocket lifecycle below.
+  // since it's purely a function of props -- the others are genuine connection
+  // state set from the WebSocket lifecycle below.
   const [connectionState, setStatus] = useState<Exclude<ConnectionStatus, "not_linked">>("connecting");
   const [latest, setLatest] = useState<MetricsPayload | null>(null);
   const [buffer, setBuffer] = useState<MetricsSample[]>([]);
   const isLinked = nodeStatus === "linked" && !!apiUrl;
   const status: ConnectionStatus = isLinked ? connectionState : "not_linked";
+  useReportUpToDate(status !== "behind");
 
   useEffect(() => {
     if (!isLinked || !apiUrl) return;
@@ -116,7 +119,9 @@ export function useNodeMetricsStream(nodeId: string, nodeStatus: string, apiUrl:
             armWatchdog();
             break;
           case "session_keepalive":
-            break; // watchdog already reset above
+            // The node only sends one after 8 seconds without a measurement.
+            setStatus((current) => (current === "live" ? "behind" : current));
+            break;
           case "session_reconnect":
             // Node is draining -- reconnect promptly (fresh ticket) instead of
             // waiting out the backoff. Closing triggers the close handler.

@@ -12,7 +12,8 @@ type NodeIdVar = {
  * How long a key's node id is remembered before the next lookup, so a node's
  * poll loop costs one Supabase request a minute instead of one per request.
  * It is also how long a key keeps working on this process after its node is
- * deleted or stops being linked: the lookup only knows keys of linked nodes.
+ * deleted, or the key is revoked or replaced: the lookup only knows keys of
+ * linked nodes, and ends an old key when its replacement is used.
  */
 const NODE_KEY_TTL_MS = 60 * 1000;
 /** Shorter, so a wrong key retried in a loop can't amplify, but a node that

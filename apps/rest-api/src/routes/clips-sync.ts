@@ -64,7 +64,7 @@ export async function syncClipsHandler(c: Context) {
     // Initialize TwitchApi
     const TwitchAPI = new TwitchApi(integration.twitch_user_id);
 
-    const result = await startTwitchSync(integration.twitch_user_id, TwitchAPI);
+    const result = await startTwitchSync(userId, TwitchAPI);
 
     if ("skipped" in result) {
       return c.json(

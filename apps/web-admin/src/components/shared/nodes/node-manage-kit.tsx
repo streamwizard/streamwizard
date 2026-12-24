@@ -21,29 +21,28 @@ import {
 } from "@repo/ui";
 import { copyToClipboard } from "@/lib/nodes/node-ui";
 
-// The two pieces the OBS and ingest Manage tabs share: the one-time install
-// command and the type-the-name delete confirm.
+// Two pieces of the Manage tab (nodes-manage-section.tsx): a command that is
+// shown once and the type-the-name delete confirm.
 
-export function InstallCommandCard({
-  command,
-  description,
-  onDismiss,
-}: {
-  command: string;
+/** A command with a secret in it, to run on a node. */
+export interface NodeCommand {
+  title: string;
   description: string;
-  onDismiss: () => void;
-}) {
+  command: string;
+}
+
+export function NodeCommandCard({ title, description, command, onDismiss }: NodeCommand & { onDismiss: () => void }) {
   return (
     <Card className="border-amber-500/50">
       <CardHeader>
-        <CardTitle>Install command: copy it now</CardTitle>
+        <CardTitle>{title}</CardTitle>
         <CardDescription>{description}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         {/* A long one-liner: it wraps and scrolls inside this box, never the page. */}
         <pre className="max-h-60 overflow-auto rounded-md bg-muted p-3 text-xs break-all whitespace-pre-wrap">{command}</pre>
         <div className="flex flex-wrap gap-2">
-          <Button className="h-11 md:h-9" onClick={() => copyToClipboard(command, "Install command")}>
+          <Button className="h-11 md:h-9" onClick={() => copyToClipboard(command, "Command")}>
             <Copy aria-hidden="true" />
             Copy command
           </Button>
@@ -64,6 +63,7 @@ interface NamedNode {
 export function DeleteNodeDialog({
   node,
   leftRunning,
+  pending,
   onClose,
   onDelete,
 }: {
@@ -71,12 +71,13 @@ export function DeleteNodeDialog({
   node: NamedNode | null;
   /** What keeps running on the box: "instances" or "sessions". */
   leftRunning: string;
+  /** While the server is asked. It ends either way: see useAwaitedRequest. */
+  pending: boolean;
   onClose: () => void;
-  /** Resolves when the delete finished either way. The parent clears `node` on success. */
-  onDelete: (id: string) => Promise<void>;
+  /** The parent clears `node` once the node is gone. */
+  onDelete: (id: string) => void;
 }) {
   const [confirmText, setConfirmText] = useState("");
-  const [pending, setPending] = useState(false);
   // Keep the last node around so the text does not blank out while the dialog closes.
   const [shown, setShown] = useState(node);
   if (node && node !== shown) {
@@ -115,13 +116,10 @@ export function DeleteNodeDialog({
           <AlertDialogAction
             variant="destructive"
             disabled={pending || !node || confirmText !== node.name}
-            onClick={async (e) => {
+            onClick={(e) => {
               // Stay open until the server answers, so a failure is not lost behind a closed dialog.
               e.preventDefault();
-              if (!node) return;
-              setPending(true);
-              await onDelete(node.id);
-              setPending(false);
+              if (node) onDelete(node.id);
             }}
           >
             {pending ? "Deleting…" : "Delete"}

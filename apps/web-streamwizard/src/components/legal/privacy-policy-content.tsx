@@ -628,6 +628,13 @@ function NormalContent() {
             deleted after 1 year.
           </li>
           <li>
+            What our team does with your account in our admin tool, such as
+            resetting your authenticator or opening your Cloud OBS: who did
+            what and when, deleted after 1 year. If you delete your account,
+            only its internal ID stays in this log until then, without your
+            name or email address.
+          </li>
+          <li>
             Permanently banned accounts: deleted 90 days after the ban. We
             keep your Twitch and Discord IDs, the reason and the dates for as
             long as the ban stands, so the account can&apos;t sign up again.
@@ -1402,6 +1409,12 @@ function GenZContent() {
           <li>
             changes our team makes to our Discord server settings: gone after
             1 year.
+          </li>
+          <li>
+            what our team does with ur account in our admin tool (resetting ur
+            authenticator, opening ur Cloud OBS): who did what + when, gone
+            after 1 year. delete ur account and only its internal ID stays in
+            there till then, no name, no email.
           </li>
           <li>
             got permanently banned? ur account is deleted 90 days after the

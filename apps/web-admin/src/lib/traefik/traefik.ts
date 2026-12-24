@@ -66,23 +66,18 @@ export async function getTraefikOverview(scope: TraefikScope): Promise<TraefikOv
 /** Everything that follows the header's range: the charts and the error table. */
 export interface TraefikSeries extends TraefikHistory, TraefikProxyHistory {
   errors: ErrorRow[];
+  /** One of the reads failed: its charts are empty. */
+  incomplete: boolean;
 }
 
-/** Chart series and error rows of one scope. Never throws: an Influx failure is empty charts. */
+/** Chart series and error rows of one scope. Never throws: an Influx failure is empty charts and `incomplete`. */
 export async function fetchTraefikSeries(scope: TraefikScope, range = "24h", window = "1h"): Promise<TraefikSeries> {
-  const read = async <T>(label: string, run: () => Promise<T>, empty: T): Promise<T> => {
-    if (!serverDataCollected()) return empty;
-    try {
-      return await run();
-    } catch (error) {
-      console.warn(`[traefik ${label}]`, error);
-      return empty;
-    }
-  };
+  const { soft, failed } = softReader("traefik");
+  const read = async <T>(label: string, run: () => Promise<T>, empty: T): Promise<T> => (serverDataCollected() ? soft(label, run, empty) : empty);
   const [history, proxy, counts] = await Promise.all([
     read("history", () => queryTraefikHistory(scope, range, window), emptyTraefikHistory()),
     read("proxy history", () => queryTraefikProxyHistory(range, window), emptyTraefikProxyHistory()),
     read("status codes", () => queryTraefikStatusCounts(scope, range), [] as TraefikStatusCount[]),
   ]);
-  return { ...history, ...proxy, errors: buildErrorRows(counts) };
+  return { ...history, ...proxy, errors: buildErrorRows(counts), incomplete: failed.length > 0 };
 }

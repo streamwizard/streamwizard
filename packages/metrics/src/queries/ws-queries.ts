@@ -1,5 +1,6 @@
 import { runFluxQuery, assertValidFluxDuration } from "../query-client";
 import { fluxFrom } from "../buckets";
+import { meanWithCount } from "./mean-with-count";
 
 export interface WsConnectionPoint {
   time: string;
@@ -32,7 +33,10 @@ export interface WsMessageDropPoint {
 export interface WsConnectionDurationPoint {
   time: string;
   role: string;
+  /** Mean of this series in the window. */
   avgMs: number;
+  /** How many closed connections that mean is over. */
+  count: number;
 }
 
 export interface WsRoomEventPoint {
@@ -120,19 +124,18 @@ export async function queryWsDroppedMessages(fluxRange = "24h", window = "1h"): 
 
 export async function queryWsConnectionDuration(fluxRange = "24h", window = "1h"): Promise<WsConnectionDurationPoint[]> {
   assertValidFluxDuration(fluxRange, "range");
-  assertValidFluxDuration(window, "window");
-  const query = `
-    ${fluxFrom("ws_connection", `-${fluxRange}`)}
+  const durations = `${fluxFrom("ws_connection", `-${fluxRange}`)}
       |> filter(fn: (r) => r._measurement == "ws_connection")
       |> filter(fn: (r) => r._field == "duration_ms")
-      |> filter(fn: (r) => r.event == "close")
-      |> aggregateWindow(every: ${window}, fn: mean, createEmpty: false)
+      |> filter(fn: (r) => r.event == "close")`;
+  const query = `${meanWithCount(durations, window)}
       |> yield(name: "ws_duration")
   `;
   return runFluxQuery(query, (row) => ({
     time: row._time ?? "",
     role: row.role ?? "unknown",
-    avgMs: Number(row._value),
+    avgMs: Number(row.mean),
+    count: Number(row.count),
   }));
 }
 

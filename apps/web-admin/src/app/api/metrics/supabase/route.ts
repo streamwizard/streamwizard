@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/auth/admin-session";
-import { EMPTY_SUPABASE_METRICS, fetchSupabaseMetrics } from "@/lib/supabase/supabase-metrics";
+import { metricsDown } from "@/lib/monitor/metrics-down";
+import { fetchSupabaseMetrics } from "@/lib/supabase/supabase-metrics";
 
 export const dynamic = "force-dynamic";
 
@@ -14,8 +15,7 @@ export async function GET(request: Request) {
 
   try {
     return NextResponse.json(await fetchSupabaseMetrics(fluxRange, window));
-  } catch (err) {
-    console.warn("[supabase metrics]", err);
-    return NextResponse.json(EMPTY_SUPABASE_METRICS);
+  } catch (error) {
+    return metricsDown("supabase metrics", error);
   }
 }

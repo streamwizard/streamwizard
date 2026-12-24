@@ -53,6 +53,36 @@ export type Database = {
           },
         ]
       }
+      admin_actions: {
+        Row: {
+          action: string
+          actor_user_id: string
+          created_at: string
+          id: number
+          result: string
+          subject_user_id: string | null
+          target: string | null
+        }
+        Insert: {
+          action: string
+          actor_user_id: string
+          created_at?: string
+          id?: never
+          result: string
+          subject_user_id?: string | null
+          target?: string | null
+        }
+        Update: {
+          action?: string
+          actor_user_id?: string
+          created_at?: string
+          id?: never
+          result?: string
+          subject_user_id?: string | null
+          target?: string | null
+        }
+        Relationships: []
+      }
       alert_events: {
         Row: {
           created_at: string
@@ -1344,6 +1374,32 @@ export type Database = {
             columns: ["content_id"]
             isOneToOne: false
             referencedRelation: "cms_content"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      cms_merged_tags: {
+        Row: {
+          created_at: string
+          old_id: string
+          tag_id: string
+        }
+        Insert: {
+          created_at?: string
+          old_id: string
+          tag_id: string
+        }
+        Update: {
+          created_at?: string
+          old_id?: string
+          tag_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cms_merged_tags_tag_id_fkey"
+            columns: ["tag_id"]
+            isOneToOne: false
+            referencedRelation: "cms_tags"
             referencedColumns: ["id"]
           },
         ]
@@ -7553,6 +7609,10 @@ export type Database = {
           isOneToOne: false
           isSetofReturn: true
         }
+      }
+      plan_counts: {
+        Args: { p_period_end: string; p_status: string }
+        Returns: boolean
       }
       platform_event_identity: { Args: { p_user_id: string }; Returns: Json }
       post_reader_comment: {

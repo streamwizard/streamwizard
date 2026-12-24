@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import useSWR from "swr";
 import { Archive, ChevronDown, Clock, HardDrive, Layers, Server, ShieldCheck, Upload } from "lucide-react";
 import type { BackupVmDetailResponse, PbsSnapshot } from "@repo/backups";
 import { Button, Card, CardContent, CardHeader, CardTitle, Collapsible, CollapsibleContent, CollapsibleTrigger } from "@repo/ui";
@@ -13,8 +12,8 @@ import { StatGrid } from "@/components/shared/stat-grid";
 import { StatusIndicator } from "@/components/shared/status-indicator";
 import { vmHref } from "@/lib/vms/vm-format";
 import type { BackupFetch } from "@/lib/backups/backups";
-import { useRefreshInterval } from "@/providers/refresh-interval-context";
-import { cn, fetcher } from "@/lib/utils";
+import { usePoll } from "@/hooks/use-poll";
+import { cn } from "@/lib/utils";
 import { VerificationBadge } from "./backup-dashboard";
 import { BANNER_BORDER, SIZE_HELP, STATUS_DISPLAY, epochToIso, formatAge, formatApprox, formatBytes, relative } from "@/lib/backups/backup-format";
 import { HelpLabel } from "@/components/shared/hint-popover";
@@ -92,11 +91,7 @@ function diskSummary(vm: BackupVmDetailResponse["vm"]): string | undefined {
 }
 
 export function BackupVmDetail({ vmid, initial }: { vmid: number; initial: BackupFetch<BackupVmDetailResponse> }) {
-  const { interval } = useRefreshInterval();
-  const { data: result } = useSWR<BackupFetch<BackupVmDetailResponse>>(`/api/backups/vms/${vmid}`, fetcher, {
-    fallbackData: initial,
-    refreshInterval: interval,
-  });
+  const { data: result } = usePoll<BackupFetch<BackupVmDetailResponse>>(`/api/backups/vms/${vmid}`, { fallbackData: initial });
   const current = result ?? initial;
 
   if (!current.data) {

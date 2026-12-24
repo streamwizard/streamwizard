@@ -6,7 +6,6 @@ import {
   getUserActiveSubscriptionId,
   getUserAssetQuotaMb,
   isActiveSubscriptionOfUser,
-  periodNotOverFilter,
 } from "./subscriptions";
 
 /**
@@ -44,14 +43,6 @@ function filtersOf(calls: Call[]) {
     product: calls.find(([m, column]) => m === "eq" && column === "plans.product_id")?.[2],
   };
 }
-
-describe("periodNotOverFilter", () => {
-  test("open-ended grants or a period ending after now", () => {
-    expect(periodNotOverFilter(new Date("2026-10-28T12:00:00.000Z"))).toBe(
-      "current_period_end.is.null,current_period_end.gt.2026-10-28T12:00:00.000Z",
-    );
-  });
-});
 
 describe("launch entitlement lookups", () => {
   test("getUserActiveSubscriptionId: the user's own plan for that product, active or trialing, period not over", async () => {

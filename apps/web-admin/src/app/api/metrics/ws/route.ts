@@ -12,5 +12,6 @@ export async function GET(request: Request) {
   const fluxRange = searchParams.get("range") ?? "24h";
   const window = searchParams.get("window") ?? "1h";
 
-  return NextResponse.json(await fetchWsMetrics(fluxRange, window));
+  const metrics = await fetchWsMetrics(fluxRange, window);
+  return NextResponse.json({ ...metrics, incomplete: Object.values(metrics).includes(null) });
 }

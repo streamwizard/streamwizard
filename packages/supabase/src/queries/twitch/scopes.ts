@@ -9,12 +9,14 @@ type DBClient = SupabaseClient<Database>;
  * missingTwitchScopes in @repo/schemas/twitch-scopes for how callers read that.
  */
 export async function getTwitchScopes(client: DBClient): Promise<string[] | null> {
-  const { data } = await client.from("integrations_twitch").select("twitch_scopes").maybeSingle();
+  const { data, error } = await client.from("integrations_twitch").select("twitch_scopes").maybeSingle();
+  if (error) throw error;
   return data?.twitch_scopes ?? null;
 }
 
 export async function getTwitchScopesByBroadcasterId(client: DBClient, twitchUserId: string): Promise<string[] | null> {
-  const { data } = await client.from("integrations_twitch").select("twitch_scopes").eq("twitch_user_id", twitchUserId).maybeSingle();
+  const { data, error } = await client.from("integrations_twitch").select("twitch_scopes").eq("twitch_user_id", twitchUserId).maybeSingle();
+  if (error) throw error;
   return data?.twitch_scopes ?? null;
 }
 

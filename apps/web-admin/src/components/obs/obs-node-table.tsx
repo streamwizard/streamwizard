@@ -1,6 +1,5 @@
 "use client";
 
-import useSWR from "swr";
 import { Card, CardContent, CardHeader, CardTitle } from "@repo/ui";
 import type { ObsInstanceSnapshot, ObsNodeSnapshot } from "@repo/metrics";
 import type { ObsNode } from "@repo/supabase/queries/obs-nodes/nodes";
@@ -9,9 +8,9 @@ import { ObsInstanceTable } from "@/components/obs/obs-instance-table";
 import { DataList, type DataColumn } from "@/components/shared/data-list";
 import { StatCard } from "@/components/shared/stat-card";
 import { StatGrid } from "@/components/shared/stat-grid";
-import { fetcher, formatBandwidth } from "@/lib/utils";
+import { usePoll } from "@/hooks/use-poll";
+import { formatBandwidth } from "@/lib/utils";
 import { formatMb } from "@/lib/format";
-import { useRefreshInterval } from "@/providers/refresh-interval-context";
 import { useBandwidthUnit } from "@/providers/bandwidth-unit-context";
 import type { FleetNode } from "@/lib/nodes/node-fleet";
 import { isGuid } from "@repo/schemas/ids";
@@ -80,7 +79,7 @@ const NUMBER = "text-right tabular-nums";
 
 /** Every OBS node in one list: registry state, health probe and the latest
  *  metrics, where there used to be a table for each. */
-export function ObsNodeTable({ rows }: { rows: ObsNodeRow[] }) {
+export function ObsNodeTable({ rows, unread }: { rows: ObsNodeRow[]; unread: boolean }) {
   const { unit } = useBandwidthUnit();
 
   // The table starts at a 672px list. Extra columns join as the list gets
@@ -208,7 +207,9 @@ export function ObsNodeTable({ rows }: { rows: ObsNodeRow[] }) {
       {/* Phone cards run edge to edge; the table keeps the card's padding. */}
       <CardContent className="px-0 sm:px-6">
         {rows.length === 0 ? (
-          <p className="px-4 py-8 text-center text-sm text-muted-foreground">No nodes registered</p>
+          <p className="px-4 py-8 text-center text-sm text-muted-foreground">
+            {unread ? "Couldn't load the nodes. The next refresh tries again." : "No nodes registered"}
+          </p>
         ) : (
           <DataList rows={rows} rowKey={(row) => row.key} rowHref={(row) => (row.id ? `/obs/${row.id}` : undefined)} columns={columns} />
         )}
@@ -219,48 +220,54 @@ export function ObsNodeTable({ rows }: { rows: ObsNodeRow[] }) {
 
 export interface ObsFleetData {
   fleet: FleetNode[];
-  nodeSnapshot: ObsNodeSnapshot[];
-  instanceSnapshot: ObsInstanceSnapshot[];
+  /** Null when they couldn't be read: not the same as nothing running. */
+  nodeSnapshot: ObsNodeSnapshot[] | null;
+  instanceSnapshot: ObsInstanceSnapshot[] | null;
+  /** True when not everything could be read. */
+  incomplete?: boolean;
 }
 
 /** The Fleet tab above the charts: stats, the node list and the running
  *  instances. One poll of the metrics API feeds all three, so the numbers on
  *  top move together with the rows under them. */
 export function ObsFleetOverview({ initial, facts }: { initial: ObsFleetData; facts: ObsNodeFacts[] }) {
-  const { interval } = useRefreshInterval();
-  const { data } = useSWR<Partial<ObsFleetData>>("/api/metrics/obs", fetcher, {
-    fallbackData: initial,
-    refreshInterval: interval,
-  });
+  const { data, upToDate } = usePoll<Partial<ObsFleetData>>("/api/metrics/obs", { fallbackData: initial });
 
   const fleet = data?.fleet ?? initial.fleet;
-  const nodeSnapshot = data?.nodeSnapshot ?? initial.nodeSnapshot;
-  const instanceSnapshot = data?.instanceSnapshot ?? initial.instanceSnapshot;
-  const rows = mergeObsNodes(fleet, facts, nodeSnapshot);
+  const { nodeSnapshot = initial.nodeSnapshot, instanceSnapshot = initial.instanceSnapshot } = data ?? {};
+  const reporting = nodeSnapshot ?? [];
+  const rows = mergeObsNodes(fleet, facts, reporting);
 
   const registered = fleet.length || facts.length;
-  const totalRunning = nodeSnapshot.reduce((acc, n) => acc + n.runningInstanceCount, 0);
-  const totalCapacity = nodeSnapshot.reduce((acc, n) => acc + n.maxInstances, 0);
-  const vramUsedGb = nodeSnapshot.reduce((acc, n) => acc + n.vramUsedMb, 0) / 1024;
-  const vramTotalGb = nodeSnapshot.reduce((acc, n) => acc + n.vramTotalMb, 0) / 1024;
+  // Without a reading there is no number, and zero would be one.
+  const unread = nodeSnapshot === null ? "Couldn't load" : null;
+  const noNumber = unread ?? (reporting.length === 0 ? "No nodes reporting" : null);
+  const totalRunning = reporting.reduce((acc, n) => acc + n.runningInstanceCount, 0);
+  const totalCapacity = reporting.reduce((acc, n) => acc + n.maxInstances, 0);
+  const vramUsedGb = reporting.reduce((acc, n) => acc + n.vramUsedMb, 0) / 1024;
+  const vramTotalGb = reporting.reduce((acc, n) => acc + n.vramTotalMb, 0) / 1024;
 
   return (
     <>
       <StatGrid cols={4}>
         <StatCard
           title="Nodes"
-          value={registered > 0 ? `${nodeSnapshot.length} / ${registered}` : nodeSnapshot.length}
-          description={registered > 0 ? "Reporting / registered" : "Reporting host metrics"}
+          value={unread ? DASH : registered > 0 ? `${reporting.length} / ${registered}` : reporting.length}
+          description={unread ?? (registered > 0 ? "Reporting / registered" : "Reporting host metrics")}
         />
-        <StatCard title="Running instances" value={`${totalRunning} / ${totalCapacity}`} description="Across all nodes" />
-        <StatCard title="VRAM used" value={`${vramUsedGb.toFixed(1)} GB`} description={`Of ${vramTotalGb.toFixed(0)} GB across nodes`} />
+        <StatCard title="Running instances" value={noNumber ? DASH : `${totalRunning} / ${totalCapacity}`} description={noNumber ?? "Across all nodes"} />
+        <StatCard
+          title="VRAM used"
+          value={noNumber ? DASH : `${vramUsedGb.toFixed(1)} GB`}
+          description={noNumber ?? `Of ${vramTotalGb.toFixed(0)} GB across nodes`}
+        />
         <StatCard
           title="Utilization"
           value={totalCapacity > 0 ? `${((totalRunning / totalCapacity) * 100).toFixed(0)}%` : DASH}
-          description="Instance capacity used"
+          description={noNumber ?? "Instance capacity used"}
         />
       </StatGrid>
-      <ObsNodeTable rows={rows} />
+      <ObsNodeTable rows={rows} unread={!upToDate} />
       <ObsInstanceTable
         rows={instanceSnapshot}
         nodes={rows.flatMap((row) => (row.id ? [{ id: row.id, name: row.name }] : []))}

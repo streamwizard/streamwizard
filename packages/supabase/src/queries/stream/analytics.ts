@@ -1,21 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { reportError } from "@repo/sentry";
 import type { Database } from "../../types/supabase";
 import { fetchAllPages } from "../../lib/fetch-all-pages";
 import { getVodVideoIdByStreamId } from "./vods";
 import { ACTIVITY_FEED_EVENT_TYPES } from "./activity-feed-types";
 
 type DBClient = SupabaseClient<Database>;
-
-/** These reads log and fall back to no rows, so one failed chart doesn't fail the page. */
-async function allPagesOrEmpty<T>(label: string, read: () => Promise<T[]>): Promise<T[]> {
-  try {
-    return await read();
-  } catch (error) {
-    reportError(error, `stream-analytics: ${label}`);
-    return [];
-  }
-}
 
 export async function getLatestStreamForBroadcaster(client: DBClient, broadcasterId: string) {
   const { data, error } = await client
@@ -27,8 +16,8 @@ export async function getLatestStreamForBroadcaster(client: DBClient, broadcaste
     .limit(1)
     .maybeSingle();
 
-  if (error) reportError(error, "stream-analytics: getLatestStreamForBroadcaster");
-  return data ?? null;
+  if (error) throw error;
+  return data;
 }
 
 /**
@@ -50,8 +39,8 @@ export async function getPastStreams(
   if (excludeStreamId) query = query.neq("stream_id", excludeStreamId);
 
   const { data, error } = await query.order("started_at", { ascending: false }).limit(limit);
-  if (error) reportError(error, "stream-analytics: getPastStreams");
-  return (data ?? []).flatMap(({ stream_id, started_at }) => (stream_id && started_at ? [{ stream_id, started_at }] : []));
+  if (error) throw error;
+  return data.flatMap(({ stream_id, started_at }) => (stream_id && started_at ? [{ stream_id, started_at }] : []));
 }
 
 /** The stream's last viewer sample: its final title and category, and how long it ran. */
@@ -64,8 +53,8 @@ export async function getLastViewerSample(client: DBClient, streamId: string) {
     .limit(1)
     .maybeSingle();
 
-  if (error) reportError(error, "stream-analytics: getLastViewerSample");
-  return data ?? null;
+  if (error) throw error;
+  return data;
 }
 
 export async function getActivityFeedEvents(client: DBClient, streamId: string, broadcasterId: string) {
@@ -78,22 +67,20 @@ export async function getActivityFeedEvents(client: DBClient, streamId: string, 
     .order("created_at", { ascending: false })
     .limit(100);
 
-  if (error) reportError(error, "stream-analytics: getActivityFeedEvents");
-  return data ?? [];
+  if (error) throw error;
+  return data;
 }
 
 export async function getBulkStreamPeakViewers(client: DBClient, streamIds: string[]) {
   if (streamIds.length === 0) return new Map<string, number>();
 
-  const data = await allPagesOrEmpty("getBulkStreamPeakViewers", () =>
-    fetchAllPages((from, to) =>
-      client
-        .from("stream_viewer_counts")
-        .select("stream_id, viewer_count")
-        .in("stream_id", streamIds)
-        .order("id", { ascending: true })
-        .range(from, to),
-    ),
+  const data = await fetchAllPages((from, to) =>
+    client
+      .from("stream_viewer_counts")
+      .select("stream_id, viewer_count")
+      .in("stream_id", streamIds)
+      .order("id", { ascending: true })
+      .range(from, to),
   );
 
   const peakByStream = new Map<string, number>();
@@ -106,16 +93,14 @@ export async function getBulkStreamPeakViewers(client: DBClient, streamIds: stri
 
 /** Every viewer sample of the stream, in stream order, paged past max_rows. */
 export function getStreamViewerCounts(client: DBClient, streamId: string) {
-  return allPagesOrEmpty("getStreamViewerCounts", () =>
-    fetchAllPages((from, to) =>
-      client
-        .from("stream_viewer_counts")
-        .select("offset_seconds, viewer_count, game_id, game_name, title")
-        .eq("stream_id", streamId)
-        .order("offset_seconds", { ascending: true })
-        .order("id", { ascending: true })
-        .range(from, to),
-    ),
+  return fetchAllPages((from, to) =>
+    client
+      .from("stream_viewer_counts")
+      .select("offset_seconds, viewer_count, game_id, game_name, title")
+      .eq("stream_id", streamId)
+      .order("offset_seconds", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, to),
   );
 }
 
@@ -125,31 +110,26 @@ export async function getBroadcasterProfile(client: DBClient) {
     .select("twitch_username, profile_image_url, broadcaster_type")
     .maybeSingle();
 
-  if (error) reportError(error, "stream-analytics: getBroadcasterProfile");
-  return data ?? null;
+  if (error) throw error;
+  return data;
 }
 
 /** Every event of the stream, oldest first, paged past max_rows: the stats count them all. */
 export function getStreamEvents(client: DBClient, streamId: string) {
-  return allPagesOrEmpty("getStreamEvents", () =>
-    fetchAllPages((from, to) =>
-      client
-        .from("stream_events")
-        .select("event_type, event_data, offset_seconds")
-        .eq("stream_id", streamId)
-        .order("created_at", { ascending: true })
-        .order("id", { ascending: true })
-        .range(from, to),
-    ),
+  return fetchAllPages((from, to) =>
+    client
+      .from("stream_events")
+      .select("event_type, event_data, offset_seconds")
+      .eq("stream_id", streamId)
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, to),
   );
 }
 
-/** The stream's Twitch video id, or null without a VOD. Like the reads above, a failure reports and falls back to null. */
+/** The stream's Twitch video id, or null without a VOD. */
 export function getStreamVideoId(client: DBClient, streamId: string): Promise<string | null> {
-  return getVodVideoIdByStreamId(client, streamId).catch((error: unknown) => {
-    reportError(error, "stream-analytics: getVodByStreamId");
-    return null;
-  });
+  return getVodVideoIdByStreamId(client, streamId);
 }
 
 export async function getClipsByVideoId(client: DBClient, videoId: string) {
@@ -161,6 +141,6 @@ export async function getClipsByVideoId(client: DBClient, videoId: string) {
     .eq("video_id", videoId)
     .order("view_count", { ascending: false });
 
-  if (error) reportError(error, "stream-analytics: getClipsByVideoId");
-  return data ?? [];
+  if (error) throw error;
+  return data;
 }

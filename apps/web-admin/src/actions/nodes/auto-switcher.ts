@@ -14,6 +14,7 @@ import { guidSchema } from "@repo/schemas/ids";
 import { reportError } from "@repo/sentry";
 import { broadcastToUser } from "@repo/ws-client";
 import { toDataError, type DataResult } from "@/lib/actions/action-error";
+import { logged } from "@/lib/admin-log/logged";
 import { assertAdmin } from "@/lib/auth/assert-admin";
 import { FORBIDDEN, tryAdminContext } from "@/lib/auth/admin-context";
 import { env } from "@/lib/env";
@@ -61,7 +62,8 @@ export async function upsertAutoSwitcherConfigForUser(
   userId: string,
   values: AutoSwitcherFormValues,
 ): Promise<{ ok: boolean; data?: AutoSwitcherConfigRow; error?: string }> {
-  if (!(await tryAdminContext())) return { ok: false, error: FORBIDDEN };
+  const ctx = await tryAdminContext();
+  if (!ctx) return { ok: false, error: FORBIDDEN };
   const id = guidSchema.safeParse(userId);
   if (!id.success) return { ok: false, error: "That user doesn't exist." };
   const parsed = autoSwitcherFormSchema.safeParse(values);
@@ -74,10 +76,10 @@ export async function upsertAutoSwitcherConfigForUser(
       reportError(pin.error, "auto-switcher.pin-lookup", { userId: id.data });
       return { ok: false, error: "Could not save settings" };
     }
-    const { data, error } = await upsertAutoSwitcherConfig(supabaseAdmin, id.data, {
-      ...autoSwitcherFormToRow(parsed.data),
-      pinned_stream_key_id: pin.data,
-    });
+    const row = { ...autoSwitcherFormToRow(parsed.data), pinned_stream_key_id: pin.data };
+    const { data, error } = await logged(ctx.userId, "auto-switcher.save", { userId: id.data }, () =>
+      upsertAutoSwitcherConfig(supabaseAdmin, id.data, row),
+    );
     if (error) {
       reportError(error, "auto-switcher.upsert", { userId: id.data });
       return { ok: false, error: "Could not save settings" };
@@ -118,7 +120,8 @@ export async function setSceneOverrideForUser(
   sceneName: string | null,
   durationMinutes: number | null,
 ): Promise<SwitcherResult> {
-  if (!(await tryAdminContext())) return { ok: false, error: FORBIDDEN };
+  const ctx = await tryAdminContext();
+  if (!ctx) return { ok: false, error: FORBIDDEN };
   const parsed = overrideSchema.safeParse({ userId, sceneUuid, sceneName, durationMinutes });
   if (!parsed.success) {
     const field = parsed.error.issues[0]?.path[0];
@@ -126,27 +129,32 @@ export async function setSceneOverrideForUser(
   }
 
   const { durationMinutes: minutes } = parsed.data;
-  return writeOverride(
-    parsed.data.userId,
-    {
-      override_scene_uuid: parsed.data.sceneUuid,
-      override_scene_name: parsed.data.sceneName,
-      override_expires_at: minutes ? new Date(Date.now() + minutes * 60_000).toISOString() : null,
-    },
-    "auto-switcher.override-set",
-    { failed: "Could not set the override. Try again?", missing: "The user has no switcher settings yet" },
+  return logged(ctx.userId, "auto-switcher.set-override", { userId: parsed.data.userId }, () =>
+    writeOverride(
+      parsed.data.userId,
+      {
+        override_scene_uuid: parsed.data.sceneUuid,
+        override_scene_name: parsed.data.sceneName,
+        override_expires_at: minutes ? new Date(Date.now() + minutes * 60_000).toISOString() : null,
+      },
+      "auto-switcher.override-set",
+      { failed: "Could not set the override. Try again?", missing: "The user has no switcher settings yet" },
+    ),
   );
 }
 
 export async function clearSceneOverrideForUser(userId: string): Promise<SwitcherResult> {
-  if (!(await tryAdminContext())) return { ok: false, error: FORBIDDEN };
+  const ctx = await tryAdminContext();
+  if (!ctx) return { ok: false, error: FORBIDDEN };
   const id = guidSchema.safeParse(userId);
   if (!id.success) return { ok: false, error: "Could not clear the override" };
 
-  return writeOverride(
-    id.data,
-    { override_scene_uuid: null, override_scene_name: null, override_expires_at: null },
-    "auto-switcher.override-clear",
-    { failed: "Could not clear the override. Try again?", missing: "Could not clear the override" },
+  return logged(ctx.userId, "auto-switcher.clear-override", { userId: id.data }, () =>
+    writeOverride(
+      id.data,
+      { override_scene_uuid: null, override_scene_name: null, override_expires_at: null },
+      "auto-switcher.override-clear",
+      { failed: "Could not clear the override. Try again?", missing: "Could not clear the override" },
+    ),
   );
 }

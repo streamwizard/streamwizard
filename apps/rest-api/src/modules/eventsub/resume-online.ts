@@ -2,7 +2,6 @@ import { StreamOnlineEventSchema } from "@repo/schemas/eventsub/stream";
 import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
 import { listPendingOnline } from "@repo/supabase/queries/stream/live-status";
-import { reportBroadcasterError } from "@repo/supabase/queries/users/broadcaster-error";
 import { TwitchApi } from "@repo/twitch-api";
 import { handleStreamOnline } from "@/modules/eventsub/handlers/stream-online";
 
@@ -17,12 +16,16 @@ export async function resumePendingOnline(handle: typeof handleStreamOnline = ha
   try {
     const events = await listPendingOnline(supabase, new Date(Date.now() - MAX_AGE_MS));
     await Promise.all(
-      events.map(async (row) => {
-        const event = StreamOnlineEventSchema.parse(row);
+      events.map(async ({ event: kept, userId }) => {
+        const event = StreamOnlineEventSchema.parse(kept);
         try {
-          await handle(event, new TwitchApi(event.broadcaster_user_id), new Date(event.started_at));
+          await handle(event, {
+            twitchApi: new TwitchApi(event.broadcaster_user_id),
+            userId,
+            happenedBy: new Date(event.started_at),
+          });
         } catch (error) {
-          reportBroadcasterError(supabase, error, "eventsub.resume-online", event.broadcaster_user_id);
+          reportError(error, "eventsub.resume-online", { userId });
         }
       }),
     );

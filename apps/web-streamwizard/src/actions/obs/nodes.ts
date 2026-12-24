@@ -2,8 +2,8 @@
 
 import { guidSchema } from "@repo/schemas/ids";
 import { randomUUID } from "crypto";
-import { countActionError, reportActionError } from "@/lib/action-error";
 import { track } from "@/lib/tracking/track";
+import { countActionError, reportActionError, toActionError } from "@/lib/action-error";
 import { tryAuthContext } from "@/lib/auth";
 import { getCloudObsAccess, instanceLimitReached, NO_CLOUD_OBS_PLAN } from "@/lib/obs/cloud-obs-access";
 import { nodeAnswers } from "@/lib/obs/node-answers";
@@ -16,6 +16,8 @@ import { type NodeObsInstance, type ObsInstance, countObsInstancesForUser, getIn
 import { getInstanceObsWsPasswordFields } from "@repo/supabase/queries/obs-nodes/instance-details";
 import { launchInstanceOptionsSchema } from "@/schemas/obs";
 
+const LAUNCH_CHECK_FAILED = "Couldn't start your Cloud OBS: we couldn't check your plan or our servers. Try again in a moment.";
+
 // All actions below use the admin client so they can join across
 // obs_instances and obs_nodes without requiring RLS policies on obs_nodes that
 // would expose node data to end users. Ownership is enforced in the query
@@ -23,73 +25,79 @@ import { launchInstanceOptionsSchema } from "@/schemas/obs";
 // plan (canAccess), like the pages they serve: after a revoke the browser can
 // still hold an instance id, and these hand out the node URL and OBS password.
 
-async function cloudObsContext() {
-  const ctx = await tryAuthContext();
-  if (!ctx) return { ctx: null, error: "Unauthenticated" };
-  const access = await getCloudObsAccess(ctx.supabase);
-  if (!access.canAccess) return { ctx: null, error: NO_CLOUD_OBS_PLAN };
-  return { ctx, error: null };
+type AdminClient = ReturnType<typeof createAdminClient>;
+type Lookup<T> = { data: T | null; error: string | null };
+
+/**
+ * Runs `read` for a signed-in user whose plan covers Cloud OBS. A read or plan
+ * check that fails answers with an error, so the page says so and tries again
+ * instead of showing that there is no instance.
+ */
+async function cloudObsLookup<T>(read: (client: AdminClient, userId: string) => Promise<Lookup<T>>): Promise<Lookup<T>> {
+  try {
+    const ctx = await tryAuthContext();
+    if (!ctx) return { data: null, error: "Unauthenticated" };
+    const access = await getCloudObsAccess(ctx.supabase);
+    if (!access.canAccess) return { data: null, error: NO_CLOUD_OBS_PLAN };
+    return await read(createAdminClient(), ctx.user.id);
+  } catch (err) {
+    return { data: null, error: toActionError(err, "cloud-obs.lookup", "Couldn't load your Cloud OBS. Try again in a moment.") };
+  }
 }
 
-export async function getMyRunningInstanceAction(): Promise<{ data: NodeObsInstance | null; error: string | null }> {
-  const { ctx, error } = await cloudObsContext();
-  if (!ctx) return { data: null, error };
-  const userId = ctx.user.id;
-  const adminClient = createAdminClient();
-  const instance = await getUserRunningInstance(adminClient, userId);
-  return { data: instance, error: null };
+export async function getMyRunningInstanceAction(): Promise<Lookup<NodeObsInstance>> {
+  return cloudObsLookup(async (client, userId) => ({ data: await getUserRunningInstance(client, userId), error: null }));
 }
 
 // Looks up the node api_url for an instance the calling user owns.
 // The api_url must come from a trusted server-side lookup -- the client
 // appends a Bearer token to the WebSocket URL, so an attacker-controlled
 // URL in the query string would exfiltrate that token to an arbitrary host.
-export async function getInstanceNodeApiUrlAction(
-  instanceId: string,
-): Promise<{ data: { apiUrl: string } | null; error: string | null }> {
-  const { ctx, error } = await cloudObsContext();
-  if (!ctx) return { data: null, error };
-  const parsed = guidSchema.safeParse(instanceId);
-  if (!parsed.success) return { data: null, error: "Instance not found or node has no API URL." };
-  const userId = ctx.user.id;
-  const adminClient = createAdminClient();
-  const apiUrl = await getInstanceNodeApiUrl(adminClient, parsed.data, userId);
-  if (!apiUrl) return { data: null, error: "Instance not found or node has no API URL." };
-  return { data: { apiUrl }, error: null };
+export async function getInstanceNodeApiUrlAction(instanceId: string): Promise<Lookup<{ apiUrl: string }>> {
+  return cloudObsLookup(async (client, userId) => {
+    const parsed = guidSchema.safeParse(instanceId);
+    const apiUrl = parsed.success ? await getInstanceNodeApiUrl(client, parsed.data, userId) : null;
+    if (!apiUrl) return { data: null, error: "Instance not found or node has no API URL." };
+    return { data: { apiUrl }, error: null };
+  });
 }
 
-export async function getInstanceObsWsPasswordAction(
-  instanceId: string,
-): Promise<{ data: { password: string } | null; error: string | null }> {
-  const { ctx, error } = await cloudObsContext();
-  if (!ctx) return { data: null, error };
-  const parsed = guidSchema.safeParse(instanceId);
-  if (!parsed.success) return { data: null, error: "Instance not found." };
-  const userId = ctx.user.id;
+export async function getInstanceObsWsPasswordAction(instanceId: string): Promise<Lookup<{ password: string }>> {
+  return cloudObsLookup(async (client, userId) => {
+    const parsed = guidSchema.safeParse(instanceId);
+    const fields = parsed.success ? await getInstanceObsWsPasswordFields(client, parsed.data, userId) : null;
+    if (!fields) return { data: null, error: "Instance not found." };
+    const { ciphertext, iv, tag } = fields;
+    if (!ciphertext || !iv || !tag) return { data: null, error: "Password not set on this instance." };
 
-  const adminClient = createAdminClient();
-  const fields = await getInstanceObsWsPasswordFields(adminClient, parsed.data, userId);
-  if (!fields) return { data: null, error: "Instance not found." };
-  const { ciphertext, iv, tag } = fields;
-  if (!ciphertext || !iv || !tag) return { data: null, error: "Password not set on this instance." };
-
-  try {
-    const { decryptToken } = await import("@repo/supabase/crypto");
-    return { data: { password: decryptToken(ciphertext, iv, tag) }, error: null };
-  } catch (err) {
-    reportActionError(err, "cloud-obs.decrypt-ws-password", { instanceId: parsed.data });
-    return { data: null, error: "Couldn't read this instance's password. Try again in a minute." };
-  }
+    try {
+      const { decryptToken } = await import("@repo/supabase/crypto");
+      return { data: { password: decryptToken(ciphertext, iv, tag) }, error: null };
+    } catch (err) {
+      reportActionError(err, "cloud-obs.decrypt-ws-password", { instanceId: parsed.data });
+      return { data: null, error: "Couldn't read this instance's password. Try again in a minute." };
+    }
+  });
 }
 
 /** Returns the user's most recent instance regardless of status (e.g. stopped). */
-export async function getMyLatestInstanceAction(): Promise<{ data: NodeObsInstance | null; error: string | null }> {
-  const { ctx, error } = await cloudObsContext();
-  if (!ctx) return { data: null, error };
-  const userId = ctx.user.id;
-  const adminClient = createAdminClient();
-  const instance = await getUserLatestInstance(adminClient, userId);
-  return { data: instance, error: null };
+export async function getMyLatestInstanceAction(): Promise<Lookup<NodeObsInstance>> {
+  return cloudObsLookup(async (client, userId) => ({ data: await getUserLatestInstance(client, userId), error: null }));
+}
+
+/** What a launch depends on, read together. Null, reported, when one of them can't be read. */
+async function readLaunchChecks(supabase: Parameters<typeof getTwitchScopes>[0], client: AdminClient, userId: string) {
+  try {
+    return await Promise.all([
+      getUserActiveSubscriptionId(client, userId, "cloud_obs"),
+      getTwitchScopes(supabase),
+      getProductAccess(supabase, "cloud_obs"),
+      countObsInstancesForUser(client, userId),
+    ]);
+  } catch (err) {
+    reportActionError(err, "cloud-obs.launch-checks", { userId });
+    return null;
+  }
 }
 
 /**
@@ -109,12 +117,12 @@ export async function launchMyInstanceAction(options: { resolution?: string; tem
 
   const adminClient = createAdminClient();
 
-  const [subscriptionId, twitchScopes, access, instanceCount] = await Promise.all([
-    getUserActiveSubscriptionId(adminClient, userId, "cloud_obs"),
-    getTwitchScopes(supabase),
-    getProductAccess(supabase, "cloud_obs"),
-    countObsInstancesForUser(adminClient, userId),
-  ]);
+  const checks = await readLaunchChecks(supabase, adminClient, userId);
+  if (!checks) {
+    await track("cloud_obs_launch_failed", { reason: "check_failed" }, ctx.user);
+    return { data: null, error: LAUNCH_CHECK_FAILED };
+  }
+  const [subscriptionId, twitchScopes, access, instanceCount] = checks;
 
   // Same rule as the page gate: an expired grant or a past_due plan is
   // read-only, so it can't start a new instance.
@@ -136,7 +144,13 @@ export async function launchMyInstanceAction(options: { resolution?: string; tem
     return { data: null, error: "Connect Twitch first so your cloud OBS can stream with your key." };
   }
 
-  const node = await pickAvailableNode(adminClient, nodeAnswers);
+  let node: Awaited<ReturnType<typeof pickAvailableNode>>;
+  try {
+    node = await pickAvailableNode(adminClient, nodeAnswers);
+  } catch (err) {
+    await track("cloud_obs_launch_failed", { reason: "check_failed" }, ctx.user);
+    return { data: null, error: toActionError(err, "cloud-obs.pick-node", LAUNCH_CHECK_FAILED) };
+  }
   if (!node) {
     await track("cloud_obs_launch_failed", { reason: "no_capacity" }, ctx.user);
     return { data: null, error: "Every Cloud OBS server is full or offline right now. Try again in a few minutes." };

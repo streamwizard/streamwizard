@@ -5,6 +5,7 @@ import { z } from "zod";
 import { CONTENT_TYPES } from "@repo/cms";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { dismissCmsProposal, takeCmsProposal } from "@repo/supabase/queries/cms/proposals";
+import { logged } from "@/lib/admin-log/logged";
 import {
   CmsError,
   parseCmsInput,
@@ -97,7 +98,9 @@ export async function takeProposalAction(input: z.input<typeof takeSchema>): Pro
       throw new CmsError("The text changed while this was open. Look at the change again.");
     const { args } = await storedDraft(type, replaceNewer ? found.replaced : found.kept);
     const { fields, sections } = args;
-    const { data, error } = await takeCmsProposal(supabaseAdmin, { id, actorId: actor, lockVersion, fields, sections });
+    const { data, error } = await logged(actor, "cms.take-proposal", { target: row.id }, () =>
+      takeCmsProposal(supabaseAdmin, { id, actorId: actor, lockVersion, fields, sections }),
+    );
     if (error) throwContentError(error, { conflict: CHANGED, notFound: DECIDED });
     const taken = restoredSchema.parse(data);
     revalidatePath(`/content/${row.id}`, "layout");
@@ -112,10 +115,14 @@ export async function takeProposalAction(input: z.input<typeof takeSchema>): Pro
 export async function dismissProposalAction(rawId: string): Promise<CmsActionResult> {
   try {
     const actor = await requireCmsAdmin();
-    const { data, error } = await dismissCmsProposal(supabaseAdmin, parseCmsInput(cmsIdSchema(DECIDED), rawId), actor);
-    if (error) throw error;
-    if (!data) throw new CmsError(DECIDED);
-    revalidatePath(`/content/${data.content_id}`, "layout");
+    const id = parseCmsInput(cmsIdSchema(DECIDED), rawId);
+    const contentId = await logged(actor, "cms.dismiss-proposal", { target: id }, async () => {
+      const { data, error } = await dismissCmsProposal(supabaseAdmin, id, actor);
+      if (error) throw error;
+      if (!data) throw new CmsError(DECIDED);
+      return data.content_id;
+    });
+    revalidatePath(`/content/${contentId}`, "layout");
     return { error: null };
   } catch (error) {
     return toCmsActionError(error, "dismiss proposal", "Couldn't dismiss the change. Try again?");

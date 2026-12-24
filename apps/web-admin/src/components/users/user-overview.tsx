@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@repo/ui/components/ui
 import { LocalTime } from "@/components/shared/local-time";
 import type { UserAuthState } from "@/lib/users/user-auth";
 import { formatFileSize } from "@/lib/format";
-import { LIVE_PLAN_STATUSES, PLAN_STATUS_LABELS, isPast, planStatusVariant, userAvatarUrl, userDisplayName } from "@/lib/users/users";
+import { PLAN_STATUS_LABELS, isPast, planStatusVariant, userAvatarUrl, userDisplayName } from "@/lib/users/users";
 import { ActivityList } from "./activity-list";
 import { Row, When } from "./detail";
 import { GrantAccessButton } from "./grant-access";
@@ -53,7 +53,7 @@ export function UserOverview({
 }) {
   const name = userDisplayName(user);
   const tokenExpired = isPast(user.twitch?.tokenExpiresAt ?? null);
-  const livePlans = user.subscriptions.filter((sub) => LIVE_PLAN_STATUSES.has(sub.status));
+  const livePlans = user.subscriptions.filter((sub) => sub.counts);
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

@@ -13,6 +13,7 @@ import { resolveRoute } from "@repo/alerting/notify";
 import type { Env } from "@repo/alerting/types";
 import { snowflakeSchema } from "@repo/schemas/ids";
 import { toActionError, type ActionResult } from "@/lib/actions/action-error";
+import { logged } from "@/lib/admin-log/logged";
 import { requireAdmin } from "@/lib/auth/admin-context";
 import { env } from "@/lib/env";
 import { alertEnvSchema, severityGateSchema } from "@/schemas/alerts";
@@ -53,16 +54,18 @@ export async function saveNotificationConfig(input: z.input<typeof notificationC
     }
     const config = parsed.data;
 
-    await upsertAlertNotificationConfig(supabaseAdmin, {
-      env: config.env,
-      discord_channel_id: config.discordChannelId,
-      discord_target: config.discordTarget,
-      discord_severity: config.discordSeverity,
-      telegram_chat_id: config.telegramChatId,
-      telegram_severity: config.telegramSeverity,
-      updated_by: userId,
-      updated_at: new Date().toISOString(),
-    });
+    await logged(userId, "alerts.save-notifications", { target: config.env }, () =>
+      upsertAlertNotificationConfig(supabaseAdmin, {
+        env: config.env,
+        discord_channel_id: config.discordChannelId,
+        discord_target: config.discordTarget,
+        discord_severity: config.discordSeverity,
+        telegram_chat_id: config.telegramChatId,
+        telegram_severity: config.telegramSeverity,
+        updated_by: userId,
+        updated_at: new Date().toISOString(),
+      }),
+    );
 
     revalidatePath("/alerts/notifications");
     return { error: null };
@@ -74,14 +77,17 @@ export async function saveNotificationConfig(input: z.input<typeof notificationC
 /** Fire a test message through the SAVED config for an env — proves tokens,
  * addresses, and permissions before a real alert needs them. */
 export async function sendTestNotification(alertEnv: Env, channel: "discord" | "telegram"): Promise<TestSendResult> {
+  let userId: string;
   try {
-    await requireAdmin();
+    userId = await requireAdmin();
   } catch (error) {
     return { ok: false, detail: error instanceof Error ? error.message : "Not authorized" };
   }
   const parsed = testSendSchema.safeParse({ env: alertEnv, channel });
   if (!parsed.success) return { ok: false, detail: "Pick an environment and Discord or Telegram." };
-  return sendTest(parsed.data.env, parsed.data.channel);
+  return logged(userId, "alerts.test-notification", { target: `${parsed.data.env}/${parsed.data.channel}` }, () =>
+    sendTest(parsed.data.env, parsed.data.channel),
+  );
 }
 
 async function sendTest(alertEnv: Env, channel: "discord" | "telegram"): Promise<TestSendResult> {

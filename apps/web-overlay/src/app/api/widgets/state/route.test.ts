@@ -32,6 +32,7 @@ let instance: { id: string; widget_state: unknown } | null;
 let placedWidget: { id: string } | null;
 let inserts: unknown[];
 let sceneError: { message: string } | null;
+let itemError: Error | null;
 let updateError: { message: string } | null;
 let reported: string[];
 
@@ -51,8 +52,10 @@ mock.module("@repo/supabase/queries/overlays/overlays", () => ({
     sceneLookups.push(token);
     return sceneError ? { data: null, error: sceneError } : { data: SCENE, error: null };
   },
-  overlayItemBelongsToScene: async (_client: unknown, itemId: string, sceneId: string) =>
-    (itemId === ITEM_ID || itemId === OTHER_ITEM_ID) && sceneId === SCENE.id,
+  overlayItemBelongsToScene: async (_client: unknown, itemId: string, sceneId: string) => {
+    if (itemError) throw itemError;
+    return (itemId === ITEM_ID || itemId === OTHER_ITEM_ID) && sceneId === SCENE.id;
+  },
   getOverlaySceneWidgetAuth: async (_client: unknown, sceneId: string) => ({
     data: sceneId === SCENE.id ? { ...SCENE, subscriber_token: SCENE_TOKEN } : null,
     error: null,
@@ -121,6 +124,7 @@ beforeEach(() => {
   instance = { id: INSTANCE_ID, widget_state: { deaths: 3 } };
   placedWidget = { id: WIDGET_ID };
   sceneError = null;
+  itemError = null;
   updateError = null;
   reported = [];
 });
@@ -222,6 +226,14 @@ describe("POST /api/widgets/state", () => {
     expect(res.status).toBe(403);
     expect(updates).toEqual([]);
   });
+});
+
+test("an item that can't be looked up is an error for both, not a refusal, and nothing is saved", async () => {
+  itemError = new Error("statement timeout");
+  expect((await get(ITEM_ID)).status).toBe(500);
+  expect((await post(JSON.stringify({ itemId: ITEM_ID, state: {} }))).status).toBe(500);
+  expect(reported).toEqual(["widget-state.read", "widget-state.write"]);
+  expect([updates, inserts]).toEqual([[], []]);
 });
 
 describe("GET /api/widgets/state", () => {

@@ -31,19 +31,21 @@ export async function selectCreditsStream(
   broadcasterId: string,
   streamId?: string,
 ): Promise<CreditsStreamPick | null> {
-  const { data: live } = await client
+  const { data: live, error: liveError } = await client
     .from("broadcaster_live_status")
     .select("stream_id, is_live, stream_started_at")
     .eq("broadcaster_id", broadcasterId)
     .maybeSingle();
+  if (liveError) throw liveError;
 
   if (streamId) {
-    const { data: vod } = await client
+    const { data: vod, error } = await client
       .from("vods")
       .select("stream_id, started_at")
       .eq("broadcaster_id", broadcasterId)
       .eq("stream_id", streamId)
       .maybeSingle();
+    if (error) throw error;
     if (!vod?.stream_id) return null;
     const isLive = live?.is_live === true && live.stream_id === streamId;
     return { stream_id: vod.stream_id, is_live: isLive, started_at: vod.started_at ?? live?.stream_started_at ?? null };
@@ -53,7 +55,7 @@ export async function selectCreditsStream(
     return { stream_id: live.stream_id, is_live: true, started_at: live.stream_started_at ?? null };
   }
 
-  const { data: latest } = await client
+  const { data: latest, error } = await client
     .from("vods")
     .select("stream_id, started_at")
     .eq("broadcaster_id", broadcasterId)
@@ -62,6 +64,7 @@ export async function selectCreditsStream(
     .limit(1)
     .maybeSingle();
 
+  if (error) throw error;
   if (!latest?.stream_id) return null;
   return { stream_id: latest.stream_id, is_live: false, started_at: latest.started_at ?? null };
 }

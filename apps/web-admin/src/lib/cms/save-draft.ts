@@ -13,6 +13,7 @@ import {
   type CmsDraftCheck,
 } from "@repo/supabase/queries/cms/content";
 import { ActionError } from "@/lib/actions/action-error";
+import { logged } from "@/lib/admin-log/logged";
 import { lockedBy, requireCmsAdmin, throwContentError, toCmsActionError, type CmsActionResult } from "@/lib/cms/action";
 import {
   DRAFT_SAVE_KINDS,
@@ -80,7 +81,7 @@ export interface SaveDraftResult extends CmsActionResult {
   savedAt: string | null;
   /** Blocks or links the cleaner had to drop. */
   removed: number;
-  /** Tags, images and the like that were deleted since the editor loaded them. The rest is saved. */
+  /** Tags, images and the like that were deleted since the editor loaded them, and tags that were merged. The rest is saved. */
   leftOut: LeftOut | null;
   /** With a conflict: the post as they saved it. A tab from before it doesn't get it. */
   theirs?: TheirVersion;
@@ -142,14 +143,16 @@ export async function saveDraft(
     if (stored && [stored, ...stored.sections].some(isFutureDoc)) throw needsNewerEditor();
 
     const { args, removed } = await storedDraft(type, draft as ContentDraft);
-    const { data, error } = await saveCmsDraft(supabaseAdmin, {
-      contentId: id,
-      actorId: actor,
-      expected,
-      ...args,
-      // Both sides of a conflict are in the history before anyone's choice is saved.
-      revision: kind === "resolved" ? "none" : kind,
-    });
+    const { data, error } = await logged(actor, "cms.save-draft", { target: id }, () =>
+      saveCmsDraft(supabaseAdmin, {
+        contentId: id,
+        actorId: actor,
+        expected,
+        ...args,
+        // Both sides of a conflict are in the history before anyone's choice is saved.
+        revision: kind === "resolved" ? "none" : kind,
+      }),
+    );
     if (error) {
       const { kind: why } = classifyContentError(error);
       if (why === "not_found") throw inTheTrash();

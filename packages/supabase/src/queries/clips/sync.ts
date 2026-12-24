@@ -3,13 +3,15 @@ import type { Database } from "../../types/supabase";
 
 type DBClient = SupabaseClient<Database>;
 
+/** The user's sync row, or null when they never synced. */
 export async function getClipSync(client: DBClient, userId: string) {
-  const { data } = await client
+  const { data, error } = await client
     .from("twitch_clip_syncs")
     .select("last_sync, sync_status, clip_count")
     .eq("user_id", userId)
-    .single();
-  return data ?? null;
+    .maybeSingle();
+  if (error) throw error;
+  return data;
 }
 
 export type ClipSyncClaim =

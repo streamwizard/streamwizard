@@ -16,6 +16,7 @@ const nodeByKeyHash = new Map([
 let rows: Map<string, { node_id: string; user_id: string }>;
 let broadcasts: { userId: string; type: string; payload: Record<string, unknown> }[];
 let ownerLookups: number;
+let ownerError: Error | null;
 
 // Spread the real exports (the client is lazy, so nothing connects): the
 // obs-nodes routes reach @repo/twitch-api, which imports more than the client.
@@ -41,6 +42,7 @@ mock.module("@repo/supabase/queries/obs-nodes/instances", () => ({
   ...realInstanceQueries,
   getObsInstanceOwnerForNode: async (_c: unknown, id: string, nodeId: string) => {
     ownerLookups++;
+    if (ownerError) throw ownerError;
     const r = rows.get(id);
     return r && r.node_id === nodeId ? r.user_id : null;
   },
@@ -95,6 +97,7 @@ beforeEach(() => {
   ]);
   broadcasts = [];
   ownerLookups = 0;
+  ownerError = null;
 });
 
 describe("POST /instances/:id/events", () => {
@@ -160,6 +163,14 @@ describe("owner cache", () => {
     }
     expect(ownerLookups).toBe(1);
     expect(broadcasts.map((b) => b.userId)).toEqual(["user-1", "user-1", "user-1"]);
+  });
+
+  it("remembers nothing from a lookup that failed", async () => {
+    ownerError = new Error("db down");
+    expect((await postEvent(A, { type: "lifecycle", action: "started" })).status).toBe(500);
+    ownerError = null;
+    expect((await postEvent(A, { type: "lifecycle", action: "started" })).status).toBe(202);
+    expect(broadcasts).toHaveLength(1);
   });
 
   it("keys on the node too, so a cached owner never leaks to another node", async () => {

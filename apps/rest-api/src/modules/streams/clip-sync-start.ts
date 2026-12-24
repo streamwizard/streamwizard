@@ -7,7 +7,7 @@ export type ClipSyncStart = { started: true } | ClipSyncSkipped;
 
 interface ClipSyncStarterDeps {
   /** Takes the user's sync slot, or says why it can't be taken. */
-  claim: (broadcasterId: string) => Promise<{ claimed: true; userId: string } | ClipSyncSkipped>;
+  claim: (userId: string) => Promise<{ claimed: true } | ClipSyncSkipped>;
   /** Runs a claimed sync to the end and records the result on the sync row. */
   run: (userId: string) => Promise<number>;
   /** Takes over the running sync: reports a failure and lets shutdown wait for it. */
@@ -21,11 +21,10 @@ interface ClipSyncStarterDeps {
  * already marked its row failed, so here it only goes to Sentry.
  */
 export function createClipSyncStarter(deps: ClipSyncStarterDeps) {
-  return async function startClipSync(broadcasterId: string): Promise<ClipSyncStart> {
-    const claim = await deps.claim(broadcasterId);
+  return async function startClipSync(userId: string): Promise<ClipSyncStart> {
+    const claim = await deps.claim(userId);
     if (!("claimed" in claim)) return claim;
 
-    const { userId } = claim;
     deps.inBackground("clips-sync.run", deps.run(userId), { userId });
     return { started: true };
   };

@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import useSWR from "swr";
 import { toast } from "sonner";
 import { Archive, Clock, DatabaseBackup, HardDrive, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
 import type { BackupJobView, BackupOverviewResponse, BackupStatus } from "@repo/backups";
@@ -13,8 +12,8 @@ import { StatCard } from "@/components/shared/stat-card";
 import { ChartGrid, StatGrid } from "@/components/shared/stat-grid";
 import { StatusIndicator } from "@/components/shared/status-indicator";
 import type { BackupFetch } from "@/lib/backups/backups";
-import { useRefreshInterval } from "@/providers/refresh-interval-context";
-import { cn, fetcher } from "@/lib/utils";
+import { usePoll } from "@/hooks/use-poll";
+import { cn } from "@/lib/utils";
 import { BANNER_BORDER, SIZE_HELP, STATUS_DISPLAY, formatAge, formatApprox, formatBytes, relative } from "@/lib/backups/backup-format";
 import { HelpLabel, When } from "@/components/shared/hint-popover";
 import { useActionTransition } from "@/hooks/use-action-transition";
@@ -70,11 +69,7 @@ export function BackupDashboard({
   /** Influx charts, rendered server-side by the page below the VM table. */
   charts?: React.ReactNode;
 }) {
-  const { interval } = useRefreshInterval();
-  const { data: result, mutate } = useSWR<BackupFetch<BackupOverviewResponse>>("/api/backups", fetcher, {
-    fallbackData: initial,
-    refreshInterval: interval,
-  });
+  const { data: result, mutate } = usePoll<BackupFetch<BackupOverviewResponse>>("/api/backups", { fallbackData: initial });
   const [refreshing, startRefresh] = useActionTransition();
 
   const onRefresh = () =>

@@ -1,7 +1,9 @@
 import { Activity } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@repo/ui/components/ui/card";
 import { getActivityFeedData } from "@/server/analytics/activity-feed";
+import { orNull } from "@/lib/or-null";
 import { ActivityFeedClient } from "./activity-feed-client";
+import { SectionFailed } from "./section-failed";
 
 interface ActivityFeedSectionProps {
   streamId: string;
@@ -16,7 +18,8 @@ export async function ActivityFeedSection({
   isLive,
   streamStartedAt,
 }: ActivityFeedSectionProps) {
-  const events = await getActivityFeedData(streamId, broadcasterId);
+  const events = await orNull(getActivityFeedData(streamId, broadcasterId), "dashboard.activity-feed");
+  if (!events) return <SectionFailed name="Your activity feed" />;
 
   return (
     <Card>

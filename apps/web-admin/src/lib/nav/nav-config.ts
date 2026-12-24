@@ -4,6 +4,7 @@ import {
   Bot,
   Boxes,
   CalendarDays,
+  ClipboardList,
   Cpu,
   Database,
   DatabaseBackup,
@@ -97,6 +98,7 @@ export const navGroups: NavGroup[] = [
           { href: "/workflow-library/published", label: "In the library" },
         ],
       },
+      { href: "/admin-log", label: "Admin log", icon: ClipboardList },
     ],
   },
   {

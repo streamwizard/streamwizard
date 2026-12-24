@@ -7,3 +7,7 @@ export const REQUEST_FAILURE_MESSAGES: Record<RequestFailure, string> = {
   "new-version": "A new version of the admin is out. Reload the page, then try again.",
   unknown: "Something went wrong, and it may or may not have gone through. Check before you try again.",
 };
+
+/** Next sends actions one at a time, so one without an answer also holds up the next: hence the reload. */
+export const NO_ANSWER_MESSAGE =
+  "No answer from the server. It may still go through: reload the page and check before you try again.";

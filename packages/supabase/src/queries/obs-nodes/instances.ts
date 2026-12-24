@@ -44,17 +44,19 @@ function nodeInstances(client: DBClient, owner: "user_id" | "node_id", id: strin
 
 /** Returns the most recent running instance for the given user, or null. */
 export async function getUserRunningInstance(client: DBClient, userId: string): Promise<NodeObsInstance | null> {
-  const { data } = await nodeInstances(client, "user_id", userId)
+  const { data, error } = await nodeInstances(client, "user_id", userId)
     .eq("status", "running")
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
+  if (error) throw error;
   return data;
 }
 
 /** Returns the most recent instance for the user regardless of status, or null. */
 export async function getUserLatestInstance(client: DBClient, userId: string): Promise<NodeObsInstance | null> {
-  const { data } = await nodeInstances(client, "user_id", userId).order("created_at", { ascending: false }).limit(1).maybeSingle();
+  const { data, error } = await nodeInstances(client, "user_id", userId).order("created_at", { ascending: false }).limit(1).maybeSingle();
+  if (error) throw error;
   return data;
 }
 
@@ -62,7 +64,7 @@ export async function getUserLatestInstance(client: DBClient, userId: string): P
 export type AvailableObsNode = Pick<ObsNode, "id"> & { api_url: string };
 
 /** Returns the oldest linked node that has an address and room and that
- *  answers right now, or null. A node in maintenance gets no new instances. A
+ *  answers right now, or null when there is none. A node in maintenance gets no new instances. A
  *  linked node has no address until it reports its tailnet IP (see
  *  updateNodeTailscaleIp), so it is skipped until then.
  *
@@ -72,22 +74,23 @@ export async function pickAvailableNode(
   client: DBClient,
   answers: (apiUrl: string) => Promise<boolean>,
 ): Promise<AvailableObsNode | null> {
-  const { data: nodes } = await client
+  const { data: nodes, error: nodesError } = await client
     .from("obs_nodes")
     .select("id, api_url, max_instances, max_encoder_sessions")
     .eq("status", "linked")
     .eq("maintenance", false)
     .order("created_at", { ascending: true });
-  if (!nodes?.length) return null;
+  if (nodesError) throw nodesError;
 
   for (const node of nodes) {
     const apiUrl = node.api_url?.trim();
     if (!apiUrl) continue;
-    const { count } = await client
+    const { count, error } = await client
       .from("obs_instances")
       .select("id", { count: "exact", head: true })
       .eq("node_id", node.id)
       .in("status", ["creating", "running"]);
+    if (error) throw error;
     // The node refuses a new instance at either limit. Without an encoder limit (null) only max_instances counts.
     const room = Math.min(node.max_instances, node.max_encoder_sessions ?? Number.POSITIVE_INFINITY);
     if ((count ?? 0) < room && (await answers(apiUrl))) return { id: node.id, api_url: apiUrl };
@@ -112,12 +115,13 @@ export async function getInstanceNode(
   instanceId: string,
   userId: string,
 ): Promise<{ nodeId: string; apiUrl: string | null } | null> {
-  const { data } = await client
+  const { data, error } = await client
     .from("obs_instances")
     .select("node_id, obs_nodes(api_url)")
     .eq("id", instanceId)
     .eq("user_id", userId)
     .maybeSingle();
+  if (error) throw error;
   if (!data) return null;
   const node = Array.isArray(data.obs_nodes) ? data.obs_nodes[0] : data.obs_nodes;
   return { nodeId: data.node_id, apiUrl: node?.api_url ?? null };
@@ -184,15 +188,11 @@ export async function listObsInstancesByUser(client: DBClient, userId: string): 
   return data ?? [];
 }
 
-export async function getObsInstanceById(client: DBClient, instanceId: string, userId: string): Promise<NodeObsInstance | null> {
-  const { data } = await nodeInstances(client, "user_id", userId).eq("id", instanceId).maybeSingle();
-  return data;
-}
-
 /** Single instance by id, scoped to the calling node so one node can never
  * read another node's instance rows. */
 export async function getObsInstanceByIdForNode(client: DBClient, instanceId: string, nodeId: string): Promise<NodeObsInstance | null> {
-  const { data } = await nodeInstances(client, "node_id", nodeId).eq("id", instanceId).maybeSingle();
+  const { data, error } = await nodeInstances(client, "node_id", nodeId).eq("id", instanceId).maybeSingle();
+  if (error) throw error;
   return data;
 }
 
@@ -248,13 +248,14 @@ export async function updateObsInstanceByContainerIdForNode(
   nodeId: string,
   fields: ObsInstanceUpdate,
 ): Promise<NodeObsInstance | null> {
-  const { data } = await client
+  const { data, error } = await client
     .from("obs_instances")
     .update(fields)
     .eq("container_id", containerId)
     .eq("node_id", nodeId)
     .select(NODE_INSTANCE_COLUMNS)
     .maybeSingle();
+  if (error) throw error;
   return data;
 }
 
@@ -302,12 +303,13 @@ export async function getObsInstanceOwnerForNode(
   instanceId: string,
   nodeId: string,
 ): Promise<string | null> {
-  const { data } = await client
+  const { data, error } = await client
     .from("obs_instances")
     .select("user_id")
     .eq("id", instanceId)
     .eq("node_id", nodeId)
     .maybeSingle();
+  if (error) throw error;
   return data?.user_id ?? null;
 }
 

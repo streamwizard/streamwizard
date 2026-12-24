@@ -10,7 +10,7 @@ mock.module("sonner", () => ({ ...realSonner, toast: { ...realSonner.toast, erro
 mock.module("@repo/sentry", () => ({ ...realSentry, reportError: (error: unknown) => void reported.push(error) }));
 
 const { guardRequest } = await import("./guard-request");
-const { REQUEST_FAILURE_MESSAGES } = await import("./request-failure");
+const { NO_ANSWER_MESSAGE, REQUEST_FAILURE_MESSAGES } = await import("./request-failure");
 const { SIGN_IN_PROBLEMS } = await import("@/lib/auth/sign-in-problem");
 
 afterAll(() => {
@@ -59,6 +59,17 @@ describe("guardRequest", () => {
     expect(await failing(error)).toBeNull();
     expect(reported).toEqual([error]);
     expect(shown).toEqual([REQUEST_FAILURE_MESSAGES.unknown]);
+  });
+
+  test("with a limit, a request that never answers ends with a message", async () => {
+    expect(await guardRequest(() => new Promise(() => {}), 5)).toBeNull();
+    expect(shown).toEqual([NO_ANSWER_MESSAGE]);
+    expect(reported).toEqual([]);
+  });
+
+  test("an answer within the limit comes through", async () => {
+    expect(await guardRequest(async () => "done", 1000)).toBe("done");
+    expect(shown).toEqual([]);
   });
 
   test("a redirect still reaches Next.js", async () => {

@@ -11,6 +11,7 @@ import {
   saveCmsCategory,
   saveCmsTag,
 } from "@repo/supabase/queries/cms/taxonomy";
+import { logged } from "@/lib/admin-log/logged";
 import {
   CmsError,
   isUniqueViolation,
@@ -51,7 +52,7 @@ type CategoryInput = z.input<typeof categorySchema>;
 
 export async function saveCategoryAction(rawId: string | null, input: CategoryInput): Promise<CmsActionResult> {
   try {
-    await requireCmsAdmin();
+    const actor = await requireCmsAdmin();
     const id = parseCmsInput(idSchema.nullable(), rawId);
     const parsed = parseCmsInput(categorySchema, input, "Check the fields.");
     const row = {
@@ -62,7 +63,9 @@ export async function saveCategoryAction(rawId: string | null, input: CategoryIn
     };
 
     const cacheTags = [cmsTags.taxonomy, ...(id ? [cmsTags.category(id)] : [])];
-    const { data, error } = await saveCmsCategory(supabaseAdmin, id, row, cacheTags);
+    const { data, error } = await logged(actor, id ? "cms.save-category" : "cms.create-category", { target: id }, () =>
+      saveCmsCategory(supabaseAdmin, id, row, cacheTags),
+    );
     if (isUniqueViolation(error)) throw new CmsError(`Another category already uses the slug "${row.slug}".`);
     if (error) throwContentError(error, { conflict: GONE, notFound: GONE });
 
@@ -77,10 +80,12 @@ export async function saveCategoryAction(rawId: string | null, input: CategoryIn
 
 export async function deleteCategoryAction(rawId: string): Promise<CmsActionResult> {
   try {
-    await requireCmsAdmin();
+    const actor = await requireCmsAdmin();
     const id = parseCmsInput(idSchema, rawId);
     const cacheTags = [cmsTags.taxonomy, cmsTags.category(id), cmsTags.listAll];
-    const { data: refreshId, error } = await deleteCmsCategory(supabaseAdmin, id, cacheTags);
+    const { data: refreshId, error } = await logged(actor, "cms.delete-category", { target: id }, () =>
+      deleteCmsCategory(supabaseAdmin, id, cacheTags),
+    );
     if (error) throw error;
     await refreshChange(refreshId, cacheTags, "immediate");
     revalidatePath(CATEGORIES_PATH);
@@ -103,13 +108,15 @@ const mergeInputSchema = z
 
 export async function saveTagAction(rawId: string | null, input: TagInput): Promise<CmsActionResult> {
   try {
-    await requireCmsAdmin();
+    const actor = await requireCmsAdmin();
     const id = parseCmsInput(idSchema.nullable(), rawId);
     const parsed = parseCmsInput(tagSchema, input, "Check the fields.");
     const row = { name: parsed.name, slug: resolveSlug(parsed.slug, parsed.name) };
 
     const cacheTags = [cmsTags.taxonomy, ...(id ? [cmsTags.tag(id)] : [])];
-    const { data, error } = await saveCmsTag(supabaseAdmin, id, row, cacheTags);
+    const { data, error } = await logged(actor, id ? "cms.save-tag" : "cms.create-tag", { target: id }, () =>
+      saveCmsTag(supabaseAdmin, id, row, cacheTags),
+    );
     if (isUniqueViolation(error)) throw new CmsError(`Another tag already uses the slug "${row.slug}".`);
     if (error) throwContentError(error, { conflict: GONE, notFound: GONE });
 
@@ -128,11 +135,11 @@ interface CreateTagResult extends CmsActionResult {
 /** From the post editor's tag picker: a new tag by name, slug made from it. */
 export async function createTagAction(name: string): Promise<CreateTagResult> {
   try {
-    await requireCmsAdmin();
+    const actor = await requireCmsAdmin();
     const parsed = parseCmsInput(tagSchema, { name, slug: "" }, "Check the name.");
     const row = { name: parsed.name, slug: resolveSlug("", parsed.name) };
     const cacheTags = [cmsTags.taxonomy];
-    const { data, error } = await saveCmsTag(supabaseAdmin, null, row, cacheTags);
+    const { data, error } = await logged(actor, "cms.create-tag", {}, () => saveCmsTag(supabaseAdmin, null, row, cacheTags));
     if (isUniqueViolation(error))
       throw new CmsError(`A tag with the slug "${row.slug}" already exists. Pick it from the list.`);
     if (error) throw error;
@@ -148,10 +155,10 @@ export async function createTagAction(name: string): Promise<CreateTagResult> {
 
 export async function deleteTagAction(rawId: string): Promise<CmsActionResult> {
   try {
-    await requireCmsAdmin();
+    const actor = await requireCmsAdmin();
     const id = parseCmsInput(idSchema, rawId);
     const cacheTags = [cmsTags.taxonomy, cmsTags.tag(id), cmsTags.listAll];
-    const { data: refreshId, error } = await deleteCmsTag(supabaseAdmin, id, cacheTags);
+    const { data: refreshId, error } = await logged(actor, "cms.delete-tag", { target: id }, () => deleteCmsTag(supabaseAdmin, id, cacheTags));
     if (error) throw error;
     await refreshChange(refreshId, cacheTags, "immediate");
     revalidatePath(TAGS_PATH);
@@ -168,11 +175,13 @@ export async function deleteTagAction(rawId: string): Promise<CmsActionResult> {
  */
 export async function mergeTagsAction(rawSourceId: string, rawTargetId: string): Promise<CmsActionResult> {
   try {
-    await requireCmsAdmin();
+    const actor = await requireCmsAdmin();
     const { sourceId, targetId } = parseCmsInput(mergeInputSchema, { sourceId: rawSourceId, targetId: rawTargetId });
 
     const cacheTags = [cmsTags.taxonomy];
-    const { data, error } = await mergeCmsTags(supabaseAdmin, sourceId, targetId, cacheTags);
+    const { data, error } = await logged(actor, "cms.merge-tags", { target: targetId }, () =>
+      mergeCmsTags(supabaseAdmin, sourceId, targetId, cacheTags),
+    );
     if (error) throwContentError(error, { conflict: GONE, notFound: GONE });
     await refreshMerge(cacheTags, mergeSchema.parse(data));
     revalidatePath(TAGS_PATH);

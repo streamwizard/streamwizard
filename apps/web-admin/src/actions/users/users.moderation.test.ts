@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import type { DeleteAccountResult } from "@repo/supabase/queries/accounts/deletion";
 import type { AdminUserDetail } from "@repo/supabase/queries/users/admin-users";
+import { keepAdminLog } from "@/lib/admin-log/test-admin-log";
 
 // Banning, lifting a ban, deleting an account and changing the admin role:
 // who may be acted on, what is called, and what the admin reads when a step
@@ -120,6 +121,7 @@ spyOn(await import("@/lib/users/account-deletion"), "deleteUserAccount").mockImp
   calls.push(`delete account ${userId} by ${options.actorUserId}${options.banDiscord ? " with Discord ban" : ""}`);
   return deletion();
 });
+const { rows: logRows } = await keepAdminLog();
 const { AccountDeletionStoppedError, SignInAccountLeftError } = await import("@repo/supabase/queries/accounts/deletion");
 
 const { banUserAction, deleteUserAction, removeUserTotpAction, setAdminRoleAction, unbanUserAction } = await import("./users");
@@ -326,5 +328,41 @@ describe("setAdminRoleAction and removeUserTotpAction", () => {
     expect(calls).toEqual(["end sessions"]);
     broken.add("end sessions");
     expect((await setAdminRoleAction(TARGET, true)).error).toBeString();
+  });
+});
+
+describe("the admin log", () => {
+  const row = (action: string, result = "done") => ({ actor_user_id: ACTOR, action, subject_user_id: TARGET, target: null, result });
+
+  test.each([
+    ["resetting an authenticator", () => removeUserTotpAction(TARGET, FACTOR), row("users.reset-authenticator")],
+    ["granting the admin role", () => setAdminRoleAction(TARGET, true), row("users.grant-admin")],
+    ["a ban", () => ban(), row("users.ban")],
+    ["lifting a ban", () => unbanUserAction(TARGET, { unbanDiscord: false }), row("users.unban")],
+    ["deleting an account", () => remove(), row("users.delete")],
+  ])("%s adds one row, with ids only", async (_name, act, expected) => {
+    expect((await act()).error).toBeNull();
+    expect(logRows).toEqual([expected]);
+  });
+
+  test("so does taking the admin role away", async () => {
+    adminRoleId = "role-1";
+    expect((await setAdminRoleAction(TARGET, false)).error).toBeNull();
+    expect(logRows).toEqual([row("users.remove-admin")]);
+  });
+
+  test("one that didn't work, or isn't allowed on that account, says so", async () => {
+    broken.add("ban_duration 876000h");
+    expect((await ban()).error).toBeString();
+    broken = new Set(["delete factor"]);
+    expect((await removeUserTotpAction(TARGET, FACTOR)).error).toBeString();
+    target = user({ roles: ["admin"] });
+    expect((await remove()).error).toBeString();
+    expect(logRows).toEqual([row("users.ban", "failed"), row("users.reset-authenticator", "failed"), row("users.delete", "failed")]);
+  });
+
+  test("input that makes no sense adds nothing", async () => {
+    expect((await setAdminRoleAction("not-a-user", true)).error).toBeString();
+    expect(logRows).toEqual([]);
   });
 });

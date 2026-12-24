@@ -11,6 +11,7 @@ import {
   unscheduleCmsContent,
 } from "@repo/supabase/queries/cms/schedule";
 import { logPlatformEvent } from "@repo/supabase/queries/platform/events";
+import { logged } from "@/lib/admin-log/logged";
 import { CmsError, parseCmsInput, requireCmsAdmin, toCmsActionError, type CmsActionResult } from "@/lib/cms/action";
 import {
   assertPublishable,
@@ -74,7 +75,9 @@ export async function scheduleContentAction(
     const schedule = await readSchedule(rawId, rawLockVersion, rawPublishAt);
     await assertPublishable(schedule.row);
     const { id, actor, lockVersion, publishAt } = schedule;
-    const { data, error } = await scheduleCmsContent(supabaseAdmin, id, actor, lockVersion, publishAt);
+    const { data, error } = await logged(actor, "cms.schedule", { target: id }, () =>
+      scheduleCmsContent(supabaseAdmin, id, actor, lockVersion, publishAt),
+    );
     if (error) throwDbError(error);
     return await scheduled(schedule, data);
   } catch (error) {
@@ -95,7 +98,9 @@ export async function movePlannedUpdateAction(
   try {
     const schedule = await readSchedule(rawId, rawLockVersion, rawPublishAt);
     const { id, actor, lockVersion, publishAt } = schedule;
-    const { data, error } = await moveCmsPlannedUpdate(supabaseAdmin, id, actor, lockVersion, publishAt);
+    const { data, error } = await logged(actor, "cms.move-schedule", { target: id }, () =>
+      moveCmsPlannedUpdate(supabaseAdmin, id, actor, lockVersion, publishAt),
+    );
     if (error) throwDbError(error);
     return await scheduled(schedule, data);
   } catch (error) {
@@ -116,7 +121,9 @@ export async function unscheduleContentAction(rawId: string, rawLockVersion: num
     const move = transition(row.status as ContentStatus, "unschedule", { now: new Date() });
     if (!move.ok) throw new CmsError(move.error);
 
-    const { data, error } = await unscheduleCmsContent(supabaseAdmin, id, actor, lockVersion);
+    const { data, error } = await logged(actor, "cms.unschedule", { target: id }, () =>
+      unscheduleCmsContent(supabaseAdmin, id, actor, lockVersion),
+    );
     if (error) throwDbError(error);
     const result = data as { lock_version: number };
 
@@ -146,9 +153,9 @@ export async function unscheduleContentAction(rawId: string, rawLockVersion: num
  */
 export async function dismissScheduleFailureAction(rawId: string): Promise<CmsActionResult> {
   try {
-    await requireCmsAdmin();
+    const actor = await requireCmsAdmin();
     const id = parseCmsInput(cmsIdSchema("That post doesn't exist anymore."), rawId);
-    const { error } = await dismissCmsScheduleFailure(supabaseAdmin, id);
+    const { error } = await logged(actor, "cms.dismiss-schedule-failure", { target: id }, () => dismissCmsScheduleFailure(supabaseAdmin, id));
     if (error) throw error;
     revalidatePath("/content", "layout");
     return { error: null };

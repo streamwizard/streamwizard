@@ -1,6 +1,7 @@
 import { createClient } from "@repo/supabase/next/server";
 import { getProductName } from "@repo/supabase/queries/subscriptions/subscriptions";
 import { Lock } from "lucide-react";
+import { orNull } from "@/lib/or-null";
 
 export default async function UpgradePage({
   searchParams,
@@ -10,7 +11,8 @@ export default async function UpgradePage({
   const { feature } = await searchParams;
   const supabase = await createClient();
 
-  const productName = feature ? ((await getProductName(supabase, feature)) ?? feature) : null;
+  // The page says "Subscription required" without a name.
+  const productName = feature ? await orNull(getProductName(supabase, feature).then((name) => name ?? feature), "upgrade.product-name") : null;
 
   return (
     <div className="flex flex-col items-center justify-center min-h-[60vh] gap-6 text-center px-4">

@@ -1,6 +1,5 @@
 "use client";
 
-import useSWR from "swr";
 import {
   Area,
   AreaChart,
@@ -11,10 +10,10 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { formatTime, formatBandwidth, fetcher } from "@/lib/utils";
+import { usePoll } from "@/hooks/use-poll";
+import { formatTime, formatBandwidth } from "@/lib/utils";
 import { formatBytes, formatKbps } from "@/lib/format";
 import type { BandwidthUnit } from "@/lib/utils";
-import { useRefreshInterval } from "@/providers/refresh-interval-context";
 import { useTimeRange } from "@/providers/time-range-context";
 import { useBandwidthUnit } from "@/providers/bandwidth-unit-context";
 import {
@@ -153,13 +152,11 @@ export function NodeMetricChart({
   excludePattern,
   seriesOrder,
 }: Props) {
-  const { interval } = useRefreshInterval();
   const { range } = useTimeRange();
   const { unit: bandwidthUnit } = useBandwidthUnit();
-  const { data: raw } = useSWR<Record<string, NodeMetricPoint[]>>(
+  const { data: raw } = usePoll<Record<string, NodeMetricPoint[]>>(
     `${apiPath}${apiPath.includes("?") ? "&" : "?"}range=${range.fluxRange}&window=${range.window}`,
-    fetcher,
-    { fallbackData: { [dataKey]: initialData }, refreshInterval: interval },
+    { fallbackData: { [dataKey]: initialData } },
   );
 
   // Real time axis anchored at "now": offline nodes leave visible empty

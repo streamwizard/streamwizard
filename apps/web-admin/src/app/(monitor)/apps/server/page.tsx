@@ -4,7 +4,7 @@ import { AppsNotice, MissingData } from "@/components/apps/apps-notice";
 import { relative } from "@/lib/backups/backup-format";
 import { When } from "@/components/shared/hint-popover";
 import { NodeMetricChart } from "@/components/shared/charts/node-metric-chart";
-import { AutoRefresh } from "@/components/vms/auto-refresh";
+import { AutoRefresh } from "@/components/shared/auto-refresh";
 import { ChartSection } from "@/components/vms/chart-section";
 import { formatLoad, formatPct, formatUptime, hostStatusDisplay, usageTone } from "@/lib/vms/vm-format";
 import { PageHeader } from "@/components/shared/page/page-header";
@@ -26,7 +26,7 @@ export default async function ServerPage() {
   if (detail.state !== "ok") {
     return (
       <div className="space-y-6">
-        {detail.state !== "not-collected" && <AutoRefresh />}
+        {detail.state !== "not-collected" && <AutoRefresh renderedAt={new Date().toISOString()} complete={detail.state !== "down"} />}
         <PageCrumb label="Server" href={SERVER_HREF} />
         <PageHeader title="Server" description={DESCRIPTION} />
         <AppsNotice state={detail.state} />
@@ -40,7 +40,7 @@ export default async function ServerPage() {
 
   return (
     <div className="space-y-6">
-      <AutoRefresh />
+      <AutoRefresh renderedAt={new Date().toISOString()} complete={detail.failed.length === 0} />
       <PageCrumb label={name} href={SERVER_HREF} />
       <div className="space-y-2">
         <PageHeader title={name} description={DESCRIPTION} />

@@ -12,7 +12,7 @@ import {
   type DiscordLiveRoleGrant,
 } from "@repo/supabase/queries/discord/live-role";
 import type { Stream } from "@repo/types/helix";
-import { liveEnv, resolveLiveTarget, type LiveTarget } from "@/modules/discord-live/target";
+import { liveEnv, type LiveTarget } from "@/modules/discord-live/target";
 
 // Live role in the StreamWizard Discord. stream.online gives a broadcaster
 // with Discord linked the guild's live role, stream.offline takes it away.
@@ -39,26 +39,25 @@ function discordApi(): DiscordApi | null {
 }
 
 /**
- * Gives the broadcaster the live role. Takes the resolved target when the
- * caller already has it. Never throws.
+ * Gives the broadcaster the live role. The caller resolves the target. Never
+ * throws.
  */
-export async function grantLiveRole(stream: Stream, target?: LiveTarget | null): Promise<"granted" | "skipped"> {
+export async function grantLiveRole(stream: Stream, target: LiveTarget | null): Promise<"granted" | "skipped"> {
   try {
     const discord = discordApi();
     if (!discord) return "skipped";
 
-    const resolved = target === undefined ? await resolveLiveTarget(stream.user_id) : target;
-    if (!resolved) return "skipped";
+    if (!target) return "skipped";
 
-    const roleId = resolved.settings.live_role_id;
+    const roleId = target.settings.live_role_id;
     if (!roleId) return "skipped";
     // On by default: only an explicit false opts out.
-    if (resolved.preferences?.discord_live_role === false) return "skipped";
+    if (target.preferences?.discord_live_role === false) return "skipped";
 
     return await grant(discord, {
-      discordUserId: resolved.discordUserId,
+      discordUserId: target.discordUserId,
       broadcasterId: stream.user_id,
-      userId: resolved.userId,
+      userId: target.userId,
       roleId,
     });
   } catch (error) {

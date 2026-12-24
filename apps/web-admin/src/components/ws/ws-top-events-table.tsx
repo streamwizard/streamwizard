@@ -1,10 +1,8 @@
 "use client";
 
-import useSWR from "swr";
 import { Card, CardContent, CardHeader, CardTitle, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui";
 import { ChartUnavailable } from "@/components/shared/charts/chart-kit";
-import { fetcher } from "@/lib/utils";
-import { useRefreshInterval } from "@/providers/refresh-interval-context";
+import { usePoll } from "@/hooks/use-poll";
 import { useTimeRange } from "@/providers/time-range-context";
 import type { WsTopMessageTypePoint } from "@repo/metrics";
 
@@ -14,13 +12,10 @@ interface Props {
 }
 
 export function WsTopEventsTable({ initialData }: Props) {
-  const { interval } = useRefreshInterval();
   const { range } = useTimeRange();
-  const { data: raw } = useSWR<{ topMessageTypes: WsTopMessageTypePoint[] | null }>(
-    `/api/metrics/ws?range=${range.fluxRange}&window=${range.window}`,
-    fetcher,
-    { fallbackData: { topMessageTypes: initialData }, refreshInterval: interval }
-  );
+  const { data: raw } = usePoll<{ topMessageTypes: WsTopMessageTypePoint[] | null }>(`/api/metrics/ws?range=${range.fluxRange}&window=${range.window}`, {
+    fallbackData: { topMessageTypes: initialData },
+  });
 
   const { topMessageTypes: rows = initialData } = raw ?? {};
   if (rows === null) return <ChartUnavailable title="Top event types" />;

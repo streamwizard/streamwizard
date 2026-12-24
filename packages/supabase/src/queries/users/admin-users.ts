@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
 import { selectStorageUsage } from "../assets/assets";
 import { countClipsByUserId } from "../clips/clips";
+import { planCounts, whereCounts } from "../subscriptions/plan-rule";
 import { toTwitchLink } from "../../lib/twitch-link";
 import type { UserIdentity } from "./identity";
 import { isGuid } from "@repo/schemas/ids";
@@ -11,9 +12,6 @@ type DBClient = SupabaseClient<Database>;
 // web-admin's /users pages. Service-role reads across every user; never
 // selects token columns (the integrations carry encrypted tokens) beyond
 // turning "has a token" into a boolean.
-
-/** Plan statuses that still grant access. Matches LIVE_SUBSCRIPTION_FILTER in subscriptions.ts. */
-const LIVE_STATUSES = ["active", "trialing", "past_due"] as const;
 
 export type UserListFilter = "paying" | "admin" | "discord" | "no_twitch";
 export type UserListSort = "newest" | "oldest" | "name";
@@ -49,8 +47,8 @@ const DIGITS = /^\d{5,20}$/;
 /** PostgREST `or` values are comma separated; strip what would break the filter. */
 const orSafe = (value: string) => value.replace(/[,()*\\]/g, " ").trim();
 
-async function liveSubscriberIds(client: DBClient): Promise<string[]> {
-  const { data, error } = await client.from("user_subscriptions").select("user_id").in("status", [...LIVE_STATUSES]);
+async function planHolderIds(client: DBClient): Promise<string[]> {
+  const { data, error } = await whereCounts(client.from("user_subscriptions").select("user_id"));
   if (error) throw error;
   return [...new Set(data.map((row) => row.user_id))];
 }
@@ -98,7 +96,7 @@ export async function listUsers(
 
   if (admin) query = query.eq("user_roles.role", "admin");
   if (filters.filter === "paying" || filters.filter === "discord") {
-    const ids = filters.filter === "paying" ? await liveSubscriberIds(client) : await linkedUserIds(client, "integrations_discord");
+    const ids = filters.filter === "paying" ? await planHolderIds(client) : await linkedUserIds(client, "integrations_discord");
     if (!ids.length) return { users: [], total: 0 };
     query = query.in("id", ids);
   }
@@ -143,11 +141,7 @@ export async function listUsers(
       .select("user_id, twitch_user_id, twitch_username, profile_image_url, broadcaster_type")
       .in("user_id", userIds),
     client.from("integrations_discord").select("user_id, discord_user_id, discord_username").in("user_id", userIds),
-    client
-      .from("user_subscriptions")
-      .select("user_id, status, plans(name, product_id)")
-      .in("user_id", userIds)
-      .in("status", [...LIVE_STATUSES]),
+    whereCounts(client.from("user_subscriptions").select("user_id, status, plans(name, product_id)").in("user_id", userIds)),
   ]);
   for (const result of [twitch, discord, subs]) if (result.error) throw result.error;
 
@@ -199,7 +193,7 @@ export interface UserListStats {
 export async function getUserListStats(client: DBClient): Promise<UserListStats> {
   const [total, payingIds, admins, discord] = await Promise.all([
     client.from("users").select("id", { count: "exact", head: true }),
-    liveSubscriberIds(client),
+    planHolderIds(client),
     client.from("user_roles").select("user_id", { count: "exact", head: true }).eq("role", "admin"),
     client.from("integrations_discord").select("id", { count: "exact", head: true }),
   ]);
@@ -214,6 +208,8 @@ export async function getUserListStats(client: DBClient): Promise<UserListStats>
 export interface AdminUserSubscription {
   id: string;
   status: string;
+  /** Whether it counts as a plan now. A grant keeps its status after its end date. */
+  counts: boolean;
   currentPeriodEnd: string | null;
   grantNote: string | null;
   /** Admin who granted it; null for a Stripe subscription. */
@@ -343,6 +339,7 @@ export async function getAdminUser(client: DBClient, userId: string): Promise<Ad
       return {
         id: sub.id,
         status: sub.status,
+        counts: planCounts(sub.status, sub.current_period_end),
         currentPeriodEnd: sub.current_period_end,
         grantNote: sub.grant_note,
         grantedBy: sub.granted_by,

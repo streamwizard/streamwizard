@@ -392,9 +392,7 @@ function LifecycleTimeline({ rows }: { rows: LifecycleRow[] }) {
 }
 
 export function EventsubDashboard({ initialData, initialView }: { initialData: EventsubMetrics; initialView: ShardGridView }) {
-  const polled = useMetricsPoll<EventsubMetrics | { error: string }>("/api/metrics/eventsub", initialData);
-  // A 401 (session expired) or 400 comes back as { error }; keep the last good payload.
-  const m = "generatedAt" in polled ? polled : initialData;
+  const m = useMetricsPoll<EventsubMetrics>("/api/metrics/eventsub", initialData);
 
   const shards = useMemo(() => buildShardViews(m), [m]);
   const checks = useMemo(() => buildEventsubChecks(m, shards), [m, shards]);

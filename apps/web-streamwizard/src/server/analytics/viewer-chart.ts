@@ -9,6 +9,7 @@ import {
   getClipsByVideoId,
 } from "@repo/supabase/queries/stream/analytics";
 import type { ViewerCountBucket, RawEvent, ClipData } from "@/types/stream-analytics";
+import { orNull } from "@/lib/or-null";
 import { SUB_EVENT_TYPES } from "@/lib/stream-events/stream-events";
 
 export interface ViewerChartData {
@@ -23,13 +24,16 @@ export const getViewerChartData = cache(
   async (streamId: string, broadcasterId: string): Promise<ViewerChartData> => {
     const supabase = await createClient();
 
-    const [viewerRows, eventRows, videoId] = await Promise.all([
+    // The clips are markers on the chart, so it also shows without them.
+    const clipsOfStream = async () => {
+      const videoId = await getStreamVideoId(supabase, streamId);
+      return videoId ? getClipsByVideoId(supabase, videoId) : [];
+    };
+    const [viewerRows, eventRows, clipRows] = await Promise.all([
       getStreamViewerCounts(supabase, streamId),
       getStreamEvents(supabase, streamId),
-      getStreamVideoId(supabase, streamId),
+      orNull(clipsOfStream(), "dashboard.viewer-chart-clips").then((rows) => rows ?? []),
     ]);
-
-    const clipRows = videoId ? await getClipsByVideoId(supabase, videoId) : [];
 
     const viewerByBucket = new Map<number, number[]>();
     for (const row of viewerRows) {

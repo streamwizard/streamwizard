@@ -13,6 +13,8 @@ export interface StreamQualitySeries {
   outputFramesLost: NodeMetricPoint[];
   outputReconnects: NodeMetricPoint[];
   outputRenderFps: NodeMetricPoint[];
+  /** One of the reads failed: its line is missing. */
+  incomplete: boolean;
 }
 
 function label(points: ObsOutputPoint[], name: string, scale = 1): NodeMetricPoint[] {
@@ -24,19 +26,19 @@ export async function getStreamQualitySeries(
   fluxRange: string,
   window: string,
 ): Promise<StreamQualitySeries> {
-  const [kbps, kbpsMin, congestion, congestionMax, dropped, skipped, lagged, reconnects, fps, targetFps] =
-    await Promise.allSettled([
-      queryObsOutputField(instanceId, "kbps", "mean", fluxRange, window),
-      queryObsOutputField(instanceId, "kbps_min", "min", fluxRange, window),
-      queryObsOutputField(instanceId, "congestion", "mean", fluxRange, window),
-      queryObsOutputField(instanceId, "congestion_max", "max", fluxRange, window),
-      queryObsOutputDelta(instanceId, "dropped_frames", fluxRange, window),
-      queryObsOutputDelta(instanceId, "encode_skipped_frames", fluxRange, window),
-      queryObsOutputDelta(instanceId, "render_lagged_frames", fluxRange, window),
-      queryObsOutputField(instanceId, "reconnects", "sum", fluxRange, window),
-      queryObsOutputField(instanceId, "render_active_fps", "mean", fluxRange, window),
-      queryObsOutputField(instanceId, "render_target_fps", "mean", fluxRange, window),
-    ]);
+  const results = await Promise.allSettled([
+    queryObsOutputField(instanceId, "kbps", "mean", fluxRange, window),
+    queryObsOutputField(instanceId, "kbps_min", "min", fluxRange, window),
+    queryObsOutputField(instanceId, "congestion", "mean", fluxRange, window),
+    queryObsOutputField(instanceId, "congestion_max", "max", fluxRange, window),
+    queryObsOutputDelta(instanceId, "dropped_frames", fluxRange, window),
+    queryObsOutputDelta(instanceId, "encode_skipped_frames", fluxRange, window),
+    queryObsOutputDelta(instanceId, "render_lagged_frames", fluxRange, window),
+    queryObsOutputField(instanceId, "reconnects", "sum", fluxRange, window),
+    queryObsOutputField(instanceId, "render_active_fps", "mean", fluxRange, window),
+    queryObsOutputField(instanceId, "render_target_fps", "mean", fluxRange, window),
+  ]);
+  const [kbps, kbpsMin, congestion, congestionMax, dropped, skipped, lagged, reconnects, fps, targetFps] = results;
   const s = (r: PromiseSettledResult<ObsOutputPoint[]>, name: string) => settled(r, [], `obs output ${name}`);
 
   return {
@@ -53,5 +55,6 @@ export async function getStreamQualitySeries(
     ],
     outputReconnects: label(s(reconnects, "reconnects"), "Reconnects"),
     outputRenderFps: [...label(s(fps, "render fps"), "Rendered"), ...label(s(targetFps, "target fps"), "Target")],
+    incomplete: results.some((r) => r.status === "rejected"),
   };
 }

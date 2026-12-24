@@ -1,4 +1,5 @@
 import { beforeEach, expect, mock, test } from "bun:test";
+import { keepAdminLog } from "@/lib/admin-log/test-admin-log";
 
 // Whether an approval still matches the submission is the database's decision
 // (pgTAP covers it). Here: only an admin gets there, the approval carries what
@@ -57,6 +58,7 @@ mock.module("@repo/sentry", () => ({ ...realSentry, reportError: (_: unknown, ta
 const realCache = await import("next/cache");
 mock.module("next/cache", () => ({ ...realCache, revalidatePath: (path: string) => void refreshed.push(path) }));
 
+await keepAdminLog();
 const { approveLibraryEntry, getPendingLibraryEntries, rejectLibraryEntry } = await import("./widget-library");
 
 beforeEach(() => {

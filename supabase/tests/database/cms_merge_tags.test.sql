@@ -1,7 +1,7 @@
 -- Merging one tag into another, on drafts and on live posts. Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(24);
+SELECT plan(29);
 
 INSERT INTO cms_authors (id, slug, name) VALUES ('b6400000-0000-4000-8000-000000000001', 'merge-author', 'Merge author');
 INSERT INTO cms_categories (id, slug, name) VALUES ('c6400000-0000-4000-8000-000000000001', 'merge-topic', 'Merge topic');
@@ -112,14 +112,42 @@ SELECT results_eq(
 SELECT cms_restore_revision('e6400000-0000-4000-8000-000000000001', NULL, NULL,
   (SELECT id FROM revisions_before WHERE content_id = 'e6400000-0000-4000-8000-000000000001'));
 SELECT results_eq(
-  $$SELECT tag_id FROM cms_content_tags WHERE content_id = 'e6400000-0000-4000-8000-000000000001'$$,
-  ARRAY['d6400000-0000-4000-8000-000000000002']::uuid[],
-  'restoring an older revision leaves the merged tag out of the draft');
+  $$SELECT tag_id FROM cms_content_tags WHERE content_id = 'e6400000-0000-4000-8000-000000000001' ORDER BY tag_id$$,
+  ARRAY['d6400000-0000-4000-8000-000000000001', 'd6400000-0000-4000-8000-000000000002']::uuid[],
+  'restoring an older revision brings the target tag back in place of the merged one');
 SELECT is((SELECT tag_ids FROM cms_content_published WHERE slug = 'merge-live'),
   ARRAY['d6400000-0000-4000-8000-000000000001', 'd6400000-0000-4000-8000-000000000002']::uuid[], 'and the live post keeps the target until the next update');
 
 SELECT is(cms_merge_tags('d6400000-0000-4000-8000-000000000004', 'd6400000-0000-4000-8000-000000000001'), '[]'::jsonb,
   'a tag without posts merges with nothing to refresh');
+
+-- A post that was open during the merge -----------------------------------------
+CREATE TEMP TABLE open_save AS SELECT cms_save_draft('e6400000-0000-4000-8000-000000000004', NULL, NULL, '{"title": "Still open"}'::jsonb,
+  p_tag_ids => ARRAY['d6400000-0000-4000-8000-000000000003', 'd6400000-0000-4000-8000-000000000002']::uuid[]) AS v;
+SELECT results_eq(
+  $$SELECT tag_id FROM cms_content_tags WHERE content_id = 'e6400000-0000-4000-8000-000000000004' ORDER BY tag_id$$,
+  ARRAY['d6400000-0000-4000-8000-000000000001', 'd6400000-0000-4000-8000-000000000002']::uuid[],
+  'a save that still names the merged tag gives the post the target');
+SELECT is((SELECT v->'left_out' FROM open_save),
+  '{"merged_tags": [{"from": "d6400000-0000-4000-8000-000000000003", "id": "d6400000-0000-4000-8000-000000000001", "name": "Target"}]}'::jsonb,
+  'and says which tag took its place');
+
+-- The target is merged on: the first tag follows it all the way.
+SELECT cms_merge_tags('d6400000-0000-4000-8000-000000000001', 'd6400000-0000-4000-8000-000000000002');
+SELECT cms_save_draft('e6400000-0000-4000-8000-000000000004', NULL, NULL, '{}'::jsonb,
+  p_tag_ids => ARRAY['d6400000-0000-4000-8000-000000000003', 'd6400000-0000-4000-8000-000000000001', 'd6400000-0000-4000-8000-000000000002']::uuid[]);
+SELECT results_eq(
+  $$SELECT tag_id FROM cms_content_tags WHERE content_id = 'e6400000-0000-4000-8000-000000000004'$$,
+  ARRAY['d6400000-0000-4000-8000-000000000002']::uuid[],
+  'after a second merge the post has the last target, once');
+
+DELETE FROM cms_tags WHERE id = 'd6400000-0000-4000-8000-000000000002';
+SELECT is(cms_save_draft('e6400000-0000-4000-8000-000000000004', NULL, NULL, '{}'::jsonb,
+    p_tag_ids => ARRAY['d6400000-0000-4000-8000-000000000003']::uuid[])->'left_out',
+  '{"tag_ids": ["d6400000-0000-4000-8000-000000000003"]}'::jsonb, 'once the target is deleted too, the tag is left out');
+
+SELECT ok(NOT has_table_privilege('anon', 'public.cms_merged_tags', 'SELECT') AND NOT has_table_privilege('authenticated', 'public.cms_merged_tags', 'SELECT'),
+  'only the service role reads the merges');
 
 -- Who may call it ---------------------------------------------------------------
 SELECT ok(has_function_privilege('service_role', 'public.cms_merge_tags(uuid, uuid, text[])', 'EXECUTE'), 'the service role can merge');

@@ -52,7 +52,9 @@ test("refuses a token with another scope", async () => {
 });
 
 test("refuses an admin token", async () => {
-  expect(await check(await createToken({ role: "admin" }), { jwks: signedBy("web-admin") })).toMatchObject({ ok: false, status: 403 });
+  // From a key without svc: web-admin's own key can't sign a create token at all.
+  expect(await check(await createToken({ role: "admin" }), { jwks: signedBy(undefined) })).toMatchObject({ ok: false, status: 403 });
+  expect(await check(await createToken({ role: "admin" }), { jwks: signedBy("web-admin") })).toMatchObject({ ok: false, status: 401 });
 });
 
 test("a token creates one row only", async () => {

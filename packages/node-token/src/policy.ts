@@ -47,8 +47,7 @@ export const NODE_TOKEN_SIGNER_POLICY: Record<
   NodeTokenSigner,
   { role: NodeTokenRole; scopes: readonly NodeTokenScope[] }
 > = {
-  // instances:create is the admin panel's "create instance" (role admin).
-  "web-admin": { role: "admin", scopes: [...ADMIN_NODE_SCOPES, "instances:create"] },
+  "web-admin": { role: "admin", scopes: ADMIN_NODE_SCOPES },
   // What a signed-in streamer does, plus their own account deletion (teardown.ts).
   "web-streamwizard": { role: "user", scopes: USER_NODE_SCOPES },
   // Account deletions rest-api runs itself (teardown.ts).

@@ -13,6 +13,7 @@ import {
   unscheduleAnnouncement,
   type DiscordAnnouncement,
 } from "@repo/supabase/queries/discord/announcements";
+import { logged } from "@/lib/admin-log/logged";
 import { assertChannel, assertRole } from "@/lib/discord/api";
 import { DashboardError, parseId, parseInput, requireDiscordAdmin, toActionError, type DiscordActionResult } from "@/lib/discord/action";
 import { ANNOUNCEMENT_CHANNEL_KINDS, ANNOUNCEMENT_VALIDATE_OPTIONS, SCHEDULE_GRACE_MS } from "@/lib/discord/messages/announcements";
@@ -63,7 +64,9 @@ interface CreateResult extends DiscordActionResult {
 export async function createAnnouncementAction(): Promise<CreateResult> {
   try {
     const { userId, guildId } = await requireDiscordAdmin();
-    const id = await insertAnnouncement(supabaseAdmin, guildId, { draft: createAnnouncement(), created_by: userId });
+    const id = await logged(userId, "discord.create-announcement", (created) => ({ target: created }), () =>
+      insertAnnouncement(supabaseAdmin, guildId, { draft: createAnnouncement(), created_by: userId }),
+    );
     await recordChange({ userId, guildId, section: "announcements", action: "create" });
     revalidatePath("/discord/announcements");
     return { error: null, id };
@@ -75,13 +78,12 @@ export async function createAnnouncementAction(): Promise<CreateResult> {
 /** Autosave. A draft may be half-written, so Discord's limits aren't enforced until it is sent. */
 export async function saveAnnouncementDraftAction(id: string, input: AnnouncementDraftInput): Promise<DiscordActionResult> {
   try {
-    const { guildId } = await requireDiscordAdmin();
+    const { userId, guildId } = await requireDiscordAdmin();
     const announcementId = parseId(id, GONE);
     const draft = parseInput(draftSchema, input, UNSAVEABLE);
-    const saved = await saveAnnouncementDraft(supabaseAdmin, guildId, announcementId, {
-      draft: draft.announcement,
-      channel_id: draft.channelId,
-    });
+    const saved = await logged(userId, "discord.save-announcement", { target: announcementId }, () =>
+      saveAnnouncementDraft(supabaseAdmin, guildId, announcementId, { draft: draft.announcement, channel_id: draft.channelId }),
+    );
     if (!saved) {
       const row = await getAnnouncement(supabaseAdmin, guildId, announcementId);
       throw new DashboardError(row?.status === "posting" ? BUSY : GONE);
@@ -105,11 +107,13 @@ export async function postAnnouncementNowAction(id: string): Promise<PostResult>
     if (row.status === "posting") throw new DashboardError(BUSY);
     const channelId = await assertSendable(row);
 
-    const posted = await callBot<{ messageId: string; channelId: string; resent: boolean }>(
-      guildId,
-      `/announcements/${row.id}/post`,
-      {},
-      { timeoutMs: 15_000 },
+    const posted = await logged(userId, "discord.post-announcement", { target: row.id }, () =>
+      callBot<{ messageId: string; channelId: string; resent: boolean }>(
+        guildId,
+        `/announcements/${row.id}/post`,
+        {},
+        { timeoutMs: 15_000 },
+      ),
     );
     if (!posted.ok) throw new DashboardError(posted.error);
 
@@ -141,7 +145,9 @@ export async function scheduleAnnouncementAction(id: string, scheduledForIso: st
     if (row.status === "posted") throw new DashboardError("It's already in Discord. Update it there, or delete it and write a new one.");
     await assertSendable(row);
 
-    const scheduled = await scheduleAnnouncement(supabaseAdmin, guildId, row.id, when);
+    const scheduled = await logged(userId, "discord.schedule-announcement", { target: row.id }, () =>
+      scheduleAnnouncement(supabaseAdmin, guildId, row.id, when),
+    );
     if (!scheduled) throw new DashboardError("That announcement changed underneath you. Reload the page and try again.");
 
     await recordChange({
@@ -164,7 +170,9 @@ export async function unscheduleAnnouncementAction(id: string): Promise<DiscordA
   try {
     const { userId, guildId } = await requireDiscordAdmin();
     const row = await loadRow(guildId, parseId(id, GONE));
-    const unscheduled = await unscheduleAnnouncement(supabaseAdmin, guildId, row.id);
+    const unscheduled = await logged(userId, "discord.unschedule-announcement", { target: row.id }, () =>
+      unscheduleAnnouncement(supabaseAdmin, guildId, row.id),
+    );
     if (!unscheduled) throw new DashboardError(row.status === "scheduled" || row.status === "posting" ? "It just went out. Reload to see it." : "It wasn't scheduled.");
 
     await recordChange({
@@ -190,13 +198,12 @@ export async function deleteAnnouncementAction(id: string): Promise<DiscordActio
     if (!row) return { error: null };
     if (row.status === "posting") throw new DashboardError(BUSY);
 
-    if (row.message_id) {
+    await logged(userId, "discord.delete-announcement", { target: row.id }, async () => {
+      if (!row.message_id) return deleteAnnouncement(supabaseAdmin, guildId, row.id);
       // The bot takes it out of the channel, then drops the row itself.
       const removed = await callBot(guildId, `/announcements/${row.id}/delete`, {}, { timeoutMs: 15_000 });
       if (!removed.ok) throw new DashboardError(removed.error);
-    } else {
-      await deleteAnnouncement(supabaseAdmin, guildId, row.id);
-    }
+    });
 
     await recordChange({
       userId,

@@ -8,6 +8,7 @@ import type { ObsNode, ObsNodeInstanceDetail } from "@repo/supabase/queries/obs-
 import { useNodeMetricsStream, type ConnectionStatus } from "@/hooks/use-node-metrics-stream";
 import { openViewerWindow } from "@repo/obs-web";
 import { toggleInstanceAdminAction } from "@/actions/nodes/obs";
+import { NODE_WORK_LIMIT_MS, useAwaitedRequest } from "@/hooks/use-awaited-request";
 import { LocalTime } from "@/components/shared/local-time";
 import { formatMb } from "@/lib/format";
 import { ContainerMetricsCharts } from "@/components/obs/metrics-charts";
@@ -19,6 +20,8 @@ function statusLabel(status: ConnectionStatus): { text: string; variant: BadgeVa
   switch (status) {
     case "live":
       return { text: "Live", variant: "default" };
+    case "behind":
+      return { text: "Not up to date", variant: "outline" };
     case "connecting":
       return { text: "Connecting…", variant: "secondary" };
     case "unreachable":
@@ -45,7 +48,7 @@ interface InstanceActionsProps {
  *  They sit above the tabs so they stay in reach on every one of them. */
 export function InstanceActions({ nodeId, apiUrl, instance }: InstanceActionsProps) {
   const router = useRouter();
-  const [isPending, setIsPending] = useState(false);
+  const [isPending, run] = useAwaitedRequest(NODE_WORK_LIMIT_MS);
   const [removing, setRemoving] = useState(false);
 
   // What the node answered, shown until the refreshed server render catches up.
@@ -60,19 +63,13 @@ export function InstanceActions({ nodeId, apiUrl, instance }: InstanceActionsPro
       toast.error("This node has no API URL set.");
       return;
     }
-    setIsPending(true);
-    try {
-      const { data: updated, error } = await toggleInstanceAdminAction(nodeId, instance.id, isRunning ? "stop" : "start");
-      if (!updated) throw new Error(error ?? "Request failed.");
-      setAnswered({ from: instance.status, to: updated.status });
-      toast.success(`Container ${isRunning ? "stopped" : "started"}.`);
-      // The status lives in the server render (details, Auto switcher tab), so re-read it.
-      router.refresh();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : `Couldn't reach "${instance.container_name}"'s node API.`);
-    } finally {
-      setIsPending(false);
-    }
+    const result = await run(() => toggleInstanceAdminAction(nodeId, instance.id, isRunning ? "stop" : "start"));
+    if (!result) return;
+    if (!result.data) return void toast.error(result.error);
+    setAnswered({ from: instance.status, to: result.data.status });
+    toast.success(`Container ${isRunning ? "stopped" : "started"}.`);
+    // The status lives in the server render (details, Auto switcher tab), so re-read it.
+    router.refresh();
   };
 
   const openDesktop = () => {
@@ -133,6 +130,7 @@ function Detail({ label, children }: { label: string; children: React.ReactNode 
 
 export function InstanceDetailClient({ node, instance }: { node: ObsNode; instance: ObsNodeInstanceDetail }) {
   const { status, latest, buffer } = useNodeMetricsStream(node.id, node.status, node.api_url);
+  const connected = status === "live" || status === "behind";
 
   const containerMetrics = latest?.containers[instance.id];
   const { text, variant } = statusLabel(status);
@@ -179,11 +177,11 @@ export function InstanceDetailClient({ node, instance }: { node: ObsNode; instan
         <CardContent className="space-y-4">
           {node.status !== "linked" ? (
             <p className="text-sm text-muted-foreground">Metrics are available once this instance&apos;s node is linked.</p>
-          ) : status !== "live" || !containerMetrics ? (
+          ) : !connected || !containerMetrics ? (
             <p className="text-sm text-muted-foreground">
               {status === "connecting"
                 ? "Connecting to the node's metrics stream…"
-                : status === "live"
+                : connected
                   ? "This instance isn't reporting metrics yet. It may not be running."
                   : "Couldn't reach this node's metrics stream."}
             </p>

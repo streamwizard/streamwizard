@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { DOC_VERSION } from "@repo/cms";
+import { keepAdminLog } from "@/lib/admin-log/test-admin-log";
 import { emptyDraft } from "@/lib/cms/draft";
 import type { TheirVersion } from "@/types/cms";
 
@@ -73,6 +74,7 @@ mock.module("next/cache", () => ({ ...realCache, revalidatePath: () => {} }));
 
 const theirVersion = await import("@/lib/cms/their-version");
 const contentQueries = await import("@repo/supabase/queries/cms/content");
+await keepAdminLog();
 const { createContentAction, saveContentDraftAction, saveDraftAction } = await import("./content");
 const linkQueries = await import("@repo/supabase/queries/cms/links");
 
@@ -204,10 +206,10 @@ describe("saveContentDraftAction", () => {
   test("passes on what was deleted meanwhile, and works with a database that doesn't say", async () => {
     stored = { data: { ...stamp(DOC_VERSION), sections: [] }, error: null };
     expect(await save()).toMatchObject({ error: null, leftOut: null });
-    leftOut = { tag_ids: ["t"] };
+    leftOut = { tag_ids: ["t"], merged_tags: [{ from: "old", id: "new", name: "New" }] };
     expect(await save()).toMatchObject({
       error: null,
-      leftOut: { tags: ["t"], authors: [], categories: [], related: [], images: [] },
+      leftOut: { tags: ["t"], authors: [], categories: [], related: [], images: [], mergedTags: [{ from: "old", id: "new", name: "New" }] },
     });
   });
 });

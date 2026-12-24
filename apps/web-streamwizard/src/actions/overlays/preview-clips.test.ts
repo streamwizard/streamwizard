@@ -16,7 +16,7 @@ mock.module("@/lib/auth", () => ({
 }));
 const realAdmin = { ...(await import("@repo/supabase/next/admin")) };
 mock.module("@repo/supabase/next/admin", () => ({ ...realAdmin, createAdminClient: () => ({}) }));
-spyOn(await import("@repo/supabase/queries/users/user"), "getTwitchUserIdByUserIdMaybe").mockImplementation(async () => "tw-1");
+const channelRead = spyOn(await import("@repo/supabase/queries/users/user"), "getTwitchUserIdByUserId").mockResolvedValue("tw-1");
 const clipQueries = await import("@repo/supabase/queries/clips/clips");
 spyOn(clipQueries, "getClipFolderJunctions").mockImplementation((async () => ({
   data: [{ clip_id: "FolderClip" }],
@@ -53,4 +53,10 @@ test.each([
   });
   expect(error).toBeNull();
   expect(asked).toMatchObject(expected);
+});
+
+test("says the clips didn't load when the channel can't be read, not that there are none", async () => {
+  channelRead.mockRejectedValueOnce(new Error("statement timeout"));
+  expect(await getPreviewClips(DEFAULT_CLIPS_WIDGET_CONFIG)).toEqual({ clips: [], error: "Couldn't load preview clips. Try again?" });
+  expect(asked).toBeNull();
 });

@@ -227,7 +227,7 @@ export function ContentEditor(props: ContentEditorProps) {
     [setDraft],
   );
 
-  const dropLeftOut = useLeftOut(setText, { ...options, tags: tagOptions });
+  const dropLeftOut = useLeftOut(setText, setTagOptions, { ...options, tags: tagOptions });
 
   const showMerged = (merged: ContentDraft, theirs: TheirVersion) => {
     setText(merged);

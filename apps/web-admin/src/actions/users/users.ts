@@ -20,6 +20,7 @@ import { stopSharingAllWorkflows } from "@repo/supabase/queries/workflows/shared
 import { deleteDiscordIntegration, getDiscordUserIdByUserId, getTwitchLinkByUserId, type TwitchLink } from "@repo/supabase/queries/users/user";
 import { TwitchApi } from "@repo/twitch-api";
 import { BAD_INPUT, toActionError } from "@/lib/actions/action-error";
+import { logged } from "@/lib/admin-log/logged";
 import { requireAdminContext, type AdminContext } from "@/lib/auth/admin-context";
 import { getDiscordContext } from "@/lib/discord/api";
 import { removeVerifiedRole } from "@/lib/discord/verified-role";
@@ -109,7 +110,10 @@ export async function setAdminRoleAction(userId: string, admin: boolean): Promis
     const ctx = await requireAdminContext();
     const parsed = setAdminSchema.safeParse({ userId, admin });
     if (!parsed.success) return { error: NO_USER };
-    return await setAdminRole(ctx, parsed.data.userId, parsed.data.admin);
+    const action = parsed.data.admin ? "users.grant-admin" : "users.remove-admin";
+    return await logged(ctx.userId, action, { userId: parsed.data.userId }, () =>
+      setAdminRole(ctx, parsed.data.userId, parsed.data.admin),
+    );
   } catch (e) {
     return toActionError(e, "users.set-admin", SET_ADMIN_FAILED);
   }
@@ -178,40 +182,40 @@ async function setAdminRole(ctx: AdminContext, userId: string, admin: boolean): 
 }
 
 export async function unlinkDiscordAction(userId: string): Promise<Result> {
-  const failed = "Couldn't unlink Discord. Try again?";
   try {
-    const { adminClient: client } = await requireAdminContext();
+    const { adminClient: client, userId: actorId } = await requireAdminContext();
     const id = guidSchema.safeParse(userId);
     if (!id.success) return { error: NO_USER };
 
-    // The sign-in first: while it is there, that Discord account still opens this one.
-    const signIn = await removeDiscordSignIn(client, id.data);
-    if (signIn === "last_method") return { error: "Discord is their only way to sign in, so it can't be unlinked." };
-
-    const discordUserId = await getDiscordUserIdByUserId(client, id.data);
-    if (!discordUserId) {
-      if (signIn === "none") return { error: "This user has no Discord account linked." };
-      revalidateUser(id.data);
-      return { error: null };
-    }
-
-    // Best effort, like the user's own unlink: take back the Verified Member
-    // role. A Discord failure must not block the unlink itself.
-    const discord = getDiscordContext();
-    if (discord) {
-      try {
-        await removeVerifiedRole(client, discord, discordUserId);
-      } catch (error) {
-        reportError(error, "users.unlink-discord-role");
-      }
-    }
-
-    await deleteDiscordIntegration(client, id.data);
-    revalidateUser(id.data);
-    return { error: null };
+    const result = await logged(actorId, "users.unlink-discord", { userId: id.data }, () => unlinkDiscord(client, id.data));
+    if (!result.error) revalidateUser(id.data);
+    return result;
   } catch (error) {
-    return toActionError(error, "users.unlink-discord", failed);
+    return toActionError(error, "users.unlink-discord", "Couldn't unlink Discord. Try again?");
   }
+}
+
+async function unlinkDiscord(client: AdminContext["adminClient"], userId: string): Promise<Result> {
+  // The sign-in first: while it is there, that Discord account still opens this one.
+  const signIn = await removeDiscordSignIn(client, userId);
+  if (signIn === "last_method") return { error: "Discord is their only way to sign in, so it can't be unlinked." };
+
+  const discordUserId = await getDiscordUserIdByUserId(client, userId);
+  if (!discordUserId) return { error: signIn === "none" ? "This user has no Discord account linked." : null };
+
+  // Best effort, like the user's own unlink: take back the Verified Member
+  // role. A Discord failure must not block the unlink itself.
+  const discord = getDiscordContext();
+  if (discord) {
+    try {
+      await removeVerifiedRole(client, discord, discordUserId);
+    } catch (error) {
+      reportError(error, "users.unlink-discord-role");
+    }
+  }
+
+  await deleteDiscordIntegration(client, userId);
+  return { error: null };
 }
 
 /**
@@ -222,7 +226,7 @@ export async function unlinkDiscordAction(userId: string): Promise<Result> {
 export async function resyncEventSubAction(userId: string): Promise<ResyncResult> {
   const empty = noResync();
   try {
-    const { adminClient } = await requireAdminContext();
+    const { adminClient, userId: actorId } = await requireAdminContext();
     const id = guidSchema.safeParse(userId);
     if (!id.success) return { ...empty, error: NO_USER };
     if (!helixConfigured()) return { ...empty, error: "Twitch isn't configured for web-admin." };
@@ -235,7 +239,7 @@ export async function resyncEventSubAction(userId: string): Promise<ResyncResult
       return { ...empty, error: "Couldn't read their Twitch link. Try again?" };
     }
     if (!twitch) return { ...empty, error: "This user has no Twitch account linked." };
-    return await resyncEventSub(id.data, twitch);
+    return await logged(actorId, "users.resync-eventsub", { userId: id.data }, () => resyncEventSub(id.data, twitch));
   } catch (error) {
     return { ...empty, ...toActionError(error, "users.resync-eventsub", "Couldn't resync EventSub. Try again?") };
   }
@@ -298,7 +302,9 @@ export async function removeUserTotpAction(userId: string, factorId: string): Pr
     const { userId: actorId } = await requireAdminContext();
     const parsed = removeTotpSchema.safeParse({ userId, factorId });
     if (!parsed.success) return { error: "That authenticator is already gone. Reload the page." };
-    return await removeUserTotp(actorId, parsed.data.userId, parsed.data.factorId);
+    return await logged(actorId, "users.reset-authenticator", { userId: parsed.data.userId }, () =>
+      removeUserTotp(actorId, parsed.data.userId, parsed.data.factorId),
+    );
   } catch (error) {
     return toActionError(error, "users.remove-totp", REMOVE_TOTP_FAILED);
   }
@@ -350,7 +356,7 @@ export async function banUserAction(
     const parsed = banSchema.safeParse({ userId, ...options });
     if (!parsed.success) return failure(BAD_INPUT);
     if (!parsed.data.reason) return failure("Write down why. It goes in the log.");
-    return await banUser(ctx, parsed.data);
+    return await logged(ctx.userId, "users.ban", { userId: parsed.data.userId }, () => banUser(ctx, parsed.data));
   } catch (error) {
     return failure(toActionError(error, "users.ban", "Couldn't ban them. Try again?").error);
   }
@@ -452,7 +458,7 @@ export async function unbanUserAction(userId: string, options: { unbanDiscord: b
     const ctx = await requireAdminContext();
     const parsed = unbanSchema.safeParse({ userId, ...options });
     if (!parsed.success) return failure(BAD_INPUT);
-    return await unbanUser(ctx, parsed.data);
+    return await logged(ctx.userId, "users.unban", { userId: parsed.data.userId }, () => unbanUser(ctx, parsed.data));
   } catch (error) {
     return failure(toActionError(error, "users.unban", "Couldn't unban them. Try again?").error);
   }
@@ -552,7 +558,7 @@ export async function deleteUserAction(
     const ctx = await requireAdminContext();
     const parsed = deleteSchema.safeParse({ userId, ...options });
     if (!parsed.success) return failure(BAD_INPUT);
-    return await deleteUser(ctx, parsed.data);
+    return await logged(ctx.userId, "users.delete", { userId: parsed.data.userId }, () => deleteUser(ctx, parsed.data));
   } catch (error) {
     return failure(toActionError(error, "users.delete", "Couldn't delete their data. Try again?").error);
   }

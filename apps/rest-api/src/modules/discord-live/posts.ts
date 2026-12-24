@@ -16,7 +16,7 @@ import {
 } from "@repo/supabase/queries/discord/live";
 import { getUserIdentity } from "@repo/supabase/queries/users/identity";
 import type { Stream } from "@repo/types/helix";
-import { liveEnv, resolveLiveTarget, type LiveTarget } from "@/modules/discord-live/target";
+import { liveEnv, type LiveTarget } from "@/modules/discord-live/target";
 
 // Go-live posts in the StreamWizard Discord (SW-336). stream.online posts one
 // embed in the guild's live channel for a broadcaster with Discord linked who
@@ -141,20 +141,18 @@ const fromPost = (post: DiscordLivePost): LiveEmbedInput => ({
 
 /**
  * Posts the go-live message for a stream that Helix confirmed, or refreshes
- * the previous one when the stream came back within the cooldown. Takes the
- * resolved target when the caller already has it (stream.online resolves
- * once for the post and the live role). Resolves to what happened, mainly
- * for tests; never throws.
+ * the previous one when the stream came back within the cooldown. The target
+ * is resolved once by the caller, for the post and the live role. Resolves to
+ * what happened, mainly for tests; never throws.
  */
 export async function postGoLive(
   stream: Stream,
-  target?: LiveTarget | null,
+  target: LiveTarget | null,
 ): Promise<"posted" | "revived" | "skipped"> {
   try {
-    const resolved = target === undefined ? await resolveLiveTarget(stream.user_id) : target;
-    if (!resolved) return "skipped";
+    if (!target) return "skipped";
 
-    const { settings, preferences, discordUserId, userId } = resolved;
+    const { settings, preferences, discordUserId, userId } = target;
     if (!settings.live_enabled || !settings.live_channel_id) return "skipped";
 
     // On by default: only an explicit false opts out.

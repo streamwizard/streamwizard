@@ -6,10 +6,10 @@ Hands events to the workflow engine's `workflow-events` queue (BullMQ in the eng
 import { createLiveWorkflowIntake } from "@repo/workflow-intake/live";
 
 // null when redisUrl is unset: the service runs without workflows.
-const intake = createLiveWorkflowIntake({ redisUrl: env.REDIS_URL, client: supabase, resolveUserId, source: "rest-api" });
+const intake = createLiveWorkflowIntake({ redisUrl: env.REDIS_URL, client: supabase, source: "rest-api" });
 
 await intake?.send(notification); // a raw EventSub notification (mapped with @repo/workflows/events/twitch)
-await intake?.submit(event);      // a neutral event the caller built
+await intake?.submit(userId, event); // a neutral event the caller built, for the user whose channel it is
 await intake?.close();
 ```
 

@@ -4,7 +4,7 @@ import { toActionError } from "@/lib/action-error";
 
 import { activeClipSourceFilters, type ClipsWidgetConfig } from "@repo/ui/components/overlay/types/clips";
 import { tryAuthContext } from "@/lib/auth";
-import { getTwitchUserIdByUserIdMaybe } from "@repo/supabase/queries/users/user";
+import { getTwitchUserIdByUserId } from "@repo/supabase/queries/users/user";
 import { getClipFolderJunctions, getOverlayClips } from "@repo/supabase/queries/clips/clips";
 import { createAdminClient } from "@repo/supabase/next/admin";
 import { previewClipsConfigSchema } from "@/schemas/overlay-actions";
@@ -16,6 +16,7 @@ import type { PreviewClip } from "@/types/clips";
  * user-facing setting to mirror here.
  */
 const PREVIEW_CLIP_SAMPLE = 25;
+const LOAD_FAILED = "Couldn't load preview clips. Try again?";
 
 export async function getPreviewClips(widgetConfig: ClipsWidgetConfig): Promise<{
   clips: PreviewClip[];
@@ -29,7 +30,12 @@ export async function getPreviewClips(widgetConfig: ClipsWidgetConfig): Promise<
   if (!parsed.success) return { clips: [], error: "These clip filters aren't valid." };
   const config = { ...parsed.data, ...activeClipSourceFilters(parsed.data) };
 
-  const twitchUserId = await getTwitchUserIdByUserIdMaybe(supabase, user.id);
+  let twitchUserId: string | null;
+  try {
+    twitchUserId = await getTwitchUserIdByUserId(supabase, user.id);
+  } catch (err) {
+    return { clips: [], error: toActionError(err, "actions/overlays-preview", LOAD_FAILED) };
+  }
 
   let clipTwitchIds: string[] | undefined;
 
@@ -69,7 +75,7 @@ export async function getPreviewClips(widgetConfig: ClipsWidgetConfig): Promise<
   );
 
   if (error) {
-    return { clips: [], error: toActionError(error, "actions/overlays-preview", "Couldn't load preview clips. Try again?") };
+    return { clips: [], error: toActionError(error, "actions/overlays-preview", LOAD_FAILED) };
   }
 
   let result = (clips ?? []) as unknown as PreviewClip[];

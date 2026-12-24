@@ -74,6 +74,14 @@ export const EXPORT_TABLES: ExportSpec[] = [
     columns:
       "id, plan_id, status, current_period_end, grant_note, stripe_customer_id, stripe_subscription_id, created_at, updated_at",
   },
+  {
+    key: "admin_actions",
+    table: "admin_actions",
+    column: "subject_user_id",
+    owner: "user",
+    // What our team did to the account. actor_user_id is the staff member's id, not the user's data.
+    columns: "id, created_at, action, result",
+  },
   { key: "integrations", table: "integrations", column: "user_id", owner: "user" },
   {
     key: "twitch_integration",
@@ -358,6 +366,7 @@ export const TABLES_WITHOUT_USER_DATA: { why: string; tables: string[] }[] = [
       "cms_content_stats",
       "cms_content_tags",
       "cms_guide_sections",
+      "cms_merged_tags",
       "cms_old_posts_reports",
       "cms_page_redirects",
       "cms_preview_tokens",

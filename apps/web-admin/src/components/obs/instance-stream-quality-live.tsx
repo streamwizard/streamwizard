@@ -1,13 +1,12 @@
 "use client";
 
-import useSWR from "swr";
 import type { ObsOutputLatest } from "@repo/metrics";
 import { StatCard } from "@/components/shared/stat-card";
 import { StatGrid } from "@/components/shared/stat-grid";
-import { fetcher, formatTime } from "@/lib/utils";
+import { usePoll } from "@/hooks/use-poll";
+import { formatTime } from "@/lib/utils";
 import { formatKbps } from "@/lib/format";
 import { streamQualityTones } from "@/lib/nodes/stream-quality";
-import { useRefreshInterval } from "@/providers/refresh-interval-context";
 
 // OIM writes one obs_output point every 10s, so polling faster only re-reads
 // the same point.
@@ -16,12 +15,9 @@ const MIN_POLL_MS = 10_000;
 const pct = (v: number | null, digits = 1) => (v === null ? "–" : `${v.toFixed(digits)}%`);
 
 export function InstanceStreamQualityLive({ instanceId }: { instanceId: string }) {
-  const { interval } = useRefreshInterval();
-  const { data, isLoading } = useSWR<{ latest: ObsOutputLatest | null }>(
-    `/api/metrics/obs-instance/${instanceId}?set=live`,
-    fetcher,
-    { refreshInterval: Math.max(interval, MIN_POLL_MS) },
-  );
+  const { data, isLoading, upToDate } = usePoll<{ latest: ObsOutputLatest | null }>(`/api/metrics/obs-instance/${instanceId}?set=live`, {
+    atLeastMs: MIN_POLL_MS,
+  });
   const latest = data?.latest ?? null;
   const tones = streamQualityTones(latest);
 
@@ -30,13 +26,16 @@ export function InstanceStreamQualityLive({ instanceId }: { instanceId: string }
       <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
         {isLoading
           ? "Loading the latest reading…"
-          : "No stream stats in the last 2 minutes. OBS is closed, or this node runs an instance manager without stream stats."}
+          : !upToDate
+            ? "Couldn't load the stream stats. The next refresh tries again."
+            : "No stream stats in the last 2 minutes. OBS is closed, or this node runs an instance manager without stream stats."}
       </p>
     );
   }
 
   const streaming = latest.streamingActive;
-  const status = !streaming ? "Not streaming" : latest.reconnecting ? "Reconnecting" : "Live";
+  // The last reading stays on screen, with its time, but it doesn't say what the stream does now.
+  const status = !upToDate ? "Not up to date" : !streaming ? "Not streaming" : latest.reconnecting ? "Reconnecting" : "Live";
   const notLive = streaming ? undefined : "Only while streaming";
 
   return (
@@ -45,8 +44,8 @@ export function InstanceStreamQualityLive({ instanceId }: { instanceId: string }
         <StatCard
           title="Stream"
           value={status}
-          tone={tones.status}
-          description={latest.recordingActive ? "Also recording" : `Updated ${formatTime(latest.time)}`}
+          tone={upToDate ? tones.status : "warning"}
+          description={upToDate && latest.recordingActive ? "Also recording" : `Updated ${formatTime(latest.time)}`}
         />
         <StatCard
           title="Bitrate"

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
 
 // A channel with two finished streams and one that is live now. The rows are
-// what stream.online and the viewer poller store.
+// what stream.online and the live stream watcher store.
 type Row = Record<string, unknown>;
 const CHANNEL = "channel-1";
 const sample = (stream_id: string, offset_seconds: number, viewer_count: number, title: string, game_name: string): Row => ({

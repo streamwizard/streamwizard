@@ -1,7 +1,9 @@
 import { History, Inbox } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@repo/ui/components/ui/card";
 import { getRecentStreamsData } from "@/server/analytics/recent-streams";
+import { orNull } from "@/lib/or-null";
 import { RecentStreamRow } from "./recent-stream-row";
+import { SectionFailed } from "./section-failed";
 
 interface RecentStreamsProps {
   broadcasterId: string;
@@ -9,7 +11,8 @@ interface RecentStreamsProps {
 }
 
 export async function RecentStreams({ broadcasterId, excludeStreamId }: RecentStreamsProps) {
-  const streams = await getRecentStreamsData(broadcasterId, excludeStreamId);
+  const streams = await orNull(getRecentStreamsData(broadcasterId, excludeStreamId), "dashboard.recent-streams");
+  if (!streams) return <SectionFailed name="Your recent streams" />;
 
   const maxPeak = streams.length ? Math.max(...streams.map((s) => s.peakViewers)) : 1;
 

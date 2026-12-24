@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { emptyDraft } from "@/lib/cms/draft";
-import { leftOutMessages, leftOutSchema, withoutLeftOut } from "./left-out";
+import { leftOutMessages, leftOutSchema, withoutLeftOut, withoutMergedTags } from "./left-out";
 
 const draft = {
   ...emptyDraft(),
@@ -33,6 +33,23 @@ describe("withoutLeftOut", () => {
   it("gives the same draft back when nothing in it changes, so it isn't saved again", () => {
     expect(withoutLeftOut(draft, nothing)).toBe(draft);
     expect(withoutLeftOut(draft, leftOutSchema.parse({ image_ids: ["in-text"], tag_ids: ["other"] }))).toBe(draft);
+  });
+});
+
+describe("a tag that was merged into another one", () => {
+  const merged = leftOutSchema.parse({ merged_tags: [{ from: "alerts", id: "widgets", name: "Widgets" }] });
+
+  it("is replaced on the post, once, and the writer hears it", () => {
+    expect(withoutLeftOut(draft, merged)).toEqual({ ...draft, tagIds: ["widgets", "obs"] });
+    expect(withoutLeftOut({ ...draft, tagIds: ["widgets", "alerts"] }, merged).tagIds).toEqual(["widgets"]);
+    expect(leftOutMessages(draft, merged, names, new Set())).toEqual([
+      "The tag Alerts was merged into Widgets, so this post has Widgets now.",
+    ]);
+  });
+
+  it("makes room in the list to pick from, also for a tag this editor didn't know", () => {
+    expect(withoutMergedTags(names.tags, merged.mergedTags)).toEqual([{ id: "widgets", label: "Widgets" }]);
+    expect(withoutMergedTags(names.tags, [])).toBe(names.tags);
   });
 });
 

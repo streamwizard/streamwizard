@@ -17,7 +17,7 @@ import {
   ChartBody,
   ChartUnavailable,
   LEGEND_WRAPPER_STYLE,
-  rowsByTime,
+  meanByTime,
   useMetricsPoll,
 } from "@/components/shared/charts/chart-kit";
 
@@ -39,10 +39,8 @@ export function WsConnectionDurationChart({ initialData }: Props) {
 
   if (durations === null) return <ChartUnavailable title="Connection duration" />;
 
-  // Convert ms → seconds for readability
-  const chartData = rowsByTime(durations, (row, point) => {
-    row[point.role] = Math.round(point.avgMs / 1000);
-  });
+  // In seconds, for readability. Every bot is its own series, so a role can have several.
+  const chartData = meanByTime(durations.map(({ time, role, avgMs, count }) => ({ time, series: role, mean: avgMs / 1000, count })));
   const roles = [...new Set(durations.map((d) => d.role))];
 
   if (durations.length === 0) {

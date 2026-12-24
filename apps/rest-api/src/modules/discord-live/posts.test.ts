@@ -62,7 +62,7 @@ mock.module("@repo/supabase/queries/discord/discord", () => ({
 mock.module("@repo/supabase/queries/users/identity", () => ({
   getUserIdentity: async () => identity,
 }));
-// Same export set as viewer-count-poller.test.ts: bun's mock.module is
+// Same export set as live-stream-watcher.test.ts: bun's mock.module is
 // process-wide, so every file mocking this module must agree on its shape.
 // Spread the real exports: bun shares module mocks across test files.
 const realUserQueries = await import("@repo/supabase/queries/users/user");
@@ -111,9 +111,13 @@ process.env.DISCORD_GUILD_ID = "guild";
 mock.module("@/env", () => ({ env: { DISCORD_BOT_TOKEN: "token", DISCORD_GUILD_ID: "guild" } }));
 
 let mod: typeof import("@/modules/discord-live/posts");
+/** What stream.online does: the target first, then the post. */
+let goLive: () => ReturnType<typeof mod.postGoLive>;
 
 beforeAll(async () => {
   mod = await import("@/modules/discord-live/posts");
+  const { resolveLiveTarget } = await import("@/modules/discord-live/target");
+  goLive = async () => mod.postGoLive(stream, await resolveLiveTarget("u1"));
 });
 
 const stream = {
@@ -212,7 +216,7 @@ describe("formatStreamDuration", () => {
 
 describe("postGoLive", () => {
   it("posts and stores the message", async () => {
-    expect(await mod.postGoLive(stream)).toBe("posted");
+    expect(await goLive()).toBe("posted");
 
     expect(sends).toHaveLength(1);
     expect(sends[0]?.[0]).toBe("c1");
@@ -235,31 +239,31 @@ describe("postGoLive", () => {
 
   it("skips when the guild switch is off or has no channel", async () => {
     settings = { live_enabled: false, live_channel_id: "c1" };
-    expect(await mod.postGoLive(stream)).toBe("skipped");
+    expect(await goLive()).toBe("skipped");
     settings = { live_enabled: true, live_channel_id: null };
-    expect(await mod.postGoLive(stream)).toBe("skipped");
+    expect(await goLive()).toBe("skipped");
     expect(sends).toHaveLength(0);
   });
 
   it("skips without a linked Discord", async () => {
     identity = { userId: "u1", discord: null };
-    expect(await mod.postGoLive(stream)).toBe("skipped");
+    expect(await goLive()).toBe("skipped");
     identity = null;
-    expect(await mod.postGoLive(stream)).toBe("skipped");
+    expect(await goLive()).toBe("skipped");
     expect(sends).toHaveLength(0);
   });
 
   it("skips only when the user switched it off; a missing preferences row is on", async () => {
     preferences = { discord_live_notifications: false };
-    expect(await mod.postGoLive(stream)).toBe("skipped");
+    expect(await goLive()).toBe("skipped");
     preferences = null;
-    expect(await mod.postGoLive(stream)).toBe("posted");
+    expect(await goLive()).toBe("posted");
     expect(sends).toHaveLength(1);
   });
 
   it("edits the previous message instead of posting inside the cooldown", async () => {
     latest = post({ ended_at: "2026-09-21T09:50:00.000Z" });
-    expect(await mod.postGoLive(stream)).toBe("revived");
+    expect(await goLive()).toBe("revived");
 
     expect(sends).toHaveLength(0);
     expect(edits).toHaveLength(1);
@@ -269,7 +273,7 @@ describe("postGoLive", () => {
 
   it("posts fresh once the cooldown has passed", async () => {
     latest = post({ posted_at: new Date(Date.now() - mod.LIVE_POST_COOLDOWN_MS - 1000).toISOString() });
-    expect(await mod.postGoLive(stream)).toBe("posted");
+    expect(await goLive()).toBe("posted");
     expect(edits).toHaveLength(0);
     expect(sends).toHaveLength(1);
   });
@@ -277,7 +281,7 @@ describe("postGoLive", () => {
   it("posts fresh when the cooldown message was deleted", async () => {
     latest = post();
     editError = new UnknownMessage("gone");
-    expect(await mod.postGoLive(stream)).toBe("posted");
+    expect(await goLive()).toBe("posted");
     expect(revived).toHaveLength(0);
     expect(sends).toHaveLength(1);
     expect(reported).toHaveLength(0);
@@ -285,7 +289,7 @@ describe("postGoLive", () => {
 
   it("reports and resolves when Discord fails", async () => {
     sendError = new RateLimited("429");
-    expect(await mod.postGoLive(stream)).toBe("skipped");
+    expect(await goLive()).toBe("skipped");
     expect(inserts).toHaveLength(0);
     expect(reported).toEqual(["eventsub.stream-online.discord-live"]);
   });

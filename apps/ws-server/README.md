@@ -48,10 +48,11 @@ turns that into the user, stream key and label through its session registry
 (`src/modules/ingest/sessions.ts`), which rest-api fills with
 `POST /internal/ingest-sessions` and `POST /internal/ingest-sessions/:id/end`
 (scope `ingest-sessions`). Samples for a session the node didn't open, or
-that has ended, are dropped. When web-admin deletes a node it calls
-`POST /internal/ingest-nodes/:id/revoke` (scope `revoke`) to close the node's
-socket; the node can't open a new one, because rest-api only signs tokens for
-nodes that still exist.
+that has ended, are dropped. When web-admin deletes a node or revokes its key it
+calls `POST /internal/ingest-nodes/:id/revoke` (scope `revoke`) to close the
+node's socket; the node can't open a new one, because rest-api only signs tokens
+for linked nodes and the upgrade checks it again. Once a minute every open node
+socket is checked too. When that check can't be read, the sockets stay.
 
 The Rust ingest also sends `node_health` every 10 s. Each one becomes a
 `host_system` point in the `ingest-nodes` bucket (`src/modules/ingest/health.ts`),

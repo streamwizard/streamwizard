@@ -16,6 +16,7 @@ import { NextResponse } from "next/server";
 import { getInstanceByIdWithOwner } from "@repo/supabase/queries/obs-nodes/instance-details";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { assertAdmin } from "@/lib/auth/assert-admin";
+import { metricsDown } from "@/lib/monitor/metrics-down";
 import { settled } from "@/lib/settled";
 import { getStreamQualitySeries } from "@/lib/nodes/stream-quality-series";
 
@@ -66,8 +67,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ inst
     return NextResponse.json(await getStreamQualitySeries(instanceId, fluxRange, window));
   }
   if (set === "live") {
-    const [latest] = await Promise.allSettled([queryObsOutputLatest(instanceId)]);
-    return NextResponse.json({ latest: settled(latest, null, "obs output latest") });
+    try {
+      return NextResponse.json({ latest: await queryObsOutputLatest(instanceId) });
+    } catch (error) {
+      return metricsDown("obs output latest", error);
+    }
   }
 
   // A/V sync is tagged by the streamer, not by the container, so the owner has
@@ -75,7 +79,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ inst
   const instance = await getInstanceByIdWithOwner(supabaseAdmin, instanceId).catch(() => null);
   const userId = instance?.user_id;
 
-  const [cpuRes, ramRes, vramRes, rxRes, txRes, skewRes, skewRawRes, pesRes, samplesRes] = await Promise.allSettled([
+  const results = await Promise.allSettled([
     queryObsInstanceCpu(instanceId, fluxRange, window),
     queryObsInstanceRam(instanceId, fluxRange, window),
     queryObsInstanceVram(instanceId, fluxRange, window),
@@ -86,6 +90,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ inst
     userId ? queryIngestAudioPesInterval(userId, fluxRange, window) : Promise.resolve([]),
     userId ? queryIngestAvSkewSamples(userId, fluxRange, window) : Promise.resolve([]),
   ]);
+  const [cpuRes, ramRes, vramRes, rxRes, txRes, skewRes, skewRawRes, pesRes, samplesRes] = results;
 
   const label = "instance";
   return NextResponse.json({
@@ -98,5 +103,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ inst
     avSkewRaw: toSignalPoints(settled(skewRawRes, [], "ingest av skew raw")),
     avPesInterval: toSignalPoints(settled(pesRes, [], "ingest audio pes interval")),
     avSkewSamples: toSignalPoints(settled(samplesRes, [], "ingest av skew samples")),
+    // Without the owner the A/V charts weren't read either.
+    incomplete: !userId || results.some((r) => r.status === "rejected"),
   });
 }

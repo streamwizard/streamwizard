@@ -15,11 +15,13 @@ import {
 import { tryAuthContext } from "@/lib/auth";
 import { ingestKeyLabelSchema } from "@/schemas/ingest";
 import { canCreateIngestKeys, INGEST_PLAN_REQUIRED } from "@/lib/obs/ingest-access";
+import { planRefusal } from "@/lib/plan-refusal";
 import { track } from "@/lib/tracking/track";
 import { createAdminClient } from "@repo/supabase/next/admin";
 import { revalidatePath } from "next/cache";
 
 const INGEST_SETTINGS_PATH = "/dashboard/irl/obs";
+const CREATE_FAILED = "Couldn't create the output key. Try again?";
 
 // An output key is the credential an OBS Media Source presents (as its SRT
 // streamid) to pull a stream from the ingest output listener. Paired to an
@@ -37,12 +39,17 @@ export async function createOutputKey(
   if (!parsedKeyId.success) return { data: null, error: "Stream key not found" };
   const parsedLabel = ingestKeyLabelSchema.safeParse(label);
   if (!parsedLabel.success) return { data: null, error: parsedLabel.error.issues[0]?.message ?? "Invalid name" };
-  if (!(await canCreateIngestKeys(ctx.supabase))) return { data: null, error: INGEST_PLAN_REQUIRED };
+  const refusal = await planRefusal(() => canCreateIngestKeys(ctx.supabase), INGEST_PLAN_REQUIRED);
+  if (refusal) return { data: null, error: refusal };
 
   const adminClient = createAdminClient();
   // Ownership guard: the incoming key must belong to the caller.
-  if (!(await ingestKeyBelongsToUser(adminClient, parsedKeyId.data, user.id))) {
-    return { data: null, error: "Stream key not found" };
+  try {
+    if (!(await ingestKeyBelongsToUser(adminClient, parsedKeyId.data, user.id))) {
+      return { data: null, error: "Stream key not found" };
+    }
+  } catch (err) {
+    return { data: null, error: toActionError(err, "actions/ingest-output-keys", CREATE_FAILED) };
   }
 
   const { data, error } = await insertOutputKey(adminClient, {
@@ -53,7 +60,7 @@ export async function createOutputKey(
   });
 
   if (error) {
-    return { data: null, error: toActionError(error, "actions/ingest-output-keys", "Couldn't create the output key. Try again?") };
+    return { data: null, error: toActionError(error, "actions/ingest-output-keys", CREATE_FAILED) };
   }
 
   revalidatePath(INGEST_SETTINGS_PATH);
@@ -83,7 +90,8 @@ export async function rotateOutputKey(
   const { user } = ctx;
   const parsedId = guidSchema.safeParse(id);
   if (!parsedId.success) return { data: null, error: "Key not found" };
-  if (!(await canCreateIngestKeys(ctx.supabase))) return { data: null, error: INGEST_PLAN_REQUIRED };
+  const refusal = await planRefusal(() => canCreateIngestKeys(ctx.supabase), INGEST_PLAN_REQUIRED);
+  if (refusal) return { data: null, error: refusal };
 
   const adminClient = createAdminClient();
   const { data, error } = await rotateOutputKeySecret(adminClient, parsedId.data, user.id, randomHexKey());

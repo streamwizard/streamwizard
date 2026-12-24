@@ -19,6 +19,7 @@ import {
   trashCmsContent,
   untrashCmsContent,
 } from "@repo/supabase/queries/cms/content";
+import { logged } from "@/lib/admin-log/logged";
 import {
   CmsError,
   parseCmsInput,
@@ -96,7 +97,9 @@ export async function createContentAction(rawType: ContentType, rawTemplateId?: 
     const slug = placeholderSlug();
     // The database requires a post with challenge blocks to carry its fields from the start.
     const challenge = CONTENT_TYPES[type].hasChallengeBlocks ? (EMPTY_CHALLENGE_FIELDS as unknown as Json) : null;
-    const { data, error } = await insertCmsContent(supabaseAdmin, { type, slug, createdBy: actor, challenge });
+    const { data, error } = await logged(actor, "cms.create", (created) => ({ target: created.data?.id }), () =>
+      insertCmsContent(supabaseAdmin, { type, slug, createdBy: actor, challenge }),
+    );
     if (error) throw error;
 
     let note: string | null = null;
@@ -225,7 +228,9 @@ export async function restoreRevisionAction(
       revisionId: rawRevisionId,
       settings: rawSettings,
     });
-    const { data, error } = await restoreCmsRevision(supabaseAdmin, id, actor, lockVersion, revisionId, settings);
+    const { data, error } = await logged(actor, "cms.restore-revision", { target: id }, () =>
+      restoreCmsRevision(supabaseAdmin, id, actor, lockVersion, revisionId, settings),
+    );
     if (error) throwContentError(error, { conflict: CHANGED, notFound: REVISION_GONE });
     revalidatePath(`${CONTENT_PATH}/${id}`, "layout");
     const restored = restoredSchema.parse(data);
@@ -244,7 +249,7 @@ export async function trashContentAction(rawId: string, rawLockVersion: number |
     const { data: summary } = await getCmsContentSummary(supabaseAdmin, id);
     // Throws on a type this version doesn't know, before the post moves.
     const type = summary && asContentType(summary.type);
-    const { data, error } = await trashCmsContent(supabaseAdmin, id, actor, lockVersion);
+    const { data, error } = await logged(actor, "cms.trash", { target: id }, () => trashCmsContent(supabaseAdmin, id, actor, lockVersion));
     if (error) {
       const failure = classifyContentError(error);
       if (failure.kind === "conflict") throw new CmsError(CHANGED);
@@ -285,9 +290,9 @@ export async function trashContentAction(rawId: string, rawLockVersion: number |
 /** Back from the trash, as a draft. */
 export async function untrashContentAction(rawId: string): Promise<CmsActionResult> {
   try {
-    await requireCmsAdmin();
+    const actor = await requireCmsAdmin();
     const id = parseCmsInput(idSchema, rawId);
-    const { error } = await untrashCmsContent(supabaseAdmin, id);
+    const { error } = await logged(actor, "cms.untrash", { target: id }, () => untrashCmsContent(supabaseAdmin, id));
     if (error) throw error;
     revalidatePath(CONTENT_PATH, "layout");
     return { error: null };

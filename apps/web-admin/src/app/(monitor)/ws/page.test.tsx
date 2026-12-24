@@ -45,3 +45,13 @@ test("one failed query blanks its own numbers only", async () => {
   expect(page).not.toContain("No auth failures");
   expect(page).toContain("No dropped messages");
 });
+
+test("the average duration counts every connection, not every point", async () => {
+  const point = { time: new Date().toISOString(), role: "subscriber" };
+  queries[4]!.mockResolvedValue([
+    { ...point, avgMs: 1000, count: 99 },
+    { ...point, avgMs: 101_000, count: 1 },
+    { ...point, role: "bot", avgMs: 900_000, count: 500 },
+  ]);
+  expect(await html()).toContain(">2.0s<");
+});

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { keepAdminLog } from "@/lib/admin-log/test-admin-log";
 
 // The decisions themselves are the database's (pgTAP covers them). Here: only
 // an admin gets there, under their own id, and what they are told.
@@ -35,6 +36,7 @@ mock.module("@repo/sentry", () => ({ ...realSentry, reportError: (_: unknown, ta
 const realCache = await import("next/cache");
 mock.module("next/cache", () => ({ ...realCache, revalidatePath: (path: string) => void refreshed.push(path) }));
 
+const { rows: logRows } = await keepAdminLog();
 const { moderateReaderCommentAction, setReaderBlockedAction, setReaderCommentsOpenAction } = await import("./reader-comments");
 
 beforeEach(() => {
@@ -119,6 +121,12 @@ test("blocking and lifting a block", async () => {
   ]);
   answer = { data: false, error: null };
   expect((await setReaderBlockedAction({ userId: READER, blocked: true })).error).toBe("That account is gone.");
+  const row = { actor_user_id: ACTOR, subject_user_id: READER, target: null };
+  expect(logRows).toEqual([
+    { ...row, action: "reader-comments.block", result: "done" },
+    { ...row, action: "reader-comments.unblock", result: "done" },
+    { ...row, action: "reader-comments.block", result: "failed" },
+  ]);
 });
 
 test("opening the comments of a post", async () => {

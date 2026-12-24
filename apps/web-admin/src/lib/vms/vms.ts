@@ -21,6 +21,7 @@ import {
 import { isStreamwizardVm, isVmAlertRuleId } from "@repo/alerting/rules";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { getVmAlertSettings } from "@repo/supabase/queries/platform/proxmox";
+import { softReader } from "@/lib/soft-reader";
 import type { GuestRef } from "@/lib/vms/pve";
 
 /**
@@ -69,15 +70,8 @@ export interface HostView {
 export interface VmOverview {
   hosts: HostView[];
   vms: VmView[];
-}
-
-async function soft<T>(label: string, run: () => Promise<T>, fallback: T): Promise<T> {
-  try {
-    return await run();
-  } catch (error) {
-    console.warn(`[vms ${label}]`, error);
-    return fallback;
-  }
+  /** The reads that failed. Their numbers are blank. */
+  failed: string[];
 }
 
 const isRunning = (v: VmView) => v.guest.status === "running" && !v.stale;
@@ -107,6 +101,7 @@ async function alertRulesByVm(): Promise<Map<string, string[]>> {
  * numbers, sparklines, storages and alert opt-ins are optional.
  */
 export async function getVmOverview(host?: string): Promise<VmOverview> {
+  const { soft, failed } = softReader("vms");
   const [latest, nodes, rules, snapshot, sparks, nodeSnapshot, storages] = await Promise.all([
     queryLatestProxmoxGuests(LIST_RANGE).catch((error) => {
       console.warn("[vms list]", error);
@@ -150,23 +145,25 @@ export async function getVmOverview(host?: string): Promise<VmOverview> {
         vmHeldBytes: heldByGuests(n.host, vms),
       })),
     vms,
+    failed,
   };
 }
 
 /** One guest for its detail page; null when Proxmox never reported it. */
-export async function getVm(host: string, vmid: number): Promise<VmView | null> {
-  const { vms } = await getVmOverview(host);
-  return vms.find((v) => v.guest.vmid === vmid) ?? null;
+export async function getVm(host: string, vmid: number): Promise<(VmView & Pick<VmOverview, "failed">) | null> {
+  const { vms, failed } = await getVmOverview(host);
+  const vm = vms.find((v) => v.guest.vmid === vmid);
+  return vm ? { ...vm, failed } : null;
 }
 
 /** Chart series for one guest. Never throws: an Influx failure is empty charts. */
 export async function fetchGuestSeries(host: string, vmid: number, range = "24h", window = "1h"): Promise<ProxmoxGuestHistory> {
-  return soft("guest history", () => queryProxmoxGuestHistory(host, vmid, range, window), emptyGuestHistory());
+  return softReader("vms").soft("guest history", () => queryProxmoxGuestHistory(host, vmid, range, window), emptyGuestHistory());
 }
 
 /** Chart series for one PVE host and its storages. Never throws. */
 export async function fetchHostSeries(host: string, range = "24h", window = "1h"): Promise<ProxmoxNodeHistory> {
-  return soft("host history", () => queryProxmoxNodeHistory(host, range, window), emptyNodeHistory());
+  return softReader("vms").soft("host history", () => queryProxmoxNodeHistory(host, range, window), emptyNodeHistory());
 }
 
 /** What lib/vms/pve.ts needs to look a guest up on its host. */

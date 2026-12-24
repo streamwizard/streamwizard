@@ -10,6 +10,7 @@ import {
   getBuiltMessage,
   saveBuiltMessageDraft,
 } from "@repo/supabase/queries/discord/built-messages";
+import { logged } from "@/lib/admin-log/logged";
 import { assertChannel } from "@/lib/discord/api";
 import { DashboardError, parseId, parseInput, requireDiscordAdmin, toActionError, type DiscordActionResult } from "@/lib/discord/action";
 import { recordChange } from "@/lib/discord/audit";
@@ -58,11 +59,13 @@ interface CreateResult extends DiscordActionResult {
 /** A new message from a template. It stays a draft until someone publishes it. */
 export async function createBuiltMessageAction(input: { name: string; templateId: string }): Promise<CreateResult> {
   try {
-    const { guildId } = await requireDiscordAdmin();
+    const { userId, guildId } = await requireDiscordAdmin();
     const { name, templateId } = parseInput(createSchema, input, NAME_HINT);
     const template = MESSAGE_TEMPLATES.find((t) => t.id === templateId) ?? MESSAGE_TEMPLATES[0]!;
 
-    const id = await createBuiltMessage(supabaseAdmin, guildId, { name, draft: template.create() });
+    const id = await logged(userId, "discord.create-message", (created) => ({ target: created }), () =>
+      createBuiltMessage(supabaseAdmin, guildId, { name, draft: template.create() }),
+    );
     revalidatePath("/discord/messages");
     return { error: null, id };
   } catch (error) {
@@ -73,7 +76,7 @@ export async function createBuiltMessageAction(input: { name: string; templateId
 /** Autosave. Drafts may be half-finished, so Discord's limits aren't enforced until publish. */
 export async function saveBuiltMessageDraftAction(id: string, input: BuiltMessageDraftInput): Promise<DiscordActionResult> {
   try {
-    const { guildId } = await requireDiscordAdmin();
+    const { userId, guildId } = await requireDiscordAdmin();
     const messageId = parseId(id, GONE);
     const parsed = draftSchema.safeParse(input);
     if (!parsed.success) {
@@ -82,12 +85,14 @@ export async function saveBuiltMessageDraftAction(id: string, input: BuiltMessag
     }
     assertOwnUploads(parsed.data.message);
 
-    const saved = await saveBuiltMessageDraft(supabaseAdmin, guildId, messageId, {
-      name: parsed.data.name,
-      draft: parsed.data.message,
-      draft_channel_id: parsed.data.createChannel ? null : parsed.data.channelId,
-      draft_create_channel: parsed.data.createChannel,
-    });
+    const saved = await logged(userId, "discord.save-message", { target: messageId }, () =>
+      saveBuiltMessageDraft(supabaseAdmin, guildId, messageId, {
+        name: parsed.data.name,
+        draft: parsed.data.message,
+        draft_channel_id: parsed.data.createChannel ? null : parsed.data.channelId,
+        draft_create_channel: parsed.data.createChannel,
+      }),
+    );
     if (!saved) throw new DashboardError(GONE);
     return { error: null };
   } catch (error) {
@@ -128,11 +133,13 @@ export async function publishBuiltMessageAction(id: string): Promise<PublishResu
     if (channelId !== row.channel_id && !row.draft_create_channel) await assertChannel(channelId, MESSAGE_CHANNEL_KINDS);
 
     // Banners upload as attachments, so this takes longer than a cache refresh.
-    const published = await callBot<{ channelId: string; messageIds: string[] }>(
-      guildId,
-      `/built-messages/${row.id}/publish`,
-      { channelId },
-      { timeoutMs: 60_000 },
+    const published = await logged(userId, "discord.publish-message", { target: row.id }, () =>
+      callBot<{ channelId: string; messageIds: string[] }>(
+        guildId,
+        `/built-messages/${row.id}/publish`,
+        { channelId },
+        { timeoutMs: 60_000 },
+      ),
     );
     if (!published.ok) throw new DashboardError(published.error);
 
@@ -159,13 +166,12 @@ export async function deleteBuiltMessageAction(id: string): Promise<DiscordActio
     const row = await getBuiltMessage(supabaseAdmin, guildId, parseId(id, GONE));
     if (!row) return { error: null };
 
-    if (row.message_ids.length > 0) {
+    await logged(userId, "discord.delete-message", { target: row.id }, async () => {
+      if (row.message_ids.length === 0) return deleteBuiltMessage(supabaseAdmin, guildId, row.id);
       // The bot takes it out of the channel, then drops the row itself.
       const removed = await callBot(guildId, `/built-messages/${row.id}/delete`, {}, { timeoutMs: 30_000 });
       if (!removed.ok) throw new DashboardError(removed.error);
-    } else {
-      await deleteBuiltMessage(supabaseAdmin, guildId, row.id);
-    }
+    });
 
     await recordChange({
       userId,

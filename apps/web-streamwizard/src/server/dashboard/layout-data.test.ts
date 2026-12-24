@@ -115,6 +115,18 @@ describe("loadDashboardLayoutData", () => {
     expect(started).not.toContain("memberRoles");
   });
 
+  it("still shows the dashboard, without the Cloud OBS links, when the plan can't be read", async () => {
+    const { deps, release } = setup();
+    const result = loadDashboardLayoutData({
+      ...deps,
+      hasCloudObsAccess: async () => {
+        throw new Error("statement timeout");
+      },
+    });
+    await releaseUpToDiscord(release);
+    expect(await result).toMatchObject({ user: USER, hasCloudObsAccess: false, clipCount: 7 });
+  });
+
   it("falls back to no folder counts when counting fails, and no folders when none load", async () => {
     const result = await loadDashboardLayoutData({
       getUser: async () => USER,

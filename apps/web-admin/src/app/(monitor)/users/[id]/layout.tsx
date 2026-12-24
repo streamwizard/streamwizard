@@ -11,7 +11,7 @@ import { assertAdmin } from "@/lib/auth/assert-admin";
 import { PageCrumb } from "@/lib/nav/crumbs";
 import { LocalTime } from "@/components/shared/local-time";
 import { loadUserAuthState } from "@/lib/users/user-auth";
-import { LIVE_PLAN_STATUSES, loadAdminUser, userDisplayName } from "@/lib/users/users";
+import { loadAdminUser, userDisplayName } from "@/lib/users/users";
 
 export default async function UserLayout({ children, params }: { children: React.ReactNode; params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -21,7 +21,7 @@ export default async function UserLayout({ children, params }: { children: React
   const banner = auth?.ban ? (await getTwitchUsernames(supabaseAdmin, [auth.ban.by])).get(auth.ban.by) : null;
   const name = userDisplayName(user);
   const base = `/users/${user.id}`;
-  const livePlans = user.subscriptions.filter((sub) => LIVE_PLAN_STATUSES.has(sub.status)).length;
+  const livePlans = user.subscriptions.filter((sub) => sub.counts).length;
 
   return (
     // One Grant access dialog for the header menu and every tab below it.

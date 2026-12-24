@@ -68,8 +68,7 @@ export type SupabaseMultiSeriesKey = {
   [K in keyof SupabaseMetrics]: SupabaseMetrics[K] extends MultiPoint[] ? K : never;
 }[keyof SupabaseMetrics];
 
-/** Throws when InfluxDB is unreachable; callers fall back to
- * EMPTY_SUPABASE_METRICS. */
+/** Throws when InfluxDB is unreachable. */
 export async function fetchSupabaseMetrics(fluxRange: string, window: string): Promise<SupabaseMetrics> {
   const [
     snapshot,

@@ -25,6 +25,6 @@ test("a VM without saved alerts has none on", async () => {
 
 test("alert settings that couldn't be read are unknown, not off, and the VM still shows", async () => {
   settings = () => Promise.reject(new Error("db down"));
-  expect(await getVm("pve1", 101)).toMatchObject({ guest: { name: "web" }, alertRules: null });
+  expect(await getVm("pve1", 101)).toMatchObject({ guest: { name: "web" }, alertRules: null, failed: ["alert settings"] });
   expect(warn).toHaveBeenCalledTimes(1);
 });

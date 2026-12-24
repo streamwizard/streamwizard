@@ -1,5 +1,6 @@
 import type { User } from "@supabase/supabase-js";
 import type { Database } from "@repo/supabase";
+import { orNull } from "@/lib/or-null";
 import { getDiscordStatus, type DiscordStatus, type DiscordStatusDeps } from "@/server/discord/discord-status";
 
 type ClipFolder = Database["public"]["Tables"]["clip_folders"]["Row"];
@@ -31,10 +32,11 @@ export interface DashboardLayoutData {
  * preferences, and only while onboarding is still in progress.
  */
 export async function loadDashboardLayoutData(deps: DashboardLayoutDeps): Promise<DashboardLayoutData> {
-  const [user, prefs, hasCloudObsAccess] = await Promise.all([
+  const [user, prefs, cloudObsAccess] = await Promise.all([
     deps.getUser(),
     deps.getPreferences(),
-    deps.hasCloudObsAccess(),
+    // Only for the IRL links in the sidebar, which every page has. The pages behind them check for themselves.
+    orNull(deps.hasCloudObsAccess(), "dashboard-layout.cloud-obs-access"),
   ]);
 
   const [folders, folderClipCounts, clipCount] = await Promise.all([
@@ -58,6 +60,6 @@ export async function loadDashboardLayoutData(deps: DashboardLayoutDeps): Promis
     clipCount,
     onboardingCompleted,
     discordStatus,
-    hasCloudObsAccess,
+    hasCloudObsAccess: cloudObsAccess ?? false,
   };
 }

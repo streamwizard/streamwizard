@@ -34,7 +34,7 @@ export async function IngestFleetTab() {
   }
   // Fail-soft per source so one broken query can't blank every panel.
   const [cpu, mem, rx, tx, disk, steal, load, tsRx, tsTx, hostSnapshot, activeSignals, registeredIds, registry] = await Promise.all([
-    queryHostCpu("24h", "1h").catch(() => []),
+    queryHostCpu("24h", "1h").catch(() => null),
     queryHostMemUsed("24h", "1h").catch(() => []),
     queryHostRxBandwidth("24h", "1h").catch(() => []),
     queryHostTxBandwidth("24h", "1h").catch(() => []),
@@ -55,7 +55,7 @@ export async function IngestFleetTab() {
   // show only nodes that still exist in the registry, labeled by name.
   const nodeNames = new Map(fleet.map((n) => [n.id, n.name]));
   const show = (points: NodeMetricPoint[]) => labelNodes(filterToRegistered(points, registeredIds, (p) => p.nodeId), nodeNames);
-  const hostCpu = show(cpu);
+  const hostCpu = cpu && show(cpu);
   const hostMem = show(mem);
   const hostRx = show(rx);
   const hostTx = show(tx);
@@ -80,8 +80,8 @@ export async function IngestFleetTab() {
     <>
       <IngestFleetOverview
         // Registry + health + latest resource snapshot, one row per node.
-        initial={{ ingestNodes: mergeIngestNodes(fleet, hostSnapshot), activeSignals }}
-        initialReporting={new Set(hostCpu.map((p) => p.nodeId)).size}
+        initial={{ ingestNodes: mergeIngestNodes(fleet, hostSnapshot), activeSignals, incomplete: activeSignals === null || hostCpu === null }}
+        initialReporting={hostCpu && new Set(hostCpu.map((p) => p.nodeId)).size}
         initialRegistered={registeredIds?.size ?? null}
         facts={facts}
       />
@@ -90,7 +90,7 @@ export async function IngestFleetTab() {
         <section className="space-y-3">
           <SectionHeading icon={Cpu}>Host resources</SectionHeading>
           <ChartGrid>
-            <NodeMetricChart title="CPU %" initialData={hostCpu} apiPath={API_PATH} dataKey="hostCpu" format="percent" />
+            <NodeMetricChart title="CPU %" initialData={hostCpu ?? []} apiPath={API_PATH} dataKey="hostCpu" format="percent" />
             <NodeMetricChart title="CPU steal %" initialData={hostSteal} apiPath={API_PATH} dataKey="hostSteal" format="percent" />
             <NodeMetricChart title="RAM used (MB)" initialData={hostMem} apiPath={API_PATH} dataKey="hostMem" />
             <NodeMetricChart title="Disk used %" initialData={hostDisk} apiPath={API_PATH} dataKey="hostDisk" format="percent" />

@@ -9,7 +9,7 @@ mock.module("@repo/supabase/next/server", () => ({
   ...realServer,
   createClient: async () => ({ auth: { getUser: async () => ({ data: { user: { id: userId } }, error: null }) } }),
 }));
-spyOn(await import("@repo/supabase/queries/users/user"), "getTwitchUserIdByUserIdMaybe").mockResolvedValue("1001");
+const channelRead = spyOn(await import("@repo/supabase/queries/users/user"), "getTwitchUserIdByUserId").mockResolvedValue("1001");
 const assets = await import("@repo/twitch-assets/request");
 /** Stands in for the resolvers, and asks the limits the way they do. */
 const answer = spyOn(assets, "answerSharedResource").mockImplementation(
@@ -61,5 +61,15 @@ describe("Twitch asset route limits", () => {
 
     userId = "someone-else";
     expect((await get("stream")).status).toBe(200);
+  });
+});
+
+describe("Twitch asset route channel", () => {
+  it("refuses an account without a channel, and answers an error when the channel can't be read", async () => {
+    userId = "user-channel";
+    channelRead.mockResolvedValueOnce(null);
+    expect((await get("badges")).status).toBe(403);
+    channelRead.mockRejectedValueOnce(new Error("statement timeout"));
+    expect((await get("badges")).status).toBe(502);
   });
 });

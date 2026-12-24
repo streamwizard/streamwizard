@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import type { R2Storage } from "@repo/storage";
+import { keepAdminLog } from "@/lib/admin-log/test-admin-log";
 
 // Deleting an image follows where it is used: free to go, only old versions,
 // or still in a post.
@@ -57,6 +58,7 @@ const realSentry = await import("@repo/sentry");
 let reports = 0;
 mock.module("@repo/sentry", () => ({ ...realSentry, reportError: () => void (reports += 1) }));
 const cmsStorage = await import("@/lib/cms/media/storage");
+await keepAdminLog();
 const { deleteCmsAssetAction, deleteCmsAssetFromVersionsAction } = await import("./media");
 
 beforeAll(() => {

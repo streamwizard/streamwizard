@@ -8,7 +8,7 @@ import type { SubscriptionRow, UserRow } from "@/components/users/subscriptions/
 import { DataList, type DataColumn } from "@/components/shared/data-list";
 import { LocalTime } from "@/components/shared/local-time";
 import { SectionHeading } from "@/components/shared/page/section-heading";
-import { LIVE_PLAN_STATUSES, PLAN_STATUS_LABELS, planStatusVariant } from "@/lib/users/users";
+import { planBadge } from "@/lib/users/users";
 import { GrantAccessButton } from "./grant-access";
 
 // DataList is a container: these follow the list's own width, like its table/card switch at @2xl.
@@ -38,8 +38,8 @@ export function UserSubscriptions({
 }) {
   const router = useRouter();
   const refresh = () => router.refresh();
-  const live = subscriptions.filter((sub) => LIVE_PLAN_STATUSES.has(sub.status));
-  const past = subscriptions.filter((sub) => !LIVE_PLAN_STATUSES.has(sub.status));
+  const live = subscriptions.filter((sub) => sub.counts);
+  const past = subscriptions.filter((sub) => !sub.counts);
 
   const source = (sub: AdminUserSubscription) =>
     sub.grantedBy ? (
@@ -74,11 +74,14 @@ export function UserSubscriptions({
       key: "status",
       header: "Status",
       mobile: "badge",
-      cell: (sub) => (
-        <Badge variant={planStatusVariant(sub.status)} className="text-xs">
-          {PLAN_STATUS_LABELS[sub.status] ?? sub.status}
-        </Badge>
-      ),
+      cell: (sub) => {
+        const { label, variant } = planBadge(sub);
+        return (
+          <Badge variant={variant} className="text-xs">
+            {label}
+          </Badge>
+        );
+      },
     },
     // Source and Updated leave the table while the list is under 896px wide; the two buttons need the room.
     { key: "source", header: "Source", headClassName: WIDE_ONLY, className: `${WIDE_ONLY} whitespace-normal`, cell: source },

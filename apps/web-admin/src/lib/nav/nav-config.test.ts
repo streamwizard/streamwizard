@@ -65,6 +65,7 @@ describe("findNavLocation", () => {
 
   test("detail pages keep their item", () => {
     expect(at("/users/abc/tickets")).toEqual({ item: "Users", tab: null });
+    expect(at("/admin-log")).toEqual({ item: "Admin log", tab: null });
     expect(at("/obs/node-1/instances/inst-1")).toEqual({ item: "OBS nodes", tab: null });
     expect(at("/vms/hosts/pve1")).toEqual({ item: "VMs", tab: null });
     expect(at("/apps/prod/rest-api")).toEqual({ item: "Apps", tab: null });

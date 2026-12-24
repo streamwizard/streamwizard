@@ -2,6 +2,8 @@ import { Clock, Eye, Star, Tv, UserPlus, Users } from "lucide-react";
 import { getStatsRowData } from "@/server/analytics/stream-stats";
 import { StatCard } from "@/components/shared/stats/stat-card";
 import { formatDuration } from "@/lib/format";
+import { orNull } from "@/lib/or-null";
+import { SectionFailed } from "./section-failed";
 
 function formatOnAir(seconds: number): string {
   const h = Math.floor(seconds / 3600);
@@ -34,7 +36,9 @@ interface StatsRowProps {
 }
 
 export async function StatsRow({ streamId, broadcasterId, startedAt, endedAt }: StatsRowProps) {
-  const { current, previous } = await getStatsRowData(streamId, broadcasterId, startedAt, endedAt);
+  const stats = await orNull(getStatsRowData(streamId, broadcasterId, startedAt, endedAt), "dashboard.stats-row");
+  if (!stats) return <SectionFailed name="Your stream stats" />;
+  const { current, previous } = stats;
 
   return (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">

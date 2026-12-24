@@ -19,6 +19,7 @@ import {
 import { tryAuthContext } from "@/lib/auth";
 import { ingestKeyLabelSchema } from "@/schemas/ingest";
 import { canCreateIngestKeys, INGEST_PLAN_REQUIRED } from "@/lib/obs/ingest-access";
+import { planRefusal } from "@/lib/plan-refusal";
 import { track } from "@/lib/tracking/track";
 import { createAdminClient } from "@repo/supabase/next/admin";
 import { getDiscordUserIdForUser } from "@repo/supabase/queries/discord/discord";
@@ -104,7 +105,8 @@ export async function createIngestKey(label: string): Promise<{ data: RevealedIn
   const { user } = ctx;
   const parsedLabel = ingestKeyLabelSchema.safeParse(label);
   if (!parsedLabel.success) return { data: null, error: parsedLabel.error.issues[0]?.message ?? "Invalid name" };
-  if (!(await canCreateIngestKeys(ctx.supabase))) return { data: null, error: INGEST_PLAN_REQUIRED };
+  const refusal = await planRefusal(() => canCreateIngestKeys(ctx.supabase), INGEST_PLAN_REQUIRED);
+  if (refusal) return { data: null, error: refusal };
 
   const adminClient = createAdminClient();
 
@@ -166,7 +168,8 @@ export async function rotateIngestKey(id: string): Promise<{ data: RevealedInges
   const { user } = ctx;
   const parsedId = guidSchema.safeParse(id);
   if (!parsedId.success) return { data: null, error: "Key not found" };
-  if (!(await canCreateIngestKeys(ctx.supabase))) return { data: null, error: INGEST_PLAN_REQUIRED };
+  const refusal = await planRefusal(() => canCreateIngestKeys(ctx.supabase), INGEST_PLAN_REQUIRED);
+  if (refusal) return { data: null, error: refusal };
 
   const adminClient = createAdminClient();
   const streamKey = randomHexKey();

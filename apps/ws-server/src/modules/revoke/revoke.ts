@@ -1,9 +1,11 @@
 import { supabase } from "@repo/supabase";
 import { listLiveAuthSessions } from "@repo/supabase/queries/auth/sessions";
+import { selectLinkedIngestNodeIds } from "@repo/supabase/queries/ingest/nodes";
 import { selectOverlayRooms } from "@repo/supabase/queries/overlays/overlays";
 import { reportError } from "@repo/sentry";
 import type { RevokeRequest } from "@repo/schemas/ws-server";
 import type { ServerWebSocket } from "bun";
+import { getBotSockets } from "@/modules/monitor/broadcast";
 import { overlaySocket, type OverlayRoom } from "@/modules/rooms/overlay-events";
 import type { ConnectionData } from "@/types/connections";
 
@@ -19,8 +21,9 @@ import type { ConnectionData } from "@/types/connections";
  * - POST /internal/revoke (routes.ts), called by the apps right after
  *   a key reset, scene delete, ban or account deletion.
  * - A round over every socket once a minute (jobs.ts): scene tokens, for
- *   whatever the explicit calls missed, and the sign-in sessions of dashboard
- *   sockets, which is how signing out ends them.
+ *   whatever the explicit calls missed, the sign-in sessions of dashboard
+ *   sockets, which is how signing out ends them, and the ingest nodes, which
+ *   lose their socket when they are deleted or their key is revoked.
  */
 
 export const REVOKED_CLOSE_CODE = 4001;
@@ -97,6 +100,34 @@ async function closeSignedOutSockets(sockets: ServerWebSocket<ConnectionData>[])
   return signedOut.length;
 }
 
+/** False once an ingest node was deleted or its key was revoked. A read that fails refuses nobody. */
+export async function isIngestNodeLinked(nodeId: string): Promise<boolean> {
+  try {
+    return (await selectLinkedIngestNodeIds(supabase, [nodeId])).includes(nodeId);
+  } catch (error) {
+    reportError(error, "ws-server.ingest-node-check", { nodeId });
+    return true;
+  }
+}
+
+/** Closes the sockets of the ingest nodes that `gone` names. Returns how many closed. */
+export function closeNodeSockets(gone: (nodeId: string) => boolean): number {
+  let closed = 0;
+  for (const ws of getBotSockets().values()) {
+    if (!ws.data.ingestNodeId || !gone(ws.data.ingestNodeId)) continue;
+    ws.close(REVOKED_CLOSE_CODE, "node revoked");
+    closed++;
+  }
+  return closed;
+}
+
+async function closeUnlinkedNodes(): Promise<number> {
+  const ids = new Set([...getBotSockets().values()].flatMap((ws) => ws.data.ingestNodeId ?? []));
+  if (ids.size === 0) return 0;
+  const linked = await selectLinkedIngestNodeIds(supabase, [...ids]);
+  return closeNodeSockets((nodeId) => ids.has(nodeId) && !linked.includes(nodeId));
+}
+
 export async function revokeUser(userId: string, scope: RevokeScope): Promise<number> {
   const sockets = [...(socketsByUser.get(userId) ?? [])];
   if (scope === "scene") return checkSceneSockets(sockets);
@@ -111,11 +142,11 @@ export async function revokeUser(userId: string, scope: RevokeScope): Promise<nu
   return closed;
 }
 
-/** The minute's round over every socket. A check that fails closes nothing, and the other one still runs. */
+/** The minute's round over every socket. A check that fails closes nothing, and the others still run. */
 export async function sweepCredentials(): Promise<number> {
   const sockets = [...socketsByUser.values()].flatMap((set) => [...set]);
   let closed = 0;
-  for (const check of [checkSceneSockets, closeSignedOutSockets]) {
+  for (const check of [checkSceneSockets, closeSignedOutSockets, closeUnlinkedNodes]) {
     try {
       closed += await check(sockets);
     } catch (error) {

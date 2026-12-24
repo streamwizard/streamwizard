@@ -3,7 +3,7 @@ import { trackServer } from "@repo/posthog/server";
 import { createReportThrottle, errorFingerprint } from "@repo/sentry/throttle";
 import { supabase } from "@repo/supabase";
 import { reportBroadcasterError } from "@repo/supabase/queries/users/broadcaster-error";
-import { resolveUserId } from "./resolveUserId";
+import { resolveBroadcasterUserId } from "@repo/supabase/queries/users/broadcaster-user";
 
 /*
  * Counts chat commands the bot answered, per channel.
@@ -44,7 +44,7 @@ const allowReport = createReportThrottle({ intervalMs: 60 * 60 * 1000 });
 const counter = createChatCommandCounter({
   async send(used) {
     try {
-      const userId = await resolveUserId(used.broadcasterId);
+      const userId = await resolveBroadcasterUserId(supabase, used.broadcasterId);
       if (!userId) return;
       // No browser is behind a chat command, so PostHog files these under
       // "Automation"; charts on them must not use the bot filter.

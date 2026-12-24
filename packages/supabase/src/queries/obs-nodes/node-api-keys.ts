@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
+import { endOlderNodeKeys, linkNodeByReplacementKey } from "./node-keys";
 
 type DBClient = SupabaseClient<Database>;
 
@@ -40,6 +41,7 @@ export async function insertNodeApiKey(
  *  no such key or its node is not linked (pending, offline or disabled).
  *  Used by obsNodeAuth middleware on every authenticated node request. Scoped to
  *  type='rest_api' so an obs_command key can never authenticate as a node.
+ *  A replacement key takes over here, see node-keys.ts.
  *  Throws on a failed read: null is cached and answered as a wrong key. */
 export async function lookupNodeByApiKeyHash(
   client: DBClient,
@@ -47,13 +49,15 @@ export async function lookupNodeByApiKeyHash(
 ): Promise<string | null> {
   const { data, error } = await client
     .from("obs_node_api_keys")
-    .select("node_id, obs_nodes!inner(status)")
+    .select("node_id, created_at, obs_nodes!inner(status)")
     .eq("key_hash", keyHash)
     .eq("type", "rest_api")
     .eq("obs_nodes.status", "linked")
     .maybeSingle();
   if (error) throw error;
-  return data?.node_id ?? null;
+  if (!data) return linkNodeByReplacementKey(client, "obs", keyHash);
+  await endOlderNodeKeys(client, "obs", data.node_id, data.created_at);
+  return data.node_id;
 }
 
 /** The node's obs_command key hash, handed to the node via GET /api/obs-nodes/me

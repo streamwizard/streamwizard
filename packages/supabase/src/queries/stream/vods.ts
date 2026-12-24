@@ -11,17 +11,6 @@ export async function getStreamData(client: DBClient, videoId: string) {
   return { events: result.stream_events ?? [], clips: result.clips ?? [] };
 }
 
-export async function getCurrentStreamDetails(client: DBClient, broadcasterId: string): Promise<string | null> {
-  const { data, error } = await client
-    .from("broadcaster_live_status")
-    .select("is_live, stream_id")
-    .eq("broadcaster_id", broadcasterId)
-    .single();
-
-  if (error || !data?.is_live) return null;
-  return data.stream_id;
-}
-
 /**
  * Create the per-stream row. Keyed on stream_id so a re-fired stream.online is
  * a no-op and never nulls a video_id that a later backfill already filled in.

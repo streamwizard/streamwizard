@@ -28,23 +28,7 @@ export async function GET(request: Request) {
   const fluxRange = searchParams.get("range") ?? "24h";
   const window = searchParams.get("window") ?? "1h";
 
-  const [
-    cpuRes,
-    ramRes,
-    gpuRes,
-    encoderRes,
-    powerRes,
-    nvencSessionsRes,
-    nvencFpsRes,
-    vramRes,
-    instanceCountRes,
-    rxRes,
-    txRes,
-    snapshotRes,
-    instanceSnapshotRes,
-    registeredIdsRes,
-    fleetRes,
-  ] = await Promise.allSettled([
+  const results = await Promise.allSettled([
     queryObsNodeCpu(fluxRange, window),
     queryObsNodeRam(fluxRange, window),
     queryObsNodeGpuUtil(fluxRange, window),
@@ -61,11 +45,30 @@ export async function GET(request: Request) {
     getRegisteredNodeIds("obs_nodes"),
     getFleet("obs"),
   ]);
+  const [
+    cpuRes,
+    ramRes,
+    gpuRes,
+    encoderRes,
+    powerRes,
+    nvencSessionsRes,
+    nvencFpsRes,
+    vramRes,
+    instanceCountRes,
+    rxRes,
+    txRes,
+    snapshotRes,
+    instanceSnapshotRes,
+    registeredIdsRes,
+    fleetRes,
+  ] = results;
 
   // null (not []) keeps filterToRegistered permissive when the registry is down.
   const registeredIds = settled(registeredIdsRes, null, "obs registered ids");
   const fleet = settled(fleetRes, [] as FleetNode[], "obs fleet");
   const nodeNames = new Map(fleet.map((n) => [n.id, n.name]));
+  const nodeSnapshot = settled(snapshotRes, null, "obs node snapshot");
+  const instanceSnapshot = settled(instanceSnapshotRes, null, "obs instance snapshot");
 
   return NextResponse.json({
     nodeCpu: labelNodes(filterToRegistered(settled(cpuRes, [], "obs node cpu"), registeredIds, (p) => p.nodeId), nodeNames),
@@ -88,14 +91,10 @@ export async function GET(request: Request) {
     ),
     nodeRx: labelNodes(filterToRegistered(settled(rxRes, [], "obs node rx"), registeredIds, (p) => p.nodeId), nodeNames),
     nodeTx: labelNodes(filterToRegistered(settled(txRes, [], "obs node tx"), registeredIds, (p) => p.nodeId), nodeNames),
-    nodeSnapshot: labelNodes(
-      filterToRegistered(settled(snapshotRes, [], "obs node snapshot"), registeredIds, (n) => n.nodeId),
-      nodeNames,
-    ),
-    instanceSnapshot: labelNodes(
-      filterToRegistered(settled(instanceSnapshotRes, [], "obs instance snapshot"), registeredIds, (i) => i.nodeId),
-      nodeNames,
-    ),
+    // Null, not []: nothing read is not the same as nothing running.
+    nodeSnapshot: nodeSnapshot && labelNodes(filterToRegistered(nodeSnapshot, registeredIds, (n) => n.nodeId), nodeNames),
+    instanceSnapshot: instanceSnapshot && labelNodes(filterToRegistered(instanceSnapshot, registeredIds, (i) => i.nodeId), nodeNames),
     fleet,
+    incomplete: results.some((r) => r.status === "rejected"),
   });
 }

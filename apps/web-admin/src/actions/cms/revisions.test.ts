@@ -1,4 +1,5 @@
 import { beforeEach, expect, mock, test } from "bun:test";
+import { keepAdminLog } from "@/lib/admin-log/test-admin-log";
 
 const ACTOR = "aaaaaaaa-0000-4000-8000-000000000001";
 const POST = "bbbbbbbb-0000-4000-8000-000000000002";
@@ -30,6 +31,7 @@ mock.module("next/cache", () => ({ ...realCache, revalidatePath: () => {} }));
 const realSentry = await import("@repo/sentry");
 mock.module("@repo/sentry", () => ({ ...realSentry, reportError: (error: unknown) => void reports.push(error) }));
 
+await keepAdminLog();
 const { discardChangesAction } = await import("./revisions");
 const discard = () => discardChangesAction({ id: POST, lockVersion: 7 });
 

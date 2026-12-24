@@ -7,6 +7,7 @@ import * as keyQueries from "@repo/supabase/queries/ingest/ingest";
 import * as nodeQueries from "@repo/supabase/queries/ingest/nodes";
 import * as auth from "@/lib/auth";
 import * as ingestAccess from "@/lib/obs/ingest-access";
+import { PLAN_CHECK_FAILED } from "@/lib/plan-refusal";
 import * as tracking from "@/lib/tracking/track";
 
 // Creating an ingest key writes two rows: the key and the output key OBS pulls
@@ -97,6 +98,15 @@ describe("createIngestKey", () => {
     signedIn.mockResolvedValue(null);
     expect((await createIngestKey("Camera 1")).error).toBe("Unauthorized");
     expect(insertKey).not.toHaveBeenCalled();
+  });
+
+  test("creates and replaces nothing when the plan can't be read, and says that", async () => {
+    hasPlan.mockRejectedValue(new Error("statement timeout"));
+    expect(await createIngestKey("Camera 1")).toEqual({ data: null, error: PLAN_CHECK_FAILED });
+    expect(await rotateIngestKey(KEY.id)).toEqual({ data: null, error: PLAN_CHECK_FAILED });
+    expect(insertKey).not.toHaveBeenCalled();
+    expect(rotateKey).not.toHaveBeenCalled();
+    expect(report).toHaveBeenCalledTimes(2);
   });
 
   test("a Discord message that can't be sent doesn't lose the key", async () => {

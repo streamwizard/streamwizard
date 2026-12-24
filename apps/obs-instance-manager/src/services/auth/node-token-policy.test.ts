@@ -9,7 +9,7 @@ type SignerPolicy = Record<string, { role: string; scopes: readonly string[] }>;
 // The signer policy is hand-copied from packages/node-token/src/policy.ts
 // (NODE_TOKEN_SIGNER_POLICY). Changing one side without the other must fail a test.
 const PINNED: NodePolicy = {
-  "web-admin": { roles: ["admin"], scopes: ["admin:instances", "admin:ws-ticket", "instances:create"] },
+  "web-admin": { roles: ["admin"], scopes: ["admin:instances", "admin:ws-ticket"] },
   "web-streamwizard": {
     roles: ["user"],
     scopes: ["instances:create", "instances:read", "instances:control", "instances:delete", "files", "ws-ticket"],
@@ -34,9 +34,10 @@ test("policy matches the pinned copy of the streamwizard table", () => {
 });
 
 test("accepts the tokens our apps sign, and refuses what no app may sign", () => {
-  expect(signerAllows("web-admin", "admin", "instances:create")).toBe(true);
+  expect(signerAllows("web-admin", "admin", "admin:instances")).toBe(true);
   expect(signerAllows("rest-api", "user", "instances:delete")).toBe(true);
   expect(signerAllows("web-admin", "user", "instances:create")).toBe(false);
+  expect(signerAllows("web-admin", "admin", "instances:create")).toBe(false);
   expect(signerAllows("web-admin", "admin", "files")).toBe(false);
   expect(signerAllows("rest-api", "admin", "instances:delete")).toBe(false);
   expect(signerAllows("rest-api", "user", "instances:create")).toBe(false);

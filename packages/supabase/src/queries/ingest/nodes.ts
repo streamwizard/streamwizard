@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { reportError } from "@repo/sentry";
 import type { Database } from "../../types/supabase";
+import { endOlderNodeKeys, linkNodeByReplacementKey } from "../obs-nodes/node-keys";
 
 type DBClient = SupabaseClient<Database>;
 
@@ -64,7 +65,8 @@ export async function listIngestNodeRegistryRows(
 }
 
 export async function getIngestNodeById(client: DBClient, id: string): Promise<IngestNode | null> {
-  const { data } = await client.from("ingest_nodes").select(INGEST_NODE_COLUMNS).eq("id", id).maybeSingle();
+  const { data, error } = await client.from("ingest_nodes").select(INGEST_NODE_COLUMNS).eq("id", id).maybeSingle();
+  if (error) throw error;
   return data;
 }
 
@@ -96,6 +98,13 @@ export async function getActiveIngestNodeHosts(client: DBClient): Promise<Ingest
   if (error?.code === "42703") ({ data, error } = await linked().maybeSingle());
   if (error) throw error;
   return data;
+}
+
+/** Which of these nodes may work for us: they exist and are linked. */
+export async function selectLinkedIngestNodeIds(client: DBClient, ids: string[]): Promise<string[]> {
+  const { data, error } = await client.from("ingest_nodes").select("id").in("id", ids).eq("status", "linked");
+  if (error) throw error;
+  return data.map((node) => node.id);
 }
 
 /** Records that the node's ingest runs, so streams may go to it. Only the
@@ -156,7 +165,12 @@ export async function deleteIngestNode(client: DBClient, id: string): Promise<{ 
  * near-simultaneous replay is still found (lets the claim endpoint return 409
  * instead of a misleading 404). */
 export async function claimIngestNodeByTokenHash(client: DBClient, tokenHash: string): Promise<IngestNode | null> {
-  const { data } = await client.from("ingest_nodes").select(INGEST_NODE_COLUMNS).eq("claim_token_hash", tokenHash).maybeSingle();
+  const { data, error } = await client
+    .from("ingest_nodes")
+    .select(INGEST_NODE_COLUMNS)
+    .eq("claim_token_hash", tokenHash)
+    .maybeSingle();
+  if (error) throw error;
   return data;
 }
 
@@ -189,7 +203,7 @@ export async function consumeIngestClaimToken(
   tokenHash: string,
   fields: IngestNodeSelfReportedFields,
 ): Promise<IngestNode | null> {
-  const { data } = await client
+  const { data, error } = await client
     .from("ingest_nodes")
     .update({
       status: "linked",
@@ -202,6 +216,7 @@ export async function consumeIngestClaimToken(
     .gt("claim_token_expires_at", new Date().toISOString())
     .select(INGEST_NODE_COLUMNS)
     .maybeSingle();
+  if (error) throw error;
   return data;
 }
 
@@ -225,20 +240,23 @@ export async function insertIngestNodeApiKey(
 
 /** Returns the node_id for the given key hash, or null when there is no such
  *  key or its node is not linked (pending or disabled). Used by
- *  ingestNodeAuth. Throws on a failed read: null is cached and answered as a
- *  wrong key. */
+ *  ingestNodeAuth. A replacement key takes over here, see
+ *  obs-nodes/node-keys.ts. Throws on a failed read: null is cached and
+ *  answered as a wrong key. */
 export async function lookupIngestNodeByApiKeyHash(
   client: DBClient,
   keyHash: string,
 ): Promise<string | null> {
   const { data, error } = await client
     .from("ingest_node_api_keys")
-    .select("node_id, ingest_nodes!inner(status)")
+    .select("node_id, created_at, ingest_nodes!inner(status)")
     .eq("key_hash", keyHash)
     .eq("ingest_nodes.status", "linked")
     .maybeSingle();
   if (error) throw error;
-  return data?.node_id ?? null;
+  if (!data) return linkNodeByReplacementKey(client, "ingest", keyHash);
+  await endOlderNodeKeys(client, "ingest", data.node_id, data.created_at);
+  return data.node_id;
 }
 
 /** Self-reported by the node itself once it actually has a Tailscale IP --

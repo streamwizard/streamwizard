@@ -4,26 +4,38 @@ import type { Database } from "../types/supabase";
 export type TestRow = Record<string, unknown>;
 type TableName = keyof Database["public"]["Tables"];
 
+/** One `column.op.value` term of an `or()` filter: `is.null` and `gt` (a timestamp). */
+function orTermMatches(row: TestRow, term: string): boolean {
+  const [column, operator, ...rest] = term.split(".");
+  const actual = row[column!];
+  const value = rest.join(".");
+  if (operator === "is" && value === "null") return actual === null;
+  if (operator === "gt") return typeof actual === "string" && Date.parse(actual) > Date.parse(value);
+  throw new Error(`or() term not supported: ${term}`);
+}
+
 /**
  * In-memory client for query tests: it applies the filters, updates and
  * deletes a query asks for to `tables`, so a test can check which rows a query
  * reaches. Only the calls listed here exist; anything else throws. `select()`
  * keeps every column, and `order()` keeps the order of the array. `eq()` on
  * `relation.column` reads the row's embedded `relation` object, like a filter
- * on an `!inner` embed.
+ * on an `!inner` embed, or else the row of table `relation` that `node_id`
+ * points to.
  */
-function read(row: TestRow, column: string): unknown {
-  const [relation, embedded] = column.split(".");
-  if (embedded === undefined) return row[column];
-  const related = row[relation!];
-  return related && typeof related === "object" ? (related as TestRow)[embedded] : undefined;
-}
-
 export function createTestClient(tables: Partial<Record<TableName, TestRow[]>>): SupabaseClient<Database> {
+  const read = (row: TestRow, column: string): unknown => {
+    const [relation, embedded] = column.split(".");
+    if (embedded === undefined) return row[column];
+    const related = row[relation!] ?? tables[relation as TableName]?.find((other) => other.id === row.node_id);
+    return related && typeof related === "object" ? (related as TestRow)[embedded] : undefined;
+  };
+
   const from = (table: TableName) => {
     const filters: ((row: TestRow) => boolean)[] = [];
     let update: TestRow | null = null;
     let remove = false;
+    let first = 0;
     let max = Number.POSITIVE_INFINITY;
 
     const where = (matches: (row: TestRow) => boolean) => {
@@ -32,7 +44,7 @@ export function createTestClient(tables: Partial<Record<TableName, TestRow[]>>):
     };
     const run = () => {
       const rows = tables[table] ?? [];
-      const matched = rows.filter((row) => filters.every((matches) => matches(row))).slice(0, max);
+      const matched = rows.filter((row) => filters.every((matches) => matches(row))).slice(first, first + max);
       if (update) for (const row of matched) Object.assign(row, update);
       if (remove) tables[table] = rows.filter((row) => !matched.includes(row));
       return { data: matched.map((row) => ({ ...row })), count: matched.length, error: null };
@@ -45,9 +57,18 @@ export function createTestClient(tables: Partial<Record<TableName, TestRow[]>>):
         max = count;
         return query;
       },
+      range: (from: number, to: number) => {
+        first = from;
+        max = to - from + 1;
+        return query;
+      },
       update: (values: TestRow) => {
         update = values;
         return query;
+      },
+      insert: async (values: TestRow) => {
+        (tables[table] ??= []).push({ created_at: new Date().toISOString(), ...values });
+        return { error: null };
       },
       // Only with `ignoreDuplicates`: a row with the same key stays as it is.
       upsert: async (values: TestRow, { onConflict }: { onConflict: string; ignoreDuplicates: true }) => {
@@ -60,10 +81,12 @@ export function createTestClient(tables: Partial<Record<TableName, TestRow[]>>):
         return query;
       },
       eq: (column: string, value: unknown) => where((row) => read(row, column) === value),
+      match: (values: TestRow) => where((row) => Object.entries(values).every(([column, value]) => row[column] === value)),
       neq: (column: string, value: unknown) => where((row) => row[column] !== value),
       is: (column: string, value: null) => where((row) => row[column] === value),
       // Only `not(column, "is", null)`.
       not: (column: string, operator: "is", value: null) => where((row) => row[column] !== value),
+      or: (terms: string) => where((row) => terms.split(",").some((term) => orTermMatches(row, term))),
       in: (column: string, values: unknown[]) => where((row) => values.includes(row[column])),
       // Timestamps only: null is never later than anything, as in SQL.
       gt: (column: string, value: string) =>

@@ -16,7 +16,7 @@ import {
   ChartCard,
   ChartUnavailable,
   LEGEND_WRAPPER_STYLE,
-  rowsByTime,
+  meanByTime,
   useMetricsPoll,
 } from "@/components/shared/charts/chart-kit";
 
@@ -32,12 +32,8 @@ export function HttpRequestChart({ initialData }: Props) {
 
   if (requests === null) return <ChartUnavailable title="Avg response time (ms)" />;
 
-  const chartData = rowsByTime(requests, (row, point) => {
-    row["avg_ms"] = Math.round(
-      (Number(row["avg_ms"] ?? 0) + point.durationMs) / 2,
-    );
-    row[`${point.status}`] = Number(row[`${point.status}`] ?? 0) + 1;
-  });
+  // Every route, method and status is its own series, with its own number of requests.
+  const chartData = meanByTime(requests.map(({ time, durationMs, count }) => ({ time, series: "avg_ms", mean: durationMs, count })));
 
   return (
     <ChartCard title="Avg response time (ms)" isEmpty={chartData.length === 0}>

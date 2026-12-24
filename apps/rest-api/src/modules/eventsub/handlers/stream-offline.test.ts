@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, mock, spyOn } fr
 /**
  * Drives handleStreamOffline with every collaborator mocked. The order of the
  * steps matters: the stream id is read and the event logged while the row still
- * says live, and polling stops only once the row is cleared.
+ * says live, and watching stops only once the row is cleared.
  */
 
 let steps: string[];
@@ -12,8 +12,8 @@ let failing: Set<string>;
 let live: { streamId: string; startedAt: Date } | null;
 /** What clearing the row answers: false when it moved on already. */
 let cleared: boolean;
-let polling: boolean;
-let pollerCalls: unknown[][];
+let watching: boolean;
+let watcherCalls: unknown[][];
 let preferences: { sync_clips_on_end: boolean };
 let offlineArgs: unknown[];
 let endedPosts: unknown[][];
@@ -27,11 +27,13 @@ const step = (name: string) => {
 };
 
 mock.module("@/env", () => ({ env: {} }));
-mock.module("@repo/sentry", () => ({ reportError: () => {} }));
-mock.module("@repo/supabase/queries/users/broadcaster-error", () => ({
-  reportBroadcasterError: (_client: unknown, _error: unknown, context: string) => {
+mock.module("@repo/sentry", () => ({
+  reportError: (_error: unknown, context: string) => {
     steps.push(`report ${context}`);
   },
+}));
+mock.module("@repo/supabase/queries/users/broadcaster-error", () => ({
+  reportBroadcasterError: () => {},
   userIdForBroadcaster: async () => null,
   resetBroadcasterUserIds: () => {},
 }));
@@ -67,7 +69,6 @@ mock.module("@repo/supabase/queries/stream/vods", () => ({
 const realUserQueries = await import("@repo/supabase/queries/users/user");
 mock.module("@repo/supabase/queries/users/user", () => ({
   ...realUserQueries,
-  getTwitchIntegrationByBroadcasterId: async () => ({ data: { user_id: "u1" }, error: null }),
   getUserPreferencesByUserId: async () => preferences,
 }));
 
@@ -81,16 +82,16 @@ let handleStreamOffline: typeof import("@/modules/eventsub/handlers/stream-offli
 let wentOfflineSince: typeof import("@/modules/streams/offline-marker").wentOfflineSince;
 
 beforeAll(async () => {
-  const { viewerCountPoller } = await import("@/modules/streams/viewer-count-poller");
-  spyOn(viewerCountPoller, "stopPolling").mockImplementation((...args) => {
-    pollerCalls.push(args);
-    step("stop polling");
+  const { liveStreamWatcher } = await import("@/modules/streams/live-stream-watcher");
+  spyOn(liveStreamWatcher, "unwatch").mockImplementation((...args) => {
+    watcherCalls.push(args);
+    step("stop watching");
   });
-  spyOn(viewerCountPoller, "startPolling").mockImplementation((...args) => {
-    pollerCalls.push(args);
-    step("start polling");
+  spyOn(liveStreamWatcher, "watch").mockImplementation((...args) => {
+    watcherCalls.push(args);
+    step("start watching");
   });
-  spyOn(viewerCountPoller, "isPolling").mockImplementation(() => polling);
+  spyOn(liveStreamWatcher, "isWatching").mockImplementation(() => watching);
   spyOn(await import("@/lib/user-state"), "setStreamUserState").mockImplementation(async (...args) => {
     finalStates.push(args);
     step("clear user state");
@@ -121,8 +122,8 @@ beforeEach(() => {
   failing = new Set();
   live = { streamId: "s1", startedAt: new Date("2026-09-20T10:00:00.000Z") };
   cleared = true;
-  polling = true;
-  pollerCalls = [];
+  watching = true;
+  watcherCalls = [];
   preferences = { sync_clips_on_end: true };
   offlineArgs = [];
   endedPosts = [];
@@ -138,13 +139,14 @@ const event = (broadcasterId = "b1") => ({
 });
 const twitchApi = {} as never;
 const happenedBy = new Date("2026-09-20T12:00:00.000Z");
+const context = { twitchApi, userId: "u1", happenedBy };
 const noWait = [0, 0];
 
 const FULL_RUN = [
   "read live row",
   "log event",
   "clear live row",
-  "stop polling",
+  "stop watching",
   "take live role",
   "clear user state",
   "read video id",
@@ -154,74 +156,74 @@ const FULL_RUN = [
 
 describe("handleStreamOffline", () => {
   it("logs the event while the row says live, then clears it and finishes the stream", async () => {
-    await handleStreamOffline(event(), twitchApi, happenedBy, noWait);
+    await handleStreamOffline(event(), context, noWait);
     expect(steps).toEqual(FULL_RUN);
   });
 
   it("starts the go-offline workflows once, and drops a go-live kept from before the end", async () => {
-    await handleStreamOffline(event(), twitchApi, happenedBy, noWait);
-    expect(workflowStarts).toEqual([["b1", "s1", happenedBy]]);
+    await handleStreamOffline(event(), context, noWait);
+    expect(workflowStarts).toEqual([["u1", "b1", "s1", happenedBy]]);
     expect(droppedOnline).toEqual([["b1", happenedBy]]);
   });
 
-  it("starts no go-offline workflows when the poller already ended the stream or a newer one is live", async () => {
+  it("starts no go-offline workflows when the watcher already ended the stream or a newer one is live", async () => {
     cleared = false;
-    await handleStreamOffline(event(), twitchApi, happenedBy, noWait);
+    await handleStreamOffline(event(), context, noWait);
     live = { streamId: "s2", startedAt: new Date("2026-09-20T12:30:00.000Z") };
-    await handleStreamOffline(event(), twitchApi, happenedBy, noWait);
+    await handleStreamOffline(event(), context, noWait);
     expect(workflowStarts).toEqual([]);
   });
 
   it("uses one end time for the live row, the Discord post and the user state", async () => {
-    await handleStreamOffline(event(), twitchApi, happenedBy, noWait);
+    await handleStreamOffline(event(), context, noWait);
 
     expect(offlineArgs).toEqual(["b1", happenedBy, "s1"]);
-    expect(pollerCalls).toEqual([["b1", "s1"]]);
+    expect(watcherCalls).toEqual([["b1", "s1"]]);
     expect(endedPosts).toEqual([["b1", happenedBy.toISOString()]]);
-    expect(finalStates).toEqual([["b1", null, happenedBy]]);
+    expect(finalStates).toEqual([["u1", null, happenedBy]]);
   });
 
   it("clears the row when the event can't be logged", async () => {
     failing.add("log event");
-    await handleStreamOffline(event(), twitchApi, happenedBy, noWait);
+    await handleStreamOffline(event(), context, noWait);
     expect(steps.filter((name) => !name.startsWith("report"))).toEqual(FULL_RUN);
     expect(steps).toContain("report eventsub.stream-offline.log-event");
   });
 
-  it("leaves the poller running to clear the row when that write fails, and still does the rest", async () => {
+  it("leaves the watcher running to clear the row when that write fails, and still does the rest", async () => {
     failing.add("clear live row");
-    await handleStreamOffline(event(), twitchApi, happenedBy, noWait);
+    await handleStreamOffline(event(), context, noWait);
 
     expect(steps).toContain("report eventsub.stream-offline.live-status");
-    expect(steps).not.toContain("stop polling");
-    expect(steps).not.toContain("start polling");
+    expect(steps).not.toContain("stop watching");
+    expect(steps).not.toContain("start watching");
     expect(steps).toContain("clear user state");
     expect(steps).toContain("sync clips");
   });
 
-  it("starts a poller to clear the row when that write fails and none is running", async () => {
+  it("starts a watcher to clear the row when that write fails and none is running", async () => {
     failing.add("clear live row");
-    polling = false;
-    await handleStreamOffline(event(), twitchApi, happenedBy, noWait);
-    expect(pollerCalls).toEqual([["b1", "s1"]]);
-    expect(steps).toContain("start polling");
+    watching = false;
+    await handleStreamOffline(event(), context, noWait);
+    expect(watcherCalls).toEqual([[{ broadcasterId: "b1", userId: "u1", streamId: "s1" }]]);
+    expect(steps).toContain("start watching");
   });
 
   it("leaves a stream alone that started after the event", async () => {
     live = { streamId: "s2", startedAt: new Date("2026-09-20T12:04:00.000Z") };
-    await handleStreamOffline(event(), twitchApi, happenedBy, noWait);
+    await handleStreamOffline(event(), context, noWait);
     expect(steps).toEqual(["read live row"]);
   });
 
-  it("leaves the rest to the poller when that cleared the row first", async () => {
+  it("leaves the rest to the watcher when that cleared the row first", async () => {
     cleared = false;
-    await handleStreamOffline(event(), twitchApi, happenedBy, noWait);
+    await handleStreamOffline(event(), context, noWait);
     expect(steps).toEqual(["read live row", "log event", "clear live row"]);
   });
 
-  it("leaves the end to the poller when the live row can't be read", async () => {
+  it("leaves the end to the watcher when the live row can't be read", async () => {
     failing.add("read live row");
-    await handleStreamOffline(event(), twitchApi, happenedBy, noWait);
+    await handleStreamOffline(event(), context, noWait);
     expect(steps).toContain("report eventsub.stream-offline.live-row");
     expect(steps).not.toContain("clear live row");
     expect(steps).not.toContain("clear user state");
@@ -229,25 +231,25 @@ describe("handleStreamOffline", () => {
 
   it("still ends the post and syncs clips for a stream that was never tracked", async () => {
     live = null;
-    await handleStreamOffline(event(), twitchApi, happenedBy, noWait);
+    await handleStreamOffline(event(), context, noWait);
     expect(steps).toEqual(["read live row", "log event", "take live role", "clear user state", "sync clips", "track"]);
   });
 
   it("syncs clips when the archive video can't be read", async () => {
     failing.add("read video id");
-    await handleStreamOffline(event(), twitchApi, happenedBy, noWait);
+    await handleStreamOffline(event(), context, noWait);
     expect(steps).toContain("report eventsub.stream-offline.video-id");
     expect(steps).toContain("sync clips");
   });
 
   it("skips the clip sync for a user who turned it off", async () => {
     preferences = { sync_clips_on_end: false };
-    await handleStreamOffline(event(), twitchApi, happenedBy, noWait);
+    await handleStreamOffline(event(), context, noWait);
     expect(steps).not.toContain("sync clips");
   });
 
   it("tells a waiting stream.online at once, before anything is read", () => {
-    const running = handleStreamOffline(event("b-race"), twitchApi, happenedBy, noWait);
+    const running = handleStreamOffline(event("b-race"), context, noWait);
     expect(wentOfflineSince("b-race", new Date("2026-09-20T11:59:00.000Z"))).toBe(true);
     // A stream.online that came after this event is about the next stream.
     expect(wentOfflineSince("b-race", new Date("2026-09-20T12:01:00.000Z"))).toBe(false);

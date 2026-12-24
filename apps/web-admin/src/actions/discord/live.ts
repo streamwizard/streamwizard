@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { getGuildSettings, upsertGuildSettings } from "@repo/supabase/queries/discord/discord";
+import { logged } from "@/lib/admin-log/logged";
 import { assertChannel, assertRoleAssignable, invalidateGuildRoles } from "@/lib/discord/api";
 import { parseInput, requireDiscordAdmin, toActionError, type DiscordActionResult } from "@/lib/discord/action";
 import { recordChange } from "@/lib/discord/audit";
@@ -40,7 +41,7 @@ export async function saveLiveSettings(input: LiveSettingsInput): Promise<Discor
       live_role_id: next.liveRoleId,
     };
 
-    await upsertGuildSettings(supabaseAdmin, guildId, after);
+    await logged(userId, "discord.save-live", {}, () => upsertGuildSettings(supabaseAdmin, guildId, after));
     await recordChange({ userId, guildId, section: "live", before, after });
     revalidatePath("/discord", "layout");
     return { error: null };
@@ -57,13 +58,15 @@ export async function createLiveRole(): Promise<DiscordActionResult & { roleId?:
   try {
     const { userId, guildId, api } = await requireDiscordAdmin();
 
-    const role = await api.guilds.createRole({
-      name: "Live",
-      color: LIVE_ROLE_COLOR,
-      hoist: true,
-      mentionable: false,
-      reason: "StreamWizard live role, created from web-admin",
-    });
+    const role = await logged(userId, "discord.create-live-role", (created) => ({ target: created.id }), () =>
+      api.guilds.createRole({
+        name: "Live",
+        color: LIVE_ROLE_COLOR,
+        hoist: true,
+        mentionable: false,
+        reason: "StreamWizard live role, created from web-admin",
+      }),
+    );
     invalidateGuildRoles();
 
     const current = await getGuildSettings(supabaseAdmin, guildId);

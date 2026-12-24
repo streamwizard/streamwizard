@@ -1,5 +1,6 @@
 import { reportError } from "@repo/sentry";
 import { createReportThrottle, errorFingerprint } from "@repo/sentry/throttle";
+import { resolveBroadcasterUserId } from "@repo/supabase/queries/users/broadcaster-user";
 import { listActiveWorkflowEventTypes } from "@repo/supabase/queries/workflows/triggers";
 import type { NeutralEvent } from "@repo/workflows/events/types";
 import { EVENT_JOB_OPTIONS, QUEUES } from "@repo/workflows/queues";
@@ -19,9 +20,8 @@ import { createWorkflowIntake, type TwitchNotificationInput } from "./intake";
 export type LiveWorkflowIntakeOptions = {
   /** The engine's Redis. Unset: no intake (returns null). */
   redisUrl: string | undefined;
-  /** Service-role client, to read which event types have workflows or waiting runs. */
+  /** Service-role client, to read whose channel an event is for and which event types have workflows or waiting runs. */
   client: Parameters<typeof listActiveWorkflowEventTypes>[0];
-  resolveUserId(broadcasterId: string): Promise<string | null>;
   /** Our bot's Twitch account, for a service that gets chat: its messages are remembered, so a lost answer can be checked. */
   botUserId?: string;
   /** Tag for Sentry and logs: "bot", "rest-api". */
@@ -37,7 +37,7 @@ export function createLiveWorkflowIntake(options: LiveWorkflowIntakeOptions) {
     defaultJobOptions: EVENT_JOB_OPTIONS,
   });
   const intake = createWorkflowIntake({
-    resolveUserId: options.resolveUserId,
+    resolveUserId: (broadcasterId) => resolveBroadcasterUserId(options.client, broadcasterId),
     activeEventTypes: createKnownEventTypes((userId) => listActiveWorkflowEventTypes(options.client, userId)),
     queue: async (job, jobId) => {
       await queue.add("event", job, { jobId });
@@ -67,8 +67,8 @@ export function createLiveWorkflowIntake(options: LiveWorkflowIntakeOptions) {
   return {
     /** An EventSub notification (the bot). */
     send: (n: TwitchNotificationInput) => guarded(n.subscriptionType, n.broadcasterId, () => intake.handleTwitch(n)),
-    /** A neutral event built by the caller (rest-api's stream.online / stream.offline). */
-    submit: (event: NeutralEvent) => guarded(event.type, event.broadcasterId, () => intake.submit(event)),
+    /** A neutral event built by the caller for the channel of this user (rest-api's stream.online / stream.offline). */
+    submit: (userId: string, event: NeutralEvent) => guarded(event.type, event.broadcasterId, () => intake.submit(userId, event)),
     close: () => queue.close(),
   };
 }

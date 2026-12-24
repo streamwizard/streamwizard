@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 import * as nodeTokens from "@repo/node-token";
 import * as admin from "@repo/supabase/next/admin";
+import * as instanceDetails from "@repo/supabase/queries/obs-nodes/instance-details";
 import * as instances from "@repo/supabase/queries/obs-nodes/instances";
 import * as subscriptions from "@repo/supabase/queries/subscriptions/subscriptions";
 import * as scopes from "@repo/supabase/queries/twitch/scopes";
@@ -36,14 +37,24 @@ const access = spyOn(subscriptions, "getProductAccess");
 const track = spyOn(tracking, "track");
 const pick = spyOn(instances, "pickAvailableNode");
 spyOn(admin, "createAdminClient").mockReturnValue({} as never);
-spyOn(subscriptions, "getUserActiveSubscriptionId").mockResolvedValue("sub-1");
-spyOn(instances, "countObsInstancesForUser").mockResolvedValue(0);
-spyOn(scopes, "getTwitchScopes").mockResolvedValue([]);
+const subscription = spyOn(subscriptions, "getUserActiveSubscriptionId");
+const instanceCount = spyOn(instances, "countObsInstancesForUser");
+const twitchScopesRead = spyOn(scopes, "getTwitchScopes");
+const running = spyOn(instances, "getUserRunningInstance");
+const latest = spyOn(instances, "getUserLatestInstance");
+const nodeUrl = spyOn(instances, "getInstanceNodeApiUrl");
+const passwordFields = spyOn(instanceDetails, "getInstanceObsWsPasswordFields");
 spyOn(twitchScopes, "missingTwitchScopes").mockReturnValue([]);
 const sign = spyOn(nodeTokens, "signNodeToken");
 afterAll(() => mock.restore());
 
-const { launchMyInstanceAction } = await import("./nodes");
+const {
+  getInstanceNodeApiUrlAction,
+  getInstanceObsWsPasswordAction,
+  getMyLatestInstanceAction,
+  getMyRunningInstanceAction,
+  launchMyInstanceAction,
+} = await import("./nodes");
 
 afterEach(() => {
   oldest.stop();
@@ -54,6 +65,10 @@ beforeEach(() => {
   next = startNode("next");
   signedIn.mockReset().mockResolvedValue({ user: { id: USER }, supabase: {} } as never);
   access.mockReset().mockResolvedValue(PLAN as never);
+  subscription.mockReset().mockResolvedValue("sub-1");
+  instanceCount.mockReset().mockResolvedValue(0);
+  twitchScopesRead.mockReset().mockResolvedValue([]);
+  for (const read of [running, latest, nodeUrl, passwordFields]) read.mockReset().mockResolvedValue(null);
   track.mockReset().mockResolvedValue(undefined);
   sign.mockReset().mockImplementation(async ({ nodeId }) => `token-for-${nodeId}`);
   // The query's own test covers room and maintenance; here every node has both.
@@ -97,4 +112,44 @@ test("asks no node for a user without a plan", async () => {
   access.mockResolvedValue({ ...PLAN, canInteract: false } as never);
   expect(await launchedOn()).toBe("No active Cloud OBS subscription found.");
   expect(pick).not.toHaveBeenCalled();
+});
+
+// Someone who pays must not read "no subscription" or "no instance" when it was the read that failed.
+const TIMEOUT = new Error("statement timeout");
+
+test.each([
+  ["the plan", () => access],
+  ["the subscription", () => subscription],
+  ["the Twitch scopes", () => twitchScopesRead],
+  ["the number of instances", () => instanceCount],
+  ["the nodes", () => pick],
+] as const)("starts nothing when %s can't be read, and says it couldn't check", async (_name, read) => {
+  (read() as ReturnType<typeof spyOn>).mockRejectedValue(TIMEOUT);
+  expect(await launchedOn()).toStartWith("Couldn't start your Cloud OBS: we couldn't check");
+  expect(oldest.created + next.created).toBe(0);
+  expect(Object.fromEntries(track.mock.calls)).toEqual({
+    cloud_obs_launch_failed: { reason: "check_failed" },
+    action_failed: { area: "cloud_obs", error_code: "unknown" },
+  });
+});
+
+const INSTANCE = "4a1f0c2e-8b7d-4c3a-9e5f-1d2c3b4a5e6f";
+const lookups = [
+  ["the running instance", getMyRunningInstanceAction, running],
+  ["the latest instance", getMyLatestInstanceAction, latest],
+  ["the node's address", () => getInstanceNodeApiUrlAction(INSTANCE), nodeUrl],
+  ["the OBS password", () => getInstanceObsWsPasswordAction(INSTANCE), passwordFields],
+] as const;
+
+test.each(lookups)("%s: an error when it or the plan can't be read", async (_name, action, read) => {
+  const failed = { data: null, error: "Couldn't load your Cloud OBS. Try again in a moment." };
+  read.mockRejectedValue(TIMEOUT);
+  expect(await action()).toEqual(failed);
+  read.mockResolvedValue(null);
+  access.mockRejectedValue(TIMEOUT);
+  expect(await action()).toEqual(failed);
+});
+
+test("no running instance is an answer, not an error", async () => {
+  expect(await getMyRunningInstanceAction()).toEqual({ data: null, error: null });
 });

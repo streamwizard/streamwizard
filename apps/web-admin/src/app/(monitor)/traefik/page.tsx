@@ -20,7 +20,7 @@ import {
   traefikApi,
   traefikHref,
 } from "@/components/traefik/traefik-format";
-import { AutoRefresh } from "@/components/vms/auto-refresh";
+import { AutoRefresh } from "@/components/shared/auto-refresh";
 import { ChartSection } from "@/components/vms/chart-section";
 import { Rate } from "@/components/shared/charts/rate";
 import { PageHeader } from "@/components/shared/page/page-header";
@@ -31,7 +31,7 @@ import { SCOPES, SCOPE_LABEL, parseScope } from "@/lib/traefik/traefik-model";
 
 export const dynamic = "force-dynamic";
 
-const header = <PageHeader title="Traefik" description="Every request that reaches the server: errors, speed and volume per app. Live from Telegraf, every 30 seconds." />;
+const header = <PageHeader title="Traefik" description="Every request that reaches the server: errors, speed and volume per app. Telegraf reports every 30 seconds." />;
 
 export default async function TraefikPage({ searchParams }: { searchParams: Promise<{ env?: string | string[] }> }) {
   const scope = parseScope((await searchParams).env);
@@ -40,7 +40,7 @@ export default async function TraefikPage({ searchParams }: { searchParams: Prom
   if (overview.state !== "ok") {
     return (
       <div className="space-y-6">
-        {overview.state !== "not-collected" && <AutoRefresh />}
+        {overview.state !== "not-collected" && <AutoRefresh renderedAt={new Date().toISOString()} complete={overview.state !== "down"} />}
         {header}
         <AppsNotice state={overview.state} />
       </div>
@@ -54,7 +54,7 @@ export default async function TraefikPage({ searchParams }: { searchParams: Prom
 
   return (
     <div className="space-y-6">
-      <AutoRefresh />
+      <AutoRefresh renderedAt={new Date().toISOString()} complete={failed.length === 0} />
       {header}
       <PageTabs
         label="Environment"

@@ -6,6 +6,9 @@ import { mintMonitorTokenAction } from "@/actions/ws/monitor-token";
 // token rides in ?token=. Reconnects mint a new one.
 
 const RECONNECT_DELAY_MS = 3000;
+// ws-server sends every monitor a snapshot each 5 seconds. Three missed ones
+// mean the line is dead, also when the browser still calls it open.
+const SILENT_AFTER_MS = 15_000;
 
 export type MonitorSocketStatus = "connecting" | "connected" | "disconnected";
 
@@ -16,8 +19,8 @@ async function monitorSocketUrl(wsUrl: string): Promise<string> {
 }
 
 /**
- * Keeps one monitor socket open (reconnecting every 3s after a drop or a
- * failed token mint) and hands each parsed frame to `onMessage`; malformed
+ * Keeps one monitor socket open (reconnecting every 3s after a drop, a silence
+ * or a failed token mint) and hands each parsed frame to `onMessage`; malformed
  * frames are skipped. Returns the teardown for a useEffect.
  */
 export function runMonitorSocket<T>(
@@ -27,6 +30,7 @@ export function runMonitorSocket<T>(
   let disposed = false;
   let ws: WebSocket | null = null;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  let silenceTimer: ReturnType<typeof setTimeout> | undefined;
 
   function retry() {
     handlers.onStatus("disconnected");
@@ -48,8 +52,19 @@ export function runMonitorSocket<T>(
 
     const socket = new WebSocket(url);
     ws = socket;
-    socket.onopen = () => handlers.onStatus("connected");
+    const heard = () => {
+      clearTimeout(silenceTimer);
+      silenceTimer = setTimeout(() => {
+        handlers.onStatus("disconnected");
+        socket.close();
+      }, SILENT_AFTER_MS);
+    };
+    socket.onopen = () => {
+      handlers.onStatus("connected");
+      heard();
+    };
     socket.onmessage = (e) => {
+      heard();
       try {
         handlers.onMessage(JSON.parse(e.data as string) as T);
       } catch {
@@ -58,6 +73,7 @@ export function runMonitorSocket<T>(
     };
     socket.onclose = () => {
       ws = null;
+      clearTimeout(silenceTimer);
       // Don't resurrect the socket after teardown — otherwise every unmount
       // or wsUrl change leaks a detached reconnect loop.
       if (!disposed) retry();
@@ -70,6 +86,7 @@ export function runMonitorSocket<T>(
   return () => {
     disposed = true;
     if (reconnectTimer) clearTimeout(reconnectTimer);
+    clearTimeout(silenceTimer);
     if (ws) {
       // Drop handlers first so the pending close can't schedule a reconnect.
       ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null;

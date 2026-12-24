@@ -64,6 +64,9 @@ export default async function UserActivityPage({
           }))}
         />
         <p className="text-sm text-muted-foreground">{SOURCES[source].description}</p>
+        <Button variant="outline" size="sm" className="ml-auto h-11 md:h-8" asChild>
+          <Link href={`/admin-log?user=${user.id}`}>Admin log</Link>
+        </Button>
       </div>
 
       {rows.length === 0 ? (

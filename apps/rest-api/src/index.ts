@@ -17,7 +17,7 @@ import { twitchDisconnects } from "@/modules/accounts/twitch-disconnects";
 import { analyticsRetention } from "@/modules/analytics-retention/jobs";
 import { appSubscriptions } from "@/modules/eventsub/app-subscriptions";
 import { resumePendingOnline } from "@/modules/eventsub/resume-online";
-import { viewerCountPoller } from "@/modules/streams/viewer-count-poller";
+import { liveStreamWatcher } from "@/modules/streams/live-stream-watcher";
 import { twitchTokenValidator } from "@/jobs/twitch-token-validator";
 import { liveRoleSweeper } from "@/modules/discord-live/role-sweeper";
 import { backupPoller } from "@/modules/backups/poller";
@@ -64,8 +64,8 @@ const R2_SETTINGS = ["R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"
 // Every job of this process. One in onlyWith() is off until its settings are
 // there; the log and web-admin's API page say which those are.
 const jobs = [
-  // Pollers live in memory only; picks up streams that were live across the restart.
-  viewerCountPoller,
+  // Its records live in memory only; picks up streams that were live across the restart.
+  liveStreamWatcher,
   // Twitch wants every user token validated on boot and hourly; the sweep also
   // keeps integrations_twitch.twitch_scopes current for the scope prompts.
   twitchTokenValidator,
@@ -121,7 +121,7 @@ const jobs = [
 const runningJobs = startJobs(jobs, env);
 
 // The streams that went live just before the restart, which Twitch didn't list
-// yet. The viewer poller only picks up the ones already marked live.
+// yet. The watcher only picks up the ones already marked live.
 backgroundWork.run("eventsub.resume-online", resumePendingOnline());
 console.log(`[metrics] ${isMetricsEnabled() ? "active — sending to " + env.INFLUXDB_URL : "disabled — set INFLUXDB_* env vars to enable"}`);
 const unsetNodeTokens = unsetNodeInfluxTokens();

@@ -7,14 +7,9 @@ type DBClient = SupabaseClient<Database>;
 
 export const ADMIN_ROLE = "admin";
 
+/** Whether the user is an admin. Throws on a read error, so the caller refuses instead of guessing. */
 export async function isUserAdmin(client: DBClient, userId: string): Promise<boolean> {
-  const { data } = await client
-    .from("user_roles")
-    .select("id")
-    .eq("user_id", userId)
-    .eq("role", ADMIN_ROLE)
-    .maybeSingle();
-  return !!data;
+  return (await getAdminRoleId(client, userId)) !== null;
 }
 
 /** The user ids of every admin. */

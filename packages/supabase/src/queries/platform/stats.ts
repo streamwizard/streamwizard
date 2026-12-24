@@ -19,7 +19,8 @@ async function countRows(
   // of every table name is too deep for TypeScript, and a head-only count
   // returns no rows to type anyway.
   const query = (client as SupabaseClient).from(table).select("*", { count: "exact", head: true });
-  const { count } = await (filter ? query.eq(filter.column, filter.value) : query);
+  const { count, error } = await (filter ? query.eq(filter.column, filter.value) : query);
+  if (error) throw error;
   return count ?? 0;
 }
 
@@ -72,6 +73,7 @@ export async function getPlatformStats(client: DBClient): Promise<PlatformStats>
     countRows(client, "overlay_widget_library_entries", { column: "is_approved", value: true }),
     countRows(client, "integrations_twitch"),
   ]);
+  if (lastSyncRow.error) throw lastSyncRow.error;
 
   return {
     clips,
@@ -129,7 +131,8 @@ export async function getOverviewStats(client: DBClient): Promise<OverviewStats>
     countRows(client, "commands", { column: "enabled", value: true }),
   ]);
 
-  const streamers = liveStreamers.data ?? [];
+  if (liveStreamers.error) throw liveStreamers.error;
+  const streamers = liveStreamers.data;
   const viewerCounts = new Map<string, number>();
 
   if (streamers.length > 0) {
@@ -138,7 +141,7 @@ export async function getOverviewStats(client: DBClient): Promise<OverviewStats>
     // window, and the read stays a few rows per streamer instead of every
     // sample ever recorded.
     const since = new Date(Date.now() - LATEST_VIEWER_COUNT_WINDOW_MS).toISOString();
-    const { data: viewerRows } = await client
+    const { data: viewerRows, error } = await client
       .from("stream_viewer_counts")
       .select("broadcaster_id, viewer_count")
       .in(
@@ -149,7 +152,8 @@ export async function getOverviewStats(client: DBClient): Promise<OverviewStats>
       .order("recorded_at", { ascending: false })
       .limit(POSTGREST_MAX_ROWS);
 
-    for (const row of viewerRows ?? []) {
+    if (error) throw error;
+    for (const row of viewerRows) {
       if (!viewerCounts.has(row.broadcaster_id)) viewerCounts.set(row.broadcaster_id, row.viewer_count);
     }
   }

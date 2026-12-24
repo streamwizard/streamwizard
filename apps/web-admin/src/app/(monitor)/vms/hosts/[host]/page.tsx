@@ -18,7 +18,7 @@ import { OtherVms } from "@/components/vms/other-vms";
 import { UsageMeter } from "@/components/shared/charts/usage-meter";
 import { VmTable } from "@/components/vms/vm-table";
 import { formatLoad, formatPct, formatUptime, hostStatusDisplay, pctOf, usageTone } from "@/lib/vms/vm-format";
-import { AutoRefresh } from "@/components/vms/auto-refresh";
+import { AutoRefresh } from "@/components/shared/auto-refresh";
 import { formatBytes } from "@/lib/format";
 import { getGuestNet } from "@/lib/vms/pve";
 import { fetchHostSeries, getVmOverview, guestRef, splitVms, toTableRow } from "@/lib/vms/vms";
@@ -62,7 +62,7 @@ export default async function HostDetailPage({ params }: { params: Promise<{ hos
 
   return (
     <div className="space-y-6">
-      <AutoRefresh />
+      <AutoRefresh renderedAt={new Date().toISOString()} complete={overview.failed.length === 0} />
       <PageCrumb label={host.name} href={`/vms/hosts/${encodeURIComponent(host.name)}`} />
       <div className="space-y-2">
         <PageHeader title={host.name} description={`Proxmox host · ${running} of ${overview.vms.length} guests running`} />

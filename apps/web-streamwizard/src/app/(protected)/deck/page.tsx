@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { createClient } from "@repo/supabase/next/server";
 import { getTwitchProfile } from "@repo/supabase/queries/users/user";
+import { orNull } from "@/lib/or-null";
 import { requireProductAccess } from "@/lib/require-product-access";
 import { getAutoSwitcherConfig } from "@/lib/obs/auto-switcher-config";
 import { DeckContent } from "@/components/deck/deck-content";
@@ -28,11 +29,12 @@ export const viewport: Viewport = {
 export default async function DeckPage() {
   const supabase = await createClient();
   // The chat tab needs the channel's own identity: to highlight mentions of the
-  // streamer, and to label the message it echoes back after sending one.
+  // streamer, and to label the message it echoes back after sending one. The
+  // deck is what someone holds while live, so it opens without that too.
   const [access, autoSwitcherConfig, twitch] = await Promise.all([
     requireProductAccess("cloud_obs"),
     getAutoSwitcherConfig(),
-    getTwitchProfile(supabase),
+    orNull(getTwitchProfile(supabase), "deck.twitch-profile"),
   ]);
 
   return (

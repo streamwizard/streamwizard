@@ -7,6 +7,7 @@ import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { ensureTicketDefaults } from "@repo/supabase/queries/tickets/config";
 import { parseWorkingHours, workingHoursIssues } from "@repo/supabase/queries/tickets/hours";
 import { getTicketSettings, upsertTicketSettings } from "@repo/supabase/queries/tickets/tickets";
+import { logged } from "@/lib/admin-log/logged";
 import { assertChannel, assertRole } from "@/lib/discord/api";
 import {
   DashboardError,
@@ -92,17 +93,19 @@ export async function saveTicketSettings(input: TicketSettingsInput): Promise<Di
     // Tickets can't be on without a panel channel, so if the move failed and
     // there was none before, leave them off.
     const saved = { ...after, panel_channel_id: panelChannelId, enabled: after.enabled && !!panelChannelId };
-    await upsertTicketSettings(supabaseAdmin, guildId, {
-      enabled: saved.enabled,
-      staff_role_id: saved.staff_role_id,
-      category_id: saved.category_id,
-      blocked_role_ids: saved.blocked_role_ids,
-      max_open_per_user: saved.max_open_per_user,
-      claim_hides_from_other_staff: saved.claim_hides_from_other_staff,
-      close_on_member_leave: saved.close_on_member_leave,
-      dm_on_close: saved.dm_on_close,
-      dm_open_enabled: saved.dm_open_enabled,
-    });
+    await logged(userId, "tickets.save-settings", {}, () =>
+      upsertTicketSettings(supabaseAdmin, guildId, {
+        enabled: saved.enabled,
+        staff_role_id: saved.staff_role_id,
+        category_id: saved.category_id,
+        blocked_role_ids: saved.blocked_role_ids,
+        max_open_per_user: saved.max_open_per_user,
+        claim_hides_from_other_staff: saved.claim_hides_from_other_staff,
+        close_on_member_leave: saved.close_on_member_leave,
+        dm_on_close: saved.dm_on_close,
+        dm_open_enabled: saved.dm_open_enabled,
+      }),
+    );
     // A guild's first save: give it the starting categories and products.
     await ensureTicketDefaults(supabaseAdmin, guildId);
     // Always, even after a panel call: that one ran before the write above.
@@ -120,7 +123,7 @@ export async function saveTicketSettings(input: TicketSettingsInput): Promise<Di
 export async function repostTicketPanel(): Promise<DiscordActionResult> {
   try {
     const { userId, guildId } = await requireDiscordAdmin();
-    const panel = await callBot<PanelResult>(guildId, "/ticket-panel");
+    const panel = await logged(userId, "tickets.repost-panel", {}, () => callBot<PanelResult>(guildId, "/ticket-panel"));
     if (!panel.ok) throw new DashboardError(panel.error);
     if (!panel.data.channelId) throw new DashboardError("Pick a panel channel and save first.");
 
@@ -150,7 +153,7 @@ export async function saveTicketMessages(input: TicketMessages): Promise<Discord
     }
 
     const current = await getTicketSettings(supabaseAdmin, guildId);
-    await upsertTicketSettings(supabaseAdmin, guildId, { messages });
+    await logged(userId, "tickets.save-messages", {}, () => upsertTicketSettings(supabaseAdmin, guildId, { messages }));
     await recordChange({
       userId,
       guildId,
@@ -188,7 +191,7 @@ export async function saveTicketAutomation(input: TicketAutomationInput): Promis
       close_request_hours: automation.closeRequestHours,
       working_hours: workingHours as unknown as Json,
     };
-    await upsertTicketSettings(supabaseAdmin, guildId, after);
+    await logged(userId, "tickets.save-automation", {}, () => upsertTicketSettings(supabaseAdmin, guildId, after));
     await recordChange({ userId, guildId, section: "tickets", before, after });
     return await refreshBotCache(guildId, "/cache/tickets");
   } catch (error) {
