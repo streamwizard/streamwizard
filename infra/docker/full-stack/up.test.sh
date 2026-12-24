@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Which storage up.sh accepts. Starts nothing: docker, doppler, curl, ss and mc
-# are stubs that write down that they were called.
+# Which storage up.sh accepts, and whether this stack can still build and start
+# the Next apps from infra/docker/web.Dockerfile. Starts nothing: docker, doppler,
+# curl, ss and mc are stubs that write down that they were called.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -48,5 +49,25 @@ for address in https://storage.example.com http://192.0.2.8:9000 https://127.0.0
   check "stops with $address" stops "$address"
 done
 check "without a build it uploads nothing, so any address is fine" passes https://storage.example.com --no-build
+
+web="$here/../web.Dockerfile"
+rewrites() { "$here/next-dockerfile.sh" "$1" >"$tmp/out" 2>&1; }
+# <sed expression>: a web.Dockerfile that changed like that is refused.
+refuses() {
+  sed -E "$1" "$web" >"$tmp/changed.Dockerfile"
+  ! cmp -s "$web" "$tmp/changed.Dockerfile" && ! rewrites "$tmp/changed.Dockerfile" && grep -q "doesn't find the build step" "$tmp/out"
+}
+# docker-compose.yml names the command again, because it drops the entrypoint.
+starts_like_the_image() {
+  sed -n 's/^CMD /    command: /p' "$web" >"$tmp/out"
+  [ "$(grep -cxFf "$tmp/out" "$here/docker-compose.yml")" -eq "$(grep -c '^        APP: ' "$here/docker-compose.yml")" ]
+}
+check "next-dockerfile.sh can read web.Dockerfile" rewrites "$web"
+{ cat "$web"; seq 100000; } >"$tmp/long.Dockerfile"
+check "it can read one with much more after the build step" rewrites "$tmp/long.Dockerfile"
+check "it refuses a build step without its first secret" refuses 's/^RUN --mount=type=secret,id=NEXT_SERVER_ACTIONS_ENCRYPTION_KEY .$/RUN \\/'
+check "it refuses a build that Doppler starts in another way" refuses 's/doppler run --token/doppler run -t/'
+check "it refuses a build in a step of its own" refuses 's/^    fi; .$/    fi\nRUN \\/'
+check "docker-compose.yml starts the Next apps like web.Dockerfile" starts_like_the_image
 
 [ "$failures" -eq 0 ] || { echo "$failures case(s) failed."; exit 1; }

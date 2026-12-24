@@ -21,7 +21,7 @@ jobs:
           persist-credentials: false
 
       - name: shellcheck
-        run: shellcheck -x -P SCRIPTDIR .github/scripts/*.sh infra/supabase-backup/*.sh infra/supabase-backup/release/*.sh infra/docker/full-stack/*.test.sh infra/dev-stack/*.sh infra/dokploy/*.sh scripts/docker/*.sh scripts/influx-setup.sh
+        run: shellcheck -x -P SCRIPTDIR .github/scripts/*.sh infra/supabase-backup/*.sh infra/supabase-backup/release/*.sh infra/docker/full-stack/*.test.sh infra/docker/full-stack/next-dockerfile.sh infra/dev-stack/*.sh infra/dokploy/*.sh scripts/docker/*.sh scripts/influx-setup.sh
 
       - name: Every app is built the same way, on one Bun version
         run: .github/scripts/check-app-images.sh
