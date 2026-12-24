@@ -147,6 +147,8 @@ const ACTIONS = {
   "discord.publish-message": { label: "published a message" },
   "discord.delete-message": { label: "deleted a message" },
   "discord.upload-banner": { label: "uploaded a banner image" },
+  "discord.block-server": { label: "turned the bot off in a Discord server" },
+  "discord.unblock-server": { label: "allowed the bot in a Discord server again" },
 
   // Tickets
   "tickets.claim": { label: "claimed a ticket" },

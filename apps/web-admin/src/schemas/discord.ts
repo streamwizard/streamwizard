@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ticketChannelNameSchema } from "@repo/discord-message";
 import { isPlatformEventType } from "@repo/schemas/platform-events";
 import { SNOWFLAKE_PATTERN } from "@repo/schemas/ids";
 import {
@@ -10,6 +11,7 @@ import { isValidTimeZone, WORKING_DAYS, WORKING_RANGES_PER_DAY } from "@repo/sup
 import {
   TICKET_COOLDOWN_MAX_SECONDS,
   TICKET_LIMIT_MAX,
+  TICKET_ROLES_MAX,
   TICKET_SLOWMODE_MAX_SECONDS,
 } from "@repo/supabase/queries/tickets/config";
 import {
@@ -72,7 +74,7 @@ export const ticketSettingsSchema = z
     staffRoleId: nullableSnowflakeSchema,
     categoryId: nullableSnowflakeSchema,
     panelChannelId: nullableSnowflakeSchema,
-    blockedRoleIds: z.array(snowflakeSchema).max(25),
+    blockedRoleIds: z.array(snowflakeSchema).max(TICKET_ROLES_MAX),
     maxOpenPerUser: z.number().int().min(1).max(50).nullable(),
     claimHidesFromOtherStaff: z.boolean(),
     closeOnMemberLeave: z.boolean(),
@@ -104,7 +106,7 @@ export const ticketAutomationSchema = z
   .transform((v) => (v.staleAfterHours === null ? { ...v, autoCloseAfterHours: null } : v));
 export type TicketAutomationInput = z.input<typeof ticketAutomationSchema>;
 
-const ticketRoleList = z.array(snowflakeSchema).max(25);
+const ticketRoleList = z.array(snowflakeSchema).max(TICKET_ROLES_MAX);
 const ticketLimit = z.number().int().min(1).max(TICKET_LIMIT_MAX).nullable();
 
 export const ticketCategoryRulesSchema = z.object({
@@ -117,13 +119,7 @@ export const ticketCategoryRulesSchema = z.object({
   slowmodeSeconds: z.number().int().min(0).max(TICKET_SLOWMODE_MAX_SECONDS),
   claimingEnabled: z.boolean(),
   feedbackEnabled: z.boolean(),
-  channelNameTemplate: z
-    .string()
-    .trim()
-    .min(1, "The channel name can't be empty.")
-    .max(100)
-    // Discord would make these dashes anyway; saying so now beats a surprise in the channel list.
-    .regex(/^[a-z0-9_\-[\].]+$/, "Channel names take lowercase letters, digits, dashes and the [variables]."),
+  channelNameTemplate: ticketChannelNameSchema,
 });
 export type TicketCategoryRulesInput = z.infer<typeof ticketCategoryRulesSchema>;
 

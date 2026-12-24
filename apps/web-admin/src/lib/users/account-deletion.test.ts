@@ -11,7 +11,7 @@ let services: AccountDeleterDeps;
 let runs: { userId: string; options: DeleteAccountOptions }[];
 let calls: string[];
 let discordConfigured: boolean;
-const env: { POSTHOG_KEY?: string } = {};
+const env: { POSTHOG_KEY?: string; DISCORD_BOT_TOKEN?: string; DISCORD_GUILD_ID?: string } = {};
 
 // Spread the real exports: bun shares module mocks across test files.
 mock.module("@/lib/env", () => ({ env }));
@@ -63,6 +63,13 @@ mock.module("@/lib/discord/api", () => ({
       : null,
 }));
 
+const discordApi = await import("@repo/discord-api");
+mock.module("@repo/discord-api", () => ({
+  ...discordApi,
+  createServerLeaver: ({ ownGuildId, botToken }: { ownGuildId?: string; botToken?: string }) => async ({ guildId }: { guildId: string }) =>
+    void calls.push(`leave ${guildId} with ${botToken}, never ${ownGuildId}`),
+}));
+
 const { deleteUserAccount } = await import("./account-deletion");
 
 beforeEach(() => {
@@ -70,6 +77,8 @@ beforeEach(() => {
   calls = [];
   discordConfigured = true;
   env.POSTHOG_KEY = "phc_test";
+  env.DISCORD_BOT_TOKEN = "bot-token";
+  env.DISCORD_GUILD_ID = "guild-1";
 });
 
 test("runs the shared deletion as an admin, with the admin on the event and the node calls", async () => {
@@ -94,6 +103,16 @@ test("without Discord set up, only an asked-for ban counts as failed", async () 
   await deleteUserAccount(TARGET, { actorUserId: ADMIN, banDiscord: false });
   await services.leaveDiscord("d1");
   expect(calls).toEqual([]);
+});
+
+test("the bot leaves the servers they added it to, and without its token that step counts as failed", async () => {
+  await deleteUserAccount(TARGET, { actorUserId: ADMIN, banDiscord: false });
+  await services.leaveDiscordServer?.({ guildId: "guild-2", botIsIn: true, givenRoles: [] });
+  expect(calls).toEqual(["leave guild-2 with bot-token, never guild-1"]);
+
+  delete env.DISCORD_BOT_TOKEN;
+  await deleteUserAccount(TARGET, { actorUserId: ADMIN, banDiscord: false });
+  expect(services.leaveDiscordServer).toBeUndefined();
 });
 
 test("takes the email and name off the PostHog person", async () => {

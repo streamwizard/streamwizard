@@ -12,42 +12,42 @@ export const dynamic = "force-dynamic";
 export default async function UserTicketsPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const user = await loadAdminUser(id);
+  const guildId = getDiscordContext()?.guildId;
+  if (!guildId) return <NoTickets title="Discord isn't set up here" text="Add the bot token and the server id to this app to see their tickets." />;
+
   // Which tickets are theirs (newest 100) comes from the shared query. It reads
   // a short column list, so the full rows the list needs for its state badges
   // are read by id here.
-  const found = await listUserTickets(supabaseAdmin, user.id, user.discord?.userId ?? null);
-
-  if (!found.length) {
-    return (
-      <Empty className="border">
-        <EmptyHeader>
-          <EmptyTitle>No tickets</EmptyTitle>
-          <EmptyDescription>
-            {user.discord
-              ? "Nothing opened from this account or its Discord."
-              : "Nothing opened from this account. Tickets opened in Discord before linking only show once Discord is linked."}
-          </EmptyDescription>
-        </EmptyHeader>
-      </Empty>
-    );
-  }
-
-  const guildId = getDiscordContext()?.guildId;
+  const found = await listUserTickets(supabaseAdmin, { userId: user.id, discordUserId: user.discord?.userId ?? null, guildId });
   const [rows, categories, products] = await Promise.all([
     supabaseAdmin
       .from("discord_tickets")
       .select("*")
+      // Our own server's tickets. Streamers have theirs in the same table.
+      .eq("guild_id", guildId)
       .in(
         "id",
         found.map((ticket) => ticket.id),
       )
       .order("created_at", { ascending: false }),
-    // Without the Discord env there is nothing to label with; the list falls back to the slugs.
-    guildId ? listTicketCategories(supabaseAdmin, guildId) : [],
-    guildId ? listTicketProducts(supabaseAdmin, guildId) : [],
+    listTicketCategories(supabaseAdmin, guildId),
+    listTicketProducts(supabaseAdmin, guildId),
   ]);
   if (rows.error) throw rows.error;
   const tickets = rows.data;
+
+  if (!tickets.length) {
+    return (
+      <NoTickets
+        title="No tickets"
+        text={
+          user.discord
+            ? "Nothing opened from this account or its Discord."
+            : "Nothing opened from this account. Tickets opened in Discord before linking only show once Discord is linked."
+        }
+      />
+    );
+  }
 
   const profiles = await resolveDiscordProfiles(
     tickets.flatMap((t) => [
@@ -64,5 +64,16 @@ export default async function UserTicketsPage({ params }: { params: Promise<{ id
       profiles={Object.fromEntries(profiles)}
       hideOpener
     />
+  );
+}
+
+function NoTickets({ title, text }: { title: string; text: string }) {
+  return (
+    <Empty className="border">
+      <EmptyHeader>
+        <EmptyTitle>{title}</EmptyTitle>
+        <EmptyDescription>{text}</EmptyDescription>
+      </EmptyHeader>
+    </Empty>
   );
 }

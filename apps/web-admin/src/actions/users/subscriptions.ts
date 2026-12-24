@@ -9,11 +9,13 @@ import { logged } from "@/lib/admin-log/logged";
 import { requireAdminContext, type AdminContext } from "@/lib/auth/admin-context";
 import { actorIdentity, eventIdentity } from "@/lib/platform-events";
 import { applyCloudObsPlan, CLOUD_OBS_PRODUCT_ID } from "@/lib/users/cloud-obs-access";
+import { applyDiscordBotAccess, readActiveServers } from "@/lib/users/discord-bot-access";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { logPlatformEvent } from "@repo/supabase/queries/platform/events";
 import {
   cancelSubscription,
   cancelSubscriptions,
+  DISCORD_BOT_PRODUCT,
   getUncanceledSubscriptionsForUser,
   getPlanLimits,
   getPlanProductId,
@@ -28,10 +30,11 @@ import type { ResultWithWarnings } from "@/types/users";
 
 const SUBSCRIPTIONS_PATH = "/subscriptions";
 
-/** The grants screen and every /users page, which show the same plans. */
+/** The grants screen, every /users page and the Discord bot's invites, which show the same plans. */
 function revalidateGrants() {
   revalidatePath(SUBSCRIPTIONS_PATH);
   revalidatePath("/users", "layout");
+  revalidatePath("/discord/servers");
 }
 
 const GRANT_FAILED = "Couldn't grant the plan. Try again?";
@@ -109,6 +112,7 @@ async function grant(
     reportError(readError, "subscriptions.grant");
     return failure(GRANT_FAILED);
   }
+  const activeServers = productId === DISCORD_BOT_PRODUCT ? await readActiveServers(adminClient, userId) : undefined;
 
   // The new plan first, then the ones it replaces: a step that fails in
   // between leaves two plans, never none. The upsert covers a grant they
@@ -168,9 +172,22 @@ async function grant(
     }
     warnings.push(...(await applyCloudObsPlan(adminClient, userId)));
   }
+  if (activeServers) warnings.push(...(await applyDiscordBotAccess(adminClient, userId, activeServers)));
 
   revalidateGrants();
   return { error: null, warnings };
+}
+
+/** What a plan that ended or changed means for what the user has running, by product. */
+async function applyPlanChange(
+  client: AdminClient,
+  userId: string,
+  productId: string | undefined,
+  activeServers?: Set<string>,
+): Promise<string[]> {
+  if (productId === CLOUD_OBS_PRODUCT_ID) return applyCloudObsPlan(client, userId);
+  if (productId === DISCORD_BOT_PRODUCT) return applyDiscordBotAccess(client, userId, activeServers);
+  return [];
 }
 
 export async function revokeSubscriptionAction(subscriptionId: string): Promise<ResultWithWarnings> {
@@ -178,8 +195,8 @@ export async function revokeSubscriptionAction(subscriptionId: string): Promise<
 }
 
 async function revoke({ adminClient, userId: adminUserId }: AdminContext, subscriptionId: string): Promise<ResultWithWarnings> {
-  // Read first: the log and the Cloud OBS clean-up below need to know whose
-  // plan it was, so a failed read stops the revoke (runGrantChange reports it).
+  // Read first: the log and the clean-up below need to know whose plan it was,
+  // so a failed read stops the revoke (runGrantChange reports it).
   const before = await getSubscriptionWithPlan(adminClient, subscriptionId);
   if (!before) return failure(NO_PLAN);
   const { error } = await logged(adminUserId, "subscriptions.revoke", { userId: before.user_id, target: before.plan_id }, () =>
@@ -215,8 +232,7 @@ async function revoke({ adminClient, userId: adminUserId }: AdminContext, subscr
     );
   }
 
-  const warnings =
-    firstPlan(before.plans)?.product_id === CLOUD_OBS_PRODUCT_ID ? await applyCloudObsPlan(adminClient, before.user_id) : [];
+  const warnings = await applyPlanChange(adminClient, before.user_id, firstPlan(before.plans)?.product_id);
 
   revalidateGrants();
   return { error: null, warnings };
@@ -241,6 +257,8 @@ async function update(
   const before = await getSubscriptionWithPlan(adminClient, subscriptionId);
   if (!before) return failure(NO_PLAN);
   const expiresAt = updates.expiresAt === undefined ? before.current_period_end : updates.expiresAt;
+  const productId = firstPlan(before.plans)?.product_id;
+  const activeServers = productId === DISCORD_BOT_PRODUCT ? await readActiveServers(adminClient, before.user_id) : undefined;
   const { error } = await logged(adminUserId, "subscriptions.update", { userId: before.user_id, target: before.plan_id }, () =>
     updateSubscriptionGrant(adminClient, subscriptionId, {
       status: updates.status,
@@ -288,8 +306,7 @@ async function update(
   // past_due is read-only and an expiry in the past ends the plan, so either
   // can leave a running container or usable ingest keys without a plan behind
   // them. A change back to active turns the ingest keys on again.
-  const warnings =
-    firstPlan(before.plans)?.product_id === CLOUD_OBS_PRODUCT_ID ? await applyCloudObsPlan(adminClient, before.user_id) : [];
+  const warnings = await applyPlanChange(adminClient, before.user_id, productId, activeServers);
 
   revalidateGrants();
   return { error: null, warnings };

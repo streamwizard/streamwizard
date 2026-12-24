@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { DiscordApi, type DiscordChannel, type DiscordGuild, type DiscordRole } from "@repo/discord-api";
+import { roleManager, whyRoleNotAllowed } from "@repo/discord-api/role-rules";
 import { TtlCache } from "@repo/ttl-cache";
 import { env } from "@/lib/env";
 import { DashboardError } from "./errors";
@@ -116,18 +117,22 @@ export async function assertChannel(id: string, kinds: ChannelKind[]): Promise<v
   }
 }
 
-/** Throws unless `id` is an assignable role in the guild. */
-export async function assertRole(id: string): Promise<void> {
-  const known =
-    (await getGuildRoles()).some((role) => role.id === id) ||
-    (await refreshGuildRoles()).some((role) => role.id === id);
-  if (!known) {
+/** The role, with all the others. Reads them again when it isn't in the cached ones: it can be made a moment ago. */
+async function requireRole(id: string): Promise<{ role: DiscordRole; roles: DiscordRole[] }> {
+  const { guildId } = requireDiscordContext();
+  const cached = await getAllGuildRoles();
+  const roles = cached.some((role) => role.id === id) ? cached : await refreshGuildRoles();
+  const role = roles.find((one) => one.id === id);
+  if (!role || role.id === guildId || role.managed) {
     throw new DashboardError("That role doesn't exist in the server anymore");
   }
+  return { role, roles };
 }
 
-const ADMINISTRATOR = 1n << 3n;
-const MANAGE_ROLES = 1n << 28n;
+/** Throws unless `id` is an assignable role in the guild. */
+export async function assertRole(id: string): Promise<void> {
+  await requireRole(id);
+}
 
 /**
  * Throws unless the bot can hand out `id`: it needs Manage Roles and a role
@@ -135,24 +140,22 @@ const MANAGE_ROLES = 1n << 28n;
  * bot's own member record can't be looked up without it.
  */
 export async function assertRoleAssignable(id: string): Promise<void> {
-  await assertRole(id);
+  const { role, roles } = await requireRole(id);
   if (!env.DISCORD_CLIENT_ID) return;
 
   const { api, guildId } = requireDiscordContext();
-  const [roles, botRoleIds] = await Promise.all([getAllGuildRoles(), api.members.getRoleIds(env.DISCORD_CLIENT_ID)]);
+  const [guild, botRoleIds] = await Promise.all([getGuild(), api.members.getRoleIds(env.DISCORD_CLIENT_ID)]);
   if (!botRoleIds) throw new DashboardError("The bot isn't in the server");
 
-  const botRoles = roles.filter((role) => role.id === guildId || botRoleIds.includes(role.id));
-  const permissions = botRoles.reduce((bits, role) => bits | BigInt(role.permissions), 0n);
-  if (!(permissions & (ADMINISTRATOR | MANAGE_ROLES))) {
-    throw new DashboardError("The bot needs the Manage Roles permission to give out roles.");
-  }
-
-  const target = roles.find((role) => role.id === id);
-  const botTop = Math.max(...botRoles.map((role) => role.position));
-  if (target && target.position >= botTop) {
-    throw new DashboardError(
-      `The bot can't give out @${target.name}. In Server Settings, Roles, drag the bot's role above it.`,
-    );
+  const refusal = whyRoleNotAllowed({
+    // Which role fits is up to staff: this only asks whether the bot can hand it out.
+    role: { ...role, permissions: "0" },
+    reservedRoleIds: [],
+    guildId,
+    bot: roleManager({ userId: env.DISCORD_CLIENT_ID, roleIds: botRoleIds }, guild, roles),
+  });
+  if (refusal === "bot_no_manage_roles") throw new DashboardError("The bot needs the Manage Roles permission to give out roles.");
+  if (refusal) {
+    throw new DashboardError(`The bot can't give out @${role.name}. In Server Settings, Roles, drag the bot's role above it.`);
   }
 }

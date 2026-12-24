@@ -1,4 +1,5 @@
 import { cmsTags } from "@repo/cms";
+import { createServerLeaver } from "@repo/discord-api";
 import { destroyInstancesOnNodes } from "@repo/node-token/teardown";
 import { configureTracking, trackServer } from "@repo/posthog/server";
 import { reportError } from "@repo/sentry";
@@ -44,6 +45,9 @@ export function deleteUserAccount(
       if (banDiscord) await discord.api.members.ban(discordUserId, { reason: "StreamWizard account deleted by an admin" });
       else await removeVerifiedRole(supabaseAdmin, discord, discordUserId);
     },
+    leaveDiscordServer: env.DISCORD_BOT_TOKEN
+      ? createServerLeaver({ ownGuildId: env.DISCORD_GUILD_ID, botToken: env.DISCORD_BOT_TOKEN })
+      : undefined,
     // web-admin's node key signs admin tokens only.
     destroyObsInstances: (instances, ownerId) => destroyInstancesOnNodes(instances, ownerId, { adminUserId: actorUserId }),
     storage: getAssetsStorage(),
