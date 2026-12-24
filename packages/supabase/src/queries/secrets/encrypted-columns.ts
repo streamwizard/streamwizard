@@ -19,6 +19,9 @@ export const ENCRYPTED_COLUMNS = [
   { table: "obs_node_api_keys", prefix: "key" },
   { table: "ingest_nodes", prefix: "control_secret" },
   { table: "ingest_output_keys", prefix: "output_key" },
+  { table: "ingest_stream_keys", prefix: "srt_passphrase" },
+  { table: "live_sessions", prefix: "secret" },
+  { table: "plugin_sessions", prefix: "secret" },
 ] as const satisfies readonly { table: TableName; prefix: string }[];
 
 export type EncryptedColumn = (typeof ENCRYPTED_COLUMNS)[number];
