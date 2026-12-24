@@ -15,6 +15,9 @@ exclude = [
   '/cdn-cgi/',
   # Pages that need a signed-in user or only take POSTs.
   '^https://streamwizard\.org/(dashboard|login|api|ingest)(/|$|\?)',
+  # The media host as the content policies name it (lib/csp.ts). Only its files
+  # have a page, the bare address answers 404.
+  '^https://cdn\.streamwizard\.org/?$',
   # Placeholders in docs and examples.
   '^https?://([a-z0-9-]+\.)?(example\.(com|org|net)|localhost)(:\d+)?(/|$)',
   # Add a site here only when its links are fine but it refuses bots, with a
