@@ -1,0 +1,77 @@
+---
+paths:
+  - "apps/discord-bot/src/modules/**"
+  - "apps/discord-bot/src/events/**"
+  - "apps/discord-bot/src/http/**"
+  - "apps/rest-api/src/modules/discord-servers/**"
+  - "apps/workflow-engine/src/modules/steps/discord/**"
+  - "apps/web-streamwizard/src/server/discord/**"
+  - "apps/web-streamwizard/src/actions/discord/**"
+  - "apps/web-streamwizard/src/components/discord/**"
+  - "apps/web-streamwizard/src/lib/discord/**"
+  - "apps/web-streamwizard/src/app/*/dashboard/discord/**"
+  - "apps/web-admin/src/actions/discord/servers.ts"
+  - "apps/web-admin/src/components/discord/servers/**"
+  - "packages/discord-api/**"
+  - "packages/discord-bot-client/**"
+  - "packages/supabase/src/queries/discord/servers/**"
+  - "supabase/migrations/*discord*"
+---
+
+# Discord servers
+
+Part of the StreamWizard rulebook; Claude Code loads it automatically when working on matching files. The golden rules are in [ARCHITECTURE.md](../../../ARCHITECTURE.md); this page has the detail. What the feature is, its limits, its problem codes and how it's released are in [docs/discord-servers.md](../../../docs/discord-servers.md).
+
+## Which server is this
+
+- **Three kinds.** Our own (`DISCORD_GUILD_ID`, never a row in `discord_servers`), a streamer's (has a row), and any other: there nothing is saved and nothing is sent.
+- **One place per app decides,** and everything asks it before it does something. Never compare a guild id or read `discord_servers` yourself.
+
+  | App | Ask |
+  |---|---|
+  | discord-bot | `getServerAccess` / `readServerAccess`, then `mayStart(access, feature)` or `mayFinish(access)` (`modules/servers/access.ts`) |
+  | web-streamwizard, a page | `requireDiscordServer(guildId)` (`server/discord/servers/page.ts`), in the page itself: a layout isn't asked again between two tabs |
+  | web-streamwizard, an action | `discordServerAction(input, { schema, tag, failed }, run)` (`server/discord/servers/action.ts`) |
+  | rest-api, workflow-engine | `getServerState`, `listActiveServers({ feature })` or `listOpenServers` from `@repo/supabase/queries/discord/servers/servers` |
+  | SQL | `active_discord_servers(p_feature)` |
+
+- **"May start" and "must finish" are two questions.** Without a plan or access nothing new starts, but a live post still gets its end, a role still comes off and a ticket can still be closed.
+- **Removing the bot and deleting the data work in every state,** also without an invite. They only check that the server is theirs.
+- **Code for our own server stays apart.** Its tables, commands and jobs skip streamers' servers, and the jobs for streamers skip `DISCORD_GUILD_ID`.
+
+## Couldn't ask is never no
+
+- Discord, Twitch or the database not answering means: change nothing, try again later. It never takes a role away, ends a post, clears a setting or removes a server.
+- In `@repo/discord-api` only the kinds `gone`, `not_allowed` and `refused` are an answer. `slow_down` and `unavailable` are not.
+- Discord leaves channels the bot can't see out of its list. A saved channel that isn't in the list is "hidden or deleted": show that, keep the setting, and ask `getDiscordChannel` when you need to know which.
+- The bot was removed only when Discord's own answer says so, not when a server is missing for a moment.
+
+## Between the apps
+
+- **Work goes through the database:** a row with a state, and a short job that picks it up. The bot is called directly only when somebody is waiting for it, through `@repo/discord-bot-client`. A call that fails never undoes a save.
+- **Save, then tell the bot.** In web-streamwizard `saveDiscordSettings` does both. The bot forgets what it knew, or reads it again within a minute.
+- **A retry never posts twice:** claim the row first, and send with `discordNonce`.
+
+## Roles
+
+- **Check a role with `whyRoleNotAllowed` when it's saved and again when it's given.** `readServerRoles` reads what it needs from Discord, `listReservedRoleIds` gives the roles that open something in the bot. Pass whoever picks the role as `actor`: nobody gives out a role through the bot that they couldn't give themselves.
+- **An id from the browser is checked against the server before it's saved:** `checkPostChannel`, `checkChannel`, `checkRole` and `checkRoleToGive` (`server/discord/servers/checked-ids.ts` in web-streamwizard).
+- **Write a mark with `markRoleChanges` before every role change** in a streamer's server, so the bot knows its own changes when Discord reports them.
+- A role we gave has a row in `discord_role_grants`. Nothing gives or takes a role from Twitch, a reward or a workflow outside that table.
+
+## Text and pings
+
+- **Text from Twitch, a viewer or a member goes through `breakMentions`,** and every message says who it may ping (`allowed_mentions`). Only the ping the streamer picked goes out.
+
+## Problems
+
+- What a streamer can fix is a row in `discord_server_problems`, not a Sentry report: feature, code, and one sentence with what to do. `reportProblem` and `clearProblems` (`queries/discord/servers/problems`). Clear it as soon as it works.
+- A new code gets a line in the tables of `docs/discord-servers.md`.
+
+## Adding a feature
+
+1. A switch in `discord_server_settings` and `DISCORD_SERVER_SWITCHES`. A number that can grow gets a column in `discord_plan_limits` and a trigger that holds it.
+2. In the bot: a folder in `src/modules/` that describes itself as a `BotFeature`, with one line in `modules/features.ts`. An event listener asks `access.ts` itself.
+3. On the dashboard: a line in `DISCORD_FEATURES`, its page and its line in `DISCORD_TABS`, together. Only what works from start to finish is on the list.
+4. A new permission goes in `BOT_PERMISSIONS` (`lib/discord/permissions.ts`), with what needs it. Servers that have the bot get asked to add it again, so avoid it where you can.
+5. A new table with a guild id hangs on `discord_servers` with `ON DELETE CASCADE`. One with a Discord id is covered by the account deletion and "Download my data", and one that grows gets a period ([privacy runbook](../../../docs/compliance-workflows.md)).
