@@ -127,7 +127,10 @@ test.each([
   (read() as ReturnType<typeof spyOn>).mockRejectedValue(TIMEOUT);
   expect(await launchedOn()).toStartWith("Couldn't start your Cloud OBS: we couldn't check");
   expect(oldest.created + next.created).toBe(0);
-  expect(track.mock.calls.map((args) => args.slice(0, 2))).toEqual([["cloud_obs_launch_failed", { reason: "check_failed" }]]);
+  expect(Object.fromEntries(track.mock.calls)).toEqual({
+    cloud_obs_launch_failed: { reason: "check_failed" },
+    action_failed: { area: "cloud_obs", error_code: "unknown" },
+  });
 });
 
 const INSTANCE = "4a1f0c2e-8b7d-4c3a-9e5f-1d2c3b4a5e6f";
