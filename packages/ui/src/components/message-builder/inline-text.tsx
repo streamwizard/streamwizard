@@ -19,9 +19,13 @@ interface InlineTextProps {
   placeholder: string;
   "aria-label": string;
   multiline?: boolean;
+  /** Discord shows this text as typed, markdown and all. */
+  plain?: boolean;
   disabled?: boolean;
   /** Typography shared by the read and edit states, so switching doesn't shift the layout. */
   className?: string;
+  /** Only while reading: how Discord cuts this text off. The text box always shows all of it. */
+  viewClassName?: string;
   /** Open ready to type, for parts that only appear once asked for (a footer). */
   startEditing?: boolean;
   /** Reports where the caret was when focus left, so a toolbar can insert there. */
@@ -46,8 +50,10 @@ export function InlineText({
   variables,
   placeholder,
   multiline = false,
+  plain = false,
   disabled = false,
   className,
+  viewClassName,
   startEditing = false,
   onCaret,
   onLinkShortcut,
@@ -155,12 +161,14 @@ export function InlineText({
         "min-h-[1.375em] cursor-text whitespace-pre-wrap break-words rounded-sm outline-none hover:bg-white/5",
         !value && "text-[#949ba4]/70 italic",
         className,
+        viewClassName,
       )}
     >
       {value ? (
         <RichTextView
           text={value}
           variables={variables}
+          plain={plain}
           onLinkClick={
             onLinkShortcut && !disabled
               ? (index) => {

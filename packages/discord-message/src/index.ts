@@ -2,6 +2,7 @@ export * from "./buttons";
 export * from "./schema";
 export * from "./variables";
 export * from "./limits";
+export * from "./components";
 export * from "./themes";
 export * from "./model";
 export * from "./plan";

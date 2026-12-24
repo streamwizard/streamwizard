@@ -36,6 +36,15 @@ describe("parseRichText", () => {
     expect(parseRichText("my_var_name")).toEqual([{ type: "text", value: "my_var_name" }]);
   });
 
+  test("short placeholders count only where they exist, inside other markup too", () => {
+    expect(parseRichText("{title}")).toEqual([{ type: "text", value: "{title}" }]);
+    expect(parseRichText("**{title}** {typo}", ["title"])).toEqual([
+      { type: "bold", children: [{ type: "variable", key: "title", raw: "{title}" }] },
+      { type: "text", value: " " },
+      { type: "variable", key: "typo", raw: "{typo}" },
+    ]);
+  });
+
   test("a placeholder inside bold text survives", () => {
     expect(parseRichText("**Welcome to [server.name]**")).toEqual([
       {

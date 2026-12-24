@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createMessage, type BuiltMessage, type EmbedDraft } from "@repo/discord-message";
+import { COMPONENTS_V2_FLAG, createMessage, type BuiltMessage, type ElementDraft, type EmbedDraft } from "@repo/discord-message";
 import {
   BuiltMessageError,
   BuiltMessageSendError,
@@ -8,6 +8,7 @@ import {
   publishBuiltMessage,
   type BuiltMessageChannel,
   type BuiltMessagePayload,
+  type ExtraActionRow,
 } from "./built-message";
 
 const CDN = "https://cdn.example";
@@ -16,10 +17,17 @@ const embed = (patch: Partial<EmbedDraft> = {}): EmbedDraft => ({
   type: "embed", title: "Title", description: "Text", color: 0x9146ff, fields: [], footer: "", ...patch,
 });
 
-type Call = { op: "send" | "edit" | "delete"; id?: string; payload?: BuiltMessagePayload & { attachments?: [] } };
+type PlainPayload = Extract<BuiltMessagePayload, { embeds: unknown }>;
+type Call = { op: "send" | "edit" | "delete"; id?: string; payload?: PlainPayload & { flags?: number; attachments?: [] } };
 
-/** A channel that records what happened to it. `gone` ids answer like Discord does for a deleted message. */
-function fakeChannel(id = "100", { gone = [] as string[], failSendAt = -1 } = {}) {
+const discordError = (message: string, code: number) => Object.assign(new Error(message), { code });
+
+/**
+ * A channel that records what happened to it. `gone` ids answer like Discord
+ * does for a deleted message, `newStyle` ids are messages without embeds, and
+ * `unreadable` is a channel whose history the bot may not read.
+ */
+function fakeChannel(id = "100", { gone = [] as string[], newStyle = [] as string[], unreadable = false, failSendAt = -1 } = {}) {
   const calls: Call[] = [];
   let next = 1;
   let sends = 0;
@@ -28,18 +36,24 @@ function fakeChannel(id = "100", { gone = [] as string[], failSendAt = -1 } = {}
     async send(payload) {
       if (sends++ === failSendAt) throw new Error("Discord said no");
       const messageId = `${id}-new-${next++}`;
-      calls.push({ op: "send", id: messageId, payload });
+      calls.push({ op: "send", id: messageId, payload: payload as Call["payload"] });
       return { id: messageId };
     },
     messages: {
       async edit(messageId, payload) {
-        if (gone.includes(messageId)) throw Object.assign(new Error("Unknown Message"), { code: 10008 });
-        calls.push({ op: "edit", id: messageId, payload });
+        if (gone.includes(messageId)) throw discordError("Unknown Message", 10008);
+        if (newStyle.includes(messageId) && "embeds" in payload) throw discordError("Invalid Form Body", 50035);
+        calls.push({ op: "edit", id: messageId, payload: payload as Call["payload"] });
         return { id: messageId };
       },
       async delete(messageId) {
         calls.push({ op: "delete", id: messageId });
-        if (gone.includes(messageId)) throw Object.assign(new Error("Unknown Message"), { code: 10008 });
+        if (gone.includes(messageId)) throw discordError("Unknown Message", 10008);
+      },
+      async fetch(messageId) {
+        if (unreadable) throw discordError("Missing Access", 50001);
+        if (gone.includes(messageId)) throw discordError("Unknown Message", 10008);
+        return { flags: { bitfield: newStyle.includes(messageId) ? COMPONENTS_V2_FLAG : 0 } };
       },
     },
   };
@@ -157,6 +171,79 @@ describe("publishing again", () => {
     const { channel, ops } = fakeChannel();
     await publish(channel, createMessage([embed()]), { previous: { channel: null, messageIds: ["a"] } });
     expect(ops()).toEqual(["send:100-new-1"]);
+  });
+});
+
+describe("fold-outs", () => {
+  const foldout = (parts = 1): ElementDraft => ({
+    type: "foldout",
+    items: Array.from({ length: parts }, () => ({ label: "Rules of [server.name]", description: "", text: "Be kind", expanded: false })),
+  });
+  const row: ElementDraft = { type: "buttons", buttons: [{ kind: "link", label: "Site", url: "https://streamwizard.org" }] };
+  const extraRow: ExtraActionRow = { type: 1, components: [{ type: 2, style: 1, label: "Create Ticket", custom_id: "ticket:create" }] };
+
+  test("go out in the new style, with the buttons after them and without a trace of embeds", async () => {
+    const { channel, calls } = fakeChannel();
+    await publish(channel, createMessage([embed(), foldout(), row]));
+    expect(calls.map((c) => c.op)).toEqual(["send", "send"]);
+    expect(calls[0]!.payload).not.toHaveProperty("flags");
+    expect(calls[1]!.payload as unknown).toEqual({
+      flags: COMPONENTS_V2_FLAG,
+      components: [
+        { type: 24, items: [{ label: "Rules of StreamWizard", components: [{ type: 10, content: "Be kind" }] }] },
+        { type: 1, components: [{ type: 2, style: 5, label: "Site", url: "https://streamwizard.org" }] },
+      ],
+      files: [],
+      allowedMentions: { parse: [] },
+    });
+  });
+
+  test("one that is there already is edited where it stands", async () => {
+    const { channel, calls, ops } = fakeChannel("100", { newStyle: ["b"] });
+    await publish(channel, createMessage([embed(), foldout()]), { previous: { channel, messageIds: ["a", "b"] } });
+    expect(ops()).toEqual(["edit:a", "edit:b"]);
+    expect(calls[1]!.payload).toMatchObject({ flags: COMPONENTS_V2_FLAG });
+    expect(calls[1]!.payload).not.toHaveProperty("embeds");
+  });
+
+  test("an embed that became a fold-out, or the other way round, is deleted and posted again, in order", async () => {
+    const toFoldout = fakeChannel();
+    const first = await publish(toFoldout.channel, createMessage([embed(), foldout(), embed()]), {
+      previous: { channel: toFoldout.channel, messageIds: ["a", "b"] },
+    });
+    expect(toFoldout.ops()).toEqual(["delete:a", "delete:b", "send:100-new-1", "send:100-new-2", "send:100-new-3"]);
+    expect(first.messageIds).toEqual(["100-new-1", "100-new-2", "100-new-3"]);
+
+    const toEmbed = fakeChannel("100", { newStyle: ["b"] });
+    await publish(toEmbed.channel, createMessage([banner("a"), embed()]), { previous: { channel: toEmbed.channel, messageIds: ["a", "b"] } });
+    expect(toEmbed.ops()).toEqual(["delete:a", "delete:b", "send:100-new-1", "send:100-new-2"]);
+  });
+
+  test("in a channel the bot can't read back, no edit is left half done", async () => {
+    const plain = fakeChannel("100", { unreadable: true });
+    await publish(plain.channel, createMessage([embed()]), { previous: { channel: plain.channel, messageIds: ["a"] } });
+    expect(plain.ops()).toEqual(["edit:a"]);
+
+    const unknown = fakeChannel("100", { unreadable: true });
+    await publish(unknown.channel, createMessage([foldout()]), { previous: { channel: unknown.channel, messageIds: ["a"] } });
+    expect(unknown.ops()).toEqual(["delete:a", "send:100-new-1"]);
+
+    const refused = fakeChannel("100", { unreadable: true, newStyle: ["a"] });
+    await publish(refused.channel, createMessage([embed()]), { previous: { channel: refused.channel, messageIds: ["a"] } });
+    expect(refused.ops()).toEqual(["delete:a", "send:100-new-1"]);
+  });
+
+  test("the feature's own rows join it while Discord's 40 components allow it", async () => {
+    const small = fakeChannel();
+    await publish(small.channel, createMessage([foldout()]), { extraRows: [extraRow] });
+    expect(small.calls).toHaveLength(1);
+    expect(small.calls[0]!.payload!.components.at(-1)).toEqual(extraRow);
+
+    // Fold-out with ten texts and 14 rows of one button are 39: another row of two doesn't fit.
+    const full = fakeChannel();
+    await publish(full.channel, createMessage([foldout(10), ...Array.from({ length: 14 }, () => row)]), { extraRows: [extraRow] });
+    expect(full.calls).toHaveLength(2);
+    expect(full.calls[1]!.payload).toMatchObject({ embeds: [], components: [extraRow] });
   });
 });
 

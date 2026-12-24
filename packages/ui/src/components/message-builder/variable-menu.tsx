@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Braces } from "lucide-react";
-import type { VariableDefinition } from "@repo/discord-message";
+import { placeholderFor, type VariableDefinition } from "@repo/discord-message";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import { ToolbarButton } from "./toolbar-button";
 
@@ -32,13 +32,13 @@ export function VariableMenu({
             key={variable.key}
             type="button"
             onClick={() => {
-              onPick(`[${variable.key}]`);
+              onPick(placeholderFor(variable.key));
               setOpen(false);
             }}
             className="flex w-full items-center justify-between gap-3 rounded-sm px-2 py-1.5 text-left text-sm hover:bg-accent"
           >
             <span>{variable.label}</span>
-            <code className="text-xs text-muted-foreground">[{variable.key}]</code>
+            <code className="text-xs text-muted-foreground">{placeholderFor(variable.key)}</code>
           </button>
         ))}
       </PopoverContent>

@@ -1,6 +1,6 @@
 "use client";
 
-import type { VariableDefinition } from "@repo/discord-message";
+import { tokenize, type VariableDefinition } from "@repo/discord-message";
 import { DISCORD } from "./discord-styles";
 import { parseRichText, type RichNode } from "./rich-text";
 
@@ -86,14 +86,18 @@ function Node({ node, variables, links }: NodeProps) {
 export function RichTextView({
   text,
   variables,
+  plain = false,
   onLinkClick,
 }: {
   text: string;
   variables: VariableDefinition[];
+  /** For the places where Discord shows markdown as typed. */
+  plain?: boolean;
   /** Called with the position of the masked link among the text's masked links. */
   onLinkClick?: (index: number) => void;
 }) {
-  const nodes = parseRichText(text);
+  const keys = variables.map((variable) => variable.key);
+  const nodes = plain ? tokenize(text, keys) : parseRichText(text, keys);
   const links = onLinkClick ? { order: numberLinks(nodes), onClick: onLinkClick } : undefined;
   return (
     <>

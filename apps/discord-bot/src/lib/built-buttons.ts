@@ -45,6 +45,7 @@ const HANDLERS: Record<ButtonActionKey, ButtonHandler> = {
   },
 };
 
+/** Role and workflow buttons sit on the same messages, but aren't answered here. */
 export const isBuiltButton = (customId: string): boolean => parseButtonCustomId(customId) !== null;
 
 export async function handleBuiltButton(interaction: ButtonInteraction): Promise<void> {

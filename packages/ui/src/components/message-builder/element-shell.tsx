@@ -11,6 +11,9 @@ import { ToolbarButton } from "./toolbar-button";
 export const REVEAL =
   "opacity-0 transition-opacity group-hover/element:opacity-100 group-focus-within/element:opacity-100 pointer-coarse:opacity-100";
 
+/** The small controls on one part of an element: a field, a part of a fold-out. */
+export const PART_BUTTON = "rounded p-0.5 text-[#949ba4] hover:text-white";
+
 interface ElementShellProps {
   id: string;
   /** "Welcome banner", "Rules embed": names the element for screen readers. */

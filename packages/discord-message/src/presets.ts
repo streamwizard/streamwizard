@@ -1,11 +1,11 @@
 import { createMessage } from "./model";
-import type { BannerDraft, BuiltMessage, ButtonDraft, ButtonsDraft, ElementDraft, EmbedDraft } from "./schema";
+import type { BannerDraft, BuiltMessage, ButtonDraft, ButtonsDraft, ElementDraft, EmbedDraft, FoldoutDraft } from "./schema";
 
 // Starting points for the "Add element" menu. A feature passes the builder
 // the presets that make sense for it; the text is only a first draft the
 // admin then edits. Wording follows docs/tone_of_voice.md.
 
-export type PresetSkeleton = "banner" | "embed" | "list" | "columns" | "buttons";
+export type PresetSkeleton = "banner" | "embed" | "list" | "columns" | "buttons" | "foldout";
 
 export interface ElementPreset {
   id: string;
@@ -57,6 +57,32 @@ export const BUTTONS_PRESET = preset(
   "A row of buttons: links, or actions the bot answers.",
   "buttons",
   buttons({ kind: "link", label: "Visit the website", url: "https://streamwizard.org" }),
+);
+
+const FAQ_FOLDOUT: FoldoutDraft = {
+  type: "foldout",
+  items: [
+    {
+      label: "How do I get a role?",
+      description: "",
+      text: "Pick one in the roles channel. You can change it any time.",
+      expanded: false,
+    },
+    {
+      label: "Can I share my own stream?",
+      description: "",
+      text: "Yes, in the channel made for it. Everywhere else it counts as spam.",
+      expanded: false,
+    },
+  ],
+};
+
+export const FOLDOUT_PRESET = preset(
+  "foldout",
+  "Fold-out",
+  "Questions or extra info members click to read.",
+  "foldout",
+  FAQ_FOLDOUT,
 );
 
 const LINK_ACCOUNT_EMBED = embed({
@@ -122,6 +148,7 @@ export const MESSAGE_PRESETS: ElementPreset[] = [
   BLANK_EMBED_PRESET,
   BLANK_BANNER_PRESET,
   BUTTONS_PRESET,
+  FOLDOUT_PRESET,
   preset("link-account-buttons", "Link account button", "Members link their StreamWizard account.", "buttons", LINK_ACCOUNT_BUTTONS),
   preset("welcome-embed", "Welcome embed", "A short hello for new members.", "embed", WELCOME_EMBED),
   preset("welcome-banner", "Welcome banner", "Banner that says Welcome.", "banner", banner("Welcome")),

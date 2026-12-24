@@ -7,10 +7,12 @@ import {
   type GuildMember,
 } from "discord.js";
 import {
+  COMPONENTS_V2_FLAG,
+  DISCORD_LIMITS,
+  countComponents,
   planDiscordMessages,
   resolveMessage,
   validateMessage,
-  type ApiActionRow,
   type ApiEmbed,
   type BannerSource,
   type BuiltMessage,
@@ -28,13 +30,27 @@ import {
 /** A row the calling feature adds itself, as Discord API JSON (a builder's toJSON()). */
 export type ExtraActionRow = APIActionRowComponent<APIComponentInMessageActionRow>;
 
-export interface BuiltMessagePayload {
+type Planned<Kind extends PlannedMessage["kind"]> = Extract<PlannedMessage, { kind: Kind }>;
+
+interface PlainPayload {
   embeds: ApiEmbed[];
   /** Always sent, empty included: on an edit that is what takes removed buttons away. */
-  components: (ApiActionRow | ExtraActionRow)[];
+  components: (Planned<"embeds">["components"][number] | ExtraActionRow)[];
   files: { attachment: string; name: string; description?: string }[];
   allowedMentions: AllowedMentions;
 }
+
+/** Discord's new message style, which a fold-out needs. It takes no embeds, not even an empty list. */
+interface ComponentsPayload {
+  flags: typeof COMPONENTS_V2_FLAG;
+  components: (Planned<"components">["components"][number] | ExtraActionRow)[];
+  files: [];
+  allowedMentions: AllowedMentions;
+}
+
+export type BuiltMessagePayload = PlainPayload | ComponentsPayload;
+
+const isNewStyle = (payload: BuiltMessagePayload): payload is ComponentsPayload => "flags" in payload;
 
 type AllowedMentions = { parse: ("users" | "roles" | "everyone")[]; users?: string[] };
 
@@ -46,6 +62,7 @@ export interface BuiltMessageChannel {
     // `attachments: []` drops the old banner image; without it Discord keeps it next to the new one.
     edit(messageId: string, payload: BuiltMessagePayload & { attachments: [] }): Promise<{ id: string }>;
     delete(messageId: string): Promise<unknown>;
+    fetch(messageId: string): Promise<{ flags: { readonly bitfield: number } }>;
   };
 }
 
@@ -94,7 +111,8 @@ export class BuiltMessageSendError extends Error {
 }
 
 const UNKNOWN_MESSAGE = 10008;
-const isUnknownMessage = (error: unknown) => (error as { code?: unknown } | null)?.code === UNKNOWN_MESSAGE;
+const INVALID_BODY = 50035;
+const hasCode = (error: unknown, code: number) => (error as { code?: unknown } | null)?.code === code;
 
 const IMAGE_EXTENSION = /\.(png|jpe?g|gif)$/i;
 
@@ -110,6 +128,7 @@ function toPayload(
   resolveBannerFile: (source: BannerSource) => string,
 ): BuiltMessagePayload {
   if (planned.kind === "embeds") return { embeds: planned.embeds, components: planned.components, files: [], allowedMentions };
+  if (planned.kind === "components") return { flags: COMPONENTS_V2_FLAG, components: planned.components, files: [], allowedMentions };
   const file = resolveBannerFile(planned.source);
   const extension = IMAGE_EXTENSION.exec(file.split("?")[0] ?? "")?.[1]?.toLowerCase() ?? "png";
   return {
@@ -122,12 +141,17 @@ function toPayload(
 
 const MAX_ROWS_PER_MESSAGE = 5;
 
-/** A banner message takes no components, and a message holds five rows; past either, the rows get their own message. */
+/** A banner message takes no components, and the others hold so many; past that, the rows get their own message. */
+function hasRoomForRows(payload: BuiltMessagePayload, rows: ExtraActionRow[]): boolean {
+  if (isNewStyle(payload)) return countComponents([...payload.components, ...rows]) <= DISCORD_LIMITS.componentsPerMessage;
+  return payload.files.length === 0 && payload.components.length + rows.length <= MAX_ROWS_PER_MESSAGE;
+}
+
 function addExtraRows(payloads: BuiltMessagePayload[], rows: ExtraActionRow[], allowedMentions: AllowedMentions): void {
   if (rows.length === 0) return;
   const last = payloads.at(-1);
-  if (last && last.files.length === 0 && last.components.length + rows.length <= MAX_ROWS_PER_MESSAGE) {
-    last.components = [...last.components, ...rows];
+  if (last && hasRoomForRows(last, rows)) {
+    last.components.push(...rows);
     return;
   }
   payloads.push({ embeds: [], components: rows, files: [], allowedMentions });
@@ -149,11 +173,21 @@ function checkUploads(planned: PlannedMessage[], allowedUploadBase: string | und
 }
 
 /**
+ * Whether a message in the channel is in the new style. Null when Discord
+ * won't say: it was deleted, or the bot may not read the channel's history.
+ */
+async function readStyle(channel: BuiltMessageChannel, messageId: string): Promise<boolean | null> {
+  const message = await channel.messages.fetch(messageId).catch(() => null);
+  return message && (message.flags.bitfield & COMPONENTS_V2_FLAG) !== 0;
+}
+
+/**
  * Posts the message in order, or brings an earlier publish in line with it:
  * messages that still exist are edited where they stand, extra ones are
- * deleted, new ones go at the end. If an old message is gone, or the channel
- * changed, everything is posted fresh so the order holds. Returns the ids now
- * in the channel, top to bottom.
+ * deleted, new ones go at the end. If an old message is gone, the channel
+ * changed, or an old message is in another style than what takes its place
+ * (an edit can't change that), everything is posted fresh so the order holds.
+ * Returns the ids now in the channel, top to bottom.
  */
 export async function publishBuiltMessage(input: PublishBuiltMessageInput): Promise<{ messageIds: string[] }> {
   const { channel, previous, allowedMentions = { parse: [] }, resolveBannerFile = themeFilePath } = input;
@@ -174,10 +208,12 @@ export async function publishBuiltMessage(input: PublishBuiltMessageInput): Prom
     for (const id of ids) await previous?.channel?.messages.delete(id).catch(() => {});
   };
 
+  const oldStyles = sameChannel ? await Promise.all(oldIds.slice(0, payloads.length).map((id) => readStyle(channel, id))) : [];
   const sent: string[] = [];
-  let postFresh = !sameChannel;
+  const styleChanged = payloads.some((payload, i) => i < oldStyles.length && (oldStyles[i] ?? false) !== isNewStyle(payload));
+  let postFresh = !sameChannel || styleChanged;
   try {
-    if (sameChannel) {
+    if (!postFresh) {
       for (const [i, payload] of payloads.entries()) {
         const oldId = oldIds[i];
         if (!oldId) {
@@ -187,7 +223,9 @@ export async function publishBuiltMessage(input: PublishBuiltMessageInput): Prom
         try {
           sent.push((await channel.messages.edit(oldId, { ...payload, attachments: [] })).id);
         } catch (error) {
-          if (!isUnknownMessage(error)) throw error;
+          // The limits were checked, so a refusal of a message nobody could look at is about its style.
+          const otherStyle = oldStyles[i] === null && hasCode(error, INVALID_BODY);
+          if (!hasCode(error, UNKNOWN_MESSAGE) && !otherStyle) throw error;
           postFresh = true;
           break;
         }

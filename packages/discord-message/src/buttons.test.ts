@@ -1,5 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import { BUTTON_ACTIONS, buttonCustomId, parseButtonCustomId } from "./buttons";
+import {
+  BUTTON_ACTIONS,
+  CUSTOM_ID_MAX,
+  WORKFLOW_BUTTON_NAME_MAX,
+  buttonCustomId,
+  parseButtonCustomId,
+  parseRoleButtonId,
+  parseWorkflowButtonId,
+  roleButtonCustomId,
+  workflowButtonCustomId,
+} from "./buttons";
 import { validateMessage } from "./limits";
 import { createMessage } from "./model";
 import { planDiscordMessages } from "./plan";
@@ -10,10 +20,16 @@ const embed = (title: string): ElementDraft => ({ type: "embed", title, descript
 const banner: ElementDraft = { type: "banner", text: "Hi", image: null };
 const link: ButtonDraft = { kind: "link", label: "Site", url: "https://streamwizard.org" };
 const action: ButtonDraft = { kind: "action", label: "Link", action: "link_account", style: "primary" };
+const ROLE_ID = "123456789012345678";
+const role: ButtonDraft = { kind: "role", label: "Pings", roleId: ROLE_ID, style: "secondary" };
+const workflow: ButtonDraft = { kind: "workflow", label: "Hydrate", name: "hydrate", style: "success" };
 const row = (...buttons: ButtonDraft[]): ElementDraft => ({ type: "buttons", buttons });
 
 const shape = (drafts: ElementDraft[]) =>
-  planDiscordMessages(createMessage(drafts)).map((m) => (m.kind === "banner" ? "banner" : `${m.embeds.length}e+${m.components.length}r`));
+  planDiscordMessages(createMessage(drafts)).map((m) => {
+    if (m.kind === "banner") return "banner";
+    return m.kind === "embeds" ? `${m.embeds.length}e+${m.components.length}r` : `foldout+${m.components.length - 1}r`;
+  });
 
 describe("custom ids", () => {
   test("round trip, and other ids are left alone", () => {
@@ -25,6 +41,65 @@ describe("custom ids", () => {
   test("fit Discord's 100 characters with a uuid button id", () => {
     for (const { key } of BUTTON_ACTIONS) expect(buttonCustomId(key, crypto.randomUUID()).length).toBeLessThanOrEqual(100);
   });
+});
+
+describe("role button ids", () => {
+  test("round trip, and stay apart from action buttons", () => {
+    const customId = roleButtonCustomId("abc", ROLE_ID);
+    expect(customId).toBe(`built:role:abc:${ROLE_ID}`);
+    expect(parseRoleButtonId(customId)).toEqual({ buttonId: "abc", roleId: ROLE_ID });
+    expect(parseButtonCustomId(customId)).toBeNull();
+    expect(parseRoleButtonId(buttonCustomId("link_account", "abc"))).toBeNull();
+  });
+
+  test.each([
+    "built:role",
+    "built:role:abc",
+    "built:role:abc:",
+    `built:role::${ROLE_ID}`,
+    "built:role:abc:admin",
+    "built:role:abc:123",
+    `built:role:abc:${ROLE_ID}0000`,
+    `built:role:abc:${ROLE_ID}:1`,
+    `built:role:abc: ${ROLE_ID}`,
+    `Built:role:abc:${ROLE_ID}`,
+    `role:abc:${ROLE_ID}`,
+    `built:role:${"x".repeat(65)}:${ROLE_ID}`,
+  ])("refuses %s", (customId) => {
+    expect(parseRoleButtonId(customId)).toBeNull();
+  });
+});
+
+describe("workflow button ids", () => {
+  test("round trip, colons in the name included", () => {
+    expect(workflowButtonCustomId("abc", "hydrate")).toBe("wf:abc:hydrate");
+    expect(parseWorkflowButtonId("wf:abc:hydrate")).toEqual({ buttonId: "abc", name: "hydrate" });
+    expect(parseWorkflowButtonId(workflowButtonCustomId("abc", "raid: go"))).toEqual({ buttonId: "abc", name: "raid: go" });
+  });
+
+  test.each([
+    "wf",
+    "wf:abc",
+    "wf:abc:",
+    "wf::hydrate",
+    "wf:abc: hydrate",
+    "wf:abc:hydrate ",
+    "wf:abc:two\nlines",
+    `wf:abc:${"x".repeat(WORKFLOW_BUTTON_NAME_MAX + 1)}`,
+    "built:abc:hydrate",
+    "wfx:abc:hydrate",
+  ])("refuses %j", (customId) => {
+    expect(parseWorkflowButtonId(customId)).toBeNull();
+  });
+});
+
+test("the longest ids of every kind fit Discord's limit and read back", () => {
+  const buttonId = "x".repeat(64);
+  const roleButton = roleButtonCustomId(buttonId, "1".repeat(20));
+  const workflowButton = workflowButtonCustomId(buttonId, "n".repeat(WORKFLOW_BUTTON_NAME_MAX));
+  for (const customId of [roleButton, workflowButton]) expect(customId.length).toBeLessThanOrEqual(CUSTOM_ID_MAX);
+  expect(parseRoleButtonId(roleButton)).not.toBeNull();
+  expect(parseWorkflowButtonId(workflowButton)).not.toBeNull();
 });
 
 describe("planning buttons", () => {
@@ -62,6 +137,23 @@ describe("planning buttons", () => {
   });
 });
 
+test("role and workflow buttons carry what a press needs", () => {
+  const message = createMessage([row(role, workflow)]);
+  const [planned] = planDiscordMessages(message);
+  const element = message.elements[0]!;
+  const [roleId, workflowId] = element.type === "buttons" ? element.buttons.map((button) => button.id) : [];
+  expect(planned).toMatchObject({
+    components: [
+      {
+        components: [
+          { type: 2, style: 2, label: "Pings", custom_id: `built:role:${roleId}:${ROLE_ID}` },
+          { type: 2, style: 3, label: "Hydrate", custom_id: `wf:${workflowId}:hydrate` },
+        ],
+      },
+    ],
+  });
+});
+
 describe("button rules", () => {
   const issuesOf = (...buttons: ButtonDraft[]) => validateMessage(createMessage([row(...buttons)])).map((issue) => issue.code);
 
@@ -75,6 +167,14 @@ describe("button rules", () => {
     expect(issuesOf({ ...link, url: "streamwizard.org" })).toEqual(["button_incomplete"]);
     expect(issuesOf({ ...link, url: "javascript:alert(1)" })).toEqual(["button_incomplete"]);
     expect(issuesOf({ ...action, action: "launch_rocket" })).toEqual(["button_incomplete"]);
+  });
+
+  test("a role button needs a role, a workflow button a name that fits", () => {
+    expect(issuesOf(role, workflow)).toEqual([]);
+    expect(issuesOf({ ...role, roleId: "" })).toEqual(["button_incomplete"]);
+    expect(issuesOf({ ...role, roleId: "everyone" })).toEqual(["button_incomplete"]);
+    expect(issuesOf({ ...workflow, name: "" })).toEqual(["button_incomplete"]);
+    expect(issuesOf({ ...workflow, name: "x".repeat(WORKFLOW_BUTTON_NAME_MAX + 1) })).toEqual(["button_incomplete"]);
   });
 
   test("six buttons in a row, or a label over 80 characters", () => {

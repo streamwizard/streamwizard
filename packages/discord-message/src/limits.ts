@@ -1,7 +1,7 @@
-import { isButtonActionKey } from "./buttons";
-import type { BuiltMessage, ButtonsElement, EmbedElement } from "./schema";
+import { isButtonActionKey, parseRoleButtonId, parseWorkflowButtonId, roleButtonCustomId, workflowButtonCustomId } from "./buttons";
+import type { BuiltMessage, ButtonsElement, EmbedElement, FoldoutElement, MessageButton } from "./schema";
 import { isKnownTheme } from "./themes";
-import { elementTexts, findUnknownVariables } from "./variables";
+import { elementTexts, findUnknownVariables, placeholderFor } from "./variables";
 
 // Discord's own limits, plus the few of ours. web-admin runs these on the
 // draft before Publish; the bot runs them again on the message with its
@@ -21,6 +21,12 @@ export const DISCORD_LIMITS = {
   buttonRowsPerMessage: 5,
   buttonLabel: 80,
   buttonUrl: 512,
+  foldoutItems: 10,
+  foldoutLabel: 100,
+  foldoutDescription: 100,
+  /** A new-style message: every component in it, nested ones too, and all its text together. */
+  componentsPerMessage: 40,
+  componentsTotalCharacters: 4000,
   /** Alt text of an attachment, which is where a banner's label goes. */
   bannerText: 1024,
   /** Discord's upload cap for bots in servers without boosts. */
@@ -52,6 +58,10 @@ export type IssueCode =
   | "buttons_empty"
   | "too_many_buttons"
   | "button_incomplete"
+  | "foldout_empty"
+  | "too_many_items"
+  | "item_incomplete"
+  | "foldout_total_too_long"
   | "unknown_variable"
   | "unknown_theme"
   | "image_type"
@@ -129,7 +139,55 @@ function validateEmbed(embed: EmbedElement): MessageIssue[] {
   return issues;
 }
 
+function validateFoldout(foldout: FoldoutElement): MessageIssue[] {
+  const issues: MessageIssue[] = [];
+  const elementId = foldout.id;
+  if (foldout.items.length === 0) {
+    issues.push({ code: "foldout_empty", elementId, message: "This fold-out has no parts. Add one or remove the fold-out." });
+  }
+  if (foldout.items.length > DISCORD_LIMITS.foldoutItems) {
+    issues.push({
+      code: "too_many_items",
+      elementId,
+      message: `This fold-out has ${foldout.items.length} parts. Discord allows ${DISCORD_LIMITS.foldoutItems}. Add a second fold-out for the rest.`,
+    });
+  }
+  if (foldout.items.some((item) => !item.label.trim() || !item.text.trim())) {
+    issues.push({ code: "item_incomplete", elementId, message: "Every part of a fold-out needs a title and some text." });
+  }
+  for (const item of foldout.items) {
+    issues.push(
+      ...tooLong(elementId, "Fold-out title", item.label, DISCORD_LIMITS.foldoutLabel),
+      ...tooLong(elementId, "Fold-out description", item.description, DISCORD_LIMITS.foldoutDescription),
+    );
+  }
+  const total = foldout.items.reduce((sum, item) => sum + item.text.length, 0);
+  if (total > DISCORD_LIMITS.componentsTotalCharacters) {
+    issues.push({
+      code: "foldout_total_too_long",
+      elementId,
+      message: `The texts in this fold-out are ${total} characters together. Discord allows ${DISCORD_LIMITS.componentsTotalCharacters}. Add a second fold-out for the rest.`,
+    });
+  }
+  return issues;
+}
+
 const WEB_ADDRESS = /^https?:\/\/[^\s]+$/i;
+
+/** What a button still misses before a press can do something. Null when it is complete. */
+function missingFromButton(button: MessageButton): string | null {
+  switch (button.kind) {
+    case "link":
+      return WEB_ADDRESS.test(button.url) ? null : "needs a web address that starts with https://.";
+    case "action":
+      return isButtonActionKey(button.action) ? null : "has an action that doesn't exist anymore. Pick another one.";
+    // A press only brings back the custom id, so what counts is that it reads back whole.
+    case "role":
+      return parseRoleButtonId(roleButtonCustomId(button.id, button.roleId)) ? null : "needs a role. Pick one.";
+    case "workflow":
+      return parseWorkflowButtonId(workflowButtonCustomId(button.id, button.name)) ? null : "needs a workflow. Pick one.";
+  }
+}
 
 function validateButtons(row: ButtonsElement): MessageIssue[] {
   const issues: MessageIssue[] = [];
@@ -149,14 +207,9 @@ function validateButtons(row: ButtonsElement): MessageIssue[] {
       issues.push({ code: "button_incomplete", elementId: row.id, message: "Every button needs a label." });
     }
     issues.push(...tooLong(row.id, "Button label", button.label, DISCORD_LIMITS.buttonLabel));
-    if (button.kind === "link") {
-      if (!WEB_ADDRESS.test(button.url)) {
-        issues.push({ code: "button_incomplete", elementId: row.id, message: `${name} needs a web address that starts with https://.` });
-      }
-      issues.push(...tooLong(row.id, "Button link", button.url, DISCORD_LIMITS.buttonUrl));
-    } else if (!isButtonActionKey(button.action)) {
-      issues.push({ code: "button_incomplete", elementId: row.id, message: `${name} has an action that doesn't exist anymore. Pick another one.` });
-    }
+    const missing = missingFromButton(button);
+    if (missing) issues.push({ code: "button_incomplete", elementId: row.id, message: `${name} ${missing}` });
+    if (button.kind === "link") issues.push(...tooLong(row.id, "Button link", button.url, DISCORD_LIMITS.buttonUrl));
   }
   return issues;
 }
@@ -188,6 +241,8 @@ export function validateMessage(message: BuiltMessage, options: ValidateOptions 
       issues.push(...tooLong(element.id, "Banner text", element.text, DISCORD_LIMITS.bannerText));
     } else if (element.type === "buttons") {
       issues.push(...validateButtons(element));
+    } else if (element.type === "foldout") {
+      issues.push(...validateFoldout(element));
     } else {
       issues.push(...validateEmbed(element));
     }
@@ -197,7 +252,7 @@ export function validateMessage(message: BuiltMessage, options: ValidateOptions 
         issues.push({
           code: "unknown_variable",
           elementId: element.id,
-          message: `[${key}] isn't a variable here, so Discord would show it as typed.`,
+          message: `${placeholderFor(key)} isn't a variable here, so Discord would show it as typed.`,
         });
       }
     }

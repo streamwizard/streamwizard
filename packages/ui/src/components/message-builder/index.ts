@@ -1,5 +1,5 @@
 export { MessageBuilder } from "./message-builder";
-export type { BuilderPreset, BuilderTheme, Lockable, MessageBuilderProps } from "./types";
+export type { BuilderPreset, BuilderTheme, ButtonChoices, Lockable, MessageBuilderProps } from "./types";
 // Pieces for read-only Discord previews elsewhere (announcements).
 export { DiscordMessageFrame } from "./message-frame";
 export { RichTextView } from "./rich-text-view";
