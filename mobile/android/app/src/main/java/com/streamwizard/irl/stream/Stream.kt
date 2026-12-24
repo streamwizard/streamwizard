@@ -4,6 +4,7 @@ import com.streamwizard.irl.net.IngestEndpoint
 import com.streamwizard.irl.net.LiveSession
 import com.streamwizard.irl.net.ProtocolSink
 import com.streamwizard.irl.net.ProtocolUplink
+import java.time.Duration
 
 /**
  * One streaming attempt on one session: everything [teardown] must undo. The session's key id
@@ -20,5 +21,16 @@ internal class Stream(
     val cellularOverride: IngestEndpoint? = null,
 )
 
-/** A create answer at [atMs] (monotonic, [StreamController.clockUs]) whose session expires [expiresInS] after it. */
-internal class SessionAnswer(val atMs: Long, val expiresInS: Long)
+/** A create answer at [atMs] ([StreamContext.nowMs]) whose session expires [expiresInS] after it. */
+internal class SessionAnswer(val atMs: Long, val expiresInS: Long) {
+    companion object {
+        /**
+         * [session]'s create answer came now: its `expires_in`, or (from a rest-api older than
+         * SWIRL-140) `expires_at` against the wall clock, at least 0.
+         */
+        fun now(session: LiveSession, context: StreamContext) = SessionAnswer(
+            context.nowMs,
+            session.expiresInSeconds ?: maxOf(0L, Duration.between(context.wallClock(), session.expiresAt).seconds),
+        )
+    }
+}

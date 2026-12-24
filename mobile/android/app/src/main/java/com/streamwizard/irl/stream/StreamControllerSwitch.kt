@@ -49,7 +49,7 @@ internal suspend fun StreamController.switchSession(old: Stream) {
     }
     val s = result.session
     if (s.keyId == null) s.keyId = old.session.keyId
-    val answer = answerFor(s)
+    val answer = SessionAnswer.now(s, context)
     if (stream !== old) {
         abandon(s)
         return
@@ -76,10 +76,7 @@ internal suspend fun StreamController.switchSession(old: Stream) {
     }
     stream = next
     switchingFrom = null
-    // The old session's renewal is moot (its secret is gone, the new create revoked it).
-    renewJob?.cancel()
-    renewJob = null
-    renewal.switchTo(answer.atMs, s.sessionId, answer.expiresInS)
+    renewer.switchTo(s, answer)
     // Before its first frame; later changes reach it through `stream` (main thread).
     sink.setVideoActive(videoLane.active)
     log("session ${old.session.sessionId} -> ${s.sessionId}: sending to ${endpoint.logText()}, ${s.latencyText()}")
