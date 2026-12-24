@@ -65,6 +65,21 @@ When no tester has an older build any more, remove `com.streamwizard.irl://login
 
 The staging website is behind a login of its own, so a phone can't check the link there. Leave `swirl.signInHost` out for a build against staging.
 
+## Build a release
+
+```bash
+./gradlew :app:assembleRelease
+```
+
+This makes an APK without a signature. It stops when the Rust sender or the crash reporting is missing, so `local.properties` needs two lines more:
+
+```properties
+swirl.signInHost=streamwizard.org
+swirl.sentryDsn=<DSN of the Android project in Sentry>
+```
+
+Do the steps under [Sign-in link](#sign-in-link) before you use the first one. CI builds a release for every pull request that touches the app, with made-up values.
+
 ## Good to know
 
 - The app signs in with Twitch through Supabase. To sign in with your local database, follow [these steps](../../docs/live/README.md#login-local-supabase).

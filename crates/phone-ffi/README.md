@@ -25,7 +25,8 @@ with `System.loadLibrary("phone_ffi")`. Gradle strips the symbols for the APK
 (release: about 1.0 MB unstripped, 0.7–0.8 MB stripped per ABI). Without
 `cargo` and `cargo-ndk` the build fails;
 `-Pswirl.allowMissingRust=true` (or the same line in `local.properties`)
-builds an APK without `libphone_ffi.so` instead.
+builds a debug APK without `libphone_ffi.so` instead. A release always needs
+it (`checkReleaseLibs`).
 
 ## Kotlin side (`com.streamwizard.irl.net.NativeSender`)
 
