@@ -48,11 +48,10 @@ Trade-off: ws-server is now the only path for `host_system`. With
 ws-server down, every ingest node looks silent.
 Stalls on SWL: the Rust ingest ends the `ingest_sessions` row after 5 s
 without authentic packets (`live/report.rs`, `report_tick` →
-`end_report`), so a phone that stops sending ends its session and
-`ingest.stream_stall` does not fire for it. That rule fires only while a
-row stays live with `kbps` 0 or missing for 2 min: the phone sends
-packets but no media, or the `ingest_stream` points stop (ingest paused,
-ws-server down).
+`end_report`), so a phone that stops sending ends its session. The rule
+`ingest.stream_stall` fires for a row that is over 2 min old and has no
+`ingest_stream` point with `kbps` above 0 in the last 2 min. Without those
+points that is every session of these nodes.
 What ingest-control did and the Rust ingest still does not: host CPU,
 memory, disk and bandwidth fields in `host_system` (those rules stay
 quiet for Rust nodes), and no `reset_latency` reply

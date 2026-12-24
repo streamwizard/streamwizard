@@ -42,28 +42,23 @@
   id; not a slow rest-api, a full negative cache or the SRT input) and
   `lookup_failures` (`lookup_errors`: rest-api lookups and re-checks of
   phone sessions and plugin connections without a usable answer; not
-  rest-api's own 404s, expired sessions or 429s) for the rules `ingest.clock_drift`
-  (warn 200, crit 450 ppm), `ingest.clock_error` (warn 100, crit 500 ms),
-  `ingest.sessions_refused_full` (warn > 20 in 5 min) and
-  `ingest.lookup_failures` (warn > 5, crit > 30 in 5 min) in streamwizard
-  `packages/alerting`; the fields are named `ingest_clock_drift_ppm_max`,
-  `ingest_clock_error_ms_max`, `ingest_sessions_refused_full` and
-  `ingest_lookup_failures` (ws-server turns the frame's totals into
-  increases), plus `ws_broadcast_connected=1`. ws-server also writes
-  `ingest_stream` (one point per `ingest_stats` frame), so stream stall
-  works again. CPU, memory, bandwidth and disk are still not sent for Rust
-  nodes: those rules stay quiet. ws-server is now the only path for
-  `host_system`: with ws-server down, every ingest node looks silent. A
-  phone that stops sending ends its session row after 5 s (§5.4), so
-  `ingest.stream_stall` covers only a row that stays live without media:
-  packets but no media, or no `ingest_stream` points (ingest paused,
-  ws-server down). Both rules also run with `ALERT_ENV=dev`, so the
-  local full stack fires them into `alert_events`. A clock at or beyond
-  1000 ppm is out of the clock sync's range and not fitted (SWIRL-334,
-  §4.8): its session logs `clock_drift_ppm=out_of_range` and counts in
-  `clock_drift_ppm_max` with 1000 ppm (after ~20 s; 2 % fast on loopback:
-  19 s), so `ingest.clock_drift` goes crit for it without a rule change.
-  1000 ppm itself reads ~980 from the playout clock.
+  rest-api's own 404s, expired sessions or 429s). The fields are named
+  `ingest_clock_drift_ppm_max`, `ingest_clock_error_ms_max`,
+  `ingest_sessions_refused_full` and `ingest_lookup_failures` (ws-server
+  turns the frame's totals into increases). No alert rule reads them yet;
+  `ingest.node_silent` only looks at the age of the point.
+  Nothing writes `ingest_stream` for a Rust node: not the ingest, and not
+  ws-server when it gets an `ingest_stats` frame. The rule
+  `ingest.stream_stall` looks for those points, so it calls every session of
+  a Rust node stalled once it is over 2 minutes old. CPU, memory, bandwidth
+  and disk aren't sent for Rust nodes either: those rules stay quiet.
+  ws-server is now the only path for `host_system`: with ws-server down,
+  every ingest node looks silent. Both rules run in production and on
+  staging, not with `ALERT_ENV=dev`. A clock at or beyond 1000 ppm is out of
+  the clock sync's range and not fitted (SWIRL-334, §4.8): its session logs
+  `clock_drift_ppm=out_of_range` and counts in `clock_drift_ppm_max` with
+  1000 ppm (after ~20 s; 2 % fast on loopback: 19 s). 1000 ppm itself reads
+  ~980 from the playout clock.
 - **libsrt version** (SWIRL-203): the image build fails when the libsrt
   package is older than `LIBSRT_MIN_VERSION` in the Dockerfile
   (`1.5.4-1+deb13u1`, Debian's fix of CVE-2026-55869, a buffer overflow in

@@ -4,8 +4,9 @@ import { fluxFrom } from "../buckets";
 // Ingest node host metrics (host_system, written by ingest-control, and by
 // ws-server for the Rust ingest: see ../ingest-metrics.ts) and
 // per-signal ("camera") ingest stream stats (ingest_stream, written by
-// ingest-control per session) — see packages/metrics/src/system-metrics.ts
-// and ingest-metrics.ts in the ingest-server repo for the write side.
+// ingest-control per session; nothing writes it for the Rust ingest) — see
+// packages/metrics/src/system-metrics.ts and ingest-metrics.ts in the
+// ingest-server repo for the write side.
 
 export interface HostSystemPoint {
   time: string;

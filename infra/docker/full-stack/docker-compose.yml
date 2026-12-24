@@ -89,8 +89,8 @@ services:
       dockerfile: apps/ws-server/Dockerfile
     image: swl-full/ws-server
     env_file: .secrets/dev_ws_server.env
-    # Writes ingest_stream and host_system (the ingest's node_health
-    # frames) into the local influxdb (SWIRL-424).
+    # Writes host_system (the ingest's node_health frames) into the local
+    # influxdb (SWIRL-424).
     environment:
       <<: *influx
     command: ["bun", "run", "start"]

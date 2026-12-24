@@ -86,11 +86,11 @@ It also runs InfluxDB and the alert-worker (SWIRL-424). InfluxDB has org
 `streamwizard-dev`, the buckets of `packages/metrics` and a fixed local dev
 token (in the compose file); its UI is on `http://127.0.0.1:8086` only.
 rest-api and ws-server write their points there; ws-server also writes the
-ingest's `ingest_stream` and `host_system` points. The alert-worker runs
+ingest's `host_system` points. The alert-worker runs
 with `ALERT_ENV=dev`: alerts land in the `alert_events` table of the local
-Supabase, never in Discord or Telegram. `ingest.node_silent` and
-`ingest.stream_stall` also run in dev (SWIRL-424); the other absence rules
-(`obs.node_silent`) stay prod and staging only.
+Supabase, never in Discord or Telegram. Rules that wait for something to go
+quiet (`ingest.node_silent`, `ingest.stream_stall`, `obs.node_silent`) run in
+production and on staging only.
 
 The admin app (`web-admin`, SWIRL-505) runs on `http://localhost:3003`
 (`ADMIN_PORT`). It gets the dev settings, but its
