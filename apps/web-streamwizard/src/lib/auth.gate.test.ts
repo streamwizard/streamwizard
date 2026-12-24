@@ -43,6 +43,8 @@ const PUBLIC_ROUTES = [
   "app/api/health/route.ts",
   "app/.well-known/security.txt/route.ts",
   "app/llms.txt/route.ts",
+  // Android asks for it to know which app may open the sign-in link.
+  "app/.well-known/assetlinks.json/route.ts",
   "app/api/fonts/[sheet]/route.ts",
   "app/api/fonts/files/[...path]/route.ts",
   "app/api/fonts/google-catalog/route.ts",
