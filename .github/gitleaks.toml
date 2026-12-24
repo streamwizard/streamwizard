@@ -29,6 +29,11 @@ description = "A keyboard shortcut in the CMS editor's test helper"
 targetRules = ["generic-api-key"]
 regexes = ['''^Alt\+Shift\+ArrowUp$''']
 
+[[allowlists]]
+description = "A function name of 30 characters, the length of a Twitch token"
+targetRules = ["twitch-api-token"]
+regexes = ['''^getTwitchScopesByBroadcasterId$''']
+
 # By value and not by folder: a real key in one of these tests is still found.
 [[allowlists]]
 description = "Made-up keys in the StreamWizard Live tests"
