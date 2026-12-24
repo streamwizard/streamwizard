@@ -1,4 +1,4 @@
--- Where workflow events come from (20270227103600): Twitch, StreamWizard itself
+-- Where workflow events come from (20270228103600): Twitch, StreamWizard itself
 -- and our Discord bot. A provider nobody sends events for is refused.
 -- Run: supabase test db --local
 BEGIN;

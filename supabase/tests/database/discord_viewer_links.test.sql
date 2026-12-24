@@ -1,4 +1,4 @@
--- A viewer's Twitch and Discord account, linked and unlinked (20270227102400),
+-- A viewer's Twitch and Discord account, linked and unlinked (20270228102400),
 -- and what that does to the roles they have. A role we gave is taken back, a
 -- role they had before us never is.
 -- Run: supabase test db --local

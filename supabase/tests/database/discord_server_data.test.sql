@@ -1,5 +1,5 @@
 -- delete_discord_server_data() leaves nothing of a streamer's server behind
--- (20270227102100). Every table with a guild column has to be covered, also the
+-- (20270228102100). Every table with a guild column has to be covered, also the
 -- ones made later: point the column at discord_servers with ON DELETE CASCADE,
 -- or add a line to the function. Then add a row to pg_temp.fill_server() below.
 -- Run: supabase test db --local

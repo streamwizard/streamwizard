@@ -224,7 +224,7 @@ GRANT EXECUTE ON FUNCTION public.anonymise_discord_tickets(text[]) TO service_ro
 DROP TRIGGER discord_tickets_anonymise_answers ON public.discord_tickets;
 DROP FUNCTION public.anonymise_ticket_answers();
 
--- Same body as 20270227103000_account_deletion_discord_servers.sql, with the
+-- Same body as 20270228103000_account_deletion_discord_servers.sql, with the
 -- tickets in the function above.
 CREATE OR REPLACE FUNCTION public.delete_user_data_by_user_id(p_user_id uuid, p_reason text DEFAULT 'requested'::text, p_actor_user_id uuid DEFAULT NULL::uuid)
  RETURNS uuid

@@ -294,7 +294,7 @@ In Doppler, per app. Look at every line, also the ones that should be there alre
 
 ### 4. Release, in this order
 
-- [ ] **Database migrations** (`supabase/migrations/20270227*`). CI does this.
+- [ ] **Database migrations** (`supabase/migrations/20270228*`). CI does this.
 - [ ] **workflow-engine**
 - [ ] **discord-bot, rest-api, streamwizard-bot and web-admin.** Bring out the bot and web-admin together: an older bot can't read a message with a fold-out.
 - [ ] **web-streamwizard**

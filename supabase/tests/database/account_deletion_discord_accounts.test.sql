@@ -1,4 +1,4 @@
--- Account deletion for somebody with two Discord accounts (20270227103000): the
+-- Account deletion for somebody with two Discord accounts (20270228103000): the
 -- one on their profile and the one linked to their Twitch account. Both are in
 -- every column that can hold a Discord account, and afterwards the whole
 -- database is searched for them.

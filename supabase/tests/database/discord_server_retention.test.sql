@@ -1,4 +1,4 @@
--- How long the data of streamers' Discord servers stays (20270227103300).
+-- How long the data of streamers' Discord servers stays (20270228103300).
 -- Each table gets a row past its period, one just inside it, and where it
 -- matters one that stays whatever its age.
 -- Run: supabase test db --local

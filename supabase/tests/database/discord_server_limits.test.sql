@@ -1,4 +1,4 @@
--- The limits of streamers' Discord servers (20270227100000, 20270227101800):
+-- The limits of streamers' Discord servers (20270228100000, 20270228101800):
 -- the database holds them for the service role too, also for rows that move
 -- between servers, and never for StreamWizard's own server, which has no
 -- discord_servers row.
