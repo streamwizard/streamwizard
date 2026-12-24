@@ -239,7 +239,9 @@ Done once, signed in as the Google account that owns (or manages) the StreamWiza
 
 What the phone app and the OBS plugin get when they open a session. Every setting is optional and none is a secret. A value that doesn't fit stops the start instead of being adjusted. Unset or empty is the default.
 
-The addresses normally come from the database: every ingest node that is linked and ready and has an active region and a phone port, plus a plugin address for the OBS plugin (web-admin). The two address lists are only for as long as there is no such node, for example on your own computer.
+The addresses normally come from the database: every ingest node that is linked and ready and has an active region and a phone port, plus a plugin address for the OBS plugin. Those four are the columns `region_id`, `live_port`, `plugin_host` and `plugin_port` of `ingest_nodes`. web-admin has no fields for them yet, so fill them in by hand in the database, and the regions in `ingest_regions` too.
+
+The two address lists are only for as long as no such node takes new streams, for example on your own computer. That is also the case when every node is in maintenance, and a server in a list then still gets new streams. So empty both lists once the nodes are in the database.
 
 | Variable | Default | What |
 |----------|---------|------|

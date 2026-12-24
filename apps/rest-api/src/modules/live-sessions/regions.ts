@@ -8,8 +8,9 @@ import type { LiveIngestEndpoint } from "@/schemas/env";
 
 // Where a live session streams to. The phone lists the regions that have a
 // live ingest node and pings one node of each; a new session gets a node in
-// the region it asks for. As long as the database has no live node at all,
-// sessions use LIVE_INGEST_ENDPOINTS and have no region.
+// the region it asks for. As long as no node takes new accounts (there is none,
+// or all of them are in maintenance), sessions use LIVE_INGEST_ENDPOINTS and
+// have no region.
 
 export interface LiveRegion {
   id: string;

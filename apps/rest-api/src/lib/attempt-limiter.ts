@@ -66,7 +66,11 @@ export class AttemptLimiter {
     return this.counts.get(key)?.resetAt ?? null;
   }
 
-  /** Gives back one attempt per key that `take` counted. */
+  /**
+   * Gives back one attempt per key that `take` counted. It comes off the window
+   * that is open now: when the attempt's own window ended in the meantime, the
+   * next one gets room for one more.
+   */
   refund(keys: readonly string[]): void {
     for (const key of keys) {
       const entry = this.counts.get(key);
