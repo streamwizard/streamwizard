@@ -1,0 +1,299 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "../../../types/supabase";
+import { isDuplicateRow } from "../../../lib/discord-posts";
+import { fetchAllPages } from "../../../lib/fetch-all-pages";
+import { missingFromMembers } from "../../../lib/member-list";
+import { readByIds } from "../../../lib/read-by-ids";
+
+type DBClient = SupabaseClient<Database>;
+type Links = Database["public"]["Tables"]["discord_invite_links"];
+
+export type DiscordInviteLink = Links["Row"];
+/**
+ *   discord    made in Discord itself
+ *   dashboard  made on our page
+ *   voice      made by a voice channel's owner; counted as one group
+ *   vanity     the server's own address
+ */
+export type InviteSource = "discord" | "dashboard" | "voice" | "vanity";
+
+// Which invite link brings people into a streamer's server. Discord doesn't
+// say which link somebody used, so the bot keeps the use count of every link
+// (last_uses) and sees at a join which one went up.
+
+/** What Discord says about one invite. */
+export interface InviteDetails {
+  code: string;
+  uses: number;
+  channelId: string | null;
+  inviterDiscordUserId: string | null;
+  /** 0: no limit. */
+  maxUses: number | null;
+  createdAt: string | null;
+  expiresAt: string | null;
+}
+
+const linkRow = (guildId: string, invite: InviteDetails) => ({
+  guild_id: guildId,
+  code: invite.code,
+  channel_id: invite.channelId,
+  inviter_discord_user_id: invite.inviterDiscordUserId,
+  last_uses: invite.uses,
+  max_uses: invite.maxUses,
+  invite_created_at: invite.createdAt,
+  expires_at: invite.expiresAt,
+  gone_at: null,
+});
+
+// ---------------------------------------------------------------------------
+// The links
+// ---------------------------------------------------------------------------
+
+/** Every link of a server, newest first. With `onlyOpen`: without the ones that are gone from Discord. */
+export async function listInviteLinks(
+  client: DBClient,
+  guildId: string,
+  { onlyOpen = false }: { onlyOpen?: boolean } = {},
+): Promise<DiscordInviteLink[]> {
+  return fetchAllPages((from, to) => {
+    const links = client.from("discord_invite_links").select("*").eq("guild_id", guildId);
+    return (onlyOpen ? links.is("gone_at", null) : links)
+      .order("created_at", { ascending: false })
+      .order("code")
+      .range(from, to);
+  });
+}
+
+export interface InviteSnapshot {
+  /** Every invite the server has right now. */
+  invites: InviteDetails[];
+  /** The server's own address. Null: it has none. Leave it out when Discord wasn't asked, or didn't answer. */
+  vanity?: { code: string; uses: number } | null;
+  /** When Discord was asked. A link that was saved after that isn't missing, it is new. */
+  askedAt: Date;
+}
+
+/**
+ * Saves what Discord just said about all links of a server: new ones are
+ * added, the counts are updated and the ones that are no longer there are
+ * marked as gone. A link keeps its name and where it came from.
+ */
+export async function saveInviteSnapshot(
+  client: DBClient,
+  guildId: string,
+  { invites, vanity, askedAt }: InviteSnapshot,
+): Promise<void> {
+  const known = new Map((await listInviteLinks(client, guildId)).map((link) => [link.code, link]));
+
+  const added = invites.filter((invite) => !known.has(invite.code)).map((invite) => linkRow(guildId, invite));
+  // Nothing else about a link can change.
+  const counted = invites
+    .filter((invite) => {
+      const link = known.get(invite.code);
+      return link && (link.last_uses !== invite.uses || link.gone_at !== null);
+    })
+    .map((invite) => ({ guild_id: guildId, code: invite.code, last_uses: invite.uses, gone_at: null }));
+  const own = vanity
+    ? [{ guild_id: guildId, code: vanity.code, source: "vanity", last_uses: vanity.uses, gone_at: null }]
+    : [];
+
+  // One write each: rows of one write need the same columns.
+  for (const rows of [added, counted, own]) {
+    if (rows.length === 0) continue;
+    const { error } = await client.from("discord_invite_links").upsert(rows, { onConflict: "guild_id,code" });
+    if (error) throw error;
+  }
+
+  const here = new Set([...invites.map((invite) => invite.code), ...own.map((link) => link.code)]);
+  const gone = [...known.values()].filter(
+    (link) =>
+      link.gone_at === null &&
+      !here.has(link.code) &&
+      Date.parse(link.updated_at) < askedAt.getTime() &&
+      (link.source !== "vanity" || vanity !== undefined),
+  );
+  await markGone(
+    client,
+    guildId,
+    gone.map((link) => link.code),
+    askedAt,
+  );
+}
+
+async function markGone(client: DBClient, guildId: string, codes: string[], at: Date): Promise<void> {
+  await readByIds(codes, (some) =>
+    client
+      .from("discord_invite_links")
+      .update({ gone_at: at.toISOString() })
+      .eq("guild_id", guildId)
+      .in("code", some)
+      .is("gone_at", null)
+      .select("code"),
+  );
+}
+
+/**
+ * Saves one new link. `source` and `name` are for the ones we make ourselves:
+ * Discord also tells the bot about those, and that save leaves both as they are.
+ */
+export async function saveInviteLink(
+  client: DBClient,
+  guildId: string,
+  invite: InviteDetails,
+  own?: { source: "dashboard" | "voice"; name?: string },
+): Promise<void> {
+  const { error } = await client
+    .from("discord_invite_links")
+    .upsert({ ...linkRow(guildId, invite), ...own }, { onConflict: "guild_id,code" });
+  if (error) throw error;
+}
+
+/** The link was deleted, ran out or was used up. Who came in through it still counts. */
+export const markInviteLinkGone = (client: DBClient, guildId: string, code: string, at = new Date()): Promise<void> =>
+  markGone(client, guildId, [code], at);
+
+/** The streamer's own name for a link, up to 60 characters, or null for none. False when there is no such link. */
+export async function nameInviteLink(
+  client: DBClient,
+  guildId: string,
+  code: string,
+  name: string | null,
+): Promise<boolean> {
+  const { data, error } = await client
+    .from("discord_invite_links")
+    .update({ name })
+    .eq("guild_id", guildId)
+    .eq("code", code)
+    .select("code");
+  if (error) throw error;
+  return data.length > 0;
+}
+
+// ---------------------------------------------------------------------------
+// Who came in, and who left again
+// ---------------------------------------------------------------------------
+
+export interface InviteJoin {
+  guildId: string;
+  discordUserId: string;
+  /** Null: nobody knows which link it was. */
+  code: string | null;
+  /** When they joined, as Discord gives it with the member: a join that is told twice has the same time. */
+  joinedAt: Date;
+}
+
+/** Counts a join. False when this one was counted already. */
+export async function recordInviteJoin(
+  client: DBClient,
+  { guildId, discordUserId, code, joinedAt }: InviteJoin,
+): Promise<boolean> {
+  const insert = async () => {
+    const { error } = await client
+      .from("discord_invite_joins")
+      .insert({ guild_id: guildId, discord_user_id: discordUserId, code, joined_at: joinedAt.toISOString() });
+    if (error && !isDuplicateRow(error)) throw error;
+    return error === null;
+  };
+  if (await insert()) return true;
+
+  // They are here already by our count: the same join again, or a leave nobody saw.
+  const { data: missed, error } = await client
+    .from("discord_invite_joins")
+    .update(leftAt(joinedAt))
+    .eq("guild_id", guildId)
+    .eq("discord_user_id", discordUserId)
+    .is("left_at", null)
+    .lt("joined_at", joinedAt.toISOString())
+    .select("id");
+  if (error) throw error;
+  return missed.length > 0 && (await insert());
+}
+
+/** Only the count stays of somebody who left, not who it was. */
+const leftAt = (at: Date) => ({ left_at: at.toISOString(), discord_user_id: null });
+
+async function recordLeaves(client: DBClient, guildId: string, discordUserIds: string[], at: Date): Promise<number> {
+  const left = await readByIds(discordUserIds, (ids) =>
+    client
+      .from("discord_invite_joins")
+      .update(leftAt(at))
+      .eq("guild_id", guildId)
+      .in("discord_user_id", ids)
+      .is("left_at", null)
+      .select("id"),
+  );
+  return left.length;
+}
+
+/** Somebody left the server. False when their join wasn't counted. */
+export async function recordInviteLeave(
+  client: DBClient,
+  guildId: string,
+  discordUserId: string,
+  at = new Date(),
+): Promise<boolean> {
+  return (await recordLeaves(client, guildId, [discordUserId], at)) > 0;
+}
+
+/**
+ * Counts everybody who left while the bot was off, by the server's whole
+ * member list. `askedAt` is when Discord was asked for it: somebody who joined
+ * after that isn't missing. Returns how many left. Throws on an empty list,
+ * which can only be one that didn't load.
+ */
+export async function recordMissedLeaves(
+  client: DBClient,
+  guildId: string,
+  memberIds: string[],
+  askedAt: Date,
+): Promise<number> {
+  const here = await fetchAllPages((from, to) =>
+    client
+      .from("discord_invite_joins")
+      .select("discord_user_id")
+      .eq("guild_id", guildId)
+      .is("left_at", null)
+      .lt("joined_at", askedAt.toISOString())
+      .order("id")
+      .range(from, to),
+  );
+  const people = here.flatMap((join) => join.discord_user_id ?? []);
+  return recordLeaves(client, guildId, missingFromMembers(people, memberIds), askedAt);
+}
+
+// ---------------------------------------------------------------------------
+// The numbers
+// ---------------------------------------------------------------------------
+
+/**
+ * One line of the statistics:
+ *   code and source       that link; its name and details are in listInviteLinks()
+ *   code, no source       a link we no longer have a row for
+ *   no code, "voice"      every link of a voice channel's owner together
+ *   neither               joins nobody knows the link of
+ */
+export interface InviteStat {
+  code: string | null;
+  source: InviteSource | null;
+  joined: number;
+  still_here: number;
+}
+
+/** How many people each link brought in since `since` (null: ever) and how many of them are still here. The best one on top. */
+export async function getInviteStats(
+  client: DBClient,
+  guildId: string,
+  since: Date | null = null,
+): Promise<InviteStat[]> {
+  return fetchAllPages((from, to) =>
+    client
+      .rpc("discord_invite_stats", { p_guild_id: guildId, p_since: since?.toISOString() })
+      .order("joined", { ascending: false })
+      .order("still_here", { ascending: false })
+      .order("code")
+      .order("source")
+      .range(from, to)
+      // The generator can't know that code and source can be null.
+      .overrideTypes<InviteStat[], { merge: false }>(),
+  );
+}

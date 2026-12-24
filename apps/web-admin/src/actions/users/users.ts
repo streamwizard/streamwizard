@@ -531,6 +531,8 @@ function deletionWarning(step: AccountDeletionStep, banDiscord: boolean): string
       return banDiscord
         ? "Discord ban failed. Ban them in the server settings."
         : "Couldn't take the Verified Member role off them in Discord.";
+    case "discord_servers":
+      return "Our bot is still in a Discord server they added it to. Sentry says which one.";
     case "cloud_obs":
       return "A Cloud OBS instance is still on its node. Sentry says which one.";
     case "media":

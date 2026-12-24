@@ -41,6 +41,7 @@ beforeEach(() => {
     countActiveObsInstances: async () => 0,
     getTwitchUserId: async (id) => accounts.get(id)?.twitch ?? null,
     getDiscordUserId: async () => null,
+    listDiscordServers: async () => [],
     listObsInstances: async () => [],
     deleteTicketFiles: async () => {},
     deleteUserData: async (id, reason) => void calls.push(`data ${id} ${reason}`),

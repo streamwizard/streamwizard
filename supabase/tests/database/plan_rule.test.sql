@@ -5,7 +5,7 @@
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(12);
+SELECT plan(13);
 
 CREATE TEMP TABLE plan_cases (name text, status text, ends_in interval, counts boolean, may_start boolean) ON COMMIT DROP;
 INSERT INTO plan_cases (name, status, ends_in, counts, may_start) VALUES
@@ -30,6 +30,9 @@ INSERT INTO public.products (id, name) VALUES ('plan_rule_test', 'Plan rule test
 INSERT INTO public.plans (id, product_id, name) VALUES ('plan_rule_test_pro', 'plan_rule_test', 'Pro');
 INSERT INTO public.workflow_plan_limits (id, plan_id, max_workflows, max_steps_per_workflow, max_runs_per_minute, history_retention_days)
   VALUES ('plan_rule_test_pro', 'plan_rule_test_pro', 50, 60, 300, 30);
+INSERT INTO public.discord_plan_limits (id, plan_id, max_servers, max_alert_targets, max_clip_rules, max_reward_roles,
+    max_ticket_panels, max_voice_hubs, max_messages, max_message_schedules, max_stat_channels, max_commands)
+  VALUES ('plan_rule_test_pro', 'plan_rule_test_pro', 50, 50, 50, 50, 50, 50, 50, 50, 50, 50);
 INSERT INTO public.user_subscriptions (user_id, plan_id, status, current_period_end)
   SELECT user_id, 'plan_rule_test_pro', status, now() + ends_in FROM plan_cases;
 INSERT INTO public.workflows (user_id, name) SELECT user_id, 'Plan rule test' FROM plan_cases;
@@ -59,6 +62,9 @@ SELECT results_eq(
 SELECT results_eq(
   $$SELECT name, (public.workflow_limits_for_user(user_id)).id = 'plan_rule_test_pro' FROM plan_cases ORDER BY name$$,
   'SELECT name, counts FROM plan_cases ORDER BY name', 'workflow_limits_for_user');
+SELECT results_eq(
+  $$SELECT name, (public.discord_limits_for_user(user_id)).id = 'plan_rule_test_pro' FROM plan_cases ORDER BY name$$,
+  'SELECT name, counts FROM plan_cases ORDER BY name', 'discord_limits_for_user');
 
 GRANT analytics_reader TO postgres WITH SET TRUE;
 GRANT USAGE ON SCHEMA extensions TO analytics_reader;

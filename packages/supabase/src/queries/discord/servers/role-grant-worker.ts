@@ -1,0 +1,143 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "../../../types/supabase";
+import { readByIds } from "../../../lib/read-by-ids";
+import { changeRoleGrant } from "../../../lib/role-grant-rows";
+import type { DiscordRoleGrant } from "./role-grants";
+
+type DBClient = SupabaseClient<Database>;
+
+// What rest-api's worker does with the grants of role-grants.ts. For each one
+// it claimed:
+//
+//   give: read the member's roles, startGivingRole(), markRoleChanges(), put
+//         the role on, finishGivingRole()
+//   take: when isRoleStillWanted() only postponeRoleGrants(), else
+//         markRoleChanges(), take the role off, finishTakingRole()
+//
+// When Discord refuses or doesn't answer: postponeRoleGrants(). When the
+// member is gone: releaseLeaverGrants(). When the role is gone:
+// closeDeletedRoleGrants().
+
+/** A grant to work on. Its member is always known. */
+export type ClaimedRoleGrant = DiscordRoleGrant & { state: "give" | "take"; discord_user_id: string };
+
+const DAY_MS = 86_400_000;
+
+/**
+ * Takes the roles that have to be put on or taken off, `perServer` of one
+ * server at most. It first moves on the grants whose moment has come: somebody
+ * linked and is in the server, or the time is up. A claim that isn't finished
+ * or postponed comes back after 5 minutes.
+ */
+export async function claimRoleGrants(
+  client: DBClient,
+  { limit = 50, perServer = 25 }: { limit?: number; perServer?: number } = {},
+): Promise<ClaimedRoleGrant[]> {
+  const { data, error } = await client
+    .rpc("claim_discord_role_grants", { p_limit: limit, p_per_server: perServer })
+    // The table's checks hold both, which the generator can't know.
+    .overrideTypes<ClaimedRoleGrant[], { merge: false }>();
+  if (error) throw error;
+  return data;
+}
+
+/** One of our grants for this role on this member. */
+const grantsOfRole = (client: DBClient, grant: ClaimedRoleGrant) =>
+  client
+    .from("discord_role_grants")
+    .select("id")
+    .eq("guild_id", grant.guild_id)
+    .eq("discord_user_id", grant.discord_user_id)
+    .eq("role_id", grant.role_id)
+    .limit(1);
+
+/** Whether the role has to stay on: for another reason, or for this one again. Ask right before taking it off. */
+export async function isRoleStillWanted(client: DBClient, grant: ClaimedRoleGrant): Promise<boolean> {
+  const { data, error } = await grantsOfRole(client, grant).in("state", ["give", "active"]);
+  if (error) throw error;
+  return data.length > 0;
+}
+
+/** Also through this grant itself: on a second try the role can be on because of the first. */
+async function gaveRoleBefore(client: DBClient, grant: ClaimedRoleGrant): Promise<boolean> {
+  const { data, error } = await grantsOfRole(client, grant)
+    .eq("already_had", false)
+    .in("state", ["give", "active", "take"]);
+  if (error) throw error;
+  return data.length > 0;
+}
+
+/**
+ * Call it before the role is put on, with whether the member has the role at
+ * this moment. A role they have and we didn't give is never ours to take.
+ * Answers the grant to hand to finishGivingRole(), or null when it ended in
+ * the meantime: don't give the role.
+ */
+export async function startGivingRole(
+  client: DBClient,
+  grant: ClaimedRoleGrant,
+  hasRole: boolean,
+): Promise<ClaimedRoleGrant | null> {
+  const alreadyHad = hasRole && !(await gaveRoleBefore(client, grant));
+  const started = await changeRoleGrant(client, grant, ["give"], () => ({ already_had: alreadyHad }));
+  if (!started) await releaseClaim(client, grant);
+  return started as ClaimedRoleGrant | null;
+}
+
+/**
+ * The role is on. Its days start now, unless they were running already. False:
+ * the grant ended in the meantime, and the role comes off again.
+ */
+export async function finishGivingRole(client: DBClient, grant: ClaimedRoleGrant, now = new Date()): Promise<boolean> {
+  const active = await changeRoleGrant(client, grant, ["give"], ({ expires_at, grant_days }) => ({
+    state: "active",
+    expires_at:
+      expires_at ?? (grant_days === null ? null : new Date(now.getTime() + grant_days * DAY_MS).toISOString()),
+    attempts: 0,
+    claimed_at: null,
+  }));
+  if (!active) await releaseClaim(client, grant);
+  return active !== null;
+}
+
+/** The role is off. False: it is wanted again since, and is put back on. */
+export async function finishTakingRole(client: DBClient, grant: ClaimedRoleGrant): Promise<boolean> {
+  const done = await changeRoleGrant(client, grant, ["take"], () => ({ state: "done", claimed_at: null }));
+  if (!done) await releaseClaim(client, grant);
+  return done !== null;
+}
+
+/**
+ * Somebody else decided about the grant while we worked on it. The next round
+ * does what they want, without waiting for our claim to go stale.
+ */
+async function releaseClaim(client: DBClient, grant: ClaimedRoleGrant): Promise<void> {
+  if (grant.claimed_at === null) return;
+  const { error } = await client
+    .from("discord_role_grants")
+    .update({ claimed_at: null })
+    .eq("id", grant.id)
+    .eq("claimed_at", grant.claimed_at);
+  if (error) throw error;
+}
+
+/** Gives claimed grants back, to be claimed again from `at`. */
+export async function postponeRoleGrants(client: DBClient, grantIds: string[], at: Date): Promise<void> {
+  await readByIds(grantIds, (ids) =>
+    client
+      .from("discord_role_grants")
+      .update({ next_attempt_at: at.toISOString(), claimed_at: null })
+      .in("id", ids)
+      .select("id"),
+  );
+}
+
+/** Leaves every role of a server alone until `at`: for when Discord lets us change none of them. */
+export async function pauseServerRoleGrants(client: DBClient, guildId: string, at: Date): Promise<void> {
+  const { error } = await client
+    .from("discord_role_grants")
+    .update({ next_attempt_at: at.toISOString(), claimed_at: null })
+    .eq("guild_id", guildId)
+    .in("state", ["give", "take"]);
+  if (error) throw error;
+}

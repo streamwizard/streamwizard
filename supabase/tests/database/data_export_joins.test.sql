@@ -4,7 +4,7 @@
 -- Run: supabase test db --local
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(6);
+select plan(7);
 
 select ok(
   exists (
@@ -16,6 +16,7 @@ select ok(
 from (values
   ('commands_custom_command_id_fkey', 'public.commands', 'public.custom_commands'),
   ('discord_ticket_answers_ticket_id_fkey', 'public.discord_ticket_answers', 'public.discord_tickets'),
+  ('discord_ticket_form_fields_category_id_fkey', 'public.discord_ticket_form_fields', 'public.discord_ticket_categories'),
   ('overlay_item_groups_scene_id_fkey', 'public.overlay_item_groups', 'public.overlay_scenes'),
   ('overlay_items_scene_id_fkey', 'public.overlay_items', 'public.overlay_scenes'),
   ('overlay_scene_obs_loads_scene_id_fkey', 'public.overlay_scene_obs_loads', 'public.overlay_scenes'),

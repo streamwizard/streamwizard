@@ -1,4 +1,5 @@
 import type { UserDeletedReason } from "@repo/types/platform-events";
+import { type OwnedDiscordServer, serverTicketFilesPrefix } from "./discord-servers";
 
 // The steps of an account deletion, in order, for everything that deletes an
 // account: the user's own "Delete account" (web-streamwizard, and rest-api for
@@ -19,6 +20,7 @@ export type AccountDeletionStep =
   | "twitch_token"
   | "eventsub"
   | "discord"
+  | "discord_servers"
   | "cloud_obs"
   | "media"
   | "sockets"
@@ -83,6 +85,8 @@ export interface AccountDeletionRows {
   countActiveObsInstances: (userId: string) => Promise<number>;
   getTwitchUserId: (userId: string) => Promise<string | null>;
   getDiscordUserId: (userId: string) => Promise<string | null>;
+  /** The Discord servers they added our bot to. */
+  listDiscordServers: (userId: string) => Promise<OwnedDiscordServer[]>;
   listObsInstances: (userId: string) => Promise<InstanceOnNode[]>;
   /** Deletes the files a Discord user posted in tickets, one `deleteObject` call per file. */
   deleteTicketFiles: (discordUserId: string, deleteObject: (key: string) => Promise<void>) => Promise<unknown>;
@@ -102,6 +106,12 @@ export interface AccountDeletionServices {
   deleteEventSubSubscriptions: (twitchUserId: string) => Promise<unknown>;
   /** Takes the Verified Member role off them in our Discord server. */
   leaveDiscord: (discordUserId: string) => Promise<void>;
+  /**
+   * Takes the roles the bot gave off again, as many as it can in a short time,
+   * and makes the bot leave the server. A server it already left counts as
+   * done. Without it (no bot token) the step is reported as failed.
+   */
+  leaveDiscordServer?: (server: OwnedDiscordServer) => Promise<void>;
   /** Destroys the instances on their nodes and returns the ones that failed (@repo/node-token/teardown). */
   destroyObsInstances: (instances: InstanceOnNode[], userId: string) => Promise<{ instanceId: string; reason: string }[]>;
   /** The bucket with ticket files and media library uploads. Null when it isn't configured. */
@@ -134,9 +144,9 @@ export function createAccountDeleter(deps: AccountDeleterDeps) {
    */
   return async function deleteAccount(userId: string, options: DeleteAccountOptions): Promise<DeleteAccountResult> {
     const { reason } = options;
-    const { storage } = deps;
+    const { storage, leaveDiscordServer } = deps;
     const failedSteps: AccountDeletionStep[] = [];
-    async function best<T>(step: AccountDeletionStep, run: () => Promise<T>): Promise<T | null> {
+    async function best<T>(step: AccountDeletionStep, run: () => Promise<T>, extra?: Record<string, unknown>): Promise<T | null> {
       for (let attempt = 0; ; attempt++) {
         try {
           return await run();
@@ -146,8 +156,8 @@ export function createAccountDeleter(deps: AccountDeleterDeps) {
             await wait(waitMs);
             continue;
           }
-          deps.report(error, `accounts.delete: ${step}`, { userId });
-          failedSteps.push(step);
+          deps.report(error, `accounts.delete: ${step}`, { userId, ...extra });
+          if (!failedSteps.includes(step)) failedSteps.push(step);
           return null;
         }
       }
@@ -168,18 +178,24 @@ export function createAccountDeleter(deps: AccountDeleterDeps) {
     const twitchUserId = await deps.getTwitchUserId(userId);
     const getDiscordUserId = () => deps.getDiscordUserId(userId);
     const discordUserId = canRunAgain ? await getDiscordUserId() : await best("discord", getDiscordUserId);
+    const listServers = () => deps.listDiscordServers(userId);
+    const servers = (canRunAgain ? await listServers() : await best("discord_servers", listServers)) ?? [];
 
     if (options.stillDue && !(await options.stillDue())) return { status: "no_longer_due" };
 
     // Files in the bucket that the data delete can't reach. The ticket messages
     // hold the only list of the ticket files and delete_user_data empties it,
-    // so those go first: stopping here leaves the account as it was.
+    // so those go first: stopping here leaves the account as it was. The same
+    // goes for the tickets of other people in this account's own servers.
     if (!storage) {
       deps.report(new Error("Storage isn't configured; user files kept"), "accounts.delete: storage", { userId });
-      if (discordUserId) failedSteps.push("ticket_files");
+      if (discordUserId || servers.length > 0) failedSteps.push("ticket_files");
       failedSteps.push("media");
-    } else if (discordUserId) {
-      const deleteTicketFiles = () => deps.deleteTicketFiles(discordUserId, (key) => storage.deleteObject(key));
+    } else {
+      const deleteTicketFiles = async () => {
+        if (discordUserId) await deps.deleteTicketFiles(discordUserId, (key) => storage.deleteObject(key));
+        for (const { guildId } of servers) await storage.deletePrefix(serverTicketFilesPrefix(guildId));
+      };
       if (canRunAgain) await deleteTicketFiles();
       else await best("ticket_files", deleteTicketFiles);
     }
@@ -193,6 +209,19 @@ export function createAccountDeleter(deps: AccountDeleterDeps) {
 
     // Leaving the account doesn't remove them from the Discord server.
     if (discordUserId) await best("discord", () => deps.leaveDiscord(discordUserId));
+
+    // The bot leaves the servers they added it to. Only their rows know which
+    // servers those are, so before the data goes.
+    const serversToLeave = servers.filter(({ botIsIn }) => botIsIn);
+    if (leaveDiscordServer) {
+      for (const server of serversToLeave) {
+        await best("discord_servers", () => leaveDiscordServer(server), { guildId: server.guildId });
+      }
+    } else if (serversToLeave.length > 0) {
+      const guildIds = serversToLeave.map(({ guildId }) => guildId);
+      deps.report(new Error("This app can't make the bot leave a server"), "accounts.delete: discord_servers", { userId, guildIds });
+      failedSteps.push("discord_servers");
+    }
 
     // Stopped instances still hold a container, config and storage folders. The
     // node needs the instance row to reach them, so this runs while the rows

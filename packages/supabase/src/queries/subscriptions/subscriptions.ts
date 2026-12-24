@@ -5,6 +5,9 @@ import { PLAN_STATUSES, whereCounts, whereMayStart } from "./plan-rule";
 
 type DBClient = SupabaseClient<Database>;
 
+/** The product of the Discord bot in streamers' own servers. Its one plan is only granted by an admin. */
+export const DISCORD_BOT_PRODUCT = "discord_bot";
+
 /**
  * Highest asset-storage quota (media library, R2) granted by any of the user's
  * subscriptions that count as a plan (plan-rule.ts), from

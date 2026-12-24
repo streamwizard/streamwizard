@@ -6,6 +6,7 @@ import { deleteTicketAttachments } from "../tickets/tickets";
 import { countActiveObsInstances } from "../users/admin-users";
 import { deleteUserData, getTwitchUserIdByUserId } from "../users/user";
 import type { AccountDeletionRows } from "./deletion";
+import { listOwnedDiscordServers } from "./discord-servers";
 
 /** One more try for the last step, so a hiccup there doesn't mean running the whole deletion again. */
 const AUTH_DELETE_ATTEMPTS = 2;
@@ -21,6 +22,7 @@ export function accountDeletionRows(client: SupabaseClient<Database>): AccountDe
     countActiveObsInstances: (userId) => countActiveObsInstances(client, userId),
     getTwitchUserId: (userId) => getTwitchUserIdByUserId(client, userId),
     getDiscordUserId: (userId) => getDiscordUserIdForUser(client, userId),
+    listDiscordServers: (userId) => listOwnedDiscordServers(client, userId),
     listObsInstances: (userId) => listUserInstanceNodes(client, userId),
     deleteTicketFiles: (discordUserId, deleteObject) => deleteTicketAttachments(client, discordUserId, deleteObject),
     deleteUserData: async (userId, reason, actorUserId) => {

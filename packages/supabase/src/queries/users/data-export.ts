@@ -6,11 +6,11 @@ import { EXPORT_TABLES, type ExportSpec, type OwnerKind, SECRETS_NOT_EXPORTED } 
  * (the list is in data-export-tables.ts), plus their sign-in details.
  *
  * Takes a service-role client: several tables (ingest, Cloud OBS, roles,
- * Discord activity) give users no read access through RLS, and an RLS client
+ * Discord) give users no read access through RLS, and an RLS client
  * would silently return nothing for them. Every query filters on the ids the
  * caller passes, which must come from the authenticated session.
  *
- * Typed against a loose client on purpose: this walks ~50 tables generically,
+ * Typed against a loose client on purpose: this walks ~100 tables generically,
  * and threading the generated Database union through a dynamic table name buys
  * nothing here — the rows go straight into a JSON blob.
  */
@@ -20,6 +20,9 @@ type AnyClient = SupabaseClient<any, any, any>;
 
 const PAGE_SIZE = 500;
 
+/** One id, or several: of every Discord server the user has, or of their Discord accounts. */
+type OwnerValue = string | string[];
+
 /**
  * Throws on a failed page instead of breaking out: silently stopping used to
  * hand the user a truncated export presented as complete. Callers report the
@@ -28,15 +31,17 @@ const PAGE_SIZE = 500;
 async function fetchAllPages(
   client: AnyClient,
   spec: ExportSpec,
-  ownerValue: string,
+  ownerValue: OwnerValue,
 ): Promise<unknown[]> {
   const pageSize = spec.pageSize ?? PAGE_SIZE;
+  const ownerColumn = spec.ownerThrough ?? spec.column;
   const rows: unknown[] = [];
   let from = 0;
 
   while (true) {
     const columns = [spec.columns ?? "*", spec.embed].filter(Boolean).join(", ");
-    let query = client.from(spec.table).select(columns).eq(spec.ownerThrough ?? spec.column, ownerValue);
+    const table = client.from(spec.table).select(columns);
+    let query = typeof ownerValue === "string" ? table.eq(ownerColumn, ownerValue) : table.in(ownerColumn, ownerValue);
     for (const column of spec.orderBy ?? []) query = query.order(column);
     const { data, error } = await query.range(from, from + pageSize - 1);
 
@@ -94,6 +99,24 @@ const ABOUT_THIS_EXPORT = {
     "Product analytics (PostHog) and error reports (Sentry) aren't in this file. Email support@streamwizard.org to get a copy.",
 };
 
+/** Whose rows owner "server" stands for. */
+const OWN_DISCORD_SERVERS: ExportSpec = {
+  key: "discord_servers",
+  table: "discord_servers",
+  column: "user_id",
+  owner: "user",
+  columns: "guild_id",
+};
+
+/** The Discord account linked to their Twitch account. It can be another one than their profile's. */
+const LINKED_VIEWER: ExportSpec = {
+  key: "discord_viewer_links",
+  table: "discord_viewer_links",
+  column: "twitch_user_id",
+  owner: "broadcaster",
+  columns: "discord_user_id",
+};
+
 /**
  * Collects everything the user owns. Rejects if any table fails — a partial
  * export that looks complete is worse than none.
@@ -111,10 +134,17 @@ export async function exportUserData(
   if (discordError) throw new Error("data export: discord link lookup failed", { cause: discordError });
   const discordUserId: string | null = discord?.discord_user_id ?? null;
 
-  const ownerValues: Record<OwnerKind, string | null> = {
+  const servers = (await fetchAllPages(client, OWN_DISCORD_SERVERS, owner.userId)) as { guild_id: string }[];
+  const guildIds = servers.map((server) => server.guild_id);
+  const links = (await fetchAllPages(client, LINKED_VIEWER, owner.broadcasterId)) as { discord_user_id: string }[];
+  const viewerIds = new Set([...(discordUserId ? [discordUserId] : []), ...links.map((link) => link.discord_user_id)]);
+
+  const ownerValues: Record<OwnerKind, OwnerValue | null> = {
     user: owner.userId,
     broadcaster: owner.broadcasterId,
     discord: discordUserId,
+    server: guildIds.length ? guildIds : null,
+    viewer: viewerIds.size ? [...viewerIds] : null,
   };
   const specs = EXPORT_TABLES.filter((spec) => ownerValues[spec.owner] !== null);
 

@@ -143,6 +143,20 @@ describe("data export coverage", () => {
     }
   });
 
+  it("gives every list in the file its own name", () => {
+    const keys = EXPORT_TABLES.map((spec) => spec.key);
+    expect(keys.filter((key, index) => keys.indexOf(key) !== index)).toEqual([]);
+  });
+
+  it("names nobody else in what it holds of the user's Discord servers", () => {
+    const people = /(user_id|_by|_by_discord_id|inviter\w*)$/;
+    const named = EXPORT_TABLES.filter((spec) => spec.owner === "server").flatMap((spec) => {
+      const selected = spec.columns ? spec.columns.split(",").map((c) => c.trim()) : [...(tables.get(spec.table) ?? [])];
+      return selected.filter((column) => people.test(column)).map((column) => `${spec.table}.${column}`);
+    });
+    expect(named).toEqual([]);
+  });
+
   it("never selects a secret column", () => {
     const secret = /ciphertext|_iv$|_tag$|password|(^|_)stream_key$|(^|_)output_key$|token(?!_expires)/;
     for (const spec of EXPORT_TABLES) {

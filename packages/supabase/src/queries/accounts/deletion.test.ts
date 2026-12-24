@@ -24,9 +24,13 @@ function deps(overrides: Partial<AccountDeleterDeps> = {}): AccountDeleterDeps {
     countActiveObsInstances: async () => 0,
     getTwitchUserId: async () => "tw1",
     getDiscordUserId: async () => "d1",
+    listDiscordServers: async () => [],
     revokeTwitchToken: step("twitch token"),
     deleteEventSubSubscriptions: step("eventsub"),
     leaveDiscord: step("discord"),
+    leaveDiscordServer: async ({ guildId, givenRoles }) => {
+      steps.push(`leave ${guildId}, ${givenRoles.length} roles`);
+    },
     listObsInstances: async () => INSTANCES,
     destroyObsInstances: async (instances, userId) => {
       steps.push(`cloud obs ${instances.map((instance) => instance.id).join(",")} ${userId}`);
