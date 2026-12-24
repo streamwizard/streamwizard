@@ -1,3 +1,4 @@
+import type { IngestSessionEndReason } from "@repo/schemas/ws-server";
 import { reportError } from "@repo/sentry";
 import { createReportThrottle, errorFingerprint } from "@repo/sentry/throttle";
 import { supabase } from "@repo/supabase";
@@ -5,18 +6,27 @@ import {
   endIngestSession,
   getOutputKeysForKey,
   getStreamKeyOwner,
+  type IngestSessionInsert,
   insertIngestSession,
+  type StreamKeyOwner,
   touchStreamKey,
 } from "@repo/supabase/queries/ingest/ingest";
-import { endOpenIngestSessionsForNode, getValidIngestSession } from "@repo/supabase/queries/ingest/node-sessions";
+import {
+  endOpenIngestSessionsForLiveSession,
+  endOpenIngestSessionsForNode,
+  getValidIngestSession,
+} from "@repo/supabase/queries/ingest/node-sessions";
 import { CLOUD_OBS_PRODUCT } from "@repo/supabase/queries/subscriptions/subscriptions";
 import { MissLimiter } from "@repo/ttl-cache/miss-limiter";
+import { TokenBucketLimiter } from "@/lib/token-bucket";
 import { endIngestSessionOnWsServer, postInternalBroadcast, registerIngestSessionOnWs } from "@/lib/ws-server";
+import { findServableSession } from "@/modules/ingest-nodes/live-sessions";
+import { NODE_REQUEST_RATE } from "@/modules/ingest-nodes/lookup-limits";
 import type { OpenIngestSessionInput } from "@/modules/ingest-nodes/schemas";
 
 // An ingest node opens a session when a streamer connects and ends it when
-// they leave. The node never names the user: it comes from the stream key on
-// open and from the session row on end. A node can only end sessions it
+// they leave. The node never names the user: it comes from the stream key or the
+// phone's live session on open and from the session row on end. A node can only end sessions it
 // opened; another node's session gets the same 404 as a missing one. While the
 // streamer is live the node checks the session again every minute.
 
@@ -29,9 +39,13 @@ import type { OpenIngestSessionInput } from "@/modules/ingest-nodes/schemas";
  */
 const keyMisses = new MissLimiter({ limit: 30, windowMs: 10 * 60 * 1000, maxEntries: 10_000 });
 
+/** Checks of running sessions per node, counted before the database read. */
+const checkRequests = new TokenBucketLimiter(NODE_REQUEST_RATE);
+
 /** Tests only. */
 export function resetKeyFailures(): void {
   keyMisses.clear();
+  checkRequests.clear();
 }
 
 /** Encoders retry a failed open and nodes check every live session each minute,
@@ -46,18 +60,78 @@ function reportSessionError(
   if (allowReport(`${context} ${ids.keyId} ${errorFingerprint(error)}`)) reportError(error, context, ids);
 }
 
+/** Counts a key that found nothing, or refuses it over the limit. Call it right after the lookup. */
+function countMiss(nodeId: string): { ok: false; reason: "invalid_key" | "rate_limited" } {
+  if (!keyMisses.isBlocked(nodeId)) {
+    keyMisses.recordMiss(nodeId);
+    return { ok: false, reason: "invalid_key" };
+  }
+  const action = "ingest-nodes.stream-key-misses";
+  // The node only, never the key.
+  if (allowReport(`${action} ${nodeId}`)) {
+    reportError(new Error("ingest node over its stream key miss limit"), action, { nodeId });
+  }
+  return { ok: false, reason: "rate_limited" };
+}
+
 export interface OpenedSession {
   session_id: string;
   user_id: string;
   stream_key_id: string;
   label: string | null;
   output_keys: string[];
+  /** The stream key's SRT passphrase, null for none. A secret: never logged. */
+  srt_passphrase: string | null;
+}
+
+/** Whose stream it is, and the live session it belongs to when a phone sends it. */
+type SessionOwner = StreamKeyOwner & Pick<IngestSessionInsert, "live_session_id">;
+
+/**
+ * The owner of a phone's live session, if this node may serve it now: the
+ * phone's stream key was checked when it opened the session. SRT passphrases
+ * have no part in it.
+ */
+async function liveSessionOwner(nodeId: string, wireId: string): Promise<SessionOwner | null> {
+  const row = await findServableSession(nodeId, wireId);
+  if (row === "revoked" || row === "unknown") return null;
+  return {
+    user_id: row.user_id,
+    key_id: row.key_id,
+    label: row.key_label,
+    key_prefix: row.key_prefix,
+    srt_passphrase: null,
+    live_session_id: row.id,
+  };
 }
 
 /**
- * POST /api/ingest-nodes/sessions: authorizes a stream key and opens a
- * session on the calling node. "invalid_key" for an unknown or inactive key
- * (the node rejects the streamer).
+ * Inserts the session row. A live session has one open row per node, so the row
+ * this node left open (it asked again after a lost answer, or restarted) is
+ * ended first. When two of these calls run at once the database refuses the
+ * second row (23505); that call then ends the first one's row and tries again.
+ */
+async function insertSession(
+  row: IngestSessionInsert,
+): Promise<{ data: { id: string } | null; error: unknown }> {
+  if (!row.live_session_id) return insertIngestSession(supabase, row);
+  for (let retry = false; ; retry = true) {
+    try {
+      const ended = await endOpenIngestSessionsForLiveSession(supabase, row.live_session_id, row.node_id);
+      for (const session of ended) announceEnded(row.node_id, session.id, session.user_id);
+    } catch (error) {
+      return { data: null, error };
+    }
+    const inserted = await insertIngestSession(supabase, row);
+    if (retry || inserted.error?.code !== "23505") return inserted;
+  }
+}
+
+/**
+ * POST /api/ingest-nodes/sessions: authorizes a stream key, or a phone's live
+ * session by its wire id, and opens a session on the calling node.
+ * "invalid_key" for a key or live session that is unknown or not in use any
+ * more (the node rejects the streamer).
  *
  * Latency matters: the media plane gives up after 5s.
  */
@@ -66,32 +140,33 @@ export async function openSession(
   input: OpenIngestSessionInput,
 ): Promise<{ ok: true; session: OpenedSession } | { ok: false; reason: "rate_limited" | "invalid_key" | "failed" }> {
   const context = "ingest-nodes.open-session";
-  const { protocol, stream_key, remote_ip } = input;
+  const { protocol, remote_ip } = input;
 
-  let owner: Awaited<ReturnType<typeof getStreamKeyOwner>>;
+  let owner: SessionOwner | null;
   try {
-    owner = await getStreamKeyOwner(supabase, stream_key, CLOUD_OBS_PRODUCT);
+    owner =
+      input.protocol === "swl"
+        ? await liveSessionOwner(nodeId, input.live_session_id)
+        : await getStreamKeyOwner(supabase, input.stream_key, CLOUD_OBS_PRODUCT);
   } catch (err) {
     // A database error is not a miss.
     reportSessionError(err, context, { nodeId });
     return { ok: false, reason: "failed" };
   }
-  if (!owner) {
-    if (keyMisses.isBlocked(nodeId)) return { ok: false, reason: "rate_limited" };
-    keyMisses.recordMiss(nodeId);
-    return { ok: false, reason: "invalid_key" };
-  }
+  if (!owner) return countMiss(nodeId);
 
   void touchStreamKey(supabase, owner.key_id).catch(() => {});
 
   const [inserted, outputs] = await Promise.all([
-    insertIngestSession(supabase, {
+    insertSession({
       user_id: owner.user_id,
       key_id: owner.key_id,
       stream_key_prefix: owner.key_prefix,
       protocol,
       remote_ip: remote_ip ?? null,
       node_id: nodeId,
+      // Left out for a stream key, so an older database takes the row.
+      ...(owner.live_session_id ? { live_session_id: owner.live_session_id } : {}),
     }),
     getOutputKeysForKey(supabase, owner.key_id),
   ]);
@@ -128,22 +203,51 @@ export async function openSession(
       stream_key_id: owner.key_id,
       label: owner.label,
       output_keys: (outputs.data ?? []).map((o) => o.output_key),
+      srt_passphrase: owner.srt_passphrase,
     },
   };
 }
 
 /**
+ * POST /api/ingest-nodes/srt-passphrase: the SRT passphrase of a stream key, or
+ * null when it has none. The node needs it before the SRT handshake ends, so
+ * before it can open a session. A key that the open refuses is refused here
+ * too, in the same count. A passphrase that can't be read is "failed": the node
+ * would take null for a key without one.
+ */
+export async function lookupSrtPassphrase(
+  nodeId: string,
+  streamKey: string,
+): Promise<{ ok: true; srt_passphrase: string | null } | { ok: false; reason: "rate_limited" | "invalid_key" | "failed" }> {
+  try {
+    const owner = await getStreamKeyOwner(supabase, streamKey, CLOUD_OBS_PRODUCT);
+    return owner ? { ok: true, srt_passphrase: owner.srt_passphrase } : countMiss(nodeId);
+  } catch (err) {
+    reportSessionError(err, "ingest-nodes.srt-passphrase", { nodeId });
+    return { ok: false, reason: "failed" };
+  }
+}
+
+/**
  * GET /api/ingest-nodes/sessions/:id: may this running session go on? Its
- * current output keys if so. "revoked" when it could not be opened again: it
+ * current output keys and its key's current SRT passphrase if so (the node ends
+ * a stream that came in with another one). "revoked" when it could not be opened again: it
  * ended, its key was deleted, turned off or rotated, or the plan is gone. The
- * node then ends the stream. It keeps the stream on "failed", so an error is
- * never answered as "revoked".
+ * node then ends the stream. It keeps the stream on anything else, so an error
+ * is never answered as "revoked".
  */
 export async function checkSession(
   nodeId: string,
   sessionId: string,
-): Promise<{ ok: true; output_keys: string[] } | { ok: false; reason: "revoked" | "failed" }> {
+): Promise<
+  | { ok: true; output_keys: string[]; srt_passphrase: string | null }
+  | { ok: false; reason: "revoked" | "failed" }
+  | { ok: false; reason: "too_many_requests"; retryAfterSeconds: number }
+> {
   const context = "ingest-nodes.check-session";
+  const wait = checkRequests.take(nodeId);
+  if (wait !== null) return { ok: false, reason: "too_many_requests", retryAfterSeconds: wait };
+
   let session: Awaited<ReturnType<typeof getValidIngestSession>>;
   try {
     session = await getValidIngestSession(supabase, sessionId, nodeId, CLOUD_OBS_PRODUCT);
@@ -163,7 +267,7 @@ export async function checkSession(
     });
     return { ok: false, reason: "failed" };
   }
-  return { ok: true, output_keys: outputs.data.map((o) => o.output_key) };
+  return { ok: true, output_keys: outputs.data.map((o) => o.output_key), srt_passphrase: session.srt_passphrase };
 }
 
 /**
@@ -174,19 +278,29 @@ export async function checkSession(
  * The node's first report is announced, also when a rotated or turned off key
  * had ended the session in the database: this is when its stream stops.
  */
-export async function endSession(nodeId: string, id: string, bitrate: number | null): Promise<boolean> {
+export async function endSession(
+  nodeId: string,
+  id: string,
+  bitrate: number | null,
+  reason?: IngestSessionEndReason,
+): Promise<boolean> {
   const ended = await endIngestSession(supabase, id, nodeId, bitrate === null ? null : Math.round(bitrate));
   if (!ended) return false;
 
-  void endIngestSessionOnWsServer(id);
-  if (ended.firstReport) broadcastSessionEnded(nodeId, id, ended.user_id);
+  if (ended.firstReport) announceEnded(nodeId, id, ended.user_id, reason);
+  else void endIngestSessionOnWsServer(id);
   return true;
 }
 
-/** The node used to send this itself. The auto-switcher drops the session at
- *  once instead of waiting for its stats to time out. */
-function broadcastSessionEnded(nodeId: string, sessionId: string, userId: string): void {
-  void postInternalBroadcast(userId, "streamwizard.ingest_session_ended", { session_id: sessionId, node_id: nodeId });
+/** Tells ws-server and the owner. The auto-switcher drops the session at once
+ *  instead of waiting for its stats to time out. `reason`: the node said why. */
+function announceEnded(nodeId: string, sessionId: string, userId: string, reason?: IngestSessionEndReason): void {
+  void endIngestSessionOnWsServer(sessionId);
+  void postInternalBroadcast(userId, "streamwizard.ingest_session_ended", {
+    session_id: sessionId,
+    node_id: nodeId,
+    ...(reason ? { reason } : {}),
+  });
 }
 
 /**
@@ -196,9 +310,6 @@ function broadcastSessionEnded(nodeId: string, sessionId: string, userId: string
  */
 export async function endOpenSessions(nodeId: string): Promise<number> {
   const ended = await endOpenIngestSessionsForNode(supabase, nodeId);
-  for (const session of ended) {
-    void endIngestSessionOnWsServer(session.id);
-    broadcastSessionEnded(nodeId, session.id, session.user_id);
-  }
+  for (const session of ended) announceEnded(nodeId, session.id, session.user_id);
   return ended.length;
 }

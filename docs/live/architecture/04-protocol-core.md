@@ -73,9 +73,9 @@ Endpoints (SWIRL-46, in rest-api):
   ids it has no session for are limited (60 per 10 min per replica); over the
   limit such a lookup gets 429 with `Retry-After` and rest-api reports it, but
   a lookup that finds a servable session is always answered (SWIRL-142,
-  SWIRL-180), and a session that is over always gets its 404. The route also has a per-node
-  request limit for load (30/s, burst 100, 429 with `Retry-After: 1`) that
-  real use never reaches.
+  SWIRL-180), and a session that is over always gets its 404. The route also
+  has a per-node request limit for load (30/s, burst 100, 429 with
+  `Retry-After: 1`) that real use never reaches.
 - `latency_ms` is the session's own value (SWIRL-374): the app's choice from
   the create request (800..=10000 ms, capped at `LIVE_MAX_LATENCY_MS`,
   default 5000, §4.10), stored in the `latency_ms` column. A request without

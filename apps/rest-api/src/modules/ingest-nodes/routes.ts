@@ -12,9 +12,16 @@ import {
   ingestSessionStatsSchema,
   openIngestSessionSchema,
   patchIngestNodeMeSchema,
+  srtPassphraseSchema,
 } from "@/modules/ingest-nodes/schemas";
 import { storeSessionStats } from "@/modules/ingest-nodes/session-stats";
-import { checkSession, endOpenSessions, endSession, openSession } from "@/modules/ingest-nodes/sessions";
+import {
+  checkSession,
+  endOpenSessions,
+  endSession,
+  lookupSrtPassphrase,
+  openSession,
+} from "@/modules/ingest-nodes/sessions";
 import { issueWsToken } from "@/modules/ingest-nodes/ws-token";
 import { parseWireId } from "@/modules/live-sessions/credentials";
 
@@ -32,6 +39,8 @@ const CLAIM_FAILURES = {
 const INVALID_BODY = { error: "Invalid body" };
 /** The node ends a stream on this answer only; after any other failure the stream goes on. */
 const REVOKED = { error: "Session not found", revoked: true };
+/** The code tells an older node that the key was refused, and not that we're busy. */
+const TOO_MANY_INVALID_KEYS = { error: "Too many invalid stream keys", code: "key_miss_limit" };
 
 export const ingestNodeRoutes = new Hono();
 
@@ -52,9 +61,12 @@ ingestNodeRoutes.post("/claim", async (c) => {
 ingestNodeRoutes.patch("/me", ingestNodeAuth(), async (c) => {
   const parsed = patchIngestNodeMeSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) {
-    return c.json({ error: "tailscale_ip must be a Tailscale IPv4 address (100.64.0.0/10)" }, 400);
+    return c.json(
+      { error: "Send tailscale_ip, a Tailscale IPv4 address (100.64.0.0/10), or ingest_version, an image tag" },
+      400,
+    );
   }
-  const result = await updateIngestNodeMe(c.var.ingestNodeId, parsed.data.tailscale_ip);
+  const result = await updateIngestNodeMe(c.var.ingestNodeId, parsed.data);
   if (!result.ok) return c.json({ error: "Could not update the node" }, 500);
   return c.json(result.node);
 });
@@ -74,7 +86,8 @@ ingestNodeRoutes.post("/me/sessions/end-open", ingestNodeAuth(), async (c) => {
 });
 
 // Sessions the calling node opens, ends and reports stats for. The node never
-// names the user: it comes from the stream key or the session row.
+// names the user: it comes from the stream key, the live session or the session
+// row.
 ingestNodeRoutes.post("/sessions", ingestNodeAuth(), async (c) => {
   const parsed = openIngestSessionSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json(INVALID_BODY, 400);
@@ -82,7 +95,7 @@ ingestNodeRoutes.post("/sessions", ingestNodeAuth(), async (c) => {
   if (result.ok) return c.json(result.session, 201);
   switch (result.reason) {
     case "rate_limited":
-      return c.json({ error: "Too many invalid stream keys" }, 429);
+      return c.json(TOO_MANY_INVALID_KEYS, 429);
     case "invalid_key":
       return c.json({ error: "Invalid stream key" }, 403);
     case "failed":
@@ -90,16 +103,40 @@ ingestNodeRoutes.post("/sessions", ingestNodeAuth(), async (c) => {
   }
 });
 
-// The node's check of a running session. It ends the stream only on a 404 that
-// says `revoked`; any other failure lets the stream go on.
+// Asked for before the SRT handshake ends. The node reads 403 and 429 as a
+// refused key, so only a refused key gets one.
+ingestNodeRoutes.post("/srt-passphrase", ingestNodeAuth(), async (c) => {
+  c.header("Cache-Control", "no-store");
+  const parsed = srtPassphraseSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json(INVALID_BODY, 400);
+  const result = await lookupSrtPassphrase(c.var.ingestNodeId, parsed.data.stream_key);
+  if (result.ok) return c.json({ srt_passphrase: result.srt_passphrase });
+  switch (result.reason) {
+    case "rate_limited":
+      return c.json(TOO_MANY_INVALID_KEYS, 429);
+    case "invalid_key":
+      return c.json({ error: "Invalid stream key" }, 403);
+    case "failed":
+      return c.json({ error: "Could not look up the stream key" }, 500);
+  }
+});
+
+// The node's check of a running session.
 ingestNodeRoutes.get("/sessions/:id", ingestNodeAuth(), async (c) => {
   c.header("Cache-Control", "no-store");
   const id = parseUuid(c.req.param("id"));
   if (!id) return c.json({ error: "Session not found" }, 404);
   const result = await checkSession(c.var.ingestNodeId, id);
-  if (result.ok) return c.json({ output_keys: result.output_keys });
-  if (result.reason === "revoked") return c.json(REVOKED, 404);
-  return c.json({ error: "Could not check the session" }, 500);
+  if (result.ok) return c.json({ output_keys: result.output_keys, srt_passphrase: result.srt_passphrase });
+  switch (result.reason) {
+    case "revoked":
+      return c.json(REVOKED, 404);
+    case "too_many_requests":
+      c.header("Retry-After", String(result.retryAfterSeconds));
+      return c.json({ error: "Too many requests" }, 429);
+    case "failed":
+      return c.json({ error: "Could not check the session" }, 500);
+  }
 });
 
 // A phone's live session and an OBS plugin's session, by the wire id in the
@@ -133,7 +170,7 @@ ingestNodeRoutes.post("/sessions/:id/end", ingestNodeAuth(), async (c) => {
   if (!id) return c.json({ error: "Session not found" }, 404);
   const parsed = endIngestSessionSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json(INVALID_BODY, 400);
-  if (!(await endSession(c.var.ingestNodeId, id, parsed.data.last_bitrate_kbps))) {
+  if (!(await endSession(c.var.ingestNodeId, id, parsed.data.last_bitrate_kbps, parsed.data.reason))) {
     return c.json({ error: "Session not found" }, 404);
   }
   return c.json({ ok: true });

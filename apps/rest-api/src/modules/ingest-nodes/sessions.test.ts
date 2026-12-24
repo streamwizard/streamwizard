@@ -1,7 +1,8 @@
-import { beforeAll, beforeEach, describe, expect, it, mock } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, mock, setSystemTime, spyOn } from "bun:test";
 import { createHash, randomBytes } from "crypto";
 import { Hono } from "hono";
 import { calculateJwkThumbprint, exportJWK, generateKeyPair } from "jose";
+import type { OpenedSession } from "./sessions";
 
 const NODE_A_KEY = `ingest-test-node-a-${randomBytes(8).toString("hex")}`;
 const NODE_B_KEY = `ingest-test-node-b-${randomBytes(8).toString("hex")}`;
@@ -16,8 +17,26 @@ const nodeByKeyHash = new Map([
 const USER = "0e0e0000-0000-4000-8000-000000000001";
 const KEY_ID = "4e440000-0000-4000-8000-000000000001";
 
-type SessionRow = { id: string; user_id: string; node_id: string; key_id: string; stream_key_prefix: string; ended_at: string | null; last_bitrate_kbps: number | null };
+type SessionRow = {
+  id: string;
+  user_id: string;
+  node_id: string;
+  key_id: string;
+  stream_key_prefix: string;
+  live_session_id?: string;
+  ended_at: string | null;
+  last_bitrate_kbps: number | null;
+};
 let sessions: Map<string, SessionRow>;
+/** The phone's live session, by its wire id. */
+const WIRE_ID = "9f3c2a71e04b5d18";
+const LIVE_ID = "11110000-0000-4000-8000-000000000001";
+let liveSessions: Map<string, Record<string, unknown>>;
+let liveReadFails: boolean;
+/** Rows the database refused: a live session has one open row per node. */
+let conflicts: number;
+/** The SRT passphrase of "good-key". */
+let passphrase: string | null;
 let statsInserted: Record<string, unknown>[];
 let registered: unknown[];
 let unregistered: string[];
@@ -26,6 +45,7 @@ let registerFails: boolean;
 let nextId: number;
 let deletedNodes: Set<string>;
 let readyNodes: string[];
+let touched: string[];
 let markReadyFails: boolean;
 
 mock.module("@repo/supabase", () => ({ supabase: {} }));
@@ -48,11 +68,19 @@ mock.module("@repo/supabase/queries/ingest/ingest", () => ({
   ...realIngest,
   getStreamKeyOwner: async (_c: unknown, key: string) => {
     if (key === "db-down") throw new Error("connection refused");
-    return key === "good-key" ? { user_id: USER, key_id: KEY_ID, label: "Camera 1", key_prefix: "good-key" } : null;
+    if (key !== "good-key") return null;
+    return { user_id: USER, key_id: KEY_ID, label: "Camera 1", key_prefix: "good-key", srt_passphrase: passphrase };
   },
-  touchStreamKey: async () => {},
+  touchStreamKey: async (_c: unknown, keyId: string) => {
+    touched.push(keyId);
+  },
   getOutputKeysForKey: async () => ({ data: [{ output_key: "out-1" }, { output_key: "out-2" }], error: null }),
   insertIngestSession: async (_c: unknown, row: Omit<SessionRow, "id" | "ended_at" | "last_bitrate_kbps">) => {
+    const isOpen = (s: SessionRow) => s.live_session_id === row.live_session_id && s.node_id === row.node_id && !s.ended_at;
+    if (row.live_session_id && [...sessions.values()].some(isOpen)) {
+      conflicts++;
+      return { data: null, error: { code: "23505" } };
+    }
     const id = `5e550000-0000-4000-8000-${String(++nextId).padStart(12, "0")}`;
     sessions.set(id, { ...row, id, ended_at: null, last_bitrate_kbps: null });
     return { data: { id }, error: null };
@@ -71,6 +99,23 @@ mock.module("@repo/supabase/queries/ingest/ingest", () => ({
     return { error: null };
   },
 }));
+const realNodeSessions = await import("@repo/supabase/queries/ingest/node-sessions");
+mock.module("@repo/supabase/queries/ingest/node-sessions", () => ({
+  ...realNodeSessions,
+  endOpenIngestSessionsForLiveSession: async (_c: unknown, liveSessionId: string, nodeId: string) => {
+    const open = [...sessions.values()].filter((s) => s.live_session_id === liveSessionId && s.node_id === nodeId && !s.ended_at);
+    for (const session of open) session.ended_at = "now";
+    return open.map(({ id, user_id }) => ({ id, user_id }));
+  },
+}));
+const realLiveSessions = await import("@repo/supabase/queries/ingest/live-sessions");
+mock.module("@repo/supabase/queries/ingest/live-sessions", () => ({
+  ...realLiveSessions,
+  getLiveSessionByWireId: async (_c: unknown, wireId: string) => {
+    if (liveReadFails) throw new Error("connection reset");
+    return liveSessions.get(wireId) ?? null;
+  },
+}));
 const realWsClient = await import("@repo/ws-client");
 mock.module("@repo/ws-client", () => ({
   ...realWsClient,
@@ -87,6 +132,15 @@ mock.module("@repo/ws-client", () => ({
     return { ok: true };
   },
 }));
+
+const access = await import("@/modules/live-sessions/access");
+const sentry = await import("@repo/sentry");
+const hasAccess = spyOn(access, "accountHasLiveAccess");
+const report = spyOn(sentry, "reportError");
+afterAll(() => {
+  hasAccess.mockRestore();
+  report.mockRestore();
+});
 
 let app: Hono;
 let service: typeof import("@repo/service-token");
@@ -109,6 +163,30 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   sessions = new Map();
+  liveSessions = new Map([
+    [
+      WIRE_ID,
+      {
+        id: LIVE_ID,
+        wire_id: WIRE_ID,
+        user_id: USER,
+        key_id: KEY_ID,
+        key_label: "Phone",
+        key_prefix: "swk_live",
+        key_is_active: true,
+        node_id: NODE_A,
+        expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+        ended_at: null,
+        revoked_at: null,
+      },
+    ],
+  ]);
+  liveReadFails = false;
+  conflicts = 0;
+  passphrase = null;
+  touched = [];
+  hasAccess.mockReset().mockImplementation(async (userId) => userId === USER);
+  report.mockReset().mockReturnValue(undefined);
   statsInserted = [];
   registered = [];
   unregistered = [];
@@ -132,6 +210,9 @@ const post = (path: string, body: unknown, key: string | null = NODE_A_KEY) =>
     body: JSON.stringify(body),
   });
 const open = (key = NODE_A_KEY) => post("/sessions", { protocol: "srt", stream_key: "good-key", remote_ip: "10.0.0.1" }, key);
+const openLive = (wireId = WIRE_ID, key = NODE_A_KEY) =>
+  post("/sessions", { protocol: "swl", live_session_id: wireId, remote_ip: "10.0.0.2" }, key);
+const idOf = async (res: Response | Promise<Response>) => ((await (await res).json()) as { session_id: string }).session_id;
 
 describe("POST /sessions", () => {
   it("opens a session on the calling node and registers it with ws-server", async () => {
@@ -144,6 +225,7 @@ describe("POST /sessions", () => {
       stream_key_id: KEY_ID,
       label: "Camera 1",
       output_keys: ["out-1", "out-2"],
+      srt_passphrase: null,
     });
     // The key's prefix stays on the session, so a rotation shows at the next check.
     expect(sessions.get(body.session_id)).toMatchObject({ node_id: NODE_A, stream_key_prefix: "good-key" });
@@ -156,7 +238,12 @@ describe("POST /sessions", () => {
     expect(sessions.size).toBe(0);
   });
 
-  it.each(["rtmp", "srt", "srtla", "swl"])("opens a session over %s", async (protocol) => {
+  it("carries the key's SRT passphrase", async () => {
+    passphrase = "Secret-pass-123";
+    expect(await (await open()).json()).toMatchObject({ srt_passphrase: "Secret-pass-123" });
+  });
+
+  it.each(["rtmp", "srt", "srtla"])("opens a session over %s", async (protocol) => {
     const res = await post("/sessions", { protocol, stream_key: "good-key" });
     expect(res.status).toBe(201);
     const { session_id } = (await res.json()) as { session_id: string };
@@ -171,9 +258,58 @@ describe("POST /sessions", () => {
   it("over the limit a wrong key gets 429 on that node only, a valid key still opens", async () => {
     const guess = (key: string, node = NODE_A_KEY) => post("/sessions", { protocol: "srt", stream_key: key }, node);
     for (let i = 0; i < 30; i++) expect((await guess(`guess-${i}`)).status).toBe(403);
-    expect((await guess("guess-30")).status).toBe(429);
+    const refused = await guess("guess-30");
+    expect(refused.status).toBe(429);
+    expect(await refused.json()).toEqual({ error: "Too many invalid stream keys", code: "key_miss_limit" });
     expect((await guess("guess-30", NODE_B_KEY)).status).toBe(403);
     expect((await open()).status).toBe(201);
+  });
+
+  describe("the 10 minutes of the limit", () => {
+    const START = Date.parse("2026-12-02T00:00:00Z");
+    const MINUTE = 60_000;
+    const at = (ms: number) => setSystemTime(new Date(START + ms));
+    const lapsed = async () => (await post("/sessions", { protocol: "srt", stream_key: "lapsed-plan-key" })).status;
+    afterEach(() => {
+      setSystemTime();
+    });
+
+    it("start at the first wrong key; refused ones don't make them longer", async () => {
+      at(0);
+      for (let i = 0; i < 30; i++) expect(await lapsed()).toBe(403);
+      for (const ms of [0, 5 * MINUTE, 10 * MINUTE - 1]) {
+        at(ms);
+        expect(await lapsed()).toBe(429);
+      }
+      at(10 * MINUTE);
+      expect(await lapsed()).toBe(403);
+    });
+
+    it("an encoder that keeps trying a refused key is in nobody else's way", async () => {
+      const statuses: number[] = [];
+      for (let t = 0; t < 10 * MINUTE; t += 5000) {
+        at(t);
+        statuses.push(await lapsed());
+        expect((await open()).status).toBe(201);
+      }
+      expect(statuses.filter((s) => s === 403)).toHaveLength(30);
+      expect(statuses.filter((s) => s === 429)).toHaveLength(90);
+    });
+
+    it("is reported once an hour per node, with the node only", async () => {
+      // Later than the tests above: they reported this node too.
+      const inHour = async (hour: number) => {
+        at(hour * 60 * MINUTE);
+        report.mockClear();
+        for (let i = 0; i < 40; i++) await lapsed();
+        at(hour * 60 * MINUTE + 11 * MINUTE);
+        for (let i = 0; i < 40; i++) await lapsed();
+        return report.mock.calls as unknown[];
+      };
+      const once = [[expect.objectContaining({ message: "ingest node over its stream key miss limit" }), "ingest-nodes.stream-key-misses", { nodeId: NODE_A }]];
+      expect(await inHour(20_000)).toEqual(once);
+      expect(await inHour(20_002)).toEqual(once);
+    });
   });
 
   it("a failed lookup is a 500 and not counted as a wrong key", async () => {
@@ -201,6 +337,160 @@ describe("POST /sessions", () => {
   });
 });
 
+describe("POST /sessions for a phone's live session", () => {
+  it("opens it for the live session's owner and key, without the key's SRT passphrase", async () => {
+    passphrase = "Secret-pass-123";
+    const res = await openLive();
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as OpenedSession;
+    expect(body).toEqual({
+      session_id: expect.any(String),
+      user_id: USER,
+      stream_key_id: KEY_ID,
+      label: "Phone",
+      output_keys: ["out-1", "out-2"],
+      srt_passphrase: null,
+    });
+    expect(sessions.get(body.session_id)).toMatchObject({
+      protocol: "swl",
+      live_session_id: LIVE_ID,
+      node_id: NODE_A,
+      stream_key_prefix: "swk_live",
+      remote_ip: "10.0.0.2",
+    });
+    expect(registered).toEqual([{ session_id: body.session_id, user_id: USER, node_id: NODE_A, stream_key_id: KEY_ID, label: "Phone" }]);
+    expect(touched).toEqual([KEY_ID]);
+  });
+
+  it("a stream key's row says nothing about a live session: an older database takes it", async () => {
+    expect(sessions.get(await idOf(open()))).not.toHaveProperty("live_session_id");
+  });
+
+  it("asked again, ends the row this node left open and tells ws-server and the owner", async () => {
+    const first = await idOf(openLive());
+    const second = await idOf(openLive());
+    await settle();
+    expect(sessions.get(first)!.ended_at).not.toBeNull();
+    expect(sessions.get(second)!.ended_at).toBeNull();
+    expect(unregistered).toEqual([first]);
+    expect(broadcasts).toEqual([
+      { userId: USER, type: "streamwizard.ingest_session_ended", payload: { session_id: first, node_id: NODE_A } },
+    ]);
+  });
+
+  it("leaves another node's open row alone", async () => {
+    liveSessions.get(WIRE_ID)!.node_id = null;
+    const theirs = await idOf(openLive(WIRE_ID, NODE_B_KEY));
+    const mine = await idOf(openLive());
+    await settle();
+    expect(sessions.get(theirs)!.ended_at).toBeNull();
+    expect(sessions.get(mine)).toMatchObject({ node_id: NODE_A, ended_at: null });
+    expect(unregistered).toEqual([]);
+  });
+
+  it("two calls at once both open, and leave one open row", async () => {
+    const answers = await Promise.all([openLive(), openLive()]);
+    expect(answers.map((res) => res.status)).toEqual([201, 201]);
+    expect(conflicts).toBe(1);
+    expect([...sessions.values()].filter((s) => !s.ended_at)).toHaveLength(1);
+    expect(sessions.size).toBe(2);
+  });
+
+  it("refuses one that is unknown, over, or bound to another node, and opens nothing", async () => {
+    expect((await openLive("00000000000000ff")).status).toBe(403);
+    const row = liveSessions.get(WIRE_ID)!;
+    for (const change of [
+      { ended_at: "2026-12-01T00:00:00Z" },
+      { revoked_at: "2026-12-01T00:00:00Z" },
+      { expires_at: new Date(Date.now() - 1000).toISOString() },
+      { key_is_active: false },
+      { user_id: "0e0e0000-0000-4000-8000-0000000000ff" }, // an account without access
+      { node_id: NODE_B },
+    ]) {
+      liveSessions.set(WIRE_ID, { ...row, ...change });
+      expect((await openLive()).status).toBe(403);
+    }
+    expect(sessions.size).toBe(0);
+    expect(touched).toEqual([]);
+  });
+
+  it("wrong ones count like wrong keys; a good one still opens", async () => {
+    for (let i = 0; i < 30; i++) expect((await openLive("00000000000000ff")).status).toBe(403);
+    expect((await openLive("00000000000000ff")).status).toBe(429);
+    expect((await post("/sessions", { protocol: "srt", stream_key: "nope" })).status).toBe(429);
+    expect((await openLive()).status).toBe(201);
+    expect((await openLive("00000000000000ff", NODE_B_KEY)).status).toBe(403);
+  });
+
+  it("a failed read is a 500 and not counted", async () => {
+    liveReadFails = true;
+    for (let i = 0; i < 31; i++) expect((await openLive()).status).toBe(500);
+    liveReadFails = false;
+    hasAccess.mockRejectedValue(new Error("plan lookup refused"));
+    expect((await openLive()).status).toBe(500);
+    expect((await openLive("00000000000000ff")).status).toBe(403);
+    expect(sessions.size).toBe(0);
+  });
+
+  it("takes stats and ends like any other session", async () => {
+    const id = await idOf(openLive());
+    const res = await post("/session-stats", { rows: [{ session_id: id, protocol: "swl", recorded_at: statsTime(0), kbps: 630 }] });
+    expect(await res.json()).toEqual({ ok: true, inserted: 1 });
+    expect((await post(`/sessions/${id}/end`, { last_bitrate_kbps: 630, reason: "stopped" })).status).toBe(200);
+    expect(sessions.get(id)!.last_bitrate_kbps).toBe(630);
+  });
+});
+
+describe("POST /srt-passphrase", () => {
+  const lookup = (streamKey: string, key: string | null = NODE_A_KEY) => post("/srt-passphrase", { stream_key: streamKey }, key);
+
+  it("answers a key's passphrase, or null for a key without one, and does nothing else", async () => {
+    const none = await lookup("good-key");
+    expect(none.status).toBe(200);
+    expect(none.headers.get("cache-control")).toBe("no-store");
+    expect(await none.json()).toEqual({ srt_passphrase: null });
+
+    passphrase = "Secret-pass-123";
+    expect(await (await lookup("good-key")).json()).toEqual({ srt_passphrase: "Secret-pass-123" });
+    expect(sessions.size).toBe(0);
+    expect(touched).toEqual([]);
+  });
+
+  it("a key that can't be read, or whose passphrase can't, is a 500 without the field, and not a wrong key", async () => {
+    for (let i = 0; i < 31; i++) {
+      const res = await lookup("db-down");
+      expect(res.status).toBe(500);
+      expect(await res.json()).toEqual({ error: "Could not look up the stream key" });
+    }
+    expect((await lookup("nope")).status).toBe(403);
+    // Asked again and again, reported once, and never with the key.
+    expect(report.mock.calls).toEqual([[expect.any(Error), "ingest-nodes.srt-passphrase", { nodeId: NODE_A }]]);
+  });
+
+  it("wrong keys count together with the ones at the open; a good key is always answered", async () => {
+    for (let i = 0; i < 15; i++) expect((await lookup(`guess-${i}`)).status).toBe(403);
+    for (let i = 0; i < 15; i++) expect((await post("/sessions", { protocol: "srt", stream_key: `guess-${i}` })).status).toBe(403);
+    const refused = await lookup("guess-30");
+    expect(refused.status).toBe(429);
+    expect(await refused.json()).toEqual({ error: "Too many invalid stream keys", code: "key_miss_limit" });
+    expect((await post("/sessions", { protocol: "srt", stream_key: "guess-30" })).status).toBe(429);
+    expect((await lookup("good-key")).status).toBe(200);
+    expect((await lookup("guess-30", NODE_B_KEY)).status).toBe(403);
+  });
+
+  it("isn't limited for load: the node would take that for a refused key", async () => {
+    const answers = await Promise.all(Array.from({ length: 200 }, () => lookup("good-key")));
+    expect(answers.every((res) => res.status === 200)).toBe(true);
+  });
+
+  it("needs a node API key and a stream key", async () => {
+    expect((await lookup("good-key", null)).status).toBe(401);
+    expect((await post("/srt-passphrase", {})).status).toBe(400);
+    expect((await lookup("")).status).toBe(400);
+    expect((await lookup("x".repeat(257))).status).toBe(400);
+  });
+});
+
 describe("POST /sessions/:id/end", () => {
   it("ends the node's own session, unregisters it and tells the auto-switcher", async () => {
     const { session_id } = (await (await open()).json()) as { session_id: string };
@@ -211,6 +501,21 @@ describe("POST /sessions/:id/end", () => {
     expect(broadcasts).toEqual([
       { userId: USER, type: "streamwizard.ingest_session_ended", payload: { session_id, node_id: NODE_A } },
     ]);
+  });
+
+  it("passes the node's reason on, and leaves out one it doesn't know", async () => {
+    const sentFor = async (reason: string) => {
+      broadcasts = [];
+      const id = await idOf(open());
+      expect((await post(`/sessions/${id}/end`, { last_bitrate_kbps: 100, reason })).status).toBe(200);
+      await settle();
+      return broadcasts.map((b) => b.payload as { session_id: string; reason?: string }).filter((p) => p.session_id === id);
+    };
+    for (const reason of ["stopped", "idle", "expired", "replaced"]) {
+      expect(await sentFor(reason)).toEqual([{ session_id: expect.any(String), node_id: NODE_A, reason }] as never);
+    }
+    const [unknown] = await sentFor("exploded");
+    expect(unknown).not.toHaveProperty("reason");
   });
 
   it("is idempotent: a second end changes nothing and doesn't broadcast again", async () => {
@@ -263,7 +568,7 @@ describe("POST /session-stats", () => {
   });
 
   it("keeps the rows of a session over swl", async () => {
-    const { session_id } = (await (await post("/sessions", { protocol: "swl", stream_key: "good-key" })).json()) as { session_id: string };
+    const session_id = await idOf(openLive());
     const res = await post("/session-stats", { rows: [{ session_id, protocol: "swl", recorded_at: statsTime(0), kbps: 3000 }] });
     expect(res.status).toBe(202);
     expect(statsInserted.map((r) => [r.session_id, r.protocol, r.kbps])).toEqual([[session_id, "swl", 3000]]);
