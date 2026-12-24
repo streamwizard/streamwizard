@@ -4,7 +4,8 @@
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(31);
+CREATE EXTENSION IF NOT EXISTS pgrowlocks WITH SCHEMA extensions;
+SELECT plan(32);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('5e460000-0000-4000-8000-0000000000a1', 'live-sessions-a@test.local', '{"provider":"email"}', '{}'),
@@ -57,6 +58,13 @@ SELECT ok(
   'a session expires 24 hours after it was created');
 SELECT results_eq($$SELECT pg_temp.open_session('5e460000-0000-4000-8000-0000000000a3', repeat('b', 64), '00000000000000a3')$$,
   ARRAY['00000000000000a3'], 'a second key gets its own session');
+RESET ROLE;
+SELECT results_eq(
+  $$SELECT l.modes FROM extensions.pgrowlocks('public.ingest_stream_keys') l
+    JOIN public.ingest_stream_keys k ON k.ctid = l.locked_row WHERE k.user_id = '5e460000-0000-4000-8000-0000000000a1'$$,
+  $$VALUES (ARRAY['For No Key Update']), (ARRAY['For No Key Update'])$$,
+  'opening a session locks its key against changes, and lets an ingest session for that key open');
+SET LOCAL ROLE service_role;
 
 SELECT results_eq($$SELECT pg_temp.open_session('5e460000-0000-4000-8000-0000000000a2', repeat('a', 64), '00000000000000a2')$$,
   ARRAY['00000000000000a2'], 'a new session for the same key opens');

@@ -1,4 +1,4 @@
--- StreamWizard Live on the ingest tables (20270227100300): 'swl' rows and
+-- StreamWizard Live on the ingest tables (20270227100300, 20270227100310): 'swl' rows and
 -- stats, one open ingest session per live session and node, the stream key's
 -- outage thresholds within the ingest's rules, and its encrypted SRT passphrase.
 -- Run: supabase test db --local

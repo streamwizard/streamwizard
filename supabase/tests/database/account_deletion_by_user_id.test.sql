@@ -6,6 +6,8 @@
 -- timeline, their Discord id from the settings audit, and their ingest keys.
 -- The media library's rows and storage counter go too, what the bot posted in
 -- their tickets is emptied and their form answers are deleted (20270224100000).
+-- So do their OBS plugin instances and the sessions of the phone app and the
+-- plugin (20270227100200).
 -- Clip folders, overlay widgets, widget instances and library entries also go
 -- with the sign-in account on their own (20270204100000).
 -- delete_user_data(twitch id) itself is covered in account_deletion.test.sql.
@@ -186,6 +188,19 @@ INSERT INTO public.ingest_output_keys (user_id, key_id, output_key) VALUES
   ('61300000-0000-4000-8000-0000000000d1', '61300000-0000-4000-8000-0000000000da', 'delbyid-output-d'),
   ('61300000-0000-4000-8000-0000000000a1', '61300000-0000-4000-8000-0000000000aa', 'delbyid-output-t'),
   ('61300000-0000-4000-8000-0000000000e1', '61300000-0000-4000-8000-0000000000ea', 'delbyid-output-k');
+-- StreamWizard Live: a session on that key, and an OBS plugin with one.
+INSERT INTO public.live_sessions (wire_id, user_id, key_id, secret_ciphertext, secret_iv, secret_tag, protocol_version) VALUES
+  ('61300000000000d1', '61300000-0000-4000-8000-0000000000d1', '61300000-0000-4000-8000-0000000000da', 'ct', 'iv', 'tag', 1),
+  ('61300000000000a1', '61300000-0000-4000-8000-0000000000a1', '61300000-0000-4000-8000-0000000000aa', 'ct', 'iv', 'tag', 1),
+  ('61300000000000e1', '61300000-0000-4000-8000-0000000000e1', '61300000-0000-4000-8000-0000000000ea', 'ct', 'iv', 'tag', 1);
+INSERT INTO public.obs_plugin_instances (id, user_id, kind, name, token_hash, last_ip) VALUES
+  ('61300000-0000-4000-8000-0000000000db', '61300000-0000-4000-8000-0000000000d1', 'home', 'D computer', repeat('7d', 32), '10.0.0.9'),
+  ('61300000-0000-4000-8000-0000000000ab', '61300000-0000-4000-8000-0000000000a1', 'home', 'T computer', repeat('7a', 32), '10.0.0.9'),
+  ('61300000-0000-4000-8000-0000000000eb', '61300000-0000-4000-8000-0000000000e1', 'home', 'K computer', repeat('7e', 32), '10.0.0.9');
+INSERT INTO public.plugin_sessions (wire_id, instance_id, user_id, secret_ciphertext, secret_iv, secret_tag, protocol_version) VALUES
+  ('61300000000000d2', '61300000-0000-4000-8000-0000000000db', '61300000-0000-4000-8000-0000000000d1', 'ct', 'iv', 'tag', 1),
+  ('61300000000000a2', '61300000-0000-4000-8000-0000000000ab', '61300000-0000-4000-8000-0000000000a1', 'ct', 'iv', 'tag', 1),
+  ('61300000000000e2', '61300000-0000-4000-8000-0000000000eb', '61300000-0000-4000-8000-0000000000e1', 'ct', 'iv', 'tag', 1);
 
 -- The tables delete_user_data_by_user_id clears, by account.
 CREATE FUNCTION pg_temp.account_rows(p_user_id uuid) RETURNS SETOF text LANGUAGE sql AS $$
@@ -211,6 +226,9 @@ CREATE FUNCTION pg_temp.account_rows(p_user_id uuid) RETURNS SETOF text LANGUAGE
   UNION ALL SELECT 'ingest_stream_keys' WHERE EXISTS (SELECT 1 FROM public.ingest_stream_keys WHERE user_id = p_user_id)
   UNION ALL SELECT 'ingest_sessions' WHERE EXISTS (SELECT 1 FROM public.ingest_sessions WHERE user_id = p_user_id)
   UNION ALL SELECT 'ingest_output_keys' WHERE EXISTS (SELECT 1 FROM public.ingest_output_keys WHERE user_id = p_user_id)
+  UNION ALL SELECT 'live_sessions' WHERE EXISTS (SELECT 1 FROM public.live_sessions WHERE user_id = p_user_id)
+  UNION ALL SELECT 'obs_plugin_instances' WHERE EXISTS (SELECT 1 FROM public.obs_plugin_instances WHERE user_id = p_user_id)
+  UNION ALL SELECT 'plugin_sessions' WHERE EXISTS (SELECT 1 FROM public.plugin_sessions WHERE user_id = p_user_id)
   UNION ALL SELECT 'user_assets' WHERE EXISTS (SELECT 1 FROM public.user_assets WHERE user_id = p_user_id)
   UNION ALL SELECT 'user_storage_usage' WHERE EXISTS (SELECT 1 FROM public.user_storage_usage WHERE user_id = p_user_id)
 $$;
@@ -232,10 +250,10 @@ $$;
 GRANT EXECUTE ON FUNCTION pg_temp.account_rows(uuid), pg_temp.fixture_rows(uuid[]), pg_temp.channel_rows(text) TO service_role;
 
 -- The fixtures are there before anything is deleted.
-SELECT is((SELECT count(*)::int FROM pg_temp.account_rows('61300000-0000-4000-8000-0000000000d1')), 21,
+SELECT is((SELECT count(*)::int FROM pg_temp.account_rows('61300000-0000-4000-8000-0000000000d1')), 24,
   'the account without Twitch starts with rows in every table it can have');
 SELECT is((SELECT count(*)::int FROM pg_temp.account_rows('61300000-0000-4000-8000-0000000000a1'))
-        + (SELECT count(*)::int FROM pg_temp.channel_rows('9613001001')), 30,
+        + (SELECT count(*)::int FROM pg_temp.channel_rows('9613001001')), 33,
   'the Twitch account starts with rows in every table it can have');
 
 -- Shape and grants ---------------------------------------------------------------
@@ -388,7 +406,7 @@ SELECT results_eq(
            (SELECT count(*) FROM public.discord_daily_activity WHERE user_id = '961300000000000e9')::int
          + (SELECT count(*) FROM public.discord_voice_sessions WHERE user_id = '961300000000000e9')::int
          + (SELECT count(*) FROM public.discord_guild_members WHERE user_id = '961300000000000e9')::int$$,
-  $$VALUES (15, 3, 1, 3)$$,
+  $$VALUES (18, 3, 1, 3)$$,
   'the other account and the other Discord member keep everything');
 SELECT results_eq(
   $$SELECT m.content, m.embeds->0->>'title', jsonb_array_length(m.attachments), a.value

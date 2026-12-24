@@ -1,11 +1,11 @@
 -- Sessions bound to their ingest node (20270227100100, 20270227100200): create_live_session
 -- and create_plugin_session store p_node_id, default NULL, refuse an unknown
--- node, and a deleted node leaves its sessions unbound. Plugin address on
--- ingest_nodes.
+-- node, and a deleted node leaves its sessions unbound, the open ones revoked.
+-- Plugin address on ingest_nodes.
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(13);
+SELECT plan(18);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('5e418000-0000-4000-8000-0000000000a1', 'session-node@test.local', '{"provider":"email"}', '{}');
@@ -63,7 +63,30 @@ RESET ROLE;
 SELECT throws_ok($$UPDATE public.ingest_nodes SET plugin_port = 70000 WHERE id = '5e418000-0000-4000-8000-0000000000e1'$$,
   '23514', NULL, 'a plugin port over 65535 is refused');
 
-DELETE FROM public.ingest_nodes WHERE id = '5e418000-0000-4000-8000-0000000000e1';
+-- A session of the node that ended before the node goes.
+INSERT INTO public.live_sessions (wire_id, user_id, key_id, secret_ciphertext, secret_iv, secret_tag, protocol_version, node_id, ended_at) VALUES
+  ('41800000000000a4', '5e418000-0000-4000-8000-0000000000a1', '5e418000-0000-4000-8000-0000000000a2', 'ct', 'iv', 'tag', 1,
+   '5e418000-0000-4000-8000-0000000000e1', now());
+
+-- The way web-admin deletes a node.
+SET LOCAL ROLE service_role;
+SELECT lives_ok($$DELETE FROM public.ingest_nodes WHERE id = '5e418000-0000-4000-8000-0000000000e1'$$,
+  'the service role deletes a node with open sessions');
+SELECT results_eq(
+  $$SELECT wire_id, revoked_at IS NOT NULL FROM public.live_sessions
+    WHERE user_id = '5e418000-0000-4000-8000-0000000000a1' ORDER BY wire_id$$,
+  $$VALUES ('41800000000000a1', true), ('41800000000000a2', false), ('41800000000000a4', false)$$,
+  'deleting the node revokes its open live session, not one without a node or one that had ended');
+SELECT results_eq(
+  $$SELECT wire_id, revoked_at IS NOT NULL FROM public.plugin_sessions
+    WHERE user_id = '5e418000-0000-4000-8000-0000000000a1' ORDER BY wire_id$$,
+  $$VALUES ('41800000000000d1', true), ('41800000000000d2', false)$$,
+  'deleting the node revokes its open plugin session, not one without a node');
+SELECT is_empty($$SELECT * FROM public.renew_live_session('41800000000000a1', '5e418000-0000-4000-8000-0000000000a1', 3600)$$,
+  'a live session of a deleted node is not renewed');
+SELECT is_empty($$SELECT * FROM public.renew_plugin_session('41800000000000d1', '5e418000-0000-4000-8000-0000000000d1', 3600)$$,
+  'a plugin session of a deleted node is not renewed');
+RESET ROLE;
 SELECT ok((SELECT node_id IS NULL FROM public.live_sessions WHERE wire_id = '41800000000000a1'),
   'deleting the node unbinds its live sessions');
 SELECT ok((SELECT node_id IS NULL FROM public.plugin_sessions WHERE wire_id = '41800000000000d1'),

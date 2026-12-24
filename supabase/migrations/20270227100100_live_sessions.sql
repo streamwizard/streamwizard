@@ -7,8 +7,8 @@
 -- with the token keyring (@repo/supabase/crypto).
 --
 -- A session is over once it expires, is ended by its owner, or is revoked: by a
--- newer session for the same key, or because the key was rotated or turned off
--- (the trigger below).
+-- newer session for the same key, because the key was rotated or turned off (the
+-- trigger below), or because its ingest node was deleted (20270227100200).
 
 SET lock_timeout = '10s';
 
@@ -32,8 +32,8 @@ CREATE TABLE IF NOT EXISTS public.live_sessions (
   -- How far the ingest may let the delay grow. null: it doesn't grow.
   latency_max_ms integer,
   -- The ingest node rest-api sent the phone to. Only that node may serve the
-  -- session. null: any node may (no node came from the database, or the node
-  -- was deleted).
+  -- session. null: any node may (no node came from the database), or the node was
+  -- deleted, which revoked the session if it was open.
   node_id uuid REFERENCES public.ingest_nodes (id) ON DELETE SET NULL,
   CONSTRAINT live_sessions_wire_id_key UNIQUE (wire_id),
   CONSTRAINT live_sessions_wire_id_check CHECK (wire_id ~ '^[0-9a-f]{16}$' AND wire_id <> '0000000000000000'),
@@ -71,7 +71,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON public.live_sessions TO service_role;
 -- one key take turns, so at most one session per key stays open, and a rotation
 -- that lands between rest-api's key check and this call is seen here:
 -- p_stream_key_hash is the hash rest-api read, compared under the lock. Returns
--- no row when the key changed or was turned off meanwhile.
+-- no row when the key changed or was turned off meanwhile. NO KEY: an ingest
+-- session for the same key (its foreign key locks the row too) needn't wait.
 --
 -- 86400 seconds is the protocol's longest lifetime: the ingest node cuts off an
 -- expiry further ahead and forgets spent session ids after 24 hours.
@@ -114,7 +115,7 @@ BEGIN
     AND k.user_id = p_user_id
     AND k.stream_key_hash = p_stream_key_hash
     AND k.is_active
-  FOR UPDATE;
+  FOR NO KEY UPDATE;
   IF NOT FOUND THEN
     RETURN;
   END IF;
