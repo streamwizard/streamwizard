@@ -2,7 +2,7 @@ import { afterAll, expect, mock, spyOn, test } from "bun:test";
 
 /**
  * One stream.online event through the registry, with the real steps behind it:
- * user state, Discord, workflows and the first round of the poller. Each of
+ * user state, Discord, workflows and the first round of the watcher. Each of
  * them needs the user whose channel it is, which is looked up once.
  */
 
@@ -83,7 +83,7 @@ mock.module("@/modules/workflows/intake", () => ({
 
 const { HandlerRegistry } = await import("./registry");
 const { handleStreamOnline } = await import("./handlers/stream-online");
-const { viewerCountPoller } = await import("@/modules/streams/viewer-count-poller");
+const { liveStreamWatcher } = await import("@/modules/streams/live-stream-watcher");
 const { userStateService } = await import("@/lib/user-state");
 // It keeps the Discord client it makes, and role.test.ts needs its own.
 spyOn(await import("@/modules/discord-live/role"), "grantLiveRole").mockResolvedValue("skipped");
@@ -91,7 +91,7 @@ spyOn(userStateService, "resetStreamStates").mockResolvedValue(undefined as neve
 spyOn(userStateService, "setMany").mockImplementation((async (userId: string) => void workedFor.push(["user state", userId])) as never);
 
 afterAll(() => {
-  viewerCountPoller.stopPolling("b1");
+  liveStreamWatcher.unwatch("b1");
   mock.restore();
 });
 
@@ -101,7 +101,7 @@ test("whose channel went live is looked up once, for every step", async () => {
 
   const event = { id: "s1", type: "live", broadcaster_user_id: "b1", broadcaster_user_name: "Streamer", started_at: stream.started_at };
   expect(await registry.processTwitchEvent("stream.online", event as never, { broadcaster_user_id: "b1" }, new Date())).toBe("done");
-  // The Discord step and the poller's first round go on after the handler.
+  // The Discord step and the watcher's first round go on after the handler.
   await Bun.sleep(5);
 
   expect(ownerLookups).toEqual(["integration"]);

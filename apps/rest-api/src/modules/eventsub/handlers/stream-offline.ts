@@ -8,7 +8,7 @@ import { bestEffort } from "@/modules/streams/best-effort";
 import { finishStream } from "@/modules/streams/finish-stream";
 import { markStreamOffline } from "@/modules/streams/offline-marker";
 import { dropOnline } from "@/modules/streams/pending-online";
-import { viewerCountPoller } from "@/modules/streams/viewer-count-poller";
+import { liveStreamWatcher } from "@/modules/streams/live-stream-watcher";
 
 /** Waits between tries of reading the live row, which every step below depends on. */
 const LIVE_ROW_READ_DELAYS_MS = [1_000, 5_000, 15_000];
@@ -27,7 +27,7 @@ export const handleStreamOffline = async (
   await dropOnline(broadcasterId, endedAt);
 
   // The event carries no stream id; read it while the live row still says live.
-  // When it can't be read, the viewer poller ends the stream.
+  // When it can't be read, the watcher ends the stream.
   const row = await bestEffort("eventsub.stream-offline.live-row", userId, async () => ({
     live: await retry(() => getLiveStream(supabase, broadcasterId), readDelays),
   }));
@@ -57,15 +57,15 @@ export const handleStreamOffline = async (
       markBroadcasterOffline(supabase, broadcasterId, endedAt, ofStream),
     );
 
-    // The viewer poller clears the live row itself once Twitch stops listing
+    // The watcher clears the live row itself once Twitch stops listing
     // the stream, so when the write above failed one has to be running.
     if (cleared) {
-      viewerCountPoller.stopPolling(broadcasterId, ofStream);
-    } else if (cleared === undefined && streamId && !viewerCountPoller.isPolling(broadcasterId)) {
-      viewerCountPoller.startPolling({ broadcasterId, userId, streamId });
+      liveStreamWatcher.unwatch(broadcasterId, ofStream);
+    } else if (cleared === undefined && streamId && !liveStreamWatcher.isWatching(broadcasterId)) {
+      liveStreamWatcher.watch({ broadcasterId, userId, streamId });
     }
 
-    // The poller cleared the row first and finishes the stream itself, or a
+    // The watcher cleared the row first and finishes the stream itself, or a
     // newer stream is live by now: nothing left to do for this event.
     if (cleared === false) return;
   }

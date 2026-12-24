@@ -50,7 +50,7 @@ mock.module("@repo/supabase/queries/discord/discord", () => ({
 mock.module("@repo/supabase/queries/users/identity", () => ({
   getUserIdentity: async () => identity,
 }));
-// Same export set as viewer-count-poller.test.ts: bun's mock.module is
+// Same export set as live-stream-watcher.test.ts: bun's mock.module is
 // process-wide, so every file mocking this module must agree on its shape.
 // Spread the real exports: bun shares module mocks across test files.
 const realUserQueries = await import("@repo/supabase/queries/users/user");

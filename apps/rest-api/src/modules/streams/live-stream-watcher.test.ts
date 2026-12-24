@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, mock, setSystemTime, spyOn } from "bun:test";
 
 /**
- * Drives the poller through `tick()` directly; the 5-minute interval never
+ * Drives the watcher through `tick()` directly; the 5-minute interval never
  * fires inside a test. Every collaborator is a mock with a small mutable
  * control surface below, reset before each case.
  */
@@ -82,7 +82,7 @@ mock.module("@repo/supabase/queries/stream/live-status", () => ({
     return offlineResult();
   },
 }));
-// Spread the real exports: clip-sync imports more of this module than the poller.
+// Spread the real exports: clip-sync imports more of this module than the watcher.
 const realVods = await import("@repo/supabase/queries/stream/vods");
 mock.module("@repo/supabase/queries/stream/vods", () => ({
   ...realVods,
@@ -128,7 +128,7 @@ mock.module("@repo/twitch-api", () => ({
 
 const { backgroundWork } = await import("@/lib/background-work");
 
-let poller: typeof import("@/modules/streams/viewer-count-poller").viewerCountPoller;
+let watcher: typeof import("@/modules/streams/live-stream-watcher").liveStreamWatcher;
 let clipWindowStart: typeof import("@/modules/streams/live-clips").clipWindowStart;
 
 beforeAll(async () => {
@@ -143,8 +143,8 @@ beforeAll(async () => {
     finished.push(ended);
   });
 
-  const mod = await import("@/modules/streams/viewer-count-poller");
-  poller = mod.viewerCountPoller;
+  const mod = await import("@/modules/streams/live-stream-watcher");
+  watcher = mod.liveStreamWatcher;
   ({ clipWindowStart } = await import("@/modules/streams/live-clips"));
 });
 
@@ -155,12 +155,12 @@ afterAll(() => {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
 
 /**
- * startPolling fires a tick of its own; wait for it so cases start from a
+ * watch fires a tick of its own; wait for it so cases start from a
  * clean slate. Defaults to a stream that already has its video id, so the
  * backfill stays out of cases that aren't about it.
  */
 const start = async (broadcasterId = BROADCASTER, streamId = STREAM_ID, videoId: string | null | undefined = "v0") => {
-  poller.startPolling({ broadcasterId, userId: "u1", streamId, videoId });
+  watcher.watch({ broadcasterId, userId: "u1", streamId, videoId });
   await settle();
 };
 
@@ -191,7 +191,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  for (const id of [BROADCASTER, "b2", "b3"]) if (poller.isPolling(id)) poller.stopPolling(id);
+  for (const id of [BROADCASTER, "b2", "b3"]) if (watcher.isWatching(id)) watcher.unwatch(id);
   setSystemTime();
 });
 
@@ -230,7 +230,7 @@ describe("clip window per tick", () => {
     await start();
 
     setSystemTime(new Date("2026-09-20T11:05:00.000Z"));
-    await poller.tick(BROADCASTER);
+    await watcher.tick(BROADCASTER);
 
     expect(clipCalls[1]).toMatchObject({
       started_at: "2026-09-20T10:45:00.000Z",
@@ -244,12 +244,12 @@ describe("clip window per tick", () => {
     upsertFails = true;
     clipPages = [{ data: clips("c1"), pagination: {} }];
     setSystemTime(new Date("2026-09-20T11:05:00.000Z"));
-    await poller.tick(BROADCASTER);
-    expect(reported).toContain("viewer-count-poller.clips");
+    await watcher.tick(BROADCASTER);
+    expect(reported).toContain("live-stream-watcher.clips");
 
     upsertFails = false;
     setSystemTime(new Date("2026-09-20T11:10:00.000Z"));
-    await poller.tick(BROADCASTER);
+    await watcher.tick(BROADCASTER);
 
     // Window still anchored on the 11:00 pull, not the failed 11:05 one.
     expect(clipCalls[2]).toMatchObject({ started_at: "2026-09-20T10:45:00.000Z" });
@@ -273,7 +273,7 @@ describe("clip window per tick", () => {
     expect(clipCalls).toHaveLength(5);
 
     setSystemTime(new Date("2026-09-20T11:05:00.000Z"));
-    await poller.tick(BROADCASTER);
+    await watcher.tick(BROADCASTER);
     expect(clipCalls[5]).toMatchObject({ started_at: "2026-09-20T10:45:00.000Z" });
   });
 
@@ -289,38 +289,38 @@ describe("clip window per tick", () => {
     preferencesFail = true;
     await start();
 
-    expect(reported).toEqual(["viewer-count-poller.clips"]);
+    expect(reported).toEqual(["live-stream-watcher.clips"]);
     expect(clipCalls).toHaveLength(0);
     expect(viewerInserts).toHaveLength(1);
   });
 });
 
 describe("stale ticks", () => {
-  it("does not record a viewer sample after stopPolling", async () => {
+  it("does not record a viewer sample after unwatch", async () => {
     await start();
 
     let release!: () => void;
     streamResult = () => new Promise((resolve) => (release = () => resolve(liveStream())));
 
-    const inflight = poller.tick(BROADCASTER);
+    const inflight = watcher.tick(BROADCASTER);
     await settle();
-    poller.stopPolling(BROADCASTER);
+    watcher.unwatch(BROADCASTER);
     release();
     await inflight;
 
     expect(viewerInserts).toHaveLength(1);
   });
 
-  it("does not upsert clips after stopPolling mid-pull", async () => {
+  it("does not upsert clips after unwatch mid-pull", async () => {
     await start();
 
     let release!: () => void;
     formatGate = new Promise((resolve) => (release = resolve));
     clipPages = [{ data: clips("c1"), pagination: {} }];
 
-    const inflight = poller.tick(BROADCASTER);
+    const inflight = watcher.tick(BROADCASTER);
     await settle();
-    poller.stopPolling(BROADCASTER);
+    watcher.unwatch(BROADCASTER);
     release();
     await inflight;
 
@@ -333,9 +333,9 @@ describe("stale ticks", () => {
 
     const gate = Promise.withResolvers<void>();
     preferencesGate = gate.promise;
-    const inflight = poller.tick(BROADCASTER);
+    const inflight = watcher.tick(BROADCASTER);
     await settle();
-    poller.stopPolling(BROADCASTER);
+    watcher.unwatch(BROADCASTER);
     clipPages = [{ data: clips("c1"), pagination: {} }];
     gate.resolve();
     await inflight;
@@ -349,7 +349,7 @@ describe("stale ticks", () => {
 
     let release!: () => void;
     streamResult = () => new Promise((resolve) => (release = () => resolve(liveStream())));
-    const inflight = poller.tick(BROADCASTER);
+    const inflight = watcher.tick(BROADCASTER);
     await settle();
 
     streamResult = async () => liveStream("s2");
@@ -360,17 +360,17 @@ describe("stale ticks", () => {
     await inflight;
 
     expect(viewerInserts).toHaveLength(insertsAfterRestart);
-    expect(poller.isPolling(BROADCASTER)).toBe(true);
+    expect(watcher.isWatching(BROADCASTER)).toBe(true);
   });
 });
 
-describe("stopPolling", () => {
-  it("leaves the poller of another stream running when it names one", async () => {
+describe("unwatch", () => {
+  it("keeps watching another stream when it names one", async () => {
     await start();
-    poller.stopPolling(BROADCASTER, "s0");
-    expect(poller.isPolling(BROADCASTER)).toBe(true);
-    poller.stopPolling(BROADCASTER, STREAM_ID);
-    expect(poller.isPolling(BROADCASTER)).toBe(false);
+    watcher.unwatch(BROADCASTER, "s0");
+    expect(watcher.isWatching(BROADCASTER)).toBe(true);
+    watcher.unwatch(BROADCASTER, STREAM_ID);
+    expect(watcher.isWatching(BROADCASTER)).toBe(false);
   });
 });
 
@@ -379,43 +379,43 @@ describe("stream lookup misses", () => {
     await start();
 
     streamResult = async () => undefined;
-    await poller.tick(BROADCASTER);
-    expect(poller.isPolling(BROADCASTER)).toBe(true);
-    await poller.tick(BROADCASTER);
-    expect(poller.isPolling(BROADCASTER)).toBe(true);
-    await poller.tick(BROADCASTER);
-    expect(poller.isPolling(BROADCASTER)).toBe(false);
+    await watcher.tick(BROADCASTER);
+    expect(watcher.isWatching(BROADCASTER)).toBe(true);
+    await watcher.tick(BROADCASTER);
+    expect(watcher.isWatching(BROADCASTER)).toBe(true);
+    await watcher.tick(BROADCASTER);
+    expect(watcher.isWatching(BROADCASTER)).toBe(false);
   });
 
   it("resets the miss count on a hit", async () => {
     await start();
 
     streamResult = async () => undefined;
-    await poller.tick(BROADCASTER);
-    await poller.tick(BROADCASTER);
+    await watcher.tick(BROADCASTER);
+    await watcher.tick(BROADCASTER);
     streamResult = async () => liveStream();
-    await poller.tick(BROADCASTER);
+    await watcher.tick(BROADCASTER);
     streamResult = async () => undefined;
-    await poller.tick(BROADCASTER);
-    await poller.tick(BROADCASTER);
+    await watcher.tick(BROADCASTER);
+    await watcher.tick(BROADCASTER);
 
-    expect(poller.isPolling(BROADCASTER)).toBe(true);
+    expect(watcher.isWatching(BROADCASTER)).toBe(true);
   });
 
   it("stops when Twitch reports a different stream id", async () => {
     await start();
 
     streamResult = async () => liveStream("s2");
-    await poller.tick(BROADCASTER);
+    await watcher.tick(BROADCASTER);
 
-    expect(poller.isPolling(BROADCASTER)).toBe(false);
+    expect(watcher.isWatching(BROADCASTER)).toBe(false);
     expect(viewerInserts).toHaveLength(1);
   });
 
   const missAt = async (time: string) => {
     streamResult = async () => undefined;
     setSystemTime(new Date(`2026-09-20T${time}.000Z`));
-    await poller.tick(BROADCASTER);
+    await watcher.tick(BROADCASTER);
   };
 
   it("ends the stream after three misses, at the time of the first one", async () => {
@@ -434,7 +434,7 @@ describe("stream lookup misses", () => {
   it("ends the old stream when Twitch reports a different stream id", async () => {
     await start();
     streamResult = async () => liveStream("s2");
-    await poller.tick(BROADCASTER);
+    await watcher.tick(BROADCASTER);
 
     expect(offlineWrites).toEqual([[STREAM_ID, "2026-09-20T11:00:00.000Z"]]);
     expect(finished).toHaveLength(1);
@@ -444,35 +444,35 @@ describe("stream lookup misses", () => {
     await start();
     offlineResult = async () => false;
     streamResult = async () => liveStream("s2");
-    await poller.tick(BROADCASTER);
+    await watcher.tick(BROADCASTER);
 
-    expect(poller.isPolling(BROADCASTER)).toBe(false);
+    expect(watcher.isWatching(BROADCASTER)).toBe(false);
     expect(finished).toHaveLength(0);
   });
 
-  it("keeps polling when the live row can't be cleared, and tries again next round", async () => {
+  it("keeps watching when the live row can't be cleared, and tries again next round", async () => {
     await start();
     offlineResult = async () => {
       throw new Error("db down");
     };
     for (const time of ["11:05:00", "11:10:00", "11:15:00"]) await missAt(time);
-    expect(poller.isPolling(BROADCASTER)).toBe(true);
-    expect(reported).toEqual(["viewer-count-poller.record"]);
+    expect(watcher.isWatching(BROADCASTER)).toBe(true);
+    expect(reported).toEqual(["live-stream-watcher.record"]);
 
     offlineResult = async () => true;
     await missAt("11:20:00");
-    expect(poller.isPolling(BROADCASTER)).toBe(false);
+    expect(watcher.isWatching(BROADCASTER)).toBe(false);
     expect(finished).toHaveLength(1);
   });
 
   it("leaves the end of the stream to stream.offline when that lands first", async () => {
     await start();
     offlineResult = async () => {
-      poller.stopPolling(BROADCASTER);
+      watcher.unwatch(BROADCASTER);
       return true;
     };
     streamResult = async () => liveStream("s2");
-    await poller.tick(BROADCASTER);
+    await watcher.tick(BROADCASTER);
 
     expect(finished).toHaveLength(0);
   });
@@ -486,14 +486,14 @@ describe("video id backfill", () => {
     expect(lookupCalls).toBe(1);
     expect(videoIdWrites).toEqual([[STREAM_ID, "v1"]]);
 
-    await poller.tick(BROADCASTER);
+    await watcher.tick(BROADCASTER);
     expect(lookupCalls).toBe(1);
     expect(videoIdWrites).toHaveLength(1);
   });
 
   it("gives up after the lookup budget when the channel has VODs off", async () => {
     await start(BROADCASTER, STREAM_ID, null);
-    for (let i = 0; i < 8; i++) await poller.tick(BROADCASTER);
+    for (let i = 0; i < 8; i++) await watcher.tick(BROADCASTER);
 
     expect(lookupCalls).toBe(6);
     expect(videoIdWrites).toHaveLength(0);
@@ -502,7 +502,7 @@ describe("video id backfill", () => {
 
   it("does nothing when stream.online already found the video", async () => {
     await start(BROADCASTER, STREAM_ID, "v1");
-    await poller.tick(BROADCASTER);
+    await watcher.tick(BROADCASTER);
 
     expect(lookupCalls).toBe(0);
     expect(videoIdWrites).toHaveLength(0);
@@ -511,9 +511,9 @@ describe("video id backfill", () => {
   it("reads the row after a restart and skips Twitch when it already has a video", async () => {
     liveRows = [{ broadcaster_id: BROADCASTER, stream_id: STREAM_ID, user_id: "u1" }];
     dbVideoId = "v1";
-    await poller.resume();
+    await watcher.resume();
     await settle();
-    await poller.tick(BROADCASTER);
+    await watcher.tick(BROADCASTER);
 
     expect(lookupCalls).toBe(0);
     expect(videoIdWrites).toHaveLength(0);
@@ -523,21 +523,21 @@ describe("video id backfill", () => {
     liveRows = [{ broadcaster_id: BROADCASTER, stream_id: STREAM_ID, user_id: "u1" }];
     dbVideoId = null;
     lookupResult = async () => "v1";
-    await poller.resume();
+    await watcher.resume();
     await settle();
 
     expect(lookupCalls).toBe(1);
     expect(videoIdWrites).toEqual([[STREAM_ID, "v1"]]);
   });
 
-  it("does not write the video id after stopPolling mid-lookup", async () => {
+  it("does not write the video id after unwatch mid-lookup", async () => {
     await start(BROADCASTER, STREAM_ID, null);
 
     let release!: () => void;
     lookupResult = () => new Promise((resolve) => (release = () => resolve("v1")));
-    const inflight = poller.tick(BROADCASTER);
+    const inflight = watcher.tick(BROADCASTER);
     await settle();
-    poller.stopPolling(BROADCASTER);
+    watcher.unwatch(BROADCASTER);
     release();
     await inflight;
 
@@ -554,7 +554,7 @@ describe("video id backfill", () => {
 });
 
 describe("resume", () => {
-  it("starts one poller per live row", async () => {
+  it("watches the stream of every live row", async () => {
     liveRows = [
       { broadcaster_id: "b2", stream_id: "s2", user_id: "u2" },
       { broadcaster_id: "b3", stream_id: "s3", user_id: "u3" },
@@ -562,23 +562,23 @@ describe("resume", () => {
     // Twitch answers with each broadcaster's own stream id.
     const nextStreamId = ["s2", "s3"];
     streamResult = async () => liveStream(nextStreamId.shift());
-    await poller.resume();
+    await watcher.resume();
     await settle();
 
-    expect(poller.isPolling("b2")).toBe(true);
-    expect(poller.isPolling("b3")).toBe(true);
-    expect(poller.getActivePollerCount()).toBe(2);
+    expect(watcher.isWatching("b2")).toBe(true);
+    expect(watcher.isWatching("b3")).toBe(true);
+    expect(watcher.watchedCount()).toBe(2);
   });
 
-  it("keeps the same stream's poller and replaces one for a new stream", async () => {
+  it("keeps the record of the same stream and replaces it for a new one", async () => {
     await start();
-    poller.startPolling({ broadcasterId: BROADCASTER, userId: "u1", streamId: STREAM_ID });
-    expect(poller.getActivePollerCount()).toBe(1);
+    watcher.watch({ broadcasterId: BROADCASTER, userId: "u1", streamId: STREAM_ID });
+    expect(watcher.watchedCount()).toBe(1);
 
     streamResult = async () => liveStream("s2");
     await start(BROADCASTER, "s2");
-    expect(poller.getActivePollerCount()).toBe(1);
-    expect(poller.isPolling(BROADCASTER)).toBe(true);
+    expect(watcher.watchedCount()).toBe(1);
+    expect(watcher.isWatching(BROADCASTER)).toBe(true);
   });
 });
 
@@ -588,9 +588,9 @@ describe("stop", () => {
     streamResult = () => answer.promise;
     const cleared = spyOn(globalThis, "clearInterval");
     await start();
-    expect(backgroundWork.running()).toEqual([{ context: "viewer-count-poller.start", userId: "u1", streamId: STREAM_ID }]);
+    expect(backgroundWork.running()).toEqual([{ context: "live-stream-watcher.start", userId: "u1", streamId: STREAM_ID }]);
 
-    await poller.stop();
+    await watcher.stop();
     expect(cleared).toHaveBeenCalledTimes(1);
     cleared.mockRestore();
 

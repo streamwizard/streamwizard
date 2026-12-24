@@ -6,7 +6,7 @@ import type { TwitchApi } from "@repo/twitch-api";
 import type { StreamOnlineEvent } from "@repo/schemas/eventsub/stream";
 import { streamEventsLogger } from "@repo/logger";
 import type { RestApiHandlerContext } from "@/modules/eventsub/registry";
-import { viewerCountPoller } from "@/modules/streams/viewer-count-poller";
+import { liveStreamWatcher } from "@/modules/streams/live-stream-watcher";
 import { retry } from "@/lib/retry";
 import { setStreamUserState } from "@/lib/user-state";
 import { logStreamOnlineFailed } from "@/lib/platform-events";
@@ -71,7 +71,7 @@ export const handleStreamOnline = async (
     logStreamOnlineFailed(event.broadcaster_user_id, "ended_before_tracked", event.id, waitedSeconds);
 
   // Bailing out abandons the whole stream.online pipeline — no stream row, no
-  // live status, no user_state, no viewer polling — while returning normally.
+  // live status, no user_state, no viewer counts — while returning normally.
   // An offline that landed while we waited means the stream ended straight
   // away (a quick restart): expected, so no Sentry. Checked even when Helix
   // did return the stream, so a late answer can't mark the channel live again
@@ -110,7 +110,7 @@ export const handleStreamOnline = async (
 
   // The archive video is optional. VODs may be off for this channel, or Helix
   // may not list the archive for a few minutes yet. Either way the stream is
-  // tracked; the viewer poller and stream.offline keep trying to fill it in.
+  // tracked; the watcher and stream.offline keep trying to fill it in.
   const attached = await bestEffort(
     "eventsub.stream-online.video-id",
     userId,
@@ -144,14 +144,14 @@ export const handleStreamOnline = async (
     return true;
   }, writeDelays);
   if (!markedLive) return logEndedEarly();
-  const polled = { broadcasterId: stream.user_id, userId, streamId: stream.id, videoId };
+  const live = { broadcasterId: stream.user_id, userId, streamId: stream.id, videoId };
 
   // Durable copy for overlays that were NOT connected when this fired.
   await setStreamUserState(userId, { id: stream.id, startedAt: stream.started_at });
 
   // stream.offline landed while the two writes above were under way. It did
   // its own clean-up, which they may have undone: clear them again and stop.
-  // A row that can't be cleared gets the poller, which ends the stream itself.
+  // A row that can't be cleared gets the watcher, which ends the stream itself.
   if (wentOffline()) {
     await setStreamUserState(userId, null);
     const cleared = await bestEffort(
@@ -163,12 +163,11 @@ export const handleStreamOnline = async (
       },
       { streamId: stream.id },
     );
-    if (!cleared) viewerCountPoller.startPolling(polled);
+    if (!cleared) liveStreamWatcher.watch(live);
     return;
   }
 
-  // Start polling viewer counts for this stream
-  viewerCountPoller.startPolling(polled);
+  liveStreamWatcher.watch(live);
 
   await bestEffort("eventsub.stream-online.log-event", userId, () =>
     streamEventsLogger.logTwitchEvent({

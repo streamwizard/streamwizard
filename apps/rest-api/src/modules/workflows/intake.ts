@@ -31,7 +31,7 @@ export function streamWentLive(userId: string, stream: { id: string; user_id: st
 
 /**
  * "I go offline", once per stream when we know it, else once a minute per
- * channel. `endedAt` can be a while ago: the viewer poller ends a stream whose
+ * channel. `endedAt` can be a while ago: the watcher ends a stream whose
  * stream.offline never came, and the engine starts nothing for what is long past.
  */
 export function streamWentOffline(userId: string, broadcasterId: string, streamId: string | null, endedAt: Date): Promise<void> {

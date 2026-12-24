@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, mock, spyOn } fr
 /**
  * Drives handleStreamOnline with every collaborator mocked. The cases pin
  * down three things: a missing archive video is not a failure (the stream row,
- * live status and poller all happen without it), an empty or failed Helix
+ * live status and watcher all happen without it), an empty or failed Helix
  * answer is retried before the handler gives up, and one failed write never
  * costs the rest of the stream's tracking.
  */
@@ -28,7 +28,7 @@ let lookupResult: string | null;
 let vodUpserts: Record<string, unknown>[];
 let videoIdWrites: [string, string][];
 let liveStatusUpserts: Record<string, unknown>[];
-let pollerStarts: unknown[];
+let watched: unknown[];
 let failures: unknown[][];
 let reported: string[];
 let livePosts: unknown[];
@@ -126,9 +126,9 @@ let handleStreamOnline: typeof import("@/modules/eventsub/handlers/stream-online
 beforeAll(async () => {
   // Spies, not mock.module: these modules have test files of their own, which
   // need the real ones back when they run after this file.
-  const { viewerCountPoller } = await import("@/modules/streams/viewer-count-poller");
-  spyOn(viewerCountPoller, "startPolling").mockImplementation((started) => {
-    pollerStarts.push(started);
+  const { liveStreamWatcher } = await import("@/modules/streams/live-stream-watcher");
+  spyOn(liveStreamWatcher, "watch").mockImplementation((started) => {
+    watched.push(started);
   });
   spyOn(await import("@/modules/streams/offline-marker"), "wentOfflineSince").mockImplementation((_broadcasterId, since) => {
     offlineSince.push(since);
@@ -160,7 +160,7 @@ beforeEach(() => {
   vodUpserts = [];
   videoIdWrites = [];
   liveStatusUpserts = [];
-  pollerStarts = [];
+  watched = [];
   failures = [];
   reported = [];
   livePosts = [];
@@ -200,8 +200,8 @@ const noWait = [0, 0, 0, 0];
 const happenedBy = new Date("2026-09-20T10:00:05.000Z");
 const context = (api = twitchApi()) => ({ twitchApi: api, userId: "u1", happenedBy });
 
-/** What the poller is started with for this stream. */
-const polled = (videoId: string | null) => ({ broadcasterId: "b1", userId: "u1", streamId: "s1", videoId });
+/** What the watcher is given for this stream. */
+const live = (videoId: string | null) => ({ broadcasterId: "b1", userId: "u1", streamId: "s1", videoId });
 
 describe("handleStreamOnline", () => {
   it("tracks the stream without an archive video", async () => {
@@ -211,7 +211,7 @@ describe("handleStreamOnline", () => {
     expect(videoIdWrites).toHaveLength(0);
     expect(liveStatusUpserts).toHaveLength(1);
     expect(livePosts).toEqual([stream]);
-    expect(pollerStarts).toEqual([polled(null)]);
+    expect(watched).toEqual([live(null)]);
     expect(failures).toHaveLength(0);
     expect(reported).toHaveLength(0);
   });
@@ -241,7 +241,7 @@ describe("handleStreamOnline", () => {
 
     expect(vodUpserts).toHaveLength(1);
     expect(videoIdWrites).toEqual([["s1", "v1"]]);
-    expect(pollerStarts).toEqual([polled("v1")]);
+    expect(watched).toEqual([live("v1")]);
   });
 
   it("retries until Twitch lists the stream", async () => {
@@ -251,7 +251,7 @@ describe("handleStreamOnline", () => {
     expect(lookups).toBe(3);
     expect(vodUpserts).toHaveLength(1);
     expect(liveStatusUpserts).toHaveLength(1);
-    expect(pollerStarts).toEqual([polled(null)]);
+    expect(watched).toEqual([live(null)]);
     expect(failures).toHaveLength(0);
     expect(reported).toHaveLength(0);
   });
@@ -262,7 +262,7 @@ describe("handleStreamOnline", () => {
 
     expect(lookups).toBe(2);
     expect(liveStatusUpserts).toHaveLength(1);
-    expect(pollerStarts).toEqual([polled(null)]);
+    expect(watched).toEqual([live(null)]);
     expect(failures).toHaveLength(0);
     expect(reported).toHaveLength(0);
   });
@@ -289,7 +289,7 @@ describe("handleStreamOnline", () => {
 
     expect(vodUpserts).toHaveLength(1);
     expect(liveStatusUpserts).toHaveLength(1);
-    expect(pollerStarts).toHaveLength(1);
+    expect(watched).toHaveLength(1);
   });
 
   it.each(["setVodVideoId", "logTwitchEvent"])("tracks the stream when %s fails", async (step) => {
@@ -298,8 +298,8 @@ describe("handleStreamOnline", () => {
     await handleStreamOnline(event, context());
 
     expect(liveStatusUpserts).toHaveLength(1);
-    // Without the video on the row, the poller has to keep looking for it.
-    expect(pollerStarts).toEqual([polled(step === "setVodVideoId" ? null : "v1")]);
+    // Without the video on the row, the watcher has to keep looking for it.
+    expect(watched).toEqual([live(step === "setVodVideoId" ? null : "v1")]);
     expect(livePosts).toEqual([stream]);
   });
 
@@ -308,7 +308,7 @@ describe("handleStreamOnline", () => {
     await handleStreamOnline(event, context(), noWait, noWait);
 
     expect(liveStatusUpserts).toHaveLength(0);
-    expect(pollerStarts).toHaveLength(0);
+    expect(watched).toHaveLength(0);
     expect(livePosts).toHaveLength(0);
     expect(failures).toEqual([["b1", "ended_before_tracked", "s1", 0]]);
   });
@@ -319,7 +319,7 @@ describe("handleStreamOnline", () => {
 
     expect(cleared).toEqual([["b1", "s1"]]);
     expect(userStates.at(-1)).toBeNull();
-    expect(pollerStarts).toHaveLength(0);
+    expect(watched).toHaveLength(0);
     expect(livePosts).toHaveLength(0);
   });
 
@@ -329,15 +329,15 @@ describe("handleStreamOnline", () => {
     await handleStreamOnline(event, context(), noWait, noWait);
 
     expect(cleared).toEqual([["b1", "s1"]]);
-    expect(pollerStarts).toHaveLength(0);
+    expect(watched).toHaveLength(0);
   });
 
-  it("starts the poller to clear the live row when that keeps failing", async () => {
+  it("starts the watcher to clear the live row when that keeps failing", async () => {
     offlineDuringLiveWrite = true;
     failing = { markBroadcasterOffline: 100 };
     await handleStreamOnline(event, context(), noWait, noWait);
 
-    expect(pollerStarts).toEqual([polled(null)]);
+    expect(watched).toEqual([live(null)]);
     expect(livePosts).toHaveLength(0);
   });
 
@@ -353,7 +353,7 @@ describe("handleStreamOnline", () => {
     expect(lookups).toBe(noWait.length + 1);
     expect(vodUpserts).toHaveLength(0);
     expect(liveStatusUpserts).toHaveLength(0);
-    expect(pollerStarts).toHaveLength(0);
+    expect(watched).toHaveLength(0);
     expect(failures).toEqual([["b1", "stream_not_found", "s1", 0]]);
     expect(livePosts).toHaveLength(0);
     expect(reported).toEqual(["eventsub.stream-online"]);
@@ -376,7 +376,7 @@ describe("handleStreamOnline", () => {
     expect(lookups).toBe(2);
     expect(vodUpserts).toHaveLength(0);
     expect(liveStatusUpserts).toHaveLength(0);
-    expect(pollerStarts).toHaveLength(0);
+    expect(watched).toHaveLength(0);
     expect(failures).toEqual([["b1", "ended_before_tracked", "s1", 0]]);
     expect(livePosts).toHaveLength(0);
     expect(reported).toHaveLength(0);
@@ -388,7 +388,7 @@ describe("handleStreamOnline", () => {
     await handleStreamOnline(event, context(), noWait, noWait);
 
     expect(liveStatusUpserts).toHaveLength(0);
-    expect(pollerStarts).toHaveLength(0);
+    expect(watched).toHaveLength(0);
     expect(failures).toEqual([["b1", "ended_before_tracked", "s1", 0]]);
     expect(livePosts).toHaveLength(0);
   });

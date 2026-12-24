@@ -23,8 +23,8 @@ export interface EndedStream {
 /**
  * Everything that follows from a stream being over, once its live status is
  * cleared: user state, the Discord post and role, the "I go offline"
- * workflows, the archive video and the full clip sync. Run by stream.offline, and by the viewer poller when that
- * event never came or failed.
+ * workflows, the archive video and the full clip sync. Run by stream.offline,
+ * and by the live stream watcher when that event never came or failed.
  */
 export async function finishStream({ broadcasterId, userId, streamId, endedAt }: EndedStream, twitchApi: TwitchApi): Promise<void> {
   // Flip the go-live post in Discord to "ended" and take the live role away.
@@ -37,7 +37,7 @@ export async function finishStream({ broadcasterId, userId, streamId, endedAt }:
 
   await setStreamUserState(userId, null, endedAt);
 
-  // Last chance to attach the archive video to the stream row. The poller
+  // Last chance to attach the archive video to the stream row. The watcher
   // gives up after a while; this runs before the clip sync below so clips
   // link to the video when it exists. Best-effort: the stream is tracked
   // either way.

@@ -6,7 +6,7 @@ import { Reveal, RevealGroup } from "@/components/public/common/reveal";
  * The method, spelled out (SW-308). The sections above show what the page
  * says; this one says where each number comes from and how the verdict is
  * scored, in the same terms the code uses (lib/analytics/hourly-buckets.ts
- * and the rest-api viewer count poller), plus two worked reads so the rules
+ * and the rest-api live stream watcher), plus two worked reads so the rules
  * land on a stream that looks like a real one. Every figure here has to stay
  * true to that code: the five minute sample, the two-half score, no chat.
  */
