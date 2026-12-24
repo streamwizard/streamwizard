@@ -9,7 +9,7 @@
     "start": "next start",
     "lint": "eslint",
     "check-types": "SKIP_ENV_VALIDATION=1 next typegen && tsc --noEmit",
-    "test": "bun test --parallel",
+    "test": "bun test --parallel=2",
     "e2e:build": "bun e2e/build.ts",
     "e2e": "playwright test -c e2e"
   },
