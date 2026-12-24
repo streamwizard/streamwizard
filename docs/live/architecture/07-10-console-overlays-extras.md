@@ -24,7 +24,7 @@ Phone ◄══ obs-websocket v5 (requests and events) ══► node: /obs/inst
 ```
 
 - rest-api is the gatekeeper at connect time: Supabase session, the
-  user's running instance, rate limit. It signs a 60 s node token with
+  user's running instance, the Cloud OBS plan, rate limit. It signs a 60 s node token with
   scope `obs:command`, the instance id and the user id (`sub`), and
   swaps it at the node for a single-use ticket.
 - The phone never holds the OBS password, a node token or the node key.
