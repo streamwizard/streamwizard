@@ -1,12 +1,12 @@
--- Diagnostics bundles of the StreamWizard Live app (20270227110000): only staff
--- with an authenticator code from the last 12 hours read the table and the
--- files in the bucket. The owner reads and writes nothing, only the service role
--- writes, and deleting the account's data takes the rows with it.
+-- Diagnostics bundles of the StreamWizard Live app (20270227110000): nobody but
+-- the service role reads or writes the table and the files in the bucket, an admin
+-- with an authenticator code included (web-admin logs who opens a bundle).
+-- Deleting the account's data takes the rows with it.
 -- Run: supabase test db --local
 -- Everything happens inside one transaction that is rolled back.
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(32);
+SELECT plan(30);
 
 -- Fixtures (as postgres). handle_new_user creates the public.users rows.
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
@@ -43,8 +43,12 @@ GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA pg_temp TO anon, authenticated, service
 -- What the migration made ---------------------------------------------------------
 SELECT ok((SELECT relrowsecurity FROM pg_class WHERE oid = 'public.live_diagnostics'::regclass), 'the table has row-level security on');
 SELECT ok((SELECT relrowsecurity FROM pg_class WHERE oid = 'storage.objects'::regclass), 'storage.objects has row-level security on');
-SELECT results_eq($$SELECT public, file_size_limit FROM storage.buckets WHERE id = 'live-diagnostics'$$,
-  $$VALUES (false, 26214400::bigint)$$, 'the bucket is private and takes files of 25 MiB at most');
+SELECT results_eq($$SELECT public, file_size_limit, allowed_mime_types FROM storage.buckets WHERE id = 'live-diagnostics'$$,
+  $$VALUES (false, 26214400::bigint, ARRAY['application/gzip'])$$, 'the bucket is private and takes gzip files of 25 MiB at most');
+SELECT is_empty($$SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = 'live_diagnostics'$$, 'no policy lets anyone into the table');
+SELECT is_empty(
+  $$SELECT r, p FROM unnest(ARRAY['anon', 'authenticated']) r, unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']) p
+    WHERE has_table_privilege(r, 'public.live_diagnostics', p)$$, 'and no grant does');
 
 -- The service role writes ---------------------------------------------------------
 SET LOCAL ROLE service_role;
@@ -57,6 +61,7 @@ SELECT lives_ok(
   'the service role stores bundles');
 SELECT results_eq($$SELECT DISTINCT expires_at - created_at FROM public.live_diagnostics WHERE ref IN ('SWD-7K3M-Q9XA', 'SWD-8K3M-Q9XA')$$,
   $$VALUES (interval '30 days')$$, 'a bundle expires after 30 days');
+SELECT results_eq('SELECT pg_temp.refs()', ARRAY['SWD-7K3M-Q9XA', 'SWD-8K3M-Q9XA'], 'and reads every bundle');
 RESET ROLE;
 INSERT INTO storage.objects (bucket_id, name) VALUES
   ('live-diagnostics', 'd1a60000-0000-4000-8000-0000000000b1/SWD-7K3M-Q9XA/info.txt.gz'),
@@ -70,14 +75,16 @@ SELECT throws_ok($$SELECT pg_temp.add('files', '''{}''')$$, '23514', NULL, 'the 
 SELECT throws_ok($$SELECT pg_temp.add('files', '(SELECT jsonb_agg(n) FROM generate_series(1, 21) n)')$$, '23514', NULL, 'of 20 files at most');
 SELECT throws_ok($$SELECT pg_temp.add('files', 'jsonb_build_array(repeat(''f'', 9000))')$$, '23514', NULL, 'and of 8 KB at most');
 
+SET LOCAL ROLE service_role;
+SELECT results_eq('SELECT count(*)::int FROM pg_temp.paths()', ARRAY[2], 'the service role reads the files');
+RESET ROLE;
+
 -- The owner, also with an authenticator code --------------------------------------
 SET LOCAL ROLE authenticated;
 SELECT pg_temp.signed_in('d1a60000-0000-4000-8000-0000000000b1');
-SELECT is_empty('SELECT pg_temp.refs()', 'the owner reads no bundles, not even their own');
+SELECT throws_ok('SELECT pg_temp.refs()', '42501', NULL, 'the owner can''t read the table, not even their own bundles');
 SELECT is_empty('SELECT pg_temp.paths()', 'the owner reads no files');
 SELECT throws_ok($$SELECT pg_temp.add('note', '''x''')$$, '42501', NULL, 'the owner can''t add a bundle');
-SELECT throws_ok('UPDATE public.live_diagnostics SET note = NULL', '42501', NULL, 'the owner can''t change one');
-SELECT throws_ok('DELETE FROM public.live_diagnostics', '42501', NULL, 'the owner can''t delete one');
 SELECT throws_ok(
   $$INSERT INTO storage.objects (bucket_id, name) VALUES ('live-diagnostics', 'd1a60000-0000-4000-8000-0000000000b1/SWD-7K3M-Q9XA/more.txt.gz')$$,
   '42501', NULL, 'the owner can''t add a file');
@@ -86,22 +93,12 @@ SELECT is_empty(
   $$WITH u AS (UPDATE storage.objects SET name = 'x' WHERE bucket_id = 'live-diagnostics' RETURNING 1) SELECT * FROM u$$,
   'the owner changes no files');
 
--- An admin without a recent authenticator code -------------------------------------
-SELECT pg_temp.signed_in('d1a60000-0000-4000-8000-0000000000a1', 'aal1');
-SELECT is_empty('SELECT pg_temp.refs()', 'an admin without a code reads no bundles');
-SELECT is_empty('SELECT pg_temp.paths()', 'an admin without a code reads no files');
-SELECT pg_temp.signed_in('d1a60000-0000-4000-8000-0000000000a1', 'aal2', '13 hours');
-SELECT is_empty('SELECT pg_temp.refs()', 'an admin whose code is 13 hours old reads no bundles');
-SELECT is_empty('SELECT pg_temp.paths()', 'an admin whose code is 13 hours old reads no files');
-
--- An admin with one ----------------------------------------------------------------
+-- An admin with an authenticator code from a minute ago -----------------------------
 SELECT pg_temp.signed_in('d1a60000-0000-4000-8000-0000000000a1');
-SELECT results_eq('SELECT pg_temp.refs()', ARRAY['SWD-7K3M-Q9XA', 'SWD-8K3M-Q9XA'], 'an admin reads every bundle');
-SELECT results_eq('SELECT pg_temp.paths()',
-  ARRAY['d1a60000-0000-4000-8000-0000000000b1/SWD-7K3M-Q9XA/info.txt.gz', 'd1a60000-0000-4000-8000-0000000000c1/SWD-8K3M-Q9XA/info.txt.gz'],
-  'and every file');
-SELECT throws_ok('DELETE FROM public.live_diagnostics', '42501', NULL, 'an admin can''t delete a bundle either');
-SELECT throws_ok('UPDATE public.live_diagnostics SET note = NULL', '42501', NULL, 'or change one');
+SELECT ok(public.is_strong_admin(), 'this is an admin with a recent code');
+SELECT throws_ok('SELECT pg_temp.refs()', '42501', NULL, 'an admin''s own session can''t read the table either');
+SELECT is_empty('SELECT pg_temp.paths()', 'and reads no files');
+SELECT throws_ok('DELETE FROM public.live_diagnostics', '42501', NULL, 'an admin can''t delete a bundle');
 SELECT is_empty(
   $$WITH u AS (UPDATE storage.objects SET name = 'x' WHERE bucket_id = 'live-diagnostics' RETURNING 1) SELECT * FROM u$$,
   'or change a file');

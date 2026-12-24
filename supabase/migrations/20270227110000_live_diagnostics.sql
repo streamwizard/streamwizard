@@ -6,10 +6,11 @@
 -- in the private bucket live-diagnostics at <user_id>/<ref>/<file name>, and
 -- adds one row here. Staff find a bundle in web-admin by its reference id.
 --
--- A bundle is personal data. Only staff read it (is_strong_admin()), and
--- rest-api's hourly clean-up deletes the row and its files after 30 days.
--- Deleting the account's data takes the rows with it (ON DELETE CASCADE); the
--- account deletion removes the files, and the clean-up whatever is left of them.
+-- A bundle is personal data. Only the service role reads it: web-admin checks for
+-- staff itself and keeps in its admin log who opened what. rest-api's hourly
+-- clean-up deletes the row and its files after 30 days. Deleting the account's
+-- data takes the rows with it (ON DELETE CASCADE); the account deletion removes
+-- the files, and the clean-up whatever is left of them.
 
 SET lock_timeout = '10s';
 
@@ -42,7 +43,7 @@ CREATE TABLE IF NOT EXISTS public.live_diagnostics (
 );
 
 COMMENT ON TABLE public.live_diagnostics IS
-  'Diagnostics bundles from the StreamWizard Live phone app, for 30 days. Staff read; only the service role writes.';
+  'Diagnostics bundles from the StreamWizard Live phone app, for 30 days. Only the service role reads and writes.';
 
 -- Backs the staff list (newest first).
 CREATE INDEX IF NOT EXISTS live_diagnostics_created_at_idx ON public.live_diagnostics (created_at DESC);
@@ -51,29 +52,16 @@ CREATE INDEX IF NOT EXISTS live_diagnostics_user_id_idx ON public.live_diagnosti
 -- Backs the clean-up.
 CREATE INDEX IF NOT EXISTS live_diagnostics_expires_at_idx ON public.live_diagnostics (expires_at);
 
--- Staff read, nobody else: no policy for the owner, and no writes but the
--- service role's.
+-- No policy and no grant for anyone who signs in, staff and the owner included.
 ALTER TABLE public.live_diagnostics ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.live_diagnostics FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.live_diagnostics TO service_role;
-GRANT SELECT ON public.live_diagnostics TO authenticated;
 
-DROP POLICY IF EXISTS live_diagnostics_admin_select ON public.live_diagnostics;
-CREATE POLICY live_diagnostics_admin_select ON public.live_diagnostics
-  FOR SELECT TO authenticated
-  USING ((SELECT public.is_strong_admin()));
-
--- The bucket is private: no public addresses. 25 MiB per file is the most
--- rest-api takes for a whole bundle.
-INSERT INTO storage.buckets (id, name, public, file_size_limit)
-VALUES ('live-diagnostics', 'live-diagnostics', false, 26214400)
-ON CONFLICT (id) DO UPDATE SET public = false, file_size_limit = EXCLUDED.file_size_limit;
-
--- The same rule for the files. storage.objects belongs to Supabase and has row
--- level security on; this migration only adds a policy to it.
-DROP POLICY IF EXISTS live_diagnostics_admin_select ON storage.objects;
-CREATE POLICY live_diagnostics_admin_select ON storage.objects
-  FOR SELECT TO authenticated
-  USING (bucket_id = 'live-diagnostics' AND (SELECT public.is_strong_admin()));
+-- The bucket is private: no public addresses, and no policy on storage.objects
+-- names it, so only the service role reaches the files. 25 MiB per file is the
+-- most rest-api takes for a whole bundle.
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES ('live-diagnostics', 'live-diagnostics', false, 26214400, ARRAY['application/gzip'])
+ON CONFLICT (id) DO UPDATE SET public = false, file_size_limit = EXCLUDED.file_size_limit, allowed_mime_types = EXCLUDED.allowed_mime_types;
 
 RESET lock_timeout;
