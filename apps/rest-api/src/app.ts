@@ -9,6 +9,7 @@ import { cors } from "hono/cors";
 import { Sentry } from "@/sentry";
 import { env } from "@/env";
 import { supabase } from "@repo/supabase";
+import { hasTwitchLogin } from "@repo/supabase/queries/users/user";
 import { createApiErrorHandler } from "@/middleware/error-handler";
 import { securityMiddleware } from "@/middleware/security";
 import { supabaseMiddleware } from "@/middleware/auth";
@@ -171,8 +172,9 @@ export function createApp(backgroundJobs: () => BackgroundJob[]): Hono {
   // The signed-in user's own auto switcher (place, frozen time, hold) for the phone app (SWIRL-491).
   app.route("/api/auto-switcher", userAutoSwitcherRoutes);
 
-  // "Delete account" in the phone app: the same steps as on the website.
-  app.route("/api/account", createAccountRoutes({ deleteAccount }));
+  // The signed-in user's account in the phone app: whether it is set up, and
+  // "Delete account" with the same steps as on the website.
+  app.route("/api/account", createAccountRoutes({ deleteAccount, isSetUp: (userId) => hasTwitchLogin(supabase, userId) }));
 
   // The StreamWizard Live phone app: its sessions, and the account's Cloud OBS.
   app.route("/api/live", liveSessionRoutes);
