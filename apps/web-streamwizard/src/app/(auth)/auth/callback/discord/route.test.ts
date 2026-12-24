@@ -1,0 +1,113 @@
+import { afterAll, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
+import { DiscordMemberNotFoundError } from "@repo/discord-api";
+import * as sentry from "@repo/sentry";
+import * as discordQueries from "@repo/supabase/queries/discord/discord";
+import * as userQueries from "@repo/supabase/queries/users/user";
+import * as tracking from "@/lib/tracking/track";
+import * as roles from "@/server/discord/roles";
+
+const DISCORD_ID = "500000000000000061";
+const SETTINGS = "/dashboard/settings/integrations";
+const discord = { provider: "discord", identity_data: { provider_id: DISCORD_ID, full_name: "streamer" } };
+const twitch = { provider: "twitch", identity_data: { provider_id: "1001", full_name: "streamer" } };
+
+/** What Supabase Auth answers for the code. */
+const exchange = mock();
+const supabase = { auth: { exchangeCodeForSession: exchange } };
+const realServer = { ...(await import("@repo/supabase/next/server")) };
+mock.module("@repo/supabase/next/server", () => ({ ...realServer, createClient: async () => supabase }));
+
+const link = spyOn(userQueries, "linkDiscordIntegration");
+const guildSettings = spyOn(discordQueries, "getGuildSettings");
+const assignRole = spyOn(roles, "assignRole");
+const track = spyOn(tracking, "track");
+const report = spyOn(sentry, "reportError");
+afterAll(() => {
+  mock.restore();
+  mock.module("@repo/supabase/next/server", () => realServer);
+});
+
+const { GET } = await import("./route");
+
+const signedIn = (...identities: unknown[]) => ({ data: { session: { user: { id: "user-1", identities } } }, error: null });
+
+/** Comes back from Discord with this query, and gives where the visitor is sent. */
+async function comeBack(query: Record<string, string>): Promise<URL> {
+  const url = `https://streamwizard.test/auth/callback/discord?${new URLSearchParams(query)}`;
+  const response = await GET(new Request(url));
+  return new URL(response.headers.get("location") ?? "");
+}
+const reasonFor = async (query: Record<string, string>) => {
+  const to = await comeBack(query);
+  return to.pathname === "/auth/auth-code-error" ? to.searchParams.get("reason") : null;
+};
+
+beforeEach(() => {
+  exchange.mockReset().mockResolvedValue(signedIn(twitch, discord));
+  link.mockReset().mockResolvedValue(undefined);
+  guildSettings.mockReset().mockResolvedValue({ verified_role_id: "role-1" } as never);
+  assignRole.mockReset().mockResolvedValue(undefined as never);
+  track.mockReset().mockResolvedValue(undefined);
+  report.mockReset().mockReturnValue(undefined);
+});
+
+describe("Discord callback", () => {
+  it("links the Discord account of the session, whatever else the address says", async () => {
+    const to = await comeBack({ code: "code", provider_id: "500000000000000069", user_id: "user-2" });
+    expect(to.pathname + to.search).toBe(SETTINGS);
+    expect(exchange.mock.calls).toEqual([["code"]]);
+    expect(link.mock.calls).toEqual([[supabase as never, DISCORD_ID]]);
+    expect(assignRole.mock.calls).toEqual([[DISCORD_ID, "role-1"]]);
+  });
+
+  it("links nothing without a code", async () => {
+    expect(await reasonFor({})).toBe("missing_code");
+    expect(await reasonFor({ error: "access_denied" })).toBe("access_denied");
+    // In the wizard connecting Discord is optional, so a no goes back to it.
+    const wizard = await comeBack({ error: "access_denied", next: "/dashboard?onboarding=discord" });
+    expect(wizard.pathname + wizard.search).toBe("/dashboard?onboarding=discord");
+    expect(exchange).not.toHaveBeenCalled();
+    expect(link).not.toHaveBeenCalled();
+  });
+
+  it("links nothing when the code is refused, or the session has no Discord account", async () => {
+    exchange.mockResolvedValue({ ...signedIn(discord), error: { status: 403, code: "user_banned" } });
+    expect(await reasonFor({ code: "code" })).toBe("exchange_failed");
+    for (const identities of [[], [twitch], [{ provider: "discord", identity_data: {} }]]) {
+      exchange.mockResolvedValue(signedIn(...identities));
+      expect(await reasonFor({ code: "code" })).toBe("missing_identity");
+    }
+    expect(link).not.toHaveBeenCalled();
+    expect(assignRole).not.toHaveBeenCalled();
+  });
+
+  it("gives no role when the account couldn't be linked", async () => {
+    const taken = { code: "23505", message: 'violates "integrations_discord_discord_user_id_key"' };
+    link.mockRejectedValue(taken);
+    expect(await reasonFor({ code: "code" })).toBe("already_linked");
+    expect(report).not.toHaveBeenCalled();
+
+    link.mockRejectedValue(new Error("connection refused"));
+    expect(await reasonFor({ code: "code" })).toBe("link_failed");
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(assignRole).not.toHaveBeenCalled();
+    expect(track).not.toHaveBeenCalled();
+  });
+
+  it("only sends the visitor on to an address on this site", async () => {
+    const { host } = await comeBack({ code: "code" });
+    for (const next of ["https://other.example/x?onboarding=1", "//other.example", "/\\other.example", "/\t/other.example"]) {
+      const linked = await comeBack({ code: "code", next });
+      expect([linked.host, linked.pathname]).toEqual([host, SETTINGS]);
+      expect(await reasonFor({ error: "access_denied", next })).toBe("access_denied");
+    }
+    expect((await comeBack({ code: "code", next: "/dashboard?onboarding=discord" })).pathname).toBe("/dashboard");
+  });
+
+  it("stays linked when the role has to wait", async () => {
+    assignRole.mockRejectedValue(new DiscordMemberNotFoundError(DISCORD_ID));
+    const to = await comeBack({ code: "code" });
+    expect(to.pathname + to.search).toBe(`${SETTINGS}?discordRole=pending_membership`);
+    expect(track.mock.calls[0]!.slice(0, 2)).toEqual(["discord_linked", { role_status: "pending_membership", source: "settings" }]);
+  });
+});
