@@ -19,6 +19,7 @@ The StreamWizard API. Twitch, our own servers and some background jobs all go th
 - `/internal/auto-switcher`: what the auto scene switcher needs (settings per user, OBS commands on the user's running cloud OBS, switch reports for chat notices and the event log). Server-to-server only: a 60-second service token of `obs-auto-switcher` (scope `auto-switcher`, audience `rest-api`), checked against `REST_API_SERVICE_JWKS`; without that variable the routes answer 404. The JSON both sides speak is pinned by the fixtures in `src/modules/auto-switcher/switcher-contract/`.
 - `/api/cms-drafts`: an admin's AI agent lists and reads posts, has a text checked, adds a draft that waits for a read (at most 50 waiting per key) and proposes changes to a post (at most 50 open ones per key). The key comes from web-admin (Content, AI agents). 60 writes an hour and 120 requests a minute per key. Nothing here can publish, change or delete a post, and neither can the database role behind it. Guide: `docs/cms-agents.md`.
 - `/api/auto-switcher`: the signed-in user's own switcher for the phone app (`GET /`, `PUT /place`, `PUT /frozen-time`, `PUT` and `DELETE /hold`), 30 reads and 30 writes a minute per user.
+- `DELETE /api/account`: deletes the signed-in user's account, for the phone app, with the same steps as the website (`docs/compliance-workflows.md`, 1). The account comes from the access token only. Answers 204 when it's gone, up to 90 seconds later; 5 tries per user in 15 minutes.
 
 At the start the log has one line per background job: `[name] active`, or `[name] off: needs ...` with the settings that are missing. web-admin shows the same list at the bottom of its API page.
 
@@ -47,6 +48,7 @@ src/
   lib/            generic helpers (R2, ws-server, Tailscale keys, node field schemas, node token JWKS), and what every job and shutdown is built on: interval-job.ts, background-work.ts, shutdown.ts
   jobs/           standalone background loops (asset reconciler, CMS scheduler, token validator, plan changes, inactive accounts)
   modules/
+    accounts/     routes.ts (the user's own deletion), delete-account.ts (its steps, wired), and the rules of the jobs that delete accounts
     auto-switcher/ routes.ts (service), user-routes.ts (signed-in user), configs, OBS commands, switch reports, chat notices
     backups/      PBS/PVE poller, cache, store, config
     cms/          the check and publishing of a scheduled post that is due, cleanup of blog and guide images (uploads that were never finished, files that were replaced) and of ended preview links, content-stats/ (how posts are read), monthly message about old posts

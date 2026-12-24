@@ -15,8 +15,8 @@ import androidx.compose.ui.text.font.FontWeight
 import com.streamwizard.irl.ui.theme.Spacing
 
 /**
- * What an account delete removes, in the user's words. Keep in step with the rest-api delete
- * (`delete_user_data` and the R2 purge in apps/rest-api/src/modules/account/delete.ts).
+ * What an account delete removes, in the user's words. Keep in step with the steps every app
+ * shares (packages/supabase/src/queries/accounts/deletion.ts).
  */
 internal val DELETED_DATA = listOf(
     "Clips, clip folders and VODs",

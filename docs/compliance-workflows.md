@@ -19,11 +19,13 @@ Users signed in to StreamWizard can delete their account at:
 
 **Dashboard → Settings → Account → Delete my account**
 
+In the StreamWizard Live app it is **Settings → Account → Delete account**.
+
 Every deletion runs the same steps, from `packages/supabase/src/queries/accounts/deletion.ts`. Three apps start it, each with its own credentials for Twitch, Discord, the nodes and R2:
 
 - web-streamwizard, for the user's own deletion (`apps/web-streamwizard/src/actions/auth/delete-account.ts`).
 - web-admin, for **Delete account** on a user's page (`apps/web-admin/src/lib/users/account-deletion.ts`).
-- rest-api, for the jobs in 1.1, 1.2 and 1.4 (`apps/rest-api/src/modules/accounts/delete-account.ts`).
+- rest-api, for the user's own deletion in the phone app (`DELETE /api/account`, `apps/rest-api/src/modules/accounts/routes.ts`) and for the jobs in 1.1, 1.2 and 1.4 (`apps/rest-api/src/modules/accounts/delete-account.ts`).
 
 The steps:
 

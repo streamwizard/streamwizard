@@ -3,6 +3,7 @@ package com.streamwizard.irl.net
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.plugins.HttpTimeoutCapability
 import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
 import io.ktor.http.HttpHeaders
@@ -77,5 +78,16 @@ class AccountApiTest {
         assertEquals(DeleteAccountResult.NotSignedIn, api { json("{}", HttpStatusCode.Unauthorized) }.delete())
         assertEquals(DeleteAccountResult.Failure, api { json("""{"error":"x"}""", HttpStatusCode.InternalServerError) }.delete())
         assertEquals(DeleteAccountResult.Failure, api { throw IOException("offline") }.delete())
+    }
+
+    @Test
+    fun `delete waits as long as the server may take, 90 s, and status does not`() = runTest {
+        api { respond("", HttpStatusCode.NoContent) }.delete()
+        val timeout = requests.single().getCapabilityOrNull(HttpTimeoutCapability)
+        assertEquals(95_000L, timeout?.requestTimeoutMillis)
+        assertEquals(95_000L, timeout?.socketTimeoutMillis)
+        requests.clear()
+        api { json("""{"web_setup":true}""") }.status()
+        assertEquals(15_000L, requests.single().getCapabilityOrNull(HttpTimeoutCapability)?.requestTimeoutMillis)
     }
 }

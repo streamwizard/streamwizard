@@ -58,7 +58,7 @@ Every caller proves who it is with its own credential, scoped to what it may do.
 | rest-api or web-streamwizard → OBS node (account deletion) | 60-second node token, scope `instances:delete`, signed with the app's own key | `destroyInstancesOnNodes` (`@repo/node-token/teardown`); the node verifies it the same way |
 | rest-api (for the auto switcher), workflow engine → OBS node | per-node `obs_command` key, stored encrypted | the node's `/obs` route |
 | Auto switcher → rest-api `/internal/auto-switcher/*` | 60-second service token, scope `auto-switcher`, audience `rest-api`, signed as `obs-auto-switcher` | `middleware/internal-auth.ts`, public keys in `REST_API_SERVICE_JWKS`; rest-api runs the OBS commands with the node's `obs_command` key, so the switcher holds no node keys |
-| StreamWizard Live phone app → rest-api `/api/auto-switcher` | the user's Supabase JWT in `Authorization: Bearer` | `supabaseAuth()`; the user id comes only from the token |
+| StreamWizard Live phone app → rest-api `/api/auto-switcher`, `/api/account` | the user's Supabase JWT in `Authorization: Bearer` | `supabaseAuth()`; the user id comes only from the token |
 | Twitch → rest-api webhook | HMAC signature, timestamp freshness, message-id dedupe | `middleware/twitch-eventsub.ts` |
 | Proxmox VE / PBS → rest-api `/webhooks/proxmox` | `x-proxmox-webhook-token` header = `BACKUP_WEBHOOK_SECRET` | `routes/proxmox-webhook.ts`, `secretsMatch` |
 | web-admin → rest-api `/internal/backups/*` | 60-second service token, scope `backups`, audience `rest-api` (the old `REST_API_INTERNAL_SECRET` is still accepted until SW-494's follow-up removes it) | `middleware/internal-auth.ts`, public keys in `REST_API_SERVICE_JWKS` |

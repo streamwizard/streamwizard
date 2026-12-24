@@ -14,6 +14,8 @@ import { securityMiddleware } from "@/middleware/security";
 import { supabaseMiddleware } from "@/middleware/auth";
 import { obsNodeAuthCacheStats } from "@/middleware/obs-node-auth";
 import { ingestNodeAuthCacheStats } from "@/middleware/ingest-node-auth";
+import { deleteAccount } from "@/modules/accounts/delete-account";
+import { createAccountRoutes } from "@/modules/accounts/routes";
 import { createAutoSwitcherRoutes } from "@/modules/auto-switcher/routes";
 import { createBackgroundJobRoutes } from "@/modules/background-jobs/routes";
 import { userAutoSwitcherRoutes } from "@/modules/auto-switcher/user-routes";
@@ -167,6 +169,9 @@ export function createApp(backgroundJobs: () => BackgroundJob[]): Hono {
 
   // The signed-in user's own auto switcher (place, frozen time, hold) for the phone app (SWIRL-491).
   app.route("/api/auto-switcher", userAutoSwitcherRoutes);
+
+  // "Delete account" in the phone app: the same steps as on the website.
+  app.route("/api/account", createAccountRoutes({ deleteAccount }));
 
   return app;
 }

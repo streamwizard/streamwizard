@@ -13,10 +13,11 @@ import { r2 } from "@/lib/r2";
 import { revokeAllUserSockets } from "@/lib/ws-server";
 import { liveEnv } from "@/modules/discord-live/target";
 
-// The account deletion rest-api runs on its own: 7 days after the user
-// disconnected StreamWizard on Twitch (twitch-disconnects.ts), when an account
-// has been inactive for 24 months (jobs/inactive-accounts.ts) and 90 days after
-// a permanent ban (jobs/banned-accounts.ts). The steps and their order are
+// The account deletion of rest-api: when the user asks for it in the phone app
+// (routes.ts), and on its own 7 days after the user disconnected StreamWizard on
+// Twitch (twitch-disconnects.ts), when an account has been inactive for 24
+// months (jobs/inactive-accounts.ts) and 90 days after a permanent ban
+// (jobs/banned-accounts.ts). The steps and their order are
 // shared with web-streamwizard and web-admin and live in
 // @repo/supabase/queries/accounts/deletion; this file wires rest-api's services.
 
