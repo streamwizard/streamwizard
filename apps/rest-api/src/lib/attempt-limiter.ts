@@ -18,7 +18,8 @@ export interface AttemptLimit {
  * Fixed-window attempt counters for one kind of attempt, keyed by whatever
  * the caller limits on ("user:<id>", "ip:<addr>"). `take` counts an attempt
  * before the work it guards, synchronously, so parallel requests each see the
- * ones before them and can't slip past a limit.
+ * ones before them and can't slip past a limit. `refund` gives an attempt
+ * back, for a limit on failures that has to count before the outcome is known.
  *
  * In-memory and per process, like the other limiters on TtlCache: N replicas
  * allow N times the limit.
@@ -54,6 +55,23 @@ export class AttemptLimiter {
       else this.counts.set(key, { count: 1, resetAt: now + this.windowMs }, { expiresAt: now + this.windowMs });
     }
     return null;
+  }
+
+  /**
+   * When this key's window ends (ms since epoch), or null without one. Counts
+   * nothing. Tells one window from the next, so a caller can report a refusal
+   * once per window.
+   */
+  windowEndsAt(key: string): number | null {
+    return this.counts.get(key)?.resetAt ?? null;
+  }
+
+  /** Gives back one attempt per key that `take` counted. */
+  refund(keys: readonly string[]): void {
+    for (const key of keys) {
+      const entry = this.counts.get(key);
+      if (entry && entry.count > 0) entry.count--;
+    }
   }
 
   /** Tests only. */

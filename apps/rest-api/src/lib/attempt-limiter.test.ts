@@ -27,3 +27,23 @@ describe("take", () => {
     expect(limiter.take([{ key: "b", limit: 1 }])).toBeNull();
   });
 });
+
+test("refund gives an attempt back, in the same window and never below zero", () => {
+  expect(limiter.take([{ key: "a", limit: 1 }])).toBeNull();
+  limiter.refund(["a", "nobody"]);
+  limiter.refund(["a"]);
+  now += 10_000;
+  expect(limiter.take([{ key: "a", limit: 1 }])).toBeNull();
+  expect(limiter.take([{ key: "a", limit: 1 }])).toBe(50);
+  expect(limiter.take([{ key: "nobody", limit: 1 }])).toBeNull();
+});
+
+test("windowEndsAt is the end of the open window, and counts nothing", () => {
+  expect(limiter.windowEndsAt("a")).toBeNull();
+  limiter.take([{ key: "a", limit: 2 }]);
+  now += 10_000;
+  expect(limiter.windowEndsAt("a")).toBe(1_000_000 + WINDOW_MS);
+  expect(limiter.take([{ key: "a", limit: 2 }])).toBeNull();
+  now += WINDOW_MS;
+  expect(limiter.windowEndsAt("a")).toBeNull();
+});
