@@ -4,6 +4,7 @@ import {
   depsFor,
   fails,
   instance,
+  page,
   reports,
   resetCloudObs,
   sent,
@@ -100,6 +101,15 @@ describe("startCloudObs", () => {
     expect(reports).toEqual([]);
   });
 
+  test.each([
+    ["a 403 that isn't about the plan", answers(403, { error: "Forbidden" })],
+    ["a 403 of something in front of the node", page(403)],
+    ["a 409 of something in front of the node", page(409)],
+  ])("failed, with a report, for %s", async (_name, node) => {
+    expect(await startCloudObs(USER, depsFor(stopped, node))).toEqual(refused("failed"));
+    expect(reports).toHaveLength(1);
+  });
+
   test("failed, with one report, when the node fails or can't be reached", async () => {
     expect(await startCloudObs(USER, depsFor(stopped, answers(500)))).toEqual(refused("failed"));
     const down = () => Promise.reject(new TypeError(`fetch failed ${TOKEN}`));
@@ -134,6 +144,37 @@ describe("startCloudObs", () => {
     node.resolve(new Response(null, { status: 500 }));
     while (backgroundWork.running().length > 0) await Promise.resolve();
     expect(reports).toHaveLength(1);
+  });
+
+  describe("a rest-api that stops", () => {
+    const { stopping } = backgroundWork;
+    let shutdown: AbortController;
+    beforeEach(() => {
+      shutdown = new AbortController();
+      backgroundWork.stopping = shutdown.signal;
+    });
+    afterEach(() => {
+      backgroundWork.stopping = stopping;
+    });
+
+    test("failed when it stops before the node was asked, so the app offers the button again", async () => {
+      const listInstances = async () => {
+        shutdown.abort();
+        return stopped;
+      };
+      expect(await startCloudObs(USER, depsFor(stopped, answers(200), { listInstances }))).toEqual(refused("failed"));
+      expect(sent).toEqual([]);
+    });
+
+    test("starting when the node had the call: it goes on by itself", async () => {
+      const cutOff = () => {
+        shutdown.abort();
+        return Promise.reject(shutdown.signal.reason);
+      };
+      expect(await startCloudObs(USER, depsFor(stopped, cutOff))).toEqual(started);
+      expect(sent).toHaveLength(1);
+      expect(reports).toEqual([]);
+    });
   });
 
   test("5 a minute", async () => {

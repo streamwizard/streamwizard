@@ -7,6 +7,7 @@ import {
   type CloudObsDeps,
   cloudObsDeps,
   latestInstance,
+  type NodeAnswer,
   nodeUrl,
 } from "@/modules/live-sessions/cloud-obs-node";
 
@@ -29,7 +30,10 @@ export function resetCloudObsSessionLimits(): void {
   sessions.clear();
 }
 
-const ticketAnswer = z.object({ ticket: z.string().min(1) });
+/** A node's tickets are 43 characters. */
+const ticketAnswer = z.object({ ticket: z.string().min(1).max(200) });
+/** A node says why it refuses. */
+const nodeRefusal = z.object({ error: z.string().min(1) });
 
 export type CloudObsSessionResult =
   | { ok: true; wsUrl: string }
@@ -38,6 +42,26 @@ export type CloudObsSessionResult =
       ok: false;
       reason: "no_instance" | "not_running" | "plan_required" | "not_configured" | "obs_unreachable" | "failed";
     };
+
+type TicketResult = { ok: true; ticket: string } | Exclude<CloudObsSessionResult, { ok: true }>;
+
+/**
+ * A 404 is not in here: rest-api just read that the instance runs, so either
+ * something is wrong or it was deleted this moment, and then the app hears that
+ * when it asks again.
+ */
+function readTicketAnswer({ status, body, retryAfter }: NodeAnswer): TicketResult | null {
+  if (status === 200) {
+    const ticket = ticketAnswer.safeParse(body).data?.ticket;
+    return ticket === undefined ? null : { ok: true, ticket };
+  }
+  if (status === 429) {
+    const seconds = Number.parseInt(retryAfter ?? "", 10) || 1;
+    return { ok: false, reason: "rate_limited", retryAfterSeconds: Math.min(MAX_RETRY_AFTER_S, Math.max(1, seconds)) };
+  }
+  if (status === 409 && nodeRefusal.safeParse(body).success) return { ok: false, reason: "not_running" };
+  return null;
+}
 
 /** POST /api/live/cloud-obs/session */
 export async function openCloudObsSession(
@@ -66,36 +90,16 @@ export async function openCloudObsSession(
     scope: "obs:command",
     path: `${path}/ws-ticket`,
     signal: AbortSignal.timeout(TICKET_TIMEOUT_MS),
-    expected: [200, 404, 409, 429],
+    read: readTicketAnswer,
   });
   if (!answer.ok) {
     return { ok: false, reason: answer.reason === "not_configured" ? "not_configured" : "obs_unreachable" };
   }
-  switch (answer.status) {
-    case 404:
-      return { ok: false, reason: "no_instance" };
-    case 409:
-      return { ok: false, reason: "not_running" };
-    case 429: {
-      const seconds = Number.parseInt(answer.retryAfter ?? "", 10) || 1;
-      return {
-        ok: false,
-        reason: "rate_limited",
-        retryAfterSeconds: Math.min(MAX_RETRY_AFTER_S, Math.max(1, seconds)),
-      };
-    }
-  }
-  if (answer.status !== 200) return { ok: false, reason: "obs_unreachable" };
-  const ticket = ticketAnswer.safeParse(answer.body).data?.ticket;
+  if (!answer.result.ok) return answer.result;
   const ws = nodeUrl(instance.apiUrl, `${path}/ws`);
-  if (!ticket || !ws) {
-    reportThrottled(new Error("cloud obs node gave no ticket"), "live-sessions.cloud-obs-session", {
-      userId,
-      instanceId: instance.id,
-    });
-    return { ok: false, reason: "obs_unreachable" };
-  }
+  // Only for the type: callNode() reached the node at this address.
+  if (!ws) return { ok: false, reason: "obs_unreachable" };
   ws.protocol = ws.protocol === "https:" ? "wss:" : "ws:";
-  ws.search = `ticket=${encodeURIComponent(ticket)}`;
+  ws.search = `ticket=${encodeURIComponent(answer.result.ticket)}`;
   return { ok: true, wsUrl: ws.href };
 }

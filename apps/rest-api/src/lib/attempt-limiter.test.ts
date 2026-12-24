@@ -28,6 +28,17 @@ describe("take", () => {
   });
 });
 
+test("wait is what take would answer, and counts nothing", () => {
+  const limits = [{ key: "a", limit: 1 }, { key: "b", limit: 1 }];
+  for (let i = 0; i < 3; i++) expect(limiter.wait(limits)).toBeNull();
+  limiter.take([limits[1]!]);
+  now += 20_000;
+  expect(limiter.wait(limits)).toBe(40);
+  expect(limiter.take([limits[0]!])).toBeNull();
+  // The one that is blocked longest decides.
+  expect(limiter.wait(limits)).toBe(60);
+});
+
 test("refund gives an attempt back, in the same window and never below zero", () => {
   expect(limiter.take([{ key: "a", limit: 1 }])).toBeNull();
   limiter.refund(["a", "nobody"]);

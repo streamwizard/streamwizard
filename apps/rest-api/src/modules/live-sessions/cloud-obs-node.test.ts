@@ -25,6 +25,8 @@ const before = process.env.NODE_TOKEN_SIGNING_JWK;
 let own: Awaited<ReturnType<typeof keyPair>>;
 let node: ReturnType<typeof Bun.serve>;
 let calls = 0;
+/** Runs when the node gets a call. */
+let onCall: (() => void) | undefined;
 
 beforeAll(async () => {
   setSystemTime();
@@ -34,6 +36,7 @@ beforeAll(async () => {
     hostname: "127.0.0.1",
     fetch: async (request) => {
       calls++;
+      onCall?.();
       const token = request.headers.get("Authorization")?.replace("Bearer ", "") ?? "";
       const { userId, scope, instanceId, role } = await verifyNodeToken(token, { keys: [own.public] }, NODE_ID);
       const { pathname } = new URL(request.url);
@@ -51,6 +54,7 @@ afterAll(() => {
 beforeEach(() => {
   resetCloudObs();
   calls = 0;
+  onCall = undefined;
 });
 
 const signWith = (jwk: string | undefined) => {
@@ -65,16 +69,17 @@ const post = (scope: "instances:control" | "obs:command", signal = AbortSignal.t
     scope,
     path: `/some/${scope}`,
     signal,
-    expected: [200],
+    read: ({ status, body, retryAfter }) => (status === 200 ? { body, retryAfter } : null),
   });
 
 test.each(["instances:control", "obs:command"] as const)("a node takes rest-api's own token for %s", async (scope) => {
   signWith(own.private);
   expect(await post(scope)).toEqual({
     ok: true,
-    status: 200,
-    retryAfter: null,
-    body: { method: "POST", pathname: `/some/${scope}`, userId: USER, scope, instanceId: INSTANCE_ID, role: "user" },
+    result: {
+      body: { method: "POST", pathname: `/some/${scope}`, userId: USER, scope, instanceId: INSTANCE_ID, role: "user" },
+      retryAfter: null,
+    },
   });
 });
 
@@ -91,6 +96,16 @@ test("without rest-api's key the node isn't asked", async () => {
 
 test("gives up when the caller does, without a report", async () => {
   signWith(own.private);
-  expect(await post("obs:command", AbortSignal.abort())).toEqual({ ok: false, reason: "gave_up" });
+  const caller = new AbortController();
+  onCall = () => caller.abort();
+  expect(await post("obs:command", caller.signal)).toEqual({ ok: false, reason: "gave_up" });
+  expect(calls).toBe(1);
+  expect(reports).toEqual([]);
+});
+
+test("a caller that gave up before the node was asked is told that it wasn't", async () => {
+  signWith(own.private);
+  expect(await post("obs:command", AbortSignal.abort())).toEqual({ ok: false, reason: "unreachable" });
+  expect(calls).toBe(0);
   expect(reports).toEqual([]);
 });

@@ -23,7 +23,7 @@ The StreamWizard API. Twitch, our own servers and some background jobs all go th
 - `/api/obs-plugin`: the StreamWizard plugin in OBS opens, renews and ends its session here (`POST /sessions`, `/sessions/:id/renew`, `/sessions/:id/end`) and lists the streams it can show (`GET /feeds`: id and name, never a key). It signs in with its plugin token (`Authorization: Bearer swlp_...`), one per OBS. The status tells the plugin what to do: 401 means the token is dead and it stops asking, 403 means the account has no access right now, 404 on a renewal means open a new session, and after a 429 or a 5xx it tries again. So when we can't read the database the answer is a 500, never a 401, 403 or 404.
 - `POST` and `DELETE /api/obs-nodes/instances/:id/plugin-token`: obs-instance-manager gets a plugin token for every Cloud OBS container it builds, and revokes it when the container is gone. A new token ends the one before it and its sessions.
 - `GET /api/account`: whether the signed-in user has connected Twitch on the website, for the phone app: `{ web_setup }`. A failed read is a 500, never `false`.
-- `DELETE /api/account`: deletes the signed-in user's account, for the phone app, with the same steps as the website (`docs/compliance-workflows.md`, 1). The account comes from the access token only. Answers 204 when it's gone, up to 90 seconds later; 5 tries per user in 15 minutes.
+- `DELETE /api/account`: deletes the signed-in user's account, for the phone app, with the same steps as the website (`docs/compliance-workflows.md`, 1). The account comes from the access token only. Answers 204 when it's gone, up to 90 seconds later; 5 tries per user in 15 minutes, and 30 `GET` a minute.
 - `/api/live`: the signed-in user's streams with the StreamWizard Live phone app. Every answer has `Cache-Control: no-store`, and a call over its limit gets 429 with `Retry-After`. See [StreamWizard Live](#streamwizard-live).
 
 At the start the log has one line per background job: `[name] active`, or `[name] off: needs ...` with the settings that are missing. web-admin shows the same list at the bottom of its API page.
@@ -268,9 +268,9 @@ The routes under `/api/live`, for the signed-in user (`src/modules/live-sessions
 
 | Route | What | Limit a minute |
 |-------|------|----------------|
-| `POST /sessions` | Opens a session for one of the account's stream keys, named by id (`stream_key_id`). Without one it takes the only active key, or answers 422 `no_key` or `key_required`. Also takes `region`, `latency_ms` and `latency_max_ms` | 10 per user, 5 per key, 30 per address. A key that isn't the account's: 10 per user and 20 per address in 10 minutes |
+| `POST /sessions` | Opens a session for one of the account's stream keys, named by id (`stream_key_id`). Without one it takes the only active key, or answers 422 `no_key` or `key_required`. Also takes `region`, `latency_ms` and `latency_max_ms` | 10 per user, 5 per key, 30 per address. A key that isn't the account's: 10 per user and 20 per address in 10 minutes. An account without a plan gets the same answer, and counts for itself only |
 | `POST /sessions/:session_id/renew` | The same session for one more lifetime. 404 means it's over and the app opens a new one | 10 |
-| `POST /sessions/:session_id/end` | Ends it, 204. Also when it had ended already | none |
+| `POST /sessions/:session_id/end` | Ends it, 204. Also when it had ended already | 30 |
 | `GET /keys` | The active stream keys by id and name | 30 |
 | `GET /regions` | The regions to pick from, each with an address to ping | 30 |
 | `GET /cloud-obs` | `running`, `starting`, `off` or `none` | 30 |
@@ -278,7 +278,7 @@ The routes under `/api/live`, for the signed-in user (`src/modules/live-sessions
 | `POST /cloud-obs/session` | The address of a WebSocket to the running Cloud OBS, with a ticket for one connection | 30 |
 | `POST /ingest-sessions/reset-latency` | "Reset delay" on the dashboard, for all of the user's running streams | 10 |
 
-A failed database read is a 500 (503 for a start), never a 403 or 404, so a phone tries again instead of giving up.
+A failed database read is a 500 (503 for a start), never a 403 or 404, so a phone tries again instead of giving up. The same goes for Cloud OBS when what comes back isn't the node's own answer, such as a page of the tunnel in front of it: that is reported, and the app gets a 503 for a start and a 502 for a session.
 
 ### A plugin token on your own computer
 

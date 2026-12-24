@@ -102,6 +102,17 @@ describe("GET /api/account", () => {
     expect((await read("someone-else")).status).toBe(401);
   });
 
+  it("answers 30 times a minute, each account for itself", async () => {
+    for (let i = 0; i < 30; i++) expect((await read(USER)).status).toBe(200);
+    isSetUp = () => Promise.reject(new Error("read after the limit"));
+    const res = await read(USER);
+    expect(res.status).toBe(429);
+    expect(Number(res.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect(await res.json()).toEqual({ error: "rate_limited" });
+    isSetUp = async () => true;
+    expect((await read(NEIGHBOUR)).status).toBe(200);
+  });
+
   it("is a 500 when it can't be read, so nobody is sent to the website for nothing", async () => {
     isSetUp = () => Promise.reject(new Error("db down"));
     const res = await read(USER);

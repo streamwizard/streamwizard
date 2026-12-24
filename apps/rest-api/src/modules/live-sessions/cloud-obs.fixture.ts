@@ -54,6 +54,10 @@ export const answers =
   () =>
     Response.json(body, { status, headers });
 
+/** What something in front of a node answers instead of it. */
+export const page = (status: number) => () =>
+  new Response("<html>error code: 1010</html>", { status, headers: { "Content-Type": "text/html" } });
+
 export function resetCloudObs(): void {
   for (const list of [reports, signed, sent]) list.length = 0;
 }
