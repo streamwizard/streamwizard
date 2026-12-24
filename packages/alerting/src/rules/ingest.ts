@@ -12,6 +12,7 @@ import {
   INGEST_CLOCK_DRIFT_WARN_PPM,
   INGEST_CLOCK_ERROR_CRIT_MS,
   INGEST_CLOCK_ERROR_WARN_MS,
+  INGEST_CLOCK_FOR_TICKS,
   INGEST_COUNTER_WINDOW,
   INGEST_LOOKUP_FAILURES_CRIT,
   INGEST_LOOKUP_FAILURES_WARN,
@@ -25,7 +26,8 @@ import {
 import {
   absenceRule,
   customRule,
-  ingestHostCount,
+  ingestHealthCount,
+  ingestHealthNumber,
   ingestHostNumber,
   isExpectedNode,
   pct,
@@ -112,11 +114,11 @@ export function ingestRules(overrides: RuleOverrides): AlertRule[] {
       {
         id: "ingest.clock_drift",
         title: "Ingest clock drift high",
-        forTicks: 2,
+        forTicks: INGEST_CLOCK_FOR_TICKS,
         warn: INGEST_CLOCK_DRIFT_WARN_PPM,
         crit: INGEST_CLOCK_DRIFT_CRIT_PPM,
         unit: "ppm",
-        ...ingestHostNumber((f) => f.ingest_clock_drift_ppm_max ?? null),
+        ...ingestHealthNumber((f) => f.ingest_clock_drift_ppm_max ?? null),
         format: (node, v, t) =>
           `Clocks of ${node} and a phone drift up to ${v.toFixed(0)} ppm apart (warn > ${t.warn}, crit > ${t.crit}). On every stream it is the node's clock (chrony, clocksource), on one it is that phone's`,
       },
@@ -126,11 +128,16 @@ export function ingestRules(overrides: RuleOverrides): AlertRule[] {
       {
         id: "ingest.clock_error",
         title: "Ingest playout clock behind",
-        forTicks: 2,
+        forTicks: INGEST_CLOCK_FOR_TICKS,
         warn: INGEST_CLOCK_ERROR_WARN_MS,
         crit: INGEST_CLOCK_ERROR_CRIT_MS,
         unit: "ms",
-        ...ingestHostNumber((f) => f.ingest_clock_error_ms_max ?? null),
+        // A phone that started on a slow connection is off its target too, for
+        // up to half an hour: the playout takes that delay out slowly. Only a
+        // clock it can't follow is a fault, and that one shows in the drift.
+        ...ingestHealthNumber((f) =>
+          (f.ingest_clock_drift_ppm_max ?? 0) > INGEST_CLOCK_DRIFT_CRIT_PPM ? (f.ingest_clock_error_ms_max ?? null) : null,
+        ),
         format: (node, v, t) =>
           `Playout clock on ${node} is up to ${v.toFixed(0)} ms off its target (warn > ${t.warn} ms, crit > ${t.crit} ms): a clock drifts faster than the playout can follow`,
       },
@@ -143,7 +150,7 @@ export function ingestRules(overrides: RuleOverrides): AlertRule[] {
         forTicks: 1,
         warn: INGEST_REFUSED_FULL_WARN,
         unit: `count / ${INGEST_COUNTER_WINDOW}`,
-        ...ingestHostCount("ingest_sessions_refused_full"),
+        ...ingestHealthCount("ingest_sessions_refused_full"),
         format: (node, v, t) =>
           `${node} refused ${v} sessions in ${INGEST_COUNTER_WINDOW} (warn > ${t.warn}): its session table or key ring is full`,
       },
@@ -157,7 +164,7 @@ export function ingestRules(overrides: RuleOverrides): AlertRule[] {
         warn: INGEST_LOOKUP_FAILURES_WARN,
         crit: INGEST_LOOKUP_FAILURES_CRIT,
         unit: `count / ${INGEST_COUNTER_WINDOW}`,
-        ...ingestHostCount("ingest_lookup_failures"),
+        ...ingestHealthCount("ingest_lookup_failures"),
         format: (node, v, t) =>
           `${v} session checks of ${node} at rest-api got no usable answer in ${INGEST_COUNTER_WINDOW} (warn > ${t.warn}, crit > ${t.crit}): unreachable, too slow, an error or a rejected node key`,
       },

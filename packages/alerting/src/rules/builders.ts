@@ -21,7 +21,7 @@ import {
 } from "@repo/metrics";
 import type { AlertRule, Breach, Env, EnvContext, RegistryNode, RuleKnob, RuleOverrides, Severity } from "../types";
 import { NoDataError } from "./no-data";
-import { INGEST_COUNTER_WINDOW } from "./thresholds";
+import { INGEST_COUNTER_WINDOW, NODE_SILENT_AFTER_MS } from "./thresholds";
 
 /** Rule constructors shared by every rule group: they apply admin overrides,
  *  attach catalog metadata, and turn a fetch+compare into an AlertRule. */
@@ -292,14 +292,34 @@ export function ingestHostNumber(pick: (fields: Record<string, number>) => numbe
   };
 }
 
-/** What each ingest node counted in INGEST_COUNTER_WINDOW, for a threshold rule.
- * Every health frame has both counts, also when they are 0: a node without a
- * number is silent, so its open alert stays open. */
-export function ingestHostCount(field: (typeof INGEST_COUNT_FIELDS)[number]): NodeSamples {
+/** Samples that come from the health frames of the ingest nodes. A node that is
+ * off on purpose has none. A silent one has no number, whatever its last frames
+ * said: its open alert stays open and no new one starts. */
+function fromHealthFrames({ fetch, watched }: NodeSamples): NodeSamples {
   return {
+    fetch: async (ctx) => {
+      const lastReport = new Map((await ingestHosts(ctx)).map((host) => [host.nodeId, new Date(host.time).getTime()]));
+      const isSilent = (id: string) => ctx.now.getTime() - (lastReport.get(id) ?? 0) >= NODE_SILENT_AFTER_MS;
+      return (await fetch(ctx))
+        .filter(({ entityId }) => isWatchedIngestNode(ctx, entityId))
+        .map((sample) => (isSilent(sample.entityId) ? { ...sample, value: undefined } : sample));
+    },
+    watched,
+  };
+}
+
+/** A number of each ingest node's last health frame, for a threshold rule. */
+export function ingestHealthNumber(pick: Parameters<typeof ingestHostNumber>[0]): NodeSamples {
+  return fromHealthFrames(ingestHostNumber(pick));
+}
+
+/** What each ingest node counted in INGEST_COUNTER_WINDOW, for a threshold rule.
+ * Every health frame has both counts, also when they are 0. */
+export function ingestHealthCount(field: (typeof INGEST_COUNT_FIELDS)[number]): NodeSamples {
+  return fromHealthFrames({
     fetch: async (ctx) => (await ingestCounts(ctx)).map((node) => ({ entityId: node.nodeId, value: node.sums[field] })),
     watched: isWatchedIngestNode,
-  };
+  });
 }
 
 export const pct = (used?: number, total?: number): number | undefined =>

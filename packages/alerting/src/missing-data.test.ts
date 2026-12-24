@@ -138,7 +138,7 @@ async function afterPass(ruleId: string, entityId: string, world: World): Promis
 }
 
 const obs = (fields: Record<string, number>, nodeId = "node-1") => ({ metrics: { queryLatestObsNodeFields: [{ nodeId, fields }] } });
-const host = (fields: Record<string, number>) => ({ metrics: { queryLatestHostSystemFields: [{ nodeId: "node-1", fields }] } });
+const host = (fields: Record<string, number>, minutesAgo = 0) => ({ metrics: { queryLatestHostSystemFields: [{ nodeId: "node-1", time: ago(minutesAgo), fields }] } });
 const maintenance = { obsNodes: [node({ maintenance: true })], ingestNodes: [node({ maintenance: true })] };
 const removed = { obsNodes: [], ingestNodes: [] };
 
@@ -205,17 +205,24 @@ const ingestCase = (rule: string, good: Record<string, number>): Case => ({
 const clockCase = (rule: string, field: string): Case => ({
   rule,
   entity: "node-1",
-  missing: { "the node is silent": {} },
+  missing: { "the node is silent": {}, "the node just went silent": host({ [field]: 1 }, 1) },
   good: host({ [field]: 1 }),
   outOnPurpose: { "no phone is connected": host({}), "in maintenance": maintenance, "removed": removed },
 });
 /** What a node counted: a health frame always has it, also when it is 0. */
 const countCase = (rule: string, field: string): Case => {
-  const counted = (nodeId: string, sums = { [field]: 0 }): World => ({ metrics: { queryHostSystemFieldSums: [{ nodeId, sums }] } });
+  const counted = (nodeId: string, sums = { [field]: 0 }, minutesAgo = 0): World => ({
+    metrics: { queryHostSystemFieldSums: [{ nodeId, sums }], queryLatestHostSystemFields: [{ nodeId, time: ago(minutesAgo), fields: {} }] },
+  });
   return {
     rule,
     entity: "node-1",
-    missing: { "the node is silent": {}, "only another node reports": counted("node-2"), "the node leaves this number out": counted("node-1", { other: 1 }) },
+    missing: {
+      "the node is silent": {},
+      "the node just went silent, so its count goes down": counted("node-1", undefined, 1),
+      "only another node reports": counted("node-2"),
+      "the node leaves this number out": counted("node-1", { other: 1 }),
+    },
     good: counted("node-1"),
     outOnPurpose: { "in maintenance": maintenance, "removed": removed },
   };
