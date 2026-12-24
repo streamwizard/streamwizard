@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { RefObject } from "react";
 import type { ClipDisplayFieldLayout, DisplayFieldKey } from "@repo/ui/overlay";
+import { useOverlayStore } from "@/stores/overlay-editor-store";
 
 /**
  * Drag-to-move / drag-to-resize for the clip widget's display fields in the
@@ -24,6 +25,7 @@ export function useClipFieldDrag({
   onUpdateDisplayFieldLayout?: (field: DisplayFieldKey, layout: Partial<ClipDisplayFieldLayout>) => void;
   onSelectField: (field: DisplayFieldKey | null) => void;
 }) {
+  const closeStep = useOverlayStore((s) => s.closeStep);
   const [fieldDrag, setFieldDrag] = useState<{
     field: DisplayFieldKey;
     mode: "move" | "resize";
@@ -106,6 +108,7 @@ export function useClipFieldDrag({
       const rect = rootRef.current.getBoundingClientRect();
 
       onSelectField(field);
+      closeStep(); // the whole drag is one undo step of its own
       setFieldDrag({
         field,
         mode,
@@ -116,7 +119,7 @@ export function useClipFieldDrag({
         height: rect.height,
       });
     },
-    [editable, displayFieldLocks, getFieldLayout, onSelectField]
+    [editable, displayFieldLocks, getFieldLayout, onSelectField, closeStep]
   );
 
   return { fieldDrag, startFieldDrag };

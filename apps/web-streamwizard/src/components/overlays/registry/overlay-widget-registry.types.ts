@@ -58,7 +58,7 @@ export interface OverlayCanvasProps {
   updateItem: (
     id: string,
     updates: Partial<OverlayItem>,
-    options?: { history?: boolean }
+    options?: { history?: boolean; step?: string }
   ) => void;
   /** Editor-only: session clip preview (pause / mute / autoplay), not saved. */
   editorClipPlayback?: EditorClipPlaybackControls;

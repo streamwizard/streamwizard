@@ -74,7 +74,7 @@ export function useCanvasGestures() {
   const setSelectedItems = useOverlayStore((s) => s.setSelectedItems);
   const clearSelection = useOverlayStore((s) => s.clearSelection);
   const updateItem = useOverlayStore((s) => s.updateItem);
-  const pushHistory = useOverlayStore((s) => s.pushHistory);
+  const closeStep = useOverlayStore((s) => s.closeStep);
 
   const canvasRef = useRef<HTMLDivElement>(null);
   /** Alt re-purposes the resize handles as crop handles; tracked so they can say so. */
@@ -83,8 +83,6 @@ export function useCanvasGestures() {
   const [marquee, setMarquee] = useState<MarqueeState | null>(null);
   const [guides, setGuides] = useState<Guide[]>([]);
   const [gaps, setGaps] = useState<GapBadge[]>([]);
-  /** Pre-gesture items snapshot — pushed as one history entry on mouseup if geometry changed. */
-  const gestureSnapshotRef = useRef<OverlayItem[] | null>(null);
   const movedRef = useRef(false);
   /** Axis a Shift-held drag committed to, kept for the rest of the gesture. */
   const axisLockRef = useRef<"x" | "y" | null>(null);
@@ -162,7 +160,7 @@ export function useCanvasGestures() {
         });
       if (items.length === 0) return;
 
-      gestureSnapshotRef.current = scene.items;
+      closeStep(); // the whole drag or resize is one undo step of its own
       movedRef.current = false;
       axisLockRef.current = null;
       setDragState({
@@ -174,7 +172,7 @@ export function useCanvasGestures() {
         handle,
       });
     },
-    [scene, selectedItemIds, selectFromCanvas],
+    [scene, selectedItemIds, selectFromCanvas, closeStep],
   );
 
   const handleBackgroundMouseDown = useCallback(
@@ -310,6 +308,7 @@ export function useCanvasGestures() {
               },
               scene,
             ),
+            { step: "drag" },
           );
         }
         return;
@@ -329,6 +328,7 @@ export function useCanvasGestures() {
               : computeResizeUpdate(it, handle, dx, dy, e.shiftKey),
             scene,
           ),
+          { step: "drag" },
         );
       }
     },
@@ -371,14 +371,11 @@ export function useCanvasGestures() {
     }
 
     if (dragState) {
-      if (movedRef.current && gestureSnapshotRef.current) {
-        pushHistory(gestureSnapshotRef.current); // one undo entry per drag/resize gesture
-      } else if (!movedRef.current && selectedItemIds.length > 1) {
+      if (!movedRef.current && selectedItemIds.length > 1) {
         // Plain click (no drag) on a multi-selected item collapses to what a
         // click there means: that item, or its group when it has one.
         selectFromCanvas(dragState.grabbedId, "click");
       }
-      gestureSnapshotRef.current = null;
       movedRef.current = false;
       axisLockRef.current = null;
       setDragState(null);
@@ -393,7 +390,6 @@ export function useCanvasGestures() {
     setSelectedItems,
     selectFromCanvas,
     clearSelection,
-    pushHistory,
   ]);
 
   /** Mid-gesture the mode is already fixed, so only advertise crop when idle. */
