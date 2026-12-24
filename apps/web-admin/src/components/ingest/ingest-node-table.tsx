@@ -3,7 +3,7 @@
 import { ArrowDown, ArrowDownToLine, ArrowUp, Radio, Server, Users } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@repo/ui";
 import type { ActiveIngestSignal } from "@repo/metrics";
-import type { IngestNode as IngestNodeRow } from "@repo/supabase/queries/ingest/nodes";
+import type { ListedIngestNode } from "@repo/supabase/queries/ingest/nodes";
 import { FleetHealth, FleetState, RelativeTime, healthCheckText } from "@/components/shared/nodes/fleet-cells";
 import type { NodeMetricPoint } from "@/components/shared/charts/node-metric-chart";
 import { DataList, type DataColumn } from "@/components/shared/data-list";
@@ -17,8 +17,11 @@ import type { FleetNode } from "@/lib/nodes/node-fleet";
 import { countReporting, type IngestNode } from "@/lib/nodes/ingest-nodes";
 
 /** The registry columns the fleet list shows. Read once with the page; they
- *  only change when someone edits the node. */
-export type IngestNodeFacts = Pick<IngestNodeRow, "id" | "name" | "status" | "maintenance" | "tailscale_ip" | "public_hostname" | "public_ip">;
+ *  only change when someone edits the node or installs a new version on it. */
+export type IngestNodeFacts = Pick<
+  ListedIngestNode,
+  "id" | "name" | "status" | "maintenance" | "tailscale_ip" | "public_hostname" | "public_ip" | "ingest_version"
+>;
 
 /** One ingest box. `fleet` is null when the polled fleet did not include it,
  *  so the row shows from the registry alone, with blanks for the rest. */
@@ -149,6 +152,16 @@ export function IngestNodeTable({ rows, unread }: { rows: IngestNodeListRow[]; u
       className: "hidden font-mono text-xs text-muted-foreground @6xl:table-cell",
       headClassName: "hidden @6xl:table-cell",
       cell: (row) => row.facts?.public_hostname ?? row.facts?.public_ip ?? "—",
+    },
+    {
+      // The build the node's ingest reported last; blank before its first
+      // report. Two values in one fleet: an update left a node behind.
+      key: "version",
+      header: "Ingest version",
+      mobile: "hidden",
+      className: "hidden font-mono text-xs text-muted-foreground @5xl:table-cell",
+      headClassName: "hidden @5xl:table-cell",
+      cell: (row) => row.facts?.ingest_version ?? "—",
     },
     {
       key: "last",

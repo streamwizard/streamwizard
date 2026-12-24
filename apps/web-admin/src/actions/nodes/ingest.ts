@@ -12,6 +12,7 @@ import { revokeIngestNodeWsSockets } from "@/lib/ws-revoke";
 import {
   type IngestNode,
   type IngestNodeCapacity,
+  type ListedIngestNode,
   listIngestNodes,
   createIngestNode,
   updateIngestNodeCapacity,
@@ -26,7 +27,7 @@ const INGEST_NODES_PATH = "/ingest";
 const CLAIM_TOKEN_TTL_MS = 15 * 60 * 1000;
 const NODE_NOT_FOUND = "Node not found.";
 
-export async function listIngestNodesAction(): Promise<DataResult<IngestNode[]>> {
+export async function listIngestNodesAction(): Promise<DataResult<ListedIngestNode[]>> {
   const ctx = await tryAdminContext();
   if (!ctx) return { data: null, error: FORBIDDEN };
   try {
