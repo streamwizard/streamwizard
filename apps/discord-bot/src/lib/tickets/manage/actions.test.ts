@@ -55,6 +55,7 @@ function setUp({ ticket = {}, members = [], hides = false }: { ticket?: Record<s
       category: { staff_role_ids: [] },
       ticket: { opener_discord_user_id: "opener", claimed_by_discord_user_id: (ticket.claimed_by_discord_user_id as string) ?? null },
       memberIds: members,
+      roleExists: () => true,
     }),
   });
 }

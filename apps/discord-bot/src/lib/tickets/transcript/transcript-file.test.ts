@@ -37,7 +37,7 @@ describe("renderTranscriptText", () => {
         },
         { ...base, author_name: "Alice", content: "oops", created_at: "2026-09-18T10:05:00.000Z", deleted_at: "2026-09-18T10:06:00.000Z", pinned: true },
       ],
-      { serverName: "StreamWizard", categoryName: "Bug" },
+      { serverName: "StreamWizard", categoryName: "Bug", fileLinks: true },
     );
 
     expect(text).toBe(
@@ -67,7 +67,7 @@ describe("renderTranscriptText", () => {
   });
 
   test("an open ticket has no closed line; unknown opener is named as such", () => {
-    const text = renderTranscriptText({ ...ticket, opener_name: null, closed_at: null }, [], { serverName: "S", categoryName: "C" });
+    const text = renderTranscriptText({ ...ticket, opener_name: null, closed_at: null }, [], { serverName: "S", categoryName: "C", fileLinks: true });
     expect(text).toContain("Opened by unknown on");
     expect(text).not.toContain("Closed");
     expect(text.endsWith("Messages: 0\n")).toBe(true);

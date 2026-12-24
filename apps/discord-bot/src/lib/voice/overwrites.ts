@@ -1,4 +1,4 @@
-import { OverwriteType, PermissionFlagsBits, type OverwriteData } from "discord.js";
+import { OverwriteType, PermissionFlagsBits } from "discord.js";
 
 // A temp channel's full permission set, computed from scratch every time
 // anything changes (lock, hide, ban, transfer, ...). Starting from the
@@ -72,7 +72,7 @@ export interface TempOverwriteInput {
  * staff with Move Members dragging someone in, still get through: that's
  * Discord, not something a channel can turn off.
  */
-export function buildTempOverwrites(input: TempOverwriteInput): OverwriteData[] {
+export function buildTempOverwrites(input: TempOverwriteInput): RawOverwrite[] {
   const map = new Map<string, Omit<RawOverwrite, "id">>();
   for (const o of input.parent) map.set(o.id, { type: o.type, allow: o.allow, deny: o.deny });
 
@@ -104,6 +104,18 @@ export function buildTempOverwrites(input: TempOverwriteInput): OverwriteData[] 
   return [...map]
     .filter(([, o]) => o.allow !== 0n || o.deny !== 0n)
     .map(([id, o]) => ({ id, type: o.type, allow: o.allow, deny: o.deny }));
+}
+
+/** Whether two sets of overwrites say the same, in whatever order. */
+export function sameOverwrites(one: readonly RawOverwrite[], other: readonly RawOverwrite[]): boolean {
+  const byId = new Map(one.map((overwrite) => [overwrite.id, overwrite]));
+  return (
+    one.length === other.length &&
+    other.every(({ id, type, allow, deny }) => {
+      const match = byId.get(id);
+      return match?.type === type && match.allow === allow && match.deny === deny;
+    })
+  );
 }
 
 /**

@@ -47,6 +47,17 @@ const claim = spyOn(queries, "claimAnnouncement");
 const listDue = spyOn(queries, "listDueAnnouncements");
 spyOn(queries, "failStalePosting").mockResolvedValue(0);
 
+// Read when the scheduler is loaded. Only the id of our own server matters here.
+Object.assign(process.env, {
+  NODE_ENV: "development",
+  SUPABASE_URL: "http://127.0.0.1:54321",
+  SUPABASE_SECRET_KEY: "test",
+  DISCORD_BOT_TOKEN: "test",
+  DISCORD_CLIENT_ID: "test",
+  DISCORD_GUILD_ID: guild.id,
+  NEXT_PUBLIC_BASE_URL: "https://streamwizard.test",
+});
+
 const { announcementRoutes } = await import("../../http/routes/announcements");
 const { startAnnouncementScheduler, stopAnnouncementScheduler } = await import("./scheduler");
 
@@ -118,7 +129,8 @@ describe("the scheduler", () => {
     const failed = new Promise<string>((resolve) => {
       markFailed.mockImplementation(async (_client, _guildId, _id, message) => resolve(message));
     });
-    const client = { guilds: { cache: new Map([[guild.id, guild]]) } } as unknown as Client<true>;
+    const servers = [guild, { ...guild, id: "server-of-a-streamer" }];
+    const client = { guilds: { cache: new Map(servers.map((server) => [server.id, server])) } } as unknown as Client<true>;
     startAnnouncementScheduler(client);
     const message = await failed;
     await stopAnnouncementScheduler();
@@ -138,5 +150,11 @@ describe("the scheduler", () => {
     send.mockRejectedValueOnce(new Error("Invalid form body"));
     expect(await runOnce()).toContain("Discord rejected the message");
     expect(record).not.toHaveBeenCalled();
+  });
+
+  test("asks only for what our own server has scheduled", async () => {
+    send.mockRejectedValueOnce(new Error("Invalid form body"));
+    await runOnce();
+    expect(listDue.mock.calls.map((args) => args[1])).toEqual([[guild.id]]);
   });
 });

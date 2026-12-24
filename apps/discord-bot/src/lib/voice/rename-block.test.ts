@@ -9,6 +9,8 @@ import {
   type OverwriteData,
 } from "discord.js";
 import * as voiceQueries from "@repo/supabase/queries/discord/voice";
+// For the settings the bot reads when it starts.
+import "@/test/fake-bot";
 
 // In-memory stand-ins for the voice queries: one open channel, and who is blocked.
 const blocks = new Set<string>();

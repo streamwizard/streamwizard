@@ -1,8 +1,7 @@
-import { isOwnerTaken } from "../../lib/voice/actions";
-import { applyTempPermissions } from "../../lib/voice/channel";
+import { handOver } from "../../lib/voice/actions";
 import { isVoiceStaff, reasonFor, voiceCommand, voiceCommandData } from "../../lib/voice/command";
 import { claimRefusal } from "../../lib/voice/rules";
-import { findOwnedChannel, updateTempChannel } from "../../lib/voice/store";
+import { findOwnedChannel } from "../../lib/voice/store";
 
 export default voiceCommand({
   data: voiceCommandData("voice-claim", "Claim ownership of the temporary voice channel"),
@@ -20,20 +19,13 @@ export default voiceCommand({
     });
     if (refusal) return refusal;
 
-    const bannedUserIds = temp.bannedUserIds.filter((id) => id !== member.id);
-    try {
-      await updateTempChannel(channel.id, { ownerId: member.id, bannedUserIds });
-    } catch (error) {
-      if (isOwnerTaken(error)) return "You already own a channel. One channel each.";
-      throw error;
-    }
     // A staff takeover with the owner still here: they stay in as a guest, so
     // a lock or hide doesn't shut them out of the channel they made.
-    await applyTempPermissions(
-      channel,
-      { ...temp, ownerId: member.id, bannedUserIds },
-      { add: ctx.ownerPresent ? [temp.ownerId] : [], reason: reasonFor(ctx, ctx.ownerPresent ? "Taken over by staff" : "Claimed") },
-    );
+    const claimed = await handOver(ctx, member.id, {
+      add: ctx.ownerPresent ? [temp.ownerId] : [],
+      reason: reasonFor(ctx, ctx.ownerPresent ? "Taken over by staff" : "Claimed"),
+    });
+    if (!claimed) return "You already own a channel. One channel each.";
     return ctx.ownerPresent ? `Taken over from <@${temp.ownerId}>. It's your channel now.` : "Claimed. It's your channel now.";
   },
 });

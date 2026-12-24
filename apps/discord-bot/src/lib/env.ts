@@ -14,22 +14,27 @@ const schema = z.object({
   // Discord
   DISCORD_BOT_TOKEN: z.string().min(1),
   DISCORD_CLIENT_ID: z.string().min(1),
-  // The StreamWizard server, the only one the bot answers in (lib/own-guild.ts).
-  // deploy-commands also registers the slash commands to it instead of globally.
+  // StreamWizard's own server. Every other one belongs to a streamer who added
+  // the bot, or to nobody (modules/servers/access.ts). The bot doesn't start
+  // without it in production; the scripts do.
   DISCORD_GUILD_ID: z.string().min(1).optional(),
 
-  // Internal HTTP server for web-admin (cache refresh, panel re-post, test
-  // welcome). web-admin calls it with 60-second service tokens
+  // Internal HTTP server for our dashboards (cache refresh, panel re-post, test
+  // welcome). They call it with 60-second service tokens
   // (@repo/service-token, audience discord-bot); this is the public key set
   // they're checked against. Not secret. Without it (and without the old
   // secret below) the server only answers /health, for the container
-  // healthcheck; never expose the port publicly — web-admin reaches it over
+  // healthcheck; never expose the port publicly — the dashboards reach it over
   // the internal network.
   DISCORD_BOT_SERVICE_JWKS: serviceJwksJson("DISCORD_BOT_SERVICE_JWKS").optional(),
   // Old bearer secret, still accepted next to service tokens until web-admin
   // has moved over (SW-494), then removed.
   DISCORD_BOT_INTERNAL_SECRET: z.string().min(16).optional(),
   DISCORD_BOT_INTERNAL_PORT: z.coerce.number().int().positive().default(3010),
+
+  // Workflows: the engine's Redis (BullMQ). Unset: nothing that happens in a
+  // streamer's server starts a workflow.
+  REDIS_URL: z.url({ protocol: /^rediss?$/ }).optional(),
 
   // Ticket transcripts copy small images here (shared CDN bucket). Without all
   // of them transcripts still save, with attachment metadata only.

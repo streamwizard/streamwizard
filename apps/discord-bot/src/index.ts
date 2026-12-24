@@ -10,13 +10,15 @@ import { client } from "./lib/discord-client";
 import { env } from "./lib/env";
 import { loadCommands } from "./handlers/commandHandler";
 import { loadEvents } from "./handlers/eventHandler";
-import { shutdownTracker } from "@/lib/activity/activity-tracker";
-import { stopAnnouncementScheduler } from "./lib/announcements/scheduler";
-import { stopLogWorker } from "./lib/log-channel/worker";
-import { stopTicketSweeper } from "@/lib/tickets/automation/sweeper";
 import { startInternalServer } from "./http/server";
+import { stopJobs } from "./shutdown";
+import { stopWorkflows } from "./modules/workflows/jobs";
 
 async function main() {
+  // Not in lib/env, which the scripts read too: they work without it.
+  if (env.NODE_ENV === "production" && !env.DISCORD_GUILD_ID) {
+    throw new Error("DISCORD_GUILD_ID is not set. Without it the bot can't tell StreamWizard's own server from the others, so it doesn't start.");
+  }
   configureTracking({
     app: "discord-bot",
     onError: (error) => reportError(error, "discord-bot: posthog"),
@@ -30,11 +32,10 @@ async function main() {
   // we don't lose in-flight data on deploys/restarts.
   const shutdown = async () => {
     stopInternalServer();
-    await stopLogWorker();
-    await stopTicketSweeper();
-    await stopAnnouncementScheduler();
-    await shutdownTracker();
+    await stopJobs();
     await client.destroy();
+    // After that nothing new comes in, and what just happened still starts its workflows.
+    await stopWorkflows();
     await flushTracking();
     await flushSentry();
     process.exit(0);

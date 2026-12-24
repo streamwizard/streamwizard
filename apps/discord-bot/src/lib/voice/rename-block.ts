@@ -1,7 +1,8 @@
 import { escapeMarkdown, PermissionFlagsBits, time, TimestampStyles, type GuildMember } from "discord.js";
 import { DEFAULT_VOICE_NAME_TEMPLATE } from "@repo/supabase/queries/discord/voice";
 import { applyTempPermissions, asTempVoiceChannel, refreshVoicePanel } from "./channel";
-import { isVoiceStaff, serialized } from "./command";
+import { serialized } from "../serialized";
+import { isVoiceStaff } from "./command";
 import { renameTempChannel } from "./rename";
 import { ensureLoaded, findOwnedChannel, getAllStaffRoleIds, getHubs, getTempChannel } from "./store";
 import { renderChannelName } from "./template";

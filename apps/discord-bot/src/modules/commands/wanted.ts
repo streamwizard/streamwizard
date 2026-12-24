@@ -1,0 +1,50 @@
+import { InteractionContextType, type Client, type RESTPostAPIApplicationCommandsJSONBody } from "discord.js";
+import { FEATURES } from "@/modules/features";
+import type { ServerAccess } from "@/modules/servers/access";
+import { worksIn } from "@/modules/servers/feature";
+import type { AnyCommand } from "@/types/discord";
+import { plainCommand, type PlainCommand } from "./plain-command";
+import { workflowCommands } from "./workflow-commands";
+
+/**
+ * Whether people in a server see a command. Narrower than hasCommand(): one
+ * that finishes something still answers after its switch went off, but nobody
+ * needs to find it any more.
+ */
+function showsCommand(access: ServerAccess, name: string): boolean {
+  if (access.kind === "own") return true;
+  return FEATURES.some(
+    (feature) => [...(feature.commands ?? []), ...(feature.finishingCommands ?? [])].includes(name) && worksIn(feature, access),
+  );
+}
+
+/** Every command a server should have now. Empty for a server that is nobody's or whose plan has ended. */
+export async function wantedCommands(client: Client, guildId: string, access: ServerAccess): Promise<PlainCommand[]> {
+  const ours = [...client.commands.values()];
+  const wanted = new Map<string, PlainCommand>();
+  for (const { data } of ours) {
+    if (!showsCommand(access, data.name)) continue;
+    const command = plainCommand(data.toJSON());
+    wanted.set(command.key, command);
+  }
+  if (access.kind !== "active") return [...wanted.values()];
+
+  // A workflow never takes the name of one of our own commands, also not of one
+  // this server doesn't have. Of two with the same name the first one counts:
+  // Discord refuses the whole list otherwise.
+  const taken = new Set(ours.map(({ data }) => data.name));
+  for (const body of await workflowCommands(guildId)) {
+    const command = plainCommand(body);
+    if (!taken.has(command.name) && !wanted.has(command.key)) wanted.set(command.key, command);
+  }
+  return [...wanted.values()];
+}
+
+/** The commands that also work in a direct message with the bot. They need no server. */
+const IN_DIRECT_MESSAGES = new Set(["link", "clips", "ping", "status"]);
+
+/** What scripts/deploy-commands.ts registers: only for direct messages, because a server gets its own list from the bot. */
+export const directMessageCommands = (commands: readonly AnyCommand[]): RESTPostAPIApplicationCommandsJSONBody[] =>
+  commands
+    .filter(({ data }) => IN_DIRECT_MESSAGES.has(data.name))
+    .map(({ data }) => ({ ...data.toJSON(), contexts: [InteractionContextType.BotDM] }));

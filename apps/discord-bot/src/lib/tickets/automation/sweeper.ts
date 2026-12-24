@@ -1,4 +1,4 @@
-import { ChannelType, type Client, type Guild, type TextChannel } from "discord.js";
+import type { Client, Guild } from "discord.js";
 import { parseTicketMessages, replaceVariables, type VariableValues } from "@repo/discord-message";
 import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
@@ -12,8 +12,9 @@ import { expireCloseRequest } from "@/lib/tickets/close/close-request";
 import { getTicketConfig, type TicketConfig } from "@/lib/tickets/config";
 import { recordTicketEvent } from "@/lib/tickets/events";
 import { ticketVariableValues } from "@/lib/tickets/intro";
-import { isUnknownChannel } from "@/lib/tickets/unknown-channel";
+import { findTicketChannel } from "@/lib/tickets/unknown-channel";
 import { selectDueTickets, type SweepSettings } from "@/lib/tickets/automation/sweep-rules";
+import { mayFinish, readServerAccess } from "@/modules/servers/access";
 
 // The stale sweeper. Every few minutes, per server: tickets nobody has written
 // in for `stale_after_hours` get a reminder; tickets whose reminder has stood
@@ -51,17 +52,8 @@ async function staleVariables(guild: Guild, ticket: DiscordTicket, config: Ticke
   };
 }
 
-/** Null when the channel is gone. Throws when Discord couldn't say. */
-async function ticketChannel(guild: Guild, channelId: string): Promise<TextChannel | null> {
-  const channel = await guild.channels.fetch(channelId).catch((error: unknown) => {
-    if (isUnknownChannel(error)) return null;
-    throw error;
-  });
-  return channel?.type === ChannelType.GuildText ? channel : null;
-}
-
 async function warnTicket(guild: Guild, row: SweepTicketRow, config: TicketConfig, settings: SweepSettings): Promise<void> {
-  const [ticket, channel] = await Promise.all([getTicketByChannelId(supabase, row.channel_id), ticketChannel(guild, row.channel_id)]);
+  const [ticket, channel] = await Promise.all([getTicketByChannelId(supabase, row.channel_id), findTicketChannel(guild, row.channel_id)]);
   if (!ticket) return;
   // Claim first: whoever wins this UPDATE posts; everyone else sees false.
   if (!(await claimStaleWarning(supabase, row.id))) return;
@@ -94,7 +86,7 @@ async function closeStaleTicket(
   settings: SweepSettings,
   now: Date,
 ): Promise<boolean> {
-  const [ticket, channel] = await Promise.all([getTicketByChannelId(supabase, row.channel_id), ticketChannel(guild, row.channel_id)]);
+  const [ticket, channel] = await Promise.all([getTicketByChannelId(supabase, row.channel_id), findTicketChannel(guild, row.channel_id)]);
   if (!ticket || ticket.status !== "open") return false;
   if (!channel) return false;
 
@@ -159,6 +151,7 @@ export async function sweepGuildTickets(
 async function sweep(client: Client<true>, signal: AbortSignal): Promise<void> {
   for (const guild of client.guilds.cache.values()) {
     if (signal.aborted) return;
+    if (!mayFinish(await readServerAccess(guild.id))) continue;
     try {
       const { warned, closed, expired } = await sweepGuildTickets(guild);
       if (warned || closed || expired) {

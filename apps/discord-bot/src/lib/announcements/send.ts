@@ -2,10 +2,8 @@ import type { Announcement, VariableValues } from "@repo/discord-message";
 import { supabase } from "@repo/supabase";
 import { recordAnnouncementPosted, type DiscordAnnouncement } from "@repo/supabase/queries/discord/announcements";
 import type { MessageChannel } from "../channel-checks";
+import { saveAfterSend } from "../save-after-send";
 import { postAnnouncement, type PostAnnouncementResult } from "./post";
-
-/** How long to wait before each new try to save what was posted. */
-const SAVE_RETRY_WAITS_MS = [1000, 3000];
 
 /** The message is in Discord, but the row doesn't say so. The message is written for the admin. */
 export class AnnouncementNotSavedError extends Error {
@@ -32,9 +30,7 @@ export interface SendAnnouncementInput {
 
 /**
  * Posts the announcement, or edits the message an earlier post left in this
- * channel, and saves where it is. Used by the route and the scheduler. Saving
- * is tried three times: without the message's id the next post would be a
- * second message.
+ * channel, and saves where it is. Used by the route and the scheduler.
  */
 export async function sendAnnouncement(input: SendAnnouncementInput): Promise<PostAnnouncementResult> {
   const { guildId, row, channel, announcement, values, fromStatus } = input;
@@ -43,16 +39,10 @@ export async function sendAnnouncement(input: SendAnnouncementInput): Promise<Po
   const result = await postAnnouncement({ channel, announcement, values, previousMessageId });
 
   const publication = { posted: announcement, channel_id: channel.id, message_id: result.messageId };
-  for (let attempt = 0; ; attempt++) {
-    try {
-      await recordAnnouncementPosted(supabase, guildId, row.id, publication, fromStatus);
-      return result;
-    } catch (error) {
-      const waitMs = SAVE_RETRY_WAITS_MS[attempt];
-      if (waitMs === undefined) {
-        throw new AnnouncementNotSavedError(channel.name, previousMessageId !== null && !result.resent, error);
-      }
-      await Bun.sleep(waitMs);
-    }
+  try {
+    await saveAfterSend(() => recordAnnouncementPosted(supabase, guildId, row.id, publication, fromStatus));
+  } catch (error) {
+    throw new AnnouncementNotSavedError(channel.name, previousMessageId !== null && !result.resent, error);
   }
+  return result;
 }

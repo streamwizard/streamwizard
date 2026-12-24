@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHmac } from "node:crypto";
 import type { Attachment, Collection, Message, TextChannel } from "discord.js";
 import { R2Storage } from "@repo/storage";
 import { supabase } from "@repo/supabase";
@@ -86,17 +86,20 @@ async function fetchAllMessages(channel: TextChannel): Promise<Message<true>[]> 
 
 async function copyImage(ticket: TicketRef, attachment: Attachment) {
   const storage = getR2();
-  if (!storage || !env.NEXT_PUBLIC_CDN_URL) return null;
+  if (!storage || !env.R2_SECRET_ACCESS_KEY || !env.NEXT_PUBLIC_CDN_URL) return null;
 
   const response = await fetch(attachment.url, { signal: AbortSignal.timeout(10_000) });
   if (!response.ok) return null;
   const body = new Uint8Array(await response.arrayBuffer());
   if (body.byteLength > MAX_IMAGE_BYTES) return null;
 
-  // Random segment: the bucket is served publicly, so keys mustn't be guessable.
+  // Not guessable, because the bucket is served publicly. Always the same for
+  // one image: saving it again replaces the copy that is there, so the archive
+  // names every image in the bucket.
+  const name = createHmac("sha256", env.R2_SECRET_ACCESS_KEY).update(`${ticket.id}/${attachment.id}`).digest("hex").slice(0, 32);
   const safeName = attachment.name.replace(/[^\w.-]/g, "_").slice(-80);
   // In the ticket's own folder: rest-api deletes that folder once the transcript is purged.
-  const key = `${ticketFilesPrefix(ticket.guild_id, ticket.id)}${randomUUID()}-${safeName}`;
+  const key = `${ticketFilesPrefix(ticket.guild_id, ticket.id)}${name}-${safeName}`;
   await storage.putObject(key, body, attachment.contentType ?? "application/octet-stream");
   return { key, url: `${env.NEXT_PUBLIC_CDN_URL.replace(/\/$/, "")}/${key}` };
 }

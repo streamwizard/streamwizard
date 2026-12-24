@@ -6,6 +6,16 @@ const optedOut = new Set<string>();
 const increments: ActivityIncrement[] = [];
 const deletes: { guildId: string; userId: string; optOut: boolean }[] = [];
 
+// Read when the tracker is loaded. Nothing here goes anywhere.
+Object.assign(process.env, {
+  NODE_ENV: "development",
+  SUPABASE_URL: "http://127.0.0.1:54321",
+  SUPABASE_SECRET_KEY: "test",
+  DISCORD_BOT_TOKEN: "test",
+  DISCORD_CLIENT_ID: "test",
+  NEXT_PUBLIC_BASE_URL: "http://localhost:3000",
+});
+
 mock.module("@repo/supabase", () => ({ supabase: {} }));
 mock.module("@repo/sentry", () => ({ reportError: () => {} }));
 mock.module("@repo/supabase/queries/discord/activity", () => ({

@@ -10,6 +10,7 @@ import {
   type DiscordAnnouncement,
 } from "@repo/supabase/queries/discord/announcements";
 import { startWorkLoop, type WorkLoop } from "@repo/work-loop";
+import { isOwnServer } from "@/modules/servers/access";
 import { guildVariableValues } from "../built-message";
 import { AnnouncementError, checkAnnouncementChannel, withAnnouncementLock } from "./post";
 import { AnnouncementNotSavedError, sendAnnouncement } from "./send";
@@ -38,7 +39,6 @@ function describeFailure(error: unknown): string {
 
 async function sendDue(client: Client<true>, due: DiscordAnnouncement): Promise<boolean> {
   const guild = client.guilds.cache.get(due.guild_id);
-  // Not our server (anymore): leave it scheduled for a process that is in it.
   if (!guild) return false;
 
   const outcome = await withAnnouncementLock(guild.id, due.id, async () => {
@@ -76,11 +76,21 @@ async function sendDue(client: Client<true>, due: DiscordAnnouncement): Promise<
   return outcome ?? false;
 }
 
+/**
+ * The servers whose announcements go out here. One the bot isn't in keeps its
+ * announcements scheduled, for a process that is in it.
+ */
+async function ownServers(client: Client<true>): Promise<string[]> {
+  const ids: string[] = [];
+  for (const id of client.guilds.cache.keys()) if (await isOwnServer(id)) ids.push(id);
+  return ids;
+}
+
 async function tick(client: Client<true>, signal: AbortSignal): Promise<void> {
   const stale = await failStalePosting(supabase, new Date(Date.now() - STALE_CLAIM_MS), RESTART_ERROR);
   if (stale) console.warn(`[announcements] ${stale} announcement(s) left mid-send by a previous run marked failed`);
 
-  for (const due of await listDueAnnouncements(supabase)) {
+  for (const due of await listDueAnnouncements(supabase, await ownServers(client))) {
     if (signal.aborted) return;
     try {
       await sendDue(client, due);

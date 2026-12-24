@@ -11,6 +11,7 @@ import {
 } from "discord.js";
 import { reportError } from "@repo/sentry";
 import { TtlCache } from "@repo/ttl-cache";
+import { voiceInviteMade } from "@/modules/invites/invite-event";
 import { applyTempPermissions, presentGuestIds } from "./channel";
 import { reasonFor, targetCheck, type VoiceContext, type VoiceInteraction } from "./command";
 import { addPendingInvite, countChannelInvites, INVITE_MAX_AGE_SECONDS, INVITES_PER_CHANNEL_MAX } from "./invites";
@@ -49,6 +50,33 @@ export function isOwnerTaken(error: unknown): boolean {
 }
 
 /**
+ * Makes `ownerId` the owner, for /voice-transfer and /voice-claim. False when
+ * they already own a channel. The database goes first: its one-channel-per-owner
+ * key settles a race with the new owner making a channel of their own. When
+ * Discord doesn't take the permissions after that, the old owner stays.
+ */
+export async function handOver(
+  { channel, temp }: Pick<VoiceContext, "channel" | "temp">,
+  ownerId: string,
+  { add, reason }: { add: string[]; reason: string },
+): Promise<boolean> {
+  const bannedUserIds = temp.bannedUserIds.filter((id) => id !== ownerId);
+  try {
+    await updateTempChannel(channel.id, { ownerId, bannedUserIds });
+  } catch (error) {
+    if (isOwnerTaken(error)) return false;
+    throw error;
+  }
+  try {
+    await applyTempPermissions(channel, { ...temp, ownerId, bannedUserIds }, { add, reason });
+  } catch (error) {
+    await updateTempChannel(channel.id, { ownerId: temp.ownerId, bannedUserIds: temp.bannedUserIds });
+    throw error;
+  }
+  return true;
+}
+
+/**
  * /voice-reset and the Reset button: the channel goes back to its lobby's
  * defaults (open, visible, nobody banned, the lobby's name for its owner and
  * user limit) and the owner's saved settings for that lobby are forgotten.
@@ -69,7 +97,7 @@ export async function resetChannel(ctx: VoiceContext<VoiceInteraction>): Promise
     await applyTempPermissions(channel, next, { reason });
     await updateTempChannel(channel.id, { locked: false, hidden: false, bannedUserIds: [] });
   }
-  if (hub && byOwner) await forgetOwnerPrefs(hub.id, temp.ownerId);
+  if (hub && byOwner) await forgetOwnerPrefs(temp.guildId, hub.id, temp.ownerId);
   if (!hub) return "Opened it up and cleared the bans. Its lobby is gone, so the name and limit stay.";
 
   if (channel.userLimit !== hub.default_user_limit) await channel.setUserLimit(hub.default_user_limit, reason);
@@ -97,7 +125,7 @@ const DM_CLOSED = new Set<number>([
 ]);
 
 const INVITE_MESSAGE_WAIT_MS = 10 * 60_000;
-/** Who got a message from whom, as `<inviter>:<member>`, with when the next one may go out. */
+/** Who got a message from whom in which server, as `<server>:<inviter>:<member>`, with when the next one may go out. */
 const invitesSent = new TtlCache<number>({ ttlMs: INVITE_MESSAGE_WAIT_MS });
 
 /**
@@ -106,7 +134,8 @@ const invitesSent = new TtlCache<number>({ ttlMs: INVITE_MESSAGE_WAIT_MS });
  * when their DMs are closed. One message per inviter and member in ten minutes.
  *
  * The DM has no text the inviter chose: no channel name and no nickname, only
- * their username, which can't hold a link.
+ * their username, which can't hold a link. The server's name can, so a slash in
+ * it no longer makes one.
  */
 export async function inviteMember(ctx: VoiceContext<VoiceInteraction>, user: User, member: GuildMember | null): Promise<string> {
   const refusal = targetRefusal("invite", ctx.temp, targetCheck(ctx, user, member));
@@ -116,7 +145,7 @@ export async function inviteMember(ctx: VoiceContext<VoiceInteraction>, user: Us
     await applyTempPermissions(ctx.channel, ctx.temp, { add: [user.id], reason: reasonFor(ctx, "Invited") });
   }
 
-  const sentKey = `${ctx.member.id}:${user.id}`;
+  const sentKey = `${ctx.temp.guildId}:${ctx.member.id}:${user.id}`;
   const nextAt = invitesSent.get(sentKey);
   if (nextAt) {
     const when = time(Math.ceil(nextAt / 1000), TimestampStyles.RelativeTime);
@@ -126,7 +155,7 @@ export async function inviteMember(ctx: VoiceContext<VoiceInteraction>, user: Us
 
   const dm = await user
     .send({
-      content: `${ctx.member} (${escapeMarkdown(ctx.member.user.username)}) invited you to a voice channel in ${escapeMarkdown(ctx.channel.guild.name)}. Hop in: ${ctx.channel.url}`,
+      content: `${ctx.member} (${escapeMarkdown(ctx.member.user.username)}) invited you to a voice channel in ${escapeMarkdown(ctx.channel.guild.name).replaceAll("/", "/\u200b")}. Hop in: ${ctx.channel.url}`,
       allowedMentions: { parse: [] },
     })
     .then(
@@ -167,6 +196,8 @@ export async function makeInviteLink(channel: VoiceChannel, member: GuildMember,
   }
 
   const invite = await channel.createInvite({ maxAge: INVITE_MAX_AGE_SECONDS, maxUses: 1, unique: true, temporary: false, reason });
+  // So the invite tracker counts it with the other links of voice channels.
+  void voiceInviteMade(invite);
   addPendingInvite({ code: invite.code, guildId: channel.guild.id, channelId: channel.id, expiresAt: Date.now() + INVITE_MAX_AGE_SECONDS * 1000 });
   return { ok: true, url: invite.url };
 }

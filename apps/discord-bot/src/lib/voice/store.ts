@@ -8,6 +8,7 @@ import {
   getVoiceSettings,
   insertVoiceChannel,
   listAllVoiceChannels,
+  listVoiceChannels,
   listVoiceHubs,
   listVoiceRenameBlocks,
   staffRolesFor,
@@ -71,6 +72,18 @@ export function ensureLoaded(): Promise<void> {
   return loading;
 }
 
+/**
+ * Adds the server's stored channels this process doesn't know yet: during a
+ * deploy the process it takes over from can still make some. The ones it does
+ * know stay as they are, they can be newer than what was read.
+ */
+export async function loadNewTempChannels(guildId: string): Promise<void> {
+  await ensureLoaded();
+  for (const row of await listVoiceChannels(supabase, guildId)) {
+    if (!channels.has(row.channel_id)) channels.set(row.channel_id, toTemp(row));
+  }
+}
+
 export function getTempChannel(channelId: string | null | undefined): TempChannel | null {
   return (channelId && channels.get(channelId)) || null;
 }
@@ -96,8 +109,11 @@ export async function addTempChannel(
 
 export type TempChannelPatch = Partial<Pick<TempChannel, "ownerId" | "locked" | "hidden" | "bannedUserIds">>;
 
+/** Null when the channel is gone. */
 export async function updateTempChannel(channelId: string, patch: TempChannelPatch): Promise<TempChannel | null> {
-  const row = await updateVoiceChannel(supabase, channelId, {
+  const known = channels.get(channelId);
+  if (!known) return null;
+  const row = await updateVoiceChannel(supabase, known.guildId, channelId, {
     ...(patch.ownerId !== undefined && { owner_discord_user_id: patch.ownerId }),
     ...(patch.locked !== undefined && { locked: patch.locked }),
     ...(patch.hidden !== undefined && { hidden: patch.hidden }),
@@ -112,20 +128,25 @@ export async function updateTempChannel(channelId: string, patch: TempChannelPat
   return temp;
 }
 
-export async function forgetTempChannels(channelIds: string[]): Promise<void> {
+export async function forgetTempChannels(guildId: string, channelIds: string[]): Promise<void> {
   if (channelIds.length === 0) return;
-  await deleteVoiceChannels(supabase, channelIds);
+  await deleteVoiceChannels(supabase, guildId, channelIds);
   for (const id of channelIds) channels.delete(id);
 }
 
+/** The server's hubs, oldest first, cached for a minute. Throws when they can't be read. */
+export async function loadHubs(guildId: string): Promise<VoiceHub[]> {
+  return (await hubsCache.fetch(guildId, () => listVoiceHubs(supabase, guildId))) ?? [];
+}
+
 /**
- * The server's hubs, cached for a minute. Never throws: a failed read is
- * reported and means no lobby works for this one event. Failures aren't
- * cached, so the next join tries again.
+ * The same, but never throws: a failed read is reported and means no lobby
+ * works for this one event. Failures aren't cached, so the next join tries
+ * again.
  */
 export async function getHubs(guildId: string): Promise<VoiceHub[]> {
   try {
-    return (await hubsCache.fetch(guildId, () => listVoiceHubs(supabase, guildId))) ?? [];
+    return await loadHubs(guildId);
   } catch (error) {
     reportError(error, "discord-bot voice: load hubs", { guildId });
     return [];
@@ -199,7 +220,7 @@ export async function removeRenameBlock(guildId: string, userId: string): Promis
 export async function loadOwnerPrefs(hub: VoiceHub, userId: string): Promise<VoiceOwnerPrefs | null> {
   if (!hub.remember_owner_settings) return null;
   try {
-    return await getVoiceOwnerPrefs(supabase, hub.id, userId);
+    return await getVoiceOwnerPrefs(supabase, hub.guild_id, hub.id, userId);
   } catch (error) {
     reportError(error, "discord-bot voice: load owner settings", { guildId: hub.guild_id, hubId: hub.id });
     return null;
@@ -225,6 +246,6 @@ export async function rememberOwnerPrefs(temp: TempChannel, actorId: string, pat
 }
 
 /** /voice-reset. False when nothing was saved. */
-export function forgetOwnerPrefs(hubId: string, userId: string): Promise<boolean> {
-  return deleteVoiceOwnerPrefs(supabase, hubId, userId);
+export function forgetOwnerPrefs(guildId: string, hubId: string, userId: string): Promise<boolean> {
+  return deleteVoiceOwnerPrefs(supabase, guildId, hubId, userId);
 }

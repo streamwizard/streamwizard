@@ -12,6 +12,7 @@ import {
   type VoiceChannel,
 } from "discord.js";
 import type { Command } from "../../types/discord";
+import { serialized } from "../serialized";
 import { asTempVoiceChannel, refreshVoicePanel } from "./channel";
 import { ownerRefusal, type TargetCheck, type TempChannel } from "./rules";
 import { ensureLoaded, findOwnedChannel, getStaffRoleIds, getTempChannel } from "./store";
@@ -66,23 +67,6 @@ export async function resolveContext<I extends VoiceInteraction>(
     if (temp && channel) return { interaction, source, member, channel, temp, ownerPresent: channel.members.has(temp.ownerId) };
   }
   return null;
-}
-
-const queues = new Map<string, Promise<unknown>>();
-
-/**
- * Runs `fn` after any earlier change to the same channel has finished, so two
- * commands at once (a ban and a transfer, say) never compute permissions from
- * the same stale state.
- */
-export async function serialized<T>(key: string, fn: () => Promise<T>): Promise<T> {
-  const next = (queues.get(key) ?? Promise.resolve()).catch(() => {}).then(fn);
-  queues.set(key, next);
-  try {
-    return await next;
-  } finally {
-    if (queues.get(key) === next) queues.delete(key);
-  }
 }
 
 interface VoiceAction<I extends VoiceInteraction> {

@@ -46,7 +46,8 @@ export interface OpenAttempt {
   now?: number;
 }
 
-const DISCORD_CATEGORY_CHANNELS = 50;
+/** What fits in a Discord category. */
+export const DISCORD_CATEGORY_CHANNELS = 50;
 
 const waitText = (seconds: number): string => {
   if (seconds < 90) return `${Math.max(1, Math.ceil(seconds))} seconds`;
@@ -106,6 +107,8 @@ export interface TicketOverwriteInput {
   ticket: Pick<DiscordTicket, "opener_discord_user_id" | "claimed_by_discord_user_id">;
   /** Members added to the ticket. */
   memberIds: readonly string[];
+  /** Whether a staff role is still there: over one that was deleted since, Discord refuses the whole list. */
+  roleExists: (roleId: string) => boolean;
 }
 
 /**
@@ -115,7 +118,7 @@ export interface TicketOverwriteInput {
  * an earlier state.
  */
 export function computeTicketOverwrites(input: TicketOverwriteInput): OverwriteData[] {
-  const { everyoneRoleId, botId, settings, category, ticket, memberIds } = input;
+  const { everyoneRoleId, botId, settings, category, ticket, memberIds, roleExists } = input;
   const claimer = ticket.claimed_by_discord_user_id;
   const hideFromStaff = Boolean(claimer && settings?.claim_hides_from_other_staff);
 
@@ -128,7 +131,7 @@ export function computeTicketOverwrites(input: TicketOverwriteInput): OverwriteD
   return [
     { id: everyoneRoleId, type: OverwriteType.Role, deny: [PermissionFlagsBits.ViewChannel] },
     // Claimed and hidden: staff roles get nothing here, so @everyone's deny applies to them too.
-    ...(hideFromStaff ? [] : staffRoleIds(settings, category)).map((id) => ({
+    ...(hideFromStaff ? [] : staffRoleIds(settings, category).filter(roleExists)).map((id) => ({
       id,
       type: OverwriteType.Role,
       allow: PARTICIPANT,
@@ -136,24 +139,4 @@ export function computeTicketOverwrites(input: TicketOverwriteInput): OverwriteD
     ...[...people].map((id) => ({ id, type: OverwriteType.Member, allow: PARTICIPANT })),
     { id: botId, type: OverwriteType.Member, allow: BOT },
   ];
-}
-
-const NAME_VARIABLE = /\[([a-z]+\.[a-z_]+)\]/g;
-
-/**
- * A ticket channel's name from the category's template. Discord lowercases
- * names and allows letters, digits, dashes and underscores, so everything else
- * becomes a dash here rather than failing the channel create.
- */
-export function renderChannelName(template: string, values: Record<string, string>, fallback: string): string {
-  const name = template
-    .replace(NAME_VARIABLE, (raw, key: string) => values[key] ?? raw)
-    .normalize("NFKD")
-    .replace(/\p{M}+/gu, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9_-]+/g, "-")
-    .replace(/-{2,}/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 100);
-  return name || fallback;
 }

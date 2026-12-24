@@ -28,7 +28,7 @@ import { findCategory, getTicketConfig } from "@/lib/tickets/config";
 import { recordTicketEvent } from "@/lib/tickets/events";
 import { TICKET_IDS } from "@/lib/tickets/ids";
 import { isStaff } from "@/lib/tickets/staff";
-import { isUnknownChannel } from "@/lib/tickets/unknown-channel";
+import { findTicketChannel, isUnknownChannel } from "@/lib/tickets/unknown-channel";
 
 export type CloseTicketResult = "closed" | "not_a_ticket" | "already_closed" | "transcript_failed";
 
@@ -175,16 +175,14 @@ export async function closeTicketsOfDepartedMember(guild: Guild, discordUserId: 
   if (!config.settings?.close_on_member_leave) return;
 
   for (const ticket of await listOpenTicketsByOpener(supabase, guild.id, discordUserId)) {
-    const fetched = await guild.channels.fetch(ticket.channel_id).catch(() => null);
-    const channel = fetched?.type === ChannelType.GuildText ? fetched : null;
+    let channel: TextChannel | null;
     let messageCount: number | undefined;
-    if (channel) {
-      try {
-        messageCount = await reconcileTicketTranscript(channel, ticket);
-      } catch (error) {
-        reportError(error, "discord-bot tickets: transcript", { ticketId: ticket.id, ticketNumber: ticket.ticket_number });
-        continue;
-      }
+    try {
+      channel = await findTicketChannel(guild, ticket.channel_id);
+      if (channel) messageCount = await reconcileTicketTranscript(channel, ticket);
+    } catch (error) {
+      reportError(error, "discord-bot tickets: transcript", { ticketId: ticket.id, ticketNumber: ticket.ticket_number });
+      continue;
     }
     await finalizeTicketClose(guild, ticket, { code: "member_left", actor: null, channel, messageCount });
   }

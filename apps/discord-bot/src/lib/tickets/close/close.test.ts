@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, spyOn, test } from "bun:test";
 import type { GuildMember } from "discord.js";
 import {
   addRow,
@@ -14,7 +14,7 @@ import {
   type FakeChannel,
 } from "@/lib/tickets/test-support";
 
-const { closeTicketChannel } = await import("./close");
+const { closeTicketChannel, closeTicketsOfDepartedMember } = await import("./close");
 
 let guilds = 0;
 let channel: FakeChannel;
@@ -70,5 +70,32 @@ describe("closing a ticket", () => {
     await closeTicketChannel(channel.channel, staff);
     expect(await closeTicketChannel(channel.channel, staff)).toBe("already_closed");
     expect(reported).toEqual([]);
+  });
+});
+
+describe("when the opener leaves a server that closes their tickets", () => {
+  beforeEach(() => Object.assign(db.discord_ticket_settings![0]!, { close_on_member_leave: true }));
+  const leave = () => closeTicketsOfDepartedMember(staff.guild, "opener");
+
+  test("the conversation is saved and the ticket closed", async () => {
+    channel.history.push(fakeMessage("last", staff, "2026-01-02T00:00:00.000Z"));
+    await leave();
+    expect(db.discord_ticket_messages).toMatchObject([{ message_id: "last" }]);
+    expect(db.discord_tickets).toMatchObject([{ status: "closed", close_code: "member_left" }]);
+    expect(channel.deleted).toBe(true);
+  });
+
+  test("a ticket whose channel couldn't be read stays open", async () => {
+    spyOn(staff.guild.channels, "fetch").mockRejectedValueOnce(new Error("Discord is away"));
+    await leave();
+    expect(db.discord_tickets).toMatchObject([{ status: "open" }]);
+    expect(reported.map((report) => report.context)).toEqual(["discord-bot tickets: transcript"]);
+    expect(timeline).toEqual([]);
+  });
+
+  test("a ticket whose channel is gone is closed", async () => {
+    channel.deleted = true;
+    await leave();
+    expect(db.discord_tickets).toMatchObject([{ status: "closed", close_code: "member_left" }]);
   });
 });

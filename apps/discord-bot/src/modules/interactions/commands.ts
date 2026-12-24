@@ -1,0 +1,84 @@
+import type { ChatInputCommandInteraction, ContextMenuCommandInteraction } from "discord.js";
+import { MessageFlags } from "discord.js";
+import { reportError } from "@repo/sentry";
+import { trackCommand } from "@/lib/command-tracking";
+import { canRunCommand } from "@/lib/permissions";
+import { FEATURES } from "@/modules/features";
+import type { ServerAccess } from "@/modules/servers/access";
+import { worksIn } from "@/modules/servers/feature";
+import { runWorkflowCommand } from "@/modules/workflows/commands";
+import { isContextMenuCommand, type AnyCommand } from "@/types/discord";
+import { tell, TRY_AGAIN } from "./answers";
+
+/** Whether a server has a command: a slash command or a right-click entry, by its name. */
+export function hasCommand(access: ServerAccess, name: string): boolean {
+  const feature = FEATURES.find(({ commands, finishingCommands }) => commands?.includes(name) || finishingCommands?.includes(name));
+  if (!feature) return access.kind === "own";
+  return worksIn(feature, access, feature.finishingCommands?.includes(name));
+}
+
+type CommandInteraction = ChatInputCommandInteraction | ContextMenuCommandInteraction;
+
+interface CommandWords {
+  notAllowed: string;
+  failed: string;
+}
+
+/** Finds the command and gives back what runs it. Null when the bot doesn't have it (anymore). */
+function findCommand(interaction: CommandInteraction, command: AnyCommand | undefined): (() => Promise<void> | void) | null {
+  if (!command) return null;
+  if (interaction.isChatInputCommand()) return isContextMenuCommand(command) ? null : () => command.execute(interaction);
+  return isContextMenuCommand(command) ? () => command.execute(interaction) : null;
+}
+
+/**
+ * Runs a slash command or a right-click entry, when the member's roles allow
+ * it. `access` is null in a DM.
+ */
+export async function runCommand(interaction: CommandInteraction, access: ServerAccess | null): Promise<void> {
+  const isSlash = interaction.isChatInputCommand();
+  const words: CommandWords = isSlash
+    ? { notAllowed: "You don't have permission to use this command.", failed: "Something went wrong running that command." }
+    : { notAllowed: "You don't have permission to use this.", failed: "Something went wrong with that." };
+
+  const run = findCommand(interaction, interaction.client.commands.get(interaction.commandName));
+  if (!run) {
+    // Discord knows a command the bot doesn't: a different build of the bot set
+    // it, or a command file failed to load. The user just sees the interaction
+    // hang.
+    const kind = isSlash ? "command" : "context menu";
+    reportError(new Error(`No ${kind} matching "${interaction.commandName}" was found`), "discord-bot commands: unknown", {
+      command: interaction.commandName,
+    });
+    return;
+  }
+
+  if (!(await canRunCommand(interaction.inCachedGuild() ? interaction.member : null, interaction.commandName))) {
+    await interaction.reply({ content: words.notAllowed, flags: MessageFlags.Ephemeral });
+    return;
+  }
+
+  // Our own analytics are about our own server and DMs, not about who does what in a streamer's server.
+  const track = (ok: boolean) => {
+    if (access === null || access.kind === "own") void trackCommand(interaction, ok);
+  };
+  try {
+    await run();
+    track(true);
+  } catch (error) {
+    track(false);
+    reportError(error, "discord-bot commands: execute", { command: interaction.commandName });
+    const payload = { content: words.failed, flags: MessageFlags.Ephemeral } as const;
+    await (interaction.replied || interaction.deferred ? interaction.followUp(payload) : interaction.reply(payload)).catch(() => {});
+  }
+}
+
+/** Runs a slash command that a streamer's workflow added to their server. */
+export async function runCommandOfWorkflow(interaction: ChatInputCommandInteraction): Promise<void> {
+  try {
+    await runWorkflowCommand(interaction);
+  } catch (error) {
+    reportError(error, "discord-bot commands: workflow", { guildId: interaction.guildId });
+    await tell(interaction, TRY_AGAIN);
+  }
+}

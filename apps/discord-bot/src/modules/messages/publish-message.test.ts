@@ -1,0 +1,269 @@
+import { beforeEach, describe, expect, test } from "bun:test";
+import { PermissionFlagsBits } from "discord.js";
+import { buttonCustomId } from "@repo/discord-message";
+import * as bot from "@/test/fake-bot";
+import { outage, rowsOf } from "@/test/fake-database";
+import { design, designOfTwo, embed, fault, messageAnswers, postsIn, refusal, resetMessages, serverForMessages, takeFromBot, textsIn } from "@/test/fake-messages";
+
+const client = await bot.startBot();
+const { publishMessage, deleteMessage } = await import("./publish-message");
+
+const GUILD = "90000000000000002";
+const OTHER_GUILD = "90000000000000003";
+const ID = "00000000-0000-4000-8000-000000000001";
+const USER = "00000000-0000-4000-8000-0000000000aa";
+const { general, ticket: second, lobby } = bot.idsIn(GUILD);
+
+const guild = () => client.guilds.cache.get(GUILD)!;
+const row = () => rowsOf("discord_built_messages").find(({ id }) => id === ID);
+const publish = (channelId = general) => publishMessage({ guild: guild(), id: ID, channelId, userId: USER });
+const remove = () => deleteMessage({ guild: guild(), id: ID });
+
+function save(draft: unknown, patch: Record<string, unknown> = {}): void {
+  const current = row();
+  if (current) Object.assign(current, { draft }, patch);
+  else rowsOf("discord_built_messages").push({ id: ID, guild_id: GUILD, name: "Rules", draft, published: null, channel_id: null, message_ids: [], ...patch });
+}
+
+beforeEach(() => {
+  bot.resetBot();
+  resetMessages();
+  serverForMessages(GUILD);
+  rowsOf("users").push({ id: USER, name: "Someone", email: null, avatar_url: null });
+  rowsOf("integrations_twitch").push({ user_id: USER, twitch_user_id: "1", twitch_username: "Some_Streamer", profile_image_url: null, broadcaster_type: "" });
+});
+
+describe("publishing", () => {
+  test("posts the design, filled in, and remembers where it is", async () => {
+    const saved = design(embed("e", "Follow [streamer.url]"));
+    save(saved);
+    const result = await publish();
+
+    expect(textsIn(general)).toEqual(["Follow https://twitch.tv/some_streamer"]);
+    const ids = postsIn(general).map((post) => post.id);
+    expect(result).toEqual({ ok: true, channelId: general, messageIds: ids });
+    expect(row()).toMatchObject({ published: saved, channel_id: general, message_ids: ids });
+  });
+
+  test("pings nobody", async () => {
+    save(design(embed("e", "<@1> @everyone")));
+    await publish();
+    expect(postsIn(general)[0]?.body.allowed_mentions).toEqual({ parse: [] });
+  });
+
+  test("a second time changes the message that is there", async () => {
+    save(design(embed("e", "Old")));
+    await publish();
+    const [before] = postsIn(general);
+    save(design(embed("e", "New")));
+    await publish();
+    expect(textsIn(general)).toEqual(["New"]);
+    expect(postsIn(general)[0]?.id).toBe(before!.id);
+  });
+
+  test("in another channel takes the old one away", async () => {
+    save(design(embed("e", "Hi")));
+    await publish();
+    await publish(second);
+    expect(textsIn(general)).toEqual([]);
+    expect(textsIn(second)).toEqual(["Hi"]);
+    expect(row()).toMatchObject({ channel_id: second, message_ids: postsIn(second).map(({ id }) => id) });
+  });
+
+  test("goes on when the old channel is gone", async () => {
+    save(design(embed("e", "Hi")), { channel_id: `${GUILD}77`, message_ids: ["1"] });
+    bot.discordAnswers.with = ((usual) => (method, path) => (path === `/channels/${GUILD}77` ? refusal(404, 10003) : usual?.(method, path) ?? null))(bot.discordAnswers.with);
+    expect(await publish()).toMatchObject({ ok: true });
+  });
+
+  test("says so when the old one can't be deleted, and counts as published", async () => {
+    const saved = design(embed("e", "Hi"));
+    save(saved);
+    await publish();
+    messageAnswers.with = (method, path) => (method === "DELETE" && path.startsWith(`/channels/${general}/`) ? refusal(403, 50001) : null);
+    const name = (id: string) => guild().channels.cache.get(id)!.name;
+    expect(await publish(second)).toEqual({
+      ok: false,
+      code: "partly_sent",
+      error: `The message is in #${name(second)} now, but the bot couldn't delete the old one in #${name(general)}. Delete that one yourself in Discord.`,
+    });
+    expect(textsIn(second)).toEqual(["Hi"]);
+    expect(row()).toMatchObject({ published: saved, channel_id: second, message_ids: postsIn(second).map(({ id }) => id) });
+    expect(await publish(second)).toMatchObject({ ok: true });
+  });
+
+  test("twice at once posts it once", async () => {
+    save(design(embed("e", "Hi")));
+    const results = await Promise.all([publish(), publish()]);
+    expect(results.map((result) => (result.ok ? "ok" : result.code)).sort()).toEqual(["busy", "ok"]);
+    expect(textsIn(general)).toEqual(["Hi"]);
+  });
+
+  test("is posted once when the answer of Discord got lost", async () => {
+    save(design(embed("e", "Hi")));
+    let lost = false;
+    messageAnswers.with = (method, _path, body) => {
+      if (method !== "POST" || lost) return null;
+      lost = true;
+      postsIn(general).push({ id: "65000000000000999", body });
+      return fault();
+    };
+    expect(await publish()).toMatchObject({ ok: true, messageIds: ["65000000000000999"] });
+    expect(textsIn(general)).toEqual(["Hi"]);
+  });
+});
+
+describe("publishing is refused", () => {
+  const refused = async (code: string, channelId?: string) => {
+    const result = await publish(channelId);
+    expect(result).toMatchObject({ ok: false, code });
+    expect(bot.sent.filter(({ method }) => method === "POST")).toEqual([]);
+    return result.ok ? "" : result.error;
+  };
+
+  test("for a message of another server", async () => {
+    save(design(embed("e", "Hi")), { guild_id: OTHER_GUILD });
+    await refused("not_found");
+  });
+
+  test("for a design we can't read, that is empty, or that is too long once it is filled in", async () => {
+    save({ version: 99 });
+    await refused("design");
+    save(design());
+    await refused("design");
+    rowsOf("integrations_twitch")[0]!.twitch_username = "x".repeat(25);
+    save(design(embed("e", `${"a".repeat(4080)}[streamer.name]`)));
+    expect(await refused("design")).toContain("Discord allows");
+  });
+
+  test("for a voice channel and a channel of another server", async () => {
+    serverForMessages(OTHER_GUILD);
+    save(design(embed("e", "Hi")));
+    await refused("channel", lobby);
+    await refused("channel", bot.idsIn(OTHER_GUILD).general);
+  });
+
+  test("with the permission that is missing by name, and only the ones this message needs", async () => {
+    takeFromBot(GUILD, PermissionFlagsBits.EmbedLinks | PermissionFlagsBits.AttachFiles);
+    save(design(embed("e", "Hi")));
+    const text = await refused("channel");
+    expect(text).toContain("Embed Links");
+    expect(text).not.toContain("Attach Files");
+    save(design({ id: "x", type: "banner", text: "", image: null }));
+    expect(await refused("channel")).toContain("Attach Files");
+  });
+
+  test("without the name of a channel the bot can't see", async () => {
+    takeFromBot(GUILD, PermissionFlagsBits.ViewChannel);
+    save(design(embed("e", "Hi")));
+    const text = await refused("channel");
+    expect(text).toContain("can't see that channel");
+    expect(text).not.toContain("#");
+  });
+
+  test("as a try for later when Discord doesn't say whether the channel exists", async () => {
+    save(design(embed("e", "Hi")));
+    bot.discordAnswers.with = () => fault();
+    expect(await refused("other", `${GUILD}77`)).toContain("Try again");
+  });
+
+  test("when it can't tell whether the old message is still there", async () => {
+    save(design(embed("e", "Hi")), { channel_id: `${GUILD}77`, message_ids: ["1"] });
+    bot.discordAnswers.with = () => fault();
+    await refused("other");
+    expect(row()).toMatchObject({ message_ids: ["1"] });
+  });
+});
+
+describe("Discord stops halfway", () => {
+  const failSecond = (answer: () => Response) => {
+    messageAnswers.with = (method, _path, body) => (method === "POST" && body.embeds?.[0]?.description === "Two" ? answer() : null);
+  };
+
+  test("the next publish finishes it", async () => {
+    const saved = designOfTwo("One", "Two");
+    save(saved);
+    failSecond(fault);
+    expect(await publish()).toMatchObject({ ok: false, code: "partly_sent" });
+    expect(row()).toMatchObject({ published: null, channel_id: general, message_ids: postsIn(general).map(({ id }) => id) });
+    expect(bot.reported).toHaveLength(1);
+
+    messageAnswers.with = null;
+    expect(await publish()).toMatchObject({ ok: true });
+    expect(textsIn(general)).toEqual(["One", "Two"]);
+    expect(row()).toMatchObject({ published: saved });
+  });
+
+  test("the reason decides what the streamer is told", async () => {
+    save(designOfTwo("One", "Two"));
+    failSecond(() => refusal(400, 50035));
+    expect(await publish()).toMatchObject({ code: "design" });
+    failSecond(() => refusal(403, 50013));
+    expect(await publish()).toMatchObject({ code: "channel" });
+  });
+
+  test("nothing posted at all isn't called a part", async () => {
+    save(design(embed("e", "Hi")));
+    messageAnswers.with = () => fault();
+    expect(await publish()).toMatchObject({ code: "other" });
+  });
+});
+
+test("a post that couldn't be saved says that it is there", async () => {
+  save(design(embed("e", "Hi")));
+  // The saves are the only changes to this table.
+  outage.of = (name) => name === "discord_built_messages" && postsIn(general).length > 0;
+  const result = await publish();
+  expect(result).toMatchObject({ ok: false, code: "other" });
+  expect(result.ok ? "" : result.error).toContain("saving that here failed");
+}, 10_000);
+
+describe("deleting", () => {
+  beforeEach(async () => {
+    save(designOfTwo("One", "Two"));
+    await publish();
+  });
+
+  test("takes every part out of Discord, and the row with it", async () => {
+    expect(await remove()).toEqual({ ok: true });
+    expect(postsIn(general)).toEqual([]);
+    expect(row()).toBeUndefined();
+    expect(await remove()).toEqual({ ok: true });
+  });
+
+  test("goes on past one that a moderator already deleted", async () => {
+    postsIn(general).shift();
+    expect(await remove()).toEqual({ ok: true });
+    expect(postsIn(general)).toEqual([]);
+  });
+
+  test("keeps the row when Discord didn't delete it", async () => {
+    messageAnswers.with = () => fault();
+    expect(await remove()).toMatchObject({ ok: false, code: "other" });
+    expect(row()).toBeDefined();
+    messageAnswers.with = () => refusal(403, 50001);
+    expect(await remove()).toMatchObject({ ok: false, code: "channel" });
+    expect(row()).toBeDefined();
+  });
+
+  test("forgets what was wrong with its timed messages, and only with those", async () => {
+    const problem = { guild_id: GUILD, feature: "messages", code: "channel_gone" };
+    rowsOf("discord_message_schedules").push({ id: "s1", guild_id: GUILD, message_id: ID }, { id: "s2", guild_id: GUILD, message_id: "another" });
+    rowsOf("discord_server_problems").push({ ...problem, subject_id: "s1" }, { ...problem, subject_id: "s2" });
+    await remove();
+    expect(rowsOf("discord_server_problems").map((each) => each.subject_id)).toEqual(["s2"]);
+  });
+
+  test("of a message of another server does nothing", async () => {
+    Object.assign(row()!, { guild_id: OTHER_GUILD });
+    expect(await remove()).toEqual({ ok: true });
+    expect(textsIn(general)).toEqual(["One", "Two"]);
+    expect(row()).toBeDefined();
+  });
+});
+
+test("a button of StreamWizard's own server does nothing in a streamer's, and says so", async () => {
+  bot.pressButton(GUILD, buttonCustomId("link_account", "b1"));
+  await bot.settle();
+  expect(bot.answers()).toEqual(["This doesn't work in this server."]);
+});

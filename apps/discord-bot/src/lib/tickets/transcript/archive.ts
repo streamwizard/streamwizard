@@ -15,6 +15,7 @@ import { getOpenTicket, type TrackedTicket } from "@/lib/tickets/ticket-activity
 import { isPersonsMessage, toArchivedMessage, wroteAsStaff } from "@/lib/tickets/transcript/ticket-transcript";
 import { getTicketConfig } from "@/lib/tickets/config";
 import { matchTags } from "@/lib/tickets/tags";
+import { mayFinish, readServerAccess } from "@/modules/servers/access";
 
 // The live archive: every message in an open ticket channel is written as it
 // happens, edits update it, deletes flag it. The cached open-ticket map is
@@ -24,6 +25,7 @@ import { matchTags } from "@/lib/tickets/tags";
 
 /** The open ticket in a channel. A failed lookup is reported and reads as "not a ticket". */
 async function findOpenTicket(guildId: string, channelId: string): Promise<TrackedTicket | null> {
+  if (!mayFinish(await readServerAccess(guildId))) return null;
   try {
     return await getOpenTicket(guildId, channelId);
   } catch (error) {
@@ -107,9 +109,10 @@ export async function archiveMessageUpdate(message: Message | PartialMessage): P
   if (!ticket) return;
   const full = message.partial ? await message.fetch().catch(() => null) : message;
   if (!full) return;
-  // The opener deleted their account, which emptied the bot's posts in the
-  // archive. The card in Discord still holds their form, so it isn't copied again.
-  if (ticket.openerId === "deleted" && full.author.bot) return;
+  // The opener, or whoever the ticket was opened for, deleted their account,
+  // which emptied the bot's posts in the archive. The card in Discord still
+  // holds the form, so it isn't copied again.
+  if (full.author.bot && (ticket.openerId === "deleted" || ticket.formOwnerId === null)) return;
 
   try {
     await updateArchivedMessage(supabase, full.id, {

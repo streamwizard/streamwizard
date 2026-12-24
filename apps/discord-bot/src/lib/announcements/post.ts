@@ -9,6 +9,7 @@ import {
   type VariableValues,
 } from "@repo/discord-message";
 import { isMessageChannel, missingPermissions, type MessageChannel } from "../channel-checks";
+import { createOneAtATime } from "../one-at-a-time";
 
 // Sends an announcement staff wrote in web-admin, or updates the one already
 // in the channel. Pure apart from the channel it is handed (no env, no DB),
@@ -124,19 +125,11 @@ export async function checkAnnouncementChannel(guild: Guild, channelId: string |
   return { ok: true, channel };
 }
 
-// One send or delete per announcement at a time, keyed `guildId:id`. Shared
-// by the route and the scheduler, so a "Post now" and a due tick never both
-// see no message id and post twice.
-const busy = new Set<string>();
+// One send or delete per announcement at a time. Shared by the route and the
+// scheduler, so a "Post now" and a due tick never both see no message id and
+// post twice.
+const alone = createOneAtATime();
 
 /** Runs `fn` unless the announcement is already being sent. `null` when it is. */
-export async function withAnnouncementLock<T>(guildId: string, id: string, fn: () => Promise<T>): Promise<T | null> {
-  const key = `${guildId}:${id}`;
-  if (busy.has(key)) return null;
-  busy.add(key);
-  try {
-    return await fn();
-  } finally {
-    busy.delete(key);
-  }
-}
+export const withAnnouncementLock = <T>(guildId: string, id: string, fn: () => Promise<T>): Promise<T | null> =>
+  alone(`${guildId}:${id}`, fn);

@@ -12,6 +12,7 @@ import {
 } from "@repo/supabase/queries/platform/events";
 import { getLogChannelIds, getLogRoutingFor } from "../log-channel/worker";
 import { isOpenTicketChannel } from "@/lib/tickets/ticket-activity";
+import { isOwnServer } from "@/modules/servers/access";
 import { findAuditEntry } from "./audit";
 import { channelScope, isIgnoredChannel, type ChannelScope } from "./refs";
 
@@ -19,6 +20,9 @@ import { channelScope, isIgnoredChannel, type ChannelScope } from "./refs";
 // worker as platform events. Unlike platform events, a server event that's
 // turned off isn't stored at all: members, messages and voice are busy, and
 // staff chose not to see them.
+//
+// Only for StreamWizard's own server: what happens in a streamer's server is
+// none of our staff's business, so nothing of it is stored.
 
 const LINK_TTL_MS = 5 * 60 * 1000;
 
@@ -50,6 +54,7 @@ function linkedAccount(discordUserId: string): Promise<LinkedAccount | null> {
  * storing, so nothing piles up for a guild without a log channel.
  */
 export async function isServerEventEnabled(guild: Guild, type: PlatformEventType): Promise<boolean> {
+  if (!(await isOwnServer(guild.id))) return false;
   return isLogRouteActive(await getLogRoutingFor(guild.client, guild.id), type);
 }
 
@@ -76,6 +81,7 @@ export async function emitServerEvent<T extends PlatformEventType>(
   options: EmitOptions = {},
 ): Promise<void> {
   try {
+    if (!(await isOwnServer(guild.id))) return;
     if (options.store !== "always" && !(await isServerEventEnabled(guild, type))) return;
 
     const [subject, actor] = await Promise.all([
@@ -164,6 +170,7 @@ export async function emitAuditedEvent<T extends PlatformEventType>(
  * open ticket.
  */
 export async function isLoggedChannel(guild: Guild, scope: ChannelScope): Promise<boolean> {
+  if (!(await isOwnServer(guild.id))) return false;
   const routing = await getLogRoutingFor(guild.client, guild.id);
   if (!routing) return false;
   if (isIgnoredChannel(routing.ignoredChannelIds, scope.channelId, scope.parentId, scope.categoryId)) return false;

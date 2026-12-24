@@ -13,7 +13,7 @@ import {
 import { ticketOptionLabel, type TicketAnswerInput } from "@repo/supabase/queries/tickets/config";
 import { parseWorkingHours } from "@repo/supabase/queries/tickets/hours";
 import { formatTicketNumber, type DiscordTicket, type TicketOpenerProfile } from "@repo/supabase/queries/tickets/tickets";
-import { TWITCH_PURPLE } from "../branding";
+import { DISCORD_BLURPLE, TWITCH_PURPLE } from "../branding";
 import { memberVariableValues } from "../built-message";
 import { truncate } from "../log-channel/embed-kit";
 import { findCategory, findProduct, type TicketConfig } from "./config";
@@ -29,6 +29,12 @@ const MAX_ANSWER_FIELDS = 20;
  * edited later.
  */
 const INTRO_EMBEDS_MAX = DISCORD_LIMITS.embedTotalCharacters - 500;
+
+/** What a ticket with StreamWizard's own support shows on top: which product it is about, and the opener's account. */
+export interface OwnSupport {
+  /** Null: they have no account, or it isn't linked. */
+  opener: TicketOpenerProfile | null;
+}
 
 // Shows whether the opener has a linked StreamWizard account, and who, so staff
 // can match the ticket to a StreamWizard user instead of just a Discord handle.
@@ -122,14 +128,14 @@ function fitTexts(texts: string[], room: number): string[] {
 function ticketCard(
   ticket: DiscordTicket,
   config: TicketConfig,
-  opener: TicketOpenerProfile | null,
+  support: OwnSupport | null,
   { answers, description }: { answers: TicketAnswerInput[]; description: string },
 ): APIEmbed {
   const asked = answers.slice(0, MAX_ANSWER_FIELDS);
 
   const withTexts = ([shownDescription, ...values]: string[]): APIEmbed => {
     const embed = new EmbedBuilder()
-      .setColor(TWITCH_PURPLE)
+      .setColor(support ? TWITCH_PURPLE : DISCORD_BLURPLE)
       .setAuthor({ name: `Ticket ${formatTicketNumber(ticket.ticket_number)}` })
       .setTitle(ticket.subject.slice(0, DISCORD_LIMITS.embedTitle))
       .setTimestamp(new Date(ticket.created_at));
@@ -140,9 +146,9 @@ function ticketCard(
 
     embed.addFields(
       ...values.map((value, i) => ({ name: asked[i]!.label.slice(0, DISCORD_LIMITS.embedFieldName), value, inline: false })),
-      { name: "Product", value: ticketOptionLabel(findProduct(config, ticket.product), ticket.product), inline: true },
+      ...(support ? [{ name: "Product", value: ticketOptionLabel(findProduct(config, ticket.product), ticket.product), inline: true }] : []),
       { name: "Category", value: ticketOptionLabel(findCategory(config, ticket.category), ticket.category), inline: true },
-      { name: "StreamWizard account", value: accountFieldValue(opener), inline: true },
+      ...(support ? [{ name: "StreamWizard account", value: accountFieldValue(support.opener), inline: true }] : []),
       { name: CLAIMED_BY, value: claimedByValue(ticket), inline: true },
     );
     return embed.toJSON();
@@ -162,12 +168,12 @@ function ticketCard(
  * The first message in a ticket channel: the category's opening embeds (if it
  * has any), then the ticket card with the Claim and Close buttons. Opening
  * embeds that don't fit in one message with the card come back as `leading`,
- * to be posted above it.
+ * to be posted above it. `support` is null in a streamer's server.
  */
 export function buildTicketIntroMessage(
   ticket: DiscordTicket,
   config: TicketConfig,
-  opener: TicketOpenerProfile | null,
+  support: OwnSupport | null,
   {
     member,
     values = {},
@@ -191,7 +197,7 @@ export function buildTicketIntroMessage(
   const mentions = [`<@${ticket.opener_discord_user_id}>`, ...pingRoles.map((id) => `<@&${id}>`)].join(" ");
   const notice = workingHoursNotice(ticket, config, member);
   const opening = openingEmbeds(ticket, config, member, values);
-  const card = ticketCard(ticket, config, opener, form);
+  const card = ticketCard(ticket, config, support, form);
   const together = [...opening, card].reduce((sum, embed) => sum + embedLength(embed), 0) <= INTRO_EMBEDS_MAX;
   const message = {
     content: notice ? `${mentions}\n${notice}`.slice(0, 2000) : mentions,

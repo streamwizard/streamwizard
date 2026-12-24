@@ -248,7 +248,7 @@ export function fakeGuild(id: string): FakeGuild {
     memberCount: 3,
     premiumTier: 0,
     client,
-    roles: { everyone: { id } },
+    roles: { everyone: { id }, cache: { has: () => true } },
     members: {
       me: { permissionsIn: () => ({ has: () => true }) },
       fetch: async (memberId: string) => {

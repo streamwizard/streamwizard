@@ -1,7 +1,8 @@
 import { env } from "@/lib/env";
 
 /**
- * Whether this is the StreamWizard server, the only one the bot answers in.
- * Without DISCORD_GUILD_ID the bot can't tell, and every server counts.
+ * Whether this is StreamWizard's own server, for the log channel. Without
+ * DISCORD_GUILD_ID every server counts. What the bot may do in a server is
+ * decided in modules/servers/access.ts.
  */
 export const isOwnGuild = (guildId: string): boolean => !env.DISCORD_GUILD_ID || guildId === env.DISCORD_GUILD_ID;

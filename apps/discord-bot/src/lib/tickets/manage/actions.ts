@@ -18,10 +18,11 @@ import { getTicketByChannelId, type DiscordTicket } from "@repo/supabase/queries
 import type { TicketEventSource } from "@repo/types/platform-events";
 import { reportError } from "@repo/sentry";
 import { forgetOpenTickets } from "@/lib/tickets/ticket-activity";
-import { computeTicketOverwrites } from "@/lib/tickets/access";
+import { computeTicketOverwrites, DISCORD_CATEGORY_CHANNELS } from "@/lib/tickets/access";
 import { findCategory, getTicketConfig, type TicketConfig } from "@/lib/tickets/config";
 import { recordTicketEvent } from "@/lib/tickets/events";
 import { findIntroMessage, withTicketState } from "@/lib/tickets/intro";
+import { isOwnServer } from "@/modules/servers/access";
 
 // What staff can do to an open ticket besides claiming and closing it. Every
 // action is the same shape whether it came from a slash command, a button or
@@ -62,6 +63,7 @@ async function ticketOverwrites(channel: TextChannel, ticket: DiscordTicket, con
     category: findCategory(config, ticket.category) ?? null,
     ticket,
     memberIds: members.map((member) => member.discord_user_id),
+    roleExists: (roleId) => channel.guild.roles.cache.has(roleId),
   });
 }
 
@@ -234,8 +236,6 @@ export async function removeMember(
   return { ok: true, ticket };
 }
 
-const DISCORD_CATEGORY_CHANNELS = 50;
-
 export async function moveTicket(
   channel: TextChannel,
   actor: GuildMember,
@@ -292,7 +292,10 @@ export async function transferTicket(
   if (alreadyOwner && !(await isOutOfStep(channel, ticket, config, target.id))) return fail("They already own this ticket.");
   if (!canEditPermissions(channel)) return fail(NEEDS_MANAGE_ROLES);
 
-  const { data: integration } = await getDiscordIntegrationByDiscordUserId(supabase, target.id);
+  // Whose StreamWizard account it is only matters to our own support.
+  const { data: integration } = (await isOwnServer(channel.guild.id))
+    ? await getDiscordIntegrationByDiscordUserId(supabase, target.id)
+    : { data: null };
   const transferred = await setTicketOpener(supabase, channel.id, {
     discordUserId: target.id,
     name: target.displayName,
