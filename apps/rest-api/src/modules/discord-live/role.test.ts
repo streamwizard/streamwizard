@@ -101,9 +101,13 @@ process.env.DISCORD_GUILD_ID = "guild";
 mock.module("@/env", () => ({ env: { DISCORD_BOT_TOKEN: "token", DISCORD_GUILD_ID: "guild" } }));
 
 let mod: typeof import("@/modules/discord-live/role");
+/** What stream.online does: the target first, then the role. */
+let grantRole: () => ReturnType<typeof mod.grantLiveRole>;
 
 beforeAll(async () => {
   mod = await import("@/modules/discord-live/role");
+  const { resolveLiveTarget } = await import("@/modules/discord-live/target");
+  grantRole = async () => mod.grantLiveRole(stream, await resolveLiveTarget("u1"));
 });
 
 const stream = {
@@ -150,7 +154,7 @@ beforeEach(() => {
 
 describe("grantLiveRole", () => {
   it("assigns the role and records it", async () => {
-    expect(await mod.grantLiveRole(stream)).toBe("granted");
+    expect(await grantRole()).toBe("granted");
     expect(assigned).toEqual([["d1", "r1"]]);
     expect(upserts).toHaveLength(1);
     expect(upserts[0]).toMatchObject({ discord_user_id: "d1", broadcaster_id: "b1", user_id: "u1", role_id: "r1" });
@@ -159,30 +163,30 @@ describe("grantLiveRole", () => {
 
   it("runs with go-live posts off: the role is its own switch", async () => {
     settings = { live_enabled: false, live_channel_id: null, live_role_id: "r1" };
-    expect(await mod.grantLiveRole(stream)).toBe("granted");
+    expect(await grantRole()).toBe("granted");
   });
 
   it("skips without a configured role or guild row", async () => {
     settings = { live_enabled: true, live_channel_id: "c1", live_role_id: null };
-    expect(await mod.grantLiveRole(stream)).toBe("skipped");
+    expect(await grantRole()).toBe("skipped");
     settings = null;
-    expect(await mod.grantLiveRole(stream)).toBe("skipped");
+    expect(await grantRole()).toBe("skipped");
     expect(assigned).toHaveLength(0);
   });
 
   it("skips without a linked Discord", async () => {
     identity = { userId: "u1", discord: null };
-    expect(await mod.grantLiveRole(stream)).toBe("skipped");
+    expect(await grantRole()).toBe("skipped");
     expect(assigned).toHaveLength(0);
   });
 
   it("skips only when the user switched the role off; the post switch is separate", async () => {
     preferences = { discord_live_notifications: true, discord_live_role: false };
-    expect(await mod.grantLiveRole(stream)).toBe("skipped");
+    expect(await grantRole()).toBe("skipped");
     preferences = { discord_live_notifications: false, discord_live_role: true };
-    expect(await mod.grantLiveRole(stream)).toBe("granted");
+    expect(await grantRole()).toBe("granted");
     preferences = null;
-    expect(await mod.grantLiveRole(stream)).toBe("granted");
+    expect(await grantRole()).toBe("granted");
   });
 
   it("takes a pre-resolved target", async () => {
@@ -201,7 +205,7 @@ describe("grantLiveRole", () => {
 
   it("is quiet when the user isn't in the server, and drops any stale record", async () => {
     assignError = () => new MemberNotFound();
-    expect(await mod.grantLiveRole(stream)).toBe("skipped");
+    expect(await grantRole()).toBe("skipped");
     expect(deletes).toEqual(["d1"]);
     expect(upserts).toHaveLength(0);
     expect(reported).toHaveLength(0);
@@ -209,7 +213,7 @@ describe("grantLiveRole", () => {
 
   it("reports and resolves when Discord fails", async () => {
     assignError = () => new Error("boom");
-    expect(await mod.grantLiveRole(stream)).toBe("skipped");
+    expect(await grantRole()).toBe("skipped");
     expect(reported).toEqual(["eventsub.stream-online.discord-live-role"]);
   });
 });

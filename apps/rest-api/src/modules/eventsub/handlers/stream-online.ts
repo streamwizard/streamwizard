@@ -2,9 +2,10 @@ import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
 import { setVodVideoId, upsertVod } from "@repo/supabase/queries/stream/vods";
 import { markBroadcasterOffline, upsertBroadcasterLiveStatus } from "@repo/supabase/queries/stream/live-status";
-import { TwitchApi } from "@repo/twitch-api";
+import type { TwitchApi } from "@repo/twitch-api";
 import type { StreamOnlineEvent } from "@repo/schemas/eventsub/stream";
 import { streamEventsLogger } from "@repo/logger";
+import type { RestApiHandlerContext } from "@/modules/eventsub/registry";
 import { viewerCountPoller } from "@/modules/streams/viewer-count-poller";
 import { retry } from "@/lib/retry";
 import { setStreamUserState } from "@/lib/user-state";
@@ -38,11 +39,11 @@ const REQUIRED_WRITE_DELAYS_MS = [1_000, 5_000, 15_000];
  * stream.offline arrives for the broadcaster. Reads with the app token: live
  * streams are public, and the streamer's own token may need a new sign-in.
  */
-async function waitForStream(TwitchAPI: TwitchApi, event: StreamOnlineEvent, since: Date, delays: number[]) {
+async function waitForStream(twitchApi: TwitchApi, event: StreamOnlineEvent, since: Date, delays: number[]) {
   for (let attempt = 0; ; attempt++) {
     let error: unknown = null;
     try {
-      const stream = await TwitchAPI.streams.getStreamWithAppToken(event.broadcaster_user_id);
+      const stream = await twitchApi.streams.getStreamWithAppToken(event.broadcaster_user_id);
       if (stream?.id === event.id) return { stream, error };
     } catch (lookupError) {
       error = lookupError;
@@ -54,8 +55,7 @@ async function waitForStream(TwitchAPI: TwitchApi, event: StreamOnlineEvent, sin
 
 export const handleStreamOnline = async (
   event: StreamOnlineEvent,
-  TwitchAPI: TwitchApi,
-  happenedBy: Date,
+  { twitchApi, userId, happenedBy }: RestApiHandlerContext,
   delays: number[] = STREAM_LOOKUP_DELAYS_MS,
   writeDelays: number[] = REQUIRED_WRITE_DELAYS_MS,
 ) => {
@@ -64,7 +64,7 @@ export const handleStreamOnline = async (
 
   const startedAt = Date.now();
   const kept = await keepOnline(event);
-  const { stream, error: lookupError } = await waitForStream(TwitchAPI, event, happenedBy, delays);
+  const { stream, error: lookupError } = await waitForStream(twitchApi, event, happenedBy, delays);
   const waitedSeconds = Math.round((Date.now() - startedAt) / 1000);
   const wentOffline = () => wentOfflineSince(event.broadcaster_user_id, happenedBy);
   const logEndedEarly = () =>
@@ -87,7 +87,7 @@ export const handleStreamOnline = async (
   if (!stream) {
     if (kept) await takeOnline(event);
     reportError(lookupError ?? new Error("stream.online: stream not found"), "eventsub.stream-online", {
-      broadcasterUserId: event.broadcaster_user_id,
+      userId,
       streamId: event.id,
       waitedSeconds,
     });
@@ -100,7 +100,7 @@ export const handleStreamOnline = async (
 
   // The streamer's "I go live" workflows. Never throws, nothing waits on it.
   // First, so a failure in our own bookkeeping below can't stop them.
-  void streamWentLive(stream);
+  void streamWentLive(userId, stream);
 
   // vods is the per-stream row every other table hangs off, so it goes first.
   await retry(
@@ -113,9 +113,9 @@ export const handleStreamOnline = async (
   // tracked; the viewer poller and stream.offline keep trying to fill it in.
   const attached = await bestEffort(
     "eventsub.stream-online.video-id",
-    stream.user_id,
+    userId,
     async () => {
-      const found = await findVideoIdForStream(TwitchAPI, stream.user_id, stream.id);
+      const found = await findVideoIdForStream(twitchApi, stream.user_id, stream.id);
       if (found) await setVodVideoId(supabase, stream.id, found);
       return found;
     },
@@ -144,32 +144,33 @@ export const handleStreamOnline = async (
     return true;
   }, writeDelays);
   if (!markedLive) return logEndedEarly();
+  const polled = { broadcasterId: stream.user_id, userId, streamId: stream.id, videoId };
 
   // Durable copy for overlays that were NOT connected when this fired.
-  await setStreamUserState(stream.user_id, { id: stream.id, startedAt: stream.started_at });
+  await setStreamUserState(userId, { id: stream.id, startedAt: stream.started_at });
 
   // stream.offline landed while the two writes above were under way. It did
   // its own clean-up, which they may have undone: clear them again and stop.
   // A row that can't be cleared gets the poller, which ends the stream itself.
   if (wentOffline()) {
-    await setStreamUserState(stream.user_id, null);
+    await setStreamUserState(userId, null);
     const cleared = await bestEffort(
       "eventsub.stream-online.clear-live-status",
-      stream.user_id,
+      userId,
       async () => {
         await retry(() => markBroadcasterOffline(supabase, stream.user_id, new Date(), stream.id), writeDelays);
         return true;
       },
       { streamId: stream.id },
     );
-    if (!cleared) viewerCountPoller.startPolling(stream.user_id, stream.id, videoId);
+    if (!cleared) viewerCountPoller.startPolling(polled);
     return;
   }
 
   // Start polling viewer counts for this stream
-  viewerCountPoller.startPolling(stream.user_id, stream.id, videoId);
+  viewerCountPoller.startPolling(polled);
 
-  await bestEffort("eventsub.stream-online.log-event", stream.user_id, () =>
+  await bestEffort("eventsub.stream-online.log-event", userId, () =>
     streamEventsLogger.logTwitchEvent({
       broadcaster_id: stream.user_id,
       event_type: "stream.online",
@@ -184,7 +185,7 @@ export const handleStreamOnline = async (
   // the pipeline.
   backgroundWork.run(
     "eventsub.stream-online.discord-live",
-    resolveLiveTarget(stream.user_id).then((target) =>
+    resolveLiveTarget(userId).then((target) =>
       Promise.all([postGoLive(stream, target), grantLiveRole(stream, target)]),
     ),
     { streamId: stream.id },

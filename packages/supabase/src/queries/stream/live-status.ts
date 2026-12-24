@@ -63,19 +63,20 @@ export async function isBroadcasterLive(client: DBClient, broadcasterId: string)
 
 /**
  * Every broadcaster the table still marks live, with the stream id the
- * online handler stamped. Used to rebuild in-memory pollers after a restart.
+ * online handler stamped and the user whose channel it is. Used to rebuild
+ * in-memory pollers after a restart.
  */
 export async function getLiveBroadcasters(
   client: DBClient
-): Promise<{ broadcaster_id: string; stream_id: string }[]> {
+): Promise<{ broadcaster_id: string; stream_id: string; user_id: string }[]> {
   const { data, error } = await client
     .from("broadcaster_live_status")
-    .select("broadcaster_id, stream_id")
+    .select("broadcaster_id, stream_id, integrations_twitch!inner(user_id)")
     .eq("is_live", true)
     .not("stream_id", "is", null);
   if (error) throw error;
   return (data ?? []).flatMap((row) =>
-    row.stream_id ? [{ broadcaster_id: row.broadcaster_id, stream_id: row.stream_id }] : []
+    row.stream_id ? [{ broadcaster_id: row.broadcaster_id, stream_id: row.stream_id, user_id: row.integrations_twitch.user_id }] : []
   );
 }
 
@@ -111,13 +112,15 @@ export async function dropPendingOnline(client: DBClient, broadcasterId: string,
   if (error) throw error;
 }
 
-/** The kept events that came in after `since`. */
-export async function listPendingOnline(client: DBClient, since: Date): Promise<Json[]> {
+/** The kept events that came in after `since`, each with the user whose channel it is for. */
+export async function listPendingOnline(client: DBClient, since: Date): Promise<{ event: Json; userId: string }[]> {
   const { data, error } = await client
     .from("broadcaster_live_status")
-    .select("pending_online_event")
+    .select("pending_online_event, integrations_twitch!inner(user_id)")
     .not("pending_online_event", "is", null)
     .gte("pending_online_at", since.toISOString());
   if (error) throw error;
-  return (data ?? []).flatMap((row) => (row.pending_online_event ? [row.pending_online_event] : []));
+  return (data ?? []).flatMap((row) =>
+    row.pending_online_event ? [{ event: row.pending_online_event, userId: row.integrations_twitch.user_id }] : []
+  );
 }

@@ -18,9 +18,7 @@ mock.module("@repo/supabase", () => ({ supabase: {} }));
 const realUser = await import("@repo/supabase/queries/users/user");
 mock.module("@repo/supabase/queries/users/user", () => ({
   ...realUser,
-  getTwitchIntegrationByBroadcasterId: async (_c: unknown, broadcasterId: string) =>
-    broadcasterId === "1001" ? { data: { user_id: "user-1" }, error: null } : { data: null, error: null },
-  getTwitchUserIdByUserId: async () => "1001",
+  getTwitchUserIdByUserId: async (_c: unknown, userId: string) => (userId === "user-1" ? "1001" : null),
 }));
 const realSync = await import("@repo/supabase/queries/clips/sync");
 mock.module("@repo/supabase/queries/clips/sync", () => ({
@@ -59,39 +57,40 @@ beforeEach(() => {
 });
 
 describe("syncTwitch", () => {
-  test("asks for the claim with a one-hour cooldown for the channel's user", async () => {
-    await syncTwitch("1001", twitch);
+  test("asks for the claim with a one-hour cooldown", async () => {
+    await syncTwitch("user-1", twitch);
     expect(claimCalls).toEqual([{ userId: "user-1", cooldownMs: 60 * 60 * 1000 }]);
   });
 
   test("a granted claim syncs and marks the sync completed", async () => {
-    expect(await syncTwitch("1001", twitch)).toEqual({ clipsCount: 2 });
+    expect(await syncTwitch("user-1", twitch)).toEqual({ clipsCount: 2 });
     expect(helixCalls).toBe(1);
     expect(statusUpdates).toEqual([{ status: "completed", count: 2, error: undefined }]);
   });
 
   test("a sync inside the cooldown is skipped without touching Twitch", async () => {
     claim = { claimed: false, lastSync: "2026-11-04T11:50:00.000Z", status: "completed" };
-    expect(await syncTwitch("1001", twitch)).toEqual({ skipped: true, running: false, lastSync: "2026-11-04T11:50:00.000Z" });
+    expect(await syncTwitch("user-1", twitch)).toEqual({ skipped: true, running: false, lastSync: "2026-11-04T11:50:00.000Z" });
     expect(helixCalls).toBe(0);
     expect(statusUpdates).toEqual([]);
   });
 
   test("a sync that is already running is skipped and reported as running", async () => {
     claim = { claimed: false, lastSync: "2026-11-04T11:59:00.000Z", status: "syncing" };
-    expect(await syncTwitch("1001", twitch)).toMatchObject({ skipped: true, running: true });
+    expect(await syncTwitch("user-1", twitch)).toMatchObject({ skipped: true, running: true });
     expect(helixCalls).toBe(0);
   });
 
   test("a failed sync is marked failed and rethrown", async () => {
     helixFails = true;
-    await expect(syncTwitch("1001", twitch)).rejects.toThrow("helix down");
+    await expect(syncTwitch("user-1", twitch)).rejects.toThrow("helix down");
     expect(statusUpdates).toEqual([{ status: "failed", count: undefined, error: "helix down" }]);
   });
 
-  test("an unknown channel never gets a claim", async () => {
-    await expect(syncTwitch("9999", twitch)).rejects.toThrow();
-    expect(claimCalls).toEqual([]);
+  test("a user without a Twitch account makes no Twitch call, and the sync is marked failed", async () => {
+    await expect(syncTwitch("user-2", twitch)).rejects.toThrow("Twitch integration not found");
+    expect(helixCalls).toBe(0);
+    expect(statusUpdates).toEqual([{ status: "failed", count: undefined, error: "Twitch integration not found for user" }]);
   });
 });
 

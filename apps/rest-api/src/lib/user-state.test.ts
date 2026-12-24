@@ -1,28 +1,25 @@
 import { afterAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 
-let owner: () => Promise<string | null>;
-let reported: string[];
+let writeFails: boolean;
+let reported: unknown[][];
 const writes: [string, string[]][] = [];
 
 mock.module("@repo/supabase", () => ({ supabase: {} }));
 mock.module("@/env", () => ({ env: {} }));
-// Spread the real exports: bun shares module mocks across test files.
-const realOwner = await import("@repo/supabase/queries/users/broadcaster-user");
-mock.module("@repo/supabase/queries/users/broadcaster-user", () => ({ ...realOwner, resolveBroadcasterUserId: () => owner() }));
-const realBroadcasterError = await import("@repo/supabase/queries/users/broadcaster-error");
-mock.module("@repo/supabase/queries/users/broadcaster-error", () => ({
-  ...realBroadcasterError,
-  reportBroadcasterError: (_client: unknown, _error: unknown, context: string) => void reported.push(context),
+mock.module("@repo/sentry", () => ({
+  reportError: (_error: unknown, context: string, extra: unknown) => void reported.push([context, extra]),
 }));
 
 const { setStreamUserState, userStateService } = await import("@/lib/user-state");
 spyOn(userStateService, "resetStreamStates").mockResolvedValue(undefined as never);
 spyOn(userStateService, "setMany").mockImplementation((async (userId: string, entries: { key: string }[]) => {
+  if (writeFails) throw new Error("upstream timeout");
   writes.push([userId, entries.map((entry) => entry.key)]);
 }) as never);
 
 beforeEach(() => {
   reported = [];
+  writeFails = false;
   writes.length = 0;
 });
 afterAll(() => mock.restore());
@@ -31,25 +28,15 @@ const stream = { id: "s1", startedAt: "2026-09-20T10:00:00.000Z" };
 
 describe("setStreamUserState", () => {
   test("writes the stream to the channel owner's state", async () => {
-    owner = async () => "u1";
-    await setStreamUserState("b1", stream);
+    await setStreamUserState("u1", stream);
     expect(writes).toEqual([["u1", ["sys.stream_id", "sys.stream_started_at", "sys.is_live"]]]);
     expect(reported).toEqual([]);
   });
 
-  test("a channel without an account has no state, which is nothing to report", async () => {
-    owner = async () => null;
-    await setStreamUserState("b1", stream);
+  test("a write that fails is reported under the owner, not thrown", async () => {
+    writeFails = true;
+    await setStreamUserState("u1", stream);
     expect(writes).toEqual([]);
-    expect(reported).toEqual([]);
-  });
-
-  test("an owner that can't be read is reported", async () => {
-    owner = async () => {
-      throw new Error("upstream timeout");
-    };
-    await setStreamUserState("b1", stream);
-    expect(writes).toEqual([]);
-    expect(reported).toEqual(["user-state.stream-lifecycle-write"]);
+    expect(reported).toEqual([["user-state.stream-lifecycle-write", { userId: "u1", streamId: "s1" }]]);
   });
 });

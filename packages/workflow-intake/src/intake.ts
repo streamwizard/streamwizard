@@ -9,8 +9,8 @@ import { sentChatKey } from "@repo/workflows/sent-chat";
  * workflow costs one cached lookup per message and nothing else.
  *
  * The bot hands in raw EventSub notifications (`handleTwitch`); rest-api,
- * which gets stream.online / stream.offline, hands in neutral events
- * (`submit`).
+ * which gets stream.online / stream.offline and has looked up the owner by
+ * then, hands in neutral events (`submit`).
  */
 
 export type WorkflowIntakeDeps = {
@@ -35,6 +35,7 @@ export type TwitchNotificationInput = {
 const TRIGGER_TYPES: ReadonlySet<string> = new Set(TWITCH_TRIGGER_SUBSCRIPTIONS);
 
 export function createWorkflowIntake(deps: WorkflowIntakeDeps) {
+  /** Queues an event for the owner of its channel. Returns whether a job was queued. */
   async function queueFor(userId: string, event: NeutralEvent): Promise<boolean> {
     if (!(await deps.activeEventTypes(userId)).includes(event.type)) return false;
     await deps.queue({ event, userId, chainDepth: 0, test: false }, eventJobId(event));
@@ -49,12 +50,6 @@ export function createWorkflowIntake(deps: WorkflowIntakeDeps) {
     // Shared chat: said in the other channel.
     if (sourceBroadcasterId && sourceBroadcasterId !== event.broadcasterId) return;
     deps.rememberSentChat(sentChatKey(event.broadcasterId, user.id, text), messageId);
-  }
-
-  /** Queues a neutral event for its channel's owner. Returns whether a job was queued. */
-  async function submit(event: NeutralEvent): Promise<boolean> {
-    const userId = await deps.resolveUserId(event.broadcasterId);
-    return userId ? queueFor(userId, event) : false;
   }
 
   /**
@@ -72,7 +67,7 @@ export function createWorkflowIntake(deps: WorkflowIntakeDeps) {
     return queueFor(userId, event);
   }
 
-  return { handleTwitch, submit };
+  return { handleTwitch, submit: queueFor };
 }
 
 export type WorkflowIntake = ReturnType<typeof createWorkflowIntake>;

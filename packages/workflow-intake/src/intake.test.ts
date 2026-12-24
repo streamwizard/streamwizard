@@ -86,9 +86,10 @@ describe("workflow intake", () => {
       occurredAt: "2026-12-17T20:00:00Z",
       data: { streamId: "s1", title: "Hi", category: "Just Chatting", startedAt: "2026-12-17T20:00:00Z" },
     };
-    const listening = harness(["stream.online"]);
-    expect(await listening.intake.submit(online)).toBe(true);
+    // Whose channel it is comes with the event, so nothing looks it up again.
+    const listening = harness(["stream.online"], null);
+    expect(await listening.intake.submit(USER, online)).toBe(true);
     expect(listening.queued[0]?.job).toMatchObject({ userId: USER, event: { type: "stream.online" } });
-    expect(await harness(["stream.raid"]).intake.submit(online)).toBe(false);
+    expect(await harness(["stream.raid"]).intake.submit(USER, online)).toBe(false);
   });
 });

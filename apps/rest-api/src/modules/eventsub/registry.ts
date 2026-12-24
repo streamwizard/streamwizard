@@ -13,7 +13,10 @@ import { registerTwitchHandlers } from "@/modules/eventsub/register";
  */
 export interface RestApiHandlerContext {
   twitchApi: TwitchApi;
-  /** The StreamWizard user the event is for. Errors are reported under this, never the Twitch id. */
+  /**
+   * The StreamWizard user the event is for: hand it on, so it is looked up once
+   * per event. Errors are reported under this, never the Twitch id.
+   */
   userId: string;
   /**
    * The event is no newer than this: when Twitch first sent it, also when this

@@ -67,8 +67,8 @@ export function createLiveWorkflowIntake(options: LiveWorkflowIntakeOptions) {
   return {
     /** An EventSub notification (the bot). */
     send: (n: TwitchNotificationInput) => guarded(n.subscriptionType, n.broadcasterId, () => intake.handleTwitch(n)),
-    /** A neutral event built by the caller (rest-api's stream.online / stream.offline). */
-    submit: (event: NeutralEvent) => guarded(event.type, event.broadcasterId, () => intake.submit(event)),
+    /** A neutral event built by the caller for the channel of this user (rest-api's stream.online / stream.offline). */
+    submit: (userId: string, event: NeutralEvent) => guarded(event.type, event.broadcasterId, () => intake.submit(userId, event)),
     close: () => queue.close(),
   };
 }

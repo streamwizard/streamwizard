@@ -9,7 +9,7 @@ import { createLiveWorkflowIntake } from "@repo/workflow-intake/live";
 const intake = createLiveWorkflowIntake({ redisUrl: env.REDIS_URL, client: supabase, source: "rest-api" });
 
 await intake?.send(notification); // a raw EventSub notification (mapped with @repo/workflows/events/twitch)
-await intake?.submit(event);      // a neutral event the caller built
+await intake?.submit(userId, event); // a neutral event the caller built, for the user whose channel it is
 await intake?.close();
 ```
 

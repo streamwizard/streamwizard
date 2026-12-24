@@ -29,9 +29,9 @@ let clipCalls: Record<string, unknown>[];
 let upserts: unknown[][];
 let upsertFails: boolean;
 let viewerInserts: unknown[];
-let integrationResult: { data: { user_id: string } | null; error: unknown };
 let preferences: { sync_clips_on_end: boolean } | null;
-let liveRows: { broadcaster_id: string; stream_id: string }[];
+let preferencesFail: boolean;
+let liveRows: { broadcaster_id: string; stream_id: string; user_id: string }[];
 let reported: string[];
 let formatGate: Promise<void> | null;
 /** What the vods row already holds; read on the resume path. */
@@ -101,8 +101,10 @@ mock.module("@/modules/streams/stream-video", () => ({
 const realUserQueries = await import("@repo/supabase/queries/users/user");
 mock.module("@repo/supabase/queries/users/user", () => ({
   ...realUserQueries,
-  getTwitchIntegrationByBroadcasterId: async () => integrationResult,
-  getUserPreferencesByUserId: async () => preferences,
+  getUserPreferencesByUserId: async () => {
+    if (preferencesFail) throw new Error("db down");
+    return preferences;
+  },
 }));
 mock.module("@repo/supabase/queries/stream/viewer-counts", () => ({
   insertViewerCount: async (_client: unknown, row: unknown) => {
@@ -156,7 +158,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
  * backfill stays out of cases that aren't about it.
  */
 const start = async (broadcasterId = BROADCASTER, streamId = STREAM_ID, videoId: string | null | undefined = "v0") => {
-  poller.startPolling(broadcasterId, streamId, videoId);
+  poller.startPolling({ broadcasterId, userId: "u1", streamId, videoId });
   await settle();
 };
 
@@ -169,8 +171,8 @@ beforeEach(() => {
   upserts = [];
   upsertFails = false;
   viewerInserts = [];
-  integrationResult = { data: { user_id: "u1" }, error: null };
   preferences = { sync_clips_on_end: true };
+  preferencesFail = false;
   liveRows = [];
   reported = [];
   formatGate = null;
@@ -280,11 +282,11 @@ describe("clip window per tick", () => {
     expect(clipCalls).toHaveLength(0);
   });
 
-  it("reports an integration lookup error instead of swallowing it", async () => {
-    integrationResult = { data: null, error: new Error("db down") };
+  it("reports a preference that can't be read instead of swallowing it", async () => {
+    preferencesFail = true;
     await start();
 
-    expect(reported).toContain("viewer-count-poller.integration");
+    expect(reported).toEqual(["viewer-count-poller.clips"]);
     expect(clipCalls).toHaveLength(0);
     expect(viewerInserts).toHaveLength(1);
   });
@@ -405,7 +407,7 @@ describe("stream lookup misses", () => {
 
     expect(offlineWrites).toEqual([[STREAM_ID, "2026-09-20T11:05:00.000Z"]]);
     expect(finished).toEqual([
-      { broadcasterId: BROADCASTER, streamId: STREAM_ID, endedAt: new Date("2026-09-20T11:05:00.000Z") },
+      { broadcasterId: BROADCASTER, userId: "u1", streamId: STREAM_ID, endedAt: new Date("2026-09-20T11:05:00.000Z") },
     ]);
   });
 
@@ -487,7 +489,7 @@ describe("video id backfill", () => {
   });
 
   it("reads the row after a restart and skips Twitch when it already has a video", async () => {
-    liveRows = [{ broadcaster_id: BROADCASTER, stream_id: STREAM_ID }];
+    liveRows = [{ broadcaster_id: BROADCASTER, stream_id: STREAM_ID, user_id: "u1" }];
     dbVideoId = "v1";
     await poller.resume();
     await settle();
@@ -498,7 +500,7 @@ describe("video id backfill", () => {
   });
 
   it("reads the row after a restart and keeps looking when it has none", async () => {
-    liveRows = [{ broadcaster_id: BROADCASTER, stream_id: STREAM_ID }];
+    liveRows = [{ broadcaster_id: BROADCASTER, stream_id: STREAM_ID, user_id: "u1" }];
     dbVideoId = null;
     lookupResult = async () => "v1";
     await poller.resume();
@@ -533,8 +535,8 @@ describe("video id backfill", () => {
 describe("resume", () => {
   it("starts one poller per live row", async () => {
     liveRows = [
-      { broadcaster_id: "b2", stream_id: "s2" },
-      { broadcaster_id: "b3", stream_id: "s3" },
+      { broadcaster_id: "b2", stream_id: "s2", user_id: "u2" },
+      { broadcaster_id: "b3", stream_id: "s3", user_id: "u3" },
     ];
     // Twitch answers with each broadcaster's own stream id.
     const nextStreamId = ["s2", "s3"];
@@ -549,7 +551,7 @@ describe("resume", () => {
 
   it("keeps the same stream's poller and replaces one for a new stream", async () => {
     await start();
-    poller.startPolling(BROADCASTER, STREAM_ID);
+    poller.startPolling({ broadcasterId: BROADCASTER, userId: "u1", streamId: STREAM_ID });
     expect(poller.getActivePollerCount()).toBe(1);
 
     streamResult = async () => liveStream("s2");
@@ -565,7 +567,7 @@ describe("stop", () => {
     streamResult = () => answer.promise;
     const cleared = spyOn(globalThis, "clearInterval");
     await start();
-    expect(backgroundWork.running()).toEqual([{ context: "viewer-count-poller.start", streamId: STREAM_ID }]);
+    expect(backgroundWork.running()).toEqual([{ context: "viewer-count-poller.start", userId: "u1", streamId: STREAM_ID }]);
 
     await poller.stop();
     expect(cleared).toHaveBeenCalledTimes(1);

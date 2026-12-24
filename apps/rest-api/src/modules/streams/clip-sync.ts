@@ -1,7 +1,7 @@
 import { reportError } from "@repo/sentry";
 import { describeError } from "@repo/sentry/safe-error";
 import { supabase, Database } from "@repo/supabase";
-import { getTwitchIntegrationByBroadcasterId, getTwitchUserIdByUserId } from "@repo/supabase/queries/users/user";
+import { getTwitchUserIdByUserId } from "@repo/supabase/queries/users/user";
 import { claimClipSync, updateClipSyncStatus } from "@repo/supabase/queries/clips/sync";
 import { upsertClips } from "@repo/supabase/queries/clips/clips";
 import { getVodsByVideoIds } from "@repo/supabase/queries/stream/vods";
@@ -13,21 +13,13 @@ import { createClipSyncStarter, type ClipSyncSkipped } from "./clip-sync-start";
 /** One full sync per user per hour. Each one fans out over Helix /clips on the shared app token. */
 const SYNC_COOLDOWN_MS = 60 * 60 * 1000;
 
-type ClaimedClipSync = { claimed: true; userId: string };
-
 /** Takes the user's sync slot (cooldown and "already running" checks included). */
-async function claimTwitchSync(broadcaster_id: string): Promise<ClaimedClipSync | ClipSyncSkipped> {
-  const { data: user, error: userError } = await getTwitchIntegrationByBroadcasterId(supabase, broadcaster_id);
-
-  if (userError || !user) {
-    throw new Error("User not found for broadcaster");
-  }
-
-  const claim = await claimClipSync(supabase, user.user_id, new Date(), SYNC_COOLDOWN_MS);
+async function claimTwitchSync(userId: string): Promise<{ claimed: true } | ClipSyncSkipped> {
+  const claim = await claimClipSync(supabase, userId, new Date(), SYNC_COOLDOWN_MS);
   if (!claim.claimed) {
     return { skipped: true, running: claim.status === "syncing", lastSync: claim.lastSync };
   }
-  return { claimed: true, userId: user.user_id };
+  return { claimed: true };
 }
 
 /** Runs a sync that has been claimed, and records how it ended on the sync row. */
@@ -46,20 +38,20 @@ async function runClaimedSync(userId: string, TwitchAPI: TwitchApi): Promise<num
 }
 
 /**
- * Syncs Twitch clips for a given broadcaster_id and waits for it to finish.
+ * Syncs a user's Twitch clips and waits for it to finish.
  * For callers with no one waiting on them (the stream.offline handler).
- * @param broadcaster_id - The Twitch broadcaster/user ID to sync clips for
+ * @param userId - The StreamWizard user to sync clips for
  * @param TwitchAPI - The TwitchApi instance to use for API calls
  * @returns The total number of clips synced, or `skipped` when a sync is
  * already running or one started less than an hour ago
  */
 export async function syncTwitch(
-  broadcaster_id: string,
+  userId: string,
   TwitchAPI: TwitchApi,
 ): Promise<{ clipsCount: number } | ClipSyncSkipped> {
-  const claim = await claimTwitchSync(broadcaster_id);
+  const claim = await claimTwitchSync(userId);
   if (!("claimed" in claim)) return claim;
-  return { clipsCount: await runClaimedSync(claim.userId, TwitchAPI) };
+  return { clipsCount: await runClaimedSync(userId, TwitchAPI) };
 }
 
 /**
@@ -67,12 +59,12 @@ export async function syncTwitch(
  * full history pull can take hundreds of Helix pages, far longer than a
  * request should stay open. Progress lives on the twitch_clip_syncs row.
  */
-export function startTwitchSync(broadcaster_id: string, TwitchAPI: TwitchApi) {
+export function startTwitchSync(userId: string, TwitchAPI: TwitchApi) {
   return createClipSyncStarter({
     claim: claimTwitchSync,
     run: (userId) => runClaimedSync(userId, TwitchAPI),
     inBackground: backgroundWork.run,
-  })(broadcaster_id);
+  })(userId);
 }
 
 export async function syncTwitchClips(user_id: string, TwitchAPI: TwitchApi, stopping: AbortSignal = backgroundWork.stopping) {

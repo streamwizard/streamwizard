@@ -1,10 +1,9 @@
 import { reportError } from "@repo/sentry";
-import { reportBroadcasterError } from "@repo/supabase/queries/users/broadcaster-error";
 import { supabase } from "@repo/supabase";
 import { upsertClips } from "@repo/supabase/queries/clips/clips";
 import { getLiveBroadcasters, markBroadcasterOffline } from "@repo/supabase/queries/stream/live-status";
 import { getVodVideoIdByStreamId, setVodVideoId } from "@repo/supabase/queries/stream/vods";
-import { getTwitchIntegrationByBroadcasterId, getUserPreferencesByUserId } from "@repo/supabase/queries/users/user";
+import { getUserPreferencesByUserId } from "@repo/supabase/queries/users/user";
 import { insertViewerCount } from "@repo/supabase/queries/stream/viewer-counts";
 import { TwitchApi } from "@repo/twitch-api";
 import { backgroundWork } from "@/lib/background-work";
@@ -46,8 +45,22 @@ const MAX_CONSECUTIVE_STREAM_MISSES = 3;
  */
 const MAX_VIDEO_ID_LOOKUPS = 6;
 
+/** A stream to poll, and whose it is. */
+export interface PolledStream {
+  broadcasterId: string;
+  /** The StreamWizard user whose channel it is. */
+  userId: string;
+  streamId: string;
+  /**
+   * The Twitch archive video, null when stream.online found none, undefined
+   * when unknown (resume after a restart).
+   */
+  videoId?: string | null;
+}
+
 type PollerState = {
   intervalId: NodeJS.Timeout;
+  userId: string;
   streamId: string;
   /** Bumped on every start; a tick carrying an older value must not write. */
   generation: number;
@@ -84,12 +97,8 @@ class ViewerCountPoller implements Job {
 
   /**
    * Start polling viewer counts for a broadcaster's stream
-   * @param broadcasterId - The broadcaster's Twitch user ID
-   * @param streamId - The current stream ID
-   * @param videoId - Twitch archive video id if stream.online already found
-   *   one, null if it didn't, undefined when unknown (resume after restart)
    */
-  startPolling(broadcasterId: string, streamId: string, videoId?: string | null): void {
+  startPolling({ broadcasterId, userId, streamId, videoId }: PolledStream): void {
     const existing = this.activePollers.get(broadcasterId);
 
     if (existing?.streamId === streamId) {
@@ -116,14 +125,15 @@ class ViewerCountPoller implements Job {
       backgroundWork.run(
         "viewer-count-poller.tick",
         this.tick(broadcasterId, generation).catch((error) =>
-          reportBroadcasterError(supabase, error, "viewer-count-poller.tick", broadcasterId, { streamId }),
+          reportError(error, "viewer-count-poller.tick", { userId, streamId }),
         ),
-        { streamId },
+        { userId, streamId },
       );
     }, POLLING_INTERVAL_MS);
 
     this.activePollers.set(broadcasterId, {
       intervalId,
+      userId,
       streamId,
       generation,
       consecutiveMisses: 0,
@@ -137,9 +147,9 @@ class ViewerCountPoller implements Job {
     backgroundWork.run(
       "viewer-count-poller.start",
       this.tick(broadcasterId, generation).catch((error) =>
-        reportBroadcasterError(supabase, error, "viewer-count-poller.start", broadcasterId, { streamId }),
+        reportError(error, "viewer-count-poller.start", { userId, streamId }),
       ),
-      { streamId },
+      { userId, streamId },
     );
   }
 
@@ -198,8 +208,8 @@ class ViewerCountPoller implements Job {
   async resume(): Promise<void> {
     try {
       const live = await getLiveBroadcasters(supabase);
-      for (const { broadcaster_id, stream_id } of live) {
-        this.startPolling(broadcaster_id, stream_id);
+      for (const { broadcaster_id, stream_id, user_id } of live) {
+        this.startPolling({ broadcasterId: broadcaster_id, userId: user_id, streamId: stream_id });
       }
       console.log(`[ViewerCountPoller] Resumed ${live.length} poller(s) from broadcaster_live_status`);
     } catch (error) {
@@ -221,7 +231,7 @@ class ViewerCountPoller implements Job {
     if (generation === undefined) return;
     const state = this.current(broadcasterId, generation);
     if (!state) return;
-    const { streamId } = state;
+    const { userId, streamId } = state;
 
     try {
       const twitchApi = new TwitchApi(broadcasterId);
@@ -290,17 +300,17 @@ class ViewerCountPoller implements Job {
       try {
         await this.backfillVideoId(broadcasterId, generation, twitchApi);
       } catch (error) {
-        reportBroadcasterError(supabase, error, "viewer-count-poller.video-id", broadcasterId, { streamId });
+        reportError(error, "viewer-count-poller.video-id", { userId, streamId });
       }
 
       // Clip pull is best-effort and must never cost the viewer sample above.
       try {
         await this.syncLiveClips(broadcasterId, generation, streamStartedAt, now, twitchApi);
       } catch (error) {
-        reportBroadcasterError(supabase, error, "viewer-count-poller.clips", broadcasterId, { streamId });
+        reportError(error, "viewer-count-poller.clips", { userId, streamId });
       }
     } catch (error) {
-      reportBroadcasterError(supabase, error, "viewer-count-poller.record", broadcasterId, { streamId });
+      reportError(error, "viewer-count-poller.record", { userId, streamId });
     }
   }
 
@@ -313,14 +323,14 @@ class ViewerCountPoller implements Job {
   private async endStream(broadcasterId: string, generation: number, endedAt: Date, twitchApi: TwitchApi): Promise<void> {
     const state = this.current(broadcasterId, generation);
     if (!state) return;
-    const { streamId } = state;
+    const { userId, streamId } = state;
 
     const cleared = await markBroadcasterOffline(supabase, broadcasterId, endedAt, streamId);
     // stream.offline or a new stream.online took over while that was written.
     if (!this.current(broadcasterId, generation)) return;
 
     this.stopPolling(broadcasterId);
-    if (cleared) await finishStream({ broadcasterId, streamId, endedAt }, twitchApi);
+    if (cleared) await finishStream({ broadcasterId, userId, streamId, endedAt }, twitchApi);
   }
 
   /**
@@ -342,20 +352,10 @@ class ViewerCountPoller implements Job {
   ): Promise<void> {
     const state = this.current(broadcasterId, generation);
     if (!state) return;
-    const { streamId } = state;
-
-    const { data: integration, error: integrationError } = await getTwitchIntegrationByBroadcasterId(
-      supabase,
-      broadcasterId,
-    );
-    if (integrationError) {
-      reportError(integrationError, "viewer-count-poller.integration", { streamId });
-      return;
-    }
-    if (!integration) return;
+    const { userId, streamId } = state;
 
     // Same opt-out as the sync on stream.offline.
-    const preferences = await getUserPreferencesByUserId(supabase, integration.user_id);
+    const preferences = await getUserPreferencesByUserId(supabase, userId);
     if (!preferences?.sync_clips_on_end) return;
 
     const windowStart = clipWindowStart(streamStartedAt, state.lastClipPullAt);
@@ -375,7 +375,7 @@ class ViewerCountPoller implements Job {
 
       if (!res.data.length) break;
 
-      const rows = await formatClipsForDB(res.data, integration.user_id);
+      const rows = await formatClipsForDB(res.data, userId);
       if (!this.current(broadcasterId, generation)) return;
 
       await upsertClips(supabase, rows);

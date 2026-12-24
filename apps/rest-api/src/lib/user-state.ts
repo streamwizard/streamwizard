@@ -1,6 +1,5 @@
-import { reportBroadcasterError } from "@repo/supabase/queries/users/broadcaster-error";
+import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
-import { resolveBroadcasterUserId } from "@repo/supabase/queries/users/broadcaster-user";
 import { createUserStateService } from "@repo/user-state";
 import { postInternalBroadcast } from "@/lib/ws-server";
 
@@ -22,15 +21,12 @@ export const userStateService = createUserStateService({
 });
 
 export async function setStreamUserState(
-  broadcasterId: string,
+  userId: string,
   stream: { id: string; startedAt: string } | null,
   /** When the stream ended. Only read when `stream` is null. */
   endedAt = new Date()
 ): Promise<void> {
   try {
-    const userId = await resolveBroadcasterUserId(supabase, broadcasterId);
-    if (!userId) return;
-
     // Reset-on-stream policies run before the new sys.* keys land: the crash
     // guard reads the OLD sys.stream_ended_at to tell a crash-restart apart
     // from a genuinely new stream.
@@ -49,6 +45,6 @@ export async function setStreamUserState(
         : []),
     ]);
   } catch (error) {
-    reportBroadcasterError(supabase, error, "user-state.stream-lifecycle-write", broadcasterId, { streamId: stream?.id ?? null });
+    reportError(error, "user-state.stream-lifecycle-write", { userId, streamId: stream?.id ?? null });
   }
 }
