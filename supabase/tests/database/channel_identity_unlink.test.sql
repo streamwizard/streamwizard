@@ -6,7 +6,8 @@ CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
 SELECT plan(15);
 
 -- A: a Twitch sign-up (the sign-up triggers write its channel row), with a
--- Discord identity and a second Twitch identity linked later.
+-- Discord identity and a second Twitch identity. (An account has one Twitch
+-- account, 20270226200000: checked at commit, which this test doesn't reach.)
 -- B: a Twitch sign-up whose channel row is removed further down.
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('27010310-0000-4000-8000-0000000000a1', 'unlink-a@test.local', '{"provider":"twitch"}',

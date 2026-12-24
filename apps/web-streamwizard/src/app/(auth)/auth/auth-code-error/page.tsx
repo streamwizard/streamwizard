@@ -24,6 +24,9 @@ const PROVIDER_RETRY_HREF: Record<Provider, string> = {
   twitch: "/login",
 };
 
+const NO_MATCH_COPY =
+  "We can't tell which StreamWizard account belongs to this Twitch account, so we saved nothing and didn't log you in. Open a ticket in our Discord and we'll sort it out.";
+
 const REASON_COPY: Record<Provider, Record<string, string>> = {
   discord: {
     missing_code: "Discord didn't send back a login code. The link probably expired before you clicked it.",
@@ -31,13 +34,17 @@ const REASON_COPY: Record<Provider, Record<string, string>> = {
     missing_identity: "Discord didn't hand over enough profile info for us to link your account.",
     link_failed: "We had your Discord info but couldn't save the connection. That's on us.",
     already_linked: "That Discord account is already connected to a different StreamWizard account. Disconnect it there first, or use a different Discord account.",
+    unverified_address: "Discord hasn't confirmed the email address on that account yet. Confirm your email address at Discord first, then try again.",
     access_denied: "You hit Cancel instead of Authorize. Respect the commitment, but the bot still can't find you in the server.",
   },
   twitch: {
     missing_code: "Twitch login didn't finish. No code came back, so nothing to connect.",
     exchange_failed: "That Twitch code didn't check out on our end. Try connecting again.",
     missing_tokens: "Twitch didn't hand back the access keys we needed. Happens sometimes, just retry.",
-    other_channel: "You picked a different Twitch channel than the one on this StreamWizard account. Nothing was saved, and your own channel is still connected. Log in to Twitch with that one, then try again.",
+    other_channel: "You picked a different Twitch channel than the one on this StreamWizard account. We saved nothing and logged you out. Your own channel is still connected: log in to Twitch with that one, then try again.",
+    second_twitch_account: "The email address on this Twitch account belongs to a StreamWizard account with another Twitch channel, and an account has one channel. Log in to Twitch with that channel, or give this Twitch account its own email address at Twitch, then try again.",
+    other_sign_in_method: NO_MATCH_COPY,
+    no_channel: NO_MATCH_COPY,
     channel_check_failed: "Twitch didn't answer when we asked which channel this login belongs to, so we saved nothing. Try again in a minute.",
     token_save_failed: "We got your Twitch tokens but couldn't save them. That's on us.",
     access_denied: "You said no to the Twitch permissions. Bold, for a tool that lives in your chat. We kind of need that yes.",

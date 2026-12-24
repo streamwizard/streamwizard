@@ -70,6 +70,16 @@ describe("Discord callback", () => {
     expect(link).not.toHaveBeenCalled();
   });
 
+  it("says when Discord hasn't confirmed the address", async () => {
+    const refused = { error: "server_error", error_description: "unverified_address" };
+    expect(await reasonFor(refused)).toBe("unverified_address");
+    expect(await reasonFor({ ...refused, next: "/dashboard?onboarding=discord" })).toBe("unverified_address");
+    // Only as an error, and only these exact words.
+    expect(await reasonFor({ error_description: "unverified_address" })).toBe("missing_code");
+    expect(await reasonFor({ error: "server_error", error_description: "Error creating identity" })).toBe("missing_code");
+    expect(link).not.toHaveBeenCalled();
+  });
+
   it("links nothing when the code is refused, or the session has no Discord account", async () => {
     exchange.mockResolvedValue({ ...signedIn(discord), error: { status: 403, code: "user_banned" } });
     expect(await reasonFor({ code: "code" })).toBe("exchange_failed");

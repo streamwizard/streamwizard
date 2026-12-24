@@ -1,5 +1,6 @@
 -- A Twitch identity added to an existing account gets its channel row at once
 -- (20270203120000), with the same rules as a Twitch sign-in (20261222160000).
+-- Which accounts can get one is in sign_in_methods.test.sql.
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
@@ -64,6 +65,8 @@ SELECT results_eq($$SELECT user_id, twitch_username FROM public.integrations_twi
   $$VALUES ('27010312-0000-4000-8000-0000000000b1'::uuid, 'Link_B'::text)$$, 'the channel stays with the account that holds it');
 
 -- A second Twitch identity doesn't replace the account's channel --------------------
+-- (An account has one, 20270226200000: checked at commit, which this test
+-- doesn't reach.)
 INSERT INTO auth.identities (provider_id, user_id, identity_data, provider) VALUES
   ('9270103109', '27010312-0000-4000-8000-0000000000a1',
    '{"sub":"9270103109","provider_id":"9270103109","nickname":"link_alt","avatar_url":"https://img.test/alt.png"}', 'twitch');
@@ -85,11 +88,12 @@ SELECT is_empty($$SELECT 1 FROM public.integrations_twitch WHERE user_id = '2701
 
 -- Other providers are not channels --------------------------------------------------
 SELECT lives_ok($$INSERT INTO auth.identities (provider_id, user_id, identity_data, provider) VALUES
-  ('927010310000000005', '27010312-0000-4000-8000-0000000000e1',
+  ('927010310000000005', '27010312-0000-4000-8000-0000000000b1',
    '{"sub":"927010310000000005","provider_id":"927010310000000005","nickname":"link_discord"}', 'discord')$$,
-  'a Discord identity is added as before');
-SELECT is_empty($$SELECT 1 FROM public.integrations_twitch WHERE user_id = '27010312-0000-4000-8000-0000000000e1'$$,
-  'and gets no channel row');
+  'a Discord identity is added to an account with Twitch');
+SELECT results_eq($$SELECT twitch_user_id, twitch_username FROM public.integrations_twitch
+    WHERE user_id = '27010312-0000-4000-8000-0000000000b1'$$,
+  $$VALUES ('9270103102'::text, 'Link_B'::text)$$, 'and leaves its channel row alone');
 
 -- A Twitch identity that can't become a channel is refused, not half-made -----------
 SELECT throws_ok($$INSERT INTO auth.identities (provider_id, user_id, identity_data, provider) VALUES

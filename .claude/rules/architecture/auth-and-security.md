@@ -2,6 +2,7 @@
 paths:
   - "apps/*/src/proxy.ts"
   - "apps/web-streamwizard/src/lib/auth.ts"
+  - "apps/web-streamwizard/src/app/*/auth/callback/**"
   - "apps/web-streamwizard/src/lib/obs/node-token.ts"
   - "apps/web-streamwizard/src/lib/cms/cms-revalidate.ts"
   - "apps/web-streamwizard/src/lib/cms/editor-channel.ts"
@@ -114,6 +115,7 @@ Both kinds of node work the same (`queries/obs-nodes/node-keys.ts`, actions in w
 ## Rules for new code
 
 - **Check a `?next=` or return address with `safeNextPath`** (`@repo/supabase/auth/safe-next-path`) before redirecting to it, and again wherever it is read back, cookies included. web-admin uses `adminReturnPath` (`lib/auth/return-path.ts`), which also refuses the sign-in pages.
+- **An account has one Twitch account, and Discord on top of it.** Triggers on `auth.identities` (`20270226200000_sign_in_method_rules.sql`) hold the rules for every app: an account is made with Twitch, Discord is added to an account that has Twitch, an address Discord hasn't confirmed is not kept (and refused when it is the account's own), and there is no separate email sign-in next to them. An account that began with Discord gets its Twitch account when both have the same confirmed address. Supabase Auth passes the reason on as `error_description` only when the trigger fails at the end of the transaction or on an update, so the callbacks know `second_twitch_account`, `other_sign_in_method` and `unverified_address` by those words: keep them the same on both sides. The Twitch callback signs the browser out when the account has no channel or another one.
 - **Taking a sign-in method off an account goes through Supabase Auth** (`auth.unlinkIdentity`), or through `admin_remove_discord_sign_in` for an admin, which Auth has no call for. The last method always stays, and so does the Twitch account the channel belongs to (trigger on `auth.identities`). Removing one ends no sessions; `endAllSessions()` (`@repo/supabase/next/sign-out`) does.
 - **"Supabase didn't answer" is not "signed out".** `isAuthOutage` (`@repo/supabase/auth/auth-outage`) tells them apart. Refuse in both cases; only the second one asks for a new sign-in.
 - **A new ws-server action** gets a new scope in `SERVICE_SCOPES` and is granted per service in `SERVICE_POLICY`. Every service signs with its own key; never share one.

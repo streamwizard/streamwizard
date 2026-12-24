@@ -12,6 +12,8 @@ let exchange: { data: { session: Record<string, unknown> | null }; error: unknow
 let codes: string[];
 /** The service-role writes to integrations_twitch, each with the column that names its row. */
 let saved: Record<string, unknown>[];
+/** How this browser was signed out. */
+let signedOut: unknown[];
 
 const session = { user: USER, provider_token: "access", provider_refresh_token: "refresh" };
 const realServer = { ...(await import("@repo/supabase/next/server")) };
@@ -24,6 +26,7 @@ mock.module("@repo/supabase/next/server", () => ({
         codes.push(code);
         return exchange;
       },
+      signOut: async (options: unknown) => (signedOut.push(options), { error: null }),
     },
     from: () => ({ select: () => ({ maybeSingle: async () => ({ data: null, error: scopesError }) }) }),
   }),
@@ -45,7 +48,11 @@ mock.module("@repo/supabase/next/admin", () => ({
 }));
 const twitchApi = await import("@repo/twitch-api");
 const crypto = await import("@repo/supabase/crypto");
+const report = spyOn(await import("@repo/sentry"), "reportError").mockReturnValue(undefined);
+const loginFailed = spyOn(await import("@/lib/tracking/track"), "trackLoginFailed").mockResolvedValue(undefined);
 const spies = [
+  report,
+  loginFailed,
   spyOn(twitchApi, "validateTwitchToken").mockImplementation(async () => {
     if (tokenOwner instanceof Error) throw tokenOwner;
     return { client_id: "app", login: "name", user_id: tokenOwner, scopes: ["clips:edit"], expires_in: 1 };
@@ -54,7 +61,6 @@ const spies = [
   spyOn(await import("@repo/supabase/queries/users/user"), "getTwitchUserIdByUserId").mockImplementation(async () => channel),
   spyOn(await import("@/server/twitch/eventsub/check-event-subscriptions"), "default").mockResolvedValue(undefined),
   spyOn(await import("@/lib/tracking/track"), "track").mockResolvedValue(undefined),
-  spyOn(await import("@repo/sentry"), "reportError").mockReturnValue(undefined),
 ];
 const { GET } = await import("./route");
 afterAll(() => {
@@ -78,6 +84,9 @@ beforeEach(() => {
   exchange = { data: { session }, error: null };
   codes = [];
   saved = [];
+  signedOut = [];
+  report.mockClear();
+  loginFailed.mockClear();
 });
 
 describe("Twitch callback", () => {
@@ -89,6 +98,7 @@ describe("Twitch callback", () => {
     // On the row of the user the code belongs to.
     expect(saved.map((row) => row.user_id)).toEqual([USER.id, USER.id]);
     expect(codes).toEqual(["code"]);
+    expect(signedOut).toEqual([]);
   });
 
   it("saves nothing when the code doesn't give a session", async () => {
@@ -150,11 +160,12 @@ describe("Twitch callback", () => {
     expect(saved).toEqual([]);
   });
 
-  it("saves nothing for a token of another channel, and says so", async () => {
+  it("saves nothing for a token of another channel, says so and signs this browser out", async () => {
     tokenOwner = "2002";
     const to = await signIn();
     expect(to.pathname + to.search).toBe("/auth/auth-code-error?provider=twitch&reason=other_channel");
     expect(saved).toEqual([]);
+    expect(signedOut).toEqual([{ scope: "local" }]);
   });
 
   it("saves nothing when Twitch can't say whose token it is", async () => {
@@ -172,9 +183,33 @@ describe("Twitch callback", () => {
     expect(saved).toEqual([]);
   });
 
-  it("saves nothing for an account without a channel", async () => {
+  it("saves nothing for an account without a channel, and signs this browser out", async () => {
     channel = null;
-    expect((await signIn()).searchParams.get("reason")).toBe("token_save_failed");
-    expect(saved).toEqual([]);
+    for (const owner of [CHANNEL, new Error("timeout")]) {
+      tokenOwner = owner;
+      signedOut = [];
+      expect((await signIn()).searchParams.get("reason")).toBe("no_channel");
+      expect(saved).toEqual([]);
+      expect(signedOut).toEqual([{ scope: "local" }]);
+    }
+  });
+
+  it("passes on why the database refused a sign-in, without reporting it", async () => {
+    for (const reason of ["second_twitch_account", "other_sign_in_method"]) {
+      const to = await comeBack({ error: "server_error", error_description: reason, next: "/dashboard" });
+      expect(to.pathname + to.search).toBe(`/auth/auth-code-error?provider=twitch&reason=${reason}`);
+      expect(loginFailed).toHaveBeenLastCalledWith(reason, undefined);
+    }
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it("reports any other error of the sign-in", async () => {
+    for (const [index, text] of ["Error creating identity", "second_twitch_account or so", ""].entries()) {
+      const to = await comeBack({ error: "server_error", error_description: text, next: "/dashboard" });
+      expect(to.searchParams.get("reason")).toBe("provider_error");
+      expect(report).toHaveBeenCalledTimes(index + 1);
+    }
+    expect((await comeBack({ error: "access_denied", next: "/dashboard" })).searchParams.get("reason")).toBe("access_denied");
+    expect(report).toHaveBeenCalledTimes(3);
   });
 });

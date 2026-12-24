@@ -75,6 +75,8 @@ export type SetupBlockerAnswer =
 
 // Why a sign-in with Twitch failed. `access_denied`: they said no at Twitch.
 // `other_channel`: they came back with another channel than the account's own.
+// `no_channel`: the account has none. `second_twitch_account` and
+// `other_sign_in_method`: the database's rules for sign-in methods said no.
 export type LoginFailure =
   | "not_started"
   | "access_denied"
@@ -83,6 +85,9 @@ export type LoginFailure =
   | "missing_tokens"
   | "channel_check_failed"
   | "other_channel"
+  | "no_channel"
+  | "second_twitch_account"
+  | "other_sign_in_method"
   | "token_save_failed";
 
 // The parts of the dashboard, for "which part do people come for".

@@ -14,6 +14,8 @@ INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('c5100000-0000-4000-8000-0000000000b1', 'size-b@test.local', '{"provider":"twitch"}',
    '{"provider_id":"9951000002","nickname":"size_streamer_b"}');
 INSERT INTO auth.identities (provider_id, user_id, identity_data, provider)
+  VALUES ('9951000001', 'c5100000-0000-4000-8000-0000000000a1', '{"provider_id":"9951000001","nickname":"size_streamer_a"}', 'twitch');
+INSERT INTO auth.identities (provider_id, user_id, identity_data, provider)
   VALUES ('995100000000000001', 'c5100000-0000-4000-8000-0000000000a1', jsonb_build_object(
     'sub', '995100000000000001', 'full_name', repeat('é', 100),
     'avatar_url', 'https://cdn.discordapp.com/avatars/995100000000000001/' || repeat('a', 32) || '.png'), 'discord');

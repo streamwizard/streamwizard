@@ -15,9 +15,13 @@ insert into auth.identities (provider_id, user_id, identity_data, provider) valu
   ('5a00001', '5a000000-0000-4000-8000-0000000000a1', '{"sub":"5a00001"}', 'twitch'),
   ('500000000000000001', '5a000000-0000-4000-8000-0000000000a1', '{"sub":"500000000000000001"}', 'discord'),
   ('500000000000000009', '5a000000-0000-4000-8000-0000000000a1', '{"sub":"500000000000000009"}', 'discord'),
+  ('5a00002', '5a000000-0000-4000-8000-0000000000b1', '{"sub":"5a00002","provider_id":"5a00002","nickname":"discord_b"}', 'twitch'),
   ('500000000000000002', '5a000000-0000-4000-8000-0000000000b1', '{"sub":"500000000000000002"}', 'discord'),
   ('5a00003', '5a000000-0000-4000-8000-0000000000c1', '{"sub":"5a00003"}', 'twitch'),
   ('500000000000000003', '5a000000-0000-4000-8000-0000000000c1', '{"sub":"500000000000000003"}', 'discord');
+-- Accounts are made with Twitch (20270226200000), so B's comes off again.
+delete from public.integrations_twitch where user_id = '5a000000-0000-4000-8000-0000000000b1';
+delete from auth.identities where provider_id = '5a00002';
 
 set local role service_role;
 select is(public.admin_remove_discord_sign_in('5a000000-0000-4000-8000-0000000000a1'), 'removed', 'the Discord sign-in is removed');

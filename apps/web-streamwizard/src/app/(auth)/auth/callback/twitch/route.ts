@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 // The client you created from the Server-Side Auth instructions
 import { createClient } from "@repo/supabase/next/server";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
+import { signOutBrowser } from "@repo/supabase/next/sign-out";
 import checkEventSubscriptions from "@/server/twitch/eventsub/check-event-subscriptions";
 import { encryptToken } from "@repo/supabase/crypto";
 import { updateTwitchTokens } from "@repo/supabase/queries/users/user";
@@ -17,6 +18,10 @@ import { twitchAuthorizationUrl } from "@/lib/twitch/twitch-authorize";
 import { resolveBroadcasterId } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { decodeSignupSource, SIGNUP_SOURCE_PARAM, signupSourceProps } from "@/lib/tracking/signup-attribution";
+
+// How the database says no to a sign-in (20270226200000). An answer for the
+// user, not something that broke.
+const REFUSALS = ["second_twitch_account", "other_sign_in_method"] as const;
 
 export async function GET(request: Request) {
   const requestUrl = new URL(request.url);
@@ -40,6 +45,7 @@ export async function GET(request: Request) {
   const oauthError = searchParams.get("error");
   const oauthErrorCode = searchParams.get("error_code");
   const oauthErrorDescription = searchParams.get("error_description");
+  const refusal = oauthError ? REFUSALS.find((reason) => reason === oauthErrorDescription) : undefined;
 
   // A signed-in user granting more rights comes back here too. Neither that nor
   // its failure is a sign-in; "restore" is the second leg of one.
@@ -51,10 +57,16 @@ export async function GET(request: Request) {
     if (isSignIn) await trackLoginFailed(reason, user);
     return errorRedirect(reason);
   };
+  // For a sign-in that worked at Supabase but not with this account's channel.
+  const signOutAndFail = async (reason: LoginFailure, user: User) => {
+    const error = await signOutBrowser();
+    if (error) reportError(error, "auth/callback/twitch: sign out", { userId: user.id });
+    return failed(reason, user);
+  };
 
   // access_denied is the user saying no at Twitch; anything else is Twitch or
   // GoTrue failing the sign-in.
-  if (oauthError && oauthError !== "access_denied") {
+  if (oauthError && oauthError !== "access_denied" && !refusal) {
     reportError(new Error(`OAuth provider returned ${oauthError}`), "auth/callback/twitch: provider error", {
       error_code: oauthErrorCode,
       error_description: oauthErrorDescription,
@@ -85,10 +97,10 @@ export async function GET(request: Request) {
       return failed("missing_tokens", data.session?.user);
     }
 
-    // An account keeps the channel it signed up with, but it can hold a second
-    // Twitch identity, and a sign-in with that one brings the token of another
-    // channel. Only a token of the account's own channel is saved. An account
-    // without a channel yet has no row to save on, and stops at the save below.
+    // An account keeps the channel it signed up with. One from before
+    // 20270226200000 can hold a second Twitch identity, and a sign-in with that
+    // one brings the token of another channel. Only a sign-in with the account's
+    // own channel goes on from here.
     let broadcasterId: string | null;
     let tokenOwnerId: string | null;
     // Twitch issues exactly the scopes of this authorization. The dashboard
@@ -96,6 +108,10 @@ export async function GET(request: Request) {
     let grantedScopes: string[];
     try {
       broadcasterId = await resolveBroadcasterId(supabase, data.session.user);
+      if (!broadcasterId) {
+        reportError(new Error("Account has no channel"), "auth/callback/twitch: no channel", { userId: data.session.user.id });
+        return await signOutAndFail("no_channel", data.session.user);
+      }
       const token = await validateTwitchToken(data.session.provider_token);
       tokenOwnerId = token.user_id;
       grantedScopes = token.scopes;
@@ -103,9 +119,9 @@ export async function GET(request: Request) {
       reportError(checkErr, "auth/callback/twitch: channel check", { userId: data.session.user.id });
       return failed("channel_check_failed", data.session.user);
     }
-    if (broadcasterId && tokenOwnerId !== broadcasterId) {
+    if (tokenOwnerId !== broadcasterId) {
       console.warn("[twitch callback] sign-in with another channel than the account's, token not saved");
-      return failed("other_channel", data.session.user);
+      return signOutAndFail("other_channel", data.session.user);
     }
 
     // The token this one replaces, read before it is overwritten: a plain
@@ -172,7 +188,7 @@ export async function GET(request: Request) {
       }
     }
 
-    if (broadcasterId) await checkEventSubscriptions(broadcasterId, grantedScopes);
+    await checkEventSubscriptions(broadcasterId, grantedScopes);
     if (!error) {
       // The other side of `login_clicked`: without this the OAuth funnel has a
       // click and then silence, and drop-off at Twitch is invisible.
@@ -220,7 +236,7 @@ export async function GET(request: Request) {
   }
 
   if (oauthError) {
-    return failed(oauthError === "access_denied" ? "access_denied" : "provider_error");
+    return failed(refusal ?? (oauthError === "access_denied" ? "access_denied" : "provider_error"));
   }
 
   // Crawlers and stale bookmarks land here without a code, so it isn't counted
