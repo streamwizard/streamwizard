@@ -4,8 +4,8 @@
 # stack on the host.
 #
 # Start it with infra/dev-stack/up.sh, not by hand: it fetches the Doppler dev
-# configs into .secrets/, makes the short-lived build tokens for the Next apps
-# and checks the ports.
+# configs into .secrets/, prepares the builds of the Next apps and checks the
+# ports.
 #
 # Same env as `bun run dev`: the Doppler dev configs point every service at
 # localhost (127.0.0.1:54321, localhost:8080, ws://localhost:8000, ...). So the
@@ -106,12 +106,12 @@ services:
     <<: *app
     build:
       context: ../..
-      # apps/web-streamwizard/Dockerfile with one change, see up.sh.
+      # apps/web-streamwizard/Dockerfile, a little changed: next-dockerfile.sh.
       dockerfile: infra/dev-stack/.secrets/web-streamwizard.Dockerfile
-      # Short-lived read-only Doppler service token (up.sh) for `next build`.
+      # The settings for `next build` (up.sh).
       secrets:
         - source: doppler_web
-          target: doppler_token
+          target: doppler
     image: sw-dev/web-streamwizard
     env_file: .secrets/dev_web_streamwizard.env
     environment:
@@ -123,11 +123,11 @@ services:
     <<: *app
     build:
       context: ../..
-      # apps/web-overlay/Dockerfile with one change, see up.sh.
+      # apps/web-overlay/Dockerfile, a little changed: next-dockerfile.sh.
       dockerfile: infra/dev-stack/.secrets/web-overlay.Dockerfile
       secrets:
         - source: doppler_overlay
-          target: doppler_token
+          target: doppler
     image: sw-dev/web-overlay
     env_file: .secrets/dev_web_overlay.env
     environment:
@@ -208,9 +208,9 @@ services:
 
 secrets:
   doppler_web:
-    environment: WEB_DOPPLER_TOKEN
+    file: .secrets/web-streamwizard.doppler
   doppler_overlay:
-    environment: OVERLAY_DOPPLER_TOKEN
+    file: .secrets/web-overlay.doppler
 
 volumes:
   redis:

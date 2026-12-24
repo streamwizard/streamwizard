@@ -131,6 +131,8 @@ It also builds the OBS plugin from the same worktree (no ctest) and uploads
 it to `plugins/streamwizard-live/` in the manager's S3 bucket, so every cloud
 OBS instance the manager creates or starts after that loads it (SWIRL-31).
 It stops if the plugin's OBS major.minor is not the cloud image's.
+The bucket has to be on this computer: with an `S3_ENDPOINT` elsewhere the script
+stops before it builds, because it replaces the plugin in that bucket.
 
 SRT and SRTLA senders (IRL Pro, Moblin, Larix, OBS, BELABOX) work too
 (SWIRL-413), with a stream key from the local DB (`ingest_stream_keys`):

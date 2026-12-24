@@ -21,13 +21,13 @@ RUN dpkg-deb -x /tmp/selkies.deb /tmp/selkies \
 
 # Only this app's dependencies and those of the @repo/* packages it uses, from
 # the frozen lockfile of the workspace.
-FROM oven/bun:1.3.12 AS deps
+FROM oven/bun:1.4.2 AS deps
 WORKDIR /app
 COPY . .
 RUN --mount=type=cache,target=/root/.bun/install/cache \
     bun install --frozen-lockfile --filter '@repo/obs-instance-manager'
 
-FROM oven/bun:1.3.12
+FROM oven/bun:1.4.2
 
 RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
 

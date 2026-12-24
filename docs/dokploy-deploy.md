@@ -38,6 +38,10 @@ Examples:
 | ws-server        | `apps/ws-server/Dockerfile`          |
 | web-overlay      | `apps/web-overlay/Dockerfile`        |
 | web-streamwizard | `apps/web-streamwizard/Dockerfile`   |
+| web-admin        | `apps/web-admin/Dockerfile`          |
+| alert-worker     | `apps/alert-worker/Dockerfile`       |
+
+The workflow engine is a Compose service instead: see "Workflow engine" below.
 
 The Dockerfile path is relative to the context root, so it keeps its folders
 (`apps/<app-name>/`) even though the context is `.`.
@@ -99,6 +103,106 @@ ws-server https://…/health
 Apps without an address are listed in the run as not checked. The addresses are
 never printed.
 
+An app that keeps an older commit is fine when nothing it is made of changed
+since. That happens once its watch paths are set, see below.
+
+## Rebuild only what changed
+
+Without watch paths Dokploy builds every app again on every push. With them it
+only builds an app when a file changed that ends up in its image: the app
+itself, the shared packages it uses, the lockfile and a few root files.
+
+[`infra/dokploy/watch-paths.txt`](../infra/dokploy/watch-paths.txt) has the line
+for each app. Start with one staging app:
+
+1. App > **General** > **Watch Paths**: paste its line as one path, then
+   **Save**.
+2. Merge something that doesn't touch the app. It shouldn't deploy. Then
+   something that does, preferably a pull request that only **adds** a file. The
+   lines were tried with Dokploy 0.31; an older version may only look at files
+   that changed.
+3. Do the other apps, production too. The same line is right for both.
+
+Dokploy writes nothing back to the repository, so when a pull request changes
+`watch-paths.txt`, change the same line in Dokploy after the merge. CI fails
+when the file is out of date: `.github/scripts/app-paths.sh --watch` makes it
+again. To see the paths of one app: `.github/scripts/app-paths.sh rest-api`.
+
+Two things don't start a build, so press **Deploy** yourself:
+
+- A new value in Doppler that a web app needs while it is built, such as a
+  `NEXT_PUBLIC_` one.
+- A revert in Dokploy itself, or a build that failed. The next push only builds
+  the app again when it touches the app.
+
+## Disk: old images, build cache and logs
+
+Every deploy leaves an image behind, and the logs of a container have no maximum
+size by default. Set up both once per server. A new server needs more than this:
+[Rebuilding the web server](./rebuild-server.md).
+
+**Clean up every week.** [`infra/dokploy/clean-up.sh`](../infra/dokploy/clean-up.sh)
+removes stopped containers of earlier versions, images without a name that
+nothing uses, and build cache that wasn't used for two days. It never touches
+volumes, running containers or images with a name.
+
+1. Copy it to the server as `/usr/local/bin/streamwizard-clean-up`, with
+   `chmod 755`.
+2. Run `streamwizard-clean-up`. Without `--yes` it only shows what it would
+   remove. Read the list.
+3. Run it on a schedule, in `/etc/cron.d/streamwizard-clean-up`:
+
+   ```
+   23 4 * * 1 root /usr/local/bin/streamwizard-clean-up --yes 2>&1 | logger -t streamwizard-clean-up
+   ```
+
+   `journalctl -t streamwizard-clean-up` shows what it did.
+
+**Give the logs a maximum.** Add this to `/etc/docker/daemon.json`, next to what
+is there already:
+
+```json
+{ "log-driver": "json-file", "log-opts": { "max-size": "20m", "max-file": "3" } }
+```
+
+Check it with `dockerd --validate --config-file /etc/docker/daemon.json`, then
+`systemctl restart docker`. That stops every app for a moment, so pick a quiet
+one. The maximum counts for containers made after it: deploy each app once, and
+make the containers of Dokploy itself again with its next update.
+
+## Starting while Doppler doesn't answer
+
+Each app gets its settings from Doppler when it starts (`doppler run`). It keeps
+the last ones in an encrypted file, in `/home/bun/.doppler/fallback`, and starts
+with those when Doppler gives an error or no answer. That takes 10 to 70 seconds
+longer than a normal start.
+
+The file is part of the container, and Dokploy makes a new container after a
+crash and for every deploy. So give each app a volume there, once it has been
+deployed with a version of its Dockerfile that makes this folder:
+
+1. App > **Advanced** > **Volumes** > Add volume, type **Volume Mount** (not a
+   bind mount: that folder would belong to root).
+2. Volume name `<app>-<environment>-settings`, for example
+   `rest-api-production-settings`. Mount path `/home/bun/.doppler/fallback`.
+3. Deploy the app.
+
+The workflow engine's compose file has its volume already.
+
+- Every normal start refreshes the file. A setting that was changed while
+  Doppler didn't answer is used from the next normal start.
+- The key of the file comes from the app's `DOPPLER_TOKEN`. After a change of
+  the token the app needs one normal start.
+- A token that was withdrawn stops the app from starting, and removes the file.
+- `Unable to write to fallback file` in the log of an app means that the volume
+  has the wrong owner. The app runs, but keeps nothing.
+- An older version, whose Dockerfile doesn't make this folder yet, doesn't start
+  with the volume (`permission denied` on `.doppler.yaml`). Remove the volume
+  from the app before you go back to one.
+- A build of a web app still needs Doppler.
+
+To test an image: `scripts/docker/doppler-fallback.test.sh <image>`.
+
 ## Server actions key (web-streamwizard, web-admin, web-overlay)
 
 `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` keeps Next.js server action ids the same
@@ -140,6 +244,48 @@ If both are set, Doppler's value wins, at build and at runtime.
   Treat images as private.
 - The apps' env check refuses a value that isn't base64 of 16, 24 or 32 bytes,
   and the app doesn't work until it is fixed.
+
+## Workflow engine
+
+The engine and its Redis are one Compose service per environment. The bot and
+rest-api put events in that Redis, so they need to reach it. Production and
+staging share the server; each has a network of its own for this.
+
+For production (staging is the same with `staging` instead of `prod`):
+
+1. On the server: `docker network create --driver overlay --attachable workflows-prod`
+2. Make the metrics bucket: `scripts/influx-setup.sh prod`. It prints a new
+   token when the current one can't read the new bucket. Put that one in Doppler
+   as `INFLUXDB_TOKEN` before the release: the admin graphs of Twitch and
+   Supabase calls read every app's bucket at once, and fail without it.
+3. In Dokploy, a new **Compose** service: this repo, branch `production`,
+   compose path `infra/workflow-engine/docker-compose.dokploy.yml`. Under
+   **Environment**:
+
+   | Key | Value |
+   | --- | --- |
+   | `APP_ENV` | `prod` |
+   | `DOPPLER_TOKEN` | service token of the engine's production config |
+   | `REDIS_PASSWORD` | a new one: `openssl rand -hex 32` |
+
+4. For the bot and for rest-api: **Advanced > Cluster Settings > Swarm
+   Settings > Network**. This replaces the default, so name both:
+
+   ```json
+   [{ "Target": "dokploy-network" }, { "Target": "workflows-prod" }]
+   ```
+
+5. In Doppler, for the engine, the bot and rest-api:
+   `REDIS_URL` = `redis://:<REDIS_PASSWORD>@workflow-redis-prod:6379`
+6. Deploy the Compose service, then the bot and rest-api. Type a chat command
+   that starts a workflow and look at its history.
+7. Redeploy the Telegraf of the server (`infra/telegraf/host`). The admin page
+   Apps then lists `workflow-engine` and `workflow-redis` for this environment,
+   and the alert "App down" watches them.
+
+`docker-compose.yml` in the same folder is the stack without the shared network
+and the environment label. A stack that uses it keeps working, but the
+monitoring lists it under "Other".
 
 ## How many copies each app may run
 

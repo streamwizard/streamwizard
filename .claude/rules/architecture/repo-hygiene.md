@@ -18,7 +18,24 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
 
 The rulebook only holds if machines check it. Every rule a tool can check should be checked by one, in CI.
 
-## Lint and structure checks
+## What CI checks today
+
+| Checked on every PR that touches it | By |
+|---|---|
+| Types, tests and builds of the apps and packages | `pr-check.yml` |
+| Migrations, RLS and SQL functions, generated types, the restore after a bad release | `db-check.yml` |
+| Packages with a known serious problem | `package-audit.yml` |
+| Secrets in the PR's commits (gitleaks) | `ci.yml` |
+| Links in the docs, and links the PR changes | `docs-check.yml`, `link-check.yml` |
+| The CMS in a browser | `cms-e2e.yml` |
+| The database backup, the workflows and their scripts | `backup-check.yml`, `scripts-check.yml` |
+| Rust, Android, the OBS plugin and the Cloud OBS image | `rust-check.yml`, `android-check.yml`, `obs-plugin-check.yml`, `obs-container-check.yml` |
+
+Every week, with an issue on GitHub when it fails: the Cloud OBS image from scratch (`obs-image-weekly.yml`) and the start of the local test stack (`dev-stack-weekly.yml`).
+
+Not checked by CI: Biome, dependency-cruiser and knip (not set up), duplicates (`bun run check:dupes` exists, run it yourself) and the pre-commit hook. The rules about those below say how it should be.
+
+## Lint and structure checks (not set up yet)
 
 - **Biome** lints and formats every app and package (one root `biome.json`, no per-app configs). It checks at least:
   - no `process.env` outside `env.ts` and the allowed exceptions ([env.md](env.md))
@@ -35,7 +52,7 @@ The rulebook only holds if machines check it. Every rule a tool can check should
 
 ## Dead code
 
-- **knip** finds unused files, exports and dependencies. It runs in CI and must not report anything new.
+- **knip** finds unused files, exports and dependencies. Once it is set up, it runs in CI and must not report anything new.
 - **Delete, don't comment out.** Git has the history. No commented-out blocks, no `_old`, `-v2` or `.bak` files, no unused exports "for later".
 - **Removing a feature removes all of it:** components, actions, routes, query functions, types, schemas, tests, env variables, dependencies, feature flags and docs.
 
@@ -64,9 +81,10 @@ The rulebook only holds if machines check it. Every rule a tool can check should
 
 ## Pre-commit and CI
 
-- **A fast pre-commit hook (lefthook)** runs format and lint on staged files, and the migration check when `supabase/` changed. It must stay under a few seconds; heavy checks belong in CI.
-- **`ci.yml` runs on every PR** to `staging` or `main`. It works out which areas the PR touches (`.github/scripts/changed-areas.sh`) and calls the matching workflow: `pr-check.yml` for code (types, tests, and Biome, dependency-cruiser, knip and `check:dupes` once they are set up), `db-check.yml` for the database, `cms-e2e.yml` for the browser tests of the CMS (all of them run every night), `docs-check.yml` for the docs, `backup-check.yml` for the database backup script, `scripts-check.yml` for the workflows and the scripts in `.github/scripts` (shellcheck and their `*.test.sh`), `rust-check.yml`, `android-check.yml` and `obs-plugin-check.yml` for StreamWizard Live. It also scans the PR's commits for secrets with gitleaks. A PR that fails a check doesn't merge.
+- **A fast pre-commit hook (lefthook, not set up yet)** runs format and lint on staged files, and the migration check when `supabase/` changed. It must stay under a few seconds; heavy checks belong in CI.
+- **`ci.yml` runs on every PR** to `staging` or `main`. It works out which areas the PR touches (`.github/scripts/changed-areas.sh`) and calls the matching workflow: `pr-check.yml` for code (types, tests and builds), `db-check.yml` for the database, `cms-e2e.yml` for the browser tests of the CMS (all of them run every night), `docs-check.yml` for the docs, `backup-check.yml` for the database backup script, `scripts-check.yml` for the workflows and the scripts in `.github/scripts` (shellcheck and their `*.test.sh`), `rust-check.yml`, `android-check.yml` and `obs-plugin-check.yml` for StreamWizard Live. It also scans the PR's commits for secrets with gitleaks. A PR that fails a check doesn't merge.
 - **`ci-ok` is the only status check to require in GitHub.** It always reports, and counts a check that didn't need to run as fine. Never require a workflow that has a `paths:` filter: when the filter skips it, the PR waits forever. A new check gets a job in `ci.yml` and a place in the `needs` list of `ci-ok`.
+- **`staging-check.yml` tests staging after every merge,** because two green PRs can still break each other: types and tests, and the database tests when the database changed, for everything since the last merge it passed on. A deploy never waits for it. When it is red, the newest merges don't fit together: fix that before you merge more.
 - **Caches come from `staging`.** GitHub lets a PR read the caches of its base branch, not those of other PRs, so `warm-caches.yml` runs the Rust and Android checks on `staging` when their dependencies change. A new slow check that downloads or compiles dependencies joins it.
 - **A secret in a workflow comes from a GitHub environment**, never from the repository's own list, so only the branches of that environment can use it. A new workflow that needs one goes in the environment it belongs to:
 
@@ -85,4 +103,4 @@ The rulebook only holds if machines check it. Every rule a tool can check should
 
 - **The whole repo is audited against this rulebook once a month**, with the audit prompt in `~/streamwizard-audits/rulebook-audit-prompt.md`, scheduled as a recurring task. Findings become Jira tickets; rule fixes go into this folder.
 
-**Current state:** none of the tools above is set up yet. `packages/eslint-config` is gone; the three Next apps still lint with their own `eslint.config.mjs` (`eslint-config-next`), and the Bun services and packages have no linter. Biome replaces all of it. `check:dupes` exists but doesn't run in CI; there is no knip, dependency-cruiser or lefthook. `.gitattributes` marks the generated database types. Setting them up is its own piece of work, with baselines for what's already there.
+**Current state:** `packages/eslint-config` is gone; the three Next apps still lint with their own `eslint.config.mjs` (`eslint-config-next`), and the Bun services and packages have no linter. Biome replaces all of it. `.gitattributes` marks the generated database types. Setting up the missing tools is its own piece of work, with baselines for what's already there.

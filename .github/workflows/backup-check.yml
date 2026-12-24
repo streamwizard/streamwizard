@@ -1,6 +1,7 @@
 name: Backup Check
 
-# Tests the database backup script (infra/supabase-backup) without a database.
+# Tests the nightly database backup (infra/supabase-backup): the script without a
+# database, and its certificate check with a small one.
 on:
   workflow_call:
 
@@ -23,3 +24,6 @@ jobs:
             apt-get update -qq && apt-get install -yqq --no-install-recommends gnupg >/dev/null &&
             pip install -q --no-cache-dir -r requirements.txt &&
             python -B -m unittest backup_test'
+
+      - name: Check the certificate check
+        run: infra/supabase-backup/certificate.test.sh

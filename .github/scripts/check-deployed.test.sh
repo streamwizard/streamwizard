@@ -134,6 +134,31 @@ STAGING_HEALTH_URLS=$secret run pass "the addresses of staging don't count for p
 PRODUCTION_HEALTH_URLS=$'https://api.invalid/health rest-api\nhttps://api.invalid/health' run pass \
   "a line the wrong way round is skipped, not printed" "::warning::A line in the secret" "given: rest-api"
 
+# Apps that weren't built again, in a history with a change of the overlays only.
+git init -q "$tmp/history"
+change() { # <file>
+  mkdir -p "$tmp/history/$(dirname "$1")" && echo "$RANDOM$RANDOM" >>"$tmp/history/$1"
+  git -C "$tmp/history" add -A && git -C "$tmp/history" -c user.name=t -c user.email=t@example.com commit -q -m "$1"
+  git -C "$tmp/history" rev-parse HEAD
+}
+before="$(change apps/web-streamwizard/a.ts)"
+shared="$(change packages/schemas/a.ts)"
+overlay_only="$(change apps/web-overlay/a.ts)"
+cd "$tmp/history"
+
+everything_new
+answers streamwizard.org "$shared"
+answers overlay.streamwizard.org "$overlay_only"
+answers admin.streamwizard.org "$shared"
+SHA=$overlay_only run pass "apps without a change keep their version" "site runs ${shared:0:8}. Nothing of it changed since" "overlay runs ${overlay_only:0:8}."
+
+answers overlay.streamwizard.org "$shared"
+SHA=$overlay_only run fail "an app with a change needs the new version" "::error::overlay is behind" '!site is behind'
+
+answers streamwizard.org "$before"
+SHA=$overlay_only run fail "a change in a package the app uses is a change" "::error::site is behind"
+cd "$tmp"
+
 export BRANCH=staging
 answers staging.streamwizard.org "$new"
 answers admin-staging.streamwizard.org "$new"

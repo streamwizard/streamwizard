@@ -3,12 +3,13 @@ services:
     build: .
     restart: always
     volumes:
-      - /mnt/backups/supabase:/backups
+      - ${BACKUP_HOST_DIR:?Set BACKUP_HOST_DIR in .env to the folder on this machine that keeps the backups}:/backups
     environment:
       - SUPABASE_URL=${SUPABASE_URL}
       - PGPASSWORD=${PGPASSWORD}
       - DISCORD_WEBHOOK=${DISCORD_WEBHOOK}
       - BACKUP_PASSPHRASE=${BACKUP_PASSPHRASE}
+      - HEALTHCHECKS_PING_URL=${HEALTHCHECKS_PING_URL:-}
       - SCHEDULE_TIME=${SCHEDULE_TIME:-01:00}
       - KEEP_DAILY=${KEEP_DAILY:-7}
       - KEEP_WEEKLY=${KEEP_WEEKLY:-4}

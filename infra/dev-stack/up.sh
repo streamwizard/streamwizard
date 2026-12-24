@@ -73,28 +73,18 @@ repo="$(cd "$here/../.." && pwd)"
 (cd "$repo/packages/service-token" && bun scripts/dev-stack-engine-key.ts "$here/.secrets") \
   || die "workflow engine key failed"
 
-# The Next Dockerfiles as they are, except: the image's NODE_ENV=production
-# wins over the dev config's NODE_ENV=development (which breaks `next build`),
-# and the Doppler token comes in as a build secret, not a build arg (a new
-# token per run would bust the build cache and stay in the image history).
+# What `next build` needs: the app's Dockerfile, a little changed, and its
+# settings in one file (both explained in next-dockerfile.sh).
 for app in web-streamwizard web-overlay; do
-  sed 's/^RUN doppler run --token/RUN --mount=type=secret,id=doppler_token,env=DOPPLER_TOKEN doppler run --preserve-env="NODE_ENV" --token/' \
-    "$repo/apps/$app/Dockerfile" > "$here/.secrets/$app.Dockerfile"
-  grep -q 'id=doppler_token' "$here/.secrets/$app.Dockerfile" || die "apps/$app/Dockerfile changed; fix the sed"
+  "$here/next-dockerfile.sh" "$repo/apps/$app/Dockerfile" > "$here/.secrets/$app.Dockerfile"
+  rm -f "$here/.secrets/$app.doppler"
+  doppler secrets download "$here/.secrets/$app.doppler" --no-fallback --passphrase local \
+    --project streamwizard --config "dev_${app//-/_}" > /dev/null || die "doppler download for $app failed"
 done
 
 if [ "${1:-}" = "--no-build" ]; then
   compose up -d --no-build
 else
-  # `next build` reads its env through Doppler: a read-only service token
-  # that expires after an hour, passed as a build secret.
-  token() {
-    doppler configs tokens create --project streamwizard --config "$1" \
-      --max-age 1h --plain "sw-dev-stack-$(date +%s)"
-  }
-  WEB_DOPPLER_TOKEN="$(token dev_web_streamwizard)"
-  OVERLAY_DOPPLER_TOKEN="$(token dev_web_overlay)"
-  export WEB_DOPPLER_TOKEN OVERLAY_DOPPLER_TOKEN
   # One image at a time: parallel Next builds starve the local Supabase DB of
   # memory, and Bake builds every target of one `compose build` at once.
   for s in rest-api ws-server streamwizard-bot workflow-engine web web-overlay; do

@@ -45,10 +45,15 @@ APPS = {
     "streamwizard-influxdb-eqyrcm-influxdb-1": ("influxdb", "shared"),
 }
 
-# Compose service names that are ours whatever Dokploy names the stack.
+# Compose service names that are ours whatever Dokploy names the stack. None: the
+# stack runs once per environment, and its containers say which in ENV_LABEL
+# (prod or staging). Without the label they are env "other".
 COMPOSE_SERVICES = {
-    "host-telegraf": ("host-telegraf", "shared"),
+    "host-telegraf": "shared",
+    "workflow-engine": None,
+    "workflow-redis": None,
 }
+ENV_LABEL = "org.streamwizard.env"
 
 # Traefik services that are not a Dokploy application: compose stacks get
 # their name from the stack, and the panel has a fixed one.
@@ -92,6 +97,13 @@ def tag_traefik(metric):
     metric.tags["env"] = env
     return metric
 
+# The app and env of a compose service, or None when it isn't ours.
+def compose_app(compose_service, env_label):
+    if compose_service not in COMPOSE_SERVICES:
+        return None
+    env = COMPOSE_SERVICES[compose_service] or env_label
+    return (compose_service, env) if env else None
+
 def apply(metric):
     name = metric.name
     if name == "traefik":
@@ -108,12 +120,12 @@ def apply(metric):
     if not service:
         return metric
 
-    app, env = APPS.get(service) or COMPOSE_SERVICES.get(compose_service) or (service, "other")
+    app, env = APPS.get(service) or compose_app(compose_service, metric.tags.get(ENV_LABEL)) or (service, "other")
     metric.tags["service"] = service
     metric.tags["app"] = app
     metric.tags["env"] = env
 
-    for tag in (SWARM_SERVICE, COMPOSE_SERVICE, "service_name", "service_id", "service_mode"):
+    for tag in (SWARM_SERVICE, COMPOSE_SERVICE, ENV_LABEL, "service_name", "service_id", "service_mode"):
         metric.tags.pop(tag, None)
 
     if name == "docker_swarm":

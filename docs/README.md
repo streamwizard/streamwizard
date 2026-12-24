@@ -44,5 +44,6 @@ For the team that runs [streamwizard.org](https://streamwizard.org).
 | [Deploying](./dokploy-deploy.md) | Settings each app needs in Dokploy |
 | [New auto switcher](./auto-switcher-changeover.md) | The steps to change over to it, once per environment |
 | [Going back](./going-back.md) | What to do after a bad release: the apps, the database, who decides |
+| [Rebuilding the web server](./rebuild-server.md) | What to install and in which order when the server is gone |
 | [Support tickets](./support-tickets-manual.md) | The Discord ticket system, for the support team |
 | [Privacy requests](./compliance-workflows.md) | What to do when someone asks for their data |

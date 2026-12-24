@@ -1,0 +1,68 @@
+name: Staging Check
+
+# Two PRs can both be green and still break each other. ci.yml tests a PR with
+# staging as it was at that moment; this tests staging itself after each merge.
+#
+# Only types and tests, and the database tests when the database changed: the
+# rest of ci.yml is slow and rarely depends on another PR, and
+# build-check-staging.yml builds the apps already.
+#
+# Nothing waits for this. It has a concurrency group of its own, so it never
+# holds up or cancels a deploy. A newer push replaces a running check, and its
+# own check covers what this one didn't get to (staging-check-base.sh).
+on:
+  push:
+    branches:
+      - staging
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging-check
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: What changed since the last green check
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      base: ${{ steps.areas.outputs.base }}
+      code: ${{ steps.areas.outputs.code }}
+      db: ${{ steps.areas.outputs.db }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Match changed files to areas
+        id: areas
+        # Naming the shell turns on pipefail, as in ci.yml.
+        shell: bash
+        run: |
+          base="$(.github/scripts/staging-check-base.sh)"
+          echo "base=$base" | tee -a "$GITHUB_OUTPUT"
+          .github/scripts/changed-areas.sh "$base" HEAD | tee -a "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+
+  code:
+    name: Code
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    uses: ./.github/workflows/pr-check.yml
+    with:
+      base: ${{ needs.changes.outputs.base }}
+
+  db:
+    name: Database
+    needs: changes
+    if: needs.changes.outputs.db == 'true'
+    uses: ./.github/workflows/db-check.yml
+    with:
+      merged: true

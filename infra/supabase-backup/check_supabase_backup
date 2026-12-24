@@ -1,31 +1,51 @@
 #!/usr/bin/env python3
 """
 CheckMK local check for Supabase backup status.
-Install to: /usr/lib/check_mk_agent/local/check_supabase_backup
+
+Install it as a link, so it reads the same .env as the backup:
+  ln -sf "$PWD/check_supabase_backup" /usr/lib/check_mk_agent/local/
 """
 import json
 import sys
 from datetime import datetime
 from pathlib import Path
 
-STATUS_FILE = Path("/mnt/nas/supabase/.backup_status.json")
+ENV_FILE = Path(__file__).resolve().parent / ".env"
 MAX_AGE_HOURS = 25
 
 
+def backup_folder():
+    """BACKUP_HOST_DIR from .env: the folder docker-compose.yml mounts for the backup."""
+    if not ENV_FILE.exists():
+        return None
+    folder = None
+    for line in ENV_FILE.read_text().splitlines():
+        name, _, value = line.partition("=")
+        if name.strip() == "BACKUP_HOST_DIR":
+            folder = value.strip().strip("\"'")
+    return folder
+
+
 def main():
-    if not STATUS_FILE.exists():
-        print("2 Supabase_Backup - CRIT: status file not found — backup may never have run")
+    folder = backup_folder()
+    if not folder:
+        print(f"2 Supabase_Backup - CRIT: no BACKUP_HOST_DIR in {ENV_FILE}, so the backup folder is unknown")
+        sys.exit(0)
+
+    status_file = Path(folder) / ".backup_status.json"
+    if not status_file.exists():
+        print(f"2 Supabase_Backup - CRIT: no status file in {folder} — backup may never have run")
         sys.exit(0)
 
     try:
-        status = json.loads(STATUS_FILE.read_text())
+        status = json.loads(status_file.read_text())
     except Exception as e:
         print(f"2 Supabase_Backup - CRIT: could not read status file: {e}")
         sys.exit(0)
 
     success = status.get("success", False)
-    message = status.get("message", "unknown")
     # One line: a CheckMK local check reads every line as its own service.
+    message = " ".join(status.get("message", "unknown").split())
     warning = " ".join(status.get("warning", "").split())
     size_mb = status.get("size_mb", 0)
     timestamp = status.get("timestamp", "")

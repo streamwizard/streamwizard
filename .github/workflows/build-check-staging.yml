@@ -32,4 +32,7 @@ jobs:
 
       - name: Build ${{ matrix.app.name }}
         run: |
-          docker build --build-arg DOPPLER_TOKEN=${{ secrets.DOPPLER_TOKEN }} -f ${{ matrix.app.dockerfile }} .
+          docker build -t app --build-arg DOPPLER_TOKEN=${{ secrets.DOPPLER_TOKEN }} -f ${{ matrix.app.dockerfile }} .
+
+      - name: Starts without Doppler
+        run: scripts/docker/doppler-fallback.test.sh app

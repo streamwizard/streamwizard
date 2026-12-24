@@ -1,7 +1,10 @@
 name: CI Scripts Check
 
 # Tests the scripts in .github/scripts that decide what is checked, what is
-# released and whether it runs. Called by ci.yml. Needs no secrets and calls no outside service.
+# released and whether it runs, the start scripts of the local stacks, and how
+# the server's Telegraf names the apps. Compares the Dockerfiles of the apps, and
+# the list of files that make Dokploy build an app again.
+# Called by ci.yml. Needs no secrets and calls no outside service.
 on:
   workflow_call:
 
@@ -18,13 +21,24 @@ jobs:
           persist-credentials: false
 
       - name: shellcheck
-        run: shellcheck -x -P SCRIPTDIR .github/scripts/*.sh infra/supabase-backup/release/*.sh scripts/docker/*.sh
+        run: shellcheck -x -P SCRIPTDIR .github/scripts/*.sh infra/supabase-backup/*.sh infra/supabase-backup/release/*.sh infra/docker/full-stack/*.test.sh infra/dev-stack/*.sh infra/dokploy/*.sh scripts/docker/*.sh scripts/influx-setup.sh
+
+      - name: Every app is built the same way, on one Bun version
+        run: .github/scripts/check-app-images.sh
+
+      # dev-stack-weekly.yml starts the whole stack.
+      - name: The local test stack can still read the Dockerfiles
+        run: |
+          for app in web-streamwizard web-overlay; do
+            infra/dev-stack/next-dockerfile.sh "apps/$app/Dockerfile" > /dev/null
+          done
 
       - name: Tests
         run: |
           status=0
-          for test in .github/scripts/*.test.sh; do
+          for test in .github/scripts/*.test.sh infra/docker/full-stack/*.test.sh infra/dokploy/*.test.sh; do
             echo "== $test"
             bash "$test" || status=1
           done
+          python3 infra/telegraf/host/apps.test.py || status=1
           exit "$status"
