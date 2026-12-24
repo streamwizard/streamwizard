@@ -9,6 +9,7 @@ import { WIDGET_EDITOR_DECLARATIONS } from "@repo/schemas/widgets/editor-declara
 import { WIDGET_EDITOR_LIB_DECLARATIONS } from "@repo/schemas/widgets/editor-lib-declarations";
 import { DEMO_EVENT_TYPES } from "@repo/schemas/widgets/demo-events";
 import { CustomWidgetIframe, scanWidgetListeners } from "@repo/ui/overlay";
+import { newestWidget } from "@/lib/overlays/widget-cache";
 import { AssetPickerDialog } from "@/components/shared/media/asset-picker-dialog";
 import { UnsavedChangesDialog } from "@/components/shared/unsaved-changes-dialog";
 import { DemoEventPanel } from "@/components/shared/demo/demo-event-panel";
@@ -59,7 +60,8 @@ const MonacoEditor = dynamic(() => import("@/lib/monaco/editor"), {
 
 
 
-export function WidgetEditorClient({ widget }: { widget: Widget }) {
+export function WidgetEditorClient({ widget: loaded }: { widget: Widget }) {
+  const [widget] = useState(() => newestWidget(loaded));
   const monacoRef = useRef<Monaco | null>(null);
   const editorRef = useRef<Parameters<OnMount>[0] | null>(null);
   const [assetPickerOpen, setAssetPickerOpen] = useState(false);

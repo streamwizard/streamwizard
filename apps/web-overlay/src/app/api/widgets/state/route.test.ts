@@ -14,6 +14,7 @@ const ITEM_ID = "33333333-3333-4333-8333-333333333333";
 const INSTANCE_ID = "44444444-4444-4444-8444-444444444444";
 /** A second custom widget in the same scene. */
 const OTHER_ITEM_ID = "55555555-5555-4555-8555-555555555555";
+const WIDGET_ID = "66666666-6666-4666-8666-666666666666";
 const SCENE_TOKEN = "ab".repeat(32);
 
 let tokenCounter = 0;
@@ -25,6 +26,11 @@ function freshToken() {
 
 let sceneLookups: string[];
 let updates: { instanceId: string; state: unknown }[];
+/** The item's row in overlay_widget_instances; null for a widget that never saved anything. */
+let instance: { id: string; widget_state: unknown } | null;
+/** The owner's widget on the item; null for an item without one. */
+let placedWidget: { id: string } | null;
+let inserts: unknown[];
 let sceneError: { message: string } | null;
 let updateError: { message: string } | null;
 let reported: string[];
@@ -61,10 +67,16 @@ mock.module("@repo/supabase/queries/overlays/overlays", () => ({
 }));
 mock.module("@repo/supabase/queries/overlays/widgets", () => ({
   ...realWidgetQueries,
-  selectWidgetInstanceStateByItem: async () => ({
-    data: { id: INSTANCE_ID, widget_state: { deaths: 3 } },
+  selectWidgetInstanceStateByItem: async () => ({ data: instance, error: null }),
+  selectPlacedWidget: async (_client: unknown, itemId: string, scene: { sceneId: string; userId: string }) => ({
+    data: itemId === ITEM_ID && scene.sceneId === SCENE.id && scene.userId === SCENE.user_id ? placedWidget : null,
     error: null,
   }),
+  insertWidgetInstanceState: async (_client: unknown, row: { widget_state: unknown }) => {
+    inserts.push(row);
+    if (!updateError) instance = { id: INSTANCE_ID, widget_state: row.widget_state };
+    return { error: updateError };
+  },
   updateWidgetInstanceState: async (_client: unknown, instanceId: string, state: unknown) => {
     updates.push({ instanceId, state });
     return { error: updateError };
@@ -105,6 +117,9 @@ function get(itemId: string, token = freshToken()) {
 beforeEach(() => {
   sceneLookups = [];
   updates = [];
+  inserts = [];
+  instance = { id: INSTANCE_ID, widget_state: { deaths: 3 } };
+  placedWidget = { id: WIDGET_ID };
   sceneError = null;
   updateError = null;
   reported = [];
@@ -234,6 +249,50 @@ describe("GET /api/widgets/state", () => {
     const token = freshToken();
     for (let i = 0; i < 60; i++) expect((await get(ITEM_ID, token)).status).toBe(200);
     expect((await get(ITEM_ID, token)).status).toBe(429);
+  });
+});
+
+describe("a placed widget that never saved anything", () => {
+  beforeEach(() => {
+    instance = null;
+  });
+
+  test("starts with an empty state, and its first save works", async () => {
+    const token = await widgetToken(ITEM_ID);
+    const first = await get(ITEM_ID, token);
+    expect(first.status).toBe(200);
+    expect(await first.json()).toEqual({ state: {} });
+
+    expect((await post(JSON.stringify({ itemId: ITEM_ID, state: { deaths: 1 } }), token)).status).toBe(200);
+    expect(inserts).toEqual([
+      { overlay_item_id: ITEM_ID, widget_id: WIDGET_ID, user_id: SCENE.user_id, widget_state: { deaths: 1 } },
+    ]);
+    expect(await (await get(ITEM_ID, token)).json()).toEqual({ state: { deaths: 1 } });
+
+    // From then on it has a row like any other.
+    expect((await post(JSON.stringify({ itemId: ITEM_ID, state: { deaths: 2 } }), token)).status).toBe(200);
+    expect(updates).toEqual([{ instanceId: INSTANCE_ID, state: { deaths: 2 } }]);
+    expect(inserts).toHaveLength(1);
+  });
+
+  test("an item without a widget of the owner's has no state to save", async () => {
+    placedWidget = null;
+    expect((await post(JSON.stringify({ itemId: ITEM_ID, state: { a: 1 } }))).status).toBe(403);
+    expect(inserts).toEqual([]);
+  });
+
+  test("an item outside the token's scene is still refused", async () => {
+    expect((await get(INSTANCE_ID)).status).toBe(403);
+    expect((await post(JSON.stringify({ itemId: INSTANCE_ID, state: {} }))).status).toBe(403);
+    expect(inserts).toEqual([]);
+  });
+
+  test("a failed first save returns a generic message and is reported", async () => {
+    updateError = { message: "connection reset" };
+    const res = await post(JSON.stringify({ itemId: ITEM_ID, state: { a: 1 } }));
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "Failed to save state" });
+    expect(reported).toEqual(["widget-state.write"]);
   });
 });
 

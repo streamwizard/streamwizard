@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { OVERLAY_ACTIVITY_EVENT, type OverlayActivityKind } from "@repo/ui/overlay";
+import { obsApi, overlayClient } from "@/lib/overlay-client";
 
 /**
  * Tells our server that this overlay is loaded, and then every few minutes
@@ -40,8 +41,7 @@ export function OverlayTelemetry({
     if (!token) return;
 
     const startedAt = Date.now();
-    const obs = (window as unknown as { obsstudio?: { pluginVersion?: string } }).obsstudio;
-    const client = obs ? "obs" : window.self !== window.top ? "embed" : "browser";
+    const client = overlayClient(window);
 
     // OBS reports changes, not the state a source loaded in, so both start
     // unknown and the server records them that way.
@@ -132,7 +132,7 @@ export function OverlayTelemetry({
         render_mode: renderMode,
         widget_types: widgetTypesKey ? widgetTypesKey.split(",") : [],
         widget_count: widgetCount,
-        obs_version: obs?.pluginVersion,
+        obs_version: obsApi(window)?.pluginVersion,
       });
       if (next !== 0) schedule(next ?? DEFAULT_INTERVAL_SECONDS);
     })();

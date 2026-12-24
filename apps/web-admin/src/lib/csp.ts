@@ -1,3 +1,4 @@
+import { WIDGET_CONNECT_HOSTS, WIDGET_IMAGE_HOSTS } from "@repo/schemas/widgets/content-hosts";
 import { env } from "@/lib/env";
 
 // Built per-request in src/proxy.ts so script-src can carry a fresh nonce —
@@ -25,12 +26,12 @@ export function buildCsp(nonce: string): string {
     // Next.js inlines critical styles
     "style-src 'self' 'unsafe-inline'",
     "font-src 'self'",
-    // Emote CDNs + asset CDN are for the widget-moderation preview iframes:
-    // srcdoc iframes inherit this policy, and widgets render Twitch/7TV/BTTV/FFZ
-    // emotes and media-library images.
+    // The widget hosts + asset CDN are for the widget-moderation preview
+    // iframes: srcdoc iframes inherit this policy, and widgets render emotes
+    // and media-library images.
     [
-      "img-src 'self' data: https://static-cdn.jtvnw.net",
-      "https://cdn.7tv.app https://cdn.betterttv.net https://cdn.frankerfacez.com",
+      "img-src 'self' data:",
+      ...WIDGET_IMAGE_HOSTS,
       // Discord guild icons, avatars and attachments on /discord, plus Klipy,
       // the GIF provider behind Discord's GIF picker.
       "https://cdn.discordapp.com https://klipy.com https://*.klipy.com",
@@ -68,8 +69,7 @@ export function buildCsp(nonce: string): string {
       // this policy: widgets fetch overlay state plus the weather and
       // geocoding APIs (see buildWidgetSrcdoc in @repo/ui).
       env.NEXT_PUBLIC_OVERLAY_URL,
-      "https://api.open-meteo.com",
-      "https://nominatim.openstreetmap.org",
+      ...WIDGET_CONNECT_HOSTS,
       env.NEXT_PUBLIC_ASSET_CDN_URL,
       // Content section image uploads PUT straight to presigned R2 URLs. The
       // AWS SDK signs them virtual-hosted-style, so the host carries the bucket.

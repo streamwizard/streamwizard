@@ -14,7 +14,8 @@
   "scripts": {
     "check-types": "tsc --noEmit",
     "test": "bun test",
-    "generate:widget-declarations": "bun run scripts/generate-widget-declarations.ts"
+    "generate:widget-declarations": "bun run scripts/generate-widget-declarations.ts",
+    "widget-programs": "bun run scripts/widget-programs.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"

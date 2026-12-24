@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import vm from "node:vm";
+import { CLIP_VIDEO_HOST, MEDIA_CDN, WIDGET_CONNECT_HOSTS } from "@repo/schemas/widgets/content-hosts";
 import { buildWidgetSrcdoc } from "./widget-srcdoc";
 import type { WidgetFieldSchema } from "./widget-fields";
 
@@ -375,6 +376,33 @@ describe("StreamWizard.twitch.users", () => {
     const { twitch, requests } = bootUsers(usersFor);
     await Promise.all([twitch.users(["1"]), twitch.users(["1"])]);
     expect(requests).toHaveLength(1);
+  });
+});
+
+describe("what a widget may load", () => {
+  /** The hosts of one directive in the document's own policy. */
+  function hosts(name: string, ...args: [overlayOrigin?: string, assetCdnOrigin?: string]) {
+    const srcdoc = buildWidgetSrcdoc("", "", "", FIELDS, {}, ...args);
+    const policy = /http-equiv="Content-Security-Policy" content="([^"]*)"/.exec(srcdoc)?.[1] ?? "";
+    return policy.split("; ").find((directive) => directive.startsWith(`${name} `))?.split(" ").slice(1);
+  }
+
+  test("sound and video come from the media library, our CDN or the widget itself", () => {
+    const media = hosts("media-src", "https://overlay.example.test", "https://assets.example.test");
+    expect(media).toEqual(["blob:", "data:", "https://overlay.example.test", "https://assets.example.test", MEDIA_CDN]);
+    expect(media).not.toContain(CLIP_VIDEO_HOST);
+  });
+
+  test("requests go to the overlay, the media library and the two public APIs", () => {
+    expect(hosts("connect-src", "https://overlay.example.test", "https://assets.example.test")).toEqual([
+      "https://overlay.example.test",
+      "https://assets.example.test",
+      ...WIDGET_CONNECT_HOSTS,
+    ]);
+  });
+
+  test("a preview without either origin still plays our CDN's files", () => {
+    expect(hosts("media-src")).toEqual(["blob:", "data:", MEDIA_CDN]);
   });
 });
 

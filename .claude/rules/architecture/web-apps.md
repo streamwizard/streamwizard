@@ -75,6 +75,7 @@ An overlay stays open in OBS for hours with nobody there to refresh it:
 - **Every load retries by itself** through `loadWithRetry` and `fetchOk` (`packages/ui/src/lib/load-with-retry.ts`): capped backoff with jitter, and a longer wait after a 429. Don't write another retry loop. A loop with its own schedule takes its waits from `retryDelayMs`.
 - **State kept up to date by WebSocket events goes through `useLiveWidgetState`,** which reads again after a reconnect and lets a state end when its end event was missed.
 - **A failed load shows nothing.** No error text and no background: the overlay sits on top of the stream. Details go to the console, and to Sentry from the server. Server actions say whether asking again can help, so "nothing there" and "failed" never look the same.
+- **A message is only for a person.** An overlay that was deleted, reset or switched off shows nothing in OBS or a streaming app, and explains itself in a normal browser: `isPersonsBrowser` (`src/lib/overlay-client.ts`) decides, and says no when it can't tell.
 
 `LiveOverlayCanvas` lays what workflows changed (`overlay_item_live_states`) over the design while the overlay is open (`useLiveOverlay` in `packages/ui/src/components/overlay/live/`). Hidden elements are never sent to the page, which is public; when one is shown, the page asks `/api/overlay/live` with its subscriber token. That is a route, not a server action, because an overlay stays open in OBS across deploys.
 
@@ -163,7 +164,12 @@ Adding a widget:
 1. `packages/ui/src/components/overlay/widgets/<name>/`: `*WidgetRenderer.tsx` and `*-widget-definition.ts`. Add the config schema to `src/overlay-schemas.ts` and export from `src/overlay-exports.ts`.
 2. `apps/web-streamwizard`: settings panel plus an entry in `src/components/overlays/registry/overlay-widget-registry.tsx`.
 3. `apps/web-overlay`: if data is needed, a container in `src/components/overlay/widgets/` (like `clips-widget-container.tsx`) registered in `OVERLAY_WIDGETS` (`src/components/overlay/live-overlay-canvas.tsx`). Static widgets need nothing here.
-4. Twitch-backed data goes in `@repo/twitch-assets`; per-user widget state in `@repo/user-state`.
+4. Twitch-backed data goes in `@repo/twitch-assets`; per-user widget state in `@repo/user-state`. A value that starts over with a new stream has a row in `user_state_definitions`; for the walking distance a trigger on `overlay_items` writes it when the widget is placed (`sync_walking_distance_rule`), so no app code has to.
 5. The live events it listens to go in `OVERLAY_WIDGET_EVENTS` (`@repo/schemas/widgets/overlay-events`). ws-server sends an overlay link only the events its widgets use, so an event missing there works in the editor, which joins as the signed-in streamer, and never arrives on stream. A test in `@repo/ui` compares the list with the widgets' code.
+6. An outside host it loads from (pictures, video, frames, APIs) goes in `@repo/schemas/widgets/content-hosts`. The content policies of all three web apps are built from that list, so the editor, the review preview and the stream allow the same things. A custom widget's frame gets less than the page around it: `buildWidgetSrcdoc` (`@repo/ui`) names what it may request and play.
+
+The programs of the walking stats and auto switcher templates are source files in `packages/schemas/widget-programs/`, with a type check and tests. A script writes the migration from them (`packages/schemas/README.md`), and CI fails when the two differ. Never write a widget's JavaScript into a migration by hand.
+
+The overlay page has `<base href="/">`: addresses on the page and in the custom widgets on it resolve from the overlay origin. So links and files on an overlay page start with `/`.
 
 The editor scales the whole scene. Renderers use `zoom` only for hit-testing and handles, never for their own scale transform.

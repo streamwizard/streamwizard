@@ -6,7 +6,7 @@ import type { CustomWidgetItemConfig } from "@repo/ui/components/overlay/types/w
 import type { OverlayCanvasProps } from "../../registry/overlay-widget-registry.types";
 import { getOrCreateWidgetInstance } from "@/actions/widgets/widget-library";
 import { useOverlayStore } from "@/stores/overlay-editor-store";
-import { fetchWidget } from "./widget-cache";
+import { useWidget } from "@/lib/overlays/widget-cache";
 import {
   CustomWidgetIframe,
   buildWidgetSrcdoc,
@@ -33,6 +33,8 @@ interface WidgetSource {
 
 function CustomWidgetCanvasInner({ item, scene }: OverlayCanvasProps) {
   const cfg = asCustomWidgetConfig(item.config);
+  // Another row object once its author saves the code, also from another tab.
+  const widget = useWidget(cfg.widget_id);
   const [source, setSource] = useState<WidgetSource | null>(null);
   // Values saved before they moved into the item config. Only consulted while
   // the config carries none of its own.
@@ -69,13 +71,10 @@ function CustomWidgetCanvasInner({ item, scene }: OverlayCanvasProps) {
   }, [ownState]);
 
   useEffect(() => {
-    if (!cfg.widget_id) return;
+    if (!widget) return;
     let cancelled = false;
 
-    async function load() {
-      const widget = await fetchWidget(cfg.widget_id);
-      if (cancelled || !widget) return;
-
+    async function load({ html, js, extra_css, fields }: WidgetSource) {
       if (!cfg.field_values && isStored) {
         const { data: instance } = await getOrCreateWidgetInstance(item.id, cfg.widget_id);
         if (cancelled) return;
@@ -83,21 +82,16 @@ function CustomWidgetCanvasInner({ item, scene }: OverlayCanvasProps) {
       }
 
       hasBuiltRef.current = false;
-      setSource({
-        html: widget.html,
-        js: widget.js,
-        extra_css: widget.extra_css,
-        fields: widget.fields,
-      });
+      setSource({ html, js, extra_css, fields });
     }
 
-    load();
+    load(widget);
     return () => { cancelled = true; };
   // cfg.field_values and isStored only decide whether the legacy instance row is
   // worth fetching; re-running the load when a setting changes would reload the
   // widget on every edit.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cfg.widget_id, item.id]);
+  }, [widget, item.id]);
 
   useEffect(() => {
     if (!source) return;

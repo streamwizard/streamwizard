@@ -9,7 +9,7 @@ import { publishWidgetToLibrary } from "@/actions/widgets/widget-library";
 import { parseWidgetFields } from "@/components/widgets/editor/widget-editor-fields";
 import { useActionTransition } from "@/hooks/use-action-transition";
 import { useUnsavedChangesGuard } from "@/hooks/use-unsaved-changes-guard";
-import { saveWidgetDraft } from "@/hooks/widgets/save-widget-draft";
+import { saveWidgetDraft, storedWidget } from "@/hooks/widgets/save-widget-draft";
 import { safeNextPath } from "@repo/supabase/auth/safe-next-path";
 
 /**
@@ -48,6 +48,7 @@ export function useWidgetDraft(
   const [isDirty, setIsDirty] = useState(false);
   // Goes up with every edit, so a save can tell whether more came after it.
   const revision = useRef(0);
+  const [stored] = useState(() => storedWidget(widget));
   const { requestLeave, dialogProps: unsavedDialogProps } =
     useUnsavedChangesGuard(isDirty);
   const [isSaving, startSave] = useActionTransition();
@@ -73,7 +74,7 @@ export function useWidgetDraft(
     }
     startSave(async () => {
       const outcome = await saveWidgetDraft(
-        widget.id,
+        stored,
         {
           name,
           description,
@@ -93,7 +94,7 @@ export function useWidgetDraft(
     // handleSave is bound into a Monaco command once at mount; the refs it reads
     // are stable, and the state it reads is re-read via the latest closure.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [name, description, tagsText, widget.id, onSaved]);
+  }, [name, description, tagsText, stored, onSaved]);
 
   // Keep the Monaco keybinding pointed at the current closure without
   // re-registering the command on every keystroke.
