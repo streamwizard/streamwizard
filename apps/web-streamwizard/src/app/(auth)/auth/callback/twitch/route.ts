@@ -47,6 +47,9 @@ export async function GET(request: Request) {
   const oauthErrorDescription = searchParams.get("error_description");
   const refusal = oauthError ? REFUSALS.find((reason) => reason === oauthErrorDescription) : undefined;
 
+  // Supabase Auth refuses a banned account with the same error as a no at Twitch.
+  const banned = oauthError === "access_denied" && oauthErrorCode === "user_banned";
+
   // A signed-in user granting more rights comes back here too. Neither that nor
   // its failure is a sign-in; "restore" is the second leg of one.
   const isSignIn = !scopeUpgrade || scopeUpgrade === "restore";
@@ -229,11 +232,13 @@ export async function GET(request: Request) {
 
   // Saying no to more rights is not a failed sign-in: the user is still signed
   // in with the token they had, so send them back to where they asked.
-  if (oauthError === "access_denied" && scopeUpgrade) {
+  if (oauthError === "access_denied" && !banned && scopeUpgrade) {
     const back = new URL(next, origin);
     back.searchParams.set("twitch_scope", "declined");
     return NextResponse.redirect(back.toString());
   }
+
+  if (banned) return failed("account_banned");
 
   if (oauthError) {
     return failed(refusal ?? (oauthError === "access_denied" ? "access_denied" : "provider_error"));

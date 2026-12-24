@@ -154,17 +154,8 @@ else
 fi
 rm -f "$here/.secrets/obs_auto_switcher.env.tmp" "$here/.secrets/switcher.env.tmp"
 
-# The Next Dockerfiles as they are, except: the image's NODE_ENV=production
-# wins over the dev config's NODE_ENV=development (which breaks `next build`),
-# and the Doppler token comes in as a build secret, not a build arg (a new
-# token per run would bust the build cache and stay in the image history).
-# web-admin's RUN is `RUN if [ -n "$DOPPLER_TOKEN" ]; then doppler run --token ...`.
-for app in web-streamwizard web-overlay web-admin; do
-  sed -e 's/^RUN doppler run --token/RUN --mount=type=secret,id=doppler_token,env=DOPPLER_TOKEN doppler run --preserve-env="NODE_ENV" --token/' \
-    -e 's/^RUN if \[ -n "\$DOPPLER_TOKEN" \]; then doppler run --token/RUN --mount=type=secret,id=doppler_token,env=DOPPLER_TOKEN if [ -n "$DOPPLER_TOKEN" ]; then doppler run --preserve-env="NODE_ENV" --token/' \
-    "$SW_APP_DIR/apps/$app/Dockerfile" > "$here/.secrets/$app.Dockerfile"
-  grep -q 'id=doppler_token' "$here/.secrets/$app.Dockerfile" || die "apps/$app/Dockerfile changed; fix the sed"
-done
+# One Dockerfile for the three Next apps, a little changed: next-dockerfile.sh.
+"$here/next-dockerfile.sh" "$SW_APP_DIR/infra/docker/web.Dockerfile" > "$here/.secrets/web.Dockerfile"
 
 docker network inspect obs-net >/dev/null 2>&1 || docker network create obs-net >/dev/null
 

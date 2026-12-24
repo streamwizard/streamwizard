@@ -82,7 +82,7 @@ export function probeRules(overrides: RuleOverrides): AlertRule[] {
         // Deliberately slower than the *_silent absence rules (NODE_SILENT_AFTER_MS
         // = 45s): a fully-down node must be caught by the crit silence path,
         // with the engine suppressing this probe before it can fire a redundant
-        // warn (see suppressRedundantNodeProbes). That only holds if this rule
+        // warn (see suppressRedundantNodeAlerts). That only holds if this rule
         // needs MORE consecutive ticks than silence needs to start breaching —
         // worst case, a node dies just after a tick, so silence first breaches
         // ceil(45s/tick)+1 ticks later while this probe has been failing since

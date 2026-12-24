@@ -29,7 +29,7 @@ export function parseIngestNodeMessage(raw: string): ParsedIngestNodeMessage {
   if (parsed.success) return { ok: true, msg: parsed.data };
   const kind = typeof json === "object" && json !== null ? (json as { kind?: unknown }).kind : undefined;
   if (kind === "node_metrics") return { ok: false, reason: "malformed_node_metrics" };
-  if (kind === "ingest_stats") return { ok: false, reason: "malformed_ingest_stats" };
+  if (kind === "ingest_stats" || kind === "ingest_stats_now") return { ok: false, reason: "malformed_ingest_stats" };
   if (kind === "node_health") return { ok: false, reason: "malformed_node_health" };
   return { ok: false, reason: "malformed_json" };
 }
@@ -52,14 +52,14 @@ export type IngestStatsOutcome =
   | { ok: false; reason: "unknown_session" | "foreign_session" | "ended_session" };
 
 /**
- * Turns one parsed ingest_stats sample into the streamwizard.ingest_stats
- * payload ingest-control used to send, or says why it was dropped. A session
+ * Turns one parsed sample into the payload of its streamwizard.ingest_stats or
+ * streamwizard.ingest_stats_now event, or says why it was dropped. A session
  * the node didn't open looks the same as a missing one to the node: dropped.
  */
 export async function resolveIngestStats(
   registry: IngestSessionRegistry,
   nodeId: string,
-  msg: Pick<IngestNodeStats, "session_id" | "protocol" | "stats">,
+  msg: Pick<IngestNodeStats, "session_id" | "protocol" | "stats" | "feed_state">,
 ): Promise<IngestStatsOutcome> {
   const session = await registry.resolve(msg.session_id, nodeId);
   if (!session) return { ok: false, reason: "unknown_session" };
@@ -75,6 +75,7 @@ export async function resolveIngestStats(
     node_id: nodeId,
     stream_key_id: session.streamKeyId,
     ...(session.label !== null ? { label: session.label } : {}),
+    ...(msg.feed_state !== undefined ? { feed_state: msg.feed_state } : {}),
   };
   return { ok: true, userId: session.userId, payload };
 }

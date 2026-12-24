@@ -16,6 +16,7 @@ export {
   DiscordRateLimitError,
   DiscordUnknownMessageError,
 } from "./channel";
+export { getDiscordTokenOwner } from "./token-owner";
 export { executeDiscordWebhook, DiscordWebhookGoneError, DiscordWebhookRefusedError, DiscordWebhookRequestError, type DiscordWebhookMessage } from "./webhook";
 export {
   DiscordChannelType,

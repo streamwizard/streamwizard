@@ -8,12 +8,13 @@ import { headers } from "next/headers";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { getDiscordIntegrationByUserId } from "@repo/supabase/queries/users/user";
 import { getGuildSettings } from "@repo/supabase/queries/discord/discord";
+import { discordConsentUrl } from "@/server/discord/link";
 import { assignRole, DiscordMemberNotFoundError } from "@/server/discord/roles";
 import { dropDiscordLink } from "@/server/discord/unlink";
 import { env } from "@/lib/env";
 import { reportAndRedirect } from "@/lib/report-redirect";
 import { safeNextPath } from "@repo/supabase/auth/safe-next-path";
-import { tryAuthContext } from "@/lib/auth";
+import { getAuthContextOrRedirect } from "@/lib/auth";
 import { nextPathSchema } from "@/schemas/auth";
 
 function failAndRedirect(error: unknown, destination = "/error"): never {
@@ -22,9 +23,7 @@ function failAndRedirect(error: unknown, destination = "/error"): never {
 }
 
 export async function linkDiscord(next?: string) {
-  const ctx = await tryAuthContext();
-  if (!ctx) redirect("/login");
-  const { supabase } = ctx;
+  const { supabase, user } = await getAuthContextOrRedirect();
   const parsedNext = nextPathSchema.safeParse(next);
 
   const headersList = await headers();
@@ -35,31 +34,21 @@ export async function linkDiscord(next?: string) {
   const safeNext = parsedNext.success ? safeNextPath(parsedNext.data) : null;
   const redirectTo = `${origin}/auth/callback/discord${safeNext ? `?next=${encodeURIComponent(safeNext)}` : ""}`;
 
-  const { error, data } = await supabase.auth.linkIdentity({
-    provider: "discord",
-    options: {
-      redirectTo,
-      // The Verified Member role is granted directly by the bot (see
-      // server/discord/roles.ts) once we have the user's Discord ID, so we
-      // only need enough scope to link the identity.
-      scopes: "identify",
-    },
-  });
-
-  if (error) {
+  let consentUrl: string;
+  try {
+    consentUrl = await discordConsentUrl(supabase, user.id, redirectTo);
+  } catch (error) {
     failAndRedirect(error, "/error?code=discord_link");
   }
 
-  redirect(data.url);
+  redirect(consentUrl);
 }
 
 // Re-grants the Verified Member role for an already-linked account, e.g. if
 // it was removed manually or never landed (no OAuth needed — the role is
 // assigned directly via the bot, see server/discord/roles.ts).
 export async function reassignDiscordRole() {
-  const ctx = await tryAuthContext();
-  if (!ctx) redirect("/login");
-  const { supabase, user } = ctx;
+  const { supabase, user } = await getAuthContextOrRedirect();
 
   const { data: integration, error: integrationError } = await getDiscordIntegrationByUserId(supabase, user.id);
   if (integrationError || !integration?.discord_user_id) {
@@ -90,9 +79,7 @@ export async function reassignDiscordRole() {
 }
 
 export async function unlinkDiscord() {
-  const ctx = await tryAuthContext();
-  if (!ctx) redirect("/login");
-  const { supabase, user } = ctx;
+  const { supabase, user } = await getAuthContextOrRedirect();
 
   const { data: identitiesData, error: identitiesError } = await supabase.auth.getUserIdentities();
   if (identitiesError) {

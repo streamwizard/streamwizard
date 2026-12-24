@@ -110,8 +110,10 @@ services:
     <<: *app
     build:
       context: ${SW_APP_DIR}
-      # apps/web-streamwizard/Dockerfile with one change, see up.sh.
-      dockerfile: ${FULL_STACK_DIR}/.secrets/web-streamwizard.Dockerfile
+      # infra/docker/web.Dockerfile, a little changed: next-dockerfile.sh.
+      dockerfile: ${FULL_STACK_DIR}/.secrets/web.Dockerfile
+      args:
+        APP: web-streamwizard
       # Short-lived read-only Doppler service token (up.sh) for `next build`.
       secrets:
         - source: doppler_web
@@ -121,15 +123,17 @@ services:
     environment:
       PORT: "3000"
       HOSTNAME: 0.0.0.0
-    command: ["bun", "apps/web-streamwizard/server.js"]
+    command: ["bun", "server.js"]
 
   web-overlay:
     container_name: web-overlay
     <<: *app
     build:
       context: ${SW_APP_DIR}
-      # apps/web-overlay/Dockerfile with one change, see up.sh.
-      dockerfile: ${FULL_STACK_DIR}/.secrets/web-overlay.Dockerfile
+      # infra/docker/web.Dockerfile, a little changed: next-dockerfile.sh.
+      dockerfile: ${FULL_STACK_DIR}/.secrets/web.Dockerfile
+      args:
+        APP: web-overlay
       # Short-lived read-only Doppler service token (up.sh) for `next build`.
       secrets:
         - source: doppler_overlay
@@ -139,7 +143,7 @@ services:
     environment:
       PORT: "3001"
       HOSTNAME: 0.0.0.0
-    command: ["bun", "apps/web-overlay/server.js"]
+    command: ["bun", "server.js"]
 
   # The admin app (SWIRL-505). Supabase, rest-api and ws-server resolve like
   # for `web` (Doppler config, shared network namespace); Influx and Loki are
@@ -149,8 +153,10 @@ services:
     <<: *app
     build:
       context: ${SW_APP_DIR}
-      # apps/web-admin/Dockerfile with one change, see up.sh.
-      dockerfile: ${FULL_STACK_DIR}/.secrets/web-admin.Dockerfile
+      # infra/docker/web.Dockerfile, a little changed: next-dockerfile.sh.
+      dockerfile: ${FULL_STACK_DIR}/.secrets/web.Dockerfile
+      args:
+        APP: web-admin
       # Short-lived read-only Doppler service token (up.sh) for `next build`.
       secrets:
         - source: doppler_admin
@@ -164,7 +170,7 @@ services:
       # The header badge: Next sets NODE_ENV=production, which would read as prod.
       ALERT_ENV: dev
       <<: *influx
-    command: ["bun", "apps/web-admin/server.js"]
+    command: ["bun", "server.js"]
 
   # InfluxDB 2 for the apps' metrics and the alert rules (SWIRL-424). The
   # first start creates org streamwizard-dev and every bucket of

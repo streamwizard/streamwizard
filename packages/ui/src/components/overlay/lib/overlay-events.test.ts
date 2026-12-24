@@ -72,9 +72,10 @@ describe("OVERLAY_WIDGET_EVENTS", () => {
     expect(OVERLAY_WIDGET_EVENTS.label_widget).toEqual([...LABEL_EVENT_TYPES, "streamwizard.user_state"]);
   });
 
-  test("a custom widget gets every event the editor can demo", () => {
-    const events = overlayEvents(["custom_widget"]);
+  test("a custom widget gets every event the editor can demo, two of them when its code names them", () => {
+    const missed = (code: string) => DEMO_EVENT_TYPES.filter((type) => !overlayGets(overlayEvents(["custom_widget"], code), type));
     expect(DEMO_EVENT_TYPES.length).toBeGreaterThan(10);
-    expect(DEMO_EVENT_TYPES.filter((type) => !overlayGets(events, type))).toEqual([]);
+    expect(missed("")).toEqual(["channel.unban_request.create", "automod.message.hold"]);
+    expect(missed(`["channel.unban_request.create", "automod.message.hold"]`)).toEqual([]);
   });
 });

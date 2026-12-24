@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { IngestStatsPayloadSchema } from "@repo/schemas/streamwizard-events";
 import { claimToken, ipv4, mbCount, selfReportedIp, tailnetIpv4 } from "@/lib/node-schemas";
 
 // Bodies an ingest node sends to /api/ingest-nodes/*. A node never names a
@@ -32,7 +33,7 @@ export type ClaimIngestNodeInput = z.infer<typeof claimIngestNodeSchema>;
 /** PATCH /me: the node reports its Tailscale IP once it has joined (`tailscale ip -4`). */
 export const patchIngestNodeMeSchema = z.object({ tailscale_ip: feedAddress });
 
-const protocol = z.enum(["rtmp", "srt", "srtla"]);
+const protocol = IngestStatsPayloadSchema.shape.protocol;
 
 /** POST /sessions: authorize a stream key and open a session. */
 export const openIngestSessionSchema = z.object({

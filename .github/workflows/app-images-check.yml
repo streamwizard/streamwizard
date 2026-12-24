@@ -1,0 +1,50 @@
+name: App Images Check
+
+# Builds one service and one web app from the shared Dockerfiles in infra/docker,
+# and starts them. Nothing else builds from these two until Dokploy does
+# (docs/dokploy-deploy.md). Called by ci.yml when they change. Needs no secrets.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.app }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: ws-server
+            file: service
+          - app: web-overlay
+            file: web
+            args: --build-arg SUPABASE_URL=http://127.0.0.1:54321 --build-arg SUPABASE_PUBLIC_KEY=stand-in
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build
+        run: docker build -t app -f infra/docker/${{ matrix.file }}.Dockerfile --build-arg APP=${{ matrix.app }} ${{ matrix.args }} .
+
+      # With the made-up settings of the local test stack. The web app was built
+      # without most of them, so it doesn't check them. The health check only passes
+      # when the app itself answers.
+      - name: Starts and is healthy
+        run: |
+          docker run -d --network host -e SUPABASE_KEYS='{"PUBLISHABLE_KEY":"stand-in","SECRET_KEY":"stand-in"}' \
+            -v "$PWD/infra/dev-stack/doppler-stand-in.ts:/stand-in.ts:ro" --entrypoint bun app /stand-in.ts 18999
+          sleep 2
+          docker run -d --name started --network host -e DOPPLER_API_HOST=http://127.0.0.1:18999 -e DOPPLER_TOKEN=stand-in -e SKIP_ENV_VALIDATION=true app
+          for _ in $(seq 60); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' started)" = healthy ] && exit 0
+            sleep 1
+          done
+          docker logs started
+          exit 1
+
+      - name: Starts without Doppler
+        run: scripts/docker/doppler-fallback.test.sh app

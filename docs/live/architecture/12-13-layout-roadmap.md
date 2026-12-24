@@ -58,8 +58,8 @@ Licence notes (SWIRL-440):
 7. **Advanced:** return feed, timed metadata,
    app relay, USB-C tether.
 8. **Later:** iOS camera mode, the rest of what
-   ingest-control did (InfluxDB SWIRL-424, host sampling and version
-   report SWIRL-425; the reporting itself moved in SWIRL-421),
+   ingest-control did (host sampling and version report SWIRL-425; the
+   reporting itself moved in SWIRL-421, InfluxDB in SWIRL-424),
    monetization.
 
 Parallel tracks:

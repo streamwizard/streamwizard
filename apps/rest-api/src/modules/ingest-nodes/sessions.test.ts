@@ -156,6 +156,13 @@ describe("POST /sessions", () => {
     expect(sessions.size).toBe(0);
   });
 
+  it.each(["rtmp", "srt", "srtla", "swl"])("opens a session over %s", async (protocol) => {
+    const res = await post("/sessions", { protocol, stream_key: "good-key" });
+    expect(res.status).toBe(201);
+    const { session_id } = (await res.json()) as { session_id: string };
+    expect(sessions.get(session_id)).toMatchObject({ protocol });
+  });
+
   it("a failed ws-server registration doesn't fail the open", async () => {
     registerFails = true;
     expect((await open()).status).toBe(201);
@@ -241,6 +248,13 @@ describe("POST /session-stats", () => {
       [mine, USER],
       [mine, USER],
     ]);
+  });
+
+  it("keeps the rows of a session over swl", async () => {
+    const { session_id } = (await (await post("/sessions", { protocol: "swl", stream_key: "good-key" })).json()) as { session_id: string };
+    const res = await post("/session-stats", { rows: [{ session_id, protocol: "swl", recorded_at: statsTime(0), kbps: 3000 }] });
+    expect(res.status).toBe(202);
+    expect(statsInserted.map((r) => [r.session_id, r.protocol, r.kbps])).toEqual([[session_id, "swl", 3000]]);
   });
 
   it("stores a 30 s batch of 1 s samples as one row per 10 s", async () => {

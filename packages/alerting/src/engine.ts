@@ -12,7 +12,7 @@ import {
 import { alertConfig } from "./config";
 import { shouldReportError } from "./error-reports";
 import { homeEnv } from "./home-env";
-import { queryLatestObsNodeFields, queryLatestHostSystemFields } from "@repo/metrics";
+import { queryLatestObsNodeFields, queryLatestHostSystemFields, queryNodesReportingHealth } from "@repo/metrics";
 import { buildRules } from "./rules";
 import { appEntityLabel } from "./rules/apps";
 import { proxmoxGuestName } from "./rules/proxmox";
@@ -39,6 +39,8 @@ const LOCK_NAME = "alert-worker";
 // another worker leaves that alone for NOTIFY_RETRY_INTERVAL_MS (state.ts).
 const LOCK_TTL_SECONDS = 35;
 const RULE_TIMEOUT_MS = 15_000;
+/** Comes before the probes, so it has to stay short. */
+const NODE_LOOKUP_TIMEOUT_MS = 3_000;
 
 export interface EnvTickSummary {
   env: Env;
@@ -202,6 +204,10 @@ let lastSnapshot: TickSnapshot | null = null;
 // pass that can.
 const unsavedChanges = new UnsavedChanges();
 
+// The ingest nodes that report their own health, from the last time InfluxDB
+// answered.
+let healthReporters: ReadonlySet<string> = new Set();
+
 // Last snapshot summary logged, so a tick only logs when it changes.
 let lastSnapshotLine: string | null = null;
 
@@ -210,6 +216,7 @@ export function resetEngineState(): void {
   stateMirror.clear();
   unsavedChanges.clear();
   lastSnapshot = null;
+  healthReporters = new Set();
   lastSnapshotLine = null;
 }
 
@@ -249,6 +256,21 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
     promise,
     new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms)),
   ]);
+}
+
+/** The ingest nodes that report their own health, so nothing probes them. When
+ * InfluxDB doesn't answer, the last answer counts. Without one every node is
+ * probed: a warning too many is better than a node nobody watches. */
+async function readHealthReporters(alertEnv: Env, registry: Registry, now: Date): Promise<ReadonlySet<string>> {
+  if (registry.ingestNodes.length === 0) return healthReporters;
+  try {
+    healthReporters = new Set(await withTimeout(queryNodesReportingHealth("24h"), NODE_LOOKUP_TIMEOUT_MS, "node lookup"));
+  } catch (err) {
+    if (shouldReportError(alertEnv, "node-lookup", err, now.getTime())) {
+      Sentry.captureException(err, { tags: { alertEnv, stage: "node-lookup" } });
+    }
+  }
+  return healthReporters;
 }
 
 /** Node entity ids are registry uuids; give notifications the node's name,
@@ -336,16 +358,17 @@ async function enrichNodeNotifications(
 // above the silence threshold (see rules.ts) so the probe can't reach its fire
 // threshold before this gate engages, which is what keeps it from firing a
 // warn and then resolving it seconds later.
+//
+// The same goes for ingest.stream_stall: a node that is gone leaves its
+// sessions open with nothing flowing. One that already fired stays, or it
+// would say "resolved" while the stream is still gone.
 const NODE_SILENT_RULE_IDS = ["ingest.node_silent", "obs.node_silent"] as const;
 
-export function suppressRedundantNodeProbes(
+export function suppressRedundantNodeAlerts(
   breachesByRule: Map<string, Breach[]>,
   prev: AlertState[],
   registry: Registry,
 ): void {
-  const probeBreaches = breachesByRule.get("probe.node_unreachable");
-  if (!probeBreaches || probeBreaches.length === 0) return;
-
   // Node ids whose silence rule is breaching this tick or already firing.
   const downNodeIds = new Set<string>();
   for (const ruleId of NODE_SILENT_RULE_IDS) {
@@ -358,18 +381,26 @@ export function suppressRedundantNodeProbes(
   }
   if (downNodeIds.size === 0) return;
 
+  const dropOnDownNodes = (ruleId: string, nodeIdOf: (breach: Breach) => string | undefined) => {
+    const breaches = breachesByRule.get(ruleId);
+    if (!breaches) return;
+    const kept = breaches.filter((b) => {
+      const nodeId = nodeIdOf(b);
+      return !(nodeId && downNodeIds.has(nodeId));
+    });
+    if (kept.length === 0) breachesByRule.delete(ruleId);
+    else breachesByRule.set(ruleId, kept);
+  };
+
   // Probe ids are `ingest-node:<name>` / `obs-node:<name>`; the silence rules
   // key on the node uuid, so map probe id back to node id via the registry.
   const nodeIdByProbeId = new Map<string, string>();
   for (const n of registry.ingestNodes) nodeIdByProbeId.set(`ingest-node:${n.name}`, n.id);
   for (const n of registry.obsNodes) nodeIdByProbeId.set(`obs-node:${n.name}`, n.id);
+  dropOnDownNodes("probe.node_unreachable", (b) => nodeIdByProbeId.get(b.entityId));
 
-  const kept = probeBreaches.filter((b) => {
-    const nodeId = nodeIdByProbeId.get(b.entityId);
-    return !(nodeId && downNodeIds.has(nodeId));
-  });
-  if (kept.length === 0) breachesByRule.delete("probe.node_unreachable");
-  else breachesByRule.set("probe.node_unreachable", kept);
+  const firingStalls = new Set(prev.filter((s) => s.rule_id === "ingest.stream_stall" && s.status === "firing").map((s) => s.entity_id));
+  dropOnDownNodes("ingest.stream_stall", (b) => (firingStalls.has(b.entityId) ? undefined : b.nodeId));
 }
 
 /** What the pass carries from the snapshot phase into evaluation: previous
@@ -397,7 +428,7 @@ async function evaluateEnv(
   const rules = buildRules(overrides).filter((r) => !r.envs || r.envs.includes(alertEnv));
   const activeRules = rules.filter((r) => r.enabled !== false);
 
-  const probeResults = await runProbes(alertEnv, registry);
+  const probeResults = await runProbes(alertEnv, registry, await readHealthReporters(alertEnv, registry, now));
   // The supabase probe is derived from the snapshot RPC rather than an HTTP
   // target (see runEvaluationPass); injected here so probe rules see it
   // exactly as if runProbes had produced it. The id must stay "supabase".
@@ -445,7 +476,7 @@ async function evaluateEnv(
   });
 
   // Node-down dedup: needs both this tick's breaches and prev firing state.
-  suppressRedundantNodeProbes(breachesByRule, tick.prev, registry);
+  suppressRedundantNodeAlerts(breachesByRule, tick.prev, registry);
 
   const transitions = computeTransitions(alertEnv, tick.prev, breachesByRule, rules, now, unknownRuleIds, withoutDataByRule);
   const { upserts, notifications } = transitions;

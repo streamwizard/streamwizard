@@ -30,12 +30,14 @@ const NO_MATCH_COPY =
 const REASON_COPY: Record<Provider, Record<string, string>> = {
   discord: {
     missing_code: "Discord didn't send back a login code. The link probably expired before you clicked it.",
-    exchange_failed: "That Discord code didn't check out on our end. Try connecting again.",
+    exchange_failed: "This connection was started in another browser or an older tab, or more than five minutes ago, so we didn't save it. Start again from your own StreamWizard settings. If your Discord shows as taken, wait ten minutes and try again.",
     missing_identity: "Discord didn't hand over enough profile info for us to link your account.",
     link_failed: "We had your Discord info but couldn't save the connection. That's on us.",
-    already_linked: "That Discord account is already connected to a different StreamWizard account. Disconnect it there first, or use a different Discord account.",
+    already_linked: "That Discord account is already connected to a different StreamWizard account. Disconnect it there first, or use a different Discord account. Did a connection just go wrong? Wait ten minutes and try again.",
+    already_connected: "That Discord account is already on your StreamWizard account. If your settings show it as connected, there's nothing to do. If they don't, an earlier try got in the way, so try again.",
     unverified_address: "Discord hasn't confirmed the email address on that account yet. Confirm your email address at Discord first, then try again.",
     access_denied: "You hit Cancel instead of Authorize. Respect the commitment, but the bot still can't find you in the server.",
+    provider_error: "Discord sent back an error instead of a connection, so we saved nothing. Try again in a minute.",
   },
   twitch: {
     missing_code: "Twitch login didn't finish. No code came back, so nothing to connect.",
@@ -47,6 +49,7 @@ const REASON_COPY: Record<Provider, Record<string, string>> = {
     no_channel: NO_MATCH_COPY,
     channel_check_failed: "Twitch didn't answer when we asked which channel this login belongs to, so we saved nothing. Try again in a minute.",
     token_save_failed: "We got your Twitch tokens but couldn't save them. That's on us.",
+    account_banned: "This StreamWizard account is banned, so you can't log in with it. Think we got that wrong? Open a ticket in our Discord.",
     access_denied: "You said no to the Twitch permissions. Bold, for a tool that lives in your chat. We kind of need that yes.",
     provider_error: "Twitch sent back an error instead of a login. Try again in a minute.",
   },
@@ -110,7 +113,8 @@ export default async function AuthCodeErrorPage({
           </p>
         </CardContent>
         <CardFooter className="flex flex-col gap-2">
-          <Link href={retryHref} className="w-full">
+          {/* Not prefetched: /auth/link/discord starts a link when it is requested. */}
+          <Link href={retryHref} prefetch={false} className="w-full">
             <Button className="w-full">Try connecting again</Button>
           </Link>
           <Link href={discordInviteLink} target="_blank" rel="noopener noreferrer" className="w-full">

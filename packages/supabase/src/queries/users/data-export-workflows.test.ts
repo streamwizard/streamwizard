@@ -9,7 +9,7 @@ type Row = Record<string, unknown>;
 type Read = { table: string; columns: string; owner: [string, unknown]; order: string[] };
 
 /** Answers each table's pages from memory and records how it was read. */
-function fakeClient(tables: Record<string, Row[]>, discordUserId: string | null = null) {
+function fakeClient(tables: Record<string, Row[]>, discordUserId: string | null = null, user: Row | null = null) {
   const reads: Read[] = [];
   const from = (table: string) => {
     const read: Read = { table, columns: "", owner: ["", null], order: [] };
@@ -36,7 +36,7 @@ function fakeClient(tables: Record<string, Row[]>, discordUserId: string | null 
     };
     return chain;
   };
-  const auth = { admin: { getUserById: async () => ({ data: { user: null }, error: null }) } };
+  const auth = { admin: { getUserById: async () => ({ data: { user }, error: null }) } };
   return { client: { from, auth } as unknown as Parameters<typeof exportUserData>[0], reads };
 }
 
@@ -122,5 +122,51 @@ describe("exportUserData: rows that belong to the user through another row", () 
     const { client, reads } = fakeClient({});
     await exportUserData(client, OWNER);
     expect(reads.map((read) => read.table)).not.toContain("discord_ticket_answers");
+  });
+});
+
+describe("exportUserData: signing in", () => {
+  const twitch = { email: "me@example.com", name: "Streamer", provider_id: "100", picture: "https://example.com/me.png", custom_claims: { description: "I play games" } };
+  const discord = { email: "me@example.com", name: "streamer#0", provider_id: "300", picture: "https://example.com/me-too.png", custom_claims: { global_name: "Streamer" } };
+  const at = { created_at: "2026-10-01T10:00:00Z", last_sign_in_at: "2026-10-02T10:00:00Z" };
+  const user = {
+    id: "user-1",
+    email: "me@example.com",
+    ...at,
+    app_metadata: { provider: "twitch", providers: ["twitch", "discord"] },
+    user_metadata: twitch,
+    identities: [
+      { id: "100", identity_id: "i1", user_id: "user-1", provider: "twitch", identity_data: twitch, ...at },
+      { id: "300", identity_id: "i2", user_id: "user-1", provider: "discord", identity_data: discord, ...at },
+    ],
+    factors: [{ id: "f1", factor_type: "totp", totp: { secret: "factor-secret" } }],
+  };
+
+  test("holds what Twitch and Discord told us about the person", async () => {
+    const { client } = fakeClient({}, "300", user);
+    expect((await exportUserData(client, OWNER)).sign_in).toEqual({
+      email: "me@example.com",
+      ...at,
+      last_sign_in_details: twitch,
+      providers: ["twitch", "discord"],
+      identities: [
+        { provider: "twitch", ...at, details: twitch },
+        { provider: "discord", ...at, details: discord },
+      ],
+    });
+  });
+
+  test("leaves out a Discord whose link isn't finished", async () => {
+    const unfinished = { ...user.identities[1], id: "301", identity_data: { ...discord, link_finished: false } };
+    const { client } = fakeClient({}, null, { ...user, identities: [...user.identities, unfinished] });
+    expect((await exportUserData(client, OWNER)).sign_in).toMatchObject({ identities: [{ provider: "twitch" }, { provider: "discord", details: discord }] });
+  });
+
+  test("never holds a token, wherever one would sit", async () => {
+    const leaky = { ...twitch, provider_token: "secret-1", custom_claims: { ...twitch.custom_claims, refresh_token: "secret-2" } };
+    const { client } = fakeClient({}, null, { ...user, user_metadata: leaky, identities: [{ ...user.identities[0], identity_data: leaky }] });
+    const { sign_in } = await exportUserData(client, OWNER);
+    expect(JSON.stringify(sign_in)).not.toContain("secret-");
+    expect(sign_in).toMatchObject({ last_sign_in_details: twitch, identities: [{ details: twitch }] });
   });
 });

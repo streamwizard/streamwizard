@@ -31,3 +31,9 @@ export function mergeIngestNodes(fleet: FleetNode[], snapshot: HostNodeSnapshot[
     };
   });
 }
+
+/** How many registered nodes wrote anything about themselves. A node that
+ *  reports its own health writes no CPU, so the CPU series alone misses it. */
+export function countReporting(cpuPoints: { nodeId: string }[], fleet: Pick<FleetNode, "id" | "lastMetricAt">[]): number {
+  return new Set([...cpuPoints.map((p) => p.nodeId), ...fleet.filter((n) => n.lastMetricAt !== null).map((n) => n.id)]).size;
+}

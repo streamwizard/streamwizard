@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AutomodMessageHoldV2EventSchema } from "../eventsub/automod";
 import {
   ChannelAdBreakBeginEventSchema,
   ChannelBanEventSchema,
@@ -6,9 +7,9 @@ import {
   ChannelFollowEventSchema,
   ChannelRaidEventSchema,
   ChannelSubscribeEventSchema,
-  ChannelSubscriptionEndEventSchema,
   ChannelSubscriptionGiftEventSchema,
   ChannelSubscriptionMessageEventSchema,
+  ChannelUnbanRequestCreateEventSchema,
   ChannelUpdateEventSchema,
 } from "../eventsub/channel";
 import {
@@ -18,7 +19,13 @@ import {
   ChannelChatMessageEventSchema,
   ChannelChatNotificationEventSchema,
 } from "../eventsub/chat";
-import { ChannelPointsCustomRewardRedemptionAddEventSchema } from "../eventsub/channel-points";
+import {
+  ChannelPointsCustomRewardAddEventSchema,
+  ChannelPointsCustomRewardRedemptionAddEventSchema,
+  ChannelPointsCustomRewardRedemptionUpdateEventSchema,
+  ChannelPointsCustomRewardRemoveEventSchema,
+  ChannelPointsCustomRewardUpdateEventSchema,
+} from "../eventsub/channel-points";
 import {
   ChannelGoalBeginEventSchema,
   ChannelGoalEndEventSchema,
@@ -38,7 +45,6 @@ import {
   ChannelPredictionLockEventSchema,
   ChannelPredictionProgressEventSchema,
 } from "../eventsub/polls-predictions";
-import { StreamOfflineEventSchema, StreamOnlineEventSchema } from "../eventsub/stream";
 import { ChannelModeratorAddEventSchema, ChannelVipAddEventSchema } from "../eventsub/moderate";
 
 /**
@@ -60,7 +66,7 @@ export interface WidgetTestEventDef {
   /** Human label for buttons and pickers. */
   label: string;
   /** Grouping for the picker. */
-  group: "Channel" | "Chat" | "Channel points" | "Stream";
+  group: "Channel" | "Chat" | "Channel points";
   /** The zod schema the built payload must satisfy. */
   schema: z.ZodType;
   build: (opts?: WidgetTestEventOptions) => Record<string, unknown>;
@@ -406,6 +412,47 @@ function demoPrediction(stage: DemoPredictionStage, points: DemoPredictionPoints
   return payload;
 }
 
+/** One `channel.channel_points_custom_reward_redemption.*` payload. */
+function demoRedemption(status: "unfulfilled" | "fulfilled" | "canceled", opts?: WidgetTestEventOptions) {
+  return {
+    id: uuid(),
+    ...BROADCASTER,
+    ...viewer(opts),
+    user_input: "Hello!",
+    status,
+    reward: { id: uuid(), title: "Test Reward", cost: 500, prompt: "" },
+    redeemed_at: now(),
+  };
+}
+
+/** One `channel.channel_points_custom_reward.*` payload. */
+function demoReward(): Record<string, unknown> {
+  return {
+    id: "demo-reward",
+    ...BROADCASTER,
+    is_enabled: true,
+    is_paused: false,
+    is_in_stock: true,
+    title: "Test Reward",
+    cost: 500,
+    prompt: "",
+    is_user_input_required: true,
+    should_redemptions_skip_request_queue: false,
+    cooldown_expires_at: null,
+    redemptions_redeemed_current_stream: null,
+    max_per_stream: { is_enabled: false, value: 0 },
+    max_per_user_per_stream: { is_enabled: false, value: 0 },
+    global_cooldown: { is_enabled: false, seconds: 0 },
+    background_color: "#5CE1E6",
+    image: null,
+    default_image: {
+      url_1x: "https://static-cdn.jtvnw.net/custom-reward-images/default-1.png",
+      url_2x: "https://static-cdn.jtvnw.net/custom-reward-images/default-2.png",
+      url_4x: "https://static-cdn.jtvnw.net/custom-reward-images/default-4.png",
+    },
+  };
+}
+
 export const WIDGET_TEST_EVENTS = {
   "channel.follow": {
     label: "Follow",
@@ -445,12 +492,6 @@ export const WIDGET_TEST_EVENTS = {
       streak_months: 6,
       duration_months: 1,
     }),
-  },
-  "channel.subscription.end": {
-    label: "Sub ended",
-    group: "Channel",
-    schema: ChannelSubscriptionEndEventSchema,
-    build: (o?) => ({ ...viewer(o), ...BROADCASTER, tier: "1000", is_gift: false }),
   },
   "channel.cheer": {
     label: "Cheer",
@@ -530,6 +571,18 @@ export const WIDGET_TEST_EVENTS = {
         },
       },
     },
+  },
+  "channel.unban_request.create": {
+    label: "Unban request",
+    group: "Channel",
+    schema: ChannelUnbanRequestCreateEventSchema,
+    build: (o?) => ({
+      id: uuid(),
+      ...viewer(o),
+      ...BROADCASTER,
+      text: "My cat did it. Can I come back?",
+      created_at: now(),
+    }),
   },
   "channel.vip.add": {
     label: "VIP added",
@@ -1062,40 +1115,59 @@ export const WIDGET_TEST_EVENTS = {
       broadcaster_user_name: "Broadcaster",
     }),
   },
+  "automod.message.hold": {
+    label: "AutoMod held a message",
+    group: "Chat",
+    schema: AutomodMessageHoldV2EventSchema,
+    build: (o?) => ({
+      ...viewer(o),
+      ...BROADCASTER,
+      message_id: uuid(),
+      message: {
+        text: "You absolute walnut",
+        fragments: [{ type: "text", text: "You absolute walnut", cheermote: null, emote: null }],
+      },
+      reason: "automod",
+      automod: { category: "aggressive", level: 2, boundaries: [{ start_pos: 13, end_pos: 18 }] },
+      blocked_term: null,
+      held_at: now(),
+    }),
+  },
   "channel.channel_points_custom_reward_redemption.add": {
     label: "Reward redeemed",
     group: "Channel points",
     schema: ChannelPointsCustomRewardRedemptionAddEventSchema,
-    build: (o?) => ({
-      id: uuid(),
-      ...BROADCASTER,
-      ...viewer(o),
-      user_input: "Hello!",
-      status: "unfulfilled",
-      reward: { id: uuid(), title: "Test Reward", cost: 500, prompt: "" },
-      redeemed_at: now(),
-    }),
+    build: (o?) => demoRedemption("unfulfilled", o),
   },
-  "stream.online": {
-    label: "Stream online",
-    group: "Stream",
-    schema: StreamOnlineEventSchema,
-    build: () => ({
-      id: uuid(),
-      ...BROADCASTER,
-      type: "live",
-      started_at: now(),
-    }),
+  "channel.channel_points_custom_reward_redemption.update": {
+    label: "Redemption completed",
+    group: "Channel points",
+    schema: ChannelPointsCustomRewardRedemptionUpdateEventSchema,
+    build: (o?) => demoRedemption("fulfilled", o),
+    variants: {
+      canceled: {
+        label: "Redemption refunded",
+        build: (o?: WidgetTestEventOptions) => demoRedemption("canceled", o),
+      },
+    },
   },
-  "stream.offline": {
-    label: "Stream offline",
-    group: "Stream",
-    schema: StreamOfflineEventSchema,
-    build: () => ({
-      broadcaster_user_id: "2",
-      broadcaster_user_login: "broadcaster",
-      broadcaster_user_name: "Broadcaster",
-    }),
+  "channel.channel_points_custom_reward.add": {
+    label: "Reward added",
+    group: "Channel points",
+    schema: ChannelPointsCustomRewardAddEventSchema,
+    build: demoReward,
+  },
+  "channel.channel_points_custom_reward.update": {
+    label: "Reward changed",
+    group: "Channel points",
+    schema: ChannelPointsCustomRewardUpdateEventSchema,
+    build: demoReward,
+  },
+  "channel.channel_points_custom_reward.remove": {
+    label: "Reward removed",
+    group: "Channel points",
+    schema: ChannelPointsCustomRewardRemoveEventSchema,
+    build: demoReward,
   },
 } as const satisfies Record<string, WidgetTestEventDef>;
 

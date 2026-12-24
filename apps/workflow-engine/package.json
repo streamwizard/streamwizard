@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "doppler run --config dev_workflow_engine -- bun --preload ./src/sentry.ts --hot src/index.ts",
     "start": "bun --preload ./src/sentry.ts src/index.ts",
+    "health": "curl -fsS -o /dev/null \"http://127.0.0.1:${PORT:-8040}/health\"",
     "send-test-event": "doppler run --config dev_workflow_engine -- bun src/scripts/send-test-event.ts",
     "test": "bun test",
     "check-types": "tsc --noEmit"

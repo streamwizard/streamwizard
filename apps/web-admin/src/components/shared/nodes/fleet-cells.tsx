@@ -28,7 +28,7 @@ export function RelativeTime({ iso }: { iso: string | null | undefined }) {
 
 /** What the probe said: latency when it answered, the failure when it did not. */
 export function healthCheckText(node: FleetNode | null): string {
-  if (!node || node.health === "unknown") return "—";
+  if (!node || node.health === "unknown") return node?.healthDetail ?? "—";
   if (node.health === "healthy") return node.healthLatencyMs === null ? "OK" : `${node.healthLatencyMs} ms`;
   return node.healthDetail ?? "No answer";
 }
@@ -40,10 +40,11 @@ export function healthCheckText(node: FleetNode | null): string {
 export function FleetHealth({ node }: { node: FleetNode | null }) {
   if (!node) return <StatusIndicator status="muted" label="Unknown" />;
   const health = HEALTH_DISPLAY[node.health];
+  const unread = node.health === "unknown" && node.healthDetail !== null;
   return (
     <div>
-      <StatusIndicator status={health.status} label={health.label} />
-      {node.health !== "unknown" && (
+      <StatusIndicator status={health.status} label={unread ? "Unknown" : health.label} />
+      {(node.health !== "unknown" || unread) && (
         <div className="mt-0.5 hidden max-w-48 text-xs break-words whitespace-normal text-muted-foreground tabular-nums @2xl:block">
           {healthCheckText(node)}
         </div>
@@ -54,13 +55,16 @@ export function FleetHealth({ node }: { node: FleetNode | null }) {
 
 /** Registry state under the node's name. "linked" is the normal case and
  *  says nothing, so only a node in another state, or in maintenance, gets a
- *  badge. */
-export function FleetState({ status, maintenance }: { status: string | null; maintenance: boolean }) {
+ *  badge. A linked ingest node also says whether its ingest has run: streams go
+ *  to ready nodes only. */
+export function FleetState({ status, maintenance, ready = null }: { status: string | null; maintenance: boolean; ready?: boolean | null }) {
   const offNormal = status !== null && status !== "linked";
-  if (!offNormal && !maintenance) return null;
+  const readiness = offNormal || ready === null ? null : ready ? "ready" : "not ready";
+  if (!offNormal && !maintenance && !readiness) return null;
   return (
     <span className="mt-1 flex flex-wrap items-center gap-1.5 font-normal">
       {offNormal && <Badge variant="secondary">{status}</Badge>}
+      {readiness && <Badge variant={ready ? "outline" : "secondary"}>{readiness}</Badge>}
       {maintenance && <Badge variant="secondary">maintenance</Badge>}
     </span>
   );

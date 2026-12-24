@@ -308,7 +308,7 @@ export function SimulateSection({
   );
 }
 
-/** Everything else Twitch sends. The escape hatch: custom widgets are written against the dedicated subscription types and need them reachable. */
+/** Every event a widget gets. The escape hatch: custom widgets are written against the dedicated subscription types and need them reachable. */
 export function CustomEventSection({
   panel,
   note,

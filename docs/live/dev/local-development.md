@@ -86,7 +86,7 @@ It also runs InfluxDB and the alert-worker (SWIRL-424). InfluxDB has org
 `streamwizard-dev`, the buckets of `packages/metrics` and a fixed local dev
 token (in the compose file); its UI is on `http://127.0.0.1:8086` only.
 rest-api and ws-server write their points there; ws-server also writes the
-ingest's `host_system` points. The alert-worker runs
+ingest's `host_system` and `ingest_stream` points. The alert-worker runs
 with `ALERT_ENV=dev`: alerts land in the `alert_events` table of the local
 Supabase, never in Discord or Telegram. Rules that wait for something to go
 quiet (`ingest.node_silent`, `ingest.stream_stall`, `obs.node_silent`) run in

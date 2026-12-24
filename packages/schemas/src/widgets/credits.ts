@@ -518,7 +518,7 @@ export function buildDemoCreditsData(now = Date.now()): CreditsData {
 
   rows.push({
     event_type: "stream.offline",
-    event_data: WIDGET_TEST_EVENTS["stream.offline"].build(),
+    event_data: { broadcaster_user_id: DEMO_BROADCASTER_ID },
     created_at: new Date(startedMs + durationSeconds * 1000).toISOString(),
     offset_seconds: durationSeconds,
   });

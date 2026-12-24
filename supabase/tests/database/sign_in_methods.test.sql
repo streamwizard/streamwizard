@@ -37,6 +37,7 @@ LANGUAGE plpgsql AS $f$
 BEGIN
   PERFORM pg_temp.sign_up(p_user, 'twitch', 'tmp' || p_id, 'tmp-' || p_email);
   PERFORM pg_temp.add_method(p_user, 'discord', p_id, p_email, p_verified, now());
+  PERFORM public.finish_discord_link(p_user, p_id, p_email);
   DELETE FROM public.integrations_twitch WHERE user_id = p_user;
   DELETE FROM auth.identities WHERE provider_id = 'tmp' || p_id;
   UPDATE auth.users SET email = p_email WHERE id = p_user;
@@ -82,6 +83,8 @@ SELECT throws_ok($$SELECT pg_temp.add_method('88000000-0000-4000-8000-0000000000
 -- Discord on an account with Twitch ------------------------------------------------
 SELECT lives_ok($$SELECT pg_temp.add_method('88000000-0000-4000-8000-0000000000a1', 'discord', '988000000000000001', 'A@methods.test')$$,
   'Discord is added to an account with Twitch');
+-- It has its address, and signs in, once its link is finished (discord_link_finish.test.sql).
+SELECT public.finish_discord_link('88000000-0000-4000-8000-0000000000a1', '988000000000000001', 'A@methods.test');
 SELECT is(pg_temp.address('988000000000000001'), 'a@methods.test', 'with the address Discord has confirmed');
 SELECT lives_ok($$SELECT pg_temp.sign_in('988000000000000001')$$, 'it signs in again');
 SELECT is(pg_temp.address('988000000000000001'), 'a@methods.test', 'and keeps that address');
@@ -94,6 +97,7 @@ SELECT lives_ok($$SELECT pg_temp.add_method('88000000-0000-4000-8000-0000000000a
   'a Discord account whose address is not confirmed can be added');
 SELECT results_eq($$SELECT email, identity_data ? 'email', identity_data->>'full_name' FROM auth.identities WHERE provider_id = '988000000000000002'$$,
   $$VALUES (NULL::text, false, 'methods_988000000000000002'::text)$$, 'without that address, and with everything else');
+SELECT public.finish_discord_link('88000000-0000-4000-8000-0000000000a2', '988000000000000002', 'new@methods.test');
 UPDATE auth.identities SET identity_data = identity_data || '{"email":"new@methods.test"}' WHERE provider_id = '988000000000000002';
 SELECT is(pg_temp.address('988000000000000002'), NULL, 'a later sign-in does not keep it either');
 UPDATE auth.identities SET identity_data = identity_data || '{"email":"new@methods.test","email_verified":true}' WHERE provider_id = '988000000000000002';

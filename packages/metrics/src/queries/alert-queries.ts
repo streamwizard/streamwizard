@@ -68,6 +68,8 @@ const HOST_SYSTEM_ALERT_FIELDS = [
   "disk_used_pct",
 ] as const;
 
+// A node that changes to another ingest stops some fields and starts others, and
+// pivot() puts the rows of the one field after those of the other: not by time.
 export async function queryLatestHostSystemFields(range = "10m"): Promise<HostSystemLatest[]> {
   assertValidFluxDuration(range, "range");
   const query = `
@@ -75,6 +77,7 @@ export async function queryLatestHostSystemFields(range = "10m"): Promise<HostSy
       |> filter(fn: (r) => r._measurement == "host_system")
       |> pivot(rowKey: ["_time"], columnKey: ["_field"], valueColumn: "_value")
       |> group(columns: ["node_id"])
+      |> sort(columns: ["_time"])
       |> last(column: "_time")
       |> yield(name: "host_system_latest")
   `;
@@ -85,6 +88,39 @@ export async function queryLatestHostSystemFields(range = "10m"): Promise<HostSy
       HOST_SYSTEM_ALERT_FIELDS.filter((f) => row[f] !== undefined && row[f] !== null).map((f) => [f, Number(row[f])]),
     ),
   }));
+}
+
+// A field only a node_health frame writes (see ingest-metrics.ts), and one that
+// only a node's own sampler does.
+const HEALTH_FRAME_FIELD = "ingest_sessions_refused_full";
+const HOST_SAMPLER_FIELD = "cpu_pct";
+
+/**
+ * The ingest nodes whose last host_system point came from a node_health frame.
+ * Such a node answers no health check on its tailnet address: it is up while
+ * its frames come in, and it only sends them while it is healthy. A silent one
+ * stays in the list for the whole range.
+ */
+export async function queryNodesReportingHealth(range = "24h"): Promise<string[]> {
+  assertValidFluxDuration(range, "range");
+  const query = `
+    ${fluxFrom("host_system", `-${range}`)}
+      |> filter(fn: (r) => r._measurement == "host_system")
+      |> filter(fn: (r) => r._field == "${HEALTH_FRAME_FIELD}" or r._field == "${HOST_SAMPLER_FIELD}")
+      |> last()
+      |> yield(name: "node_reports")
+  `;
+  return nodesReportingHealth(await runFluxQuery(query, (row) => ({ nodeId: row.node_id ?? "", field: row._field ?? "", time: row._time ?? "" })));
+}
+
+/** Of the last point per node and field: the nodes whose newest one is a health frame's. */
+export function nodesReportingHealth(points: { nodeId: string; field: string; time: string }[]): string[] {
+  const newest = new Map<string, { field: string; time: number }>();
+  for (const { nodeId, field, time } of points) {
+    const at = new Date(time).getTime();
+    if (nodeId && at > (newest.get(nodeId)?.time ?? -Infinity)) newest.set(nodeId, { field, time: at });
+  }
+  return [...newest].filter(([, point]) => point.field === HEALTH_FRAME_FIELD).map(([nodeId]) => nodeId);
 }
 
 /** Latest reading of every Proxmox guest (qemu VM or lxc container), one row
@@ -349,12 +385,17 @@ export async function queryLastWriteByTag(
 // has float disk_used_pct next to integer instance counts) would otherwise merge
 // float and integer _value columns into one table, and last() errors with
 // "schema collision: cannot group float and integer types together".
+// group() puts the series one after the other, not by time. An ingest node that
+// got the Rust ingest has series that stopped (cpu_pct) next to ones that go on,
+// so the last point of each is sorted before the newest is taken.
 export function buildLastWriteByTagQuery(measurement: Measurement, tag: string, range: string): string {
   return `
     ${fluxFrom(measurement, `-${range}`)}
       |> filter(fn: (r) => r._measurement == "${measurement}")
+      |> last()
       |> keep(columns: ["${tag}", "_time"])
       |> group(columns: ["${tag}"])
+      |> sort(columns: ["_time"])
       |> last(column: "_time")
       |> yield(name: "last_write")
   `;
@@ -440,14 +481,17 @@ export async function queryDbQueryErrorRate(range = "5m"): Promise<DbQueryErrorR
 }
 
 /** The events the bot gets over its sockets. rest-api's webhooks keep coming
- *  when those are silent, so they don't count. */
+ *  when those are silent, so they don't count. Every event type is a series of its
+ *  own: their last points are sorted before the newest is taken. */
 export function buildEventsubLastEventQuery(range: string): string {
   assertValidFluxDuration(range, "range");
   return `
     ${fluxFrom("eventsub_event", `-${range}`)}
       |> filter(fn: (r) => r._measurement == "eventsub_event" and r.transport == "websocket")
       |> filter(fn: (r) => r._field == "count")
+      |> last()
       |> group()
+      |> sort(columns: ["_time"])
       |> last(column: "_time")
       |> yield(name: "eventsub_last")
   `;

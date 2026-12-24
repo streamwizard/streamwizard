@@ -11,6 +11,9 @@ export interface Breach {
   severity: Severity;
   value?: number;
   message: string;
+  /** The node this happens on, when the entity isn't the node itself. A silent
+   * node explains it, see suppressRedundantNodeAlerts. */
+  nodeId?: string;
 }
 
 export interface ProbeResult {

@@ -13,6 +13,7 @@ export interface UserAsset {
 
 export interface AssetListing {
   files: UserAsset[];
-  used_bytes: number;
+  /** Null when it couldn't be read. */
+  used_bytes: number | null;
   quota_bytes: number;
 }

@@ -14,8 +14,9 @@ type IngestNodeSecretColumn =
 
 /**
  * An ingest node as admin pages and the node itself see it: no claim hash, no
- * control-secret columns. Nor ready_at: only getActiveIngestNodeHosts needs it,
- * and every other read then works on a database without the column.
+ * control-secret columns. Nor ready_at: only getActiveIngestNodeHosts and the
+ * fleet overview need it, and every other read then works on a database without
+ * the column.
  */
 export type IngestNode = Omit<IngestNodeRow, IngestNodeSecretColumn | "ready_at">;
 
@@ -27,10 +28,13 @@ export type IngestNode = Omit<IngestNodeRow, IngestNodeSecretColumn | "ready_at"
 export const INGEST_NODE_COLUMNS =
   "id, name, status, maintenance, hostname, public_hostname, public_ip, lan_ip, tailscale_ip, cpu_cores, ram_total_mb, storage_total_mb, max_concurrent_sessions, claim_token_expires_at, created_at, updated_at" as const;
 
-/** What the fleet overview needs: identity, status and the tailnet address it probes. */
+/** What the fleet overview needs: identity, status and the tailnet address it probes. It reads ready_at next to these. */
 export const INGEST_NODE_REGISTRY_COLUMNS = "id, name, status, maintenance, created_at, tailscale_ip" as const;
 
-export type IngestNodeRegistryRow = Pick<IngestNodeRow, "id" | "name" | "status" | "maintenance" | "created_at" | "tailscale_ip">;
+export type IngestNodeRegistryRow = Pick<IngestNodeRow, "id" | "name" | "status" | "maintenance" | "created_at" | "tailscale_ip"> & {
+  /** When its ingest first ran. Undefined on a database without the column. */
+  ready_at?: string | null;
+};
 
 export interface IngestNodeCapacity {
   name: string;
@@ -57,6 +61,12 @@ export async function listIngestNodes(client: DBClient): Promise<{ data: IngestN
 export async function listIngestNodeRegistryRows(
   client: DBClient,
 ): Promise<{ data: IngestNodeRegistryRow[] | null; error: string | null }> {
+  const withReadyAt = await client
+    .from("ingest_nodes")
+    .select(`${INGEST_NODE_REGISTRY_COLUMNS}, ready_at`)
+    .order("created_at", { ascending: false });
+  // undefined_column: a database without ready_at yet.
+  if (withReadyAt.error?.code !== "42703") return { data: withReadyAt.data, error: withReadyAt.error?.message ?? null };
   const { data, error } = await client
     .from("ingest_nodes")
     .select(INGEST_NODE_REGISTRY_COLUMNS)

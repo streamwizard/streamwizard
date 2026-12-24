@@ -14,6 +14,21 @@ private val OUTAGE_ERRORS = setOf("server_error", "temporarily_unavailable")
 private val KNOWN_ERRORS = OUTAGE_ERRORS + setOf("invalid_request", "unauthorized_client", "unsupported_response_type", "invalid_scope")
 
 /**
+ * How the database says no to a Twitch sign-in (20270226200000_sign_in_method_rules.sql): one of
+ * these words as the callback's description, with an error. The website has a text for the same
+ * words (auth-code-error page).
+ */
+private val REFUSALS = mapOf(
+    "second_twitch_account" to
+        "The email address on this Twitch account belongs to a StreamWizard account with another Twitch channel, " +
+        "and an account has one channel. Log in to Twitch with that channel, or give this Twitch account " +
+        "its own email address at Twitch, then try again.",
+    "other_sign_in_method" to
+        "We can't tell which StreamWizard account belongs to this Twitch account, so we didn't log you in. " +
+        "Open a ticket in our Discord and we'll sort it out.",
+)
+
+/**
  * Status for an OAuth callback's error parameters, or null when it carries none. A cancel on
  * Twitch is not an error: back to [SignInStatus.Idle]. Any app or web page can open the callback,
  * so its text never reaches the screen (SWIRL-501): fixed copy, plus the code only when known.
@@ -21,7 +36,7 @@ private val KNOWN_ERRORS = OUTAGE_ERRORS + setOf("invalid_request", "unauthorize
 internal fun callbackErrorStatus(error: String?, description: String?): SignInStatus? = when {
     error == ACCESS_DENIED -> SignInStatus.Idle
     error == null && description == null -> null
-    else -> SignInStatus.Failed(callbackErrorMessage(error))
+    else -> SignInStatus.Failed(REFUSALS[description].takeIf { error != null } ?: callbackErrorMessage(error))
 }
 
 private fun callbackErrorMessage(error: String?): String {

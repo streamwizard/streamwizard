@@ -1,12 +1,10 @@
 import { runFluxQuery, assertValidFluxDuration } from "../query-client";
 import { fluxFrom } from "../buckets";
 
-// Ingest node host metrics (host_system, written by ingest-control, and by
-// ws-server for the Rust ingest: see ../ingest-metrics.ts) and
-// per-signal ("camera") ingest stream stats (ingest_stream, written by
-// ingest-control per session; nothing writes it for the Rust ingest) — see
+// Ingest node host metrics (host_system) and per-signal ("camera") ingest
+// stream stats (ingest_stream). ingest-control writes both itself, see
 // packages/metrics/src/system-metrics.ts and ingest-metrics.ts in the
-// ingest-server repo for the write side.
+// ingest-server repo. For the Rust ingest ws-server does: ../ingest-metrics.ts.
 
 export interface HostSystemPoint {
   time: string;
@@ -145,6 +143,9 @@ export async function queryActiveIngestSignals(recentWindow = "2m"): Promise<Act
           or r._field == "rtt_ms" or r._field == "loss_pct" or r._field == "retrans_pct")
       |> pivot(rowKey: ["_time"], columnKey: ["_field"], valueColumn: "_value")
       |> group(columns: ["stream_key_id"])
+      // A camera that reconnected has a series per session, and group() puts
+      // those one after the other, not by time.
+      |> sort(columns: ["_time"])
       // pivot drops the _value column, so bare last() (which targets _value)
       // errors the moment any signal is present — target kbps explicitly.
       |> last(column: "kbps")

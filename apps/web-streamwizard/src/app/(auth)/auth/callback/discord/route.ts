@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@repo/supabase/next/server";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
-import { linkDiscordIntegration } from "@repo/supabase/queries/users/user";
+import { finishDiscordLink } from "@repo/supabase/queries/users/user";
 import { getGuildSettings } from "@repo/supabase/queries/discord/discord";
+import { getDiscordTokenOwner } from "@repo/discord-api";
 import { assignRole, DiscordMemberNotFoundError } from "@/server/discord/roles";
 import { env } from "@/lib/env";
 import { reportError } from "@repo/sentry";
+import { isAuthOutage } from "@repo/supabase/auth/auth-outage";
 import { track } from "@/lib/tracking/track";
 import { safeNextPath } from "@repo/supabase/auth/safe-next-path";
 
@@ -20,43 +22,76 @@ export async function GET(request: Request) {
 
   const code = searchParams.get("code");
   const oauthError = searchParams.get("error");
+  const oauthErrorCode = searchParams.get("error_code");
+  const oauthErrorDescription = searchParams.get("error_description");
   const next = safeNextPath(searchParams.get("next")) ?? "/dashboard/settings/integrations";
 
   const errorRedirect = (reason: string) =>
     NextResponse.redirect(`${origin}/auth/auth-code-error?provider=discord&reason=${reason}`);
 
+  // Saying no at Discord. With a code of its own it is Supabase Auth refusing.
+  const cancelled = oauthError === "access_denied" && !oauthErrorCode;
+
   if (!code) {
     // Cancelling on Discord's consent screen during onboarding goes back to
     // the wizard's Discord step, where linking is optional, not to an error page.
-    if (oauthError === "access_denied" && next.includes("onboarding=")) {
+    if (cancelled && next.includes("onboarding=")) {
       return NextResponse.redirect(`${origin}${next}`);
     }
+    if (cancelled) return errorRedirect("access_denied");
+    if (!oauthError) return errorRedirect("missing_code");
+
     // The database's rule for an address Discord hasn't confirmed (20270226200000).
-    if (oauthError && searchParams.get("error_description") === "unverified_address") {
-      return errorRedirect("unverified_address");
+    if (oauthErrorDescription === "unverified_address") return errorRedirect("unverified_address");
+    // Supabase Auth has one code for both and tells them apart in the text only.
+    if (oauthErrorCode === "identity_already_exists") {
+      return errorRedirect(oauthErrorDescription === "Identity is already linked" ? "already_connected" : "already_linked");
     }
-    return errorRedirect(oauthError === "access_denied" ? "access_denied" : "missing_code");
+    reportError(new Error(`OAuth provider returned ${oauthError}`), "auth/callback/discord: provider error", {
+      error_code: oauthErrorCode,
+      error_description: oauthErrorDescription,
+    });
+    return errorRedirect("provider_error");
   }
 
   const supabase = await createClient();
+  // Only the browser that started this link can exchange its code. In any other
+  // one the Discord account stays unfinished: it doesn't sign in, and comes off
+  // the account again (20270226210000).
   const { error, data } = await supabase.auth.exchangeCodeForSession(code);
 
+  if (isAuthOutage(error)) {
+    reportError(error, "auth/callback/discord: code exchange");
+    return errorRedirect("link_failed");
+  }
   if (error || !data) {
     return errorRedirect("exchange_failed");
   }
 
-  const identityData = data.session.user.identities?.find((identity) => identity.provider === "discord")
-    ?.identity_data;
+  // The account can have another Discord on it too, so Discord says which one
+  // this link is for.
+  const { provider_token: discordToken, user } = data.session;
+  if (!discordToken) return errorRedirect("missing_identity");
+  let discord: Awaited<ReturnType<typeof getDiscordTokenOwner>>;
+  try {
+    discord = await getDiscordTokenOwner(discordToken);
+  } catch (err) {
+    reportError(err, "auth/callback/discord: Discord didn't say whose link this is");
+    return errorRedirect("link_failed");
+  }
+  const identityData = user.identities?.find(
+    (identity) => identity.provider === "discord" && identity.identity_data?.provider_id === discord.id,
+  )?.identity_data;
 
   // Supabase normalizes Discord's profile into OIDC-ish claims, not Discord's own field
   // names: provider_id/sub (not user_id), full_name (not username), avatar_url (not avatar).
-  if (!identityData?.provider_id || !identityData?.full_name) {
+  if (!identityData?.full_name) {
     return errorRedirect("missing_identity");
   }
 
   try {
     // The database reads the name and picture from this identity itself.
-    await linkDiscordIntegration(supabase, identityData.provider_id);
+    await finishDiscordLink(supabaseAdmin, user.id, discord);
   } catch (err) {
     // Postgres unique violation (23505) on integrations_discord_discord_user_id_key
     // means this Discord account is already linked to a *different* StreamWizard
@@ -65,7 +100,7 @@ export async function GET(request: Request) {
     if (pgError.code === "23505" && pgError.message?.includes("discord_user_id")) {
       return errorRedirect("already_linked");
     }
-    reportError(err, "auth/callback/discord: linkDiscordIntegration failed");
+    reportError(err, "auth/callback/discord: finishDiscordLink failed");
     return errorRedirect("link_failed");
   }
 
@@ -81,7 +116,7 @@ export async function GET(request: Request) {
   try {
     const settings = await getGuildSettings(supabaseAdmin, env.DISCORD_GUILD_ID);
     if (settings?.verified_role_id) {
-      await assignRole(identityData.provider_id, settings.verified_role_id);
+      await assignRole(discord.id, settings.verified_role_id);
       roleStatus = "granted";
     } else {
       console.log(`[discord/callback] No verified_role_id configured for guild ${env.DISCORD_GUILD_ID}, skipping role grant.`);
@@ -102,7 +137,7 @@ export async function GET(request: Request) {
       role_status: roleStatus,
       source: next.includes("onboarding") ? "onboarding" : "settings",
     },
-    data.session.user,
+    user,
     { profile: "update" },
   );
 

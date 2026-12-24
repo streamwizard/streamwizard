@@ -8,9 +8,9 @@
 2. **Add the custom protocol** in the same server.
 3. **No ingest-control** (done, SWIRL-421): the Rust ingest opens, ends
    and batches sessions at rest-api and pushes its 1 s stats on its own
-   ws-server socket (§5.4). Not done there yet: InfluxDB points
-   (SWIRL-424), host and `/health` sampling for the alerts and the version
-   report (SWIRL-425).
+   ws-server socket (§5.4). ws-server writes the InfluxDB points
+   (SWIRL-424, SW-883). Not done there yet: CPU, memory, disk and bandwidth
+   of the host, and the version report (SWIRL-425).
 
 SRT/SRTLA ingest stays permanently as the compatibility path. SRTLA runs
 through the receiver of our own inside the Rust ingest, on UDP 5000

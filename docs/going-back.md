@@ -20,7 +20,7 @@ Old apps can run on the new database when the migrations only added things. Read
 ## Bring back the old apps
 
 1. Open the last merged pull request named **Deploy: main → production** and press **Revert**. That opens a pull request into `production`.
-2. Is `/home/bun/.doppler/fallback` not in the Dockerfiles of that old version? Then first remove the [volume with settings](./dokploy-deploy.md#starting-while-doppler-doesnt-answer) from each app in Dokploy, or the old version doesn't start.
+2. Is `/home/bun/.doppler/fallback` not in the Dockerfiles of that old version? Then first remove the [volume with settings](./dokploy-deploy.md#starting-while-doppler-doesnt-answer) from each app in Dokploy, or the old version doesn't start. Does that version not have `infra/docker/service.Dockerfile`, and does Dokploy build from it? Then set [**Docker File** back](./dokploy-deploy.md#changing-over-to-the-two-shared-dockerfiles) first, or it doesn't build.
 3. Merge it with a merge commit. Dokploy builds and starts the old version, as with any release.
 4. The workflow **Check Deploy** turns green when the apps it can reach run that commit. Then look at the site, the admin app and one overlay yourself.
 

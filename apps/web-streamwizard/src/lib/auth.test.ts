@@ -43,9 +43,8 @@ afterAll(() => {
 // Other test files mock "@/lib/auth" and bun shares module mocks across files,
 // so load this file under its own specifier to get the real module.
 const realAuthSpecifier = "./auth?real";
-const { resolveBroadcasterId, getAuthContext, getPageAuthContext, tryAuthContext, tryUser } = (await import(
-  realAuthSpecifier
-)) as typeof import("./auth");
+const { resolveBroadcasterId, getAuthContext, getAuthContextOrRedirect, getPageAuthContext, tryAuthContext, tryUser } =
+  (await import(realAuthSpecifier)) as typeof import("./auth");
 
 const client = {} as SupabaseClient;
 
@@ -204,5 +203,33 @@ describe("getPageAuthContext", () => {
     signIn = { data: { user: userWith({}) }, error: null };
     integrationError = new Error("db down");
     await expect(getPageAuthContext()).rejects.toBe(integrationError);
+  });
+});
+
+describe("getAuthContextOrRedirect", () => {
+  test("gives the context, and goes to the login page when signed out or without a Twitch link", async () => {
+    const user = userWith({});
+    signIn = { data: { user }, error: null };
+    integrationTwitchId = "1001";
+    expect(await getAuthContextOrRedirect()).toMatchObject({ user, broadcasterId: "1001" });
+
+    const toLogin = { digest: expect.stringContaining(";/login;") };
+    integrationTwitchId = null;
+    await expect(getAuthContextOrRedirect()).rejects.toMatchObject(toLogin);
+    signIn = { data: { user: null }, error: new AuthSessionMissingError() };
+    await expect(getAuthContextOrRedirect()).rejects.toMatchObject(toLogin);
+    expect(reported).toEqual([]);
+  });
+
+  test("goes to the error page when the check failed, and reports that", async () => {
+    const toError = { digest: expect.stringContaining(";/error;") };
+    const outage = new AuthRetryableFetchError("no answer for an action", 0);
+    signIn = { data: { user: null }, error: outage };
+    await expect(getAuthContextOrRedirect()).rejects.toMatchObject(toError);
+
+    signIn = { data: { user: userWith({}) }, error: null };
+    integrationError = new Error("no row for an action");
+    await expect(getAuthContextOrRedirect()).rejects.toMatchObject(toError);
+    expect(reported).toEqual([outage, integrationError].map((error) => ({ error, tag: "auth.context" })));
   });
 });

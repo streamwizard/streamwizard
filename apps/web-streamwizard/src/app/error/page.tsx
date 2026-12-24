@@ -31,6 +31,13 @@ const CODE_COPY: Record<string, Copy> = {
     retryHref: "/auth/link/discord",
     retryLabel: "Try connecting again",
   },
+  // Supabase Auth doesn't take the approval any more (redirects in next.config.ts).
+  expired: {
+    title: "That approval didn't count",
+    body: "An approval at Twitch or Discord is good for five minutes, and for one try. Start again where you left off: log in, or connect Discord from your settings.",
+    retryHref: "/dashboard",
+    retryLabel: "Back to StreamWizard",
+  },
   auth: {
     title: "Couldn't sign you in",
     body: "The login handshake didn't finish. Not your Wi-Fi, and probably not your fault. Give it another shot.",
@@ -73,7 +80,8 @@ export default async function ErrorPage({
           </p>
         </CardContent>
         <CardFooter className="flex flex-col gap-2">
-          <Link href={copy.retryHref} className="w-full">
+          {/* Not prefetched: /auth/link/discord starts a link when it is requested. */}
+          <Link href={copy.retryHref} prefetch={false} className="w-full">
             <Button className="w-full">{copy.retryLabel}</Button>
           </Link>
           <Link href={discordInviteLink} target="_blank" rel="noopener noreferrer" className="w-full">

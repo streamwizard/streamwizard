@@ -25,6 +25,7 @@ import type { AssetListing } from "@/types/media";
 import { tryAuthContext, type AuthContext } from "@/lib/auth";
 import { track } from "@/lib/tracking/track";
 import { env } from "@/lib/env";
+import { orNull } from "@/lib/or-null";
 import { createAssetUploadSchema, MAX_ASSET_FILE_BYTES } from "@/schemas/assets";
 
 // Media library: streamer-uploaded overlay assets (alert images/sounds/videos)
@@ -93,8 +94,10 @@ async function getQuotaBytes(supabase: AuthContext["supabase"], userId: string):
   return (planQuotaMb ?? DEFAULT_QUOTA_MB) * 1024 * 1024;
 }
 
+/** Only for showing: an upload is checked against the quota in Postgres. No row yet means nothing is stored. */
 async function getUsedBytes(supabase: AuthContext["supabase"], userId: string): Promise<number> {
-  const { data: usage } = await selectStorageUsage(supabase, userId);
+  const { data: usage, error } = await selectStorageUsage(supabase, userId);
+  if (error) throw error;
   return usage?.used_bytes ?? 0;
 }
 
@@ -111,7 +114,7 @@ export async function listAssets(): Promise<{ data: AssetListing | null; error: 
 
   try {
     const [used_bytes, quota_bytes] = await Promise.all([
-      getUsedBytes(supabase, user.id),
+      orNull(getUsedBytes(supabase, user.id), "assets.storage-usage", { userId: user.id }),
       getQuotaBytes(supabase, user.id),
     ]);
     return {

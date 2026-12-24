@@ -13,7 +13,7 @@ mock.module("@influxdata/influxdb-client", () => ({
 }));
 const { trackCmsEvent } = await import("./cms-metrics");
 const { trackJobRun } = await import("./job-metrics");
-const { trackIngestNodeHealth } = await import("./ingest-metrics");
+const { trackIngestNodeHealth, trackIngestStream } = await import("./ingest-metrics");
 
 const VARIABLES = ["INFLUXDB_URL", "INFLUXDB_TOKEN", "INFLUXDB_ORG"] as const;
 const before = VARIABLES.map((name) => process.env[name]);
@@ -44,4 +44,26 @@ test("a node's health goes to the nodes' own bucket, without a clock the node di
   trackIngestNodeHealth("node-1", { sessionsRefusedFull: 2, lookupFailures: 0 });
   expect(written[0]!.bucket).toBe("ingest-nodes");
   expect(written[0]!.line).toMatch(/^host_system,node_id=node-1 ingest_lookup_failures=0i,ingest_sessions_refused_full=2i( \d+)?$/);
+});
+
+test("a sample of a stream is one point with the tags and fields older nodes write", () => {
+  written.length = 0;
+  trackIngestStream("user-1", {
+    session_id: "session-1",
+    protocol: "swl",
+    stream_key_id: "key-1",
+    node_id: "node-1",
+    label: "My phone",
+    feed_state: "live",
+    kbps: 4500,
+    loss_pct: 0.5,
+    pkt_recv: Number.NaN,
+    chosen_by_the_node: 7,
+  });
+  expect(written).toHaveLength(1);
+  expect(written[0]!.bucket).toBe("ingest-nodes");
+  // Every number is a float: one field name has one type in InfluxDB, whoever writes it.
+  expect(written[0]!.line).toMatch(
+    /^ingest_stream,protocol=swl,session_id=session-1,stream_key_id=key-1,user_id=user-1 feed_state="live",kbps=4500,label="My phone",loss_pct=0.5( \d+)?$/,
+  );
 });

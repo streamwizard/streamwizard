@@ -57,6 +57,10 @@ describe("demo events", () => {
     expect(isDemoEventType("constructor")).toBe(false);
   });
 
+  it("holds nothing the auto switcher acts on", () => {
+    expect(isDemoEventType("streamwizard.auto_switcher_config")).toBe(false);
+  });
+
   // The offline case is a variant rather than its own catalogue entry so the
   // allowlist only ever contains listener strings ws-server will accept.
   it("keeps geo offline under the geo listener", () => {

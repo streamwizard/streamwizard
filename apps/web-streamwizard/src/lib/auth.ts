@@ -52,15 +52,20 @@ export async function getAuthContext() {
 
 export type AuthContext = Awaited<ReturnType<typeof getAuthContext>>;
 
+/** Reports a check that failed. Signed out, or no Twitch link, is a normal answer. */
+function reportFailedCheck(error: unknown): void {
+  if (!(error instanceof NoAuthContextError) && shouldReport(errorFingerprint(error))) {
+    reportError(error, "auth.context");
+  }
+}
+
 async function orNull<T>(check: () => Promise<T>): Promise<T | null> {
   try {
     return await check();
   } catch (error) {
     // Next's own signals, such as cookies() marking a page as dynamic.
     unstable_rethrow(error);
-    if (!(error instanceof NoAuthContextError) && shouldReport(errorFingerprint(error))) {
-      reportError(error, "auth.context");
-    }
+    reportFailedCheck(error);
     return null;
   }
 }
@@ -94,6 +99,22 @@ export async function getPageAuthContext(): Promise<AuthContext> {
   } catch (error) {
     if (error instanceof NoAuthContextError) redirect("/login");
     throw error;
+  }
+}
+
+/**
+ * getAuthContext for a server action that ends on another page: signed out, or
+ * no Twitch link, goes to /login. A check that failed goes to the error page,
+ * because the user may well be signed in. Any other action answers with an
+ * error of its own, see tryAuthContext.
+ */
+export async function getAuthContextOrRedirect(): Promise<AuthContext> {
+  try {
+    return await getPageAuthContext();
+  } catch (error) {
+    unstable_rethrow(error);
+    reportFailedCheck(error);
+    redirect("/error");
   }
 }
 

@@ -153,6 +153,16 @@ describe("Twitch callback", () => {
     expect(saved).toEqual([]);
   });
 
+  it("tells a banned account so, also when it asked for more rights", async () => {
+    // What Supabase Auth 2.189 sends back for one.
+    const refused = { error: "access_denied", error_code: "user_banned", error_description: "User is banned" };
+    expect((await comeBack({ ...refused, next: "/dashboard" })).search).toBe("?provider=twitch&reason=account_banned");
+    expect(loginFailed).toHaveBeenLastCalledWith("account_banned", undefined);
+    expect((await comeBack({ ...refused, scope_upgrade: "alerts", next: "/dashboard" })).search).toBe("?provider=twitch&reason=account_banned");
+    expect(loginFailed).toHaveBeenCalledTimes(1);
+    expect(report).not.toHaveBeenCalled();
+  });
+
   it("saves nothing for more rights on another channel", async () => {
     tokenOwner = "2002";
     const to = await comeBack({ code: "code", scope_upgrade: "alerts", next: "/dashboard/overlays" });

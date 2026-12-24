@@ -2,6 +2,7 @@ import type { AlertRule, RuleOverrides } from "../types";
 import {
   queryIngestStreamActivity,
 } from "@repo/metrics";
+import { getNodesOfOpenIngestSessions } from "@repo/supabase/queries/ingest/node-sessions";
 import type { Breach } from "../types";
 import {
   DISK_CRIT_PCT,
@@ -106,19 +107,19 @@ export function ingestRules(overrides: RuleOverrides): AlertRule[] {
           if (ctx.registry.liveIngestSessions.length === 0) return [];
           const activity = await queryIngestStreamActivity("2m");
           const activeSessionIds = new Set(activity.filter((a) => a.kbps > 0).map((a) => a.sessionId));
-          const breaches: Breach[] = [];
-          for (const session of ctx.registry.liveIngestSessions) {
+          const stalled = ctx.registry.liveIngestSessions
             // Skip sessions that just started — first samples may still be in flight.
-            if (ctx.now.getTime() - new Date(session.startedAt).getTime() < INGEST_STALL_MIN_SESSION_AGE_MS)
-              continue;
-            if (activeSessionIds.has(session.sessionId)) continue;
-            breaches.push({
-              entityId: session.sessionId,
-              severity: "crit",
-              message: `Session ${session.sessionId} is live in the DB but no bytes are flowing`,
-            });
-          }
-          return breaches;
+            .filter((session) => ctx.now.getTime() - new Date(session.startedAt).getTime() >= INGEST_STALL_MIN_SESSION_AGE_MS)
+            .map((session) => session.sessionId)
+            .filter((sessionId) => !activeSessionIds.has(sessionId));
+          if (stalled.length === 0) return [];
+          const nodeOf = await getNodesOfOpenIngestSessions(ctx.supabase);
+          return stalled.map((sessionId): Breach => ({
+            entityId: sessionId,
+            severity: "crit",
+            message: `Session ${sessionId} is live in the DB but no bytes are flowing`,
+            nodeId: nodeOf.get(sessionId),
+          }));
         },
       },
       overrides,

@@ -36,7 +36,7 @@ function registry() {
   });
 }
 
-type Sample = { session_id: string; protocol: "rtmp" | "srt" | "srtla"; stats: Record<string, number> };
+type Sample = Parameters<typeof resolveIngestStats>[2];
 const sample = (overrides: Partial<Sample> = {}): Sample => ({
   session_id: SESSION,
   protocol: "srt",

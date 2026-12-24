@@ -49,3 +49,13 @@ test("shows the provider's name for the account, and copes without one", () => {
   expect(discord).toMatchObject({ label: "Discord", name: "ann.d" });
   expect(other).toMatchObject({ label: "github", name: null });
 });
+
+test("leaves out a Discord whose link isn't finished: it doesn't sign in", () => {
+  const discord = (accountId: string, link_finished?: boolean) => identity("discord", accountId, { link_finished });
+  expect(locks([identity("twitch", CHANNEL), discord("1", false), discord("2", true), discord("3")])).toEqual([
+    [`row-${CHANNEL}`, "channel"],
+    ["row-2", null],
+    ["row-3", null],
+  ]);
+  expect(locks([identity("twitch", "2002"), discord("1", false)])).toEqual([["row-2002", "last"]]);
+});

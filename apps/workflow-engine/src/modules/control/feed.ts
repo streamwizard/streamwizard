@@ -15,7 +15,7 @@ import { WORKFLOW_MESSAGE_TYPES, WorkflowChangedMessageSchema, WorkflowTestMessa
 const CONTROL_SCHEMAS = {
   [WORKFLOW_MESSAGE_TYPES.test]: WorkflowTestMessageSchema,
   [WORKFLOW_MESSAGE_TYPES.changed]: WorkflowChangedMessageSchema,
-  // Any protocol: the camera triggers work the same for one this schema doesn't name yet, like the phone app's own.
+  // Any protocol: the camera triggers work the same for one this schema doesn't name yet.
   "streamwizard.ingest_stats": IngestStatsPayloadSchema.extend({ protocol: z.string() }),
   "streamwizard.ingest_session_ended": ingestSessionEndedPayloadSchema,
 };

@@ -31,6 +31,9 @@ INSERT INTO auth.identities (provider_id, user_id, identity_data, provider) VALU
 -- d1 is banned too, and lifted further down.
 INSERT INTO auth.identities (provider_id, user_id, identity_data, provider) VALUES
   ('952700000000000004', '52700000-0000-4000-8000-0000000000d1', '{"sub":"952700000000000004"}', 'discord');
+-- A Discord joins a ban once its link is finished (20270226210000).
+UPDATE auth.identities SET identity_data = identity_data || '{"link_finished": true}'
+  WHERE provider_id IN ('952700000000000001', '952700000000000004');
 
 -- Access -------------------------------------------------------------------------
 SET LOCAL ROLE anon;

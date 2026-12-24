@@ -40,6 +40,33 @@ class SignInMessagesTest {
     }
 
     @Test
+    fun `a sign-in the database refuses says why`() {
+        assertEquals(
+            SignInStatus.Failed(
+                "The email address on this Twitch account belongs to a StreamWizard account with another Twitch channel, " +
+                    "and an account has one channel. Log in to Twitch with that channel, or give this Twitch account " +
+                    "its own email address at Twitch, then try again.",
+            ),
+            callbackErrorStatus("server_error", "second_twitch_account"),
+        )
+        assertEquals(
+            SignInStatus.Failed(
+                "We can't tell which StreamWizard account belongs to this Twitch account, so we didn't log you in. " +
+                    "Open a ticket in our Discord and we'll sort it out.",
+            ),
+            callbackErrorStatus("server_error", "other_sign_in_method"),
+        )
+    }
+
+    @Test
+    fun `a refusal counts only as the whole description, with an error`() {
+        val generic = SignInStatus.Failed("Twitch sign-in did not finish. Try again.")
+        assertEquals(generic, callbackErrorStatus(null, "second_twitch_account"))
+        assertEquals(generic, callbackErrorStatus("other", "second_twitch_account, call +1 555 0100"))
+        assertEquals(SignInStatus.Idle, callbackErrorStatus("access_denied", "second_twitch_account"))
+    }
+
+    @Test
     fun `callback without error has no status`() {
         assertNull(callbackErrorStatus(null, null))
     }

@@ -27,3 +27,13 @@ docker build -f infra/docker/switcher/Dockerfile -t swl-switcher:local .
 ```
 
 Step by step, with a phone: [local development](../../docs/live/dev/local-development.md).
+
+## The apps on the web server
+
+`service.Dockerfile` builds any of the Bun services and `web.Dockerfile` any of the Next.js apps. `APP` says which:
+
+```bash
+docker build -f infra/docker/service.Dockerfile --build-arg APP=rest-api -t rest-api:local .
+```
+
+They take the place of the `Dockerfile` in each app's own folder, one app at a time: [how to change over](../../docs/dokploy-deploy.md#changing-over-to-the-two-shared-dockerfiles).

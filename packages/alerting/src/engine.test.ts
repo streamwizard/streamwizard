@@ -56,18 +56,37 @@ let nodesDown = false;
 const realProbes = await import("./probes");
 mock.module("./probes", () => ({
   ...realProbes,
-  runProbes: async (_env: Env, registry: Registry) =>
-    new Map<string, ProbeResult>(
-      registry.obsNodes.map((n) => [`obs-node:${n.name}`, { id: `obs-node:${n.name}`, ok: !nodesDown, latencyMs: 1 }]),
-    ),
+  runProbes: async (_env: Env, registry: Registry, reportsHealth: ReadonlySet<string>) => {
+    // Nothing listens on the ingest port in these tests.
+    const ingest = realProbes.fleetTargets({ obsNodes: [], ingestNodes: registry.ingestNodes }, reportsHealth);
+    return new Map<string, ProbeResult>([
+      ...registry.obsNodes.map((n) => [`obs-node:${n.name}`, { id: `obs-node:${n.name}`, ok: !nodesDown, latencyMs: 1 }] as const),
+      ...ingest.map((t) => [t.id, { id: t.id, ok: false, latencyMs: 1 }] as const),
+    ]);
+  },
   checkSslExpiry: async () => [],
   SSL_HOSTNAMES: [],
 }));
 
 // When each node last reported; a node that isn't in it wrote nothing for a day.
 let lastReports: { tagValue: string; lastSeen: string }[] = [];
+// What InfluxDB knows of the ingest nodes and their streams.
+let healthReporters: () => Promise<string[]> = async () => [];
+let streamActivity: { sessionId: string; kbps: number }[] = [];
 const realMetrics = await import("@repo/metrics");
-mock.module("@repo/metrics", () => ({ ...realMetrics, queryLastWriteByTag: async () => lastReports }));
+mock.module("@repo/metrics", () => ({
+  ...realMetrics,
+  queryLastWriteByTag: async () => lastReports,
+  queryNodesReportingHealth: () => healthReporters(),
+  queryIngestStreamActivity: async () => streamActivity,
+  queryLatestHostSystemFields: async () => [],
+}));
+
+const realNodeSessions = await import("@repo/supabase/queries/ingest/node-sessions");
+mock.module("@repo/supabase/queries/ingest/node-sessions", () => ({
+  ...realNodeSessions,
+  getNodesOfOpenIngestSessions: async () => new Map([["sess-1", "ingest-uuid-1"]]),
+}));
 
 const { runEvaluationPass, parseTickSnapshot, registryFromSnapshot, overridesFromSnapshot, resetEngineState } =
   await import("./engine");
@@ -484,6 +503,95 @@ describe("runEvaluationPass", () => {
 
     lastReports = [{ tagValue: "obs-uuid-1", lastSeen: new Date().toISOString() }];
     expect((await runEvaluationPass()).envs[0]).toMatchObject({ resolved: 1 });
+  });
+
+  // Every ingest rule and the probe rule, over many passes with a fake clock.
+  describe.each([15, 60])("an ingest node, with a pass every %i seconds", (tickSeconds) => {
+    const NODE = "ingest-uuid-1";
+    const SESSION = "sess-1";
+    const start = Date.parse("2026-08-16T12:00:00Z");
+    const ingestRuleIds = buildRules().map((r) => r.id).filter((id) => id.startsWith("ingest."));
+    let nodeStopsAt: number;
+    let streamStopsAt: number;
+    let rows: Map<string, Record<string, unknown>>;
+
+    beforeEach(() => {
+      process.env.TICK_SECONDS = String(tickSeconds);
+      nodeStopsAt = streamStopsAt = Number.POSITIVE_INFINITY;
+      rows = new Map();
+      healthReporters = async () => [NODE];
+      snapshotResult = () =>
+        makeSnapshot({
+          rule_configs: disableAllRulesExcept(...ingestRuleIds, "probe.node_unreachable"),
+          obs_nodes: [],
+          ingest_nodes: [
+            { id: NODE, name: "ingest-1", status: "linked", maintenance: false, created_at: "2026-08-01T00:00:00+00:00", tailscale_ip: "100.64.0.20" },
+          ],
+          live_ingest_sessions: [{ id: SESSION, started_at: "2026-08-16T11:00:00+00:00" }],
+          alert_states: [...rows.values()],
+        });
+    });
+    afterEach(() => {
+      delete process.env.TICK_SECONDS;
+      healthReporters = async () => [];
+      streamActivity = [];
+      lastReports = [];
+    });
+
+    /** Runs the passes of this stretch; answers with the alerts that fired and resolved. */
+    async function passes(fromMin: number, toMin: number): Promise<string[]> {
+      const seen: string[] = [];
+      for (let now = start + fromMin * 60_000; now < start + toMin * 60_000; now += tickSeconds * 1000) {
+        setSystemTime(now);
+        // Its health comes every 10 seconds, the stream's sample every second.
+        const reportedAt = Math.floor(Math.min(now, nodeStopsAt) / 10_000) * 10_000;
+        lastReports = [{ tagValue: NODE, lastSeen: new Date(reportedAt).toISOString() }];
+        const sampleAt = Math.min(now, nodeStopsAt, streamStopsAt);
+        streamActivity = now - sampleAt < 120_000 ? [{ sessionId: SESSION, kbps: 4500 }] : [];
+
+        persistCalls.length = 0;
+        const summary = await runEvaluationPass();
+        expect(summary.envs[0]?.ruleErrors).toBe(0);
+        for (const call of persistCalls) {
+          for (const row of call.states) rows.set(`${row.rule_id} ${row.entity_id}`, row);
+          seen.push(...call.events.filter((e) => e.event_type !== "notify_failed").map((e) => `${e.event_type} ${e.rule_id}`));
+        }
+      }
+      return seen;
+    }
+
+    it("that reports its health and has a normal stream gives no alert", async () => {
+      expect(await passes(0, 10)).toEqual([]);
+    });
+
+    it("that stops gives one alert, also for the stream it had, and closes it when it is back", async () => {
+      expect(await passes(0, 2)).toEqual([]);
+      nodeStopsAt = start + 2 * 60_000;
+      expect(await passes(2, 14)).toEqual(["fired ingest.node_silent"]);
+      nodeStopsAt = Number.POSITIVE_INFINITY;
+      expect(await passes(14, 24)).toEqual(["resolved ingest.node_silent"]);
+    });
+
+    it("that runs while its stream stands still gives one alert for the stream", async () => {
+      streamStopsAt = start + 60_000;
+      expect(await passes(0, 12)).toEqual(["fired ingest.stream_stall"]);
+    });
+
+    it("that doesn't report its health is still asked on its port", async () => {
+      healthReporters = async () => [];
+      expect(await passes(0, 10)).toEqual(["fired probe.node_unreachable"]);
+    });
+
+    it("keeps its last known way of reporting when InfluxDB doesn't answer", async () => {
+      expect(await passes(0, 2)).toEqual([]);
+      healthReporters = async () => {
+        throw new Error("no answer");
+      };
+      expect(await passes(2, 12)).toEqual([]);
+      // A worker that just started knows nothing yet, and asks the port.
+      resetEngineState();
+      expect(await passes(12, 20)).toEqual(["fired probe.node_unreachable"]);
+    });
   });
 
   describe("changes that could not be saved", () => {

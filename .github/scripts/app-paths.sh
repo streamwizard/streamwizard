@@ -44,6 +44,7 @@ paths() { # <app>
       # shellcheck disable=SC2046 # one name per word
       closure packages uses $(uses "apps/$1")
       if [ "$1" = workflow-engine ]; then echo infra/workflow-engine; fi
+      if [[ "$1" == web-* ]]; then echo infra/docker/web.Dockerfile; else echo infra/docker/service.Dockerfile; fi
       printf '%s\n' package.json bun.lock bunfig.toml .dockerignore
       ;;
     *)

@@ -122,11 +122,9 @@ describe("action_failed", () => {
 
   it("counts an error nobody gets a report of, and one that ends on the error page", async () => {
     const auth = { getUserIdentities: async () => ({ data: null, error: { status: 500, message: "SecretName" } }) };
-    const signedIn = spyOn(await import("@/lib/auth"), "tryAuthContext").mockResolvedValue({
-      supabase: { auth },
-      user: { id: ACCOUNT.sub },
-      broadcasterId: "1",
-    } as never);
+    const authModule = await import("@/lib/auth");
+    const checks = [spyOn(authModule, "tryAuthContext"), spyOn(authModule, "getAuthContextOrRedirect")];
+    for (const check of checks) check.mockResolvedValue({ supabase: { auth }, user: { id: ACCOUNT.sub }, broadcasterId: "1" } as never);
     const notLive = Object.assign(new Error("SecretName"), { isAxiosError: true, response: { status: 404 } });
     const twitch = new TwitchApi(null);
     const marker = spyOn(Object.getPrototypeOf(twitch.markers), "createMarker").mockRejectedValue(notLive);
@@ -135,7 +133,7 @@ describe("action_failed", () => {
     expect((await createStreamMarker()).success).toBe(false);
     expect((await lookupTwitchViewer("someone")).error).toContain("Couldn't reach Twitch");
     await expect(unlinkDiscord()).rejects.toThrow("NEXT_REDIRECT");
-    for (const spy of [signedIn, marker, lookup]) spy.mockRestore();
+    for (const spy of [...checks, marker, lookup]) spy.mockRestore();
 
     const sent = await received();
     expect(sent).toHaveLength(3);

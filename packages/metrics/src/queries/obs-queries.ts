@@ -198,12 +198,15 @@ export interface ObsInstanceSnapshot {
 }
 
 // Latest per-instance reading — one row per currently-running OBS instance.
+// An instance that moved to another node has a series per node, and group() puts
+// those one after the other, not by time.
 export async function queryObsInstanceSnapshot(): Promise<ObsInstanceSnapshot[]> {
   const query = `
     ${fluxFrom("obs_instance", `-10m`)}
       |> filter(fn: (r) => r._measurement == "obs_instance")
       |> pivot(rowKey: ["_time"], columnKey: ["_field"], valueColumn: "_value")
       |> group(columns: ["instance_id"])
+      |> sort(columns: ["_time"])
       |> last(column: "_time")
       |> yield(name: "obs_instance_snapshot")
   `;

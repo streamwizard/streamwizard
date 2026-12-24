@@ -1,5 +1,6 @@
 import { reportError } from "@repo/sentry";
 import { createReportThrottle, errorFingerprint } from "@repo/sentry/throttle";
+import { reportBroadcasterError } from "@repo/supabase/queries/users/broadcaster-error";
 import { resolveBroadcasterUserId } from "@repo/supabase/queries/users/broadcaster-user";
 import { listActiveWorkflowEventTypes } from "@repo/supabase/queries/workflows/triggers";
 import type { NeutralEvent } from "@repo/workflows/events/types";
@@ -28,6 +29,9 @@ export type LiveWorkflowIntakeOptions = {
   source: string;
 };
 
+/** Whose event failed. A report names them by user id, so a Twitch id is looked up first. */
+type Streamer = { userId: string } | { broadcasterId: string };
+
 export function createLiveWorkflowIntake(options: LiveWorkflowIntakeOptions) {
   if (!options.redisUrl) return null;
   // A broken Redis or a schema change fails on every event: report once an hour per kind.
@@ -51,24 +55,27 @@ export function createLiveWorkflowIntake(options: LiveWorkflowIntakeOptions) {
     },
   });
 
-  function report(kind: string, error: unknown, broadcasterId?: string): void {
+  function report(kind: string, error: unknown, who?: Streamer): void {
     if (!allowReport(`${kind} ${errorFingerprint(error)}`)) return;
-    reportError(error, "workflows.intake", { source: options.source, type: kind, ...(broadcasterId ? { broadcasterId } : {}) });
+    const context = { source: options.source, type: kind };
+    if (who && "broadcasterId" in who) reportBroadcasterError(options.client, error, "workflows.intake", who.broadcasterId, context);
+    else reportError(error, "workflows.intake", { ...context, ...who });
   }
 
-  async function guarded(kind: string, broadcasterId: string, work: () => Promise<boolean>): Promise<void> {
+  async function guarded(kind: string, who: Streamer, work: () => Promise<boolean>): Promise<void> {
     try {
       await work();
     } catch (error) {
-      report(kind, error, broadcasterId);
+      report(kind, error, who);
     }
   }
 
   return {
     /** An EventSub notification (the bot). */
-    send: (n: TwitchNotificationInput) => guarded(n.subscriptionType, n.broadcasterId, () => intake.handleTwitch(n)),
+    send: (n: TwitchNotificationInput) =>
+      guarded(n.subscriptionType, { broadcasterId: n.broadcasterId }, () => intake.handleTwitch(n)),
     /** A neutral event built by the caller for the channel of this user (rest-api's stream.online / stream.offline). */
-    submit: (userId: string, event: NeutralEvent) => guarded(event.type, event.broadcasterId, () => intake.submit(userId, event)),
+    submit: (userId: string, event: NeutralEvent) => guarded(event.type, { userId }, () => intake.submit(userId, event)),
     close: () => queue.close(),
   };
 }

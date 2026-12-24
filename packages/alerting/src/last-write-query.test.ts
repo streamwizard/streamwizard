@@ -14,6 +14,19 @@ describe("buildLastWriteByTagQuery", () => {
     expect(groupAt).toBeLessThan(lastAt);
   });
 
+  // group() doesn't order by time: a node whose cpu_pct stopped when it got the
+  // new ingest would be judged by that last cpu_pct point.
+  it("sorts the last point of every series by time before it takes the newest", () => {
+    const steps = [...buildLastWriteByTagQuery("host_system", "node_id", "24h").matchAll(/\|> (last|keep|group|sort)\(.*\)/g)].map((m) => m[0]);
+    expect(steps).toEqual([
+      "|> last()",
+      '|> keep(columns: ["node_id", "_time"])',
+      '|> group(columns: ["node_id"])',
+      '|> sort(columns: ["_time"])',
+      '|> last(column: "_time")',
+    ]);
+  });
+
   // Flux rejects union() over an unbounded from(), so every branch carries its own range.
   it("bounds every bucket of a multi-bucket measurement", () => {
     const query = buildLastWriteByTagQuery("http_request", "service", "24h");

@@ -46,6 +46,7 @@ updates:
       - "/apps/web-overlay"
       - "/apps/web-admin"
       - "/apps/obs-instance-manager"
+      - "/infra/docker"
       - "/infra/obs-cloud-container"
     schedule:
       interval: "weekly"

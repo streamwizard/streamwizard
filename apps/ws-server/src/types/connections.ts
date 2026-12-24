@@ -27,6 +27,11 @@ export interface ConnectionData {
    */
   ingestNodeId?: string;
   /**
+   * Ingest-node only: this node has sent a node_health frame. Such a node
+   * writes no metrics of its own, so ws-server writes them.
+   */
+  reportsNodeHealth?: boolean;
+  /**
    * Subscriber only: the credential the upgrade was authorised with,
    * so it can be re-checked later (see revoke.ts). "scene" is an overlay's
    * subscriber_token (with that overlay's id), "session" a dashboard user's

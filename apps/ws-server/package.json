@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "doppler run --config dev_ws_server -- bun --preload ./src/sentry.ts --hot src/index.ts",
     "start": "bun --preload ./src/sentry.ts src/index.ts",
+    "health": "curl -fsS -o /dev/null \"http://127.0.0.1:${PORT:-8000}/health\"",
     "check-types": "tsc --noEmit",
     "test": "bun test"
   },

@@ -47,7 +47,9 @@ turns that into the user, stream key and label through its session registry
 (`src/modules/ingest/sessions.ts`), which rest-api fills with
 `POST /internal/ingest-sessions` and `POST /internal/ingest-sessions/:id/end`
 (scope `ingest-sessions`). Samples for a session the node didn't open, or
-that has ended, are dropped. When web-admin deletes a node or revokes its key it
+that has ended, are dropped. `ingest_stats` comes every second;
+`ingest_stats_now` is an extra one the moment the feed's state changes. Both go
+through the same checks, each as its own event. When web-admin deletes a node or revokes its key it
 calls `POST /internal/ingest-nodes/:id/revoke` (scope `revoke`) to close the
 node's socket; the node can't open a new one, because rest-api only signs tokens
 for linked nodes and the upgrade checks it again. Once a minute every open node
@@ -55,8 +57,10 @@ socket is checked too. When that check can't be read, the sockets stay.
 
 The Rust ingest also sends `node_health` every 10 s. Each one becomes a
 `host_system` point in the `ingest-nodes` bucket (`src/modules/ingest/health.ts`),
-which is how the alert `ingest.node_silent` knows the node is up. So ws-server's
-`INFLUXDB_TOKEN` needs write access to `ingest-nodes` next to `ws-server`.
+which is how the alert `ingest.node_silent` knows the node is up. From then on
+each `ingest_stats` of that socket is also an `ingest_stream` point
+(`src/modules/ingest/socket.ts`); `ingest_stats_now` never is, and older nodes
+write their own. So ws-server's `INFLUXDB_TOKEN` needs write access to `ingest-nodes` next to `ws-server`.
 
 On a miss the registry looks the session up once in `ingest_sessions` (misses
 are remembered for 5s, one lookup per id at a time, and each node gets at most
@@ -100,7 +104,7 @@ ws://<host>/ws?role=<subscriber|bot|consumer|ingest-node|monitor>&token=<token>&
 
 `channels` is optional for subscribers: leave it off to receive every event type you may get. A consumer does the same with `types`, and says `dry_run=1` when it only reads along.
 
-Event types are Twitch EventSub strings (`channel.follow`, `channel.subscribe`, `channel.raid`, …) plus our own (`streamwizard.user_state`, `streamwizard.ingest_stats`, `streamwizard.obs_scene_changed`, …). Role auth is in [`.claude/rules/architecture/auth-and-security.md`](../../.claude/rules/architecture/auth-and-security.md); message shapes live in `@repo/types`.
+Event types are Twitch EventSub strings (`channel.follow`, `channel.subscribe`, `channel.raid`, …) plus our own (`streamwizard.user_state`, `streamwizard.ingest_stats`, `streamwizard.ingest_stats_now`, `streamwizard.obs_scene_changed`, …). Role auth is in [`.claude/rules/architecture/auth-and-security.md`](../../.claude/rules/architecture/auth-and-security.md); message shapes live in `@repo/types`.
 
 ## Limits
 

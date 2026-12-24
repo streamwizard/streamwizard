@@ -186,7 +186,8 @@ export async function queryWsActiveConnectionsEstimate(): Promise<{ role: string
   }));
 }
 
-export async function queryWsTopMessageTypes(fluxRange = "24h", limit = 15): Promise<WsTopMessageTypePoint[]> {
+/** How often each message type was sent, the most frequent first. */
+export async function queryWsTopMessageTypes(fluxRange = "24h"): Promise<WsTopMessageTypePoint[]> {
   assertValidFluxDuration(fluxRange, "range");
   const query = `
     ${fluxFrom("ws_message", `-${fluxRange}`)}
@@ -194,8 +195,8 @@ export async function queryWsTopMessageTypes(fluxRange = "24h", limit = 15): Pro
       |> filter(fn: (r) => r._field == "count")
       |> group(columns: ["message_type"])
       |> sum()
+      |> group()
       |> sort(columns: ["_value"], desc: true)
-      |> limit(n: ${Math.max(1, Math.floor(limit))})
       |> yield(name: "top_types")
   `;
   return runFluxQuery(query, (row) => ({
