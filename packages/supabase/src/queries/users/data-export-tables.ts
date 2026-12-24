@@ -415,6 +415,10 @@ export const TABLES_WITHOUT_USER_DATA: { why: string; tables: string[] }[] = [
     why: "Public answers from Twitch, kept for a few days and not tied to an account.",
     tables: ["twitch_asset_cache"],
   },
+  {
+    why: "Ids of the Twitch messages our bot handled, kept for a day so it handles each one once.",
+    tables: ["twitch_event_messages"],
+  },
 ];
 
 /** Secrets that exist for the account but are never put in the file. */
