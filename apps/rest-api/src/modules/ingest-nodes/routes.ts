@@ -1,8 +1,11 @@
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { parseUuid } from "@/lib/node-schemas";
 import { ingestNodeAuth } from "@/middleware/ingest-node-auth";
 import { claimIngestNode, type ClaimFailure } from "@/modules/ingest-nodes/claim";
+import { lookupLiveSession } from "@/modules/ingest-nodes/live-sessions";
+import type { NodeLookupResult } from "@/modules/ingest-nodes/lookup-limits";
 import { updateIngestNodeMe } from "@/modules/ingest-nodes/me";
+import { lookupPluginSession } from "@/modules/ingest-nodes/plugin-sessions";
 import {
   claimIngestNodeSchema,
   endIngestSessionSchema,
@@ -13,6 +16,7 @@ import {
 import { storeSessionStats } from "@/modules/ingest-nodes/session-stats";
 import { checkSession, endOpenSessions, endSession, openSession } from "@/modules/ingest-nodes/sessions";
 import { issueWsToken } from "@/modules/ingest-nodes/ws-token";
+import { parseWireId } from "@/modules/live-sessions/credentials";
 
 // /api/ingest-nodes: called by ingest-server. /claim is open (one-time token
 // in the body); every other route authenticates with the node API key, which
@@ -26,6 +30,8 @@ const CLAIM_FAILURES = {
 } as const satisfies Record<ClaimFailure, { status: number; error: string }>;
 
 const INVALID_BODY = { error: "Invalid body" };
+/** The node ends a stream on this answer only; after any other failure the stream goes on. */
+const REVOKED = { error: "Session not found", revoked: true };
 
 export const ingestNodeRoutes = new Hono();
 
@@ -92,9 +98,35 @@ ingestNodeRoutes.get("/sessions/:id", ingestNodeAuth(), async (c) => {
   if (!id) return c.json({ error: "Session not found" }, 404);
   const result = await checkSession(c.var.ingestNodeId, id);
   if (result.ok) return c.json({ output_keys: result.output_keys });
-  if (result.reason === "revoked") return c.json({ error: "Session not found", revoked: true }, 404);
+  if (result.reason === "revoked") return c.json(REVOKED, 404);
   return c.json({ error: "Could not check the session" }, 500);
 });
+
+// A phone's live session and an OBS plugin's session, by the wire id in the
+// first packet. The answer holds the session's secret and is never logged.
+ingestNodeRoutes.get("/live-sessions/:session_id", ingestNodeAuth(), async (c) =>
+  answerLookup(c, await lookupLiveSession(c.var.ingestNodeId, parseWireId(c.req.param("session_id")))),
+);
+ingestNodeRoutes.get("/plugin-sessions/:session_id", ingestNodeAuth(), async (c) =>
+  answerLookup(c, await lookupPluginSession(c.var.ingestNodeId, parseWireId(c.req.param("session_id")))),
+);
+
+function answerLookup(c: Context, result: NodeLookupResult<object>) {
+  c.header("Cache-Control", "no-store");
+  if (result.ok) return c.json(result.session);
+  switch (result.reason) {
+    case "revoked":
+      return c.json(REVOKED, 404);
+    case "too_many_misses":
+      c.header("Retry-After", String(result.retryAfterSeconds));
+      return c.json({ error: "Too many unknown sessions" }, 429);
+    case "too_many_requests":
+      c.header("Retry-After", String(result.retryAfterSeconds));
+      return c.json({ error: "Too many requests" }, 429);
+    case "failed":
+      return c.json({ error: "Could not look up the session" }, 500);
+  }
+}
 
 ingestNodeRoutes.post("/sessions/:id/end", ingestNodeAuth(), async (c) => {
   const id = parseUuid(c.req.param("id"));
