@@ -116,6 +116,9 @@ export type StreamWizardGeoEvent = OverlayGeoEvent;
 export type StreamWizardEventType =
   | "streamwizard.geo"
   | "streamwizard.ingest_stats"
+  // the same payload, sent at once when a session's feed_state changes. Its own
+  // type, so whoever counts one ingest_stats a second keeps counting right.
+  | "streamwizard.ingest_stats_now"
   // auto switcher → user room (state/heartbeat for the status card). Old fields
   // stay; the new switcher adds optional ones (mode, progress, actual_scene...)
   | "streamwizard.auto_switcher_status"

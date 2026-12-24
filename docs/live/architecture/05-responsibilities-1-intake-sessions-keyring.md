@@ -7,7 +7,7 @@
 - Mux to MPEG-TS and serve SRT to OBS (fallback path).
 - Emit health, session and metadata events: session open, end and 30 s
   stats rows to rest-api, 1 s stats to ws-server (SWIRL-139, SWIRL-421,
-  §5.4); InfluxDB points are a follow-up (SWIRL-424).
+  §5.4), which writes the InfluxDB points (SWIRL-424, SW-883).
 - Packet traces per session for debugging and replay.
 
 **Custom-protocol receiver** (SWIRL-19, single link; `crates/ingest`,

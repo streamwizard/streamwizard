@@ -75,7 +75,7 @@ export const botNodeScopedMessageSchema = z.discriminatedUnion("kind", [
 const MAX_STAT_KEYS = 64;
 const MAX_STAT_KEY_LENGTH = 64;
 /** Payload fields ws-server sets itself; a stat with one of these names is dropped. */
-const IDENTITY_KEYS = new Set(["session_id", "protocol", "node_id", "stream_key_id", "label"]);
+const IDENTITY_KEYS = new Set(["session_id", "protocol", "node_id", "stream_key_id", "label", "feed_state"]);
 
 /**
  * A sample's stats: numeric, finite values only, at most MAX_STAT_KEYS of
@@ -95,12 +95,16 @@ export const ingestStatValuesSchema = z.record(z.string(), z.unknown()).transfor
 });
 
 /** One live quality sample. The node never names a user or its own id: ws-server
- *  takes the node from the socket's token and the rest from the session. */
+ *  takes the node from the socket's token and the rest from the session.
+ *  `ingest_stats` comes once a second. `ingest_stats_now` is an extra one, sent
+ *  at once when the feed state changes. */
 export const ingestNodeStatsMessageSchema = z.object({
-  kind: z.literal("ingest_stats"),
+  kind: z.enum(["ingest_stats", "ingest_stats_now"]),
   session_id: z.uuid(),
   protocol: IngestStatsPayloadSchema.shape.protocol,
   stats: ingestStatValuesSchema,
+  /** How the feed is doing, from a session that has a feed state. */
+  feed_state: z.string().max(32).optional(),
   /** ISO time the node received the sample. Not used by ws-server. */
   at: z.string().max(64).optional(),
 });

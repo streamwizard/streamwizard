@@ -118,6 +118,8 @@ export const EVENTS_A_CUSTOM_WIDGET_NAMES = [
   "user.whisper.message",
   "streamwizard.discord_ticket_activity",
   "streamwizard.ingest_session_ended",
+  // Between the ingest_stats of every second, for the auto switcher.
+  "streamwizard.ingest_stats_now",
   "workflow.run",
 ] as const;
 

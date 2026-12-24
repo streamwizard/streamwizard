@@ -59,6 +59,14 @@ describe("ingest-node frames", () => {
     expect(parsed).toEqual({ kind: "ingest_stats", session_id: ID, protocol: "srtla", stats: { kbps: 4500 }, at: "2026-11-04T10:00:00.000Z" });
   });
 
+  test("ingest_stats_now is the same frame, and both take swl and a feed state", () => {
+    const sample = { session_id: ID, protocol: "swl", stats: { kbps: 4500 }, feed_state: "degraded" };
+    for (const kind of ["ingest_stats", "ingest_stats_now"]) {
+      expect(ingestNodeMessageSchema.parse({ kind, ...sample, stats: { kbps: 4500, feed_state: 1 } })).toEqual({ kind, ...sample } as never);
+      expect(ingestNodeMessageSchema.safeParse({ kind, ...sample, feed_state: "x".repeat(33) }).success).toBe(false);
+    }
+  });
+
   test("node_metrics drops a node id the node put in the payload", () => {
     const parsed = ingestNodeMessageSchema.parse({ kind: "node_metrics", payload: { node_id: "x", rx_bytes_per_sec: 1, tx_bytes_per_sec: 2 } });
     expect(parsed).toEqual({ kind: "node_metrics", payload: { rx_bytes_per_sec: 1, tx_bytes_per_sec: 2 } });

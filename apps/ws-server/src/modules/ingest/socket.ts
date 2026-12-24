@@ -1,5 +1,5 @@
 import { reportError } from "@repo/sentry";
-import { trackIngestNodeHealth, trackWsMessage, trackWsMessageDrop } from "@repo/metrics";
+import { trackIngestNodeHealth, trackIngestStream, trackWsMessage, trackWsMessageDrop } from "@repo/metrics";
 import { warnOnce } from "@/lib/warn-once";
 import { addBotSocket, broadcastNodeBandwidth } from "@/modules/monitor/broadcast";
 import { routeBotBroadcast } from "@/modules/broadcast/route-broadcast";
@@ -44,19 +44,24 @@ export function handleIngestNodeMessage(ws: ServerWebSocket<ConnectionData>, raw
 
   if (msg.kind === "node_health") {
     trackWsMessage("bot", "node_health", ws.data.source);
+    ws.data.reportsNodeHealth = true;
     trackIngestNodeHealth(nodeId, nodeHealthIncrease(nodeId, msg));
     return;
   }
 
-  // ingest_stats. Async (a session the registry doesn't know is looked up
-  // once), so it can't throw into the caller's try/catch: report here instead.
+  // ingest_stats and ingest_stats_now. Async (a session the registry doesn't
+  // know is looked up once), so it can't throw into the caller's try/catch:
+  // report here instead.
   void resolveIngestStats(ingestSessions, nodeId, msg)
     .then((result) => {
       if (!result.ok) {
         trackWsMessageDrop("bot", result.reason);
         return;
       }
-      routeBotBroadcast({ userId: result.userId, type: "streamwizard.ingest_stats", payload: result.payload }, ws.data.source);
+      routeBotBroadcast({ userId: result.userId, type: `streamwizard.${msg.kind}`, payload: result.payload }, ws.data.source);
+      // A node that doesn't send node_health writes its points itself. A
+      // sample sent at once covers time the next one covers again: no point.
+      if (msg.kind === "ingest_stats" && ws.data.reportsNodeHealth) trackIngestStream(result.userId, result.payload);
     })
     .catch((err) => reportError(err, "ws.ingest_stats", { source: ws.data.source }));
 }

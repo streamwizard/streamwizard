@@ -30,6 +30,13 @@ describe("overlayEvents", () => {
     expect(gets("channel.moderate", ["custom_widget", "chat_widget"])).toBe(false);
   });
 
+  test("a custom widget gets one ingest sample a second, the extra ones only when its code names them", () => {
+    const code = "if (listener === 'streamwizard.ingest_stats') show();";
+    expect(gets("streamwizard.ingest_stats", ["custom_widget"], code)).toBe(true);
+    expect(gets("streamwizard.ingest_stats_now", ["custom_widget"], code)).toBe(false);
+    expect(gets("streamwizard.ingest_stats_now", ["custom_widget"], `${code} 'streamwizard.ingest_stats_now'`)).toBe(true);
+  });
+
   test("an element type from a newer version gets everything", () => {
     for (const type of ["brand_new_widget", "constructor"]) expect(gets("channel.moderate", [type])).toBe(true);
   });
