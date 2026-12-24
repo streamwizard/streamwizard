@@ -87,18 +87,33 @@ export function queryLiveIngestWindows(userId: string, range: LiveRange): Promis
   return queryWindows(liveWindowsFlux("ingest_stream", userId, range, LIVE_INGEST_FIELDS, "mean"), LIVE_INGEST_FIELDS);
 }
 
-/** The feed state at the end of each 10 s window. */
+/** Every state the ingest reports (FeedHealth in crates/ingest/src/outage.rs), the best one first. */
+const FEED_STATES = ["live", "recovering", "degraded", "down"];
+
+/**
+ * The worst feed state of each 10 s window, as its place in FEED_STATES: the last
+ * one would miss an outage that starts and ends inside a window. `_time` is where
+ * the window starts, so what the outage led to comes after it on a timeline.
+ * The field has a filter of its own: the other fields are numbers, and Flux
+ * doesn't compare those with a word.
+ */
 export function liveFeedStateFlux(userId: string, range: LiveRange): string {
   return `${source("ingest_stream", userId, range)}
       |> filter(fn: (r) => r._field == "feed_state")
+      |> filter(fn: (r) => contains(value: r._value, set: ${fieldSet(FEED_STATES)}))
+      |> map(fn: (r) => ({r with _value: ${FEED_STATES.slice(1).map((state, i) => `if r._value == "${state}" then ${i + 1} else `).join("")}0}))
       |> group()
-      |> sort(columns: ["_time"])
-      |> aggregateWindow(every: ${WINDOW}, fn: last, createEmpty: false)
+      |> aggregateWindow(every: ${WINDOW}, fn: max, timeSrc: "_start", createEmpty: false)
       |> sort(columns: ["_time"])`;
 }
 
+export const toFeedState = (row: InfluxRow): { time: string; state: string } => ({
+  time: str(row._time),
+  state: FEED_STATES[Number(row._value)] ?? "",
+});
+
 export function queryLiveFeedStates(userId: string, range: LiveRange): Promise<{ time: string; state: string }[]> {
-  return runFluxQuery(liveFeedStateFlux(userId, range), (row) => ({ time: row._time ?? "", state: String(row._value ?? "") }), OPTIONS);
+  return runFluxQuery(liveFeedStateFlux(userId, range), toFeedState, OPTIONS);
 }
 
 export const LIVE_OBS_GAUGES = ["congestion_max", "reconnects"] as const;

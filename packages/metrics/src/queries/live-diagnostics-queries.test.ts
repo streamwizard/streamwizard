@@ -5,6 +5,7 @@ import {
   liveWindowsFlux,
   LIVE_INGEST_FIELDS,
   toApiError,
+  toFeedState,
   toObsInstanceEvent,
   toSwitchDecision,
   toWindowRow,
@@ -80,9 +81,14 @@ describe("row mapping on Influx-shaped rows", () => {
 });
 
 describe("Flux shape details", () => {
-  test("feed states are sorted before last() picks one per window", () => {
+  test("feed states are the worst per window, placed at its start", () => {
     const flux = liveFeedStateFlux(USER, RANGE);
-    expect(flux.indexOf('sort(columns: ["_time"])')).toBeLessThan(flux.indexOf("aggregateWindow"));
+    expect(flux).toContain('|> filter(fn: (r) => r._field == "feed_state")\n');
+    expect(flux).toContain('if r._value == "recovering" then 1 else if r._value == "degraded" then 2 else if r._value == "down" then 3 else 0');
+    expect(flux).toContain('aggregateWindow(every: 10s, fn: max, timeSrc: "_start", createEmpty: false)');
+    expect([0, 1, 2, "3"].map((_value) => toFeedState({ _time: "t", _value }))).toEqual(
+      ["live", "recovering", "degraded", "down"].map((state) => ({ time: "t", state })),
+    );
   });
 
   test("ingest asks for the percent rates, not packet counts", () => {
