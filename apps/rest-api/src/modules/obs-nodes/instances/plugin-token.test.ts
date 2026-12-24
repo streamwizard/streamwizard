@@ -86,7 +86,7 @@ describe("POST /api/obs-nodes/instances/:id/plugin-token", () => {
     const res = await call("POST");
     expect(res.status).toBe(201);
     expect(res.headers.get("Cache-Control")).toBe("no-store");
-    // apps/obs-instance-manager reads `token` (src/services/rest-client.ts).
+    // apps/obs-instance-manager reads `token` (src/clients/streamwizard-api/plugin-token.ts).
     const body = (await res.json()) as { token: string };
     expect(body).toEqual({ token: expect.stringMatching(/^swlp_[A-Za-z0-9_-]{43}$/) });
     expect(works(body.token)).toBe(true);
@@ -99,6 +99,19 @@ describe("POST /api/obs-nodes/instances/:id/plugin-token", () => {
     expect((await call("DELETE")).status).toBe(204);
     expect(works(second)).toBe(false);
     expect(works(await issue())).toBe(true);
+  });
+
+  it("none on a key that was revoked in the last minute, and nothing it stored works", async () => {
+    const key = "plugin-token-test-revoked-key";
+    nodeByKeyHash.set(sha256(key), "node-a");
+    expect((await call("POST", INSTANCE, key)).status).toBe(201);
+
+    nodeByKeyHash.delete(sha256(key));
+    const res = await call("POST", INSTANCE, key);
+    expect(res.status).toBe(404); // not a 401: the key itself is still remembered
+    expect(await res.json()).toEqual({ error: "Instance not found" });
+    expect(tokenHashes.size).toBe(0);
+    await issue();
   });
 
   it("a database error is a 500 without a token", async () => {

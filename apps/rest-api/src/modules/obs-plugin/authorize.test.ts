@@ -130,9 +130,17 @@ describe("calls a minute per address", () => {
   it("120 with a token that doesn't work, then 429 before the read. Other addresses go on", async () => {
     expect(await useUp("/sessions")).toBe(120);
     expect(db.reads.token).toBe(120);
-    await expectTooMany(unknownFrom("/sessions"), "60");
+    await expectTooMany(unknownFrom("/sessions"), "10");
     expect(db.reads.token).toBe(120);
     await open();
+  });
+
+  it("an IPv6 address counts together with the rest of its /64", async () => {
+    const from = (ip: string) => call("POST", "/sessions", { auth: unknownToken(), ip });
+    for (let i = 1; i <= 120; i++) expect((await from(`2001:db8:1:2::${i.toString(16)}`)).status).toBe(401);
+    expect((await from("2001:db8:1:2:ffff::1")).status).toBe(429);
+    expect(db.reads.token).toBe(120);
+    expect((await from("2001:db8:1:3::1")).status).toBe(401);
   });
 
   it("renewing and ending count together, apart from creating and listing", async () => {
@@ -140,8 +148,8 @@ describe("calls a minute per address", () => {
       expect((await unknownFrom(`${SESSION}/renew`)).status).toBe(401);
       expect((await unknownFrom(`${SESSION}/end`)).status).toBe(401);
     }
-    await expectTooMany(unknownFrom(`${SESSION}/renew`), "60");
-    await expectTooMany(unknownFrom(`${SESSION}/end`), "60");
+    await expectTooMany(unknownFrom(`${SESSION}/renew`), "10");
+    await expectTooMany(unknownFrom(`${SESSION}/end`), "10");
     expect((await unknownFrom("/sessions")).status).toBe(401);
     expect((await unknownFrom("/feeds")).status).toBe(401);
     later(60_100);
@@ -187,14 +195,23 @@ describe("calls a minute per address", () => {
       expect(db.reads.tokens).toBe(1);
       expect((await create(INSTANCE_B, fromNode)).status).toBe(201);
 
+      later(3_000);
       addInstance(NEW, USER_B, "New PC");
-      expect((await create(NEW, fromNode)).status).toBe(429);
-      later(10_100);
+      // The plugin waits as long as this says before its next try.
+      await expectTooMany(create(NEW, fromNode), "7");
+      later(7_000);
       const created = await create(NEW, fromNode);
       expect(created.status).toBe(201);
       const { session_id } = (await created.json()) as CreatedSession;
       expect((await end(session_id, NEW, NODE_IP)).status).toBe(204);
       expect(db.reads.tokens).toBe(2);
+    });
+
+    it("is told to come back when the address has calls again, if that is sooner", async () => {
+      await unknownFrom("/sessions"); // the address's minute starts
+      later(56_000);
+      await useUp("/sessions");
+      await expectTooMany(unknownFrom("/sessions"), "4");
     });
 
     it("they are read once every 10 seconds however many ask, one read at a time", async () => {

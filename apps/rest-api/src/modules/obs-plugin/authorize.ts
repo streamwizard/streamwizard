@@ -1,3 +1,4 @@
+import { networkOf } from "@repo/client-address";
 import { supabase } from "@repo/supabase";
 import {
   getPluginInstanceByTokenHash,
@@ -22,6 +23,7 @@ import { hashPluginToken, readPluginToken } from "@/modules/obs-plugin/token";
  * An address counts only the calls whose token doesn't work: the cloud OBS
  * instances of one node share an address, and one with a dead token must not
  * stop the others. `address` names the count; renewing and ending share one.
+ * An IPv6 address counts together with the rest of its /64 (networkOf).
  */
 const CALLS = {
   create: { address: "create", perInstance: 6 },
@@ -54,7 +56,9 @@ const knownTokens = new TtlCache<string>({ ttlMs: 48 * 60 * 60 * 1000, maxEntrie
  * Hash to instance id of every token that isn't revoked, as of the last reload.
  * Read when an address has no calls left and the token is new to this replica:
  * it can be a new OBS, or one we haven't seen since a restart. Reloaded at most
- * once every 10 seconds, so such an OBS waits no longer than that.
+ * once every 10 seconds, so such an OBS waits no longer than that: the 429 tells
+ * it to come back when the next reload can run, not when the address has calls
+ * again.
  */
 let liveTokens = new Map<string, string>();
 let reload = Promise.resolve();
@@ -92,6 +96,9 @@ async function findLiveToken(tokenHash: string): Promise<string | undefined> {
   }
   return liveTokens.get(tokenHash);
 }
+
+const secondsUntilNextReload = (): number =>
+  Math.max(1, Math.ceil((lastReloadAt + RELOAD_EVERY_MS - Date.now()) / 1000));
 
 /** The OBS a working token belongs to. */
 export interface PluginInstance {
@@ -133,7 +140,7 @@ export async function authorizePlugin(
 
   const { address, perInstance } = CALLS[call];
   const countForInstance = (id: string) => callsOfInstance.take([{ key: `${call}:${id}`, limit: perInstance }]);
-  const addressKey = `${address}:${ip}`;
+  const addressKey = `${address}:${networkOf(ip)}`;
   let countedForAddress = false;
 
   // Every limit counts before the lookup, so calls over a limit cost no read.
@@ -143,7 +150,7 @@ export async function authorizePlugin(
     countedForAddress = wait === null;
     if (wait !== null) {
       instanceId = await findLiveToken(tokenHash);
-      if (!instanceId) return rateLimited(wait);
+      if (!instanceId) return rateLimited(Math.min(wait, secondsUntilNextReload()));
     }
   }
   if (instanceId) {

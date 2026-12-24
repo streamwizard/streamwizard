@@ -3,10 +3,20 @@ import type { ContextVariableMap, MiddlewareHandler } from "hono";
 import { readBearerToken } from "@repo/service-token/bearer";
 import { TtlCache } from "@repo/ttl-cache";
 
+declare module "hono" {
+  interface ContextVariableMap {
+    /** SHA-256 of the key the node signed in with, to look it up again without the cache. */
+    nodeKeyHash: string;
+  }
+}
+
 /** Context variables that hold a node id (string-valued keys only). */
-type NodeIdVar = {
-  [K in keyof ContextVariableMap]: ContextVariableMap[K] extends string ? K : never;
-}[keyof ContextVariableMap];
+type NodeIdVar = Exclude<
+  {
+    [K in keyof ContextVariableMap]: ContextVariableMap[K] extends string ? K : never;
+  }[keyof ContextVariableMap],
+  "nodeKeyHash"
+>;
 
 /**
  * How long a key's node id is remembered before the next lookup, so a node's
@@ -70,6 +80,7 @@ export function createNodeKeyAuth({ cache, lookup, varName }: NodeKeyAuthOptions
     }
 
     c.set(varName, nodeId);
+    c.set("nodeKeyHash", keyHash);
     await next();
   };
 }

@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { readIngestHost } from "@repo/schemas/ingest-host";
 import { withMetrics } from "../../lib/with-metrics";
 import type { Database } from "../../types/supabase";
 
@@ -17,7 +18,7 @@ export interface LiveIngestNode {
   live_port: number;
   region: { id: string; label: string; sort: number };
   maintenance: boolean;
-  /** Where the OBS plugin dials this node; null when plugin_host or plugin_port is not set. */
+  /** Where the OBS plugin dials this node; null when plugin_port is not set, or plugin_host is empty or can't be a host. */
   plugin: { host: string; port: number } | null;
 }
 
@@ -47,7 +48,8 @@ export function liveNodesFromRows(rows: LiveIngestNodeRow[]): LiveIngestNode[] {
     const host = row.public_hostname ?? row.public_ip;
     if (row.status !== "linked" || !row.ready_at || !host || row.live_port === null || !row.region?.active) continue;
     const { id, label, sort } = row.region;
-    const plugin = row.plugin_host && row.plugin_port !== null ? { host: row.plugin_host, port: row.plugin_port } : null;
+    const pluginHost = readIngestHost(row.plugin_host ?? "");
+    const plugin = pluginHost !== null && row.plugin_port !== null ? { host: pluginHost, port: row.plugin_port } : null;
     nodes.push({
       id: row.id,
       name: row.name,
