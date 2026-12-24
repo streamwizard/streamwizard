@@ -41,7 +41,7 @@ const APPS: { id: string; name: string; steps: string[] }[] = [
       "Add an SRT stream, or pick Own Bonding Server (SRTLA) to bond.",
       "URL: the SRT URL, or the SRTLA URL for bonding.",
       "streamid: paste your stream key.",
-      "Passphrase on? Paste it in the passphrase field.",
+      "Passphrase on? Paste it in the passphrase field. No such field with an SRTLA URL? Then leave the passphrase off for this key.",
     ],
   },
   {

@@ -146,7 +146,8 @@ export function SrtPassphrasePanel({ streamKey, saved, canInteract, onSaved }: S
 
       <Disclosure question="Where does it go in my app?">
         <ul className="list-disc space-y-1 pl-5">
-          <li>Larix, IRL Pro: the SRT passphrase field.</li>
+          <li>Larix, IRL Pro: the passphrase field of the connection.</li>
+          <li>No passphrase field in your app? Leave the passphrase off for this key.</li>
           <li>After a change, your app may need one retry to connect.</li>
         </ul>
       </Disclosure>
