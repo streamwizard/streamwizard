@@ -1,10 +1,28 @@
 import { describe, expect, test } from "bun:test";
-import { redact } from "./redact";
+import { capLine, holdsSecret, LINE_CUT, redact, redactLine } from "./redact";
 
 const UUID = "4f1b6a52-6a43-4b8e-9d0e-000000000001";
 const STREAM_KEY = "a".repeat(20) + "0123456789abcdef".repeat(3); // 68 hex-ish
 const SESSION_SECRET = "Zm9vYmFy_ZXhhbXBsZS1zZWNyZXQtdmFsdWUtMTIzNDU2"; // base64url, 46, made up. gitleaks:allow
 const JWT = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig_nature";
+
+describe("holdsSecret (the check of a diagnostics upload)", () => {
+  test("srt URLs, Bearer and Basic credentials and JWTs; not plain text", () => {
+    expect(holdsSecret("srt://host:7000?streamid=x")).toBe(true);
+    expect(holdsSecret("dial SRTLA://1.2.3.4:5000")).toBe(true);
+    expect(holdsSecret("Authorization: Bearer abc.def")).toBe(true);
+    expect(holdsSecret("basic dXNlcjpwYXNz")).toBe(true);
+    expect(holdsSecret("eyJhbGciOi.eyJzdWIiOi.c2lnbmF0dXJl")).toBe(true);
+    expect(holdsSecret("a quiet log line")).toBe(false);
+    expect(holdsSecret("Authorization: Bearer <redacted>, url <redacted>")).toBe(false);
+  });
+
+  test("the rules that only redact() has don't refuse an upload", () => {
+    for (const line of ["passphrase x", "token=abc", "key: abc", "oauth:abcdefghijklmnopqrstuvwxyz0123", STREAM_KEY, "from 10.0.0.1"]) {
+      expect(holdsSecret(line)).toBe(false);
+    }
+  });
+});
 
 describe("redact", () => {
   const cases: [string, string][] = [
@@ -40,7 +58,7 @@ describe("redact", () => {
     });
   }
 
-  test("the JWT search redacts the same spans as one plain regex would", () => {
+  test("the JWT search finds and redacts the same spans as one plain regex would", () => {
     const plain = /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g;
     // Only characters no other rule touches, so the two differ by JWTs alone.
     const alphabet = ["eyJ", "e", "y", "J", "a", "-", "_", ".", " ", "..", "x", "!"];
@@ -52,7 +70,9 @@ describe("redact", () => {
     for (let i = 0; i < 20_000; i++) {
       let s = "";
       for (let j = rand(14); j >= 0; j--) s += alphabet[rand(alphabet.length)];
-      expect(redact(s)).toBe(s.replace(plain, "<redacted>"));
+      const expected = s.replace(plain, "<redacted>");
+      expect(redact(s)).toBe(expected);
+      expect(holdsSecret(s)).toBe(expected !== s);
     }
   });
 
@@ -73,6 +93,19 @@ describe("redact", () => {
     for (const line of ["16:59:01.916: ---------------------------------", "ingest_session_stats_retention_job_name", "0000000000000000000000000000000000"]) {
       expect(redact(line)).toBe(line);
     }
+  });
+});
+
+describe("capLine", () => {
+  test("short lines stay; long ones are cut at whitespace, and say so", () => {
+    expect(capLine("short", 10)).toBe("short");
+    expect(capLine("aaaa bbbb cccc", 12)).toBe(`aaaa bbbb ${LINE_CUT}`);
+  });
+
+  test("a cut never leaves the first part of a long key showing", () => {
+    const out = redactLine(`${"x ".repeat(100)}${STREAM_KEY}`, 230);
+    expect(out.endsWith(LINE_CUT)).toBe(true);
+    expect(out).not.toContain(STREAM_KEY.slice(0, 10));
   });
 });
 
@@ -114,7 +147,8 @@ describe("linear time on hostile lines", () => {
     test(`64 KiB of ${JSON.stringify(unit)} stays linear`, () => {
       const line = fill(unit);
       const t0 = performance.now();
-      redact(line);
+      redactLine(line, N);
+      holdsSecret(line);
       expect(performance.now() - t0).toBeLessThan(500);
     });
   }

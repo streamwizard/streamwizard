@@ -1,5 +1,7 @@
-// Takes secrets and addresses out of free text before it is stored: the detail
-// and error texts the auto switcher reports (SWIRL-498).
+// Secrets and addresses in free text. redact() takes them out before a text is
+// stored (what the auto switcher reports) or shown to staff (server logs).
+// holdsSecret() only finds the ones that must not be in a text at all: the check
+// of a diagnostics upload from the Live app.
 //
 // Every pattern runs in linear time on hostile input: each may start at most
 // once per word or run (a lookbehind rejects starts inside one), and no two
@@ -8,6 +10,16 @@
 
 const REDACTED = "<redacted>";
 const MASKED_IP = "<ip>";
+/** The end of a line that capLine cut. */
+export const LINE_CUT = " [line cut]";
+
+// The shapes the phone takes out itself (AppLogFormat.kt), so one of them in an
+// upload means it missed something. "<redacted>" matches none of them.
+const CREDENTIALS: readonly RegExp[] = [
+  /\bsrt(?:la)?:\/\/[^\s"'<>]+/i,
+  // Spaces or tabs only: a line ending in "basic" must not swallow the next line.
+  /\b(?:Bearer|Basic)[ \t]+[A-Za-z0-9._~+/=-]+/i,
+];
 
 // JWTs: `\beyJ<seg>.<seg>.<seg>`. As one regex that is quadratic on
 // "eyJa-eyJa-eyJa-..." (every "-eyJ" starts a scan to the end of the run), so
@@ -15,7 +27,7 @@ const MASKED_IP = "<ip>";
 const DOTTED_RUN = /(?<![A-Za-z0-9_-]|[A-Za-z0-9_-]\.)[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+/g;
 
 /** Start and end in `run` of every JWT, left to right. Same matches as `\beyJ[s]+\.[s]+\.[s]+` with s = [A-Za-z0-9_-]. */
-function jwtSpans(run: string): [number, number][] {
+function jwtSpans(run: string, firstOnly = false): [number, number][] {
   const segs = run.split(".");
   const spans: [number, number][] = [];
   let offset = 0;
@@ -29,6 +41,7 @@ function jwtSpans(run: string): [number, number][] {
     if (hit !== -1) {
       const end = offset + seg.length + 1 + segs[i + 1]!.length + 1 + segs[i + 2]!.length;
       spans.push([offset + hit, end]);
+      if (firstOnly) return spans;
       // The match takes the next two segments whole; the search goes on after them.
       offset = end + 1;
       i += 2;
@@ -39,8 +52,15 @@ function jwtSpans(run: string): [number, number][] {
   return spans;
 }
 
+// Both look for "eyJ" first: linear like the pass over the runs, but far faster
+// when there is nothing to find, and an upload is up to 200 MiB of text.
+function holdsJwt(text: string): boolean {
+  if (!text.includes("eyJ")) return false;
+  for (const [run] of text.matchAll(DOTTED_RUN)) if (jwtSpans(run, true).length > 0) return true;
+  return false;
+}
+
 function redactJwts(text: string): string {
-  // Linear like the run pass below, but far faster when there is nothing to find.
   if (!text.includes("eyJ")) return text;
   return text.replace(DOTTED_RUN, (run) => {
     let out = "";
@@ -53,14 +73,21 @@ function redactJwts(text: string): string {
   });
 }
 
+/**
+ * True when `text` holds an srt/srtla URL, an HTTP Bearer or Basic credential or
+ * a JWT. Finds less than redact() takes out, on purpose, so the ordinary logs of
+ * a phone pass.
+ */
+export function holdsSecret(text: string): boolean {
+  return CREDENTIALS.some((pattern) => pattern.test(text)) || holdsJwt(text);
+}
+
 // Order matters: whole credentials first, so the narrower rules only see what
 // is left.
 const VALUE = String.raw`[^\s"'\\,;&]+`;
 const QUOTES = String.raw`["'\\]*`;
 const PATTERNS: readonly RegExp[] = [
-  /\bsrt(?:la)?:\/\/[^\s"'<>]+/gi,
-  // Spaces or tabs only: a line ending in "basic" must not swallow the next line.
-  /\b(?:Bearer|Basic)[ \t]+[A-Za-z0-9._~+/=-]+/gi,
+  ...CREDENTIALS.map((pattern) => new RegExp(pattern.source, `${pattern.flags}g`)),
   /\brtmps?:\/\/[^\s"'<>]+/gi,
   // Header lines: the whole value, whatever the scheme ("Token x", "Digest ..."); the name stays.
   // Bounded lookbehind: an unbounded run of spaces in it would be rescanned at every position.
@@ -91,7 +118,7 @@ const IPV6 = /(?<![\w:])(?:(?:[0-9a-f]{1,4}:){3,7}[0-9a-f]{1,4}|(?:[0-9a-f]{1,4}
 
 /**
  * `text` with every secret shape and key-like run replaced by "<redacted>" and
- * every IPv4/IPv6 address by "<ip>".
+ * every IPv4/IPv6 address by "<ip>". For a line of unknown length use redactLine.
  */
 export function redact(text: string): string {
   let out = text;
@@ -99,4 +126,21 @@ export function redact(text: string): string {
   out = redactJwts(out);
   out = out.replace(KEY_LIKE_RUN, (run) => (UUID.test(run) || !LETTER_AND_DIGIT.test(run) ? run : REDACTED));
   return out.replace(IPV4, MASKED_IP).replace(IPV6, MASKED_IP);
+}
+
+/** How far back a cut looks for whitespace, so it doesn't leave the first part of a key showing. */
+const CUT_BACKOFF = 512;
+
+/** `line` cut to at most `max` characters (plus LINE_CUT), at whitespace when there is some near the end. */
+export function capLine(line: string, max: number): string {
+  if (line.length <= max) return line;
+  const floor = Math.max(0, max - CUT_BACKOFF);
+  let end = max;
+  while (end > floor && !/\s/.test(line[end - 1]!)) end--;
+  return line.slice(0, end) + LINE_CUT;
+}
+
+/** capLine, then redact: for one log line of unknown length. */
+export function redactLine(line: string, max: number): string {
+  return redact(capLine(line, max));
 }
