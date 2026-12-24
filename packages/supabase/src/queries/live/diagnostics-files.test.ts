@@ -18,14 +18,14 @@ function fakeClient(paths: string[]) {
         return {
           list: async (prefix: string, { limit, offset }: { limit: number; offset: number }) => {
             listCalls.push({ prefix, offset });
-            const depth = prefix === "" ? 0 : prefix.split("/").length;
-            const children = new Map<string, string>();
+            const folder = prefix === "" ? "" : `${prefix}/`;
+            const children = new Map<string, string | null>();
             for (const path of store) {
-              const parts = path.split("/");
-              if (parts.slice(0, depth).join("/") !== prefix || parts.length <= depth) continue;
-              children.set(parts[depth]!, parts.length === depth + 1 ? "2026-12-18T10:00:00Z" : "");
+              if (!path.startsWith(folder)) continue;
+              const [name, ...inside] = path.slice(folder.length).split("/");
+              children.set(name!, inside.length === 0 ? "2026-12-18T10:00:00Z" : null);
             }
-            const entries = [...children.entries()].sort().map(([name, created_at]) => ({ name, created_at: created_at || null }));
+            const entries = [...children].sort().map(([name, created_at]) => ({ name, created_at }));
             return { data: entries.slice(offset, offset + limit), error: null };
           },
           remove: async (batch: string[]) => {
