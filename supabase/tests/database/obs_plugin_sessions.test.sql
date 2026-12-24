@@ -1,4 +1,4 @@
--- OBS plugin instances and sessions (20270227100200): service role only, one
+-- OBS plugin instances and sessions (20270227100200, 20270227100500): service role only, one
 -- open session per instance, renewal, a revoked instance or a changed token
 -- or owner revokes the instance's open sessions, revoked stays revoked, a
 -- cloud instance has its OBS instance's owner, the purge of old sessions
@@ -205,19 +205,20 @@ SELECT throws_ok(
   $$UPDATE public.obs_plugin_instances SET user_id = '5e219000-0000-4000-8000-0000000000b1' WHERE id = '5e219000-0000-4000-8000-0000000000d3'$$,
   '23503', NULL, 'a cloud instance cannot get another owner than its OBS instance');
 RESET ROLE;
--- When the OBS instance changes hands, the plugin instance follows and its
--- open session, which carries the old owner, is revoked.
+-- When the OBS instance changes hands, the plugin instance follows. Its token
+-- was given to the old owner, so that is over (20270227100500), and so is its
+-- open session. A new token after this: cloud_plugin_tokens.test.sql.
 UPDATE public.obs_instances SET user_id = '5e219000-0000-4000-8000-0000000000b1' WHERE id = '5e219000-0000-4000-8000-0000000000c2';
 SELECT is(
   (SELECT user_id FROM public.obs_plugin_instances WHERE id = '5e219000-0000-4000-8000-0000000000d3'),
   '5e219000-0000-4000-8000-0000000000b1'::uuid, 'the plugin instance follows its OBS instance''s owner');
 SELECT is_empty('SELECT pg_temp.open_wire_ids()', 'a new owner revokes the instance''s open session');
 SET LOCAL ROLE service_role;
-SELECT results_eq($$SELECT pg_temp.open_session('5e219000-0000-4000-8000-0000000000d3', repeat('e', 64), '00000000000000c3')$$,
-  ARRAY['00000000000000c3'], 'the instance opens a session again');
-SELECT is(
-  (SELECT user_id FROM public.plugin_sessions WHERE wire_id = '00000000000000c3'),
-  '5e219000-0000-4000-8000-0000000000b1'::uuid, 'and it belongs to the new owner');
+SELECT isnt(
+  (SELECT revoked_at FROM public.obs_plugin_instances WHERE id = '5e219000-0000-4000-8000-0000000000d3'),
+  NULL, 'and its token');
+SELECT is_empty($$SELECT pg_temp.open_session('5e219000-0000-4000-8000-0000000000d3', repeat('e', 64), '00000000000000c3')$$,
+  'the token of the old owner opens no session');
 
 -- Table rules ------------------------------------------------------------------------
 SELECT throws_ok(
@@ -262,7 +263,7 @@ SELECT results_eq(
   ARRAY['00000000000000f4', '00000000000000f5', '00000000000000f6'],
   'sessions that expired, ended or were revoked more than 7 days ago are gone, newer ones stay');
 SELECT is(
-  (SELECT count(*)::int FROM public.plugin_sessions WHERE wire_id IN ('00000000000000a2', '00000000000000c3')),
+  (SELECT count(*)::int FROM public.plugin_sessions WHERE wire_id IN ('00000000000000a2', '00000000000000c2')),
   2, 'the purge leaves this test''s recent sessions alone');
 SELECT is(
   (SELECT command FROM cron.job WHERE jobname = 'purge-plugin-sessions'),

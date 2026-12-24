@@ -1,14 +1,15 @@
--- Cloud OBS plugin tokens (20270227100200): only the OBS instance's node,
+-- Cloud OBS plugin tokens (20270227100200, 20270227100500): only the OBS instance's node,
 -- new row, a new token on a live row revokes its sessions, a new token after
--- a revoke makes a new row, revoke is idempotent, and deleting the OBS
--- instance removes the plugin instance and its sessions.
+-- a revoke makes a new row, revoke is idempotent, another owner ends the token,
+-- and deleting the OBS instance removes the plugin instance and its sessions.
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(24);
+SELECT plan(29);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
-  ('5e221000-0000-4000-8000-0000000000a1', 'cloud-plugin-a@test.local', '{"provider":"email"}', '{}');
+  ('5e221000-0000-4000-8000-0000000000a1', 'cloud-plugin-a@test.local', '{"provider":"email"}', '{}'),
+  ('5e221000-0000-4000-8000-0000000000b1', 'cloud-plugin-b@test.local', '{"provider":"email"}', '{}');
 INSERT INTO public.obs_nodes (id, name, max_instances) VALUES
   ('5e221000-0000-4000-8000-0000000000c1', 'cloud-plugin-node', 4),
   ('5e221000-0000-4000-8000-0000000000c9', 'cloud-plugin-other-node', 4);
@@ -93,6 +94,16 @@ SELECT is(public.issue_cloud_plugin_token('5e221000-0000-4000-8000-0000000000c2'
 SELECT ok((SELECT id <> (SELECT id FROM first_row) AND revoked_at IS NULL AND token_hash = repeat('3', 64) FROM pg_temp.plugin_row()),
   'a new live row replaces the revoked one');
 SELECT is((SELECT count(*) FROM pg_temp.open_session(repeat('3', 64), '221000000000000d')), 1::bigint, 'the new token opens a session');
+
+-- Another owner --------------------------------------------------------------
+UPDATE public.obs_instances SET user_id = '5e221000-0000-4000-8000-0000000000b1' WHERE id = '5e221000-0000-4000-8000-0000000000c2';
+SELECT ok((SELECT user_id = '5e221000-0000-4000-8000-0000000000b1' AND revoked_at IS NOT NULL FROM pg_temp.plugin_row()),
+  'the new owner gets the row, and the token of the old owner is revoked');
+SELECT is(pg_temp.open_count(), 0::bigint, 'the session of the old owner is over');
+SELECT is((SELECT count(*) FROM pg_temp.open_session(repeat('3', 64), '221000000000000e')), 0::bigint, 'the old token opens nothing');
+SELECT is(public.issue_cloud_plugin_token('5e221000-0000-4000-8000-0000000000c2', '5e221000-0000-4000-8000-0000000000c1', repeat('4', 64)),
+  true, 'the instance gets a new token at its next start');
+SELECT is((SELECT count(*) FROM pg_temp.open_session(repeat('4', 64), '221000000000000f')), 1::bigint, 'the new token opens a session');
 
 -- Deleting the OBS instance --------------------------------------------------
 RESET ROLE;
