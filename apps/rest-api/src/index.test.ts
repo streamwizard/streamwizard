@@ -42,6 +42,19 @@ describe("the background jobs at the start", () => {
     const off = log.split("\n").filter((line) => line.includes("] off: "));
     expect(off).toEqual([
       "[discord-live-role] off: needs DISCORD_BOT_TOKEN, DISCORD_GUILD_ID",
+      "[discord-alerts] off: needs DISCORD_BOT_TOKEN",
+      "[discord-alert-posts] off: needs DISCORD_BOT_TOKEN",
+      "[discord-alert-names] off: needs DISCORD_BOT_TOKEN",
+      "[discord-clips] off: needs DISCORD_BOT_TOKEN",
+      "[discord-clip-views] off: needs DISCORD_BOT_TOKEN",
+      "[discord-recaps] off: needs DISCORD_BOT_TOKEN",
+      "[discord-server-live-roles] off: needs DISCORD_BOT_TOKEN",
+      "[discord-viewer-checks] off: needs DISCORD_BOT_TOKEN",
+      "[discord-role-grants] off: needs DISCORD_BOT_TOKEN",
+      "[discord-role-checks] off: needs DISCORD_BOT_TOKEN",
+      "[discord-schedule] off: needs DISCORD_BOT_TOKEN",
+      "[discord-stats] off: needs DISCORD_BOT_TOKEN",
+      "[discord-clean-up] off: needs DISCORD_BOT_TOKEN",
       "[backup-poller] off: needs PBS_URL, PBS_NAMESPACE, PBS_TOKEN_ID, PBS_TOKEN_SECRET",
       "[asset-reconciler] off: needs R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_ASSETS_BUCKET",
       "[cms-unfinished-uploads] off: needs R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_ASSETS_BUCKET",
@@ -64,7 +77,7 @@ describe("the background jobs at the start", () => {
     const { jobs } = (await (await ask(SECRET)).json()) as { jobs: { name: string; on: boolean; needs: string[] }[] };
     expect(jobs).toContainEqual({ name: "analytics-retention", on: false, needs: ["POSTHOG_DELETE_API_KEY"] });
     expect(jobs).toContainEqual({ name: "plan-changes", on: true, needs: [] });
-    expect(jobs.filter((job) => !job.on)).toHaveLength(14);
+    expect(jobs.filter((job) => !job.on)).toHaveLength(27);
     expect((await ask("something else")).status).toBe(401);
   });
 });

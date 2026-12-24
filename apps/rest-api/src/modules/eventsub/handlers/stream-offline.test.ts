@@ -17,6 +17,8 @@ let watcherCalls: unknown[][];
 let preferences: { sync_clips_on_end: boolean };
 let offlineArgs: unknown[];
 let endedPosts: unknown[][];
+/** What the Discord servers of streamers heard. */
+let serverEnds: unknown[];
 let finalStates: unknown[][];
 let droppedOnline: unknown[][];
 let workflowStarts: unknown[][];
@@ -100,6 +102,9 @@ beforeAll(async () => {
     endedPosts.push(args);
     return "ended";
   });
+  spyOn(await import("@/modules/discord-servers/stream-events"), "discordServersOnStreamEnd").mockImplementation((ended) => {
+    serverEnds.push(ended);
+  });
   spyOn(await import("@/modules/discord-live/role"), "revokeLiveRole").mockImplementation(async () => {
     step("take live role");
     return "revoked";
@@ -127,6 +132,7 @@ beforeEach(() => {
   preferences = { sync_clips_on_end: true };
   offlineArgs = [];
   endedPosts = [];
+  serverEnds = [];
   finalStates = [];
   droppedOnline = [];
   workflowStarts = [];
@@ -174,12 +180,13 @@ describe("handleStreamOffline", () => {
     expect(workflowStarts).toEqual([]);
   });
 
-  it("uses one end time for the live row, the Discord post and the user state", async () => {
+  it("uses one end time for the live row, the Discord posts and the user state", async () => {
     await handleStreamOffline(event(), context, noWait);
 
     expect(offlineArgs).toEqual(["b1", happenedBy, "s1"]);
     expect(watcherCalls).toEqual([["b1", "s1"]]);
     expect(endedPosts).toEqual([["b1", happenedBy.toISOString()]]);
+    expect(serverEnds).toEqual([{ broadcasterId: "b1", userId: "u1", streamId: "s1", endedAt: happenedBy }]);
     expect(finalStates).toEqual([["u1", null, happenedBy]]);
   });
 

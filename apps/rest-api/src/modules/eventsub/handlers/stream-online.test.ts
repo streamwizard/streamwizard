@@ -8,11 +8,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, mock, spyOn } fr
  * costs the rest of the stream's tracking.
  */
 
-type Stream = { id: string; user_id: string; user_name: string; started_at: string; title: string; game_id: string; game_name: string };
+type Stream = { id: string; user_id: string; user_login: string; user_name: string; started_at: string; title: string; game_id: string; game_name: string };
 
 const stream: Stream = {
   id: "s1",
   user_id: "b1",
+  user_login: "streamer",
   user_name: "Streamer",
   started_at: "2026-09-20T10:00:00.000Z",
   title: "Title",
@@ -32,6 +33,8 @@ let watched: unknown[];
 let failures: unknown[][];
 let reported: string[];
 let livePosts: unknown[];
+/** What the Discord servers of streamers heard. */
+let serverStarts: unknown[];
 let workflowStarts: unknown[];
 let pending: Map<string, unknown>;
 let keepFails: boolean;
@@ -144,6 +147,10 @@ beforeAll(async () => {
     return "posted";
   });
 
+  spyOn(await import("@/modules/discord-servers/stream-events"), "discordServersOnStreamStart").mockImplementation((started) => {
+    serverStarts.push(started);
+  });
+
   ({ handleStreamOnline } = await import("@/modules/eventsub/handlers/stream-online"));
 });
 
@@ -164,6 +171,7 @@ beforeEach(() => {
   failures = [];
   reported = [];
   livePosts = [];
+  serverStarts = [];
   workflowStarts = [];
   pending = new Map();
   keepFails = false;
@@ -211,6 +219,12 @@ describe("handleStreamOnline", () => {
     expect(videoIdWrites).toHaveLength(0);
     expect(liveStatusUpserts).toHaveLength(1);
     expect(livePosts).toEqual([stream]);
+    expect(serverStarts).toEqual([
+      {
+        ...{ broadcasterId: "b1", userId: "u1", login: "streamer", name: "Streamer", streamId: "s1", startedAt: new Date(stream.started_at) },
+        ...{ title: "Title", categoryId: "g", category: "Game" },
+      },
+    ]);
     expect(watched).toEqual([live(null)]);
     expect(failures).toHaveLength(0);
     expect(reported).toHaveLength(0);
@@ -310,6 +324,7 @@ describe("handleStreamOnline", () => {
     expect(liveStatusUpserts).toHaveLength(0);
     expect(watched).toHaveLength(0);
     expect(livePosts).toHaveLength(0);
+    expect(serverStarts).toEqual([]);
     expect(failures).toEqual([["b1", "ended_before_tracked", "s1", 0]]);
   });
 

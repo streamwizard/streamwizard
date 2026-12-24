@@ -17,6 +17,7 @@
     "@repo/cms": "workspace:*",
     "@repo/client-address": "workspace:*",
     "@repo/discord-api": "workspace:*",
+    "@repo/discord-message": "workspace:*",
     "@repo/logger": "workspace:*",
     "@repo/metrics": "workspace:*",
     "@repo/node-token": "workspace:*",

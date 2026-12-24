@@ -49,6 +49,7 @@ beforeEach(() => {
     revokeTwitchToken: async (id) => void calls.push(`twitch ${id}`),
     deleteEventSubSubscriptions: async (id) => void calls.push(`eventsub ${id}`),
     leaveDiscord: async () => {},
+    leaveDiscordServer: async () => {},
     destroyObsInstances: async () => [],
     storage: {
       deleteObject: async () => {},
