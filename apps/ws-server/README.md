@@ -8,11 +8,10 @@ Every streamer has a room. Services put events in, overlays and apps get them ou
 
 | Role | Auth | Who it is |
 |------|------|-----------|
-| `publisher` | Supabase JWT *or* `overlay_scenes.subscriber_token` | The GPS overlay page sending on-device GPS. One per user room. |
 | `subscriber` | `overlay_scenes.subscriber_token` *or* Supabase JWT, in `Authorization: Bearer` (native clients, preferred) or `?token=` (browser sources, which can't set WebSocket headers) | An OBS overlay or a signed-in app. Many per user room. |
-| `bot` | `Bearer <service token, scope bot>` | `streamwizard-bot` and `obs-auto-switcher`, persistent connections that push events into users' rooms. |
-| `consumer` | `Bearer <service token, scope consumer>` | `obs-auto-switcher`: the firehose of every user's events. |
-| `ingest-node` | `Bearer <service token, scope ingest-node>` signed by rest-api, with the node in its `node` claim | one ingest node: live session stats and NIC bandwidth. |
+| `bot` | `Bearer <service token, scope bot>` | `streamwizard-bot` and the auto switcher (`crates/switcher`, service name `obs-auto-switcher`), persistent connections that push events into users' rooms. |
+| `consumer` | `Bearer <service token, scope consumer>` | the auto switcher and the workflow engine: every user's events, or only the ones in `types`. |
+| `ingest-node` | `Bearer <service token, scope ingest-node>` signed by rest-api, with the node in its `node` claim | one ingest node: live session stats, its health and its bandwidth. |
 | `monitor` | service token (scope `monitor`) signed by web-admin, in `?token=` or `Authorization: Bearer` | web-admin's live monitor pages: the sanitized ops feed. |
 
 ### Service tokens
@@ -94,12 +93,14 @@ the others connected.
 ### Connection URL
 
 ```
-ws://<host>/ws?role=<publisher|subscriber|bot>&token=<token>&channels=<comma-separated-event-types>
+ws://<host>/ws?role=<subscriber|bot|consumer|ingest-node|monitor>&token=<token>&channels=<comma-separated-event-types>
 ```
 
-`channels` is optional for subscribers: leave it off to receive every event type you may get.
+`token` is for `subscriber` and `monitor`; the other roles only accept the `Authorization` header.
 
-Event types are Twitch EventSub strings (`channel.follow`, `channel.subscribe`, `channel.raid`, …) plus internal ones (`streamwizard.geo`, `streamwizard.status`). Role auth is in [`.claude/rules/architecture/auth-and-security.md`](../../.claude/rules/architecture/auth-and-security.md); message shapes live in `@repo/types`.
+`channels` is optional for subscribers: leave it off to receive every event type you may get. A consumer does the same with `types`, and says `dry_run=1` when it only reads along.
+
+Event types are Twitch EventSub strings (`channel.follow`, `channel.subscribe`, `channel.raid`, …) plus our own (`streamwizard.user_state`, `streamwizard.ingest_stats`, `streamwizard.obs_scene_changed`, …). Role auth is in [`.claude/rules/architecture/auth-and-security.md`](../../.claude/rules/architecture/auth-and-security.md); message shapes live in `@repo/types`.
 
 ## Limits
 
