@@ -4,6 +4,7 @@ import { decryptToken, encryptToken } from "../../crypto";
 import type { Database } from "../../types/supabase";
 import { usersWithActiveSubscription } from "../subscriptions/subscriptions";
 import { withMetrics } from "../../lib/with-metrics";
+import { NO_SRT_PASSPHRASE, readSrtPassphrase, SRT_PASSPHRASE_COLUMNS } from "./srt-passphrase";
 
 type DBClient = SupabaseClient<Database>;
 type StreamKeyRow = Database["public"]["Tables"]["ingest_stream_keys"]["Row"];
@@ -56,7 +57,7 @@ type StoredOutputKey = Pick<OutputKeyRow, "output_key" | "output_key_ciphertext"
  *  re-encrypt script clears the plaintext column, so a row that still has one
  *  was written by an older deploy (or not reached by the script yet), and that
  *  value is the current key. */
-function readOutputKeySecret(row: StoredOutputKey): string {
+export function readOutputKeySecret(row: StoredOutputKey): string {
   if (row.output_key) return row.output_key;
   if (row.output_key_ciphertext && row.output_key_iv && row.output_key_tag) {
     return decryptToken(row.output_key_ciphertext, row.output_key_iv, row.output_key_tag);
@@ -87,6 +88,29 @@ export interface StreamKeyOwner {
   label: string;
   /** The key's stored prefix, kept on the session to notice a rotation. */
   key_prefix: string;
+  /** The key's SRT passphrase, decrypted; null for none. A secret: never logged. */
+  srt_passphrase: string | null;
+}
+
+const KEY_OWNER_COLUMNS = "id, user_id, label, stream_key_prefix" as const;
+
+/** The active key with this hash, with its passphrase still encrypted. */
+async function selectActiveKeyByHash(client: DBClient, streamKeyHash: string) {
+  const withPassphrase = await client
+    .from("ingest_stream_keys")
+    .select(`${KEY_OWNER_COLUMNS}, ${SRT_PASSPHRASE_COLUMNS}`)
+    .eq("stream_key_hash", streamKeyHash)
+    .eq("is_active", true)
+    .maybeSingle();
+  // undefined_column: a database without passphrases yet.
+  if (withPassphrase.error?.code !== "42703") return withPassphrase;
+  const { data, error } = await client
+    .from("ingest_stream_keys")
+    .select(KEY_OWNER_COLUMNS)
+    .eq("stream_key_hash", streamKeyHash)
+    .eq("is_active", true)
+    .maybeSingle();
+  return { data: data && { ...data, ...NO_SRT_PASSPHRASE }, error };
 }
 
 /**
@@ -95,25 +119,26 @@ export interface StreamKeyOwner {
  *
  * The key must be active and its owner must hold a plan for `productId` that
  * may start things (active or trialing, period not over). Null otherwise, the
- * same answer as for an unknown key. Throws when a query fails, so a database
- * error is never taken for a bad key.
+ * same answer as for an unknown key. Throws when a query fails or the key's
+ * passphrase can't be decrypted, so neither is taken for a bad key or for a key
+ * without a passphrase.
  */
 export async function getStreamKeyOwner(
   client: DBClient,
   streamKey: string,
   productId: string,
 ): Promise<StreamKeyOwner | null> {
-  const { data, error } = await client
-    .from("ingest_stream_keys")
-    .select("id, user_id, label, stream_key_prefix")
-    .eq("stream_key_hash", hashStreamKey(streamKey))
-    .eq("is_active", true)
-    .maybeSingle();
-
+  const { data, error } = await selectActiveKeyByHash(client, hashStreamKey(streamKey));
   if (error) throw error;
   if (!data) return null;
   if (!(await usersWithActiveSubscription(client, [data.user_id], productId)).has(data.user_id)) return null;
-  return { user_id: data.user_id, key_id: data.id, label: data.label, key_prefix: data.stream_key_prefix };
+  return {
+    user_id: data.user_id,
+    key_id: data.id,
+    label: data.label,
+    key_prefix: data.stream_key_prefix,
+    srt_passphrase: readSrtPassphrase(data),
+  };
 }
 
 /**
@@ -138,12 +163,15 @@ export async function touchStreamKey(client: DBClient, keyId: string): Promise<v
 export interface IngestSessionInsert {
   user_id: string;
   key_id: string;
-  /** `StreamKeyOwner.key_prefix` of the key it was opened with. */
+  /** The prefix of the key it was opened with: `StreamKeyOwner.key_prefix`, or `LiveSessionLookup.key_prefix` for "swl". */
   stream_key_prefix: string;
   protocol: IngestProtocol;
   remote_ip?: string | null;
   /** The ingest node that opened it (rest-api takes it from the node's key). */
   node_id: string;
+  /** live_sessions.id of a "swl" session, left out for the other protocols. At
+   *  most one open row per live session and node (23505 otherwise). */
+  live_session_id?: string;
 }
 
 /** Open a session row when a stream is authorized; returns the new session id. */

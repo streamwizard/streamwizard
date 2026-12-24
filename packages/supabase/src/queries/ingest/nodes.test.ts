@@ -1,7 +1,14 @@
 import { expect, test } from "bun:test";
 import { createClient } from "@supabase/supabase-js";
+import { createAnsweringClient } from "../../lib/test-client";
 import type { Database } from "../../types/supabase";
-import { getActiveIngestNodeHosts, listIngestNodeRegistryRows, lookupIngestNodeByApiKeyHash } from "./nodes";
+import {
+  getActiveIngestNodeHosts,
+  listIngestNodeRegistryRows,
+  listIngestNodes,
+  lookupIngestNodeByApiKeyHash,
+  updateIngestNodeSelfReport,
+} from "./nodes";
 
 const clientAnswering = (response: () => Response) =>
   createClient<Database>("http://db.test", "key", {
@@ -68,4 +75,22 @@ test("listIngestNodeRegistryRows: says which nodes are ready, and works without 
   expect(await listIngestNodeRegistryRows(database(true))).toMatchObject({ data: [{ ready_at: "2026-08-01T00:00:00Z" }], error: null });
   expect(await listIngestNodeRegistryRows(database(false))).toEqual({ data: [row], error: null } as never);
   expect(await listIngestNodeRegistryRows(failing)).toEqual({ data: null, error: "boom" });
+});
+
+test("listIngestNodes: says which build a node runs, and works without the column", async () => {
+  const row = { id: "node-1", name: "ingest-1" };
+  const withVersion = createAnsweringClient([{ data: [{ ...row, ingest_version: "1.4.0" }] }]);
+  expect(await listIngestNodes(withVersion.client)).toMatchObject({ data: [{ ingest_version: "1.4.0" }], error: null });
+  const without = createAnsweringClient([{ error: { code: "42703" } }, { data: [row] }]);
+  expect(await listIngestNodes(without.client)).toEqual({ data: [row], error: null } as never);
+  expect(without.requests[1]!.params.select).not.toContain("ingest_version");
+  expect(await listIngestNodes(failing)).toEqual({ data: null, error: "boom" });
+});
+
+test("updateIngestNodeSelfReport: writes only what the node reported, on its own row", async () => {
+  const { client, requests } = createAnsweringClient([{ data: { id: "node-1" } }]);
+  await updateIngestNodeSelfReport(client, "node-1", { ingest_version: "1.4.0" });
+  expect(requests[0]).toMatchObject({ method: "PATCH", path: "ingest_nodes", params: { id: "eq.node-1" } });
+  expect(requests[0]!.body).toEqual({ ingest_version: "1.4.0" });
+  await expect(updateIngestNodeSelfReport(failing, "node-1", {})).rejects.toMatchObject({ message: "boom" });
 });

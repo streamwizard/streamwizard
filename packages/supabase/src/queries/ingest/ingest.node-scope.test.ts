@@ -3,7 +3,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
 import { createTestClient, type TestRow } from "../../lib/test-client";
 import { endIngestSession, getIngestSessionOwnersForNode } from "./ingest";
-import { getNodesOfOpenIngestSessions } from "./node-sessions";
+import {
+  endOpenIngestSessionsForLiveSession,
+  getIngestSessionStateForNode,
+  getNodesOfOpenIngestSessions,
+} from "./node-sessions";
 
 // rest-api and ws-server run these on the service role for one ingest node:
 // a node ends and looks up only the sessions it opened itself.
@@ -47,4 +51,31 @@ test("getNodesOfOpenIngestSessions leaves out ended sessions and sessions withou
     { id: "session-d", node_id: "node-a", user_id: "u4", ended_at: "2026-01-01T00:00:00Z" },
   );
   expect(await getNodesOfOpenIngestSessions(client)).toEqual(new Map([["session-a", "node-a"], ["session-b", "node-b"]]));
+});
+
+test("getIngestSessionStateForNode answers for the node's own session, also after it ended", async () => {
+  expect(await getIngestSessionStateForNode(client, "session-a", "node-a")).toMatchObject({ user_id: "u1", ended_at: null });
+  sessions[0]!.ended_at = "2026-11-02T10:00:00.000Z";
+  expect(await getIngestSessionStateForNode(client, "session-a", "node-a")).toMatchObject({ ended_at: "2026-11-02T10:00:00.000Z" });
+  expect(await getIngestSessionStateForNode(client, "session-a", "node-b")).toBeNull();
+});
+
+test("endOpenIngestSessionsForLiveSession ends this node's open rows of that live session only", async () => {
+  const live = (id: string, node_id: string, live_session_id: string | null, ended_at: string | null = null): TestRow => ({
+    id,
+    user_id: "u1",
+    node_id,
+    live_session_id,
+    ended_at,
+  });
+  const rows = [
+    live("open", "node-a", "live-1"),
+    live("ended", "node-a", "live-1", "2026-11-02T10:00:00.000Z"),
+    live("other-node", "node-b", "live-1"),
+    live("other-session", "node-a", "live-2"),
+    live("no-session", "node-a", null),
+  ];
+  const ended = await endOpenIngestSessionsForLiveSession(createTestClient({ ingest_sessions: rows }), "live-1", "node-a");
+  expect(ended.map((row) => row.id)).toEqual(["open"]);
+  expect(rows.map((row) => row.ended_at)).toEqual([expect.any(String), "2026-11-02T10:00:00.000Z", null, null, null]);
 });

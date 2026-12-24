@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { randomBytes } from "crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { createAnsweringClient } from "../../lib/test-client";
 import type { Database } from "../../types/supabase";
 
-// Dummy key for the output-key tests, set before the crypto module first reads it.
+// Dummy key for the output-key and passphrase tests, set before the crypto module first reads it.
 process.env.TOKEN_ENCRYPTION_KEY ??= randomBytes(32).toString("hex");
 
 const { encryptToken } = await import("../../crypto");
@@ -100,6 +101,13 @@ function failingOn(table: string, tables: Record<string, Row[]>) {
   } as unknown as SupabaseClient<Database>;
 }
 
+/** The stored columns of an SRT passphrase. */
+function storedPassphrase(passphrase: string) {
+  const { ciphertext, iv, authTag } = encryptToken(passphrase);
+  return { srt_passphrase_ciphertext: ciphertext, srt_passphrase_iv: iv, srt_passphrase_tag: authTag };
+}
+const UNREADABLE = { ...storedPassphrase("a-made-up-passphrase"), srt_passphrase_tag: randomBytes(16).toString("base64") };
+
 const DAY = 24 * 60 * 60 * 1000;
 const inDays = (days: number) => new Date(Date.now() + days * DAY).toISOString();
 
@@ -154,7 +162,32 @@ describe("getStreamKeyOwner", () => {
       key_id: "key-1",
       label: "Camera 1",
       key_prefix: "sk-live",
+      srt_passphrase: null,
     });
+  });
+
+  test("a key's SRT passphrase comes along decrypted", async () => {
+    Object.assign(keys[0]!, storedPassphrase("a-made-up-passphrase"));
+    const client = fakeClient({ ingest_stream_keys: keys, user_subscriptions: [subscription()] });
+    expect(await getStreamKeyOwner(client, "sk-live", "cloud_obs")).toMatchObject({ srt_passphrase: "a-made-up-passphrase" });
+  });
+
+  test("a passphrase that can't be decrypted throws instead of answering that there is none", async () => {
+    Object.assign(keys[0]!, UNREADABLE);
+    const client = fakeClient({ ingest_stream_keys: keys, user_subscriptions: [subscription()] });
+    await expect(getStreamKeyOwner(client, "sk-live", "cloud_obs")).rejects.toThrow();
+  });
+
+  test("a key still opens on a database without the passphrase columns", async () => {
+    const { client, requests } = createAnsweringClient([
+      { error: { code: "42703" } },
+      { data: [{ id: "key-1", user_id: "u1", label: "Camera 1", stream_key_prefix: "sk-live" }] },
+      { data: [{ user_id: "u1" }] },
+    ]);
+    expect(await getStreamKeyOwner(client, "sk-live", "cloud_obs")).toMatchObject({ key_id: "key-1", srt_passphrase: null });
+    for (const request of requests.slice(0, 2)) {
+      expect(request.params).toMatchObject({ stream_key_hash: `eq.${hashStreamKey("sk-live")}`, is_active: "eq.true" });
+    }
   });
 
   test("a trialing plan with a period still running opens", async () => {
@@ -287,7 +320,31 @@ describe("getValidIngestSession", () => {
     getValidIngestSession(fakeClient(rows), sessionId, nodeId, "cloud_obs");
 
   test("an open session on the current key is valid", async () => {
-    expect(await check(tables())).toEqual({ user_id: "u1", key_id: "key-1" });
+    expect(await check(tables())).toEqual({ user_id: "u1", key_id: "key-1", srt_passphrase: null });
+  });
+
+  test("the key's current SRT passphrase comes along decrypted; one that can't be decrypted throws", async () => {
+    expect(await check(tables({}, storedPassphrase("a-made-up-passphrase")))).toMatchObject({
+      srt_passphrase: "a-made-up-passphrase",
+    });
+    await expect(check(tables({}, UNREADABLE))).rejects.toThrow();
+  });
+
+  test("a session stays valid on a database without the passphrase columns", async () => {
+    const session = { user_id: "u1", key_id: "key-1", stream_key_prefix: "aaaaaaaa" };
+    const { client, requests } = createAnsweringClient([
+      { error: { code: "42703" } },
+      { data: [{ ...session, ingest_stream_keys: { is_active: true, stream_key_prefix: "aaaaaaaa" } }] },
+      { data: [{ user_id: "u1" }] },
+    ]);
+    expect(await getValidIngestSession(client, "session-1", "node-1", "cloud_obs")).toEqual({
+      user_id: "u1",
+      key_id: "key-1",
+      srt_passphrase: null,
+    });
+    for (const request of requests.slice(0, 2)) {
+      expect(request.params).toMatchObject({ id: "eq.session-1", node_id: "eq.node-1", ended_at: "is.null" });
+    }
   });
 
   test("a key rotated since the session opened ends its validity", async () => {
