@@ -6,12 +6,14 @@ import { lookupLiveSession } from "@/modules/ingest-nodes/live-sessions";
 import type { NodeLookupResult } from "@/modules/ingest-nodes/lookup-limits";
 import { updateIngestNodeMe } from "@/modules/ingest-nodes/me";
 import { lookupPluginSession } from "@/modules/ingest-nodes/plugin-sessions";
+import { type PrivacySceneResult, switchToPrivacyScene } from "@/modules/ingest-nodes/privacy-scene";
 import {
   claimIngestNodeSchema,
   endIngestSessionSchema,
   ingestSessionStatsSchema,
   openIngestSessionSchema,
   patchIngestNodeMeSchema,
+  privacySceneSchema,
   srtPassphraseSchema,
 } from "@/modules/ingest-nodes/schemas";
 import { storeSessionStats } from "@/modules/ingest-nodes/session-stats";
@@ -41,6 +43,19 @@ const INVALID_BODY = { error: "Invalid body" };
 const REVOKED = { error: "Session not found", revoked: true };
 /** The code tells an older node that the key was refused, and not that we're busy. */
 const TOO_MANY_INVALID_KEYS = { error: "Too many invalid stream keys", code: "key_miss_limit" };
+
+/** The node stops on a 4xx and tries again after a 5xx, for 30 seconds. */
+const PRIVACY_SCENE_STATUS = {
+  not_found: 404,
+  obs_not_running: 409,
+  unknown_scene: 422,
+  failed: 500,
+  obs_unreachable: 502,
+  node_error: 502,
+  node_busy: 503,
+  node_timeout: 504,
+  obs_timeout: 504,
+} as const satisfies Record<Exclude<PrivacySceneResult, "ok">, number>;
 
 export const ingestNodeRoutes = new Hono();
 
@@ -174,6 +189,17 @@ ingestNodeRoutes.post("/sessions/:id/end", ingestNodeAuth(), async (c) => {
     return c.json({ error: "Session not found" }, 404);
   }
   return c.json({ ok: true });
+});
+
+// The phone's privacy button, when the phone can't reach its Cloud OBS itself.
+ingestNodeRoutes.post("/sessions/:id/privacy-scene", ingestNodeAuth(), async (c) => {
+  const id = parseUuid(c.req.param("id"));
+  if (!id) return c.json({ error: "Session not found" }, 404);
+  const parsed = privacySceneSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json(INVALID_BODY, 400);
+  const result = await switchToPrivacyScene(c.var.ingestNodeId, id, parsed.data.scene_uuid);
+  if (result === "ok") return c.json({ ok: true });
+  return c.json({ error: result }, PRIVACY_SCENE_STATUS[result]);
 });
 
 ingestNodeRoutes.post("/session-stats", ingestNodeAuth(), async (c) => {

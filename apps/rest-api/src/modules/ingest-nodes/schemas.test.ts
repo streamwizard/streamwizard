@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { claimIngestNodeSchema, endIngestSessionSchema, openIngestSessionSchema, patchIngestNodeMeSchema } from "./schemas";
+import { claimIngestNodeSchema, endIngestSessionSchema, openIngestSessionSchema, patchIngestNodeMeSchema, privacySceneSchema } from "./schemas";
 import { parseUuid } from "@/lib/node-schemas";
 
 describe("ingest node bodies", () => {
@@ -90,6 +90,14 @@ describe("session bodies", () => {
     expect(endIngestSessionSchema.parse({ last_bitrate_kbps: 100 }).reason).toBeUndefined();
     expect(endIngestSessionSchema.parse({ last_bitrate_kbps: 100, reason: "exploded" }).reason).toBeUndefined();
     expect(endIngestSessionSchema.parse({ last_bitrate_kbps: 100, reason: "replaced" }).reason).toBe("replaced");
+  });
+
+  test("a scene is a lower-case id; a field we don't know doesn't matter", () => {
+    const scene = "0a1b2c3d-0000-4000-8000-0000000000e1";
+    expect(privacySceneSchema.parse({ scene_uuid: scene, newer: 1 })).toEqual({ scene_uuid: scene });
+    for (const body of [null, {}, { scene_uuid: scene.toUpperCase() }, { scene_uuid: "Privacy" }]) {
+      expect(privacySceneSchema.safeParse(body).success).toBe(false);
+    }
   });
 });
 

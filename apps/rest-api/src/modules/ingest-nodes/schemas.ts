@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { sceneGuardSchema } from "@repo/obs-node-contract/command";
 import { IngestStatsPayloadSchema } from "@repo/schemas/streamwizard-events";
 import { ingestSessionEndReasonSchema } from "@repo/schemas/ws-server";
 import { claimToken, ipv4, mbCount, selfReportedIp, tailnetIpv4 } from "@/lib/node-schemas";
@@ -71,6 +72,9 @@ export const endIngestSessionSchema = z.object({
   last_bitrate_kbps: z.number().finite().nonnegative().nullable(),
   reason: ingestSessionEndReasonSchema,
 });
+
+/** POST /sessions/:id/privacy-scene. The id as the OBS nodes take it: lower case. */
+export const privacySceneSchema = z.object({ scene_uuid: sceneGuardSchema.element });
 
 const stat = z.number().finite().nullable().optional();
 
