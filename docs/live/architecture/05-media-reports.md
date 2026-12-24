@@ -125,7 +125,10 @@ rest-api closes the row, which sends `streamwizard.ingest_session_ended`.
   so independent of the media plane, and by ws-server for the Rust ingest),
   `ingest.stream_stall` (an open `ingest_sessions` row older than 2 min
   without a `kbps` > 0 point in the last 2 min, on a node that isn't
-  silent), CPU, RAM, disk, bandwidth.
+  silent), CPU, RAM, disk, bandwidth, and four on the numbers of the Rust
+  ingest's health frames: `ingest.clock_drift`, `ingest.clock_error`,
+  `ingest.sessions_refused_full` and `ingest.lookup_failures`
+  (SWIRL-151, §5.3).
 
 **Our stats, field by field** (`stats_bridge::swl_stats`; "window" = since
 the previous sample):

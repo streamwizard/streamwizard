@@ -22,6 +22,7 @@ const realMetrics = await import("@repo/metrics");
 const QUERIES = [
   "queryLatestObsNodeFields",
   "queryLatestHostSystemFields",
+  "queryHostSystemFieldSums",
   "queryLastWriteByTag",
   "queryEventsubConnectionLatest",
   "queryEventsubShardLatest",
@@ -200,6 +201,25 @@ const ingestCase = (rule: string, good: Record<string, number>): Case => ({
   good: host(good),
   outOnPurpose: { "in maintenance": maintenance, "removed": removed },
 });
+/** The clock of a node's phones: with no phone connected there is nothing to judge. */
+const clockCase = (rule: string, field: string): Case => ({
+  rule,
+  entity: "node-1",
+  missing: { "the node is silent": {} },
+  good: host({ [field]: 1 }),
+  outOnPurpose: { "no phone is connected": host({}), "in maintenance": maintenance, "removed": removed },
+});
+/** What a node counted: a health frame always has it, also when it is 0. */
+const countCase = (rule: string, field: string): Case => {
+  const counted = (nodeId: string, sums = { [field]: 0 }): World => ({ metrics: { queryHostSystemFieldSums: [{ nodeId, sums }] } });
+  return {
+    rule,
+    entity: "node-1",
+    missing: { "the node is silent": {}, "only another node reports": counted("node-2"), "the node leaves this number out": counted("node-1", { other: 1 }) },
+    good: counted("node-1"),
+    outOnPurpose: { "in maintenance": maintenance, "removed": removed },
+  };
+};
 const silentCase = (rule: string): Case => ({
   rule,
   entity: "node-1",
@@ -259,6 +279,10 @@ const CASES: Case[] = [
   ingestCase("ingest.host_mem", { mem_used_mb: 1, mem_total_mb: 100 }),
   ingestCase("ingest.bandwidth", { rx_bytes_per_sec: 1, tx_bytes_per_sec: 1 }),
   ingestCase("ingest.disk_full", { disk_used_pct: 5 }),
+  clockCase("ingest.clock_drift", "ingest_clock_drift_ppm_max"),
+  clockCase("ingest.clock_error", "ingest_clock_error_ms_max"),
+  countCase("ingest.sessions_refused_full", "ingest_sessions_refused_full"),
+  countCase("ingest.lookup_failures", "ingest_lookup_failures"),
   {
     rule: "api.service_silent",
     entity: "rest-api",

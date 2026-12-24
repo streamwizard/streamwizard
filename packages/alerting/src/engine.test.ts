@@ -80,6 +80,7 @@ mock.module("@repo/metrics", () => ({
   queryNodesReportingHealth: () => healthReporters(),
   queryIngestStreamActivity: async () => streamActivity,
   queryLatestHostSystemFields: async () => [],
+  queryHostSystemFieldSums: async () => [],
 }));
 
 const realNodeSessions = await import("@repo/supabase/queries/ingest/node-sessions");

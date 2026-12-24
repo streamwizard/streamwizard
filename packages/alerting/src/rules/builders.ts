@@ -1,6 +1,7 @@
 import {
   queryLatestObsNodeFields,
   queryLatestHostSystemFields,
+  queryHostSystemFieldSums,
   queryIngestStreamActivity,
   queryHttpErrorRateByService,
   queryHttpP95ByService,
@@ -20,6 +21,7 @@ import {
 } from "@repo/metrics";
 import type { AlertRule, Breach, Env, EnvContext, RegistryNode, RuleKnob, RuleOverrides, Severity } from "../types";
 import { NoDataError } from "./no-data";
+import { INGEST_COUNTER_WINDOW } from "./thresholds";
 
 /** Rule constructors shared by every rule group: they apply admin overrides,
  *  attach catalog metadata, and turn a fetch+compare into an AlertRule. */
@@ -264,6 +266,8 @@ export async function supabaseLatest(
 
 const obsNodes = perTick(() => queryLatestObsNodeFields("10m"));
 const ingestHosts = perTick(() => queryLatestHostSystemFields("10m"));
+const INGEST_COUNT_FIELDS = ["ingest_sessions_refused_full", "ingest_lookup_failures"] as const;
+const ingestCounts = perTick(() => queryHostSystemFieldSums(INGEST_COUNT_FIELDS, INGEST_COUNTER_WINDOW));
 
 /** Is this node expected to report? Not when it is off on purpose. */
 export const isExpectedNode = (node: RegistryNode) => node.status === "linked" && !node.maintenance;
@@ -278,11 +282,23 @@ export function obsNodeNumber(pick: (fields: Record<string, number>) => number |
   };
 }
 
+const isWatchedIngestNode = (ctx: EnvContext, id: string) => ctx.registry.ingestNodes.some((n) => n.id === id && isExpectedNode(n));
+
 /** One number per ingest host, for a threshold rule. */
 export function ingestHostNumber(pick: (fields: Record<string, number>) => number | null | undefined): NodeSamples {
   return {
     fetch: async (ctx) => (await ingestHosts(ctx)).map((host) => ({ entityId: host.nodeId, value: pick(host.fields) })),
-    watched: (ctx, id) => ctx.registry.ingestNodes.some((n) => n.id === id && isExpectedNode(n)),
+    watched: isWatchedIngestNode,
+  };
+}
+
+/** What each ingest node counted in INGEST_COUNTER_WINDOW, for a threshold rule.
+ * Every health frame has both counts, also when they are 0: a node without a
+ * number is silent, so its open alert stays open. */
+export function ingestHostCount(field: (typeof INGEST_COUNT_FIELDS)[number]): NodeSamples {
+  return {
+    fetch: async (ctx) => (await ingestCounts(ctx)).map((node) => ({ entityId: node.nodeId, value: node.sums[field] })),
+    watched: isWatchedIngestNode,
   };
 }
 
