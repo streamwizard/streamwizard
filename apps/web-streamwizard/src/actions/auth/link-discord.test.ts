@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { DiscordMemberNotFoundError } from "@repo/discord-api";
 import * as sentry from "@repo/sentry";
+import { supabaseAdmin } from "@repo/supabase/next/admin";
 import * as discordQueries from "@repo/supabase/queries/discord/discord";
 import * as userQueries from "@repo/supabase/queries/users/user";
 import * as auth from "@/lib/auth";
@@ -24,6 +25,7 @@ const realCache = { ...(await import("next/cache")) };
 mock.module("next/cache", () => ({ ...realCache, revalidatePath: () => {} }));
 
 const signedIn = spyOn(auth, "tryAuthContext");
+const startLink = spyOn(userQueries, "startDiscordLink");
 const integration = spyOn(userQueries, "getDiscordIntegrationByUserId");
 const guildSettings = spyOn(discordQueries, "getGuildSettings");
 const assignRole = spyOn(roles, "assignRole");
@@ -52,6 +54,7 @@ async function destination(action: Promise<void>): Promise<string | null> {
 beforeEach(() => {
   linkIdentity.mockReset().mockResolvedValue({ data: { url: CONSENT }, error: null });
   signedIn.mockReset().mockResolvedValue({ supabase, user: { id: ME }, broadcasterId: "1001" } as never);
+  startLink.mockReset().mockResolvedValue(undefined);
   integration.mockReset().mockResolvedValue({ data: { discord_user_id: DISCORD_ID }, error: null } as never);
   guildSettings.mockReset().mockResolvedValue({ verified_role_id: "role-1" } as never);
   assignRole.mockReset().mockResolvedValue(undefined as never);
@@ -68,6 +71,12 @@ describe("linkDiscord", () => {
     expect(returnAddress().searchParams.get("next")).toBe("/dashboard?onboarding=discord");
   });
 
+  test("first takes off what an earlier try left on the caller's account", async () => {
+    startLink.mockImplementation(async () => expect(linkIdentity).not.toHaveBeenCalled());
+    expect(await destination(linkDiscord())).toBe(CONSENT);
+    expect(startLink.mock.calls).toEqual([[supabaseAdmin, ME]]);
+  });
+
   test("leaves out a return address that isn't on this site", async () => {
     for (const next of [undefined, "https://other.example", "//other.example", "/\\other.example", { next: "/dashboard" }]) {
       expect(await destination(linkDiscord(next as string))).toBe(CONSENT);
@@ -78,14 +87,17 @@ describe("linkDiscord", () => {
   test("asks nothing of Discord for a signed-out caller", async () => {
     signedIn.mockResolvedValue(null);
     expect(await destination(linkDiscord())).toBe("/login");
+    expect(startLink).not.toHaveBeenCalled();
     expect(linkIdentity).not.toHaveBeenCalled();
   });
 
-  test("a refusal by Supabase Auth goes to the error page and is reported", async () => {
+  test("a link that can't start goes to the error page and is reported", async () => {
     const error = new Error("manual linking is off");
     linkIdentity.mockResolvedValue({ data: { url: null }, error });
     expect(await destination(linkDiscord())).toBe("/error?code=discord_link");
-    expect(report.mock.calls.map((args) => args[0])).toEqual([error]);
+    startLink.mockRejectedValue(error);
+    expect(await destination(linkDiscord())).toBe("/error?code=discord_link");
+    expect(report.mock.calls.map((args) => args[0])).toEqual([error, error]);
   });
 });
 

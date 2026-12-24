@@ -73,7 +73,8 @@ export default async function ErrorPage({
           </p>
         </CardContent>
         <CardFooter className="flex flex-col gap-2">
-          <Link href={copy.retryHref} className="w-full">
+          {/* Not prefetched: /auth/link/discord starts a link when it is requested. */}
+          <Link href={copy.retryHref} prefetch={false} className="w-full">
             <Button className="w-full">{copy.retryLabel}</Button>
           </Link>
           <Link href={discordInviteLink} target="_blank" rel="noopener noreferrer" className="w-full">

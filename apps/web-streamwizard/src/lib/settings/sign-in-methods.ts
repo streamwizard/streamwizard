@@ -29,9 +29,11 @@ function identityName(data: UserIdentity["identity_data"]): string | null {
 
 /**
  * `identity.id` is the account's id at the provider, `identity_id` the id of
- * the row itself. `broadcasterId` is null without a Twitch link.
+ * the row itself. `broadcasterId` is null without a Twitch link. A Discord
+ * whose link isn't finished doesn't sign in, so it is left out.
  */
-export function toSignInMethods(identities: UserIdentity[], broadcasterId: string | null): SignInMethod[] {
+export function toSignInMethods(allIdentities: UserIdentity[], broadcasterId: string | null): SignInMethod[] {
+  const identities = allIdentities.filter((identity) => identity.identity_data?.link_finished !== false);
   return identities.map((identity) => ({
     id: identity.identity_id,
     provider: identity.provider,

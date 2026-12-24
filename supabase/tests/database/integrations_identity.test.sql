@@ -7,6 +7,11 @@ BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
 SELECT plan(20);
 
+-- link_discord_integration still finishes a link by itself here, as in the first
+-- day of 20270226210000. A database that is older than that stopped doing so.
+CREATE OR REPLACE FUNCTION public.previous_web_app_finishes_links() RETURNS boolean
+  LANGUAGE sql STABLE SET search_path = '' AS 'SELECT true';
+
 -- Two Twitch signups. The signup triggers write users, integrations and
 -- integrations_twitch from the OAuth metadata.
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES

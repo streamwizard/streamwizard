@@ -7325,6 +7325,10 @@ export type Database = {
         Args: { p_older_than?: string }
         Returns: number
       }
+      finish_discord_link: {
+        Args: { p_discord_user_id: string; p_email?: string; p_user_id: string }
+        Returns: undefined
+      }
       get_all_clips_with_folders: {
         Args: never
         Returns: {
@@ -7619,6 +7623,7 @@ export type Database = {
         Args: { p_body: string; p_content_id: string; p_id: string }
         Returns: string
       }
+      previous_web_app_finishes_links: { Args: never; Returns: boolean }
       prune_workflow_revisions: {
         Args: { p_workflow_id?: string }
         Returns: number
@@ -7645,7 +7650,12 @@ export type Database = {
         Args: { p_guild_id: string; p_member_count: number; p_user_id: string }
         Returns: number
       }
+      refresh_sign_in_providers: {
+        Args: { p_user_ids: string[] }
+        Returns: undefined
+      }
       release_platform_event_locks: { Args: never; Returns: number }
+      remove_unfinished_discord_links: { Args: never; Returns: number }
       report_reader_comment: { Args: { p_id: string }; Returns: string }
       reserve_user_asset: {
         Args: {
@@ -7709,6 +7719,7 @@ export type Database = {
         Args: { p_actor: string; p_content_id: string; p_open: boolean }
         Returns: string
       }
+      start_discord_link: { Args: { p_user_id: string }; Returns: undefined }
       strip_hidden_characters: { Args: { p_text: string }; Returns: string }
       strip_platform_event_text: {
         Args: { p_keys: string[]; p_payload: Json }

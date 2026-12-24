@@ -30,7 +30,7 @@ const NO_MATCH_COPY =
 const REASON_COPY: Record<Provider, Record<string, string>> = {
   discord: {
     missing_code: "Discord didn't send back a login code. The link probably expired before you clicked it.",
-    exchange_failed: "That Discord code didn't check out on our end. Try connecting again.",
+    exchange_failed: "This connection was started in another browser, or more than five minutes ago, so we didn't save it. Start again from your own StreamWizard settings. If your Discord shows as taken, wait ten minutes and try again.",
     missing_identity: "Discord didn't hand over enough profile info for us to link your account.",
     link_failed: "We had your Discord info but couldn't save the connection. That's on us.",
     already_linked: "That Discord account is already connected to a different StreamWizard account. Disconnect it there first, or use a different Discord account.",
@@ -110,7 +110,8 @@ export default async function AuthCodeErrorPage({
           </p>
         </CardContent>
         <CardFooter className="flex flex-col gap-2">
-          <Link href={retryHref} className="w-full">
+          {/* Not prefetched: /auth/link/discord starts a link when it is requested. */}
+          <Link href={retryHref} prefetch={false} className="w-full">
             <Button className="w-full">Try connecting again</Button>
           </Link>
           <Link href={discordInviteLink} target="_blank" rel="noopener noreferrer" className="w-full">

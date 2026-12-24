@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, mock, spyOn, test } from "bun:test";
-import { DiscordApi, editDiscordChannelMessage, executeDiscordWebhook, sendDiscordChannelMessage, sendDiscordDirectMessage } from "./index";
+import { DiscordApi, editDiscordChannelMessage, executeDiscordWebhook, getDiscordTokenOwner, sendDiscordChannelMessage, sendDiscordDirectMessage } from "./index";
 
 // A Discord that takes a request and never answers it, on this computer.
 const silent = Bun.serve({ port: 0, idleTimeout: 0, fetch: () => new Promise<Response>(() => {}) });
@@ -36,6 +36,7 @@ const calls: [string, () => Promise<unknown>][] = [
   ["look a ban up", () => api.members.isBanned("2")],
   ["read a member", () => api.guilds.getMember("2")],
   ["make a role", () => api.guilds.createRole({ name: "Live" })],
+  ["ask whose token it is", () => getDiscordTokenOwner("token")],
   ["post in a channel", () => sendDiscordChannelMessage("4", message)],
   ["edit a message", () => editDiscordChannelMessage("4", "5", message)],
   ["open a direct message", () => sendDiscordDirectMessage("2", message)],

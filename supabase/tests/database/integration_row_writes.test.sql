@@ -7,6 +7,11 @@ BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
 SELECT plan(34);
 
+-- link_discord_integration still finishes a link by itself here, as in the first
+-- day of 20270226210000. A database that is older than that stopped doing so.
+CREATE OR REPLACE FUNCTION public.previous_web_app_finishes_links() RETURNS boolean
+  LANGUAGE sql STABLE SET search_path = '' AS 'SELECT true';
+
 -- Two Twitch signups; the signup triggers write users, integrations and
 -- integrations_twitch.
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
@@ -104,7 +109,7 @@ RESET ROLE;
 
 -- Identities with long or missing fields ---------------------------------------------
 UPDATE auth.identities SET identity_data = jsonb_build_object(
-    'sub', '971900000000000202', 'full_name', repeat('n', 150), 'avatar_url', 'https://example.com/' || repeat('a', 600))
+    'link_finished', true, 'sub', '971900000000000202', 'full_name', repeat('n', 150), 'avatar_url', 'https://example.com/' || repeat('a', 600))
   WHERE provider = 'discord' AND provider_id = '971900000000000202';
 
 SET LOCAL ROLE authenticated;

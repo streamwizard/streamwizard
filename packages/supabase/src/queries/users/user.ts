@@ -144,13 +144,28 @@ export async function getAllDiscordIntegrations(client: DBClient) {
 }
 
 /**
- * Links one of the signed-in user's own Discord identities (RLS client: the
- * function reads the caller from the session). The name and picture are read
- * from that identity in the database, so only the id is passed.
+ * Before the account starts a Discord link: takes off what an earlier try left
+ * behind, because Supabase Auth refuses a Discord that is on the account
+ * already. Service role, with the id from the session.
  */
-export async function linkDiscordIntegration(client: DBClient, discordUserId: string) {
-  const { error } = await client.rpc("link_discord_integration", { p_discord_user_id: discordUserId });
+export async function startDiscordLink(client: DBClient, userId: string) {
+  const { error } = await client.rpc("start_discord_link", { p_user_id: userId });
+  if (error) throw error;
+}
 
+/**
+ * Links a Discord account that was approved for this user. Until then it
+ * doesn't sign in, and after five minutes it comes off the account. Service
+ * role: only the callback knows that the browser that started the link came
+ * back, and which Discord it came back with. The name and picture are read
+ * from the identity in the database, which has no address until this adds it.
+ */
+export async function finishDiscordLink(client: DBClient, userId: string, discord: { id: string; email: string | null }) {
+  const { error } = await client.rpc("finish_discord_link", {
+    p_user_id: userId,
+    p_discord_user_id: discord.id,
+    p_email: discord.email ?? undefined,
+  });
   if (error) throw error;
 }
 

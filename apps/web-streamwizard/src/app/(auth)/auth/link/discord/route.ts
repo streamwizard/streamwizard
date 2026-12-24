@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@repo/supabase/next/server";
 import { reportError } from "@repo/sentry";
 import { env } from "@/lib/env";
+import { discordConsentUrl } from "@/server/discord/link";
 
 export async function GET(request: Request) {
   // Same origin handling as the callback routes: behind the proxy the
@@ -21,20 +22,10 @@ export async function GET(request: Request) {
     return NextResponse.redirect(`${origin}/login?next=${encodeURIComponent("/auth/link/discord")}`);
   }
 
-  const { error, data } = await supabase.auth.linkIdentity({
-    provider: "discord",
-    options: {
-      redirectTo: `${origin}/auth/callback/discord`,
-      // The Verified Member role is granted directly by the bot once we have
-      // the user's Discord ID, so we only need enough scope to link the identity.
-      scopes: "identify",
-    },
-  });
-
-  if (error) {
-    reportError(error, "auth/link/discord: linkIdentity failed");
+  try {
+    return NextResponse.redirect(await discordConsentUrl(supabase, userData.user.id, `${origin}/auth/callback/discord`));
+  } catch (error) {
+    reportError(error, "auth/link/discord: the link didn't start");
     return NextResponse.redirect(`${origin}/error?code=discord_link`);
   }
-
-  return NextResponse.redirect(data.url);
 }
