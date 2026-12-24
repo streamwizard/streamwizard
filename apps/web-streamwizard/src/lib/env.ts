@@ -129,6 +129,9 @@ export const env = createEnv({
     NEXT_PUBLIC_OBS_PULL_HOST: z.string().min(1).optional(),
     // SRT latency of the OBS pull from the ingest node (lib/obs/obs-irl.ts).
     NEXT_PUBLIC_OBS_PULL_LATENCY_MS: z.coerce.number().int().positive().optional(),
+    // "off" gives a new Cloud OBS the SRT Media Source, also when its OBS has
+    // the StreamWizard plugin (lib/obs/add-irl-source.ts).
+    NEXT_PUBLIC_OBS_PLUGIN_SOURCES: z.enum(["on", "off"]).default("on"),
   },
   runtimeEnv: {
     NODE_ENV: process.env.NODE_ENV,
@@ -184,6 +187,7 @@ export const env = createEnv({
     NEXT_PUBLIC_INGEST_HOST: process.env.NEXT_PUBLIC_INGEST_HOST,
     NEXT_PUBLIC_OBS_PULL_HOST: process.env.NEXT_PUBLIC_OBS_PULL_HOST,
     NEXT_PUBLIC_OBS_PULL_LATENCY_MS: process.env.NEXT_PUBLIC_OBS_PULL_LATENCY_MS,
+    NEXT_PUBLIC_OBS_PLUGIN_SOURCES: process.env.NEXT_PUBLIC_OBS_PLUGIN_SOURCES,
   },
   skipValidation: !!process.env.SKIP_ENV_VALIDATION,
   emptyStringAsUndefined: true,
