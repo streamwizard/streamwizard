@@ -7,10 +7,10 @@ import { describeError } from "@repo/sentry/safe-error";
 import { TwitchApi } from "@repo/twitch-api";
 import { readDefinition } from "@repo/workflows/definition/migrate";
 import type { Metadata } from "next";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { WorkflowBuilder } from "@/components/workflows/builder/workflow-builder";
 import { RunHistory } from "@/components/workflows/history/run-history";
-import { tryAuthContext } from "@/lib/auth";
+import { getPageAuthContext } from "@/lib/auth";
 import { toRunHistory } from "@/lib/workflows/history";
 import { loadStepProducts, loadWorkflowLimits } from "@/lib/workflows/limits";
 
@@ -38,8 +38,7 @@ async function loadRewards(broadcasterId: string, scopes: string[] | null) {
 }
 
 export default async function EditWorkflowPage({ params }: { params: Promise<{ id: string }> }) {
-  const ctx = await tryAuthContext();
-  if (!ctx) redirect("/login");
+  const ctx = await getPageAuthContext();
   const id = guidSchema.safeParse((await params).id);
   if (!id.success) notFound();
 

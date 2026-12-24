@@ -8,7 +8,8 @@ import * as auth from "@/lib/auth";
 import * as tracking from "@/lib/tracking/track";
 
 // Which analytics events the workflow actions send: one per thing that
-// happened, none for what failed, and nothing in them a streamer typed.
+// happened, one action_failed for what failed, and nothing in them a streamer
+// typed.
 
 const WORKFLOW = "4a1f0c2e-8b7d-4c3a-9e5f-1d2c3b4a5e6f";
 const SHARED = "9b2c1d3e-1a2b-4c3d-8e4f-5a6b7c8d9e0f";
@@ -103,7 +104,10 @@ test("a new workflow says where it came from, what starts it and how many the ac
 test("one workflow too many counts as reaching the limit, not as made", async () => {
   count = 3;
   await manage.createBlankWorkflow("twitch.raid", "UTC");
-  expect(events).toEqual([{ event: "workflow_limit_hit", properties: { limit: "workflows" } }]);
+  expect(events).toEqual([
+    { event: "workflow_limit_hit", properties: { limit: "workflows" } },
+    { event: "action_failed", properties: { area: "workflows", error_code: "refused" } },
+  ]);
 });
 
 test("a save lists the kinds of steps", async () => {
@@ -153,7 +157,7 @@ test("testing, sharing and deleting are counted once they worked", async () => {
   ]);
 });
 
-test("what fails isn't counted", async () => {
+test("what fails is only counted as an error", async () => {
   engineUp = false;
   refusal = new Error("the database is away");
   await tryWorkflow(WORKFLOW);
@@ -162,7 +166,12 @@ test("what fails isn't counted", async () => {
   await save(chat("Hi"));
   await manage.setWorkflowEnabled(WORKFLOW, true);
   await manage.deleteWorkflow(WORKFLOW);
-  expect(events).toEqual([]);
+  expect(events).toEqual(
+    ["refused", "refused", "refused", "unknown", "unknown", "refused"].map((error_code) => ({
+      event: "action_failed",
+      properties: { area: "workflows", error_code },
+    })),
+  );
 });
 
 test("nothing the streamer typed is in an event", async () => {

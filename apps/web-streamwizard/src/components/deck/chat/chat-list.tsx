@@ -6,6 +6,7 @@ import type { ChatAssets } from "@repo/ui/chat";
 import { ArrowDown, MessageSquare } from "lucide-react";
 import type { ChatEntry } from "@/hooks/deck/use-deck-chat-room";
 import { ChatRow } from "@/components/deck/chat/chat-row";
+import { countNewEntries } from "@/components/deck/chat/count-new-entries";
 
 /**
  * The scrolling chat pane.
@@ -37,7 +38,7 @@ export function ChatList({
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [pinned, setPinned] = useState(true);
   const [missed, setMissed] = useState(0);
-  const lastCountRef = useRef(entries.length);
+  const lastShownIdRef = useRef(entries.at(-1)?.id);
 
   const scrollToBottom = useCallback(() => {
     const el = scrollerRef.current;
@@ -56,14 +57,14 @@ export function ChatList({
   // Layout effect, not effect: the scroll happens in the same frame as the new
   // rows paint, so the list never visibly jumps.
   useLayoutEffect(() => {
-    const added = entries.length - lastCountRef.current;
-    lastCountRef.current = entries.length;
+    const added = countNewEntries(entries, lastShownIdRef.current);
+    lastShownIdRef.current = entries.at(-1)?.id;
     if (pinned) {
       scrollToBottom();
     } else if (added > 0) {
       setMissed((count) => count + added);
     }
-  }, [entries.length, pinned, scrollToBottom]);
+  }, [entries, pinned, scrollToBottom]);
 
   // Emote and badge images have explicit dimensions, so they don't reflow — but
   // the very first paint can still land before the scroller has its height.

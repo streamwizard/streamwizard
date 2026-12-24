@@ -1,9 +1,10 @@
 "use client";
 
 import { useRef, useEffect, useState } from "react";
+import { formatDuration } from "@/lib/format";
 import { parseDuration } from "@/lib/twitch/twitch-video";
 import { useVideoPlayerStore } from "@/stores/video-dialog-store";
-import { secondsToPercent as toPercent, getSecondsFromPosition } from "./timeline-utils";
+import { secondsToPercent as toPercent, getSecondsFromPosition, seekTimeForKey } from "./timeline-utils";
 import { ZoomControls } from "./zoom-controls";
 import { TimelineRuler } from "./timeline-ruler";
 import { TimelineSegments } from "./timeline-segments";
@@ -411,15 +412,24 @@ export function VideoTimeline({
     setIsPanning(true);
   };
 
+  const seekDisabled = disabled || totalSeconds === 0 || isSeekDisabled;
+
   // Handle click on timeline
   const handleTimelineClick = (e: React.MouseEvent<HTMLDivElement>) => {
     // Prevent click from firing if we just finished dragging
-    if (disabled || totalSeconds === 0 || dragging || justFinishedDraggingRef.current || isSeekDisabled) {
+    if (seekDisabled || dragging || justFinishedDraggingRef.current) {
       return;
     }
 
     const seekTime = getSecondsFromPosition(e.clientX, trackRef.current, viewStart, visibleDuration);
     seek(Math.max(0, Math.min(totalSeconds, seekTime)));
+  };
+
+  const handleTimelineKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const seekTime = seekTimeForKey(e.key, currentTime, totalSeconds);
+    if (seekDisabled || seekTime === null) return;
+    e.preventDefault();
+    seek(seekTime);
   };
 
   // Calculate progress and clip percentages
@@ -479,6 +489,20 @@ export function VideoTimeline({
 
           {/* Event markers */}
           <EventMarkers events={visibleEvents} secondsToPercent={secondsToPercent} disabled={disabled} />
+
+          {/* The timeline for a keyboard. The mouse goes through it, to the track that also pans and zooms. */}
+          <div
+            role="slider"
+            tabIndex={0}
+            aria-label="Position in the VOD"
+            aria-valuemin={0}
+            aria-valuemax={totalSeconds}
+            aria-valuenow={Math.floor(currentTime)}
+            aria-valuetext={formatDuration(Math.floor(currentTime))}
+            aria-disabled={seekDisabled}
+            onKeyDown={handleTimelineKey}
+            className="pointer-events-none absolute inset-0 rounded-md outline-hidden ring-inset focus-visible:ring-2 focus-visible:ring-ring"
+          />
         </div>
       </TimelineContextMenu>
 

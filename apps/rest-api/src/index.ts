@@ -11,8 +11,10 @@ import { createApp } from "@/app";
 import { backgroundWork } from "@/lib/background-work";
 import { unsetNodeInfluxTokens } from "@/lib/node-influx";
 import { kidsWithoutSigner } from "@/lib/node-token-jwks";
+import { jobStatuses, onlyWith, startJobs } from "@/lib/job-list";
 import { createShutdown } from "@/lib/shutdown";
 import { twitchDisconnects } from "@/modules/accounts/twitch-disconnects";
+import { analyticsRetention } from "@/modules/analytics-retention/jobs";
 import { appSubscriptions } from "@/modules/eventsub/app-subscriptions";
 import { resumePendingOnline } from "@/modules/eventsub/resume-online";
 import { viewerCountPoller } from "@/modules/streams/viewer-count-poller";
@@ -22,6 +24,7 @@ import { backupPoller } from "@/modules/backups/poller";
 import { assetReconciler } from "@/jobs/asset-reconciler";
 import { bannedAccounts } from "@/jobs/banned-accounts";
 import { inactiveAccounts } from "@/jobs/inactive-accounts";
+import { planChanges } from "@/jobs/plan-changes";
 import { obsStorageSweeper } from "@/modules/obs-nodes/storage-sweeper";
 import { cmsScheduler } from "@/jobs/cms-scheduler";
 import { emptyCmsDrafts } from "@/modules/cms/empty-drafts";
@@ -35,7 +38,7 @@ import { workflowIntake } from "@/modules/workflows/intake";
 
 initMetrics(BUCKETS.restApi);
 
-const app = createApp();
+const app = createApp(() => jobStatuses(jobs, env));
 
 const server = Bun.serve({
   fetch: app.fetch,
@@ -56,7 +59,10 @@ if (unnamedKids.length > 0) {
   console.warn(`[node-token] NODE_TOKEN_PUBLIC_JWKS keys without svc: ${unnamedKids.join(", ")}. See the @repo/node-token README`);
 }
 
-// Every job of this process. One that is null is off: its env isn't set.
+const R2_SETTINGS = ["R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_ASSETS_BUCKET"] as const;
+
+// Every job of this process. One in onlyWith() is off until its settings are
+// there; the log and web-admin's API page say which those are.
 const jobs = [
   // Pollers live in memory only; picks up streams that were live across the restart.
   viewerCountPoller,
@@ -64,67 +70,59 @@ const jobs = [
   // keeps integrations_twitch.twitch_scopes current for the scope prompts.
   twitchTokenValidator,
   // The Discord live role is event-driven; this pass fixes what a restart or a
-  // settings change in web-admin left behind. No-op without the Discord env.
-  liveRoleSweeper,
-  // Proxmox backup monitoring. Needs the PBS env vars.
-  backupPoller,
+  // settings change in web-admin left behind.
+  onlyWith(env.DISCORD_BOT_TOKEN && env.DISCORD_GUILD_ID ? liveRoleSweeper : null, "discord-live-role", ["DISCORD_BOT_TOKEN", "DISCORD_GUILD_ID"]),
+  // Proxmox backup monitoring.
+  onlyWith(backupPoller, "backup-poller", ["PBS_URL", "PBS_NAMESPACE", "PBS_TOKEN_ID", "PBS_TOKEN_SECRET"]),
   // Blog and guides: scheduled posts go live, failed cache refreshes retry.
   // Always on; the cache refresh is skipped without CMS_SITE_URL + secret.
   cmsScheduler,
-  // Media library hygiene: abandoned uploads and R2 objects with no row. Needs
-  // the R2 env vars.
-  assetReconciler,
-  // Blog and guide images whose upload was never finished. Needs the R2 env vars.
-  unfinishedCmsUploads,
-  // The old files of images that were replaced, 30 days later. Needs the R2 env vars.
-  replacedCmsFiles,
-  // Image copies of Discord tickets whose conversation was purged after 12
-  // months. Needs the R2 env vars.
-  purgedTicketFiles,
+  // Media library hygiene: abandoned uploads and R2 objects with no row.
+  onlyWith(assetReconciler, "asset-reconciler", R2_SETTINGS),
+  // Blog and guide images whose upload was never finished.
+  onlyWith(unfinishedCmsUploads, "cms-unfinished-uploads", R2_SETTINGS),
+  // The old files of images that were replaced, 30 days later.
+  onlyWith(replacedCmsFiles, "cms-replaced-files", R2_SETTINGS),
+  // Image copies of Discord tickets whose conversation was purged after 12 months.
+  onlyWith(purgedTicketFiles, "discord-ticket-files", R2_SETTINGS),
   // Blog and guide preview links that ended a while ago. Always on.
   endedPreviewLinks,
   // Blog and guide drafts nobody put anything in, to the trash after a day. Always on.
   emptyCmsDrafts,
-  // How posts are read, counted in PostHog once a day for web-admin. Needs the
-  // project id and the key to read with.
-  contentStats,
+  // How posts are read, counted in PostHog once a day for web-admin.
+  onlyWith(contentStats, "cms-content-stats", ["POSTHOG_PROJECT_ID", "POSTHOG_READ_API_KEY"]),
+  // Plans that started, changed or ended, told to PostHog once each. Always on.
+  planChanges,
   // Cloud OBS storage folders whose instance row is gone (an account deletion
-  // while the node was down). Daily. Needs OBS_STORAGE_SWEEP_ENABLED.
-  obsStorageSweeper,
+  // while the node was down). Daily.
+  onlyWith(obsStorageSweeper, "obs-storage-sweeper", ["OBS_STORAGE_SWEEP_ENABLED"]),
   // Permanently banned accounts: deleted 90 days after the ban was recorded,
-  // keeping only the ban record (GDPR F29). Needs BANNED_ACCOUNT_DELETION_ENABLED.
-  bannedAccounts,
+  // keeping only the ban record (GDPR F29).
+  onlyWith(bannedAccounts, "banned-accounts", ["BANNED_ACCOUNT_DELETION_ENABLED"]),
   // Accounts with no activity for 24 months: a warning email, then deletion
-  // 30 days later. Needs INACTIVE_ACCOUNT_DELETION_ENABLED and the PostHog
-  // messaging variables, so nobody goes without a warning.
-  inactiveAccounts,
+  // 30 days later. Needs the PostHog messaging settings too, so nobody goes
+  // without a warning.
+  onlyWith(inactiveAccounts, "inactive-accounts", [
+    "INACTIVE_ACCOUNT_DELETION_ENABLED",
+    "POSTHOG_PROJECT_ID",
+    "POSTHOG_MESSAGING_API_KEY",
+  ]),
   // Users who disconnected StreamWizard on Twitch: an email, then deletion 7
-  // days later unless they sign in again. Needs the PostHog messaging variables.
-  twitchDisconnects,
+  // days later unless they sign in again.
+  onlyWith(twitchDisconnects, "twitch-disconnects", ["POSTHOG_PROJECT_ID", "POSTHOG_MESSAGING_API_KEY"]),
+  // Analytics profiles nobody used for 12 months, deleted in PostHog. Daily.
+  onlyWith(analyticsRetention, "analytics-retention", ["POSTHOG_PROJECT_ID", "POSTHOG_DELETE_API_KEY"]),
   // The EventSub subscriptions about the app itself, such as the one that
   // reports those disconnects. Needs an HTTPS address.
-  appSubscriptions,
-  // StreamWizard's own social channel stats, every 6 h. Needs a platform's
-  // credentials (YOUTUBE_* for now).
-  socialStatsSync,
-].filter((job) => job !== null);
+  onlyWith(appSubscriptions, "app-subscriptions", ["STREAMWIZARD_API_URL"]),
+  // StreamWizard's own social channel stats, every 6 h.
+  onlyWith(socialStatsSync, "social-stats", ["YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET", "YOUTUBE_REFRESH_TOKEN"]),
+];
+const runningJobs = startJobs(jobs, env);
 
-for (const job of jobs) {
-  job.start();
-  console.log(`[${job.name}] active`);
-}
 // The streams that went live just before the restart, which Twitch didn't list
 // yet. The viewer poller only picks up the ones already marked live.
 backgroundWork.run("eventsub.resume-online", resumePendingOnline());
-if (!contentStats) {
-  console.log("[cms-content-stats] off: set POSTHOG_PROJECT_ID and POSTHOG_READ_API_KEY to count how posts are read");
-}
-if (!inactiveAccounts && env.INACTIVE_ACCOUNT_DELETION_ENABLED === "true") {
-  console.warn("[inactive-accounts] off: set POSTHOG_PROJECT_ID and POSTHOG_MESSAGING_API_KEY to send the warnings");
-}
-if (!twitchDisconnects) {
-  console.warn("[twitch-disconnects] off: set POSTHOG_PROJECT_ID and POSTHOG_MESSAGING_API_KEY; until then nobody is deleted after a Twitch disconnect");
-}
 console.log(`[metrics] ${isMetricsEnabled() ? "active — sending to " + env.INFLUXDB_URL : "disabled — set INFLUXDB_* env vars to enable"}`);
 const unsetNodeTokens = unsetNodeInfluxTokens();
 if (unsetNodeTokens.length > 0) {
@@ -135,7 +133,7 @@ if (unsetNodeTokens.length > 0) {
 // running work and queued Sentry events die with it.
 const shutdown = createShutdown({
   stopServer: () => server.stop(),
-  jobs,
+  jobs: runningJobs,
   background: backgroundWork,
   flushes: [
     // Together, so stopping stays within the time Docker gives it.

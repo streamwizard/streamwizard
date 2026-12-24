@@ -30,6 +30,29 @@ export type Database = {
         }
         Relationships: []
       }
+      account_visits: {
+        Row: {
+          last_visit_on: string
+          user_id: string
+        }
+        Insert: {
+          last_visit_on: string
+          user_id: string
+        }
+        Update: {
+          last_visit_on?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "account_visits_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       alert_events: {
         Row: {
           created_at: string
@@ -5071,6 +5094,24 @@ export type Database = {
           },
         ]
       }
+      reported_plans: {
+        Row: {
+          plan_id: string
+          product_id: string
+          user_id: string
+        }
+        Insert: {
+          plan_id: string
+          product_id: string
+          user_id: string
+        }
+        Update: {
+          plan_id?: string
+          product_id?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       setup_blocker_responses: {
         Row: {
           answer: string | null
@@ -7181,6 +7222,12 @@ export type Database = {
         }
         Returns: string
       }
+      count_account_visit: {
+        Args: { p_user_id: string }
+        Returns: {
+          days_since_last_visit: number
+        }[]
+      }
       count_reader_comments_to_review: {
         Args: never
         Returns: {
@@ -7619,6 +7666,16 @@ export type Database = {
         Returns: {
           commands_added: number
           returned_channel_id: string
+        }[]
+      }
+      take_plan_changes: {
+        Args: { p_limit?: number }
+        Returns: {
+          email: string
+          plan: string
+          previous_plan: string
+          reason: string
+          user_id: string
         }[]
       }
       ticket_stats_by_category: {

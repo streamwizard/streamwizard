@@ -1,10 +1,12 @@
 import { queryHttpRequestCount } from "@repo/metrics";
+import { BackgroundJobs } from "@/components/http/background-jobs";
 import { HttpRequestChart } from "@/components/http/http-request-chart";
 import { HttpRouteTable } from "@/components/http/http-route-table";
 import { MetricsUnavailable } from "@/components/shared/metrics-unavailable";
 import { PageHeader } from "@/components/shared/page/page-header";
 import { StatCard } from "@/components/shared/stat-card";
 import { StatGrid } from "@/components/shared/stat-grid";
+import { getBackgroundJobs } from "@/lib/http/background-jobs";
 import { fetchHttpMetrics } from "@/lib/http/http-metrics";
 
 export const dynamic = "force-dynamic";
@@ -16,12 +18,13 @@ const STATS_WINDOW = "Last 24 hours, at page load";
 
 export default async function HttpDashboard() {
   // Null, not zero, for what couldn't be read: zeros would read as "no traffic".
-  const [{ requests, routeStats }, counts] = await Promise.all([
+  const [{ requests, routeStats }, counts, jobs] = await Promise.all([
     fetchHttpMetrics(STATS_RANGE, "1h"),
     queryHttpRequestCount(STATS_RANGE).catch((error) => {
       console.warn("[http request count]", error);
       return null;
     }),
+    getBackgroundJobs(),
   ]);
 
   // Real request counts, not the number of aggregated points on the chart.
@@ -38,7 +41,7 @@ export default async function HttpDashboard() {
     <div className="space-y-6">
       <PageHeader
         title="API"
-        description="Requests, latency and errors for rest-api. The stat cards cover the last 24 hours and load once. The chart and routes follow the header range and refresh."
+        description="Requests, latency and errors for rest-api. The stat cards cover the last 24 hours and load once. The chart and routes follow the header range and refresh. Below them: the jobs it runs by itself."
       />
 
       {[requests, routeStats, counts].includes(null) && <MetricsUnavailable />}
@@ -51,6 +54,7 @@ export default async function HttpDashboard() {
 
       <HttpRequestChart initialData={requests} />
       <HttpRouteTable initialData={routeStats} />
+      <BackgroundJobs jobs={jobs} />
     </div>
   );
 }

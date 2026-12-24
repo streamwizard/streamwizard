@@ -1,4 +1,5 @@
 import type { EventMap } from "@repo/posthog";
+import { PRODUCT_AREAS } from "@/lib/tracking/product-area";
 
 /*
  * The events a browser may report through POST /api/activity, each with the
@@ -47,6 +48,13 @@ function obsLocation(input: Input): { location: (typeof OBS_LOCATIONS)[number] }
 }
 
 export const RELAYED_EVENTS = {
+  // The days since the last visit come from our own table, not from the
+  // browser: the route fills them in, or leaves the visit out when today was
+  // already counted.
+  account_active: (input) => {
+    const area = oneOf(input.area, PRODUCT_AREAS);
+    return area ? { area, days_since_last_visit: null } : null;
+  },
   overlay_url_copied: (input) => {
     const overlay_id = text(input.overlay_id, ID);
     const location = oneOf(input.location, OVERLAY_URL_LOCATIONS);

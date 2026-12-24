@@ -72,6 +72,8 @@ type WorkflowBuilderState = {
   setMoving(id: string | null): void;
   /** Saves a step's settings. Taking away a path with steps on it asks first. */
   setConfig(id: string, config: Record<string, unknown>): void;
+  /** Changes one setting, from what the step holds by then: a late answer never takes back a newer change. */
+  changeSetting(id: string, key: string, change: (now: unknown) => unknown): void;
   losing: LosingSteps | null;
   /** Asks for an OK before `onConfirm` takes steps away; null closes the question. */
   askLosing(losing: LosingSteps | null): void;
@@ -205,6 +207,13 @@ export const useWorkflowBuilderStore = create<WorkflowBuilderState>((set, get) =
       const field = changedField(definition.nodes.find((n) => n.id === id)?.config, config);
       if (field === null) apply(next);
       else edit(`${id}:config.${field}`, next);
+    },
+    changeSetting: (id, key, change) => {
+      const node = get().definition.nodes.find((n) => n.id === id);
+      if (!node) return;
+      const { [key]: now, ...rest } = node.config;
+      const value = change(now);
+      get().setConfig(id, value === undefined ? rest : { ...node.config, [key]: value });
     },
     rename: (id, label) => edit(`${id}:name`, renameStep(get().definition, id, label)),
     setIfFails: (id, choice) => commitPaths(setIfFails(get().definition, id, choice)),

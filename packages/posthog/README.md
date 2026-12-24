@@ -1,6 +1,8 @@
 # @repo/posthog
 
-Product analytics with [PostHog](https://posthog.com): which features people use. The events hold no personal data.
+Product analytics with [PostHog](https://posthog.com): which features people use.
+
+Events hold ids, counts and our own fixed words, never a name, an email address or typed text. The profile of an account does hold its email address and Twitch display name, because we send our emails through PostHog. The server puts them there whatever someone answered on the cookie banner, and takes them off when the account is deleted. The [privacy policy](../../apps/web-streamwizard/src/components/legal/privacy-policy-content.tsx) says so too.
 
 ## What you can import
 

@@ -12,6 +12,7 @@ import { firstClipPageHref, isPastLastClipPage, parseClipPage, parseClipPageSize
 import { parseClipView } from "@/lib/clips/clip-view";
 import { findFolderByUrlSegments, getFolderBreadcrumb, getFolderUrl } from "@/lib/clips/clip-folders";
 import { normalizeClipsWithFolders } from "@/lib/clips/clips-with-folders";
+import { getSessionUser } from "@/lib/session";
 import { ClipSearchParams } from "@/types/pages";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -27,11 +28,9 @@ export default async function Page({ params, searchParams }: PageProps) {
   const folderSegments = (await params).folder;
   const parsedSearchParams = await searchParams;
   const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getUser();
+  const user = await getSessionUser();
 
-  const { data: folders } = auth.user
-    ? await getClipFolders(supabase, auth.user.id)
-    : { data: null };
+  const { data: folders } = await getClipFolders(supabase, user.id);
   const currentFolder = folders ? findFolderByUrlSegments(folderSegments, folders) : undefined;
   const folderHref = currentFolder?.href;
 

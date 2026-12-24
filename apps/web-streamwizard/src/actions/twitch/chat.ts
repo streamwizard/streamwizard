@@ -1,8 +1,8 @@
 "use server";
 
 import { TwitchApi } from "@repo/twitch-api";
+import { reportActionError } from "@/lib/action-error";
 import { track } from "@/lib/tracking/track";
-import { reportError } from "@repo/sentry";
 import { tryAuthContext } from "@/lib/auth";
 import { deckChatMessageSchema } from "@/schemas/twitch";
 
@@ -49,7 +49,7 @@ export async function sendDeckChatMessage(
     await track("deck_chat_sent", {}, ctx.user);
     return { ok: true, messageId: sent?.message_id };
   } catch (error) {
-    reportError(error, "sendDeckChatMessage");
+    reportActionError(error, "twitch.send-chat");
     return { ok: false, error: "Couldn't send that message" };
   }
 }

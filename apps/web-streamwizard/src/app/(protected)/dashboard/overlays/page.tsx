@@ -1,14 +1,10 @@
 import { getOverlayScenes } from "@/actions/overlays/scenes";
 import { getOverlayTemplates } from "@/actions/overlays/templates";
 import { OverlayScenesList } from "@/components/overlays/list/overlay-scenes-list";
-import { redirect } from "next/navigation";
-import { createClient } from "@repo/supabase/next/server";
+import { getSessionUser } from "@/lib/session";
 
 export default async function OverlaysPage() {
-  const supabase = await createClient();
-  const { data: user } = await supabase.auth.getUser();
-
-  if (!user?.user) redirect("/login");
+  await getSessionUser();
 
   const [{ data: scenes, error }, { data: templates }] = await Promise.all([
     getOverlayScenes(),

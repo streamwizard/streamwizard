@@ -1,6 +1,7 @@
 import { getOverlayScene } from "@/actions/overlays/scenes";
 import { getWidgetsByIds } from "@/actions/widgets/widget-library";
 import { OverlayEditor } from "@/components/overlays/editor/overlay-editor";
+import { getSessionUser } from "@/lib/session";
 import { createClient } from "@repo/supabase/next/server";
 import { redirect } from "next/navigation";
 import { reportError } from "@repo/sentry";
@@ -15,9 +16,7 @@ interface Props {
 export default async function OverlayEditorPage({ params }: Props) {
   const { id } = await params;
   const supabase = await createClient();
-  const { data: user } = await supabase.auth.getUser();
-
-  if (!user?.user) redirect("/login");
+  const user = await getSessionUser();
 
   const { data: scene, error } = await getOverlayScene(id);
 
@@ -33,7 +32,7 @@ export default async function OverlayEditorPage({ params }: Props) {
     .filter(Boolean);
 
   const [{ data: folders }, { data: widgets }, changedItemIds] = await Promise.all([
-    getClipFolders(supabase, user.user.id),
+    getClipFolders(supabase, user.id),
     getWidgetsByIds(widgetIds),
     // Only feeds a note in the side panel, so the editor opens without it too.
     listChangedOverlayItemIds(supabase, scene.id).catch((error: unknown) => {

@@ -537,6 +537,7 @@ export function ClipsRotatorDemo({ clips, videos }: { clips: RealClipCard[]; vid
                     </p>
                   </div>
                   <Switch
+                    aria-label="Muted"
                     checked={muted}
                     onCheckedChange={(checked) => {
                       track(checked ? "mute" : "unmute");

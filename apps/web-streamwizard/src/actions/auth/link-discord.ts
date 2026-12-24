@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { reportError } from "@repo/sentry";
+import { countActionError, reportActionError } from "@/lib/action-error";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 
@@ -15,6 +15,11 @@ import { reportAndRedirect } from "@/lib/report-redirect";
 import { safeNextPath } from "@repo/supabase/auth/safe-next-path";
 import { tryAuthContext } from "@/lib/auth";
 import { nextPathSchema } from "@/schemas/auth";
+
+function failAndRedirect(error: unknown, destination = "/error"): never {
+  countActionError(error, "discord-link");
+  reportAndRedirect(error, destination);
+}
 
 export async function linkDiscord(next?: string) {
   const ctx = await tryAuthContext();
@@ -42,7 +47,7 @@ export async function linkDiscord(next?: string) {
   });
 
   if (error) {
-    reportAndRedirect(error, "/error?code=discord_link");
+    failAndRedirect(error, "/error?code=discord_link");
   }
 
   redirect(data.url);
@@ -58,14 +63,14 @@ export async function reassignDiscordRole() {
 
   const { data: integration, error: integrationError } = await getDiscordIntegrationByUserId(supabase, user.id);
   if (integrationError || !integration?.discord_user_id) {
-    reportAndRedirect(integrationError ?? new Error("reassignDiscordRole: no linked Discord integration"), "/error");
+    failAndRedirect(integrationError ?? new Error("reassignDiscordRole: no linked Discord integration"));
   }
 
   let settings: Awaited<ReturnType<typeof getGuildSettings>>;
   try {
     settings = await getGuildSettings(supabaseAdmin, env.DISCORD_GUILD_ID);
   } catch (error) {
-    reportAndRedirect(error, "/error");
+    failAndRedirect(error);
   }
   if (settings?.verified_role_id) {
     try {
@@ -74,7 +79,7 @@ export async function reassignDiscordRole() {
       if (roleErr instanceof DiscordMemberNotFoundError) {
         redirect("/dashboard/settings/integrations?discordRole=pending_membership");
       }
-      reportError(roleErr, "discord-link.reassign-role");
+      reportActionError(roleErr, "discord-link.reassign-role");
       redirect("/dashboard/settings/integrations?discordRole=failed");
     }
   } else {
@@ -91,7 +96,7 @@ export async function unlinkDiscord() {
 
   const { data: identitiesData, error: identitiesError } = await supabase.auth.getUserIdentities();
   if (identitiesError) {
-    reportAndRedirect(identitiesError, "/error");
+    failAndRedirect(identitiesError);
   }
 
   // Every Discord account on it, so none of them can sign in afterwards.
@@ -107,14 +112,14 @@ export async function unlinkDiscord() {
   for (const identity of discordIdentities) {
     const { error: unlinkError } = await supabase.auth.unlinkIdentity(identity);
     if (unlinkError) {
-      reportAndRedirect(unlinkError, "/error");
+      failAndRedirect(unlinkError);
     }
   }
 
   try {
     await dropDiscordLink(supabase, user);
   } catch (error) {
-    reportAndRedirect(error, "/error");
+    failAndRedirect(error);
   }
 
   revalidatePath("/dashboard/settings", "layout");

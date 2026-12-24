@@ -3,7 +3,19 @@ import { TtlCache } from "@repo/ttl-cache";
 import type { AppEvent, EventMap } from "./event-map";
 
 export { isInternalEmail } from "./internal";
-export type { AppEvent, EventMap, SetupBlockerAnswer, SignupChannel, SignupSourceProps, WorkflowOrigin } from "./event-map";
+export type {
+  ActionArea,
+  ActionErrorCode,
+  AppEvent,
+  EventMap,
+  LoginFailure,
+  PlanChangeReason,
+  ProductArea,
+  SetupBlockerAnswer,
+  SignupChannel,
+  SignupSourceProps,
+  WorkflowOrigin,
+} from "./event-map";
 
 interface TrackingConfig {
   // Which app sent the event ("web-streamwizard", "discord-bot", ...). Lands on
@@ -28,7 +40,8 @@ export interface TrackOptions {
   // events don't wait for consent.
   request?: Pick<Request, "headers">;
   // For callers that can tell the account is one of ours (the web app checks
-  // the email domain). Lands on the event as `internal_user: true`. Apps that
+  // the email domain). Lands on the event as `internal_user: true`; an event
+  // in OUTSIDE_USE_ONLY isn't sent at all. Apps that
   // only see an account id cannot tell; their events are filtered inside
   // PostHog, on the account id.
   internal?: boolean;
@@ -102,6 +115,18 @@ function environment(): string | undefined {
 // key, so without this every local click lands in the staging project.
 const SENDING_ENVIRONMENTS = new Set(["production", "staging"]);
 
+/** Whether this process sends events at all. For callers that look something up first. */
+export function sendsEvents(): boolean {
+  return SENDING_ENVIRONMENTS.has(environment() ?? "");
+}
+
+// How other people use the product, so our own accounts are left out here
+// instead of in every chart.
+const OUTSIDE_USE_ONLY = new Set<AppEvent>(["login_failed", "account_active", "plan_changed", "action_failed"]);
+
+// Everything nobody can be named for goes under this one id.
+const NOBODY = "signed-out";
+
 // Server-side events skip the /ingest reverse proxy (that exists to dodge
 // ad blockers, which don't apply here) and talk to PostHog directly.
 // flushAt 1 / flushInterval 0 because route handlers and gateway callbacks
@@ -170,6 +195,18 @@ export function trackServer<E extends AppEvent>(
   send(userId, event, properties, options, options?.person?.email === null);
 }
 
+// Records something that happened while nobody was signed in, such as a sign-in
+// that failed before we knew whose it was. All of it shares one id and never
+// makes a profile, so it counts how often and says nothing about who. That is
+// also why there is no opt-out to look up.
+export function trackSignedOut<E extends AppEvent>(
+  event: E,
+  properties: EventMap[E],
+  options?: Pick<TrackOptions, "request">,
+): void {
+  send(NOBODY, event, properties, { request: options?.request }, true);
+}
+
 // Mirrors the account's marketing email answer onto its PostHog person, which
 // is what PostHog Workflows filters marketing email on.
 //
@@ -204,6 +241,7 @@ function send<E extends AppEvent>(
   try {
     const env = environment();
     if (!env || !SENDING_ENVIRONMENTS.has(env)) return;
+    if (options?.internal && OUTSIDE_USE_ONLY.has(event)) return;
     if (!ignoreOptOut && hasOptedOut(userId)) return;
     const lookup = config?.isOptedOut;
     if (!ignoreOptOut && !lookup) {

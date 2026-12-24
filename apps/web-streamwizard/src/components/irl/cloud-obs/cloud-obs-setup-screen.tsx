@@ -7,8 +7,8 @@ import { ObsSetupStepper } from "@/components/irl/obs-setup-stepper";
 import { ObsDesktopPreview } from "@/components/irl/obs-desktop-preview";
 import { ALERTS_SCENE_NAME } from "@/lib/obs/obs-irl";
 import type { useObsWebSocket } from "@repo/obs-web";
-import type { ObsFlowState } from "@/components/irl/cloud-obs/obs-flow-state";
-import { ObsSetupStatusBadge } from "@/components/irl/cloud-obs/obs-status-badge";
+import type { ObsFlowState } from "@/components/shared/obs/obs-flow-state";
+import { ObsSetupStatusBadge } from "@/components/shared/obs/obs-status-badge";
 
 type ObsConnection = ReturnType<typeof useObsWebSocket>;
 
@@ -67,7 +67,7 @@ export function CloudObsSetupScreen({
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
         <ObsDesktopPreview
           instanceId={instanceId}
-          status={obs.status === "open" ? "connected" : flow.inLaunchFlow ? "booting" : "offline"}
+          status={obs.status === "open" ? "connected" : flow.inLaunchFlow || flow.isReconnecting ? "booting" : "offline"}
           onOpen={onOpenViewer}
         />
         <div className="flex-1 space-y-4">

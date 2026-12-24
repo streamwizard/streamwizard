@@ -187,7 +187,13 @@ export function MediaLibrary({ initialListing, onSelect, kindFilter }: MediaLibr
       >
         <Upload className={cn("h-8 w-8 transition-colors", dragging ? "text-primary" : "text-muted-foreground")} />
         <div className="text-center">
-          <p className="text-sm font-medium">Drop files or a folder here, or click to browse</p>
+          {/* No handler of its own: the click goes up to the drop zone. */}
+          <button
+            type="button"
+            className="mx-auto block cursor-pointer rounded-sm text-sm font-medium outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            Drop files or a folder here, or click to browse
+          </button>
           <p className="text-xs text-muted-foreground mt-1">
             Images, sounds, videos, and fonts (.woff2, .woff) for your overlays. Up to 10MB per file.
           </p>
@@ -261,18 +267,18 @@ export function MediaLibrary({ initialListing, onSelect, kindFilter }: MediaLibr
         </div>
       ) : (
         <div className="space-y-2">
-          {visibleFiles.map((asset) => (
-            <div
-              key={asset.id}
-              onClick={onSelect ? () => onSelect(asset) : undefined}
-              className={cn(
-                "rounded-lg border bg-card p-3 flex items-center gap-3",
-                onSelect && "cursor-pointer hover:border-primary/50 hover:bg-muted/30 transition-colors",
-              )}
-            >
-              {onSelect ? (
+          {visibleFiles.map((asset) =>
+            onSelect ? (
+              <button
+                key={asset.id}
+                type="button"
+                onClick={() => onSelect(asset)}
+                className="flex w-full cursor-pointer items-center gap-3 rounded-lg border bg-card p-3 text-left transition-colors hover:border-primary/50 hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
                 <AssetSummary asset={asset} />
-              ) : (
+              </button>
+            ) : (
+              <div key={asset.id} className="rounded-lg border bg-card p-3 flex items-center gap-3">
                 <button
                   type="button"
                   onClick={() => setPreview(asset)}
@@ -281,8 +287,6 @@ export function MediaLibrary({ initialListing, onSelect, kindFilter }: MediaLibr
                 >
                   <AssetSummary asset={asset} />
                 </button>
-              )}
-              {!onSelect && (
                 <div className="flex items-center gap-1 shrink-0">
                   <Button size="icon" variant="ghost" className="h-7 w-7" title="Copy URL" onClick={() => onCopyUrl(asset)}>
                     <Copy className="h-3.5 w-3.5" />
@@ -291,9 +295,9 @@ export function MediaLibrary({ initialListing, onSelect, kindFilter }: MediaLibr
                     <Trash2 className="h-3.5 w-3.5" />
                   </Button>
                 </div>
-              )}
-            </div>
-          ))}
+              </div>
+            ),
+          )}
         </div>
       )}
 

@@ -3,6 +3,8 @@ import { sentry } from "@sentry/hono/bun";
 import { createConsoleLogsIntegration, createSupabaseIntegration, getSentryOptions } from "@repo/sentry";
 import { commit } from "@repo/sentry/commit";
 import { metricsMiddleware } from "@repo/metrics";
+import type { BackgroundJob } from "@repo/schemas/background-jobs";
+import { createServiceAuth } from "@repo/service-token";
 import { cors } from "hono/cors";
 import { Sentry } from "@/sentry";
 import { env } from "@/env";
@@ -13,6 +15,7 @@ import { supabaseMiddleware } from "@/middleware/auth";
 import { obsNodeAuthCacheStats } from "@/middleware/obs-node-auth";
 import { ingestNodeAuthCacheStats } from "@/middleware/ingest-node-auth";
 import { createAutoSwitcherRoutes } from "@/modules/auto-switcher/routes";
+import { createBackgroundJobRoutes } from "@/modules/background-jobs/routes";
 import { userAutoSwitcherRoutes } from "@/modules/auto-switcher/user-routes";
 import { createCmsDraftRoutes } from "@/modules/cms-drafts/routes";
 import { draftStore, findAgentKey, noteAgentKeyUsed } from "@/modules/cms-drafts/store";
@@ -26,9 +29,10 @@ import { recordEmailUnsubscribe } from "@/modules/email-preferences/unsubscribe"
 
 /**
  * Builds the Hono app: the middleware chain and every module's routes, in the
- * order they must run. Starts nothing; index.ts serves what this returns.
+ * order they must run. Starts nothing; index.ts serves what this returns and
+ * says which background jobs run.
  */
-export function createApp(): Hono {
+export function createApp(backgroundJobs: () => BackgroundJob[]): Hono {
   const app = new Hono();
 
   // Liveness probe for the monitoring alert-worker — registered before every
@@ -112,6 +116,16 @@ export function createApp(): Hono {
   // Backup status for web-admin's server side (bearer secret). Before the
   // "/api/*" CORS + Supabase middleware: no browser and no user session here.
   app.route("/internal/backups", internalBackups);
+
+  // Which background jobs run here, for web-admin. Same reason.
+  app.route(
+    "/internal/jobs",
+    createBackgroundJobRoutes({
+      auth: createServiceAuth({ audience: "rest-api", jwks: env.REST_API_SERVICE_JWKS }),
+      legacySecret: env.REST_API_INTERNAL_SECRET,
+      list: backgroundJobs,
+    }),
+  );
 
   // The auto scene switcher (service token of obs-auto-switcher). Same
   // reason: server to server, before the "/api/*" middleware.

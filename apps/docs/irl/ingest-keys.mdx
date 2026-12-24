@@ -89,9 +89,9 @@ streaming, refresh the page.
 
 ## Rotating and deleting
 
-**Rotate** replaces the key in place. There's no confirmation, and the old key
-stops authenticating straight away, so anything still using it fails the next
-time it reconnects. Update your encoder before you next go live.
+**Rotate** replaces the key in place. It asks first, because the old key stops
+authenticating straight away: anything still using it fails the next time it
+reconnects. Update your encoder before you next go live.
 
 **Delete** needs a confirmation, because any encoder using that key stops
 working immediately and it can't be undone.

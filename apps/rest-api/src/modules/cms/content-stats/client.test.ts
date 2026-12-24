@@ -1,9 +1,9 @@
 import { describe, expect, it } from "bun:test";
+import { PostHogApiError } from "@/lib/posthog-api";
 import {
   createContentStatsApi,
   linksQuery,
   postHogReadConfig,
-  PostHogQueryError,
   readingQuery,
 } from "@/modules/cms/content-stats/client";
 
@@ -79,7 +79,7 @@ describe("content stats from PostHog", () => {
   it("names only the status when PostHog refuses", async () => {
     const { api } = fakePostHog(() => Response.json({ detail: "key phx_key lacks query:read" }, { status: 403 }));
     const error = await api.reading([A]).catch((caught: unknown) => caught);
-    expect(error).toBeInstanceOf(PostHogQueryError);
+    expect(error).toBeInstanceOf(PostHogApiError);
     expect(String(error)).toContain("403");
     expect(String(error)).not.toContain("phx_key");
   });

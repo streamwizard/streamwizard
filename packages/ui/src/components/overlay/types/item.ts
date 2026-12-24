@@ -15,11 +15,7 @@ import type { ImageWidgetItemConfig, VideoWidgetItemConfig } from "../widgets/me
 import type { ShapeWidgetItemConfig } from "../widgets/shape/shape-widget-config";
 import type { SlideshowWidgetItemConfig } from "../widgets/slideshow/slideshow-widget-config";
 import type { OverlayItemType } from "./base";
-import {
-  buildCompositeClipsConfig,
-  type ClipDisplayFieldItemConfig,
-  type ClipsWidgetItemConfig,
-} from "./clips";
+import type { ClipDisplayFieldItemConfig, ClipsWidgetItemConfig } from "./clips";
 import type {
   ClockWidgetItemConfig,
   CustomWidgetItemConfig,
@@ -27,12 +23,7 @@ import type {
   TextWidgetItemConfig,
   TimerWidgetItemConfig,
 } from "./widgets";
-import {
-  getAnchor,
-  resolveAnchoredPosition,
-  type AnchorX,
-  type AnchorY,
-} from "../lib/item-anchor";
+import { getAnchor, type AnchorX, type AnchorY } from "../lib/item-anchor";
 
 /** Overlay items and scenes: the persisted row shapes and the type guards that
  *  narrow an item's config union. */
@@ -244,40 +235,4 @@ export function overlayItemFromDbRow(row: OverlayItemDbRow): OverlayItem {
     group_id: row.group_id ?? null,
     config: row.config as OverlayItemConfig,
   };
-}
-
-/**
- * Public overlay API: one row per root widget. Clip display fields are merged
- * into the parent `clips_widget` config; child rows are omitted.
- *
- * `x`/`y` are the resolved top-left position for this scene size, so a
- * consumer that predates anchors keeps placing items correctly. The anchor
- * rides along for consumers that want to re-flow at another size.
- */
-export function toPublicOverlayApiItems(
-  all: OverlayItem[],
-  scene: { width: number; height: number }
-) {
-  return all
-    .filter((i) => i.type !== "clip_display_field")
-    .map((item) => ({
-      id: item.id,
-      type: item.type,
-      ...resolveAnchoredPosition(item, scene),
-      anchor_x: item.anchor_x,
-      anchor_y: item.anchor_y,
-      w: item.w,
-      h: item.h,
-      z_index: item.z_index,
-      rotation: item.rotation,
-      flip_h: item.flip_h,
-      flip_v: item.flip_v,
-      opacity: item.opacity,
-      is_visible: item.is_visible,
-      label: item.label,
-      config:
-        item.type === "clips_widget"
-          ? buildCompositeClipsConfig(item, all)
-          : item.config,
-    }));
 }

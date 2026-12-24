@@ -8,6 +8,7 @@ import { hasClipFilters } from "@/lib/clips/clip-filter-params";
 import { firstClipPageHref, isPastLastClipPage, parseClipPage, parseClipPageSize } from "@/lib/clips/clip-pagination";
 import { parseClipView } from "@/lib/clips/clip-view";
 import { normalizeClipsWithFolders } from "@/lib/clips/clips-with-folders";
+import { getSessionUser } from "@/lib/session";
 import { ClipSearchParams } from "@/types/pages";
 import { redirect } from "next/navigation";
 
@@ -17,11 +18,7 @@ export default async function ClipsPage({ searchParams }: { searchParams: Promis
   const supabase = await createClient();
   const parsedSearchParams = await searchParams;
 
-  const { data: user } = await supabase.auth.getUser();
-
-  if (!user?.user?.id || !user?.user) {
-    redirect("/login");
-  }
+  await getSessionUser();
 
   // One channel's clips when the URL names one, the signed-in account's own clips otherwise.
   let query = supabase.rpc(

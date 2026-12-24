@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 
 import type { TwitchScopeFeature } from "@repo/schemas/twitch-scopes";
+import { countActionError } from "@/lib/action-error";
 import { tryAuthContext } from "@/lib/auth";
 import { reportAndRedirect } from "@/lib/report-redirect";
 import { safeNextPath } from "@repo/supabase/auth/safe-next-path";
@@ -37,6 +38,7 @@ export async function authorizeTwitchFeature(features: (TwitchScopeFeature | "ba
   try {
     url = await twitchAuthorizationUrl(supabase, { requested: parsed.data.features, next: safeNext, origin: origin ?? "" });
   } catch (error) {
+    countActionError(error, "actions/twitch");
     reportAndRedirect(error, "/error?code=auth");
   }
 

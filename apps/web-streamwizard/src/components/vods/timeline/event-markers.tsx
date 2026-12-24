@@ -37,13 +37,18 @@ export function EventMarkers({ events, secondsToPercent, disabled }: EventMarker
         // Find the full StreamEvent from the store for the context menu
         const fullEvent = storeEvents.find((e) => e.id === event.id);
 
+        const description = `${event.label} - ${formatDuration(event.offset)}`;
         const markerDot = (
-          <div
+          <button
             key={event.id}
+            type="button"
+            // The events panel lists the same events, so a keyboard doesn't have to pass every dot.
+            tabIndex={-1}
+            aria-label={description}
             className={`absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 cursor-pointer rounded-full ${info.color} ring-2 ring-white shadow-md hover:scale-150 transition-transform z-20`}
             style={{ left: `${eventPercent}%` }}
             onClick={(e) => handleEventClick(e, event)}
-            title={`${event.label} - ${formatDuration(event.offset)}`}
+            title={description}
           />
         );
 

@@ -16,6 +16,7 @@ import {
   type AutoSwitcherPresetFormValues,
 } from "@repo/schemas/auto-switcher/form";
 import { reportError } from "@repo/sentry";
+import { reportActionError } from "@/lib/action-error";
 import { track } from "@/lib/tracking/track";
 import { broadcastToUser } from "@repo/ws-client";
 import { env } from "@/lib/env";
@@ -52,7 +53,7 @@ export async function upsertAutoSwitcherConfig(
   const label = parsed.data.pinned_stream_key_label;
   const pin = label ? await selectStreamKeyIdByLabel(supabase, user.id, label) : { data: null, error: null };
   if (pin.error) {
-    reportError(pin.error, "auto-switcher: pin lookup");
+    reportActionError(pin.error, "auto-switcher: pin lookup");
     return { ok: false, error: "Could not save settings" };
   }
 
@@ -61,7 +62,7 @@ export async function upsertAutoSwitcherConfig(
     pinned_stream_key_id: pin.data,
   });
   if (error) {
-    reportError(error, "auto-switcher: upsert");
+    reportActionError(error, "auto-switcher: upsert");
     return { ok: false, error: "Could not save settings" };
   }
 
@@ -92,7 +93,7 @@ export async function saveAutoSwitcherPreset(
 
   const { data, error } = await updateAutoSwitcherPreset(supabase, user.id, autoSwitcherPresetToRow(parsed.data));
   if (error) {
-    reportError(error, "auto-switcher: preset update");
+    reportActionError(error, "auto-switcher: preset update");
     return { ok: false, error: "Could not save settings" };
   }
   if (!data) {
@@ -132,7 +133,7 @@ export async function setSceneOverride(
       : null,
   });
   if (error || !data) {
-    reportError(error, "auto-switcher: override set");
+    reportActionError(error, "auto-switcher: override set");
     return { ok: false, error: error ? "Could not set the override. Try again?" : "Save your switcher settings first" };
   }
 
@@ -152,7 +153,7 @@ export async function clearSceneOverride(): Promise<{ ok: boolean; data?: AutoSw
     override_expires_at: null,
   });
   if (error || !data) {
-    reportError(error, "auto-switcher: override clear");
+    reportActionError(error, "auto-switcher: override clear");
     return { ok: false, error: error ? "Could not clear the override. Try again?" : "Could not clear the override" };
   }
 

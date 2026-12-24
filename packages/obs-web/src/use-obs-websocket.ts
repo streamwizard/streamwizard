@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type ConnectLoop, type ConnectLoopDeps, type ConnectState, createConnectLoop } from "./connect-loop";
 import { type InputEvent, parseInputEvent } from "./input-events";
+import { ObsRequestError, requestStreamState } from "./stream-state";
 
 // obs-websocket v5 op codes
 const OP_HELLO = 0;
@@ -126,7 +127,8 @@ export function useObsWebSocket({ getWsUrl, password }: UseObsWebSocketOptions) 
   const sceneItemRemovedListenersRef = useRef(new Set<(event: SceneItemRemovedEvent) => void>());
   const inputListenersRef = useRef(new Set<(event: InputEvent) => void>());
 
-  const [{ status, isAutoRetrying, hasTimedOut }, setConnection] = useState(NOT_CONNECTED);
+  const [connection, setConnection] = useState(NOT_CONNECTED);
+  const { status, isAutoRetrying, hasTimedOut } = connection;
   const [scenes, setScenes] = useState<Scene[]>([]);
   const [sceneItems, setSceneItems] = useState<Record<string, SceneItem[]>>({});
   const [currentScene, setCurrentScene] = useState<string | null>(null);
@@ -277,11 +279,11 @@ export function useObsWebSocket({ getWsUrl, password }: UseObsWebSocketOptions) 
     }
   }, [request]);
 
-  const toggleStream = useCallback(async () => {
+  const setStreaming = useCallback(async (live: boolean) => {
     setTogglingStream(true);
     try {
-      await request("ToggleStream");
-      setIsStreaming((prev) => !prev);
+      await requestStreamState(request, live);
+      setIsStreaming(live);
     } catch (err) {
       // Without an answer the stream may still have started or stopped: ask OBS.
       fetchStreamStatus().catch(() => {});
@@ -489,7 +491,9 @@ export function useObsWebSocket({ getWsUrl, password }: UseObsWebSocketOptions) 
         if (pending) {
           pendingRef.current.delete(requestId);
           if (requestStatus && !requestStatus.result) {
-            pending.reject(new Error(requestStatus.comment || `Request failed (code ${requestStatus.code})`));
+            pending.reject(
+              new ObsRequestError(requestStatus.comment || `Request failed (code ${requestStatus.code})`, requestStatus.code),
+            );
           } else {
             pending.resolve(responseData);
           }
@@ -571,6 +575,8 @@ export function useObsWebSocket({ getWsUrl, password }: UseObsWebSocketOptions) 
     status,
     isAutoRetrying,
     hasTimedOut,
+    /** False until the first dial to this URL; "closed" then doesn't mean a lost connection. */
+    hasDialed: connection !== NOT_CONNECTED,
     scenes,
     sceneItems,
     filteredScenes,
@@ -585,7 +591,7 @@ export function useObsWebSocket({ getWsUrl, password }: UseObsWebSocketOptions) 
     reconnect,
     disconnect,
     switchScene,
-    toggleStream,
+    setStreaming,
     setSceneItemEnabled,
     setSourceFilterEnabled,
     addMediaSourceToScene,

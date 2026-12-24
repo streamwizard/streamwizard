@@ -3,9 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { guidSchema } from "@repo/schemas/ids";
-import { reportError } from "@repo/sentry";
 import { endAllSessions } from "@repo/supabase/next/sign-out";
 import { getDiscordUserIdByUserId } from "@repo/supabase/queries/users/user";
+import { reportActionError } from "@/lib/action-error";
 import { tryAuthContext, tryUser } from "@/lib/auth";
 import { revokeWsSockets } from "@/lib/overlays/ws-revoke";
 import { toSignInMethods, type SignInMethod } from "@/lib/settings/sign-in-methods";
@@ -33,7 +33,7 @@ export async function removeSignInMethod(methodId: string): Promise<{ error: str
 
   const { error } = await supabase.auth.unlinkIdentity(identity);
   if (error) {
-    reportError(error, "sign-in-methods.remove");
+    reportActionError(error, "sign-in-methods.remove");
     return { error: "Couldn't remove that sign-in method. Try again?" };
   }
 
@@ -43,7 +43,7 @@ export async function removeSignInMethod(methodId: string): Promise<{ error: str
       await dropDiscordLink(supabase, user);
     }
   } catch (dropError) {
-    reportError(dropError, "sign-in-methods.drop-discord-link");
+    reportActionError(dropError, "sign-in-methods.drop-discord-link");
     return { error: "It can't sign in any more, but your Discord is still linked. Disconnect it under Integrations." };
   } finally {
     revalidatePath("/dashboard/settings", "layout");
@@ -58,7 +58,7 @@ export async function signOutEverywhere(): Promise<{ error: string | null }> {
 
   const error = await endAllSessions();
   if (error) {
-    reportError(error, "auth.sign-out-everywhere");
+    reportActionError(error, "auth.sign-out-everywhere");
     return { error: "Couldn't sign you out everywhere. Everything is still signed in, so try again." };
   }
   await revokeWsSockets(user.id, "session");

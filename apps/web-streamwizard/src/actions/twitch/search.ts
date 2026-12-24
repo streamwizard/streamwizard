@@ -2,6 +2,7 @@
 import { TwitchApi } from "@repo/twitch-api";
 import { describeError } from "@repo/sentry/safe-error";
 import type { ChannelSearchResult, TwitchCategory, TwitchUser, TwitchGame } from "@repo/twitch-api";
+import { countActionError } from "@/lib/action-error";
 import { tryAuthContext } from "@/lib/auth";
 import { refuseLookup } from "@/lib/twitch/lookup-limits";
 import { twitchIdSchema } from "@/schemas/ids";
@@ -26,6 +27,7 @@ export async function searchTwitchChannels(value: string, first: number = 10): P
     const api = new TwitchApi(ctx.broadcasterId);
     return await api.search.searchChannels(parsed.data.query, parsed.data.first);
   } catch (error) {
+    countActionError(error, "actions/twitch");
     console.warn(`[twitch-search] channel search failed: ${describeError(error)}`);
     return null;
   }
@@ -43,6 +45,7 @@ export async function searchTwitchCategories(query: string, first: number = 10):
     const api = new TwitchApi(ctx.broadcasterId);
     return await api.search.searchCategories(parsed.data.query, parsed.data.first);
   } catch (error) {
+    countActionError(error, "actions/twitch");
     console.warn(`[twitch-search] category search failed: ${describeError(error)}`);
     return null;
   }
@@ -92,6 +95,7 @@ export async function lookupTwitchViewer(login: string): Promise<{ data: { id: s
     if (!user) return { data: null, error: `There's no Twitch account called ${parsed.data}.` };
     return { data: { id: user.id, login: user.login }, error: null };
   } catch (error) {
+    countActionError(error, "actions/twitch");
     console.warn(`[twitch-search] login lookup failed: ${describeError(error)}`);
     return { data: null, error: "Couldn't reach Twitch. Try again in a minute." };
   }

@@ -100,6 +100,7 @@ export function ClipCardActions({ clip }: { clip: ClipWithFolders }) {
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
+          aria-label={`Actions for ${clip.title}`}
           className="h-8 w-8 p-0"
           onClick={(event) => event.stopPropagation()}
           onPointerDown={(event) => event.stopPropagation()}
@@ -151,9 +152,11 @@ export function ClipCardActions({ clip }: { clip: ClipWithFolders }) {
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuLabel>Actions</DropdownMenuLabel>
-        <Link href={clip.url!} target="_blank">
-          <DropdownMenuItem onClick={() => navigator.clipboard.writeText(clip.url!)}>View</DropdownMenuItem>
-        </Link>
+        <DropdownMenuItem asChild onClick={() => navigator.clipboard.writeText(clip.url!)}>
+          <Link href={clip.url!} target="_blank">
+            View
+          </Link>
+        </DropdownMenuItem>
         <DropdownMenuItem onClick={() => downloadClipLayout("landscape")}>Download Landscape</DropdownMenuItem>
         <DropdownMenuItem onClick={() => downloadClipLayout("portrait")}>Download Portrait</DropdownMenuItem>
         <DropdownMenuItem onClick={copyClipUrl}>Copy URL to clipboard</DropdownMenuItem>
@@ -212,7 +215,15 @@ export default function TwitchClipCard(clip: ClipWithFolders) {
         <ClipThumbnail clip={clip} className="px-3 pt-3" imageClassName="h-48" />
       </CardHeader>
       <CardContent className="px-4 pb-0 pt-4">
-        <CardTitle className="mb-2 line-clamp-2 text-lg">{clip.title}</CardTitle>
+        <CardTitle className="mb-2 text-lg">
+          {/* No handler of its own: the click goes up to the card. */}
+          <button
+            type="button"
+            className="line-clamp-2 w-full cursor-pointer rounded-sm text-left outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {clip.title}
+          </button>
+        </CardTitle>
         <div className="flex items-center space-x-2 text-sm text-muted-foreground">
           <User className="h-4 w-4" />
           <span>{clip.creator_name}</span>

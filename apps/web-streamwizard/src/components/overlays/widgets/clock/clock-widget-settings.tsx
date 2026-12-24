@@ -67,6 +67,7 @@ export function ClockWidgetSettings({
             <div className="flex items-center justify-between gap-2">
               <Label className="text-xs">Show date</Label>
               <Switch
+                aria-label="Show date"
                 checked={cfg.showDate}
                 onCheckedChange={(v) => patchConfig({ showDate: v })}
               />
@@ -74,6 +75,7 @@ export function ClockWidgetSettings({
             <div className="flex items-center justify-between gap-2">
               <Label className="text-xs">Show time</Label>
               <Switch
+                aria-label="Show time"
                 checked={cfg.showTime}
                 onCheckedChange={(v) => patchConfig({ showTime: v })}
               />
@@ -81,6 +83,7 @@ export function ClockWidgetSettings({
             <div className="flex items-center justify-between gap-2">
               <Label className="text-xs">12-hour clock</Label>
               <Switch
+                aria-label="12-hour clock"
                 checked={cfg.hour12}
                 onCheckedChange={(v) => patchConfig({ hour12: v })}
                 disabled={!cfg.showTime}
@@ -89,6 +92,7 @@ export function ClockWidgetSettings({
             <div className="flex items-center justify-between gap-2">
               <Label className="text-xs">Show seconds</Label>
               <Switch
+                aria-label="Show seconds"
                 checked={cfg.showSeconds}
                 onCheckedChange={(v) => patchConfig({ showSeconds: v })}
                 disabled={!cfg.showTime}

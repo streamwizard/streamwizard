@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Upload, X, FileIcon, Pencil, Trash2, Loader2 } from "lucide-react";
-import { Button, Progress } from "@repo/ui";
+import { IconButton, Progress } from "@repo/ui";
 import { cn } from "@repo/ui";
 import { toast } from "sonner";
 import {
@@ -169,7 +169,13 @@ export function ObsFileUploader({ apiUrl, instanceId, isRunning }: Props) {
       >
         <Upload className={cn("h-8 w-8 transition-colors", dragging ? "text-primary" : "text-muted-foreground")} />
         <div className="text-center">
-          <p className="text-sm font-medium">Drop files here or click to browse</p>
+          {/* No handler of its own: the click goes up to the drop zone. */}
+          <button
+            type="button"
+            className="mx-auto block cursor-pointer rounded-sm text-sm font-medium outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            Drop files here or click to browse
+          </button>
           <p className="text-xs text-muted-foreground mt-1">Uploads go to your OBS media folder</p>
         </div>
         <input
@@ -213,12 +219,12 @@ export function ObsFileUploader({ apiUrl, instanceId, isRunning }: Props) {
                 <p className="text-xs text-muted-foreground">{formatBytes(file.size)}</p>
               </div>
               <div className="flex items-center gap-1 shrink-0">
-                <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => onRename(file)}>
+                <IconButton label={`Rename ${file.path}`} variant="ghost" className="md:size-7" onClick={() => onRename(file)}>
                   <Pencil className="h-3.5 w-3.5" />
-                </Button>
-                <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => onDelete(file)}>
+                </IconButton>
+                <IconButton label={`Delete ${file.path}`} variant="ghost" className="md:size-7" onClick={() => onDelete(file)}>
                   <Trash2 className="h-3.5 w-3.5" />
-                </Button>
+                </IconButton>
               </div>
             </div>
           ))}

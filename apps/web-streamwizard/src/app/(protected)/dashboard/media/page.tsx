@@ -1,13 +1,9 @@
-import { redirect } from "next/navigation";
-import { createClient } from "@repo/supabase/next/server";
 import { listAssets } from "@/actions/media/assets";
 import { MediaLibrary } from "@/components/shared/media/media-library";
+import { getSessionUser } from "@/lib/session";
 
 export default async function MediaPage() {
-  const supabase = await createClient();
-  const { data: user } = await supabase.auth.getUser();
-
-  if (!user?.user) redirect("/login");
+  await getSessionUser();
 
   const { data: listing } = await listAssets();
 

@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { Button, Input } from "@repo/ui";
+import { IconButton, Input } from "@repo/ui";
 import { Loader2, Send } from "lucide-react";
 import { sendDeckChatMessage } from "@/actions/twitch/chat";
 import { guardRequest } from "@/lib/actions/guard-request";
@@ -65,14 +65,14 @@ export function ChatComposer({ disabled, onSent }: ChatComposerProps) {
         className="h-11 flex-1 rounded-xl"
       />
 
-      <Button
+      <IconButton
+        label="Send"
         type="submit"
-        size="icon"
-        className="h-11 w-11 shrink-0 rounded-xl"
+        className="size-11 shrink-0 rounded-xl md:size-11"
         disabled={disabled || sending || text.trim().length === 0}
       >
         {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-      </Button>
+      </IconButton>
     </form>
   );
 }

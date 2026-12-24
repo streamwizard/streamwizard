@@ -79,6 +79,11 @@ export const envSchema = z.object({
   // personal API key with only the query:read scope; without it and the
   // project id that job stays off.
   POSTHOG_READ_API_KEY: z.string().min(1).optional(),
+  // Deletes profiles nobody used for 12 months (modules/analytics-retention).
+  // A personal API key with the query:read and person:write scopes. Turns the
+  // job on by itself, so set it on the deployment, never in a config
+  // environments share.
+  POSTHOG_DELETE_API_KEY: z.string().min(1).optional(),
   POSTHOG_API_HOST: z.url().default("https://eu.posthog.com"),
   // The dashboard, for the sign-in link in those emails.
   WEB_APP_URL: z.url().default("https://streamwizard.org"),

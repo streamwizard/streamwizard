@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 import { toast } from "sonner";
-import { runObsControl, switchSceneFromButton, toggleStreamFromButton } from "./obs-controls";
+import { runObsControl, setStreamingFromButton, switchSceneFromButton } from "./obs-controls";
 
 const refuse = async () => {
   throw new Error("The output is already active.");
@@ -15,10 +15,23 @@ afterEach(() => {
 });
 
 test("says so when going live or ending the stream fails", async () => {
-  await toggleStreamFromButton({ isStreaming: false, toggleStream: refuse });
+  await setStreamingFromButton({ isStreaming: false, setStreaming: refuse });
   expect(failure).toHaveBeenLastCalledWith("Couldn't go live", { description: "The output is already active." });
-  await toggleStreamFromButton({ isStreaming: true, toggleStream: refuse });
+  await setStreamingFromButton({ isStreaming: true, setStreaming: refuse });
   expect(failure).toHaveBeenLastCalledWith("Couldn't end the stream", { description: "The output is already active." });
+});
+
+test("asks for the state the button named, however often it is pressed", async () => {
+  const asked: boolean[] = [];
+  const setStreaming = async (live: boolean) => {
+    asked.push(live);
+  };
+  await setStreamingFromButton({ isStreaming: false, setStreaming });
+  await setStreamingFromButton({ isStreaming: false, setStreaming });
+  expect(asked).toEqual([true, true]);
+  await setStreamingFromButton({ isStreaming: true, setStreaming });
+  await setStreamingFromButton({ isStreaming: true, setStreaming });
+  expect(asked).toEqual([true, true, false, false]);
 });
 
 test("says so when a scene switch fails", async () => {

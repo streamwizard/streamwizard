@@ -3,21 +3,8 @@
 import { useCallback, useRef, useState, type MutableRefObject } from "react";
 import { toast } from "sonner";
 import type { ObsInstanceLifecyclePayload } from "@repo/types/overlay-ws";
+import { afterLifecycleEvent, type ObsLifecycleState, type ObsStopReason } from "@/hooks/obs/lifecycle-state";
 import { useObsInstanceLifecycle } from "@/hooks/obs/use-obs-instance-lifecycle";
-
-// Why the box is stopped, derived from the last terminal lifecycle event. Drives
-// the stopped-state card, the crash banner, and the status badge so a clean
-// stop, a crash, and a delete never look the same.
-//  - clean:   user/admin stopped it (or a graceful shutdown, exit 0/143)
-//  - crashed: it died on its own (non-zero exit / OOM -> producer "error")
-//  - deleted: the instance was removed entirely
-export type ObsStopReason = "clean" | "crashed" | "deleted";
-
-// Transitional, non-terminal state derived from the leading-edge events the
-// manager fires before a start or stop completes. Lets a device that didn't
-// trigger the change show an honest "Starting…"/"Stopping…" during the wait
-// instead of misreading the imminent OBS socket drop as a reconnect.
-export type ObsTransition = "starting" | "stopping";
 
 interface UseObsLifecycleNotificationsOptions {
   /** The instance the page is tracking; events for others are ignored. */
@@ -47,9 +34,9 @@ export function useObsLifecycleNotifications({
   onEvent,
   findMissedEvent,
 }: UseObsLifecycleNotificationsOptions) {
-  const [stopReason, setStopReason] = useState<ObsStopReason | null>(null);
-  const [transition, setTransition] = useState<ObsTransition | null>(null);
-  const clearStopReason = useCallback(() => setStopReason(null), []);
+  const [{ stopReason, transition }, setState] = useState<ObsLifecycleState>({ stopReason: null, transition: null });
+  const setStopReason = useCallback((reason: ObsStopReason) => setState((state) => ({ ...state, stopReason: reason })), []);
+  const clearStopReason = useCallback(() => setState((state) => ({ ...state, stopReason: null })), []);
   // A "stopping" we already announced. Lets the terminal "stopped" that follows
   // skip its own toast, so a deliberate stop reads as one message, not two.
   const announcedStoppingRef = useRef(false);
@@ -64,22 +51,20 @@ export function useObsLifecycleNotifications({
       // toast when the change came from elsewhere (another device, admin, crash).
       const external = !selfInitiatedRef.current;
 
+      setState((state) => afterLifecycleEvent(state, payload.action));
+
       switch (payload.action) {
         case "starting":
           // Transitional: box coming up. No toast — the terminal "started" (or a
-          // local start's own toast) covers it; here we just drive the UI state.
-          setTransition("starting");
+          // local start's own toast) covers it.
           break;
         case "stopping":
-          setTransition("stopping");
           if (external) {
             announcedStoppingRef.current = true;
             toast.warning("Cloud OBS is shutting down", { description: "Wrapping up your container." });
           }
           break;
         case "error":
-          setTransition(null);
-          setStopReason("crashed");
           announcedStoppingRef.current = false;
           if (external) {
             toast.error("Your Cloud OBS crashed", {
@@ -88,8 +73,6 @@ export function useObsLifecycleNotifications({
           }
           break;
         case "stopped":
-          setTransition(null);
-          setStopReason("clean");
           // Skip the toast if we already announced the "stopping" that led here.
           if (external && !announcedStoppingRef.current) {
             toast.warning("Cloud OBS stopped", {
@@ -99,8 +82,6 @@ export function useObsLifecycleNotifications({
           announcedStoppingRef.current = false;
           break;
         case "deleted":
-          setTransition(null);
-          setStopReason("deleted");
           announcedStoppingRef.current = false;
           if (external) {
             toast.warning("Cloud OBS removed", {
@@ -109,8 +90,6 @@ export function useObsLifecycleNotifications({
           }
           break;
         case "started":
-          setTransition(null);
-          setStopReason(null);
           announcedStoppingRef.current = false;
           if (external) {
             toast.success("Cloud OBS is back", { description: "Reconnecting your controls." });

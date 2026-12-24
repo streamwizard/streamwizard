@@ -6,7 +6,7 @@ import { isAuthOutage } from "@repo/supabase/auth/auth-outage";
 import { createClient } from "@repo/supabase/next/server";
 import { getTwitchUserIdByUserId } from "@repo/supabase/queries/users/user";
 import { cookies } from "next/headers";
-import { unstable_rethrow } from "next/navigation";
+import { redirect, unstable_rethrow } from "next/navigation";
 
 // An outage fails every call for as long as it lasts.
 const shouldReport = createReportThrottle({ intervalMs: 60 * 60_000 });
@@ -82,6 +82,19 @@ export async function tryAuthContext(): Promise<AuthContext | null> {
  */
 export async function tryUser(): Promise<User | null> {
   return orNull(async () => requireUser(await createClient()));
+}
+
+/**
+ * getAuthContext for a page: signed out, or no Twitch link, goes to /login. A
+ * check that failed throws, so it's the error screen and not the login page.
+ */
+export async function getPageAuthContext(): Promise<AuthContext> {
+  try {
+    return await getAuthContext();
+  } catch (error) {
+    if (error instanceof NoAuthContextError) redirect("/login");
+    throw error;
+  }
 }
 
 /**

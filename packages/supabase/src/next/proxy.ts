@@ -20,6 +20,7 @@ export interface RefreshedSession {
  * apps with their own gate (web-admin) call it directly.
  */
 export async function refreshSession(request: NextRequest): Promise<RefreshedSession> {
+  const cookiesBefore = request.headers.get("cookie");
   let supabaseResponse = NextResponse.next({
     request,
   });
@@ -50,15 +51,24 @@ export async function refreshSession(request: NextRequest): Promise<RefreshedSes
 
   const { data, error } = await supabase.auth.getClaims();
   const claims = data?.claims ?? null;
-  return { response: supabaseResponse, claims, authDown: !claims && isAuthOutage(error) };
+  const authDown = !claims && isAuthOutage(error);
+  if (authDown && cookiesBefore) {
+    // The client drops the session on some of these errors, but it may still be
+    // good: the browser and the page keep the cookies as they came in.
+    request.headers.set("cookie", cookiesBefore);
+    supabaseResponse = NextResponse.next({ request });
+  }
+  return { response: supabaseResponse, claims, authDown };
 }
 
 export async function updateSession(request: NextRequest) {
-  const { response: supabaseResponse, claims: user } = await refreshSession(request);
+  const { response: supabaseResponse, claims: user, authDown } = await refreshSession(request);
 
   const isProtected = PROTECTED_PREFIXES.some((prefix) => request.nextUrl.pathname.startsWith(prefix));
 
-  if (!user && isProtected) {
+  // No answer from Supabase Auth isn't "signed out": the page's own check fails
+  // on it too and shows the error screen.
+  if (!user && !authDown && isProtected) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     // Carry the original destination so login can send the user back to it

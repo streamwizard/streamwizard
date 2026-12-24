@@ -8,5 +8,5 @@ import { handlers } from "@/modules/eventsub/registry";
 
 handlers.processTwitchEvent = async () => "done";
 
-const server = Bun.serve({ port: 0, fetch: createApp().fetch });
+const server = Bun.serve({ port: 0, fetch: createApp(() => []).fetch });
 process.stdout.write(`listening on ${server.url}\n`);

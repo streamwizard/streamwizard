@@ -34,16 +34,19 @@ export function DashboardUserNav({ username, profile_img }: { username: string; 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <div className="items flex h-8 w-full select-none items-center justify-between rounded-md pl-3 pr-3 text-sm text-sidebar-foreground/80 transition hover:cursor-pointer hover:bg-sidebar-accent hover:text-sidebar-accent-foreground">
-          <div className="flex flex-row items-center gap-2.5">
+        <button
+          type="button"
+          className="flex h-8 w-full select-none items-center justify-between rounded-md pl-3 pr-3 text-sm text-sidebar-foreground/80 outline-hidden ring-sidebar-ring transition hover:cursor-pointer hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2"
+        >
+          <span className="flex flex-row items-center gap-2.5">
             <Avatar className="h-6 w-6 truncate border border-border">
               <AvatarImage src={profile_img} alt={`@${username}`} />
               <AvatarFallback>{username.at(0)}</AvatarFallback>
             </Avatar>
-            <p className="max-w-[140px] truncate text-sm capitalize">{username}</p>
-          </div>
+            <span className="max-w-[140px] truncate text-sm capitalize">{username}</span>
+          </span>
           <MoreHorizontal className="h-3 w-3" />
-        </div>
+        </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-56 select-none" align="center" forceMount>
         <DropdownMenuLabel className="font-normal">
@@ -53,12 +56,12 @@ export function DashboardUserNav({ username, profile_img }: { username: string; 
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
-          <Link href="/">
-            <DropdownMenuItem className="cursor-pointer">
+          <DropdownMenuItem className="cursor-pointer" asChild>
+            <Link href="/">
               <LinkIcon className="mr-2 h-3 w-3" />
               Home
-            </DropdownMenuItem>
-          </Link>
+            </Link>
+          </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>

@@ -11,8 +11,7 @@ import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import { Button } from "@repo/ui";
-import { Form, FormControl, FormField, FormItem, FormMessage } from "@repo/ui";
-import { Label } from "@repo/ui";
+import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@repo/ui";
 import { Switch } from "@repo/ui";
 
 interface UserPreferencesFormProps {
@@ -70,17 +69,17 @@ export function UserPreferencesForm({ UserPreferences, discordLinked }: UserPref
             control={form.control}
             render={({ field }) => (
               <FormItem className="space-y-0 w-full">
-                <FormControl className="w-full">
-                  <div className="flex items-center justify-between min-h-[56px] py-3 gap-4">
-                    <div className="flex items-center gap-3">
-                      <Clapperboard className="h-5 w-5 shrink-0 text-muted-foreground" />
-                      <Label className="text-sm font-medium leading-snug cursor-pointer">
-                        Sync Twitch clips automatically: every five minutes while you&apos;re live, and once more when the stream ends.
-                      </Label>
-                    </div>
-                    <Switch checked={field.value} onCheckedChange={field.onChange} />
+                <div className="flex w-full items-center justify-between min-h-[56px] py-3 gap-4">
+                  <div className="flex items-center gap-3">
+                    <Clapperboard className="h-5 w-5 shrink-0 text-muted-foreground" />
+                    <FormLabel className="text-sm font-medium leading-snug cursor-pointer">
+                      Sync Twitch clips automatically: every five minutes while you&apos;re live, and once more when the stream ends.
+                    </FormLabel>
                   </div>
-                </FormControl>
+                  <FormControl>
+                    <Switch checked={field.value} onCheckedChange={field.onChange} />
+                  </FormControl>
+                </div>
                 <FormMessage />
               </FormItem>
             )}
@@ -90,23 +89,23 @@ export function UserPreferencesForm({ UserPreferences, discordLinked }: UserPref
             control={form.control}
             render={({ field }) => (
               <FormItem className="space-y-0 w-full">
-                <FormControl className="w-full">
-                  <div className="flex items-center justify-between min-h-[56px] py-3 gap-4">
-                    <div className="flex items-center gap-3">
-                      <Globe className="h-5 w-5 shrink-0 text-muted-foreground" />
-                      <div className="flex flex-col gap-0.5">
-                        <Label htmlFor="show_clips_publicly" className="text-sm font-medium leading-snug cursor-pointer">
-                          Show my clips on streamwizard.org
-                        </Label>
-                        <span className="text-xs text-muted-foreground">
-                          Your most viewed clips can end up on our home, clips and overlays pages, with your channel name.
-                          Turn off to keep them out.
-                        </span>
-                      </div>
+                <div className="flex w-full items-center justify-between min-h-[56px] py-3 gap-4">
+                  <div className="flex items-center gap-3">
+                    <Globe className="h-5 w-5 shrink-0 text-muted-foreground" />
+                    <div className="flex flex-col gap-0.5">
+                      <FormLabel className="text-sm font-medium leading-snug cursor-pointer">
+                        Show my clips on streamwizard.org
+                      </FormLabel>
+                      <FormDescription className="text-xs">
+                        Your most viewed clips can end up on our home, clips and overlays pages, with your channel name.
+                        Turn off to keep them out.
+                      </FormDescription>
                     </div>
-                    <Switch id="show_clips_publicly" checked={field.value} onCheckedChange={field.onChange} />
                   </div>
-                </FormControl>
+                  <FormControl>
+                    <Switch checked={field.value} onCheckedChange={field.onChange} />
+                  </FormControl>
+                </div>
                 <FormMessage />
               </FormItem>
             )}
@@ -116,17 +115,17 @@ export function UserPreferencesForm({ UserPreferences, discordLinked }: UserPref
             control={form.control}
             render={({ field }) => (
               <FormItem className="space-y-0 w-full">
-                <FormControl className="w-full">
-                  <div className="flex items-center justify-between min-h-[56px] py-3 gap-4">
-                    <div className="flex items-center gap-3">
-                      <Sparkles className="h-5 w-5 shrink-0 text-muted-foreground" />
-                      <Label className="text-sm font-medium leading-snug cursor-pointer">
-                        Enable memes
-                      </Label>
-                    </div>
-                    <Switch checked={field.value} onCheckedChange={field.onChange} />
+                <div className="flex w-full items-center justify-between min-h-[56px] py-3 gap-4">
+                  <div className="flex items-center gap-3">
+                    <Sparkles className="h-5 w-5 shrink-0 text-muted-foreground" />
+                    <FormLabel className="text-sm font-medium leading-snug cursor-pointer">
+                      Enable memes
+                    </FormLabel>
                   </div>
-                </FormControl>
+                  <FormControl>
+                    <Switch checked={field.value} onCheckedChange={field.onChange} />
+                  </FormControl>
+                </div>
                 <FormMessage />
               </FormItem>
             )}
@@ -136,22 +135,22 @@ export function UserPreferencesForm({ UserPreferences, discordLinked }: UserPref
             control={form.control}
             render={({ field }) => (
               <FormItem className="space-y-0 w-full">
-                <FormControl className="w-full">
-                  <div className="flex items-center justify-between min-h-[56px] py-3 gap-4">
-                    <div className="flex items-center gap-3">
-                      <BarChart2 className="h-5 w-5 shrink-0 text-muted-foreground" />
-                      <div className="flex flex-col gap-0.5">
-                        <Label className="text-sm font-medium leading-snug cursor-pointer">
-                          Show stream stats
-                        </Label>
-                        <span className="text-xs text-muted-foreground">
-                          Peak viewers, avg viewers, follows — the numbers. Turn off to see clips instead.
-                        </span>
-                      </div>
+                <div className="flex w-full items-center justify-between min-h-[56px] py-3 gap-4">
+                  <div className="flex items-center gap-3">
+                    <BarChart2 className="h-5 w-5 shrink-0 text-muted-foreground" />
+                    <div className="flex flex-col gap-0.5">
+                      <FormLabel className="text-sm font-medium leading-snug cursor-pointer">
+                        Show stream stats
+                      </FormLabel>
+                      <FormDescription className="text-xs">
+                        Peak viewers, avg viewers, follows — the numbers. Turn off to see clips instead.
+                      </FormDescription>
                     </div>
-                    <Switch checked={field.value} onCheckedChange={field.onChange} />
                   </div>
-                </FormControl>
+                  <FormControl>
+                    <Switch checked={field.value} onCheckedChange={field.onChange} />
+                  </FormControl>
+                </div>
                 <FormMessage />
               </FormItem>
             )}
@@ -161,32 +160,32 @@ export function UserPreferencesForm({ UserPreferences, discordLinked }: UserPref
             control={form.control}
             render={({ field }) => (
               <FormItem className="space-y-0 w-full">
-                <FormControl className="w-full">
-                  <div className="flex items-center justify-between min-h-[56px] py-3 gap-4">
-                    <div className="flex items-center gap-3">
-                      <Radio className="h-5 w-5 shrink-0 text-muted-foreground" />
-                      <div className="flex flex-col gap-0.5">
-                        <Label className="text-sm font-medium leading-snug cursor-pointer">
-                          Post in the StreamWizard Discord when I go live
-                        </Label>
-                        <span className="text-xs text-muted-foreground">
-                          {discordLinked ? (
-                            "Your title, game and a link land in the StreamWizard server the moment you go live."
-                          ) : (
-                            <>
-                              Only works while your Discord is linked.{" "}
-                              <Link href="/dashboard/settings/integrations" className="underline underline-offset-4">
-                                Link it
-                              </Link>{" "}
-                              and this switches on.
-                            </>
-                          )}
-                        </span>
-                      </div>
+                <div className="flex w-full items-center justify-between min-h-[56px] py-3 gap-4">
+                  <div className="flex items-center gap-3">
+                    <Radio className="h-5 w-5 shrink-0 text-muted-foreground" />
+                    <div className="flex flex-col gap-0.5">
+                      <FormLabel className="text-sm font-medium leading-snug cursor-pointer">
+                        Post in the StreamWizard Discord when I go live
+                      </FormLabel>
+                      <FormDescription className="text-xs">
+                        {discordLinked ? (
+                          "Your title, game and a link land in the StreamWizard server the moment you go live."
+                        ) : (
+                          <>
+                            Only works while your Discord is linked.{" "}
+                            <Link href="/dashboard/settings/integrations" className="underline underline-offset-4">
+                              Link it
+                            </Link>{" "}
+                            and this switches on.
+                          </>
+                        )}
+                      </FormDescription>
                     </div>
-                    <Switch checked={field.value} onCheckedChange={field.onChange} disabled={!discordLinked} />
                   </div>
-                </FormControl>
+                  <FormControl>
+                    <Switch checked={field.value} onCheckedChange={field.onChange} disabled={!discordLinked} />
+                  </FormControl>
+                </div>
                 <FormMessage />
               </FormItem>
             )}
@@ -196,32 +195,32 @@ export function UserPreferencesForm({ UserPreferences, discordLinked }: UserPref
             control={form.control}
             render={({ field }) => (
               <FormItem className="space-y-0 w-full">
-                <FormControl className="w-full">
-                  <div className="flex items-center justify-between min-h-[56px] py-3 gap-4">
-                    <div className="flex items-center gap-3">
-                      <Users className="h-5 w-5 shrink-0 text-muted-foreground" />
-                      <div className="flex flex-col gap-0.5">
-                        <Label className="text-sm font-medium leading-snug cursor-pointer">
-                          Show me as live in the StreamWizard Discord
-                        </Label>
-                        <span className="text-xs text-muted-foreground">
-                          {discordLinked ? (
-                            "You get the Live role while you stream, so you sit at the top of the member list. It comes off when you go offline."
-                          ) : (
-                            <>
-                              Only works while your Discord is linked.{" "}
-                              <Link href="/dashboard/settings/integrations" className="underline underline-offset-4">
-                                Link it
-                              </Link>{" "}
-                              and this switches on.
-                            </>
-                          )}
-                        </span>
-                      </div>
+                <div className="flex w-full items-center justify-between min-h-[56px] py-3 gap-4">
+                  <div className="flex items-center gap-3">
+                    <Users className="h-5 w-5 shrink-0 text-muted-foreground" />
+                    <div className="flex flex-col gap-0.5">
+                      <FormLabel className="text-sm font-medium leading-snug cursor-pointer">
+                        Show me as live in the StreamWizard Discord
+                      </FormLabel>
+                      <FormDescription className="text-xs">
+                        {discordLinked ? (
+                          "You get the Live role while you stream, so you sit at the top of the member list. It comes off when you go offline."
+                        ) : (
+                          <>
+                            Only works while your Discord is linked.{" "}
+                            <Link href="/dashboard/settings/integrations" className="underline underline-offset-4">
+                              Link it
+                            </Link>{" "}
+                            and this switches on.
+                          </>
+                        )}
+                      </FormDescription>
                     </div>
-                    <Switch checked={field.value} onCheckedChange={field.onChange} disabled={!discordLinked} />
                   </div>
-                </FormControl>
+                  <FormControl>
+                    <Switch checked={field.value} onCheckedChange={field.onChange} disabled={!discordLinked} />
+                  </FormControl>
+                </div>
                 <FormMessage />
               </FormItem>
             )}

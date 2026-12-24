@@ -23,6 +23,15 @@ export function getSecondsFromPosition(clientX: number, trackElement: HTMLElemen
   return Math.floor(percentToSeconds(percent, viewStart, visibleDuration));
 }
 
+/** Where a key press on the timeline seeks to, or null for a key that does nothing there. */
+export function seekTimeForKey(key: string, currentTime: number, totalSeconds: number): number | null {
+  const steps: Record<string, number> = { ArrowLeft: -5, ArrowDown: -5, ArrowRight: 5, ArrowUp: 5, PageDown: -60, PageUp: 60 };
+  if (key === "Home") return 0;
+  if (key === "End") return totalSeconds;
+  const step = steps[key];
+  return step === undefined ? null : Math.max(0, Math.min(totalSeconds, Math.floor(currentTime) + step));
+}
+
 /**
  * Calculate nice timestamp intervals and positions for the ruler
  */

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { RefreshCw, Trash2 } from "lucide-react";
 import {
@@ -20,6 +20,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  IconButton,
   Input,
   Label,
 } from "@repo/ui";
@@ -41,6 +42,45 @@ function formatLastUsed(value: string) {
 /** Drops the plaintext so it doesn't stay in list state longer than the reveal. */
 function withoutKey({ stream_key: _key, ...key }: RevealedIngestKey): IngestStreamKey {
   return key;
+}
+
+/** An icon button for a key that ends the old one, so it asks first. */
+function KeyActionButton({
+  label,
+  icon,
+  disabled,
+  question,
+  consequence,
+  confirmLabel,
+  onConfirm,
+}: {
+  label: string;
+  icon: ReactNode;
+  disabled: boolean;
+  question: string;
+  consequence: string;
+  confirmLabel: string;
+  onConfirm: () => void;
+}) {
+  return (
+    <AlertDialog>
+      <AlertDialogTrigger asChild>
+        <IconButton label={label} variant="ghost" disabled={disabled}>
+          {icon}
+        </IconButton>
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{question}</AlertDialogTitle>
+          <AlertDialogDescription>{consequence}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Keep it</AlertDialogCancel>
+          <AlertDialogAction onClick={onConfirm}>{confirmLabel}</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
 }
 
 export function IngestKeysSection({
@@ -171,35 +211,24 @@ export function IngestKeysSection({
                   </p>
                 </div>
                 <div className="flex items-center gap-1">
-                  <Button
-                    size="icon"
-                    variant="ghost"
+                  <KeyActionButton
+                    label="Rotate key"
+                    icon={<RefreshCw className="h-4 w-4" />}
                     disabled={!canInteract}
-                    onClick={() => handleRotate(key.id)}
-                    title="Rotate key"
-                  >
-                    <RefreshCw className="h-4 w-4" />
-                  </Button>
-                  <AlertDialog>
-                    <AlertDialogTrigger asChild>
-                      <Button size="icon" variant="ghost" disabled={!canInteract}>
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </AlertDialogTrigger>
-                    <AlertDialogContent>
-                      <AlertDialogHeader>
-                        <AlertDialogTitle>Delete this key?</AlertDialogTitle>
-                        <AlertDialogDescription>
-                          Any encoder using &quot;{key.label}&quot; stops working immediately. This can&apos;t be
-                          undone.
-                        </AlertDialogDescription>
-                      </AlertDialogHeader>
-                      <AlertDialogFooter>
-                        <AlertDialogCancel>Keep it</AlertDialogCancel>
-                        <AlertDialogAction onClick={() => handleDelete(key.id)}>Delete</AlertDialogAction>
-                      </AlertDialogFooter>
-                    </AlertDialogContent>
-                  </AlertDialog>
+                    question="Replace this key?"
+                    consequence={`The old key stops working right away. Anything that uses "${key.label}" can't connect until you paste in the new one.`}
+                    confirmLabel="Replace key"
+                    onConfirm={() => handleRotate(key.id)}
+                  />
+                  <KeyActionButton
+                    label="Delete key"
+                    icon={<Trash2 className="h-4 w-4" />}
+                    disabled={!canInteract}
+                    question="Delete this key?"
+                    consequence={`Any encoder using "${key.label}" stops working immediately. This can't be undone.`}
+                    confirmLabel="Delete"
+                    onConfirm={() => handleDelete(key.id)}
+                  />
                 </div>
               </div>
             ))}

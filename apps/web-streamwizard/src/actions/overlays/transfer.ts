@@ -2,7 +2,6 @@
 
 import { randomUUID } from "crypto";
 import { revalidatePath } from "next/cache";
-import { reportError } from "@repo/sentry";
 import { track } from "@/lib/tracking/track";
 import {
   createOverlayScene as createSceneRow,
@@ -27,6 +26,7 @@ import { createWidget, deleteWidget, getWidgetsByIds } from "@/actions/widgets/w
 import { sanitizeGroups } from "@/components/overlays/editor/layers/item-groups";
 import type { WidgetFieldSchema } from "@repo/ui/overlay";
 import { guidSchema } from "@repo/schemas/ids";
+import { reportActionError } from "@/lib/action-error";
 import { tryAuthContext } from "@/lib/auth";
 import { getOverlayScene } from "./scenes";
 import { generateSlug } from "@repo/supabase/overlay-slug";
@@ -317,7 +317,7 @@ export async function importOverlayScene(rawJson: string): Promise<{
   });
 
   if (sceneError || !newScene) {
-    if (sceneError) reportError(sceneError, OVERLAYS_ERROR_SCOPE);
+    if (sceneError) reportActionError(sceneError, OVERLAYS_ERROR_SCOPE);
     await rollback();
     return { data: null, error: "Couldn't create the overlay.", notes: [] };
   }
@@ -343,7 +343,7 @@ export async function importOverlayScene(rawJson: string): Promise<{
   if (groupRows.length > 0) {
     const { error: groupError } = await insertOverlayItemGroups(supabase, groupRows);
     if (groupError) {
-      reportError(groupError, OVERLAYS_ERROR_SCOPE);
+      reportActionError(groupError, OVERLAYS_ERROR_SCOPE);
       await rollback(newScene.id);
       return { data: null, error: "Couldn't rebuild this overlay's groups.", notes: [] };
     }
@@ -386,7 +386,7 @@ export async function importOverlayScene(rawJson: string): Promise<{
       rows
     );
     if (insertError || !inserted || inserted.length !== roots.length) {
-      if (insertError) reportError(insertError, OVERLAYS_ERROR_SCOPE);
+      if (insertError) reportActionError(insertError, OVERLAYS_ERROR_SCOPE);
       await rollback(newScene.id);
       return { data: null, error: "Couldn't add this overlay's widgets.", notes: [] };
     }
@@ -411,7 +411,7 @@ export async function importOverlayScene(rawJson: string): Promise<{
     if (childRows.length > 0) {
       const { error: childError } = await insertOverlayItems(supabase, childRows);
       if (childError) {
-        reportError(childError, OVERLAYS_ERROR_SCOPE);
+        reportActionError(childError, OVERLAYS_ERROR_SCOPE);
         await rollback(newScene.id);
         return { data: null, error: "Couldn't add this overlay's clip fields.", notes: [] };
       }

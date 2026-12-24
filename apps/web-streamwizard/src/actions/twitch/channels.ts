@@ -1,6 +1,7 @@
 "use server";
 
 import { TwitchApi } from "@repo/twitch-api";
+import { reportActionError } from "@/lib/action-error";
 import { track } from "@/lib/tracking/track";
 import { reportError } from "@repo/sentry";
 import { tryAuthContext } from "@/lib/auth";
@@ -39,7 +40,7 @@ export async function getMyChannelInfo(): Promise<ChannelInfoResult> {
 
     return { ok: true, info, boxArtUrl };
   } catch (error) {
-    reportError(error, "getMyChannelInfo");
+    reportActionError(error, "twitch.read-channel");
     return { ok: false, error: "Couldn't load your channel info" };
   }
 }
@@ -68,7 +69,7 @@ export async function updateChannelInfo(params: {
     await track("stream_info_updated", {}, ctx.user);
     return { ok: true };
   } catch (error) {
-    reportError(error, "updateChannelInfo");
+    reportActionError(error, "twitch.update-channel");
     return { ok: false, error: "Twitch wouldn't accept that change" };
   }
 }

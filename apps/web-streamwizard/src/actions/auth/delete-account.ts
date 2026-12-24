@@ -7,6 +7,7 @@ import { createAdminClient } from "@repo/supabase/next/admin";
 import { createAccountDeleter, SignInAccountLeftError } from "@repo/supabase/queries/accounts/deletion";
 import { accountDeletionRows } from "@repo/supabase/queries/accounts/deletion-rows";
 import { TwitchApi } from "@repo/twitch-api";
+import { reportActionError } from "@/lib/action-error";
 import { tryUser } from "@/lib/auth";
 import { getAssetsStorage } from "@/lib/media/assets-storage";
 import { revokeWsSockets } from "@/lib/overlays/ws-revoke";
@@ -35,7 +36,7 @@ export async function deleteAccount() {
     refreshWorkflowLibrary: async () => clearLibraryCache(),
     // PostHog's existing data is left alone on purpose: the policy allows
     // analytics linked to the account for 12 months after last activity, and
-    // the scheduled retention purge removes the person once that window passes.
+    // rest-api's analytics-retention job removes the person after that.
     // The email is the exception: it comes off the person with this event, so
     // nothing in PostHog can reach a deleted account.
     trackDeleted: (_userId, accountAgeDays) =>
@@ -46,7 +47,7 @@ export async function deleteAccount() {
   try {
     await deleteOwnAccount(user.id, { reason: "requested", revokeTwitch: true });
   } catch (error) {
-    reportError(error, "actions/delete-account");
+    reportActionError(error, "actions/delete-account");
     return {
       success: false,
       error:

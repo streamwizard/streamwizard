@@ -15,9 +15,12 @@ The StreamWizard API. Twitch, our own servers and some background jobs all go th
 - `POST /api/clips/sync`: manually trigger a clip sync.
 - `GET /api/clips/sync-status`: current sync status.
 - `/internal/backups`: backup state for web-admin's `/backups` page. Server-to-server only: web-admin signs a 60-second service token (`@repo/service-token`, scope `backups`, audience `rest-api`) per request, checked against the public keys in `REST_API_SERVICE_JWKS`. Without that (or, until the follow-up release, the old `REST_API_INTERNAL_SECRET`) the routes answer 404.
+- `/internal/jobs`: which background jobs run in this process and which settings an off one needs, for web-admin's API page. Same auth, scope `jobs`. Names only, never a value.
 - `/internal/auto-switcher`: what the auto scene switcher needs (settings per user, OBS commands on the user's running cloud OBS, switch reports for chat notices and the event log). Server-to-server only: a 60-second service token of `obs-auto-switcher` (scope `auto-switcher`, audience `rest-api`), checked against `REST_API_SERVICE_JWKS`; without that variable the routes answer 404. The JSON both sides speak is pinned by the fixtures in `src/modules/auto-switcher/switcher-contract/`.
 - `/api/cms-drafts`: an admin's AI agent lists and reads posts, has a text checked, adds a draft that waits for a read (at most 50 waiting per key) and proposes changes to a post (at most 50 open ones per key). The key comes from web-admin (Content, AI agents). 60 writes an hour and 120 requests a minute per key. Nothing here can publish, change or delete a post, and neither can the database role behind it. Guide: `docs/cms-agents.md`.
 - `/api/auto-switcher`: the signed-in user's own switcher for the phone app (`GET /`, `PUT /place`, `PUT /frozen-time`, `PUT` and `DELETE /hold`), 30 reads and 30 writes a minute per user.
+
+At the start the log has one line per background job: `[name] active`, or `[name] off: needs ...` with the settings that are missing. web-admin shows the same list at the bottom of its API page.
 
 EventSub notifications go through `src/modules/eventsub/registry.ts`, which dispatches to typed handlers in `src/modules/eventsub/handlers/`. All database access goes through `@repo/supabase/queries/*`; every Helix call goes through `@repo/twitch-api`.
 
@@ -42,7 +45,7 @@ src/
   schemas/        legacy: env and Proxmox webhook schemas
   middleware/     HTTP middleware: user auth, OBS/ingest node auth, AI agent keys, Twitch signature check, raw body, security/
   lib/            generic helpers (R2, ws-server, Tailscale keys, node field schemas, node token JWKS), and what every job and shutdown is built on: interval-job.ts, background-work.ts, shutdown.ts
-  jobs/           standalone background loops (asset reconciler, CMS scheduler, token validator, inactive accounts)
+  jobs/           standalone background loops (asset reconciler, CMS scheduler, token validator, plan changes, inactive accounts)
   modules/
     auto-switcher/ routes.ts (service), user-routes.ts (signed-in user), configs, OBS commands, switch reports, chat notices
     backups/      PBS/PVE poller, cache, store, config
@@ -138,6 +141,39 @@ All of it is off, with one line in the log, unless these are set:
 | `POSTHOG_PROJECT_ID` | The PostHog project the site's events go to |
 | `POSTHOG_READ_API_KEY` | Personal API key with only the `query:read` scope, limited to that project (secret). Not the project secret key of `POSTHOG_MESSAGING_API_KEY` |
 | `POSTHOG_API_HOST` | Optional, default `https://eu.posthog.com` |
+
+## Old analytics
+
+`modules/analytics-retention/` deletes the profiles in PostHog that nobody used for 12 months, with their events and recordings: what section 5 of the privacy policy promises. Any event counts as use, except the ones that happen to an account (`plan_changed`, `account_deleted`, and PostHog's own about emails it sent). Once a day, first pass 10 minutes after boot. PostHog can't bring a profile back, so a run is careful:
+
+- It counts first and logs it: `[analytics-retention] 3 of 2140 profiles weren't used for 12 months`.
+- When more than 20 profiles and more than a quarter of all of them look unused, it deletes nothing and reports `analytics-retention.run` to Sentry. That is never a normal day, so look in PostHog first. If the number is right (the job was off for long), delete that backlog by hand; the job goes on once it is below a quarter.
+- It asks our own database when it last saw each account (`account_last_activity`), and keeps the ones seen in those 12 months.
+- It deletes in steps of 20, at most 100 a run, and stops at the first step that fails. The rest waits for the next day.
+
+It is off, with one line in the log, unless both are set:
+
+| Variable | What |
+|----------|------|
+| `POSTHOG_PROJECT_ID` | The PostHog project the profiles are in |
+| `POSTHOG_DELETE_API_KEY` | Personal API key with the scopes `query:read` and `person:write`, limited to that project (secret). It turns the job on by itself: set it on the production deployment, not in the Doppler config staging and production share, because only production's database knows production's accounts |
+| `POSTHOG_API_HOST` | Optional, default `https://eu.posthog.com` |
+
+To see the number before turning it on, run this in PostHog's SQL editor:
+
+```sql
+SELECT count() FROM persons WHERE created_at < now() - INTERVAL 12 MONTH
+  AND id NOT IN (
+    SELECT person_id FROM events WHERE timestamp >= now() - INTERVAL 12 MONTH
+      AND NOT (event IN ('plan_changed', 'account_deleted') OR startsWith(event, '$workflows_'))
+  )
+```
+
+Two things are PostHog's own settings, not this job: recordings go after 30 days, and events of visitors without a profile stay as long as the PostHog plan keeps events.
+
+## Plan changes
+
+`jobs/plan-changes.ts` sends one `plan_changed` event to PostHog for every plan that started, changed or ended: every 5 minutes, first pass a minute after boot. `take_plan_changes()` in the database compares the plans that run now with what was told last time (`reported_plans`) and hands out each difference once, also with two servers. That covers a grant or a change in web-admin, a payment provider, and an end date that passed. It only runs where events are sent (staging and production).
 
 ## Inactive accounts
 

@@ -1,41 +1,17 @@
 import { afterAll, beforeAll, describe, expect, it, setSystemTime } from "bun:test";
 import { createHmac, randomUUID } from "node:crypto";
 import { connect } from "node:net";
+import { FIXTURE_ENV } from "@/app.fixture-env";
 import { LARGER_BODIES, MAX_BODY_BYTES } from "@/middleware/security/body-limit";
 import { ingestSessionStatsSchema } from "@/modules/ingest-nodes/schemas";
 
 /** Bodies on their way into the whole app, on a real server. */
 
-const SECRET = "test-webhook-secret";
+const SECRET = FIXTURE_ENV.TWITCH_WEBHOOK_SECRET;
 const TOO_LARGE = 2 * 1024 * 1024;
 const TWITCH = "/webhooks/twitch/eventsub";
 const NODE_CLAIM = "/api/obs-nodes/claim";
 const NODE_STATS = "/api/ingest-nodes/session-stats";
-
-/** What the env schema asks for. Nothing listens on these addresses. */
-const NOWHERE = "http://127.0.0.1:9";
-const ENV = {
-  NODE_ENV: "development",
-  TWITCH_WEBHOOK_SECRET: SECRET,
-  SUPABASE_URL: NOWHERE,
-  STREAMWIZARD_API_URL: NOWHERE,
-  OBS_S3_ENDPOINT: NOWHERE,
-  ...Object.fromEntries(
-    [
-      "SUPABASE_PUBLIC_KEY",
-      "SUPABASE_SECRET_KEY",
-      "TOKEN_ENCRYPTION_KEY",
-      "TWITCH_CLIENT_ID",
-      "TWITCH_CLIENT_SECRET",
-      "OBS_S3_ACCESS_KEY",
-      "OBS_S3_BUCKET",
-      "OBS_S3_REGION",
-      "OBS_S3_SECRET_KEY",
-      "TAILSCALE_OAUTH_CLIENT_ID",
-      "TAILSCALE_OAUTH_CLIENT_SECRET",
-    ].map((name) => [name, "test"]),
-  ),
-};
 
 let app: Bun.Subprocess<"ignore", "pipe", "inherit">;
 let url: URL;
@@ -44,7 +20,7 @@ beforeAll(async () => {
   setSystemTime(); // the real clock: another test file may leave a frozen one
   app = Bun.spawn([process.execPath, `${import.meta.dir}/app.fixture.ts`], {
     cwd: `${import.meta.dir}/..`,
-    env: { PATH: process.env.PATH, ...ENV },
+    env: { PATH: process.env.PATH, ...FIXTURE_ENV },
     stdout: "pipe",
     stderr: "inherit",
   });

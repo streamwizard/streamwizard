@@ -190,16 +190,25 @@ function NormalContent() {
           interactions. Your IP address is discarded at ingestion and is never
           stored with analytics events. If you accept analytics and sign in,
           your PostHog analytics profile is linked to your StreamWizard
-          account ID so we can understand how the product is used. If you
-          decline, we count page views in cookieless mode instead: no cookies,
-          no identifiers, no profile. Only anonymous, aggregated statistics
+          account ID, with your Twitch ID and display name, so we can
+          understand how the product is used. If you decline, we count page
+          views, clicks and what happens on a page (such as how far someone
+          reads or which demo they try) in cookieless mode instead: no
+          cookies, no identifiers, no profile. Only anonymous, aggregated statistics
           that cannot be tied to you. Separately, our servers record what you
-          do with your account (for example signing in, finishing onboarding,
+          do with your account (for example signing in, opening the dashboard
+          (once a day, for which we keep the date of your last visit),
+          finishing onboarding,
           creating or saving an overlay, making, changing, testing or sharing
           a workflow, uploading a file, syncing clips, starting Cloud
-          OBS, or one of your overlays loading in OBS), tied to your account
+          OBS, your plan starting, changing or ending, something in the
+          dashboard giving an error, or one of your overlays loading in OBS),
+          tied to your account
           ID under legitimate interest, whether or not you
-          accepted analytics. For a workflow they say what starts it and which
+          accepted analytics. For an error they say which part of the
+          dashboard it was in and what kind of error it was, never what you
+          typed. When a sign-in fails, we count that with the reason, and
+          without an account if we don&apos;t know whose it was. For a workflow they say what starts it and which
           kinds of steps it has, never its name, your texts or settings, or
           anything about your viewers. While your workflows are switched on, we
           also count how often they run, which kinds of steps run, and how
@@ -214,8 +223,8 @@ function NormalContent() {
           email address, your Twitch display name (so an email can greet you
           by name), when you first finished each of those setup steps (so a
           setup email only mentions what you haven't done yet) and your
-          answer on marketing email (see Emails We Send below), and nothing
-          else about you, so we
+          answer on marketing email (see Emails We Send below), and unless
+          you accepted analytics nothing else about you, so we
           can see where new streamers get stuck in setup and reach the
           accounts it concerns. It is never linked to the cookieless browsing
           of a visitor who declined analytics: your browsing only joins it if
@@ -1012,15 +1021,22 @@ function GenZContent() {
         <p className="text-muted-foreground leading-relaxed mb-4">
           we use PostHog to see what pages people visit + where they click. ur
           IP gets dropped at the door, never stored with analytics. once ur
-          logged in we link ur PostHog profile to ur account ID so we can
+          logged in (and u said yes to cookies) we link ur PostHog profile to
+          ur account ID, with ur Twitch ID + display name, so we can
           understand what&apos;s cooked vs what slaps. EU region only. said no to
-          cookies? then it&apos;s cookieless mode: no cookies, no profile, ur just
-          an anonymous +1 in the page stats. nothing traces back to u.
+          cookies? then it&apos;s cookieless mode: no cookies, no profile, we just
+          count page views, clicks + what happens on a page (how far ppl read,
+          which demo they try). nothing traces back to u.
           separate thing: our servers log what u do with ur account (logging
-          in, finishing onboarding, making or saving an overlay, making,
+          in, opening the dashboard (once a day, we keep the date of ur last
+          visit for that), finishing onboarding, making or saving an overlay, making,
           changing, testing or sharing a workflow, uploading stuff, syncing
-          clips, starting Cloud OBS, an overlay of urs loading in OBS) so
-          we know what actually gets used. that happens whether u said yes to cookies or not. it&apos;s tied to ur account ID, never ur IP
+          clips, starting Cloud OBS, ur plan starting or ending, something
+          giving an error, an overlay of urs loading in OBS) so
+          we know what actually gets used + what&apos;s broken. for errors
+          it&apos;s only which part and what kind, never what u typed. a login
+          that fails gets counted too, with no account on it if we can&apos;t
+          tell whose it was. that happens whether u said yes to cookies or not. it&apos;s tied to ur account ID, never ur IP
           or location. for workflows we note what starts it + which kinds of
           steps are in it, never the name, ur texts or ur viewers. we also
           count how often ur workflows and their steps run, and if it worked.

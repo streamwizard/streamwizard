@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button, Card, CardContent } from "@repo/ui";
 import { AlertTriangle, Loader2, RotateCw } from "lucide-react";
 import { getMyChannelInfo, updateChannelInfo } from "@/actions/twitch/channels";
 import { guardRequest, requestOrFail } from "@/lib/actions/guard-request";
+import { changedChannelInfo } from "@/lib/twitch/changed-channel-info";
 import type { ChannelInfoResult } from "@/types/twitch-channel";
 import type { SaveBarActions, SaveBarState } from "@/components/deck/switcher-settings-panel";
 import { CategoryPicker } from "@/components/deck/stream-info/category-picker";
@@ -15,9 +16,9 @@ import { TitleField } from "@/components/deck/stream-info/title-field";
  * Title and category editing on the deck.
  *
  * Loads live from Helix rather than from our own tables: the streamer may have
- * changed either from the Twitch app since we last saw a `channel.update`, and
- * an editor that opens on a stale title will write that stale title straight
- * back the next time it saves.
+ * changed either from the Twitch app since we last saw a `channel.update`. A
+ * change made while the panel is open stays too: saving sends only the fields
+ * that were edited here.
  */
 
 interface DeckStreamPanelProps {
@@ -93,8 +94,14 @@ export function DeckStreamPanel({
     void loadChannelInfo().then(applyInfo);
   }, [applyInfo]);
 
-  const dirty =
-    saved != null && (title !== saved.title || (category?.id ?? null) !== (saved.category?.id ?? null));
+  const changes = useMemo(
+    () =>
+      saved
+        ? changedChannelInfo({ title: saved.title, gameId: saved.category?.id }, { title, gameId: category?.id })
+        : {},
+    [saved, title, category],
+  );
+  const dirty = Object.keys(changes).length > 0;
   const hasErrors = title.trim().length === 0;
 
   const save = useCallback(async () => {
@@ -102,7 +109,7 @@ export function DeckStreamPanel({
     setSubmitting(true);
     try {
       const result = await guardRequest(
-        () => updateChannelInfo({ title: title.trim(), gameId: category?.id }),
+        () => updateChannelInfo(changes),
         "We didn't get an answer. Your changes are still here, so save again once you're back online.",
       );
       if (!result) return;
@@ -116,7 +123,7 @@ export function DeckStreamPanel({
     } finally {
       setSubmitting(false);
     }
-  }, [submitting, title, category]);
+  }, [submitting, changes, title, category]);
 
   const discard = useCallback(() => {
     if (!saved) return;

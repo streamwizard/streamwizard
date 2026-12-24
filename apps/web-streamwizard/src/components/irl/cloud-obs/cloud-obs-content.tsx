@@ -13,10 +13,10 @@ import {
   TabsTrigger,
   TabsContent,
 } from "@repo/ui";
-import { Wifi, Loader2, AlertTriangle, Gauge, Layers, FolderUp, Repeat } from "lucide-react";
+import { Wifi, WifiOff, Loader2, AlertTriangle, Gauge, Layers, FolderUp, Repeat } from "lucide-react";
 import { useCloudObsInstance } from "@/hooks/obs/use-cloud-obs-instance";
-import { deriveObsFlowState } from "@/components/irl/cloud-obs/obs-flow-state";
-import { ObsStatusBadge } from "@/components/irl/cloud-obs/obs-status-badge";
+import { deriveObsFlowState } from "@/components/shared/obs/obs-flow-state";
+import { ObsStatusBadge } from "@/components/shared/obs/obs-status-badge";
 import { CloudObsSetupScreen } from "@/components/irl/cloud-obs/cloud-obs-setup-screen";
 import { ObsContainerControl, ObsStreamControl } from "@/components/irl/cloud-obs/obs-container-control";
 import { ObsDesktopPreview } from "@/components/irl/obs-desktop-preview";
@@ -37,7 +37,7 @@ import type { AutoSwitcherConfigRow } from "@repo/supabase/queries/irl/auto-swit
 import { AutoSwitcherTab } from "@/components/irl/auto-switcher/auto-switcher-tab";
 import { listOutputKeys } from "@/actions/irl/ingest-output-keys";
 import { ALERTS_SCENE_NAME, IRL_SCENE_NAME, IRL_SOURCE_NAME, obsPullUrl } from "@/lib/obs/obs-irl";
-import { switchSceneFromButton, toggleStreamFromButton } from "@/lib/obs/obs-controls";
+import { setStreamingFromButton, switchSceneFromButton } from "@/lib/obs/obs-controls";
 import { useIngestSourceGuard } from "@/hooks/obs/use-ingest-source-guard";
 import { IngestSourceProblemDialog } from "@/components/irl/ingest-source-problem-dialog";
 
@@ -74,6 +74,8 @@ export function CloudObsContent({
     stopReason,
     clearStopReason,
     transition,
+    justStarted,
+    loadingAddress,
   } = useCloudObsInstance();
 
   const [bootElapsed, setBootElapsed] = useState(0);
@@ -122,10 +124,12 @@ export function CloudObsContent({
     obsStatus: obs.status,
     obsHasTimedOut: obs.hasTimedOut,
     obsIsAutoRetrying: obs.isAutoRetrying,
+    justStarted,
+    loadingAddress,
     stopReason,
     transition,
   });
-  const { inLaunchFlow, isProvisioning, isBooting, hasTimedOut, stripIsOffline, crashed, isStopping, externalStarting } =
+  const { inLaunchFlow, isProvisioning, isReconnecting, connectionLost, hasTimedOut, stripIsOffline, isStopping, externalStarting } =
     flow;
 
   // Lock in whether this is a guided setup once we actually know the user's
@@ -268,7 +272,7 @@ export function CloudObsContent({
         {/* OBS desktop launcher */}
         <ObsDesktopPreview
           instanceId={instanceId}
-          status={obs.status === "open" ? "connected" : inLaunchFlow ? "booting" : "offline"}
+          status={obs.status === "open" ? "connected" : inLaunchFlow || isReconnecting || externalStarting ? "booting" : "offline"}
           onOpen={openViewer}
         />
 
@@ -278,7 +282,7 @@ export function CloudObsContent({
           <div className="flex items-center gap-3 flex-wrap">
             <h2 className="text-lg font-semibold">Cloud OBS</h2>
             <ObsStatusBadge obsStatus={obs.status} containerStatus={containerStatus} flow={flow} />
-            {containerStatus === "running" && obs.status === "closed" && !inLaunchFlow && !hasTimedOut && apiUrl && instanceId && (
+            {connectionLost && apiUrl && instanceId && (
               <Button size="sm" variant="outline" onClick={obs.reconnect}>
                 <Wifi className="h-3.5 w-3.5 mr-1.5" />
                 Reconnect
@@ -312,7 +316,7 @@ export function CloudObsContent({
               canInteract={canInteract}
               isStreaming={obs.isStreaming}
               toggling={obs.togglingStream}
-              onToggle={() => void toggleStreamFromButton(obs)}
+              onToggle={() => void setStreamingFromButton(obs)}
             />
           )}
 
@@ -349,6 +353,13 @@ export function CloudObsContent({
           </Card>
         ) : externalStarting ? (
           <ObsOfflineState status="booting" />
+        ) : connectionLost ? (
+          <Card>
+            <CardContent className="flex items-center justify-center gap-3 py-12">
+              <WifiOff className="h-5 w-5 text-muted-foreground" />
+              <p className="text-sm text-muted-foreground">Lost the connection to OBS.</p>
+            </CardContent>
+          </Card>
         ) : (
           <ObsOfflineState
             status={stripIsOffline ? "offline" : "booting"}

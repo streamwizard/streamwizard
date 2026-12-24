@@ -277,6 +277,8 @@ export function WidgetLibraryModal({ open, onOpenChange, onAddToCanvas }: Widget
                     </div>
                     {/* Delete — appears on hover */}
                     <button
+                      type="button"
+                      aria-label={`Delete ${w.name}`}
                       className="absolute top-2 right-2 h-7 w-7 rounded-md flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-background/70 backdrop-blur-sm text-muted-foreground hover:text-destructive hover:bg-destructive/10"
                       onClick={() => confirmDelete(w.id)}
                       disabled={isPending}

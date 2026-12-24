@@ -47,6 +47,7 @@ import { EditorInspector } from "@/components/overlays/editor/inspector/editor-i
 import type { OverlayRenderMode } from "../registry/overlay-widget-registry.types";
 import { OverlayWidgetSheet } from "@/components/overlays/editor/library/overlay-widget-sheet";
 import { WidgetLibraryModal } from "@/components/overlays/editor/library/widget-library-modal";
+import { arrowNudge } from "@/components/overlays/editor/shortcuts/arrow-nudge";
 import { ShortcutsDialog } from "@/components/overlays/editor/shortcuts/shortcuts-dialog";
 import { useOverlayStore } from "@/stores/overlay-editor-store";
 import { useUnsavedChangesGuard } from "@/hooks/use-unsaved-changes-guard";
@@ -396,13 +397,10 @@ export function OverlayEditor({ initialScene, clipFolders, initialWidgets, chang
         removeSelectedItems();
         return;
       }
-      if (e.key.startsWith("Arrow")) {
+      const nudge = arrowNudge(e);
+      if (nudge) {
         e.preventDefault();
-        const step = e.shiftKey ? 10 : 1;
-        nudgeSelected(
-          e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0,
-          e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0
-        );
+        nudgeSelected(nudge.dx, nudge.dy);
       }
     }
     window.addEventListener("keydown", handleKeyDown);
@@ -645,6 +643,7 @@ export function OverlayEditor({ initialScene, clipFolders, initialWidgets, chang
               variant="ghost"
               size="icon"
               className="h-7 w-7"
+              aria-label="Zoom out"
               onClick={() => setZoom(zoom - 0.1)}
             >
               <ZoomOut className="h-3 w-3" />
@@ -662,6 +661,7 @@ export function OverlayEditor({ initialScene, clipFolders, initialWidgets, chang
               variant="ghost"
               size="icon"
               className="h-7 w-7"
+              aria-label="Zoom in"
               onClick={() => setZoom(zoom + 0.1)}
             >
               <ZoomIn className="h-3 w-3" />

@@ -8,8 +8,6 @@ import { topLinkSchema } from "@repo/schemas/cms-stats";
 const count = z.number().int().nonnegative();
 const LONGEST_TARGET = 300;
 
-export const postHogAnswerSchema = z.object({ results: z.array(z.unknown()) });
-
 /** content_id, views, readers, finished, read_seconds */
 export const readingRowSchema = z
   .tuple([z.guid(), count, count, count, count.nullable()])

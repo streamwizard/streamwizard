@@ -27,6 +27,8 @@ export const SERVICE_SCOPES = [
   "monitor",
   /** rest-api /internal/backups: read backup state and force a poll */
   "backups",
+  /** rest-api /internal/jobs: which background jobs run there */
+  "jobs",
   /** rest-api /internal/auto-switcher/*: configs, OBS commands, transitions */
   "auto-switcher",
   /** discord-bot /internal/guilds/*: drop caches and run dashboard actions */
@@ -45,6 +47,7 @@ export const SCOPE_AUDIENCE = {
   "ingest-sessions": "ws-server",
   monitor: "ws-server",
   backups: "rest-api",
+  jobs: "rest-api",
   "auto-switcher": "rest-api",
   "discord-guilds": "discord-bot",
 } as const satisfies Record<ServiceScope, ServiceAudience>;
@@ -53,7 +56,7 @@ export const SCOPE_AUDIENCE = {
 export const SERVICE_POLICY = {
   "rest-api": ["broadcast", "revoke", "ingest-node", "ingest-sessions"],
   "web-streamwizard": ["broadcast", "revoke"],
-  "web-admin": ["broadcast", "revoke", "monitor", "backups", "discord-guilds"],
+  "web-admin": ["broadcast", "revoke", "monitor", "backups", "jobs", "discord-guilds"],
   "web-overlay": ["broadcast"],
   // Both auto switchers sign with this name: the old TypeScript switcher and its
   // successor, the only one that calls rest-api.

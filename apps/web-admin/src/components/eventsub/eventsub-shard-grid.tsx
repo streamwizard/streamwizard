@@ -190,7 +190,16 @@ function ShardStrip({ shards, onOpen }: { shards: ShardView[]; onOpen: (id: stri
             <TableBody>
               {problems.slice(0, 25).map((s) => (
                 <TableRow key={s.id} className="cursor-pointer" onClick={() => onOpen(s.id)}>
-                  <TableCell className="font-mono text-xs">#{s.id}</TableCell>
+                  <TableCell className="font-mono text-xs">
+                    {/* No handler of its own: the click goes up to the row. */}
+                    <button
+                      type="button"
+                      aria-label={`Shard #${s.id} details`}
+                      className="cursor-pointer rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      #{s.id}
+                    </button>
+                  </TableCell>
                   <TableCell className="whitespace-normal">
                     <ShardStatus shard={s} />
                     <p className="text-xs text-muted-foreground">{s.detail}</p>
