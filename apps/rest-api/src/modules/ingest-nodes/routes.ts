@@ -169,9 +169,6 @@ function answerLookup(c: Context, result: NodeLookupResult<object>) {
   switch (result.reason) {
     case "revoked":
       return c.json(REVOKED, 404);
-    case "too_many_misses":
-      c.header("Retry-After", String(result.retryAfterSeconds));
-      return c.json({ error: "Too many unknown sessions" }, 429);
     case "too_many_requests":
       c.header("Retry-After", String(result.retryAfterSeconds));
       return c.json({ error: "Too many requests" }, 429);

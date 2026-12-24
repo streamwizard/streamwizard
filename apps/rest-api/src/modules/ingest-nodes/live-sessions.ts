@@ -2,7 +2,7 @@ import { supabase } from "@repo/supabase";
 import { decryptToken } from "@repo/supabase/crypto";
 import { getOutputKeysForKey } from "@repo/supabase/queries/ingest/ingest";
 import { getLiveSessionByWireId, type LiveSessionLookup } from "@repo/supabase/queries/ingest/live-sessions";
-import { NodeLookupLimits, type NodeLookupResult, type NoSession } from "@/modules/ingest-nodes/lookup-limits";
+import { NODE_REQUEST_RATE, NodeLookupLimits, type NodeLookupResult, type NoSession } from "@/modules/ingest-nodes/lookup-limits";
 import { accountHasLiveAccess } from "@/modules/live-sessions/access";
 import { sessionLatencyMs } from "@/modules/live-sessions/latency";
 
@@ -10,7 +10,7 @@ import { sessionLatencyMs } from "@/modules/live-sessions/latency";
 // the phone's first packet, and again every minute while the stream runs. It
 // gets the session secret, the owner and the OBS output keys back.
 
-const limits = new NodeLookupLimits({ action: "ingest-nodes.live-session", what: "live session" });
+const limits = new NodeLookupLimits({ action: "ingest-nodes.live-session", what: "live session", rate: NODE_REQUEST_RATE });
 
 /** Tests only. */
 export function resetLiveSessionLookupLimits(): void {

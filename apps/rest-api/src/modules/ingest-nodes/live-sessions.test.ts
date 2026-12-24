@@ -122,12 +122,19 @@ async function expectRevoked(res: Response) {
   expect(await res.json()).toEqual({ error: "Session not found", revoked: true });
 }
 /** The stream goes on. Returns the seconds of Retry-After. */
-async function expectTooMany(res: Response, error: "Too many unknown sessions" | "Too many requests") {
+async function expectTooMany(res: Response) {
   expect(res.status).toBe(429);
   expect(res.headers.get("cache-control")).toBe("no-store");
-  expect(await res.json()).toEqual({ error });
+  expect(await res.json()).toEqual({ error: "Too many requests" });
   return Number(res.headers.get("retry-after"));
 }
+/** The report of a node over its limit of unknown ids, with the node only. */
+const missReport = (nodeId: string) => [
+  expect.objectContaining({ message: "ingest node over its live session miss limit" }),
+  "ingest-nodes.live-session-misses",
+  { nodeId },
+];
+const reports = () => spies.report.mock.calls as unknown[];
 /** The stream goes on. */
 async function expectFailed(res: Response) {
   expect(res.status).toBe(500);
@@ -206,7 +213,7 @@ describe("a session that may not go on is answered as revoked", () => {
     await expectRevoked(await lookup());
   });
 
-  // A 429 would keep the stream running.
+  // Any other answer would keep the stream running.
   it.each(over)("%s, also when the node is over its limit of unknown ids", async (_what, happens) => {
     expect(await statusOf()).toBe(200);
     await misses(61);
@@ -214,11 +221,21 @@ describe("a session that may not go on is answered as revoked", () => {
     for (let i = 0; i < 3; i++) await expectRevoked(await lookup());
   });
 
+  it.each(over)("%s, also when rest-api restarted since the last check", async (_what, happens) => {
+    expect(await statusOf()).toBe(200);
+    resetLimits();
+    await misses(61);
+    happens();
+    await expectRevoked(await lookup());
+  });
+
   it("and doesn't count as an unknown one", async () => {
     row!.ended_at = NOW.toISOString();
     for (let i = 0; i < 20; i++) await expectRevoked(await lookup());
-    expect(await misses(60)).toEqual([404]);
-    await expectTooMany(await lookup(unknownId(60)), "Too many unknown sessions");
+    await misses(60);
+    expect(reports()).toEqual([]);
+    await misses(1);
+    expect(reports()).toEqual([missReport(NODE_A)]);
   });
 });
 
@@ -238,8 +255,10 @@ describe("a session that can't be read is a 500, never revoked", () => {
       [expect.objectContaining({ message: expect.stringMatching(/^live: .* read refused$/) }), "ingest-nodes.live-session", { nodeId: NODE_A, sessionId: WIRE_ID }],
     ]);
     // Not a miss either.
+    spies.report.mockClear();
     spies.session.mockResolvedValue(null);
     expect(await misses(60)).toEqual([404]);
+    expect(reports()).toEqual([]);
   });
 
   it("the secret, which stays out of the answer and the report", async () => {
@@ -264,36 +283,40 @@ describe("ids the node has no session for", () => {
     expect(spies.session).not.toHaveBeenCalled();
   });
 
-  it("count to 60 in 10 minutes from the first one, then get a 429 until those are over", async () => {
+  it("are reported from the 61st in 10 minutes from the first one; the answer stays the same", async () => {
     expect(await misses(60)).toEqual([404]);
-    expect(await expectTooMany(await lookup(unknownId(60)), "Too many unknown sessions")).toBe(600);
-    after(270_500);
-    expect(await expectTooMany(await lookup(unknownId(61)), "Too many unknown sessions")).toBe(330);
-    after(10 * MINUTE - 999);
-    expect(await expectTooMany(await lookup(unknownId(62)), "Too many unknown sessions")).toBe(1);
-    // The refused ones didn't make it longer.
+    expect(reports()).toEqual([]);
+    for (const ms of [0, 270_500, 10 * MINUTE - 999]) {
+      after(ms);
+      await expectRevoked(await lookup(unknownId(60)));
+    }
+    expect(reports()).toEqual([missReport(NODE_A)]);
+    // The ones over the limit didn't make it longer.
     after(10 * MINUTE);
     expect(await misses(60)).toEqual([404]);
-    await expectTooMany(await lookup(unknownId(60)), "Too many unknown sessions");
+    expect(reports()).toHaveLength(1);
+    await expectRevoked(await lookup(unknownId(60)));
+    expect(reports()).toHaveLength(2);
   });
 
   it("count when they can't be one, and when the session is bound to another node", async () => {
     row!.node_id = NODE_B;
     for (let i = 0; i < 30; i++) await expectRevoked(await lookup("nope"));
     for (let i = 0; i < 30; i++) await expectRevoked(await lookup());
-    await expectTooMany(await lookup("nope"), "Too many unknown sessions");
-    await expectTooMany(await lookup(), "Too many unknown sessions");
+    expect(reports()).toEqual([]);
+    await expectRevoked(await lookup());
+    expect(reports()).toEqual([missReport(NODE_A)]);
     expect(await statusOf(WIRE_ID, KEY_OF_B)).toBe(200);
   });
 
   it("never get in the way of a session the node may serve, or of another node", async () => {
     await misses(61);
     for (let i = 0; i < 10; i++) expect(await statusOf()).toBe(200);
-    await expectTooMany(await lookup(unknownId(99)), "Too many unknown sessions");
     expect(await misses(60, KEY_OF_B)).toEqual([404]);
+    expect(reports()).toEqual([missReport(NODE_A)]);
   });
 
-  it("can't slip past the limit by coming at once, and served ones among them don't count", async () => {
+  it("are all counted when they come at once, and served ones among them aren't", async () => {
     // All of them wait at the read together.
     const gate = Promise.withResolvers<void>();
     const read = spies.session.getMockImplementation()!;
@@ -301,24 +324,19 @@ describe("ids the node has no session for", () => {
       await gate.promise;
       return read(...args);
     });
-    const isServed = (i: number) => i % 9 === 4 || i % 9 === 8;
-    const pending = Array.from({ length: 90 }, (_, i) => lookup(isServed(i) ? WIRE_ID : unknownId(i)));
-    while (spies.session.mock.calls.length < 90) await Bun.sleep(1);
+    const isServed = (i: number) => i % 4 === 3;
+    const pending = Array.from({ length: 80 }, (_, i) => lookup(isServed(i) ? WIRE_ID : unknownId(i)));
+    while (spies.session.mock.calls.length < 80) await Bun.sleep(1);
     gate.resolve();
     const answers = await Promise.all(pending);
-    expect(answers.filter((_, i) => isServed(i)).map((res) => res.status)).toEqual(Array(20).fill(200));
-    const missed = answers.filter((_, i) => !isServed(i));
-    expect(missed.filter((res) => res.status === 404)).toHaveLength(60);
-    expect(missed.filter((res) => res.status === 429)).toHaveLength(10);
-    expect(spies.report).toHaveBeenCalledTimes(1);
+    expect(answers.map((res) => res.status)).toEqual(answers.map((_, i) => (isServed(i) ? 200 : 404)));
+    // 60 of them: the next one is over the limit.
+    expect(reports()).toEqual([]);
+    await misses(1);
+    expect(reports()).toEqual([missReport(NODE_A)]);
   });
 
   it("over the limit are reported once per node and 10 minutes, with the node only", async () => {
-    const reported = (nodeId: string) => [
-      expect.objectContaining({ message: "ingest node over its live session miss limit" }),
-      "ingest-nodes.live-session-misses",
-      { nodeId },
-    ];
     await misses(60);
     expect(spies.report).not.toHaveBeenCalled();
     await misses(5);
@@ -326,28 +344,30 @@ describe("ids the node has no session for", () => {
     await misses(62, KEY_OF_B);
     after(10 * MINUTE);
     await misses(62);
-    expect(spies.report.mock.calls as unknown[]).toEqual([reported(NODE_A), reported(NODE_B), reported(NODE_A)]);
+    expect(reports()).toEqual([missReport(NODE_A), missReport(NODE_B), missReport(NODE_A)]);
   });
 });
 
 describe("the load limit", () => {
   it("lets 100 lookups through at once and 30 more a second, valid ones included", async () => {
     for (let i = 0; i < 100; i++) expect(await statusOf()).toBe(200);
-    expect(await expectTooMany(await lookup(), "Too many requests")).toBe(1);
+    expect(await expectTooMany(await lookup())).toBe(1);
     expect(await statusOf(WIRE_ID, KEY_OF_B)).toBe(404); // its own limit
     after(1000);
     for (let i = 0; i < 30; i++) expect(await statusOf()).toBe(200);
-    await expectTooMany(await lookup(), "Too many requests");
+    await expectTooMany(await lookup());
   });
 
   it("comes before the database, and what it refuses isn't an unknown id", async () => {
     await misses(50);
     for (let i = 0; i < 50; i++) await lookup();
     spies.session.mockClear();
-    for (let i = 0; i < 20; i++) await expectTooMany(await lookup(unknownId(i)), "Too many requests");
+    for (let i = 0; i < 20; i++) await expectTooMany(await lookup(unknownId(i)));
     expect(spies.session).not.toHaveBeenCalled();
     after(1000);
     expect(await misses(10)).toEqual([404]);
-    await expectTooMany(await lookup(unknownId(10)), "Too many unknown sessions");
+    expect(reports()).toEqual([]);
+    await misses(1);
+    expect(reports()).toEqual([missReport(NODE_A)]);
   });
 });

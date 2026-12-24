@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, mock, setSystemTime, spyOn } from "bun:test";
 import { randomBytes } from "crypto";
 import { Hono } from "hono";
 import type { PluginSessionLookup } from "@repo/supabase/queries/obs-plugin/plugin-sessions";
@@ -168,8 +168,8 @@ describe("a session that may not go on is answered as revoked, however many ids 
     ["deleted, with its instance or its account", () => (row = undefined)],
   ])("%s", async (_what, happens) => {
     expect(await statusOf()).toBe(200);
-    for (let i = 0; i < 60; i++) await lookup(unknownId(i));
-    expect(await statusOf(unknownId(60))).toBe(429);
+    for (let i = 0; i < 61; i++) await lookup(unknownId(i));
+    expect(spies.report).toHaveBeenCalledTimes(1);
     happens();
     await expectRevoked(await lookup());
   });
@@ -205,24 +205,37 @@ describe("a session that can't be read is a 500, never revoked", () => {
 });
 
 describe("the limits", () => {
+  afterEach(() => {
+    setSystemTime();
+  });
+
   it("count the plugin's sessions and the phones' apart", async () => {
-    for (let i = 0; i < 60; i++) expect(await statusOf(unknownId(i))).toBe(404);
-    const res = await lookup(unknownId(60));
-    expect(res.status).toBe(429);
-    expect(Number(res.headers.get("retry-after"))).toBeGreaterThan(0);
-    expect(await res.json()).toEqual({ error: "Too many unknown sessions" });
+    for (let i = 0; i < 61; i++) await expectRevoked(await lookup(unknownId(i)));
+    for (let i = 0; i < 60; i++) expect(await statusOf(unknownId(i), "live-sessions")).toBe(404);
     expect(spies.report.mock.calls as unknown[]).toEqual([
       [expect.objectContaining({ message: "ingest node over its plugin session miss limit" }), "ingest-nodes.plugin-session-misses", { nodeId: NODE }],
     ]);
-    for (let i = 0; i < 60; i++) expect(await statusOf(unknownId(i), "live-sessions")).toBe(404);
-    expect(await statusOf(unknownId(60), "live-sessions")).toBe(429);
+    expect(await statusOf(unknownId(60), "live-sessions")).toBe(404);
+    expect(spies.report).toHaveBeenCalledTimes(2);
   });
 
-  it("let 100 lookups through at once", async () => {
-    const answers = await Promise.all(Array.from({ length: 130 }, () => lookup()));
+  it("let 200 lookups through at once and refuse the rest for a second", async () => {
+    setSystemTime(new Date());
+    const answers = await Promise.all(Array.from({ length: 201 }, () => lookup()));
+    expect(answers.filter((res) => res.status === 200)).toHaveLength(200);
     const refused = answers.find((res) => res.status === 429)!;
     expect(refused.headers.get("retry-after")).toBe("1");
     expect(await refused.json()).toEqual({ error: "Too many requests" });
-    expect(answers.filter((res) => res.status === 200).length).toBeGreaterThanOrEqual(100);
+  });
+
+  it("never refuse the checks of a full node: 1024 plugins, each every 30 seconds", async () => {
+    const start = Date.now();
+    row!.expires_at = new Date(start + 3_600_000).toISOString();
+    const statuses = new Set<number>();
+    for (let check = 0; check < 2 * 1024; check++) {
+      setSystemTime(new Date(start + (check * 30_000) / 1024));
+      statuses.add(await statusOf());
+    }
+    expect([...statuses]).toEqual([200]);
   });
 });

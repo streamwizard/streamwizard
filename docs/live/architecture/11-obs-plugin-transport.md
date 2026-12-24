@@ -198,8 +198,10 @@ back; only the cloud path is built now (SWIRL-219, 221, 222, 223).
   `expires_at`, `latency_ms`, `client_build` (the plugin's build
   `"x.y.z"` stored at session create, or null; SWIRL-327: missing, null
   or unreadable is 0.0.0 and never fails the lookup, §4.10); one 404 with
-  `revoked: true` for every dead case (§4.2); miss and request limits as
-  SWIRL-180 with their own counters. As built (SWIRL-219): `output_keys`
+  `revoked: true` for every dead case (§4.2); misses are counted as in
+  SWIRL-180 with their own counters, and the request limit is 60/s, burst
+  200: a node with `max_plugin_conns` plugins does 34 re-checks a second. As
+  built (SWIRL-219): `output_keys`
   is every active output key of the account, oldest first, read at every
   lookup. A plan or database read that fails is a 5xx, not a 404 (also for
   the phone lookup since SWIRL-219), so the ingest keeps the connection
