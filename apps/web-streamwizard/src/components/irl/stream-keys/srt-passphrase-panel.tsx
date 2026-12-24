@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { CircleAlert, KeyRound, Lock, LockOpen, ShieldCheck } from "lucide-react";
 import { Button, Label } from "@repo/ui";
@@ -28,6 +28,7 @@ interface SrtPassphrasePanelProps {
 export function SrtPassphrasePanel({ streamKey, saved, canInteract, onSaved }: SrtPassphrasePanelProps) {
   const [value, setValue] = useState(saved ?? "");
   const [busyWith, setBusyWith] = useState<"save" | "off" | null>(null);
+  const panelRef = useRef<HTMLElement>(null);
 
   const fieldId = `srt-passphrase-${streamKey.id}`;
   const hintId = `${fieldId}-hint`;
@@ -39,6 +40,9 @@ export function SrtPassphrasePanel({ streamKey, saved, canInteract, onSaved }: S
     setBusyWith(next === null ? "off" : "save");
     const answer = await guardRequest(() => setSrtPassphrase(streamKey.id, next));
     setBusyWith(null);
+    // The button that was used is off or gone now, so the keyboard goes on from
+    // the panel. Not from the field: that opens the keyboard on a phone.
+    requestAnimationFrame(() => panelRef.current?.focus());
     if (!answer) return;
     if (answer.error) {
       toast.error(answer.error);
@@ -61,7 +65,12 @@ export function SrtPassphrasePanel({ streamKey, saved, canInteract, onSaved }: S
   );
 
   return (
-    <section aria-label={`SRT passphrase of ${streamKey.label}`} className="bg-muted/50 space-y-3 rounded-lg p-4">
+    <section
+      ref={panelRef}
+      tabIndex={-1}
+      aria-label={`SRT passphrase of ${streamKey.label}`}
+      className="bg-muted/50 space-y-3 rounded-lg p-4 outline-none"
+    >
       <div className="flex items-center justify-between gap-2">
         <Label htmlFor={fieldId}>SRT passphrase</Label>
         {/* Icon plus word, never colour alone. */}
