@@ -7,6 +7,8 @@ mock.module("@repo/sentry", () => ({ ...realSentry, reportError }));
 
 const { addConsumer, consumers, removeConsumer, reportDoubleConsumers } = await import("./consumers");
 const { startKeepalive } = await import("@/modules/connections/keepalive");
+const { getBotSockets, monitors, removeBotSocket } = await import("@/modules/monitor/broadcast");
+const { rooms } = await import("@/modules/rooms/rooms");
 
 const MINUTE = 60_000;
 
@@ -48,6 +50,10 @@ test("one that acts next to one in test mode, or to another service, is fine", (
 });
 
 test("the ping round looks for it", () => {
+  // Every test file shares these lists, and another one can leave its fake sockets in them.
+  rooms.clear();
+  monitors.clear();
+  for (const bot of getBotSockets().values()) removeBotSocket(bot);
   connect(0);
   connect(0);
   const interval = spyOn(globalThis, "setInterval").mockReturnValue(0 as never);
