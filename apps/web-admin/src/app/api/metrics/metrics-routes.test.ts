@@ -80,3 +80,15 @@ describe.each(Object.entries(CALLS).flatMap(([route, searches]) => searches.map(
     }
   });
 });
+
+test("a reading that failed is null, so a page can tell it from nothing running", async () => {
+  const read = async (route: "obs" | "ingest") => {
+    const { GET } = await import(`./${route}/route`);
+    return (await GET(new Request("http://localhost/api/metrics"))).json();
+  };
+  expect(await read("obs")).toMatchObject({ nodeSnapshot: [], instanceSnapshot: [] });
+  expect(await read("ingest")).toMatchObject({ hostCpu: [], activeSignals: [] });
+  queries.forEach((query) => query.mockRejectedValue(new Error("influx down")));
+  expect(await read("obs")).toMatchObject({ nodeSnapshot: null, instanceSnapshot: null });
+  expect(await read("ingest")).toMatchObject({ hostCpu: null, activeSignals: null });
+});

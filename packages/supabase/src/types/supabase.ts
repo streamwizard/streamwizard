@@ -1378,6 +1378,32 @@ export type Database = {
           },
         ]
       }
+      cms_merged_tags: {
+        Row: {
+          created_at: string
+          old_id: string
+          tag_id: string
+        }
+        Insert: {
+          created_at?: string
+          old_id: string
+          tag_id: string
+        }
+        Update: {
+          created_at?: string
+          old_id?: string
+          tag_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cms_merged_tags_tag_id_fkey"
+            columns: ["tag_id"]
+            isOneToOne: false
+            referencedRelation: "cms_tags"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       cms_old_posts_reports: {
         Row: {
           month: string

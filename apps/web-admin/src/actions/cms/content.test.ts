@@ -206,10 +206,10 @@ describe("saveContentDraftAction", () => {
   test("passes on what was deleted meanwhile, and works with a database that doesn't say", async () => {
     stored = { data: { ...stamp(DOC_VERSION), sections: [] }, error: null };
     expect(await save()).toMatchObject({ error: null, leftOut: null });
-    leftOut = { tag_ids: ["t"] };
+    leftOut = { tag_ids: ["t"], merged_tags: [{ from: "old", id: "new", name: "New" }] };
     expect(await save()).toMatchObject({
       error: null,
-      leftOut: { tags: ["t"], authors: [], categories: [], related: [], images: [] },
+      leftOut: { tags: ["t"], authors: [], categories: [], related: [], images: [], mergedTags: [{ from: "old", id: "new", name: "New" }] },
     });
   });
 });

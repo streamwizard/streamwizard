@@ -14,7 +14,7 @@ Every signer has its own key. `svc` in the key names the signer, and `src/policy
 
 | Signer (`svc`) | Role | Scopes |
 |----------------|------|--------|
-| `web-admin` | `admin` | `admin:instances`, `admin:ws-ticket`, `instances:create` |
+| `web-admin` | `admin` | `admin:instances`, `admin:ws-ticket` |
 | `web-streamwizard` | `user` | every user scope |
 | `rest-api` | `user` | `instances:delete` (account deletion) |
 

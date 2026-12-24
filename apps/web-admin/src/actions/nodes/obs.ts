@@ -1,6 +1,5 @@
 "use server";
 
-import { randomUUID } from "crypto";
 import { z } from "zod";
 import { signNodeToken, type NodeTokenScope } from "@repo/node-token";
 import { guidSchema } from "@repo/schemas/ids";
@@ -12,7 +11,6 @@ import { FORBIDDEN, tryAdminContext, type AdminContext } from "@/lib/auth/admin-
 import { generateClaimToken, obsNodeInstallCommand } from "@/lib/nodes/claim-token";
 import { obsNodeCapacitySchema } from "@/schemas/obs-node";
 import { type ObsNode, type ObsNodeCapacity, type ObsNodeInstanceOwner, type ObsNodeInstanceDetail, listNodes, createNode, updateNodeCapacity, deleteNode, listInstancesByNodeWithOwner, getNodeById } from "@repo/supabase/queries/obs-nodes/nodes";
-import type { ObsInstance } from "@repo/supabase/queries/obs-nodes/instances";
 import { getInstanceByIdWithOwner, getInstanceObsWsPasswordFields } from "@repo/supabase/queries/obs-nodes/instance-details";
 
 const NODES_PATH = "/obs";
@@ -28,11 +26,6 @@ const mintSchema = z.object({
   target: z.union([z.object({ instanceId: guidSchema }), z.object({ nodeId: guidSchema })]),
   // The only thing a page asks a node for itself. Every other call goes through callInstanceManagerAdmin.
   scope: z.literal("admin:ws-ticket"),
-});
-// Sent to the node as-is; it checks the values against what it offers.
-const createInstanceSchema = z.object({
-  nodeId: guidSchema,
-  options: z.object({ resolution: z.string().min(1).max(32).optional(), template: z.string().min(1).max(100).optional() }),
 });
 const instanceTargetSchema = z.object({ nodeId: guidSchema, instanceId: guidSchema });
 
@@ -205,55 +198,6 @@ export async function getInstanceNodeApiUrlAction(instanceId: string, expectedNo
 async function nodeError(res: Response, fallback: string): Promise<string> {
   const body = (await res.json().catch(() => ({}))) as { error?: unknown };
   return typeof body.error === "string" ? body.error : fallback;
-}
-
-export async function createInstanceAction(
-  nodeId: string,
-  options: { resolution?: string; template?: string } = {},
-): Promise<DataResult<ObsInstance>> {
-  const ctx = await tryAdminContext();
-  if (!ctx) return { data: null, error: FORBIDDEN };
-  const parsed = createInstanceSchema.safeParse({ nodeId, options });
-  if (!parsed.success) return { data: null, error: "Pick a node, resolution and template the node offers." };
-
-  try {
-    return await logged(
-      ctx.userId,
-      "nodes.create-instance",
-      ({ data }) => (data ? { userId: data.user_id, target: data.id } : { target: parsed.data.nodeId }),
-      () => createInstance(ctx, parsed.data),
-    );
-  } catch (err) {
-    return toDataError(err, "obs-nodes.create-instance", "Couldn't reach that node. Try again in a minute.", { nodeId: parsed.data.nodeId });
-  }
-}
-
-async function createInstance(ctx: AdminContext, { nodeId, options }: z.infer<typeof createInstanceSchema>): Promise<DataResult<ObsInstance>> {
-  // Resolve the node's API URL server-side — never trust a client-supplied URL
-  // because the fetch below attaches a node token for it.
-  const node = await getNodeById(ctx.adminClient, nodeId);
-  if (!node?.api_url) return { data: null, error: NO_API_URL };
-
-  // Sent to the node in plaintext (it has to write it into OBS anyway).
-  // rest-api encrypts it when the node stores the row; the node never sees
-  // ciphertext or the encryption key.
-  const obsWsPassword = randomUUID().replace(/-/g, "");
-
-  let token: string;
-  try {
-    token = await signAdminNodeToken(ctx.userId, node.id, "instances:create");
-  } catch (err) {
-    return toDataError(err, "node-token.sign", AUTHORIZE_FAILED);
-  }
-
-  const res = await fetch(`${node.api_url.replace(/\/$/, "")}/instances`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ ...options, obs_ws_password: obsWsPassword }),
-  });
-  if (!res.ok) return { data: null, error: await nodeError(res, `Failed to create instance (${res.status})`) };
-
-  return { data: (await res.json()) as ObsInstance, error: null };
 }
 
 // Admin-scoped instance lifecycle calls to obs-instance-manager. These used to

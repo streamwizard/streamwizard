@@ -54,7 +54,7 @@ const NUMBER = "text-right tabular-nums";
 
 /** One row per registered ingest node: registry state, live health and the
  *  latest host snapshot in a single list. */
-export function IngestNodeTable({ rows }: { rows: IngestNodeListRow[] }) {
+export function IngestNodeTable({ rows, unread }: { rows: IngestNodeListRow[]; unread: boolean }) {
   const { unit } = useBandwidthUnit();
 
   // The table starts at a 672px list. Extra columns join as the list gets
@@ -166,7 +166,9 @@ export function IngestNodeTable({ rows }: { rows: IngestNodeListRow[] }) {
       {/* Phone cards run edge to edge; the table keeps the card's padding. */}
       <CardContent className="px-0 sm:px-6">
         {rows.length === 0 ? (
-          <p className="px-4 py-8 text-center text-sm text-muted-foreground">No nodes registered</p>
+          <p className="px-4 py-8 text-center text-sm text-muted-foreground">
+            {unread ? "Couldn't load the nodes. The next refresh tries again." : "No nodes registered"}
+          </p>
         ) : (
           <DataList rows={rows} rowKey={(row) => row.id} columns={columns} />
         )}
@@ -179,8 +181,8 @@ export interface IngestFleetData {
   ingestNodes: IngestNode[];
   /** Null when they couldn't be read: not the same as nobody live. */
   activeSignals: ActiveIngestSignal[] | null;
-  /** The fleet-wide CPU series; only used to count which nodes reported. */
-  hostCpu: NodeMetricPoint[];
+  /** The fleet-wide CPU series; only used to count which nodes reported. Null when it couldn't be read. */
+  hostCpu: NodeMetricPoint[] | null;
   fleet: FleetNode[];
   /** True when not everything could be read. */
   incomplete?: boolean;
@@ -188,8 +190,8 @@ export interface IngestFleetData {
 
 interface IngestFleetOverviewProps {
   initial: Pick<IngestFleetData, "ingestNodes" | "activeSignals" | "incomplete">;
-  /** Nodes with host metrics in the range, counted on the server. */
-  initialReporting: number;
+  /** Nodes with host metrics in the range, counted on the server. Null when those couldn't be read. */
+  initialReporting: number | null;
   /** Null when the registry could not be read. */
   initialRegistered: number | null;
   facts: IngestNodeFacts[];
@@ -231,33 +233,35 @@ export function IngestFleetOverview({ initial, initialReporting, initialRegister
 
   // The page's first data has no CPU series: the count made on the server
   // holds until a poll brings one.
-  const reporting = data?.hostCpu && data.ingestNodes ? new Set(data.hostCpu.map((p) => p.nodeId)).size : initialReporting;
+  const reporting = data?.hostCpu === undefined ? initialReporting : data.hostCpu && new Set(data.hostCpu.map((p) => p.nodeId)).size;
   const registered = data?.fleet && data.fleet.length > 0 ? data.fleet.length : initialRegistered;
   const userCount = activeSignals && new Set(activeSignals.map((s) => s.userId)).size;
   const totalKbps = (activeSignals ?? []).reduce((acc, s) => acc + s.kbps, 0);
   const totalIncoming = totalKbps >= 1000 ? `${(totalKbps / 1000).toFixed(1)} Mbps` : `${totalKbps.toFixed(0)} kbps`;
 
-  const unread = activeSignals === null ? "Couldn't load" : null;
+  const unreadSignals = activeSignals === null ? "Couldn't load" : null;
+  const unreadNodes = reporting === null ? "Couldn't load" : null;
 
   // Node health drives the card colour: green when every registered node is
   // reporting, amber when some are silent, red when nothing is reporting.
-  const nodesTone = reporting === 0 ? "danger" : registered !== null && reporting < registered ? "warning" : "positive";
+  const nodesTone =
+    reporting === null ? "default" : reporting === 0 ? "danger" : registered !== null && reporting < registered ? "warning" : "positive";
 
   return (
     <>
       <StatGrid cols={4}>
         <StatCard
           title="Ingest nodes"
-          value={registered === null ? reporting : `${reporting} / ${registered}`}
-          description={registered === null ? "Reporting host metrics" : "Reporting / registered"}
+          value={unreadNodes ? "—" : registered === null ? reporting : `${reporting} / ${registered}`}
+          description={unreadNodes ?? (registered === null ? "Reporting host metrics" : "Reporting / registered")}
           tone={nodesTone}
           icon={Server}
         />
-        <StatCard title="Active signals" value={activeSignals?.length ?? "—"} description={unread ?? "Incoming streams right now"} icon={Radio} />
-        <StatCard title="Streaming users" value={userCount ?? "—"} description={unread ?? "Distinct users currently live"} icon={Users} />
-        <StatCard title="Total incoming" value={unread ? "—" : totalIncoming} description={unread ?? "Sum across active signals"} icon={ArrowDownToLine} />
+        <StatCard title="Active signals" value={activeSignals?.length ?? "—"} description={unreadSignals ?? "Incoming streams right now"} icon={Radio} />
+        <StatCard title="Streaming users" value={userCount ?? "—"} description={unreadSignals ?? "Distinct users currently live"} icon={Users} />
+        <StatCard title="Total incoming" value={unreadSignals ? "—" : totalIncoming} description={unreadSignals ?? "Sum across active signals"} icon={ArrowDownToLine} />
       </StatGrid>
-      <IngestNodeTable rows={rows} />
+      <IngestNodeTable rows={rows} unread={registered !== 0} />
     </>
   );
 }

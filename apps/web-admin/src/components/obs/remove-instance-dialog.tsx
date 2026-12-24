@@ -13,6 +13,7 @@ import {
   AlertDialogTitle,
 } from "@repo/ui";
 import { removeInstanceAdminAction } from "@/actions/nodes/obs";
+import { NODE_WORK_LIMIT_MS, useAwaitedRequest } from "@/hooks/use-awaited-request";
 
 interface RemovableInstance {
   id: string;
@@ -33,24 +34,18 @@ export function RemoveInstanceDialog({
   onClose: () => void;
   onRemoved: (instanceId: string) => void;
 }) {
-  const [pending, setPending] = useState(false);
+  const [pending, run] = useAwaitedRequest(NODE_WORK_LIMIT_MS);
   // Keep the last instance around so the text does not blank out while the dialog closes.
   const [shown, setShown] = useState(instance);
   if (instance && instance !== shown) setShown(instance);
 
   const handleRemove = async () => {
     if (!instance) return;
-    setPending(true);
-    try {
-      const { error } = await removeInstanceAdminAction(nodeId, instance.id);
-      if (error) throw new Error(error);
-      toast.success("Instance removed.");
-      onRemoved(instance.id);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Couldn't remove the instance.");
-    } finally {
-      setPending(false);
-    }
+    const result = await run(() => removeInstanceAdminAction(nodeId, instance.id));
+    if (!result) return;
+    if (result.error) return void toast.error(result.error);
+    toast.success("Instance removed.");
+    onRemoved(instance.id);
   };
 
   return (

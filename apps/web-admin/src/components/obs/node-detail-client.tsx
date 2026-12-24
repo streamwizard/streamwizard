@@ -22,7 +22,9 @@ import {
 } from "@repo/ui";
 import type { ContainerMetrics } from "@repo/obs-node-contract/metrics";
 import type { ObsNode, ObsNodeInstanceOwner } from "@repo/supabase/queries/obs-nodes/nodes";
-import { createInstanceAction, listNodeInstancesAction, toggleInstanceAdminAction } from "@/actions/nodes/obs";
+import { listNodeInstancesAction, toggleInstanceAdminAction } from "@/actions/nodes/obs";
+import { NODE_WORK_LIMIT_MS, useAwaitedRequest } from "@/hooks/use-awaited-request";
+import { useReportUpToDate } from "@/hooks/use-up-to-date";
 import { useNodeMetricsStream, type ConnectionStatus } from "@/hooks/use-node-metrics-stream";
 import { HostMetricsCharts } from "@/components/obs/metrics-charts";
 import { openViewerWindow } from "@repo/obs-web";
@@ -197,10 +199,13 @@ export function NodeInstanceList({ nodeId, hasApiUrl, instances, metrics, pendin
 export function NodeDetailClient({ node }: { node: ObsNode }) {
   const { status, latest, buffer } = useNodeMetricsStream(node.id, node.status, node.api_url);
   const connected = status === "live" || status === "behind";
-  const [instances, setInstances] = useState<ObsNodeInstanceOwner[]>([]);
-  const [pendingInstanceId, setPendingInstanceId] = useState<string | null>(null);
+  /** Null until they were read once. */
+  const [instances, setInstances] = useState<ObsNodeInstanceOwner[] | null>(node.status === "linked" ? null : []);
+  const [unread, setUnread] = useState(false);
+  useReportUpToDate(!unread);
+  const [toggling, runToggle] = useAwaitedRequest(NODE_WORK_LIMIT_MS);
+  const [toggledId, setToggledId] = useState<string | null>(null);
   const [removeTarget, setRemoveTarget] = useState<ObsNodeInstanceOwner | null>(null);
-  const [isCreatingTestInstance, setIsCreatingTestInstance] = useState(false);
   const [showRecent, setShowRecent] = useState(false);
 
   useEffect(() => {
@@ -208,8 +213,10 @@ export function NodeDetailClient({ node }: { node: ObsNode }) {
 
     let cancelled = false;
     const poll = async () => {
-      const { data } = await listNodeInstancesAction(node.id);
-      if (!cancelled && data) setInstances(data);
+      const answer = await listNodeInstancesAction(node.id).catch(() => null);
+      if (cancelled) return;
+      if (answer?.data) setInstances(answer.data);
+      setUnread(!answer?.data);
     };
 
     poll();
@@ -225,17 +232,13 @@ export function NodeDetailClient({ node }: { node: ObsNode }) {
       toast.error("This node has no API URL set.");
       return;
     }
-    setPendingInstanceId(instance.id);
-    try {
-      const { data: updated, error } = await toggleInstanceAdminAction(node.id, instance.id, action);
-      if (!updated) throw new Error(error ?? "Request failed.");
-      setInstances((prev) => prev.map((i) => (i.id === instance.id ? { ...i, status: updated.status } : i)));
-      toast.success(`Container ${action === "start" ? "started" : "stopped"}.`);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : `Couldn't reach "${instance.container_name}"'s node API.`);
-    } finally {
-      setPendingInstanceId(null);
-    }
+    setToggledId(instance.id);
+    const result = await runToggle(() => toggleInstanceAdminAction(node.id, instance.id, action));
+    if (!result) return;
+    if (!result.data) return void toast.error(result.error);
+    const { status: now } = result.data;
+    setInstances((prev) => prev && prev.map((i) => (i.id === instance.id ? { ...i, status: now } : i)));
+    toast.success(`Container ${action === "start" ? "started" : "stopped"}.`);
   };
 
   const askRemoveInstance = (instance: ObsNodeInstanceOwner) => {
@@ -244,23 +247,6 @@ export function NodeDetailClient({ node }: { node: ObsNode }) {
       return;
     }
     setRemoveTarget(instance);
-  };
-
-  const handleCreateTestInstance = async () => {
-    if (!node.api_url) {
-      toast.error("This node has no API URL set.");
-      return;
-    }
-    setIsCreatingTestInstance(true);
-    try {
-      const { error } = await createInstanceAction(node.id);
-      if (error) throw new Error(error);
-      toast.success(`Test instance created on "${node.name}".`);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Couldn't create a test instance.");
-    } finally {
-      setIsCreatingTestInstance(false);
-    }
   };
 
   // Opens the admin OBS desktop viewer in its own window rather than
@@ -284,15 +270,6 @@ export function NodeDetailClient({ node }: { node: ObsNode }) {
       <PageHeader title={node.name} description={`${node.api_url ?? "No API URL set"} · Tailscale ${node.tailscale_ip ?? "—"}`}>
         <Badge variant={variant}>{text}</Badge>
         {node.maintenance && <Badge variant="secondary">Maintenance</Badge>}
-        <Button
-          size="sm"
-          variant="outline"
-          className="h-11 md:h-8"
-          disabled={node.status !== "linked" || isCreatingTestInstance}
-          onClick={handleCreateTestInstance}
-        >
-          {isCreatingTestInstance ? "Creating…" : "Create test instance"}
-        </Button>
       </PageHeader>
 
       <Card>
@@ -302,15 +279,17 @@ export function NodeDetailClient({ node }: { node: ObsNode }) {
         </CardHeader>
         {/* Phone cards run edge to edge; the table keeps the card's padding. */}
         <CardContent className="px-0 sm:px-6">
-          {instances.length === 0 ? (
-            <p className="px-4 text-sm text-muted-foreground sm:px-0">No instances on this node.</p>
+          {!instances || instances.length === 0 ? (
+            <p className="px-4 text-sm text-muted-foreground sm:px-0">
+              {instances ? "No instances on this node." : unread ? "Couldn't load the instances. The next refresh tries again." : "Loading the instances…"}
+            </p>
           ) : (
             <NodeInstanceList
               nodeId={node.id}
               hasApiUrl={!!node.api_url}
               instances={instances}
               metrics={latest?.containers ?? {}}
-              pendingInstanceId={pendingInstanceId}
+              pendingInstanceId={toggling ? toggledId : null}
               onToggle={handleToggleInstance}
               onRemove={askRemoveInstance}
               onOpenDesktop={openDesktop}
@@ -404,7 +383,7 @@ export function NodeDetailClient({ node }: { node: ObsNode }) {
         instance={removeTarget}
         onClose={() => setRemoveTarget(null)}
         onRemoved={(instanceId) => {
-          setInstances((prev) => prev.filter((i) => i.id !== instanceId));
+          setInstances((prev) => prev && prev.filter((i) => i.id !== instanceId));
           setRemoveTarget(null);
         }}
       />

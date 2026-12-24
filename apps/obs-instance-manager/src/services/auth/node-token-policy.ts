@@ -11,8 +11,7 @@ import type { NodeTokenScope } from "./node-token";
 // accepted here, or the node refuses a token our own apps send. This copy may
 // accept more for a signer (listed in the test next to this file), never less.
 export const NODE_TOKEN_POLICY: Record<string, { roles: readonly string[]; scopes: readonly NodeTokenScope[] }> = {
-  // instances:create is the admin panel's "create instance".
-  "web-admin": { roles: ["admin"], scopes: ["admin:instances", "admin:ws-ticket", "instances:create"] },
+  "web-admin": { roles: ["admin"], scopes: ["admin:instances", "admin:ws-ticket"] },
   "web-streamwizard": {
     roles: ["user"],
     scopes: ["instances:create", "instances:read", "instances:control", "instances:delete", "files", "ws-ticket"],

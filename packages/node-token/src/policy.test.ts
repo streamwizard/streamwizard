@@ -7,7 +7,6 @@ import { isAdminNodeScope, isUserNodeScope, signerMay, USER_NODE_SCOPES, type No
 const SIGNED_TODAY: [NodeTokenSigner, NodeTokenInput["role"], NodeTokenInput["scope"]][] = [
   ["web-admin", "admin", "admin:instances"],
   ["web-admin", "admin", "admin:ws-ticket"],
-  ["web-admin", "admin", "instances:create"],
   ...USER_NODE_SCOPES.map((scope) => ["web-streamwizard", "user", scope] as (typeof SIGNED_TODAY)[number]),
   ["rest-api", "user", "instances:delete"],
 ];
@@ -17,6 +16,7 @@ const REFUSED: typeof SIGNED_TODAY = [
   ["web-streamwizard", "admin", "instances:create"],
   ["web-streamwizard", "user", "admin:instances"],
   ["web-admin", "user", "instances:create"],
+  ["web-admin", "admin", "instances:create"],
   ["web-admin", "admin", "files"],
   ["rest-api", "user", "instances:create"],
   ["rest-api", "user", "instances:control"],

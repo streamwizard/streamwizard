@@ -33,7 +33,8 @@ export async function GET(request: Request) {
   const { soft, failed } = softReader("ingest metrics");
   const [hostCpu, hostMem, hostRx, hostTx, hostDisk, hostSteal, hostLoad, hostTsRx, hostTsTx, hostSnapshot, activeSignals, registeredIds, fleet] =
     await Promise.all([
-      soft("cpu", () => queryHostCpu(fluxRange, window), []),
+      // Null, not []: the page counts the reporting nodes in it.
+      soft("cpu", () => queryHostCpu(fluxRange, window), null),
       soft("memory", () => queryHostMemUsed(fluxRange, window), []),
       soft("traffic in", () => queryHostRxBandwidth(fluxRange, window), []),
       soft("traffic out", () => queryHostTxBandwidth(fluxRange, window), []),
@@ -52,7 +53,7 @@ export async function GET(request: Request) {
   const show = <T extends { nodeId: string }>(points: T[]) =>
     labelNodes(filterToRegistered(points, registeredIds, (p) => p.nodeId), nodeNames);
   return NextResponse.json({
-    hostCpu: show(hostCpu),
+    hostCpu: hostCpu && show(hostCpu),
     hostMem: show(hostMem),
     hostRx: show(hostRx),
     hostTx: show(hostTx),

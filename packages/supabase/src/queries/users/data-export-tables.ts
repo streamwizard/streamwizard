@@ -366,6 +366,7 @@ export const TABLES_WITHOUT_USER_DATA: { why: string; tables: string[] }[] = [
       "cms_content_stats",
       "cms_content_tags",
       "cms_guide_sections",
+      "cms_merged_tags",
       "cms_old_posts_reports",
       "cms_page_redirects",
       "cms_preview_tokens",

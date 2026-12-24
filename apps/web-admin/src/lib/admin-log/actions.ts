@@ -31,6 +31,7 @@ const ACTIONS = {
   // Cloud OBS, ingest and the auto-switcher
   "nodes.open-instance": { label: "opened a Cloud OBS (screen or controls)", opens: true, repeats: true },
   "nodes.read-obs-password": { label: "read an OBS password", opens: true },
+  // Nothing writes this one any more; older log rows have it.
   "nodes.create-instance": { label: "created a Cloud OBS" },
   "nodes.start-instance": { label: "started a Cloud OBS" },
   "nodes.stop-instance": { label: "stopped a Cloud OBS" },

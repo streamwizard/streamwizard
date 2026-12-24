@@ -12,6 +12,10 @@ afterAll(() => mock.restore());
 
 const fleet = (activeSignals: ActiveIngestSignal[] | null) =>
   renderToStaticMarkup(<IngestFleetOverview initial={{ ingestNodes: [], activeSignals }} initialReporting={1} initialRegistered={1} facts={[]} />);
+const nodes = (reporting: number | null, registered: number | null) =>
+  renderToStaticMarkup(
+    <IngestFleetOverview initial={{ ingestNodes: [], activeSignals: [] }} initialReporting={reporting} initialRegistered={registered} facts={[]} />,
+  );
 const streams = (activeSignals: ActiveIngestSignal[] | null) =>
   renderToStaticMarkup(<ActiveSignalsTable initialData={activeSignals} nodeNames={{}} />);
 
@@ -30,4 +34,12 @@ test("signals that couldn't be read never read as nobody live", async () => {
   expect(fleet(signals)).toContain("Couldn&#x27;t load");
   expect(streams(signals)).not.toContain("No active streams");
   expect(streams(signals)).toContain("Couldn&#x27;t load the streams");
+});
+
+test("nodes that couldn't be read never read as nodes that are silent, or as none", () => {
+  expect(nodes(0, 2)).toContain(">0 / 2<");
+  expect(nodes(null, 2)).not.toContain(">0 / 2<");
+  expect(nodes(null, 2)).toContain("Couldn&#x27;t load<");
+  expect(nodes(0, 0)).toContain("No nodes registered");
+  expect(nodes(null, null)).not.toContain("No nodes registered");
 });

@@ -27,7 +27,7 @@ import { listNodesAction } from "@/actions/nodes/obs";
 const API_PATH = "/api/metrics/obs";
 
 export async function ObsFleetTab() {
-  let fleet: FleetNode[] = [];
+  let fleet: FleetNode[] | null = null;
   try {
     fleet = await getFleet("obs");
   } catch {
@@ -73,9 +73,13 @@ export async function ObsFleetTab() {
 
   // Influx keeps points from deleted nodes until they age out of the range;
   // show only nodes that still exist in the registry, labeled by name.
-  const nodeNames = new Map(fleet.map((n) => [n.id, n.name]));
-  const show = <T extends { nodeId: string }>(result: PromiseSettledResult<T[]>, label: string) =>
-    labelNodes(filterToRegistered(settled(result, [], label), registeredIds, (p) => p.nodeId), nodeNames);
+  const nodeNames = new Map(fleet?.map((n) => [n.id, n.name]));
+  /** Null when it couldn't be read. */
+  const read = <T extends { nodeId: string }>(result: PromiseSettledResult<T[]>, label: string) => {
+    const points = settled(result, null, label);
+    return points && labelNodes(filterToRegistered(points, registeredIds, (p) => p.nodeId), nodeNames);
+  };
+  const show = <T extends { nodeId: string }>(result: PromiseSettledResult<T[]>, label: string) => read(result, label) ?? [];
 
   const nodeCpu: NodeMetricPoint[] = show(cpuRes, "obs node cpu");
   const nodeRam: NodeMetricPoint[] = show(ramRes, "obs node ram");
@@ -88,8 +92,8 @@ export async function ObsFleetTab() {
   const nodeInstanceCount: NodeMetricPoint[] = show(instanceCountRes, "obs node instance count");
   const nodeRx: NodeMetricPoint[] = show(rxRes, "obs node rx");
   const nodeTx: NodeMetricPoint[] = show(txRes, "obs node tx");
-  const nodeSnapshot = show(snapshotRes, "obs node snapshot");
-  const instanceSnapshot = show(instanceSnapshotRes, "obs instance snapshot");
+  const nodeSnapshot = read(snapshotRes, "obs node snapshot");
+  const instanceSnapshot = read(instanceSnapshotRes, "obs instance snapshot");
 
   // Only the registry columns the list shows cross to the browser.
   const registry = registryRes.status === "fulfilled" ? (registryRes.value.data ?? []) : [];
@@ -105,7 +109,10 @@ export async function ObsFleetTab() {
 
   return (
     <>
-      <ObsFleetOverview initial={{ fleet, nodeSnapshot, instanceSnapshot, incomplete: snapshotRes.status === "rejected" }} facts={facts} />
+      <ObsFleetOverview
+        initial={{ fleet: fleet ?? [], nodeSnapshot, instanceSnapshot, incomplete: !fleet || !nodeSnapshot || !instanceSnapshot }}
+        facts={facts}
+      />
 
       <CollapsibleCharts>
         <section className="space-y-3">

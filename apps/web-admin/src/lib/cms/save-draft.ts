@@ -81,7 +81,7 @@ export interface SaveDraftResult extends CmsActionResult {
   savedAt: string | null;
   /** Blocks or links the cleaner had to drop. */
   removed: number;
-  /** Tags, images and the like that were deleted since the editor loaded them. The rest is saved. */
+  /** Tags, images and the like that were deleted since the editor loaded them, and tags that were merged. The rest is saved. */
   leftOut: LeftOut | null;
   /** With a conflict: the post as they saved it. A tab from before it doesn't get it. */
   theirs?: TheirVersion;

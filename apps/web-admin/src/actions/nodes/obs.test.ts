@@ -46,7 +46,6 @@ afterAll(() => {
 });
 
 const {
-  createInstanceAction,
   deleteNodeAction,
   getInstanceNodeApiUrlAction,
   getInstanceObsWsPasswordAdminAction,
@@ -83,7 +82,6 @@ describe("bad input", () => {
 
   test("ids that aren't ids are refused before any lookup", async () => {
     expect((await getInstanceNodeApiUrlAction("../admin", NODE_B)).data).toBeNull();
-    expect((await createInstanceAction("not-a-node")).error).toBeString();
     expect((await deleteNodeAction("1; drop table obs_nodes")).error).toBeString();
     expect(lookups).toEqual([]);
   });
@@ -96,12 +94,6 @@ describe("bad input", () => {
     }
     expect(await mintAdminNodeTokenAction({ nodeId: "node-a" }, "admin:ws-ticket")).toEqual({ data: null, error: expect.any(String) });
     expect((await removeInstanceAdminAction(NODE_B, "not-an-instance")).error).toBeString();
-    expect(lookups).toEqual([]);
-  });
-
-  test("instance options are bounded", async () => {
-    const res = await createInstanceAction(NODE_A, { template: "x".repeat(500) });
-    expect(res.data).toBeNull();
     expect(lookups).toEqual([]);
   });
 });

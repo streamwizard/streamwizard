@@ -8,6 +8,7 @@ import type { ObsNode, ObsNodeInstanceDetail } from "@repo/supabase/queries/obs-
 import { useNodeMetricsStream, type ConnectionStatus } from "@/hooks/use-node-metrics-stream";
 import { openViewerWindow } from "@repo/obs-web";
 import { toggleInstanceAdminAction } from "@/actions/nodes/obs";
+import { NODE_WORK_LIMIT_MS, useAwaitedRequest } from "@/hooks/use-awaited-request";
 import { LocalTime } from "@/components/shared/local-time";
 import { formatMb } from "@/lib/format";
 import { ContainerMetricsCharts } from "@/components/obs/metrics-charts";
@@ -47,7 +48,7 @@ interface InstanceActionsProps {
  *  They sit above the tabs so they stay in reach on every one of them. */
 export function InstanceActions({ nodeId, apiUrl, instance }: InstanceActionsProps) {
   const router = useRouter();
-  const [isPending, setIsPending] = useState(false);
+  const [isPending, run] = useAwaitedRequest(NODE_WORK_LIMIT_MS);
   const [removing, setRemoving] = useState(false);
 
   // What the node answered, shown until the refreshed server render catches up.
@@ -62,19 +63,13 @@ export function InstanceActions({ nodeId, apiUrl, instance }: InstanceActionsPro
       toast.error("This node has no API URL set.");
       return;
     }
-    setIsPending(true);
-    try {
-      const { data: updated, error } = await toggleInstanceAdminAction(nodeId, instance.id, isRunning ? "stop" : "start");
-      if (!updated) throw new Error(error ?? "Request failed.");
-      setAnswered({ from: instance.status, to: updated.status });
-      toast.success(`Container ${isRunning ? "stopped" : "started"}.`);
-      // The status lives in the server render (details, Auto switcher tab), so re-read it.
-      router.refresh();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : `Couldn't reach "${instance.container_name}"'s node API.`);
-    } finally {
-      setIsPending(false);
-    }
+    const result = await run(() => toggleInstanceAdminAction(nodeId, instance.id, isRunning ? "stop" : "start"));
+    if (!result) return;
+    if (!result.data) return void toast.error(result.error);
+    setAnswered({ from: instance.status, to: result.data.status });
+    toast.success(`Container ${isRunning ? "stopped" : "started"}.`);
+    // The status lives in the server render (details, Auto switcher tab), so re-read it.
+    router.refresh();
   };
 
   const openDesktop = () => {

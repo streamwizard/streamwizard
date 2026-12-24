@@ -16,7 +16,8 @@ export interface InstanceNodeRef {
 }
 
 interface Props {
-  rows: ObsInstanceSnapshot[];
+  /** Null when they couldn't be read. */
+  rows: ObsInstanceSnapshot[] | null;
   nodes: InstanceNodeRef[];
 }
 
@@ -102,12 +103,14 @@ export function ObsInstanceTable({ rows, nodes }: Props) {
     <Card>
       <CardHeader className="flex flex-row items-center justify-between gap-3 px-4 pb-2 sm:px-6">
         <CardTitle className="text-base">Running instances</CardTitle>
-        <span className="text-xs text-muted-foreground tabular-nums">{rows.length} running</span>
+        {rows && <span className="text-xs text-muted-foreground tabular-nums">{rows.length} running</span>}
       </CardHeader>
       {/* Phone cards run edge to edge; the table keeps the card's padding. */}
       <CardContent className="px-0 sm:px-6">
-        {rows.length === 0 ? (
-          <p className="px-4 py-8 text-center text-sm text-muted-foreground">No instances running</p>
+        {!rows || rows.length === 0 ? (
+          <p className="px-4 py-8 text-center text-sm text-muted-foreground">
+            {rows ? "No instances running" : "Couldn't load the instances. The next refresh tries again."}
+          </p>
         ) : (
           <DataList
             rows={rows}
