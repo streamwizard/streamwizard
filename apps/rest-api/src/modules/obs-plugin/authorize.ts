@@ -54,7 +54,9 @@ const knownTokens = new TtlCache<string>({ ttlMs: 48 * 60 * 60 * 1000, maxEntrie
  * Hash to instance id of every token that isn't revoked, as of the last reload.
  * Read when an address has no calls left and the token is new to this replica:
  * it can be a new OBS, or one we haven't seen since a restart. Reloaded at most
- * once every 10 seconds, so such an OBS waits no longer than that.
+ * once every 10 seconds, so such an OBS waits no longer than that: the 429 tells
+ * it to come back when the next reload can run, not when the address has calls
+ * again.
  */
 let liveTokens = new Map<string, string>();
 let reload = Promise.resolve();
@@ -92,6 +94,9 @@ async function findLiveToken(tokenHash: string): Promise<string | undefined> {
   }
   return liveTokens.get(tokenHash);
 }
+
+const secondsUntilNextReload = (): number =>
+  Math.max(1, Math.ceil((lastReloadAt + RELOAD_EVERY_MS - Date.now()) / 1000));
 
 /** The OBS a working token belongs to. */
 export interface PluginInstance {
@@ -143,7 +148,7 @@ export async function authorizePlugin(
     countedForAddress = wait === null;
     if (wait !== null) {
       instanceId = await findLiveToken(tokenHash);
-      if (!instanceId) return rateLimited(wait);
+      if (!instanceId) return rateLimited(Math.min(wait, secondsUntilNextReload()));
     }
   }
   if (instanceId) {
