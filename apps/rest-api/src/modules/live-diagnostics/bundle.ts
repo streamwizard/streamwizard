@@ -41,11 +41,6 @@ const metaSchema = z
     if (new Set(meta.files.map((file) => file.name)).size !== meta.files.length) {
       ctx.addIssue({ code: "custom", path: ["files"], message: "File names must be unique" });
     }
-    meta.files.forEach((file, i) => {
-      if (file.from_ms != null && file.to_ms != null && file.to_ms < file.from_ms) {
-        ctx.addIssue({ code: "custom", path: ["files", i, "to_ms"], message: "to_ms is before from_ms" });
-      }
-    });
     if (!meta.includes_location && meta.files.some((file) => file.kind === "location")) {
       ctx.addIssue({ code: "custom", path: ["files"], message: "A location file needs includes_location" });
     }
@@ -59,6 +54,14 @@ export type BundleFile = LiveDiagnosticsFile & { body: Blob };
 export type ParsedBundle = { ok: true; meta: DiagnosticsMeta; files: BundleFile[] } | { ok: false; error: string };
 
 const bad = (error: string): ParsedBundle => ({ ok: false, error });
+
+/**
+ * The phone reads an app log's start from the local time in its name, in the
+ * zone it is in when it sends. After a flight west or the end of summer time
+ * that start can be later than the end, so then it is left out.
+ */
+const fileTimes = (from_ms: number | null, to_ms: number | null) =>
+  from_ms !== null && to_ms !== null && to_ms < from_ms ? { from_ms: null, to_ms } : { from_ms, to_ms };
 
 /**
  * The meta part and exactly one file part per entry in it. A file part must
@@ -91,7 +94,7 @@ export async function parseBundle(form: FormData): Promise<ParsedBundle> {
     if (body === undefined) return bad(`Missing part: ${name}`);
     if (more.length > 0) return bad(`Duplicate part: ${name}`);
     if (typeof body === "string") return bad(`Part ${name} must be sent as a file`);
-    files.push({ name, kind, size_bytes: body.size, from_ms: from_ms ?? null, to_ms: to_ms ?? null, body });
+    files.push({ name, kind, size_bytes: body.size, ...fileTimes(from_ms ?? null, to_ms ?? null), body });
   }
   return { ok: true, meta, files };
 }

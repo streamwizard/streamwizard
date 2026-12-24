@@ -183,6 +183,13 @@ describe("POST /api/live/diagnostics", () => {
     expect(rows[0]).toMatchObject({ includes_location: true, note: null });
   });
 
+  // The phone's app log after a flight west: its start is read in the new zone.
+  it("leaves out a start time that is after the end time", async () => {
+    const files = [{ name: "applog-20261218-200000.txt.gz", kind: "app-log", from_ms: 1766007200000, to_ms: 1766006300000 }];
+    expect((await post(form(files))).status).toBe(201);
+    expect(rows[0]!.files).toMatchObject([{ from_ms: null, to_ms: 1766006300000 }]);
+  });
+
   it("is 401 without a token, no-store", async () => {
     const res = await post(form([INFO]), "Bearer nope");
     expect(res.status).toBe(401);
@@ -216,6 +223,19 @@ describe("POST /api/live/diagnostics", () => {
     expect(body.pulled()).toBe(false);
     expect(accessChecks).toBe(0);
     expect(failures.mock.calls).toEqual([[{ userId: USER_ID, action: "diagnostics", reason: "too_large", status: 413 }]]);
+    for (let i = 0; i < 3; i++) expect((await post(form([INFO]))).status).toBe(201);
+  });
+
+  it("is 400 for a body that isn't multipart/form-data, before it is read or the attempt counted", async () => {
+    for (const type of ["application/x-www-form-urlencoded", "multipart/form-data-x", "text/plain; multipart/form-data"]) {
+      const body = watchedStream();
+      const res = await post(body.stream, "Bearer ok", { "Content-Type": type });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: "Expected multipart/form-data" });
+      expect(body.pulled()).toBe(false);
+    }
+    expect(accessChecks).toBe(0);
+    expect(failures.mock.calls[0]).toEqual([{ userId: USER_ID, action: "diagnostics", reason: "bad_request", status: 400 }]);
     for (let i = 0; i < 3; i++) expect((await post(form([INFO]))).status).toBe(201);
   });
 
@@ -319,7 +339,6 @@ describe("POST /api/live/diagnostics", () => {
         return body;
       }],
       ["a file that is not gzip", () => form([{ ...INFO, gz: new TextEncoder().encode("plain text") }])],
-      ["to_ms before from_ms", () => form([{ ...INFO, from_ms: 1766007200000, to_ms: 1766000000000 }])],
       ["a body that is not multipart", () => "just text"],
     ];
     for (const [name, build] of cases) {

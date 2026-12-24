@@ -15,9 +15,13 @@ const bucket = (client: DBClient) => client.storage.from("live-diagnostics");
 /** Where a file of a bundle is. `name` must come from the bundle's own file list. */
 export const liveDiagnosticsPath = (userId: string, ref: string, name: string) => `${userId}/${ref}/${name}`;
 
-/** Stores one gzip file. Throws on error, also when there is a file already. */
+/**
+ * Stores one gzip file. Throws on error, also when there is a file already.
+ * The type goes on the body: with a Blob, storage-js sends the Blob's own type,
+ * which is what the phone said, and not its contentType option.
+ */
 export async function uploadLiveDiagnosticsFile(client: DBClient, path: string, body: Blob): Promise<void> {
-  const { error } = await bucket(client).upload(path, body, { contentType: "application/gzip", upsert: false });
+  const { error } = await bucket(client).upload(path, body.slice(0, body.size, "application/gzip"), { upsert: false });
   if (error) throw error;
 }
 

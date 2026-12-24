@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { deleteLiveDiagnosticsFilesOfUser, listLiveDiagnosticsFiles } from "./diagnostics-files";
+import { createClient } from "@supabase/supabase-js";
+import { deleteLiveDiagnosticsFilesOfUser, listLiveDiagnosticsFiles, uploadLiveDiagnosticsFile } from "./diagnostics-files";
 
 // The bucket walk (<user>/<ref>/<file>) against a fake storage client that
 // pages like Supabase's list(): at most `limit` entries from `offset`.
@@ -39,6 +40,24 @@ function fakeClient(paths: string[]) {
   };
   return { client: client as never, store, listCalls, removed };
 }
+
+describe("uploadLiveDiagnosticsFile", () => {
+  it("sends the bytes as gzip, whatever type the phone gave the file", async () => {
+    const sent: { path: string; body: string }[] = [];
+    const client = createClient("https://supabase.test", "key", {
+      global: {
+        fetch: (async (url: string, init: RequestInit) => {
+          sent.push({ path: new URL(url).pathname, body: await new Response(init.body).text() });
+          return Response.json({ Id: "1", Key: "x" });
+        }) as unknown as typeof fetch,
+      },
+    });
+    const body = new File(["the gzip bytes"], "info.html", { type: "text/html" });
+    await uploadLiveDiagnosticsFile(client as never, `${U1}/SWD-AAAA-AAAA/info.txt.gz`, body);
+    expect(sent.map(({ path }) => path)).toEqual([`/storage/v1/object/live-diagnostics/${U1}/SWD-AAAA-AAAA/info.txt.gz`]);
+    expect(sent[0]!.body).toContain("Content-Type: application/gzip\r\n\r\nthe gzip bytes\r\n");
+  });
+});
 
 describe("listLiveDiagnosticsFiles", () => {
   it("walks users, refs and files, with the file's time", async () => {

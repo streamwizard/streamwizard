@@ -8,15 +8,19 @@ import { trackLiveFailures } from "@/modules/live-sessions/api-errors";
 // POST /api/live/diagnostics: what the StreamWizard Live app sends when the user
 // taps Send. Mounted after the "/api/*" CORS and Supabase middleware in app.ts.
 // The general body limit leaves this route alone (middleware/security/body-limit.ts),
-// so the order here matters: sign-in, the declared size, the rate limit and Live
-// access, then the size of what arrives. Nothing reads the body before that.
+// so the order here matters: sign-in, the declared size and type, the rate limit
+// and Live access, then the size of what arrives. Nothing reads the body before that.
 
 /** The bucket takes files up to this size too. */
 export const MAX_DIAGNOSTICS_BYTES = 25 * 1024 * 1024;
 /** Bun closes a connection that is quiet for 10 seconds, and this one may be a phone with little signal. */
 const ANSWER_WITHIN_S = 120;
 
+/** formData() also reads a url-encoded body; the contract takes multipart only. */
+const MULTIPART = /^multipart\/form-data\s*(;|$)/i;
+
 const UNAUTHORIZED = { error: "Unauthorized", message: "Please sign in to access this resource" };
+const NOT_MULTIPART = { error: "Expected multipart/form-data" };
 const TOO_LARGE = { error: "The diagnostics are too large" };
 const FAILED = { error: "Could not store the diagnostics" };
 
@@ -33,6 +37,7 @@ export function createLiveDiagnosticsRoutes(intake: DiagnosticsIntake): Hono {
     const user = c.var.user;
     if (!user) return c.json(UNAUTHORIZED, 401);
     if (Number(c.req.header("Content-Length") ?? 0) > MAX_DIAGNOSTICS_BYTES) return c.json(TOO_LARGE, 413);
+    if (!MULTIPART.test(c.req.header("Content-Type") ?? "")) return c.json(NOT_MULTIPART, 400);
     const result = await intake.admit(user.id);
     if (result.ok) {
       getBunServer<Partial<Bun.Server<unknown>>>(c)?.timeout?.(c.req.raw, ANSWER_WITHIN_S);
