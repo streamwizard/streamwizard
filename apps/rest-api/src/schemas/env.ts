@@ -46,8 +46,8 @@ export const envSchema = z.object({
   TAILSCALE_OAUTH_CLIENT_ID: z.string().min(1),
   TAILSCALE_OAUTH_CLIENT_SECRET: z.string().min(1),
 
-  // Sentry. Staging and production share one Doppler config, so the DSN is
-  // namespaced per app; SENTRY_DSN is the fallback for the per-app dev configs.
+  // Sentry. All apps of an environment read one Doppler config, so the DSN has
+  // the app's name in it; SENTRY_DSN is for the dev configs, which are per app.
   SENTRY_DSN_REST_API: z.string().url().optional(),
   SENTRY_DSN: z.string().url().optional(),
   SENTRY_RELEASE: z.string().optional(),

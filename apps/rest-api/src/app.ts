@@ -57,8 +57,8 @@ export function createApp(backgroundJobs: () => BackgroundJob[]): Hono {
   // ============================================
 
   // Sentry must be first — sets up tracing and Hono's onError capture.
-  // Staging and production share one Doppler config, so the DSN is namespaced
-  // per app; the bare SENTRY_DSN fallback keeps the per-app dev configs working.
+  // All apps of an environment read one Doppler config, so the DSN has the app's
+  // name in it. The bare SENTRY_DSN is for the dev configs, which are per app.
   const sentryDsn = env.SENTRY_DSN_REST_API || env.SENTRY_DSN;
 
   if (sentryDsn && env.NODE_ENV !== "development") {
