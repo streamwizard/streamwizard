@@ -23,6 +23,8 @@ import { createCmsDraftRoutes } from "@/modules/cms-drafts/routes";
 import { draftStore, findAgentKey, noteAgentKeyUsed } from "@/modules/cms-drafts/store";
 import { eventsubRoutes } from "@/modules/eventsub/routes";
 import { ingestNodeRoutes } from "@/modules/ingest-nodes/routes";
+import { diagnosticsIntake } from "@/modules/live-diagnostics/intake";
+import { createLiveDiagnosticsRoutes } from "@/modules/live-diagnostics/routes";
 import { obsNodeRoutes } from "@/modules/obs-nodes/routes";
 import { clipSyncRoutes } from "@/modules/streams/routes";
 import { internalBackups, proxmoxWebhook } from "@/routes/backups";
@@ -172,6 +174,9 @@ export function createApp(backgroundJobs: () => BackgroundJob[]): Hono {
 
   // "Delete account" in the phone app: the same steps as on the website.
   app.route("/api/account", createAccountRoutes({ deleteAccount }));
+
+  // The diagnostics someone sends us from the StreamWizard Live app.
+  app.route("/api/live/diagnostics", createLiveDiagnosticsRoutes(diagnosticsIntake));
 
   return app;
 }

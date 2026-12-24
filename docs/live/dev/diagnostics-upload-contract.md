@@ -4,7 +4,8 @@ The phone app (StreamWizard Live) sends a diagnostics bundle to the rest-api
 only when the user taps Send on the confirm screen. One request per tap, no
 background retry.
 
-The rest-api side of this contract is not in this repo yet.
+The rest-api side is `apps/rest-api/src/modules/live-diagnostics/`. Staff read a
+bundle in web-admin under **Live diagnostics** (`apps/web-admin/src/lib/live-diagnostics/`).
 
 ## Request
 
@@ -38,7 +39,9 @@ The rest-api side of this contract is not in this repo yet.
 
 ## Limits
 
-- Request body: 25 MiB. Decompressed: 64 MiB per file, 200 MiB in total
+- Request body: 25 MiB, checked after the sign-in, the rate limit and the
+  access check, so a refused phone doesn't have to send it all. The `meta`
+  part: 64 KiB. Decompressed: 64 MiB per file, 200 MiB in total
   (stop reading at the cap; zip bomb guard).
 - Rate limit per user: 3 per hour, 10 per day.
 
@@ -50,8 +53,13 @@ The rest-api side of this contract is not in this repo yet.
 - `401`: not signed in. `403`: no StreamWizard Live access.
 - `413`: over a size limit.
 - `422 {"error": "...", "file": "<name>"}`: a file looks like it holds a
-  secret (srt/srtla URL, Bearer/Basic credential, JWT, one of the user's own
-  stream key or ingest secrets). Nothing stored.
+  secret: an srt/srtla URL, a Bearer/Basic credential, a JWT, or one of the
+  user's own. Those are their stream keys (the server only has a hash, so it
+  looks for the first characters of a key and compares the hash of what is
+  there), output keys, the secrets of open sessions, Cloud OBS passwords and
+  SRT passphrases that aren't letters only. `file` is the name of the file, or
+  the `meta` field it is in: `note`, `device`, `app_version` or `android`.
+  Nothing stored.
 - `429` with `Retry-After` seconds.
 - `500`: nothing stored (or cleaned up).
 
@@ -69,5 +77,6 @@ or the note.
 - RLS on. Only staff (`is_strong_admin()`: admin role plus an authenticator code entered in the last 12 hours)
   can select. Inserts and deletes
   by the service role only. Storage objects: staff read only.
-- Retention: an hourly rest-api job deletes expired rows and their objects.
+- Retention: an hourly rest-api job deletes expired rows and their objects, and
+  objects older than an hour without a row (an upload that failed halfway).
   Deleting an account deletes its bundles (objects too).

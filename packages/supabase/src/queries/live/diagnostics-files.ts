@@ -52,12 +52,18 @@ export interface StoredDiagnosticsFile {
   createdAt: number;
 }
 
-/** The files of one user, or of everyone without `userId`. Throws on error. */
-export async function listLiveDiagnosticsFiles(client: DBClient, userId?: string): Promise<StoredDiagnosticsFile[]> {
+/**
+ * The files of one user, or of everyone without `userId`. Asks storage once per
+ * bundle, so an aborted `signal` ends it early with what it found so far. Throws
+ * on error.
+ */
+export async function listLiveDiagnosticsFiles(client: DBClient, userId?: string, signal?: AbortSignal): Promise<StoredDiagnosticsFile[]> {
   const users = userId === undefined ? (await listFolder(client, "")).map((entry) => entry.name) : [userId];
   const files: StoredDiagnosticsFile[] = [];
   for (const user of users) {
+    if (signal?.aborted) break;
     for (const ref of await listFolder(client, user)) {
+      if (signal?.aborted) break;
       for (const file of await listFolder(client, `${user}/${ref.name}`)) {
         files.push({ path: liveDiagnosticsPath(user, ref.name, file.name), createdAt: Date.parse(file.created_at ?? "") });
       }

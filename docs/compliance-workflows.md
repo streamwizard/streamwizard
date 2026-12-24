@@ -33,7 +33,7 @@ The steps:
 2. Revoke the Twitch token and delete the channel's EventSub subscriptions.
 3. Remove the Verified Member role in our Discord server.
 4. Destroy every Cloud OBS instance on its node (`DELETE /instances/:id` with an `instances:delete` node token; web-admin uses `DELETE /admin/instances/:id` with an `admin:instances` token): container, local config and the instance's `obs-configs/` and `obs-media/` folders. This must run while the `obs_instances` rows exist.
-5. Delete `assets/<user id>/` (media library) from R2.
+5. Delete `assets/<user id>/` (media library) from R2, and `<user id>/` from the Supabase storage bucket `live-diagnostics` (the diagnostics they sent from the StreamWizard Live app).
 6. `public.delete_user_data_by_user_id(p_user_id, p_reason, p_actor_user_id)` removes the application rows, including the media library's and the linked Discord member's activity, and anonymises ticket history (SECURITY DEFINER, service role only). In the tickets they opened it also deletes the form answers and empties what the bot posted, because the ticket card repeats the form; replies staff sent from the dashboard stay. It finds the account by its user id, so an account without a Twitch link is cleared the same way. Current body: the latest `CREATE OR REPLACE FUNCTION public.delete_user_data_by_user_id` in `supabase/migrations/`. `public.delete_user_data(p_twitch_user_id, ...)` looks the account up by its Twitch id and calls it.
 7. `auth.admin.deleteUser(userId)` removes `auth.users`; the remaining tables cascade from it.
 8. Close the user's ws-server sockets.
@@ -45,7 +45,7 @@ The admin log (`admin_actions`) isn't touched. It says which admin did what in w
 
 Steps 1 to 5, 8 and 9 are best-effort. One that fails is tried twice more within a few seconds (a node gets one more try) and then reported to Sentry as `accounts.delete: <step>`; web-admin also shows the admin which ones failed, including when a later step stops the deletion. One exception: for an admin and for the jobs, a failure in step 1 stops the deletion before anything else happens, because they can run it again.
 
-A deletion that stopped can be run again. If step 6 worked and step 7 didn't, the next run only removes the sign-in account and doesn't log `user.deleted` twice: step 6 does nothing for an account whose rows are already gone. The user's own page and an admin's Delete account dialog both say what is left and finish it with the same button. After leaving the web-admin page there is no profile to open any more: delete the user under Authentication in Supabase, and delete the PostHog person by hand (section 3), because step 9 didn't run. Leftovers are swept: rest-api's hourly asset reconciler removes media with no row a week after its upload at the earliest (see 2.3 for what it leaves alone), and its daily Cloud OBS storage sweep (`modules/obs-nodes/storage-sweeper.ts`) removes instance folders with no `obs_instances` row (only where `OBS_STORAGE_SWEEP_ENABLED` is `true`). A node that was down removes the container and the local config itself, a day after it is back.
+A deletion that stopped can be run again. If step 6 worked and step 7 didn't, the next run only removes the sign-in account and doesn't log `user.deleted` twice: step 6 does nothing for an account whose rows are already gone. The user's own page and an admin's Delete account dialog both say what is left and finish it with the same button. After leaving the web-admin page there is no profile to open any more: delete the user under Authentication in Supabase, and delete the PostHog person by hand (section 3), because step 9 didn't run. Leftovers are swept: rest-api's hourly asset reconciler removes media with no row a week after its upload at the earliest (see 2.3 for what it leaves alone), its hourly `live-diagnostics-retention` job removes diagnostics files with no row an hour after their upload at the earliest, and its daily Cloud OBS storage sweep (`modules/obs-nodes/storage-sweeper.ts`) removes instance folders with no `obs_instances` row (only where `OBS_STORAGE_SWEEP_ENABLED` is `true`). A node that was down removes the container and the local config itself, a day after it is back.
 
 Migrations reach staging and production through CI on merge (see `.claude/rules/architecture/database.md`); never apply them by hand.
 
@@ -90,6 +90,7 @@ The database deletes logs, ingest history and feedback after a fixed period (`pu
 | `feedback` | 1 year | when it was sent |
 | `obs_beta_feedback` | 1 year | when it was sent, or a draft's last change |
 | `setup_blocker_responses.details` (cleared, the row stays) | 1 year | when it was answered |
+| `live_diagnostics` with its files in the storage bucket `live-diagnostics` (own job in rest-api, `modules/live-diagnostics/retention.ts`, hourly) | 30 days | when it was sent |
 | `irl_geo_track` (own job, `purge-irl-geo-track`, nightly; nothing writes it at the moment) | 30 days | when it was saved |
 | `workflow_runs`, finished, with their steps (own job in workflow-engine, `purge_expired_workflow_runs()`, daily) | the history period of the owner's plan | when the run finished |
 
@@ -162,6 +163,8 @@ With the R2 credentials of the environment (any S3 client):
 - Discord ticket attachments: the keys are in `discord_ticket_messages.attachments` for rows where `author_discord_id = '<discord id>'`, and for rows with `author_is_bot` in tickets where `opener_discord_user_id = '<discord id>'`. Delete those objects before step 2.4, which clears the column.
 
 The hourly asset reconciler (`apps/rest-api/src/jobs/asset-reconciler.ts`) also removes files with no `user_assets` row, a week after their upload at the earliest. It only touches files whose path names its own environment (`assets/<user id>/<environment>/...`). Older files have no environment in their path: it never removes those, so delete them here. When more than a few percent of the files have no row, it deletes nothing and reports to Sentry (`asset-reconciler.too-many-orphans`): look for a wrong or older database before anything else.
+
+The diagnostics someone sent from the StreamWizard Live app aren't in R2 but in the Supabase storage bucket `live-diagnostics`: delete the folder `<user id>/` there. rest-api's hourly job also removes files whose row is gone.
 
 ### 2.4 Application data, Discord tables and auth
 
@@ -275,6 +278,7 @@ Apart from the opt-out, these are the statements of `delete_user_data_by_user_id
 SELECT * FROM public.integrations_twitch WHERE user_id = '<uuid>'; -- expect 0 rows
 SELECT * FROM auth.users WHERE id = '<uuid>'; -- expect 0 rows
 SELECT * FROM public.obs_instances WHERE user_id = '<uuid>'; -- expect 0 rows
+SELECT name FROM storage.objects WHERE bucket_id = 'live-diagnostics' AND name LIKE '<uuid>/%'; -- expect 0 rows
 SELECT count(*) FROM public.discord_daily_activity WHERE user_id = '<discord id>'; -- expect 0
 SELECT count(*) FROM public.discord_tickets WHERE opener_discord_user_id = '<discord id>'; -- expect 0
 SELECT count(*) FROM public.discord_ticket_messages WHERE author_discord_id = '<discord id>'; -- expect 0
@@ -363,7 +367,7 @@ Twitch ID may appear in breadcrumbs; search `twitch_user_id` if needed.
 | Verify requester identity (reply from registered email / Twitch channel ownership) | Support | ☐ |
 | Record request date + 30-day deadline | Support | ☐ |
 | Cloud OBS: delete each instance on its node (2.2) | Engineering | ☐ |
-| R2: media library and ticket attachments (2.3) | Engineering | ☐ |
+| R2: media library and ticket attachments, and diagnostics files in Supabase storage (2.3) | Engineering | ☐ |
 | Supabase: `delete_user_data_by_user_id` + `auth.admin.deleteUser`, Discord tables included (2.4) | Engineering | ☐ |
 | PostHog: delete person by `distinct_id`, events and recordings included | Engineering | ☐ |
 | PostHog warehouse: confirm a sync ran after the deletion (3.1) | Engineering | ☐ |
