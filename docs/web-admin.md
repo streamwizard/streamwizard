@@ -129,14 +129,14 @@ The sidebar has six groups and 29 items (`src/lib/nav/nav-config.ts`). Sub-pages
 
 A user can send diagnostics from the StreamWizard Live app and gets a reference id (`SWD-7K3M-Q9XA`) to give to support. rest-api checks and stores them (`docs/live/dev/diagnostics-upload-contract.md`); they are deleted after 30 days. Staff find a bundle on `/live-diagnostics` by that id, in any case and with or without the dashes, or on the **Live diagnostics** tab of the user.
 
-A bundle holds personal data: a note, what the app logged and, when the user switched it on, where they were. So the admin log gets a row for opening a bundle, for each file that is viewed or downloaded, for its server logs and for each OBS log, and nothing opens when that row can't be written. The lists show only the start of a note.
+A bundle holds personal data: a note, what the app logged and, when the user switched it on, where they were. So the admin log gets a row for opening a bundle, for each file that is viewed or downloaded, for its server logs and for each OBS log, and nothing opens when that row can't be written. An admin's own session can't read the table or the files in the database, so this page is the only way in. The lists show only the start of a note.
 
 - **Summary** and **Timeline** put the phone's event log next to what our servers stored about the user's streams at that time: sessions, feed state, scene switches, Cloud OBS problems and failed API calls (`src/lib/live-diagnostics/server-side.ts`). A source that can't be read is named on the page; the rest still shows.
 - **Charts** draw the ingest and Cloud OBS numbers from InfluxDB, per stream.
 - **Phone files** shows a file as text (the last 2 MiB) or gives a download link that works for 5 minutes.
 - **Server logs** loads when it is opened: the lines in Grafana Loki that name the user or their sessions (without `LOKI_URL` the page says it isn't set up), and the log files of their Cloud OBS when their node shares them.
 
-Every text on the page is redacted again on the server. The time range is what the bundle's files cover, at most 12 hours.
+Every text on the page is redacted again on the server. The time range runs from the first line of the phone's logs to the moment of sending, at most 12 hours; for a bundle that was sent more than 2 hours after the stream it ends with the stream (`src/lib/live-diagnostics/range.ts`). A count is only shown for a source that was read, and a phone file the user left out is named.
 
 ## Node keys
 

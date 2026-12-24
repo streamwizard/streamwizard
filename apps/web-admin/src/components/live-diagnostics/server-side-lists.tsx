@@ -39,7 +39,7 @@ export function SessionList({ sessions }: { sessions: ServerSessionRow[] }) {
       {sessions.map((s) => (
         <li key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
           <ShortId id={s.id} label="session id" />
-          <span>{s.keyLabel ?? "Unknown key"}</span>
+          <span className="wrap-anywhere">{s.keyLabel ?? "Unknown key"}</span>
           <span className="text-muted-foreground tabular-nums">
             <LocalTime iso={s.createdAt} format="short" /> to {s.endedAt ? <LocalTime iso={s.endedAt} format="short" /> : "still open"}
             {s.endKind && s.endKind !== "ended" && ` (${s.endKind})`}

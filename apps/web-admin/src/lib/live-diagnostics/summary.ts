@@ -1,3 +1,4 @@
+import { GAP_WINDOWS, WINDOW_MS } from "@/lib/live-diagnostics/chart-gaps";
 import type { PhoneEvent } from "@/lib/live-diagnostics/phone-events";
 import type { ServerEvent } from "@/lib/live-diagnostics/server-events";
 
@@ -25,24 +26,28 @@ export interface SwitchMark {
 }
 
 /**
- * A down or degraded period ends at the next feed state. A disconnect does
- * not end it (the feed is still down); when no feed state follows, the next
- * connect or reconnect ends it, else the last ingest window (`lastIngestMs`),
- * else it has no length. Never the end of the query range: that would count
- * the minutes after the stream as down.
+ * The down and degraded periods in the feed state per 10 s window (oldest
+ * first, `time` is where a window starts). A period ends at the next window with
+ * another state. When the windows stop the stream was over, so it ends there: the
+ * time until the next stream isn't down time. Only when the phone came back to the
+ * same live session was the feed down all that time.
  */
-export function feedPeriods(events: readonly ServerEvent[], lastIngestMs: number | null): FeedPeriod[] {
+export function feedPeriods(windows: readonly { time: string; state: string }[], events: readonly ServerEvent[]): FeedPeriod[] {
+  const reconnects = events.filter((e) => e.tag === "connection:reconnect").map((e) => e.timeMs);
   const periods: FeedPeriod[] = [];
-  events.forEach((e, i) => {
-    if (e.tag !== "feed:down" && e.tag !== "feed:degraded") return;
-    const rest = events.slice(i + 1);
-    const end =
-      rest.find((n) => n.kind === "feed")?.timeMs ??
-      rest.find((n) => n.tag === "connection:connect" || n.tag === "connection:reconnect")?.timeMs ??
-      lastIngestMs ??
-      e.timeMs;
-    periods.push({ state: e.tag === "feed:down" ? "down" : "degraded", fromMs: e.timeMs, toMs: Math.max(e.timeMs, end) });
-  });
+  let open: FeedPeriod | null = null;
+  let previous = 0;
+  for (const { time, state } of windows) {
+    const t = Date.parse(time);
+    const stopped = t - previous > GAP_WINDOWS * WINDOW_MS && !reconnects.some((r) => r >= previous && r < t + WINDOW_MS);
+    if (open && !stopped) open.toMs = state === open.state ? t + WINDOW_MS : t;
+    if (open && (stopped || state !== open.state)) open = null;
+    if (!open && (state === "down" || state === "degraded")) {
+      open = { state, fromMs: t, toMs: t + WINDOW_MS };
+      periods.push(open);
+    }
+    previous = t;
+  }
   return periods;
 }
 
@@ -85,9 +90,10 @@ export function buildSummary({ server, phone, appCrashes, unread }: SummaryInput
     const down = server.feed.filter((p) => p.state === "down");
     const downMs = down.reduce((total, p) => total + p.toMs - p.fromMs, 0);
     const degraded = server.feed.filter((p) => p.state === "degraded").length;
-    add("Feed state", "feed-down", down.length, `Feed down ${down.length}× (${formatDuration(downMs)})`, "Feed never down");
+    add("Feed state", "feed-down", down.length, `Feed down ${down.length}× (about ${formatDuration(downMs)})`, "Feed never down");
     add("Feed state", "feed-degraded", degraded, `Feed degraded ${degraded}×`, "Feed never degraded");
     add("Sessions", "reconnects", count("connection:reconnect"), plural(count("connection:reconnect"), "reconnect", "reconnects"), "No reconnects");
+    add("Sessions", "revoked", count("session:revoked"), plural(count("session:revoked"), "session revoked", "sessions revoked"), "No revoked sessions");
     add("Scene switches", "skipped", count("switch:skipped"), plural(count("switch:skipped"), "switch skipped", "switches skipped"), "No skipped switches");
     add("Scene switches", "failed", count("switch:failed"), plural(count("switch:failed"), "failed switch", "failed switches"), "No failed switches");
     const api = sum((tag) => tag.startsWith("api:"));

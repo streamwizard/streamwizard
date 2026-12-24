@@ -80,9 +80,21 @@ function RangeNote({ data }: { data: ServerSideCore }) {
   return (
     <Note>
       Server data from <Moment ms={data.range.fromMs} /> to <Moment ms={data.range.toMs} />
-      {data.range.capped ? ": the newest 12 hours of what the bundle covers." : ", with 10 minutes on each side."}
+      {data.range.capped ? ": 12 hours, the most this page reads. The bundle goes back further." : ", with 10 minutes on each side."}
       {data.range.clamped && " The phone's file times fall outside the week before it sent this bundle (a wrong clock?), so the range is kept to that week."}
     </Note>
+  );
+}
+
+/** The app knows only the end of some files. */
+function FileTimes({ file: { from_ms, to_ms } }: { file: LiveDiagnosticsFile }) {
+  if (from_ms === null && to_ms === null) return "no time range";
+  return (
+    <>
+      {from_ms === null ? "until " : <Moment ms={from_ms} />}
+      {from_ms !== null && to_ms !== null && " to "}
+      {to_ms !== null && <Moment ms={to_ms} />}
+    </>
   );
 }
 
@@ -101,13 +113,7 @@ function PhoneFiles({ diagnosticsRef, files }: { diagnosticsRef: string; files: 
             <span className="block font-mono text-sm break-all">{file.name}</span>
             <span className="block text-xs text-muted-foreground">
               {file.kind}, {formatBytes(file.size_bytes)},{" "}
-              {file.from_ms !== null && file.to_ms !== null ? (
-                <>
-                  <Moment ms={file.from_ms} /> to <Moment ms={file.to_ms} />
-                </>
-              ) : (
-                "no time range"
-              )}
+              <FileTimes file={file} />
             </span>
           </span>
         </BundleFileRow>
@@ -124,15 +130,18 @@ export function BundleSummary({
   summary,
   timeline,
   unreadPhoneFiles,
+  notSent,
 }: {
   /** null: the server side could not be loaded at all. */
   server: ServerSideCore | null;
   summary: SummaryItem[];
   timeline: TimelineItem[];
   unreadPhoneFiles: string[];
+  notSent: string[];
 }) {
   const { setTab } = useContext(TabContext);
   const problems = timeline.filter((i) => i.problem).slice(-NEWEST_PROBLEMS).reverse();
+  const readAll = server !== null && server.failedEventSources.length + unreadPhoneFiles.length + notSent.length === 0;
   return (
     <div className="space-y-6">
       {!server && (
@@ -145,10 +154,11 @@ export function BundleSummary({
       <SummaryCard items={summary} />
       {server && server.failedEventSources.length > 0 && <Note>Couldn&apos;t load: {server.failedEventSources.join(", ")}. Counts leave them out.</Note>}
       {unreadPhoneFiles.length > 0 && <Note>Couldn&apos;t read the phone&apos;s {unreadPhoneFiles.join(" and ")}. Counts leave it out.</Note>}
+      {notSent.length > 0 && <Note>Not in this bundle: the phone&apos;s {notSent.join(" and ")}. Counts leave it out.</Note>}
 
       <Section title="Newest problems" note={problems.length ? "The last few. The timeline has all of them." : undefined}>
         {problems.length === 0 ? (
-          <Note>No problems found.</Note>
+          <Note>{readAll ? "No problems found." : "No problems in what could be read."}</Note>
         ) : (
           <>
             <ul className="divide-y rounded-md border">

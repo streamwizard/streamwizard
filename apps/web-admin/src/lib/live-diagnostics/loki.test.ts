@@ -54,6 +54,24 @@ describe("queryLokiLines", () => {
     ]);
   });
 
+  test("a coloured line is redacted like a plain one", async () => {
+    // As tracing-subscriber writes it: italic names, a dimmed "=" and a reset around each.
+    const field = (esc: string, name: string, value: string) => `${esc}[3m${name}${esc}[0m${esc}[2m=${esc}[0m${value}`;
+    const coloured = (esc: string) =>
+      `${esc}[2m2026-12-18T16:59:03Z${esc}[0m ${esc}[32m INFO${esc}[0m ${esc}[2mingest${esc}[0m${esc}[2m:${esc}[0m up ` +
+      [field(esc, "user_id", USER), field(esc, "peer", "203.0.113.9:5000"), field(esc, "passphrase", "correct-horse-9"), field(esc, "streamid", "#!::r=abc,s=def")].join(" ");
+    const values = [
+      ["1766000001000000000", coloured("\x1b")],
+      ["1766000002000000000", JSON.stringify({ message: coloured("\x1b") })],
+    ];
+    globalThis.fetch = (async () => Response.json({ data: { result: [{ stream: { service: "ingest" }, values }] } })) as unknown as typeof fetch;
+    const plain = `2026-12-18T16:59:03Z  INFO ingest: up user_id=${USER} peer=<ip>:5000 <redacted> <redacted>`;
+    const lines = (await queryLokiLines("http://loki.test", USER, [], RANGE)).map((l) => l.line);
+    expect(lines[0]).toBe(plain);
+    expect(lines[1]).toStartWith(`{"message":"${plain.replace(/ <redacted>$/, "")}`);
+    expect(lines[1]).not.toMatch(/abc|def|\\u001b/);
+  });
+
   test("a failed or odd answer throws", async () => {
     globalThis.fetch = (async () => new Response("nope", { status: 502 })) as unknown as typeof fetch;
     await expect(queryLokiLines("http://loki.test", USER, [], RANGE)).rejects.toThrow("502");

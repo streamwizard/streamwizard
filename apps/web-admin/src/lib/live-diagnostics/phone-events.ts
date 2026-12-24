@@ -54,22 +54,25 @@ export function parsePhoneEventLog(text: string, toMs: number | null): PhoneEven
   return out.reverse();
 }
 
+const HOUR_MS = 3_600_000;
+
 /**
  * The phone's UTC offset: its last event-log line's time of day against the
- * file's end time (epoch), to the nearest 15 minutes. Null without lines.
+ * file's end time (epoch), to the nearest 15 minutes. Null without lines. A time
+ * of day can't tell UTC-10 (Hawaii) from UTC+14 (a few islands) or UTC-11 (a few
+ * islands) from UTC+13 (New Zealand in summer): it reads as the bigger place.
  */
 export function phoneUtcOffsetMs(eventLog: string, toMs: number | null): number | null {
   const last = timedLines(eventLog).at(-1);
   if (!last || toMs === null || !Number.isFinite(toMs)) return null;
-  let offset = (((last.tod - toMs) % DAY_MS) + DAY_MS) % DAY_MS;
-  if (offset > 14 * 3_600_000) offset -= DAY_MS;
-  return Math.round(offset / 900_000) * 900_000;
+  const ahead = Math.round(((((last.tod - toMs) % DAY_MS) + DAY_MS) % DAY_MS) / 900_000) * 900_000;
+  return ahead >= 14 * HOUR_MS ? ahead - DAY_MS : ahead;
 }
 
 const EXIT = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2}) (.+?), importance /;
 const CRASH_REASONS = new Set(["crash", "native crash", "not responding (ANR)"]);
 /** Without the phone's offset, an exit time could be in any zone. */
-const ANY_ZONE_MS = 14 * 3_600_000;
+const ANY_ZONE_MS = 14 * HOUR_MS;
 
 /**
  * App crashes in `window` (epoch ms): exit reasons (`yyyy-MM-dd HH:mm:ss

@@ -45,7 +45,7 @@ export interface ServerSideData {
   eventsCut: number;
   /** Events per tag ("switch:skipped": 4), counted before the cut. */
   tagCounts: Record<string, number>;
-  /** Feed down and degraded periods, from every event. */
+  /** Feed down and degraded periods, from every window. */
   feed: FeedPeriod[];
   /** Names of the event sources that could not be read. */
   failedEventSources: string[];
@@ -117,7 +117,6 @@ export async function loadServerSide(ctx: AdminContext, bundle: LiveDiagnosticsB
   const all = buildEvents({ rows, feed, decisions, streamSwitches, obsEvents, apiErrors });
   const tagCounts: Record<string, number> = {};
   for (const event of all) tagCounts[event.tag] = (tagCounts[event.tag] ?? 0) + 1;
-  const lastIngest = ingest?.at(-1);
 
   return {
     range,
@@ -127,7 +126,7 @@ export async function loadServerSide(ctx: AdminContext, bundle: LiveDiagnosticsB
     events: all.slice(-MAX_EVENTS),
     eventsCut: Math.max(0, all.length - MAX_EVENTS),
     tagCounts,
-    feed: feedPeriods(all, lastIngest ? Date.parse(lastIngest.time) : null),
+    feed: feedPeriods(feed ?? [], all),
     failedEventSources: Object.entries(sources).flatMap(([name, value]) => (value === null ? [name] : [])),
   };
 }

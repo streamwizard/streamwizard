@@ -31,25 +31,37 @@ const events: ServerEvent[] = [
   ev(110 * S, "session", "end"),
 ];
 
+/** 10 s windows from `from` (s) on, one per state. */
+const windows = (from: number, ...states: string[]) => states.map((state, i) => ({ time: new Date((from + 10 * i) * S).toISOString(), state }));
+
 describe("feed periods and marks", () => {
-  test("a period ends at the next feed state; a session end does not end it", () => {
-    expect(feedPeriods(events, 130 * S)).toEqual([
-      { state: "down", fromMs: 20 * S, toMs: 45 * S },
+  test("a period ends at the next window with another state, or with the last window", () => {
+    expect(feedPeriods([...windows(0, "live", "live", "down", "down", "recovering", "live", "degraded", "live", "down")], [])).toEqual([
+      { state: "down", fromMs: 20 * S, toMs: 40 * S },
       { state: "degraded", fromMs: 60 * S, toMs: 70 * S },
-      { state: "down", fromMs: 100 * S, toMs: 130 * S },
+      { state: "down", fromMs: 80 * S, toMs: 90 * S },
     ]);
+    expect(feedPeriods(windows(0, "degraded", "down", "live"), []).map((p) => [p.state, p.toMs - p.fromMs])).toEqual([["degraded", 10 * S], ["down", 10 * S]]);
   });
-  test("a disconnect doesn't end it: down 98 s, disconnect 100 s, reconnect 160 s, live 165 s is 67 s", () => {
-    const run = [ev(98 * S, "feed", "down", true), ev(100 * S, "connection", "disconnect"), ev(160 * S, "connection", "reconnect", true), ev(165 * S, "feed", "live")];
-    expect(feedPeriods(run, 999 * S)).toEqual([{ state: "down", fromMs: 98 * S, toMs: 165 * S }]);
+
+  test("a stream that ended while the feed was down: not down until the next stream", () => {
+    const run = [...windows(0, "live", "down", "down"), ...windows(7200, "live", "live")];
+    const next = [ev(28 * S, "connection", "disconnect"), ev(29 * S, "session", "end"), ev(7195 * S, "session", "start"), ev(7196 * S, "connection", "connect")];
+    expect(feedPeriods(run, next)).toEqual([{ state: "down", fromMs: 10 * S, toMs: 30 * S }]);
+    // The next stream starting down is a period of its own.
+    expect(feedPeriods([...windows(0, "down"), ...windows(7200, "down")], next)).toHaveLength(2);
   });
-  test("no feed state after it: the next connect, else the last ingest window, else no length", () => {
-    expect(feedPeriods([ev(5 * S, "feed", "down", true), ev(9 * S, "connection", "disconnect"), ev(20 * S, "connection", "connect")], 99 * S)).toEqual([
-      { state: "down", fromMs: 5 * S, toMs: 20 * S },
-    ]);
-    expect(feedPeriods([ev(5 * S, "feed", "down", true)], 30 * S)).toEqual([{ state: "down", fromMs: 5 * S, toMs: 30 * S }]);
-    expect(feedPeriods([ev(5 * S, "feed", "down", true)], null)).toEqual([{ state: "down", fromMs: 5 * S, toMs: 5 * S }]);
+
+  test("the phone came back to the same live session: down all along", () => {
+    const run = [...windows(90, "down"), ...windows(160, "live")];
+    const back = [ev(98 * S, "connection", "disconnect"), ev(158 * S, "connection", "reconnect", true)];
+    expect(feedPeriods(run, back)).toEqual([{ state: "down", fromMs: 90 * S, toMs: 160 * S }]);
   });
+
+  test("a window or two without data doesn't end it", () => {
+    expect(feedPeriods([...windows(0, "down"), ...windows(30, "live")], [])).toEqual([{ state: "down", fromMs: 0, toMs: 30 * S }]);
+  });
+
   test("switch marks carry the event title for the tooltip", () => {
     expect(switchMarks(events).map((m) => [m.title, m.problem])).toEqual([
       ["skipped", true],
@@ -70,7 +82,7 @@ const tagCounts = (list: ServerEvent[]) => {
 };
 
 describe("buildSummary", () => {
-  const feed = feedPeriods(events, 130 * S);
+  const feed = feedPeriods([...windows(20, "down", "down", "degraded", "live"), ...windows(60, "down")], events);
   const phone = [
     { timeMs: 1, text: "sender error: x", problem: true },
     { timeMs: 2, text: "stream: live", problem: false },
@@ -78,16 +90,22 @@ describe("buildSummary", () => {
 
   test("counts from sample data, problems first, every count in words", () => {
     expect(buildSummary({ server: { tagCounts: tagCounts(events), feed }, phone, appCrashes: 0, unread: [] }).map((i) => [i.text, i.problem])).toEqual([
-      ["Feed down 2× (55 s)", true],
+      ["Feed down 2× (about 30 s)", true],
       ["Feed degraded 1×", true],
       ["1 reconnect", true],
       ["4 switches skipped", true],
       ["1 failed switch", true],
       ["1 API error", true],
       ["1 phone error", true],
+      ["No revoked sessions", false],
       ["No Cloud OBS problems", false],
       ["No app crashes during this time", false],
     ]);
+  });
+
+  test("a revoked session is counted", () => {
+    const items = buildSummary({ server: { tagCounts: { "session:revoked": 1 }, feed: [] }, phone: [], appCrashes: 0, unread: [] });
+    expect(items[0]).toMatchObject({ text: "1 session revoked", problem: true });
   });
 
   test("without the server side only the phone counts show", () => {
@@ -100,6 +118,7 @@ describe("buildSummary", () => {
     expect(buildSummary({ server, phone: [], appCrashes: 0, unread }).map((i) => i.text)).toEqual(["1 reconnect"]);
     expect(buildSummary({ server, phone: [], appCrashes: 0, unread: ["Feed state", "event log"] }).map((i) => i.text)).toEqual([
       "1 reconnect",
+      "No revoked sessions",
       "No skipped switches",
       "No failed switches",
       "No API errors",

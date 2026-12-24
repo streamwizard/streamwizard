@@ -20,7 +20,8 @@ function Field({ label, children, wide = false }: { label: string; children: Rea
   return (
     <div className={wide ? "sm:col-span-2 lg:col-span-3" : undefined}>
       <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="text-sm break-words">{children}</dd>
+      {/* Not break-words: a grid column never gets narrower than its longest word with that. */}
+      <dd className="text-sm wrap-anywhere">{children}</dd>
     </div>
   );
 }
@@ -93,7 +94,7 @@ const Loading = () => (
 
 async function SummarySlot({ view }: { view: Promise<BundleView> }) {
   const v = await view;
-  return <BundleSummary server={v.server} summary={v.summary} timeline={v.timeline} unreadPhoneFiles={v.unreadPhoneFiles} />;
+  return <BundleSummary server={v.server} summary={v.summary} timeline={v.timeline} unreadPhoneFiles={v.unreadPhoneFiles} notSent={v.notSent} />;
 }
 
 async function TimelineSlot({ view }: { view: Promise<BundleView> }) {

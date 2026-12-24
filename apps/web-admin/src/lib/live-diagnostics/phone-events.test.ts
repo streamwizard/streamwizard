@@ -66,6 +66,8 @@ describe("phoneUtcOffsetMs", () => {
     // 03:03:30.500 on the phone is 02:03:30.500 UTC: one hour ahead.
     expect(phoneUtcOffsetMs("03:03:30.500 stream: live", END)).toBe(3_600_000);
     expect(phoneUtcOffsetMs("21:03:31.000 stream: live", END)).toBe(-5 * 3_600_000);
+    expect(phoneUtcOffsetMs("16:03:30.499 stream: live", END)).toBe(-10 * 3_600_000);
+    expect(phoneUtcOffsetMs("15:03:30.500 stream: live", END)).toBe(13 * 3_600_000);
     expect(phoneUtcOffsetMs("no lines", END)).toBeNull();
   });
 });

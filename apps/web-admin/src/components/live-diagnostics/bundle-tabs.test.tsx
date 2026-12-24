@@ -2,9 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { buildSummary } from "@/lib/live-diagnostics/summary";
 import { buildTimeline } from "@/lib/live-diagnostics/timeline";
+import { BundleHeader } from "./bundle-details";
 import { BundleSummary, BundleTabs } from "./bundle-tabs";
-import { LogLines, viewText } from "./server-side-lists";
-import { Timeline } from "./timeline";
+import { DiagnosticsTable } from "./diagnostics-view";
+import { LogLines, SessionList, viewText } from "./server-side-lists";
+import { Timeline, TimelineRow } from "./timeline";
 
 // The bundle page's first render (the Summary tab) with sample data, as the
 // server renders it.
@@ -25,16 +27,59 @@ describe("bundle tabs", () => {
         summary={buildSummary({ server: { tagCounts: { "switch:skipped": 1 }, feed: [] }, phone, appCrashes: 0, unread: [] })}
         timeline={timeline}
         unreadPhoneFiles={["event log"]}
+        notSent={["exit reasons"]}
       />,
     );
     expect(html).toContain("1 switch skipped");
     expect(html).toContain("No app crashes during this time");
     expect(html).toContain("Couldn&#x27;t load what the servers stored");
     expect(html).toContain("Couldn&#x27;t read the phone&#x27;s event log");
+    expect(html).toContain("Not in this bundle: the phone&#x27;s exit reasons");
     expect(html).toContain("&lt;b&gt;closed&lt;/b&gt;");
     expect(html).toContain(`title="${SESSION}"`);
     expect(html).toContain(">dddddddd<");
     expect(html).toContain('dateTime="2026-12-18T17:08:04.000Z"');
+  });
+
+  test("\"No problems found\" only when everything was read", () => {
+    const server = { range: { fromMs: T, toMs: T + 60_000, capped: false, clamped: false }, sessions: [], ingest: [], obsOutput: [], failedEventSources: [] };
+    const summary = (props: Partial<React.ComponentProps<typeof BundleSummary>>) =>
+      renderToStaticMarkup(<BundleSummary server={server} summary={[]} timeline={[]} unreadPhoneFiles={[]} notSent={[]} {...props} />);
+    expect(summary({})).toContain("No problems found.");
+    const partly = [{ server: null }, { server: { ...server, failedEventSources: ["Feed state"] } }, { unreadPhoneFiles: ["event log"] }, { notSent: ["event log"] }];
+    for (const props of partly) {
+      expect(summary(props)).not.toContain("No problems found.");
+      expect(summary(props)).toContain("No problems in what could be read.");
+    }
+  });
+
+  test("a long word in what a user typed wraps instead of running off a phone's screen", () => {
+    const link = "https://clips.example.com/AwkwardHelplessSalamanderSwiftRage-abcdefghijklmnop";
+    const iso = new Date(T).toISOString();
+    const row = {
+      id: "1", ref: "SWD-7K3M-Q9XA", user_id: "u", user: { name: "streamer", email: null }, created_at: iso, expires_at: iso,
+      app_version: "0.41.0-nightly", device: "Pixel", android: "15", note: link, includes_location: false, files: [], size_bytes: 1,
+    };
+    const around = (html: string, text: string) => html.slice(0, html.indexOf(text)).match(/class="[^"]*"/g)?.at(-1);
+    // The user, the phone and the note share a grid column.
+    const fields = renderToStaticMarkup(<BundleHeader row={row} />).match(/<dd [^>]*>/g) ?? [];
+    expect(fields.length).toBeGreaterThan(0);
+    for (const field of fields) expect(field).toContain("wrap-anywhere");
+    expect(around(renderToStaticMarkup(<TimelineRow item={{ ...timeline[0]!, title: link }} />), link)).toContain("wrap-anywhere");
+    const session = { id: SESSION, keyLabel: link, nodeId: "n", createdAt: iso, endedAt: null, endKind: null, latencyMs: null };
+    expect(around(renderToStaticMarkup(<SessionList sessions={[session]} />), link)).toContain("wrap-anywhere");
+    // The table keeps a version on one line, the phone list doesn't.
+    expect(renderToStaticMarkup(<DiagnosticsTable rows={[row]} />)).not.toMatch(/class="[^"]*(?<!:)whitespace-nowrap[^"]*">0\.41\.0-nightly/);
+  });
+
+  test("a phone file with only an end time says until when", () => {
+    const row = (from_ms: number | null, to_ms: number | null) => {
+      const files = [{ name: "location.txt.gz", kind: "location", size_bytes: 2048, from_ms, to_ms }];
+      return renderToStaticMarkup(<BundleTabs diagnosticsRef="SWD-7K3M-Q9XA" files={files} userId="u" summary={null} timeline={null} charts={null} />);
+    };
+    expect(row(null, T)).toMatch(/until <time dateTime="2026-12-18T17:08:03.000Z"/);
+    expect(row(T, T)).toMatch(/<\/time> to <time/);
+    expect(row(null, null)).toContain("no time range");
   });
 
   test("the tabs render the phone files straight away, with the slots as given", () => {

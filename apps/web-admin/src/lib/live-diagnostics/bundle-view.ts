@@ -2,7 +2,7 @@ import { DIAGNOSTICS_FILE_NAME } from "@repo/schemas/live-diagnostics";
 import type { LiveDiagnosticsFile } from "@repo/supabase/queries/live/diagnostics";
 import { dataDomain, type ChartMarks } from "@/lib/live-diagnostics/chart-gaps";
 import { countAppCrashes, MAX_PHONE_EVENTS, parsePhoneEventLog, phoneUtcOffsetMs } from "@/lib/live-diagnostics/phone-events";
-import { serverRange } from "@/lib/live-diagnostics/range";
+import { RANGE_PAD_MS, serverRange } from "@/lib/live-diagnostics/range";
 import type { ServerSideData } from "@/lib/live-diagnostics/server-side";
 import { MAX_EVENTS } from "@/lib/live-diagnostics/server-events";
 import { buildSummary, switchMarks, type SummaryItem } from "@/lib/live-diagnostics/summary";
@@ -22,13 +22,12 @@ export interface BundleView {
   timelineNotes: string[];
   marks: ChartMarks | null;
   unreadPhoneFiles: string[];
+  /** The phone files the counts come from that aren't in the bundle: the user can leave one out. */
+  notSent: string[];
 }
 
 /** Only files with a name a bundle may hold: they become storage paths. */
 export const listedFiles = (files: readonly LiveDiagnosticsFile[]) => files.filter((f) => DIAGNOSTICS_FILE_NAME.test(f.name));
-
-/** These reach back further than the time the bundle is about. */
-const OTHER_TIMES = new Set(["exit-reasons", "crash"]);
 
 export function composeBundle(input: {
   files: readonly LiveDiagnosticsFile[];
@@ -44,12 +43,11 @@ export function composeBundle(input: {
 
   const allPhone = input.eventLogText && eventLog ? parsePhoneEventLog(input.eventLogText, eventLog.to_ms) : [];
   const phone = allPhone.slice(-MAX_PHONE_EVENTS);
-  const covered = serverRange(
-    files.filter((f) => !OTHER_TIMES.has(f.kind)),
-    input.createdAt,
-  );
+  // Also what crashed after the stream, up to the send: the phone knows that, not our servers.
+  const range = serverRange(files, input.createdAt);
+  const crashWindow = { fromMs: range.fromMs, toMs: Math.max(range.toMs, Date.parse(input.createdAt) + RANGE_PAD_MS) };
   const offset = input.eventLogText && eventLog ? phoneUtcOffsetMs(input.eventLogText, eventLog.to_ms) : null;
-  const appCrashes = countAppCrashes(input.exitText, file("crash"), covered, offset);
+  const appCrashes = countAppCrashes(input.exitText, file("crash"), crashWindow, offset);
 
   const timelineNotes: string[] = [];
   const missing = [...(server ? server.failedEventSources : ["what the servers stored"]), ...input.unreadPhoneFiles.map((name) => `the phone's ${name}`)];
@@ -61,7 +59,7 @@ export function composeBundle(input: {
     timelineNotes.push(`Showing the newest ${MAX_PHONE_EVENTS} phone lines; ${allPhone.length - phone.length} older ones are in the event log file.`);
   }
 
-  // The bundle may also simply not have the file.
+  // Not read, or not in the bundle.
   const unread = [...(server?.failedEventSources ?? [])];
   if (input.eventLogText === null) unread.push("event log");
   if (input.exitText === null) unread.push("exit reasons");
@@ -86,5 +84,6 @@ export function composeBundle(input: {
     timelineNotes,
     marks,
     unreadPhoneFiles: input.unreadPhoneFiles,
+    notSent: [...(eventLog ? [] : ["event log"]), ...(file("exit-reasons") ? [] : ["exit reasons"])],
   };
 }

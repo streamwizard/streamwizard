@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { isGuid } from "@repo/schemas/ids";
 import { redactLine } from "@repo/schemas/redact";
-import { LOKI_SERVICES } from "@/lib/live-diagnostics/log-format";
+import { LOKI_SERVICES, stripAnsi } from "@/lib/live-diagnostics/log-format";
 import type { ServerRange } from "@/lib/live-diagnostics/range";
 import { readJsonCapped } from "@/lib/live-diagnostics/read-capped";
 
@@ -72,7 +72,8 @@ export async function queryLokiLines(
       values.map(([ns, line]) => ({
         timeMs: Math.floor(Number(ns) / 1e6),
         service: stream.service ?? "unknown",
-        line: redactLine(line, MAX_LOKI_LINE),
+        // Colour codes go first: the redaction looks for a name right before its value.
+        line: redactLine(stripAnsi(line), MAX_LOKI_LINE),
       })),
     )
     .sort((a, b) => b.timeMs - a.timeMs)

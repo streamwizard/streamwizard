@@ -69,6 +69,20 @@ describe("composeBundle", () => {
     expect(texts).not.toContain("No skipped switches");
   });
 
+  test("a phone file that wasn't sent is named, and not counted as nothing happened", () => {
+    const v = composeBundle({ files: [file("info.txt.gz", "info", T, T)], createdAt: new Date(T).toISOString(), server: null, eventLogText: null, exitText: null, unreadPhoneFiles: [] });
+    expect(v.notSent).toEqual(["event log", "exit reasons"]);
+    expect(v.summary).toEqual([]);
+  });
+
+  test("a stream sent the next morning still counts the crash that ended it, and one before the send", () => {
+    const sent = T + 14 * 3_600_000;
+    const late = [file("app-log.txt.gz", "app-log", T - 3_600_000, T), file("exit-reasons.txt.gz", "exit-reasons", sent, sent), file("event-log.txt.gz", "event-log", T - 60_000, T)];
+    const exitText = ["2026-12-18 03:00:01 crash", "2026-12-18 16:30:00 native crash", "2026-12-17 20:00:00 crash"].map((line) => `${line}, importance 100, status 0`).join("\n");
+    const v = composeBundle({ files: late, createdAt: new Date(sent).toISOString(), server: null, eventLogText: eventLog, exitText, unreadPhoneFiles: [] });
+    expect(v.summary.map((i) => i.text)).toContain("2 app crashes during this time");
+  });
+
   test(`the timeline keeps the newest ${MAX_PHONE_EVENTS} phone lines and says so`, () => {
     const many = Array.from({ length: MAX_PHONE_EVENTS + 5 }, (_, i) => `02:${String(Math.floor(i / 60) % 60).padStart(2, "0")}:${String(i % 60).padStart(2, "0")}.000 stream: ${i}`).join("\n");
     const v = composeBundle({ files, createdAt: new Date(T).toISOString(), server: null, eventLogText: many, exitText: null, unreadPhoneFiles: [] });

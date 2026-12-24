@@ -44,7 +44,7 @@ function columns(showUser: boolean): DataColumn<LiveDiagnosticsListRow>[] {
       className: "max-w-64 whitespace-normal",
       cell: (row) => (row.note ? noteStart(row.note) : <span className="text-muted-foreground">None</span>),
     },
-    { key: "app", header: "App version", cell: (row) => <span className="whitespace-nowrap tabular-nums">{row.app_version}</span> },
+    { key: "app", header: "App version", cell: (row) => <span className="tabular-nums @2xl:whitespace-nowrap">{row.app_version}</span> },
     {
       key: "location",
       header: "Location",

@@ -37,7 +37,7 @@ export function TimelineRow({ item }: { item: TimelineItem }) {
           <span className="self-baseline">Problem</span>
         </Badge>
       )}
-      <span className={item.source === "phone" ? "font-mono text-xs break-all" : "break-words"}>{item.title}</span>
+      <span className={item.source === "phone" ? "font-mono text-xs break-all" : "wrap-anywhere"}>{item.title}</span>
       {item.detail && <span className="text-muted-foreground break-all">{item.detail}</span>}
       {item.sessionId && <ShortId id={item.sessionId} label="session id" className="text-muted-foreground" />}
     </li>
