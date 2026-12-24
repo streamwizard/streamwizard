@@ -36,19 +36,30 @@ export class AttemptLimiter {
   }
 
   /**
-   * Counts one attempt against every key, unless one of them is already at
-   * its limit: then nothing is counted and this returns the seconds until
-   * the last blocking window ends (for Retry-After). null when counted.
+   * The seconds until none of the keys is at its limit any more, or null when
+   * none is now. Counts nothing: for a key that is only counted once the outcome
+   * is known, so that tries still in progress don't use it up.
    */
-  take(limits: readonly AttemptLimit[]): number | null {
+  wait(limits: readonly AttemptLimit[]): number | null {
     const now = this.now();
     let waitMs = 0;
     for (const { key, limit } of limits) {
       const entry = this.counts.get(key);
       if (entry && entry.count >= limit) waitMs = Math.max(waitMs, entry.resetAt - now);
     }
-    if (waitMs > 0) return Math.max(1, Math.ceil(waitMs / 1000));
+    return waitMs > 0 ? Math.max(1, Math.ceil(waitMs / 1000)) : null;
+  }
 
+  /**
+   * Counts one attempt against every key, unless one of them is already at
+   * its limit: then nothing is counted and this returns the seconds until
+   * the last blocking window ends (for Retry-After). null when counted.
+   */
+  take(limits: readonly AttemptLimit[]): number | null {
+    const wait = this.wait(limits);
+    if (wait !== null) return wait;
+
+    const now = this.now();
     for (const { key } of limits) {
       const entry = this.counts.get(key);
       if (entry) entry.count++;

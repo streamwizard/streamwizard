@@ -46,7 +46,10 @@ const CREATES_PER_KEY = 5;
 const CREATES_PER_IP = 30;
 const creates = new AttemptLimiter({ windowMs: MINUTE_MS });
 
-/** Keys that aren't the account's own, in 10 minutes. */
+/**
+ * Keys that aren't the account's own, in 10 minutes. An account without access
+ * counts for itself only, not for the address it shares with other streamers.
+ */
 const INVALID_KEYS_PER_USER = 10;
 const INVALID_KEYS_PER_IP = 20;
 const invalidKeys = new AttemptLimiter({ windowMs: 10 * MINUTE_MS });
@@ -54,12 +57,15 @@ const invalidKeys = new AttemptLimiter({ windowMs: 10 * MINUTE_MS });
 const RENEWALS_PER_USER = 10;
 const renewals = new AttemptLimiter({ windowMs: MINUTE_MS });
 
+const ENDS_PER_USER = 30;
+const ends = new AttemptLimiter({ windowMs: MINUTE_MS });
+
 const KEY_LISTS_PER_USER = 30;
 const keyLists = new AttemptLimiter({ windowMs: MINUTE_MS });
 
 /** Tests only. */
 export function resetLiveSessionLimits(): void {
-  for (const limiter of [creates, invalidKeys, renewals, keyLists]) limiter.clear();
+  for (const limiter of [creates, invalidKeys, renewals, ends, keyLists]) limiter.clear();
 }
 
 type RateLimited = { ok: false; reason: "rate_limited"; retryAfterSeconds: number };
@@ -126,19 +132,19 @@ async function chooseTarget(userId: string, region: string | undefined): Promise
   return pluginNode ? phoneTarget(pluginNode) : pickIngestTarget(nodes, region);
 }
 
-type KeyChoice = ActiveIngestKey | "invalid_key" | "no_key" | "key_required";
+type KeyChoice = ActiveIngestKey | "no_access" | "invalid_key" | "no_key" | "key_required";
 
 /**
  * The key a new session is for. "invalid_key" says as little as possible: the
- * same for a key that doesn't exist, is off or is someone else's, and for an
- * account without access, whatever keys it has.
+ * same for a key that doesn't exist, is off or is someone else's. An account
+ * without access gets that answer too, whatever keys it has.
  */
 async function findKey(userId: string, streamKeyId: string | undefined): Promise<KeyChoice> {
   const [keys, hasAccess] = await Promise.all([
     listActiveIngestKeysForUser(supabase, userId, streamKeyId),
     accountHasLiveAccess(userId),
   ]);
-  if (!hasAccess) return "invalid_key";
+  if (!hasAccess) return "no_access";
   if (streamKeyId === undefined && keys.length > 1) return "key_required";
   return keys[0] ?? (streamKeyId === undefined ? "no_key" : "invalid_key");
 }
@@ -207,19 +213,22 @@ export async function createLiveSession(request: LiveSessionRequest): Promise<Cr
     if (!target) return { ok: false, reason: "failed" };
     if (target.ingest.length === 0) return { ok: false, reason: "unavailable" };
 
-    // Counted before the key is read, so tries at the same time all count, and
-    // given back unless the key turns out not to be theirs.
-    const invalidWait = invalidKeys.take([
-      { key: user, limit: INVALID_KEYS_PER_USER },
-      { key: address, limit: INVALID_KEYS_PER_IP },
-    ]);
+    // The user's count goes up before the key is read, so tries at the same time
+    // all count, and is given back unless the key turns out not to be theirs. The
+    // address's only goes up then: other streamers' phones can be asking from it.
+    const perUser = { key: user, limit: INVALID_KEYS_PER_USER };
+    const perAddress = { key: address, limit: INVALID_KEYS_PER_IP };
+    const invalidWait = invalidKeys.wait([perUser, perAddress]);
     if (invalidWait !== null) return rateLimited(invalidWait);
+    invalidKeys.take([perUser]);
     let key: KeyChoice | undefined;
     try {
       key = await findKey(userId, streamKeyId);
     } finally {
-      if (key !== "invalid_key") invalidKeys.refund([user, address]);
+      if (key !== "invalid_key" && key !== "no_access") invalidKeys.refund([user]);
     }
+    if (key === "invalid_key") invalidKeys.take([perAddress]);
+    if (key === "no_access") return { ok: false, reason: "invalid_key" };
     if (typeof key === "string") return { ok: false, reason: key };
 
     const keyWait = creates.take([{ key: `key:${key.id}`, limit: CREATES_PER_KEY }]);
@@ -275,10 +284,12 @@ export async function renewLiveSession(userId: string, wireId: string): Promise<
   }
 }
 
-export type EndLiveSessionResult = { ok: true } | { ok: false; reason: "not_found" | "failed" };
+export type EndLiveSessionResult = { ok: true } | { ok: false; reason: "not_found" | "failed" } | RateLimited;
 
 /** POST /api/live/sessions/:session_id/end. Also ok for a session of the user's that had ended already. */
 export async function endLiveSession(userId: string, wireId: string): Promise<EndLiveSessionResult> {
+  const wait = ends.take([{ key: `user:${userId}`, limit: ENDS_PER_USER }]);
+  if (wait !== null) return rateLimited(wait);
   try {
     return (await endLiveSessionForUser(supabase, wireId, userId)) ? { ok: true } : { ok: false, reason: "not_found" };
   } catch (err) {

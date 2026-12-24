@@ -124,6 +124,7 @@ liveSessionRoutes.post("/sessions/:session_id/end", trackLiveFailures("end"), su
   const result = await endLiveSession(user.id, wireId);
   if (result.ok) return c.body(null, 204);
   return refuse(c, result, {
+    rate_limited: TOO_MANY,
     not_found: [SESSION_NOT_FOUND, 404],
     failed: [{ error: "Could not end the session" }, 500],
   });

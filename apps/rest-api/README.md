@@ -20,7 +20,7 @@ The StreamWizard API. Twitch, our own servers and some background jobs all go th
 - `/api/cms-drafts`: an admin's AI agent lists and reads posts, has a text checked, adds a draft that waits for a read (at most 50 waiting per key) and proposes changes to a post (at most 50 open ones per key). The key comes from web-admin (Content, AI agents). 60 writes an hour and 120 requests a minute per key. Nothing here can publish, change or delete a post, and neither can the database role behind it. Guide: `docs/cms-agents.md`.
 - `/api/auto-switcher`: the signed-in user's own switcher for the phone app (`GET /`, `PUT /place`, `PUT /frozen-time`, `PUT` and `DELETE /hold`), 30 reads and 30 writes a minute per user.
 - `GET /api/account`: whether the signed-in user has connected Twitch on the website, for the phone app: `{ web_setup }`. A failed read is a 500, never `false`.
-- `DELETE /api/account`: deletes the signed-in user's account, for the phone app, with the same steps as the website (`docs/compliance-workflows.md`, 1). The account comes from the access token only. Answers 204 when it's gone, up to 90 seconds later; 5 tries per user in 15 minutes.
+- `DELETE /api/account`: deletes the signed-in user's account, for the phone app, with the same steps as the website (`docs/compliance-workflows.md`, 1). The account comes from the access token only. Answers 204 when it's gone, up to 90 seconds later; 5 tries per user in 15 minutes, and 30 `GET` a minute.
 - `/api/live`: the signed-in user's streams with the StreamWizard Live phone app. Every answer has `Cache-Control: no-store`, and a call over its limit gets 429 with `Retry-After`. See [StreamWizard Live](#streamwizard-live).
 
 At the start the log has one line per background job: `[name] active`, or `[name] off: needs ...` with the settings that are missing. web-admin shows the same list at the bottom of its API page.
@@ -261,9 +261,9 @@ The routes under `/api/live`, for the signed-in user (`src/modules/live-sessions
 
 | Route | What | Limit a minute |
 |-------|------|----------------|
-| `POST /sessions` | Opens a session for one of the account's stream keys, named by id (`stream_key_id`). Without one it takes the only active key, or answers 422 `no_key` or `key_required`. Also takes `region`, `latency_ms` and `latency_max_ms` | 10 per user, 5 per key, 30 per address. A key that isn't the account's: 10 per user and 20 per address in 10 minutes |
+| `POST /sessions` | Opens a session for one of the account's stream keys, named by id (`stream_key_id`). Without one it takes the only active key, or answers 422 `no_key` or `key_required`. Also takes `region`, `latency_ms` and `latency_max_ms` | 10 per user, 5 per key, 30 per address. A key that isn't the account's: 10 per user and 20 per address in 10 minutes. An account without a plan gets the same answer, and counts for itself only |
 | `POST /sessions/:session_id/renew` | The same session for one more lifetime. 404 means it's over and the app opens a new one | 10 |
-| `POST /sessions/:session_id/end` | Ends it, 204. Also when it had ended already | none |
+| `POST /sessions/:session_id/end` | Ends it, 204. Also when it had ended already | 30 |
 | `GET /keys` | The active stream keys by id and name | 30 |
 | `GET /regions` | The regions to pick from, each with an address to ping | 30 |
 | `GET /cloud-obs` | `running`, `starting`, `off` or `none` | 30 |
