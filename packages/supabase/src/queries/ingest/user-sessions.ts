@@ -112,6 +112,8 @@ export async function ingestKeyHasOpenSession(
   // A Live app session the phone just opened, before media (and an
   // ingest_sessions row) arrives. Later the ingest session covers it.
   const live = await selectOpenLiveSessionsOfKeySince(client, keyId, userId, since, new Date(now).toISOString());
+  // undefined_table, by Postgres or by PostgREST: a database without Live sessions yet.
+  if (live.error?.code === "42P01" || live.error?.code === "PGRST205") return false;
   if (live.error) throw live.error;
   return (live.data ?? []).length > 0;
 }

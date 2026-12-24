@@ -4,8 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import type { IngestStatsPayload } from "@repo/types/overlay-ws";
 import { supabase } from "@repo/supabase/next/client";
 import { Badge, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@repo/ui";
+import { ingestProtocolName } from "@repo/schemas/ingest-protocol";
+import { IngestDelay } from "@/components/irl/ingest-delay";
+import { LiveStat } from "@/components/irl/live-stat";
 import { env } from "@/lib/env";
-import { useSession } from "@/providers/session-provider";
 
 // No update for this long means the stream has likely ended — every ingest
 // server sends a sample once a second while a session is active.
@@ -13,20 +15,19 @@ const STALE_MS = 6_000;
 
 type ConnStatus = "connecting" | "connected" | "disconnected";
 
-function qualityBadge(stats: IngestStatsPayload): { label: string; variant: "default" | "secondary" | "destructive" } {
-  if (stats.protocol === "rtmp") return { label: "live", variant: "default" };
+function qualityBadge(stats: IngestStatsPayload): { label: string; variant: "default" | "outline" | "destructive" } {
+  if (stats.protocol === "rtmp") return { label: "Live", variant: "default" };
   const loss = stats.pkt_recv_loss ?? 0;
   const rtt = stats.rtt_ms ?? 0;
-  if (loss > 20 || rtt > 400) return { label: "poor connection", variant: "destructive" };
-  if (loss > 0 || rtt > 150) return { label: "unstable", variant: "secondary" };
-  return { label: "good", variant: "default" };
+  if (loss > 20 || rtt > 400) return { label: "Poor connection", variant: "destructive" };
+  if (loss > 0 || rtt > 150) return { label: "Unstable", variant: "outline" };
+  return { label: "Good", variant: "default" };
 }
 
 export function IngestLiveStats() {
   const [status, setStatus] = useState<ConnStatus>("connecting");
   const [stats, setStats] = useState<IngestStatsPayload | null>(null);
   const staleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const session = useSession();
 
   useEffect(() => {
     let ws: WebSocket | null = null;
@@ -80,14 +81,14 @@ export function IngestLiveStats() {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          Live ingest status
+          Incoming stream
           {badge && <Badge variant={badge.variant}>{badge.label}</Badge>}
         </CardTitle>
         <CardDescription>
           {status === "connecting" && "Connecting…"}
-          {status === "disconnected" && "Disconnected — refresh to retry."}
-          {status === "connected" && !stats && "No active stream right now."}
-          {status === "connected" && stats && `Receiving over ${stats.protocol.toUpperCase()}.`}
+          {status === "disconnected" && "Disconnected. Refresh the page to retry."}
+          {status === "connected" && !stats && "No stream coming in right now."}
+          {status === "connected" && stats && `Receiving over ${ingestProtocolName(stats.protocol)}.`}
         </CardDescription>
       </CardHeader>
       {stats && <LiveStats stats={stats} />}
@@ -99,26 +100,21 @@ export function IngestLiveStats() {
 export function LiveStats({ stats }: { stats: IngestStatsPayload }) {
   return (
     <CardContent className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-      <Stat label="Bitrate" value={stats.kbps != null ? `${Math.round(stats.kbps)} kbps` : "—"} />
+      <LiveStat label="Bitrate" value={stats.kbps != null ? `${Math.round(stats.kbps)} kbps` : "No data"} />
       {stats.protocol !== "rtmp" && (
         <>
-          <Stat label="RTT" value={stats.rtt_ms != null ? `${stats.rtt_ms.toFixed(0)} ms` : "—"} />
-          <Stat label="Packet loss" value={stats.pkt_recv_loss != null ? `${stats.pkt_recv_loss}/s` : "—"} />
-          <Stat
-            label="Bandwidth est."
-            value={stats.mbps_bandwidth != null ? `${stats.mbps_bandwidth.toFixed(1)} Mbps` : "—"}
+          <LiveStat label="Round trip" value={stats.rtt_ms != null ? `${stats.rtt_ms.toFixed(0)} ms` : "No data"} />
+          <LiveStat label="Lost packets" value={stats.pkt_recv_loss != null ? `${stats.pkt_recv_loss}/s` : "No data"} />
+          <LiveStat
+            label="Bandwidth estimate"
+            value={stats.mbps_bandwidth != null ? `${stats.mbps_bandwidth.toFixed(1)} Mbps` : "No data"}
           />
         </>
       )}
+      {/* Only a stream whose delay may grow by itself says where it started. */}
+      {stats.latency_start_ms != null && stats.latency_ms != null && (
+        <IngestDelay delayMs={stats.latency_ms} startMs={stats.latency_start_ms} />
+      )}
     </CardContent>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <p className="text-muted-foreground text-xs">{label}</p>
-      <p className="font-medium">{value}</p>
-    </div>
   );
 }

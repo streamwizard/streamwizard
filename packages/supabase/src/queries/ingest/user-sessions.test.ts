@@ -54,6 +54,14 @@ describe("ingestKeyHasOpenSession", () => {
     expect(await open([], [], [liveSession({ expires_at: minutesAgo(1) })])).toBe(false);
   });
 
+  test("a database without Live sessions has none, any other failure is thrown", async () => {
+    const answered = (code: string) =>
+      ingestKeyHasOpenSession(createAnsweringClient([{ data: [] }, { error: { code } }]).client, "key-1", "u1", NOW);
+    expect(await answered("PGRST205")).toBe(false);
+    expect(await answered("42P01")).toBe(false);
+    await expect(answered("57014")).rejects.toMatchObject({ code: "57014" });
+  });
+
   test("ended sessions, other keys' and other users' sessions don't count", async () => {
     const stats = [{ session_id: "s1", recorded_at: minutesAgo(1) }];
     expect(await open([session({ ended_at: minutesAgo(2) })], stats)).toBe(false);

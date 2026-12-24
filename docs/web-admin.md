@@ -128,7 +128,7 @@ The sidebar has six groups and 28 items (`src/lib/nav/nav-config.ts`). Sub-pages
 **Key** on the Manage tab of `/obs` and `/ingest`, for a node that was installed:
 
 - **Make a new key** gives a command, shown once, to run on the node. It writes the new key to the node's `.env` and restarts the manager (OBS) or the ingest. The old key works until the node signs in with the new one, and ends within a minute after that. Until then the list says *New key not used yet*. Making another one ends a new key that was never used.
-- **Revoke key** ends the key within a minute and sets the node to `disabled`: it gets no new instances or streams. What runs on the box isn't stopped. A new key brings the node back.
+- **Revoke key** ends the key within a minute and sets the node to `disabled`: it gets no new instances or streams. What runs on the box isn't stopped, but its OBS instances get no more streams from the StreamWizard Live app until they start again. A new key brings the node back.
 - The command for an OBS node expects the folder and user of `install.sh` (`/opt/obs-instance-manager`, `obs`); the one for an ingest node runs in the folder with its `docker-compose.yml` and `.env`.
 
 How the keys work underneath: *Node keys* in `.claude/rules/architecture/auth-and-security.md`.

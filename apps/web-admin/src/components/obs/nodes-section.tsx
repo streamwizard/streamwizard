@@ -70,7 +70,8 @@ const OBS_NODES: NodeKind<ObsNode, ObsNodeCapacity> = {
   keys: {
     of: "obs",
     work: "instances",
-    afterRevoke: "OBS instances that run on it now keep running, and lose access to their files within an hour.",
+    afterRevoke:
+      "OBS instances that run on it now keep running. They lose access to their files within an hour, and get no streams from the StreamWizard Live app until they start again.",
     restart: "The manager on the node restarts for a few seconds. OBS instances keep running.",
     runCommand: "Run the command on the node.",
   },

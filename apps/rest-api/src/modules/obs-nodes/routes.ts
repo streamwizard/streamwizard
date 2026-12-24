@@ -135,13 +135,13 @@ instanceRoutes.post("/:id/plugin-token", async (c) => {
   c.header("Cache-Control", "no-store");
   const id = parseUuid(c.req.param("id"));
   if (!id) return c.json(INSTANCE_NOT_FOUND, 404);
-  const result = await issueInstancePluginToken(c.var.nodeId, id);
+  const result = await issueInstancePluginToken({ id: c.var.nodeId, keyHash: c.var.nodeKeyHash }, id);
   if (result.ok) return c.json({ token: result.token }, 201);
   if (result.reason === "not_found") return c.json(INSTANCE_NOT_FOUND, 404);
   return c.json({ error: "Could not issue a plugin token" }, 500);
 });
 
-// The container is gone, so its token has to stop working. 204 also without one.
+// The instance was stopped, so its token has to stop working. 204 also without one.
 instanceRoutes.delete("/:id/plugin-token", async (c) => {
   const id = parseUuid(c.req.param("id"));
   if (!id) return c.json(INSTANCE_NOT_FOUND, 404);
