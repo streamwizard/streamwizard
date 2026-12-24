@@ -111,7 +111,15 @@ type IngestStatsPayload = {
     drop_pct?: number | undefined;
     retrans_pct?: number | undefined;
     latency_ms?: number | undefined;
+    latency_start_ms?: number | undefined;
     feed_state?: string | undefined;
+    fps?: number | undefined;
+    frames_lost?: number | undefined;
+    freeze_ms?: number | undefined;
+    target_kbps?: number | undefined;
+    floor_kbps?: number | undefined;
+    links?: number | undefined;
+    links_alive?: number | undefined;
     [x: string]: unknown;
 };
 ```

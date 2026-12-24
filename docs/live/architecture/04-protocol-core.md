@@ -46,8 +46,9 @@ Endpoints (SWIRL-46, in rest-api):
   `expires_in` (whole seconds until `expires_at`, SWIRL-140, so the phone
   times its renewal on its own monotonic clock) and `latency_ms` (the
   session's latency budget, §4.5), with `Cache-Control: no-store`. An
-  unknown or inactive key id, a key id of another account, or no Cloud OBS plan
-  all get the same 403. Rate limited per user, stream key and IP (429 with
+  unknown or inactive key id, a key id of another account, or an account that
+  may not stream (no Cloud OBS plan, banned, being deleted) all get the same
+  403. Rate limited per user, stream key and IP (429 with
   `Retry-After`). An app build below `LIVE_MIN_APP_VERSION` gets 426 with
   a "please update" `message` the app shows (SWIRL-149, §4.10).
 - `POST /api/live/sessions/:session_id/end` ends the session (owner only).
@@ -69,10 +70,10 @@ Endpoints (SWIRL-46, in rest-api):
   expired, ended and revoked sessions, an inactive key and a lost plan all
   get the same 404 with `{"error", "revoked": true}`. The ingest acts only
   on that body; any other 404 (a proxy without a backend, a rest-api
-  without the route) is a failed lookup to it, like a 5xx. A node's lookups that find nothing are limited (60 per
-  10 min per replica); over the limit a miss gets 429 with `Retry-After`
-  and rest-api reports it, but a lookup that finds a servable session is
-  always answered (SWIRL-142, SWIRL-180). The route also has a per-node
+  without the route) is a failed lookup to it, like a 5xx. rest-api counts a
+  node's lookups of ids it has no session for and reports a node with more
+  than 60 in 10 min (per replica); the answer stays the 404, because the id
+  can be a running session that was deleted. The route also has a per-node
   request limit for load (30/s, burst 100, 429 with `Retry-After: 1`) that
   real use never reaches.
 - `latency_ms` is the session's own value (SWIRL-374): the app's choice from
@@ -92,7 +93,7 @@ the input key material for HKDF (§4.3); the endpoint does no derivation.
 Ingest region choice (SWIRL-313). Regions live in the `ingest_regions`
 table (slug `id`, `label`, `sort`, `active`); a node belongs to one through
 `ingest_nodes.region_id` and announces its live UDP port in
-`ingest_nodes.live_port`. A **live node** is linked, not in
+`ingest_nodes.live_port`. A **live node** is linked and ready, not in
 `maintenance`, has a host (`public_hostname`, else `public_ip`), a
 `live_port` and an active region.
 

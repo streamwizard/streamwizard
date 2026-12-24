@@ -92,5 +92,11 @@ test("updateIngestNodeSelfReport: writes only what the node reported, on its own
   await updateIngestNodeSelfReport(client, "node-1", { ingest_version: "1.4.0" });
   expect(requests[0]).toMatchObject({ method: "PATCH", path: "ingest_nodes", params: { id: "eq.node-1" } });
   expect(requests[0]!.body).toEqual({ ingest_version: "1.4.0" });
-  await expect(updateIngestNodeSelfReport(failing, "node-1", {})).rejects.toMatchObject({ message: "boom" });
+});
+
+test("updateIngestNodeSelfReport: a failed write throws, without the address it wrote", async () => {
+  const refused = { code: "22P02", message: 'invalid input syntax for type inet: "100.64.0.7"' };
+  const refusing = clientAnswering(() => Response.json(refused, { status: 400 }));
+  const write = updateIngestNodeSelfReport(refusing, "node-1", { tailscale_ip: "100.64.0.7" });
+  await expect(write).rejects.toMatchObject({ code: "22P02", message: "Database error 22P02" });
 });

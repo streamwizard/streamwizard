@@ -1,4 +1,4 @@
-import { beforeEach, expect, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
 import { createTestClient, type TestRow } from "../../lib/test-client";
@@ -71,12 +71,40 @@ test("getIngestSessionStateForNode answers for the node's own session, also afte
   expect(await getIngestSessionStateForNode(client, "session-a", "node-b")).toBeNull();
 });
 
-test("endOpenIngestSessionsForLiveSession ends this node's open rows of that live session only", async () => {
+describe("getIngestSessionStateForNode for a phone's session that the node left open", () => {
+  const HOUR = 3_600_000;
+  const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+  const open = { ended_at: null, revoked_at: null, expires_at: ago(-HOUR) };
+  const stateOf = (live: TestRow | null, ended_at: string | null = null) => {
+    Object.assign(sessions[0]!, { protocol: "swl", live_sessions: live, ended_at });
+    return getIngestSessionStateForNode(client, "session-a", "node-a");
+  };
+
+  test("is open while its live session is", async () => {
+    expect(await stateOf(open)).toEqual({ user_id: "u1", ended_at: null });
+  });
+
+  test("ended when its live session did: ended, revoked or expired, whichever was first", async () => {
+    const [first, later] = [ago(2 * HOUR), ago(HOUR)];
+    expect(await stateOf({ ...open, ended_at: first })).toEqual({ user_id: "u1", ended_at: first });
+    expect(await stateOf({ ...open, revoked_at: first })).toEqual({ user_id: "u1", ended_at: first });
+    expect(await stateOf({ ...open, expires_at: first })).toEqual({ user_id: "u1", ended_at: first });
+    expect(await stateOf({ ended_at: later, revoked_at: first, expires_at: later }, later)).toEqual({ user_id: "u1", ended_at: first });
+    expect(await stateOf(open, first)).toEqual({ user_id: "u1", ended_at: first });
+  });
+
+  test("is no session any more once its live session was cleaned up", async () => {
+    expect(await stateOf(null)).toBeNull();
+  });
+});
+
+test("endOpenIngestSessionsForLiveSession ends this node's older open rows of that live session only", async () => {
   const live = (id: string, node_id: string, live_session_id: string | null, ended_at: string | null = null): TestRow => ({
     id,
     user_id: "u1",
     node_id,
     live_session_id,
+    started_at: "2026-11-02T09:00:00.000Z",
     ended_at,
   });
   const rows = [
@@ -85,8 +113,10 @@ test("endOpenIngestSessionsForLiveSession ends this node's open rows of that liv
     live("other-node", "node-b", "live-1"),
     live("other-session", "node-a", "live-2"),
     live("no-session", "node-a", null),
+    { ...live("of-a-later-call", "node-a", "live-1"), started_at: "2026-11-02T12:00:00.000Z" },
   ];
-  const ended = await endOpenIngestSessionsForLiveSession(createTestClient({ ingest_sessions: rows }), "live-1", "node-a");
+  const asked = new Date("2026-11-02T12:00:00.000Z");
+  const ended = await endOpenIngestSessionsForLiveSession(createTestClient({ ingest_sessions: rows }), "live-1", "node-a", asked);
   expect(ended.map((row) => row.id)).toEqual(["open"]);
-  expect(rows.map((row) => row.ended_at)).toEqual([expect.any(String), "2026-11-02T10:00:00.000Z", null, null, null]);
+  expect(rows.map((row) => row.ended_at)).toEqual([expect.any(String), "2026-11-02T10:00:00.000Z", null, null, null, null]);
 });

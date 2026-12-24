@@ -19,7 +19,12 @@ The StreamWizard API. Twitch, our own servers and some background jobs all go th
 - `/internal/auto-switcher`: what the auto scene switcher needs (settings per user, OBS commands on the user's running cloud OBS, switch reports for chat notices and the event log). Server-to-server only: a 60-second service token of `obs-auto-switcher` (scope `auto-switcher`, audience `rest-api`), checked against `REST_API_SERVICE_JWKS`; without that variable the routes answer 404. The JSON both sides speak is pinned by the fixtures in `src/modules/auto-switcher/switcher-contract/`.
 - `/api/cms-drafts`: an admin's AI agent lists and reads posts, has a text checked, adds a draft that waits for a read (at most 50 waiting per key) and proposes changes to a post (at most 50 open ones per key). The key comes from web-admin (Content, AI agents). 60 writes an hour and 120 requests a minute per key. Nothing here can publish, change or delete a post, and neither can the database role behind it. Guide: `docs/cms-agents.md`.
 - `/api/auto-switcher`: the signed-in user's own switcher for the phone app (`GET /`, `PUT /place`, `PUT /frozen-time`, `PUT` and `DELETE /hold`), 30 reads and 30 writes a minute per user.
-- `DELETE /api/account`: deletes the signed-in user's account, for the phone app, with the same steps as the website (`docs/compliance-workflows.md`, 1). The account comes from the access token only. Answers 204 when it's gone, up to 90 seconds later; 5 tries per user in 15 minutes.
+- `/api/ingest-nodes`: what a stream server calls with its node API key: claim itself, report its address and version (`PATCH /me`), open, check and end sessions, and send stats. `GET /live-sessions/:session_id` and `GET /plugin-sessions/:session_id` give it the session of a phone or an OBS plugin, `POST /srt-passphrase` a stream key's SRT passphrase, and `POST /sessions/:id/privacy-scene` puts the owner's running cloud OBS on one scene. A stream ends only on a 404 with `"revoked": true`; a database error is a 500 and the stream goes on. The rules are in `.claude/rules/architecture/auth-and-security.md`, "Ingest nodes".
+- `/api/obs-plugin`: the StreamWizard plugin in OBS opens, renews and ends its session here (`POST /sessions`, `/sessions/:id/renew`, `/sessions/:id/end`) and lists the streams it can show (`GET /feeds`: id and name, never a key). It signs in with its plugin token (`Authorization: Bearer swlp_...`), one per OBS. The status tells the plugin what to do: 401 means the token is dead and it stops asking, 403 means the account has no access right now, 404 on a renewal means open a new session, and after a 429 or a 5xx it tries again. So when we can't read the database the answer is a 500, never a 401, 403 or 404.
+- `POST` and `DELETE /api/obs-nodes/instances/:id/plugin-token`: obs-instance-manager gets a plugin token for every Cloud OBS container it builds, and revokes it when the container is gone. A new token ends the one before it and its sessions.
+- `GET /api/account`: whether the signed-in user has connected Twitch on the website, for the phone app: `{ web_setup }`. A failed read is a 500, never `false`.
+- `DELETE /api/account`: deletes the signed-in user's account, for the phone app, with the same steps as the website (`docs/compliance-workflows.md`, 1). The account comes from the access token only. Answers 204 when it's gone, up to 90 seconds later; 5 tries per user in 15 minutes, and 30 `GET` a minute.
+- `/api/live`: the signed-in user's streams with the StreamWizard Live phone app. Every answer has `Cache-Control: no-store`, and a call over its limit gets 429 with `Retry-After`. See [StreamWizard Live](#streamwizard-live).
 
 At the start the log has one line per background job: `[name] active`, or `[name] off: needs ...` with the settings that are missing. web-admin shows the same list at the bottom of its API page.
 
@@ -45,10 +50,10 @@ src/
   sentry.ts       preloaded before index.ts
   schemas/        legacy: env and Proxmox webhook schemas
   middleware/     HTTP middleware: user auth, OBS/ingest node auth, AI agent keys, Twitch signature check, raw body, security/
-  lib/            generic helpers (R2, ws-server, Tailscale keys, node field schemas, node token JWKS), and what every job and shutdown is built on: interval-job.ts, background-work.ts, shutdown.ts
+  lib/            generic helpers (R2, ws-server, limits, reports that repeat, Tailscale keys, node field schemas, node token JWKS), and what every job and shutdown is built on: interval-job.ts, background-work.ts, shutdown.ts
   jobs/           standalone background loops (asset reconciler, CMS scheduler, token validator, plan changes, inactive accounts)
   modules/
-    accounts/     routes.ts (the user's own deletion), delete-account.ts (its steps, wired), and the rules of the jobs that delete accounts
+    accounts/     routes.ts (is it set up, the user's own deletion), delete-account.ts (its steps, wired), and the rules of the jobs that delete accounts
     auto-switcher/ routes.ts (service), user-routes.ts (signed-in user), configs, OBS commands, switch reports, chat notices
     backups/      PBS/PVE poller, cache, store, config
     cms/          the check and publishing of a scheduled post that is due, cleanup of blog and guide images (uploads that were never finished, files that were replaced) and of ended preview links, content-stats/ (how posts are read), monthly message about old posts
@@ -62,9 +67,12 @@ src/
       storage-credentials.ts  MinIO STS policies and credential cache
       node/       node-level domain code (claim, me, reconcile, plan limits, users, shared storage)
       instances/  domain code for one of the node's instances (CRUD, secrets, events, storage, stream key), create token, plan sweep
-    ingest-nodes/ routes.ts, schemas.ts, domain code (claim, me, sessions, session-stats, ws-token)
+    ingest-nodes/ routes.ts, schemas.ts, domain code (claim, me, sessions, live-sessions, plugin-sessions, lookup-limits, privacy-scene, session-stats, ws-token)
+    live-sessions/ routes.ts (`/api/live`), sessions.ts (open, renew, end, keys), cloud-obs*.ts (state, start, the socket's address), reset-latency.ts, and what every StreamWizard Live route shares: who has access, the regions and which ingest node a session gets, session ids and secrets, the delay, minimum app and plugin builds, failed calls as metrics
+    obs-plugin/   the StreamWizard plugin in OBS: routes.ts, its token, who a call belongs to and how often it may call (authorize.ts), sessions, which ingest node it uses (node.ts), feeds
     streams/      routes.ts (clip sync mount), clip sync, viewer-count poller, stream video lookup
     social-stats/ jobs.ts (6-hourly sync of our own social channel stats), youtube/ (client, schemas, sync)
+  dev/            helpers for your own computer only (local-plugin-token.ts)
 ```
 
 The target layout is in [backend-services.md](../../.claude/rules/architecture/backend-services.md): a module's `routes.ts` reads and parses the request, calls plain domain functions (no Hono `Context`), and shapes the response. Zod schemas for a module's input live in its `schemas.ts`; Twitch EventSub schemas come from the shared `@repo/schemas` package. Tests sit next to the file they cover.
@@ -233,6 +241,56 @@ Done once, signed in as the Google account that owns (or manages) the StreamWiza
 4. **OAuth client:** under *Clients*, create an OAuth client of type **Web application**, with authorized redirect URI `https://developers.google.com/oauthplayground`. Keep the client id and secret for step 6.
 5. **Refresh token:** open the [OAuth 2.0 Playground](https://developers.google.com/oauthplayground), click the gear icon, tick **Use your own OAuth credentials** and enter the client id and secret. In *Step 1* type both scopes above into the box, press **Authorize APIs**, sign in and pick the StreamWizard channel (if it is a Brand Account, choose that one, not your personal channel). In *Step 2* press **Exchange authorization code for tokens** and copy the **refresh token**.
 6. **Secrets:** add `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET` and `YOUTUBE_REFRESH_TOKEN` to the Doppler config rest-api reads in production. Where staging reads them too, it fills its own database, which is harmless. Add them to `dev_rest_api` only if you want to test locally. Never paste them in chat, Jira or a PR. Restart rest-api; the log says `[social-stats] active`, and two minutes later `[social-stats] youtube: N videos, ...`.
+
+## StreamWizard Live
+
+What the phone app and the OBS plugin get when they open a session. Every setting is optional and none is a secret. A value that doesn't fit stops the start instead of being adjusted. Unset or empty is the default.
+
+The addresses normally come from the database: every ingest node that is linked and ready and has an active region and a phone port, plus a plugin address for the OBS plugin. Those four are the columns `region_id`, `live_port`, `plugin_host` and `plugin_port` of `ingest_nodes`. web-admin has no fields for them yet, so fill them in by hand in the database, and the regions in `ingest_regions` too.
+
+The two address lists are only for as long as no such node takes new streams, for example on your own computer. That is also the case when every node is in maintenance, and a server in a list then still gets new streams. So empty both lists once the nodes are in the database.
+
+| Variable | Default | What |
+|----------|---------|------|
+| `LIVE_INGEST_ENDPOINTS` | none | Where the phone sends its stream when the database has no node for it: a JSON array of `{"host": "ingest.example.com", "port": 7000}`, at most 32. `host` is a hostname or an IP address and nothing else: no `udp://`, port or brackets. Without a node and without this, opening a session answers 503 |
+| `LIVE_LATENCY_MS` | `2000` | Delay of a session whose app doesn't ask for one, in ms. 800 to 5000, and not above `LIVE_MAX_LATENCY_MS` |
+| `LIVE_MAX_LATENCY_MS` | `5000` | The highest delay a session gets, in ms, also when it grows by itself. 800 to 10000. Go above 5000 only when every ingest node takes it |
+| `LIVE_SESSION_LIFETIME_S` | `86400` | How long a phone's session lasts after it was opened or renewed, in seconds. 60 to 86400 |
+| `LIVE_PLUGIN_INGEST_ENDPOINTS` | none | The same list for the OBS plugin, with the node's plugin port, at most 8 |
+| `LIVE_PLUGIN_LATENCY_MS` | `300` | Delay of a plugin session, in ms. 100 to 2000 |
+| `LIVE_PLUGIN_SESSION_LIFETIME_S` | `86400` | How long a plugin session lasts, in seconds. 60 to 86400 |
+| `LIVE_MIN_APP_VERSION` | none | The oldest Android app that may open a session, `x.y.z`. An older one gets 426 and asks the streamer to update |
+| `LIVE_PLUGIN_MIN_VERSION` | none | The same for the OBS plugin |
+
+`TOKEN_ENCRYPTION_KEY` encrypts the secret of every session, and `NODE_TOKEN_SIGNING_JWK` is what lets the app start and steer Cloud OBS. Without it those two routes answer 503 `not_configured` and the rest keeps working.
+
+The routes under `/api/live`, for the signed-in user (`src/modules/live-sessions/routes.ts`). Phones keep an old version of the app for a long time: fields and codes can be added, not renamed or removed.
+
+| Route | What | Limit a minute |
+|-------|------|----------------|
+| `POST /sessions` | Opens a session for one of the account's stream keys, named by id (`stream_key_id`). Without one it takes the only active key, or answers 422 `no_key` or `key_required`. Also takes `region`, `latency_ms` and `latency_max_ms` | 10 per user, 5 per key, 30 per address. A key that isn't the account's: 10 per user and 20 per address in 10 minutes. An account without a plan gets the same answer, and counts for itself only |
+| `POST /sessions/:session_id/renew` | The same session for one more lifetime. 404 means it's over and the app opens a new one | 10 |
+| `POST /sessions/:session_id/end` | Ends it, 204. Also when it had ended already | 30 |
+| `GET /keys` | The active stream keys by id and name | 30 |
+| `GET /regions` | The regions to pick from, each with an address to ping | 30 |
+| `GET /cloud-obs` | `running`, `starting`, `off` or `none` | 30 |
+| `POST /cloud-obs/start` | Starts the stopped Cloud OBS: 202, and the app follows it with `GET /cloud-obs` | 5 |
+| `POST /cloud-obs/session` | The address of a WebSocket to the running Cloud OBS, with a ticket for one connection | 30 |
+| `POST /ingest-sessions/reset-latency` | "Reset delay" on the dashboard, for all of the user's running streams | 10 |
+
+A failed database read is a 500 (503 for a start), never a 403 or 404, so a phone tries again instead of giving up. The same goes for Cloud OBS when what comes back isn't the node's own answer, such as a page of the tunnel in front of it: that is reported, and the app gets a 503 for a start and a 502 for a session.
+
+### A plugin token on your own computer
+
+A Cloud OBS gets its plugin token by itself. To test the plugin in an OBS of your own, make a token in your local Supabase, from `apps/rest-api`:
+
+```sh
+bun run local-plugin-token create --user <name or email> --out <file>
+bun run local-plugin-token list --user <name or email>
+bun run local-plugin-token revoke --instance <instance id>
+```
+
+The token is shown once, or written to the file with `--out`; only its hash is stored. The settings come from `.env.swirl-local`. The script stops before it reads anything unless `NODE_ENV` is `development` and `SUPABASE_URL` is plain http on localhost, 127.0.0.1 or ::1.
 
 ## Good to know
 

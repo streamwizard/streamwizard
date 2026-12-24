@@ -1,10 +1,11 @@
 import { guidSchema } from "@repo/schemas/ids";
 import { z } from "zod";
-import { USER_NODE_SCOPES } from "@repo/node-token";
+import { BROWSER_NODE_SCOPES } from "@repo/node-token";
 
 export const mintNodeTokenSchema = z.object({
   instanceId: guidSchema,
-  scope: z.enum(USER_NODE_SCOPES),
+  // Never obs:command: only rest-api signs that one.
+  scope: z.enum(BROWSER_NODE_SCOPES),
 });
 
 /** Passed through to the node's POST /instances; nothing in the app sets them today. */

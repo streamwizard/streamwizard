@@ -14,6 +14,7 @@ mock.module("@influxdata/influxdb-client", () => ({
 const { trackCmsEvent } = await import("./cms-metrics");
 const { trackJobRun } = await import("./job-metrics");
 const { trackIngestNodeHealth, trackIngestStream } = await import("./ingest-metrics");
+const { trackLiveApiError } = await import("./live-api-metrics");
 
 const VARIABLES = ["INFLUXDB_URL", "INFLUXDB_TOKEN", "INFLUXDB_ORG"] as const;
 const before = VARIABLES.map((name) => process.env[name]);
@@ -32,6 +33,14 @@ test("counts an event without saying whose or on which post, also from an app wi
   expect(written).toHaveLength(1);
   expect(written[0]!.bucket).toBe("rest-api");
   expect(written[0]!.line).toMatch(/^cms_event,event=save_conflict count=1i( \d+)?$/);
+});
+
+test("a failed call of the phone app is one point with codes only, in rest-api's bucket", () => {
+  written.length = 0;
+  trackLiveApiError({ userId: "user-1", action: "create", reason: "no_access", status: 403 });
+  expect(written).toHaveLength(1);
+  expect(written[0]!.bucket).toBe("rest-api");
+  expect(written[0]!.line).toMatch(/^live_api_error,action=create,reason=no_access,status=403,user_id=user-1 count=1i( \d+)?$/);
 });
 
 test("an app that never called initMetrics still writes none of its other metrics", () => {
@@ -66,4 +75,12 @@ test("a sample of a stream is one point with the tags and fields older nodes wri
   expect(written[0]!.line).toMatch(
     /^ingest_stream,protocol=swl,session_id=session-1,stream_key_id=key-1,user_id=user-1 feed_state="live",kbps=4500,label="My phone",loss_pct=0.5( \d+)?$/,
   );
+});
+
+test("the numbers older nodes don't have are fields of the point too", () => {
+  written.length = 0;
+  const added = { latency_start_ms: 1500, fps: 59.9, frames_lost: 2, freeze_ms: 40, target_kbps: 6000, floor_kbps: 800, links: 2, links_alive: 1 };
+  trackIngestStream("user-1", { session_id: "session-1", protocol: "swl", ...added });
+  const fields = written[0]!.line!.split(" ")[1]!.split(",");
+  expect(fields.sort()).toEqual(Object.entries(added).map(([name, value]) => `${name}=${value}`).sort());
 });

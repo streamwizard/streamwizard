@@ -167,6 +167,12 @@ export interface IngestSessionInsert {
   stream_key_prefix: string;
   protocol: IngestProtocol;
   remote_ip?: string | null;
+  /**
+   * When the node asked for it. rest-api's clock and not the database's, because
+   * `endOpenIngestSessionsForLiveSession` and `endOpenIngestSessionsForNode`
+   * compare it with the time of a later call.
+   */
+  started_at: string;
   /** The ingest node that opened it (rest-api takes it from the node's key). */
   node_id: string;
   /** live_sessions.id of a "swl" session, left out for the other protocols. At

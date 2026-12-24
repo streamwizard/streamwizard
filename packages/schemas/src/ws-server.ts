@@ -197,9 +197,22 @@ export function parseConsumerFrame<M extends Record<string, z.ZodType>>(
   return { ok: true, event: { type, userId, payload: parsed.data } as ConsumerEventOf<M> };
 }
 
+/**
+ * Why a node ended a session (`SessionEndReason` in crates/ingest): the phone
+ * stopped it, nothing came in any more, its time was up, or a newer session of
+ * the same camera took over. Absent when the node doesn't know or doesn't say.
+ * A reason we don't know reads as absent, so a newer node is never refused.
+ */
+export const ingestSessionEndReasonSchema = z
+  .enum(["stopped", "idle", "expired", "replaced"])
+  .optional()
+  .catch(undefined);
+export type IngestSessionEndReason = NonNullable<z.infer<typeof ingestSessionEndReasonSchema>>;
+
 /** streamwizard.ingest_session_ended, sent by rest-api when a node ends a session. */
 export const ingestSessionEndedPayloadSchema = z.object({
   session_id: z.uuid(),
   node_id: z.uuid().optional(),
+  reason: ingestSessionEndReasonSchema,
 });
 export type IngestSessionEndedPayload = z.infer<typeof ingestSessionEndedPayloadSchema>;

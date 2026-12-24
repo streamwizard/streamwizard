@@ -16,10 +16,10 @@ Access to features is driven by products and plans (`products`, plans and subscr
 
 | Product id | Gates | Page gate | Action / service checks |
 |-----------|-------|-----------|-------------------------|
-| `cloud_obs` | Cloud OBS instances, the deck, the auto switcher, IRL ingest keys | `requireProductAccess("cloud_obs")` on `/dashboard/irl/obs`, `/dashboard/irl/ingest`, `/deck` | `getCloudObsAccess()` / `canCreateIngestKeys()` in actions; in rest-api, `getUserActiveSubscriptionId()` behind `/users/:userId/cloud-obs-access`, `isActiveSubscriptionOfUser()` on instance create, and the `/instances/unentitled` sweep |
+| `cloud_obs` | Cloud OBS instances, the deck, the auto switcher, IRL ingest keys, StreamWizard Live | `requireProductAccess("cloud_obs")` on `/dashboard/irl/obs`, `/dashboard/irl/ingest`, `/deck` | `getCloudObsAccess()` / `canCreateIngestKeys()` in actions; in rest-api, `getUserActiveSubscriptionId()` behind `/users/:userId/cloud-obs-access`, `isActiveSubscriptionOfUser()` on instance create, the `/instances/unentitled` sweep, and `accountHasLiveAccess()` for every live session (`modules/live-sessions/access.ts`) |
 | `ingest_server` | nothing yet (seeded, unused) | | |
 
-- **Don't scatter product id literals.** New code takes the id from one exported constant (add it to `@repo/supabase/queries/subscriptions/subscriptions` with its first new use) instead of typing `"cloud_obs"` again.
+- **Don't scatter product id literals.** New code takes the id from one exported constant in `@repo/supabase/queries/subscriptions/subscriptions` (`CLOUD_OBS_PRODUCT`; add another product's with its first use) instead of typing `"cloud_obs"` again.
 - **The admin grants screen reads products and plans from the DB**, so a new product only needs a migration. Code that must react to a plan change (stopping containers on revoke) goes in `apps/web-admin/src/actions/users/subscriptions.ts`.
 
 ## Rules

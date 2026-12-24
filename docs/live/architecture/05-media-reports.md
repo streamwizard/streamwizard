@@ -11,8 +11,8 @@ ws-server on the node's own `role=ingest-node` socket
 
 | What | Call | When |
 |---|---|---|
-| open | rest-api `POST /api/ingest-nodes/sessions`: `{protocol: "srt"\|"srtla", stream_key, remote_ip?}` or `{protocol: "swl", live_session_id: <wire id, 16 hex>, remote_ip?}` → 201 `{session_id, user_id, output_keys}` | SRT/SRTLA connect; a phone session's first authentic packet (again after 5 s of silence) |
-| re-check | rest-api `GET /api/ingest-nodes/sessions/:id` → 200 `{output_keys}` still valid; 404 `{revoked: true}` when it ended, its stream key was deleted, turned off or rotated since the open (`ingest_sessions.stream_key_prefix`), or the plan is gone; anything else keeps the stream | every 60 s per SRT/SRTLA session (SWIRL-457) |
+| open | rest-api `POST /api/ingest-nodes/sessions`: `{protocol: "srt"\|"srtla", stream_key, remote_ip?}` or `{protocol: "swl", live_session_id: <wire id, 16 hex>, remote_ip?}` → 201 `{session_id, user_id, stream_key_id, label, output_keys, srt_passphrase}` | SRT/SRTLA connect; a phone session's first authentic packet (again after 5 s of silence). A repeated open ends the row of the earlier call; a call that a later one overtook gets a 500 and ends nothing |
+| re-check | rest-api `GET /api/ingest-nodes/sessions/:id` → 200 `{output_keys, srt_passphrase}` still valid (another passphrase than the sender came in with ends the stream); 404 `{revoked: true}` when it ended, its stream key was deleted, turned off or rotated since the open (`ingest_sessions.stream_key_prefix`), the plan is gone or the account is banned; anything else keeps the stream | every 60 s per SRT/SRTLA session (SWIRL-457) |
 | leftovers | rest-api `POST /api/ingest-nodes/me/sessions/end-open` `{}` → 200 `{ended}` | once at start-up, before the ingest takes any stream (SWIRL-428) |
 | end | rest-api `POST /api/ingest-nodes/sessions/:id/end` `{last_bitrate_kbps, reason?}` (SWIRL-485; rest-api passes `reason` on in `streamwizard.ingest_session_ended`) | sender gone, phone stopped or silent 5 s |
 | privacy scene | rest-api `POST /api/ingest-nodes/sessions/:id/privacy-scene` `{scene_uuid}` → 200; 4xx final, 5xx retried for 30 s (§17.8) | `CMD_PRIVACY` on from the phone (SWIRL-441) |
@@ -43,13 +43,15 @@ InfluxDB (SWIRL-424): ws-server writes `host_system` into the
 `ingest-nodes` bucket: one point per `node_health` frame, tag `node_id`,
 fields `ingest_clock_drift_ppm_max`, `ingest_clock_error_ms_max` and the
 increases of `ingest_sessions_refused_full` and `ingest_lookup_failures`
-(the frame carries totals since start; a lower total means a restart).
+(the frame carries totals since start; a lower total means a restart; a
+late frame on an older socket of the node adds nothing).
 ws-server also writes `ingest_stream` for these nodes (SW-883): one point
 per `ingest_stats` frame of a running session, so one per second and
 session, with ingest-control's tags (`session_id`, `user_id`, `protocol`,
 `stream_key_id`) and fields. It takes only the field names it knows
-(`STREAM_FIELDS` in `packages/metrics/src/ingest-metrics.ts`), and the
-fields of SWIRL-485 are not among them. ingest-control writes its own
+(`STREAM_FIELDS` in `packages/metrics/src/ingest-metrics.ts`): those of
+ingest-control, `latency_start_ms` and the fields of SWIRL-485. A new number
+in the `stats` needs its name there. ingest-control writes its own
 points and sends no `node_health`, so ws-server starts with these points
 only after the first `node_health` on a socket. No session has them twice.
 The ingest sends `node_health` only while its dispatcher heartbeat is
@@ -73,10 +75,12 @@ stops leaves its rows open: `ingest.node_silent` is then the one alert,
 and the streams on that node get none of their own.
 What ingest-control did and the Rust ingest still does not: host CPU,
 memory, disk and bandwidth fields in `host_system` (those rules stay
-quiet for Rust nodes), and no `reset_latency` reply
-(SWIRL-375's reset was removed with it; SWIRL-426 brings a new trigger). The rest
-of this section describes the stats of ingest-media and ingest-control,
-which the field mapping below still follows.
+quiet for Rust nodes), and no reply to `reset_latency`. It takes that frame
+from ws-server's `POST /internal/ingest-sessions/:id/reset-latency` (SWIRL-426,
+§4.5), which answers rest-api by itself: 200 when the node's socket took the
+frame, 404 for a session that isn't running, 503 when the node isn't connected.
+The rest of this section describes the stats of ingest-media and
+ingest-control, which the field mapping below still follows.
 
 **ingest-media's stats.** One sample per second and session.
 `session_id` and `user_id` are UUIDs (the `ingest_sessions` row and its
@@ -122,7 +126,10 @@ rest-api closes the row, which sends `streamwizard.ingest_session_ended`.
   so independent of the media plane, and by ws-server for the Rust ingest),
   `ingest.stream_stall` (an open `ingest_sessions` row older than 2 min
   without a `kbps` > 0 point in the last 2 min, on a node that isn't
-  silent), CPU, RAM, disk, bandwidth.
+  silent), CPU, RAM, disk, bandwidth, and four on the numbers of the Rust
+  ingest's health frames: `ingest.clock_drift`, `ingest.clock_error`,
+  `ingest.sessions_refused_full` and `ingest.lookup_failures`
+  (SWIRL-151, §5.3).
 
 **Our stats, field by field** (`stats_bridge::swl_stats`; "window" = since
 the previous sample):

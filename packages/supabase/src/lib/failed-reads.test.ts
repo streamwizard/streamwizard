@@ -30,6 +30,7 @@ import {
   getObsInstanceOwnerForNode,
   getUserLatestInstance,
   getUserRunningInstance,
+  listUserInstanceNodes,
   pickAvailableNode,
   updateObsInstanceByContainerIdForNode,
 } from "../queries/obs-nodes/instances";
@@ -71,7 +72,12 @@ import {
   isActiveSubscriptionOfUser,
 } from "../queries/subscriptions/subscriptions";
 import { getTwitchScopes, getTwitchScopesByBroadcasterId } from "../queries/twitch/scopes";
-import { getTwitchProfile, getTwitchUserIdByUserId, getTwitchUsernameByUserId } from "../queries/users/user";
+import {
+  getTwitchProfile,
+  getTwitchUserIdByUserId,
+  getTwitchUsernameByUserId,
+  hasTwitchLogin,
+} from "../queries/users/user";
 
 type Client = SupabaseClient<Database>;
 type Answer = { data: unknown; count?: number; error: unknown };
@@ -123,6 +129,7 @@ const QUERIES: [run: (client: Client) => Promise<unknown>, empty: Answer, nothin
   [(c) => getTwitchProfile(c), NO_ROW, null],
   [(c) => getTwitchUsernameByUserId(c, ID), NO_ROW, null],
   [(c) => getTwitchUserIdByUserId(c, ID), NO_ROW, null],
+  [(c) => hasTwitchLogin(c, ID), NO_ROW, false],
   [(c) => getClipSync(c, ID), NO_ROW, null],
   // Cloud OBS and ingest nodes
   [(c) => getNodeById(c, ID), NO_ROW, null],
@@ -141,6 +148,7 @@ const QUERIES: [run: (client: Client) => Promise<unknown>, empty: Answer, nothin
   [(c) => updateObsInstanceByContainerIdForNode(c, "container", ID, { status: "stopped" }), NO_ROW, null],
   [(c) => getUserLatestInstance(c, ID), NO_ROW, null],
   [(c) => getUserRunningInstance(c, ID), NO_ROW, null],
+  [(c) => listUserInstanceNodes(c, ID), NO_ROWS, []],
   [
     (c) => pickAvailableNode(c, async () => true),
     NO_ROWS,
@@ -160,7 +168,7 @@ const QUERIES: [run: (client: Client) => Promise<unknown>, empty: Answer, nothin
   [(c) => getSrtPassphrasesForUser(c, ID), NO_ROWS, new Map()],
   [(c) => setIngestKeySrtPassphrase(c, ID, ID, null), NO_ROWS, false],
   [(c) => getIngestSessionStateForNode(c, ID, ID), NO_ROW, null],
-  [(c) => endOpenIngestSessionsForLiveSession(c, ID, ID), NO_ROWS, []],
+  [(c) => endOpenIngestSessionsForLiveSession(c, ID, ID, new Date()), NO_ROWS, []],
   [(c) => listOpenIngestSessionIdsForUser(c, ID), NO_ROWS, []],
   [(c) => listRecentIngestSessions(c, ID, 5), NO_ROWS, []],
   [(c) => ingestKeyHasOpenSession(c, ID, ID), NO_ROWS, false, [found([{ id: ID, started_at: "2026-01-01T00:00:00Z" }]), NO_ROWS]],

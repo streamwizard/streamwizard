@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { reportError } from "@repo/sentry";
+import { codeOnlyError } from "../../lib/code-only-error";
 import type { Database } from "../../types/supabase";
 import { endOlderNodeKeys, linkNodeByReplacementKey } from "../obs-nodes/node-keys";
 
@@ -284,33 +285,15 @@ export async function lookupIngestNodeByApiKeyHash(
   return data.node_id;
 }
 
-/** Self-reported by the node itself once it actually has a Tailscale IP --
- *  at /claim time (deferred-join case) the node hasn't joined the tailnet
- *  yet, since the auth key it needs to join comes back IN the claim
- *  response, so tailscale_ip is unknown until after that response lands. */
-export async function updateIngestNodeTailscaleIp(
-  client: DBClient,
-  id: string,
-  tailscaleIp: string,
-): Promise<{ data: IngestNode | null; error: string | null }> {
-  const { data, error } = await client
-    .from("ingest_nodes")
-    .update({ tailscale_ip: tailscaleIp })
-    .eq("id", id)
-    .select(INGEST_NODE_COLUMNS)
-    .single();
-  return { data, error: error?.message ?? null };
-}
-
 /** What a linked node reports about itself after the claim. */
 export interface IngestNodeSelfReport {
-  /** See updateIngestNodeTailscaleIp. */
+  /** Unknown at the claim of a node that joins the tailnet later: the auth key it needs for that is in the claim's answer. */
   tailscale_ip?: string;
   /** The build of its ingest (the image tag), whenever it changes. */
   ingest_version?: string;
 }
 
-/** Stores what the node reported. Throws on error. */
+/** Stores what the node reported. Throws the database's error code only: the row holds the node's addresses. */
 export async function updateIngestNodeSelfReport(
   client: DBClient,
   id: string,
@@ -322,6 +305,6 @@ export async function updateIngestNodeSelfReport(
     .eq("id", id)
     .select(INGEST_NODE_COLUMNS)
     .single();
-  if (error) throw error;
+  if (error) throw codeOnlyError(error);
   return data;
 }

@@ -28,7 +28,8 @@ export function trackIngestNodeHealth(nodeId: string, health: IngestNodeHealthPo
 
 /**
  * The numbers of a sample that become fields: the ones older nodes write
- * themselves. A list, because the node chooses the names of its stats.
+ * themselves, then, from latency_start_ms on, the ones they don't have. A list,
+ * because the node chooses the names of its stats.
  */
 const STREAM_FIELDS = [
   "kbps",
@@ -62,6 +63,14 @@ const STREAM_FIELDS = [
   "av_skew_samples",
   "video_pes_count",
   "audio_pes_count",
+  "latency_start_ms",
+  "fps",
+  "frames_lost",
+  "freeze_ms",
+  "target_kbps",
+  "floor_kbps",
+  "links",
+  "links_alive",
 ] as const;
 
 /** The parts of a streamwizard.ingest_stats payload that go into its point. */

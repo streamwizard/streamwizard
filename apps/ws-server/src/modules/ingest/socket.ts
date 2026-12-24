@@ -45,7 +45,7 @@ export function handleIngestNodeMessage(ws: ServerWebSocket<ConnectionData>, raw
   if (msg.kind === "node_health") {
     trackWsMessage("bot", "node_health", ws.data.source);
     ws.data.reportsNodeHealth = true;
-    trackIngestNodeHealth(nodeId, nodeHealthIncrease(nodeId, msg));
+    trackIngestNodeHealth(nodeId, nodeHealthIncrease(nodeId, ws.data.connectedAt, msg));
     return;
   }
 

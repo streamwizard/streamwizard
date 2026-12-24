@@ -45,7 +45,23 @@
   rest-api's own 404s, expired sessions or 429s). The fields are named
   `ingest_clock_drift_ppm_max`, `ingest_clock_error_ms_max`,
   `ingest_sessions_refused_full` and `ingest_lookup_failures` (ws-server
-  turns the frame's totals into increases). No alert rule reads them yet;
+  turns the frame's totals into increases). Each has an alert rule, with
+  numbers an admin can change:
+  - `ingest.clock_drift`: above 200 ppm for 2 minutes, critical above 450.
+    The fit starts with four 1 s minima (§4.5), so the first estimates of a
+    stream can be hundreds of ppm off for up to a minute.
+  - `ingest.clock_error`: above 100 ms for 2 minutes, critical above 500 ms,
+    and only while the drift is above 450 ppm. Without such a drift the error
+    is the extra latency of a queued start or of a path that got faster, which
+    is slewed out by itself (§4.5: 1 s in about 33 min).
+  - `ingest.sessions_refused_full`: more than 20 in 5 min.
+  - `ingest.lookup_failures`: more than 3 in 5 min, critical above 30. The
+    count is of the whole node: one phone whose re-checks (every 60 s) all fail
+    is a warning, and with 200 phones a gap of 10 s is critical.
+
+  While no phone is connected there is no clock, so an open clock alert closes.
+  A node that sent no frame for 45 s has no numbers: its open alerts stay open
+  and no new one starts. These four rules leave a node in maintenance alone.
   `ingest.node_silent` only looks at the age of the point.
   ws-server also writes the `ingest_stream` points of a Rust node, one per
   `ingest_stats` frame (§5.4). The rule `ingest.stream_stall` looks for
@@ -54,8 +70,9 @@
   memory, bandwidth and disk aren't sent for Rust nodes: those rules stay
   quiet. `probe.node_unreachable` asks port 8090 only on nodes that send no
   `node_health`. ws-server is the only path for these points: with
-  ws-server down, every Rust node looks silent. Both rules run in
-  production and on staging, not with `ALERT_ENV=dev`. A clock at or beyond 1000 ppm is out of
+  ws-server down, every Rust node looks silent. `ingest.node_silent` and
+  `ingest.stream_stall` run in production and on staging, not with
+  `ALERT_ENV=dev`. A clock at or beyond 1000 ppm is out of
   the clock sync's range and not fitted (SWIRL-334, §4.8): its session logs
   `clock_drift_ppm=out_of_range` and counts in `clock_drift_ppm_max` with
   1000 ppm (after ~20 s; 2 % fast on loopback: 19 s). 1000 ppm itself reads

@@ -127,18 +127,29 @@ export async function getInstanceNode(
   return { nodeId: data.node_id, apiUrl: node?.api_url ?? null };
 }
 
-/** Every instance a user owns, with the node it runs on: what account
- *  deletion needs to destroy each one on its node. Reads the user's rows
- *  directly, so call it with a service-role client. */
-export async function listUserInstanceNodes(
-  client: DBClient,
-  userId: string,
-): Promise<{ id: string; nodeId: string; apiUrl: string | null }[]> {
-  const { data, error } = await client.from("obs_instances").select("id, node_id, obs_nodes(api_url)").eq("user_id", userId);
+/** An instance with its status and the node it runs on. */
+export interface UserInstanceNode {
+  id: string;
+  /** creating, running, stopped or error, as the node last reported it. */
+  status: string;
+  updatedAt: string;
+  nodeId: string;
+  apiUrl: string | null;
+}
+
+/** Every instance a user owns, with the node it runs on: for an account
+ *  deletion, which destroys each one on its node, and for the StreamWizard Live
+ *  app's Cloud OBS. Reads the user's rows directly, so call it with a
+ *  service-role client. Throws on error. */
+export async function listUserInstanceNodes(client: DBClient, userId: string): Promise<UserInstanceNode[]> {
+  const { data, error } = await client
+    .from("obs_instances")
+    .select("id, status, updated_at, node_id, obs_nodes(api_url)")
+    .eq("user_id", userId);
   if (error) throw error;
   return (data ?? []).map((row) => {
     const node = Array.isArray(row.obs_nodes) ? row.obs_nodes[0] : row.obs_nodes;
-    return { id: row.id, nodeId: row.node_id, apiUrl: node?.api_url ?? null };
+    return { id: row.id, status: row.status, updatedAt: row.updated_at, nodeId: row.node_id, apiUrl: node?.api_url ?? null };
   });
 }
 
