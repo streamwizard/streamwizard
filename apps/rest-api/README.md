@@ -234,6 +234,26 @@ Done once, signed in as the Google account that owns (or manages) the StreamWiza
 5. **Refresh token:** open the [OAuth 2.0 Playground](https://developers.google.com/oauthplayground), click the gear icon, tick **Use your own OAuth credentials** and enter the client id and secret. In *Step 1* type both scopes above into the box, press **Authorize APIs**, sign in and pick the StreamWizard channel (if it is a Brand Account, choose that one, not your personal channel). In *Step 2* press **Exchange authorization code for tokens** and copy the **refresh token**.
 6. **Secrets:** add `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET` and `YOUTUBE_REFRESH_TOKEN` to the Doppler config rest-api reads in production. Where staging reads them too, it fills its own database, which is harmless. Add them to `dev_rest_api` only if you want to test locally. Never paste them in chat, Jira or a PR. Restart rest-api; the log says `[social-stats] active`, and two minutes later `[social-stats] youtube: N videos, ...`.
 
+## StreamWizard Live
+
+What the phone app and the OBS plugin get when they open a session. Every setting is optional and none is a secret. A value that doesn't fit stops the start instead of being adjusted. Unset or empty is the default.
+
+The addresses normally come from the database: every ingest node that is linked and ready and has an active region and a phone port, plus a plugin address for the OBS plugin (web-admin). The two address lists are only for as long as there is no such node, for example on your own computer.
+
+| Variable | Default | What |
+|----------|---------|------|
+| `LIVE_INGEST_ENDPOINTS` | none | Where the phone sends its stream when the database has no node for it: a JSON array of `{"host": "ingest.example.com", "port": 7000}`, at most 32. Without a node and without this, opening a session answers 503 |
+| `LIVE_LATENCY_MS` | `2000` | Delay of a session whose app doesn't ask for one, in ms. 800 to 5000, and not above `LIVE_MAX_LATENCY_MS` |
+| `LIVE_MAX_LATENCY_MS` | `5000` | The highest delay a session gets, in ms, also when it grows by itself. 800 to 10000. Go above 5000 only when every ingest node takes it |
+| `LIVE_SESSION_LIFETIME_S` | `86400` | How long a phone's session lasts after it was opened or renewed, in seconds. 60 to 86400 |
+| `LIVE_PLUGIN_INGEST_ENDPOINTS` | none | The same list for the OBS plugin, with the node's plugin port |
+| `LIVE_PLUGIN_LATENCY_MS` | `300` | Delay of a plugin session, in ms. 100 to 2000 |
+| `LIVE_PLUGIN_SESSION_LIFETIME_S` | `86400` | How long a plugin session lasts, in seconds. 60 to 86400 |
+| `LIVE_MIN_APP_VERSION` | none | The oldest Android app that may open a session, `x.y.z`. An older one gets 426 and asks the streamer to update |
+| `LIVE_PLUGIN_MIN_VERSION` | none | The same for the OBS plugin |
+
+`TOKEN_ENCRYPTION_KEY` encrypts the secret of every session, and `NODE_TOKEN_SIGNING_JWK` is what lets the app start and steer Cloud OBS.
+
 ## Good to know
 
 Twitch webhooks are off on your computer, because Twitch only sends them to HTTPS addresses. So `POST /webhooks/twitch/eventsub` doesn't exist locally. Events over a WebSocket ([`packages/twitch-eventsub`](../../packages/twitch-eventsub)) work everywhere.

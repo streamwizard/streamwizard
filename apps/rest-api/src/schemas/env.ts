@@ -3,6 +3,84 @@ import { serviceJwksJson } from "@repo/service-token/jwks";
 import { serviceSigningJwkEnv } from "@repo/service-token/signing-jwk";
 import { parseNodeTokenJwks } from "@/lib/node-token-jwks";
 
+/** One ingest address: what the phone app or the OBS plugin connects to. */
+const liveIngestEndpointSchema = z.object({
+  // A hostname or an IP address.
+  host: z.string().trim().min(1).max(253),
+  port: z.number().int().min(1).max(65535),
+});
+const liveIngestEndpointsSchema = z.array(liveIngestEndpointSchema).max(32);
+export type LiveIngestEndpoint = z.infer<typeof liveIngestEndpointSchema>;
+
+/** The delay a StreamWizard Live session can have, in ms. The phone and the ingest node refuse one outside it. */
+export const LIVE_LATENCY_MS_MIN = 800;
+export const LIVE_SESSION_LATENCY_MS_MAX = 10_000;
+/** The highest LIVE_LATENCY_MS: an app that sends no latency_ms refuses an answer above it. */
+const LIVE_LATENCY_MS_MAX = 5000;
+
+/**
+ * How long a phone's or plugin's session can last, in seconds. An ingest node
+ * cuts off an end further ahead than a day, and forgets used session ids after
+ * a day.
+ */
+const LIVE_SESSION_LIFETIME_S_MIN = 60;
+const LIVE_SESSION_LIFETIME_S_MAX = 86_400;
+
+/** An optional JSON array of {"host","port"}. Unset, blank or [] is an empty list. */
+function ingestEndpointList() {
+  return z
+    .string()
+    .optional()
+    .transform((raw, ctx) => {
+      if (!raw?.trim()) return [];
+      let json: unknown;
+      try {
+        json = JSON.parse(raw);
+      } catch {
+        json = undefined;
+      }
+      const parsed = liveIngestEndpointsSchema.safeParse(json);
+      if (!parsed.success) {
+        ctx.addIssue({ code: "custom", message: 'must be a JSON array of {"host": string, "port": 1-65535}' });
+        return z.NEVER;
+      }
+      return parsed.data;
+    });
+}
+
+/** An optional whole number of `unit` in min..max. Unset or blank is `fallback`; one outside the range is refused, not adjusted. */
+function wholeNumberInRange(min: number, max: number, fallback: number, unit: string) {
+  return z
+    .string()
+    .optional()
+    .transform((raw, ctx) => {
+      const value = raw?.trim();
+      if (!value) return fallback;
+      const n = /^\d{1,5}$/.test(value) ? Number(value) : Number.NaN;
+      if (!(n >= min && n <= max)) {
+        ctx.addIssue({ code: "custom", message: `must be a whole number of ${unit}, ${min}-${max}` });
+        return z.NEVER;
+      }
+      return n;
+    });
+}
+
+/** An optional version x.y.z. Unset or blank is no minimum. */
+function minimumVersion() {
+  return z
+    .string()
+    .optional()
+    .transform((raw, ctx) => {
+      const value = raw?.trim();
+      if (!value) return undefined;
+      if (!/^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(value)) {
+        ctx.addIssue({ code: "custom", message: "must be a version x.y.z" });
+        return z.NEVER;
+      }
+      return value;
+    });
+}
+
 export const envSchema = z.object({
   NODE_ENV: z.enum(["development", "staging", "production"]).default("development"),
   // Read by @repo/sentry (and @repo/posthog/server) as the environment name,
@@ -183,6 +261,32 @@ export const envSchema = z.object({
   YOUTUBE_CLIENT_SECRET: z.string().min(1).optional(),
   YOUTUBE_REFRESH_TOKEN: z.string().min(1).optional(),
 
+  // StreamWizard Live: what the phone app and the OBS plugin get when they open
+  // a session (modules/live-sessions, modules/obs-plugin). All optional, none
+  // secret. Unset or empty is the default; a value that doesn't fit stops the
+  // start. The table is in README.md.
+  //
+  // Where the phone sends its stream, for as long as no ingest node in the
+  // database takes live streams. Without either, opening a session answers 503.
+  LIVE_INGEST_ENDPOINTS: ingestEndpointList(),
+  // The delay of a session whose app sends no latency_ms.
+  LIVE_LATENCY_MS: wholeNumberInRange(LIVE_LATENCY_MS_MIN, LIVE_LATENCY_MS_MAX, 2000, "milliseconds"),
+  // The highest delay a session gets, also when it grows by itself: an app that
+  // asks for more gets this. 5000 suits every ingest node; go up to 10000 only
+  // when all of them take it.
+  LIVE_MAX_LATENCY_MS: wholeNumberInRange(LIVE_LATENCY_MS_MIN, LIVE_SESSION_LATENCY_MS_MAX, 5000, "milliseconds"),
+  // How long a session lasts after it was opened or renewed.
+  LIVE_SESSION_LIFETIME_S: wholeNumberInRange(LIVE_SESSION_LIFETIME_S_MIN, LIVE_SESSION_LIFETIME_S_MAX, 86_400, "seconds"),
+  // The same three for the OBS plugin, which connects to another port of the
+  // node. Its delay is lower: node to OBS is one steady connection.
+  LIVE_PLUGIN_INGEST_ENDPOINTS: ingestEndpointList(),
+  LIVE_PLUGIN_LATENCY_MS: wholeNumberInRange(100, 2000, 300, "milliseconds"),
+  LIVE_PLUGIN_SESSION_LIFETIME_S: wholeNumberInRange(LIVE_SESSION_LIFETIME_S_MIN, LIVE_SESSION_LIFETIME_S_MAX, 86_400, "seconds"),
+  // The oldest Android app and OBS plugin that may open a session. An older one
+  // gets 426 "please update" (modules/live-sessions/client-version.ts).
+  LIVE_MIN_APP_VERSION: minimumVersion(),
+  LIVE_PLUGIN_MIN_VERSION: minimumVersion(),
+
   // rest-api's own private node-token key (@repo/node-token, one per signer;
   // see its README). Account deletion signs instances:delete tokens with it to destroy
   // the user's Cloud OBS instances on their nodes; the StreamWizard Live app's
@@ -212,6 +316,9 @@ export const envSchema = z.object({
       }
       return jwks;
     }),
+}).refine((env) => env.LIVE_LATENCY_MS <= env.LIVE_MAX_LATENCY_MS, {
+  message: "LIVE_LATENCY_MS must be at most LIVE_MAX_LATENCY_MS",
+  path: ["LIVE_LATENCY_MS"],
 });
 
 export type Env = z.infer<typeof envSchema>;
