@@ -6,7 +6,7 @@ import { userPreferencesSchema } from "@/schemas/user-preferences";
 import type { Database } from "@repo/supabase/types/supabase";
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
-import { BarChart2, Clapperboard, Radio, Sparkles, Users } from "lucide-react";
+import { BarChart2, Clapperboard, Globe, Radio, Sparkles, Users } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -31,6 +31,7 @@ export function UserPreferencesForm({ UserPreferences, discordLinked }: UserPref
       show_stream_stats: UserPreferences?.show_stream_stats ?? true,
       discord_live_notifications: UserPreferences?.discord_live_notifications ?? true,
       discord_live_role: UserPreferences?.discord_live_role ?? true,
+      show_clips_publicly: UserPreferences?.show_clips_publicly ?? true,
     },
   });
 
@@ -78,6 +79,32 @@ export function UserPreferencesForm({ UserPreferences, discordLinked }: UserPref
                       </Label>
                     </div>
                     <Switch checked={field.value} onCheckedChange={field.onChange} />
+                  </div>
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          <FormField
+            name="show_clips_publicly"
+            control={form.control}
+            render={({ field }) => (
+              <FormItem className="space-y-0 w-full">
+                <FormControl className="w-full">
+                  <div className="flex items-center justify-between min-h-[56px] py-3 gap-4">
+                    <div className="flex items-center gap-3">
+                      <Globe className="h-5 w-5 shrink-0 text-muted-foreground" />
+                      <div className="flex flex-col gap-0.5">
+                        <Label htmlFor="show_clips_publicly" className="text-sm font-medium leading-snug cursor-pointer">
+                          Show my clips on streamwizard.org
+                        </Label>
+                        <span className="text-xs text-muted-foreground">
+                          Your most viewed clips can end up on our home, clips and overlays pages, with your channel name.
+                          Turn off to keep them out.
+                        </span>
+                      </div>
+                    </div>
+                    <Switch id="show_clips_publicly" checked={field.value} onCheckedChange={field.onChange} />
                   </div>
                 </FormControl>
                 <FormMessage />

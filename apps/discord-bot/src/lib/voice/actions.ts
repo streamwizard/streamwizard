@@ -10,6 +10,7 @@ import {
   type VoiceChannel,
 } from "discord.js";
 import { reportError } from "@repo/sentry";
+import { TtlCache } from "@repo/ttl-cache";
 import { applyTempPermissions, presentGuestIds } from "./channel";
 import { reasonFor, targetCheck, type VoiceContext, type VoiceInteraction } from "./command";
 import { addPendingInvite, countChannelInvites, INVITE_MAX_AGE_SECONDS, INVITES_PER_CHANNEL_MAX } from "./invites";
@@ -95,10 +96,17 @@ const DM_CLOSED = new Set<number>([
   RESTJSONErrorCodes.CannotSendMessagesToThisUserDueToHavingNoMutualGuilds,
 ]);
 
+const INVITE_MESSAGE_WAIT_MS = 10 * 60_000;
+/** Who got a message from whom, as `<inviter>:<member>`, with when the next one may go out. */
+const invitesSent = new TtlCache<number>({ ttlMs: INVITE_MESSAGE_WAIT_MS });
+
 /**
  * /voice-invite @member and the Invite button's member picker: lets a server
  * member in past a lock or hide, then tells them: a DM, or a ping in the chat
- * when their DMs are closed.
+ * when their DMs are closed. One message per inviter and member in ten minutes.
+ *
+ * The DM has no text the inviter chose: no channel name and no nickname, only
+ * their username, which can't hold a link.
  */
 export async function inviteMember(ctx: VoiceContext<VoiceInteraction>, user: User, member: GuildMember | null): Promise<string> {
   const refusal = targetRefusal("invite", ctx.temp, targetCheck(ctx, user, member));
@@ -108,10 +116,17 @@ export async function inviteMember(ctx: VoiceContext<VoiceInteraction>, user: Us
     await applyTempPermissions(ctx.channel, ctx.temp, { add: [user.id], reason: reasonFor(ctx, "Invited") });
   }
 
-  const name = escapeMarkdown(ctx.channel.name);
+  const sentKey = `${ctx.member.id}:${user.id}`;
+  const nextAt = invitesSent.get(sentKey);
+  if (nextAt) {
+    const when = time(Math.ceil(nextAt / 1000), TimestampStyles.RelativeTime);
+    return `${user} can get in. You just invited them, so I didn't send another message. The next one can go out ${when}.`;
+  }
+  invitesSent.set(sentKey, Date.now() + INVITE_MESSAGE_WAIT_MS);
+
   const dm = await user
     .send({
-      content: `${escapeMarkdown(ctx.member.displayName)} invited you to **${name}** in ${escapeMarkdown(ctx.channel.guild.name)}. Hop in: ${ctx.channel.url}`,
+      content: `${ctx.member} (${escapeMarkdown(ctx.member.user.username)}) invited you to a voice channel in ${escapeMarkdown(ctx.channel.guild.name)}. Hop in: ${ctx.channel.url}`,
       allowedMentions: { parse: [] },
     })
     .then(
@@ -125,7 +140,13 @@ export async function inviteMember(ctx: VoiceContext<VoiceInteraction>, user: Us
     );
   if (dm) return `Invited ${user}. I sent them a DM with a link.`;
 
-  await ctx.channel.send({ content: `${user}, ${ctx.member} invited you in. Hop in whenever.`, allowedMentions: { users: [user.id] } });
+  try {
+    await ctx.channel.send({ content: `${user}, ${ctx.member} invited you in. Hop in whenever.`, allowedMentions: { users: [user.id] } });
+  } catch (error) {
+    // They heard nothing, so inviting again may try again.
+    invitesSent.delete(sentKey);
+    throw error;
+  }
   return `Invited ${user}. Their DMs are closed, so I pinged them in this channel's chat.`;
 }
 

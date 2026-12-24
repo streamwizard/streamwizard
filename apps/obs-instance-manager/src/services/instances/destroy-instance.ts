@@ -45,7 +45,7 @@ export async function destroyInstance(instance: Instance): Promise<void> {
 }
 
 // Throws when the container may still exist.
-async function destroyContainer(instance: Instance): Promise<void> {
+export async function destroyContainer(instance: Pick<Instance, "id" | "container_name" | "container_id">): Promise<void> {
   const id = instance.id;
   let containerId: string | null;
   try {

@@ -2,7 +2,7 @@ import { LegalNotice } from "@/components/legal/legal-notice";
 import { LEGAL_CONTACT_EMAIL } from "@/lib/public/legal";
 import Link from "next/link";
 
-const LAST_UPDATED = "22 December 2026";
+const LAST_UPDATED = "23 December 2026";
 const LINK_CLASS =
   "text-foreground underline underline-offset-4 hover:text-muted-foreground transition-colors";
 const LIST_CLASS =
@@ -106,9 +106,9 @@ export function DataDeletionContent() {
             If your Discord account is linked: the Verified Member role in our
             Discord server, your activity counts there (messages, reactions
             and voice time), your voice sessions, your member number and your
-            voice channel settings, the images and feedback comment from your
-            support tickets, and the text of your edited or deleted messages
-            in our moderation log. Your messages in support tickets are
+            voice channel settings, the images, form answers and feedback
+            comment from your support tickets, and the text of your edited or
+            deleted messages in our moderation log. Your messages in support tickets are
             anonymised.
           </li>
         </ul>
@@ -134,7 +134,7 @@ export function DataDeletionContent() {
           <li>
             Cloud OBS: if a Cloud OBS server can&apos;t be reached when you
             delete your account, what it still holds of yours is removed
-            within a day.
+            within two days of it being back.
           </li>
           <li>Server logs: deleted after 30 days.</li>
           <li>
@@ -160,6 +160,11 @@ export function DataDeletionContent() {
             Twitch Settings → Connections
           </span>{" "}
           and disconnect StreamWizard.
+        </p>
+        <p className="text-muted-foreground leading-relaxed mt-4">
+          Disconnected StreamWizard there without deleting your account first?
+          We email you and delete the account 7 days later. Sign in again
+          before then to keep it.
         </p>
       </section>
 

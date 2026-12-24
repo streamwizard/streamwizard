@@ -4,7 +4,7 @@
  * see the header there for how to add an event type.
  */
 
-/** `admin`: removed from web-admin's /users page. `inactive`: no activity for 24 months (rest-api's inactive-accounts job). */
+/** `twitch_revoked`: 7 days after they disconnected StreamWizard on Twitch. `admin`: removed from web-admin's /users page. `inactive`: no activity for 24 months (rest-api's inactive-accounts job). */
 export type UserDeletedReason = "requested" | "twitch_revoked" | "admin" | "inactive";
 /**
  * `stream_not_found`: Twitch never listed the stream, even after retrying.

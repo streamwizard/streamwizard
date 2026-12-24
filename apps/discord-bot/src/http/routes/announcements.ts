@@ -3,14 +3,14 @@ import { z } from "zod";
 import { parseAnnouncement } from "@repo/discord-message";
 import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
-import { deleteAnnouncement, getAnnouncement, recordAnnouncementPosted } from "@repo/supabase/queries/discord/announcements";
+import { deleteAnnouncement, getAnnouncement } from "@repo/supabase/queries/discord/announcements";
 import {
   AnnouncementError,
   checkAnnouncementChannel,
   deleteAnnouncementMessage,
-  postAnnouncement,
   withAnnouncementLock,
 } from "../../lib/announcements/post";
+import { AnnouncementNotSavedError, sendAnnouncement } from "../../lib/announcements/send";
 import { guildVariableValues } from "../../lib/built-message";
 import { isMessageChannel } from "../../lib/channel-checks";
 import type { AppEnv } from "../types";
@@ -39,19 +39,18 @@ announcementRoutes.post("/announcements/:id/post", async (c) => {
 
   const result = await withAnnouncementLock(guild.id, row.id, async () => {
     try {
-      // A message left in another channel is removed: the announcement lives in one place.
-      const sameChannel = row.channel_id === check.channel.id;
-      const { messageId, resent } = await postAnnouncement({
+      const { messageId, resent } = await sendAnnouncement({
+        guildId: guild.id,
+        row,
         channel: check.channel,
         announcement,
         values: guildVariableValues(guild),
-        previousMessageId: sameChannel ? row.message_id : null,
       });
-      await recordAnnouncementPosted(supabase, guild.id, row.id, { posted: announcement, channel_id: check.channel.id, message_id: messageId });
       return c.json({ ok: true, messageId, channelId: check.channel.id, resent });
     } catch (error) {
       if (error instanceof AnnouncementError) return c.json({ error: error.message, issues: error.issues }, 422);
       reportError(error, "discord-bot announcements: post", { guildId: guild.id, announcementId: row.id });
+      if (error instanceof AnnouncementNotSavedError) return c.json({ error: error.message }, 500);
       return c.json({ error: "Discord rejected the announcement. Check the bot's permissions in that channel and try again." }, 502);
     }
   });

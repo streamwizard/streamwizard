@@ -2,18 +2,28 @@ import type { UserDeletedReason } from "@repo/types/platform-events";
 
 // The steps of an account deletion, in order, for everything that deletes an
 // account: the user's own "Delete account" (web-streamwizard), an admin
-// (web-admin), and rest-api on a Twitch revoke, after 24 months without
-// activity and 90 days after a ban. Every collaborator is injected:
+// (web-admin), and rest-api 7 days after a Twitch disconnect, after 24 months
+// without activity and 90 days after a ban. Every collaborator is injected:
 // accountDeletionRows() has the ones that only need the database, each app
 // brings the rest.
 //
-// Steps that only reach outside systems are best-effort: a failure is reported,
-// named in the result, and the deletion goes on. The data and the sign-in
-// account are not: a failure there throws an AccountDeletionStoppedError that
-// names the same steps, and running the deletion again picks up where it
-// stopped. Anything else that throws did so before a step was run.
+// Steps that only reach outside systems are best-effort: one that fails is
+// tried again, and after the last try it is reported, named in the result, and
+// the deletion goes on. The data and the sign-in account are not: a failure
+// there throws an AccountDeletionStoppedError that names the same steps, and
+// running the deletion again picks up where it stopped. Anything else that
+// throws did so before a step was run.
 
-export type AccountDeletionStep = "ticket_files" | "twitch_token" | "eventsub" | "discord" | "cloud_obs" | "media" | "sockets" | "workflow_library";
+export type AccountDeletionStep =
+  | "ticket_files"
+  | "twitch_token"
+  | "eventsub"
+  | "discord"
+  | "cloud_obs"
+  | "media"
+  | "sockets"
+  | "workflow_library"
+  | "analytics";
 
 export interface DeleteAccountOptions {
   reason: UserDeletedReason;
@@ -99,47 +109,65 @@ export interface AccountDeletionServices {
   revokeSockets: (userId: string) => Promise<void>;
   /** Takes the workflows they shared off the cached public library pages. */
   refreshWorkflowLibrary: () => Promise<void>;
-  /** Takes the email and name off the analytics person and records the deletion. */
-  trackDeleted?: (userId: string, accountAgeDays: number | null, reason: UserDeletedReason) => void | Promise<void>;
+  /** Takes the email and name off the PostHog person and records the deletion. */
+  trackDeleted: (userId: string, accountAgeDays: number | null, reason: UserDeletedReason) => void | Promise<void>;
   report: (error: unknown, context: string, extra?: Record<string, unknown>) => void;
   now?: () => number;
+  /** Waits before a step is tried again. */
+  wait?: (ms: number) => Promise<void>;
 }
+
+/** How long to wait before each new try of a step outside the database. */
+const RETRY_WAITS_MS = [1000, 3000];
 
 export type AccountDeleterDeps = AccountDeletionRows & AccountDeletionServices;
 
 export function createAccountDeleter(deps: AccountDeleterDeps) {
+  const wait = deps.wait ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+
   /**
    * Deletes the account and everything it owns. `userId` is the auth user id.
    * Returns not_found when there is no such account (already deleted),
    * skipped_active_obs while a Cloud OBS instance is still up (only for an
-   * admin or a job), and no_longer_due when options.stillDue says no.
+   * admin, or an inactive or banned account), and no_longer_due when
+   * options.stillDue says no.
    */
   return async function deleteAccount(userId: string, options: DeleteAccountOptions): Promise<DeleteAccountResult> {
     const { reason } = options;
     const { storage } = deps;
     const failedSteps: AccountDeletionStep[] = [];
     async function best<T>(step: AccountDeletionStep, run: () => Promise<T>): Promise<T | null> {
-      try {
-        return await run();
-      } catch (error) {
-        deps.report(error, `accounts.delete: ${step}`, { userId });
-        failedSteps.push(step);
-        return null;
+      for (let attempt = 0; ; attempt++) {
+        try {
+          return await run();
+        } catch (error) {
+          const waitMs = RETRY_WAITS_MS[attempt];
+          if (waitMs !== undefined) {
+            await wait(waitMs);
+            continue;
+          }
+          deps.report(error, `accounts.delete: ${step}`, { userId });
+          failedSteps.push(step);
+          return null;
+        }
       }
     }
 
     const authUser = await deps.getAuthUser(userId);
     if (!authUser) return { status: "not_found" };
 
-    // An admin or a job can run this again later, so for them a running Cloud
-    // OBS container or a ticket file that can't be deleted stops the deletion.
-    // A Twitch revoke and the user's own deletion go ahead.
-    const canWait = reason === "inactive" || reason === "admin";
-    if (canWait && (await deps.countActiveObsInstances(userId)) > 0) return { status: "skipped_active_obs" };
+    // A running Cloud OBS container stops the deletion, unless the user asked
+    // for it themselves, here or by disconnecting on Twitch.
+    const waitsForObs = reason === "inactive" || reason === "admin";
+    if (waitsForObs && (await deps.countActiveObsInstances(userId)) > 0) return { status: "skipped_active_obs" };
+
+    // An admin or a job can run this again later, so for them a ticket file
+    // that can't be deleted stops the deletion. The user's own goes ahead.
+    const canRunAgain = reason !== "requested";
 
     const twitchUserId = await deps.getTwitchUserId(userId);
     const getDiscordUserId = () => deps.getDiscordUserId(userId);
-    const discordUserId = canWait ? await getDiscordUserId() : await best("discord", getDiscordUserId);
+    const discordUserId = canRunAgain ? await getDiscordUserId() : await best("discord", getDiscordUserId);
 
     if (options.stillDue && !(await options.stillDue())) return { status: "no_longer_due" };
 
@@ -152,7 +180,7 @@ export function createAccountDeleter(deps: AccountDeleterDeps) {
       failedSteps.push("media");
     } else if (discordUserId) {
       const deleteTicketFiles = () => deps.deleteTicketFiles(discordUserId, (key) => storage.deleteObject(key));
-      if (canWait) await deleteTicketFiles();
+      if (canRunAgain) await deleteTicketFiles();
       else await best("ticket_files", deleteTicketFiles);
     }
 
@@ -168,7 +196,9 @@ export function createAccountDeleter(deps: AccountDeleterDeps) {
 
     // Stopped instances still hold a container, config and storage folders. The
     // node needs the instance row to reach them, so this runs while the rows
-    // exist. The nightly sweeps remove what a node that is down leaves behind.
+    // exist. destroyObsInstances has its own tries. What a node that is down
+    // leaves behind goes later: the container by the node's own sweep, the
+    // storage folders by rest-api's.
     const instances = await best("cloud_obs", () => deps.listObsInstances(userId));
     if (instances?.length) {
       const failures = (await best("cloud_obs", () => deps.destroyObsInstances(instances, userId))) ?? [];
@@ -178,7 +208,7 @@ export function createAccountDeleter(deps: AccountDeleterDeps) {
       if (failures.length > 0) failedSteps.push("cloud_obs");
     }
 
-    // Media library uploads: their rows cascade away with the account. The
+    // Media library uploads: their rows go with the account's data below. The
     // hourly asset reconciler removes files left behind.
     if (storage) await best("media", () => storage.deletePrefix(`assets/${userId}/`));
 
@@ -207,7 +237,8 @@ export function createAccountDeleter(deps: AccountDeleterDeps) {
     // The rest of the account's analytics follows the 12-month retention.
     const createdAt = Date.parse(authUser.createdAt);
     const now = deps.now?.() ?? Date.now();
-    await deps.trackDeleted?.(userId, Number.isFinite(createdAt) ? Math.floor((now - createdAt) / 86_400_000) : null, reason);
+    const ageDays = Number.isFinite(createdAt) ? Math.floor((now - createdAt) / 86_400_000) : null;
+    await best("analytics", async () => deps.trackDeleted(userId, ageDays, reason));
 
     return { status: "deleted", failedSteps };
   };

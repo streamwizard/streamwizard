@@ -53,6 +53,16 @@ function NormalContent() {
           metadata.
         </p>
 
+        <h3 className="text-lg font-medium mb-2">Clips On Our Public Pages</h3>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          Our home, clips and overlays pages show popular clips of streamers
+          who use StreamWizard. If one of yours is among them, visitors see
+          the clip with its title, view count, your channel name and the name
+          of whoever made the clip. To keep yours off these pages, turn off
+          &quot;Show my clips on streamwizard.org&quot; in Settings →
+          Preferences.
+        </p>
+
         <h3 className="text-lg font-medium mb-2">Workflows You Share</h3>
         <p className="text-muted-foreground leading-relaxed mb-4">
           If you share a workflow in the public library, everyone can see its
@@ -326,6 +336,13 @@ function NormalContent() {
                 </td>
               </tr>
               <tr>
+                <td className="py-2 pr-4">
+                  Showing popular clips on our public pages (you can turn this
+                  off)
+                </td>
+                <td className="py-2">Legitimate interest (Art. 6(1)(f))</td>
+              </tr>
+              <tr>
                 <td className="py-2 pr-4">Showing the comments you post</td>
                 <td className="py-2">
                   Performance of a contract (Art. 6(1)(b))
@@ -398,8 +415,9 @@ function NormalContent() {
           4. Third-Party Processors
         </h2>
         <p className="text-muted-foreground leading-relaxed mb-4">
-          We share data with the following sub-processors, all of whom operate
-          under GDPR-compliant data processing agreements:
+          We share data with the companies below. The ones that process it for
+          us do so under a GDPR-compliant data processing agreement. Twitch and
+          Discord handle it under their own privacy policies.
         </p>
         <ul className="space-y-4 text-muted-foreground">
           <li>
@@ -459,12 +477,43 @@ function NormalContent() {
           </li>
           <li>
             <span className="font-medium text-foreground">
+              Cloudflare, Inc.
+            </span>{" "}
+            — network and file storage. Traffic to StreamWizard passes through
+            Cloudflare, so it sees your IP address. The files you upload and
+            images from support tickets are stored there.{" "}
+            <Link
+              href="https://www.cloudflare.com/privacypolicy/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-foreground underline underline-offset-4 hover:text-muted-foreground transition-colors"
+            >
+              Privacy policy ↗
+            </Link>
+          </li>
+          <li>
+            <span className="font-medium text-foreground">
               Twitch Interactive, Inc.
             </span>{" "}
             — OAuth authentication provider. Your use of Twitch is governed by
             Twitch&apos;s own privacy policy.{" "}
             <Link
               href="https://www.twitch.tv/p/en/legal/privacy-notice/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-foreground underline underline-offset-4 hover:text-muted-foreground transition-colors"
+            >
+              Privacy policy ↗
+            </Link>
+          </li>
+          <li>
+            <span className="font-medium text-foreground">Discord Inc.</span> —
+            our Discord server and bot. If you link Discord, Discord tells us
+            who you are there. What our bot posts goes through Discord and is
+            stored by it: go-live posts, support tickets, log entries, direct
+            messages, and what your own workflows post to Discord.{" "}
+            <Link
+              href="https://discord.com/privacy"
               target="_blank"
               rel="noopener noreferrer"
               className="text-foreground underline underline-offset-4 hover:text-muted-foreground transition-colors"
@@ -490,6 +539,12 @@ function NormalContent() {
             before; signing in once keeps your account. Accounts with an active
             plan, and accounts without an email address we can warn, are not
             deleted this way.
+          </li>
+          <li>
+            Disconnected from Twitch: if you disconnect StreamWizard on Twitch,
+            we email you and delete your account and its data 7 days later, the
+            same way as when you delete it yourself. Signing in again before
+            then keeps your account.
           </li>
           <li>
             Analytics data (PostHog): data linked to your account is deleted 12
@@ -729,10 +784,25 @@ function NormalContent() {
           </li>
           <li>
             <span className="text-foreground font-medium">
+              Cloudflare, Inc. (US)
+            </span>{" "}
+            — covered by Cloudflare&apos;s Data Processing Addendum, which
+            includes the EU Standard Contractual Clauses.
+          </li>
+          <li>
+            <span className="text-foreground font-medium">
               Twitch Interactive, Inc. (US)
             </span>{" "}
             — data shared as part of OAuth authentication is governed by
             Twitch&apos;s own Privacy Policy and their EU data transfer mechanisms.
+          </li>
+          <li>
+            <span className="text-foreground font-medium">
+              Discord Inc. (US)
+            </span>{" "}
+            — data shared through our Discord server and bot is governed by
+            Discord&apos;s own Privacy Policy and their EU data transfer
+            mechanisms.
           </li>
         </ul>
         <p className="text-muted-foreground leading-relaxed">
@@ -823,6 +893,15 @@ function GenZContent() {
         <p className="text-muted-foreground leading-relaxed mb-4">
           clip folders, overlays, widget configs, workflows — all that. it&apos;s yours.
           we just hold it for you.
+        </p>
+
+        <h3 className="text-lg font-medium mb-2">ur clips on our site 🎬</h3>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          our home, clips and overlays pages show popular clips from streamers
+          who use StreamWizard. if one of urs is in there, people see the clip,
+          its title and views, ur channel name and who clipped it. not into
+          that? turn off &quot;Show my clips on streamwizard.org&quot; in
+          Settings → Preferences and they&apos;re out.
         </p>
 
         <h3 className="text-lg font-medium mb-2">workflows u share 📚</h3>
@@ -1049,6 +1128,12 @@ function GenZContent() {
                 <td className="py-2">contract performance (Art. 6(1)(b))</td>
               </tr>
               <tr>
+                <td className="py-2 pr-4">
+                  showing popular clips on our site (u can turn it off)
+                </td>
+                <td className="py-2">legitimate interest (Art. 6(1)(f))</td>
+              </tr>
+              <tr>
                 <td className="py-2 pr-4">showing the comments u post</td>
                 <td className="py-2">contract performance (Art. 6(1)(b))</td>
               </tr>
@@ -1113,8 +1198,9 @@ function GenZContent() {
           4. companies we fw (the trusted ones) 🤝
         </h2>
         <p className="text-muted-foreground leading-relaxed mb-4">
-          we share data with these guys. all GDPR-compliant, all have proper
-          data processing agreements. no randos. no sketchy stuff.
+          we share data with these guys. the ones working for us have proper
+          data processing agreements, Twitch and Discord go by their own
+          privacy policies. no randos. no sketchy stuff.
         </p>
         <ul className="space-y-4 text-muted-foreground">
           <li>
@@ -1172,12 +1258,42 @@ function GenZContent() {
           </li>
           <li>
             <span className="font-medium text-foreground">
+              Cloudflare, Inc.
+            </span>{" "}
+            — sits in front of our site, so it sees ur IP. also stores the files
+            u upload + images from support tickets.{" "}
+            <Link
+              href="https://www.cloudflare.com/privacypolicy/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-foreground underline underline-offset-4 hover:text-muted-foreground transition-colors"
+            >
+              their privacy policy ↗
+            </Link>
+          </li>
+          <li>
+            <span className="font-medium text-foreground">
               Twitch Interactive, Inc.
             </span>{" "}
             — OAuth login provider. ur Twitch usage is covered by Twitch&apos;s own
             policy, not ours.{" "}
             <Link
               href="https://www.twitch.tv/p/en/legal/privacy-notice/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-foreground underline underline-offset-4 hover:text-muted-foreground transition-colors"
+            >
+              their privacy policy ↗
+            </Link>
+          </li>
+          <li>
+            <span className="font-medium text-foreground">Discord Inc.</span> —
+            our server + bot live there. link Discord and they tell us who u
+            are. whatever our bot posts is stored by Discord too: go-live
+            posts, support tickets, log entries, DMs, and what ur own workflows
+            post there.{" "}
+            <Link
+              href="https://discord.com/privacy"
               target="_blank"
               rel="noopener noreferrer"
               className="text-foreground underline underline-offset-4 hover:text-muted-foreground transition-colors"
@@ -1203,6 +1319,10 @@ function GenZContent() {
             we delete ur account + data, same as if u did it urself. we email u
             30 days before. sign in once and it stays. got an active plan, or no
             email we can warn u on? then this doesn&apos;t touch u.
+          </li>
+          <li>
+            disconnected us on Twitch? we email u, and 7 days later ur account +
+            data go. sign in again before then and nothing happens.
           </li>
           <li>
             analytics (PostHog): anything tied to ur account gets deleted 12
@@ -1408,7 +1528,7 @@ function GenZContent() {
           8. data leaving the EU 🌍
         </h2>
         <p className="text-muted-foreground leading-relaxed mb-4">
-          mostly ur data stays in the EU. but two companies process stuff in the
+          mostly ur data stays in the EU. but four companies process stuff in the
           US:
         </p>
         <ul className="space-y-2 text-muted-foreground leading-relaxed list-disc list-inside mb-4">
@@ -1419,9 +1539,18 @@ function GenZContent() {
             homework.
           </li>
           <li>
+            <span className="text-foreground font-medium">Cloudflare (US)</span>{" "}
+            — covered by their Data Processing Addendum + EU Standard
+            Contractual Clauses.
+          </li>
+          <li>
             <span className="text-foreground font-medium">Twitch (US)</span> —
             their OAuth, their rules. covered by Twitch&apos;s own EU transfer
             mechanisms.
+          </li>
+          <li>
+            <span className="text-foreground font-medium">Discord (US)</span> —
+            same deal: their app, their rules, their own EU transfer mechanisms.
           </li>
         </ul>
         <p className="text-muted-foreground leading-relaxed">

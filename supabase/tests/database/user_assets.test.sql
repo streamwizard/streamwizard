@@ -4,7 +4,7 @@
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(42);
+SELECT plan(49);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('50900000-0000-4000-8000-0000000008a1', 'sw509-assets-a@test.local', '{"provider":"email"}', '{}'),
@@ -112,6 +112,30 @@ SELECT is(public.confirm_user_asset('50900000-0000-4000-8000-0000000008b1', '509
   'missing', 'another user''s upload cannot be confirmed');
 SELECT throws_ok($$SELECT public.confirm_user_asset('50900000-0000-4000-8000-0000000008c1', '50900000-0000-4000-8000-0000000008c2', NULL, now())$$,
   '22004', NULL, 'confirming without a quota is refused');
+
+-- C deletes a file whose upload link still works: the row goes back to pending
+-- and its reservation ends with the link, here 15 minutes from now.
+UPDATE public.user_assets SET status = 'pending', created_at = now() - interval '45 minutes'
+  WHERE id = '50900000-0000-4000-8000-0000000008c3';
+SELECT results_eq($$SELECT used_bytes FROM public.user_storage_usage WHERE user_id = '50900000-0000-4000-8000-0000000008c1'$$,
+  ARRAY[700::bigint], 'a deleted file no longer counts as used');
+SELECT results_eq($$SELECT used_bytes FROM public.user_storage_usage WHERE user_id = '50900000-0000-4000-8000-0000000008a1'$$,
+  $$SELECT sum(size_bytes)::bigint FROM public.user_assets WHERE user_id = '50900000-0000-4000-8000-0000000008a1' AND status = 'ready'$$,
+  'another account''s usage stays as it was');
+SELECT ok(NOT public.reserve_user_asset('50900000-0000-4000-8000-0000000008c1', '50900000-0000-4000-8000-0000000008c4',
+  'assets/sw509/c/more.png', 'more.png', 'image/png', 700, 'image', 1400, now() - interval '1 hour'),
+  'while its link works its room is not given away');
+SELECT is(public.confirm_user_asset('50900000-0000-4000-8000-0000000008c1', '50900000-0000-4000-8000-0000000008c3', 1400, now() - interval '1 hour'),
+  'ready', 'uploading it again with the same link brings it back');
+SELECT results_eq($$SELECT used_bytes FROM public.user_storage_usage WHERE user_id = '50900000-0000-4000-8000-0000000008c1'$$,
+  ARRAY[1400::bigint], 'counted, like before');
+UPDATE public.user_assets SET status = 'pending', created_at = now() - interval '45 minutes'
+  WHERE id = '50900000-0000-4000-8000-0000000008c3';
+SELECT ok(public.reserve_user_asset('50900000-0000-4000-8000-0000000008c1', '50900000-0000-4000-8000-0000000008c4',
+  'assets/sw509/c/more.png', 'more.png', 'image/png', 700, 'image', 1400, now() - interval '44 minutes'),
+  'once the link is dead the room is free');
+SELECT is(public.confirm_user_asset('50900000-0000-4000-8000-0000000008c1', '50900000-0000-4000-8000-0000000008c3', 1400, now() - interval '44 minutes'),
+  'no_room', 'and the old upload no longer comes back on top of it');
 RESET ROLE;
 
 -- Owner ------------------------------------------------------------------------

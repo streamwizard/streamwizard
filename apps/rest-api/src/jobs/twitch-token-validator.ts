@@ -36,8 +36,8 @@ export function createTwitchTokenValidator(deps: TwitchTokenValidatorDeps) {
   /**
    * One pass over every stored token. A failure for one broadcaster is
    * counted and reported, never thrown: a dead token (revoked, refresh
-   * rejected) is the normal reason, and user.authorization.revoke already
-   * cleans those accounts up.
+   * rejected) is the normal reason, and modules/accounts/twitch-disconnects.ts
+   * looks after accounts that disconnected us.
    */
   async function sweep(signal: AbortSignal): Promise<SweepResult> {
     const result: SweepResult = { checked: 0, synced: 0, failed: 0 };

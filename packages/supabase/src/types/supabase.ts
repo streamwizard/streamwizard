@@ -5691,6 +5691,30 @@ export type Database = {
         }
         Relationships: []
       }
+      twitch_disconnects: {
+        Row: {
+          created_at: string
+          deletion_due_at: string | null
+          disconnected_at: string
+          notified_at: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          deletion_due_at?: string | null
+          disconnected_at: string
+          notified_at?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          deletion_due_at?: string | null
+          disconnected_at?: string
+          notified_at?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       user_assets: {
         Row: {
           created_at: string
@@ -5735,6 +5759,7 @@ export type Database = {
           id: string
           memes_enabled: boolean
           onboarding_completed: boolean
+          show_clips_publicly: boolean
           show_stream_stats: boolean
           sync_clips_on_end: boolean
           theme: Database["public"]["Enums"]["theme_type"] | null
@@ -5748,6 +5773,7 @@ export type Database = {
           id?: string
           memes_enabled?: boolean
           onboarding_completed?: boolean
+          show_clips_publicly?: boolean
           show_stream_stats?: boolean
           sync_clips_on_end?: boolean
           theme?: Database["public"]["Enums"]["theme_type"] | null
@@ -5761,6 +5787,7 @@ export type Database = {
           id?: string
           memes_enabled?: boolean
           onboarding_completed?: boolean
+          show_clips_publicly?: boolean
           show_stream_stats?: boolean
           sync_clips_on_end?: boolean
           theme?: Database["public"]["Enums"]["theme_type"] | null
@@ -6363,6 +6390,10 @@ export type Database = {
           rows_returned: number
           total_exec_ms: number
         }[]
+      }
+      admin_remove_discord_sign_in: {
+        Args: { p_user_id: string }
+        Returns: string
       }
       admin_revoke_user_sessions: {
         Args: { p_user_id: string }
@@ -7254,6 +7285,10 @@ export type Database = {
           vod_offset: number
         }[]
       }
+      get_hidden_showcase_channels: {
+        Args: { p_names: string[] }
+        Returns: string[]
+      }
       get_label_period_leaders: {
         Args: { p_broadcaster_id: string }
         Returns: Json
@@ -7316,6 +7351,7 @@ export type Database = {
         Args: { p_user_id: string; provider_data: Json }
         Returns: boolean
       }
+      is_dashboard_ticket_reply: { Args: { p_embeds: Json }; Returns: boolean }
       is_strong_admin: { Args: never; Returns: boolean }
       is_synced_clip: { Args: { p_twitch_clip_id: string }; Returns: boolean }
       jwt_broadcaster_id: { Args: never; Returns: string }

@@ -8,9 +8,10 @@ import { signNodeToken } from "./index";
 // runs before delete_user_data.
 //
 // Best-effort by design: a node that is down must not block an account
-// deletion. Whatever is left behind is removed by the nightly sweeps (the
-// node's container and disk sweep, rest-api's storage sweep), which treat a
-// folder or container without an obs_instances row as an orphan.
+// deletion. What is left behind goes later, because it has no obs_instances
+// row any more: the node's own sweep removes the container and its local
+// config within about a day after it is back (obs-instance-manager's
+// orphan-sweep.ts), and rest-api's storage sweep removes the S3 folders.
 
 export interface InstanceOnNode {
   id: string;

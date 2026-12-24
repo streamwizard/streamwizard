@@ -10,6 +10,10 @@
     ".": {
       "types": "./src/index.ts",
       "default": "./src/index.ts"
+    },
+    "./asset-key": {
+      "types": "./src/asset-key.ts",
+      "default": "./src/asset-key.ts"
     }
   },
   "scripts": {

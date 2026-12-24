@@ -28,6 +28,7 @@ const MAX_ROTATION = 12;
 
 export async function ClipsRotatorSection() {
   const clips = await getRotatorClips();
+  if (clips.length === 0) return null;
   const videos = await getShowcaseClipVideos(clips.map((clip) => clip.id));
 
   /* A rotator that stops on a still contradicts the section it sits in, so

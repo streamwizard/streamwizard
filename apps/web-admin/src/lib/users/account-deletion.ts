@@ -1,15 +1,24 @@
 import { cmsTags } from "@repo/cms";
 import { destroyInstancesOnNodes } from "@repo/node-token/teardown";
+import { configureTracking, trackServer } from "@repo/posthog/server";
 import { reportError } from "@repo/sentry";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { createAccountDeleter, type DeleteAccountResult } from "@repo/supabase/queries/accounts/deletion";
 import { accountDeletionRows } from "@repo/supabase/queries/accounts/deletion-rows";
+import { isAnalyticsOptedOut } from "@repo/supabase/queries/users/analytics-opt-outs";
 import { TwitchApi } from "@repo/twitch-api";
 import { getAssetsStorage } from "@/lib/assets-storage";
 import { revalidateCms } from "@/lib/cms/publish/revalidate";
 import { getDiscordContext } from "@/lib/discord/api";
 import { removeVerifiedRole } from "@/lib/discord/verified-role";
+import { env } from "@/lib/env";
 import { revokeWsSockets } from "@/lib/ws-revoke";
+
+configureTracking({
+  app: "web-admin",
+  onError: (error) => reportError(error, "accounts.delete: posthog"),
+  isOptedOut: (userId) => isAnalyticsOptedOut(supabaseAdmin, userId),
+});
 
 /**
  * Deletes a user's account in an admin's name. The steps and their order are
@@ -41,6 +50,10 @@ export function deleteUserAccount(
     revokeSockets: (id) => revokeWsSockets(id, "all"),
     refreshWorkflowLibrary: async () => {
       await revalidateCms([cmsTags.workflows], "immediate");
+    },
+    trackDeleted: (id, accountAgeDays) => {
+      if (!env.POSTHOG_KEY) throw new Error("POSTHOG_KEY isn't set for web-admin; the email stays on the PostHog person");
+      trackServer(id, "account_deleted", { account_age_days: accountAgeDays, reason: "admin" }, { person: { email: null, name: null } });
     },
     report: reportError,
   });

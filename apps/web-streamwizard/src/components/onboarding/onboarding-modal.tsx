@@ -3,7 +3,7 @@
 import { getReplaySessionId } from "@repo/posthog";
 import { trackAction } from "@/lib/tracking/track-action";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { useSessionStore } from "@/stores/session-store";
 import { useSession } from "@/providers/session-provider";
@@ -57,8 +57,12 @@ interface OnboardingProps {
 // in OnboardingWizard, so it only runs while the wizard is on screen.
 export function OnboardingModal(props: OnboardingProps) {
   const { preferences } = useSessionStore();
+  const pathname = usePathname();
 
   if (props.initialOnboardingCompleted || preferences.onboarding_completed) return null;
+  // Never over the account page: a deletion that stopped halfway is finished
+  // there, and the wizard can't close without a Twitch link.
+  if (pathname === "/dashboard/settings/account") return null;
 
   return <OnboardingWizard clipCount={props.clipCount} discordStatus={props.discordStatus} />;
 }

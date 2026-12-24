@@ -12,9 +12,9 @@
 
 export const UPLOADED_FONT_PREFIX = "sw-font:";
 
-// The media library only writes keys like assets/<user>/<id>/<file>, with the
-// file name cleaned to [a-zA-Z0-9._-]. Anything else here could end the CSS
-// string or the url() the ref is written into, so it is refused outright.
+// The media library's keys (@repo/storage/asset-key) are ids, an environment
+// name and a file name cleaned to [a-zA-Z0-9._-]. Anything else here could end
+// the CSS string or the url() the ref is written into, so it is refused outright.
 const UPLOADED_FONT_REF =
   /^sw-font:(https?:\/\/[a-z0-9.-]+(?::\d+)?\/[a-z0-9._~/-]+\.(woff2?))$/i;
 

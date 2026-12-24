@@ -41,6 +41,12 @@ export const CONFIG_AUTOSAVE_INTERVAL_MS = 5 * 60 * 1000;
 // this catches a grant that simply expires, and any stop that didn't land.
 export const PLAN_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
 
+// How often the node looks for containers and config dirs of instances that no
+// longer exist (services/instances/orphan-sweep.ts), and how long one has to
+// be missing from rest-api's list before it is removed.
+export const ORPHAN_SWEEP_INTERVAL_MS = 60 * 60 * 1000;
+export const ORPHAN_KEEP_MS = 24 * 60 * 60 * 1000;
+
 // Parallel S3 requests per sync (one instance's push/pull, or the plugin
 // mirror), and how many instances one autosave pass pushes at once.
 export const S3_SYNC_CONCURRENCY = 8;

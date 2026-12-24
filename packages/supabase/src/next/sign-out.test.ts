@@ -38,7 +38,7 @@ const envBefore = { url: process.env.NEXT_PUBLIC_SUPABASE_URL, key: process.env.
 process.env.NEXT_PUBLIC_SUPABASE_URL = `http://127.0.0.1:${auth.port}`;
 process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon";
 
-const { signOutBrowser } = await import("./sign-out");
+const { endAllSessions, signOutBrowser } = await import("./sign-out");
 
 beforeEach(() => {
   requested = [];
@@ -84,4 +84,19 @@ test("a session split over several cookies goes completely", async () => {
   jar.set(`${SESSION_COOKIE}.1`, session.slice(100));
   expect(await signOutBrowser()).not.toBeNull();
   expect([...jar.keys()]).toEqual(["theme"]);
+});
+
+test("signing out everywhere ends every session of the account, this browser's too", async () => {
+  authStatus = 204;
+  jar.set(SESSION_COOKIE, session);
+  expect(await endAllSessions()).toBeNull();
+  expect(requested).toEqual(["/auth/v1/logout?scope=global"]);
+  expect([...jar.keys()]).toEqual(["theme"]);
+});
+
+test("when Auth can't end the sessions, this browser stays signed in to try again", async () => {
+  authStatus = 500;
+  jar.set(SESSION_COOKIE, session);
+  expect((await endAllSessions())?.status).toBe(500);
+  expect(jar.has(SESSION_COOKIE)).toBe(true);
 });

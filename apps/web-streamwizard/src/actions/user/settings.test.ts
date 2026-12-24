@@ -4,6 +4,10 @@ const realUser = { ...(await import("@repo/supabase/queries/users/user")) };
 const store = mock(async () => {});
 mock.module("@repo/supabase/queries/users/user", () => ({ ...realUser, updateUserPreferences: store }));
 
+const realCache = { ...(await import("next/cache")) };
+const revalidateTag = mock((_tag: string, _options: unknown) => {});
+mock.module("next/cache", () => ({ ...realCache, revalidateTag }));
+
 const auth = spyOn(await import("@/lib/auth"), "tryAuthContext");
 spyOn(await import("@/lib/tracking/track"), "track").mockImplementation(async () => {});
 const reported = spyOn(await import("@repo/sentry"), "reportError").mockImplementation(() => {});
@@ -16,11 +20,13 @@ const values = { memes_enabled: false };
 beforeEach(() => {
   auth.mockResolvedValue(signedIn);
   store.mockClear();
+  revalidateTag.mockClear();
   reported.mockClear();
 });
 afterAll(() => {
   mock.restore();
   mock.module("@repo/supabase/queries/users/user", () => realUser);
+  mock.module("next/cache", () => realCache);
 });
 
 test("a stored change answers success", async () => {
@@ -43,4 +49,15 @@ test("a failed write answers an error of our own and is reported", async () => {
     error: "Couldn't save your preferences. Try again?",
   });
   expect(reported).toHaveBeenCalledTimes(1);
+});
+
+test("switching clips off takes them off the public pages right away", async () => {
+  await updateUserPreferences({ show_clips_publicly: false });
+  expect(store).toHaveBeenCalledWith({}, "user-1", { show_clips_publicly: false });
+  expect(revalidateTag.mock.calls).toEqual([["showcase-clips", { expire: 0 }]]);
+});
+
+test("other saves leave the public pages' clips alone", async () => {
+  await updateUserPreferences({ memes_enabled: true, show_clips_publicly: true });
+  expect(revalidateTag).not.toHaveBeenCalled();
 });

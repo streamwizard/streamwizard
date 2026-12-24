@@ -1,10 +1,12 @@
 "use server";
 import { updateUserPreferences as _updateUserPreferences } from "@repo/supabase/queries/users/user";
 import { userPreferencesSchema } from "@/schemas/user-preferences";
+import { revalidateTag } from "next/cache";
 import { z } from "zod";
 import { reportError } from "@repo/sentry";
 import { toActionError } from "@/lib/action-error";
 import { tryAuthContext } from "@/lib/auth";
+import { SHOWCASE_CLIPS_TAG } from "@/lib/public/showcase-clips-tag";
 import { track } from "@/lib/tracking/track";
 import { parseSessionId } from "@repo/posthog/server";
 
@@ -20,6 +22,8 @@ export async function updateUserPreferences(formData: UserPreferences) {
 
   try {
     await _updateUserPreferences(ctx.supabase, ctx.user.id, parsed.data);
+    // Off takes their clips away right away. On may wait for the hourly refresh.
+    if (parsed.data.show_clips_publicly === false) revalidateTag(SHOWCASE_CLIPS_TAG, { expire: 0 });
     await track("preferences_saved", parsed.data, ctx.user);
     return { success: true, error: null };
   } catch (error) {

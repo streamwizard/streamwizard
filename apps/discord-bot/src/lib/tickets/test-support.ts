@@ -12,6 +12,7 @@ import {
   type TextChannel,
 } from "discord.js";
 import type { ArchivedMessage } from "@repo/supabase/queries/tickets/archive";
+import type { TrackedTicket } from "@/lib/tickets/ticket-activity";
 
 // Only for tests of the ticket flows: an in-memory database behind the real
 // query functions, and just enough of a Discord server to run them against.
@@ -49,6 +50,8 @@ export const db: Record<string, Row[]> = {};
 export const failure: { of: ((name: string, action: string) => Error | null) | null } = { of: null };
 /** What reportError was called with. */
 export const reported: { error: unknown; context: string }[] = [];
+/** What the open-ticket cache answers for every channel. */
+export const tracked: { ticket: TrackedTicket | null } = { ticket: null };
 /** Timeline entries, in order. */
 export const timeline: { type: string; ticketId: string; actorId: string | null }[] = [];
 
@@ -63,6 +66,7 @@ export function addRow(table: string, row: Row): Row {
 export function resetTicketTest(): void {
   for (const table of Object.keys(db)) delete db[table];
   failure.of = null;
+  tracked.ticket = null;
   reported.length = 0;
   timeline.length = 0;
 }
@@ -196,7 +200,7 @@ mock.module("@/lib/tickets/events", () => ({
 }));
 // Whole again: another test file replaces it with only the part it needs.
 mock.module("@/lib/tickets/ticket-activity", () => ({
-  getOpenTicket: async () => null,
+  getOpenTicket: async () => tracked.ticket,
   isOpenTicketChannel: async () => false,
   trackTicketChannel: () => {},
   forgetOpenTickets: () => {},

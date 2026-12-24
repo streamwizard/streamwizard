@@ -8,25 +8,32 @@ const SECRET = "test-webhook-secret";
 
 mock.module("@/env", () => ({ env: { TWITCH_WEBHOOK_SECRET: SECRET } }));
 mock.module("@repo/supabase", () => ({ supabase: {} }));
-mock.module("@/modules/accounts/delete-account", () => ({
-  deleteAccount: async (_userId: string, { stillDue }: { stillDue: () => Promise<boolean> }) => {
-    if (!(await stillDue())) return { status: "no_longer_due" };
-    if (deletionFails) throw new Error("db down");
-    accountExists = false;
-    return { status: "deleted" };
-  },
-}));
 mock.module("@repo/supabase/queries/users/signed-in-since", () => ({
   hasSignedInSince: async (_client: unknown, _userId: string, since: Date) => lastSignIn > since,
+}));
+// Spread the real exports: bun shares module mocks across test files.
+const realUserQueries = await import("@repo/supabase/queries/users/user");
+mock.module("@repo/supabase/queries/users/user", () => ({
+  ...realUserQueries,
+  // No Twitch link left, so there is nothing to ask Twitch.
+  getTwitchUserIdByUserId: async () => null,
+}));
+mock.module("@repo/supabase/queries/users/deleted-user", () => ({ getDeletedUserIdByTwitchUserId: async () => null }));
+mock.module("@repo/supabase/queries/users/twitch-disconnects", () => ({
+  recordTwitchDisconnect: async () => {
+    if (recordFails) throw new Error("db down");
+    disconnected = true;
+    return true;
+  },
 }));
 // The real handlers pull in the whole app; the events are faked below.
 mock.module("@/modules/eventsub/register", () => ({ registerTwitchHandlers: () => {} }));
 
 let app: Hono;
-let outcomes: ("done" | "retry" | "delete account")[];
-/** The account, as the faked deletion sees it. */
-let accountExists: boolean;
-let deletionFails: boolean;
+let outcomes: ("done" | "retry" | "disconnect")[];
+/** Whether the wait before the account is deleted has started. */
+let disconnected: boolean;
+let recordFails: boolean;
 let lastSignIn: Date;
 let handled: number;
 
@@ -36,7 +43,7 @@ beforeAll(async () => {
   spyOn(handlers, "processTwitchEvent").mockImplementation(async (_type, _data, _condition, happenedBy) => {
     handled++;
     const outcome = outcomes.shift() ?? "done";
-    if (outcome !== "delete account") return outcome;
+    if (outcome !== "disconnect") return outcome;
     return handleUserAuthorizationRevoke("u1", happenedBy).then(
       () => "done",
       () => "retry",
@@ -52,8 +59,8 @@ afterAll(() => {
 beforeEach(() => {
   outcomes = [];
   handled = 0;
-  accountExists = true;
-  deletionFails = false;
+  disconnected = false;
+  recordFails = false;
   lastSignIn = new Date(Date.now() - 60 * 60_000);
 });
 
@@ -86,28 +93,28 @@ describe("EventSub webhook", () => {
     expect(handled).toBe(2);
   });
 
-  it("keeps an account that signed in between a failed deletion and the redelivery", async () => {
-    outcomes = ["delete account", "delete account"];
+  it("leaves an account alone that signed in between a failed delivery and the next one", async () => {
+    outcomes = ["disconnect", "disconnect"];
     const message = notification();
 
-    deletionFails = true;
+    recordFails = true;
     expect((await app.request("/", message)).status).toBe(503);
 
-    deletionFails = false;
+    recordFails = false;
     lastSignIn = new Date(Date.now() + 1_000);
     expect((await app.request("/", message)).status).toBe(204);
-    expect(accountExists).toBe(true);
+    expect(disconnected).toBe(false);
   });
 
-  it("finishes the deletion on the redelivery when nobody signed in", async () => {
-    outcomes = ["delete account", "delete account"];
+  it("starts the wait on the redelivery when nobody signed in", async () => {
+    outcomes = ["disconnect", "disconnect"];
     const message = notification();
 
-    deletionFails = true;
+    recordFails = true;
     await app.request("/", message);
-    deletionFails = false;
+    recordFails = false;
     expect((await app.request("/", message)).status).toBe(204);
-    expect(accountExists).toBe(false);
+    expect(disconnected).toBe(true);
   });
 
   it("handles a redelivery of a finished event only once", async () => {

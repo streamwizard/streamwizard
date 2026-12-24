@@ -9,7 +9,7 @@ type Row = Record<string, unknown>;
 type Read = { table: string; columns: string; owner: [string, unknown]; order: string[] };
 
 /** Answers each table's pages from memory and records how it was read. */
-function fakeClient(tables: Record<string, Row[]>) {
+function fakeClient(tables: Record<string, Row[]>, discordUserId: string | null = null) {
   const reads: Read[] = [];
   const from = (table: string) => {
     const read: Read = { table, columns: "", owner: ["", null], order: [] };
@@ -31,7 +31,8 @@ function fakeClient(tables: Record<string, Row[]>) {
         return { data: (tables[table] ?? []).slice(first, last + 1), error: null };
       },
       single: async () => ({ data: { name: "Streamer" }, error: null }),
-      maybeSingle: async () => ({ data: null, error: null }),
+      // Only the Discord link is read this way.
+      maybeSingle: async () => ({ data: discordUserId ? { discord_user_id: discordUserId } : null, error: null }),
     };
     return chain;
   };
@@ -96,5 +97,30 @@ describe("exportUserData: workflows", () => {
     expect(data.workflow_runs).toHaveLength(1200);
     expect(reads.find((r) => r.table === "workflow_runs")?.order).toEqual(["started_at", "id"]);
     expect(reads.find((r) => r.table === "workflow_revisions")?.order).toEqual(["workflow_id", "version"]);
+  });
+});
+
+describe("exportUserData: rows that belong to the user through another row", () => {
+  test("holds an overlay's contents, a command's text and a ticket answer, each narrowed to the user", async () => {
+    const tables = {
+      overlay_items: [{ id: "i1", scene_id: "s1", type: "text", config: { text: "Be right back" } }],
+      overlay_item_groups: [{ id: "g1", scene_id: "s1", label: "Alerts" }],
+      commands: [{ id: "c1", custom_commands: { command: "!socials", message: "Find me there" } }],
+      discord_ticket_answers: [{ id: "a1", ticket_id: "t1", label: "What happened?", value: "My overlay is black" }],
+    };
+    const { client, reads } = fakeClient(tables, "300");
+    expect(await exportUserData(client, OWNER)).toMatchObject(tables);
+
+    const owners = Object.fromEntries(reads.map((read) => [read.table, read.owner]));
+    expect(owners.overlay_items).toEqual(["overlay_scenes.user_id", "user-1"]);
+    expect(owners.overlay_item_groups).toEqual(["overlay_scenes.user_id", "user-1"]);
+    expect(owners.commands).toEqual(["channel_id", "100"]);
+    expect(owners.discord_ticket_answers).toEqual(["discord_tickets.opener_discord_user_id", "300"]);
+  });
+
+  test("leaves the Discord tables out without a linked Discord", async () => {
+    const { client, reads } = fakeClient({});
+    await exportUserData(client, OWNER);
+    expect(reads.map((read) => read.table)).not.toContain("discord_ticket_answers");
   });
 });

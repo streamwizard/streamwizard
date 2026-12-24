@@ -100,7 +100,7 @@ export function UnlinkDiscordDialog({ userId, name, open, onOpenChange }: Contro
       open={open}
       onOpenChange={onOpenChange}
       title={`Unlink Discord from ${name}?`}
-      description="Removes the link and takes back the Verified Member role. They can link again from their integrations page."
+      description="Removes the link, takes back the Verified Member role, and that Discord account can no longer sign in to this account. Sessions that are open now stay open. They can link again from their integrations page."
       confirm="Unlink"
       destructive
       run={() => unlinkDiscordAction(userId)}

@@ -2,14 +2,14 @@
 
 import { redirect } from "next/navigation";
 import { reportError } from "@repo/sentry";
-import { track } from "@/lib/tracking/track";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 
 import { supabaseAdmin } from "@repo/supabase/next/admin";
-import { deleteDiscordIntegration, getDiscordIntegrationByUserId } from "@repo/supabase/queries/users/user";
+import { getDiscordIntegrationByUserId } from "@repo/supabase/queries/users/user";
 import { getGuildSettings } from "@repo/supabase/queries/discord/discord";
-import { assignRole, DiscordMemberNotFoundError, revokeVerifiedRole } from "@/server/discord/roles";
+import { assignRole, DiscordMemberNotFoundError } from "@/server/discord/roles";
+import { dropDiscordLink } from "@/server/discord/unlink";
 import { env } from "@/lib/env";
 import { reportAndRedirect } from "@/lib/report-redirect";
 import { safeNextPath } from "@repo/supabase/auth/safe-next-path";
@@ -94,33 +94,28 @@ export async function unlinkDiscord() {
     reportAndRedirect(identitiesError, "/error");
   }
 
-  const discordIdentity = identitiesData.identities.find((identity) => identity.provider === "discord");
+  // Every Discord account on it, so none of them can sign in afterwards.
+  const discordIdentities = identitiesData.identities.filter((identity) => identity.provider === "discord");
 
   // Supabase refuses to remove a user's last identity (you can't be left with
   // no way to log in), and throws if we try. Check up front instead of
   // attempting the unlink and bouncing the user to a generic error page.
-  if (discordIdentity && identitiesData.identities.length <= 1) {
+  if (discordIdentities.length > 0 && discordIdentities.length === identitiesData.identities.length) {
     redirect("/dashboard/settings/integrations?discordRole=unlink_blocked");
   }
 
-  if (discordIdentity) {
-    const { error: unlinkError } = await supabase.auth.unlinkIdentity(discordIdentity);
+  for (const identity of discordIdentities) {
+    const { error: unlinkError } = await supabase.auth.unlinkIdentity(identity);
     if (unlinkError) {
       reportAndRedirect(unlinkError, "/error");
     }
   }
 
-  // Best-effort: a failure here must not block the disconnect itself.
-  await revokeVerifiedRole(supabase, user.id);
-
-  // Service role: users cannot delete the row themselves, so the role above
-  // is always taken back first. The id comes from the session.
   try {
-    await deleteDiscordIntegration(supabaseAdmin, user.id);
+    await dropDiscordLink(supabase, user);
   } catch (error) {
     reportAndRedirect(error, "/error");
   }
-  await track("discord_unlinked", {}, user);
 
-  revalidatePath("/dashboard/settings/integrations");
+  revalidatePath("/dashboard/settings", "layout");
 }

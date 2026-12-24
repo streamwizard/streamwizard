@@ -4,6 +4,18 @@ import { isSessionCookie } from "../auth/session-cookies";
 import { createClient } from "./server";
 
 /**
+ * Ends every session of the account: this browser, other browsers and the
+ * phone app. Returns Auth's error when that failed. This browser is then still
+ * signed in too, so the caller can let the user try again. For server actions
+ * and route handlers only, which can write cookies.
+ */
+export async function endAllSessions(): Promise<AuthError | null> {
+  const supabase = await createClient();
+  const { error } = await supabase.auth.signOut({ scope: "global" });
+  return error;
+}
+
+/**
  * Signs this browser out, whatever Supabase Auth answers. Only this browser:
  * the default scope ends every session of the account, so a phone that is live
  * could no longer renew its own. `auth.signOut()`

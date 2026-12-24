@@ -12,7 +12,7 @@ import {
   SignInAccountLeftError,
 } from "@repo/supabase/queries/accounts/deletion";
 import { ADMIN_ROLE, deleteUserRole, getAdminRoleId, grantAdminRole } from "@repo/supabase/queries/auth/roles";
-import { getAdminUser, revokeUserSessions } from "@repo/supabase/queries/users/admin-users";
+import { getAdminUser, removeDiscordSignIn, revokeUserSessions } from "@repo/supabase/queries/users/admin-users";
 import { recordPermanentBan, removePermanentBan } from "@repo/supabase/queries/users/banned-accounts";
 import { logPlatformEvent } from "@repo/supabase/queries/platform/events";
 import { switchOffAllWorkflows } from "@repo/supabase/queries/workflows/manage";
@@ -184,8 +184,16 @@ export async function unlinkDiscordAction(userId: string): Promise<Result> {
     const id = guidSchema.safeParse(userId);
     if (!id.success) return { error: NO_USER };
 
+    // The sign-in first: while it is there, that Discord account still opens this one.
+    const signIn = await removeDiscordSignIn(client, id.data);
+    if (signIn === "last_method") return { error: "Discord is their only way to sign in, so it can't be unlinked." };
+
     const discordUserId = await getDiscordUserIdByUserId(client, id.data);
-    if (!discordUserId) return { error: "This user has no Discord account linked." };
+    if (!discordUserId) {
+      if (signIn === "none") return { error: "This user has no Discord account linked." };
+      revalidateUser(id.data);
+      return { error: null };
+    }
 
     // Best effort, like the user's own unlink: take back the Verified Member
     // role. A Discord failure must not block the unlink itself.
@@ -525,6 +533,8 @@ function deletionWarning(step: AccountDeletionStep, banDiscord: boolean): string
       return "Couldn't close their open connections.";
     case "workflow_library":
       return "Workflows they shared can show on the public site for up to an hour.";
+    case "analytics":
+      return "Their email is still in PostHog.";
   }
 }
 

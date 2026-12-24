@@ -39,8 +39,8 @@ export type SavedWorkflow = WorkflowCheck & { workflowId: string; enabled: boole
 
 /**
  * Where a workflow's pictures must live: the user's own folder on the media
- * CDN (the media library's keys are assets/<userId>/<assetId>/<file>). With
- * no CDN set up there can be no pictures, so nothing matches.
+ * CDN (the media library's keys, @repo/storage/asset-key). With no CDN set up
+ * there can be no pictures, so nothing matches.
  */
 function mediaPrefix(userId: string): string {
   const base = env.NEXT_PUBLIC_ASSET_CDN_URL?.replace(/\/$/, "");

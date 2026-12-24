@@ -17,6 +17,7 @@ import {
 import { createMessage } from "@repo/discord-message";
 import {
   addFormField,
+  addRow,
   addTicketConfig,
   db,
   failure,
@@ -30,6 +31,8 @@ import {
 const { handleTicketInteraction } = await import("@/lib/tickets");
 const { default: ticketForUser } = await import("@/commands/create-ticket-for-user");
 const { default: ticketFromMessage } = await import("@/commands/create-ticket-from-message");
+const { default: interactionCreate } = await import("@/events/interactionCreate");
+const { env } = await import("@/lib/env");
 
 let guilds = 0;
 let server: FakeGuild;
@@ -51,7 +54,10 @@ function setUp(categories = [TWO_CATEGORIES[0]!]): void {
 }
 
 beforeEach(resetTicketTest);
-afterEach(() => void setSystemTime());
+afterEach(() => {
+  setSystemTime();
+  delete env.DISCORD_GUILD_ID;
+});
 
 const LONG_AFTER = () => new Date(Date.now() + 60 * 60 * 1000);
 
@@ -195,6 +201,38 @@ describe("a ticket opened for someone else", () => {
   });
 });
 
+describe("the server the bot answers in", () => {
+  /** "Create ticket for user" on a member, arriving the way Discord sends it. */
+  async function rightClick(): Promise<Answers> {
+    const targetMember = await server.guild.members.fetch("target");
+    const { answers, fake } = interaction(staff, "user", {
+      targetMember,
+      commandName: "Create ticket for user",
+      client: { ...server.guild.client, commands: new Map([["Create ticket for user", ticketForUser]]) },
+      isAutocomplete: () => false,
+      isAnySelectMenu: () => false,
+      isContextMenuCommand: () => true,
+      isChatInputCommand: () => false,
+    });
+    await interactionCreate.execute(fake as unknown as Parameters<typeof interactionCreate.execute>[0]);
+    return answers;
+  }
+
+  test("a command works in the StreamWizard server", async () => {
+    setUp();
+    env.DISCORD_GUILD_ID = server.guild.id;
+    expect((await rightClick()).modal).not.toBeNull();
+  });
+
+  test("a command does nothing in another server", async () => {
+    setUp();
+    env.DISCORD_GUILD_ID = "the-streamwizard-server";
+    const { modal, text } = await rightClick();
+    expect(modal).toBeNull();
+    expect(text).toEqual(["This bot only works in the StreamWizard server."]);
+  });
+});
+
 describe("a ticket about a message", () => {
   const LINK = "https://discord.com/channels/1/2/3";
 
@@ -231,6 +269,18 @@ describe("a ticket about a message", () => {
 });
 
 describe("opening a ticket", () => {
+  test("names the linked account without its email address", async () => {
+    setUp();
+    addRow("integrations_discord", { user_id: "user-1", discord_user_id: "target", discord_username: "target" });
+    addRow("users", { id: "user-1", name: "Streamer", email: "streamer@example.com" });
+    const { modal } = await runForUser("target");
+    await submit(staff, modal!.custom_id);
+    const { sent } = [...server.channels.values()][0]!;
+    const card = embedsIn(sent[0]).at(-1)!;
+    expect(card.fields?.find((field) => field.name === "StreamWizard account")?.value).toContain("Streamer");
+    expect(JSON.stringify(sent)).not.toContain("streamer@example.com");
+  });
+
   test("works while the ticket numbers can't be read", async () => {
     setUp();
     failure.of = (name) => (name === "ticket_stats_summary" ? new Error("timeout") : null);

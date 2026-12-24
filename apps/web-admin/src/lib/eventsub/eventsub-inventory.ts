@@ -1,11 +1,11 @@
 import type { EventSubSubscription } from "@repo/twitch-api";
 import type { PlatformEvent } from "@repo/supabase/queries/platform/events";
-import { CONDUIT_SUBSCRIPTIONS, WEBHOOK_SUBSCRIPTIONS } from "@repo/twitch-eventsub/subscriptions";
+import { APP_SUBSCRIPTIONS, CONDUIT_SUBSCRIPTIONS, WEBHOOK_SUBSCRIPTIONS } from "@repo/twitch-eventsub/subscriptions";
 
 // Pure shaping for the /eventsub loader, kept apart from eventsub-metrics.ts
 // so tests don't pull in env, Supabase or Helix.
 
-export const WEBHOOK_TYPES = [...new Set(WEBHOOK_SUBSCRIPTIONS.map((s) => s.type))];
+export const WEBHOOK_TYPES = [...new Set([...WEBHOOK_SUBSCRIPTIONS, ...APP_SUBSCRIPTIONS].map((s) => s.type))];
 export const CONDUIT_TYPES = [...new Set(CONDUIT_SUBSCRIPTIONS.map((s) => s.type))];
 
 /** Subscription counts by type, one row per type. */

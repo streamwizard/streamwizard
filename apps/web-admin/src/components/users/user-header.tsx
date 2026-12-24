@@ -21,6 +21,7 @@ export function UserHeader({
   isSelf,
   banned,
   discordBanned,
+  discordSignIn,
 }: {
   user: AdminUserDetail;
   /** The admin looking at the page is this user. */
@@ -28,6 +29,8 @@ export function UserHeader({
   /** Null when that couldn't be read. */
   banned: boolean | null;
   discordBanned: boolean;
+  /** A Discord account can sign in to this one. */
+  discordSignIn: boolean;
 }) {
   const name = userDisplayName(user);
   const avatar = userAvatarUrl(user);
@@ -101,6 +104,7 @@ export function UserHeader({
             banned={banned}
             discordBanned={discordBanned}
             hasDiscord={!!user.discord}
+            hasDiscordSignIn={discordSignIn}
             hasTwitch={!!user.twitch}
           />
         </div>

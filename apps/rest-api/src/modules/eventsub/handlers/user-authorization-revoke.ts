@@ -1,26 +1,26 @@
 import { supabase } from "@repo/supabase";
 import { getDeletedUserIdByTwitchUserId } from "@repo/supabase/queries/users/deleted-user";
-import { hasSignedInSince } from "@repo/supabase/queries/users/signed-in-since";
-import { deleteAccount } from "@/modules/accounts/delete-account";
+import { recordTwitchDisconnect } from "@repo/supabase/queries/users/twitch-disconnects";
+import { isStillDisconnected } from "@/modules/accounts/twitch-disconnected";
 
 /**
- * The user disconnected StreamWizard on Twitch. Same clean-up as the
- * delete-account action, minus the Twitch-side steps the user already did.
- * An account the user signed in to after `revokedAt` is kept. Throws when that
- * can't be checked, or when the data or the sign-in account could not be
- * deleted; safe to run again until it is.
+ * The user disconnected StreamWizard on Twitch. Deletes nothing: it starts the
+ * 7-day wait of modules/accounts/twitch-disconnects.ts, once Twitch itself
+ * confirms the login is gone and unless they signed in again since `revokedAt`.
+ * Throws when that can't be checked or recorded; safe to run again.
  */
 export async function handleUserAuthorizationRevoke(userId: string, revokedAt: Date): Promise<void> {
-  await deleteAccount(userId, {
-    reason: "twitch_revoked",
-    revokeTwitch: false,
-    stillDue: async () => !(await hasSignedInSince(supabase, userId, revokedAt)),
-  });
+  if (!(await isStillDisconnected(userId, revokedAt))) {
+    console.warn("[eventsub] disconnect for a user who is still connected, skipped", { userId });
+    return;
+  }
+  await recordTwitchDisconnect(supabase, userId, revokedAt);
 }
 
 /**
  * The integration row goes with the user's data, before the sign-in account.
- * When only that last step failed, the next delivery finds the user here.
+ * When a deletion stopped in between, the event finds the user here and the
+ * job finishes it.
  */
 export const findHalfDeletedUserId = (twitchUserId: string): Promise<string | null> =>
   getDeletedUserIdByTwitchUserId(supabase, twitchUserId);

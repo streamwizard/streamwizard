@@ -538,6 +538,19 @@ export async function revokeUserSessions(client: DBClient, userId: string): Prom
   return data ?? 0;
 }
 
+/**
+ * Takes every Discord sign-in off an account (admin_remove_discord_sign_in).
+ * "last_method" when Discord is the only way in: then it stays.
+ */
+export async function removeDiscordSignIn(client: DBClient, userId: string): Promise<"removed" | "none" | "last_method"> {
+  const { data, error } = await client.rpc("admin_remove_discord_sign_in", { p_user_id: userId });
+  if (error) throw error;
+  if (data !== "removed" && data !== "none" && data !== "last_method") {
+    throw new Error("admin_remove_discord_sign_in gave no known answer");
+  }
+  return data;
+}
+
 /** Cloud OBS instances that still have a container up, which a deletion would orphan. */
 export async function countActiveObsInstances(client: DBClient, userId: string): Promise<number> {
   const { count, error } = await client

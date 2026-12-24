@@ -30,7 +30,13 @@ export default async function UserLayout({ children, params }: { children: React
         {/* The header breadcrumb is the way back to the list. */}
         <PageCrumb label={name} href={base} />
 
-        <UserHeader user={user} isSelf={adminId === user.id} banned={auth && !!auth.bannedUntil} discordBanned={!!auth?.ban?.discord} />
+        <UserHeader
+          user={user}
+          isSelf={adminId === user.id}
+          banned={auth && !!auth.bannedUntil}
+          discordBanned={!!auth?.ban?.discord}
+          discordSignIn={!!auth?.providers.includes("discord")}
+        />
 
         {!auth && (
           <Alert>

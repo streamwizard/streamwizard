@@ -49,6 +49,12 @@ export function createTestClient(tables: Partial<Record<TableName, TestRow[]>>):
         update = values;
         return query;
       },
+      // Only with `ignoreDuplicates`: a row with the same key stays as it is.
+      upsert: async (values: TestRow, { onConflict }: { onConflict: string; ignoreDuplicates: true }) => {
+        const rows = (tables[table] ??= []);
+        if (!rows.some((row) => row[onConflict] === values[onConflict])) rows.push({ ...values });
+        return { error: null };
+      },
       delete: () => {
         remove = true;
         return query;
@@ -62,6 +68,8 @@ export function createTestClient(tables: Partial<Record<TableName, TestRow[]>>):
       // Timestamps only: null is never later than anything, as in SQL.
       gt: (column: string, value: string) =>
         where((row) => typeof row[column] === "string" && Date.parse(row[column]) > Date.parse(value)),
+      lt: (column: string, value: string) =>
+        where((row) => typeof row[column] === "string" && Date.parse(row[column]) < Date.parse(value)),
       maybeSingle: async () => ({ data: run().data[0] ?? null, error: null }),
       then: (resolve: (result: ReturnType<typeof run>) => unknown) => resolve(run()),
     };

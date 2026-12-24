@@ -32,9 +32,10 @@ const INTRO_EMBEDS_MAX = DISCORD_LIMITS.embedTotalCharacters - 500;
 
 // Shows whether the opener has a linked StreamWizard account, and who, so staff
 // can match the ticket to a StreamWizard user instead of just a Discord handle.
+// Everyone in the ticket reads this: anything more is in web-admin, on the user's page.
 function accountFieldValue(opener: TicketOpenerProfile | null): string {
   if (!opener) return "❌ Not linked";
-  return `✅ Linked — **${opener.name}**${opener.email ? ` (${opener.email})` : ""}`;
+  return `✅ Linked — **${opener.name}**`;
 }
 
 const claimedByValue = (ticket: DiscordTicket) =>

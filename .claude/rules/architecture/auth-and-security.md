@@ -66,7 +66,7 @@ Every caller proves who it is with its own credential, scoped to what it may do.
 | An admin's AI agent → rest-api `/api/cms-drafts/*` | a key that admin made in web-admin (`swcms_<id>_<secret>`): shown once, 90 days at most, only its SHA-256 stored | `middleware/agent-key-auth.ts`, for every request, with no cache. `cms_agent_key_works` in SQL is the one rule for whether it works: not turned off, not past its end, and the owner is an admin right now whose account isn't banned or deleted. The functions that write check the key again and run as the database role `cms_agent`, which can add a draft or a proposed change, and can't publish, change or delete a post. An unknown, ended or turned-off key gets the same answer |
 | web-admin → discord-bot HTTP | 60-second service token, scope `discord-guilds`, audience `discord-bot` (the old `DISCORD_BOT_INTERNAL_SECRET` is still accepted until SW-494's follow-up removes it) | `src/http/middleware/service-auth.ts`, public keys in `DISCORD_BOT_SERVICE_JWKS` |
 
-Every web-streamwizard server action except `login()` / `logout()` starts with `tryAuthContext()`.
+Every web-streamwizard server action except `login()` / `logout()` starts with `tryAuthContext()`. An action on the account itself that must also work without a Twitch link, such as deleting it, starts with `tryUser()`.
 
 **Pages of ours that frame each other** (the CMS editor and its draft preview) talk with `postMessage`. Read a message only through a helper that checks the window, the exact origin and the shape (`readMessage` in `@repo/schemas/cms-preview-messages`), and post to an exact origin, never `"*"`. A message can ask for a refresh, say what is on screen, or point at a place in the post, which only moves the cursor, scrolls or marks. It never changes content, never carries a token, and carries no more text than the first 80 characters of the block it points at.
 
@@ -102,6 +102,7 @@ Every web-streamwizard server action except `login()` / `logout()` starts with `
 ## Rules for new code
 
 - **Check a `?next=` or return address with `safeNextPath`** (`@repo/supabase/auth/safe-next-path`) before redirecting to it, and again wherever it is read back, cookies included. web-admin uses `adminReturnPath` (`lib/auth/return-path.ts`), which also refuses the sign-in pages.
+- **Taking a sign-in method off an account goes through Supabase Auth** (`auth.unlinkIdentity`), or through `admin_remove_discord_sign_in` for an admin, which Auth has no call for. The last method always stays, and so does the Twitch account the channel belongs to (trigger on `auth.identities`). Removing one ends no sessions; `endAllSessions()` (`@repo/supabase/next/sign-out`) does.
 - **"Supabase didn't answer" is not "signed out".** `isAuthOutage` (`@repo/supabase/auth/auth-outage`) tells them apart. Refuse in both cases; only the second one asks for a new sign-in.
 - **A new ws-server action** gets a new scope in `SERVICE_SCOPES` and is granted per service in `SERVICE_POLICY`. Every service signs with its own key; never share one.
 - **A browser that needs a ws-server credential gets a service token from its app's server**, minted per dial after the app's own auth check (like `monitor`). Signing keys and shared secrets never go in a `NEXT_PUBLIC_*` variable or a client bundle.

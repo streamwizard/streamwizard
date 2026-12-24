@@ -103,9 +103,13 @@ async function autoReplyTags(message: Message<true>, ticket: TrackedTicket): Pro
 /** An edit, pin or unfurl of a message in a ticket channel. Rows the archive never saw are left for the reconcile. */
 export async function archiveMessageUpdate(message: Message | PartialMessage): Promise<void> {
   if (!message.guildId) return;
-  if (!(await findOpenTicket(message.guildId, message.channelId))) return;
+  const ticket = await findOpenTicket(message.guildId, message.channelId);
+  if (!ticket) return;
   const full = message.partial ? await message.fetch().catch(() => null) : message;
   if (!full) return;
+  // The opener deleted their account, which emptied the bot's posts in the
+  // archive. The card in Discord still holds their form, so it isn't copied again.
+  if (ticket.openerId === "deleted" && full.author.bot) return;
 
   try {
     await updateArchivedMessage(supabase, full.id, {
