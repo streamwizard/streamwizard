@@ -74,6 +74,21 @@ export async function getTwitchUserIdByUserId(client: DBClient, userId: string):
   return data?.twitch_user_id?.trim() || null;
 }
 
+/**
+ * Whether we hold a Twitch login for the user, which they give on the website.
+ * Reads that there is one, never the login itself. Throws on a failed read.
+ */
+export async function hasTwitchLogin(client: DBClient, userId: string): Promise<boolean> {
+  const { data, error } = await client
+    .from("integrations_twitch")
+    .select("user_id")
+    .eq("user_id", userId)
+    .not("access_token_ciphertext", "is", null)
+    .maybeSingle();
+  if (error) throw error;
+  return data !== null;
+}
+
 export async function updateTwitchTokens(
   client: DBClient,
   userId: string,

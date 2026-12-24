@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createClient } from "@supabase/supabase-js";
 import { createTestClient } from "../../lib/test-client";
 import type { Database } from "../../types/supabase";
-import { getTwitchIntegrationByBroadcasterId, hasProfile, updateTwitchTokens } from "./user";
+import { getTwitchIntegrationByBroadcasterId, hasProfile, hasTwitchLogin, updateTwitchTokens } from "./user";
 
 const tokens = {
   access_token_ciphertext: "a",
@@ -53,6 +53,18 @@ describe("hasProfile", () => {
     const failing = clientAnswering(() => Response.json({ message: "boom" }, { status: 500 }));
     await expect(hasProfile(failing, "u1")).rejects.toMatchObject({ message: "boom" });
   });
+});
+
+test("hasTwitchLogin: only for this account's own row, and only with a login in it", async () => {
+  const client = createTestClient({
+    integrations_twitch: [
+      { user_id: "u1", access_token_ciphertext: "encrypted" },
+      { user_id: "u2", access_token_ciphertext: null },
+    ],
+  });
+  expect(await hasTwitchLogin(client, "u1")).toBe(true);
+  expect(await hasTwitchLogin(client, "u2")).toBe(false);
+  expect(await hasTwitchLogin(client, "u3")).toBe(false);
 });
 
 describe("getTwitchIntegrationByBroadcasterId", () => {
