@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { reportError } from "@repo/sentry";
+import { codeOnlyError } from "../../lib/code-only-error";
 import type { Database } from "../../types/supabase";
 import { endOlderNodeKeys, linkNodeByReplacementKey } from "../obs-nodes/node-keys";
 
@@ -12,13 +13,22 @@ type IngestNodeSecretColumn =
   | "control_secret_iv"
   | "control_secret_tag";
 
+/** Read only where needed (ready_at: getActiveIngestNodeHosts and the fleet
+ *  overview; the StreamWizard Live ones: ./regions and listIngestNodes), so
+ *  every other read works on a database without the column. */
+type IngestNodeNewerColumn = "ready_at" | "region_id" | "live_port" | "plugin_host" | "plugin_port" | "ingest_version";
+
 /**
  * An ingest node as admin pages and the node itself see it: no claim hash, no
- * control-secret columns. Nor ready_at: only getActiveIngestNodeHosts and the
- * fleet overview need it, and every other read then works on a database without
- * the column.
+ * control-secret columns.
  */
-export type IngestNode = Omit<IngestNodeRow, IngestNodeSecretColumn | "ready_at">;
+export type IngestNode = Omit<IngestNodeRow, IngestNodeSecretColumn | IngestNodeNewerColumn>;
+
+/** An ingest node on the admin page. */
+export type ListedIngestNode = IngestNode & {
+  /** The build its ingest reported last, null before the first report. Undefined on a database without the column. */
+  ingest_version?: string | null;
+};
 
 /**
  * Every ingest_nodes column except the claim-token hash and the encrypted
@@ -49,7 +59,13 @@ export interface IngestNodeClaimFields {
   claim_token_expires_at: string;
 }
 
-export async function listIngestNodes(client: DBClient): Promise<{ data: IngestNode[] | null; error: string | null }> {
+export async function listIngestNodes(client: DBClient): Promise<{ data: ListedIngestNode[] | null; error: string | null }> {
+  const withVersion = await client
+    .from("ingest_nodes")
+    .select(`${INGEST_NODE_COLUMNS}, ingest_version`)
+    .order("created_at", { ascending: false });
+  // undefined_column: a database without ingest_version yet.
+  if (withVersion.error?.code !== "42703") return { data: withVersion.data, error: withVersion.error?.message ?? null };
   const { data, error } = await client
     .from("ingest_nodes")
     .select(INGEST_NODE_COLUMNS)
@@ -269,20 +285,26 @@ export async function lookupIngestNodeByApiKeyHash(
   return data.node_id;
 }
 
-/** Self-reported by the node itself once it actually has a Tailscale IP --
- *  at /claim time (deferred-join case) the node hasn't joined the tailnet
- *  yet, since the auth key it needs to join comes back IN the claim
- *  response, so tailscale_ip is unknown until after that response lands. */
-export async function updateIngestNodeTailscaleIp(
+/** What a linked node reports about itself after the claim. */
+export interface IngestNodeSelfReport {
+  /** Unknown at the claim of a node that joins the tailnet later: the auth key it needs for that is in the claim's answer. */
+  tailscale_ip?: string;
+  /** The build of its ingest (the image tag), whenever it changes. */
+  ingest_version?: string;
+}
+
+/** Stores what the node reported. Throws the database's error code only: the row holds the node's addresses. */
+export async function updateIngestNodeSelfReport(
   client: DBClient,
   id: string,
-  tailscaleIp: string,
-): Promise<{ data: IngestNode | null; error: string | null }> {
+  report: IngestNodeSelfReport,
+): Promise<IngestNode> {
   const { data, error } = await client
     .from("ingest_nodes")
-    .update({ tailscale_ip: tailscaleIp })
+    .update(report)
     .eq("id", id)
     .select(INGEST_NODE_COLUMNS)
     .single();
-  return { data, error: error?.message ?? null };
+  if (error) throw codeOnlyError(error);
+  return data;
 }

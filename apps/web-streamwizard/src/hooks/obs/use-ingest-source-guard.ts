@@ -4,14 +4,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { useObsWebSocket } from "@repo/obs-web";
 import { listOutputKeys } from "@/actions/irl/ingest-output-keys";
-import { ingestPullStreamId } from "@/lib/obs/obs-irl";
+import { feedStatus, type IngestFeed, ingestFeedOf, isFeedSourceKind, putFeedBack } from "@/lib/obs/ingest-feed";
 import type { IngestSourceAlertState, IngestSourceProblem } from "@/types/obs";
 
 type Obs = ReturnType<typeof useObsWebSocket>;
 
 type UseIngestSourceGuardOptions = {
   obs: Obs;
-  /** The ingest node's host; a source pulling from it is an ingest source. */
+  /** The ingest node's host; a Media Source pulling from it is an ingest source. */
   obsPullHost: string;
   /** Off during the guided setup, which puts a missing source back by itself. */
   enabled: boolean;
@@ -22,12 +22,12 @@ const MAX_KNOWN_SOURCES = 200;
 
 // Warns when an ingest source stops feeding OBS, and offers to undo it:
 //  - removed: taken out of a scene → put the same source back in that scene
-//  - broken: its URL no longer pulls one of the user's feeds → put the last
-//    working URL back
-// Ingest sources are recognised by the feed they pull, not their name: the
-// Ingest tab lets people name them and put them in any scene. Only sources
-// seen working are watched, so a source that never had a valid URL is left
-// alone.
+//  - broken: it no longer shows one of the user's feeds → put the last working
+//    one back
+// Ingest sources are Media Sources and the sources of our OBS plugin. They are
+// recognised by the feed they show, not their name: people can name them and
+// put them in any scene. Only sources seen working are watched, so one that
+// never had a feed is left alone.
 //
 // Runs in every window that holds an OBS connection (the dashboard and the
 // OBS viewer window), each showing its own warning. Putting the source back
@@ -40,6 +40,7 @@ export function useIngestSourceGuard({ obs, obsPullHost, enabled }: UseIngestSou
     getInputSettings,
     setInputSettings,
     addMediaSourceToScene,
+    addStreamwizardSourceToScene,
     addExistingSourceToScene,
     sceneHasSource,
   } = obs;
@@ -48,19 +49,19 @@ export function useIngestSourceGuard({ obs, obsPullHost, enabled }: UseIngestSou
   const [state, setStateValue] = useState<IngestSourceAlertState>("hidden");
   const [problem, setProblemValue] = useState<IngestSourceProblem | null>(null);
   const stateRef = useRef<IngestSourceAlertState>("hidden");
-  // The problem being shown plus the working URL to restore.
-  const problemRef = useRef<{ problem: IngestSourceProblem; url: string } | null>(null);
-  // Read by the URL check, which finishes after awaits; keeps that effect
+  // The problem being shown plus the working feed to restore.
+  const problemRef = useRef<{ problem: IngestSourceProblem; feed: IngestFeed } | null>(null);
+  // Read by the feed check, which finishes after awaits; keeps that effect
   // from re-running (and re-reading OBS) whenever the guard turns on or off.
   const activeRef = useRef(active);
   useEffect(() => {
     activeRef.current = active;
   }, [active]);
-  // Ingest source name → the last URL it pulled a real feed from. Kept after
+  // Ingest source name → the last of the user's feeds it showed. Kept after
   // a source disappears, so a removal (which only names the source) can
   // still be recognised and put back with the same feed.
-  const knownIngestRef = useRef(new Map<string, string>());
-  const outputKeysRef = useRef<Set<string> | null>(null);
+  const knownIngestRef = useRef(new Map<string, IngestFeed>());
+  const outputKeysRef = useRef<{ id: string; output_key: string }[] | null>(null);
 
   const setState = useCallback((next: IngestSourceAlertState) => {
     stateRef.current = next;
@@ -68,8 +69,8 @@ export function useIngestSourceGuard({ obs, obsPullHost, enabled }: UseIngestSou
   }, []);
 
   const show = useCallback(
-    (next: IngestSourceProblem, url: string) => {
-      problemRef.current = { problem: next, url };
+    (next: IngestSourceProblem, feed: IngestFeed) => {
+      problemRef.current = { problem: next, feed };
       setProblemValue(next);
       setState("open");
     },
@@ -82,45 +83,45 @@ export function useIngestSourceGuard({ obs, obsPullHost, enabled }: UseIngestSou
     setState("hidden");
   }, [setState]);
 
-  // The user's output keys, the only stream ids that carry a feed. Loaded
-  // again when a URL names one we haven't seen (a key made since).
+  // The user's output keys, the only ones that carry a feed. Loaded again when
+  // a source names one we haven't seen (a key made since).
   const loadOutputKeys = useCallback(async (force: boolean) => {
     if (outputKeysRef.current && !force) return outputKeysRef.current;
     const { data } = await listOutputKeys();
-    if (data) outputKeysRef.current = new Set(data.map((key) => key.output_key));
-    return outputKeysRef.current ?? new Set<string>();
+    if (data) outputKeysRef.current = data;
+    return outputKeysRef.current ?? [];
   }, []);
 
-  // Re-read every media source's URL whenever the scene list changes (OBS
+  // Re-read what every such source shows whenever the scene list changes (OBS
   // refreshes it on adds, removals, renames and settings changes).
   useEffect(() => {
     if (status !== "open") return;
-    const mediaSources = new Set<string>();
+    const sources = new Map<string, IngestFeed["inputKind"]>();
     for (const items of Object.values(sceneItems)) {
-      for (const item of items) if (item.inputKind === "ffmpeg_source") mediaSources.add(item.sourceName);
+      for (const { sourceName, inputKind } of items) if (isFeedSourceKind(inputKind)) sources.set(sourceName, inputKind);
     }
     let cancelled = false;
     (async () => {
-      const settings = await getInputSettings([...mediaSources]);
+      const settings = await getInputSettings([...sources.keys()]);
       let keys = await loadOutputKeys(false);
       let reloaded = false;
       if (cancelled) return;
       const known = knownIngestRef.current;
 
-      for (const name of mediaSources) {
+      for (const [name, inputKind] of sources) {
         if (!settings[name]) continue;
-        const input = settings[name].input;
-        const url = typeof input === "string" ? input : "";
-        const streamId = ingestPullStreamId(url, obsPullHost);
-        if (streamId && !keys.has(streamId) && !reloaded) {
+        const feed = ingestFeedOf(inputKind, settings[name]);
+        let feedIs = feedStatus(feed, obsPullHost, keys);
+        if (feedIs === "unknown" && !reloaded) {
           keys = await loadOutputKeys(true);
           reloaded = true;
           if (cancelled) return;
+          feedIs = feedStatus(feed, obsPullHost, keys);
         }
 
-        if (streamId && keys.has(streamId)) {
+        if (feedIs === "mine") {
           known.delete(name);
-          known.set(name, url);
+          known.set(name, feed);
           const shown = problemRef.current;
           if (shown?.problem.kind === "broken" && shown.problem.sourceName === name && stateRef.current !== "restoring") {
             close();
@@ -129,9 +130,11 @@ export function useIngestSourceGuard({ obs, obsPullHost, enabled }: UseIngestSou
         }
 
         const lastWorking = known.get(name);
-        if (!lastWorking || url === lastWorking) continue;
-        // Reported at once: OBS's properties dialog only saves a media
-        // source's URL on OK, never per keystroke.
+        // Another kind of source under the same name isn't the one that worked.
+        if (!lastWorking || lastWorking.inputKind !== inputKind || lastWorking.value === feed.value) continue;
+        // Reported at once: OBS's properties dialog only saves a media source's
+        // URL on OK, never per keystroke, and the plugin's feed is a pick from
+        // a list.
         const shown = problemRef.current?.problem;
         const alreadyShown = shown?.kind === "broken" && shown.sourceName === name;
         if (activeRef.current && !alreadyShown) show({ kind: "broken", sourceName: name }, lastWorking);
@@ -150,18 +153,11 @@ export function useIngestSourceGuard({ obs, obsPullHost, enabled }: UseIngestSou
     if (!shown || stateRef.current === "restoring") return;
     setState("restoring");
     try {
-      const { problem: target, url } = shown;
-      if (target.kind === "broken") {
-        await setInputSettings(target.sourceName, { input: url });
-      } else {
-        try {
-          await addMediaSourceToScene(target.sceneName, target.sourceName, url);
-        } catch {
-          // The source still exists in another scene (OBS names are unique),
-          // so put that one back in this scene instead.
-          await addExistingSourceToScene(target.sceneName, target.sourceName);
-        }
-      }
+      await putFeedBack(
+        { setInputSettings, addMediaSourceToScene, addStreamwizardSourceToScene, addExistingSourceToScene },
+        shown.problem,
+        shown.feed,
+      );
       close();
       toast.success("Your feed is back in OBS.");
     } catch {
@@ -169,7 +165,7 @@ export function useIngestSourceGuard({ obs, obsPullHost, enabled }: UseIngestSou
       // something the user fixes, not something we report.
       setState("failed");
     }
-  }, [setInputSettings, addMediaSourceToScene, addExistingSourceToScene, setState, close]);
+  }, [setInputSettings, addMediaSourceToScene, addStreamwizardSourceToScene, addExistingSourceToScene, setState, close]);
 
   const leave = useCallback(() => {
     // Leaving a broken link alone means it's not ours to watch any more.
@@ -181,8 +177,8 @@ export function useIngestSourceGuard({ obs, obsPullHost, enabled }: UseIngestSou
   useEffect(() => {
     if (!active) return;
     return onSceneItemRemoved(({ sceneName, sourceName }) => {
-      const url = knownIngestRef.current.get(sourceName);
-      if (url) show({ kind: "removed", sceneName, sourceName }, url);
+      const feed = knownIngestRef.current.get(sourceName);
+      if (feed) show({ kind: "removed", sceneName, sourceName }, feed);
     });
   }, [active, onSceneItemRemoved, show]);
 

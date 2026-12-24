@@ -10,6 +10,7 @@ import {
   getUserAssetQuotaMb,
   isActiveSubscriptionOfUser,
   usersWithActiveSubscription,
+  usersWithPlan,
 } from "./subscriptions";
 
 // The rows come from the database test of public.plan_counts(), so the rule in
@@ -67,6 +68,11 @@ describe("planCounts", () => {
 });
 
 describe("who has a plan", () => {
+  test("the users who may keep what is running", async () => {
+    expect([...(await usersWithPlan(client, userIds, "cloud_obs"))]).toEqual(holders);
+    expect((await usersWithPlan(client, userIds, "ingest_server")).size).toBe(0);
+  });
+
   test("the storage quota of a plan", async () => {
     expect(await usersWith((id) => getUserAssetQuotaMb(client, id))).toEqual(holders);
   });

@@ -7,6 +7,7 @@ describe("actionArea", () => {
   it("reads the part of the product from every way a tag is written", () => {
     expect(actionArea("workflows.save")).toBe("workflows");
     expect(actionArea("actions/ingest-keys")).toBe("irl");
+    expect(actionArea("irl: reset delay")).toBe("irl");
     expect(actionArea("actions/user/setup-blocker")).toBe("account");
     expect(actionArea("node-token: sign")).toBe("cloud_obs");
     expect(actionArea("clips: sync request")).toBe("clips");
@@ -23,6 +24,7 @@ describe("actionArea", () => {
       if (file.endsWith(".test.ts")) continue;
       const code = await Bun.file(join(actions, file)).text();
       for (const [, tag] of code.matchAll(/\b(?:toActionError|(?:report|count)ActionError)\([^;]*?,\s*["`]([a-z][^"`]*)["`]/g)) tags.add(tag!);
+      for (const [, tag] of code.matchAll(/\bconst TAG = "([^"]+)"/g)) tags.add(tag!);
     }
     expect(tags.size).toBeGreaterThan(30);
     expect([...tags].filter((tag) => actionArea(tag) === "other")).toEqual([]);

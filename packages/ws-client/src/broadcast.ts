@@ -145,6 +145,20 @@ export function endIngestSessionOnWs(sessionId: string, config: BroadcastConfig)
   );
 }
 
+/**
+ * Asks the node of a running ingest session to put a delay that grew by itself
+ * back to where the session started. ws-server answers 404 for a session that
+ * isn't running and 503 when the node isn't connected.
+ */
+export function resetIngestLatencyOnWs(sessionId: string, config: BroadcastConfig): Promise<BroadcastResult> {
+  return postScoped(
+    `/internal/ingest-sessions/${encodeURIComponent(sessionId)}/reset-latency`,
+    "ingest-sessions",
+    {},
+    config,
+  );
+}
+
 /** Closes every live ws-server socket of an ingest node (after it was deleted). */
 export function revokeIngestNodeSockets(nodeId: string, config: BroadcastConfig): Promise<BroadcastResult> {
   return postScoped(`/internal/ingest-nodes/${encodeURIComponent(nodeId)}/revoke`, "revoke", {}, config);

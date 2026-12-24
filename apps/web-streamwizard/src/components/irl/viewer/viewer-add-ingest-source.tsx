@@ -63,7 +63,7 @@ export function ViewerAddIngestSource({ obs, canInteract, obsPullHost }: ViewerA
           ) : keys.length === 0 ? (
             <DropdownMenuItem asChild>
               <Link href="/dashboard/irl/ingest" target="_blank" rel="noopener">
-                Make an ingest key first
+                Make a stream key first
               </Link>
             </DropdownMenuItem>
           ) : (

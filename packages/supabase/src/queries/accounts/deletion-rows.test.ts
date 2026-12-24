@@ -58,6 +58,28 @@ describe("deleteTicketFiles", () => {
   });
 });
 
+describe("deleteDiagnosticsFiles", () => {
+  it("removes the account's own folder and no other", async () => {
+    const removed: string[] = [];
+    const listed: string[] = [];
+    const bucket = {
+      list: async (folder: string) => {
+        listed.push(folder);
+        const inside: Record<string, string[]> = { u1: ["SWD-AAAA-AAAA"], "u1/SWD-AAAA-AAAA": ["info.txt.gz", "app-log.txt.gz"] };
+        return { data: (inside[folder] ?? []).map((name) => ({ name })), error: null };
+      },
+      remove: async (paths: string[]) => {
+        removed.push(...paths);
+        return { data: [], error: null };
+      },
+    };
+    const client = { storage: { from: () => bucket } } as unknown as SupabaseClient<Database>;
+    await accountDeletionRows(client).deleteDiagnosticsFiles("u1");
+    expect(removed).toEqual(["u1/SWD-AAAA-AAAA/info.txt.gz", "u1/SWD-AAAA-AAAA/app-log.txt.gz"]);
+    expect(listed.every((folder) => folder.startsWith("u1"))).toBe(true);
+  });
+});
+
 describe("getAuthUser", () => {
   it("tells a missing account apart from a failed read", async () => {
     expect(await authClient([404]).rows.getAuthUser("u1")).toBeNull();

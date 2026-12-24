@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { createTestClient } from "../../lib/test-client";
 import {
   NODE_INSTANCE_COLUMNS,
   getObsInstanceByIdForNode,
@@ -7,6 +8,7 @@ import {
   listObsInstancesByNode,
   listObsInstancesByUserOnNode,
   listRunningObsInstancesByNode,
+  listUserInstanceNodes,
   updateObsInstanceByContainerIdForNode,
   updateObsInstanceForNode,
 } from "./instances";
@@ -55,6 +57,22 @@ describe("node-facing instance queries", () => {
       expect(selects).toEqual([NODE_INSTANCE_COLUMNS]);
     });
   }
+});
+
+it("listUserInstanceNodes lists the user's own instances, with their node", async () => {
+  const own = { user_id: "u1", updated_at: "2026-12-01T00:00:00Z" };
+  const client = createTestClient({
+    obs_instances: [
+      { ...own, id: "i1", status: "running", node_id: "n1", obs_nodes: { api_url: "http://n1.example.org:3000" } },
+      { ...own, id: "i2", status: "stopped", node_id: "n2", obs_nodes: { api_url: null } },
+      { ...own, id: "i3", user_id: "u2", status: "running", node_id: "n1", obs_nodes: null },
+    ],
+  });
+  const updatedAt = own.updated_at;
+  expect(await listUserInstanceNodes(client, "u1")).toEqual([
+    { id: "i1", status: "running", updatedAt, nodeId: "n1", apiUrl: "http://n1.example.org:3000" },
+    { id: "i2", status: "stopped", updatedAt, nodeId: "n2", apiUrl: null },
+  ]);
 });
 
 describe("isObsInstanceLimitError", () => {

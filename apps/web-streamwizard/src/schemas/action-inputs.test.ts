@@ -68,6 +68,7 @@ describe("cloud OBS", () => {
   test("node tokens need a uuid instance and a streamer scope", () => {
     expect(mintNodeTokenSchema.safeParse({ instanceId: ID, scope: "files" }).success).toBe(true);
     expect(mintNodeTokenSchema.safeParse({ instanceId: ID, scope: "admin:instances" }).success).toBe(false);
+    expect(mintNodeTokenSchema.safeParse({ instanceId: ID, scope: "obs:command" }).success).toBe(false);
     expect(mintNodeTokenSchema.safeParse({ instanceId: "i-1", scope: "files" }).success).toBe(false);
   });
 

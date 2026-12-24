@@ -107,8 +107,22 @@ export const IngestStatsPayloadSchema = z
     retrans_pct: z.number().optional(),
     /** How long the ingest holds the stream back to repair it, in ms. */
     latency_ms: z.number().optional(),
+    /** Where latency_ms started. Only for a session whose delay may grow by itself. */
+    latency_start_ms: z.number().optional(),
     /** How the feed is doing: "live", "degraded", "down" or "recovering". Only swl sessions have one. */
     feed_state: z.string().optional(),
+    // The picture, in this window. Only swl, from the first picture on.
+    /** Video frames shown per second. */
+    fps: z.number().optional(),
+    frames_lost: z.number().optional(),
+    /** The longest time without a new picture. A freeze that goes on keeps growing. */
+    freeze_ms: z.number().optional(),
+    /** The video bitrate the ingest asks the phone for now, and the lowest it asks for. Only swl. */
+    target_kbps: z.number().optional(),
+    floor_kbps: z.number().optional(),
+    /** The connections the phone sends over (Wi-Fi, SIMs), and how many of them work now. Only swl and srtla. */
+    links: z.number().optional(),
+    links_alive: z.number().optional(),
   })
   .loose();
 

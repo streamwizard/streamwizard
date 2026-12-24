@@ -30,6 +30,8 @@ beforeEach(() => {
   app.post("/webhooks/twitch/eventsub", (c) => c.body(null, 401));
   app.post("/api/obs-nodes/claim", (c) => c.body(null, 401));
   app.post("/api/ingest-nodes/claim", (c) => c.body(null, 401));
+  app.post("/api/obs-plugin/sessions", (c) => c.body(null, 401));
+  app.all("/api/live/sessions", (c) => c.json({ error: "Unauthorized" }, 401));
 });
 
 async function hit(path: string, headers: Record<string, string>, method = "GET") {
@@ -72,6 +74,23 @@ describe("bruteForceProtection (SW-482)", () => {
       expect(await hit("/api/ingest-nodes/claim", twitch, "POST")).toBe(401);
     }
     expect(await hit("/api/public", twitch)).toBe(200);
+  });
+});
+
+describe("bruteForceProtection and the OBS plugin routes", () => {
+  it("a plugin's 401s never lock its address out of the phone routes", async () => {
+    const home = { "cf-connecting-ip": "198.51.100.20" };
+    for (let i = 0; i < 10; i++) {
+      expect(await hit("/api/obs-plugin/sessions", { ...home, authorization: badToken() }, "POST")).toBe(401);
+    }
+    expect(await hit("/api/public", home)).toBe(200);
+    // The phone routes at that address still count their own 401s.
+    for (let i = 0; i < 3; i++) {
+      expect(await hit("/api/live/sessions", { ...home, authorization: badToken() }, "POST")).toBe(401);
+    }
+    expect(await hit("/api/public", home)).toBe(429);
+    // An address the phone routes locked out still reaches the plugin routes.
+    expect(await hit("/api/obs-plugin/sessions", home, "POST")).toBe(401);
   });
 });
 

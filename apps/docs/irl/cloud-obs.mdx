@@ -9,18 +9,24 @@ import IrlComingSoon from '/snippets/irl-coming-soon.mdx';
 <IrlComingSoon />
 
 Head to **Dashboard → IRL → Cloud OBS**. First visit shows a guided setup with
-five steps. It creates your stream key, boots your container, and wires the
+six steps. It creates your stream key, boots your container, and wires the
 ingest into OBS for you.
 
 <Steps>
-  <Step title="Create an ingest key">
-    Give it a label, something like `phone`, and hit **Create key**. This is
-    the key your phone or encoder authenticates with. You get one key; if it
-    ever leaks, rotate it from the [Ingest keys page](/irl/cloud-obs#your-ingest-urls)
-    and the old one stops working immediately.
+  <Step title="Connect Twitch for your stream key">
+    Your cloud OBS goes live with your own Twitch stream key. Twitch only hands
+    it over when you say yes, so you connect once. Already connected? Then this
+    step is done.
+  </Step>
+  <Step title="Create your StreamWizard stream key">
+    Give it a label, something like `phone`, and select **Create key**. This is
+    the key your phone or encoder streams to us with, not your Twitch stream
+    key. You get one key; if it ever leaks, rotate it from the
+    [Stream keys page](/irl/cloud-obs#your-stream-key-and-urls) and the old one
+    stops working immediately.
 
-    <Frame caption="The guided setup as it first loads.">
-      <img src="/images/irl/onboarding-01-stepper-empty.png" alt="Cloud OBS guided setup, step 1 active" />
+    <Frame caption="The guided setup with Twitch connected. Your stream key is next.">
+      <img src="/images/irl/onboarding-01-stepper-empty.png" alt="Cloud OBS guided setup with six steps: Twitch is connected and Create your StreamWizard stream key is next" />
     </Frame>
   </Step>
   <Step title="Launch your cloud container">
@@ -29,7 +35,7 @@ ingest into OBS for you.
     on the next step.
 
     <Frame caption="Key created, launch unlocked.">
-      <img src="/images/irl/onboarding-02-key-created.png" alt="Key created, Launch Cloud OBS button unlocked" />
+      <img src="/images/irl/onboarding-02-key-created.png" alt="The new stream key hidden behind dots, with the Launch Cloud OBS button unlocked" />
     </Frame>
   </Step>
   <Step title="OBS boots inside it">
@@ -68,12 +74,13 @@ ingest into OBS for you.
   </Step>
 </Steps>
 
-## Your ingest URLs
+## Your stream key and URLs
 
-**Dashboard → IRL → Ingest keys** shows the two URLs for your key:
+**Dashboard → IRL → Stream keys** shows your key and the two URLs that go with
+it:
 
-- `srt://<your-server>:8888?streamid=<key>` for single-connection setups
-- SRTLA on port 5000 for bonded setups
+- `srt://<your-server>:8888` for one connection
+- `srtla://<your-server>:5000` for bonded setups
 
 Which one goes in your phone: see [SRT or SRTLA](/irl/irl-pro#srt-or-srtla).
 The key itself is shown once, right after you create or rotate it, and sent
@@ -81,8 +88,11 @@ to you on Discord if your account is linked. We only keep a fingerprint of it,
 so copy it into your encoder then. Lost it? Rotate the key from this page and
 you get a new one; rotating or deleting stops the old key immediately.
 
-<Frame caption="The Ingest keys page with both URLs.">
-  <img src="/images/irl/onboarding-08-ingest-keys-page.png" alt="Ingest keys page" />
+The page also turns on an SRT passphrase and lists your recent streams.
+[Stream keys](/irl/ingest-keys) has all of it.
+
+<Frame caption="The Stream keys page with both URLs.">
+  <img src="/images/irl/stream-keys-page.png" alt="Stream keys page" />
 </Frame>
 
 ## The container

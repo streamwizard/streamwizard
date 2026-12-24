@@ -112,7 +112,7 @@ export function AppSidebar({
                   <SidebarMenuButton asChild isActive={pathname.startsWith("/dashboard/irl/ingest")}>
                     <Link data-record="true" href="/dashboard/irl/ingest" onClick={closeMobile}>
                       <Radio className="mr-2 h-4 w-4" />
-                      Ingest
+                      Stream keys
                     </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>

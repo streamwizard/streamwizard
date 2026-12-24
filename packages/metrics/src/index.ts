@@ -20,6 +20,7 @@ export { trackBackupPoll, type BackupPollMetrics } from "./backup-metrics";
 export { JOB_ACTIVE_REPORT_MS, trackJobActive, trackJobRun } from "./job-metrics";
 export { trackIngestNodeHealth, trackIngestStream, type IngestNodeHealthPoint, type IngestStreamSample } from "./ingest-metrics";
 export { trackCmsEvent, type CmsEvent } from "./cms-metrics";
+export { trackLiveApiError, type LiveApiAction, type LiveApiError } from "./live-api-metrics";
 
 // Query (read) exports — server-only, InfluxDB read path
 export { runFluxQuery, assertValidFluxDuration } from "./query-client";
@@ -28,6 +29,7 @@ export * from "./queries/http-queries";
 export * from "./queries/system-queries";
 export * from "./queries/obs-queries";
 export * from "./queries/obs-output-queries";
+export * from "./queries/live-diagnostics-queries";
 export * from "./queries/alert-queries";
 export * from "./queries/eventsub-queries";
 export * from "./queries/supabase-platform-queries";

@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { randomBytes } from "crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { createAnsweringClient } from "../../lib/test-client";
 import type { Database } from "../../types/supabase";
 
-// Dummy key for the output-key tests, set before the crypto module first reads it.
+// Dummy key for the output-key and passphrase tests, set before the crypto module first reads it.
 process.env.TOKEN_ENCRYPTION_KEY ??= randomBytes(32).toString("hex");
 
 const { encryptToken } = await import("../../crypto");
@@ -11,9 +12,8 @@ const { getOutputKeysForKey, getStreamKeyOwner, hashStreamKey, setIngestKeysActi
 const { endOpenIngestSessionsForNode, getValidIngestSession } = await import("./node-sessions");
 
 /**
- * An ingest key only opens a session while its owner holds a plan that may
- * start things, and a plan change turns a user's keys off or on without
- * deleting them.
+ * An ingest key only opens a session while its owner holds a plan that counts,
+ * and a plan change turns a user's keys off or on without deleting them.
  */
 
 type Row = Record<string, unknown>;
@@ -68,6 +68,14 @@ function fakeClient(tables: Record<string, Row[]>) {
           filters.push((row) => valueOf(row, column) === value);
           return chain;
         },
+        gt: (column: string, value: string) => {
+          filters.push((row) => new Date(valueOf(row, column) as string) > new Date(value));
+          return chain;
+        },
+        lt: (column: string, value: string) => {
+          filters.push((row) => new Date(valueOf(row, column) as string) < new Date(value));
+          return chain;
+        },
         or: (expr: string) => {
           filters.push((row) => expr.split(",").some((term) => orTermMatches(row, term)));
           return chain;
@@ -99,6 +107,13 @@ function failingOn(table: string, tables: Record<string, Row[]>) {
     },
   } as unknown as SupabaseClient<Database>;
 }
+
+/** The stored columns of an SRT passphrase. */
+function storedPassphrase(passphrase: string) {
+  const { ciphertext, iv, authTag } = encryptToken(passphrase);
+  return { srt_passphrase_ciphertext: ciphertext, srt_passphrase_iv: iv, srt_passphrase_tag: authTag };
+}
+const UNREADABLE = { ...storedPassphrase("a-made-up-passphrase"), srt_passphrase_tag: randomBytes(16).toString("base64") };
 
 const DAY = 24 * 60 * 60 * 1000;
 const inDays = (days: number) => new Date(Date.now() + days * DAY).toISOString();
@@ -154,7 +169,32 @@ describe("getStreamKeyOwner", () => {
       key_id: "key-1",
       label: "Camera 1",
       key_prefix: "sk-live",
+      srt_passphrase: null,
     });
+  });
+
+  test("a key's SRT passphrase comes along decrypted", async () => {
+    Object.assign(keys[0]!, storedPassphrase("a-made-up-passphrase"));
+    const client = fakeClient({ ingest_stream_keys: keys, user_subscriptions: [subscription()] });
+    expect(await getStreamKeyOwner(client, "sk-live", "cloud_obs")).toMatchObject({ srt_passphrase: "a-made-up-passphrase" });
+  });
+
+  test("a passphrase that can't be decrypted throws instead of answering that there is none", async () => {
+    Object.assign(keys[0]!, UNREADABLE);
+    const client = fakeClient({ ingest_stream_keys: keys, user_subscriptions: [subscription()] });
+    await expect(getStreamKeyOwner(client, "sk-live", "cloud_obs")).rejects.toThrow();
+  });
+
+  test("a key still opens on a database without the passphrase columns", async () => {
+    const { client, requests } = createAnsweringClient([
+      { error: { code: "42703" } },
+      { data: [{ id: "key-1", user_id: "u1", label: "Camera 1", stream_key_prefix: "sk-live" }] },
+      { data: [{ user_id: "u1" }] },
+    ]);
+    expect(await getStreamKeyOwner(client, "sk-live", "cloud_obs")).toMatchObject({ key_id: "key-1", srt_passphrase: null });
+    for (const request of requests.slice(0, 2)) {
+      expect(request.params).toMatchObject({ stream_key_hash: `eq.${hashStreamKey("sk-live")}`, is_active: "eq.true" });
+    }
   });
 
   test("a trialing plan with a period still running opens", async () => {
@@ -178,11 +218,11 @@ describe("getStreamKeyOwner", () => {
     expect(await getStreamKeyOwner(client, "sk-live", "cloud_obs")).toBeNull();
   });
 
-  test("past_due and canceled plans are refused", async () => {
-    for (const status of ["past_due", "canceled"]) {
-      const client = fakeClient({ ingest_stream_keys: keys, user_subscriptions: [subscription({ status })] });
-      expect(await getStreamKeyOwner(client, "sk-live", "cloud_obs")).toBeNull();
-    }
+  test("a canceled plan is refused, a past_due one is left to the caller", async () => {
+    const owner = (status: string) =>
+      getStreamKeyOwner(fakeClient({ ingest_stream_keys: keys, user_subscriptions: [subscription({ status })] }), "sk-live", "cloud_obs");
+    expect(await owner("canceled")).toBeNull();
+    expect(await owner("past_due")).not.toBeNull();
   });
 
   test("a plan for another product is refused", async () => {
@@ -274,8 +314,10 @@ describe("getValidIngestSession", () => {
           user_id: "u1",
           key_id: "key-1",
           node_id: "node-1",
+          protocol: "srt",
           ended_at: null,
           stream_key_prefix: "aaaaaaaa",
+          live_session_id: null,
           ingest_stream_keys: { is_active: true, stream_key_prefix: "aaaaaaaa", ...key },
           ...session,
         },
@@ -287,7 +329,31 @@ describe("getValidIngestSession", () => {
     getValidIngestSession(fakeClient(rows), sessionId, nodeId, "cloud_obs");
 
   test("an open session on the current key is valid", async () => {
-    expect(await check(tables())).toEqual({ user_id: "u1", key_id: "key-1" });
+    expect(await check(tables())).toEqual({ user_id: "u1", key_id: "key-1", srt_passphrase: null });
+  });
+
+  test("the key's current SRT passphrase comes along decrypted; one that can't be decrypted throws", async () => {
+    expect(await check(tables({}, storedPassphrase("a-made-up-passphrase")))).toMatchObject({
+      srt_passphrase: "a-made-up-passphrase",
+    });
+    await expect(check(tables({}, UNREADABLE))).rejects.toThrow();
+  });
+
+  test("a session stays valid on a database without the passphrase columns", async () => {
+    const session = { user_id: "u1", key_id: "key-1", protocol: "srt", stream_key_prefix: "aaaaaaaa" };
+    const { client, requests } = createAnsweringClient([
+      { error: { code: "42703" } },
+      { data: [{ ...session, ingest_stream_keys: { is_active: true, stream_key_prefix: "aaaaaaaa" } }] },
+      { data: [{ user_id: "u1" }] },
+    ]);
+    expect(await getValidIngestSession(client, "session-1", "node-1", "cloud_obs")).toEqual({
+      user_id: "u1",
+      key_id: "key-1",
+      srt_passphrase: null,
+    });
+    for (const request of requests.slice(0, 2)) {
+      expect(request.params).toMatchObject({ id: "eq.session-1", node_id: "eq.node-1", ended_at: "is.null" });
+    }
   });
 
   test("a key rotated since the session opened ends its validity", async () => {
@@ -315,39 +381,70 @@ describe("getValidIngestSession", () => {
   test("an owner whose plan ended is not valid", async () => {
     expect(await check(tables({}, {}, []))).toBeNull();
     expect(await check(tables({}, {}, [subscription({ status: "canceled" })]))).toBeNull();
+    expect(await check(tables({}, {}, [subscription({ status: "past_due", current_period_end: inDays(-1) })]))).toBeNull();
+  });
+
+  test("one failed payment (past_due) leaves it valid", async () => {
+    expect(await check(tables({}, {}, [subscription({ status: "past_due", current_period_end: inDays(20) })]))).not.toBeNull();
+  });
+
+  /** `tables()` for a phone's session, on a live session. */
+  const phone = (live: Row = {}, session: Row = {}, key: Row = {}) => ({
+    ...tables({ protocol: "swl", live_session_id: "live-1", ...session }, key),
+    live_sessions: [{ id: "live-1", ended_at: null, revoked_at: null, expires_at: inDays(1), ...live }],
+  });
+
+  test("a phone's session is valid only while its live session is open", async () => {
+    expect(await check(phone())).not.toBeNull();
+    for (const over of [{ revoked_at: inDays(-1) }, { ended_at: inDays(-1) }, { expires_at: inDays(-1) }]) {
+      expect(await check(phone(over))).toBeNull();
+    }
+  });
+
+  test("a phone's session is over once its live session was cleaned up", async () => {
+    expect(await check(phone({}, { live_session_id: null }))).toBeNull();
+  });
+
+  test("a phone's session gets no SRT passphrase, and doesn't need a readable one", async () => {
+    for (const stored of [storedPassphrase("a-made-up-passphrase"), UNREADABLE]) {
+      expect(await check(phone({}, {}, stored))).toEqual({ user_id: "u1", key_id: "key-1", srt_passphrase: null });
+    }
   });
 
   test("a failed query throws instead of answering that the session is not valid", async () => {
-    for (const table of ["ingest_sessions", "user_subscriptions"]) {
+    for (const table of ["ingest_sessions", "live_sessions", "user_subscriptions"]) {
       await expect(
-        getValidIngestSession(failingOn(table, tables()), "session-1", "node-1", "cloud_obs"),
+        getValidIngestSession(failingOn(table, phone()), "session-1", "node-1", "cloud_obs"),
       ).rejects.toMatchObject({ message: "connection refused" });
     }
   });
 });
 
 describe("endOpenIngestSessionsForNode", () => {
+  const ASKED = new Date("2026-11-02T12:00:00.000Z");
+  const before = { started_at: "2026-11-02T09:00:00.000Z", ended_at: null as string | null };
   const sessions = () => [
-    { id: "open-1", user_id: "u1", node_id: "node-1", ended_at: null as string | null },
-    { id: "open-2", user_id: "u2", node_id: "node-1", ended_at: null },
-    { id: "ended", user_id: "u1", node_id: "node-1", ended_at: "2026-11-02T10:00:00.000Z" },
-    { id: "other-node", user_id: "u1", node_id: "node-2", ended_at: null },
+    { ...before, id: "open-1", user_id: "u1", node_id: "node-1" },
+    { ...before, id: "open-2", user_id: "u2", node_id: "node-1" },
+    { ...before, id: "ended", user_id: "u1", node_id: "node-1", ended_at: "2026-11-02T10:00:00.000Z" },
+    { ...before, id: "other-node", user_id: "u1", node_id: "node-2" },
+    { ...before, id: "came-in-since", user_id: "u1", node_id: "node-1", started_at: "2026-11-02T12:00:01.000Z" },
   ];
 
-  test("ends that node's open sessions and leaves the rest alone", async () => {
+  test("ends that node's open sessions from before it asked and leaves the rest alone", async () => {
     const rows = sessions();
-    const ended = await endOpenIngestSessionsForNode(fakeClient({ ingest_sessions: rows }), "node-1");
+    const ended = await endOpenIngestSessionsForNode(fakeClient({ ingest_sessions: rows }), "node-1", ASKED);
     expect(ended.map((s) => [s.id, s.user_id])).toEqual([
       ["open-1", "u1"],
       ["open-2", "u2"],
     ]);
     expect(rows.slice(0, 2).every((row) => row.ended_at !== null)).toBe(true);
-    expect(rows.slice(2).map((row) => row.ended_at)).toEqual(["2026-11-02T10:00:00.000Z", null]);
+    expect(rows.slice(2).map((row) => row.ended_at)).toEqual(["2026-11-02T10:00:00.000Z", null, null]);
   });
 
   test("throws on a database error", async () => {
     await expect(
-      endOpenIngestSessionsForNode(failingOn("ingest_sessions", { ingest_sessions: sessions() }), "node-1"),
+      endOpenIngestSessionsForNode(failingOn("ingest_sessions", { ingest_sessions: sessions() }), "node-1", ASKED),
     ).rejects.toMatchObject({ message: "connection refused" });
   });
 });

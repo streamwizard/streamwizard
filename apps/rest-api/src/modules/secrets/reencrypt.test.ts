@@ -88,6 +88,12 @@ function twitchRow(id: string, access: string, refresh: string): Row {
   };
 }
 
+/** A row whose encrypted value sits in the columns `<prefix>_ciphertext`, `_iv` and `_tag`. */
+function encryptedRow(id: string, prefix: string, plaintext: string): Row {
+  const { ciphertext, iv, tag } = legacyValue(plaintext);
+  return { id, [`${prefix}_ciphertext`]: ciphertext, [`${prefix}_iv`]: iv, [`${prefix}_tag`]: tag };
+}
+
 let tables: Record<string, Row[]>;
 
 beforeEach(() => {
@@ -127,6 +133,21 @@ describe("reencryptSecrets", () => {
     const a = tables.integrations_twitch![0]!;
     expect(decryptToken(a.access_token_ciphertext!, a.access_token_iv!, a.access_token_tag!)).toBe("access-a");
     expect(decryptToken(a.refresh_token_ciphertext!, a.refresh_token_iv!, a.refresh_token_tag!)).toBe("refresh-a");
+  });
+
+  test.each([
+    ["ingest_stream_keys", "srt_passphrase"],
+    ["live_sessions", "secret"],
+    ["plugin_sessions", "secret"],
+  ])("moves %s.%s to the current key", async (table, prefix) => {
+    const row = encryptedRow("row-1", prefix, "made-up-secret");
+    const report = await reencryptSecrets(fakeClient({ [table]: [row] }), { dryRun: false });
+
+    expect(report.keyIdsBefore[`${table}.${prefix}`]).toEqual({ legacy: 1 });
+    expect(report.reencrypted).toBe(1);
+    const stored = row[`${prefix}_ciphertext`]!;
+    expect(tokenKeyId(stored)).toBe("k2");
+    expect(decryptToken(stored, row[`${prefix}_iv`]!, row[`${prefix}_tag`]!)).toBe("made-up-secret");
   });
 
   test("encrypts plaintext output keys and clears the plaintext", async () => {

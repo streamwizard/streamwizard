@@ -9,6 +9,7 @@ import { cors } from "hono/cors";
 import { Sentry } from "@/sentry";
 import { env } from "@/env";
 import { supabase } from "@repo/supabase";
+import { hasTwitchLogin } from "@repo/supabase/queries/users/user";
 import { createApiErrorHandler } from "@/middleware/error-handler";
 import { securityMiddleware } from "@/middleware/security";
 import { supabaseMiddleware } from "@/middleware/auth";
@@ -23,7 +24,11 @@ import { createCmsDraftRoutes } from "@/modules/cms-drafts/routes";
 import { draftStore, findAgentKey, noteAgentKeyUsed } from "@/modules/cms-drafts/store";
 import { eventsubRoutes } from "@/modules/eventsub/routes";
 import { ingestNodeRoutes } from "@/modules/ingest-nodes/routes";
+import { diagnosticsIntake } from "@/modules/live-diagnostics/intake";
+import { createLiveDiagnosticsRoutes } from "@/modules/live-diagnostics/routes";
+import { liveSessionRoutes } from "@/modules/live-sessions/routes";
 import { obsNodeRoutes } from "@/modules/obs-nodes/routes";
+import { obsPluginRoutes } from "@/modules/obs-plugin/routes";
 import { clipSyncRoutes } from "@/modules/streams/routes";
 import { internalBackups, proxmoxWebhook } from "@/routes/backups";
 import { createEmailPreferenceRoutes } from "@/modules/email-preferences/routes";
@@ -142,6 +147,10 @@ export function createApp(backgroundJobs: () => BackgroundJob[]): Hono {
   // Same rationale as above, for ingest-server's install script.
   app.route("/api/ingest-nodes", ingestNodeRoutes);
 
+  // The StreamWizard plugin in OBS, with its plugin token: no browser and no
+  // Supabase session either.
+  app.route("/api/obs-plugin", obsPluginRoutes);
+
   // Drafts of an admin's AI agent, with a key of its own. Before the "/api/*"
   // middleware as well: no browser calls it, and a user session means nothing here.
   app.route("/api/cms-drafts", createCmsDraftRoutes({ store: draftStore, find: findAgentKey, onUsed: noteAgentKeyUsed }));
@@ -170,8 +179,15 @@ export function createApp(backgroundJobs: () => BackgroundJob[]): Hono {
   // The signed-in user's own auto switcher (place, frozen time, hold) for the phone app (SWIRL-491).
   app.route("/api/auto-switcher", userAutoSwitcherRoutes);
 
-  // "Delete account" in the phone app: the same steps as on the website.
-  app.route("/api/account", createAccountRoutes({ deleteAccount }));
+  // The signed-in user's account in the phone app: whether it is set up, and
+  // "Delete account" with the same steps as on the website.
+  app.route("/api/account", createAccountRoutes({ deleteAccount, isSetUp: (userId) => hasTwitchLogin(supabase, userId) }));
+
+  // The StreamWizard Live phone app: its sessions, and the account's Cloud OBS.
+  app.route("/api/live", liveSessionRoutes);
+
+  // The diagnostics someone sends us from the StreamWizard Live app.
+  app.route("/api/live/diagnostics", createLiveDiagnosticsRoutes(diagnosticsIntake));
 
   return app;
 }

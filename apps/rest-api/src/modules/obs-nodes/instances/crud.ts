@@ -5,10 +5,12 @@ import {
   getUserActiveSubscriptionId,
   isActiveSubscriptionOfUser,
   usersWithActiveSubscription,
+  usersWithPlan,
 } from "@repo/supabase/queries/subscriptions/subscriptions";
 import { listBannedUserIds } from "@repo/supabase/queries/users/banned-accounts";
 import { env } from "@/env";
-import { launchSubscriptionId, unentitledInstanceIds } from "@/modules/obs-nodes/instances/cloud-obs-plan";
+import { mayBeLiveFromCloudObs } from "@/modules/live-sessions/running-stream";
+import { launchSubscriptionId, unentitledInstanceIds, usersWhoKeepRunning } from "@/modules/obs-nodes/instances/cloud-obs-plan";
 import { checkInstanceCreateToken, type CreateTokenCheck } from "@/modules/obs-nodes/instances/instance-create-token";
 import type { InsertInstanceInput, UpdateInstanceInput } from "@/modules/obs-nodes/schemas";
 import { instanceDeleted } from "@/modules/obs-nodes/instances/events";
@@ -29,17 +31,22 @@ export function countActiveInstances(nodeId: string): Promise<number> {
   return countActiveObsInstancesForNode(supabase, nodeId);
 }
 
-// Running instances on this node whose owner has lost their Cloud OBS plan or
-// is banned. The node polls this and stops them, which covers a grant that
-// simply expires (no event fires for that) and an instance that was still
-// starting, and backs up the stop web-admin sends on a revoke or a ban. A
-// lookup failure throws (a 500), never an empty "stop nothing" or a full
-// "stop everything" answer.
+// Running instances on this node whose owner has lost their Cloud OBS plan, is
+// past_due and not live, or is banned. The node polls this and stops them, which
+// covers a grant that simply expires (no event fires for that), a past_due user
+// whose stream is over and an instance that was still starting, and backs up the
+// stop web-admin sends on a revoke or a ban. A lookup failure throws (a 500),
+// never an empty "stop nothing" or a full "stop everything" answer.
 export async function listUnentitledInstances(nodeId: string): Promise<string[]> {
   const running = await listRunningObsInstancesByNode(supabase, nodeId);
   return unentitledInstanceIds(
     running,
-    (userIds) => usersWithActiveSubscription(supabase, userIds, "cloud_obs"),
+    (userIds) =>
+      usersWhoKeepRunning(userIds, {
+        mayStart: (ids) => usersWithActiveSubscription(supabase, ids, "cloud_obs"),
+        hasPlan: (ids) => usersWithPlan(supabase, ids, "cloud_obs"),
+        mayBeLive: mayBeLiveFromCloudObs,
+      }),
     (userIds) => listBannedUserIds(supabase, userIds),
   );
 }

@@ -18,6 +18,7 @@ const AREAS: Record<string, ActionArea> = {
   "ingest-keys": "irl",
   "ingest-output-keys": "irl",
   "auto-switcher": "irl",
+  irl: "irl",
   "cloud-obs": "cloud_obs",
   "node-token": "cloud_obs",
   discord: "discord",

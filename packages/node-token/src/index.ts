@@ -12,9 +12,11 @@ import {
 
 export {
   ADMIN_NODE_SCOPES,
+  BROWSER_NODE_SCOPES,
   NODE_TOKEN_SIGNERS,
   USER_NODE_SCOPES,
   type AdminNodeScope,
+  type BrowserNodeScope,
   type NodeTokenScope,
   type UserNodeScope,
 } from "./policy";

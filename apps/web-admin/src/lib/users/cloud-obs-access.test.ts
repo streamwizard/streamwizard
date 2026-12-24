@@ -25,7 +25,7 @@ mock.module("@repo/sentry", () => ({ ...realSentry, reportError: () => {} }));
 const realSubscriptions = await import("@repo/supabase/queries/subscriptions/subscriptions");
 mock.module("@repo/supabase/queries/subscriptions/subscriptions", () => ({
   ...realSubscriptions,
-  usersWithActiveSubscription: async (_client: unknown, userIds: string[], productId: string) => {
+  usersWithPlan: async (_client: unknown, userIds: string[], productId: string) => {
     if (broken.has("plan")) fail("plan");
     expect(productId).toBe("cloud_obs");
     return new Set(hasPlan ? userIds : []);

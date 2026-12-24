@@ -2,7 +2,7 @@ import { LegalNotice } from "@/components/legal/legal-notice";
 import { LEGAL_CONTACT_EMAIL } from "@/lib/public/legal";
 import Link from "next/link";
 
-const LAST_UPDATED = "23 December 2026";
+const LAST_UPDATED = "24 December 2026";
 const LINK_CLASS =
   "text-foreground underline underline-offset-4 hover:text-muted-foreground transition-colors";
 const LIST_CLASS =
@@ -99,6 +99,7 @@ export function DataDeletionContent() {
             server and in storage.
           </li>
           <li>IRL GPS readings, ingest keys and ingest session history.</li>
+          <li>The diagnostics you sent from the StreamWizard Live app.</li>
           <li>
             Our Twitch EventSub subscriptions for your channel.
           </li>

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { IngestStatsPayloadSchema } from "./streamwizard-events";
 import {
   botBroadcastMessageSchema,
   botNodeScopedMessageSchema,
@@ -64,6 +65,20 @@ describe("ingest-node frames", () => {
     for (const kind of ["ingest_stats", "ingest_stats_now"]) {
       expect(ingestNodeMessageSchema.parse({ kind, ...sample, stats: { kbps: 4500, feed_state: 1 } })).toEqual({ kind, ...sample } as never);
       expect(ingestNodeMessageSchema.safeParse({ kind, ...sample, feed_state: "x".repeat(33) }).success).toBe(false);
+    }
+  });
+
+  test("a sample keeps its picture, bitrate and link numbers, from the node to the room", () => {
+    const stats = {
+      kbps: 630, latency_ms: 3000, latency_start_ms: 2000, fps: 29.5, frames_lost: 2, freeze_ms: 800,
+      target_kbps: 1800, floor_kbps: 500, links: 2, links_alive: 1,
+    };
+    const frame = { kind: "ingest_stats", session_id: ID, protocol: "swl", stats, feed_state: "degraded" };
+    expect(ingestNodeMessageSchema.parse(frame)).toEqual(frame as never);
+    const payload = { session_id: ID, protocol: "swl", ...stats, feed_state: "degraded" };
+    expect(IngestStatsPayloadSchema.parse(payload)).toEqual(payload as never);
+    for (const key of Object.keys(stats)) {
+      expect(IngestStatsPayloadSchema.safeParse({ ...payload, [key]: "1" }).success).toBe(false);
     }
   });
 
@@ -145,5 +160,16 @@ describe("consumer frames", () => {
     expect(ingestSessionEndedPayloadSchema.parse({ session_id: ID, node_id: ID, extra: 1 })).toEqual({ session_id: ID, node_id: ID });
     expect(ingestSessionEndedPayloadSchema.safeParse({ session_id: "x" }).success).toBe(false);
     expect(ingestSessionEndedPayloadSchema.safeParse(null).success).toBe(false);
+  });
+
+  test("session ended carries a reason we know; another one reads as absent", () => {
+    for (const reason of ["stopped", "idle", "expired", "replaced"] as const) {
+      expect(ingestSessionEndedPayloadSchema.parse({ session_id: ID, reason }).reason).toBe(reason);
+    }
+    for (const reason of ["exploded", null, 5]) {
+      const parsed = ingestSessionEndedPayloadSchema.parse({ session_id: ID, reason });
+      expect(parsed).toEqual({ session_id: ID });
+      expect(parsed.reason).toBeUndefined();
+    }
   });
 });

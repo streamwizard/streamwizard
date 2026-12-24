@@ -368,7 +368,7 @@ export function DeckContent({
             {/* Stream toggle */}
             <Button
               variant={obs.isStreaming ? "destructive" : "default"}
-              disabled={!canInteract || obs.togglingStream}
+              disabled={(!canInteract && !obs.isStreaming) || obs.togglingStream}
               onClick={() => void setStreamingFromButton(obs)}
               className={cn(deckButtonClass, "w-full")}
             >

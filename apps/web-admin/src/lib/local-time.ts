@@ -47,6 +47,20 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
+// Making a formatter takes far longer than using one, and a list can hold
+// thousands of times.
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
+function write(date: Date, parts: Intl.DateTimeFormatOptions, timeZone?: string): string {
+  // What toLocaleString() says; a formatter throws.
+  if (Number.isNaN(date.getTime())) return "Invalid Date";
+  const options = { ...parts, timeZone };
+  const key = JSON.stringify(options);
+  let formatter = formatters.get(key);
+  if (!formatter) formatters.set(key, (formatter = new Intl.DateTimeFormat("en-GB", options)));
+  return formatter.format(date);
+}
+
 interface FormatOptions {
   now?: number;
   /** The reader's own zone when left out. */
@@ -69,7 +83,6 @@ export function formatLocalTime(
     return formatLocalTime(date, "monthDay", { now, timeZone });
   }
   const parts = FORMATS[format];
-  const yearOf = (value: Date) => value.toLocaleDateString("en-GB", { ...YEAR, timeZone });
-  const otherYear = parts.day !== undefined && yearOf(date) !== yearOf(new Date(now));
-  return date.toLocaleString("en-GB", { ...parts, ...(otherYear && YEAR), timeZone });
+  const otherYear = parts.day !== undefined && write(date, YEAR, timeZone) !== write(new Date(now), YEAR, timeZone);
+  return write(date, otherYear ? { ...parts, ...YEAR } : parts, timeZone);
 }

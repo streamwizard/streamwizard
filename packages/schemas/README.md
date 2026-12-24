@@ -20,7 +20,8 @@ There is no `.` entry. Import the file you need by subpath (`"./*": "./src/*.ts"
 - `@repo/schemas/auto-switcher/settings`: the new switcher's settings (place or own values), `resolveSettings` and `convertLegacyConfig` from the old columns.
 - `@repo/schemas/auto-switcher/constants`: the places and sensitivity presets, their wording and the default chat notices, with no Zod at runtime (safe for marketing pages).
 - `@repo/schemas/auto-switcher/form`: the switcher settings form schema and its defaults, the place-only form, and the row a save writes (`autoSwitcherFormToRow`, `autoSwitcherPresetToRow`), old columns included.
-- `@repo/schemas/redact`: `redact` takes secrets and IP addresses out of free text before it is stored.
+- `@repo/schemas/redact`: secrets and IP addresses in free text. `redact` (and `redactLine`, which cuts a long line first) takes them out before the text is stored or shown to staff; `holdsSecret` finds the ones that must not be in a text at all.
+- `@repo/schemas/live-diagnostics`: `DIAGNOSTICS_REF` and `DIAGNOSTICS_FILE_NAME`, the reference id and the file names of a diagnostics bundle of the Live app.
 - `@repo/schemas/widgets/<file>`: widget data and fixtures: `test-events` (the editor's Test buttons), `demo-events`, `simulator-steps`, `credits`, `stream-labels`, the Monaco declarations `editor-declarations` (generated) and `editor-lib-declarations`, and `session-token`: the token a custom widget's script gets for the widget API (derived by the page that embeds it, checked by web-overlay).
 
 ## Usage

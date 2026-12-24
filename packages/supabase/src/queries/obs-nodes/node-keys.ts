@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { reportError } from "@repo/sentry";
 import type { Database } from "../../types/supabase";
+import { revokeCloudPluginTokensOfNode } from "../obs-plugin/cloud-plugin-tokens";
 
 type DBClient = SupabaseClient<Database>;
 
@@ -15,7 +16,8 @@ type DBClient = SupabaseClient<Database>;
  *
  * A revoked node is `disabled` and has no keys. A replacement makes it
  * `pending`, and the first use of that key `linked` again: until then nothing
- * is sent to a node that can't sign in.
+ * is sent to a node that can't sign in. The plugin tokens an OBS node got with
+ * its key work without the key, so a revoke ends them as well.
  */
 export type KeyedNode = "obs" | "ingest";
 
@@ -54,7 +56,7 @@ export async function listNodeKeyStates(client: DBClient, kind: KeyedNode): Prom
   return states;
 }
 
-/** Ends every key of a node and takes it out of use. False when there is no such node. */
+/** Ends every key of a node, and an OBS node's plugin tokens, and takes it out of use. False when there is no such node. */
 export async function revokeNodeKeys(client: DBClient, kind: KeyedNode, nodeId: string): Promise<boolean> {
   // The status first: it refuses the keys by itself, so a delete that fails leaves nothing open.
   const nodes =
@@ -64,6 +66,7 @@ export async function revokeNodeKeys(client: DBClient, kind: KeyedNode, nodeId: 
   const { data, error } = await nodes.eq("id", nodeId).select("id").maybeSingle();
   if (error) throw error;
   if (!data) return false;
+  if (kind === "obs") await revokeCloudPluginTokensOfNode(client, nodeId);
   await deleteKeys(client, kind, nodeId);
   return true;
 }

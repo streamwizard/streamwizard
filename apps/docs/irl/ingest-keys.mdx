@@ -1,17 +1,18 @@
 ---
-title: "Ingest keys"
-description: "The private address your phone or encoder streams to, and the URLs that go with it."
+title: "Stream keys"
+description: "The key and the URLs your phone or encoder streams to StreamWizard with, and the SRT passphrase that encrypts your video."
 tag: "Soon"
 ---
 
-import OverlayUrlWarning from '/snippets/overlay-url-warning.mdx';
 import IrlComingSoon from '/snippets/irl-coming-soon.mdx';
 
 <IrlComingSoon />
 
-Your ingest key is how StreamWizard knows an incoming feed is yours. You paste
-it into your encoder, point that encoder at one of the two URLs here, and your
+Your stream key is how StreamWizard knows an incoming feed is yours. You paste
+it into your app or encoder, point that at one of the two URLs here, and your
 IRL feed arrives in your cloud OBS.
+
+This is not your Twitch stream key. It only works on our servers.
 
 <Warning>
 Your stream key is a password. Anyone who has it can stream as you. Don't show
@@ -21,25 +22,34 @@ has leaked.
 
 ## Before you start
 
-- Ingest keys are part of cloud OBS. Without it, **IRL** doesn't appear in the
+- Stream keys are part of cloud OBS. Without it, **IRL** doesn't appear in the
   sidebar.
 
 ## Make your key
 
 <Steps>
-  <Step title="Open the ingest page">
-    Go to **IRL → Ingest**.
+  <Step title="Open the stream keys page">
+    Go to **IRL → Stream keys**.
   </Step>
   <Step title="Name it and create it">
-    Give it a label so you recognise it later, like `Belabox` or `phone`, then
-    select **Create key**.
+    Give it a name you recognise later, like `BELABOX` or `phone`, then select
+    **Create key**.
   </Step>
-  <Step title="Copy your settings">
-    Three fields appear: an **SRT URL**, an **SRTLA URL** and a **Stream ID**.
-    The Stream ID is your key, and you only see it once. Paste it into your
-    encoder before you leave the page. We keep a fingerprint of it, not the key.
+  <Step title="Copy your key">
+    Your key shows in the **Stream key** field, hidden behind dots. Copy it
+    into your app before you leave the page: this is the only time you see it.
+    We keep a fingerprint of the key, not the key itself.
+  </Step>
+  <Step title="Copy the URL">
+    Take the **SRT URL** or the **SRTLA URL** from **Server URL**. Below that,
+    **Set up your app** shows which field gets what in Larix, IRL Pro, Moblin
+    and BELABOX.
   </Step>
 </Steps>
+
+<Frame caption="The stream keys page. Once you leave it, a key only shows its first characters.">
+  <img src="/images/irl/stream-keys-page.png" alt="Stream keys page with the incoming stream, a stream key, the SRT passphrase and the server URLs" />
+</Frame>
 
 You get one key. That's deliberate: there's nothing to manage and nothing to
 mix up. Lost it, or need a new one? [Rotate](#rotating-and-deleting) the one
@@ -52,16 +62,44 @@ you have. The two URLs stay on the page.
 | One connection, one modem | The **SRT URL**, on port 8888 |
 | Bonded, several connections at once | The **SRTLA URL**, on port 5000 |
 
-Belabox, Moblin and IRLToolkit all bond, so they take the SRTLA URL. Both URLs
+BELABOX, Moblin and IRLToolkit all bond, so they take the SRTLA URL. Both URLs
 take the same key.
 
-Most encoders have a separate field for the URL and for the stream ID. Paste
-the stream ID into the field called **streamid**. If your encoder only gives
-you one box, put them together:
+Most apps have one field for the URL and one for the key. The field for the key
+is often called **streamid**. If your app only gives you one box, put them
+together:
 
 ```
-srt://your-host:8888?streamid=your-stream-id
+srt://your-host:8888?streamid=your-stream-key
 ```
+
+## Encrypt your video with an SRT passphrase
+
+An SRT passphrase encrypts your video on its way to us. An app then needs the
+passphrase as well as the key, so a leaked key alone isn't enough to stream as
+you. It's optional, and off until you turn it on.
+
+<Steps>
+  <Step title="Pick a passphrase">
+    Under **SRT passphrase**, select **Generate**. You can also type your own:
+    16 to 79 characters, no spaces. Don't use your stream key, or a password
+    you use anywhere else.
+  </Step>
+  <Step title="Save it">
+    Select **Save** and confirm it. The panel now says **On**.
+  </Step>
+  <Step title="Put it in your app">
+    Copy it into the passphrase field of the connection in your app. Unlike
+    your key, you can come back and copy it again.
+  </Step>
+</Steps>
+
+Not every app has a passphrase field, and some only have one for SRT and not
+for SRTLA. If yours has none, leave the passphrase off: with it on, that app
+can't connect.
+
+Turn it on, change it or turn it off while you're live, and your stream ends
+within about a minute. So do it before you go live.
 
 ## Getting the key onto your phone
 
@@ -70,41 +108,51 @@ account](/discord) first, and StreamWizard sends you the key as a DM when you
 create it, and again each time you rotate it.
 
 The DM hides the key behind a spoiler, so you can open it on stream without
-showing it.
+showing it. Your SRT passphrase is never in it.
 
 ## Watching the feed come in
 
-**Live ingest status** at the top of the page shows what's actually arriving:
+**Incoming stream** at the top of the page shows what's actually arriving:
 
 - **Bitrate**, always.
-- **RTT**, **packet loss** and a **bandwidth estimate** on SRT and SRTLA.
+- **Round trip**, **Lost packets** and a **Bandwidth estimate** on everything
+  but RTMP.
+- **Delay**, only when the delay of your stream can grow by itself. On a bad
+  connection it grows, so there's more time to repair the picture. **Reset
+  delay** puts it back to where it started.
 
-A badge rates the connection as **good**, **unstable** or **poor connection**
+A badge rates the connection as **Good**, **Unstable** or **Poor connection**
 based on round-trip time and loss.
 
 <Note>
-The stats update about every two seconds while you're pushing a feed, and clear
-to **No active stream right now** if nothing arrives for six seconds. They
-don't reconnect on their own, so if the card goes quiet while you know you're
-streaming, refresh the page.
+The numbers update every second while a feed comes in, and clear to **No stream
+coming in right now** if nothing arrives for six seconds. The card doesn't
+reconnect on its own, so if it says **Disconnected**, refresh the page.
 </Note>
+
+**Recent streams** lists your last five SRT and SRTLA streams: when they
+started, how long they took and their average bitrate.
 
 ## Rotating and deleting
 
 **Rotate** replaces the key in place. It asks first, because the old key stops
-authenticating straight away: anything still using it fails the next time it
-reconnects. Update your encoder before you next go live.
+working right away. Put the new one in your app before you next go live.
 
-**Delete** needs a confirmation, because any encoder using that key stops
-working immediately and it can't be undone.
+**Delete** asks first too. It can't be undone, and the key's recent streams go
+with it. You can't delete a key while it's streaming: end the stream first.
 
 ## If it doesn't work
 
 <AccordionGroup>
-  <Accordion title="Your encoder won't connect">
-    Check the stream ID went into the **streamid** field rather than into the
-    URL, and that a bonded encoder is using the SRTLA URL on port 5000 rather
-    than the SRT URL on 8888.
+  <Accordion title="Your app won't connect">
+    Check that the key went into the **streamid** field rather than into the
+    URL, and that a bonded app uses the SRTLA URL on port 5000 rather than the
+    SRT URL on 8888. Turned on an SRT passphrase? Then your app needs it too.
+    Changed it just now? Give your app one more try.
+  </Accordion>
+  <Accordion title="The page says Stream server not set up yet">
+    There's no server to stream to right now. The URLs show up on the page when
+    there is one. Your key stays the same.
   </Accordion>
   <Accordion title="The Discord DM never arrived">
     It's only sent when you create or rotate a key, to the Discord account you
@@ -113,11 +161,15 @@ working immediately and it can't be undone.
   </Accordion>
   <Accordion title="Everything is disabled">
     If your subscription payment is overdue you can still read the page, but
-    creating, rotating and deleting are switched off until it's settled. You
-    can still copy the URLs.
+    creating, rotating and deleting are switched off until it's settled, and so
+    is changing the passphrase. You can still copy the URLs.
   </Accordion>
   <Accordion title="The key says Never used">
     Nothing has connected with it yet. That's expected on a key you just made.
+  </Accordion>
+  <Accordion title="The key says Turned off">
+    This happens when your plan ends, and nothing can connect with the key
+    then. Got a new plan and it's still off? [Tell us](/troubleshooting/contact-support).
   </Accordion>
 </AccordionGroup>
 
