@@ -1,3 +1,4 @@
+import { networkOf } from "@repo/client-address";
 import { supabase } from "@repo/supabase";
 import {
   getPluginInstanceByTokenHash,
@@ -22,6 +23,7 @@ import { hashPluginToken, readPluginToken } from "@/modules/obs-plugin/token";
  * An address counts only the calls whose token doesn't work: the cloud OBS
  * instances of one node share an address, and one with a dead token must not
  * stop the others. `address` names the count; renewing and ending share one.
+ * An IPv6 address counts together with the rest of its /64 (networkOf).
  */
 const CALLS = {
   create: { address: "create", perInstance: 6 },
@@ -138,7 +140,7 @@ export async function authorizePlugin(
 
   const { address, perInstance } = CALLS[call];
   const countForInstance = (id: string) => callsOfInstance.take([{ key: `${call}:${id}`, limit: perInstance }]);
-  const addressKey = `${address}:${ip}`;
+  const addressKey = `${address}:${networkOf(ip)}`;
   let countedForAddress = false;
 
   // Every limit counts before the lookup, so calls over a limit cost no read.

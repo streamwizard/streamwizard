@@ -57,3 +57,27 @@ export function clientAddress(headers: Headers, peer: string | null | undefined)
 export function nextClientAddress(headers: Headers): string {
   return clientAddress(headers, "127.0.0.1");
 }
+
+/**
+ * What a limit per address counts a caller by: an IPv4 address as it is, an
+ * IPv6 address by its first 64 bits. One connection usually gets that whole
+ * range and picks its own address in it. The ingest node counts the same way
+ * (crates/ingest/src/ratelimit.rs).
+ */
+export function networkOf(address: string): string {
+  const ipv4InIpv6 = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address)?.[1];
+  if (ipv4InIpv6) return ipv4InIpv6;
+  if (isIP(address) !== 6) return address;
+
+  const groupsOf = (part: string) => (part ? part.split(":") : []);
+  const [start = "", end] = address.split("::");
+  const groups = groupsOf(start);
+  if (end !== undefined) {
+    // "::" stands for the zeros that make it eight groups. An IPv4 address at the end counts for two.
+    const rest = groupsOf(end);
+    const zeros = 8 - groups.length - rest.length - (end.includes(".") ? 1 : 0);
+    groups.push(...Array<string>(zeros).fill("0"), ...rest);
+  }
+  const network = groups.slice(0, 4).map((group) => Number.parseInt(group, 16).toString(16));
+  return `${network.join(":")}::/64`;
+}

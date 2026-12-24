@@ -15,6 +15,9 @@ A Next.js app doesn't get the socket's address. There, use `nextClientAddress(aw
 - `CF-Connecting-IP` counts only when that step is Cloudflare or a machine on our own network.
 - Without a proxy (local development, calls between containers) it is the socket's address.
 
+For a limit per address there is `networkOf(address)`: an IPv4 address as it is, an IPv6 address by its first
+64 bits, because one connection usually gets that whole range. rest-api's `/api/obs-plugin` counts by it.
+
 Cloudflare's address ranges are in `src/cloudflare-ranges.ts`. They hardly ever change. When Cloudflare
 adds one, add it there: until then every visitor behind that range counts as one address.
 

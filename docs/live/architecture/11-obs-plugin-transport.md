@@ -175,8 +175,10 @@ back; only the cloud path is built now (SWIRL-219, 221, 222, 223).
   `{"feeds":[{"id","name"}]}` of the account, no keys; the same 401, 403
   and 429 as the session routes, `Cache-Control: no-store`. Limits a
   minute: per instance 6 creates, 10 renews, 10 ends and 30 feed lists;
-  per IP 120 calls with a token that doesn't work, for create, for renew
-  and end together, and for feeds. rest-api remembers a dead token for 5 s
+  per IP (an IPv6 /64 counts as one) 120 calls with a token that doesn't
+  work, for create, for renew and end together, and for feeds. An OBS that
+  is new to rest-api and calls from an IP without calls left waits 10 s at
+  most; its `Retry-After` says so. rest-api remembers a dead token for 5 s
   (a valid one is read from the database at every call, so a revoke bites
   at once).
 - **Device-code login** (*on hold*; no login needed): `POST

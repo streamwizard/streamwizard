@@ -135,6 +135,14 @@ describe("calls a minute per address", () => {
     await open();
   });
 
+  it("an IPv6 address counts together with the rest of its /64", async () => {
+    const from = (ip: string) => call("POST", "/sessions", { auth: unknownToken(), ip });
+    for (let i = 1; i <= 120; i++) expect((await from(`2001:db8:1:2::${i.toString(16)}`)).status).toBe(401);
+    expect((await from("2001:db8:1:2:ffff::1")).status).toBe(429);
+    expect(db.reads.token).toBe(120);
+    expect((await from("2001:db8:1:3::1")).status).toBe(401);
+  });
+
   it("renewing and ending count together, apart from creating and listing", async () => {
     for (let i = 0; i < 60; i++) {
       expect((await unknownFrom(`${SESSION}/renew`)).status).toBe(401);
