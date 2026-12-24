@@ -56,6 +56,7 @@ export function AdminObsDesktopView() {
         name={name ?? instanceId}
         viewerRoot={selkiesViewerRoot(apiUrl, `/admin/instances/${instanceId}/selkies/`)}
         getViewerUrl={getViewerUrl}
+        clipboardRead={false}
       />
     );
   }

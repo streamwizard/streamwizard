@@ -212,8 +212,9 @@ but a spent ticket.
    starting.
 2. Mint a ticket (`POST .../ws-ticket` with `{ "scope": "selkies" }`) and
    set the frame's `src` to `.../selkies/#token=<ticket>`, with
-   `allow="clipboard-read; clipboard-write; autoplay; fullscreen"`. No
-   `sandbox`: Selkies needs scripts and its own origin.
+   `allow="clipboard-read; clipboard-write; autoplay; fullscreen"`
+   (web-admin leaves `clipboard-read` out). No `sandbox`: Selkies needs
+   scripts and its own origin.
 3. On every frame `load`, post `{ type: "sw-hello" }` to the node's origin.
 
 **The relay** (`services/proxy/viewer-relay/relay.ts`) pairs only with a

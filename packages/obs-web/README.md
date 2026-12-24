@@ -6,7 +6,7 @@ The viewer, the tickets, the obs-websocket hook and the settings form are export
 
 ## OBS desktop viewer (`src/viewer/`)
 
-`CloudOBSViewer` shows an instance's Selkies viewer in a cross-origin `<iframe>` on the node's own origin and draws our header and controls around it. The Selkies client never runs on an app's origin. Clipboard sync is Selkies' own (Ctrl+C and Ctrl+V inside the frame, in Chromium, Firefox and Safari); the frame gets `clipboard-read` and `clipboard-write` through its `allow` attribute.
+`CloudOBSViewer` shows an instance's Selkies viewer in a cross-origin `<iframe>` on the node's own origin and draws our header and controls around it. The Selkies client never runs on an app's origin. Clipboard sync is Selkies' own (Ctrl+C and Ctrl+V inside the frame, in Chromium, Firefox and Safari); the frame gets `clipboard-read` and `clipboard-write` through its `allow` attribute. With `clipboardRead={false}` (web-admin) it gets no `clipboard-read`: copy and paste within the desktop still work and what is copied there still reaches your clipboard, but in Chromium Ctrl+V doesn't paste what you copied on your own computer.
 
 1. Probes `HEAD <viewerRoot>` until the node answers 200 (`readiness.ts`; no ticket is spent while OBS starts).
 2. Mints a ticket (`getViewerUrl`, built on `mintSelkiesViewerUrl`) and frames `<viewerRoot>#token=<ticket>`.

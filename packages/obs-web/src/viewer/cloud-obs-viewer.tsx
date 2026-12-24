@@ -25,6 +25,7 @@ export function CloudOBSViewer({
   onReconnect,
   viewerRoot,
   getViewerUrl,
+  clipboardRead = true,
 }: {
   name: string;
   logo?: ReactNode;
@@ -34,6 +35,8 @@ export function CloudOBSViewer({
   onReconnect?: () => void;
   viewerRoot: string;
   getViewerUrl: () => Promise<string>;
+  /** Off for someone else's desktop: the frame then can't read what was copied on this computer. */
+  clipboardRead?: boolean;
 }) {
   const viewer = useViewerFrame({ viewerRoot, getViewerUrl });
   const reconnect = () => {
@@ -70,7 +73,7 @@ export function CloudOBSViewer({
             src={viewer.frame.src}
             title="OBS desktop"
             onLoad={viewer.onFrameLoad}
-            allow="clipboard-read; clipboard-write; autoplay; fullscreen"
+            allow={`${clipboardRead ? "clipboard-read; " : ""}clipboard-write; autoplay; fullscreen`}
             referrerPolicy="no-referrer"
             className="block h-full w-full border-0"
           />
