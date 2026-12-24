@@ -4,6 +4,9 @@
 # Usage: .github/scripts/check-app-images.test.sh
 set -euo pipefail
 
+# On GitHub the check writes its problems as annotations. The cases read the plain text.
+unset GITHUB_ACTIONS
+
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
