@@ -27,3 +27,17 @@ test("another failure, and another action, are reported right away", () => {
   reportThrottled(new Error("connection refused"), "test.end");
   expect(report).toHaveBeenCalledTimes(3);
 });
+
+test("database errors that differ only in their code are different failures", () => {
+  // What a query with secrets in it throws: the code is all it says.
+  const databaseError = (code: string) => Object.assign(new Error(`Database error ${code}`), { code });
+  const timeout = databaseError("57014");
+  const missingColumn = databaseError("42703");
+  for (const error of [timeout, missingColumn, databaseError("57014")]) reportThrottled(error, "test.lookup");
+  expect(report.mock.calls.map(([error]) => error)).toEqual([timeout, missingColumn]);
+});
+
+test("a thrown value that isn't an error is reported too", () => {
+  for (const thrown of [null, undefined, "no answer"]) reportThrottled(thrown, "test.thrown");
+  expect(report).toHaveBeenCalledTimes(3);
+});

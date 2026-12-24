@@ -1,12 +1,13 @@
 import { z } from "zod";
 import { serviceJwksJson } from "@repo/service-token/jwks";
 import { serviceSigningJwkEnv } from "@repo/service-token/signing-jwk";
+import { ipAddress } from "@/lib/node-schemas";
 import { parseNodeTokenJwks } from "@/lib/node-token-jwks";
 
 /** One ingest address: what the phone app or the OBS plugin connects to. */
 const liveIngestEndpointSchema = z.object({
-  // A hostname or an IP address.
-  host: z.string().trim().min(1).max(253),
+  // Only the name or address: the phone and the plugin get the port on its own.
+  host: z.string().trim().pipe(z.union([z.hostname().max(253), ipAddress])),
   port: z.number().int().min(1).max(65535),
 });
 export type LiveIngestEndpoint = z.infer<typeof liveIngestEndpointSchema>;
@@ -269,7 +270,7 @@ export const envSchema = z.object({
   // start. The table is in README.md.
   //
   // Where the phone sends its stream, for as long as no ingest node in the
-  // database takes live streams. Without either, opening a session answers 503.
+  // database takes new ones. Without either, opening a session answers 503.
   LIVE_INGEST_ENDPOINTS: ingestEndpointList(),
   // The delay of a session whose app sends no latency_ms.
   LIVE_LATENCY_MS: wholeNumberInRange(LIVE_LATENCY_MS_MIN, LIVE_LATENCY_MS_MAX, 2000, "milliseconds"),

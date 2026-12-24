@@ -246,11 +246,13 @@ Done once, signed in as the Google account that owns (or manages) the StreamWiza
 
 What the phone app and the OBS plugin get when they open a session. Every setting is optional and none is a secret. A value that doesn't fit stops the start instead of being adjusted. Unset or empty is the default.
 
-The addresses normally come from the database: every ingest node that is linked and ready and has an active region and a phone port, plus a plugin address for the OBS plugin (web-admin). The two address lists are only for as long as there is no such node, for example on your own computer.
+The addresses normally come from the database: every ingest node that is linked and ready and has an active region and a phone port, plus a plugin address for the OBS plugin. Those four are the columns `region_id`, `live_port`, `plugin_host` and `plugin_port` of `ingest_nodes`. web-admin has no fields for them yet, so fill them in by hand in the database, and the regions in `ingest_regions` too.
+
+The two address lists are only for as long as no such node takes new streams, for example on your own computer. That is also the case when every node is in maintenance, and a server in a list then still gets new streams. So empty both lists once the nodes are in the database.
 
 | Variable | Default | What |
 |----------|---------|------|
-| `LIVE_INGEST_ENDPOINTS` | none | Where the phone sends its stream when the database has no node for it: a JSON array of `{"host": "ingest.example.com", "port": 7000}`, at most 32. Without a node and without this, opening a session answers 503 |
+| `LIVE_INGEST_ENDPOINTS` | none | Where the phone sends its stream when the database has no node for it: a JSON array of `{"host": "ingest.example.com", "port": 7000}`, at most 32. `host` is a hostname or an IP address and nothing else: no `udp://`, port or brackets. Without a node and without this, opening a session answers 503 |
 | `LIVE_LATENCY_MS` | `2000` | Delay of a session whose app doesn't ask for one, in ms. 800 to 5000, and not above `LIVE_MAX_LATENCY_MS` |
 | `LIVE_MAX_LATENCY_MS` | `5000` | The highest delay a session gets, in ms, also when it grows by itself. 800 to 10000. Go above 5000 only when every ingest node takes it |
 | `LIVE_SESSION_LIFETIME_S` | `86400` | How long a phone's session lasts after it was opened or renewed, in seconds. 60 to 86400 |
