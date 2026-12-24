@@ -144,9 +144,6 @@ export function MediaLibrary({ initialListing, onSelect, kindFilter }: MediaLibr
     toast.success("URL copied");
   }, []);
 
-  const usedPercent =
-    listing && listing.quota_bytes > 0 ? Math.min(100, (listing.used_bytes / listing.quota_bytes) * 100) : 0;
-
   const visibleFiles = (listing?.files ?? []).filter((f) => !kindFilter || kindFilter.includes(f.kind));
 
   const onDrop = (e: React.DragEvent) => {
@@ -165,10 +162,15 @@ export function MediaLibrary({ initialListing, onSelect, kindFilter }: MediaLibr
           <div className="flex items-center justify-between text-xs text-muted-foreground">
             <span>Storage</span>
             <span className="tabular-nums">
-              {formatBytes(listing.used_bytes)} / {formatBytes(listing.quota_bytes)}
+              {listing.used_bytes === null ? "—" : formatBytes(listing.used_bytes)} / {formatBytes(listing.quota_bytes)}
             </span>
           </div>
-          <Progress value={usedPercent} className="h-2" />
+          {listing.used_bytes !== null && (
+            <Progress
+              value={listing.quota_bytes > 0 ? Math.min(100, (listing.used_bytes / listing.quota_bytes) * 100) : 0}
+              className="h-2"
+            />
+          )}
         </div>
       )}
 
@@ -257,7 +259,11 @@ export function MediaLibrary({ initialListing, onSelect, kindFilter }: MediaLibr
         </div>
       ))}
 
-      {!listing || (visibleFiles.length === 0 && uploads.length === 0) ? (
+      {!listing ? (
+        <p role="alert" className="py-10 text-center text-sm text-muted-foreground">
+          Couldn&apos;t load your media. Try again in a minute.
+        </p>
+      ) : visibleFiles.length === 0 && uploads.length === 0 ? (
         <div className="flex flex-col items-center gap-2 py-10 text-center">
           <ImageIcon className="h-8 w-8 text-muted-foreground" />
           <p className="text-sm font-medium">Nothing here yet</p>

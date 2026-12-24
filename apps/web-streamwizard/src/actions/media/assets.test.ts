@@ -51,7 +51,7 @@ afterAll(() => {
   mock.restore();
 });
 
-const { confirmAssetUpload, createAssetUpload, deleteAsset } = await import("./assets");
+const { confirmAssetUpload, createAssetUpload, deleteAsset, listAssets } = await import("./assets");
 
 beforeEach(() => {
   setSystemTime(NOW);
@@ -67,6 +67,26 @@ beforeEach(() => {
   usage.mockReset().mockResolvedValue({ data: { used_bytes: 700 }, error: null } as never);
   headObject.mockReset().mockResolvedValue({ size: 700, contentType: "image/png" });
   deleteObject.mockReset().mockResolvedValue(undefined);
+});
+
+describe("listAssets", () => {
+  test("a usage that can't be read is no number, and the files still show", async () => {
+    Object.assign(env, { NEXT_PUBLIC_ASSET_CDN_URL: "https://cdn.example.com" });
+    const dbError = { message: "connection refused" };
+    readyAssets.mockResolvedValue({ data: [{ ...pending, file_name: "clip.png", kind: "image" }], error: null } as never);
+    usage.mockResolvedValue({ data: null, error: dbError } as never);
+    const { data, error } = await listAssets();
+    expect(error).toBeNull();
+    expect(data?.used_bytes).toBeNull();
+    expect(data?.files.map((file) => file.file_name)).toEqual(["clip.png"]);
+    expect(report.mock.calls).toEqual([[dbError, "assets.storage-usage", { userId: USER }]]);
+  });
+
+  test("an account that never uploaded uses 0 bytes", async () => {
+    usage.mockResolvedValue({ data: null, error: null } as never);
+    expect((await listAssets()).data?.used_bytes).toBe(0);
+    expect(report).not.toHaveBeenCalled();
+  });
 });
 
 describe("createAssetUpload", () => {
