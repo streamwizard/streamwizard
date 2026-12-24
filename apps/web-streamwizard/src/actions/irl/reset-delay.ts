@@ -28,13 +28,15 @@ export async function resetIngestDelay(): Promise<{ error: string | null }> {
     });
     return { error: null };
   } catch (error: unknown) {
-    const status = axios.isAxiosError(error) ? error.response?.status : undefined;
-    // No answer means rest-api is down or misconfigured: report it. rest-api
-    // reports its own 5xx, and a 4xx is the user's own state.
-    if (status === undefined) reportActionError(error, TAG);
+    const answer = axios.isAxiosError<{ code?: string } | undefined>(error) ? error.response : undefined;
+    const noStream = answer?.status === 404 && answer.data?.code === "no_session";
+    // No answer means rest-api is down or misconfigured, and a 404 without this
+    // code that it doesn't have the route: report those. rest-api reports its
+    // own 5xx, and any other 4xx is the user's own state.
+    if (!answer || (answer.status === 404 && !noStream)) reportActionError(error, TAG);
     else countActionError(error, TAG);
-    if (status === 404) return { error: "No stream is coming in right now." };
-    if (status === 429) return { error: "Too many resets. Try again in a minute." };
+    if (noStream) return { error: "No stream is coming in right now." };
+    if (answer?.status === 429) return { error: "Too many resets. Try again in a minute." };
     return { error: "Couldn't reset the delay. Try again?" };
   }
 }

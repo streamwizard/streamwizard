@@ -18,8 +18,10 @@ function seconds(ms: number): string {
 export function IngestDelay({ delayMs, startMs }: { delayMs: number; startMs: number }) {
   const [resetting, setResetting] = useState(false);
   const atStart = delayMs === startMs;
+  const off = resetting || atStart;
 
   const reset = async () => {
+    if (off) return;
     setResetting(true);
     const answer = await guardRequest(resetIngestDelay);
     setResetting(false);
@@ -32,9 +34,10 @@ export function IngestDelay({ delayMs, startMs }: { delayMs: number; startMs: nu
       <Button
         size="sm"
         variant="outline"
-        className="h-11 md:h-8"
+        className="h-11 aria-disabled:pointer-events-none aria-disabled:opacity-50 md:h-8"
         aria-label={`Reset delay to ${seconds(startMs)}`}
-        disabled={resetting || atStart}
+        // Not `disabled`: it goes off by using it, and the keyboard would lose its place.
+        aria-disabled={off}
         onClick={() => void reset()}
       >
         Reset delay

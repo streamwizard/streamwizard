@@ -32,12 +32,15 @@ test("a delay that has grown shows where it started, and can go back there", () 
   expect(values(grown).Delay).toBe("4.5 s (start 2.0 s)");
   const button = render(grown).match(/<button[^>]*>Reset delay<\/button>/)?.[0];
   expect(button).toContain('aria-label="Reset delay to 2.0 s"');
-  expect(button).not.toContain('disabled=""');
+  expect(button).toContain('aria-disabled="false"');
 });
 
 test("a delay at its start has nothing to reset, and a fixed one isn't shown", () => {
   const atStart: IngestStatsPayload = { session_id: "s", protocol: "swl", latency_ms: 2000, latency_start_ms: 2000 };
   expect(values(atStart).Delay).toBe("2.0 s");
-  expect(render(atStart)).toMatch(/<button[^>]*disabled=""[^>]*>Reset delay/);
+  // Off, but still a place for the keyboard: using the button is what turns it off.
+  const button = render(atStart).match(/<button[^>]*>Reset delay/)?.[0];
+  expect(button).toContain('aria-disabled="true"');
+  expect(button).not.toContain(' disabled=""');
   expect(render({ session_id: "s", protocol: "srt", latency_ms: 2000 })).not.toContain("Delay");
 });

@@ -12,8 +12,8 @@ afterAll(() => mock.restore());
 
 const getSession = async () => ({ data: { session: { access_token: "session-token" } } });
 /** What axios throws for an answer with this status, or for none. */
-const failed = (status?: number) =>
-  new AxiosError("failed", undefined, undefined, undefined, status === undefined ? undefined : ({ status } as never));
+const failed = (status?: number, data?: unknown) =>
+  new AxiosError("failed", undefined, undefined, undefined, status === undefined ? undefined : ({ status, data } as never));
 
 beforeEach(() => {
   signedIn.mockReset().mockResolvedValue({ user: { id: "user-1" }, supabase: { auth: { getSession } } } as never);
@@ -31,14 +31,20 @@ test("asks rest-api as the signed-in user, and names no stream", async () => {
 });
 
 test.each([
-  [404, "No stream is coming in right now."],
-  [429, "Too many resets. Try again in a minute."],
-  [503, "Couldn't reset the delay. Try again?"],
-])("a %i is told in words and not reported", async (status, error) => {
-  post.mockRejectedValue(failed(status));
+  [404, "no_session", "No stream is coming in right now."],
+  [429, undefined, "Too many resets. Try again in a minute."],
+  [503, "unreachable", "Couldn't reset the delay. Try again?"],
+])("a %i (%s) is told in words and not reported", async (status, code, error) => {
+  post.mockRejectedValue(failed(status, { code }));
   expect(await resetIngestDelay()).toEqual({ error });
   expect(count).toHaveBeenCalledTimes(1);
   expect(report).not.toHaveBeenCalled();
+});
+
+test("a 404 of a rest-api without this route is reported, and says nothing about the stream", async () => {
+  post.mockRejectedValue(failed(404, "404 Not Found"));
+  expect((await resetIngestDelay()).error).toBe("Couldn't reset the delay. Try again?");
+  expect(report).toHaveBeenCalledTimes(1);
 });
 
 test("no answer at all is reported", async () => {
