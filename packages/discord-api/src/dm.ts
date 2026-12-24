@@ -63,6 +63,7 @@ export async function sendDiscordDirectMessage(
       "Content-Type": "application/json",
     },
     body: JSON.stringify({ recipient_id: discordUserId }),
+    signal: AbortSignal.timeout(10_000),
   });
   if (!channelRes.ok) {
     throw new Error(`Couldn't open a DM channel with ${discordUserId}: ${channelRes.status} ${await channelRes.text()}`);
@@ -76,6 +77,7 @@ export async function sendDiscordDirectMessage(
       "Content-Type": "application/json",
     },
     body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(10_000),
   });
   if (!messageRes.ok) {
     throw new Error(`Couldn't send DM to ${discordUserId}: ${messageRes.status} ${await messageRes.text()}`);

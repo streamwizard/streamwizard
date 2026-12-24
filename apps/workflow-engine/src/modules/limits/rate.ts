@@ -1,4 +1,5 @@
 import type { Cooldown } from "@repo/workflows/audience/schema";
+import type { NeutralEvent } from "@repo/workflows/events/types";
 import { sentChatKey } from "@repo/workflows/sent-chat";
 
 /**
@@ -29,6 +30,20 @@ const COUNTED_RUN_TTL_SECONDS = 10 * 60;
  */
 const CHAIN_WINDOW_SECONDS = 5;
 
+/**
+ * A streamer has two budgets of runs per minute, each as large as the plan's
+ * `max_runs_per_minute`: one for what people type in chat and one for
+ * everything else (raids, subs, redemptions, schedules, the camera). A busy
+ * chat reaches its cap in seconds, and that must not cost the streamer their
+ * raid; a train of subs must not switch off the chat commands either.
+ */
+export type RunBudget = "chat" | "events";
+
+export function runBudget(eventType: NeutralEvent["type"]): RunBudget {
+  // A message AutoMod holds was typed in chat too.
+  return eventType === "stream.chat_message" || eventType === "stream.automod_hold" ? "chat" : "events";
+}
+
 export function createRateLimits(store: CounterStore, now: () => number = Date.now) {
   /** SET NX with a TTL: true when this call took the slot. */
   async function claim(key: string, seconds: number, value = "1"): Promise<boolean> {
@@ -37,15 +52,15 @@ export function createRateLimits(store: CounterStore, now: () => number = Date.n
 
   return {
     /**
-     * Counts one run for a streamer in the current minute. True while the
-     * count is within `maxPerMinute`. A run let through before (a retry of
-     * the event that starts it) isn't counted again.
+     * Counts one run for a streamer in the current minute, in its own budget.
+     * True while that budget's count is within `maxPerMinute`. A run let
+     * through before (a retry of the event that starts it) isn't counted again.
      */
-    async allowRun(userId: string, maxPerMinute: number, runId: string): Promise<boolean> {
+    async allowRun(userId: string, budget: RunBudget, maxPerMinute: number, runId: string): Promise<boolean> {
       const counted = `wf:counted:${runId}`;
       if (await store.exists(counted)) return true;
       const minute = Math.floor(now() / 60_000);
-      const key = `wf:runs:${userId}:${minute}`;
+      const key = `wf:runs:${userId}:${budget}:${minute}`;
       const count = await store.incr(key);
       if (count === 1) await store.expire(key, 120);
       if (count > maxPerMinute) return false;

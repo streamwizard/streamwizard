@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
-import type { AppContainer, AppSnapshot, AppTasks, LastWriteByTag, ServerSnapshot } from "@repo/metrics";
+import type { AppContainer, AppSnapshot, AppTasks, LastWriteByTag, ServerSnapshot, TraefikStatusCount } from "@repo/metrics";
 import type { EnvContext } from "../types";
 import { NoDataError } from "./no-data";
 
@@ -9,6 +9,7 @@ let influxSnapshots: AppSnapshot[] = [];
 let influxServer: Partial<ServerSnapshot> | null = null;
 let influxLastReports: LastWriteByTag[] = [];
 let influxOomKills = 0;
+let influxAnswers: TraefikStatusCount[] = [];
 let influxReads = 0;
 // Keep every other export real: bun's module mocks are process-wide, and
 // other test files import @repo/metrics too.
@@ -25,6 +26,7 @@ mock.module("@repo/metrics", () => ({
   queryServerSnapshot: read(() => influxServer),
   queryServerOomKills: read(() => influxOomKills),
   queryLastWriteByTag: read(() => influxLastReports),
+  queryTraefikStatusCounts: read(() => influxAnswers),
 }));
 
 const { WATCH_STAGING_RULE_ID, appEntityLabel, appRules } = await import("./apps");
@@ -101,7 +103,44 @@ describe("app and server rules", () => {
     influxServer = null;
     influxLastReports = [{ tagValue: "dokploy", lastSeen: ago(20) }];
     influxOomKills = 0;
+    influxAnswers = [];
     influxReads = 0;
+  });
+
+  describe("app.errors", () => {
+    const answers = (app: string, counts: Record<string, number>, env = "prod"): TraefikStatusCount[] =>
+      Object.entries(counts).map(([code, count]) => ({ key: `${env}:${app}`, app, env, code, count }));
+
+    test("warns when a website answers with errors, and is critical when it mostly does", async () => {
+      influxContainers = [container({ app: "web-streamwizard" }), container({ app: "web-overlay" })];
+      influxAnswers = [
+        ...answers("web-streamwizard", { "200": 80, "404": 10, "500": 8, "502": 2 }),
+        ...answers("web-overlay", { "200": 20, "500": 30 }),
+      ];
+      expect(await evaluate("app.errors")).toEqual([
+        { entityId: "prod:web-streamwizard", severity: "warn", value: 10, message: "web-streamwizard (prod) answered 10 of 100 requests with an error (5xx) in 5m" },
+        { entityId: "prod:web-overlay", severity: "crit", value: 60, message: "web-overlay (prod) answered 30 of 50 requests with an error (5xx) in 5m" },
+      ]);
+    });
+
+    test("stays quiet for a few errors, and for answers that are the visitor's mistake", async () => {
+      influxContainers = [container({ app: "web-streamwizard" }), container({ app: "web-admin" })];
+      influxAnswers = [...answers("web-streamwizard", { "200": 10, "500": 4 }), ...answers("web-admin", { "404": 90, "200": 10 })];
+      expect(await evaluate("app.errors")).toEqual([]);
+    });
+
+    test("leaves a site without a running container to app.down, and rest-api to api.5xx_rate", async () => {
+      influxContainers = [stopped(90, { app: "web-streamwizard" }), container()];
+      influxAnswers = [...answers("web-streamwizard", { "502": 50 }), ...answers("rest-api", { "500": 50 })];
+      expect(await evaluate("app.errors")).toEqual([]);
+    });
+
+    test("watches staging behind the switch, and never above warn", async () => {
+      influxContainers = [container({ app: "web-admin", env: "staging" })];
+      influxAnswers = answers("web-admin", { "500": 50 }, "staging");
+      expect(await evaluate("app.errors")).toEqual([]);
+      expect(await evaluate("app.errors", WITH_STAGING)).toMatchObject([{ entityId: "staging:web-admin", severity: "warn" }]);
+    });
   });
 
   describe("app.down", () => {

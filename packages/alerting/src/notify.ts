@@ -213,9 +213,15 @@ function telegramText(n: AlertNotification): string {
 
 const MAX_ATTEMPTS = 3;
 
-async function withRetries(send: () => Promise<void>, attempts: number): Promise<void> {
-  let lastError: unknown;
-  for (let attempt = 0; attempt < attempts; attempt++) {
+/** How long one pass keeps sending. After it no new attempt starts and the rest
+ * stays owed, for a later pass. Alerts must keep being checked while Discord
+ * hangs, and the worker restarts when no pass finishes for five minutes
+ * (apps/alert-worker/src/worker/liveness.ts). */
+const DISPATCH_BUDGET_MS = 45_000;
+
+async function withRetries(send: () => Promise<unknown>, attempts: number, deadline: number): Promise<void> {
+  let lastError: unknown = new Error("No time left in this pass to send the message");
+  for (let attempt = 0; attempt < attempts && Date.now() < deadline; attempt++) {
     try {
       await send();
       return;
@@ -235,70 +241,99 @@ async function withRetries(send: () => Promise<void>, attempts: number): Promise
   throw lastError;
 }
 
+interface Channel {
+  name: "discord" | "telegram";
+  gate: SeverityGate;
+  /** undefined = the address or the bot token is missing. */
+  send?: (n: AlertNotification) => Promise<unknown>;
+}
+
+function channelsOf(route: EnvRoute): Channel[] {
+  const { discordId, telegramChatId: chatId } = route;
+  const sendDiscord = route.discordTarget === "dm" ? sendDiscordDirectMessage : sendDiscordChannelMessage;
+  return [
+    {
+      name: "discord",
+      gate: route.discordSeverity,
+      send: discordId && alertConfig.discordBotToken ? (n) => sendDiscord(discordId, discordPayload(n)) : undefined,
+    },
+    {
+      name: "telegram",
+      gate: route.telegramSeverity,
+      send: chatId && alertConfig.telegramBotToken ? (n) => sendTelegramMessage(telegramText(n), { chatId }) : undefined,
+    },
+  ];
+}
+
 export interface DispatchResult {
   /** (ruleId, entityId) pairs whose delivery completely failed. */
   failed: FailedDelivery[];
 }
 
+/** For writing down which messages went out, so a restart doesn't repeat them. */
+export interface DispatchHooks {
+  /** Once, before the first message goes out. Not called when none will. */
+  beforeSending?: () => Promise<void>;
+  /** After each message that reached a channel. */
+  onDelivered?: (n: AlertNotification) => Promise<void>;
+}
+
+/** Each channel works through its own list, so one that hangs doesn't hold up
+ * the other. */
 export async function dispatchNotifications(
   notifications: AlertNotification[],
   route: EnvRoute,
+  { beforeSending, onDelivered }: DispatchHooks = {},
 ): Promise<DispatchResult> {
   const failed: FailedDelivery[] = [];
+  const channels = channelsOf(route);
+  const toSend: AlertNotification[] = [];
 
   for (const n of notifications) {
-    const sends: { channel: "discord" | "telegram"; sent: Promise<void> }[] = [];
-    // A message sent again has already had its quick retries; one attempt per
-    // pass keeps a dead channel from holding up the pass.
-    const attempts = n.resend ? 1 : MAX_ATTEMPTS;
-    const discordGateOpen = gateAllows(route.discordSeverity, n.severity);
-    const telegramGateOpen = gateAllows(route.telegramSeverity, n.severity);
-    if (route.discordId && alertConfig.discordBotToken && discordGateOpen) {
-      const discordId = route.discordId;
-      const send: () => Promise<void> =
-        route.discordTarget === "dm"
-          ? () => sendDiscordDirectMessage(discordId, discordPayload(n))
-          : async () => {
-              await sendDiscordChannelMessage(discordId, discordPayload(n));
-            };
-      sends.push({ channel: "discord", sent: withRetries(send, attempts) });
-    }
-    if (route.telegramChatId && alertConfig.telegramBotToken && telegramGateOpen) {
-      const chatId = route.telegramChatId;
-      sends.push({
-        channel: "telegram",
-        sent: withRetries(() => sendTelegramMessage(telegramText(n), { chatId }), attempts),
-      });
-    }
-    if (sends.length === 0) {
-      // A gate said "notify" but no channel could carry it (missing channel id,
-      // chat id, or bot token). Silence here once hid a fully broken staging
-      // pipeline — surface it as a delivery failure instead of a quiet skip.
-      // Gates that are deliberately closed (e.g. dev routes everything to the
-      // database only) are not a misconfiguration and still skip silently.
-      const misconfigured =
-        (discordGateOpen && (!route.discordId || !alertConfig.discordBotToken)) ||
-        (telegramGateOpen && (!route.telegramChatId || !alertConfig.telegramBotToken));
-      if (misconfigured) {
-        failed.push({ ruleId: n.ruleId, entityId: n.entityId });
-        const message = `Alert notification for ${n.ruleId} passed its severity gate but no channel is configured`;
-        if (shouldReportError(n.env, `notify:${n.ruleId}`, message, Date.now())) {
-          Sentry.captureMessage(message, "warning");
-        }
-      }
+    const open = channels.filter((c) => gateAllows(c.gate, n.severity));
+    if (open.some((c) => c.send)) {
+      toSend.push(n);
       continue;
     }
-
-    const results = await Promise.allSettled(sends.map((s) => s.sent));
-    // One channel that got the message is enough: sending it again would
-    // repeat it there.
-    if (results.every((r) => r.status === "rejected")) failed.push({ ruleId: n.ruleId, entityId: n.entityId });
-    results.forEach((r, i) => {
-      if (r.status === "rejected" && shouldReportError(n.env, `notify:${sends[i]?.channel}`, r.reason, Date.now())) {
-        Sentry.captureException(r.reason);
-      }
-    });
+    // A gate said "notify" but no channel could carry it (missing channel id,
+    // chat id, or bot token). Silence here once hid a fully broken staging
+    // pipeline — surface it as a delivery failure instead of a quiet skip.
+    // Gates that are deliberately closed (e.g. dev routes everything to the
+    // database only) are not a misconfiguration and still skip silently.
+    if (open.length === 0) continue;
+    failed.push({ ruleId: n.ruleId, entityId: n.entityId });
+    const message = `Alert notification for ${n.ruleId} passed its severity gate but no channel is configured`;
+    if (shouldReportError(n.env, `notify:${n.ruleId}`, message, Date.now())) {
+      Sentry.captureMessage(message, "warning");
+    }
   }
+  if (toSend.length === 0) return { failed };
 
+  await beforeSending?.();
+  const deadline = Date.now() + DISPATCH_BUDGET_MS;
+  const delivered = new Set<AlertNotification>();
+  await Promise.all(
+    channels.map(async ({ name, gate, send }) => {
+      if (!send) return;
+      for (const n of toSend.filter((m) => gateAllows(gate, m.severity))) {
+        try {
+          // A message sent again has already had its quick retries.
+          await withRetries(() => send(n), n.resend ? 1 : MAX_ATTEMPTS, deadline);
+        } catch (err) {
+          if (shouldReportError(n.env, `notify:${name}`, err, Date.now())) Sentry.captureException(err);
+          continue;
+        }
+        // One channel that got the message is enough: sending it again would
+        // repeat it there.
+        if (delivered.has(n)) continue;
+        delivered.add(n);
+        await onDelivered?.(n);
+      }
+    }),
+  );
+
+  for (const n of toSend) {
+    if (!delivered.has(n)) failed.push({ ruleId: n.ruleId, entityId: n.entityId });
+  }
   return { failed };
 }

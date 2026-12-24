@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { limitedFetch } from "../lib/limited-fetch";
 import type { Database } from "../types/supabase";
 
 export function createAdminClient() {
@@ -6,7 +7,8 @@ export function createAdminClient() {
   // in a standalone server even when NEXT_PUBLIC_SUPABASE_URL wasn't derived.
   return createClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL ?? process.env.SUPABASE_URL!,
-    process.env.SUPABASE_SECRET_KEY!
+    process.env.SUPABASE_SECRET_KEY!,
+    { global: { fetch: limitedFetch } },
   );
 }
 

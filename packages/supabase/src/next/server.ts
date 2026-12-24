@@ -2,6 +2,7 @@ import type { Database } from "../types/supabase";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import type { NextRequest, NextResponse } from "next/server";
+import { limitedFetch } from "../lib/limited-fetch";
 
 // Fall back to the non-prefixed Doppler vars: NEXT_PUBLIC_ values are baked
 // into the bundle at build time and are only populated when Supabase env is
@@ -21,6 +22,7 @@ export async function createClient() {
   const { url, key } = resolveSupabaseEnv();
 
   return createServerClient<Database>(url, key, {
+    global: { fetch: limitedFetch },
     cookies: {
       getAll() {
         return cookieStore.getAll();
@@ -46,6 +48,7 @@ export function createRouteHandlerClient(request: NextRequest, response: NextRes
   const { url, key } = resolveSupabaseEnv();
 
   return createServerClient<Database>(url, key, {
+    global: { fetch: limitedFetch },
     cookies: {
       getAll() {
         return request.cookies.getAll();

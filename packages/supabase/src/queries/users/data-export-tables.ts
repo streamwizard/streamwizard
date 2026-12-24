@@ -80,7 +80,7 @@ export const EXPORT_TABLES: ExportSpec[] = [
     column: "user_id",
     owner: "user",
     columns:
-      "twitch_user_id, twitch_username, broadcaster_type, description, profile_image_url, created_at, updated_at",
+      "twitch_user_id, twitch_username, broadcaster_type, description, profile_image_url, login_refused_at, created_at, updated_at",
   },
   {
     key: "discord_integration",
@@ -414,6 +414,10 @@ export const TABLES_WITHOUT_USER_DATA: { why: string; tables: string[] }[] = [
   {
     why: "Public answers from Twitch, kept for a few days and not tied to an account.",
     tables: ["twitch_asset_cache"],
+  },
+  {
+    why: "Ids of the Twitch messages our bot handled, kept for a day so it handles each one once.",
+    tables: ["twitch_event_messages"],
   },
 ];
 

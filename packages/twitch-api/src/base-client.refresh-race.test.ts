@@ -43,6 +43,7 @@ mock.module("@repo/supabase/queries/twitch/tokens", () => ({
   },
   updateTwitchAppToken: async () => {},
 }));
+mock.module("@repo/supabase/queries/twitch/login-refused", () => ({ markTwitchLoginRefused: async () => {} }));
 mock.module("@repo/metrics", () => ({ trackTwitchApiRequest: () => {}, normalizeEndpoint: (url: string) => url }));
 mock.module("./token-refresh-log", () => ({
   logTokenRefreshFailure: async () => {

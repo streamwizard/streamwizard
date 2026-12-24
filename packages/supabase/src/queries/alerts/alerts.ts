@@ -35,6 +35,39 @@ export async function silenceAlertState(client: DBClient, stateId: string, silen
   if (error) throw new Error(`Couldn't update silence: ${error.message}`);
 }
 
+/**
+ * Closes a firing alert by hand, for a machine or service that is gone and will
+ * never report good news. Sends no message. A rule that still sees the problem
+ * opens a new alert on its next run. An alert that is closed already stays as it is.
+ */
+export async function closeAlertState(client: DBClient, stateId: string): Promise<void> {
+  const { data: state, error } = await client
+    .from("alert_state")
+    .select("*")
+    .eq("id", stateId)
+    .eq("status", "firing")
+    .maybeSingle();
+  if (error) throw new Error(`Couldn't load the alert to close: ${error.message}`);
+  if (!state) return;
+  const { rule_id, env, entity_id, severity, message } = state;
+  await persistAlertTick(client, {
+    states: [
+      {
+        ...state,
+        status: "ok",
+        severity: null,
+        consecutive_breaches: 0,
+        first_fired_at: null,
+        notify_failed: false,
+        last_value: null,
+      },
+    ],
+    events: [{ rule_id, env, entity_id, severity, event_type: "resolved", message: `Closed by hand: ${message ?? rule_id}` }],
+    lockName: null,
+    owner: "web-admin",
+  });
+}
+
 // Keyed on (rule_id, env, entity_id) so the engine can write every touched
 // state row of a tick in one round trip.
 export async function upsertAlertStates(client: DBClient, rows: AlertStateUpsert[]): Promise<void> {

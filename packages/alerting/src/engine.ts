@@ -5,6 +5,7 @@ import { supabase as supabaseAdmin } from "@repo/supabase";
 import {
   fetchAlertTickSnapshot,
   persistAlertTick,
+  type AlertEventInsert,
   type AlertState,
   type AlertStateUpsert,
 } from "@repo/supabase/queries/alerts/alerts";
@@ -32,9 +33,10 @@ import type {
 } from "./types";
 
 const LOCK_NAME = "alert-worker";
-// Above the worst legitimate pass (10s probes + 15s rule timeout + persistence)
-// so a running pass is never stolen; low enough that a crashed pass only
-// blocks a couple of 15s ticks.
+// Above the worst legitimate check (10s probes + 15s rule timeout + persistence)
+// so it is never stolen; low enough that a crashed pass only blocks a couple of
+// 15s ticks. Sending can outlast it: what is owed is written down first, and
+// another worker leaves that alone for NOTIFY_RETRY_INTERVAL_MS (state.ts).
 const LOCK_TTL_SECONDS = 35;
 const RULE_TIMEOUT_MS = 15_000;
 
@@ -412,17 +414,26 @@ async function evaluateEnv(
     return false;
   });
 
+  const evaluate = async (rule: AlertRule) => {
+    const open = tick.prev.filter((s) => s.rule_id === rule.id && s.status === "firing").map((s) => s.entity_id);
+    const breaches = await rule.evaluate(ctx);
+    return { breaches, withoutData: open.length > 0 ? ((await rule.withoutData?.(ctx, open)) ?? []) : [] };
+  };
+
   // One broken query must never kill the whole tick.
   const evaluations = await Promise.allSettled(
-    evaluatedRules.map((rule: AlertRule) => withTimeout(rule.evaluate(ctx), RULE_TIMEOUT_MS, `rule ${rule.id}`)),
+    evaluatedRules.map((rule) => withTimeout(evaluate(rule), RULE_TIMEOUT_MS, `rule ${rule.id}`)),
   );
   const breachesByRule = new Map<string, Breach[]>();
+  const withoutDataByRule = new Map<string, string[]>();
   let ruleErrors = 0;
   evaluations.forEach((result, i) => {
     const rule = evaluatedRules[i];
     if (!rule) return;
     if (result.status === "fulfilled") {
-      if (result.value.length > 0) breachesByRule.set(rule.id, result.value);
+      const { breaches, withoutData } = result.value;
+      if (breaches.length > 0) breachesByRule.set(rule.id, breaches);
+      if (withoutData.length > 0) withoutDataByRule.set(rule.id, withoutData);
     } else {
       unknownRuleIds.add(rule.id);
       if (result.reason instanceof NoDataError) return;
@@ -436,26 +447,47 @@ async function evaluateEnv(
   // Node-down dedup: needs both this tick's breaches and prev firing state.
   suppressRedundantNodeProbes(breachesByRule, tick.prev, registry);
 
-  const transitions = computeTransitions(alertEnv, tick.prev, breachesByRule, rules, now, unknownRuleIds);
+  const transitions = computeTransitions(alertEnv, tick.prev, breachesByRule, rules, now, unknownRuleIds, withoutDataByRule);
   const { upserts, notifications } = transitions;
 
-  // Mirror before dispatch: if the process dies mid-dispatch, the next tick's
-  // fallback state already counts this tick's transitions, which is what
-  // bounds the double-notify window of persisting after dispatch.
-  updateMirror(alertEnv, upserts, now);
+  // Every message is written down as owed before it goes out, and ticked off
+  // once a channel has it. A worker that stops halfway then sends only the rest.
+  const owedRows = updateMirror(alertEnv, applyDelivery(transitions, notifications).states, now);
+  let eventsSaved = false;
+  let savingAsWeGo = tick.supabaseHealthy;
+  const saveNow = async (rows: AlertState[], newEvents: AlertEventInsert[]) => {
+    if (!savingAsWeGo) return;
+    try {
+      await persistAlertTick(supabaseAdmin, { states: rows, events: newEvents, lockName: null, owner: tick.owner });
+    } catch (err) {
+      // The rest of the pass doesn't wait for the database again: the write at
+      // the end has everything.
+      savingAsWeGo = false;
+      Sentry.captureException(err, { tags: { alertEnv, stage: "persist-delivery" } });
+    }
+  };
 
   await enrichNodeNotifications(notifications, registry);
 
-  const { failed } = await dispatchNotifications(notifications, notifyRoute);
+  const { failed } = await dispatchNotifications(notifications, notifyRoute, {
+    beforeSending: async () => {
+      await saveNow(owedRows, transitions.events);
+      eventsSaved = savingAsWeGo;
+    },
+    onDelivered: (n) => {
+      const delivered = upserts.filter((row) => row.rule_id === n.ruleId && (row.entity_id ?? "") === n.entityId);
+      return saveNow(updateMirror(alertEnv, delivered, now), []);
+    },
+  });
 
-  // Folded into this tick's own rows, so the persist RPC is the pass's only
-  // write. The mirror needs the outcome too: during an outage it is what the
+  // Folded into this tick's own rows, so a pass that sends nothing writes
+  // once. The mirror needs the outcome too: during an outage it is what the
   // next pass reads.
-  const outcome = applyDelivery(transitions, failed);
+  const outcome = applyDelivery(eventsSaved ? { ...transitions, events: [] } : transitions, failed);
   const changedRows = updateMirror(alertEnv, outcome.states, now);
   const { states, events } = unsavedChanges.withPending(changedRows, outcome.events);
 
-  // One write round trip: state upsert + history events + lock release.
+  // One write: state upsert + history events + lock release.
   // Skipped when the snapshot failed (nothing acquired, nothing reachable —
   // the changes wait for the next pass that can save), and when a lockless
   // tick has nothing to write, so an all-quiet pass costs zero write requests.

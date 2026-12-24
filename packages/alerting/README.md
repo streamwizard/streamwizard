@@ -20,11 +20,18 @@ The rules that decide when something is wrong with StreamWizard, and the code th
 
 Put it in the file in `src/rules/` that fits, with a test next to it. Rules get their data handed to them, so you can test one without a database.
 
+Say what missing data means. A rule that reads the state of something gives `withoutData`: which of the open alerts it had no data about. Those stay open. `thresholdRule` and `absenceRule` do this for you. A rule that counts events (crashes, errors, reconnects) leaves it out, because no events is good news.
+
+A job made with `createIntervalJob` in rest-api needs no rule of its own: `job.stopped` warns when it misses two rounds.
+
 ## When something goes wrong
 
 - **A rule can't be checked** (a query fails, takes too long or has no recent numbers): its alerts stay as they were.
+- **One machine or service sends nothing anymore:** its open alerts stay open, however long it takes. Good data closes them. So does taking it out on purpose: a node in maintenance or removed, a VM rule switched off, an app scaled to zero. For anything else that is gone for good, press "Close" on the alerts page in the admin.
 - **The database can't be reached:** the run goes on with the nodes, rule settings and channels it read last. Rules that need to know who is live wait until it is back. What changed in the meantime is saved as soon as that works again.
 - **A message reached no channel:** it is sent again after a minute, until one channel gets it. That goes for a new alert, a worse one and a resolved one.
+- **Discord or Telegram is slow or hangs:** one pass sends for at most 45 seconds, and Telegram doesn't wait for Discord. What is left goes out in the next passes.
+- **The worker restarts while it is sending:** each message that arrived is noted at once, so only the rest is sent.
 - **An alert starts while it is silenced:** you get the message when the silence ends, if it is still going on.
 
 ## Settings

@@ -1,7 +1,8 @@
 import { runFluxQuery, assertValidFluxDuration } from "../query-client";
 import { fluxFrom } from "../buckets";
 
-// Ingest node host metrics (host_system, written by ingest-control) and
+// Ingest node host metrics (host_system, written by ingest-control, and by
+// ws-server for the Rust ingest: see ../ingest-metrics.ts) and
 // per-signal ("camera") ingest stream stats (ingest_stream, written by
 // ingest-control per session) — see packages/metrics/src/system-metrics.ts
 // and ingest-metrics.ts in the ingest-server repo for the write side.
@@ -84,11 +85,13 @@ export interface HostNodeSnapshot {
 }
 
 // Latest per-node reading across host_system fields — the "fleet at a glance"
-// row for each ingest box, mirroring queryObsNodeSnapshot.
+// row for each ingest box, mirroring queryObsNodeSnapshot. The Rust ingest
+// doesn't measure its host: without its ingest_* fields a node of that kind
+// has no series here, instead of one without the column last() needs.
 export async function queryHostSnapshot(): Promise<HostNodeSnapshot[]> {
   const query = `
     ${fluxFrom("host_system", `-10m`)}
-      |> filter(fn: (r) => r._measurement == "host_system")
+      |> filter(fn: (r) => r._measurement == "host_system" and r._field !~ /^ingest_/)
       |> pivot(rowKey: ["_time"], columnKey: ["_field"], valueColumn: "_value")
       |> group(columns: ["node_id"])
       |> last(column: "cpu_pct")

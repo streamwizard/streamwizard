@@ -12,6 +12,9 @@ import {
   queryLastWriteByTag,
   queryServerOomKills,
   queryServerSnapshot,
+  queryTraefikStatusCounts,
+  sharePct,
+  statusClass,
   unplannedStops,
   type AppContainer,
   type ServerSnapshot,
@@ -22,6 +25,10 @@ import { NoDataError } from "./no-data";
 import {
   APP_CRASH_COUNT,
   APP_CRASH_WINDOW_MIN,
+  APP_ERRORS_CRIT_PCT,
+  APP_ERRORS_MIN,
+  APP_ERRORS_WARN_PCT,
+  APP_ERRORS_WINDOW,
   APP_MEMORY_BUDGET_MB,
   APP_MEMORY_CRIT_PCT,
   APP_MEMORY_WARN_PCT,
@@ -60,7 +67,11 @@ const containers = perTick(() => queryAppContainers("1h"));
 const tasks = perTick(() => queryAppTasks("5m"));
 const snapshots = perTick(() => queryAppSnapshot("5m"));
 const server = perTick(() => queryServerSnapshot("5m"));
+const statusCounts = perTick(() => queryTraefikStatusCounts("all", APP_ERRORS_WINDOW));
 const lastReports = perTick(() => queryLastWriteByTag("server_cpu", "host", "24h"));
+
+/** The websites. rest-api counts its own errors (api.5xx_rate). */
+const WEBSITES = new Set(["web-streamwizard", "web-admin", "web-overlay"]);
 
 const hasData = () => orgHasBucket(BUCKETS.webserver);
 const ageMs = (ctx: EnvContext, iso: string) => (iso ? ctx.now.getTime() - Date.parse(iso) : Infinity);
@@ -158,6 +169,25 @@ async function appsWithContainers(ctx: EnvContext, staging: boolean): Promise<Ap
   });
 }
 
+/** Memory in use per app key, of the apps that reported it just now. */
+async function appMemory(ctx: EnvContext): Promise<Map<string, number>> {
+  const fresh = (await snapshots(ctx)).filter((s) => ageMs(ctx, s.time) <= STALE_AFTER_MS);
+  if (fresh.length === 0) throw new NoDataError("app memory on the Dokploy server");
+  return new Map(fresh.flatMap((s) => (s.memBytes === null ? [] : [[s.key, s.memBytes]])));
+}
+
+/** What Traefik passed on from each app; apps without any answer are left out. */
+async function answersByApp(ctx: EnvContext): Promise<Map<string, { total: number; errors: number }>> {
+  const answers = new Map<string, { total: number; errors: number }>();
+  for (const { key, code, count } of await statusCounts(ctx)) {
+    const app = answers.get(key) ?? { total: 0, errors: 0 };
+    app.total += count;
+    if (statusClass(code) === "5xx") app.errors += count;
+    answers.set(key, app);
+  }
+  return answers;
+}
+
 /** Staging, when it is watched at all, must not page anyone. */
 const capped = (env: string, severity: Severity): Severity => (env === "staging" ? "warn" : severity);
 
@@ -203,6 +233,14 @@ export function appRules(overrides: RuleOverrides): AlertRule[] {
             });
           }
           return breaches;
+        },
+        // Docker removes an old container after a while, and then nothing
+        // shows that the app came back.
+        async withoutData(ctx, openEntityIds) {
+          const gone = (await appsWithContainers(ctx, staging)).filter((a) => a.containers.length === 0);
+          if (gone.length === 0) return [];
+          const scaledToZero = new Set((await tasks(ctx)).filter((t) => t.desired === 0).map((t) => t.key));
+          return openEntityIds.filter((id) => gone.some((a) => a.key === id) && !scaledToZero.has(id));
         },
       },
       overrides,
@@ -316,6 +354,43 @@ export function appRules(overrides: RuleOverrides): AlertRule[] {
     ),
     customRule(
       {
+        id: "app.errors",
+        title: "Website answers with errors",
+        forTicks: 2,
+        envs: ["prod"],
+        warn: { default: APP_ERRORS_WARN_PCT, unit: "% of answers", direction: "above" },
+        crit: { default: APP_ERRORS_CRIT_PCT, unit: "% of answers", direction: "above" },
+        async evaluate(ctx, t) {
+          // An app without a running container is app.down's.
+          const sites = (await appsWithContainers(ctx, staging)).filter((a) => WEBSITES.has(a.app) && a.live.length > 0);
+          if (sites.length === 0) return [];
+          const answers = await answersByApp(ctx);
+          const breaches: Breach[] = [];
+          for (const a of sites) {
+            const { total, errors } = answers.get(a.key) ?? { total: 0, errors: 0 };
+            const share = sharePct(errors, total);
+            if (share === null || errors < APP_ERRORS_MIN) continue;
+            if (!(share > t.warn) && !(share > t.crit)) continue;
+            breaches.push({
+              entityId: a.key,
+              severity: capped(a.env, share > t.crit ? "crit" : "warn"),
+              value: share,
+              message: `${a.label} answered ${Math.round(errors)} of ${Math.round(total)} requests with an error (5xx) in ${APP_ERRORS_WINDOW}`,
+            });
+          }
+          return breaches;
+        },
+        // No answers at all: nobody asked, or Traefik's numbers are missing.
+        async withoutData(ctx, openEntityIds) {
+          const watched = new Set((await watchedApps(ctx, staging)).map((a) => a.key));
+          const answers = await answersByApp(ctx);
+          return openEntityIds.filter((id) => watched.has(id) && !(answers.get(id)?.total ?? 0));
+        },
+      },
+      overrides,
+    ),
+    customRule(
+      {
         id: "app.memory_high",
         title: "App memory high",
         forTicks: 5,
@@ -325,15 +400,13 @@ export function appRules(overrides: RuleOverrides): AlertRule[] {
         async evaluate(ctx, t) {
           const apps = await watchedApps(ctx, staging);
           if (apps.length === 0) return [];
-          const fresh = (await snapshots(ctx)).filter((s) => ageMs(ctx, s.time) <= STALE_AFTER_MS);
-          if (fresh.length === 0) throw new NoDataError("app memory on the Dokploy server");
-          const live = new Map(fresh.map((s) => [s.key, s]));
+          const memBytes = await appMemory(ctx);
           const breaches: Breach[] = [];
           for (const a of apps) {
             const budgetMb = APP_MEMORY_BUDGET_MB[a.env]?.[a.app];
-            const snap = live.get(a.key);
-            if (!budgetMb || !snap || snap.memBytes === null) continue;
-            const usedMb = snap.memBytes / MB;
+            const used = memBytes.get(a.key);
+            if (!budgetMb || used === undefined) continue;
+            const usedMb = used / MB;
             const share = (usedMb / budgetMb) * 100;
             if (!(share > t.warn) && !(share > t.crit)) continue;
             breaches.push({
@@ -344,6 +417,12 @@ export function appRules(overrides: RuleOverrides): AlertRule[] {
             });
           }
           return breaches;
+        },
+        async withoutData(ctx, openEntityIds) {
+          const apps = await watchedApps(ctx, staging);
+          if (apps.length === 0) return [];
+          const memBytes = await appMemory(ctx);
+          return openEntityIds.filter((id) => apps.some((a) => a.key === id) && !memBytes.has(id));
         },
       },
       overrides,
@@ -454,6 +533,13 @@ export function appRules(overrides: RuleOverrides): AlertRule[] {
             }
           }
           return breaches;
+        },
+        // A server that is gone for good is closed by hand.
+        async withoutData(ctx, openEntityIds) {
+          if (!hasData()) return [];
+          const reported = new Set((await lastReports(ctx)).map((r) => r.tagValue));
+          const host = await reportingHost(ctx);
+          return openEntityIds.filter((id) => !reported.has(id) && id !== `${host}:containers`);
         },
       },
       overrides,

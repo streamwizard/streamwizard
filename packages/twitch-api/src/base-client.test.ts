@@ -35,6 +35,10 @@ mock.module("@repo/supabase/queries/twitch/tokens", () => ({
     grant.access_token,
   updateTwitchAppToken: async () => {},
 }));
+const refusedLogins: unknown[][] = [];
+mock.module("@repo/supabase/queries/twitch/login-refused", () => ({
+  markTwitchLoginRefused: async (_client: unknown, ...args: unknown[]) => void refusedLogins.push(args),
+}));
 mock.module("@repo/metrics", () => ({ trackTwitchApiRequest: () => {}, normalizeEndpoint: (url: string) => url }));
 mock.module("./token-refresh-log", () => ({ logTokenRefreshFailure: async (...args: unknown[]) => void loggedFailures.push(args) }));
 
@@ -113,6 +117,35 @@ describe("user token refresh failure", () => {
   test("a refresh that may work later rejects with its own error, so callers can retry", async () => {
     expect(await rejection({ status: 503, message: "Service unavailable" })).toBe("https://id.twitch.tv/oauth2/token 503");
     expect(await rejection(null)).toBe("https://id.twitch.tv/oauth2/token ECONNREFUSED");
+  });
+});
+
+describe("telling the streamer to reconnect", () => {
+  /** What is marked as refused after Twitch answers the refresh with `refresh`. */
+  async function marked(refresh: Parameters<typeof answering>[0]) {
+    refusedLogins.length = 0;
+    axios.defaults.adapter = answering(refresh);
+    await new Probe("broadcaster-5").user().catch(() => {});
+    return refusedLogins;
+  }
+
+  test("a refused refresh token marks the login it was read from", async () => {
+    expect(await marked({ status: 400, message: "Invalid refresh token" })).toEqual([["broadcaster-5", "c"]]);
+    expect(await marked({ status: 401, message: "Invalid refresh token" })).toEqual([["broadcaster-5", "c"]]);
+    hasRefreshToken = false;
+    try {
+      expect(await marked(null)).toEqual([["broadcaster-5", null]]);
+    } finally {
+      hasRefreshToken = true;
+    }
+  });
+
+  test("an outage at Twitch, no answer, or a problem with our own app marks nothing", async () => {
+    expect(await marked({ status: 503, message: "Service unavailable" })).toEqual([]);
+    expect(await marked({ status: 500, message: "Could not check the refresh token" })).toEqual([]);
+    expect(await marked({ status: 429, message: "Too many requests" })).toEqual([]);
+    expect(await marked(null)).toEqual([]);
+    expect(await marked({ status: 400, message: "invalid client" })).toEqual([]);
   });
 });
 

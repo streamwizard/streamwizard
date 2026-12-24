@@ -4,12 +4,14 @@ import { reportError } from "@repo/sentry";
 import { QUEUES } from "@repo/workflows/queues";
 
 /**
- * Daily housekeeping on the maintenance queue (BullMQ job schedulers, so one
+ * Housekeeping on the maintenance queue (BullMQ job schedulers, so one
  * replica runs each tick however many are up):
- * - retention: delete run history past each owner's plan retention, in batches,
+ * - retention (daily): delete run history past each owner's plan retention, in batches,
  *   and the versions past the last 10 a run kept in use;
- * - orphans: runs still "running" long after any step could be pending lost
- *   their Redis job; mark them failed so the history says so;
+ * - orphans (hourly): runs still "running" long after any step could be
+ *   pending lost their Redis job; mark them failed so the history says so. A
+ *   run that waits is left alone: a wait lasts 24 hours at most, and a run only
+ *   counts as lost after 26 hours without a new step;
  * - plan limits (hourly): switch off workflows over their owner's plan limit;
  * - schedule (every minute): start the "On a schedule" workflows due now.
  */
@@ -44,7 +46,7 @@ export async function runRetention(deps: Pick<MaintenanceDeps, "purgeExpiredRuns
  */
 export async function scheduleMaintenance(queue: Pick<Queue, "add" | "upsertJobScheduler">): Promise<void> {
   await queue.upsertJobScheduler("workflow-retention", { pattern: "17 3 * * *" }, { name: "retention" });
-  await queue.upsertJobScheduler("workflow-orphans", { pattern: "47 3 * * *" }, { name: "orphans" });
+  await queue.upsertJobScheduler("workflow-orphans", { pattern: "47 * * * *" }, { name: "orphans" });
   await queue.upsertJobScheduler("workflow-plan-limits", { pattern: "23 * * * *" }, { name: "plan-limits" });
   await queue.upsertJobScheduler("workflow-schedule-tick", { pattern: "* * * * *" }, { name: "schedule" });
   await queue.add("schedule", {});

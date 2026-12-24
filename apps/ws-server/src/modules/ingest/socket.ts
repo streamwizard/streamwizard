@@ -1,15 +1,16 @@
 import { reportError } from "@repo/sentry";
-import { trackWsMessage, trackWsMessageDrop } from "@repo/metrics";
+import { trackIngestNodeHealth, trackWsMessage, trackWsMessageDrop } from "@repo/metrics";
 import { warnOnce } from "@/lib/warn-once";
 import { addBotSocket, broadcastNodeBandwidth } from "@/modules/monitor/broadcast";
 import { routeBotBroadcast } from "@/modules/broadcast/route-broadcast";
 import type { ServerWebSocket } from "bun";
 import type { ConnectionData } from "@/types/connections";
 import { updateNodeBandwidth } from "./bandwidth";
+import { nodeHealthIncrease } from "./health";
 import { ingestSessions } from "./sessions";
 import { nodeBandwidthFrom, parseIngestNodeMessage, resolveIngestStats } from "./messages";
 
-// role=ingest-node: pings, the node's NIC throughput and live session stats.
+// role=ingest-node: pings, the node's NIC throughput and health, and live session stats.
 // The node id comes from the socket's token (ws.data.ingestNodeId), never from
 // the message. Frames are parsed against @repo/schemas/ws-server; a bad one
 // is dropped, counted, and logged once per kind.
@@ -38,6 +39,12 @@ export function handleIngestNodeMessage(ws: ServerWebSocket<ConnectionData>, raw
     trackWsMessage("bot", "node_metrics", ws.data.source);
     updateNodeBandwidth(payload);
     broadcastNodeBandwidth({ ts: Date.now(), kind: "node_bandwidth", source: ws.data.source, payload });
+    return;
+  }
+
+  if (msg.kind === "node_health") {
+    trackWsMessage("bot", "node_health", ws.data.source);
+    trackIngestNodeHealth(nodeId, nodeHealthIncrease(nodeId, msg));
     return;
   }
 

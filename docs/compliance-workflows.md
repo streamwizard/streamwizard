@@ -70,6 +70,7 @@ The database deletes logs, ingest history and feedback after a fixed period (`pu
 | Data | Period | Counts from |
 |------|--------|-------------|
 | `twitch_asset_cache` (public Twitch profiles, badges, emotes) | 1 day | when the copy expired |
+| `twitch_event_messages` (ids of handled Twitch messages, no user data; own job, `purge_twitch_event_messages()`, hourly) | 1 day | when it was received |
 | `ingest_sessions.remote_ip` (cleared, the row stays) | 30 days | end of the session, or its start without one |
 | `ingest_session_stats` | 30 days | when it was recorded |
 | `system_events` | 30 days | when it was created |
@@ -357,6 +358,7 @@ Twitch ID may appear in breadcrumbs; search `twitch_user_id` if needed.
 
 - OAuth scopes: `packages/schemas/src/twitch-scopes.ts` (`TWITCH_SCOPE_SETS`). Sign-in asks for `base` only; a feature set is requested from the page that needs it via `actions/auth/authorize-twitch.ts`. Product sets (`cloud_obs` → `channel:read:stream_key`) are only requested when the account holds that product. Free sets (`alert_bans` → `channel:moderate`, `alert_vips` → `channel:read:vips`, `alert_mods` → `moderation:read`) are only requested when the streamer turns that alert on. Every authorization keeps the sets the token already carries, and a plain sign-in that dropped some goes round once more (silently) to keep them.
 - Granted scopes are stored in `integrations_twitch.twitch_scopes`, written from `/oauth2/validate` on sign-in, from the refresh response, and by the hourly validation sweep in rest-api (`services/twitch-token-validator.ts`), which also satisfies Twitch's hourly token-validation requirement.
+- When Twitch refuses the stored refresh token for good (changed password, disconnected app), `@repo/twitch-api` sets `integrations_twitch.login_refused_at` and the dashboard asks the streamer to connect Twitch again. Storing another refresh token clears it (a trigger on the table). It is in the data export, and goes with the row when the account is deleted.
 - Tokens encrypted at rest with **AES-256-GCM** before storage in `integrations_twitch` (`packages/supabase/src/crypto.ts`, callback `auth/callback/twitch/route.ts`).
 - Requires `TOKEN_ENCRYPTION_KEY` (64-char hex) in deployment secrets.
 

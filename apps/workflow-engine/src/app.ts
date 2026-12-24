@@ -114,7 +114,7 @@ export function createApp() {
     hasProduct,
     isLive: (broadcasterId) => isBroadcasterLive(supabase, broadcasterId),
     maxRunsPerMinute: async (userId) => (await limits.forUser(userId)).max_runs_per_minute,
-    allowRun: (userId, max, runId) => rate.allowRun(userId, max, runId),
+    allowRun: rate.allowRun,
     startRun: (run) => startWorkflowRun(supabase, run),
     hasNoSteps: (runId) => hasNoWorkflowRunSteps(supabase, runId),
     enqueue,

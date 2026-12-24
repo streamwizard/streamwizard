@@ -2,13 +2,17 @@ import {
   computeBackupOverview,
   type BackupEventGuest,
   type BackupEventLite,
+  type BackupJobView,
   type BackupOverview,
   type BackupPollData,
+  type BackupVm,
   type BackupVmIssueCode,
 } from "@repo/backups";
 import { listBackupEventsSince } from "@repo/supabase/queries/platform/backups";
-import type { AlertRule, Breach, EnvContext, RuleOverrides } from "../types";
+import type { AlertRule, Breach, EnvContext, RuleOverrides, Severity } from "../types";
 import { customRule } from "./builders";
+import { NoDataError } from "./no-data";
+import { guestEntityId, guestLabel, guests, isStreamwizardVm } from "./proxmox";
 import {
   BACKUP_DATASTORE_CRIT_PCT,
   BACKUP_DATASTORE_WARN_PCT,
@@ -93,10 +97,38 @@ function overview(ctx: EnvContext): Promise<BackupOverview | null> {
   return pending;
 }
 
+/** The open VM alerts the backup data can't judge: it doesn't mention the VM, or the VM fails `known`. */
+function vmsWithout(known: (vm: BackupVm) => boolean): NonNullable<AlertRule["withoutData"]> {
+  return async (ctx, openEntityIds) => {
+    const vms = (await overview(ctx))?.vms ?? [];
+    return openEntityIds.filter((id) => !vms.some((vm) => String(vm.vmid) === id && known(vm)));
+  };
+}
+
+/** Only a backup that is there can be fresh, complete or verified. */
+const vmsWithoutBackup = vmsWithout((vm) => vm.ageSeconds !== null);
+
+/** Our VMs (tagged in Proxmox), and whether a backup job has them. null: the poll can't tell. */
+async function ourVms(ctx: EnvContext): Promise<{ entityId: string; label: string; inJob: boolean | null }[]> {
+  const hosts = (await raw(ctx))?.poll.pve ?? {};
+  return (await guests(ctx)).filter((g) => isStreamwizardVm(g.tags)).map((g) => {
+    const jobs = hosts[g.nodename]?.data?.jobs;
+    const listed = jobs?.some((j) => j.vmids.includes(g.vmid)) ?? false;
+    // Which VMs a pool holds isn't read.
+    const unknown = !jobs || jobs.some((j) => j.selection === "pool");
+    return { entityId: guestEntityId(g), label: guestLabel(g), inJob: listed || (unknown ? null : false) };
+  });
+}
+
+async function pbsJobs(ctx: EnvContext): Promise<BackupJobView[]> {
+  const o = await overview(ctx);
+  return o ? [...(o.jobs.gc ? [o.jobs.gc] : []), ...o.jobs.prune, ...o.jobs.verify] : [];
+}
+
 const vmLabel = (vm: { vmid: number; name: string | null }) => (vm.name ? `${vm.name} (${vm.vmid})` : `VM ${vm.vmid}`);
 
-/** One crit breach per VM that has an issue with this code. */
-function issueRule(id: string, title: string, code: BackupVmIssueCode, overrides: RuleOverrides): AlertRule {
+/** One breach per VM that has an issue with this code. */
+function issueRule(id: string, title: string, code: BackupVmIssueCode, overrides: RuleOverrides, severity: Severity = "crit"): AlertRule {
   return customRule(
     {
       id,
@@ -106,11 +138,15 @@ function issueRule(id: string, title: string, code: BackupVmIssueCode, overrides
       async evaluate(ctx) {
         const o = await overview(ctx);
         if (!o) return [];
+        // Every VM looks like it has no backup until PBS has answered once.
+        if (code === "no_backups" && !o.usage) throw new NoDataError("Proxmox Backup Server");
         return o.vms.flatMap((vm) => {
           const issue = vm.issues.find((i) => i.code === code);
-          return issue ? [{ entityId: String(vm.vmid), severity: "crit" as const, message: `${vmLabel(vm)}: ${issue.message}` }] : [];
+          return issue ? [{ entityId: String(vm.vmid), severity, message: `${vmLabel(vm)}: ${issue.message}` }] : [];
         });
       },
+      // Whether a job is on has nothing to do with the backups that are left.
+      withoutData: code === "job_disabled" ? vmsWithout(() => true) : vmsWithoutBackup,
     },
     overrides,
   );
@@ -143,6 +179,31 @@ export function backupRules(overrides: RuleOverrides): AlertRule[] {
           }
           return breaches;
         },
+        withoutData: vmsWithoutBackup,
+      },
+      overrides,
+    ),
+    // A warning, because a new VM has none until its first night.
+    issueRule("backup.vm_missing", "No backup at all", "no_backups", overrides, "warn"),
+    customRule(
+      {
+        id: "backup.vm_not_in_job",
+        title: "VM in no backup job",
+        forTicks: 2,
+        envs: ["prod"],
+        // Off by default: a VM that has no backups on purpose would keep it firing.
+        enabled: false,
+        async evaluate(ctx) {
+          return (await ourVms(ctx))
+            .filter((vm) => vm.inJob === false)
+            .map((vm) => ({ entityId: vm.entityId, severity: "warn" as const, message: `${vm.label} is in no backup job` }));
+        },
+        // One that lost its tag isn't ours anymore, so its alert closes.
+        async withoutData(ctx, openEntityIds) {
+          const reported = new Set((await guests(ctx)).map(guestEntityId));
+          const unknown = new Set((await ourVms(ctx)).filter((vm) => vm.inJob === null).map((vm) => vm.entityId));
+          return openEntityIds.filter((id) => !reported.has(id) || unknown.has(id));
+        },
       },
       overrides,
     ),
@@ -171,6 +232,7 @@ export function backupRules(overrides: RuleOverrides): AlertRule[] {
             },
           ];
         },
+        withoutData: async (ctx, openEntityIds) => ((await overview(ctx))?.usage ? [] : [...openEntityIds]),
       },
       overrides,
     ),
@@ -181,10 +243,7 @@ export function backupRules(overrides: RuleOverrides): AlertRule[] {
         forTicks: 2,
         envs: ["prod"],
         async evaluate(ctx) {
-          const o = await overview(ctx);
-          if (!o) return [];
-          const jobs = [...(o.jobs.gc ? [o.jobs.gc] : []), ...o.jobs.prune, ...o.jobs.verify];
-          return jobs
+          return (await pbsJobs(ctx))
             .filter((j) => j.status === "error" || j.status === "warning")
             .map((j) => ({
               entityId: `${j.kind}:${j.id}`,
@@ -195,6 +254,7 @@ export function backupRules(overrides: RuleOverrides): AlertRule[] {
                   : `PBS ${j.kind} job ${j.id} last ran ${j.lastRunAt ?? "never"}`,
             }));
         },
+        withoutData: async (ctx, openEntityIds) => ((await pbsJobs(ctx)).length > 0 ? [] : [...openEntityIds]),
       },
       overrides,
     ),

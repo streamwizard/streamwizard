@@ -80,6 +80,7 @@ export class TwitchAuthClient extends TwitchApiBaseClient {
       new URLSearchParams({ client_id: process.env.TWITCH_CLIENT_ID!, token }),
       {
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        timeout: REQUEST_TIMEOUT_MS,
         validateStatus: (status) => status === 200 || status === 400,
       },
     );

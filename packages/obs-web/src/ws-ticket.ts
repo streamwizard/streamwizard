@@ -15,6 +15,8 @@ export type WsTicketScope = "metrics" | "obsws" | "selkies";
 
 export type GetNodeToken = () => Promise<string>;
 
+const TICKET_TIMEOUT_MS = 10_000;
+
 async function getWsTicket(
   apiUrl: string,
   ticketPath: string,
@@ -27,6 +29,7 @@ async function getWsTicket(
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
     body: JSON.stringify({ scope }),
+    signal: AbortSignal.timeout(TICKET_TIMEOUT_MS),
   });
 
   if (!res.ok) {

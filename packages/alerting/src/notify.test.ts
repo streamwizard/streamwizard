@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, setSystemTime, spyOn, test } from "bun:test";
 import { dispatchNotifications, resolveRoute, type EnvRoute } from "./notify";
 import type { AlertNotification } from "./types";
 
@@ -120,5 +120,54 @@ describe("dispatchNotifications to Discord and Telegram", () => {
     answers.discord = [serverError];
     expect(await dispatchNotifications([{ ...warn, resend: true }], prodRoute)).toEqual({ failed: [failedEntry] });
     expect(sentTo("discord")).toBe(1);
+  });
+
+  describe("while Discord hangs", () => {
+    const start = Date.parse("2026-08-16T12:00:00Z");
+    const CALL_LIMIT_MS = 10_000;
+    const many = (n: AlertNotification) => Array.from({ length: 10 }, (_, i) => ({ ...n, entityId: `node-${i}` }));
+
+    beforeEach(() => {
+      setSystemTime(start);
+      // Each call ends at its own time limit, without an answer.
+      answers.discord = Array.from({ length: 100 }, () => () => {
+        setSystemTime(Date.now() + CALL_LIMIT_MS);
+        throw new DOMException("The operation timed out.", "TimeoutError");
+      });
+    });
+    afterEach(() => {
+      setSystemTime();
+    });
+
+    test("a pass stops sending after its time is up, and the rest stays owed", async () => {
+      const { failed } = await dispatchNotifications(many(warn), prodRoute);
+      expect(Date.now() - start).toBeLessThanOrEqual(45_000 + CALL_LIMIT_MS);
+      expect(failed.map((f) => f.entityId)).toEqual(many(warn).map((n) => n.entityId));
+    });
+
+    test("Telegram still gets every message", async () => {
+      expect(await dispatchNotifications(many(crit), prodRoute)).toEqual({ failed: [] });
+      expect(sentTo("telegram")).toBe(10);
+    });
+  });
+
+  test("says what it is about to send before the first message, and each delivery after it", async () => {
+    const steps: string[] = [];
+    answers.discord = [serverError, serverError, serverError];
+    await dispatchNotifications([warn, { ...warn, entityId: "node-2" }], prodRoute, {
+      beforeSending: async () => void steps.push(`before (${requests.length} sent)`),
+      onDelivered: async (n) => void steps.push(n.entityId),
+    });
+    expect(steps).toEqual(["before (0 sent)", "node-2"]);
+  });
+
+  test("a closed gate is not a delivery", async () => {
+    const steps: string[] = [];
+    const quiet: EnvRoute = { ...prodRoute, discordSeverity: "off" };
+    await dispatchNotifications([warn], quiet, {
+      beforeSending: async () => void steps.push("before"),
+      onDelivered: async (n) => void steps.push(n.entityId),
+    });
+    expect(steps).toEqual([]);
   });
 });

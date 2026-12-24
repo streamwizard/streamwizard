@@ -53,6 +53,11 @@ that has ended, are dropped. When web-admin deletes a node it calls
 socket; the node can't open a new one, because rest-api only signs tokens for
 nodes that still exist.
 
+The Rust ingest also sends `node_health` every 10 s. Each one becomes a
+`host_system` point in the `ingest-nodes` bucket (`src/modules/ingest/health.ts`),
+which is how the alert `ingest.node_silent` knows the node is up. So ws-server's
+`INFLUXDB_TOKEN` needs write access to `ingest-nodes` next to `ws-server`.
+
 On a miss the registry looks the session up once in `ingest_sessions` (misses
 are remembered for 5s, one lookup per id at a time, and each node gets at most
 20 lookups per 10s, so junk ids can't load the database). That lookup is what makes
@@ -126,7 +131,7 @@ src/
     consumers/             trusted firehose consumers
     broadcast/             route-broadcast.ts (one routing path), socket.ts (bot messages), routes.ts (/internal/broadcast)
     revoke/                credential revocation, routes.ts (/internal/revoke, node revoke), jobs.ts (sweep)
-    ingest/                sessions.ts (registry), messages.ts, bandwidth.ts, socket.ts, routes.ts (/internal/ingest-sessions)
+    ingest/                sessions.ts (registry), messages.ts, bandwidth.ts, health.ts, socket.ts, routes.ts (/internal/ingest-sessions)
     monitor/               ops monitor feed, sanitizing, jobs.ts (snapshots)
 ```
 

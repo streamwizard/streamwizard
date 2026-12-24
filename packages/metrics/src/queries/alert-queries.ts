@@ -224,6 +224,45 @@ export async function queryIngestStreamActivity(range = "2m"): Promise<IngestSes
   }));
 }
 
+/** One background job that is switched on (rule: job.stopped). */
+export interface JobStatus {
+  job: string;
+  intervalMs: number;
+  /** When the process that runs it started it, in ms. */
+  startedAt: number;
+  /** Its last run that did its work, in ms; null when there is none in a week. */
+  lastRunAt: number | null;
+}
+
+/** The jobs that said they are on in the last `range`. */
+export async function queryJobStatus(range = "15m"): Promise<JobStatus[]> {
+  assertValidFluxDuration(range, "range");
+  const query = `
+    active = ${fluxFrom("job_active", `-${range}`)}
+      |> filter(fn: (r) => r._measurement == "job_active")
+      |> last()
+    runs = ${fluxFrom("job_run", "-7d")}
+      |> filter(fn: (r) => r._measurement == "job_run" and r._field == "count")
+      |> last()
+    union(tables: [active, runs])
+      |> yield(name: "job_status")
+  `;
+  return jobStatusFromRows(await runFluxQuery(query, (row) => row));
+}
+
+/** Rows as Flux returns them: the last point of each field of each job. */
+export function jobStatusFromRows(rows: Record<string, string | undefined>[]): JobStatus[] {
+  const field = (job: string | undefined, name: string) => rows.find((r) => r.job === job && r._field === name);
+  return rows.flatMap((row) => {
+    if (row._field !== "interval_s" || !row.job) return [];
+    const active = field(row.job, "active_s");
+    const startedAt = Date.parse(active?._time ?? "") - Number(active?._value) * 1000;
+    if (Number.isNaN(startedAt)) return [];
+    const lastRunAt = Date.parse(field(row.job, "count")?._time ?? "");
+    return [{ job: row.job, intervalMs: Number(row._value) * 1000, startedAt, lastRunAt: Number.isNaN(lastRunAt) ? null : lastRunAt }];
+  });
+}
+
 /** Request and 5xx counts per service over the window (rule: api.5xx_rate). */
 export interface HttpServiceErrorRate {
   service: string;
@@ -400,17 +439,23 @@ export async function queryDbQueryErrorRate(range = "5m"): Promise<DbQueryErrorR
   return { total, errors };
 }
 
-/** Timestamp of the most recent EventSub delivery (rule: eventsub.silence). */
-export async function queryEventsubLastEvent(range = "30m"): Promise<string | null> {
+/** The events the bot gets over its sockets. rest-api's webhooks keep coming
+ *  when those are silent, so they don't count. */
+export function buildEventsubLastEventQuery(range: string): string {
   assertValidFluxDuration(range, "range");
-  const query = `
+  return `
     ${fluxFrom("eventsub_event", `-${range}`)}
-      |> filter(fn: (r) => r._measurement == "eventsub_event")
+      |> filter(fn: (r) => r._measurement == "eventsub_event" and r.transport == "websocket")
       |> filter(fn: (r) => r._field == "count")
       |> group()
       |> last(column: "_time")
       |> yield(name: "eventsub_last")
   `;
+}
+
+/** Timestamp of the most recent EventSub delivery to the bot (rule: eventsub.silence). */
+export async function queryEventsubLastEvent(range = "30m"): Promise<string | null> {
+  const query = buildEventsubLastEventQuery(range);
   const rows = await runFluxQuery(query, (row) => row._time ?? "");
   return rows[0] || null;
 }

@@ -1,6 +1,6 @@
 # @repo/twitch-eventsub
 
-Receives live events from Twitch ([EventSub](https://dev.twitch.tv/docs/eventsub/)): follows, subs, raids, chat and more. It keeps the connection open and reconnects when it drops.
+Receives live events from Twitch ([EventSub](https://dev.twitch.tv/docs/eventsub/)): follows, subs, raids, chat and more. It keeps the connection open and reconnects when it drops. Every three minutes it asks Twitch whether each shard still sends to its own socket; after two times "no" it connects that shard again.
 
 ## Use it
 

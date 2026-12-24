@@ -107,7 +107,7 @@ function resolvedNotification(rule: AlertRule, existing: AlertState, env: Env): 
   };
 }
 
-/** What is known of a firing alert whose rule can't be checked right now. */
+/** What is known of a firing alert that can't be checked right now. */
 function lastKnownBreach(rule: AlertRule, firing: AlertState): Breach {
   return {
     entityId: firing.entity_id,
@@ -117,9 +117,10 @@ function lastKnownBreach(rule: AlertRule, firing: AlertState): Breach {
   };
 }
 
-/** A rule without breaches resolves its firing alerts, so rules that could not
- * be checked go in `unknownRuleIds`: their alerts keep the state they had, and
- * only messages still owed about them are sent. */
+/** An alert without a breach resolves, so what could not be checked is named:
+ * whole rules in `unknownRuleIds`, single entities of a rule in
+ * `withoutDataByRule`. Those alerts keep the state they had, and only messages
+ * still owed about them are sent. */
 export function computeTransitions(
   env: Env,
   prev: AlertState[],
@@ -127,6 +128,7 @@ export function computeTransitions(
   rules: AlertRule[],
   now: Date,
   unknownRuleIds: ReadonlySet<string> = new Set(),
+  withoutDataByRule: ReadonlyMap<string, readonly string[]> = new Map(),
 ): TransitionResult {
   const upserts: AlertStateUpsert[] = [];
   const events: AlertEventInsert[] = [];
@@ -137,7 +139,7 @@ export function computeTransitions(
   const lateKeys = pickLateMessages(prev, rules, now);
 
   for (const rule of rules) {
-    const unknown = unknownRuleIds.has(rule.id);
+    const withoutData = new Set(withoutDataByRule.get(rule.id));
     const breaches = breachesByRule.get(rule.id) ?? [];
     const breachByEntity = new Map(breaches.map((b) => [b.entityId, b]));
 
@@ -152,6 +154,7 @@ export function computeTransitions(
       const existing = prevByKey.get(stateKey(rule.id, entityId));
       const silenced = isSilenced(existing, now);
       const lateDue = lateKeys.has(stateKey(rule.id, entityId));
+      const unknown = unknownRuleIds.has(rule.id) || (withoutData.has(entityId) && !breachByEntity.has(entityId));
       if (unknown && !lateDue) continue;
       const breach =
         unknown && existing?.status === "firing" ? lastKnownBreach(rule, existing) : breachByEntity.get(entityId);

@@ -3580,6 +3580,7 @@ export type Database = {
           description: string | null
           email: string | null
           id: string
+          login_refused_at: string | null
           profile_image_url: string | null
           refresh_token_ciphertext: string | null
           refresh_token_iv: string | null
@@ -3601,6 +3602,7 @@ export type Database = {
           description?: string | null
           email?: string | null
           id?: string
+          login_refused_at?: string | null
           profile_image_url?: string | null
           refresh_token_ciphertext?: string | null
           refresh_token_iv?: string | null
@@ -3622,6 +3624,7 @@ export type Database = {
           description?: string | null
           email?: string | null
           id?: string
+          login_refused_at?: string | null
           profile_image_url?: string | null
           refresh_token_ciphertext?: string | null
           refresh_token_iv?: string | null
@@ -5715,6 +5718,21 @@ export type Database = {
         }
         Relationships: []
       }
+      twitch_event_messages: {
+        Row: {
+          message_id: string
+          received_at: string
+        }
+        Insert: {
+          message_id: string
+          received_at?: string
+        }
+        Update: {
+          message_id?: string
+          received_at?: string
+        }
+        Relationships: []
+      }
       user_assets: {
         Row: {
           created_at: string
@@ -7506,6 +7524,7 @@ export type Database = {
       purge_old_discord_ticket_transcripts: { Args: never; Returns: number }
       purge_platform_event_message_text: { Args: never; Returns: number }
       purge_stream_event_text: { Args: never; Returns: number }
+      purge_twitch_event_messages: { Args: never; Returns: undefined }
       read_reader_comments: {
         Args: { p_content_id: string; p_page?: number }
         Returns: Json

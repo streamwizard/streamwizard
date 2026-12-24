@@ -10,6 +10,7 @@ import type { NeutralEvent } from "@repo/workflows/events/types";
 import type { WorkflowRunMessage } from "@repo/workflows/messages";
 import type { ActiveWorkflowTrigger } from "@repo/supabase/queries/workflows/triggers";
 import type { Json } from "@repo/supabase";
+import { type RunBudget, runBudget } from "@/modules/limits/rate";
 import { chatRules, onlyWhileLive, triggerMatches } from "./match";
 
 /**
@@ -55,8 +56,8 @@ type IntakeDeps = {
   /** Whether a Twitch channel is live now. */
   isLive(broadcasterId: string): Promise<boolean>;
   maxRunsPerMinute(userId: string): Promise<number>;
-  /** Counts the run toward the per-minute cap, once per run. */
-  allowRun(userId: string, maxPerMinute: number, runId: string): Promise<boolean>;
+  /** Counts the run toward the per-minute cap of its budget, once per run. */
+  allowRun(userId: string, budget: RunBudget, maxPerMinute: number, runId: string): Promise<boolean>;
   /** Writes the run row; false when it already exists (a duplicate event). */
   startRun(run: RunRow): Promise<boolean>;
   /** Whether a run is still running with no step in its history yet. */
@@ -163,6 +164,7 @@ export function createIntake(deps: IntakeDeps) {
         ? Math.min(10, await deps.chainDepthFor(event.broadcasterId, event.data.user.id, job.chainDepth))
         : job.chainDepth;
     const maxPerMinute = await deps.maxRunsPerMinute(job.userId);
+    const budget = runBudget(event.type);
     const eventId = eventJobId(event);
 
     const late = now() - Date.parse(event.occurredAt) > MAX_EVENT_AGE_MS;
@@ -218,8 +220,12 @@ export function createIntake(deps: IntakeDeps) {
         missed.push({ trigger, reason: "chain_too_deep" });
         continue;
       }
-      if (!(await deps.allowRun(job.userId, maxPerMinute, run.id))) {
-        await refuse(run, "rate_limited", `Skipped: more than ${maxPerMinute} runs started in one minute.`);
+      if (!(await deps.allowRun(job.userId, budget, maxPerMinute, run.id))) {
+        const error =
+          budget === "chat"
+            ? `Skipped: chat started more than ${maxPerMinute} runs in one minute.`
+            : `Skipped: more than ${maxPerMinute} runs started in one minute.`;
+        await refuse(run, "rate_limited", error);
         result.skipped.push({ workflowId: trigger.workflow_id, reason: "rate_limited" });
         missed.push({ trigger, reason: "rate_limited" });
         continue;

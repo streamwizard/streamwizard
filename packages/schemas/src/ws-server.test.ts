@@ -64,8 +64,21 @@ describe("ingest-node frames", () => {
     expect(parsed).toEqual({ kind: "node_metrics", payload: { rx_bytes_per_sec: 1, tx_bytes_per_sec: 2 } });
   });
 
+  test("node_health keeps its numbers, with or without the clock", () => {
+    const totals = { sessions_refused_full: 5, lookup_failures: 2 };
+    expect(ingestNodeMessageSchema.parse({ kind: "node_health", at: "2026-12-08T10:00:00Z", ...totals })).toEqual({ kind: "node_health", ...totals });
+    const clock = { clock_drift_ppm_max: 12, clock_error_ms_max: 0.4 };
+    expect(ingestNodeMessageSchema.parse({ kind: "node_health", at: "2026-12-08T10:00:00Z", ...clock, ...totals })).toEqual({
+      kind: "node_health",
+      ...clock,
+      ...totals,
+    });
+  });
+
   test("malformed frames are refused", () => {
     for (const bad of [
+      { kind: "node_health", sessions_refused_full: 1 },
+      { kind: "node_health", sessions_refused_full: -1, lookup_failures: 0 },
       { kind: "ingest_stats", session_id: "nope", protocol: "srt", stats: {} },
       { kind: "ingest_stats", session_id: ID, protocol: "webrtc", stats: {} },
       { kind: "ingest_stats", session_id: ID, protocol: "srt", stats: "x" },

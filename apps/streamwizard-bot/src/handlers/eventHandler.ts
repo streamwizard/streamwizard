@@ -1,5 +1,6 @@
 import { TwitchApi } from "@repo/twitch-api";
 import { supabase } from "@repo/supabase";
+import { claimTwitchEventMessage } from "@repo/supabase/queries/stream/events";
 import { reportBroadcasterError } from "@repo/supabase/queries/users/broadcaster-error";
 import { createReportThrottle, errorFingerprint } from "@repo/sentry/throttle";
 import { extractReceivingBroadcasterId } from "@repo/twitch-eventsub/receiving-broadcaster";
@@ -36,6 +37,9 @@ type InternalHandler = (data: unknown, context: HandlerContext, broadcasterId: s
 const allowFailureReport = createReportThrottle({ intervalMs: 60 * 60_000 });
 const allowSchemaReport = createReportThrottle({ intervalMs: Number.POSITIVE_INFINITY });
 
+/** How long an alert waits for the answer whether its event is new. */
+const CLAIM_TIMEOUT_MS = 1_000;
+
 /**
  * Handler Registry for smp-bridge supporting both Twitch and Minecraft events
  */
@@ -43,6 +47,8 @@ export class HandlerRegistry {
   private twitchHandlers = new Map<string, InternalHandler>();
   /** Queues events for workflows; set by index.ts when the workflow intake is on. Must not throw. */
   private workflowSink: ((n: TwitchNotificationInput) => Promise<void>) | null = null;
+  /** Per channel, done once every event so far knows whether it is new. */
+  private readonly claims = new Map<string, Promise<void>>();
 
   setWorkflowSink(sink: (n: TwitchNotificationInput) => Promise<void>): void {
     this.workflowSink = sink;
@@ -85,6 +91,39 @@ export class HandlerRegistry {
   }
 
   /**
+   * Twitch can deliver a message twice, also to two bots at once during a
+   * deploy, so the database decides which delivery is handled. Without an
+   * answer in time the event goes on: an alert that plays twice is better than
+   * one that doesn't play.
+   */
+  private async isFirstDelivery(messageId: string, eventType: string, broadcasterId: string): Promise<boolean> {
+    try {
+      const { data, error } = await claimTwitchEventMessage(supabase, messageId, AbortSignal.timeout(CLAIM_TIMEOUT_MS));
+      if (error) throw error;
+      return data.length > 0;
+    } catch (error) {
+      if (allowFailureReport(`claim ${errorFingerprint(error)}`)) {
+        reportBroadcasterError(supabase, error, "eventsub: claim message", broadcasterId, { type: eventType });
+      }
+      return true;
+    }
+  }
+
+  /**
+   * isFirstDelivery, answered in the order the events came in: a hype train's
+   * end must not reach the overlay before its last progress. They all ask at
+   * once, so an event waits CLAIM_TIMEOUT_MS at most.
+   */
+  private async isFirstDeliveryInTurn(messageId: string, eventType: string, broadcasterId: string): Promise<boolean> {
+    const isFirst = this.isFirstDelivery(messageId, eventType, broadcasterId);
+    const turn = Promise.all([isFirst, this.claims.get(broadcasterId)]).then(() => {});
+    this.claims.set(broadcasterId, turn);
+    await turn;
+    if (this.claims.get(broadcasterId) === turn) this.claims.delete(broadcasterId);
+    return isFirst;
+  }
+
+  /**
    * Process Twitch EventSub events
    */
   async processTwitchEvent(
@@ -105,7 +144,11 @@ export class HandlerRegistry {
       return;
     }
 
+    // Chat isn't checked: a write per message is too much for a busy channel,
+    // and a workflow that listens to chat already starts once per message.
     if (eventType !== "channel.chat.message") {
+      if (!(await this.isFirstDeliveryInTurn(data.metadata.message_id, eventType, broadcasterId))) return;
+
       // Fire-and-forget so the overlay broadcast isn't held up by the insert.
       streamEventsLogger
         .logTwitchEvent({

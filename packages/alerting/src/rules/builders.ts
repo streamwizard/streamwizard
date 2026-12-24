@@ -18,7 +18,7 @@ import {
   type PlatformPoint,
   type Measurement,
 } from "@repo/metrics";
-import type { AlertRule, Breach, Env, EnvContext, RuleKnob, RuleOverrides, Severity } from "../types";
+import type { AlertRule, Breach, Env, EnvContext, RegistryNode, RuleKnob, RuleOverrides, Severity } from "../types";
 import { NoDataError } from "./no-data";
 
 /** Rule constructors shared by every rule group: they apply admin overrides,
@@ -26,8 +26,13 @@ import { NoDataError } from "./no-data";
 
 export interface ThresholdSample {
   entityId: string;
-  value: number;
+  /** undefined = the number is missing, so an open alert stays open. null =
+   * nothing to judge (an idle encoder, a VM that is off), so it closes. */
+  value: number | null | undefined;
 }
+
+/** Is this a number a rule can judge? */
+export const hasNumber = (value: number | null | undefined): value is number => value != null && !Number.isNaN(value);
 
 export function thresholdRule(
   opts: {
@@ -36,6 +41,9 @@ export function thresholdRule(
     forTicks: number;
     envs?: Env[];
     fetch: (ctx: EnvContext) => Promise<ThresholdSample[]>;
+    /** false for an entity that is left out on purpose (a node in maintenance),
+     * so its alert closes although no number arrives. Default: always true. */
+    watched?: (ctx: EnvContext, entityId: string) => boolean;
     warn?: number;
     crit?: number;
     direction?: "above" | "below";
@@ -56,6 +64,7 @@ export function thresholdRule(
   const warn = (tunable ? o.warn : null) ?? opts.warn;
   const crit = (tunable ? o.crit : null) ?? opts.crit;
   const t = { warn, crit };
+  const fetch = perTick(opts.fetch);
   return {
     id: opts.id,
     title: opts.title,
@@ -70,22 +79,25 @@ export function thresholdRule(
       defaultEnabled: opts.enabled ?? true,
     },
     async evaluate(ctx) {
-      const samples = await opts.fetch(ctx);
       const breaches: Breach[] = [];
-      for (const sample of samples) {
-        const breachesCrit =
-          crit !== undefined && (direction === "above" ? sample.value > crit : sample.value < crit);
-        const breachesWarn =
-          warn !== undefined && (direction === "above" ? sample.value > warn : sample.value < warn);
+      for (const { entityId, value } of await fetch(ctx)) {
+        if (!hasNumber(value)) continue;
+        const breachesCrit = crit !== undefined && (direction === "above" ? value > crit : value < crit);
+        const breachesWarn = warn !== undefined && (direction === "above" ? value > warn : value < warn);
         if (!breachesCrit && !breachesWarn) continue;
         breaches.push({
-          entityId: sample.entityId,
+          entityId,
           severity: breachesCrit ? "crit" : "warn",
-          value: sample.value,
-          message: opts.format(sample.entityId, sample.value, t),
+          value,
+          message: opts.format(entityId, value, t),
         });
       }
       return breaches;
+    },
+    async withoutData(ctx, openEntityIds) {
+      const samples = await fetch(ctx);
+      const judged = new Set(samples.filter((s) => s.value === null || hasNumber(s.value)).map((s) => s.entityId));
+      return openEntityIds.filter((id) => !judged.has(id) && (opts.watched?.(ctx, id) ?? true));
     },
   };
 }
@@ -107,6 +119,10 @@ export function absenceRule(
   const defaultEnvs: Env[] = ["prod", "staging"]; // absence detection is disabled for dev
   // The tunable knob is exposed in minutes (crit column), stored default is ms.
   const silentAfterMs = o.crit != null ? o.crit * 60_000 : opts.silentAfterMs;
+  const lastSeenByEntity = perTick(async () => {
+    const lastWrites = await queryLastWriteByTag(opts.measurement, opts.tag, "24h");
+    return new Map(lastWrites.map((w) => [w.tagValue, new Date(w.lastSeen).getTime()]));
+  });
   return {
     id: opts.id,
     title: opts.title,
@@ -119,14 +135,14 @@ export function absenceRule(
       defaultEnvs,
     },
     async evaluate(ctx) {
-      const lastWrites = await queryLastWriteByTag(opts.measurement, opts.tag, "24h");
-      const lastSeenByEntity = new Map(lastWrites.map((w) => [w.tagValue, new Date(w.lastSeen).getTime()]));
+      const lastSeenBy = await lastSeenByEntity(ctx);
       const breaches: Breach[] = [];
       for (const entity of opts.expected(ctx)) {
-        const lastSeen = lastSeenByEntity.get(entity.entityId);
+        const lastSeen = lastSeenBy.get(entity.entityId);
         // 24h prior-report requirement: an entity that never wrote in the
         // last day is a provisioning problem, not a fresh outage. This also
-        // keeps freshly registered nodes quiet until their first report.
+        // keeps freshly registered nodes quiet until their first report. An
+        // alert that is already open stays open (withoutData).
         if (lastSeen === undefined) continue;
         const silentForMs = ctx.now.getTime() - lastSeen;
         if (silentForMs < silentAfterMs) continue;
@@ -138,6 +154,11 @@ export function absenceRule(
         });
       }
       return breaches;
+    },
+    async withoutData(ctx, openEntityIds) {
+      const lastSeenBy = await lastSeenByEntity(ctx);
+      const expected = new Set(opts.expected(ctx).map((e) => e.entityId));
+      return openEntityIds.filter((id) => expected.has(id) && !lastSeenBy.has(id));
     },
   };
 }
@@ -192,6 +213,7 @@ export function customRule(
     enabled?: boolean;
     needsFreshSnapshot?: boolean;
     evaluate: (ctx: EnvContext, t: { warn: number; crit: number }) => Promise<Breach[]>;
+    withoutData?: AlertRule["withoutData"];
   },
   overrides: RuleOverrides,
 ): AlertRule {
@@ -209,6 +231,7 @@ export function customRule(
     needsFreshSnapshot: opts.needsFreshSnapshot,
     meta: { warn: opts.warn, crit: opts.crit, defaultForTicks: opts.forTicks, defaultEnvs: opts.envs, defaultEnabled: opts.enabled ?? true },
     evaluate: (ctx) => opts.evaluate(ctx, t),
+    withoutData: opts.withoutData,
   };
 }
 
@@ -216,12 +239,12 @@ export function customRule(
 
 /** One read per tick, however many rules ask: the engine hands every rule of
  * a tick the same ctx. */
-export function perTick<T>(read: () => Promise<T>): (ctx: EnvContext) => Promise<T> {
+export function perTick<T>(read: (ctx: EnvContext) => Promise<T>): (ctx: EnvContext) => Promise<T> {
   const byTick = new WeakMap<EnvContext, Promise<T>>();
   return (ctx) => {
     let pending = byTick.get(ctx);
     if (!pending) {
-      pending = read();
+      pending = read(ctx);
       byTick.set(ctx, pending);
     }
     return pending;
@@ -239,26 +262,28 @@ export async function supabaseLatest(
   return [{ entityId: "supabase", value: latest.value }];
 }
 
-export async function obsNodeField(
-  ctx: EnvContext,
-  pick: (fields: Record<string, number>) => number | undefined,
-): Promise<ThresholdSample[]> {
-  const nodes = await queryLatestObsNodeFields("10m");
-  return nodes.flatMap((node) => {
-    const value = pick(node.fields);
-    return value === undefined || Number.isNaN(value) ? [] : [{ entityId: node.nodeId, value }];
-  });
+const obsNodes = perTick(() => queryLatestObsNodeFields("10m"));
+const ingestHosts = perTick(() => queryLatestHostSystemFields("10m"));
+
+/** Is this node expected to report? Not when it is off on purpose. */
+export const isExpectedNode = (node: RegistryNode) => node.status === "linked" && !node.maintenance;
+
+type NodeSamples = Pick<Parameters<typeof thresholdRule>[0], "fetch" | "watched">;
+
+/** One number per OBS node, for a threshold rule. */
+export function obsNodeNumber(pick: (fields: Record<string, number>) => number | null | undefined): NodeSamples {
+  return {
+    fetch: async (ctx) => (await obsNodes(ctx)).map((node) => ({ entityId: node.nodeId, value: pick(node.fields) })),
+    watched: (ctx, id) => ctx.registry.obsNodes.some((n) => n.id === id && isExpectedNode(n)),
+  };
 }
 
-export async function hostSystemField(
-  ctx: EnvContext,
-  pick: (fields: Record<string, number>) => number | undefined,
-): Promise<ThresholdSample[]> {
-  const hosts = await queryLatestHostSystemFields("10m");
-  return hosts.flatMap((host) => {
-    const value = pick(host.fields);
-    return value === undefined || Number.isNaN(value) ? [] : [{ entityId: host.nodeId, value }];
-  });
+/** One number per ingest host, for a threshold rule. */
+export function ingestHostNumber(pick: (fields: Record<string, number>) => number | null | undefined): NodeSamples {
+  return {
+    fetch: async (ctx) => (await ingestHosts(ctx)).map((host) => ({ entityId: host.nodeId, value: pick(host.fields) })),
+    watched: (ctx, id) => ctx.registry.ingestNodes.some((n) => n.id === id && isExpectedNode(n)),
+  };
 }
 
 export const pct = (used?: number, total?: number): number | undefined =>

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { sentChatKey } from "@repo/workflows/sent-chat";
-import { createRateLimits } from "./rate";
+import { createRateLimits, runBudget } from "./rate";
 import { memoryStore } from "./test-kit";
 
 describe("rate limits", () => {
@@ -8,24 +8,38 @@ describe("rate limits", () => {
     let now = 60_000 * 1000;
     const store = memoryStore();
     const limits = createRateLimits(store, () => now);
-    expect(await limits.allowRun("u1", 2, "r1")).toBe(true);
-    expect(await limits.allowRun("u1", 2, "r2")).toBe(true);
-    expect(await limits.allowRun("u1", 2, "r3")).toBe(false);
-    expect(await limits.allowRun("u2", 2, "r4")).toBe(true);
+    expect(await limits.allowRun("u1", "events", 2, "r1")).toBe(true);
+    expect(await limits.allowRun("u1", "events", 2, "r2")).toBe(true);
+    expect(await limits.allowRun("u1", "events", 2, "r3")).toBe(false);
+    expect(await limits.allowRun("u2", "events", 2, "r4")).toBe(true);
     expect([...store.ttl].filter(([key]) => key.startsWith("wf:runs:")).map(([, ttl]) => ttl)).toEqual([120, 120]);
     now += 60_000;
-    expect(await limits.allowRun("u1", 2, "r5")).toBe(true);
+    expect(await limits.allowRun("u1", "events", 2, "r5")).toBe(true);
+  });
+
+  test("chat and everything else each have their own runs per minute", async () => {
+    const limits = createRateLimits(memoryStore(), () => 0);
+    const used = async (budget: "chat" | "events") => {
+      let runs = 0;
+      while (await limits.allowRun("u1", budget, 30, `${budget}-${runs}`)) runs++;
+      return runs;
+    };
+    expect(await used("chat")).toBe(30);
+    expect(await used("events")).toBe(30);
+
+    expect(["stream.chat_message", "stream.automod_hold"].map((type) => runBudget(type as "stream.chat_message"))).toEqual(["chat", "chat"]);
+    expect(["stream.raid", "stream.subscribe", "stream.redemption"].map((type) => runBudget(type as "stream.raid"))).toEqual(["events", "events", "events"]);
   });
 
   test("a retry of the same run isn't counted again, and passes when the minute has filled up since", async () => {
     const limits = createRateLimits(memoryStore(), () => 0);
-    expect(await limits.allowRun("u1", 2, "r1")).toBe(true);
-    expect(await limits.allowRun("u1", 2, "r1")).toBe(true);
-    expect(await limits.allowRun("u1", 2, "r2")).toBe(true);
-    expect(await limits.allowRun("u1", 2, "r3")).toBe(false);
-    expect(await limits.allowRun("u1", 2, "r1")).toBe(true);
+    expect(await limits.allowRun("u1", "events", 2, "r1")).toBe(true);
+    expect(await limits.allowRun("u1", "events", 2, "r1")).toBe(true);
+    expect(await limits.allowRun("u1", "events", 2, "r2")).toBe(true);
+    expect(await limits.allowRun("u1", "events", 2, "r3")).toBe(false);
+    expect(await limits.allowRun("u1", "events", 2, "r1")).toBe(true);
     // Refused stays refused.
-    expect(await limits.allowRun("u1", 2, "r3")).toBe(false);
+    expect(await limits.allowRun("u1", "events", 2, "r3")).toBe(false);
   });
 
   test("one skipped-run line per workflow and reason each minute", async () => {

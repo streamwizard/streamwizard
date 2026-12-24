@@ -24,6 +24,8 @@ export interface ConduitShardManagerOptions {
     staggerMs?: number;
     /** How often onHeartbeat fires (default: 30000ms) */
     heartbeatIntervalMs?: number;
+    /** How often to ask Twitch whether our shards still send to our sockets (default: 180000ms) */
+    shardCheckIntervalMs?: number;
     /** Lifecycle events from every receiver, tagged with the shard they came from */
     onLifecycleEvent?: (shardId: string, event: EventSubLifecycleEvent) => void;
     /** Called every heartbeatIntervalMs with one entry per shard this process runs */
@@ -66,6 +68,7 @@ export class ConduitShardManager {
     private readonly shardIds: string[];
     private readonly twitchApi: TwitchApi;
     private heartbeatTimer: NodeJS.Timeout | null = null;
+    private shardCheckTimer: NodeJS.Timeout | null = null;
     private stopped = false;
 
     constructor(
@@ -166,10 +169,12 @@ export class ConduitShardManager {
             if (stagger > 0) await this.settledOrTimeout(settled);
         }
 
+        if (this.stopped) return;
         const interval = this.options.heartbeatIntervalMs ?? 30_000;
-        if (this.options.onHeartbeat && !this.stopped) {
+        if (this.options.onHeartbeat) {
             this.heartbeatTimer = setInterval(() => this.beat(), interval);
         }
+        this.shardCheckTimer = setInterval(() => void this.checkShards(), this.options.shardCheckIntervalMs ?? 180_000);
     }
 
     /** Stats for every running receiver, in shard order. */
@@ -183,8 +188,25 @@ export class ConduitShardManager {
             clearInterval(this.heartbeatTimer);
             this.heartbeatTimer = null;
         }
+        if (this.shardCheckTimer) {
+            clearInterval(this.shardCheckTimer);
+            this.shardCheckTimer = null;
+        }
         await Promise.all([...this.receivers.values()].map((receiver) => receiver.disconnect()));
         this.receivers.clear();
+    }
+
+    /** Never throws: a question Twitch didn't answer says nothing about the shards. */
+    private async checkShards(): Promise<void> {
+        const askedAt = Date.now();
+        try {
+            const atTwitch = await this.twitchApi.eventsub.getAllConduitShards(this.options.conduitId);
+            for (const [shardId, receiver] of this.receivers) {
+                receiver.checkShard(atTwitch.find((shard) => shard.id === shardId), askedAt);
+            }
+        } catch (error) {
+            console.warn(`⚠️ Couldn't check the conduit's shards: ${describeBindError(error).text}`);
+        }
     }
 
     private beat(): void {

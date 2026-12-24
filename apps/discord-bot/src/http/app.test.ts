@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { Client } from "discord.js";
+import { Status, type Client } from "discord.js";
 
 // The routes import lib/env, which validates process.env at import time.
 // Fill in the required keys before loading the app. NODE_ENV is set too:
@@ -21,7 +21,8 @@ const noKeys = createServiceAuth({ audience: "discord-bot" });
 const unconfigured = { auth: noKeys };
 const withSecret = (legacySecret: string) => ({ auth: noKeys, legacySecret });
 
-const client = (ready: boolean) => ({ isReady: () => ready }) as unknown as Client;
+const client = (ready: boolean, shards: Status[] = [Status.Ready]) =>
+  ({ isReady: () => ready, ws: { shards: shards.map((status) => ({ status })) } }) as unknown as Client;
 
 describe("internal app /health", () => {
   test("answers 200 with no auth configured", async () => {
@@ -34,6 +35,20 @@ describe("internal app /health", () => {
     const res = await createInternalApp(client(false), withSecret("s".repeat(16))).request("/health");
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true, commit: "unknown", ready: false });
+  });
+});
+
+describe("ready in /health", () => {
+  // isReady() keeps saying true after the first login, so the shard decides.
+  test.each([
+    ["connected", [Status.Ready], true],
+    ["reconnecting", [Status.Connecting], false],
+    ["given up", [Status.Disconnected], false],
+    ["one of two shards is gone", [Status.Ready, Status.Resuming], false],
+  ])("%s", async (_what, shards, ready) => {
+    const res = await createInternalApp(client(true, shards), unconfigured).request("/health");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ ok: true, ready });
   });
 });
 

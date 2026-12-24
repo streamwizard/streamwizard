@@ -16,6 +16,8 @@ export interface Breach {
 export interface ProbeResult {
   id: string;
   ok: boolean;
+  /** What the service says about its own connection; undefined when it doesn't say. */
+  ready?: boolean;
   statusCode?: number;
   error?: string;
   latencyMs: number;
@@ -111,6 +113,10 @@ export interface AlertRule {
   needsFreshSnapshot?: boolean;
   meta?: RuleMeta;
   evaluate(ctx: EnvContext): Promise<Breach[]>;
+  /** Which of the entities with an open alert this pass had no data about.
+   * Those alerts stay open: only good data closes an alert. Left out by rules
+   * that count events, where nothing in the window is the good news. */
+  withoutData?(ctx: EnvContext, openEntityIds: readonly string[]): Promise<string[]>;
 }
 
 /** Last-known resource stats for the node an alert is about; the engine

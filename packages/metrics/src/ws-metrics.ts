@@ -67,6 +67,7 @@ export function trackWsMessageDrop(
     | "malformed_node_metrics"
     // role=ingest-node samples that can't be routed to a user
     | "malformed_ingest_stats"
+    | "malformed_node_health"
     | "unknown_session"
     | "foreign_session"
     | "ended_session",
