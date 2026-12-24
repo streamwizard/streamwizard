@@ -14,7 +14,7 @@ import { logPlatformEvent } from "@repo/supabase/queries/platform/events";
 import {
   cancelSubscription,
   cancelSubscriptions,
-  getLiveSubscriptionsForUser,
+  getUncanceledSubscriptionsForUser,
   getPlanLimits,
   getPlanProductId,
   getPlanWithProduct,
@@ -104,9 +104,9 @@ async function grant(
   if (!productId) return failure("Plan not found");
   if (expiresAt && new Date(expiresAt) <= new Date()) return failure("That end date has already passed. Pick a later one.");
 
-  const { data: live, error: liveError } = await getLiveSubscriptionsForUser(adminClient, userId);
-  if (liveError) {
-    reportError(liveError, "subscriptions.grant");
+  const { data: uncanceled, error: readError } = await getUncanceledSubscriptionsForUser(adminClient, userId);
+  if (readError) {
+    reportError(readError, "subscriptions.grant");
     return failure(GRANT_FAILED);
   }
 
@@ -129,7 +129,7 @@ async function grant(
   }
 
   const warnings: string[] = [];
-  let replaced = live.filter((s) => s.plans.product_id === productId && s.plan_id !== planId);
+  let replaced = uncanceled.filter((s) => s.plans.product_id === productId && s.plan_id !== planId);
   if (replaced.length > 0) {
     const { error: cancelError } = await cancelSubscriptions(
       adminClient,

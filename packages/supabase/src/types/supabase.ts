@@ -7584,6 +7584,10 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      plan_counts: {
+        Args: { p_period_end: string; p_status: string }
+        Returns: boolean
+      }
       platform_event_identity: { Args: { p_user_id: string }; Returns: Json }
       post_reader_comment: {
         Args: { p_body: string; p_content_id: string; p_id: string }

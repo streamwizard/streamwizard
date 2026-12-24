@@ -3,7 +3,7 @@ paths:
   - "apps/web-streamwizard/src/**"
   - "apps/web-admin/src/**"
   - "apps/rest-api/src/**"
-  - "packages/supabase/src/queries/subscriptions/subscriptions.ts"
+  - "packages/supabase/src/queries/subscriptions/**"
 ---
 
 # Paid features and access
@@ -24,6 +24,7 @@ Access to features is driven by products and plans (`products`, plans and subscr
 
 ## Rules
 
+- **One rule says whether a plan counts:** the status is `active`, `trialing` or `past_due`, and the period isn't over. It is written once in TypeScript (`queries/subscriptions/plan-rule.ts`: `planCounts()` for a row you have, `whereCounts()` and `whereMayStart()` for a query) and once in SQL (`public.plan_counts()`). Never compare a subscription's status or end date anywhere else. A change, such as a grace period, goes in both; `plan_rule.test.sql` and `plan-rule.test.ts` run them on the same rows. The two exceptions build on the SQL one and say why: `account_has_plan` (a Stripe subscription counts on its status before an inactive account is deleted) and `switch_off_workflows_over_limit` (waits 2 days).
 - **Every feature that belongs to a product checks access on the server before doing the work.** Use the helper for the place you're in:
   - **web-streamwizard pages:** `requireProductAccess(productId)` (`src/lib/require-product-access.ts`). It redirects to `/dashboard/upgrade` when there is no access, and otherwise returns the `ProductAccess` (`canAccess`, `canInteract`, `status`, `plan`).
   - **web-streamwizard server actions:** the product's helper on `getProductAccess()` (`getCloudObsAccess()` in `src/lib/obs/cloud-obs-access.ts`, `canCreateIngestKeys()` in `src/lib/obs/ingest-access.ts`), and return `{ data: null, error }` when it says no. Never call `requireProductAccess()` in an action: it redirects instead of returning an error.

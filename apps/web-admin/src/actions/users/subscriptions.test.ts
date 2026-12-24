@@ -94,7 +94,7 @@ mock.module("@repo/supabase/queries/subscriptions/subscriptions", () => ({
   ...realSubscriptions,
   cancelSubscription: async (_client: unknown, id: string) => write("cancel", [id]),
   cancelSubscriptions: async (_client: unknown, ids: string[]) => write("cancel", ids),
-  getLiveSubscriptionsForUser: async () => (broken.has("live") ? { data: null, error: new Error("live failed") } : { data: live, error: null }),
+  getUncanceledSubscriptionsForUser: async () => (broken.has("live") ? { data: null, error: new Error("live failed") } : { data: live, error: null }),
   getPlanLimits: async () => LIMITS,
   getPlanProductId: async () => before.plans.product_id,
   getPlanWithProduct: async () => ({ id: before.plan_id, name: before.plans.name, product_id: before.plans.product_id }),

@@ -19,11 +19,22 @@ function read(row: TestRow, column: string): unknown {
   return related && typeof related === "object" ? (related as TestRow)[embedded] : undefined;
 }
 
+/** One `column.op.value` term of an `or()` filter: `is.null` and `gt` (a timestamp). */
+function orTermMatches(row: TestRow, term: string): boolean {
+  const [column, operator, ...rest] = term.split(".");
+  const actual = row[column!];
+  const value = rest.join(".");
+  if (operator === "is" && value === "null") return actual === null;
+  if (operator === "gt") return typeof actual === "string" && Date.parse(actual) > Date.parse(value);
+  throw new Error(`or() term not supported: ${term}`);
+}
+
 export function createTestClient(tables: Partial<Record<TableName, TestRow[]>>): SupabaseClient<Database> {
   const from = (table: TableName) => {
     const filters: ((row: TestRow) => boolean)[] = [];
     let update: TestRow | null = null;
     let remove = false;
+    let first = 0;
     let max = Number.POSITIVE_INFINITY;
 
     const where = (matches: (row: TestRow) => boolean) => {
@@ -32,7 +43,7 @@ export function createTestClient(tables: Partial<Record<TableName, TestRow[]>>):
     };
     const run = () => {
       const rows = tables[table] ?? [];
-      const matched = rows.filter((row) => filters.every((matches) => matches(row))).slice(0, max);
+      const matched = rows.filter((row) => filters.every((matches) => matches(row))).slice(first, first + max);
       if (update) for (const row of matched) Object.assign(row, update);
       if (remove) tables[table] = rows.filter((row) => !matched.includes(row));
       return { data: matched.map((row) => ({ ...row })), count: matched.length, error: null };
@@ -43,6 +54,11 @@ export function createTestClient(tables: Partial<Record<TableName, TestRow[]>>):
       order: () => query,
       limit: (count: number) => {
         max = count;
+        return query;
+      },
+      range: (from: number, to: number) => {
+        first = from;
+        max = to - from + 1;
         return query;
       },
       update: (values: TestRow) => {
@@ -64,6 +80,7 @@ export function createTestClient(tables: Partial<Record<TableName, TestRow[]>>):
       is: (column: string, value: null) => where((row) => row[column] === value),
       // Only `not(column, "is", null)`.
       not: (column: string, operator: "is", value: null) => where((row) => row[column] !== value),
+      or: (terms: string) => where((row) => terms.split(",").some((term) => orTermMatches(row, term))),
       in: (column: string, values: unknown[]) => where((row) => values.includes(row[column])),
       // Timestamps only: null is never later than anything, as in SQL.
       gt: (column: string, value: string) =>

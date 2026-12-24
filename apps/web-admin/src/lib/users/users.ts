@@ -31,8 +31,6 @@ export function isPast(iso: string | null): boolean {
   return iso !== null && new Date(iso).getTime() < Date.now();
 }
 
-export const LIVE_PLAN_STATUSES = new Set(["active", "trialing", "past_due"]);
-
 export function planStatusVariant(status: string): "default" | "secondary" | "outline" | "destructive" {
   if (status === "active") return "default";
   if (status === "trialing") return "secondary";
@@ -47,3 +45,9 @@ export const PLAN_STATUS_LABELS: Record<string, string> = {
   canceled: "Canceled",
   inactive: "Inactive",
 };
+
+/** The badge of a plan in a user's list. A grant keeps its status after its end date, so one that ran out says so. */
+export function planBadge({ status, counts }: { status: string; counts: boolean }): { label: string; variant: ReturnType<typeof planStatusVariant> } {
+  if (!counts && status !== "canceled" && status !== "inactive") return { label: "Ended", variant: "outline" };
+  return { label: PLAN_STATUS_LABELS[status] ?? status, variant: planStatusVariant(status) };
+}
