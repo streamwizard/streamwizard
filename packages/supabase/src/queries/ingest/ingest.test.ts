@@ -12,9 +12,8 @@ const { getOutputKeysForKey, getStreamKeyOwner, hashStreamKey, setIngestKeysActi
 const { endOpenIngestSessionsForNode, getValidIngestSession } = await import("./node-sessions");
 
 /**
- * An ingest key only opens a session while its owner holds a plan that may
- * start things, and a plan change turns a user's keys off or on without
- * deleting them.
+ * An ingest key only opens a session while its owner holds a plan that counts,
+ * and a plan change turns a user's keys off or on without deleting them.
  */
 
 type Row = Record<string, unknown>;
@@ -219,11 +218,11 @@ describe("getStreamKeyOwner", () => {
     expect(await getStreamKeyOwner(client, "sk-live", "cloud_obs")).toBeNull();
   });
 
-  test("past_due and canceled plans are refused", async () => {
-    for (const status of ["past_due", "canceled"]) {
-      const client = fakeClient({ ingest_stream_keys: keys, user_subscriptions: [subscription({ status })] });
-      expect(await getStreamKeyOwner(client, "sk-live", "cloud_obs")).toBeNull();
-    }
+  test("a canceled plan is refused, a past_due one is left to the caller", async () => {
+    const owner = (status: string) =>
+      getStreamKeyOwner(fakeClient({ ingest_stream_keys: keys, user_subscriptions: [subscription({ status })] }), "sk-live", "cloud_obs");
+    expect(await owner("canceled")).toBeNull();
+    expect(await owner("past_due")).not.toBeNull();
   });
 
   test("a plan for another product is refused", async () => {
@@ -382,6 +381,11 @@ describe("getValidIngestSession", () => {
   test("an owner whose plan ended is not valid", async () => {
     expect(await check(tables({}, {}, []))).toBeNull();
     expect(await check(tables({}, {}, [subscription({ status: "canceled" })]))).toBeNull();
+    expect(await check(tables({}, {}, [subscription({ status: "past_due", current_period_end: inDays(-1) })]))).toBeNull();
+  });
+
+  test("one failed payment (past_due) leaves it valid", async () => {
+    expect(await check(tables({}, {}, [subscription({ status: "past_due", current_period_end: inDays(20) })]))).not.toBeNull();
   });
 
   /** `tables()` for a phone's session, on a live session. */

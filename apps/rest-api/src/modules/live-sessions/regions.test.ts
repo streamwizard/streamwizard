@@ -19,7 +19,7 @@ const {
   resetLiveRegionLimits,
 } = await import("./regions");
 
-const hasAccess = spyOn(access, "accountHasLiveAccess");
+const mayOpen = spyOn(access, "accountMayOpenSession");
 const listNodes = spyOn(nodeQueries, "listLiveIngestNodes");
 const report = spyOn(sentry, "reportError").mockImplementation(() => {});
 
@@ -53,7 +53,7 @@ const maintenance = { maintenance: true };
 beforeEach(() => {
   resetLiveRegionLimits();
   env.LIVE_INGEST_ENDPOINTS = ENDPOINTS;
-  hasAccess.mockReset().mockResolvedValue(true);
+  mayOpen.mockReset().mockResolvedValue(true);
   listNodes.mockReset().mockResolvedValue([]);
   report.mockClear();
 });
@@ -88,7 +88,7 @@ describe("listLiveRegions", () => {
   });
 
   test("an account without access gets no address, and the nodes aren't read for it", async () => {
-    hasAccess.mockResolvedValue(false);
+    mayOpen.mockResolvedValue(false);
     expect(await listLiveRegions("user-1")).toEqual({ ok: false, reason: "no_access" });
     expect(listNodes).not.toHaveBeenCalled();
   });
@@ -103,9 +103,9 @@ describe("listLiveRegions", () => {
   });
 
   test("an access check or a node list that can't be read is a failure, not a refusal or an empty list", async () => {
-    hasAccess.mockRejectedValue(new Error("plan read failed"));
+    mayOpen.mockRejectedValue(new Error("plan read failed"));
     expect(await listLiveRegions("user-1")).toEqual({ ok: false, reason: "failed" });
-    hasAccess.mockResolvedValue(true);
+    mayOpen.mockResolvedValue(true);
     listNodes.mockRejectedValue(new Error("node read failed"));
     expect(await listLiveRegions("user-1")).toEqual({ ok: false, reason: "failed" });
     expect(await loadLiveNodes()).toBeNull();

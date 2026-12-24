@@ -3,7 +3,7 @@ import { type LiveIngestNode, listLiveIngestNodes } from "@repo/supabase/queries
 import { env } from "@/env";
 import { AttemptLimiter } from "@/lib/attempt-limiter";
 import { reportThrottled } from "@/lib/report-throttled";
-import { accountHasLiveAccess } from "@/modules/live-sessions/access";
+import { accountMayOpenSession } from "@/modules/live-sessions/access";
 import type { LiveIngestEndpoint } from "@/schemas/env";
 
 // Where a live session streams to. The phone lists the regions that have a
@@ -72,12 +72,12 @@ export type ListLiveRegionsResult =
   | { ok: false; reason: "no_access" | "failed" }
   | { ok: false; reason: "rate_limited"; retryAfterSeconds: number };
 
-/** GET /api/live/regions. Only an account with access gets the addresses of our nodes. */
+/** GET /api/live/regions. Only an account that may open a session gets the addresses of our nodes. */
 export async function listLiveRegions(userId: string): Promise<ListLiveRegionsResult> {
   const wait = lists.take([{ key: `user:${userId}`, limit: LISTS_PER_USER }]);
   if (wait !== null) return { ok: false, reason: "rate_limited", retryAfterSeconds: wait };
   try {
-    if (!(await accountHasLiveAccess(userId))) return { ok: false, reason: "no_access" };
+    if (!(await accountMayOpenSession(userId))) return { ok: false, reason: "no_access" };
   } catch (err) {
     reportThrottled(err, "live-sessions.list-regions", { userId });
     return { ok: false, reason: "failed" };

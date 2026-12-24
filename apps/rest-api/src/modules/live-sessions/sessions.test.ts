@@ -11,6 +11,7 @@ import {
   end,
   ENDPOINTS,
   env,
+  failPayment,
   KEY_A1,
   KEY_A2,
   KEY_B1,
@@ -224,6 +225,13 @@ describe("the key of a new session", () => {
     expect((await create({ stream_key_id: KEY_B1 }, { user: 2 })).status).toBe(201);
   });
 
+  test("after a failed payment only while a stream is running", async () => {
+    failPayment(USER_A);
+    expect(await answerOf(await create())).toEqual(INVALID_KEY);
+    db.streaming.add(USER_A);
+    expect((await create()).status).toBe(201);
+  });
+
   test.each([
     ["gets another value", () => (db.keys.get(KEY_A1)!.hash = "hash-of-the-new-value")],
     ["is turned off", () => (db.keys.get(KEY_A1)!.is_active = false)],
@@ -306,6 +314,14 @@ describe("POST /api/live/sessions/:session_id/renew", () => {
     const { session_id } = await created();
     expect((await renew(session_id, null)).status).toBe(401);
     expect(queriesOf("renewLiveSessionForUser")).toBe(0);
+  });
+
+  test("a failed payment doesn't stop the renewal of a stream that is running, only of an unused session", async () => {
+    const { session_id } = await created();
+    failPayment(USER_A);
+    expect(await answerOf(await renew(session_id))).toEqual(NOT_FOUND);
+    db.streaming.add(USER_A);
+    expect((await renew(session_id)).status).toBe(200);
   });
 
   test.each(["usersWithActiveSubscription", "listBannedUserIds", "renewLiveSessionForUser"])(

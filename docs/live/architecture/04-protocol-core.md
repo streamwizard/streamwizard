@@ -47,15 +47,17 @@ Endpoints (SWIRL-46, in rest-api):
   times its renewal on its own monotonic clock) and `latency_ms` (the
   session's latency budget, §4.5), with `Cache-Control: no-store`. An
   unknown or inactive key id, a key id of another account, or an account that
-  may not stream (no Cloud OBS plan, banned, being deleted) all get the same
-  403. Rate limited per user, stream key and IP (429 with
-  `Retry-After`). An app build below `LIVE_MIN_APP_VERSION` gets 426 with
-  a "please update" `message` the app shows (SWIRL-149, §4.10).
+  may not stream (no Cloud OBS plan, banned, being deleted, or `past_due`
+  without a running stream) all get the same 403. Rate limited per user,
+  stream key and IP (429 with `Retry-After`). An app build below
+  `LIVE_MIN_APP_VERSION` gets 426 with a "please update" `message` the app
+  shows (SWIRL-149, §4.10).
 - `POST /api/live/sessions/:session_id/end` ends the session (owner only).
 - `POST /api/live/sessions/:session_id/renew` (SWIRL-140, owner only)
   moves `expires_at` to now + the session lifetime and returns
   `session_id`, `expires_at` and `expires_in` (`Cache-Control: no-store`).
-  Only a session that the node lookup would still return can be renewed;
+  Only a session that the node lookup would still return can be renewed,
+  and with a `past_due` plan only while a stream is running;
   every other case gets the same 404. Rate limited per user (10 a minute,
   429 with `Retry-After`). The expiry slides: it is never more than one
   lifetime ahead of now. The policy that calls it is in §6.
@@ -67,10 +69,11 @@ Endpoints (SWIRL-46, in rest-api):
   returns the session and its secret to the ingest, with `created_at`
   (RFC 3339, UTC, millisecond precision; SWIRL-132, for the restart rule in
   §4.3) and the same `latency_ms` as the create answer (SWIRL-133). Unknown,
-  expired, ended and revoked sessions, an inactive key and a lost plan all
-  get the same 404 with `{"error", "revoked": true}`. The ingest acts only
-  on that body; any other 404 (a proxy without a backend, a rest-api
-  without the route) is a failed lookup to it, like a 5xx. rest-api counts a
+  expired, ended and revoked sessions, an inactive key and a lost plan
+  (`past_due` is not lost) all get the same 404 with
+  `{"error", "revoked": true}`. The ingest acts only on that body; any other
+  404 (a proxy without a backend, a rest-api without the route) is a failed
+  lookup to it, like a 5xx. rest-api counts a
   node's lookups of ids it has no session for and reports a node with more
   than 60 in 10 min (per replica); the answer stays the 404, because the id
   can be a running session that was deleted. The route also has a per-node

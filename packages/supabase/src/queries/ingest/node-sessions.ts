@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
 import { fetchAllPages } from "../../lib/fetch-all-pages";
 import { withMetrics } from "../../lib/with-metrics";
-import { usersWithActiveSubscription } from "../subscriptions/subscriptions";
+import { usersWithPlan } from "../subscriptions/subscriptions";
 import { isLiveSessionOpen } from "./live-sessions";
 import { NO_SRT_PASSPHRASE, readSrtPassphrase, SRT_PASSPHRASE_COLUMNS } from "./srt-passphrase";
 
@@ -55,12 +55,11 @@ export interface ValidIngestSession {
 }
 
 /**
- * The node's own session if it could be opened again right now: still open, on
- * a key that is active and not rotated since, by an owner who holds a plan for
- * `productId` that may start things (the rule of `getStreamKeyOwner`), and for a
- * "swl" session while its live session is open. Null otherwise, also once that
- * live session was cleaned up. Deleting a key deletes its sessions, so that is
- * null too.
+ * The node's own session if it may go on: still open, on a key that is active
+ * and not rotated since, by an owner who holds a plan for `productId` that
+ * counts (past_due too, as in `getStreamKeyOwner`), and for a "swl" session while
+ * its live session is open. Null otherwise, also once that live session was
+ * cleaned up. Deleting a key deletes its sessions, so that is null too.
  *
  * Throws when a query fails or the passphrase can't be decrypted, so neither
  * ends a stream.
@@ -79,7 +78,7 @@ export async function getValidIngestSession(
   if (data.stream_key_prefix !== null && data.stream_key_prefix !== key.stream_key_prefix) return null;
   const isPhone = data.protocol === "swl";
   if (isPhone && (data.live_session_id === null || !(await isLiveSessionOpen(client, data.live_session_id)))) return null;
-  if (!(await usersWithActiveSubscription(client, [data.user_id], productId)).has(data.user_id)) return null;
+  if (!(await usersWithPlan(client, [data.user_id], productId)).has(data.user_id)) return null;
   return {
     user_id: data.user_id,
     key_id: data.key_id,

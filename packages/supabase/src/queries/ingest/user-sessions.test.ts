@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { createAnsweringClient, createTestClient, type TestRow } from "../../lib/test-client";
-import { ingestKeyHasOpenSession, listOpenIngestSessionIdsForUser, listRecentIngestSessions } from "./user-sessions";
+import {
+  hasIngestSessionSince,
+  ingestKeyHasOpenSession,
+  listOpenIngestSessionIdsForUser,
+  listRecentIngestSessions,
+} from "./user-sessions";
 
 describe("ingestKeyHasOpenSession", () => {
   const NOW = Date.parse("2026-12-08T12:00:00Z");
@@ -67,6 +72,20 @@ describe("ingestKeyHasOpenSession", () => {
     expect(await open([session({ ended_at: minutesAgo(2) })], stats)).toBe(false);
     expect(await open([session({ user_id: "u2" })], stats, [liveSession({ user_id: "u2" })])).toBe(false);
     expect(await open([session({ key_id: "key-2" })], stats, [liveSession({ key_id: "key-2" })])).toBe(false);
+  });
+});
+
+describe("hasIngestSessionSince", () => {
+  const since = new Date("2026-12-08T12:00:00Z");
+  const has = (...sessions: TestRow[]) => hasIngestSessionSince(createTestClient({ ingest_sessions: sessions }), "u1", since);
+
+  test("an open session, or one that ended later", async () => {
+    expect(await has({ user_id: "u1", ended_at: null })).toBe(true);
+    expect(await has({ user_id: "u1", ended_at: "2026-12-08T12:00:01Z" })).toBe(true);
+  });
+
+  test("not one that ended before, nor another user's", async () => {
+    expect(await has({ user_id: "u1", ended_at: "2026-12-08T12:00:00Z" }, { user_id: "u2", ended_at: null })).toBe(false);
   });
 });
 

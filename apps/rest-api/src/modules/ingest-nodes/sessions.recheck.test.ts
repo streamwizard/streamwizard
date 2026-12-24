@@ -33,7 +33,7 @@ let outputKeys: ReturnType<typeof spyOn<typeof ingestQueries, "getOutputKeysForK
 let endOne: ReturnType<typeof spyOn<typeof ingestQueries, "endIngestSession">>;
 let insert: ReturnType<typeof spyOn<typeof ingestQueries, "insertIngestSession">>;
 let owner: ReturnType<typeof spyOn<typeof ingestQueries, "getStreamKeyOwner">>;
-let hasAccess: ReturnType<typeof spyOn<typeof access, "accountHasLiveAccess">>;
+let mayKeep: ReturnType<typeof spyOn<typeof access, "accountMayKeepSessions">>;
 let report: ReturnType<typeof spyOn<typeof sentry, "reportError">>;
 let wsEnd: ReturnType<typeof spyOn<typeof wsServer, "endIngestSessionOnWsServer">>;
 let broadcast: ReturnType<typeof spyOn<typeof wsServer, "postInternalBroadcast">>;
@@ -48,7 +48,8 @@ beforeAll(async () => {
   endOne = spyOn(ingestQueries, "endIngestSession");
   insert = spyOn(ingestQueries, "insertIngestSession");
   owner = spyOn(ingestQueries, "getStreamKeyOwner");
-  hasAccess = spyOn(access, "accountHasLiveAccess");
+  mayKeep = spyOn(access, "accountMayKeepSessions");
+  spyOn(access, "accountMayOpenSession").mockResolvedValue(true);
   report = spyOn(sentry, "reportError");
   wsEnd = spyOn(wsServer, "endIngestSessionOnWsServer");
   broadcast = spyOn(wsServer, "postInternalBroadcast");
@@ -62,7 +63,7 @@ afterAll(() => mock.restore());
 
 beforeEach(() => {
   resetKeyFailures();
-  hasAccess.mockReset().mockResolvedValue(true);
+  mayKeep.mockReset().mockResolvedValue(true);
   report.mockReset().mockReturnValue(undefined);
   wsEnd.mockReset().mockResolvedValue(undefined);
   broadcast.mockReset().mockResolvedValue(undefined);
@@ -125,16 +126,16 @@ describe("GET /sessions/:id", () => {
 
   it("answers revoked for an account that may not stream any more, also while its key is still on", async () => {
     valid.mockResolvedValue({ user_id: USER, key_id: newKeyId(), srt_passphrase: null });
-    hasAccess.mockResolvedValue(false);
+    mayKeep.mockResolvedValue(false);
     const res = await call("GET", `/sessions/${SESSION}`);
     expect(res.status).toBe(404);
     expect(await res.json()).toMatchObject({ revoked: true });
-    expect(hasAccess.mock.calls).toEqual([[USER]]);
+    expect(mayKeep.mock.calls).toEqual([[USER]]);
   });
 
   it("an account that can't be read is a 500, never revoked", async () => {
     valid.mockResolvedValue({ user_id: USER, key_id: newKeyId(), srt_passphrase: null });
-    hasAccess.mockRejectedValue(new Error("recheck ban read refused"));
+    mayKeep.mockRejectedValue(new Error("recheck ban read refused"));
     const res = await call("GET", `/sessions/${SESSION}`);
     expect(res.status).toBe(500);
     expect(await res.json()).not.toHaveProperty("revoked");

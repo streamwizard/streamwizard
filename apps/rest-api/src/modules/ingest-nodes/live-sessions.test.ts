@@ -38,7 +38,7 @@ const spies = {
   nodeByKey: spyOn(nodeQueries, "lookupIngestNodeByApiKeyHash"),
   session: spyOn(liveQueries, "getLiveSessionByWireId"),
   outputKeys: spyOn(ingestQueries, "getOutputKeysForKey"),
-  plans: spyOn(subscriptions, "usersWithActiveSubscription"),
+  plans: spyOn(subscriptions, "usersWithPlan"),
   banned: spyOn(bans, "listBannedUserIds"),
   profile: spyOn(users, "hasProfile"),
   report: spyOn(sentry, "reportError"),

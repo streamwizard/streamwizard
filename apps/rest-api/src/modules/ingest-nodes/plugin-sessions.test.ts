@@ -39,7 +39,7 @@ const spies = {
   session: spyOn(pluginQueries, "getPluginSessionByWireId"),
   phoneSession: spyOn(liveQueries, "getLiveSessionByWireId"),
   outputKeys: spyOn(accountKeys, "getActiveOutputKeysForUser"),
-  hasAccess: spyOn(access, "accountHasLiveAccess"),
+  mayKeep: spyOn(access, "accountMayKeepSessions"),
   report: spyOn(sentry, "reportError"),
 };
 afterAll(() => {
@@ -90,7 +90,7 @@ beforeEach(() => {
   spies.session.mockReset().mockImplementation(async (_c, wireId) => (wireId === WIRE_ID && row ? row : null));
   spies.phoneSession.mockReset().mockResolvedValue(null);
   spies.outputKeys.mockReset().mockResolvedValue(OUTPUTS);
-  spies.hasAccess.mockReset().mockResolvedValue(true);
+  spies.mayKeep.mockReset().mockResolvedValue(true);
   spies.report.mockReset().mockReturnValue(undefined);
 });
 
@@ -164,7 +164,7 @@ describe("a session that may not go on is answered as revoked, however many ids 
     ["revoked", () => (row!.revoked_at = "2026-11-26T11:30:00Z")],
     ["expired", () => (row!.expires_at = new Date(Date.now() - 1).toISOString())],
     ["of a revoked plugin instance", () => (row!.instance_revoked = true)],
-    ["of an account without access", () => spies.hasAccess.mockResolvedValue(false)],
+    ["of an account without access", () => spies.mayKeep.mockResolvedValue(false)],
     ["deleted, with its instance or its account", () => (row = undefined)],
   ])("%s", async (_what, happens) => {
     expect(await statusOf()).toBe(200);
@@ -184,7 +184,7 @@ describe("a session that may not go on is answered as revoked, however many ids 
 describe("a session that can't be read is a 500, never revoked", () => {
   it.each([
     ["session", () => spies.session.mockRejectedValue(new Error("plugin: session read refused"))],
-    ["account's access", () => spies.hasAccess.mockRejectedValue(new Error("plugin: access read refused"))],
+    ["account's access", () => spies.mayKeep.mockRejectedValue(new Error("plugin: access read refused"))],
     ["output keys", () => spies.outputKeys.mockRejectedValue(new Error("plugin: key read refused"))],
   ])("the %s", async (_what, fails) => {
     fails();

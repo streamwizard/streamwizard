@@ -11,7 +11,7 @@ import { env } from "@/env";
 import { AttemptLimiter } from "@/lib/attempt-limiter";
 import { ipAddress } from "@/lib/node-schemas";
 import { reportThrottled } from "@/lib/report-throttled";
-import { accountHasLiveAccess } from "@/modules/live-sessions/access";
+import { accountMayOpenSession } from "@/modules/live-sessions/access";
 import { newSessionSecret, newWireId } from "@/modules/live-sessions/credentials";
 import { LIVE_PROTOCOL_VERSION, type LiveSessionExpiry, sessionExpiry } from "@/modules/live-sessions/expiry";
 import { chooseLatencyMaxMs, chooseLatencyMs, sessionLatencyMs } from "@/modules/live-sessions/latency";
@@ -125,11 +125,11 @@ type KeyChoice = ActiveIngestKey | "no_access" | "invalid_key" | "no_key" | "key
  * without access gets that answer too, whatever keys it has.
  */
 async function findKey(userId: string, streamKeyId: string | undefined): Promise<KeyChoice> {
-  const [keys, hasAccess] = await Promise.all([
+  const [keys, mayOpen] = await Promise.all([
     listActiveIngestKeysForUser(supabase, userId, streamKeyId),
-    accountHasLiveAccess(userId),
+    accountMayOpenSession(userId),
   ]);
-  if (!hasAccess) return "no_access";
+  if (!mayOpen) return "no_access";
   if (streamKeyId === undefined && keys.length > 1) return "key_required";
   return keys[0] ?? (streamKeyId === undefined ? "no_key" : "invalid_key");
 }
@@ -252,14 +252,14 @@ export type RenewLiveSessionResult =
  * POST /api/live/sessions/:session_id/renew
  *
  * "not_found" for every session that can't be renewed: unknown, someone else's,
- * ended, replaced, expired, its key off, or its account without access. The
+ * ended, replaced, expired, its key off, or its account may not open one now. The
  * phone then opens a new one. After "failed" it asks again.
  */
 export async function renewLiveSession(userId: string, wireId: string): Promise<RenewLiveSessionResult> {
   const wait = renewals.take([{ key: `user:${userId}`, limit: RENEWALS_PER_USER }]);
   if (wait !== null) return rateLimited(wait);
   try {
-    if (!(await accountHasLiveAccess(userId))) return { ok: false, reason: "not_found" };
+    if (!(await accountMayOpenSession(userId))) return { ok: false, reason: "not_found" };
     const renewed = await renewLiveSessionForUser(supabase, wireId, userId, env.LIVE_SESSION_LIFETIME_S);
     if (!renewed) return { ok: false, reason: "not_found" };
     return { ok: true, session: { session_id: renewed.wire_id, ...sessionExpiry(renewed.expires_at, env.LIVE_SESSION_LIFETIME_S) } };

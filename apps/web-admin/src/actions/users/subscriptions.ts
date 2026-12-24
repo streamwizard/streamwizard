@@ -285,9 +285,9 @@ async function update(
       "subscriptions.platform-event",
     );
   }
-  // past_due is read-only and an expiry in the past ends the plan, so either
-  // can leave a running container or usable ingest keys without a plan behind
-  // them. A change back to active turns the ingest keys on again.
+  // An expiry in the past ends the plan, which can leave a running container or
+  // usable ingest keys without a plan behind them. A later end turns the ingest
+  // keys on again.
   const warnings =
     firstPlan(before.plans)?.product_id === CLOUD_OBS_PRODUCT_ID ? await applyCloudObsPlan(adminClient, before.user_id) : [];
 

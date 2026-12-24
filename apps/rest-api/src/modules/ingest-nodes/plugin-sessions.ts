@@ -3,7 +3,7 @@ import { decryptToken } from "@repo/supabase/crypto";
 import { getActiveOutputKeysForUser } from "@repo/supabase/queries/ingest/account-keys";
 import { getPluginSessionByWireId, type PluginSessionLookup } from "@repo/supabase/queries/obs-plugin/plugin-sessions";
 import { NodeLookupLimits, type NodeLookupResult, type NoSession } from "@/modules/ingest-nodes/lookup-limits";
-import { accountHasLiveAccess } from "@/modules/live-sessions/access";
+import { accountMayKeepSessions } from "@/modules/live-sessions/access";
 import { pluginSessionLatencyMs } from "@/modules/obs-plugin/latency";
 
 // The OBS plugin's side of live-sessions.ts: an ingest node looks up a plugin
@@ -54,7 +54,7 @@ async function findServableSession(nodeId: string, wireId: string): Promise<Plug
   if (!row || (row.node_id !== null && row.node_id !== nodeId)) return "unknown";
   if (row.ended_at || row.revoked_at || row.instance_revoked || Date.parse(row.expires_at) <= Date.now()) return "revoked";
   // Nothing else ends a plugin session when a plan ends or an account is banned.
-  return (await accountHasLiveAccess(row.user_id)) ? row : "revoked";
+  return (await accountMayKeepSessions(row.user_id)) ? row : "revoked";
 }
 
 /** GET /api/ingest-nodes/plugin-sessions/:session_id */

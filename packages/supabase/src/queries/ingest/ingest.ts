@@ -2,7 +2,7 @@ import { createHash } from "crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { decryptToken, encryptToken } from "../../crypto";
 import type { Database } from "../../types/supabase";
-import { usersWithActiveSubscription } from "../subscriptions/subscriptions";
+import { usersWithPlan } from "../subscriptions/subscriptions";
 import { withMetrics } from "../../lib/with-metrics";
 import { NO_SRT_PASSPHRASE, readSrtPassphrase, SRT_PASSPHRASE_COLUMNS } from "./srt-passphrase";
 
@@ -118,10 +118,10 @@ async function selectActiveKeyByHash(client: DBClient, streamKeyHash: string) {
  * on every connect. Mirrors getIrlCollectorTokenUserId in ./irl.ts.
  *
  * The key must be active and its owner must hold a plan for `productId` that
- * may start things (active or trialing, period not over). Null otherwise, the
- * same answer as for an unknown key. Throws when a query fails or the key's
- * passphrase can't be decrypted, so neither is taken for a bad key or for a key
- * without a passphrase.
+ * counts. Null otherwise, the same answer as for an unknown key. past_due counts
+ * here, so the caller asks whether the owner may open a stream now. Throws when
+ * a query fails or the key's passphrase can't be decrypted, so neither is taken
+ * for a bad key or for a key without a passphrase.
  */
 export async function getStreamKeyOwner(
   client: DBClient,
@@ -131,7 +131,7 @@ export async function getStreamKeyOwner(
   const { data, error } = await selectActiveKeyByHash(client, hashStreamKey(streamKey));
   if (error) throw error;
   if (!data) return null;
-  if (!(await usersWithActiveSubscription(client, [data.user_id], productId)).has(data.user_id)) return null;
+  if (!(await usersWithPlan(client, [data.user_id], productId)).has(data.user_id)) return null;
   return {
     user_id: data.user_id,
     key_id: data.id,

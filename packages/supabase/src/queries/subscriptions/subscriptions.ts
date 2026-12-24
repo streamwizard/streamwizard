@@ -123,8 +123,29 @@ export async function usersWithActiveSubscription(
   userIds: string[],
   productId: string,
 ): Promise<Set<string>> {
+  return planHolders(supabase, userIds, productId, whereMayStart);
+}
+
+/**
+ * Which of these users hold a plan for the product that counts, past_due
+ * included: they may keep what is running, not start something new.
+ */
+export async function usersWithPlan(
+  supabase: SupabaseClient<Database>,
+  userIds: string[],
+  productId: string,
+): Promise<Set<string>> {
+  return planHolders(supabase, userIds, productId, whereCounts);
+}
+
+async function planHolders(
+  supabase: SupabaseClient<Database>,
+  userIds: string[],
+  productId: string,
+  rule: typeof whereCounts,
+): Promise<Set<string>> {
   if (userIds.length === 0) return new Set();
-  const { data, error } = await whereMayStart(
+  const { data, error } = await rule(
     supabase
       .from("user_subscriptions")
       .select("user_id, plans!inner(product_id)")

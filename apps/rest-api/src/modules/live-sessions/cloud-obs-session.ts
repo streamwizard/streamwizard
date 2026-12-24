@@ -77,7 +77,7 @@ export async function openCloudObsSession(
     if (instances.length === 0) return { ok: false, reason: "no_instance" };
     instance = latestInstance(instances, ["running"]);
     if (!instance) return { ok: false, reason: "not_running" };
-    if (!(await deps.hasAccess(userId))) return { ok: false, reason: "plan_required" };
+    if (!(await deps.mayControl(userId))) return { ok: false, reason: "plan_required" };
   } catch (err) {
     reportThrottled(err, "live-sessions.cloud-obs-session", { userId });
     return { ok: false, reason: "failed" };

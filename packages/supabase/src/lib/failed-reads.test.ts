@@ -18,6 +18,7 @@ import { claimIngestNodeByTokenHash, consumeIngestClaimToken, getIngestNodeById 
 import { listLiveIngestNodes } from "../queries/ingest/regions";
 import { getSrtPassphrasesForUser, setIngestKeySrtPassphrase } from "../queries/ingest/srt-passphrase";
 import {
+  hasIngestSessionSince,
   ingestKeyHasOpenSession,
   listOpenIngestSessionIdsForUser,
   listRecentIngestSessions,
@@ -68,6 +69,7 @@ import {
   getStreamViewerCounts,
 } from "../queries/stream/analytics";
 import { selectCreditsStream } from "../queries/stream/credits";
+import { getLiveStreamOfUser } from "../queries/stream/live-status";
 import {
   checkProductAccess,
   getPlanLimits,
@@ -78,6 +80,7 @@ import {
   getUserActiveSubscriptionId,
   getUserAssetQuotaMb,
   isActiveSubscriptionOfUser,
+  usersWithPlan,
 } from "../queries/subscriptions/subscriptions";
 import { getTwitchScopes, getTwitchScopesByBroadcasterId } from "../queries/twitch/scopes";
 import {
@@ -123,6 +126,7 @@ const QUERIES: [run: (client: Client) => Promise<unknown>, empty: Answer, nothin
   [(c) => checkProductAccess(c, "cloud_obs"), found(false), false],
   [(c) => getProductAccess(c, "cloud_obs"), NO_ROWS, { canAccess: false, canInteract: false, status: "none", plan: null }],
   [(c) => getUserActiveSubscriptionId(c, ID, "cloud_obs"), NO_ROW, null],
+  [(c) => usersWithPlan(c, [ID], "cloud_obs"), NO_ROWS, new Set()],
   [(c) => isActiveSubscriptionOfUser(c, ID, ID, "cloud_obs"), NO_ROW, false],
   [(c) => getSubscriptionLimits(c, ID, "cloud_obs"), NO_ROW, null],
   [(c) => getPlanLimits(c, "pro"), NO_ROW, null],
@@ -178,6 +182,8 @@ const QUERIES: [run: (client: Client) => Promise<unknown>, empty: Answer, nothin
   [(c) => getIngestSessionStateForNode(c, ID, ID), NO_ROW, null],
   [(c) => endOpenIngestSessionsForLiveSession(c, ID, ID, new Date()), NO_ROWS, []],
   [(c) => listOpenIngestSessionIdsForUser(c, ID), NO_ROWS, []],
+  [(c) => hasIngestSessionSince(c, ID, new Date()), NO_ROWS, false],
+  [(c) => getLiveStreamOfUser(c, ID), NO_ROW, null],
   [(c) => listRecentIngestSessions(c, ID, 5), NO_ROWS, []],
   [(c) => ingestKeyHasOpenSession(c, ID, ID), NO_ROWS, false, [found([{ id: ID, started_at: "2026-01-01T00:00:00Z" }]), NO_ROWS]],
   // StreamWizard Live: diagnostics

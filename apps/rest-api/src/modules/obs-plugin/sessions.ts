@@ -15,7 +15,7 @@ import { env } from "@/env";
 import { AttemptLimiter } from "@/lib/attempt-limiter";
 import { ipAddress } from "@/lib/node-schemas";
 import { reportThrottled } from "@/lib/report-throttled";
-import { accountHasLiveAccess } from "@/modules/live-sessions/access";
+import { accountMayKeepSessions, accountMayOpenSession } from "@/modules/live-sessions/access";
 import { newSessionSecret, newWireId } from "@/modules/live-sessions/credentials";
 import { LIVE_PROTOCOL_VERSION, type LiveSessionExpiry, sessionExpiry } from "@/modules/live-sessions/expiry";
 import { loadLiveNodes } from "@/modules/live-sessions/regions";
@@ -108,7 +108,7 @@ export async function createPluginSession({
   if (!auth.ok) return auth;
   const { instance } = auth;
   try {
-    if (!(await accountHasLiveAccess(instance.userId))) return { ok: false, reason: "no_access" };
+    if (!(await accountMayOpenSession(instance.userId))) return { ok: false, reason: "no_access" };
 
     const [nodes, phoneNodeIds, names] = await Promise.all([
       loadLiveNodes(),
@@ -197,7 +197,7 @@ export async function renewPluginSession({
   const { instance } = auth;
   if (!wireId) return { ok: false, reason: "not_found" };
   try {
-    if (!(await accountHasLiveAccess(instance.userId))) return { ok: false, reason: "not_found" };
+    if (!(await accountMayKeepSessions(instance.userId))) return { ok: false, reason: "not_found" };
     if (await shouldMoveNode(wireId, instance)) return { ok: false, reason: "not_found" };
     const lifetimeS = env.LIVE_PLUGIN_SESSION_LIFETIME_S;
     const renewed = await renewPluginSessionForInstance(supabase, wireId, instance.id, lifetimeS);

@@ -3,7 +3,7 @@ import { decryptToken } from "@repo/supabase/crypto";
 import { getOutputKeysForKey } from "@repo/supabase/queries/ingest/ingest";
 import { getLiveSessionByWireId, type LiveSessionLookup } from "@repo/supabase/queries/ingest/live-sessions";
 import { NODE_REQUEST_RATE, NodeLookupLimits, type NodeLookupResult, type NoSession } from "@/modules/ingest-nodes/lookup-limits";
-import { accountHasLiveAccess } from "@/modules/live-sessions/access";
+import { accountMayKeepSessions } from "@/modules/live-sessions/access";
 import { sessionLatencyMs } from "@/modules/live-sessions/latency";
 
 // An ingest node looks up a phone's StreamWizard Live session by the wire id in
@@ -44,7 +44,7 @@ export interface LiveSessionForNode {
 
 /**
  * The session if this node may serve it now: open, on a key that is on, of an
- * account that has access, and bound to this node or to none. Also the check
+ * account that may keep it, and bound to this node or to none. Also the check
  * before a phone's stream is recorded (sessions.ts). Throws when the session or
  * the account can't be read.
  */
@@ -53,7 +53,7 @@ export async function findServableSession(nodeId: string, wireId: string): Promi
   if (!row || (row.node_id !== null && row.node_id !== nodeId)) return "unknown";
   if (row.ended_at || row.revoked_at || !row.key_is_active || Date.parse(row.expires_at) <= Date.now()) return "revoked";
   // A plan that ends or a ban turns the keys off, but later than this sees it.
-  return (await accountHasLiveAccess(row.user_id)) ? row : "revoked";
+  return (await accountMayKeepSessions(row.user_id)) ? row : "revoked";
 }
 
 /** GET /api/ingest-nodes/live-sessions/:session_id */
