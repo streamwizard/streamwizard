@@ -5,11 +5,7 @@ import {
   ObsSceneChangedPayloadSchema,
   OverlayGeoEventSchema,
 } from "../streamwizard-events";
-import {
-  autoSwitcherConfigSchema,
-  autoSwitcherStatusSchema,
-  type AutoSwitcherStatus,
-} from "../auto-switcher/auto-switcher";
+import { autoSwitcherStatusSchema, type AutoSwitcherStatus } from "../auto-switcher/auto-switcher";
 import { AUTO_SWITCHER_PRESET_SETTINGS, AUTO_SWITCHER_PRESET_THRESHOLDS } from "../auto-switcher/constants";
 import {
   WIDGET_TEST_EVENTS,
@@ -23,6 +19,9 @@ import {
  * fixtures) plus the StreamWizard-internal events, which the EventSub-shaped
  * map couldn't hold -- they aren't Twitch payloads and one of them needs two
  * payloads under a single listener.
+ *
+ * It holds the events a widget gets on stream, and no others: a test in
+ * @repo/twitch-eventsub compares it with the event reference in the docs.
  *
  * Widget authors used to build their own demo mode to work around this gap
  * (a `demoMode` field plus a fake data loop inside the widget's own script).
@@ -322,39 +321,6 @@ export const STREAMWIZARD_DEMO_EVENTS = {
       },
     },
   },
-  "streamwizard.auto_switcher_config": {
-    label: "Auto switcher config",
-    group: "Auto switcher",
-    schema: autoSwitcherConfigSchema,
-    build: () => ({
-      user_id: "00000000-0000-4000-8000-000000000000",
-      enabled: true,
-      mode: "simple",
-      scene_model: "three",
-      scene_live_uuid: "demo-scene-live",
-      scene_live_name: "Live",
-      scene_degraded_uuid: "demo-scene-degraded",
-      scene_degraded_name: "Degraded",
-      scene_offline_uuid: "demo-scene-offline",
-      scene_offline_name: "Offline",
-      sensitivity_preset: "balanced",
-      advanced_thresholds: null,
-      pinned_stream_key_label: null,
-      log_events_enabled: true,
-      chat_notices_enabled: false,
-      chat_template_degraded: "Connection is struggling, hang tight.",
-      chat_template_offline: "Lost the signal — back shortly.",
-      chat_template_recovered: "Back to normal.",
-      warning_source_enabled: false,
-      warning_source_uuid: null,
-      warning_source_name: null,
-      auto_stop_enabled: false,
-      auto_stop_minutes: 10,
-      override_scene_uuid: null,
-      override_scene_name: null,
-      override_expires_at: null,
-    }),
-  },
   "streamwizard.obs_instance_lifecycle": {
     label: "Cloud OBS started",
     group: "Cloud OBS",
@@ -404,6 +370,8 @@ export const DEMO_EVENT_DEFS = DEMO_EVENTS as Record<DemoEventType, DemoEventDef
 /**
  * Doubles as the allowlist for the server action that broadcasts a demo event
  * into a live room -- never let a client-supplied event type through unchecked.
+ * `streamwizard.auto_switcher_config` may not be added: the auto switcher acts
+ * on it, so only saving its settings sends it.
  */
 export function isDemoEventType(value: string): value is DemoEventType {
   return Object.prototype.hasOwnProperty.call(DEMO_EVENTS, value);

@@ -22,4 +22,4 @@ This package reads no env variables.
 
 ## Scripts
 
-- `bun run scripts/generate-widget-event-docs.ts` regenerates `apps/docs/widgets/api/events.mdx`, the list of events a custom widget gets. Run it after a change to the subscriptions or the event schemas; a test fails until you do.
+- `bun run scripts/generate-widget-event-docs.ts` regenerates `apps/docs/widgets/api/events.mdx`, the list of events a custom widget gets. Run it after a change to the subscriptions or the event schemas; a test fails until you do. Another one fails until the editors' test panel (`@repo/schemas/widgets/demo-events`) has the same events.
