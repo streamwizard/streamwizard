@@ -42,7 +42,7 @@ bundle in web-admin under **Live diagnostics** (`apps/web-admin/src/lib/live-dia
 - Request body: 25 MiB, checked after the sign-in, the rate limit and the
   access check, so a refused phone doesn't have to send it all. The `meta`
   part: 64 KiB. Decompressed: 64 MiB per file, 200 MiB in total
-  (stop reading at the cap; zip bomb guard).
+  (reading stops at the cap).
 - Rate limit per user: 3 per hour, 10 per day.
 
 ## Responses

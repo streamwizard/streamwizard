@@ -109,10 +109,10 @@ describe("capLine", () => {
   });
 });
 
-describe("linear time on hostile lines", () => {
+describe("linear time on long lines", () => {
   const N = 64 * 1024;
   const fill = (unit: string) => unit.repeat(Math.ceil(N / unit.length)).slice(0, N);
-  const hostile = [
+  const repeated = [
     "a",
     "key",
     "keyx",
@@ -143,7 +143,7 @@ describe("linear time on hostile lines", () => {
     'x\\"',
   ];
   redact("warm up eyJa.b.c token x key=y 1.2.3.4 ::1");
-  for (const unit of hostile) {
+  for (const unit of repeated) {
     test(`64 KiB of ${JSON.stringify(unit)} stays linear`, () => {
       const line = fill(unit);
       const t0 = performance.now();

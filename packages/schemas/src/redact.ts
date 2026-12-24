@@ -3,7 +3,7 @@
 // holdsSecret() only finds the ones that must not be in a text at all: the check
 // of a diagnostics upload from the Live app.
 //
-// Every pattern runs in linear time on hostile input: each may start at most
+// Every pattern runs in linear time on any input: each may start at most
 // once per word or run (a lookbehind rejects starts inside one), and no two
 // quantifiers can trade the same characters. Keep it that way: a pattern
 // like `[a-z]*key=` without an anchor is quadratic on a long run of letters.

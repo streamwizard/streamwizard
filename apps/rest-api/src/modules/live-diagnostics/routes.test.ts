@@ -253,10 +253,10 @@ describe("POST /api/live/diagnostics", () => {
     expect(body.pulled()).toBe(false);
   });
 
-  it("is 413 for a file that inflates past 64 MiB (gzip bomb)", async () => {
-    const bomb = Bun.gzipSync(new Uint8Array(64 * 1024 * 1024 + 1));
-    expect(bomb.byteLength).toBeLessThan(1024 * 1024);
-    const res = await post(form([{ name: "app-log.txt.gz", kind: "app-log", gz: bomb }]));
+  it("is 413 for a file that inflates past 64 MiB", async () => {
+    const file = Bun.gzipSync(new Uint8Array(64 * 1024 * 1024 + 1));
+    expect(file.byteLength).toBeLessThan(1024 * 1024);
+    const res = await post(form([{ name: "app-log.txt.gz", kind: "app-log", gz: file }]));
     expect(res.status).toBe(413);
     expect(objects.size).toBe(0);
     expect(rows).toEqual([]);
