@@ -24,6 +24,7 @@ const USER = "0e0e0000-0000-4000-8000-000000000011";
 const newKeyId = () => crypto.randomUUID();
 
 let app: Hono;
+let resetKeyFailures: () => void;
 let valid: ReturnType<typeof spyOn<typeof sessionQueries, "getValidIngestSession">>;
 let endOpen: ReturnType<typeof spyOn<typeof sessionQueries, "endOpenIngestSessionsForNode">>;
 let outputKeys: ReturnType<typeof spyOn<typeof ingestQueries, "getOutputKeysForKey">>;
@@ -49,12 +50,14 @@ beforeAll(async () => {
   broadcast = spyOn(wsServer, "postInternalBroadcast");
 
   const { ingestNodeRoutes } = await import("@/modules/ingest-nodes/routes");
+  ({ resetKeyFailures } = await import("./sessions"));
   app = new Hono();
   app.route("/api/ingest-nodes", ingestNodeRoutes);
 });
 afterAll(() => mock.restore());
 
 beforeEach(() => {
+  resetKeyFailures();
   report.mockReset().mockReturnValue(undefined);
   wsEnd.mockReset().mockResolvedValue(undefined);
   broadcast.mockReset().mockResolvedValue(undefined);
@@ -74,16 +77,38 @@ const call = (method: string, path: string, body?: unknown, key: string | null =
   });
 
 describe("GET /sessions/:id", () => {
-  it("answers a valid session with its current output keys, and only those", async () => {
+  it("answers a valid session with its current output keys and passphrase, and only those", async () => {
     const keyId = newKeyId();
     valid.mockResolvedValue({ user_id: USER, key_id: keyId, srt_passphrase: null });
     const res = await call("GET", `/sessions/${SESSION}`);
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
-    expect(await res.json()).toEqual({ output_keys: ["out-1", "out-2"] });
+    expect(await res.json()).toEqual({ output_keys: ["out-1", "out-2"], srt_passphrase: null });
     // The calling node, and the product a session needs to open.
     expect(valid.mock.calls[0]!.slice(1)).toEqual([SESSION, NODE, "cloud_obs"]);
     expect(outputKeys.mock.calls[0]![1]).toBe(keyId);
+  });
+
+  it("answers the key's passphrase as it is now", async () => {
+    valid.mockResolvedValue({ user_id: USER, key_id: newKeyId(), srt_passphrase: "Changed-pass-456" });
+    expect(await (await call("GET", `/sessions/${SESSION}`)).json()).toMatchObject({ srt_passphrase: "Changed-pass-456" });
+  });
+
+  it("a passphrase that can't be read is a 500, never a session without one", async () => {
+    valid.mockRejectedValue(new Error("Token encryption key k9 is not configured"));
+    const res = await call("GET", `/sessions/${SESSION}`);
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "Could not check the session" });
+  });
+
+  it("more than 100 checks at once get a 429 with Retry-After, before the database is asked", async () => {
+    valid.mockResolvedValue({ user_id: USER, key_id: newKeyId(), srt_passphrase: null });
+    const answers = await Promise.all(Array.from({ length: 130 }, () => call("GET", `/sessions/${SESSION}`)));
+    const refused = answers.filter((res) => res.status === 429);
+    expect(refused.length).toBeGreaterThan(0);
+    expect(refused[0]!.headers.get("retry-after")).toBe("1");
+    expect(await refused[0]!.json()).toEqual({ error: "Too many requests" });
+    expect(valid).toHaveBeenCalledTimes(130 - refused.length);
   });
 
   it("answers revoked when the session is no longer valid", async () => {
