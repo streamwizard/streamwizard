@@ -235,6 +235,7 @@
       "name": "@repo/web-overlay",
       "version": "0.1.0",
       "dependencies": {
+        "@repo/client-address": "workspace:*",
         "@repo/fonts": "workspace:*",
         "@repo/posthog": "workspace:*",
         "@repo/schemas": "workspace:*",
@@ -282,6 +283,7 @@
         "@emmetio/expand-abbreviation": "^0.7.3",
         "@hookform/resolvers": "^5.2.2",
         "@monaco-editor/react": "^4.7.0",
+        "@repo/client-address": "workspace:*",
         "@repo/cms": "workspace:*",
         "@repo/discord-api": "workspace:*",
         "@repo/fonts": "workspace:*",
@@ -478,6 +480,7 @@
       "name": "@repo/fonts",
       "version": "0.0.0",
       "dependencies": {
+        "@repo/client-address": "workspace:*",
         "@repo/sentry": "workspace:*",
         "@repo/ttl-cache": "workspace:*",
         "zod": "^4.6.7",
@@ -759,6 +762,7 @@
         "@repo/types": "workspace:*",
       },
       "devDependencies": {
+        "@repo/schemas": "workspace:*",
         "@repo/typescript-config": "workspace:*",
         "@types/bun": "^1.3.6",
         "@types/node": "^25.0.8",

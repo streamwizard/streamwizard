@@ -28,3 +28,14 @@ describe("proxy: analytics and error reports", () => {
     expect(response.headers.get("x-middleware-override-headers")).toBe("content-type");
   });
 });
+
+describe("proxy: the file Android verifies the app's link with", () => {
+  it("leaves without a session check, a redirect or a cookie", async () => {
+    expect(runs("/.well-known/assetlinks.json")).toBe(true);
+    const request = new NextRequest("https://streamwizard.org/.well-known/assetlinks.json");
+    const response = await proxy(request, {} as NextFetchEvent);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("set-cookie")).toBeNull();
+    expect(response.headers.get("content-security-policy")).toBeNull();
+  });
+});

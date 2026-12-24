@@ -3,10 +3,8 @@
 import type { RootOverlayItemType } from "@repo/ui/components/overlay/types/base";
 import type { OverlayItem } from "@repo/ui/components/overlay/types/item";
 import { asClipDisplayFieldConfig } from "@repo/ui/components/overlay/types/clips";
-import {
-  getRootOverlayWidgetDefinition,
-  isRootLayerType,
-} from "@/components/overlays/registry/overlay-widget-registry";
+import { isRootLayerType } from "@/components/overlays/registry/overlay-widget-data";
+import { getRootOverlayWidgetDefinition } from "@/components/overlays/registry/overlay-widget-registry";
 import { LayerContextMenu } from "@/components/overlays/editor/layers/layer-context-menu";
 import { selectedGroupId } from "@/components/overlays/editor/layers/item-groups";
 import { selectionBounds } from "@/components/overlays/editor/canvas/selection-layout";

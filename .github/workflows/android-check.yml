@@ -1,7 +1,8 @@
 name: Android Check
 
-# Unit tests and lint of the Android app, and a debug build of the Rust library
-# it loads. No signing key and no real backend: PRs from forks run this too.
+# Unit tests and lint of the Android app, and an unsigned release of it with the
+# Rust library it loads. No signing key and no real backend: PRs from forks run
+# this too.
 # Called by ci.yml, and by warm-caches.yml on staging.
 on:
   workflow_call:
@@ -81,10 +82,10 @@ jobs:
         working-directory: mobile/android
         run: ./gradlew --no-daemon -Pswirl.allowMissingRust=true :app:lintDebug
 
-  native:
-    name: Rust library
+  release:
+    name: Unsigned release
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       NDK_VERSION: 27.2.12479018
       CARGO_NDK_VERSION: 4.1.2
@@ -92,6 +93,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-release-${{ runner.os }}-${{ hashFiles('mobile/android/gradle/libs.versions.toml', 'mobile/android/**/*.gradle.kts', 'mobile/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-release-${{ runner.os }}-
 
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: tools
@@ -112,5 +126,18 @@ jobs:
           done
           cargo install --locked "cargo-ndk@$CARGO_NDK_VERSION"
 
-      - name: Build the Rust library
-        run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK_VERSION" scripts/android/build-native.sh --debug arm64-v8a
+      - name: Placeholder settings
+        run: |
+          cat > mobile/android/local.properties <<'EOF'
+          swirl.supabaseUrl=http://localhost:54321
+          swirl.supabaseKey=placeholder
+          swirl.restApiUrl=http://localhost:8080
+          swirl.signInHost=example.com
+          swirl.sentryDsn=https://placeholder@example.com/1
+          EOF
+
+      # Builds the Rust library too (buildRustJni). Stops when that library or
+      # the crash reporting is missing (checkReleaseLibs, sentryDsn).
+      - name: Build the release
+        working-directory: mobile/android
+        run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK_VERSION" ./gradlew --no-daemon :app:assembleRelease

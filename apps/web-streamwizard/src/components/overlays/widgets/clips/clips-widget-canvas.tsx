@@ -63,12 +63,7 @@ export function ClipsWidgetCanvas({
         );
         if (!child) return;
         const fc = asClipDisplayFieldConfig(child.config);
-        updateItem(child.id, {
-          config: {
-            ...fc,
-            layout: { ...fc.layout, ...layout },
-          },
-        });
+        updateItem(child.id, { config: { ...fc, layout: { ...fc.layout, ...layout } } }, { step: "drag" });
       }}
     />
   );

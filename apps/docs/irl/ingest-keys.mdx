@@ -36,12 +36,14 @@ has leaked.
   </Step>
   <Step title="Copy your settings">
     Three fields appear: an **SRT URL**, an **SRTLA URL** and a **Stream ID**.
-    The Stream ID is your key.
+    The Stream ID is your key, and you only see it once. Paste it into your
+    encoder before you leave the page. We keep a fingerprint of it, not the key.
   </Step>
 </Steps>
 
 You get one key. That's deliberate: there's nothing to manage and nothing to
-mix up. If you need a new one, rotate the one you have.
+mix up. Lost it, or need a new one? [Rotate](#rotating-and-deleting) the one
+you have. The two URLs stay on the page.
 
 ## Which URL to use
 
@@ -63,12 +65,12 @@ srt://your-host:8888?streamid=your-stream-id
 
 ## Getting the key onto your phone
 
-Typing 64 characters on a phone is miserable, so there's a Discord button next
-to your key that sends it to you as a DM. You need your Discord account
-[linked](/discord) for it to work.
+Typing 64 characters on a phone is miserable. [Link your Discord
+account](/discord) first, and StreamWizard sends you the key as a DM when you
+create it, and again each time you rotate it.
 
 The DM hides the key behind a spoiler, so you can open it on stream without
-showing it. It arrives automatically when you first create a key, too.
+showing it.
 
 ## Watching the feed come in
 
@@ -104,13 +106,15 @@ working immediately and it can't be undone.
     URL, and that a bonded encoder is using the SRTLA URL on port 5000 rather
     than the SRT URL on 8888.
   </Accordion>
-  <Accordion title="Connect Discord in Settings → Integrations first">
-    The DM button needs a linked Discord account. See [Discord](/discord).
+  <Accordion title="The Discord DM never arrived">
+    It's only sent when you create or rotate a key, to the Discord account you
+    [linked](/discord) before that. Discord also has to let our server send you
+    DMs. Fixed it? Rotate the key to get a new DM.
   </Accordion>
   <Accordion title="Everything is disabled">
     If your subscription payment is overdue you can still read the page, but
-    creating, rotating and deleting are switched off until it's settled. Copy
-    buttons keep working.
+    creating, rotating and deleting are switched off until it's settled. You
+    can still copy the URLs.
   </Accordion>
   <Accordion title="The key says Never used">
     Nothing has connected with it yet. That's expected on a key you just made.

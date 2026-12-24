@@ -9,7 +9,6 @@ import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.event.AuthEvent
 import io.github.jan.supabase.auth.exception.NoSessionFoundException
-import io.github.jan.supabase.auth.handleDeeplinks
 import io.github.jan.supabase.auth.OtpType
 import io.github.jan.supabase.auth.providers.Twitch
 import io.github.jan.supabase.auth.status.RefreshFailureCause
@@ -50,7 +49,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 class AuthRepository(
     private val supabase: SupabaseClient,
-    scope: CoroutineScope,
+    private val scope: CoroutineScope,
+    private val signInLink: SignInLink,
     private val clock: Clock = Clock.systemUTC(),
     private val zone: ZoneId = ZoneId.systemDefault(),
     private val isOnline: () -> Boolean = { true },
@@ -137,7 +137,7 @@ class AuthRepository(
     suspend fun signInWithTwitch() {
         _signInStatus.value = SignInStatus.InProgress
         try {
-            auth.signInWith(Twitch)
+            auth.signInWith(Twitch, redirectUrl = signInLink.redirectUrl)
             // Browser is open; the user may come back without finishing, so don't stay busy.
             _signInStatus.value = SignInStatus.Idle
         } catch (e: CancellationException) {
@@ -166,25 +166,31 @@ class AuthRepository(
         }
     }
 
-    /** Handles the OAuth callback deep link (`com.streamwizard.irl://login-callback`). */
+    /** Handles the link the browser opens after signing in ([SignInLink]). */
     fun handleDeeplink(intent: Intent) {
         val data = intent.data ?: return
-        if (data.scheme != CALLBACK_SCHEME || data.host != CALLBACK_HOST) return
+        if (!signInLink.matches(data)) return
         val errorStatus = callbackErrorStatus(data.getQueryParameter("error"), data.getQueryParameter("error_description"))
         if (errorStatus != null) {
             _signInStatus.value = errorStatus
             return
         }
-        if (data.getQueryParameter("code") == null) return
+        val code = data.getQueryParameter("code") ?: return
         _signInStatus.value = SignInStatus.InProgress
-        supabase.handleDeeplinks(
-            intent,
-            onSessionSuccess = { _signInStatus.value = SignInStatus.Idle },
-            onError = { e ->
-                Log.w(TAG, "Code exchange failed (${e.javaClass.simpleName})")
-                _signInStatus.value = signInFailure(isOnline(), "Sign-in could not be completed. Please try again.")
-            },
-        )
+        scope.launch { exchangeCode(code) }
+    }
+
+    /** The code only works together with the verifier this app stored when it opened the browser (PKCE). */
+    private suspend fun exchangeCode(code: String) {
+        _signInStatus.value = try {
+            auth.exchangeCodeForSession(code)
+            SignInStatus.Idle
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Code exchange failed (${e.javaClass.simpleName})")
+            signInFailure(isOnline(), "Sign-in could not be completed. Please try again.")
+        }
     }
 
     /**
@@ -301,8 +307,6 @@ class AuthRepository(
     }
 
     companion object {
-        const val CALLBACK_SCHEME = "com.streamwizard.irl"
-        const val CALLBACK_HOST = "login-callback"
         private const val TAG = "AuthRepository"
         private val INIT_WAIT = 10.seconds
     }

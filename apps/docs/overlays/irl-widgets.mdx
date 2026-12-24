@@ -20,25 +20,16 @@ for building your own.
 
 ## How the GPS gets to the widget
 
-This is the part worth understanding before you place anything, because there
-are two scenes involved.
+When you make an overlay you choose its type. A **GPS** overlay reads the
+location of the phone it's open on, normally as a web overlay inside IRL Pro.
+The widgets on that overlay show what the phone reads. The position stays on
+the phone: it isn't sent to your other overlays, so an IRL widget on an OBS
+overlay has nothing to show. That's why the widget list only offers them on a
+GPS overlay.
 
-1. **A GPS scene, open on your phone.** When you make an overlay you choose its
-   type. A **GPS** overlay is the one that reads the phone's location, and it
-   only does that while its URL is open in a browser on the phone, normally as
-   a web overlay inside IRL Pro.
-2. **Your widgets, on that GPS overlay.** The phone publishes each fix, and
-   the widgets subscribe to it. The widget list only offers the IRL widgets
-   on a GPS overlay. One already placed on an OBS overlay keeps working, as
-   long as the GPS overlay is open on your phone.
-
-So the phone has to be holding that page open. Close it, lose signal, or deny
-the location permission, and the widgets have nothing to show.
+So the phone has to have that page open, with location allowed.
 
 <OverlayUrlWarning />
-
-A GPS overlay URL deserves more care than most: it's a live feed of where you
-physically are.
 
 ## Set it up
 
@@ -82,8 +73,8 @@ widget. Altitude and accuracy are always in metres.
 you can lay things out at your desk without a phone running.
 
 It only applies in the editor. On stream the widget ignores it and shows your
-real GPS, or an honest **OFFLINE** if the phone isn't publishing, so a widget
-left on mock can't put made-up numbers in front of your viewers.
+real GPS, so a widget left on mock can't put made-up numbers in front of your
+viewers.
 
 <Note>
 Mock values carry a small `MOCK·` label in the editor, so you can tell at a
@@ -94,14 +85,13 @@ glance that what you're looking at isn't a real fix.
 
 | On screen | What it means |
 |---|---|
-| **Connecting…** | Still opening the connection. |
-| **Waiting for GPS…** | Connected, no fix yet. Normal indoors. |
-| **OFFLINE** | The phone isn't publishing. The page is closed, or it lost signal. |
-| **No data** | Connected with a fix, but this value is missing. Altitude only. |
+| **Connecting…** | On your phone: no fix yet. Normal indoors. |
+| **Waiting for GPS…** | You're looking at it in the editor or on an OBS overlay. There's no GPS there. |
+| **No data** | There is a fix, but this value is missing. Altitude only. |
 
-The editor shows exactly what the overlay shows, so at a desk with no phone
-running you'll sit on **Connecting…** or **Waiting for GPS…**. That's correct,
-not a fault.
+In the editor you'll sit on **Waiting for GPS…**. That's correct, not a fault.
+Turn on **Mock data** to see numbers. When the phone loses its signal, the
+widgets keep showing the last reading.
 
 <Note>
 A speed with no fix prints `0.0 km/h` rather than a dash, so standing still and
@@ -119,20 +109,21 @@ There's no outline, shadow, background or label option, so pair them with
 ## If it doesn't work
 
 <AccordionGroup>
-  <Accordion title="Everything says OFFLINE">
-    The phone isn't publishing. Check the overlay page is still open on the
-    phone, that **Web overlay geo enabled** is on in IRL Pro, and that Android
-    hasn't revoked location while the screen was off.
+  <Accordion title="It stays on Connecting…">
+    The phone gives no location. Check that **Web overlay geo enabled** is on
+    in IRL Pro, that Android allows the app your precise location, and that
+    you're outside or near a window.
   </Accordion>
   <Accordion title="The numbers never move">
-    Only one phone can publish at a time. If you opened the GPS overlay on a
-    second device, the first one holds the connection for 15 seconds before the
-    new one can take over. Close the one you aren't using.
+    The phone lost its GPS signal, or Android took the location permission
+    away while the screen was off. The widget keeps the last reading until a
+    new one comes in.
   </Accordion>
   <Accordion title="The editor shows numbers but my stream doesn't">
     Check whether **Mock data** is on. Mock values only ever appear in the
     editor, so a widget that looks fine there can still be waiting for a real
-    fix from your phone on stream.
+    fix on your phone. Also check that the widget is on the GPS overlay your
+    phone has open, not on an OBS overlay.
   </Accordion>
   <Accordion title="My font didn't apply">
     The font loads reliably on the live overlay. In the editor it may only

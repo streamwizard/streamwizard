@@ -207,13 +207,17 @@ web3 = 30
 
 [auth.email]
 # Allow/disallow new user signups via email to your project.
-# Off: sign-in is Twitch only. Keep the hosted projects' Email provider off too.
+# Off: sign-in goes through the [auth.external] providers below: Twitch, and Discord,
+# which people link to their account. Keep the hosted projects' Email provider off too.
 enable_signup = false
 # If enabled, a user will be required to confirm any email change on both the old, and new email
 # addresses. If disabled, only the new email is required to confirm.
 double_confirm_changes = true
 # If enabled, users need to confirm their email address before signing in.
-enable_confirmations = false
+# On: an address counts once Twitch, Discord or its owner has confirmed it. The hosted projects need
+# the same ("Confirm email" on). Local sign-in and the test accounts send no email, so it works
+# without Mailpit: Twitch passes on a confirmed address, and scripts make users with email_confirm.
+enable_confirmations = true
 # If enabled, users will need to reauthenticate or have logged in recently to change their password.
 secure_password_change = false
 # Controls the minimum amount of time that must pass before sending another signup confirmation or password reset email.

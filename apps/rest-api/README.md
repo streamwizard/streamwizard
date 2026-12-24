@@ -19,6 +19,7 @@ The StreamWizard API. Twitch, our own servers and some background jobs all go th
 - `/internal/auto-switcher`: what the auto scene switcher needs (settings per user, OBS commands on the user's running cloud OBS, switch reports for chat notices and the event log). Server-to-server only: a 60-second service token of `obs-auto-switcher` (scope `auto-switcher`, audience `rest-api`), checked against `REST_API_SERVICE_JWKS`; without that variable the routes answer 404. The JSON both sides speak is pinned by the fixtures in `src/modules/auto-switcher/switcher-contract/`.
 - `/api/cms-drafts`: an admin's AI agent lists and reads posts, has a text checked, adds a draft that waits for a read (at most 50 waiting per key) and proposes changes to a post (at most 50 open ones per key). The key comes from web-admin (Content, AI agents). 60 writes an hour and 120 requests a minute per key. Nothing here can publish, change or delete a post, and neither can the database role behind it. Guide: `docs/cms-agents.md`.
 - `/api/auto-switcher`: the signed-in user's own switcher for the phone app (`GET /`, `PUT /place`, `PUT /frozen-time`, `PUT` and `DELETE /hold`), 30 reads and 30 writes a minute per user.
+- `DELETE /api/account`: deletes the signed-in user's account, for the phone app, with the same steps as the website (`docs/compliance-workflows.md`, 1). The account comes from the access token only. Answers 204 when it's gone, up to 90 seconds later; 5 tries per user in 15 minutes.
 
 At the start the log has one line per background job: `[name] active`, or `[name] off: needs ...` with the settings that are missing. web-admin shows the same list at the bottom of its API page.
 
@@ -47,6 +48,7 @@ src/
   lib/            generic helpers (R2, ws-server, Tailscale keys, node field schemas, node token JWKS), and what every job and shutdown is built on: interval-job.ts, background-work.ts, shutdown.ts
   jobs/           standalone background loops (asset reconciler, CMS scheduler, token validator, plan changes, inactive accounts)
   modules/
+    accounts/     routes.ts (the user's own deletion), delete-account.ts (its steps, wired), and the rules of the jobs that delete accounts
     auto-switcher/ routes.ts (service), user-routes.ts (signed-in user), configs, OBS commands, switch reports, chat notices
     backups/      PBS/PVE poller, cache, store, config
     cms/          the check and publishing of a scheduled post that is due, cleanup of blog and guide images (uploads that were never finished, files that were replaced) and of ended preview links, content-stats/ (how posts are read), monthly message about old posts
@@ -77,7 +79,7 @@ The whole shutdown stays under 10 seconds, after which Docker kills a container 
 
 ## Cloud OBS storage sweep
 
-`modules/obs-nodes/storage-sweeper.ts` deletes `obs-configs/` and `obs-media/` folders that have no `obs_instances` row, once a day (first pass 5 minutes after boot). It judges them by this environment's own database, so it is off unless `OBS_STORAGE_SWEEP_ENABLED` is `true`. Set that on the deployment itself, not in the Doppler config staging and production share, and only where the bucket holds no other environment's instances. When it runs, the log says `[obs-storage-sweeper] active`.
+`modules/obs-nodes/storage-sweeper.ts` deletes `obs-configs/` and `obs-media/` folders that have no `obs_instances` row, once a day (first pass 5 minutes after boot). It judges them by this environment's own database, so it is off unless `OBS_STORAGE_SWEEP_ENABLED` is `true`. Set that on the deployment itself, never in a Doppler config another environment reads, and only where the bucket holds no other environment's instances. When it runs, the log says `[obs-storage-sweeper] active`.
 
 ## Scheduled posts
 
@@ -156,7 +158,7 @@ It is off, with one line in the log, unless both are set:
 | Variable | What |
 |----------|------|
 | `POSTHOG_PROJECT_ID` | The PostHog project the profiles are in |
-| `POSTHOG_DELETE_API_KEY` | Personal API key with the scopes `query:read` and `person:write`, limited to that project (secret). It turns the job on by itself: set it on the production deployment, not in the Doppler config staging and production share, because only production's database knows production's accounts |
+| `POSTHOG_DELETE_API_KEY` | Personal API key with the scopes `query:read` and `person:write`, limited to that project (secret). It turns the job on by itself: set it on the production deployment itself, never where staging can read it, because only production's database knows production's accounts |
 | `POSTHOG_API_HOST` | Optional, default `https://eu.posthog.com` |
 
 To see the number before turning it on, run this in PostHog's SQL editor:
@@ -183,7 +185,7 @@ It is off unless the switch and both PostHog variables are set:
 
 | Variable | What |
 |----------|------|
-| `INACTIVE_ACCOUNT_DELETION_ENABLED` | `true` turns the job on. Set it on the deployment itself, not in the Doppler config staging and production share |
+| `INACTIVE_ACCOUNT_DELETION_ENABLED` | `true` turns the job on. Set it on the production deployment itself, never where staging can read it |
 | `POSTHOG_PROJECT_ID` | PostHog project the email is sent from |
 | `POSTHOG_MESSAGING_API_KEY` | Project secret API key with `transactional_email:write` (secret) |
 | `POSTHOG_API_HOST` | Optional, default `https://eu.posthog.com` |
@@ -195,7 +197,7 @@ PostHog needs a verified sending domain, or it refuses email to anyone outside o
 
 `jobs/banned-accounts.ts` (rules in `modules/accounts/banned-account-purge.ts`) deletes permanently banned accounts 90 days after the ban was recorded in `banned_accounts`. Bans from before that table existed get their 90 days from the migration that added it. Every 6 hours, first pass 5 minutes after boot, at most 25 deletions per run. Right before each deletion the database checks again that the ban still stands. An account with a Cloud OBS instance still up is skipped, reported to Sentry and tried again on the next run. Only the ban record stays: Twitch id, Discord id, reason and dates, and the provider and id of each sign-in identity the account had (`banned_identities`).
 
-It is off unless `BANNED_ACCOUNT_DELETION_ENABLED` is `true`. Set it on the deployment itself, not in the Doppler config staging and production share. To stop the job, remove it and restart rest-api. When it runs, the log says `[banned-accounts] active`.
+It is off unless `BANNED_ACCOUNT_DELETION_ENABLED` is `true`. Set it on the production deployment itself, never where staging can read it. To stop the job, remove it and restart rest-api. When it runs, the log says `[banned-accounts] active`.
 
 ## Social stats sync
 
@@ -230,7 +232,7 @@ Done once, signed in as the Google account that owns (or manages) the StreamWiza
 3. **Consent screen:** under *Google Auth Platform → Branding / Audience*, set it up as **External**, add your own address as the support and developer contact, and add the scopes `https://www.googleapis.com/auth/youtube.readonly` and `https://www.googleapis.com/auth/yt-analytics.readonly`. Then on *Audience* press **Publish app** (to *In production*). In *Testing* mode Google expires refresh tokens after 7 days. You don't need Google's verification for this: only you sign in, you just click past the "Google hasn't verified this app" warning.
 4. **OAuth client:** under *Clients*, create an OAuth client of type **Web application**, with authorized redirect URI `https://developers.google.com/oauthplayground`. Keep the client id and secret for step 6.
 5. **Refresh token:** open the [OAuth 2.0 Playground](https://developers.google.com/oauthplayground), click the gear icon, tick **Use your own OAuth credentials** and enter the client id and secret. In *Step 1* type both scopes above into the box, press **Authorize APIs**, sign in and pick the StreamWizard channel (if it is a Brand Account, choose that one, not your personal channel). In *Step 2* press **Exchange authorization code for tokens** and copy the **refresh token**.
-6. **Secrets:** add `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET` and `YOUTUBE_REFRESH_TOKEN` to rest-api's Doppler config for staging and production (they share one, so staging fills its own database too, which is harmless), and to `dev_rest_api` only if you want to test locally. Never paste them in chat, Jira or a PR. Restart rest-api; the log says `[social-stats] active`, and two minutes later `[social-stats] youtube: N videos, ...`.
+6. **Secrets:** add `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET` and `YOUTUBE_REFRESH_TOKEN` to the Doppler config rest-api reads in production. Where staging reads them too, it fills its own database, which is harmless. Add them to `dev_rest_api` only if you want to test locally. Never paste them in chat, Jira or a PR. Restart rest-api; the log says `[social-stats] active`, and two minutes later `[social-stats] youtube: N videos, ...`.
 
 ## Good to know
 

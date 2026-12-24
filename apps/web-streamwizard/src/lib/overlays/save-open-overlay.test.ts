@@ -78,7 +78,7 @@ const saved = (items: OverlayItem[], version = "v2"): SaveOverlayResult => ({
   error: null,
   data: makeScene(version, items),
 });
-const refused = (error: string, version?: string): SaveOverlayResult => ({ success: false, error, data: null, version });
+const refused = (error: string): SaveOverlayResult => ({ success: false, error, data: null });
 
 const editor = () => useOverlayStore.getState();
 const labels = () => editor().scene!.items.map((item) => [item.id, item.label]);
@@ -193,12 +193,12 @@ describe("a save that doesn't go through", () => {
     expect(draft()!.items.map((item) => item.label)).toContain("Edited");
   });
 
-  test("after a save that got halfway, the next one goes out on the version that is stored now", async () => {
+  test("nothing of a refused save is stored, so the next one goes out on the same version", async () => {
     const saving = saveOpenOverlay();
-    answer.resolve(refused("Try again.", "v1-half"));
+    answer.resolve(refused("Try again."));
     await saving;
     void saveOpenOverlay();
-    expect(sent[1]![3].version).toBe("v1-half");
+    expect(sent[1]).toEqual(sent[0]!);
   });
 
   test.each([
@@ -218,9 +218,12 @@ describe("a save that doesn't go through", () => {
     expect(sent).toHaveLength(2);
   });
 
-  test("saving again after no answer first repeats that save, then sends what was edited since", async () => {
+  test.each([
+    ["the server", () => answer.reject(new TypeError("Failed to fetch"))],
+    ["the database", () => answer.resolve({ ...refused("We couldn't confirm the save."), unconfirmed: true })],
+  ])("saving again after no answer from %s first repeats that save, then sends what was edited since", async (_who, lose) => {
     const lost = saveOpenOverlay();
-    answer.reject(new TypeError("Failed to fetch"));
+    lose();
     await lost;
     editor().updateItem("db-9", { label: "Edited" });
 

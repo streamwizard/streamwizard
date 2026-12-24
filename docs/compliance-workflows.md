@@ -19,11 +19,13 @@ Users signed in to StreamWizard can delete their account at:
 
 **Dashboard → Settings → Account → Delete my account**
 
+In the StreamWizard Live app it is **Settings → Account → Delete account**.
+
 Every deletion runs the same steps, from `packages/supabase/src/queries/accounts/deletion.ts`. Three apps start it, each with its own credentials for Twitch, Discord, the nodes and R2:
 
 - web-streamwizard, for the user's own deletion (`apps/web-streamwizard/src/actions/auth/delete-account.ts`).
 - web-admin, for **Delete account** on a user's page (`apps/web-admin/src/lib/users/account-deletion.ts`).
-- rest-api, for the jobs in 1.1, 1.2 and 1.4 (`apps/rest-api/src/modules/accounts/delete-account.ts`).
+- rest-api, for the user's own deletion in the phone app (`DELETE /api/account`, `apps/rest-api/src/modules/accounts/routes.ts`) and for the jobs in 1.1, 1.2 and 1.4 (`apps/rest-api/src/modules/accounts/delete-account.ts`).
 
 The steps:
 
@@ -88,6 +90,8 @@ The database deletes logs, ingest history and feedback after a fixed period (`pu
 | `feedback` | 1 year | when it was sent |
 | `obs_beta_feedback` | 1 year | when it was sent, or a draft's last change |
 | `setup_blocker_responses.details` (cleared, the row stays) | 1 year | when it was answered |
+| `irl_geo_track` (own job, `purge-irl-geo-track`, nightly; nothing writes it at the moment) | 30 days | when it was saved |
+| `workflow_runs`, finished, with their steps (own job in workflow-engine, `purge_expired_workflow_runs()`, daily) | the history period of the owner's plan | when the run finished |
 
 Message text in `platform_events` goes after 30 days whatever the status (`purge_platform_event_message_text()`), and so does the text viewers typed in `stream_events` (`purge_stream_event_text()`). PostHog's copy of `ingest_sessions` (section 3.1) is a full refresh, so it also holds 90 days.
 
@@ -110,7 +114,7 @@ Never deleted this way: an account without an email address. At most 25 deletion
 
 The Twitch subscription for this event is one for the whole app. rest-api creates it at start and checks it every hour (`modules/eventsub/app-subscriptions.ts`); web-admin's `/eventsub` page lists the type as missing when it isn't there.
 
-### 1.4 Automatic deletion of old analytics
+### 1.5 Automatic deletion of old analytics
 
 rest-api deletes a PostHog profile, with its events and recordings, 12 months after it was last used (`apps/rest-api/src/modules/analytics-retention/`, once a day, at most 100 per run). It uses the call from section 3 and does the same for the profile of an account that was deleted: that one stays, without email address and name, until its 12 months are over. An account our own database saw in those 12 months is kept. How a run guards itself, and what to do when it stops, is in the rest-api README ("Old analytics").
 
@@ -368,7 +372,7 @@ Twitch ID may appear in breadcrumbs; search `twitch_user_id` if needed.
 ## 6. Twitch token security (reference)
 
 - OAuth scopes: `packages/schemas/src/twitch-scopes.ts` (`TWITCH_SCOPE_SETS`). Sign-in asks for `base` only; a feature set is requested from the page that needs it via `actions/auth/authorize-twitch.ts`. Product sets (`cloud_obs` → `channel:read:stream_key`) are only requested when the account holds that product. Free sets (`alert_bans` → `channel:moderate`, `alert_vips` → `channel:read:vips`, `alert_mods` → `moderation:read`) are only requested when the streamer turns that alert on. Every authorization keeps the sets the token already carries, and a plain sign-in that dropped some goes round once more (silently) to keep them.
-- Granted scopes are stored in `integrations_twitch.twitch_scopes`, written from `/oauth2/validate` on sign-in, from the refresh response, and by the hourly validation sweep in rest-api (`services/twitch-token-validator.ts`), which also satisfies Twitch's hourly token-validation requirement.
+- Granted scopes are stored in `integrations_twitch.twitch_scopes`, written from `/oauth2/validate` on sign-in, from the refresh response, and by the hourly validation sweep in rest-api (`src/jobs/twitch-token-validator.ts`), which also satisfies Twitch's hourly token-validation requirement.
 - When Twitch refuses the stored refresh token for good (changed password, disconnected app), `@repo/twitch-api` sets `integrations_twitch.login_refused_at` and the dashboard asks the streamer to connect Twitch again. Storing another refresh token clears it (a trigger on the table). It is in the data export, and goes with the row when the account is deleted.
 - Tokens encrypted at rest with **AES-256-GCM** before storage in `integrations_twitch` (`packages/supabase/src/crypto.ts`, callback `auth/callback/twitch/route.ts`).
 - Requires `TOKEN_ENCRYPTION_KEY` (64-char hex) in deployment secrets.

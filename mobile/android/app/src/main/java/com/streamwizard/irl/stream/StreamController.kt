@@ -65,6 +65,8 @@ import kotlinx.coroutines.withContext
  * Threads: public calls and state changes run on the main thread ([scope] must be confined to
  * it); pipeline and uplink calls that block (camera, codecs, `nativeDestroy`) run on one control
  * thread ([control]); `nativeCreate` runs on [ProtocolUplink]'s create context (Dispatchers.IO).
+ * Each field belongs to one of the two and only this class sets it: a debug build stops when it
+ * is changed from another thread ([OwnerThread]).
  * [setPreview] with null blocks the caller until the camera has let go of the surface.
  *
  * Stop order (control thread): no more frames to the sink, pipeline off, rest of the merger out,
@@ -72,17 +74,12 @@ import kotlinx.coroutines.withContext
  * session is ended on the server with [endSessionWithRetry]. A session secret starts at most one
  * sender ([LiveSession.takeSecret] in [ProtocolUplink.start]).
  *
- * Session recovery (SWIRL-132): while streaming, [SessionRecovery] decides on every refresh tick
- * whether the ingest stopped answering for good; then [switchSession] gets a new session with
- * the stream key (held in memory for the stream only), stops the old sender and starts a new one,
- * while camera, microphone and encoders keep running. Only Stop ends a stream.
+ * Session recovery (SWIRL-132): on every refresh tick while streaming, [SessionSwitcher] looks
+ * whether the ingest stopped answering for good and then moves the stream to a new session. Only
+ * Stop ends a stream.
  *
- * Session renewal (SWIRL-140): on the same refresh tick, after recovery, [SessionRenewal] decides
- * when the current session is renewed in place ([LiveSessionClient.renewSession], bounded by
- * [RENEW_TIMEOUT_MS]): timed from the monotonic time of the session's latest answer and its
- * `expires_in` (or, from an older rest-api, `expires_at` against [wallClock] at the answer), only
- * while the sender is connected and no switch runs. A renewal only moves the session's expiry:
- * the sender, keys and pipeline are not touched. Only the developer Stream test screen shows it.
+ * Session renewal (SWIRL-140): on the same refresh tick, after recovery, [SessionRenewer] renews
+ * the current session in place before it expires.
  *
  * Bitrate (SWIRL-38): the video encoder starts at [BitrateLimits.START_KBPS] (at most the
  * streamer's maximum) and the sender with the same start; the ingest's targets (and the sender's
@@ -114,32 +111,32 @@ import kotlinx.coroutines.withContext
  */
 class StreamController(
     internal val pipeline: StreamingPipeline,
-    internal val api: LiveSessionClient,
+    private val api: LiveSessionClient,
     private val foreground: StreamForeground,
     internal val scope: CoroutineScope,
-    internal val control: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "swirl-stream-control") },
-    internal val newUplink: (VideoEncoderControl) -> ProtocolUplink = { ProtocolUplink(it) },
+    control: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "swirl-stream-control") },
+    private val newUplink: (VideoEncoderControl) -> ProtocolUplink = { ProtocolUplink(it) },
     internal val clockUs: () -> Long = CaptureClock::nowUs,
     internal val log: (String) -> Unit = { Log.i(TAG, it) },
-    internal val endAttempts: Int = END_ATTEMPTS,
-    internal val endRetryDelayMs: Long = END_RETRY_DELAY_MS,
+    private val endAttempts: Int = END_ATTEMPTS,
+    private val endRetryDelayMs: Long = END_RETRY_DELAY_MS,
     /** The phone's networks for session recovery; watched only while streaming. */
-    internal val network: NetworkMonitor = AlwaysUsableNetwork(),
+    private val network: NetworkMonitor = AlwaysUsableNetwork(),
     /**
      * The stream's links (SWIRL-35): Wi-Fi and cellular at once, kept up from [start] to [stop];
      * null: one unbound link on the default network (the behaviour before SWIRL-35).
      */
-    internal val links: LinkManager? = null,
+    private val links: LinkManager? = null,
     /** Account token health (SWIRL-94): un-pauses recovery after a not-signed-in request. */
-    internal val tokenHealth: StateFlow<TokenHealth> = MutableStateFlow(TokenHealth.Initializing),
+    private val tokenHealth: StateFlow<TokenHealth> = MutableStateFlow(TokenHealth.Initializing),
     /** The streamer's saved stream settings (SWIRL-118); read once here. */
     private val settings: StreamSettingsStore = InMemoryStreamSettings(),
     /** The ingest server choice (SWIRL-313), read when a stream starts (a switch keeps its session's region). */
     private val regions: IngestRegionStore = InMemoryIngestRegions(),
     /** Cameras becoming free (SWIRL-168); watched only while streaming. */
-    internal val cameraAvailability: CameraAvailability = NoCameraAvailability,
+    cameraAvailability: CameraAvailability = NoCameraAvailability,
     /** Wall clock, only for a create answer without `expires_in` (SWIRL-140; an older rest-api). */
-    internal val wallClock: () -> Instant = Instant::now,
+    wallClock: () -> Instant = Instant::now,
     /**
      * Called on the control thread right after the pipeline started, with the stream's highest
      * video bitrate (the streamer's maximum), bps: the debug phone recording (SWIRL-199,
@@ -158,74 +155,48 @@ class StreamController(
     internal val privacyStore: PrivacyStore = InMemoryPrivacyStore(),
     /** The privacy scene setting now (SWIRL-441), for the ingest. */
     privacyScene: () -> String? = { null },
+    /** The thread of [scope]; by default the one that makes the controller. */
+    internal val mainThread: OwnerThread = OwnerThread.current(),
 ) {
-    internal val controlDispatcher = control.asCoroutineDispatcher()
+    internal val control = ControlThread(control)
+    internal val controlDispatcher = this.control.asCoroutineDispatcher()
 
     internal val _state = MutableStateFlow(
         StreamState(maxBitrateKbps = MaxVideoBitrate.normalize(settings.loadMaxBitrateKbps()), videoFormat = settings.loadVideoFormat(), micProcessing = micProcessingStore.load())
             .withSavedPrivacy(privacyStore.on, pipeline),
     )
     val state: StateFlow<StreamState> = _state.asStateFlow()
-
-    /**
-     * One streaming attempt on one session: everything [teardown] must undo. The session's key id
-     * ([LiveSession.keyId]) and [endpointOverride] carry over to the next session on a switch.
-     * [answer] is when the session's create answer came, for its renewal (SWIRL-140).
-     */
-    internal class Stream(
-        val session: LiveSession,
-        val uplink: ProtocolUplink,
-        val sink: ProtocolSink,
-        val endpointOverride: IngestEndpoint?,
-        val answer: SessionAnswer,
-        /** Debug: the ingest of the cellular link (SWIRL-35); carries over like [endpointOverride]. */
-        val cellularOverride: IngestEndpoint? = null,
-    )
-
-    /** A create answer at [atMs] (monotonic, [clockUs]) whose session expires [expiresInS] after it. */
-    internal class SessionAnswer(val atMs: Long, val expiresInS: Long)
+    private val context = StreamContext(scope, mainThread, _state, clockUs, wallClock, log)
 
     // Main thread only.
-    private var prepared = false
-    private var session: LiveSession? = null
+    private var prepared by mainThread.field(false)
+    private var session: LiveSession? by mainThread.field(null)
 
     /** When [session]'s create answer came (SWIRL-140). */
-    private var sessionAnswer: SessionAnswer? = null
-    internal var stream: Stream? = null
-    private var startJob: Job? = null
-    internal var refreshJob: Job? = null
-    internal var switchJob: Job? = null
-
-    /** The stream [switchJob] replaces, until it made the new one current. */
-    internal var switchingFrom: Stream? = null
-    private var audioActive: Boolean? = null
-
-    /** The video lane of the current stream's sink (SWIRL-169); every new sink gets it. */
-    internal var videoLaneActive = true
-    internal val recovery = SessionRecovery()
-    internal val renewal = SessionRenewal()
-
-    /** The renew request in flight, if any (SWIRL-140). */
-    internal var renewJob: Job? = null
+    private var sessionAnswer: SessionAnswer? by mainThread.field(null)
+    internal var stream: Stream? by mainThread.field(null)
+        private set
+    private var startJob: Job? by mainThread.field(null)
+    internal var refreshJob: Job? by mainThread.field(null)
+        private set
+    private var audioActive: Boolean? by mainThread.field(null)
+    internal val videoLane = VideoLane(mainThread)
+    private val renewer = SessionRenewer(api, context)
+    private val switcher = SessionSwitcher(api, pipeline, links, newUplink, controlDispatcher, context, SwitchOwner())
     internal val watchdog = MediaWatchdog()
     internal val privacyBackup = PrivacyBackup(privacyScene)
+    internal val netTestChoice = NetTestChoice(mainThread)
+    internal val netTest: StateFlow<NetTest> get() = netTestChoice.test
+    internal val cameraWatch = CameraWatch(cameraAvailability, mainThread)
 
-    /** The debug bad-connection test (SWIRL-493, StreamControllerNetTest.kt); set with [setNetTest]. */
-    internal val netTest = MutableStateFlow(NetTest.NORMAL)
-
-    /** Counts camera availability watches; a report of an older one (stopped) is dropped. */
-    internal var cameraWatch = 0
+    /** The live screen wants the camera ([startPreview]); the control thread reads it. */
+    internal var previewWanted by mainThread.field(false)
+        private set
 
     // Control thread only.
-    internal var preview: Surface? = null
-    internal var pipelineRunning = false
-    internal var pipelineRun: PipelineRun? = null
-
-    /** A stream's sink is on the pipeline (start to teardown). */
-    internal var pipelineLive = false
-
-    /** The live screen wants the camera ([startPreview]); main thread writes, control thread reads. */
-    @Volatile internal var previewWanted = false
+    internal var previewSurface: Surface? by this.control.owner.field(null)
+        private set
+    internal val pipelineRuns = PipelineRuns(this.control.owner)
 
     /** Reads the camera plan once (on the control thread) for [StreamState.previewSize]. */
     fun prepare() {
@@ -247,8 +218,8 @@ class StreamController(
     fun setPreview(surface: Surface?) {
         if (surface != null) {
             control.execute {
-                preview = surface
-                if (pipelineRunning) pipeline.attachPreview(surface)
+                previewSurface = surface
+                if (pipelineRuns.running) pipeline.attachPreview(surface)
             }
             return
         }
@@ -263,9 +234,9 @@ class StreamController(
 
     private fun detachPreview(only: Surface?) {
         val task = control.submit {
-            if (only != null && preview !== only) return@submit
-            preview = null
-            if (pipelineRunning) pipeline.detachPreview()
+            if (only != null && previewSurface !== only) return@submit
+            previewSurface = null
+            if (pipelineRuns.running) pipeline.detachPreview()
         }
         try {
             task.get(DETACH_WAIT_MS, TimeUnit.MILLISECONDS)
@@ -320,13 +291,13 @@ class StreamController(
             val firstLink = links?.awaitFirstLink(endpoints)
             val uplink = newUplink(pipeline)
             val sink = ProtocolSink(uplink, clockUs = clockUs)
-            val current = Stream(s, uplink, sink, endpointOverride, sessionAnswer ?: answerFor(s), cellularOverride)
+            val current = Stream(s, uplink, sink, endpointOverride, sessionAnswer ?: SessionAnswer.now(s, context), cellularOverride)
             stream = current
             session = null
             sessionAnswer = null
             audioActive = null
             // A new sink starts with both lanes active; so does a new stream's watchdog.
-            videoLaneActive = true
+            videoLane.reset()
             _state.update {
                 it.copy(
                     session = s.info(),
@@ -371,8 +342,8 @@ class StreamController(
             withContext(controlDispatcher) { startLivePipeline(sink, startKbps, allowSoftware, withAudio) }
             if (stream === current) {
                 val now = clockUs()
-                recovery.reset(now / 1_000)
-                renewal.start(current.answer.atMs, s.sessionId, current.answer.expiresInS)
+                switcher.start()
+                renewer.start(s, current.answer)
                 network.start()
                 _state.update { it.copy(phase = StreamPhase.STREAMING, streamingSinceUs = now) }
                 startCameraWatch()
@@ -391,21 +362,12 @@ class StreamController(
         val job = startJob
         startJob = null
         job?.cancel()
-        // A session switch is not cancelled: after its next step it sees that the stream is gone
-        // and wipes and ends a session it got. Once it has made the new session's stream current,
-        // that stream is torn down here, and its session ended after the switch job (which may be
-        // in nativeCreate) is done.
         val current = stream
-        val switch = switchJob.takeIf { current != null && current !== switchingFrom }
-        switchJob = null
-        switchingFrom = null
-        // A renewal is pointless now: the session is ended (or revoked) after the teardown.
-        renewJob?.cancel()
-        renewJob = null
-        renewal.clear()
+        val switch = switcher.stop(current)
+        renewer.stop()
         network.stop()
         links?.stop()
-        stopCameraWatch()
+        cameraWatch.stop()
         stream = null
         if (current == null) {
             // Stopped while the session was still being created (or nothing ran).
@@ -426,7 +388,7 @@ class StreamController(
                 job?.join()
                 switch?.join()
                 // The live screen's preview keeps its refresh.
-                if (!previewWanted) refreshJob?.cancel()
+                if (!previewWanted) stopRefresh()
                 _state.update {
                     it.copy(
                         phase = idlePhase(),
@@ -518,8 +480,13 @@ class StreamController(
         val s = session ?: return
         session = null
         sessionAnswer = null
-        s.wipe()
         _state.update { it.copy(session = null, phase = if (it.phase == StreamPhase.READY) StreamPhase.IDLE else it.phase) }
+        abandon(s)
+    }
+
+    /** Ends a session no stream will use. */
+    private fun abandon(s: LiveSession) {
+        s.wipe()
         scope.launch { endSessionWithRetry(s.sessionId, api::endSession, endAttempts, endRetryDelayMs, log) }
     }
 
@@ -530,11 +497,10 @@ class StreamController(
             return null
         }
         val s = result.session
-        val answer = answerFor(s)
+        val answer = SessionAnswer.now(s, context)
         if (!currentCoroutineContext().isActive) {
             // Stopped while the call ran: nobody will use it.
-            s.wipe()
-            scope.launch { endSessionWithRetry(s.sessionId, api::endSession, endAttempts, endRetryDelayMs, log) }
+            abandon(s)
             return null
         }
         session = s
@@ -555,6 +521,16 @@ class StreamController(
         }
     }
 
+    internal fun stopRefresh() {
+        refreshJob?.cancel()
+        refreshJob = null
+    }
+
+    /** The live screen shows or is gone ([startPreview], [stopPreview]). */
+    internal fun wantPreview(wanted: Boolean) {
+        previewWanted = wanted
+    }
+
     private fun refresh() {
         val current = stream
         val audio = pipeline.isAudioActive
@@ -563,10 +539,8 @@ class StreamController(
             current.sink.setAudioActive(audio)
         }
         if (current != null && _state.value.phase == StreamPhase.STREAMING) {
-            recoveryTick(current)
-            publishRecovery()
-            renewalTick(current)
-            publishRenewal()
+            switcher.tick(current, network.status.value, tokenHealth.value)
+            renewer.tick(current.uplink.status.value.state, switching = switcher.running, tokenHealth.value)
             mediaTick()
         }
         current?.uplink?.refreshCounters()
@@ -584,14 +558,29 @@ class StreamController(
         }
     }
 
+    private inner class SwitchOwner : SessionSwitcher.Owner {
+        override val stream get() = this@StreamController.stream
+
+        override fun takeOver(next: Stream) {
+            this@StreamController.stream = next
+            renewer.switchTo(next.session, next.answer)
+            // Before its first frame; later changes reach it through `stream`.
+            next.sink.setVideoActive(videoLane.active)
+        }
+
+        override fun onUplinkStarted(uplink: ProtocolUplink) {
+            privacyUplinkStarted(uplink)
+            netTestUplinkStarted(uplink)
+        }
+
+        override fun abandon(session: LiveSession) = this@StreamController.abandon(session)
+    }
+
     companion object {
         private const val TAG = "SwirlStream"
         const val REFRESH_MS = 500L
         const val DETACH_WAIT_MS = 5_000L
         const val END_ATTEMPTS = 90
         const val END_RETRY_DELAY_MS = 10_000L
-
-        /** One renew request at most this long (SWIRL-140); [SessionRenewal] counts it as failed then. */
-        const val RENEW_TIMEOUT_MS = SessionRenewal.TIMEOUT_MS
     }
 }

@@ -1,5 +1,3 @@
-"use client";
-
 import type { OverlayItem } from "@repo/ui/components/overlay/types/item";
 import { EMOTE_WIDGET_DEFAULT_SIZE, createDefaultEmoteWidgetConfig } from "@repo/ui/overlay";
 import type { CreateRootItemContext } from "@/components/overlays/registry/overlay-widget-registry.types";

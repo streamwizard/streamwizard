@@ -31,6 +31,10 @@ export async function GET(request: Request) {
     if (oauthError === "access_denied" && next.includes("onboarding=")) {
       return NextResponse.redirect(`${origin}${next}`);
     }
+    // The database's rule for an address Discord hasn't confirmed (20270226200000).
+    if (oauthError && searchParams.get("error_description") === "unverified_address") {
+      return errorRedirect("unverified_address");
+    }
     return errorRedirect(oauthError === "access_denied" ? "access_denied" : "missing_code");
   }
 

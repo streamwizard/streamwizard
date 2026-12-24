@@ -27,8 +27,11 @@ ticket-gated proxy.
   Audio Properties).
 - Video is encoded on the CPU (`SELKIES_USE_CPU` is locked on). NVENC stays
   reserved for OBS's own stream output.
-- `SELKIES_*` env vars are forwarded to Selkies, except the auth, transport,
-  HTTPS and CPU-encoding settings, which the entrypoint fixes.
+- `SELKIES_*` env vars are forwarded to Selkies, except the ones the
+  entrypoint fixes: auth, transport (WebSocket only, no switch to WebRTC),
+  HTTPS, CPU encoding, client commands (off) and the file manager's folder (one
+  that can't exist, so Selkies answers `409` to a screen recording).
+  `entrypoint.test.sh` checks them.
 - The pcmflux silence gate is patched off at build time (see `Dockerfile`);
   with it on, quiet OBS audio crackles in the browser.
 

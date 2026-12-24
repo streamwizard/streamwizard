@@ -12,6 +12,20 @@ object EventLogFormat {
     /** About 4 h live with heat and cell lines (SWIRL-497). */
     const val MAX_LINES = 5000
 
+    private const val STREAM = "stream: "
+
+    /** The line of a stream that goes to [phase]. */
+    fun phaseLine(phase: StreamPhase): String = STREAM + phase.name.lowercase()
+
+    /** The line once the streamer was told that the last stream was cut off. */
+    const val CUT_OFF = STREAM + "cut off, the app had stopped"
+
+    /** The last of [lines] that says what the stream does. */
+    fun lastStreamLine(lines: List<String>): String? = lines.lastOrNull { it.startsWith(STREAM, startIndex = TEXT_AT) }
+
+    /** After [lines] a stream was live: a stop, also one that did not finish, has a line of its own. */
+    fun endsLive(lines: List<String>): Boolean = lastStreamLine(lines)?.substring(TEXT_AT) == phaseLine(StreamPhase.STREAMING)
+
     /** `HH:mm:ss.SSS <text>` in local time; [text] redacted ([AppLogFormat.redact]), one line. */
     fun line(epochMs: Long, text: String, zone: TimeZone = TimeZone.getDefault()): String {
         val time = SimpleDateFormat("HH:mm:ss.SSS", Locale.US).apply { timeZone = zone }.format(Date(epochMs))
@@ -34,6 +48,9 @@ object EventLogFormat {
     }
 
     private const val DAY_MS = 86_400_000L
+
+    /** Where the text of a [line] starts. */
+    private const val TEXT_AT = 13
 
     private fun timeOfDayMs(line: String): Long? {
         if (line.length < 12 || line[2] != ':' || line[5] != ':' || line[8] != '.') return null
@@ -68,7 +85,7 @@ class StreamEventDiff(private val monotonicMs: () -> Long, trace: (String) -> Un
         val p = prev ?: run { prev = s; return emptyList() }
         prev = s
         val out = mutableListOf<String>()
-        if (s.phase != p.phase) out += "stream: ${s.phase.name.lowercase()}"
+        if (s.phase != p.phase) out += EventLogFormat.phaseLine(s.phase)
         if (s.message != p.message && s.message != null) out += "message: ${s.message}"
         val up = s.uplink
         if (up?.state != p.uplink?.state && up != null && up.state != UplinkState.IDLE) {

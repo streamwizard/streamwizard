@@ -236,10 +236,6 @@ export async function getOverlayItemById(client: DBClient, itemId: string, scene
     .single();
 }
 
-export async function deleteOverlayItemsByIds(client: DBClient, ids: string[]) {
-  return client.from("overlay_items").delete().in("id", ids);
-}
-
 export async function updateOverlayItemData(
   client: DBClient,
   id: string,
@@ -263,18 +259,6 @@ export async function insertOverlayItemsReturningRows(
   return client.from("overlay_items").insert(items).select("*");
 }
 
-/**
- * Writes changed items of one save in a single request. Every row must carry
- * the same keys (bulk upsert sets a missing key to null) and an id the caller
- * has read from the scene, so the conflict path is the one taken.
- */
-export async function upsertOverlayItemsReturningRows(
-  client: DBClient,
-  items: Array<Database["public"]["Tables"]["overlay_items"]["Insert"] & { id: string }>
-) {
-  return client.from("overlay_items").upsert(items, { onConflict: "id" }).select("*");
-}
-
 export async function insertOverlayItems(
   client: DBClient,
   items: Database["public"]["Tables"]["overlay_items"]["Insert"][]
@@ -289,17 +273,8 @@ export async function getOverlayItemGroups(client: DBClient, sceneId: string) {
   return client.from("overlay_item_groups").select("*").eq("scene_id", sceneId);
 }
 
-/** Groups carry editor-made ids, so a save writes new and changed ones in one upsert. */
-export async function upsertOverlayItemGroups(client: DBClient, groups: OverlayItemGroupInsert[]) {
-  return client.from("overlay_item_groups").upsert(groups, { onConflict: "id" });
-}
-
 export async function insertOverlayItemGroups(client: DBClient, groups: OverlayItemGroupInsert[]) {
   return client.from("overlay_item_groups").insert(groups);
-}
-
-export async function deleteOverlayItemGroupsByIds(client: DBClient, sceneId: string, ids: string[]) {
-  return client.from("overlay_item_groups").delete().eq("scene_id", sceneId).in("id", ids);
 }
 
 export async function getOverlaySceneBySubscriberToken(client: DBClient, token: string) {

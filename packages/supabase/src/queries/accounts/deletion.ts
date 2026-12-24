@@ -1,11 +1,11 @@
 import type { UserDeletedReason } from "@repo/types/platform-events";
 
 // The steps of an account deletion, in order, for everything that deletes an
-// account: the user's own "Delete account" (web-streamwizard), an admin
-// (web-admin), and rest-api 7 days after a Twitch disconnect, after 24 months
-// without activity and 90 days after a ban. Every collaborator is injected:
-// accountDeletionRows() has the ones that only need the database, each app
-// brings the rest.
+// account: the user's own "Delete account" (web-streamwizard, and rest-api for
+// the phone app), an admin (web-admin), and rest-api 7 days after a Twitch
+// disconnect, after 24 months without activity and 90 days after a ban. Every
+// collaborator is injected: accountDeletionRows() has the ones that only need
+// the database, each app brings the rest.
 //
 // Steps that only reach outside systems are best-effort: one that fails is
 // tried again, and after the last try it is reported, named in the result, and

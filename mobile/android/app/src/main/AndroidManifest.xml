@@ -79,7 +79,18 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Supabase OAuth (PKCE) callback: com.streamwizard.irl://login-callback?code=... -->
+            <!-- Back from signing in with Twitch (SignInLink): a page of our website, which Android opens
+                 in this app and no other once the website has confirmed the app. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="${signInHost}"
+                    android:path="/auth/callback/app"
+                    android:scheme="https" />
+            </intent-filter>
+            <!-- The same on the app's own scheme: the button on that page, and builds without a website. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

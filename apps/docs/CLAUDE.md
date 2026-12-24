@@ -20,8 +20,8 @@ code and API terms are fair game there.
 Every setting, preset, default, range and label must be checked against what
 ships before it is written down:
 
-- Widgets: `OVERLAY_WIDGET_REGISTRY` in
-  `apps/web-streamwizard/src/components/overlays/registry/overlay-widget-registry.tsx`,
+- Widgets: `OVERLAY_WIDGET_DATA` in
+  `apps/web-streamwizard/src/components/overlays/registry/overlay-widget-data.ts`,
   plus the widget's own `*-widget-config.ts` and settings panel.
 - Preferences and settings: the form component, not the database column name.
 - Anything Twitch-side: the server action that calls it.

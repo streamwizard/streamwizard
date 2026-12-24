@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, setSystemTime } from "bun:te
 import { createHmac, randomUUID } from "node:crypto";
 import { connect } from "node:net";
 import { FIXTURE_ENV } from "@/app.fixture-env";
+import { startApp, type AppProcess } from "@/app.fixture-process";
 import { LARGER_BODIES, MAX_BODY_BYTES } from "@/middleware/security/body-limit";
 import { ingestSessionStatsSchema } from "@/modules/ingest-nodes/schemas";
 
@@ -13,32 +14,17 @@ const TWITCH = "/webhooks/twitch/eventsub";
 const NODE_CLAIM = "/api/obs-nodes/claim";
 const NODE_STATS = "/api/ingest-nodes/session-stats";
 
-let app: Bun.Subprocess<"ignore", "pipe", "inherit">;
+let app: AppProcess;
 let url: URL;
 
 beforeAll(async () => {
   setSystemTime(); // the real clock: another test file may leave a frozen one
-  app = Bun.spawn([process.execPath, `${import.meta.dir}/app.fixture.ts`], {
-    cwd: `${import.meta.dir}/..`,
-    env: { PATH: process.env.PATH, ...FIXTURE_ENV },
-    stdout: "pipe",
-    stderr: "inherit",
-  });
-  const reader = app.stdout.pipeThrough(new TextDecoderStream()).getReader();
-  let output = "";
-  for (let part = await reader.read(); !part.done; part = await reader.read()) {
-    output += part.value;
-    const line = /listening on (\S+)\n/.exec(output);
-    if (line) {
-      url = new URL(line[1]!);
-      return;
-    }
-  }
-  throw new Error(`The app didn't start:\n${output}`);
+  app = await startApp();
+  url = app.url;
 }, 30_000);
 
 afterAll(() => {
-  app.kill();
+  app.stop();
 });
 
 const post = (path: string, body: BodyInit, headers: Record<string, string> = {}) =>

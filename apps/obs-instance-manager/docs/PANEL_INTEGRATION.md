@@ -92,7 +92,7 @@ out that `NODE_ID`, along with the rest of the node's `.env`, during linking.
    hardware fields on the row, slugify the node's `name` into a `hostname`
    (e.g. `"GPU Box 1"` → `gpu-box-1`) and store that too, set
    `status = 'linked'`, and return (actual current shape, see
-   `apps/rest-api/src/routes/nodes.ts`):
+   `apps/rest-api/src/modules/obs-nodes/node/claim.ts`):
 
    ```json
    {
@@ -212,8 +212,9 @@ but a spent ticket.
    starting.
 2. Mint a ticket (`POST .../ws-ticket` with `{ "scope": "selkies" }`) and
    set the frame's `src` to `.../selkies/#token=<ticket>`, with
-   `allow="clipboard-read; clipboard-write; autoplay; fullscreen"`. No
-   `sandbox`: Selkies needs scripts and its own origin.
+   `allow="clipboard-read; clipboard-write; autoplay; fullscreen"`
+   (web-admin leaves `clipboard-read` out). No `sandbox`: Selkies needs
+   scripts and its own origin.
 3. On every frame `load`, post `{ type: "sw-hello" }` to the node's origin.
 
 **The relay** (`services/proxy/viewer-relay/relay.ts`) pairs only with a

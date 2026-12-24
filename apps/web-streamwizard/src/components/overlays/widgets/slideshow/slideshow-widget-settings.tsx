@@ -64,7 +64,8 @@ export function SlideshowWidgetSettings({ item, updateItem }: OverlayInspectorAp
         w: design.w,
         h: Math.max(1, Math.round((design.w * size.h) / size.w)),
       });
-      if (geometry) updateItem(current.id, geometry);
+      // Comes with the file that was picked, so undoing the pick undoes this too.
+      if (geometry) updateItem(current.id, geometry, { history: false });
     });
   }
 

@@ -15,8 +15,10 @@ INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('71900000-0000-4000-8000-0000000002b1', 'int-writes-b@test.local', '{"provider":"twitch"}',
    '{"provider_id":"9719000202","nickname":"int_writes_b"}');
 
--- The Auth server writes the identity after a completed Discord OAuth round trip.
+-- The Auth server writes the identity after a completed OAuth round trip.
 INSERT INTO auth.identities (provider_id, user_id, identity_data, provider) VALUES
+  ('9719000201', '71900000-0000-4000-8000-0000000002a1', '{"provider_id":"9719000201","nickname":"int_writes_a"}', 'twitch'),
+  ('9719000202', '71900000-0000-4000-8000-0000000002b1', '{"provider_id":"9719000202","nickname":"int_writes_b"}', 'twitch'),
   ('971900000000000201', '71900000-0000-4000-8000-0000000002a1',
    '{"sub":"971900000000000201","full_name":"discord_a","avatar_url":"https://cdn.discordapp.com/avatars/971900000000000201/a.png"}',
    'discord'),

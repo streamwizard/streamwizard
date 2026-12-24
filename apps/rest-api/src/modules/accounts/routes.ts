@@ -1,0 +1,60 @@
+import { Hono } from "hono";
+import { getBunServer } from "hono/bun";
+import { reportError } from "@repo/sentry";
+import type { createAccountDeleter } from "@repo/supabase/queries/accounts/deletion";
+import { AttemptLimiter } from "@/lib/attempt-limiter";
+import { supabaseAuth } from "@/middleware/auth";
+
+// /api/account: the signed-in user's own account, for the StreamWizard Live
+// phone app (Bearer access token). The account comes from the token, never from
+// the request, so nobody can name another one. The app asks "Delete account?"
+// first, like the website does. Mounted after the "/api/*" CORS and Supabase
+// middleware in app.ts.
+
+/** A deletion that stopped can be asked for again, a few times. */
+const DELETES_PER_USER = 5;
+const DELETE_WINDOW_MS = 15 * 60 * 1000;
+/** Stopping a Cloud OBS container takes a while. Below the 100 seconds after which Cloudflare gives up. */
+const DELETE_ANSWER_WITHIN_S = 90;
+
+interface AccountRouteDeps {
+  deleteAccount: ReturnType<typeof createAccountDeleter>;
+}
+
+export function createAccountRoutes({ deleteAccount }: AccountRouteDeps): Hono {
+  const routes = new Hono();
+  const deletes = new AttemptLimiter({ windowMs: DELETE_WINDOW_MS });
+  /** Deletions in progress. A phone that stopped waiting and asks again gets the answer of the first one. */
+  const running = new Map<string, Promise<unknown>>();
+
+  function deleteOnce(userId: string): Promise<unknown> {
+    let deletion = running.get(userId);
+    if (!deletion) {
+      deletion = deleteAccount(userId, { reason: "requested", revokeTwitch: true }).finally(() => running.delete(userId));
+      running.set(userId, deletion);
+    }
+    return deletion;
+  }
+
+  routes.delete("/", supabaseAuth(), async (c) => {
+    c.header("Cache-Control", "no-store");
+    const user = c.var.user;
+    if (!user) return c.json({ error: "Unauthorized" }, 401);
+    const wait = deletes.take([{ key: `user:${user.id}`, limit: DELETES_PER_USER }]);
+    if (wait !== null) {
+      c.header("Retry-After", String(wait));
+      return c.json({ error: "rate_limited" }, 429);
+    }
+    // Bun closes a connection that is quiet for 10 seconds.
+    getBunServer<Partial<Bun.Server<unknown>>>(c)?.timeout?.(c.req.raw, DELETE_ANSWER_WITHIN_S);
+    try {
+      await deleteOnce(user.id);
+    } catch (error) {
+      reportError(error, "accounts.delete: requested in the app", { userId: user.id });
+      return c.json({ error: "failed" }, 500);
+    }
+    return c.body(null, 204);
+  });
+
+  return routes;
+}

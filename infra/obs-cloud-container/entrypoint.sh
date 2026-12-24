@@ -466,7 +466,10 @@ as_app /usr/local/bin/obs-go-live-autoconfirm.sh &
 # - websockets only (no WebRTC/TURN) and plain HTTP (TLS ends at the
 #   Cloudflare tunnel in front of the node),
 # - CPU encoding only: the GPU's NVENC sessions are kept for OBS's own
-#   stream output, so Selkies must never open one.
+#   stream output, so Selkies must never open one,
+# - no commands from the client and no switch to WebRTC,
+# - no screen recordings: they go in the file manager's folder, and
+#   /proc/none can't exist. Selkies logs one error about it at start.
 # Every other SELKIES_* var the container was started with (encoder,
 # framerate, UI, audio device, resolution lock) is forwarded as is.
 SELKIES_BASIC_AUTH_PASSWORD="${SELKIES_BASIC_AUTH_PASSWORD:-}"
@@ -487,6 +490,9 @@ as_app env \
   SELKIES_MODE=websockets \
   SELKIES_USE_CPU="true|locked" \
   SELKIES_GPU_ID=-1 \
+  SELKIES_COMMAND_ENABLED="false|locked" \
+  SELKIES_ENABLE_DUAL_MODE="false|locked" \
+  SELKIES_FILE_MANAGER_PATH=/proc/none \
   PULSE_RUNTIME_PATH="$XDG/pulse" \
   LANG=C.UTF-8 \
   selkies --public --port="$SELKIES_PORT" &

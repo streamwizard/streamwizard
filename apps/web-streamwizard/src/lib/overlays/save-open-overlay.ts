@@ -36,7 +36,8 @@ async function sendSave(): Promise<EditorScene | null> {
       finishSave(sent, result.data);
       return sent;
     }
-    failSave(sent, result.version);
+    if (result.unconfirmed) loseSave(sent);
+    else failSave(sent);
     toast.error(result.error ?? "Couldn't save the overlay. Try again?", { duration: ERROR_TOAST_MS });
   } catch (error) {
     loseSave(sent);

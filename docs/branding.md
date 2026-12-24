@@ -294,8 +294,6 @@ There is no stock photography. Ever. Screenshots carry the visual weight instead
 - Never show a real viewer name, a Twitch email, a stream key, an OAuth token, or a session ID. Redact by substituting a plausible fake value, not by painting a black box over it. A black box says "here is the interesting part".
 - Crop to the thing being explained. A full-window screenshot to illustrate one button wastes the reader's attention.
 
-Framing decisions already made are encoded in `docs/mintlify-irl-screenshot-prompt.md`, `docs/mintlify-switcher-monitor-screenshot-prompt.md`, `docs/mintlify-walking-stats-screenshot-prompt.md`, and `docs/discord-docs-screenshot-prompt.md`. Read the relevant one before shooting a new set.
-
 ### Demo footage
 
 IRL and cloud OBS demo footage is xpudu's streams (`twitch.tv/xpudu`, `xpuduChannelLink` in `apps/web-streamwizard/src/lib/constant.ts`), credited on screen. Not stock video, not AI-generated b-roll. Real footage from a real streamer who agreed to it.

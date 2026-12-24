@@ -10,27 +10,19 @@ import {
   TIME_WINDOW_PRESETS,
   type DisplayFieldKey,
 } from "./components/overlay/types/clips";
+import { googleFontFamilySchema, hexColorSchema } from "./components/overlay/lib/config-schemas";
 import { TEXT_WIDGET_LIMITS, TIMER_COUNTDOWN_MODES, TIMER_STARTERS } from "./components/overlay/types/widgets";
 import {
   ALERT_EVENT_TYPES,
-  ALERT_ANIMATION_MAX_SECONDS,
-  ALERT_ANIMATIONS_IN,
-  ALERT_ANIMATIONS_OUT,
-  ALERT_CUSTOM_CSS_MAX_LENGTH,
   ALERT_MAX_NAME_LENGTH,
   ALERT_MAX_QUEUE_LIMIT,
-  ALERT_TYPOGRAPHY_LIMITS,
   ALERT_SUB_TIERS,
   ALERT_VARIATION_LIMITS,
   ALERT_VARIATION_MATCH_MODES,
   ALERT_VARIATION_OPERATORS,
-  migrateAlertAnimationIn,
-  migrateAlertAnimationOut,
-  type AlertAnimationIn,
-  type AlertAnimationOut,
   type AlertEventType,
 } from "./components/overlay/widgets/alert/alert-widget-config";
-import { ALERT_HIGHLIGHT_ANIMATIONS } from "./components/overlay/widgets/alert/alert-animations";
+import { alertPresentationSchema } from "./components/overlay/widgets/alert/alert-presentation";
 import {
   CHAT_WIDGET_ANIMATIONS_IN,
   CHAT_WIDGET_ANIMATIONS_OUT,
@@ -194,18 +186,6 @@ export const clipDisplayFieldItemConfigSchema = z.object({
   isLayoutLocked: z.boolean(),
 });
 
-const hexColorSchema = z
-  .string()
-  .regex(/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/, "Expected #rgb or #rrggbb");
-
-const googleFontFamilySchema = z
-  .string()
-  .min(1)
-  .max(200)
-  .refine((s) => isValidGoogleFontFamilyName(s), {
-    message: "Invalid font family",
-  });
-
 const overlayTextStyleSchema = z.object({
   fontSize: z.number().min(8).max(200),
   color: hexColorSchema,
@@ -318,82 +298,6 @@ export const customWidgetItemConfigSchema = z.object({
   // Values are rendered as text or fed to the widget's own script -- never
   // executed here -- and the schema that produced them lives on the widget row.
   field_values: z.record(z.string(), z.unknown()).default({}),
-});
-
-const alertMediaKindSchema = z.enum(["", "image", "video"]).default("");
-
-const alertAnimationSecondsSchema = z.number().min(0).max(ALERT_ANIMATION_MAX_SECONDS);
-
-const alertEnterSchema = (fallback: AlertAnimationIn) =>
-  z.preprocess((value) => migrateAlertAnimationIn(value, fallback), z.enum(ALERT_ANIMATIONS_IN));
-
-const alertExitSchema = (fallback: AlertAnimationOut) =>
-  z.preprocess((value) => migrateAlertAnimationOut(value, fallback), z.enum(ALERT_ANIMATIONS_OUT));
-
-/** How an alert looks, sounds and moves; shared by an alert and its variations. */
-const alertPresentationSchema = z.object({
-  mediaUrl: z.string().max(2000).default(""),
-  mediaKind: alertMediaKindSchema,
-  soundUrl: z.string().max(2000).default(""),
-  volume: z.number().min(0).max(1).default(0.8),
-  // No default: a config saved before this field gets its value from
-  // normalizeAlertWidgetConfig, which knows whether the video was muted.
-  videoVolume: z.number().min(0).max(1).optional(),
-  titleTemplate: z.string().max(200).default(""),
-  messageTemplate: z.string().max(200).default(""),
-  durationSeconds: z.number().min(0).max(60).default(6),
-  durationMode: z.enum(["fixed", "media"]).default("fixed"),
-  layout: z.enum(["stacked", "row", "overlay"]).default("stacked"),
-  // Preprocessed, not a bare enum: a box saved before the full effect list
-  // still holds one of the old five names, and must keep saving.
-  animationIn: alertEnterSchema("zoom_in"),
-  animationInSeconds: alertAnimationSecondsSchema.default(0.5),
-  animationOut: alertExitSchema("fade_out"),
-  animationOutSeconds: alertAnimationSecondsSchema.default(0.35),
-  textAnimationIn: alertEnterSchema("none"),
-  textAnimationInSeconds: alertAnimationSecondsSchema.default(1),
-  textAnimationOut: alertExitSchema("none"),
-  textAnimationOutSeconds: alertAnimationSecondsSchema.default(1),
-  textDelaySeconds: alertAnimationSecondsSchema.default(0),
-  textEarlyExitSeconds: alertAnimationSecondsSchema.default(0),
-  highlightAnimation: z.enum(ALERT_HIGHLIGHT_ANIMATIONS).default("none"),
-  fontFamily: z.preprocess(
-    (val) =>
-      typeof val === "string" && isValidGoogleFontFamilyName(val)
-        ? val.trim()
-        : DEFAULT_GOOGLE_FONT_FAMILY,
-    googleFontFamilySchema
-  ),
-  fontSize: z.number().min(8).max(200).default(32),
-  fontWeight: z
-    .union([z.literal(400), z.literal(500), z.literal(600), z.literal(700)])
-    .default(700),
-  align: z.enum(["left", "center", "right"]).default("center"),
-  titleColor: hexColorSchema.default("#ffffff"),
-  messageColor: hexColorSchema.default("#d4d4d8"),
-  accentColor: hexColorSchema.default("#9e7aff"),
-  textShadow: z.boolean().default(true),
-  lineHeight: z
-    .number()
-    .min(ALERT_TYPOGRAPHY_LIMITS.lineHeight.min)
-    .max(ALERT_TYPOGRAPHY_LIMITS.lineHeight.max)
-    .default(1.2),
-  letterSpacing: z
-    .number()
-    .min(ALERT_TYPOGRAPHY_LIMITS.letterSpacing.min)
-    .max(ALERT_TYPOGRAPHY_LIMITS.letterSpacing.max)
-    .default(0),
-  wordSpacing: z
-    .number()
-    .min(ALERT_TYPOGRAPHY_LIMITS.wordSpacing.min)
-    .max(ALERT_TYPOGRAPHY_LIMITS.wordSpacing.max)
-    .default(0),
-  messageFontScale: z
-    .number()
-    .min(ALERT_TYPOGRAPHY_LIMITS.messageFontScale.min)
-    .max(ALERT_TYPOGRAPHY_LIMITS.messageFontScale.max)
-    .default(0.6),
-  customCss: z.string().max(ALERT_CUSTOM_CSS_MAX_LENGTH).default(""),
 });
 
 const alertVariationConditionSchema = z.discriminatedUnion("parameter", [

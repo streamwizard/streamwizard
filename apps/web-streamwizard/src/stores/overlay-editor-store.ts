@@ -1,12 +1,10 @@
 import { create } from "zustand";
 import type { FireMode } from "@/components/shared/demo/demo-fire";
 import {
-  getOverlayWidgetDefinition,
-  isRootLayerType,
-  isRootOverlayDefinition,
-  OVERLAY_WIDGET_REGISTRY,
   getLibraryRootItemFactory,
-} from "@/components/overlays/registry/overlay-widget-registry";
+  isRootLayerType,
+  OVERLAY_WIDGET_DATA,
+} from "@/components/overlays/registry/overlay-widget-data";
 import { clampZoom } from "@/components/overlays/editor/canvas/canvas-zoom";
 import {
   clampGridLineWidth,
@@ -42,12 +40,12 @@ import {
   applyLayerOrder,
   buildDuplicate,
   cascadeIds,
-  clampGeometry,
   copyLabel,
   fromAbsoluteGeometry,
   newItemId,
+  patchItem,
+  patchSceneItem,
   pinToSceneEdge,
-  touchesGeometry,
 } from "@/components/overlays/editor/overlay-item-helpers";
 import { type WorkflowUse, workflowsUsing } from "@/lib/overlays/workflow-uses";
 import {
@@ -80,26 +78,19 @@ import type {
 } from "@repo/ui/components/overlay/types/item";
 import { asClipDisplayFieldConfig } from "@repo/ui/components/overlay/types/clips";
 import type { EditorScene } from "@/lib/overlays/scene-version";
-
-/**
- * One undo step. The scene's size rides along with the items because changing
- * the resolution can reposition everything, and undoing half of that would
- * leave a layout built for a canvas that is no longer there.
- */
-export interface EditorSnapshot {
-  items: OverlayItem[];
-  /** Groups change together with items (group, ungroup, delete), so they undo together. */
-  groups: OverlayItemGroup[];
-  width: number;
-  height: number;
-}
-
-/** One shared empty list, so a scene without groups never looks changed to the no-op check. */
-const NO_GROUPS: OverlayItemGroup[] = [];
-
-function sceneGroups(scene: EditorScene): OverlayItemGroup[] {
-  return scene.groups ?? NO_GROUPS;
-}
+import {
+  closeStep,
+  continuesStep,
+  fieldStep,
+  keepUnchanged,
+  sameSnapshot,
+  sceneGroups,
+  snapshotOf,
+  withPast,
+  type EditorHistory,
+  type EditorSnapshot,
+  type EditStep,
+} from "./overlay-editor-history";
 
 /**
  * Whatever the database holds, the editor works on a clean tree: no empty
@@ -120,18 +111,15 @@ function restructure(
   items: OverlayItem[],
   groups: OverlayItemGroup[],
   override?: { containerId: string | null; children: LayerNode[] }
-): EditorScene {
+): Pick<EditorScene, "items"> & { groups: OverlayItemGroup[] } {
   const kept = pruneEmptyGroups(items, groups);
   const order = normalizeLayerOrder(items, kept, override);
-  return { ...scene, items: applyLayerOrder(items, order), groups: kept };
+  return { items: applyLayerOrder(items, order), groups: kept };
 }
 
 export type LayerMove = "up" | "down" | "front" | "back";
 
-const HISTORY_LIMIT = 50;
 const NUDGE_HISTORY_COALESCE_MS = 400;
-const CONFIG_HISTORY_COALESCE_MS = 400;
-const CONFIG_DIFF_MAX_DEPTH = 4;
 
 /** What a plain left-drag on the canvas does: select drags widgets, hand drags the view. */
 export type EditorTool = "select" | "hand";
@@ -139,7 +127,10 @@ export type EditorTool = "select" | "hand";
 interface OverlayEditorState {
   scene: EditorScene | null;
   selectedItemIds: string[];
+  /** Whether there is unsaved work. Worked out on every change, never set. */
   isDirty: boolean;
+  /** What the database holds, as far as the editor knows. Null when a save left that open. */
+  saved: EditorSnapshot | null;
   /**
    * The scene as the save that is under way sent it, or null when there is
    * none. Editing goes on meanwhile, so `scene` can be ahead of it.
@@ -150,8 +141,8 @@ interface OverlayEditorState {
   /** The items the database holds. Anything else on the canvas is new since the last save. */
   storedItemIds: ReadonlySet<string>;
   zoom: number;
-  /** Undo/redo snapshots of scene.items. Loading a scene starts an empty one; a save keeps it. */
-  history: { past: EditorSnapshot[]; future: EditorSnapshot[] };
+  /** Undo/redo snapshots of the scene. Loading a scene starts an empty one; a save keeps it. */
+  history: EditorHistory;
   /** Set by the canvas context menu "Rename" — the inspector focuses its Label input, then clears it. */
   renameRequestId: string | null;
 
@@ -186,8 +177,8 @@ interface OverlayEditorState {
    * as they are, unsaved.
    */
   finishSave: (sent: EditorScene, saved: EditorScene | null) => void;
-  /** Ends a save that was refused. `version` is what is stored now, if the save got halfway. */
-  failSave: (sent: EditorScene, version?: string) => void;
+  /** Ends a save that was refused, so nothing of it is stored. */
+  failSave: (sent: EditorScene) => void;
   /** Ends a save that got no answer, so it may or may not be stored. */
   loseSave: (sent: EditorScene) => void;
   selectItem: (id: string | null) => void;
@@ -230,17 +221,27 @@ interface OverlayEditorState {
   setActiveTool: (tool: EditorTool) => void;
   setRenameRequestId: (id: string | null) => void;
 
-  pushHistory: (snapshot?: OverlayItem[]) => void;
+  /**
+   * Says that the next edit starts an undo step of its own. A field calls it
+   * when it gets the focus, a drag and a button when they are pressed. It adds
+   * no step itself.
+   */
+  closeStep: () => void;
   undo: () => void;
   redo: () => void;
 
   /** `presetId` adds one of the widget's library presets instead of its plain default. */
   addItem: (type: RootOverlayItemType, presetId?: string) => void;
   addCustomWidget: (widgetId: string) => void;
+  /**
+   * Changes one item. Changes to the same field of an item that follow each
+   * other are one undo step. `step` names the step instead, for a gesture that
+   * changes several items; `history: false` adds none.
+   */
   updateItem: (
     id: string,
     updates: Partial<OverlayItem>,
-    options?: { history?: boolean }
+    options?: { history?: boolean; step?: string }
   ) => void;
   /** Both ask first (`removing`) when a workflow uses something that would go. */
   removeItem: (id: string) => void;
@@ -254,7 +255,7 @@ interface OverlayEditorState {
   duplicateItem: (id: string) => void;
   duplicateSelectedItems: () => void;
   nudgeSelected: (dx: number, dy: number) => void;
-  /** Multi-selection layout. Each pushes a single undo step. */
+  /** Multi-selection layout. Each is a single undo step. */
   alignSelected: (edge: AlignEdge) => void;
   distributeSelected: (axis: DistributeAxis) => void;
   matchSizeSelected: (dimension: MatchDimension) => void;
@@ -325,18 +326,114 @@ interface OverlayEditorState {
   setRunningSimulatorIds: (ids: string[]) => void;
 }
 
-function removeItems(itemIds: ReadonlySet<string>): void {
-  const { scene, selectedItemIds, pushHistory } = useOverlayStore.getState();
-  if (!scene) return;
-  const items = scene.items.filter((i) => !itemIds.has(i.id));
+/** What an edit makes of the overlay. A part it leaves out stays as it is. */
+type SceneChange = Partial<EditorSnapshot>;
 
-  pushHistory();
-  useOverlayStore.setState({
-    // A group whose items all went goes with them; undo brings both back.
-    scene: { ...scene, items, groups: pruneEmptyGroups(items, sceneGroups(scene)) },
-    selectedItemIds: selectedItemIds.filter((id) => !itemIds.has(id)),
-    isDirty: true,
+/**
+ * Whether the overlay in the editor differs from the one that is stored. While
+ * a save has no answer yet either of the two can be the stored one, so then it
+ * has to be the same as both.
+ */
+function isUnsaved({ scene, saved, pendingSave, unconfirmedSave }: OverlayEditorState): boolean {
+  if (!scene) return false;
+  const current = snapshotOf(scene);
+  const sent = pendingSave ?? unconfirmedSave;
+  return !saved || !sameSnapshot(current, saved) || (sent !== null && !sameSnapshot(current, snapshotOf(sent)));
+}
+
+/** Every write to the scene or to a save goes through here, so `isDirty` is worked out and never set. */
+function commit(partial: Partial<Omit<OverlayEditorState, "isDirty">>): void {
+  useOverlayStore.setState((state) => ({ ...partial, isDirty: isUnsaved({ ...state, ...partial }) }));
+}
+
+/**
+ * The one way to change the overlay. Keeps the state from before as an undo
+ * step, unless the edit goes on with the last one (`step`) or isn't somebody's
+ * edit at all (`history: false`). An edit that changes nothing leaves
+ * everything as it was, redo included.
+ */
+function edit(
+  change: (scene: EditorScene) => SceneChange | null,
+  { step, history: isStep = true, selectedItemIds }: { step?: EditStep; history?: boolean; selectedItemIds?: string[] } = {}
+): void {
+  const { scene, history } = useOverlayStore.getState();
+  const changed = scene && change(scene);
+  if (!changed) return;
+
+  const selection = selectedItemIds && { selectedItemIds };
+  const before = snapshotOf(scene);
+  const after: EditorSnapshot = {
+    ...before,
+    ...changed,
+    items: keepUnchanged(before.items, changed.items),
+    groups: keepUnchanged(before.groups, changed.groups),
+  };
+  if (sameSnapshot(before, after)) {
+    if (selection) useOverlayStore.setState(selection);
+    return;
+  }
+
+  const newStep = isStep && !continuesStep(step);
+  commit({
+    scene: { ...scene, ...after },
+    ...(newStep && { history: { past: withPast(history, before), future: [] } }),
+    ...selection,
   });
+}
+
+/** Undo and redo: puts a snapshot back. */
+function restoreSnapshot(snapshot: EditorSnapshot, history: EditorHistory): void {
+  closeStep();
+  const { scene, selectedItemIds } = useOverlayStore.getState();
+  const surviving = new Set(snapshot.items.map((i) => i.id));
+  commit({
+    scene: { ...scene!, ...snapshot },
+    history,
+    selectedItemIds: selectedItemIds.filter((id) => surviving.has(id)),
+  });
+}
+
+/** Changes some items, each on its own. */
+function editItems(patch: (item: OverlayItem) => Partial<OverlayItem> | null): void {
+  edit(({ items }) => ({
+    items: items.map((item) => {
+      const updates = patch(item);
+      return updates ? patchItem(item, updates) : item;
+    }),
+  }));
+}
+
+/** Applies layout patches whose `x`/`y` are absolute scene coordinates, as one step. */
+function editLayout(updates: ItemLayoutUpdate[], step?: EditStep): void {
+  edit(
+    (scene) => ({
+      items: updates.reduce((items, { id, updates: patch }) => {
+        const item = items.find((i) => i.id === id);
+        return item ? patchSceneItem({ ...scene, items }, id, fromAbsoluteGeometry(item, patch, scene)) : items;
+      }, scene.items),
+    }),
+    { step }
+  );
+}
+
+/** Every root item inside a group, at any depth. */
+function groupMembers(groupId: string): OverlayItem[] {
+  const { scene } = useOverlayStore.getState();
+  if (!scene) return [];
+  const ids = new Set(groupItemIds(groupId, scene.items, indexGroups(sceneGroups(scene))));
+  return scene.items.filter((i) => ids.has(i.id));
+}
+
+function removeItems(itemIds: ReadonlySet<string>): void {
+  const { selectedItemIds } = useOverlayStore.getState();
+  edit(
+    (scene) => {
+      const items = scene.items.filter((i) => !itemIds.has(i.id));
+      // A group whose items all went goes with them; undo brings both back.
+      return { items, groups: pruneEmptyGroups(items, sceneGroups(scene)) };
+    },
+    { selectedItemIds: selectedItemIds.filter((id) => !itemIds.has(id)) }
+  );
 }
 
 function askOrRemove(itemIds: Set<string>): void {
@@ -350,93 +447,6 @@ export function selectPrimarySelectedId(s: Pick<OverlayEditorState, "selectedIte
   return s.selectedItemIds.length === 1 ? s.selectedItemIds[0]! : null;
 }
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/**
- * Dotted paths of the values that differ between two configs, descending one
- * level at a time so nested settings name themselves (`variants.follow.title`,
- * `layout.x`) instead of collapsing into their container key. Arrays and
- * non-objects compare as leaves.
- */
-function changedConfigPaths(
-  prev: unknown,
-  next: unknown,
-  prefix = "",
-  depth = 0
-): string[] {
-  if (Object.is(prev, next)) return [];
-  if (
-    depth >= CONFIG_DIFF_MAX_DEPTH ||
-    !isPlainRecord(prev) ||
-    !isPlainRecord(next)
-  ) {
-    return [prefix || "*"];
-  }
-
-  const paths: string[] = [];
-  for (const key of new Set([...Object.keys(prev), ...Object.keys(next)])) {
-    paths.push(
-      ...changedConfigPaths(
-        prev[key],
-        next[key],
-        prefix ? `${prefix}.${key}` : key,
-        depth + 1
-      )
-    );
-  }
-  return paths;
-}
-
-let lastNudgeAt = 0;
-let lastConfigEditAt = 0;
-let lastConfigEditKey: string | null = null;
-let configEditTickOpen = false;
-
-/**
- * One undo step per field interaction. Continuous typing or dragging on the
- * same field coalesces into a single step, a different field starts a new one,
- * and everything written inside one handler stays in the same step so undo can
- * never leave a multi-item edit (swapping two display fields' stack order) half
- * applied. A write that changes nothing records no step at all.
- */
-/** A scene swap ends any burst in progress; the next edit starts a fresh step. */
-function resetConfigEditCoalescing() {
-  lastConfigEditAt = 0;
-  lastConfigEditKey = null;
-  configEditTickOpen = false;
-}
-
-function recordConfigEdit(
-  id: string,
-  prevConfig: unknown,
-  nextConfig: unknown,
-  pushHistory: () => void
-) {
-  const paths = changedConfigPaths(prevConfig, nextConfig);
-  if (paths.length === 0) return;
-
-  const key = `${id}|${paths.sort().join(",")}`;
-  const now = Date.now();
-  const sameBurst =
-    configEditTickOpen ||
-    (key === lastConfigEditKey &&
-      now - lastConfigEditAt <= CONFIG_HISTORY_COALESCE_MS);
-
-  if (!sameBurst) pushHistory();
-
-  lastConfigEditAt = now;
-  lastConfigEditKey = key;
-  if (!configEditTickOpen) {
-    configEditTickOpen = true;
-    queueMicrotask(() => {
-      configEditTickOpen = false;
-    });
-  }
-}
-
-
 /**
  * Copies nodes: an item gets one copy, a group a copy of its whole subtree
  * under fresh group ids.
@@ -448,7 +458,7 @@ function recordConfigEdit(
 function duplicateNodes(
   scene: EditorScene,
   nodes: LayerNode[]
-): { scene: EditorScene; selection: string[] } | null {
+): { change: SceneChange; selection: string[] } | null {
   const groups = sceneGroups(scene);
   const index = indexGroups(groups);
   const topGroupIds = nodes.filter((n) => n.kind === "group").map((n) => n.id);
@@ -488,17 +498,22 @@ function duplicateNodes(
 
   const nextGroups = cloned.groups.length > 0 ? [...groups, ...cloned.groups] : groups;
   return {
-    scene: stackedInPlace
-      ? restructure(scene, items, nextGroups)
-      : { ...scene, items, groups: nextGroups },
+    change: stackedInPlace ? restructure(scene, items, nextGroups) : { items, groups: nextGroups },
     selection,
   };
+}
+
+function duplicate(nodes: LayerNode[]): void {
+  const { scene } = useOverlayStore.getState();
+  const dup = scene && duplicateNodes(scene, nodes);
+  if (dup) edit(() => dup.change, { selectedItemIds: dup.selection });
 }
 
 export const useOverlayStore = create<OverlayEditorState>((set, get) => ({
   scene: null,
   selectedItemIds: [],
   isDirty: false,
+  saved: null,
   pendingSave: null,
   unconfirmedSave: null,
   storedItemIds: new Set(),
@@ -551,30 +566,30 @@ export const useOverlayStore = create<OverlayEditorState>((set, get) => ({
   },
 
   setScene: (incoming) => {
-    resetConfigEditCoalescing();
+    closeStep();
     const scene = withCleanGroups(incoming);
     const ids = new Set(scene.items.map((i) => i.id));
-    set((state) => ({
+    commit({
       scene,
+      saved: snapshotOf(scene),
       storedItemIds: ids,
-      isDirty: false,
       pendingSave: null,
       unconfirmedSave: null,
-      selectedItemIds: state.selectedItemIds.filter((id) => ids.has(id)),
+      selectedItemIds: get().selectedItemIds.filter((id) => ids.has(id)),
       history: { past: [], future: [] },
-    }));
+    });
   },
 
   restoreScene: (stored, unsaved) => {
     get().setScene(stored);
-    set({ scene: withCleanGroups({ ...stored, ...unsaved }), selectedItemIds: [], isDirty: true });
+    commit({ scene: withCleanGroups({ ...stored, ...unsaved }), selectedItemIds: [] });
   },
 
   startSave: () => {
     const { scene, isDirty, pendingSave, unconfirmedSave } = get();
     if (!scene || !isDirty || pendingSave) return null;
     const sent = unconfirmedSave ?? scene;
-    set({ pendingSave: sent });
+    commit({ pendingSave: sent });
     return sent;
   },
 
@@ -582,31 +597,36 @@ export const useOverlayStore = create<OverlayEditorState>((set, get) => ({
     const { scene: current, pendingSave, selectedItemIds } = get();
     if (!current || pendingSave !== sent) return;
 
-    const untouched = current === sent;
+    const untouched = sameSnapshot(snapshotOf(current), snapshotOf(sent));
     // The next edit starts a step of its own instead of joining one from before the save.
-    if (untouched) resetConfigEditCoalescing();
+    if (untouched) closeStep();
     const scene =
       untouched && saved ? withCleanGroups(saved) : { ...current, version: saved?.version ?? current.version };
     const ids = new Set(scene.items.map((i) => i.id));
-    set({
+    commit({
       scene,
+      saved: snapshotOf(untouched ? scene : sent),
       storedItemIds: new Set((saved ?? sent).items.map((i) => i.id)),
-      isDirty: !untouched,
       pendingSave: null,
       unconfirmedSave: null,
       selectedItemIds: selectedItemIds.filter((id) => ids.has(id)),
     });
   },
 
-  failSave: (sent, version) => {
-    const { scene, pendingSave } = get();
-    if (!scene || pendingSave !== sent) return;
-    set({ scene: version ? { ...scene, version } : scene, pendingSave: null, unconfirmedSave: null });
+  failSave: (sent) => {
+    const { saved, pendingSave, unconfirmedSave } = get();
+    if (pendingSave !== sent) return;
+    commit({
+      // After an earlier try without an answer, either of the two can be what is stored.
+      saved: unconfirmedSave ? null : saved,
+      pendingSave: null,
+      unconfirmedSave: null,
+    });
   },
 
   loseSave: (sent) => {
     if (get().pendingSave !== sent) return;
-    set({ pendingSave: null, unconfirmedSave: sent });
+    commit({ pendingSave: null, unconfirmedSave: sent });
   },
 
   selectItem: (id) => set({ selectedItemIds: id === null ? [] : [id] }),
@@ -702,25 +722,19 @@ export const useOverlayStore = create<OverlayEditorState>((set, get) => ({
 
   setZoom: (zoom) => set({ zoom: clampZoom(zoom) }),
 
-  setSceneResolution: (width, height, mode) => {
-    const { scene, pushHistory } = get();
-    if (!scene) return;
-    if (scene.width === width && scene.height === height) return;
-
-    pushHistory();
-    set({
-      scene: {
-        ...scene,
-        width,
-        height,
-        items:
-          mode === "scale"
-            ? rescaleItemsForResolution(scene.items, scene, { width, height })
-            : scene.items,
-      },
-      isDirty: true,
-    });
-  },
+  setSceneResolution: (width, height, mode) =>
+    edit((scene) =>
+      scene.width === width && scene.height === height
+        ? null
+        : {
+            width,
+            height,
+            items:
+              mode === "scale"
+                ? rescaleItemsForResolution(scene.items, scene, { width, height })
+                : scene.items,
+          }
+    ),
 
   setPan: (x, y) => set({ panX: x, panY: y }),
 
@@ -728,83 +742,30 @@ export const useOverlayStore = create<OverlayEditorState>((set, get) => ({
 
   setRenameRequestId: (id) => set({ renameRequestId: id }),
 
-  pushHistory: (snapshot) => {
-    const { scene, history } = get();
-    if (!scene) return;
-    const items = snapshot ?? scene.items;
-    const groups = sceneGroups(scene);
-    // Skip no-op pushes (e.g. focusing an input without editing) so undo never
-    // appears to do nothing; the items reference only changes when something
-    // mutated, and the size only when the resolution did.
-    const last = history.past[history.past.length - 1];
-    if (
-      last &&
-      last.items === items &&
-      last.groups === groups &&
-      last.width === scene.width &&
-      last.height === scene.height
-    ) {
-      return;
-    }
-    const past = [
-      ...history.past,
-      { items, groups, width: scene.width, height: scene.height },
-    ].slice(-HISTORY_LIMIT);
-    set({ history: { past, future: [] } });
-  },
+  closeStep,
 
   undo: () => {
-    const { scene, history, selectedItemIds } = get();
-    if (!scene || history.past.length === 0) return;
-    const previous = history.past[history.past.length - 1]!;
-    const surviving = new Set(previous.items.map((i) => i.id));
-    set({
-      scene: {
-        ...scene,
-        items: previous.items,
-        groups: previous.groups,
-        width: previous.width,
-        height: previous.height,
-      },
-      history: {
-        past: history.past.slice(0, -1),
-        future: [
-          ...history.future,
-          { items: scene.items, groups: sceneGroups(scene), width: scene.width, height: scene.height },
-        ],
-      },
-      selectedItemIds: selectedItemIds.filter((id) => surviving.has(id)),
-      isDirty: true,
+    const { scene, history } = get();
+    const previous = history.past.at(-1);
+    if (!scene || !previous) return;
+    restoreSnapshot(previous, {
+      past: history.past.slice(0, -1),
+      future: [...history.future, snapshotOf(scene)],
     });
   },
 
   redo: () => {
-    const { scene, history, selectedItemIds } = get();
-    if (!scene || history.future.length === 0) return;
-    const next = history.future[history.future.length - 1]!;
-    const surviving = new Set(next.items.map((i) => i.id));
-    set({
-      scene: {
-        ...scene,
-        items: next.items,
-        groups: next.groups,
-        width: next.width,
-        height: next.height,
-      },
-      history: {
-        past: [
-          ...history.past,
-          { items: scene.items, groups: sceneGroups(scene), width: scene.width, height: scene.height },
-        ].slice(-HISTORY_LIMIT),
-        future: history.future.slice(0, -1),
-      },
-      selectedItemIds: selectedItemIds.filter((id) => surviving.has(id)),
-      isDirty: true,
+    const { scene, history } = get();
+    const next = history.future.at(-1);
+    if (!scene || !next) return;
+    restoreSnapshot(next, {
+      past: withPast(history, snapshotOf(scene)),
+      future: history.future.slice(0, -1),
     });
   },
 
   addItem: (type, presetId) => {
-    const { scene, pushHistory } = get();
+    const { scene } = get();
     if (!scene) return;
 
     const createRootItems = getLibraryRootItemFactory(type, presetId);
@@ -814,90 +775,30 @@ export const useOverlayStore = create<OverlayEditorState>((set, get) => ({
     const newItems = createRootItems({ scene, nextId: newItemId, maxZ });
     if (newItems.length === 0) return;
 
-    pushHistory();
-    set({
-      scene: { ...scene, items: [...scene.items, ...newItems] },
-      selectedItemIds: [newItems[0]!.id],
-      isDirty: true,
-    });
+    edit(({ items }) => ({ items: [...items, ...newItems] }), { selectedItemIds: [newItems[0]!.id] });
   },
 
   addCustomWidget: (widgetId) => {
-    const { scene, pushHistory } = get();
+    const { scene } = get();
     if (!scene) return;
 
-    const def = OVERLAY_WIDGET_REGISTRY["custom_widget"];
-    if (!def?.createRootItems) return;
-
     const maxZ = scene.items.reduce((max, item) => Math.max(max, item.z_index), 0);
-    const newItems = def.createRootItems({ scene, nextId: newItemId, maxZ });
+    const newItems = OVERLAY_WIDGET_DATA.custom_widget.createRootItems({ scene, nextId: newItemId, maxZ });
     if (newItems.length === 0) return;
 
     // Patch the widget_id into the config immediately so the canvas renders it right away
     const item = { ...newItems[0]!, config: { ...newItems[0]!.config, widget_id: widgetId } };
 
-    pushHistory();
-    set({
-      scene: { ...scene, items: [...scene.items, item] },
-      selectedItemIds: [item.id],
-      isDirty: true,
-    });
+    edit(({ items }) => ({ items: [...items, item] }), { selectedItemIds: [item.id] });
   },
 
-  updateItem: (id, updates, options) => {
-    const { scene, pushHistory } = get();
-    if (!scene) return;
-
-    const target = scene.items.find((i) => i.id === id);
+  updateItem: (id, updates, { history, step } = {}) => {
+    const target = get().scene?.items.find((i) => i.id === id);
     if (!target) return;
-
-    // Geometry callers push their own snapshot on gesture start; config edits
-    // arrive straight from the settings panels, so history is recorded here.
-    if (updates.config !== undefined && options?.history !== false) {
-      recordConfigEdit(id, target.config, updates.config, pushHistory);
-    }
-
-    const nextUpdates = touchesGeometry(updates)
-      ? clampGeometry(target, updates, scene)
-      : updates;
-
-    let nextItems = scene.items.map((item) =>
-      item.id === id ? { ...item, ...nextUpdates } : item
-    );
-
-    const updated = nextItems.find((i) => i.id === id);
-    const parentDef = updated ? getOverlayWidgetDefinition(updated.type) : undefined;
-    if (
-      parentDef &&
-      isRootOverlayDefinition(parentDef) &&
-      parentDef.syncChildGeometryFromParent &&
-      (touchesGeometry(nextUpdates) || nextUpdates.z_index !== undefined)
-    ) {
-      nextItems = nextItems.map((ch) => {
-        if (ch.type !== "clip_display_field") return ch;
-        if (asClipDisplayFieldConfig(ch.config).parentClipItemId !== id) return ch;
-        return {
-          ...ch,
-          x: updated!.x,
-          y: updated!.y,
-          anchor_x: updated!.anchor_x,
-          anchor_y: updated!.anchor_y,
-          w: updated!.w,
-          h: updated!.h,
-          design_w: updated!.design_w,
-          design_h: updated!.design_h,
-          crop_top: updated!.crop_top,
-          crop_right: updated!.crop_right,
-          crop_bottom: updated!.crop_bottom,
-          crop_left: updated!.crop_left,
-          z_index: updated!.z_index,
-        };
-      });
-    }
-
-    set({
-      scene: { ...scene, items: nextItems },
-      isDirty: true,
+    const ownStep = history === false ? undefined : fieldStep(target, updates);
+    edit((scene) => ({ items: patchSceneItem(scene, id, updates) }), {
+      history,
+      step: step === undefined ? ownStep : { name: step },
     });
   },
 
@@ -916,7 +817,7 @@ export const useOverlayStore = create<OverlayEditorState>((set, get) => ({
   },
 
   removeSelectedItems: () => {
-    const { scene, selectedItemIds, pushHistory } = get();
+    const { scene, selectedItemIds } = get();
     if (!scene || selectedItemIds.length === 0) return;
 
     // A selected clip child is "deleted" by hiding it (matches layers-panel semantics).
@@ -925,17 +826,9 @@ export const useOverlayStore = create<OverlayEditorState>((set, get) => ({
         ? scene.items.find((i) => i.id === selectedItemIds[0])
         : undefined;
     if (single && !isRootLayerType(single.type)) {
-      pushHistory();
       const parentId = asClipDisplayFieldConfig(single.config).parentClipItemId;
-      set({
-        scene: {
-          ...scene,
-          items: scene.items.map((i) =>
-            i.id === single.id ? { ...i, is_visible: false } : i
-          ),
-        },
+      edit((current) => ({ items: patchSceneItem(current, single.id, { is_visible: false }) }), {
         selectedItemIds: parentId ? [parentId] : [],
-        isDirty: true,
       });
       return;
     }
@@ -949,35 +842,18 @@ export const useOverlayStore = create<OverlayEditorState>((set, get) => ({
     if (idsToRemove.size > 0) askOrRemove(idsToRemove);
   },
 
-  duplicateItem: (id) => {
-    const { scene, pushHistory } = get();
-    if (!scene) return;
-
-    const dup = duplicateNodes(scene, [{ kind: "item", id }]);
-    if (!dup) return;
-
-    pushHistory();
-    set({ scene: dup.scene, selectedItemIds: dup.selection, isDirty: true });
-  },
+  duplicateItem: (id) => duplicate([{ kind: "item", id }]),
 
   duplicateSelectedItems: () => {
-    const { scene, selectedItemIds, pushHistory } = get();
-    if (!scene || selectedItemIds.length === 0) return;
-
+    const { scene, selectedItemIds } = get();
+    if (!scene) return;
     // A wholly selected group is copied as a group; anything else item by item.
-    const dup = duplicateNodes(
-      scene,
-      selectionNodes(selectedItemIds, scene.items, sceneGroups(scene))
-    );
-    if (!dup) return;
-
-    pushHistory();
-    set({ scene: dup.scene, selectedItemIds: dup.selection, isDirty: true });
+    duplicate(selectionNodes(selectedItemIds, scene.items, sceneGroups(scene)));
   },
 
   nudgeSelected: (dx, dy) => {
-    const { scene, selectedItemIds, pushHistory, updateItem } = get();
-    if (!scene || selectedItemIds.length === 0) return;
+    const { scene, selectedItemIds } = get();
+    if (!scene) return;
 
     const movable = selectedItemIds
       .map((id) => scene.items.find((i) => i.id === id))
@@ -985,28 +861,19 @@ export const useOverlayStore = create<OverlayEditorState>((set, get) => ({
         (i): i is OverlayItem =>
           !!i && isRootLayerType(i.type) && !i.is_locked
       );
-    if (movable.length === 0) return;
-
-    // Holding an arrow key produces one history entry per burst, not per press.
-    const now = Date.now();
-    if (now - lastNudgeAt > NUDGE_HISTORY_COALESCE_MS) {
-      pushHistory();
-    }
-    lastNudgeAt = now;
 
     // Arrow keys move on screen, so the step is applied to the absolute
     // position: bumping a right-anchored offset would send it the wrong way.
-    for (const item of movable) {
+    const updates = movable.map((item) => {
       const position = resolveAnchoredPosition(item, scene);
-      updateItem(
-        item.id,
-        fromAbsoluteGeometry(item, { x: position.x + dx, y: position.y + dy }, scene)
-      );
-    }
+      return { id: item.id, updates: { x: position.x + dx, y: position.y + dy } };
+    });
+    // Holding an arrow key produces one history entry per burst, not per press.
+    editLayout(updates, { name: "nudge", withinMs: NUDGE_HISTORY_COALESCE_MS });
   },
 
   alignSelected: (edge) => {
-    const { scene, applyLayoutUpdates, selectedRootItems, pushHistory, updateItem } = get();
+    const { scene, applyLayoutUpdates, selectedRootItems } = get();
     if (!scene) return;
     const items = selectedRootItems();
     if (items.length === 0) return;
@@ -1017,8 +884,7 @@ export const useOverlayStore = create<OverlayEditorState>((set, get) => ({
     if (items.length === 1) {
       const item = items[0]!;
       if (item.is_locked) return;
-      pushHistory();
-      updateItem(item.id, pinToSceneEdge(edge));
+      edit((current) => ({ items: patchSceneItem(current, item.id, pinToSceneEdge(edge)) }));
       return;
     }
 
@@ -1058,18 +924,7 @@ export const useOverlayStore = create<OverlayEditorState>((set, get) => ({
       .map((i) => withAbsolutePosition(i, scene));
   },
 
-  /** One snapshot for the whole operation, then the moves. */
-  applyLayoutUpdates: (updates) => {
-    if (updates.length === 0) return;
-    const { scene, pushHistory, updateItem } = get();
-    if (!scene) return;
-    pushHistory();
-    for (const { id, updates: patch } of updates) {
-      const item = scene.items.find((i) => i.id === id);
-      if (!item) continue;
-      updateItem(id, fromAbsoluteGeometry(item, patch, scene));
-    }
-  },
+  applyLayoutUpdates: (updates) => editLayout(updates),
 
   reorderItem: (id, direction) => {
     const { scene, reorderNode } = get();
@@ -1078,136 +933,64 @@ export const useOverlayStore = create<OverlayEditorState>((set, get) => ({
     reorderNode({ kind: "item", id }, direction);
   },
 
-  setLayerOrder: (orderedIdsTopFirst) => {
-    const { scene, pushHistory } = get();
-    if (!scene) return;
-
-    pushHistory();
+  setLayerOrder: (orderedIdsTopFirst) =>
     // A free-form order may split a group; re-stacking keeps each one whole.
-    const items = applyLayerOrder(scene.items, orderedIdsTopFirst);
-    set({
-      scene: restructure(scene, items, sceneGroups(scene)),
-      isDirty: true,
-    });
-  },
+    edit((scene) => restructure(scene, applyLayerOrder(scene.items, orderedIdsTopFirst), sceneGroups(scene))),
 
   bringToFront: (id) => get().reorderNode({ kind: "item", id }, "front"),
 
   sendToBack: (id) => get().reorderNode({ kind: "item", id }, "back"),
 
-  renameItem: (id, label) => {
-    const { scene, pushHistory } = get();
-    if (!scene) return;
-    pushHistory();
-    set({
-      scene: {
-        ...scene,
-        items: scene.items.map((i) => (i.id === id ? { ...i, label } : i)),
-      },
-      isDirty: true,
-    });
-  },
+  renameItem: (id, label) => editItems((i) => (i.id === id ? { label } : null)),
 
-  toggleItemVisibility: (id) => {
-    const { scene, pushHistory } = get();
-    if (!scene) return;
+  toggleItemVisibility: (id) => editItems((i) => (i.id === id ? { is_visible: !i.is_visible } : null)),
 
-    pushHistory();
-    set({
-      scene: {
-        ...scene,
-        items: scene.items.map((item) =>
-          item.id === id ? { ...item, is_visible: !item.is_visible } : item
-        ),
-      },
-      isDirty: true,
-    });
-  },
+  toggleItemLock: (id) => editItems((i) => (i.id === id ? { is_locked: !i.is_locked } : null)),
 
-  toggleItemLock: (id) => {
-    const { scene, pushHistory } = get();
-    if (!scene) return;
+  groupSelected: () =>
+    edit((scene) => {
+      const groups = sceneGroups(scene);
+      const nodes = selectionNodes(get().selectedItemIds, scene.items, groups);
+      if (nodes.length === 0) return null;
 
-    pushHistory();
-    set({
-      scene: {
-        ...scene,
-        items: scene.items.map((item) =>
-          item.id === id ? { ...item, is_locked: !item.is_locked } : item
-        ),
-      },
-      isDirty: true,
-    });
-  },
+      const next = wrapInGroup(nodes, scene.items, groups, {
+        id: crypto.randomUUID(),
+        scene_id: scene.id,
+        label: nextGroupLabel(groups),
+      });
+      return restructure(scene, next.items, next.groups);
+    }),
 
-  groupSelected: () => {
-    const { scene, selectedItemIds, pushHistory } = get();
-    if (!scene) return;
-    const groups = sceneGroups(scene);
-    const nodes = selectionNodes(selectedItemIds, scene.items, groups);
-    if (nodes.length === 0) return;
+  ungroupSelected: () =>
+    edit((scene) => {
+      const groups = sceneGroups(scene);
+      const groupIds = selectionNodes(get().selectedItemIds, scene.items, groups)
+        .filter((n) => n.kind === "group")
+        .map((n) => n.id);
+      // Only the tree changes: positions and stacking stay exactly as they were,
+      // and the selection keeps the same items.
+      return groupIds.length === 0 ? null : ungroup(groupIds, scene.items, groups);
+    }),
 
-    const next = wrapInGroup(nodes, scene.items, groups, {
-      id: crypto.randomUUID(),
-      scene_id: scene.id,
-      label: nextGroupLabel(groups),
-    });
-    pushHistory();
-    set({ scene: restructure(scene, next.items, next.groups), isDirty: true });
-  },
+  renameGroup: (groupId, label) =>
+    edit((scene) => {
+      const next = label.trim().slice(0, 100);
+      if (!next) return null;
+      return {
+        groups: sceneGroups(scene).map((g) => (g.id === groupId && g.label !== next ? { ...g, label: next } : g)),
+      };
+    }),
 
-  ungroupSelected: () => {
-    const { scene, selectedItemIds, pushHistory } = get();
-    if (!scene) return;
-    const groups = sceneGroups(scene);
-    const groupIds = selectionNodes(selectedItemIds, scene.items, groups)
-      .filter((n) => n.kind === "group")
-      .map((n) => n.id);
-    if (groupIds.length === 0) return;
+  moveNodeToGroup: (node, groupId) =>
+    edit((scene) => {
+      const groups = sceneGroups(scene);
+      const next = moveNodeInTree(node, groupId, scene.items, groups);
+      const stays = keepUnchanged(scene.items, next.items) === scene.items && keepUnchanged(groups, next.groups) === groups;
+      return stays ? null : restructure(scene, next.items, next.groups);
+    }),
 
-    // Only the tree changes: positions and stacking stay exactly as they were,
-    // and the selection keeps the same items.
-    const next = ungroup(groupIds, scene.items, groups);
-    pushHistory();
-    set({ scene: { ...scene, items: next.items, groups: next.groups }, isDirty: true });
-  },
-
-  renameGroup: (groupId, label) => {
-    const { scene, pushHistory } = get();
-    if (!scene) return;
-    const trimmed = label.trim();
-    const groups = sceneGroups(scene);
-    const group = groups.find((g) => g.id === groupId);
-    if (!group || !trimmed || trimmed === group.label) return;
-    pushHistory();
-    set({
-      scene: {
-        ...scene,
-        groups: groups.map((g) => (g.id === groupId ? { ...g, label: trimmed.slice(0, 100) } : g)),
-      },
-      isDirty: true,
-    });
-  },
-
-  moveNodeToGroup: (node, groupId) => {
-    const { scene, pushHistory } = get();
-    if (!scene) return;
-    const groups = sceneGroups(scene);
-    const next = moveNodeInTree(node, groupId, scene.items, groups);
-    if (next.items === scene.items && next.groups === groups) return;
-    pushHistory();
-    set({ scene: restructure(scene, next.items, next.groups), isDirty: true });
-  },
-
-  setChildOrder: (containerId, children) => {
-    const { scene, pushHistory } = get();
-    if (!scene) return;
-    pushHistory();
-    set({
-      scene: restructure(scene, scene.items, sceneGroups(scene), { containerId, children }),
-      isDirty: true,
-    });
-  },
+  setChildOrder: (containerId, children) =>
+    edit((scene) => restructure(scene, scene.items, sceneGroups(scene), { containerId, children })),
 
   reorderNode: (node, move) => {
     const { scene, setChildOrder } = get();
@@ -1231,35 +1014,15 @@ export const useOverlayStore = create<OverlayEditorState>((set, get) => ({
   },
 
   toggleGroupVisibility: (groupId) => {
-    const { scene, pushHistory } = get();
-    if (!scene) return;
-    const members = new Set(groupItemIds(groupId, scene.items, indexGroups(sceneGroups(scene))));
-    if (members.size === 0) return;
-    const showAll = scene.items.every((i) => !members.has(i.id) || !i.is_visible);
-    pushHistory();
-    set({
-      scene: {
-        ...scene,
-        items: scene.items.map((i) => (members.has(i.id) ? { ...i, is_visible: showAll } : i)),
-      },
-      isDirty: true,
-    });
+    const members = groupMembers(groupId);
+    const is_visible = members.every((i) => !i.is_visible);
+    editItems((i) => (members.includes(i) ? { is_visible } : null));
   },
 
   toggleGroupLock: (groupId) => {
-    const { scene, pushHistory } = get();
-    if (!scene) return;
-    const members = new Set(groupItemIds(groupId, scene.items, indexGroups(sceneGroups(scene))));
-    if (members.size === 0) return;
-    const lockAll = scene.items.some((i) => members.has(i.id) && !i.is_locked);
-    pushHistory();
-    set({
-      scene: {
-        ...scene,
-        items: scene.items.map((i) => (members.has(i.id) ? { ...i, is_locked: lockAll } : i)),
-      },
-      isDirty: true,
-    });
+    const members = groupMembers(groupId);
+    const is_locked = members.some((i) => !i.is_locked);
+    editItems((i) => (members.includes(i) ? { is_locked } : null));
   },
 
   editorClipPreviewPaused: false,

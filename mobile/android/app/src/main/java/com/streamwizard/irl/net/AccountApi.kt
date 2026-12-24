@@ -1,6 +1,7 @@
 package com.streamwizard.irl.net
 
 import io.ktor.client.HttpClient
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
@@ -57,7 +58,14 @@ class AccountApi(
 
     suspend fun delete(): DeleteAccountResult = try {
         if (!hasAccessToken()) return DeleteAccountResult.NotSignedIn
-        when (client.delete(url).status.value) {
+        val response = client.delete(url) {
+            // The server first removes what the account has elsewhere (Cloud OBS, files, Twitch), then answers.
+            timeout {
+                requestTimeoutMillis = DELETE_TIMEOUT_MS
+                socketTimeoutMillis = DELETE_TIMEOUT_MS
+            }
+        }
+        when (response.status.value) {
             204, 200 -> DeleteAccountResult.Deleted
             401 -> DeleteAccountResult.NotSignedIn
             else -> DeleteAccountResult.Failure
@@ -69,6 +77,8 @@ class AccountApi(
     }
 
     private companion object {
+        /** A little longer than the rest-api may take (modules/accounts/routes.ts). */
+        const val DELETE_TIMEOUT_MS = 95_000L
         val json = Json { ignoreUnknownKeys = true }
     }
 }

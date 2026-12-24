@@ -28,6 +28,7 @@ export type FitMode = "scene" | "width" | "height";
  */
 export function useInspectorCommands(item: OverlayItem, scene: OverlaySceneWithItems | null) {
   const updateItem = useOverlayStore((s) => s.updateItem);
+  const closeStep = useOverlayStore((s) => s.closeStep);
 
   const sceneW = scene?.width ?? 1920;
   const sceneH = scene?.height ?? 1080;
@@ -112,6 +113,7 @@ export function useInspectorCommands(item: OverlayItem, scene: OverlaySceneWithI
    */
   function scaleLayoutTarget(scale: number, position: Partial<OverlayItem>) {
     if (layoutLocked) return;
+    closeStep();
     const design = getDesignSize(layoutTarget);
     const s = clampScale(scale);
     updateItem(layoutTarget.id, {
@@ -139,6 +141,7 @@ export function useInspectorCommands(item: OverlayItem, scene: OverlaySceneWithI
    */
   function align(edge: AlignEdge) {
     if (layoutLocked) return;
+    closeStep();
     updateItem(layoutTarget.id, pinToSceneEdge(edge));
   }
 
@@ -148,6 +151,7 @@ export function useInspectorCommands(item: OverlayItem, scene: OverlaySceneWithI
    */
   function setAnchor(anchor: Partial<Pick<OverlayItem, "anchor_x" | "anchor_y">>) {
     if (layoutLocked) return;
+    closeStep();
     updateItem(
       layoutTarget.id,
       reanchorInPlace(layoutTarget, anchor, { width: sceneW, height: sceneH })

@@ -109,6 +109,8 @@ SELECT is_empty($$SELECT 1 FROM public.integrations_twitch WHERE user_id = '5390
   'integrations_twitch.email is not written');
 
 -- A second Twitch identity on the account doesn't overwrite its channel ---------
+-- (An account has one, 20270226200000: checked at commit, which this test
+-- doesn't reach.)
 INSERT INTO auth.identities (provider_id, user_id, identity_data, provider) VALUES
   ('9539000009', '53900000-0000-4000-8000-000000000001',
    '{"provider_id":"9539000009","nickname":"sw539_alt","avatar_url":"https://img.test/alt.png"}', 'twitch');

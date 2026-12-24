@@ -18,7 +18,8 @@ before, every account older than that widget has a token without it. Signing in
 again swaps your token for one with the current set, and fixes every widget at
 once rather than one at a time.
 
-New accounts never see this, because they agreed to the current set on day one.
+New accounts agreed to the current set on day one, so a widget only asks them
+again when a later one needs something new.
 
 ## Fix it
 
@@ -40,7 +41,21 @@ New accounts never see this, because they agreed to the current set on day one.
 
 StreamWizard checks your permissions on a schedule rather than on every page
 load, so there's a window where a widget can't load and hasn't yet worked out
-why. Signing in again always works, with or without the button.
+why. Signing in again fixes the widget, with or without the button.
+
+## The dashboard says "Connect Twitch again"
+
+Twitch stopped accepting your StreamWizard login. That happens after you change
+your Twitch password, for example. Your alerts, chat and workflows can stop
+until you select **Connect Twitch** in that message. Your overlays and settings
+are still there.
+
+## Some alerts and workflow steps ask separately
+
+[Ban, Timeout, VIP and Mod alerts](/overlays/alerts#mod-alerts-ask-twitch-first)
+and workflow steps that change something on your channel, like starting a poll,
+need one more permission each. Signing in again doesn't ask for those. You're
+asked when you turn on the alert or use the step.
 
 ## Cloud OBS asks separately
 

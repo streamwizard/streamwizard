@@ -1,10 +1,12 @@
 import { afterAll, beforeEach, expect, mock, spyOn, test } from "bun:test";
 
-let address: string | null;
+let address: string;
+/** Who our proxy says is calling: one of Cloudflare's servers, or a visitor that came straight to us. */
+let caller = "172.68.10.20";
 const real = { ...(await import("next/headers")) };
 mock.module("next/headers", () => ({
   ...real,
-  headers: async () => new Headers(address ? { "cf-connecting-ip": address } : {}),
+  headers: async () => new Headers({ "x-forwarded-for": caller, "cf-connecting-ip": address }),
 }));
 const site = await import("@/lib/cms/public");
 spyOn(site, "getPublishedPost").mockResolvedValue(null);
@@ -42,7 +44,14 @@ test("an address gets 60 share images a minute, of all kinds together", async ()
   expect((await kinds[0]!()).status).toBe(200);
 });
 
-test("without an address nothing is limited", async () => {
-  address = null;
-  for (let n = 0; n < 100; n++) expect((await kinds[1]!()).status).toBe(200);
+test("without Cloudflare it counts the address our proxy saw", async () => {
+  caller = "198.51.100.7";
+  for (let n = 0; n < 60; n++) {
+    address = `203.0.113.${100 + n}`;
+    expect((await kinds[1]!()).status).toBe(200);
+  }
+  expect((await kinds[1]!()).status).toBe(429);
+
+  caller = "198.51.100.8";
+  expect((await kinds[1]!()).status).toBe(200);
 });

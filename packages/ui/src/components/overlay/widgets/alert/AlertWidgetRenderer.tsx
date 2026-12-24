@@ -31,9 +31,9 @@ import {
   truncateAlertName,
   type AlertEventType,
   type AlertInstance,
-  type AlertPresentation,
   type AlertTestBrowserEventDetail,
 } from "./alert-widget-config";
+import { type AlertPresentation } from "./alert-presentation";
 import { useOverlayWsUrl } from "../../hooks/use-overlay-ws-url";
 
 export interface AlertWidgetRendererProps {

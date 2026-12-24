@@ -1,8 +1,7 @@
 import { sameConfig } from "./save-diff";
 
 /**
- * Helpers for writing one editor save in as few requests as possible. Not
- * server actions.
+ * Helpers for writing only what changed in one editor save. Not server actions.
  */
 
 /** The parts of an overlay_items row these helpers look at. */

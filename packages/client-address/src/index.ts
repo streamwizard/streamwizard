@@ -48,3 +48,12 @@ export function clientAddress(headers: Headers, peer: string | null | undefined)
   }
   return caller;
 }
+
+/**
+ * The same in a Next.js app, which doesn't tell a page or route who is on the
+ * other end of the socket. It doesn't need to: Traefik has put that address in
+ * X-Forwarded-For, and without a proxy Next puts it there itself.
+ */
+export function nextClientAddress(headers: Headers): string {
+  return clientAddress(headers, "127.0.0.1");
+}

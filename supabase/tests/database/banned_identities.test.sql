@@ -15,11 +15,19 @@ INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
 
 -- a1 has two Twitch identities, a Discord identity and an email identity (whose
 -- id is the account's own id). Its ban record names only the first Twitch id.
+-- The email identity goes first, because an account with Twitch gets none. That
+-- an account has one Twitch account is checked at commit, which this test
+-- doesn't reach (20270226200000).
 INSERT INTO auth.identities (provider_id, user_id, identity_data, provider) VALUES
+  ('52700000-0000-4000-8000-0000000000a1', '52700000-0000-4000-8000-0000000000a1', '{"sub":"52700000-0000-4000-8000-0000000000a1"}', 'email'),
   ('952700001', '52700000-0000-4000-8000-0000000000a1', '{"sub":"952700001","provider_id":"952700001","nickname":"identities_a"}', 'twitch'),
   ('952700002', '52700000-0000-4000-8000-0000000000a1', '{"sub":"952700002","provider_id":"952700002","nickname":"identities_a2"}', 'twitch'),
-  ('952700000000000001', '52700000-0000-4000-8000-0000000000a1', '{"sub":"952700000000000001"}', 'discord'),
-  ('52700000-0000-4000-8000-0000000000a1', '52700000-0000-4000-8000-0000000000a1', '{"sub":"52700000-0000-4000-8000-0000000000a1"}', 'email');
+  ('952700000000000001', '52700000-0000-4000-8000-0000000000a1', '{"sub":"952700000000000001"}', 'discord');
+-- The others sign in with Twitch.
+INSERT INTO auth.identities (provider_id, user_id, identity_data, provider) VALUES
+  ('952700011', '52700000-0000-4000-8000-0000000000b1', '{"sub":"952700011","provider_id":"952700011","nickname":"identities_b"}', 'twitch'),
+  ('952700012', '52700000-0000-4000-8000-0000000000c1', '{"sub":"952700012","provider_id":"952700012","nickname":"identities_c"}', 'twitch'),
+  ('952700013', '52700000-0000-4000-8000-0000000000d1', '{"sub":"952700013","provider_id":"952700013","nickname":"identities_d"}', 'twitch');
 -- d1 is banned too, and lifted further down.
 INSERT INTO auth.identities (provider_id, user_id, identity_data, provider) VALUES
   ('952700000000000004', '52700000-0000-4000-8000-0000000000d1', '{"sub":"952700000000000004"}', 'discord');

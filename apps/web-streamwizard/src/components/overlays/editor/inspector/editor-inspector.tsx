@@ -34,7 +34,8 @@ import {
 } from "lucide-react";
 import type { OverlayItem, OverlayItemGroup } from "@repo/ui/components/overlay/types/item";
 import { NO_CROP, getAnchor, type CropInsets } from "@repo/ui/overlay";
-import { getOverlayWidgetDefinition, isRootLayerType } from "@/components/overlays/registry/overlay-widget-registry";
+import { isRootLayerType } from "@/components/overlays/registry/overlay-widget-data";
+import { getOverlayWidgetDefinition } from "@/components/overlays/registry/overlay-widget-registry";
 import { AnchorPicker } from "@/components/overlays/editor/inspector/anchor-picker";
 import { InspectorHint } from "@/components/overlays/editor/inspector/inspector-hint";
 import { InspectorSection } from "@/components/shared/inspector-section";
@@ -335,7 +336,7 @@ function SelectedItemInspector({
   advancedOpen: boolean;
   onAdvancedOpenChange: (open: boolean) => void;
 }) {
-  const { scene, updateItem, pushHistory, flipSelected } = useOverlayStore();
+  const { scene, updateItem, closeStep, flipSelected } = useOverlayStore();
   const def = getOverlayWidgetDefinition(item.type);
   const [sceneLayoutOpen, setSceneLayoutOpen] = useState(false);
 
@@ -379,7 +380,7 @@ function SelectedItemInspector({
             <LabelField
               label={item.label}
               inputRef={labelInputRef}
-              onFocus={() => pushHistory()}
+              onFocus={closeStep}
               onChange={(label) => handleUpdate({ label })}
             />
           </div>
@@ -410,7 +411,7 @@ function SelectedItemInspector({
                   </Label>
                   <NumberField
                     value={Math.round(item.x)}
-                    onFocus={() => pushHistory()}
+                    onFocus={closeStep}
                     onCommit={(x) => handleUpdate({ x })}
                   />
                 </div>
@@ -426,7 +427,7 @@ function SelectedItemInspector({
                   </Label>
                   <NumberField
                     value={Math.round(item.y)}
-                    onFocus={() => pushHistory()}
+                    onFocus={closeStep}
                     onCommit={(y) => handleUpdate({ y })}
                   />
                 </div>
@@ -445,10 +446,7 @@ function SelectedItemInspector({
                 <AnchorPicker
                   value={anchor}
                   disabled={layoutLocked}
-                  onChange={(next) => {
-                    pushHistory();
-                    setAnchor({ anchor_x: next.x, anchor_y: next.y });
-                  }}
+                  onChange={(next) => setAnchor({ anchor_x: next.x, anchor_y: next.y })}
                 />
               </div>
 
@@ -458,7 +456,7 @@ function SelectedItemInspector({
                   <NumberField
                     value={Math.round(item.w)}
                     min={1}
-                    onFocus={() => pushHistory()}
+                    onFocus={closeStep}
                     onCommit={setRenderedWidth}
                   />
                 </div>
@@ -467,7 +465,7 @@ function SelectedItemInspector({
                   <NumberField
                     value={Math.round(item.h)}
                     min={1}
-                    onFocus={() => pushHistory()}
+                    onFocus={closeStep}
                     onCommit={setRenderedHeight}
                   />
                 </div>
@@ -517,7 +515,7 @@ function SelectedItemInspector({
                     value={item.rotation}
                     min={-360}
                     max={360}
-                    onFocus={() => pushHistory()}
+                    onFocus={closeStep}
                     onCommit={(rotation) => handleUpdate({ rotation })}
                     className="pr-6"
                     adornment={
@@ -533,7 +531,7 @@ function SelectedItemInspector({
                     value={Math.round(item.opacity * 100)}
                     min={0}
                     max={100}
-                    onFocus={() => pushHistory()}
+                    onFocus={closeStep}
                     onCommit={(percent) => handleUpdate({ opacity: percent / 100 })}
                     className="pr-6"
                     adornment={
@@ -736,7 +734,7 @@ function SelectedItemInspector({
                       <NumberField
                         value={Math.round(itemScale * 100)}
                         min={1}
-                        onFocus={() => pushHistory()}
+                        onFocus={closeStep}
                         onCommit={setScalePercent}
                         className="pr-6"
                         adornment={
@@ -754,7 +752,7 @@ function SelectedItemInspector({
                         className="h-8 w-full text-xs"
                         disabled={item.is_locked || itemScale === 1}
                         onClick={() => {
-                          pushHistory();
+                          closeStep();
                           setScalePercent(100);
                         }}
                       >
@@ -775,7 +773,7 @@ function SelectedItemInspector({
                       <NumberField
                         value={Math.round(designSize.w)}
                         min={1}
-                        onFocus={() => pushHistory()}
+                        onFocus={closeStep}
                         onCommit={setDesignWidth}
                       />
                     </div>
@@ -784,7 +782,7 @@ function SelectedItemInspector({
                       <NumberField
                         value={Math.round(designSize.h)}
                         min={1}
-                        onFocus={() => pushHistory()}
+                        onFocus={closeStep}
                         onCommit={setDesignHeight}
                       />
                     </div>
@@ -807,7 +805,7 @@ function SelectedItemInspector({
                         className="h-7 px-2 text-xs"
                         disabled={item.is_locked || !isCropped}
                         onClick={() => {
-                          pushHistory();
+                          closeStep();
                           applyCrop(NO_CROP);
                         }}
                       >
@@ -830,7 +828,7 @@ function SelectedItemInspector({
                           <NumberField
                             min={0}
                             value={Math.round(cropInsets[edge])}
-                            onFocus={() => pushHistory()}
+                            onFocus={closeStep}
                             onCommit={(inset) => setCropInset(edge, inset)}
                             className="px-2"
                           />
@@ -845,7 +843,7 @@ function SelectedItemInspector({
                 <Label className="text-xs">Z-Index</Label>
                 <NumberField
                   value={item.z_index}
-                  onFocus={() => pushHistory()}
+                  onFocus={closeStep}
                   onCommit={(z_index) => handleUpdate({ z_index })}
                 />
               </div>

@@ -7,6 +7,8 @@ data class AppConfig(
     val supabaseUrl: String,
     val supabasePublishableKey: String,
     val restApiUrl: String,
+    /** Our website, for the way back from signing in; null: the app's own scheme (SignInLink). */
+    val signInHost: String?,
 ) {
     init {
         check(supabaseUrl.isNotBlank()) {
@@ -25,6 +27,7 @@ data class AppConfig(
             supabaseUrl = BuildConfig.SUPABASE_URL.trimEnd('/'),
             supabasePublishableKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY,
             restApiUrl = BuildConfig.REST_API_URL.trimEnd('/'),
+            signInHost = BuildConfig.SIGN_IN_HOST.ifEmpty { null },
         )
     }
 }

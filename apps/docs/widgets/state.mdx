@@ -134,8 +134,9 @@ that could write them could lie about what the channel is doing.
 | `sys.is_live` | `true` while live. |
 
 This is how to react to something that happened while you were closed. Rather
-than resetting a total on `stream.online` — which does nothing if the overlay
-opens later — record which stream the total belongs to and compare on load:
+than resetting a total when `sys.is_live` turns `true`, which does nothing if
+the overlay opens later, record which stream the total belongs to and compare
+on load:
 
 ```js
 addEventListener('onWidgetLoad', async () => {

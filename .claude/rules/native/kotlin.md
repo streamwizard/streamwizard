@@ -19,6 +19,9 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
   (a helper the owner calls) for new or redesigned code. A move-only split (K3, SWIRL-288)
   moves whole private methods to `internal fun Class.x()` in `<Class><Topic>.kt`, members
   they use `private` to `internal`; import companion members and nested classes there.
+- A field that belongs to one thread says so: `private var x by mainThread.field(null)`
+  (`stream/OwnerThread.kt`). A debug build then stops on a change from another thread. Only the
+  class that has the field sets it.
 - Order inside a class: properties, init, public API, private helpers, companion object last.
 - Visibility: `private` by default, `internal` for module-wide, `public` only for real API.
   Moving a `private` top-level declaration to another file makes it `internal`.

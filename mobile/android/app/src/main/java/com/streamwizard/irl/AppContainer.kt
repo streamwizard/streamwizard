@@ -5,6 +5,7 @@ import android.util.Log
 import com.streamwizard.irl.auth.AccountLeft
 import com.streamwizard.irl.auth.AuthRepository
 import com.streamwizard.irl.auth.AuthState
+import com.streamwizard.irl.auth.SignInLink
 import com.streamwizard.irl.auth.TokenWatchdog
 import com.streamwizard.irl.auth.storage.EncryptedStore
 import com.streamwizard.irl.auth.storage.KeystoreSessionCipher
@@ -84,6 +85,7 @@ import com.streamwizard.irl.settings.SharedPreferencesIngestRegions
 import com.streamwizard.irl.settings.SharedPreferencesRecordingSettings
 import com.streamwizard.irl.settings.SharedPreferencesStreamSettings
 import com.streamwizard.irl.stream.EventLog
+import com.streamwizard.irl.stream.OwnerThread
 import com.streamwizard.irl.stream.PhoneStreamRecorder
 import com.streamwizard.irl.stream.PowerGuard
 import com.streamwizard.irl.stream.PrivacyStore
@@ -143,8 +145,6 @@ class AppContainer(context: Context) {
         httpEngine = OkHttp.create()
         install(Auth) {
             flowType = FlowType.PKCE
-            scheme = AuthRepository.CALLBACK_SCHEME
-            host = AuthRepository.CALLBACK_HOST
             alwaysAutoRefresh = true
             autoLoadFromStorage = true
             autoSaveToStorage = true
@@ -163,6 +163,7 @@ class AppContainer(context: Context) {
     val authRepository = AuthRepository(
         supabase,
         appScope,
+        SignInLink(config.signInHost),
         isOnline = { hasUsableNetwork(appContext) },
     )
 
@@ -291,6 +292,7 @@ class AppContainer(context: Context) {
             micProcessingStore = SharedPreferencesMicProcessingStore(appContext),
             privacyStore = privacyStore,
             privacyScene = { privacyScenePrefs.state.value?.uuid },
+            mainThread = OwnerThread.main(),
         ).also {
             // SWIRL-441: privacy on from before a restart is in the cover before anything can start the camera, not left to the collector below.
             streamPipeline.setStreamCover(it.state.value.cover)

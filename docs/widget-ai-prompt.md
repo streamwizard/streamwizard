@@ -33,6 +33,8 @@ Hard constraints:
 | Global | What it is |
 |---|---|
 | `gsap`, `TextPlugin` | GSAP 3.12.5, plugin pre-registered |
+| `fieldData` | The current field values: defaults merged with the streamer's overrides. Ready on the first line of your JS |
+| `StreamWizard.fieldData` | The same object as `fieldData` |
 | `StreamWizard.state` | `get()` / `set(obj)` persistence for this placed widget — see below |
 | `StreamWizard.userState` | `get(key)` / `getAll()` / `set(key, value)` channel-wide state, server-written too — see below |
 | `StreamWizard.session` | `{ subscriberToken, overlayItemId }` once placed on an overlay; `null` in the editor preview |
@@ -40,14 +42,7 @@ Hard constraints:
 | `StreamWizard.userStateUrl` | Raw channel-state endpoint. Prefer `StreamWizard.userState`. |
 | `StreamWizard.twitch` | Twitch lookups: badges, cheermotes, avatars, box art, follower/sub totals — see below |
 
-There is **no `fieldData` global at runtime**. Read field values from `onWidgetLoad`:
-
-```js
-let cfg = {};
-addEventListener('onWidgetLoad', (e) => {
-  cfg = e.detail.fieldData;
-});
-```
+`fieldData` is replaced, not edited in place, when a setting changes. Read `fieldData.key` when you need it instead of keeping an old copy. `onWidgetLoad` and `onFieldsUpdate` also pass the values as `e.detail.fieldData`.
 
 ## Lifecycle events
 
@@ -72,13 +67,10 @@ live without losing its animation or runtime state. Widgets that ignore it are
 reloaded instead, which restarts the script.
 
 ```js
-addEventListener('onFieldsUpdate', (e) => {
-  cfg = e.detail.fieldData;
-  apply(); // same code your onWidgetLoad handler runs
+addEventListener('onFieldsUpdate', () => {
+  apply(); // same code your onWidgetLoad handler runs; fieldData is already the new one
 });
 ```
-
-The latest values are also on `StreamWizard.fieldData`.
 
 ### `onEventReceived` — every live event
 
@@ -122,7 +114,7 @@ Allowed keys per field: `type` (required), `label`, `value`, `options`, `min`, `
 `StreamWizard.state` stores one JSON blob per placed widget instance — survives OBS restarts and stream ends. Two copies of the same widget on different overlays have separate state.
 
 ```js
-const saved = await StreamWizard.state.get().catch(() => null); // null when nothing saved
+const saved = await StreamWizard.state.get().catch(() => ({})); // {} before the first save
 await StreamWizard.state.set({ deaths: 4 });                    // replaces the whole blob — spread to merge
 ```
 
@@ -157,7 +149,7 @@ Keys beginning `sys.` are **read-only** — the server owns them:
 | `sys.stream_started_at` | ISO timestamp the stream started |
 | `sys.is_live` | boolean |
 
-Use this for anything that must be right after the overlay was closed. A widget only receives events while it is open, so "reset on `stream.online`" silently does nothing when the streamer goes live before starting OBS. Record which stream a total belongs to and compare on load instead:
+Use this for anything that must be right after the overlay was closed. A widget only hears about a change while it is open, so "reset when `sys.is_live` turns true" silently does nothing when the streamer goes live before starting OBS. Record which stream a total belongs to and compare on load instead:
 
 ```js
 const [saved, savedStream, currentStream] = await Promise.all([
@@ -221,19 +213,20 @@ Badges and avatars also arrive pre-resolved on most events (`badges[].url`, `use
 
 ## Event listener strings
 
-Always write a listener string out in full (`listener === 'channel.moderate'`), never build it from parts. On stream, `automod.*`, `user.*`, `channel.moderate`, `channel.warning.*`, `channel.suspicious_user.*`, `channel.unban_request.*`, `channel.shield_mode.*` and `channel.chat.user_message_*` only reach a widget whose code has that exact name in it.
+These are the events a widget can get:
 
-`automod.message.hold`, `automod.message.hold/2`, `automod.message.update`, `automod.message.update/2`, `automod.settings.update`, `automod.terms.update`,
-`channel.channel_points_automatic_reward_redemption.add`, `channel.channel_points_automatic_reward_redemption.add/2`, `channel.channel_points_custom_reward.add`, `channel.channel_points_custom_reward.update`, `channel.channel_points_custom_reward.remove`, `channel.channel_points_custom_reward_redemption.add`, `channel.channel_points_custom_reward_redemption.update`, `channel.channel_points_custom_reward_power_up.redemption.add`,
-`channel.bits.use`, `channel.update`, `channel.follow`, `channel.ad_break.begin`, `channel.subscribe`, `channel.subscription.end`, `channel.subscription.gift`, `channel.subscription.message`, `channel.cheer`, `channel.raid`, `channel.ban`, `channel.unban`, `channel.unban_request.create`, `channel.unban_request.resolve`,
-`channel.chat.clear`, `channel.chat.clear_user_messages`, `channel.chat.message`, `channel.chat.message_delete`, `channel.chat.notification`, `channel.chat_settings.update`, `channel.chat.user_message_hold`, `channel.chat.user_message_update`,
-`channel.guest_star_session.begin`, `channel.guest_star_session.end`, `channel.guest_star_guest.update`, `channel.guest_star_settings.update`,
-`channel.hype_train.begin`, `channel.hype_train.progress`, `channel.hype_train.end`, `channel.shield_mode.begin`, `channel.shield_mode.end`, `channel.shoutout.create`, `channel.shoutout.receive`, `channel.charity_campaign.donate`, `channel.charity_campaign.start`, `channel.charity_campaign.progress`, `channel.charity_campaign.stop`, `channel.shared_chat.begin`, `channel.shared_chat.update`, `channel.shared_chat.end`, `channel.goal.begin`, `channel.goal.progress`, `channel.goal.end`,
-`channel.moderate`, `channel.moderate/2`, `channel.moderator.add`, `channel.moderator.remove`, `channel.warning.send`, `channel.warning.acknowledge`, `channel.suspicious_user.message`, `channel.suspicious_user.update`, `channel.vip.add`, `channel.vip.remove`,
+`channel.update`, `channel.follow`, `channel.ad_break.begin`, `channel.subscribe`, `channel.subscription.gift`, `channel.subscription.message`, `channel.cheer`, `channel.raid`,
+`channel.chat.clear`, `channel.chat.clear_user_messages`, `channel.chat.message`, `channel.chat.message_delete`, `channel.chat.notification`,
+`channel.channel_points_custom_reward.add`, `channel.channel_points_custom_reward.update`, `channel.channel_points_custom_reward.remove`, `channel.channel_points_custom_reward_redemption.add`, `channel.channel_points_custom_reward_redemption.update`,
 `channel.poll.begin`, `channel.poll.progress`, `channel.poll.end`, `channel.prediction.begin`, `channel.prediction.progress`, `channel.prediction.lock`, `channel.prediction.end`,
-`stream.online`, `stream.offline`,
-`conduit.shard.disabled`, `drop.entitlement.grant`, `extension.bits_transaction.create`, `user.authorization.grant`, `user.authorization.revoke`, `user.update`, `user.whisper.message`,
-`streamwizard.geo` (IRL GPS — shape below).
+`channel.hype_train.begin`, `channel.hype_train.progress`, `channel.hype_train.end`, `channel.shoutout.create`, `channel.shoutout.receive`, `channel.goal.begin`, `channel.goal.progress`, `channel.goal.end`,
+`streamwizard.geo` (IRL GPS — shape below), `streamwizard.user_state` (channel state — see above).
+
+After the streamer gave one more Twitch permission: `channel.ban`, `channel.vip.add`, `channel.moderator.add`, `automod.message.hold`, `channel.unban_request.create`.
+
+`stream.online` and `stream.offline` don't reach a widget. Use `StreamWizard.userState.subscribe('sys.is_live', ...)`.
+
+Always write a listener string out in full (`listener === 'automod.message.hold'`), never build it from parts. On stream, `automod.message.hold` and `channel.unban_request.create` only reach a widget whose code has that exact name in it.
 
 Payloads are stock Twitch EventSub payloads (the `event` object, unwrapped). Every listed event also carries `broadcaster_user_id` / `_login` / `_name` unless noted.
 
@@ -286,14 +279,11 @@ channel.channel_points_custom_reward_redemption.add
   status          "unfulfilled" | "fulfilled" | "canceled"
   reward          { id, title, cost, prompt }
   redeemed_at     ISO
-
-stream.online   id, broadcaster_*, type, started_at
-stream.offline  broadcaster_*
 ```
 
 ## IRL GPS — `streamwizard.geo`
 
-The fix is inside `payload`, next to a `status`. The shape is the same in OBS and on the phone:
+The fix is inside `payload`, next to a `status`:
 
 ```js
 addEventListener('onEventReceived', (e) => {
@@ -301,7 +291,7 @@ addEventListener('onEventReceived', (e) => {
 
   // { status: "connected", payload: {...} } or { status: "offline" }
   const event = e.detail.event;
-  if (event.status === 'offline') { /* phone disconnected, or no fix yet */ return; }
+  if (event.status === 'offline') { /* no fix yet */ return; }
   const geo = event.payload;
 
   // geo.latitude   number
@@ -314,11 +304,9 @@ addEventListener('onEventReceived', (e) => {
 });
 ```
 
-Geo pings arrive roughly once per second while the IRL phone is publishing. For anything expensive (reverse geocoding, weather, state saves) throttle by time and/or distance moved. Distance totals: Haversine between consecutive fixes, discard deltas under ~3 m (GPS jitter) and over ~150 m (impossible jumps).
+The phone's own overlay page (a GPS overlay, open in IRL Pro) reads the GPS and hands it to the widgets on that page, roughly once per second. It isn't sent to overlays open somewhere else, like in OBS. For anything expensive (reverse geocoding, weather, state saves) throttle by time and/or distance moved. Distance totals: Haversine between consecutive fixes, discard deltas under ~3 m (GPS jitter) and over ~150 m (impossible jumps).
 
 Allowed IRL APIs (already in the CSP): `https://api.open-meteo.com` (weather, e.g. `/v1/forecast?latitude=..&longitude=..&current=temperature_2m,weather_code`) and `https://nominatim.openstreetmap.org/reverse?lat=..&lon=..&format=json` (place name).
-
-There is no `streamwizard.status` event reaching widgets — an IRL phone going away arrives as `streamwizard.geo` with `status: "offline"`.
 
 ## Editor behaviour worth knowing
 
@@ -327,7 +315,7 @@ There is no `streamwizard.status` event reaching widgets — an IRL phone going 
 - The picker leads with the events your widget's source actually references, so keep listener strings as plain literals (`listener === 'channel.follow'`) rather than building them at runtime.
 - **Connect** subscribes the preview to the author's real channel events.
 - Live reload rebuilds the document on HTML/JS/Fields changes (widget state resets); CSS-only edits hot-swap without a reload.
-- Field values changed in the editor's field panel rebuild the document too.
+- Field values changed in the widget code editor's field panel rebuild the document too. On the overlay editor canvas they arrive through `onFieldsUpdate`.
 
 ## Output format
 

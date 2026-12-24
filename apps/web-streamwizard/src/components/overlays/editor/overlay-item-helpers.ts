@@ -6,11 +6,8 @@ import {
   resolveAnchoredPosition,
   toAnchoredOffset,
 } from "@repo/ui/overlay";
-import {
-  getOverlayWidgetDefinition,
-  isRootLayerType,
-  isRootOverlayDefinition,
-} from "@/components/overlays/registry/overlay-widget-registry";
+import { getRootWidgetData, isRootLayerType } from "@/components/overlays/registry/overlay-widget-data";
+import { changedConfigPaths } from "@/lib/overlays/changed-config-paths";
 import type { OverlayItem, OverlaySceneWithItems } from "@repo/ui/components/overlay/types/item";
 import { asClipDisplayFieldConfig } from "@repo/ui/components/overlay/types/clips";
 
@@ -95,6 +92,46 @@ export function clampGeometry(
   }
 
   return geometry;
+}
+
+/** The item with the updates, or the item itself when they change nothing. */
+export function patchItem(item: OverlayItem, updates: Partial<OverlayItem>): OverlayItem {
+  const changes = (Object.keys(updates) as (keyof OverlayItem)[]).some((key) =>
+    key === "config" ? changedConfigPaths(item.config, updates.config).length > 0 : item[key] !== updates[key]
+  );
+  return changes ? { ...item, ...updates } : item;
+}
+
+/** What a clips widget passes on to its display fields: they sit exactly in its frame. */
+const FRAME_KEYS = [
+  "x", "y", "anchor_x", "anchor_y", "w", "h", "design_w", "design_h",
+  "crop_top", "crop_right", "crop_bottom", "crop_left", "z_index",
+] as const satisfies readonly (keyof OverlayItem)[];
+
+/**
+ * The scene's items with one of them changed, kept inside the scene. Items the
+ * change doesn't touch stay the same objects.
+ */
+export function patchSceneItem(
+  scene: Pick<OverlaySceneWithItems, "items" | "width" | "height">,
+  id: string,
+  updates: Partial<OverlayItem>
+): OverlayItem[] {
+  const target = scene.items.find((i) => i.id === id);
+  if (!target) return scene.items;
+  const updated = patchItem(target, touchesGeometry(updates) ? clampGeometry(target, updates, scene) : updates);
+  if (updated === target) return scene.items;
+
+  const movesFrame = touchesGeometry(updates) || updates.z_index !== undefined;
+  const frame = movesFrame && getRootWidgetData(target.type)?.syncChildGeometryFromParent
+    ? Object.fromEntries(FRAME_KEYS.map((key) => [key, updated[key]]))
+    : null;
+  return scene.items.map((item) => {
+    if (item === target) return updated;
+    const follows =
+      frame && item.type === "clip_display_field" && asClipDisplayFieldConfig(item.config).parentClipItemId === id;
+    return follows ? patchItem(item, frame) : item;
+  });
 }
 
 export function touchesCrop(updates: Partial<OverlayItem>): boolean {
@@ -197,12 +234,8 @@ export function reanchorInPlace(
 export function cascadeIds(scene: OverlaySceneWithItems, id: string): Set<string> {
   const ids = new Set<string>([id]);
   const item = scene.items.find((i) => i.id === id);
-  const def = item ? getOverlayWidgetDefinition(item.type) : undefined;
-  if (item && def && isRootOverlayDefinition(def) && def.getChildItems) {
-    for (const ch of def.getChildItems(scene.items, id)) {
-      ids.add(ch.id);
-    }
-  }
+  const children = item ? getRootWidgetData(item.type)?.getChildItems?.(scene.items, id) : undefined;
+  for (const ch of children ?? []) ids.add(ch.id);
   return ids;
 }
 
@@ -238,9 +271,9 @@ export function buildDuplicate(
 
   const newItems: OverlayItem[] = [duplicateParent];
 
-  const origDef = getOverlayWidgetDefinition(original.type);
-  if (isRootOverlayDefinition(origDef) && origDef.getChildItems) {
-    const children = origDef.getChildItems(scene.items, id);
+  const origData = getRootWidgetData(original.type);
+  if (origData?.getChildItems) {
+    const children = origData.getChildItems(scene.items, id);
     for (const ch of children) {
       const cfg = asClipDisplayFieldConfig(ch.config);
       newItems.push({
@@ -283,12 +316,12 @@ export function applyLayerOrder(
   return items.map((i) => {
     if (isRootLayerType(i.type)) {
       const z = zById.get(i.id);
-      return z === undefined ? i : { ...i, z_index: z };
+      return z === undefined ? i : patchItem(i, { z_index: z });
     }
     if (i.type === "clip_display_field") {
       const pid = asClipDisplayFieldConfig(i.config).parentClipItemId;
       const pz = zById.get(pid);
-      return pz === undefined ? i : { ...i, z_index: pz };
+      return pz === undefined ? i : patchItem(i, { z_index: pz });
     }
     return i;
   });

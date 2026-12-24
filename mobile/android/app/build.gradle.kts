@@ -1,3 +1,4 @@
+import com.android.build.api.artifact.SingleArtifact
 import com.android.build.api.variant.BuildConfigField
 import java.io.File
 import java.net.URI
@@ -54,17 +55,38 @@ fun publishableSupabaseKey(): String {
 
 fun quoted(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
-// Crash reports (SWIRL-125): optional `swirl.sentryDsn=https://<public key>@<host>/<project>` in
+// Crash reports (SWIRL-125): `swirl.sentryDsn=https://<public key>@<host>/<project>` in
 // local.properties. A DSN is public (it only allows sending events); empty or missing turns crash
-// reporting off. A legacy DSN with a secret part (`public:secret@`) is refused.
-fun sentryDsn(): String {
+// reporting off in a debug build and stops a release. A legacy DSN with a secret part
+// (`public:secret@`) is refused.
+fun sentryDsn(buildType: String?): String {
     val dsn = localProperties.getProperty("swirl.sentryDsn")?.trim().orEmpty()
+    if (dsn.isEmpty() && buildType == "release") {
+        throw GradleException("Missing 'swirl.sentryDsn' in mobile/android/local.properties: a release reports its crashes. See \"Build a release\" in mobile/android/README.md.")
+    }
     if (dsn.isEmpty()) return ""
     val userInfo = dsn.substringAfter("://", "").substringBefore('@', "")
     if (!dsn.startsWith("https://") || userInfo.isEmpty() || ':' in userInfo) {
         throw GradleException("swirl.sentryDsn must be https://<public key>@<host>/<project>, without a secret key.")
     }
     return dsn
+}
+
+// The website that takes the user back to the app after signing in with Twitch (SignInLink), e.g.
+// `swirl.signInHost=streamwizard.org`. "Sign-in link" in README.md says what must be ready before a
+// build gets it. A debug build without it uses the app's own scheme; a release can't go without.
+fun signInHost(buildType: String?): String {
+    val host = localProperties.getProperty("swirl.signInHost")?.trim().orEmpty()
+    if (host.isEmpty() && buildType == "release") {
+        throw GradleException(
+            "Missing 'swirl.signInHost' in mobile/android/local.properties: a release signs in through our website. " +
+                "Do the steps under \"Sign-in link\" in mobile/android/README.md first.",
+        )
+    }
+    if (host.isNotEmpty() && !Regex("[a-z0-9-]+(\\.[a-z0-9-]+)+").matches(host)) {
+        throw GradleException("swirl.signInHost must be a host name in lowercase, like streamwizard.org.")
+    }
+    return host
 }
 
 // --- Rust sender (crates/phone-ffi, SWIRL-18) -------------------------------------------------
@@ -76,8 +98,9 @@ fun sentryDsn(): String {
 // skips the task when crates/, Cargo.toml/.lock, rust-toolchain.toml and the script are unchanged.
 //
 // Without cargo/cargo-ndk the build fails. `-Pswirl.allowMissingRust=true` (or the same line in
-// gradle.properties / local.properties) skips the Rust build with a warning instead; the APK then
-// has no libphone_ffi.so and the Stream test screen fails when it loads the library.
+// gradle.properties / local.properties) skips the Rust build with a warning instead; the debug APK
+// then has no libphone_ffi.so and the Stream test screen fails when it loads the library. A release
+// stops (checkReleaseLibs).
 val repoRoot: File = rootProject.projectDir.resolve("../..").canonicalFile
 
 abstract class CargoNdkTask @Inject constructor(private val exec: ExecOperations) : DefaultTask() {
@@ -134,6 +157,9 @@ abstract class CargoNdkTask @Inject constructor(private val exec: ExecOperations
     }
 }
 
+// The phones and the emulator the app is for.
+val appAbis = listOf("arm64-v8a", "x86_64")
+
 val buildRustJni = tasks.register<CargoNdkTask>("buildRustJni") {
     description = "Builds libphone_ffi.so (Rust sender + JNI bridge) for arm64-v8a and x86_64 with cargo-ndk."
     script.set(repoRoot.resolve("scripts/android/build-native.sh"))
@@ -143,13 +169,31 @@ val buildRustJni = tasks.register<CargoNdkTask>("buildRustJni") {
         repoRoot.resolve("rust-toolchain.toml"),
         fileTree(repoRoot.resolve("crates")) { exclude("**/target/**") },
     )
-    abis.set(listOf("arm64-v8a", "x86_64"))
+    abis.set(appAbis)
     allowMissingToolchain.set(
         providers.gradleProperty("swirl.allowMissingRust")
             .orElse(providers.provider { localProperties.getProperty("swirl.allowMissingRust") ?: "false" })
             .map { it.trim().toBoolean() },
     )
     sdkDirectory.set(androidComponents.sdkComponents.sdkDirectory)
+}
+
+// A release without the sender can't stream, and without Sentry's libraries a crash in it stays
+// unknown. Both builds go through without a word, so this stops them before the APK or bundle is made.
+abstract class ReleaseLibsTask : DefaultTask() {
+    /** `lib/<abi>/<name>.so`, as they go into the app. */
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val nativeLibs: DirectoryProperty
+
+    @get:Input
+    abstract val required: ListProperty<String>
+
+    @TaskAction
+    fun check() {
+        val missing = required.get().filterNot { nativeLibs.get().file(it).asFile.isFile }
+        if (missing.isNotEmpty()) throw GradleException("This release misses ${missing.joinToString()}.")
+    }
 }
 
 // Debug network security config: cleartext only to localhost plus the hosts of the swirl.*Url
@@ -204,7 +248,7 @@ android {
         versionName = "0.1.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // The ABIs libphone_ffi.so is built for (buildRustJni); Sentry's native libs come in more.
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        ndk { abiFilters += appAbis }
     }
 
     buildTypes {
@@ -250,6 +294,21 @@ androidComponents {
         if (variant.buildType == "debug") {
             variant.sources.res?.addGeneratedSourceDirectory(debugNetworkConfig, DebugNetworkConfigTask::outputDir)
         }
+        if (variant.buildType == "release") {
+            val releaseLibs = tasks.register<ReleaseLibsTask>("checkReleaseLibs") {
+                description = "Stops a release without the Rust sender or the crash reporting libraries."
+                nativeLibs.set(variant.artifacts.get(SingleArtifact.MERGED_NATIVE_LIBS))
+                required.set(
+                    appAbis.flatMap { abi -> listOf("phone_ffi", "sentry", "sentry-android").map { "lib/$abi/lib$it.so" } },
+                )
+            }
+            tasks.matching { it.name == "packageRelease" || it.name == "packageReleaseBundle" }.configureEach { dependsOn(releaseLibs) }
+        }
+        // Never empty in the manifest: a host that can't exist keeps the filter valid and unused.
+        variant.manifestPlaceholders.put(
+            "signInHost",
+            providers.provider { signInHost(variant.buildType).ifEmpty { "sign-in.invalid" } },
+        )
         val fields = variant.buildConfigFields ?: return@onVariants
         fields.put(
             "SUPABASE_URL",
@@ -289,8 +348,14 @@ androidComponents {
             },
         )
         fields.put(
+            "SIGN_IN_HOST",
+            providers.provider {
+                BuildConfigField("String", quoted(signInHost(variant.buildType)), "Website of the sign-in link; empty: the app's own scheme")
+            },
+        )
+        fields.put(
             "SENTRY_DSN",
-            providers.provider { BuildConfigField("String", quoted(sentryDsn()), "Sentry DSN (SWIRL-125); empty: off") },
+            providers.provider { BuildConfigField("String", quoted(sentryDsn(variant.buildType)), "Sentry DSN (SWIRL-125); empty: off") },
         )
     }
 }

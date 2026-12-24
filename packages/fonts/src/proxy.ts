@@ -9,6 +9,7 @@
  *   GET /api/fonts/<css2|css|icon>?...   -> `handleFontCss`
  *   GET /api/fonts/files/<path>?<query>  -> `handleFontFile`
  */
+import { nextClientAddress } from "@repo/client-address";
 import { reportError } from "@repo/sentry";
 import { createReportThrottle } from "@repo/sentry/throttle";
 import { TtlCache } from "@repo/ttl-cache";
@@ -319,16 +320,13 @@ export function createFontProxy(options: FontProxyOptions = {}) {
 /** The process-wide proxy the apps' route handlers use. */
 export const fontProxy = createFontProxy();
 
-/** The visitor's address. Missing in local development, where nothing is limited. */
-const addressOf = (request: Request) => request.headers.get("cf-connecting-ip")?.trim() || undefined;
-
 /** Next.js route handler for `/api/fonts/[sheet]`. */
 export async function handleFontCss(
   request: Request,
   { params }: { params: Promise<{ sheet: string }> },
 ): Promise<Response> {
   const { sheet } = await params;
-  return fontProxy.css(sheet, new URL(request.url).searchParams, addressOf(request));
+  return fontProxy.css(sheet, new URL(request.url).searchParams, nextClientAddress(request.headers));
 }
 
 /** Next.js route handler for `/api/fonts/files/[...path]`. */
@@ -337,5 +335,5 @@ export async function handleFontFile(
   { params }: { params: Promise<{ path: string[] }> },
 ): Promise<Response> {
   const { path } = await params;
-  return fontProxy.file(path.join("/"), new URL(request.url).searchParams, addressOf(request));
+  return fontProxy.file(path.join("/"), new URL(request.url).searchParams, nextClientAddress(request.headers));
 }

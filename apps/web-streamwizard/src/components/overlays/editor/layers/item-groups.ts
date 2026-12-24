@@ -376,7 +376,7 @@ function reparent(
 ): { items: OverlayItem[]; groups: OverlayItemGroup[] } {
   if (node.kind === "item") {
     return {
-      items: items.map((i) => (i.id === node.id ? { ...i, group_id: parentId } : i)),
+      items: items.map((i) => (i.id === node.id && (i.group_id ?? null) !== parentId ? { ...i, group_id: parentId } : i)),
       groups,
     };
   }
@@ -386,7 +386,7 @@ function reparent(
   return {
     items,
     groups: groups.map((g) =>
-      g.id === node.id ? { ...g, parent_group_id: parentId } : g
+      g.id === node.id && g.parent_group_id !== parentId ? { ...g, parent_group_id: parentId } : g
     ),
   };
 }

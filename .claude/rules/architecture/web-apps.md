@@ -166,11 +166,15 @@ apps/web-overlay      → data container (only if the widget needs live/private 
 Adding a widget:
 
 1. `packages/ui/src/components/overlay/widgets/<name>/`: `*WidgetRenderer.tsx` and `*-widget-definition.ts`. Add the config schema to `src/overlay-schemas.ts` and export from `src/overlay-exports.ts`.
-2. `apps/web-streamwizard`: settings panel plus an entry in `src/components/overlays/registry/overlay-widget-registry.tsx`.
+2. `apps/web-streamwizard`: a settings panel, and an entry in both files of `src/components/overlays/registry/`: `overlay-widget-data.ts` for what the widget is (library card, size, the items it adds) and `overlay-widget-registry.tsx` for its icon, canvas and panel. The panels use the editor's store, so the store and its helpers import only the data file; a test walks their imports.
 3. `apps/web-overlay`: if data is needed, a container in `src/components/overlay/widgets/` (like `clips-widget-container.tsx`) registered in `OVERLAY_WIDGETS` (`src/components/overlay/live-overlay-canvas.tsx`). Static widgets need nothing here.
 4. Twitch-backed data goes in `@repo/twitch-assets`; per-user widget state in `@repo/user-state`. A value that starts over with a new stream has a row in `user_state_definitions`; for the walking distance a trigger on `overlay_items` writes it when the widget is placed (`sync_walking_distance_rule`), so no app code has to.
 5. The live events it listens to go in `OVERLAY_WIDGET_EVENTS` (`@repo/schemas/widgets/overlay-events`). ws-server sends an overlay link only the events its widgets use, so an event missing there works in the editor, which joins as the signed-in streamer, and never arrives on stream. A test in `@repo/ui` compares the list with the widgets' code.
 6. An outside host it loads from (pictures, video, frames, APIs) goes in `@repo/schemas/widgets/content-hosts`. The content policies of all three web apps are built from that list, so the editor, the review preview and the stream allow the same things. A custom widget's frame gets less than the page around it: `buildWidgetSrcdoc` (`@repo/ui`) names what it may request and play.
+
+A new alert setting is one entry in `ALERT_SETTINGS` (`packages/ui/src/components/overlay/widgets/alert/alert-presentation.ts`): the type, the save schema, the default, what is read from a stored alert and what "Use this look for all alerts" copies follow from it. Then add its field to `alert-presentation-fields.tsx`. Tests fail for a setting without a field, and for one that gets lost in a save.
+
+The editor saves an overlay with one database function, `save_overlay_scene` (called through `@repo/supabase/queries/overlays/save-scene`): its size, items and groups all land, or none of them, and only when the overlay is still the one the save was worked out from. A new column of `overlay_items` has to be added to that function; the database test fails until it is.
 
 The programs of the walking stats and auto switcher templates are source files in `packages/schemas/widget-programs/`, with a type check and tests. A script writes the migration from them (`packages/schemas/README.md`), and CI fails when the two differ. Never write a widget's JavaScript into a migration by hand.
 

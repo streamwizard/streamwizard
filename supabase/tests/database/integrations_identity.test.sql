@@ -14,6 +14,8 @@ INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
    '{"provider_id":"9509000201","nickname":"sw509_streamer_a"}'),
   ('50900000-0000-4000-8000-0000000002b1', 'sw509-int-b@test.local', '{"provider":"twitch"}',
    '{"provider_id":"9509000202","nickname":"sw509_streamer_b"}');
+INSERT INTO auth.identities (provider_id, user_id, identity_data, provider)
+  VALUES ('9509000202', '50900000-0000-4000-8000-0000000002b1', '{"provider_id":"9509000202","nickname":"sw509_streamer_b"}', 'twitch');
 
 SELECT results_eq($$SELECT twitch_user_id FROM public.integrations_twitch WHERE user_id = '50900000-0000-4000-8000-0000000002a1'$$,
   ARRAY['9509000201'], 'a Twitch signup gets its integration row');

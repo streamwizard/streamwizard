@@ -32,4 +32,4 @@ The app passes in the Sentry address (DSN). No DSN means nothing is sent.
 
 ## Who uses it
 
-Every app. Bun services set it up in `src/sentry.ts`, Next.js apps in `sentry.*.config.ts`.
+The Next.js apps set it up in `sentry.*.config.ts`, and these Bun services in `src/sentry.ts`: rest-api, ws-server, both bots, the workflow engine and the alert worker. The OBS instance manager, the Rust services and the docs don't use it.

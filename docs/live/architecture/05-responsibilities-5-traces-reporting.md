@@ -175,7 +175,8 @@
     (`sentry-android-core` + `sentry-android-ndk`, the service the other
     StreamWizard apps use; free plan), started in `SwirlApplication` only
     when the build has `swirl.sentryDsn` in `local.properties` (public DSN;
-    one with a secret part fails the build). Kotlin crashes, ANRs, native
+    one with a secret part fails the build, and so does a release without
+    one or without Sentry's native libraries, SW-876). Kotlin crashes, ANRs, native
     crashes (Rust core included) and Rust panics: a panic hook in
     `crates/phone-ffi` (`jni_bridge/panic_report.rs`) hands every panic, on
     any thread, to `NativeSender.onRustPanic` as `Rust panic on thread '…'

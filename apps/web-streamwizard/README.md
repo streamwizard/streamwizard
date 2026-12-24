@@ -31,6 +31,8 @@ Twitch webhooks are off on your computer, because Twitch only sends them to HTTP
 
 Every variable is in [`src/lib/env.ts`](./src/lib/env.ts). `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` (optional) also has to reach the Docker build: it keeps server action ids the same, so a tab that was already open still works after a deploy. Setup is in [`docs/dokploy-deploy.md`](../../docs/dokploy-deploy.md).
 
+`ANDROID_APP_CERT_SHA256` (optional) names the certificates of the Android app, so a phone opens the app for its sign-in link. How to get the value is in the [app's README](../../mobile/android/README.md#sign-in-link).
+
 ## Run it
 
 Copy `.env.example` here as `.env` and fill in the keys ([how](../../CONTRIBUTING.md#4-fill-in-three-keys)). Then, in this folder:

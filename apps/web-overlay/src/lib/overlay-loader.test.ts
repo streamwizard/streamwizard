@@ -33,6 +33,8 @@ let tables: Record<string, Row[]>;
 let queryError: { table: string; message: string } | null;
 let queries: string[];
 let ip: string | null;
+/** Who our proxy says is calling: one of Cloudflare's servers, or a visitor that came straight to us. */
+let caller: string;
 let reported: string[];
 let liveStates: Row[];
 
@@ -96,7 +98,7 @@ mock.module("@repo/sentry", () => ({
 }));
 mock.module("next/headers", () => ({
   ...real.headers,
-  headers: async () => new Headers(ip ? { "cf-connecting-ip": ip } : {}),
+  headers: async () => new Headers({ "x-forwarded-for": caller, ...(ip ? { "cf-connecting-ip": ip } : {}) }),
 }));
 afterAll(() => {
   mock.module("@repo/supabase/next/admin", () => real.admin);
@@ -111,6 +113,7 @@ beforeEach(() => {
   queryError = null;
   queries = [];
   ip = null;
+  caller = "172.68.10.20";
   reported = [];
   liveStates = [];
 });
@@ -176,6 +179,18 @@ describe("miss limit", () => {
     expect(queries).toEqual([]);
 
     ip = "192.0.2.2";
+    expect((await loadOverlaySceneByOverlayId(SLUG)).ok).toBe(true);
+  });
+
+  test("without Cloudflare it counts the address our proxy saw", async () => {
+    caller = "198.51.100.7";
+    for (let i = 0; i < 30; i++) {
+      ip = `192.0.2.${100 + i}`;
+      await miss(1);
+    }
+    expect((await loadOverlaySceneByOverlayId(SLUG)).ok).toBe(false);
+
+    caller = "198.51.100.8";
     expect((await loadOverlaySceneByOverlayId(SLUG)).ok).toBe(true);
   });
 

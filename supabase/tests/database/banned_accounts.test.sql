@@ -11,7 +11,10 @@ SELECT plan(21);
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('52100000-0000-4000-8000-0000000000a1', 'banned-a@test.local', '{"provider":"email"}', '{}'),
   ('52100000-0000-4000-8000-0000000000b1', 'banned-b@test.local', '{"provider":"email"}', '{}'),
-  ('52100000-0000-4000-8000-0000000000c1', 'banned-c@test.local', '{"provider":"email"}', '{}');
+  ('52100000-0000-4000-8000-0000000000c1', 'banned-c@test.local', '{"provider":"email"}', '{}'),
+  ('52100000-0000-4000-8000-0000000000f1', 'banned-f@test.local', '{"provider":"twitch"}', '{"provider_id":"952100006","nickname":"banned_f"}');
+INSERT INTO auth.identities (provider_id, user_id, identity_data, provider)
+  VALUES ('952100006', '52100000-0000-4000-8000-0000000000f1', '{"sub":"952100006","provider_id":"952100006","nickname":"banned_f"}', 'twitch');
 
 -- Access -------------------------------------------------------------------------
 SET LOCAL ROLE anon;
@@ -70,7 +73,7 @@ SELECT lives_ok($$INSERT INTO auth.identities (provider_id, user_id, identity_da
   VALUES ('952100001', '52100000-0000-4000-8000-0000000000a1', '{"sub":"952100001","provider_id":"952100001","nickname":"banned_a"}', 'twitch')$$,
   'the banned account''s own identity still writes');
 SELECT throws_ok($$INSERT INTO auth.identities (provider_id, user_id, identity_data, provider)
-  VALUES ('952100000000000001', '52100000-0000-4000-8000-0000000000b1', '{"sub":"952100000000000001"}', 'discord')$$,
+  VALUES ('952100000000000001', '52100000-0000-4000-8000-0000000000f1', '{"sub":"952100000000000001"}', 'discord')$$,
   'P0001', 'account banned', 'another account cannot link the banned Discord id');
 
 -- After the purge deletes the account ----------------------------------------------
