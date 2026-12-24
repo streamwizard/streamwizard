@@ -5,15 +5,6 @@ let row: Row;
 let lookups = 0;
 let reported: { context: string; extra?: Record<string, unknown> }[] = [];
 
-mock.module("@repo/supabase", () => ({ supabase: {} }));
-const realUserQueries = await import("@repo/supabase/queries/users/user");
-mock.module("@repo/supabase/queries/users/user", () => ({
-  ...realUserQueries,
-  getTwitchIntegrationByBroadcasterId: async () => {
-    lookups++;
-    return row;
-  },
-}));
 const realSentry = await import("@repo/sentry");
 mock.module("@repo/sentry", () => ({
   ...realSentry,
@@ -22,7 +13,21 @@ mock.module("@repo/sentry", () => ({
   },
 }));
 
-const { resolveUserId } = await import("./resolveUserId");
+const { resetBroadcasterUserIds, resolveBroadcasterUserId } = await import("./broadcaster-user");
+
+const client = {
+  from: () => ({
+    select: () => ({
+      eq: () => ({
+        maybeSingle: async () => {
+          lookups++;
+          return row;
+        },
+      }),
+    }),
+  }),
+} as never;
+const resolveUserId = (broadcasterId: string) => resolveBroadcasterUserId(client, broadcasterId);
 
 const MINUTE = 60_000;
 const found = (userId: string): Row => ({ data: { user_id: userId }, error: null });
@@ -39,9 +44,10 @@ beforeEach(() => {
 });
 afterAll(() => {
   setSystemTime();
+  resetBroadcasterUserIds();
 });
 
-describe("resolveUserId", () => {
+describe("resolveBroadcasterUserId", () => {
   test("looks a broadcaster up once per ten minutes", async () => {
     row = found("u1");
     expect(await resolveUserId("b1")).toBe("u1");
@@ -79,7 +85,7 @@ describe("resolveUserId", () => {
     advance(31_000);
     expect(await resolveUserId("b4")).toBe("u4");
     expect(lookups).toBe(2);
-    expect(reported).toEqual([{ context: "overlay.user-lookup", extra: { userId: "u4" } }]);
+    expect(reported).toEqual([{ context: "broadcaster-user.lookup", extra: { userId: "u4" } }]);
 
     advance(31_000);
     row = found("u4");

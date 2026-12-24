@@ -105,11 +105,6 @@ mock.module("@repo/logger", () => ({
   streamEventsLogger: { logTwitchEvent: async () => maybeFail("logTwitchEvent") },
 }));
 mock.module("@repo/twitch-api", () => ({ TwitchApi: class {} }));
-mock.module("@/lib/user-state", () => ({
-  setStreamUserState: async (_broadcasterId: string, state: unknown) => {
-    userStates.push(state);
-  },
-}));
 mock.module("@/lib/platform-events", () => ({
   logStreamOnlineFailed: async (...args: unknown[]) => {
     failures.push(args);
@@ -138,6 +133,9 @@ beforeAll(async () => {
   spyOn(await import("@/modules/streams/offline-marker"), "wentOfflineSince").mockImplementation((_broadcasterId, since) => {
     offlineSince.push(since);
     return offline;
+  });
+  spyOn(await import("@/lib/user-state"), "setStreamUserState").mockImplementation(async (_broadcasterId, state) => {
+    userStates.push(state);
   });
   spyOn(await import("@/modules/discord-live/target"), "resolveLiveTarget").mockResolvedValue(null);
   spyOn(await import("@/modules/discord-live/role"), "grantLiveRole").mockResolvedValue("skipped");

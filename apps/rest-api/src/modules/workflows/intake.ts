@@ -1,6 +1,4 @@
 import { supabase } from "@repo/supabase";
-import { getTwitchIntegrationByBroadcasterId } from "@repo/supabase/queries/users/user";
-import { TtlCache } from "@repo/ttl-cache";
 import { createLiveWorkflowIntake } from "@repo/workflow-intake/live";
 import type { NeutralEvent } from "@repo/workflows/events/types";
 import { env } from "@/env";
@@ -11,16 +9,7 @@ import { env } from "@/env";
  * triggers are fed from here. On when REDIS_URL is set.
  */
 
-const owners = new TtlCache<string | null>({ ttlMs: 10 * 60_000, maxEntries: 20_000 });
-
-async function resolveUserId(broadcasterId: string): Promise<string | null> {
-  return (
-    (await owners.fetch(broadcasterId, async () => (await getTwitchIntegrationByBroadcasterId(supabase, broadcasterId)).data?.user_id ?? null)) ??
-    null
-  );
-}
-
-export const workflowIntake = createLiveWorkflowIntake({ redisUrl: env.REDIS_URL, client: supabase, resolveUserId, source: "rest-api" });
+export const workflowIntake = createLiveWorkflowIntake({ redisUrl: env.REDIS_URL, client: supabase, source: "rest-api" });
 
 const head = (id: string, broadcasterId: string, occurredAt: Date) => ({
   provider: "twitch" as const,

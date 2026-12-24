@@ -7,7 +7,8 @@ mock.module("@repo/sentry", () => ({
   reportError: (_error: unknown, context: string, extra?: Record<string, unknown>) => reported.push({ context, extra }),
 }));
 
-const { reportBroadcasterError, resetBroadcasterUserIds, userIdForBroadcaster } = await import("./broadcaster-error");
+const { reportBroadcasterError, userIdForBroadcaster } = await import("./broadcaster-error");
+const { resetBroadcasterUserIds } = await import("./broadcaster-user");
 
 function fakeClient(rows: Record<string, string>, fail = false) {
   const lookups: string[] = [];

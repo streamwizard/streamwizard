@@ -1,6 +1,6 @@
 import { reportBroadcasterError } from "@repo/supabase/queries/users/broadcaster-error";
 import { supabase } from "@repo/supabase";
-import { getTwitchIntegrationByBroadcasterId } from "@repo/supabase/queries/users/user";
+import { resolveBroadcasterUserId } from "@repo/supabase/queries/users/broadcaster-user";
 import { createUserStateService } from "@repo/user-state";
 import { postInternalBroadcast } from "@/lib/ws-server";
 
@@ -28,17 +28,17 @@ export async function setStreamUserState(
   endedAt = new Date()
 ): Promise<void> {
   try {
-    const { data } = await getTwitchIntegrationByBroadcasterId(supabase, broadcasterId);
-    if (!data?.user_id) return;
+    const userId = await resolveBroadcasterUserId(supabase, broadcasterId);
+    if (!userId) return;
 
     // Reset-on-stream policies run before the new sys.* keys land: the crash
     // guard reads the OLD sys.stream_ended_at to tell a crash-restart apart
     // from a genuinely new stream.
     if (stream !== null) {
-      await userStateService.resetStreamStates(data.user_id);
+      await userStateService.resetStreamStates(userId);
     }
 
-    await userStateService.setMany(data.user_id, [
+    await userStateService.setMany(userId, [
       { key: "sys.stream_id", value: stream?.id ?? null },
       { key: "sys.stream_started_at", value: stream?.startedAt ?? null },
       { key: "sys.is_live", value: stream !== null },
