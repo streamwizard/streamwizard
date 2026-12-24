@@ -137,7 +137,7 @@ internal fun StreamController.teardown(s: Stream) {
     }
     s.sink.stop()
     s.uplink.close()
-    logSummary("stopped", s)
+    log(s.summary("stopped"))
 }
 
 /** Control thread: a new pipeline run (stops a running one first); [encode] false: the encoder idles (SWIRL-373, pre-live). */

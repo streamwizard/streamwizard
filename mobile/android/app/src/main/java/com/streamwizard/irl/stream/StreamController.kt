@@ -74,10 +74,9 @@ import kotlinx.coroutines.withContext
  * session is ended on the server with [endSessionWithRetry]. A session secret starts at most one
  * sender ([LiveSession.takeSecret] in [ProtocolUplink.start]).
  *
- * Session recovery (SWIRL-132): while streaming, [SessionRecovery] decides on every refresh tick
- * whether the ingest stopped answering for good; then [switchSession] gets a new session with
- * the stream key (held in memory for the stream only), stops the old sender and starts a new one,
- * while camera, microphone and encoders keep running. Only Stop ends a stream.
+ * Session recovery (SWIRL-132): on every refresh tick while streaming, [SessionSwitcher] looks
+ * whether the ingest stopped answering for good and then moves the stream to a new session. Only
+ * Stop ends a stream.
  *
  * Session renewal (SWIRL-140): on the same refresh tick, after recovery, [SessionRenewer] renews
  * the current session in place before it expires.
@@ -112,24 +111,24 @@ import kotlinx.coroutines.withContext
  */
 class StreamController(
     internal val pipeline: StreamingPipeline,
-    internal val api: LiveSessionClient,
+    private val api: LiveSessionClient,
     private val foreground: StreamForeground,
     internal val scope: CoroutineScope,
     control: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "swirl-stream-control") },
-    internal val newUplink: (VideoEncoderControl) -> ProtocolUplink = { ProtocolUplink(it) },
+    private val newUplink: (VideoEncoderControl) -> ProtocolUplink = { ProtocolUplink(it) },
     internal val clockUs: () -> Long = CaptureClock::nowUs,
     internal val log: (String) -> Unit = { Log.i(TAG, it) },
-    internal val endAttempts: Int = END_ATTEMPTS,
-    internal val endRetryDelayMs: Long = END_RETRY_DELAY_MS,
+    private val endAttempts: Int = END_ATTEMPTS,
+    private val endRetryDelayMs: Long = END_RETRY_DELAY_MS,
     /** The phone's networks for session recovery; watched only while streaming. */
-    internal val network: NetworkMonitor = AlwaysUsableNetwork(),
+    private val network: NetworkMonitor = AlwaysUsableNetwork(),
     /**
      * The stream's links (SWIRL-35): Wi-Fi and cellular at once, kept up from [start] to [stop];
      * null: one unbound link on the default network (the behaviour before SWIRL-35).
      */
-    internal val links: LinkManager? = null,
+    private val links: LinkManager? = null,
     /** Account token health (SWIRL-94): un-pauses recovery after a not-signed-in request. */
-    internal val tokenHealth: StateFlow<TokenHealth> = MutableStateFlow(TokenHealth.Initializing),
+    private val tokenHealth: StateFlow<TokenHealth> = MutableStateFlow(TokenHealth.Initializing),
     /** The streamer's saved stream settings (SWIRL-118); read once here. */
     private val settings: StreamSettingsStore = InMemoryStreamSettings(),
     /** The ingest server choice (SWIRL-313), read when a stream starts (a switch keeps its session's region). */
@@ -167,7 +166,7 @@ class StreamController(
             .withSavedPrivacy(privacyStore.on, pipeline),
     )
     val state: StateFlow<StreamState> = _state.asStateFlow()
-    internal val context = StreamContext(scope, mainThread, _state, clockUs, wallClock, log)
+    private val context = StreamContext(scope, mainThread, _state, clockUs, wallClock, log)
 
     // Main thread only.
     private var prepared by mainThread.field(false)
@@ -176,17 +175,14 @@ class StreamController(
     /** When [session]'s create answer came (SWIRL-140). */
     private var sessionAnswer: SessionAnswer? by mainThread.field(null)
     internal var stream: Stream? by mainThread.field(null)
+        private set
     private var startJob: Job? by mainThread.field(null)
     internal var refreshJob: Job? by mainThread.field(null)
         private set
-    internal var switchJob: Job? by mainThread.field(null)
-
-    /** The stream [switchJob] replaces, until it made the new one current. */
-    internal var switchingFrom: Stream? by mainThread.field(null)
     private var audioActive: Boolean? by mainThread.field(null)
     internal val videoLane = VideoLane(mainThread)
-    internal val recovery = SessionRecovery()
-    internal val renewer = SessionRenewer(api, context)
+    private val renewer = SessionRenewer(api, context)
+    private val switcher = SessionSwitcher(api, pipeline, links, newUplink, controlDispatcher, context, SwitchOwner())
     internal val watchdog = MediaWatchdog()
     internal val privacyBackup = PrivacyBackup(privacyScene)
     internal val netTestChoice = NetTestChoice(mainThread)
@@ -346,7 +342,7 @@ class StreamController(
             withContext(controlDispatcher) { startLivePipeline(sink, startKbps, allowSoftware, withAudio) }
             if (stream === current) {
                 val now = clockUs()
-                recovery.reset(now / 1_000)
+                switcher.start()
                 renewer.start(s, current.answer)
                 network.start()
                 _state.update { it.copy(phase = StreamPhase.STREAMING, streamingSinceUs = now) }
@@ -366,14 +362,8 @@ class StreamController(
         val job = startJob
         startJob = null
         job?.cancel()
-        // A session switch is not cancelled: after its next step it sees that the stream is gone
-        // and wipes and ends a session it got. Once it has made the new session's stream current,
-        // that stream is torn down here, and its session ended after the switch job (which may be
-        // in nativeCreate) is done.
         val current = stream
-        val switch = switchJob.takeIf { current != null && current !== switchingFrom }
-        switchJob = null
-        switchingFrom = null
+        val switch = switcher.stop(current)
         renewer.stop()
         network.stop()
         links?.stop()
@@ -490,8 +480,13 @@ class StreamController(
         val s = session ?: return
         session = null
         sessionAnswer = null
-        s.wipe()
         _state.update { it.copy(session = null, phase = if (it.phase == StreamPhase.READY) StreamPhase.IDLE else it.phase) }
+        abandon(s)
+    }
+
+    /** Ends a session no stream will use. */
+    private fun abandon(s: LiveSession) {
+        s.wipe()
         scope.launch { endSessionWithRetry(s.sessionId, api::endSession, endAttempts, endRetryDelayMs, log) }
     }
 
@@ -505,8 +500,7 @@ class StreamController(
         val answer = SessionAnswer.now(s, context)
         if (!currentCoroutineContext().isActive) {
             // Stopped while the call ran: nobody will use it.
-            s.wipe()
-            scope.launch { endSessionWithRetry(s.sessionId, api::endSession, endAttempts, endRetryDelayMs, log) }
+            abandon(s)
             return null
         }
         session = s
@@ -545,9 +539,8 @@ class StreamController(
             current.sink.setAudioActive(audio)
         }
         if (current != null && _state.value.phase == StreamPhase.STREAMING) {
-            recoveryTick(current)
-            publishRecovery()
-            renewer.tick(current.uplink.status.value.state, switching = switchJob?.isActive == true, tokenHealth.value)
+            switcher.tick(current, network.status.value, tokenHealth.value)
+            renewer.tick(current.uplink.status.value.state, switching = switcher.running, tokenHealth.value)
             mediaTick()
         }
         current?.uplink?.refreshCounters()
@@ -563,6 +556,24 @@ class StreamController(
                 nowUs = clockUs(),
             )
         }
+    }
+
+    private inner class SwitchOwner : SessionSwitcher.Owner {
+        override val stream get() = this@StreamController.stream
+
+        override fun takeOver(next: Stream) {
+            this@StreamController.stream = next
+            renewer.switchTo(next.session, next.answer)
+            // Before its first frame; later changes reach it through `stream`.
+            next.sink.setVideoActive(videoLane.active)
+        }
+
+        override fun onUplinkStarted(uplink: ProtocolUplink) {
+            privacyUplinkStarted(uplink)
+            netTestUplinkStarted(uplink)
+        }
+
+        override fun abandon(session: LiveSession) = this@StreamController.abandon(session)
     }
 
     companion object {

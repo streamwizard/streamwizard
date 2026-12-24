@@ -11,7 +11,7 @@ internal class StreamContext(
     val mainThread: OwnerThread,
     val state: MutableStateFlow<StreamState>,
     /** Monotonic, microseconds. */
-    private val clockUs: () -> Long,
+    val clockUs: () -> Long,
     val wallClock: () -> Instant,
     val log: (String) -> Unit,
 ) {
