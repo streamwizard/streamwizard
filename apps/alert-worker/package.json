@@ -8,7 +8,7 @@
     "start": "bun --preload ./src/sentry.ts src/index.ts",
     "health": "curl -fsS -o /dev/null \"http://127.0.0.1:${PORT:-8020}/health\"",
     "check-types": "tsc --noEmit",
-    "test": "bun test"
+    "test": "bun test --isolate"
   },
   "dependencies": {
     "@repo/alerting": "workspace:*",

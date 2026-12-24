@@ -8,7 +8,7 @@
     "start": "bun --preload ./src/sentry.ts src/index.ts",
     "health": "curl -fsS -o /dev/null \"http://127.0.0.1:${DISCORD_BOT_INTERNAL_PORT:-3010}/health\"",
     "check-types": "tsc --noEmit",
-    "test": "bun test",
+    "test": "bun test --isolate",
     "deploy-commands": "doppler run --config dev_discord_bot -- bun run src/scripts/deploy-commands.ts"
   },
   "dependencies": {

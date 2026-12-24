@@ -26,6 +26,7 @@ const queries = await import("@repo/supabase/queries/cms/agent-keys");
 let answer: { data: unknown; error: unknown };
 const create = spyOn(queries, "createCmsAgentKey").mockImplementation((async () => answer) as never);
 const revoke = spyOn(queries, "revokeCmsAgentKey").mockImplementation((async () => ({ data: null, error: null })) as never);
+const adminLog = spyOn(await import("@repo/supabase/queries/platform/admin-actions"), "insertAdminAction").mockImplementation(async () => {});
 const logged = spyOn(console, "error").mockImplementation(() => {});
 const { createAgentKeyAction, revokeAgentKeyAction } = await import("./agent-keys");
 
@@ -35,7 +36,7 @@ beforeEach(() => {
   for (const spy of [create, revoke, logged]) spy.mockClear();
 });
 afterAll(() => {
-  for (const spy of [create, revoke, logged]) spy.mockRestore();
+  for (const spy of [create, revoke, adminLog, logged]) spy.mockRestore();
   mock.restore();
 });
 

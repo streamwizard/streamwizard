@@ -12,7 +12,8 @@ const LOG_CHANNEL = "log-chan";
 
 mock.module("@repo/supabase", () => ({ supabase: {} }));
 mock.module("@repo/sentry", () => ({ reportError: () => {} }));
-mock.module("@repo/supabase/queries/users/identity", () => ({ getUserIdentity: async () => null }));
+const identity = await import("@repo/supabase/queries/users/identity");
+mock.module("@repo/supabase/queries/users/identity", () => ({ ...identity, getUserIdentity: async () => null }));
 mock.module("../log-channel/worker", () => ({
   getLogRoutingFor: async () => ({ ignoredChannelIds: ["ignored-cat"] }),
   getLogChannelIds: async () => new Set([LOG_CHANNEL]),

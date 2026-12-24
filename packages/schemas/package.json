@@ -13,7 +13,7 @@
   },
   "scripts": {
     "check-types": "tsc --noEmit",
-    "test": "bun test",
+    "test": "bun test --isolate",
     "generate:widget-declarations": "bun run scripts/generate-widget-declarations.ts",
     "widget-programs": "bun run scripts/widget-programs.ts"
   },
