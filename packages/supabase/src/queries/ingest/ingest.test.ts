@@ -69,6 +69,10 @@ function fakeClient(tables: Record<string, Row[]>) {
           filters.push((row) => valueOf(row, column) === value);
           return chain;
         },
+        gt: (column: string, value: string) => {
+          filters.push((row) => new Date(valueOf(row, column) as string) > new Date(value));
+          return chain;
+        },
         or: (expr: string) => {
           filters.push((row) => expr.split(",").some((term) => orTermMatches(row, term)));
           return chain;
@@ -309,6 +313,7 @@ describe("getValidIngestSession", () => {
           node_id: "node-1",
           ended_at: null,
           stream_key_prefix: "aaaaaaaa",
+          live_session_id: null,
           ingest_stream_keys: { is_active: true, stream_key_prefix: "aaaaaaaa", ...key },
           ...session,
         },
@@ -374,10 +379,23 @@ describe("getValidIngestSession", () => {
     expect(await check(tables({}, {}, [subscription({ status: "canceled" })]))).toBeNull();
   });
 
+  /** `tables()` for a phone's session, on a live session. */
+  const phone = (live: Row = {}) => ({
+    ...tables({ live_session_id: "live-1" }),
+    live_sessions: [{ id: "live-1", ended_at: null, revoked_at: null, expires_at: inDays(1), ...live }],
+  });
+
+  test("a phone's session is valid only while its live session is open", async () => {
+    expect(await check(phone())).not.toBeNull();
+    for (const over of [{ revoked_at: inDays(-1) }, { ended_at: inDays(-1) }, { expires_at: inDays(-1) }]) {
+      expect(await check(phone(over))).toBeNull();
+    }
+  });
+
   test("a failed query throws instead of answering that the session is not valid", async () => {
-    for (const table of ["ingest_sessions", "user_subscriptions"]) {
+    for (const table of ["ingest_sessions", "live_sessions", "user_subscriptions"]) {
       await expect(
-        getValidIngestSession(failingOn(table, tables()), "session-1", "node-1", "cloud_obs"),
+        getValidIngestSession(failingOn(table, phone()), "session-1", "node-1", "cloud_obs"),
       ).rejects.toMatchObject({ message: "connection refused" });
     }
   });

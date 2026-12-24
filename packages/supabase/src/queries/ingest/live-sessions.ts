@@ -135,6 +135,24 @@ export async function endLiveSessionForUser(
   return existing.data ? { endedNow: false } : null;
 }
 
+const selectOpenLiveSession = withMetrics("live_sessions", "select", async (client: DBClient, id: string) =>
+  client
+    .from("live_sessions")
+    .select("id")
+    .eq("id", id)
+    .is("ended_at", null)
+    .is("revoked_at", null)
+    .gt("expires_at", new Date().toISOString())
+    .maybeSingle(),
+);
+
+/** Whether the live session with this `live_sessions.id` is open: not ended, revoked or expired. Throws on error. */
+export async function isLiveSessionOpen(client: DBClient, id: string): Promise<boolean> {
+  const { data, error } = await selectOpenLiveSession(client, id);
+  if (error) throw error;
+  return data !== null;
+}
+
 /**
  * A live session as the ingest node lookup reads it, with its key's state,
  * label, prefix (for `IngestSessionInsert.stream_key_prefix`) and outage

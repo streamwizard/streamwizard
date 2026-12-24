@@ -9,6 +9,7 @@ import {
   createLiveSession,
   endLiveSessionForUser,
   getLiveSessionByWireId,
+  isLiveSessionOpen,
   listOpenLiveSessionNodeIds,
   renewLiveSessionForUser,
 } from "../queries/ingest/live-sessions";
@@ -151,6 +152,7 @@ const QUERIES: [run: (client: Client) => Promise<unknown>, empty: Answer, nothin
   [(c) => renewLiveSessionForUser(c, "wire", ID, 600), NO_ROWS, null],
   [(c) => endLiveSessionForUser(c, "wire", ID), NO_ROW, null, [NO_ROWS]],
   [(c) => getLiveSessionByWireId(c, "wire"), NO_ROW, null],
+  [(c) => isLiveSessionOpen(c, ID), NO_ROW, false],
   [(c) => listOpenLiveSessionNodeIds(c, ID), NO_ROWS, []],
   [(c) => listLiveIngestNodes(c), NO_ROWS, []],
   [(c) => listActiveIngestKeysForUser(c, ID), NO_ROWS, []],
