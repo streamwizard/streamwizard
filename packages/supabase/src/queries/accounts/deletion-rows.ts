@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
 import { getDiscordUserIdForUser } from "../discord/discord";
+import { deleteLiveDiagnosticsFilesOfUser } from "../live/diagnostics-files";
 import { listUserInstanceNodes } from "../obs-nodes/instances";
 import { deleteTicketAttachments } from "../tickets/tickets";
 import { countActiveObsInstances } from "../users/admin-users";
@@ -22,6 +23,7 @@ export function accountDeletionRows(client: SupabaseClient<Database>): AccountDe
     getTwitchUserId: (userId) => getTwitchUserIdByUserId(client, userId),
     getDiscordUserId: (userId) => getDiscordUserIdForUser(client, userId),
     listObsInstances: (userId) => listUserInstanceNodes(client, userId),
+    deleteDiagnosticsFiles: (userId) => deleteLiveDiagnosticsFilesOfUser(client, userId),
     deleteTicketFiles: (discordUserId, deleteObject) => deleteTicketAttachments(client, discordUserId, deleteObject),
     deleteUserData: async (userId, reason, actorUserId) => {
       const { error } = await deleteUserData(client, userId, reason, actorUserId);

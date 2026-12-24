@@ -22,6 +22,14 @@ import {
   listOpenIngestSessionIdsForUser,
   listRecentIngestSessions,
 } from "../queries/ingest/user-sessions";
+import {
+  deleteLiveDiagnostics,
+  getLiveDiagnosticsByRef,
+  listExistingLiveDiagnosticsRefs,
+  listExpiredLiveDiagnostics,
+  listLiveDiagnostics,
+} from "../queries/live/diagnostics";
+import { getLiveServerSideRows, listSceneSwitchEvents } from "../queries/live/server-side";
 import { getInstanceByIdWithOwner, getInstanceObsWsPasswordFields } from "../queries/obs-nodes/instance-details";
 import {
   getInstanceNode,
@@ -164,6 +172,19 @@ const QUERIES: [run: (client: Client) => Promise<unknown>, empty: Answer, nothin
   [(c) => listOpenIngestSessionIdsForUser(c, ID), NO_ROWS, []],
   [(c) => listRecentIngestSessions(c, ID, 5), NO_ROWS, []],
   [(c) => ingestKeyHasOpenSession(c, ID, ID), NO_ROWS, false, [found([{ id: ID, started_at: "2026-01-01T00:00:00Z" }]), NO_ROWS]],
+  // StreamWizard Live: diagnostics
+  [(c) => listExpiredLiveDiagnostics(c, new Date(), 5), NO_ROWS, []],
+  [(c) => deleteLiveDiagnostics(c, [ID]), NO_ROWS, undefined],
+  [(c) => listExistingLiveDiagnosticsRefs(c, ["ref"]), NO_ROWS, []],
+  [(c) => getLiveDiagnosticsByRef(c, "ref"), NO_ROW, null],
+  [(c) => listLiveDiagnostics(c, {}, 5), NO_ROWS, []],
+  [
+    (c) => getLiveServerSideRows(c, ID, new Date(), new Date()),
+    NO_ROWS,
+    { liveSessions: [], ingestSessions: [], keyLabels: {} },
+    many(2, NO_ROWS),
+  ],
+  [(c) => listSceneSwitchEvents(c, "1001", new Date(), new Date()), NO_ROWS, []],
   // The OBS plugin
   [(c) => getPluginInstanceByTokenHash(c, "hash"), NO_ROW, null],
   [(c) => listActivePluginTokenHashes(c), NO_ROWS, []],
