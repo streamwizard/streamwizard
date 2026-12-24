@@ -7628,6 +7628,7 @@ export type Database = {
         Args: { p_workflow_id?: string }
         Returns: number
       }
+      purge_cron_run_history: { Args: never; Returns: undefined }
       purge_data_past_retention: { Args: { p_batch?: number }; Returns: Json }
       purge_expired_workflow_runs: {
         Args: { p_limit?: number }
