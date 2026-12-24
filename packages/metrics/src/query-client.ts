@@ -29,13 +29,19 @@ export function assertValidFluxDuration(value: string, label: string): string {
   return value;
 }
 
+/**
+ * Runs `query` and maps every row. With `timeoutMs` the query is cancelled and
+ * the promise rejects once that much time has passed.
+ */
 export async function runFluxQuery<T>(
   query: string,
-  rowMapper: (row: Record<string, string>) => T
+  rowMapper: (row: Record<string, string>) => T,
+  { timeoutMs }: { timeoutMs?: number } = {},
 ): Promise<T[]> {
   const api = getQueryApi();
   const results: T[] = [];
 
+  let timer: ReturnType<typeof setTimeout> | undefined;
   await new Promise<void>((resolve, reject) => {
     api.queryRows(query, {
       next(row, tableMeta) {
@@ -44,8 +50,15 @@ export async function runFluxQuery<T>(
       },
       error: reject,
       complete: resolve,
+      useCancellable(cancellable) {
+        if (timeoutMs === undefined) return;
+        timer = setTimeout(() => {
+          cancellable.cancel();
+          reject(new Error(`Flux query timed out after ${timeoutMs} ms`));
+        }, timeoutMs);
+      },
     });
-  });
+  }).finally(() => clearTimeout(timer));
 
   return results;
 }

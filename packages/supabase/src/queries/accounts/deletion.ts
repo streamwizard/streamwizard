@@ -21,6 +21,7 @@ export type AccountDeletionStep =
   | "discord"
   | "cloud_obs"
   | "media"
+  | "diagnostics"
   | "sockets"
   | "workflow_library"
   | "analytics";
@@ -84,6 +85,8 @@ export interface AccountDeletionRows {
   getTwitchUserId: (userId: string) => Promise<string | null>;
   getDiscordUserId: (userId: string) => Promise<string | null>;
   listObsInstances: (userId: string) => Promise<InstanceOnNode[]>;
+  /** Deletes the files of the diagnostics they sent from the Live app. Their rows go with deleteUserData. Throws on failure. */
+  deleteDiagnosticsFiles: (userId: string) => Promise<void>;
   /** Deletes the files a Discord user posted in tickets, one `deleteObject` call per file. */
   deleteTicketFiles: (discordUserId: string, deleteObject: (key: string) => Promise<void>) => Promise<unknown>;
   /**
@@ -211,6 +214,10 @@ export function createAccountDeleter(deps: AccountDeleterDeps) {
     // Media library uploads: their rows go with the account's data below. The
     // hourly asset reconciler removes files left behind.
     if (storage) await best("media", () => storage.deletePrefix(`assets/${userId}/`));
+
+    // The same for the diagnostics they sent from the Live app: those files are
+    // in Supabase, and rest-api's hourly clean-up removes files without a row.
+    await best("diagnostics", () => deps.deleteDiagnosticsFiles(userId));
 
     // delete_user_data_by_user_id finds the account by its user id, logs
     // user.deleted and clears its rows, with or without a Twitch link. When an

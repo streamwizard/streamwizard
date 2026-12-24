@@ -3,7 +3,7 @@ import { LegalTabs } from "@/components/legal/legal-tabs";
 import { LEGAL_CONTACT_EMAIL } from "@/lib/public/legal";
 import Link from "next/link";
 
-const LAST_UPDATED = "23 December 2026";
+const LAST_UPDATED = "24 December 2026";
 const CONTACT_EMAIL = LEGAL_CONTACT_EMAIL;
 
 function NormalContent() {
@@ -146,6 +146,24 @@ function NormalContent() {
           and ended, the protocol, the IP address it came from, and
           measurements of the connection such as bitrate and packet loss. We
           use this to keep streams stable and to help you when one drops.
+        </p>
+
+        <h3 className="text-lg font-medium mb-2">
+          Diagnostics From the Phone App
+        </h3>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          If something goes wrong in the StreamWizard Live app, you can send us
+          diagnostics from your phone. Nothing is sent until you tap Send, and
+          you choose which parts go along: the app version, phone model and
+          Android version, what the app logged, crash reports and why the app
+          stopped, your app settings, the state of the phone (such as battery,
+          heat and free storage), your mobile carriers and whether Wi-Fi or a
+          VPN was on, and a note you write. Location is left out unless you
+          add it to that one report: then we also get mobile cell ids and
+          sometimes the GPS route of a test stream, which show where you were.
+          Our team reads this next to what our servers stored about your
+          streams at that time, to find out what went wrong. We keep a log of
+          who on our team opened it.
         </p>
 
         <h3 className="text-lg font-medium mb-2">Discord Support Tickets</h3>
@@ -431,7 +449,8 @@ function NormalContent() {
         <ul className="space-y-4 text-muted-foreground">
           <li>
             <span className="font-medium text-foreground">Supabase</span> —
-            authentication and database. Data is stored in the EU region.{" "}
+            authentication, database and the diagnostics files you send. Data is
+            stored in the EU region.{" "}
             <Link
               href="https://supabase.com/privacy"
               target="_blank"
@@ -603,6 +622,10 @@ function NormalContent() {
           <li>
             IRL GPS readings: deleted 30 days after they are saved, or right
             away if you delete your account.
+          </li>
+          <li>
+            Diagnostics you send from the phone app: deleted 30 days after you
+            send them, or right away if you delete your account.
           </li>
           <li>
             Discord support tickets: conversations, images and your feedback
@@ -999,6 +1022,23 @@ function GenZContent() {
           can help when one drops.
         </p>
 
+        <h3 className="text-lg font-medium mb-2">
+          diagnostics from the phone app 🩺
+        </h3>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          something broke in the StreamWizard Live app? u can send us
+          diagnostics from ur phone. nothing leaves it till u tap Send, and u
+          pick what goes in: app version, phone model + Android version, what
+          the app logged, crash reports + why the app stopped, ur app
+          settings, how the phone was doing (battery, heat, free storage), ur
+          carriers + if wifi or a VPN was on, and a note from u. location
+          stays out unless u add it to that one report: then we also get cell
+          ids and sometimes the GPS route of a test stream, so yeah, where u
+          were. our team reads it next to what our servers saved about ur
+          streams at that time, to find out what went wrong. we log who on our
+          team opened it.
+        </p>
+
         <h3 className="text-lg font-medium mb-2">support tickets 🎫</h3>
         <p className="text-muted-foreground leading-relaxed mb-4">
           opened a ticket in our Discord? we save the chat as it happens: the
@@ -1228,7 +1268,7 @@ function GenZContent() {
         <ul className="space-y-4 text-muted-foreground">
           <li>
             <span className="font-medium text-foreground">Supabase</span> — auth
-            + database, chilling in the EU.{" "}
+            + database + the diagnostics files u send, chilling in the EU.{" "}
             <Link
               href="https://supabase.com/privacy"
               target="_blank"
@@ -1388,6 +1428,10 @@ function GenZContent() {
           <li>
             GPS readings: gone 30 days after we save them, or straight away if
             u delete ur account.
+          </li>
+          <li>
+            diagnostics u send from the phone app: gone 30 days after u send
+            them, or straight away if u delete ur account.
           </li>
           <li>
             support tickets: chats, images + ur feedback comment get deleted 12

@@ -33,6 +33,7 @@ import { endedPreviewLinks } from "@/modules/cms/ended-preview-links";
 import { replacedCmsFiles } from "@/modules/cms/replaced-files";
 import { unfinishedCmsUploads } from "@/modules/cms/unfinished-uploads";
 import { purgedTicketFiles } from "@/modules/discord-tickets/purged-files";
+import { liveDiagnosticsRetention } from "@/modules/live-diagnostics/retention";
 import { socialStatsSync } from "@/modules/social-stats/jobs";
 import { workflowIntake } from "@/modules/workflows/intake";
 
@@ -85,6 +86,8 @@ const jobs = [
   onlyWith(replacedCmsFiles, "cms-replaced-files", R2_SETTINGS),
   // Image copies of Discord tickets whose conversation was purged after 12 months.
   onlyWith(purgedTicketFiles, "discord-ticket-files", R2_SETTINGS),
+  // Diagnostics from the Live app: bundles older than 30 days and files without a row. Always on.
+  liveDiagnosticsRetention,
   // Blog and guide preview links that ended a while ago. Always on.
   endedPreviewLinks,
   // Blog and guide drafts nobody put anything in, to the trash after a day. Always on.

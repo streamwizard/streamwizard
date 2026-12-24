@@ -283,6 +283,16 @@ export const EXPORT_TABLES: ExportSpec[] = [
     columns: "id, instance_id, node_id, protocol_version, client_build, created_ip, created_at, expires_at, ended_at, revoked_at",
   },
 
+  // The diagnostics they sent from the phone app. What is in the files was on
+  // their phone already.
+  {
+    key: "live_diagnostics",
+    table: "live_diagnostics",
+    column: "user_id",
+    owner: "user",
+    columns: "id, ref, app_version, device, android, note, includes_location, files, size_bytes, created_at, expires_at",
+  },
+
   // What happened to the account, kept for 30 days. Without the payload, which
   // names the staff member who did it and what they noted.
   {

@@ -117,18 +117,20 @@ export type Measurement = keyof typeof MEASUREMENT_BUCKETS;
 
 // Flux refuses an unbounded from() inside union(), so the range goes on every
 // branch rather than once after the union.
-function fromBuckets(buckets: readonly string[], start: string): string {
-  const sources = buckets.map((b) => `from(bucket: "${b}") |> range(start: ${start})`);
+function fromBuckets(buckets: readonly string[], start: string, stop?: string): string {
+  const range = stop === undefined ? `start: ${start}` : `start: ${start}, stop: ${stop}`;
+  const sources = buckets.map((b) => `from(bucket: "${b}") |> range(${range})`);
   return sources.length === 1 ? sources[0]! : `union(tables: [${sources.join(", ")}])`;
 }
 
 /**
  * Flux source for a measurement, already bounded by `range(start: <start>)`:
  * one from() when it lives in one bucket, a union of every bucket otherwise.
- * Callers still add their own _measurement filter after it.
+ * Callers still add their own _measurement filter after it. `stop` (a Flux
+ * time) bounds the end too.
  */
-export function fluxFrom(measurement: Measurement, start: string): string {
-  return fromBuckets(MEASUREMENT_BUCKETS[measurement], start);
+export function fluxFrom(measurement: Measurement, start: string, stop?: string): string {
+  return fromBuckets(MEASUREMENT_BUCKETS[measurement], start, stop);
 }
 
 /** Flux source over every bucket this org has, bounded like fluxFrom(). */

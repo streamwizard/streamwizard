@@ -33,7 +33,7 @@ function answersFailure(result: unknown): boolean {
  * changes something goes through here, around the call that does the work;
  * logged-actions.test.ts finds the ones that don't.
  *
- * When the row can't be written, an action that `opens` a screen or a password
+ * When the row can't be written, an action that `opens` something of a customer's
  * fails, so its caller never gets what it opened. Any other action has already
  * happened by then: its answer stands and Sentry gets the row that is missing.
  */

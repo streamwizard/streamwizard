@@ -24,6 +24,8 @@ import { createCmsDraftRoutes } from "@/modules/cms-drafts/routes";
 import { draftStore, findAgentKey, noteAgentKeyUsed } from "@/modules/cms-drafts/store";
 import { eventsubRoutes } from "@/modules/eventsub/routes";
 import { ingestNodeRoutes } from "@/modules/ingest-nodes/routes";
+import { diagnosticsIntake } from "@/modules/live-diagnostics/intake";
+import { createLiveDiagnosticsRoutes } from "@/modules/live-diagnostics/routes";
 import { liveSessionRoutes } from "@/modules/live-sessions/routes";
 import { obsNodeRoutes } from "@/modules/obs-nodes/routes";
 import { obsPluginRoutes } from "@/modules/obs-plugin/routes";
@@ -183,6 +185,9 @@ export function createApp(backgroundJobs: () => BackgroundJob[]): Hono {
 
   // The StreamWizard Live phone app: its sessions, and the account's Cloud OBS.
   app.route("/api/live", liveSessionRoutes);
+
+  // The diagnostics someone sends us from the StreamWizard Live app.
+  app.route("/api/live/diagnostics", createLiveDiagnosticsRoutes(diagnosticsIntake));
 
   return app;
 }
