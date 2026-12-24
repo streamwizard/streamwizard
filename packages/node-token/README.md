@@ -18,7 +18,7 @@ Every signer has its own key. `svc` in the key names the signer, and `src/policy
 | `web-streamwizard` | `user` | every user scope except `obs:command` |
 | `rest-api` | `user` | `instances:delete` (account deletion), `instances:control` and `obs:command` (Cloud OBS for the StreamWizard Live app) |
 
-`obs:command` lets rest-api send one obs-websocket request to a running instance. rest-api decides which requests, so no other app signs it.
+`obs:command` lets rest-api fetch a ticket for one user's running instance: `POST /obs/instances/:id/ws-ticket` on the node, single use, valid for 30 seconds. The phone opens `/obs/instances/:id/ws` with it and talks to OBS over that socket itself. The node decides which requests pass (`TOKEN_ALLOWED_REQUESTS` in `apps/obs-instance-manager/src/services/obs/obs-command.ts`); rest-api doesn't see them. The node's `/obs/instances/:id/command` route refuses node tokens.
 
 How a key is treated:
 

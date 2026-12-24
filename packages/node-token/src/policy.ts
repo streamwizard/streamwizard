@@ -16,9 +16,11 @@ export const BROWSER_NODE_SCOPES = [
 ] as const;
 
 /**
- * Scopes a streamer's token can carry. `obs:command` sends one obs-websocket
- * request to a running instance. Only rest-api signs it, for the requests it
- * lists itself, so it is not one a browser can ask for.
+ * Scopes a streamer's token can carry. With `obs:command` rest-api gets a
+ * ticket for the phone's own obs-websocket connection to one running instance.
+ * What the phone can send over it is the node's list (TOKEN_ALLOWED_REQUESTS in
+ * obs-instance-manager), not rest-api's. Only rest-api signs this scope, so it
+ * is not one a browser can ask for.
  */
 export const USER_NODE_SCOPES = [...BROWSER_NODE_SCOPES, "obs:command"] as const;
 
@@ -59,7 +61,7 @@ export const NODE_TOKEN_SIGNER_POLICY: Record<
   // What a signed-in streamer does, plus their own account deletion (teardown.ts).
   "web-streamwizard": { role: "user", scopes: BROWSER_NODE_SCOPES },
   // Account deletions rest-api runs itself (teardown.ts), and Cloud OBS for the
-  // StreamWizard Live app: starting an instance and sending requests to its OBS.
+  // StreamWizard Live app: starting an instance and connecting the phone to its OBS.
   "rest-api": { role: "user", scopes: ["instances:control", "instances:delete", "obs:command"] },
 };
 

@@ -4,7 +4,7 @@ import { BROWSER_NODE_SCOPES } from "@repo/node-token";
 
 export const mintNodeTokenSchema = z.object({
   instanceId: guidSchema,
-  // Never obs:command: only rest-api sends commands to OBS.
+  // Never obs:command: only rest-api signs that one.
   scope: z.enum(BROWSER_NODE_SCOPES),
 });
 
