@@ -3,7 +3,7 @@ import { DiscordApi, type DiscordChannel, type DiscordGuild, type DiscordRole } 
 import { TtlCache } from "@repo/ttl-cache";
 import { env } from "@/lib/env";
 import { DashboardError } from "./errors";
-import { channelKind, type ChannelKind } from "./channel-kind";
+import { channelKind, type ChannelKind } from "@repo/ui/components/discord/channel-kind";
 
 // Server-only: holds the bot token. Import this from server components and
 // server actions only — never from a "use client" file.

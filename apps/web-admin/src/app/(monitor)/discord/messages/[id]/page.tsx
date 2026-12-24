@@ -6,7 +6,7 @@ import { BuiltMessageEditor } from "@/components/discord/messages/built-message-
 import { getBotProfile, getGuildChannels, requireDiscordContext } from "@/lib/discord/api";
 import { bannerUploadsEnabled } from "@/lib/discord/messages/banner-storage";
 import { MESSAGE_CHANNEL_KINDS } from "@/lib/discord/messages/built-messages";
-import { toChannelOptions } from "@/lib/discord/options";
+import { toChannelOptions } from "@repo/ui/components/discord/options";
 import { getBuilderThemes } from "@/lib/discord/messages/theme-assets";
 import { PageCrumb } from "@/lib/nav/crumbs";
 import { isGuid } from "@repo/schemas/ids";

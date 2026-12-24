@@ -7,7 +7,7 @@ import {
   restoreTicketCategoryAction,
   updateTicketCategoryAction,
 } from "@/actions/discord/ticket-config";
-import type { PickerOption } from "@/lib/discord/options";
+import type { PickerOption } from "@repo/ui/components/discord/options";
 import { TicketOptionsManager, type TicketOption, type TicketOptionDraft } from "@/components/discord/tickets/settings/ticket-options-manager";
 
 interface TicketCategoriesManagerProps {

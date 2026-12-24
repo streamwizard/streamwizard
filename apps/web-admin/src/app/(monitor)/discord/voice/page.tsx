@@ -17,7 +17,7 @@ import { VoiceStaffForm } from "@/components/discord/voice/voice-staff-form";
 import { PageHeader } from "@/components/shared/page/page-header";
 import { getGuildChannels, getGuildRoles, requireDiscordContext } from "@/lib/discord/api";
 import { buildNameMap } from "@/lib/discord/names";
-import { toChannelOptions, toRoleOptions } from "@/lib/discord/options";
+import { toChannelOptions, toRoleOptions } from "@repo/ui/components/discord/options";
 
 export const dynamic = "force-dynamic";
 

@@ -16,25 +16,9 @@ import {
   ComboboxList,
   ComboboxValue,
   useComboboxAnchor,
-} from "@repo/ui";
-import type { PickerOption } from "@/lib/discord/options";
-
-interface OptionGroup {
-  value: string;
-  items: PickerOption[];
-}
-
-// Base UI takes either a flat list or `{ value, items }` groups. Group only
-// when options carry a group name, keeping first-appearance order.
-function groupOptions(options: PickerOption[]): PickerOption[] | OptionGroup[] {
-  if (!options.some((o) => o.group)) return options;
-  const groups = new Map<string, PickerOption[]>();
-  for (const option of options) {
-    const key = option.group ?? "";
-    groups.set(key, [...(groups.get(key) ?? []), option]);
-  }
-  return [...groups].map(([value, items]) => ({ value, items }));
-}
+} from "../ui/combobox";
+import type { PickerOption } from "./options";
+import { groupOptions, type OptionGroup, withMissing } from "./picker-list";
 
 const isSameOption = (a: PickerOption, b: PickerOption) => a.value === b.value;
 
@@ -49,6 +33,27 @@ function OptionLabel({ option }: { option: PickerOption }) {
   );
 }
 
+function OptionItem({ option }: { option: PickerOption }) {
+  if (option.disabledReason === undefined) {
+    return (
+      <ComboboxItem value={option}>
+        <OptionLabel option={option} />
+      </ComboboxItem>
+    );
+  }
+  // Only the name is dimmed: the reason has to stay readable.
+  return (
+    <ComboboxItem value={option} disabled className="data-[disabled]:opacity-100">
+      <span className="grid min-w-0 gap-0.5">
+        <span className="opacity-50">
+          <OptionLabel option={option} />
+        </span>
+        <span className="text-xs text-muted-foreground">{option.disabledReason}</span>
+      </span>
+    </ComboboxItem>
+  );
+}
+
 function OptionList({ grouped, emptyText }: { grouped: boolean; emptyText: string }) {
   return (
     <>
@@ -58,42 +63,46 @@ function OptionList({ grouped, emptyText }: { grouped: boolean; emptyText: strin
           ? (group: OptionGroup) => (
               <ComboboxGroup key={group.value} items={group.items}>
                 <ComboboxLabel>{group.value}</ComboboxLabel>
-                <ComboboxCollection>
-                  {(option: PickerOption) => (
-                    <ComboboxItem key={option.value} value={option}>
-                      <OptionLabel option={option} />
-                    </ComboboxItem>
-                  )}
-                </ComboboxCollection>
+                <ComboboxCollection>{(option: PickerOption) => <OptionItem key={option.value} option={option} />}</ComboboxCollection>
               </ComboboxGroup>
             )
-          : (option: PickerOption) => (
-              <ComboboxItem key={option.value} value={option}>
-                <OptionLabel option={option} />
-              </ComboboxItem>
-            )}
+          : (option: PickerOption) => <OptionItem key={option.value} option={option} />}
       </ComboboxList>
     </>
   );
 }
 
-interface PickerProps {
+interface SharedProps {
   id?: string;
   options: PickerOption[];
-  value: string | null;
-  onChange: (value: string | null) => void;
   placeholder?: string;
   emptyText?: string;
+  /** What a saved id that isn't in `options` is called. */
+  missingText?: string;
   disabled?: boolean;
 }
 
+interface PickerProps extends SharedProps {
+  value: string | null;
+  onChange: (value: string | null) => void;
+}
+
 /**
- * Single-select Discord channel/role picker. Clearing the input sets `null`,
- * so nullable settings can be unset. A stored id that no longer exists in the
- * server shows as "Unknown (id)" rather than silently disappearing.
+ * Picks one Discord channel or role. Clearing the input sets `null`, so
+ * nullable settings can be unset. A saved id that isn't in the list shows as
+ * "Unknown (id)" rather than silently disappearing.
  */
-export function Picker({ id, options, value, onChange, placeholder, emptyText = "Nothing found", disabled }: PickerProps) {
-  const items = useMemo(() => withMissing(options, value ? [value] : []), [options, value]);
+export function Picker({
+  id,
+  options,
+  value,
+  onChange,
+  placeholder,
+  emptyText = "Nothing found",
+  missingText,
+  disabled,
+}: PickerProps) {
+  const items = useMemo(() => withMissing(options, value ? [value] : [], missingText), [options, value, missingText]);
   const grouped = useMemo(() => groupOptions(items), [items]);
   const selected = value ? (items.find((o) => o.value === value) ?? null) : null;
 
@@ -113,19 +122,24 @@ export function Picker({ id, options, value, onChange, placeholder, emptyText = 
   );
 }
 
-interface MultiPickerProps {
-  id?: string;
-  options: PickerOption[];
+interface MultiPickerProps extends SharedProps {
   value: string[];
   onChange: (value: string[]) => void;
-  placeholder?: string;
-  emptyText?: string;
-  disabled?: boolean;
 }
 
-export function MultiPicker({ id, options, value, onChange, placeholder, emptyText = "Nothing found", disabled }: MultiPickerProps) {
+/** The same for a list of channels or roles, each with its own chip. */
+export function MultiPicker({
+  id,
+  options,
+  value,
+  onChange,
+  placeholder,
+  emptyText = "Nothing found",
+  missingText,
+  disabled,
+}: MultiPickerProps) {
   const anchor = useComboboxAnchor();
-  const items = useMemo(() => withMissing(options, value), [options, value]);
+  const items = useMemo(() => withMissing(options, value, missingText), [options, value, missingText]);
   const grouped = useMemo(() => groupOptions(items), [items]);
   const selected = useMemo(
     () => value.map((v) => items.find((o) => o.value === v)).filter((o): o is PickerOption => !!o),
@@ -160,10 +174,4 @@ export function MultiPicker({ id, options, value, onChange, placeholder, emptyTe
       </ComboboxContent>
     </Combobox>
   );
-}
-
-function withMissing(options: PickerOption[], ids: string[]): PickerOption[] {
-  const missing = ids.filter((id) => !options.some((o) => o.value === id));
-  if (!missing.length) return options;
-  return [...options, ...missing.map((id) => ({ value: id, label: `Unknown (${id})`, group: options.some((o) => o.group) ? "Missing" : undefined }))];
 }

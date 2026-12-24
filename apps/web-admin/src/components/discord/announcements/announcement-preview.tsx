@@ -3,7 +3,7 @@
 import { ExternalLink, ImageOff } from "lucide-react";
 import { ANNOUNCEMENT_VARIABLES, type Announcement } from "@repo/discord-message";
 import { DISCORD, DiscordMessageFrame, RichTextView, toHex } from "@repo/ui/message-builder";
-import type { PickerOption } from "@/lib/discord/options";
+import type { PickerOption } from "@repo/ui/components/discord/options";
 
 interface AnnouncementPreviewProps {
   announcement: Announcement;

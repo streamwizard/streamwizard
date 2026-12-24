@@ -1,10 +1,11 @@
-import { Button } from "@repo/ui/components/ui/button";
-import { cn } from "@/lib/utils";
+import { cn } from "../../lib/utils";
+import { Button } from "../ui/button";
 
 /**
  * Save bar for a settings form: shows only when there's something to save.
  * `sticky` keeps it in view while the form scrolls, above the phone bottom bar;
- * use it once per page, for the form's one save.
+ * use it once per page, for the form's one save. An app without a bottom bar
+ * lowers it with `className`.
  */
 export function SaveBar({
   dirty,
@@ -13,6 +14,7 @@ export function SaveBar({
   onReset,
   sticky = false,
   saveLabel = "Save changes",
+  className,
 }: {
   dirty: boolean;
   pending: boolean;
@@ -20,6 +22,7 @@ export function SaveBar({
   onReset: () => void;
   sticky?: boolean;
   saveLabel?: string;
+  className?: string;
 }) {
   if (!dirty) return null;
   return (
@@ -29,6 +32,7 @@ export function SaveBar({
         sticky
           ? "sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 rounded-lg border bg-background/95 p-3 shadow-sm backdrop-blur md:bottom-4"
           : "border-t pt-4",
+        className,
       )}
     >
       {sticky && <p className="mr-auto text-sm text-muted-foreground">Unsaved changes</p>}

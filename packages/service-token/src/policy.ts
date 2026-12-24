@@ -31,8 +31,15 @@ export const SERVICE_SCOPES = [
   "jobs",
   /** rest-api /internal/auto-switcher/*: configs, OBS commands, transitions */
   "auto-switcher",
-  /** discord-bot /internal/guilds/*: drop caches and run dashboard actions */
+  /** discord-bot /internal/guilds/*: drop caches and run dashboard actions in
+   *  our own server */
   "discord-guilds",
+  /** discord-bot /internal/servers/:guildId/*: the same for one streamer's
+   *  server, which the token names (claim `guild`) */
+  "discord-servers",
+  /** discord-bot /internal/viewers/*: one viewer who linked their Twitch
+   *  account. The token names their Discord account (claim `viewer`) */
+  "discord-viewers",
 ] as const;
 export type ServiceScope = (typeof SERVICE_SCOPES)[number];
 
@@ -50,13 +57,23 @@ export const SCOPE_AUDIENCE = {
   jobs: "rest-api",
   "auto-switcher": "rest-api",
   "discord-guilds": "discord-bot",
+  "discord-servers": "discord-bot",
+  "discord-viewers": "discord-bot",
 } as const satisfies Record<ServiceScope, ServiceAudience>;
+
+/** Scopes whose tokens are for one server or one person, and the claim that
+ *  names it. The receiver says which one its request is about
+ *  (`ServiceAuth.authorize`). */
+export const TARGET_CLAIM: Partial<Record<ServiceScope, string>> = {
+  "discord-servers": "guild",
+  "discord-viewers": "viewer",
+};
 
 /** Every service that signs tokens, and what each one may do. */
 export const SERVICE_POLICY = {
   "rest-api": ["broadcast", "revoke", "ingest-node", "ingest-sessions"],
-  "web-streamwizard": ["broadcast", "revoke"],
-  "web-admin": ["broadcast", "revoke", "monitor", "backups", "jobs", "discord-guilds"],
+  "web-streamwizard": ["broadcast", "revoke", "discord-servers", "discord-viewers"],
+  "web-admin": ["broadcast", "revoke", "monitor", "backups", "jobs", "discord-guilds", "discord-servers", "discord-viewers"],
   "web-overlay": ["broadcast"],
   // Both auto switchers sign with this name: the old TypeScript switcher and its
   // successor, the only one that calls rest-api.

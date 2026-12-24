@@ -4,8 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Badge, Button } from "@repo/ui";
 import { saveCommandRoles } from "@/actions/discord/permissions";
-import type { PickerOption } from "@/lib/discord/options";
-import { MultiPicker } from "@/components/discord/pickers";
+import type { PickerOption } from "@repo/ui/components/discord/options";
+import { MultiPicker } from "@repo/ui/components/discord/pickers";
 import { toastResult } from "@/components/discord/toast-result";
 import { useActionTransition } from "@/hooks/use-action-transition";
 

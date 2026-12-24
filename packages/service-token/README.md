@@ -19,6 +19,15 @@ bun packages/service-token/scripts/generate-keys.ts <folder>
 
 Every service has its own key. Use new keys for every environment. Which service may do what is in `src/policy.ts`.
 
+## A token for one server or one viewer
+
+Tokens with the scope `discord-servers` or `discord-viewers` name what they are for (`guild` or `viewer`), and they work for nothing else. The sender passes the claim, the receiver passes what its request is about:
+
+```ts
+await serviceAuthHeader("discord-servers", { guild: guildId });
+await auth.authorize(header, "discord-servers", guildId);
+```
+
 ## Settings
 
 | Variable | What it is |

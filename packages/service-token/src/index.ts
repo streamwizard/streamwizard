@@ -19,6 +19,7 @@ import {
   isServiceName,
   SCOPE_AUDIENCE,
   serviceMay,
+  TARGET_CLAIM,
   type ServiceAudience,
   type ServiceName,
   type ServiceScope,
@@ -40,14 +41,14 @@ export {
 export { type ServiceJwk } from "./signing-jwk";
 export { createServiceAuth, type ServiceAuth, type ServiceAuthConfig, type ServiceAuthResult } from "./service-auth";
 
-/** Extra claims a token can carry, e.g. `node` on an ingest-node token. */
+/** Extra claims a token can carry, e.g. `node` on an ingest-node token or `guild` on a discord-servers one. */
 export type ServiceTokenClaims = Record<string, string>;
 
 /** Claims the token format owns; extra claims can't replace them. */
 const RESERVED_CLAIMS = new Set(["iss", "aud", "sub", "iat", "exp", "nbf", "jti", "scope", "env"]);
 
 /** Scopes whose tokens must name something, and which claim does it. */
-const REQUIRED_CLAIM: Partial<Record<ServiceScope, string>> = { "ingest-node": "node" };
+const REQUIRED_CLAIM: Partial<Record<ServiceScope, string>> = { "ingest-node": "node", ...TARGET_CLAIM };
 
 function checkRequiredClaim(scope: ServiceScope, claims: ServiceTokenClaims): void {
   const name = REQUIRED_CLAIM[scope];
@@ -119,10 +120,10 @@ export async function signServiceToken(scope: ServiceScope, claims: ServiceToken
 /**
  * The Authorization header for one service call: a fresh service token when
  * this service has WS_SERVICE_SIGNING_JWK, else null (those calls are off
- * here).
+ * here). `claims` as in signServiceToken.
  */
-export async function serviceAuthHeader(scope: ServiceScope): Promise<string | null> {
-  if (process.env.WS_SERVICE_SIGNING_JWK) return `Bearer ${await signServiceToken(scope)}`;
+export async function serviceAuthHeader(scope: ServiceScope, claims?: ServiceTokenClaims): Promise<string | null> {
+  if (process.env.WS_SERVICE_SIGNING_JWK) return `Bearer ${await signServiceToken(scope, claims)}`;
   return null;
 }
 

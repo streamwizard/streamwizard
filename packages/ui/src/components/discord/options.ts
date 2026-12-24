@@ -11,6 +11,8 @@ export interface PickerOption {
   group?: string;
   /** Role colour as a CSS hex string, when the role has one. */
   color?: string;
+  /** Why it can't be picked. The option is still listed, greyed out. */
+  disabledReason?: string;
 }
 
 export function toChannelOptions(channels: DiscordChannel[], kinds: ChannelKind[]): PickerOption[] {
@@ -44,12 +46,14 @@ export function toChannelOptions(channels: DiscordChannel[], kinds: ChannelKind[
     });
 }
 
-export function toRoleOptions(roles: DiscordRole[]): PickerOption[] {
+/** Highest role first. `whyNot` says why a role can't be picked here, or null when it can. */
+export function toRoleOptions(roles: DiscordRole[], whyNot?: (role: DiscordRole) => string | null): PickerOption[] {
   return [...roles]
     .sort((a, b) => b.position - a.position)
     .map((role) => ({
       value: role.id,
       label: role.name,
       color: role.color ? `#${role.color.toString(16).padStart(6, "0")}` : undefined,
+      disabledReason: whyNot?.(role) ?? undefined,
     }));
 }

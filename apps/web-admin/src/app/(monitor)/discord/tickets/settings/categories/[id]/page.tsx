@@ -25,7 +25,7 @@ import { TicketCategorySave } from "@/components/discord/tickets/settings/ticket
 import { TicketFormEditor, type TicketFieldDraft } from "@/components/discord/tickets/settings/ticket-form-editor";
 import { TicketOpeningEditor } from "@/components/discord/tickets/settings/ticket-opening-editor";
 import { getBotProfile, getGuildRoles, requireDiscordContext } from "@/lib/discord/api";
-import { toRoleOptions } from "@/lib/discord/options";
+import { toRoleOptions } from "@repo/ui/components/discord/options";
 import { getBuilderThemes } from "@/lib/discord/messages/theme-assets";
 import { emojiForDisplay } from "@/lib/discord/tickets/ticket-options";
 import { PageCrumb } from "@/lib/nav/crumbs";

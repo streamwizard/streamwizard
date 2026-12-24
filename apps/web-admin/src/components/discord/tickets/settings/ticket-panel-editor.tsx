@@ -19,7 +19,8 @@ import { DesktopOnly } from "@/components/shared/page/desktop-only";
 import { MessageBuilder, type BuilderTheme } from "@repo/ui/message-builder";
 import { saveTicketPanelAction } from "@/actions/discord/ticket-design";
 import { uploadBanner } from "@/lib/discord/messages/banner-upload-client";
-import { SaveBar, SettingRow } from "@/components/discord/setting-row";
+import { SaveBar } from "@repo/ui/components/discord/save-bar";
+import { SettingRow } from "@repo/ui/components/discord/setting-row";
 import { toastResult } from "@/components/discord/toast-result";
 import { useActionTransition } from "@/hooks/use-action-transition";
 

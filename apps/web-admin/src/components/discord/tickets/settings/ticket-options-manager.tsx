@@ -30,7 +30,7 @@ import {
 import { SortableList } from "@repo/ui/components/sortable-list";
 import type { DiscordActionResult } from "@/lib/discord/action";
 import type { TicketOptionRemoveResult } from "@/types/discord";
-import type { PickerOption } from "@/lib/discord/options";
+import type { PickerOption } from "@repo/ui/components/discord/options";
 import { emojiForDisplay } from "@/lib/discord/tickets/ticket-options";
 import {
   ResponsiveDialog,
@@ -40,7 +40,7 @@ import {
   ResponsiveDialogHeader,
   ResponsiveDialogTitle,
 } from "@/components/shared/responsive-dialog";
-import { Picker } from "@/components/discord/pickers";
+import { Picker } from "@repo/ui/components/discord/pickers";
 import { MoveMenuItems, TicketRowMenu } from "@/components/discord/ticket-row-menu";
 import { toastResult } from "@/components/discord/toast-result";
 import { useActionTransition } from "@/hooks/use-action-transition";

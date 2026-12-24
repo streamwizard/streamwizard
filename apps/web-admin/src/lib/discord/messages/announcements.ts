@@ -1,5 +1,5 @@
 import { ANNOUNCEMENT_VARIABLES, type Announcement, type ValidateAnnouncementOptions } from "@repo/discord-message";
-import type { ChannelKind } from "@/lib/discord/channel-kind";
+import type { ChannelKind } from "@repo/ui/components/discord/channel-kind";
 
 // What the Announcements pages share. Safe to import from client components: data only.
 

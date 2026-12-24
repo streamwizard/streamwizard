@@ -20,6 +20,7 @@
     "@repo/backups": "workspace:*",
     "@repo/cms": "workspace:*",
     "@repo/discord-api": "workspace:*",
+    "@repo/discord-bot-client": "workspace:*",
     "@repo/discord-message": "workspace:*",
     "@repo/metrics": "workspace:*",
     "@repo/node-token": "workspace:*",

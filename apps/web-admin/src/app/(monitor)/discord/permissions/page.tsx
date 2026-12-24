@@ -6,7 +6,7 @@ import { Card, CardContent } from "@repo/ui/components/ui/card";
 import { CommandPermissionList, type CommandView } from "@/components/discord/permissions/command-permission-row";
 import { PageHeader } from "@/components/shared/page/page-header";
 import { getGuildRoles, requireDiscordContext } from "@/lib/discord/api";
-import { toRoleOptions } from "@/lib/discord/options";
+import { toRoleOptions } from "@repo/ui/components/discord/options";
 import { env } from "@/lib/env";
 
 export const dynamic = "force-dynamic";

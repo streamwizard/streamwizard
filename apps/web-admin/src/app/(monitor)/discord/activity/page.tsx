@@ -3,7 +3,7 @@ import { getActivitySettings, getIgnoredChannelIds } from "@repo/supabase/querie
 import { ActivityForm } from "@/components/discord/activity/activity-form";
 import { PageHeader } from "@/components/shared/page/page-header";
 import { getGuildChannels, requireDiscordContext } from "@/lib/discord/api";
-import { toChannelOptions } from "@/lib/discord/options";
+import { toChannelOptions } from "@repo/ui/components/discord/options";
 
 export const dynamic = "force-dynamic";
 

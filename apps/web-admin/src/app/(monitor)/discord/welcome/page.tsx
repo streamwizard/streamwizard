@@ -3,7 +3,7 @@ import { getGuildSettings } from "@repo/supabase/queries/discord/discord";
 import { WelcomeForm } from "@/components/discord/welcome/welcome-form";
 import { PageHeader } from "@/components/shared/page/page-header";
 import { getGuild, getGuildChannels, getGuildRoles, requireDiscordContext } from "@/lib/discord/api";
-import { toChannelOptions, toRoleOptions } from "@/lib/discord/options";
+import { toChannelOptions, toRoleOptions } from "@repo/ui/components/discord/options";
 
 export const dynamic = "force-dynamic";
 

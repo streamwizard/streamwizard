@@ -10,7 +10,7 @@ import { TwitchLink } from "@/components/discord/live/twitch-link";
 import { DataList } from "@/components/shared/data-list";
 import { PageHeader } from "@/components/shared/page/page-header";
 import { getGuildChannels, getGuildRoles, requireDiscordContext } from "@/lib/discord/api";
-import { toChannelOptions, toRoleOptions } from "@/lib/discord/options";
+import { toChannelOptions, toRoleOptions } from "@repo/ui/components/discord/options";
 import { LocalTime } from "@/components/shared/local-time";
 
 export const dynamic = "force-dynamic";

@@ -30,6 +30,14 @@
       "types": "./src/components/overlay/types/*.ts",
       "default": "./src/components/overlay/types/*.ts"
     },
+    "./components/discord/channel-kind": {
+      "types": "./src/components/discord/channel-kind.ts",
+      "default": "./src/components/discord/channel-kind.ts"
+    },
+    "./components/discord/options": {
+      "types": "./src/components/discord/options.ts",
+      "default": "./src/components/discord/options.ts"
+    },
     "./components/*": {
       "types": "./src/components/*.tsx",
       "default": "./src/components/*.tsx"
@@ -45,6 +53,7 @@
     "@dnd-kit/modifiers": "^9.0.0",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
+    "@repo/discord-api": "workspace:*",
     "@repo/discord-message": "workspace:*",
     "@repo/fonts": "workspace:*",
     "@repo/schemas": "workspace:*",

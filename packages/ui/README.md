@@ -12,6 +12,7 @@ The buttons, dialogs, forms and overlay widgets our apps share. Built with [shad
 | `@repo/ui/overlay-schemas` | The settings each widget has |
 | `@repo/ui/chat` | The chat view |
 | `@repo/ui/message-builder` | The Discord message builder |
+| `@repo/ui/components/discord/<name>` | What the Discord settings pages are made of: `pickers` for channels and roles, `setting-row`, `save-bar`. On the server, `options` makes the lists for the pickers |
 
 The widgets here only draw. The apps get the data and pass it in, so the editor and the real overlay always look the same.
 

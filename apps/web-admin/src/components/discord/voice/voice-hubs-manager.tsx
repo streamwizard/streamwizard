@@ -31,7 +31,7 @@ import {
   updateVoiceHubAction,
 } from "@/actions/discord/voice";
 import type { VoiceHubFormInput } from "@/schemas/discord";
-import type { PickerOption } from "@/lib/discord/options";
+import type { PickerOption } from "@repo/ui/components/discord/options";
 import {
   ResponsiveDialog,
   ResponsiveDialogContent,
@@ -40,7 +40,7 @@ import {
   ResponsiveDialogHeader,
   ResponsiveDialogTitle,
 } from "@/components/shared/responsive-dialog";
-import { MultiPicker, Picker } from "@/components/discord/pickers";
+import { MultiPicker, Picker } from "@repo/ui/components/discord/pickers";
 import { TicketRowMenu } from "@/components/discord/ticket-row-menu";
 import { toastResult } from "@/components/discord/toast-result";
 import { useActionTransition } from "@/hooks/use-action-transition";

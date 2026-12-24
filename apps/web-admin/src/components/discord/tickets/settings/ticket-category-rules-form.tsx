@@ -5,9 +5,9 @@ import Link from "next/link";
 import { Badge, Card, CardContent, CardDescription, CardHeader, CardTitle, Input, NativeSelect, NativeSelectOption, Switch } from "@repo/ui";
 import { saveTicketCategoryRulesAction } from "@/actions/discord/ticket-config";
 import type { TicketCategoryRulesInput } from "@/schemas/discord";
-import type { PickerOption } from "@/lib/discord/options";
-import { MultiPicker } from "@/components/discord/pickers";
-import { SettingRow } from "@/components/discord/setting-row";
+import type { PickerOption } from "@repo/ui/components/discord/options";
+import { MultiPicker } from "@repo/ui/components/discord/pickers";
+import { SettingRow } from "@repo/ui/components/discord/setting-row";
 import { useCategorySavePart } from "@/components/discord/tickets/settings/ticket-category-save";
 
 interface TicketCategoryRulesFormProps {

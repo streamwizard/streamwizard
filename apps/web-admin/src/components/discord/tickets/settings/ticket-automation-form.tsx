@@ -28,7 +28,8 @@ import {
 } from "@repo/ui";
 import { saveTicketAutomation } from "@/actions/discord/ticket-settings";
 import type { TicketAutomationInput } from "@/schemas/discord";
-import { SaveBar, SettingRow } from "@/components/discord/setting-row";
+import { SaveBar } from "@repo/ui/components/discord/save-bar";
+import { SettingRow } from "@repo/ui/components/discord/setting-row";
 import { toastResult } from "@/components/discord/toast-result";
 import { useActionTransition } from "@/hooks/use-action-transition";
 

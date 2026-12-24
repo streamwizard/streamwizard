@@ -5,7 +5,7 @@ import { TicketsForm } from "@/components/discord/tickets/settings/tickets-form"
 import { StatCard } from "@/components/shared/stat-card";
 import { StatGrid } from "@/components/shared/stat-grid";
 import { getGuildChannels, getGuildRoles, requireDiscordContext } from "@/lib/discord/api";
-import { toChannelOptions, toRoleOptions } from "@/lib/discord/options";
+import { toChannelOptions, toRoleOptions } from "@repo/ui/components/discord/options";
 
 export const dynamic = "force-dynamic";
 

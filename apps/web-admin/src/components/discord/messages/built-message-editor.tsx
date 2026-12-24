@@ -20,9 +20,9 @@ import {
   channelNameFor,
 } from "@/lib/discord/messages/built-messages";
 import { uploadBanner } from "@/lib/discord/messages/banner-upload-client";
-import type { PickerOption } from "@/lib/discord/options";
+import type { PickerOption } from "@repo/ui/components/discord/options";
 import { DeleteBuiltMessageButton } from "@/components/discord/messages/built-message-delete";
-import { Picker } from "@/components/discord/pickers";
+import { Picker } from "@repo/ui/components/discord/pickers";
 import { useActionTransition } from "@/hooks/use-action-transition";
 
 const CREATE = "__create__";

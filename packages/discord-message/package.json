@@ -11,6 +11,22 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./alerts": {
+      "types": "./src/alerts.ts",
+      "default": "./src/alerts.ts"
+    },
+    "./recap": {
+      "types": "./src/recap.ts",
+      "default": "./src/recap.ts"
+    },
+    "./clips": {
+      "types": "./src/clips.ts",
+      "default": "./src/clips.ts"
+    },
+    "./welcome": {
+      "types": "./src/welcome.ts",
+      "default": "./src/welcome.ts"
+    },
     "./assets/themes/*": "./assets/themes/*"
   },
   "scripts": {
@@ -18,6 +34,8 @@
     "test": "bun test --isolate"
   },
   "dependencies": {
+    "@repo/discord-api": "workspace:*",
+    "@repo/schemas": "workspace:*",
     "zod": "^4.6.7"
   },
   "devDependencies": {

@@ -7,7 +7,7 @@ import {
 } from "@repo/supabase/queries/tickets/config";
 import { TicketCategoriesManager } from "@/components/discord/tickets/settings/ticket-categories-manager";
 import { getGuildChannels, requireDiscordContext } from "@/lib/discord/api";
-import { toChannelOptions } from "@/lib/discord/options";
+import { toChannelOptions } from "@repo/ui/components/discord/options";
 
 export const dynamic = "force-dynamic";
 

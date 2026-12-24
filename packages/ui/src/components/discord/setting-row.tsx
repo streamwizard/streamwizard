@@ -1,4 +1,5 @@
-import { Label } from "@repo/ui/components/ui/label";
+import type { ReactNode } from "react";
+import { Label } from "../ui/label";
 
 /** One labelled setting: label and hint on the left, control on the right. Stacks when its own
  * column is narrow (a phone, or a tablet with the sidebar open), not just on a small screen. */
@@ -10,8 +11,8 @@ export function SettingRow({
 }: {
   htmlFor?: string;
   label: string;
-  hint?: React.ReactNode;
-  children: React.ReactNode;
+  hint?: ReactNode;
+  children: ReactNode;
 }) {
   return (
     <div className="@container py-3 first:pt-0 last:pb-0">
@@ -25,7 +26,3 @@ export function SettingRow({
     </div>
   );
 }
-
-// The save bar moved next to the other shared widgets; re-exported so the
-// settings forms keep importing both from here.
-export { SaveBar } from "@/components/shared/page/save-bar";

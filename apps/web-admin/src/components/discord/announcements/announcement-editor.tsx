@@ -56,11 +56,11 @@ import {
   toLocalInputValue,
 } from "@/lib/discord/messages/announcements";
 import { uploadBanner } from "@/lib/discord/messages/banner-upload-client";
-import type { PickerOption } from "@/lib/discord/options";
+import type { PickerOption } from "@repo/ui/components/discord/options";
 import { DeleteAnnouncementButton } from "@/components/discord/announcements/announcement-delete";
 import { AnnouncementPreview } from "@/components/discord/announcements/announcement-preview";
 import { LocalTime } from "@/components/shared/local-time";
-import { Picker } from "@/components/discord/pickers";
+import { Picker } from "@repo/ui/components/discord/pickers";
 import { useActionTransition } from "@/hooks/use-action-transition";
 
 interface AnnouncementEditorProps {
