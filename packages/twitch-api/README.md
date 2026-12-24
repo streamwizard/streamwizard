@@ -15,6 +15,10 @@ console.log(stream ? `${stream.viewer_count} viewers` : "offline");
 
 Each part of the Twitch API has its own client: `api.clips`, `api.videos`, `api.chat`, `api.polls`, `api.ads` and so on. The full list is in [`src/index.ts`](./src/index.ts).
 
+Some reads take up to 100 ids in one call: `streams.getStreamsByIds`, `clips.getClipsByIds`, `subscriptions.getSubscribersAmong`, `moderation.getVipsAmong`, `moderation.getModeratorsAmong`, `search.lookupUsers` and `search.lookupGames`. With more ids, call them in chunks. They throw when Twitch doesn't answer, so an id that is missing from the result never stands for a failed call.
+
+`followers.getFollowInfo` checks one follower (Twitch takes no list there), and `schedule.getUpcoming` reads what is planned on a channel.
+
 ## Settings
 
 | Variable | What it is |

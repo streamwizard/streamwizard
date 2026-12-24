@@ -1,4 +1,5 @@
 import { TwitchApiBaseClient } from "./base-client";
+import { assertIdCount, listIn, repeatedParams } from "./id-list";
 
 export interface ChannelSearchResult {
   broadcaster_language: string;
@@ -62,28 +63,22 @@ export class TwitchSearchClient extends TwitchApiBaseClient {
     return response.data.data?.[0];
   }
 
-  /**
-   * Look up up to 100 Twitch users in one call — Helix's own per-request cap.
-   * Callers with more ids should chunk; this throws rather than silently
-   * truncating, because a partial user map renders as missing avatars.
-   */
   /** One user by login name, or undefined when there is none. */
   async lookupUserByLogin(login: string): Promise<TwitchUser | undefined> {
     const response = await this.appApi().get<{ data: TwitchUser[] }>("/users", { params: { login } });
     return response.data.data[0];
   }
 
+  /**
+   * Look up up to 100 Twitch users in one call — Helix's own per-request cap.
+   * Callers with more ids should chunk; this throws rather than silently
+   * truncating, because a partial user map renders as missing avatars.
+   */
   async lookupUsers(userIds: string[]): Promise<TwitchUser[]> {
     if (userIds.length === 0) return [];
-    if (userIds.length > 100) {
-      throw new Error(`lookupUsers accepts at most 100 ids, got ${userIds.length}`);
-    }
-    const response = await this.appApi().get("/users", {
-      params: { id: userIds },
-      // Helix wants `id=a&id=b`; axios would otherwise emit `id[]=a&id[]=b`.
-      paramsSerializer: { indexes: null },
-    });
-    return response.data.data ?? [];
+    assertIdCount("lookupUsers", userIds);
+    const response = await this.appApi().get("/users", { params: { id: userIds }, paramsSerializer: repeatedParams });
+    return listIn("lookupUsers", response.data);
   }
 
   /** Look up a Twitch game/category by its numeric game ID. */
@@ -95,13 +90,8 @@ export class TwitchSearchClient extends TwitchApiBaseClient {
   /** Look up up to 100 Twitch games/categories in one call. */
   async lookupGames(gameIds: string[]): Promise<TwitchGame[]> {
     if (gameIds.length === 0) return [];
-    if (gameIds.length > 100) {
-      throw new Error(`lookupGames accepts at most 100 ids, got ${gameIds.length}`);
-    }
-    const response = await this.appApi().get("/games", {
-      params: { id: gameIds },
-      paramsSerializer: { indexes: null },
-    });
-    return response.data.data ?? [];
+    assertIdCount("lookupGames", gameIds);
+    const response = await this.appApi().get("/games", { params: { id: gameIds }, paramsSerializer: repeatedParams });
+    return listIn("lookupGames", response.data);
   }
 }

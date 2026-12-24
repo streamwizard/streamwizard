@@ -1,4 +1,5 @@
 import { TwitchApiBaseClient } from "./base-client";
+import { assertIdCount, listIn, repeatedParams } from "./id-list";
 import type { Stream, GetStreamsParams, GetStreamsResponse } from "@repo/types/helix";
 
 interface GetStreamKeyResponse {
@@ -41,15 +42,18 @@ export class TwitchStreamsClient extends TwitchApiBaseClient {
     }
 
     /**
-     * Get a list of streams with full filtering and pagination support
-     * @param params - Parameters for filtering and pagination
-     * @returns Response containing array of streams and pagination info
+     * The live streams of up to 100 channels in one call, with the app token.
+     * A channel that isn't in the answer is offline, or its stream is one that
+     * Twitch keeps out of its lists. Throws when Twitch doesn't answer.
      */
-    async getStreams(params?: GetStreamsParams): Promise<GetStreamsResponse> {
-        const response = await this.clientApi().get<GetStreamsResponse>(`/streams`, {
-            params: params,
+    async getStreamsByIds(broadcasterIds: string[]): Promise<Stream[]> {
+        if (broadcasterIds.length === 0) return [];
+        assertIdCount("getStreamsByIds", broadcasterIds);
+        const response = await this.appApi().get<GetStreamsResponse>(`/streams`, {
+            params: { user_id: broadcasterIds, type: "live", first: 100 },
+            paramsSerializer: repeatedParams,
         });
-        return response.data;
+        return listIn("getStreamsByIds", response.data);
     }
 
     /**
