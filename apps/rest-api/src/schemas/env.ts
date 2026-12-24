@@ -185,10 +185,12 @@ export const envSchema = z.object({
 
   // rest-api's own private node-token key (@repo/node-token, one per signer;
   // see its README). Account deletion signs instances:delete tokens with it to destroy
-  // the user's Cloud OBS instances on their nodes. Secret; it never goes to a
-  // node (GET /api/obs-nodes/me sends only NODE_TOKEN_PUBLIC_JWKS). Optional:
-  // without it the storage sweep removes what deletion leaves behind, where
-  // OBS_STORAGE_SWEEP_ENABLED turns that on.
+  // the user's Cloud OBS instances on their nodes; the StreamWizard Live app's
+  // Cloud OBS signs instances:control (start) and obs:command. Secret; it never
+  // goes to a node (GET /api/obs-nodes/me sends only NODE_TOKEN_PUBLIC_JWKS).
+  // Optional: without it the storage sweep removes what deletion leaves behind,
+  // where OBS_STORAGE_SWEEP_ENABLED turns that on, and the app can't start or
+  // steer Cloud OBS.
   NODE_TOKEN_SIGNING_JWK: z.string().min(1).optional(),
 
   // Public halves of the node-token keys (@repo/node-token) as a JWKS,

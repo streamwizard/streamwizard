@@ -5,8 +5,8 @@
 // scopes listed here. A node checks tokens itself (obs-instance-manager), so
 // its copy of this table has to match.
 
-/** Scopes a streamer's token can carry. */
-export const USER_NODE_SCOPES = [
+/** Scopes a streamer's browser can ask web-streamwizard for. */
+export const BROWSER_NODE_SCOPES = [
   "instances:create",
   "instances:read",
   "instances:control",
@@ -15,9 +15,17 @@ export const USER_NODE_SCOPES = [
   "ws-ticket",
 ] as const;
 
+/**
+ * Scopes a streamer's token can carry. `obs:command` sends one obs-websocket
+ * request to a running instance. Only rest-api signs it, for the requests it
+ * lists itself, so it is not one a browser can ask for.
+ */
+export const USER_NODE_SCOPES = [...BROWSER_NODE_SCOPES, "obs:command"] as const;
+
 /** Scopes only web-admin mints, always with role "admin". */
 export const ADMIN_NODE_SCOPES = ["admin:instances", "admin:ws-ticket"] as const;
 
+export type BrowserNodeScope = (typeof BROWSER_NODE_SCOPES)[number];
 export type UserNodeScope = (typeof USER_NODE_SCOPES)[number];
 export type AdminNodeScope = (typeof ADMIN_NODE_SCOPES)[number];
 export type NodeTokenScope = UserNodeScope | AdminNodeScope;
@@ -49,9 +57,10 @@ export const NODE_TOKEN_SIGNER_POLICY: Record<
 > = {
   "web-admin": { role: "admin", scopes: ADMIN_NODE_SCOPES },
   // What a signed-in streamer does, plus their own account deletion (teardown.ts).
-  "web-streamwizard": { role: "user", scopes: USER_NODE_SCOPES },
-  // Account deletions rest-api runs itself (teardown.ts).
-  "rest-api": { role: "user", scopes: ["instances:delete"] },
+  "web-streamwizard": { role: "user", scopes: BROWSER_NODE_SCOPES },
+  // Account deletions rest-api runs itself (teardown.ts), and Cloud OBS for the
+  // StreamWizard Live app: starting an instance and sending requests to its OBS.
+  "rest-api": { role: "user", scopes: ["instances:control", "instances:delete", "obs:command"] },
 };
 
 export function signerMay(signer: NodeTokenSigner, role: NodeTokenRole, scope: NodeTokenScope): boolean {

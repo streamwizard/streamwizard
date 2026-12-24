@@ -5,7 +5,7 @@ import { tryAuthContext } from "@/lib/auth";
 import { getCloudObsAccess, NO_CLOUD_OBS_PLAN } from "@/lib/obs/cloud-obs-access";
 import { createAdminClient } from "@repo/supabase/next/admin";
 import { getInstanceNode } from "@repo/supabase/queries/obs-nodes/instances";
-import { signNodeToken, type UserNodeScope } from "@repo/node-token";
+import { signNodeToken, type BrowserNodeScope } from "@repo/node-token";
 import { planRefusal } from "@/lib/plan-refusal";
 import { mintNodeTokenSchema } from "@/schemas/obs";
 
@@ -20,7 +20,7 @@ import { mintNodeTokenSchema } from "@/schemas/obs";
 // checked again on the node, so a past_due user can still stop theirs.
 export async function mintNodeTokenAction(
   instanceId: string,
-  scope: UserNodeScope,
+  scope: BrowserNodeScope,
 ): Promise<{ data: { token: string } | null; error: string | null }> {
   const ctx = await tryAuthContext();
   if (!ctx) return { data: null, error: "Unauthenticated" };
