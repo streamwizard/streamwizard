@@ -1,35 +1,19 @@
 import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
-import { upsertClips } from "@repo/supabase/queries/clips/clips";
 import { getLiveBroadcasters, markBroadcasterOffline } from "@repo/supabase/queries/stream/live-status";
-import { getVodVideoIdByStreamId, setVodVideoId } from "@repo/supabase/queries/stream/vods";
-import { getUserPreferencesByUserId } from "@repo/supabase/queries/users/user";
 import { insertViewerCount } from "@repo/supabase/queries/stream/viewer-counts";
 import { TwitchApi } from "@repo/twitch-api";
 import { backgroundWork } from "@/lib/background-work";
 import type { Job } from "@/lib/interval-job";
-import { formatClipsForDB } from "@/modules/streams/clip-sync";
 import { finishStream } from "@/modules/streams/finish-stream";
-import { findVideoIdForStream } from "@/modules/streams/stream-video";
+import { pullLiveClips } from "@/modules/streams/live-clips";
+import { StreamOver, type LiveRound, type LiveStream, type LiveStreamRecord } from "@/modules/streams/live-round";
+import { attachLiveVideo } from "@/modules/streams/live-video";
 
 /**
  * Polling interval in milliseconds (5 minutes)
  */
 const POLLING_INTERVAL_MS = 5 * 60 * 1000;
-
-/**
- * Pages of 100 clips fetched per tick. Each tick only asks for clips created
- * since the previous pull (plus overlap), so one page is the normal case; the
- * cap keeps a runaway stream from turning a tick into a full sync.
- */
-const MAX_CLIP_PAGES_PER_TICK = 5;
-
-/**
- * How far the clip window reaches back before the previous pull. Twitch
- * indexes a new clip into Get Clips minutes after it is made, so a clip
- * created just before a pull may only show up on the next one.
- */
-const CLIP_WINDOW_OVERLAP_MS = 15 * 60 * 1000;
 
 /**
  * Helix /streams occasionally omits a live channel for a single request. Only
@@ -38,67 +22,37 @@ const CLIP_WINDOW_OVERLAP_MS = 15 * 60 * 1000;
 const MAX_CONSECUTIVE_STREAM_MISSES = 3;
 
 /**
- * How many ticks look for the stream's archive video when the row was created
- * without one. Helix lists the archive within minutes of go-live, so 30
- * minutes covers that; after the budget a VODs-off channel costs nothing
- * more, and stream.offline makes one last attempt.
+ * What a round does after the viewer sample, each with its Sentry context.
+ * None of them can cost the sample or the step after it. The video goes first,
+ * so the clips of the same round can link to it.
  */
-const MAX_VIDEO_ID_LOOKUPS = 6;
+const EXTRA_STEPS: [string, (round: LiveRound) => Promise<void>][] = [
+  ["viewer-count-poller.video-id", attachLiveVideo],
+  ["viewer-count-poller.clips", pullLiveClips],
+];
 
-/** A stream to poll, and whose it is. */
-export interface PolledStream {
-  broadcasterId: string;
-  /** The StreamWizard user whose channel it is. */
-  userId: string;
-  streamId: string;
-  /**
-   * The Twitch archive video, null when stream.online found none, undefined
-   * when unknown (resume after a restart).
-   */
-  videoId?: string | null;
-}
-
-type PollerState = {
+interface PolledStream extends LiveStreamRecord {
   intervalId: NodeJS.Timeout;
-  userId: string;
-  streamId: string;
-  /** Bumped on every start; a tick carrying an older value must not write. */
-  generation: number;
   consecutiveMisses: number;
   /** When the current run of misses began; the best end time we have when stream.offline never came. */
   missingSince: Date | null;
-  /** End of the last successful clip pull; null until the first one lands. */
-  lastClipPullAt: Date | null;
-  /**
-   * Twitch archive video for this stream. null = known missing, keep
-   * looking; undefined = not read from the database yet (resume after a
-   * restart).
-   */
-  videoId: string | null | undefined;
-  videoLookupsLeft: number;
-};
+}
 
 /**
  * ViewerCountPoller manages periodic polling of viewer counts for active streams.
  * It starts polling when a stream goes online and stops when it goes offline.
  * When Twitch no longer lists the stream but stream.offline never came, or
  * couldn't clear the live row, the poller ends the stream itself.
- *
- * Each tick also pulls the clips made since the previous tick and upserts
- * them, so the dashboard and clip widgets see new clips while live. There is no
- * EventSub for clip creation. The full sync on stream.offline stays the
- * reconciliation pass: view counts and vod_offset lag on Twitch for minutes
- * after a clip is made, and this poller never re-reads older clips.
  */
 class ViewerCountPoller implements Job {
   readonly name = "viewer-count-poller";
-  private activePollers = new Map<string, PollerState>();
-  private nextGeneration = 0;
+  private activePollers = new Map<string, PolledStream>();
 
   /**
    * Start polling viewer counts for a broadcaster's stream
    */
-  startPolling({ broadcasterId, userId, streamId, videoId }: PolledStream): void {
+  startPolling(stream: LiveStream): void {
+    const { broadcasterId, streamId } = stream;
     const existing = this.activePollers.get(broadcasterId);
 
     if (existing?.streamId === streamId) {
@@ -119,38 +73,23 @@ class ViewerCountPoller implements Job {
 
     console.log(`[ViewerCountPoller] Starting polling for broadcaster ${broadcasterId}, stream ${streamId}`);
 
-    const generation = ++this.nextGeneration;
-
-    const intervalId = setInterval(() => {
-      backgroundWork.run(
-        "viewer-count-poller.tick",
-        this.tick(broadcasterId, generation).catch((error) =>
-          reportError(error, "viewer-count-poller.tick", { userId, streamId }),
-        ),
-        { userId, streamId },
-      );
-    }, POLLING_INTERVAL_MS);
-
-    this.activePollers.set(broadcasterId, {
-      intervalId,
-      userId,
-      streamId,
-      generation,
+    const polled: PolledStream = {
+      ...stream,
+      intervalId: setInterval(() => this.runRound("viewer-count-poller.tick", polled), POLLING_INTERVAL_MS),
       consecutiveMisses: 0,
       missingSince: null,
+      videoLookups: 0,
       lastClipPullAt: null,
-      videoId,
-      videoLookupsLeft: MAX_VIDEO_ID_LOOKUPS,
-    });
+    };
+    this.activePollers.set(broadcasterId, polled);
 
     // Record initial viewer count immediately
-    backgroundWork.run(
-      "viewer-count-poller.start",
-      this.tick(broadcasterId, generation).catch((error) =>
-        reportError(error, "viewer-count-poller.start", { userId, streamId }),
-      ),
-      { userId, streamId },
-    );
+    this.runRound("viewer-count-poller.start", polled);
+  }
+
+  private runRound(context: string, polled: PolledStream): void {
+    const { broadcasterId, userId, streamId } = polled;
+    backgroundWork.run(context, this.tick(broadcasterId, polled), { userId, streamId });
   }
 
   /**
@@ -218,20 +157,15 @@ class ViewerCountPoller implements Job {
   }
 
   /**
-   * One polling round: viewer sample, then clip pull. Public so tests can
+   * One polling round: viewer sample, then the extra steps. Public so tests can
    * drive it without timers; the interval is the only production caller.
    *
-   * `generation` ties the round to the start call that scheduled it. After
-   * stopPolling (or a restart for a new stream) a round still awaiting Twitch
-   * or the database must not write, or its stale data lands on top of the
-   * full sync that stream.offline just ran.
+   * `polled` ties the round to the start call that scheduled it: once polling
+   * stopped, or started again for a new stream, the round writes nothing more.
    */
-  async tick(broadcasterId: string, generation?: number): Promise<void> {
-    generation ??= this.activePollers.get(broadcasterId)?.generation;
-    if (generation === undefined) return;
-    const state = this.current(broadcasterId, generation);
-    if (!state) return;
-    const { userId, streamId } = state;
+  async tick(broadcasterId: string, polled = this.activePollers.get(broadcasterId)): Promise<void> {
+    if (!polled || !this.isCurrent(polled)) return;
+    const { streamId } = polled;
 
     try {
       const twitchApi = new TwitchApi(broadcasterId);
@@ -239,21 +173,21 @@ class ViewerCountPoller implements Job {
       // needs a new sign-in must still be seen going offline.
       const stream = await twitchApi.streams.getStreamWithAppToken(broadcasterId);
 
-      if (!this.current(broadcasterId, generation)) return;
+      if (!this.isCurrent(polled)) return;
 
       if (!stream) {
-        state.consecutiveMisses++;
-        state.missingSince ??= new Date();
-        if (state.consecutiveMisses >= MAX_CONSECUTIVE_STREAM_MISSES) {
+        polled.consecutiveMisses++;
+        polled.missingSince ??= new Date();
+        if (polled.consecutiveMisses >= MAX_CONSECUTIVE_STREAM_MISSES) {
           console.log(
             `[ViewerCountPoller] Stream not found for ${broadcasterId} ` +
-              `${state.consecutiveMisses} times in a row, ending the stream`,
+              `${polled.consecutiveMisses} times in a row, ending the stream`,
           );
-          await this.endStream(broadcasterId, generation, state.missingSince, twitchApi);
+          await this.endStream(polled, polled.missingSince, twitchApi);
         } else {
           console.log(
             `[ViewerCountPoller] Stream not found for ${broadcasterId} ` +
-              `(miss ${state.consecutiveMisses}/${MAX_CONSECUTIVE_STREAM_MISSES}), keeping poller`,
+              `(miss ${polled.consecutiveMisses}/${MAX_CONSECUTIVE_STREAM_MISSES}), keeping poller`,
           );
         }
         return;
@@ -266,20 +200,20 @@ class ViewerCountPoller implements Job {
           `[ViewerCountPoller] Stream id changed for ${broadcasterId} ` +
             `(${streamId} -> ${stream.id}), ending the old stream`,
         );
-        await this.endStream(broadcasterId, generation, state.missingSince ?? new Date(), twitchApi);
+        await this.endStream(polled, polled.missingSince ?? new Date(), twitchApi);
         return;
       }
 
-      state.consecutiveMisses = 0;
-      state.missingSince = null;
+      polled.consecutiveMisses = 0;
+      polled.missingSince = null;
+
+      const round = this.roundFor(polled, twitchApi, new Date(stream.started_at));
 
       // Calculate offset from stream start
-      const streamStartedAt = new Date(stream.started_at);
-      const now = new Date();
-      const offsetSeconds = Math.floor((now.getTime() - streamStartedAt.getTime()) / 1000);
+      const offsetSeconds = Math.floor((round.now.getTime() - round.streamStartedAt.getTime()) / 1000);
 
       // Insert viewer count record
-      await insertViewerCount(supabase, {
+      await insertViewerCount(round.db, {
         stream_id: streamId,
         broadcaster_id: broadcasterId,
         viewer_count: stream.viewer_count,
@@ -287,7 +221,7 @@ class ViewerCountPoller implements Job {
         game_name: stream.game_name || null,
         title: stream.title || null,
         offset_seconds: offsetSeconds,
-        recorded_at: now.toISOString(),
+        recorded_at: round.now.toISOString(),
       });
 
       console.log(
@@ -295,22 +229,12 @@ class ViewerCountPoller implements Job {
           `at offset ${Math.floor(offsetSeconds / 60)}m ${offsetSeconds % 60}s`,
       );
 
-      // Video id first, so the clip pull in this same tick can link its rows
-      // to the archive. Best-effort like the clip pull: never costs the sample.
-      try {
-        await this.backfillVideoId(broadcasterId, generation, twitchApi);
-      } catch (error) {
-        reportError(error, "viewer-count-poller.video-id", { userId, streamId });
-      }
-
-      // Clip pull is best-effort and must never cost the viewer sample above.
-      try {
-        await this.syncLiveClips(broadcasterId, generation, streamStartedAt, now, twitchApi);
-      } catch (error) {
-        reportError(error, "viewer-count-poller.clips", { userId, streamId });
+      for (const [context, step] of EXTRA_STEPS) {
+        if (!this.isCurrent(polled)) return;
+        await step(round).catch((error: unknown) => this.report(error, context, polled));
       }
     } catch (error) {
-      reportError(error, "viewer-count-poller.record", { userId, streamId });
+      this.report(error, "viewer-count-poller.record", polled);
     }
   }
 
@@ -320,139 +244,41 @@ class ViewerCountPoller implements Job {
    * so the next round tries again. A row that was cleared already, or that
    * names a newer stream, needs nothing more than the poller stopping.
    */
-  private async endStream(broadcasterId: string, generation: number, endedAt: Date, twitchApi: TwitchApi): Promise<void> {
-    const state = this.current(broadcasterId, generation);
-    if (!state) return;
-    const { userId, streamId } = state;
+  private async endStream(polled: PolledStream, endedAt: Date, twitchApi: TwitchApi): Promise<void> {
+    const { broadcasterId, userId, streamId } = polled;
 
     const cleared = await markBroadcasterOffline(supabase, broadcasterId, endedAt, streamId);
     // stream.offline or a new stream.online took over while that was written.
-    if (!this.current(broadcasterId, generation)) return;
+    if (!this.isCurrent(polled)) return;
 
     this.stopPolling(broadcasterId);
     if (cleared) await finishStream({ broadcasterId, userId, streamId, endedAt }, twitchApi);
   }
 
-  /**
-   * Upsert the clips created since the previous pull. Writes straight to
-   * `clips`; `twitch_clip_syncs` is left alone on purpose, since every status
-   * flip there posts a clips.sync_* event to the Discord log channel.
-   *
-   * Helix returns clips by view count, not by age, so asking for the whole
-   * stream every tick would let the page cap drop exactly the newest clips.
-   * The window therefore starts at the previous pull minus an overlap, and
-   * only moves forward once every page of a pull has landed.
-   */
-  private async syncLiveClips(
-    broadcasterId: string,
-    generation: number,
-    streamStartedAt: Date,
-    now: Date,
-    twitchApi: TwitchApi,
-  ): Promise<void> {
-    const state = this.current(broadcasterId, generation);
-    if (!state) return;
-    const { userId, streamId } = state;
-
-    // Same opt-out as the sync on stream.offline.
-    const preferences = await getUserPreferencesByUserId(supabase, userId);
-    if (!preferences?.sync_clips_on_end) return;
-
-    const windowStart = clipWindowStart(streamStartedAt, state.lastClipPullAt);
-
-    let cursor: string | undefined;
-    let total = 0;
-    let page = 0;
-
-    for (; page < MAX_CLIP_PAGES_PER_TICK; page++) {
-      const res = await twitchApi.clips.getClips({
-        broadcaster_id: broadcasterId,
-        started_at: windowStart.toISOString(),
-        ended_at: now.toISOString(),
-        first: 100,
-        after: cursor,
-      });
-
-      if (!res.data.length) break;
-
-      const rows = await formatClipsForDB(res.data, userId);
-      if (!this.current(broadcasterId, generation)) return;
-
-      await upsertClips(supabase, rows);
-      total += res.data.length;
-
-      cursor = res.pagination?.cursor;
-      if (!cursor) break;
-    }
-
-    if (page === MAX_CLIP_PAGES_PER_TICK && cursor) {
-      console.warn(
-        `[ViewerCountPoller] Clip page cap hit for stream ${streamId}: ` +
-          `${total} clips in window, rest left to the sync on stream.offline`,
-      );
-    }
-
-    if (!this.current(broadcasterId, generation)) return;
-    state.lastClipPullAt = now;
-
-    if (total > 0) {
-      console.log(`[ViewerCountPoller] Upserted ${total} live clips for ${broadcasterId}, stream ${streamId}`);
-    }
+  /** Whether this is still the stream on the channel: not stopped, and not replaced by a new start. */
+  private isCurrent(polled: PolledStream): boolean {
+    return this.activePollers.get(polled.broadcasterId) === polled;
   }
 
-  /**
-   * Attach the Twitch archive video to a stream row created without one.
-   * Runs at most MAX_VIDEO_ID_LOOKUPS Helix lookups per start; a stream with
-   * VODs off stops costing anything after that.
-   */
-  private async backfillVideoId(broadcasterId: string, generation: number, twitchApi: TwitchApi): Promise<void> {
-    const state = this.current(broadcasterId, generation);
-    if (!state || typeof state.videoId === "string" || state.videoLookupsLeft <= 0) return;
-    const { streamId } = state;
-
-    // After a restart the poller doesn't know whether the row already has one.
-    if (state.videoId === undefined) {
-      const known = await getVodVideoIdByStreamId(supabase, streamId);
-      if (!this.current(broadcasterId, generation)) return;
-      state.videoId = known;
-      if (known) return;
-    }
-
-    state.videoLookupsLeft--;
-    const attempt = MAX_VIDEO_ID_LOOKUPS - state.videoLookupsLeft;
-
-    const videoId = await findVideoIdForStream(twitchApi, broadcasterId, streamId);
-    if (!this.current(broadcasterId, generation)) return;
-
-    if (!videoId) {
-      console.log(
-        `[ViewerCountPoller] No archive video yet for ${broadcasterId}, stream ${streamId} ` +
-          `(lookup ${attempt}/${MAX_VIDEO_ID_LOOKUPS})`,
-      );
-      return;
-    }
-
-    await setVodVideoId(supabase, streamId, videoId);
-    if (!this.current(broadcasterId, generation)) return;
-    state.videoId = videoId;
-    console.log(`[ViewerCountPoller] Attached video ${videoId} to stream ${streamId} for ${broadcasterId}`);
+  /** What the steps of a round get. Its `db` is where every step finds out that the stream is over. */
+  private roundFor(polled: PolledStream, twitchApi: TwitchApi, streamStartedAt: Date): LiveRound {
+    const isCurrent = () => this.isCurrent(polled);
+    return {
+      stream: polled,
+      twitchApi,
+      streamStartedAt,
+      now: new Date(),
+      get db() {
+        if (!isCurrent()) throw new StreamOver();
+        return supabase;
+      },
+    };
   }
 
-  /** The poller state for this broadcaster, if the given generation still owns it. */
-  private current(broadcasterId: string, generation: number): PollerState | undefined {
-    const state = this.activePollers.get(broadcasterId);
-    return state?.generation === generation ? state : undefined;
+  private report(error: unknown, context: string, { userId, streamId }: PolledStream): void {
+    if (error instanceof StreamOver) return;
+    reportError(error, context, { userId, streamId });
   }
-}
-
-/**
- * Start of the clip window for a pull: the previous pull minus the overlap,
- * but never before the stream started.
- */
-export function clipWindowStart(streamStartedAt: Date, lastClipPullAt: Date | null): Date {
-  if (!lastClipPullAt) return streamStartedAt;
-  const overlapped = new Date(lastClipPullAt.getTime() - CLIP_WINDOW_OVERLAP_MS);
-  return overlapped > streamStartedAt ? overlapped : streamStartedAt;
 }
 
 // Export singleton instance

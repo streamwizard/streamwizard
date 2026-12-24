@@ -31,6 +31,7 @@ let upsertFails: boolean;
 let viewerInserts: unknown[];
 let preferences: { sync_clips_on_end: boolean } | null;
 let preferencesFail: boolean;
+let preferencesGate: Promise<void> | null;
 let liveRows: { broadcaster_id: string; stream_id: string; user_id: string }[];
 let reported: string[];
 let formatGate: Promise<void> | null;
@@ -103,6 +104,7 @@ mock.module("@repo/supabase/queries/users/user", () => ({
   ...realUserQueries,
   getUserPreferencesByUserId: async () => {
     if (preferencesFail) throw new Error("db down");
+    if (preferencesGate) await preferencesGate;
     return preferences;
   },
 }));
@@ -127,7 +129,7 @@ mock.module("@repo/twitch-api", () => ({
 const { backgroundWork } = await import("@/lib/background-work");
 
 let poller: typeof import("@/modules/streams/viewer-count-poller").viewerCountPoller;
-let clipWindowStart: typeof import("@/modules/streams/viewer-count-poller").clipWindowStart;
+let clipWindowStart: typeof import("@/modules/streams/live-clips").clipWindowStart;
 
 beforeAll(async () => {
   // A spy, not mock.module: clip-sync.test.ts needs the real module back.
@@ -143,7 +145,7 @@ beforeAll(async () => {
 
   const mod = await import("@/modules/streams/viewer-count-poller");
   poller = mod.viewerCountPoller;
-  clipWindowStart = mod.clipWindowStart;
+  ({ clipWindowStart } = await import("@/modules/streams/live-clips"));
 });
 
 afterAll(() => {
@@ -173,6 +175,7 @@ beforeEach(() => {
   viewerInserts = [];
   preferences = { sync_clips_on_end: true };
   preferencesFail = false;
+  preferencesGate = null;
   liveRows = [];
   reported = [];
   formatGate = null;
@@ -322,6 +325,23 @@ describe("stale ticks", () => {
     await inflight;
 
     expect(upserts).toHaveLength(0);
+    expect(reported).toEqual([]);
+  });
+
+  it("writes no clips when the stream ended while the preference was read", async () => {
+    await start();
+
+    const gate = Promise.withResolvers<void>();
+    preferencesGate = gate.promise;
+    const inflight = poller.tick(BROADCASTER);
+    await settle();
+    poller.stopPolling(BROADCASTER);
+    clipPages = [{ data: clips("c1"), pagination: {} }];
+    gate.resolve();
+    await inflight;
+
+    expect(upserts).toHaveLength(0);
+    expect(reported).toEqual([]);
   });
 
   it("does not write for the old stream after a restart with a new stream id", async () => {
@@ -522,6 +542,7 @@ describe("video id backfill", () => {
     await inflight;
 
     expect(videoIdWrites).toHaveLength(0);
+    expect(reported).toEqual([]);
   });
 
   it("attaches the video before pulling clips in the same tick", async () => {
