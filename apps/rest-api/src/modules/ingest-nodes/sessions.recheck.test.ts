@@ -76,7 +76,7 @@ const call = (method: string, path: string, body?: unknown, key: string | null =
 describe("GET /sessions/:id", () => {
   it("answers a valid session with its current output keys, and only those", async () => {
     const keyId = newKeyId();
-    valid.mockResolvedValue({ user_id: USER, key_id: keyId });
+    valid.mockResolvedValue({ user_id: USER, key_id: keyId, srt_passphrase: null });
     const res = await call("GET", `/sessions/${SESSION}`);
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
@@ -104,7 +104,7 @@ describe("GET /sessions/:id", () => {
   });
 
   it("output keys that can't be read are a 500, never an empty list", async () => {
-    valid.mockResolvedValue({ user_id: USER, key_id: newKeyId() });
+    valid.mockResolvedValue({ user_id: USER, key_id: newKeyId(), srt_passphrase: null });
     outputKeys.mockResolvedValue({ data: null, error: new Error("no key for this id") });
     const res = await call("GET", `/sessions/${SESSION}`);
     expect(res.status).toBe(500);
@@ -130,7 +130,7 @@ describe("POST /sessions that can't open", () => {
   /** The owner of a key of its own. */
   function ownKey() {
     const keyId = newKeyId();
-    owner.mockResolvedValue({ user_id: USER, key_id: keyId, label: "Camera 1", key_prefix: "good-key" });
+    owner.mockResolvedValue({ user_id: USER, key_id: keyId, label: "Camera 1", key_prefix: "good-key", srt_passphrase: null });
     return keyId;
   }
 
