@@ -6,7 +6,7 @@ import type { Intake } from "./intake";
 
 /** Consumes `workflow-events`: matches each event against the streamer's workflows and starts runs. */
 export function createIntakeWorker(intake: Intake, connection: ConnectionOptions, concurrency: number) {
-  return new Worker(
+  const worker = new Worker(
     QUEUES.events,
     async (job: Job) => {
       const started = performance.now();
@@ -28,4 +28,18 @@ export function createIntakeWorker(intake: Intake, connection: ConnectionOptions
     },
     { connection, concurrency, autorun: false },
   );
+  worker.on("failed", reportGivenUp);
+  return worker;
+}
+
+/**
+ * Reports an event that gets no more tries: they are used up, or the engine
+ * stopped twice while it worked on it (BullMQ then fails the job without
+ * calling the worker). A workflow it had not started yet doesn't run for it.
+ */
+export function reportGivenUp(job: Pick<Job, "id" | "data" | "finishedOn"> | undefined, error: Error): void {
+  // BullMQ also says "failed" for a try that is followed by another one.
+  if (!job?.finishedOn) return;
+  const parsed = EventJobSchema.safeParse(job.data);
+  reportError(error, "intake.gave_up", parsed.success ? { userId: parsed.data.userId, event: parsed.data.event.type } : { jobId: job.id });
 }
