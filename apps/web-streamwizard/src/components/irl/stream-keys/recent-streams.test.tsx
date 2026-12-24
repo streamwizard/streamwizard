@@ -24,8 +24,19 @@ function rows(sessions: RecentIngestSession[]): string[][] {
   );
 }
 
-test("a stream shows when, which key, how, how long and its last bitrate", () => {
+test("a stream shows when, which key, how, how long and its average bitrate", () => {
   expect(rows([session({})])).toEqual([["3 Mar, 14:05 UTC", "Phone", "SRT", "1h 2m 9s", "5000 kbps"]]);
+});
+
+test("the bitrate is named for what it is: the average over the stream", () => {
+  const html = renderToStaticMarkup(<RecentStreams sessions={[session({})]} keyLabels={{}} now={NOW} />);
+  expect([...html.matchAll(/<th\s[^>]*>([^<]*)</g)].map((match) => match[1])).toEqual([
+    "Started",
+    "Key",
+    "Type",
+    "Length",
+    "Average bitrate",
+  ]);
 });
 
 test("a deleted key and a missing bitrate are said in words", () => {

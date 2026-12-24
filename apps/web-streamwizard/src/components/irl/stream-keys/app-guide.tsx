@@ -38,8 +38,8 @@ const APPS: { id: string; name: string; steps: string[] }[] = [
     id: "irlpro",
     name: "IRL Pro",
     steps: [
-      "Add an SRT stream, or pick Own Bonding Server (SRTLA) to bond.",
-      "URL: the SRT URL, or the SRTLA URL for bonding.",
+      "Tap the gear, then Connections, then New connection.",
+      "URL: the SRT URL, or the SRTLA URL to bond.",
       "streamid: paste your stream key.",
       "Passphrase on? Paste it in the passphrase field. No such field with an SRTLA URL? Then leave the passphrase off for this key.",
     ],
@@ -75,7 +75,7 @@ export function AppGuide() {
       </CardHeader>
       <CardContent>
         <Tabs defaultValue="larix">
-          <TabsList className="flex h-auto w-full flex-wrap">
+          <TabsList className="flex w-full flex-wrap group-data-[orientation=horizontal]/tabs:h-auto">
             {APPS.map((a) => (
               <TabsTrigger key={a.id} value={a.id} className="text-muted-foreground h-10 md:h-8">
                 {a.name}

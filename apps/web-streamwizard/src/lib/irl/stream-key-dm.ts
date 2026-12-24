@@ -30,7 +30,7 @@ export function streamKeyDmEmbed(
       {
         title: "🔑 Your stream key",
         description: [
-          "**Streaming with the StreamWizard Live app? Just sign in. No key or URL needed.**",
+          "**Streaming with the StreamWizard Live app? Just sign in. The app finds your stream key by itself.**",
           "**Don't share this key. Don't show it on stream.** Anyone with it can stream as you.",
           `Other apps: here is what you need for **${label}**. Tap the key to show it.`,
         ].join("\n\n"),

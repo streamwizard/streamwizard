@@ -7,6 +7,8 @@ test("leads with the Live app, then SRT, SRTLA and the key", () => {
   const embed = streamKeyDmEmbed("Belabox", "abc123", "ingest.example.test", MANAGE).embeds![0]!;
 
   expect(embed.description!.split("\n\n")[0]).toContain("StreamWizard Live app");
+  // The app does use the key: it finds it by itself.
+  expect(embed.description).not.toContain("No key");
   expect(embed.description).toContain("Don't share this key");
   const names = embed.fields!.map((field) => field.name);
   expect(names[0]).toStartWith("SRT URL");

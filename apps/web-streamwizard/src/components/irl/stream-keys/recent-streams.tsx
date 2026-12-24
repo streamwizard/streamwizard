@@ -50,7 +50,7 @@ interface RecentStreamsProps {
   now: number;
 }
 
-/** The user's last few streams from other apps: when, which key, SRT or SRTLA, how long, last bitrate. */
+/** The user's last few streams from other apps: when, which key, SRT or SRTLA, how long, average bitrate. */
 export function RecentStreams({ sessions, keyLabels, now }: RecentStreamsProps) {
   const rows = sessions?.map((session) => cells(session, keyLabels, now));
   return (
@@ -59,15 +59,15 @@ export function RecentStreams({ sessions, keyLabels, now }: RecentStreamsProps) 
         <CardTitle>Recent streams</CardTitle>
         <CardDescription>Your latest streams from other apps, newest first.</CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="@container">
         {!rows ? (
           <p className="text-muted-foreground text-sm">Couldn&apos;t load your recent streams. Refresh the page to try again.</p>
         ) : rows.length === 0 ? (
           <p className="text-muted-foreground text-sm">No streams yet. They show up here after your first one.</p>
         ) : (
           <>
-            {/* Narrow: one stacked entry per stream instead of a table that scrolls sideways. */}
-            <ul className="divide-y text-sm tabular-nums sm:hidden">
+            {/* A narrow card: one stacked entry per stream instead of a table that scrolls sideways. */}
+            <ul className="divide-y text-sm tabular-nums @min-[40rem]:hidden">
               {rows.map((row) => (
                 <li key={row.id} className="space-y-1 py-3 first:pt-0 last:pb-0">
                   <p className="flex justify-between gap-3">
@@ -82,7 +82,7 @@ export function RecentStreams({ sessions, keyLabels, now }: RecentStreamsProps) 
                 </li>
               ))}
             </ul>
-            <div className="hidden sm:block">
+            <div className="hidden @min-[40rem]:block">
               <Table className="tabular-nums">
                 <TableHeader>
                   <TableRow>
@@ -90,7 +90,7 @@ export function RecentStreams({ sessions, keyLabels, now }: RecentStreamsProps) 
                     <TableHead>Key</TableHead>
                     <TableHead>Type</TableHead>
                     <TableHead className="text-right">Length</TableHead>
-                    <TableHead className="text-right">Last bitrate</TableHead>
+                    <TableHead className="text-right">Average bitrate</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
