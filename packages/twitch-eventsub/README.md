@@ -19,3 +19,7 @@ const shards = new ConduitShardManager(handlers, { conduitId, shardCount: 1 });
 - `@repo/twitch-eventsub/subscriptions`: `CONDUIT_SUBSCRIPTIONS` and `WEBHOOK_SUBSCRIPTIONS` (what every connected channel subscribes to, and over which transport), `buildNeededEventSubscriptions(...)` for one channel's create bodies, and `eventSubWebhookCallback(apiUrl)`. web-streamwizard creates them on login; web-admin's /eventsub and /users pages compare against them. Imports only types, so it is safe in a Next bundle.
 
 This package reads no env variables.
+
+## Scripts
+
+- `bun run scripts/generate-widget-event-docs.ts` regenerates `apps/docs/widgets/api/events.mdx`, the list of events a custom widget gets. Run it after a change to the subscriptions or the event schemas; a test fails until you do.

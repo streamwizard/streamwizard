@@ -37,7 +37,6 @@ if (result.success) {
 ## Scripts
 
 - `bun run generate:widget-declarations` regenerates `src/widgets/editor-declarations.ts` from the schemas.
-- `bun run scripts/generate-widget-event-docs.ts` regenerates `apps/docs/widgets/api/events.mdx`.
 - `bun run widget-programs migration <slug> <timestamp>` writes the migration that puts a widget program in the database, `bun run widget-programs check` compares the two.
 
 ## Widget programs

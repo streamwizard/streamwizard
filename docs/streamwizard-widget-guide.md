@@ -61,7 +61,7 @@ addEventListener('onFieldsUpdate', (obj) => {
 });
 ```
 
-The current values are also readable at any time from `StreamWizard.fieldData`. If your widget doesn't listen for this event, the editor reloads the whole widget when a setting changes instead, which restarts your script and clears its state.
+The current values are also in the global `fieldData` (and `StreamWizard.fieldData`, the same object), from the first line of your JS. The global is replaced when a setting changes, not edited in place, so read `fieldData.key` when you need it instead of keeping an old copy. If your widget doesn't listen for this event, the editor reloads the whole widget when a setting changes instead, which restarts your script and clears its state.
 
 ### `onEventReceived`
 
@@ -206,8 +206,8 @@ Two stores, and picking the wrong one is the most common bug in a widget that co
 | Written by | only this widget | this widget, other widgets, and StreamWizard's servers |
 
 ```js
-// Per-widget blob
-const saved = await StreamWizard.state.get().catch(() => null);
+// Per-widget blob. {} before the first save.
+const saved = await StreamWizard.state.get().catch(() => ({}));
 await StreamWizard.state.set({ deaths: 4 });
 
 // Channel-wide keys
@@ -243,7 +243,7 @@ Keys beginning `sys.` belong to StreamWizard and reject writes — a widget that
 
 ### Don't reset on an event
 
-A widget only receives events while it is open. "Reset the counter on `stream.online`" does exactly nothing when the streamer goes live before starting OBS — and the widget then restores last stream's total as if it were this one's.
+A widget only hears about a change while it is open. "Reset the counter when `sys.is_live` turns true" does exactly nothing when the streamer goes live before starting OBS — and the widget then restores last stream's total as if it were this one's.
 
 Record which stream the total belongs to and compare on load:
 
@@ -261,7 +261,7 @@ addEventListener('onWidgetLoad', async () => {
 });
 ```
 
-Keep the event listener too if you want an instant reset while the overlay happens to be open — it's idempotent, so it costs nothing.
+Subscribe to `sys.stream_id` too if you want an instant reset while the overlay happens to be open.
 
 ---
 
@@ -371,7 +371,9 @@ schema. Groups may nest up to five levels deep.
 
 These are the exact strings to use in `if (listener === '...')` checks.
 
-Write them out in full. On stream, `automod.*`, `user.*`, `channel.moderate`, `channel.warning.*`, `channel.suspicious_user.*`, `channel.unban_request.*`, `channel.shield_mode.*` and `channel.chat.user_message_*` only reach a widget whose code has that exact name in it.
+Write them out in full. On stream, `automod.message.hold` and `channel.unban_request.create` only reach a widget whose code has that exact name in it.
+
+Twitch has more events than these. The editor autocompletes them, but StreamWizard doesn't subscribe to them, so they never reach a widget.
 
 ### Channel — core
 | Listener string | Description |
@@ -379,16 +381,12 @@ Write them out in full. On stream, `automod.*`, `user.*`, `channel.moderate`, `c
 | `channel.update` | Stream title / game changed |
 | `channel.follow` | New follower |
 | `channel.subscribe` | New subscriber |
-| `channel.subscription.end` | Subscription ended |
 | `channel.subscription.gift` | Gift subscriptions sent |
 | `channel.subscription.message` | Resub with message |
 | `channel.cheer` | Bits cheered |
 | `channel.raid` | Incoming raid |
-| `channel.ban` | User banned |
-| `channel.unban` | User unbanned |
-| `channel.unban_request.create` | Unban request created |
-| `channel.unban_request.resolve` | Unban request resolved |
-| `channel.bits.use` | Bits used (new bits API) |
+| `channel.ban` | User banned (needs an extra Twitch permission) |
+| `channel.unban_request.create` | Unban request created (needs an extra Twitch permission) |
 | `channel.ad_break.begin` | Ad break started |
 
 ### Chat
@@ -399,9 +397,6 @@ Write them out in full. On stream, `automod.*`, `user.*`, `channel.moderate`, `c
 | `channel.chat.clear` | Chat cleared |
 | `channel.chat.clear_user_messages` | Single user's messages cleared |
 | `channel.chat.notification` | Sub/resub/gift notification in chat |
-| `channel.chat_settings.update` | Chat settings changed |
-| `channel.chat.user_message_hold` | User message held by automod |
-| `channel.chat.user_message_update` | Held message approved/denied |
 
 ### Channel points
 | Listener string | Description |
@@ -411,9 +406,6 @@ Write them out in full. On stream, `automod.*`, `user.*`, `channel.moderate`, `c
 | `channel.channel_points_custom_reward.remove` | Custom reward removed |
 | `channel.channel_points_custom_reward_redemption.add` | Reward redeemed |
 | `channel.channel_points_custom_reward_redemption.update` | Redemption status updated |
-| `channel.channel_points_automatic_reward_redemption.add` | Automatic reward redeemed |
-| `channel.channel_points_automatic_reward_redemption.add/2` | Automatic reward redeemed (v2) |
-| `channel.channel_points_custom_reward_power_up.redemption.add` | Power-up redeemed |
 
 ### Polls & predictions
 | Listener string | Description |
@@ -433,81 +425,35 @@ Write them out in full. On stream, `automod.*`, `user.*`, `channel.moderate`, `c
 | `channel.hype_train.progress` | Hype train progressed |
 | `channel.hype_train.end` | Hype train ended |
 
-### Goals & charity
+### Goals
 | Listener string | Description |
 |----------------|-------------|
 | `channel.goal.begin` | Creator goal started |
 | `channel.goal.progress` | Creator goal progressed |
 | `channel.goal.end` | Creator goal ended |
-| `channel.charity_campaign.donate` | Charity donation |
-| `channel.charity_campaign.start` | Charity campaign started |
-| `channel.charity_campaign.progress` | Charity campaign progressed |
-| `channel.charity_campaign.stop` | Charity campaign ended |
 
 ### Moderation
 | Listener string | Description |
 |----------------|-------------|
-| `channel.moderate` | Moderation action |
-| `channel.moderate/2` | Moderation action (v2) |
-| `channel.moderator.add` | Moderator added |
-| `channel.moderator.remove` | Moderator removed |
-| `channel.vip.add` | VIP added |
-| `channel.vip.remove` | VIP removed |
-| `channel.warning.send` | Warning sent to user |
-| `channel.warning.acknowledge` | Warning acknowledged |
-| `channel.suspicious_user.message` | Suspicious user message |
-| `channel.suspicious_user.update` | Suspicious user updated |
+| `channel.moderator.add` | Moderator added (needs an extra Twitch permission) |
+| `channel.vip.add` | VIP added (needs an extra Twitch permission) |
 
-### Shoutout & shared chat
+### Shoutouts
 | Listener string | Description |
 |----------------|-------------|
 | `channel.shoutout.create` | Shoutout sent |
 | `channel.shoutout.receive` | Shoutout received |
-| `channel.shield_mode.begin` | Shield mode activated |
-| `channel.shield_mode.end` | Shield mode deactivated |
-| `channel.shared_chat.begin` | Shared chat session started |
-| `channel.shared_chat.update` | Shared chat session updated |
-| `channel.shared_chat.end` | Shared chat session ended |
-
-### Stream
-| Listener string | Description |
-|----------------|-------------|
-| `stream.online` | Stream went live |
-| `stream.offline` | Stream ended |
 
 ### Automod
 | Listener string | Description |
 |----------------|-------------|
-| `automod.message.hold` | Message held for review |
-| `automod.message.hold/2` | Message held (v2) |
-| `automod.message.update` | Held message resolved |
-| `automod.message.update/2` | Held message resolved (v2) |
-| `automod.settings.update` | Automod settings changed |
-| `automod.terms.update` | Automod terms updated |
-
-### Guest star
-| Listener string | Description |
-|----------------|-------------|
-| `channel.guest_star_session.begin` | Guest star session started |
-| `channel.guest_star_session.end` | Guest star session ended |
-| `channel.guest_star_guest.update` | Guest star guest updated |
-| `channel.guest_star_settings.update` | Guest star settings updated |
-
-### Other
-| Listener string | Description |
-|----------------|-------------|
-| `conduit.shard.disabled` | Conduit shard disabled |
-| `drop.entitlement.grant` | Drop entitlement granted |
-| `extension.bits_transaction.create` | Extension bits transaction |
-| `user.authorization.grant` | User authorized app |
-| `user.authorization.revoke` | User revoked app |
-| `user.update` | User profile updated |
-| `user.whisper.message` | Whisper message received |
+| `automod.message.hold` | Message held for review (needs an extra Twitch permission) |
 
 ### StreamWizard-specific
 | Listener string | Description |
 |----------------|-------------|
-| `streamwizard.geo` | IRL GPS location update from the phone, or `{ status: "offline" }` when it stops sending |
+| `streamwizard.geo` | A GPS reading, on a GPS overlay that is open on the phone. `{ status: "offline" }` while there is no fix yet |
+| `streamwizard.user_state` | A channel state key changed. `sys.is_live` turns `true` when the stream starts and `false` when it ends. `stream.online` and `stream.offline` don't reach a widget |
 
 ---
 

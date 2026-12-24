@@ -134,8 +134,8 @@ JS. Keys stay flat even inside a group: `fieldData.followText`, never
 Variables are lost whenever the overlay reloads.
 
 - `StreamWizard.state` belongs to this one placed widget:
-  `await StreamWizard.state.get()` returns the saved object or `null`,
-  `await StreamWizard.state.set(obj)` replaces it.
+  `await StreamWizard.state.get()` returns the saved object, or `{}` before
+  the first save. `await StreamWizard.state.set(obj)` replaces it.
 - `StreamWizard.userState` is shared across the whole channel, one key at a
   time: `get(key)`, `getAll()`, `set(key, value)`, `increment(key, amount?)`,
   `delete(key)`, `subscribe(key, cb)` and `onChange(cb)` (the last two return
@@ -164,17 +164,17 @@ Variables are lost whenever the overlay reloads.
 | `channel.raid` | `from_broadcaster_user_name`, `viewers` |
 | `channel.chat.message` | `chatter_user_name`, `message.text`, `message.fragments`, `third_party_emotes?` (7TV/BTTV/FFZ emotes in the message, by name) |
 | `channel.channel_points_custom_reward_redemption.add` | `user_name`, `user_input`, `reward.title`, `reward.cost` |
-| `stream.online` / `stream.offline` | The stream started or ended. |
 | `streamwizard.geo` | `{ status: "connected", payload: { latitude, longitude, altitude, speed, heading, accuracy, timestamp } }` or `{ status: "offline" }`. Speed is in metres per second. |
-| `streamwizard.user_state` | `{ key, value, updatedAt }` whenever channel state changes. |
+| `streamwizard.user_state` | `{ key, value, updatedAt }` whenever channel state changes. `key: "sys.is_live"` tells you the stream started (`true`) or ended (`false`). |
 
 A gift bomb sends one `channel.subscription.gift` and also one
 `channel.subscribe` with `is_gift: true` for every recipient. If you handle
 gifts, skip subscribes where `is_gift` is true or you'll count them twice.
 
-Polls, predictions, hype trains, ad breaks, shoutouts and every other Twitch
-EventSub event arrive the same way, relayed as-is. The full list with exact
-payloads: https://docs.streamwizard.org/widgets/api/events
+Polls, predictions, hype trains, ad breaks, goals and shoutouts arrive the same
+way, relayed from Twitch EventSub as-is. `stream.online` and `stream.offline`
+don't arrive; use `sys.is_live` above. The full list with exact payloads:
+https://docs.streamwizard.org/widgets/api/events
 ````
 
 ## Good to know

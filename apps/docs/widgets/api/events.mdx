@@ -4,7 +4,7 @@ description: "Every event your widget can receive, with its exact payload shape.
 ---
 
 {/* GENERATED FILE - do not edit by hand.
-    Regenerate from packages/schemas: bun run scripts/generate-widget-event-docs.ts */}
+    Regenerate from packages/twitch-eventsub: bun run scripts/generate-widget-event-docs.ts */}
 
 Every event arrives through the `onEventReceived` listener. `detail.listener`
 is the event name below, `detail.event` is the payload. The widget editor
@@ -18,36 +18,45 @@ addEventListener('onEventReceived', (e) => {
 });
 ```
 
-Events prefixed `channel.` and `stream.` are Twitch EventSub payloads,
-relayed as-is. Events prefixed `streamwizard.` come from StreamWizard itself
-(GPS, ingest stats, and other IRL data).
+Events prefixed `streamwizard.` come from StreamWizard itself (GPS, ingest
+stats, and other IRL data). The rest are Twitch EventSub payloads, relayed
+as-is. One more isn't listed below: `streamwizard.user_state`, which arrives when
+your [channel state](/widgets/state#live-updates-subscribe) changes.
+
+The editor also autocompletes Twitch events that aren't on this page. Those
+don't reach your widget.
+
+## When you go live
+
+`stream.online` and `stream.offline` don't reach your widget either. Use
+[channel state](/widgets/state#server-written-keys) instead: `sys.is_live` is
+`true` while you're live, and your widget hears about it when it changes.
+
+```js
+StreamWizard.userState.subscribe('sys.is_live', (live) => {
+  console.log(live ? 'We are live' : 'Stream ended');
+});
+```
+
+## Events that need an extra permission
+
+A few events only arrive after you've given StreamWizard one more Twitch
+permission. It asks for it when you turn on something that uses it:
+
+- `channel.ban`, `channel.vip.add` and `channel.moderator.add`: the
+  [alert](/overlays/alerts) for a ban, a new VIP or a new mod.
+- `automod.message.hold` and `channel.unban_request.create`: a workflow that
+  starts when AutoMod holds a message or someone asks to be unbanned.
 
 ## Events you have to name
 
-A few events are for you and your moderators, or about your account. On stream,
-your widget only gets those when its code has the full name written out, like
-`listener === 'channel.moderate'`. A name you build in pieces doesn't count.
-Refresh the browser source in OBS after you add one. These are the ones:
+Some events are for you and your moderators. On stream, your widget only gets
+those when its code has the full name written out, like
+`listener === 'automod.message.hold'`. A name you build in pieces doesn't
+count. Refresh the browser source in OBS after you add one. These are the ones:
 
 - `automod.message.hold`
-- `automod.message.update`
-- `automod.settings.update`
-- `automod.terms.update`
-- `channel.chat.user_message_hold`
-- `channel.chat.user_message_update`
-- `channel.moderate`
-- `channel.shield_mode.begin`
-- `channel.shield_mode.end`
-- `channel.suspicious_user.message`
-- `channel.suspicious_user.update`
 - `channel.unban_request.create`
-- `channel.unban_request.resolve`
-- `channel.warning.acknowledge`
-- `channel.warning.send`
-- `user.authorization.grant`
-- `user.authorization.revoke`
-- `user.update`
-- `user.whisper.message`
 
 Everything else arrives whether you name it or not.
 
@@ -310,21 +319,6 @@ type ChannelSubscribeEvent = {
 };
 ```
 
-## `channel.subscription.end`
-
-```ts
-type ChannelSubscriptionEndEvent = {
-    user_id: string;
-    user_login: string;
-    user_name: string;
-    broadcaster_user_id: string;
-    broadcaster_user_login: string;
-    broadcaster_user_name: string;
-    tier: "1000" | "2000" | "3000";
-    is_gift: boolean;
-};
-```
-
 ## `channel.subscription.gift`
 
 ```ts
@@ -421,22 +415,6 @@ type ChannelBanEvent = {
 };
 ```
 
-## `channel.unban`
-
-```ts
-type ChannelUnbanEvent = {
-    user_id: string;
-    user_login: string;
-    user_name: string;
-    broadcaster_user_id: string;
-    broadcaster_user_login: string;
-    broadcaster_user_name: string;
-    moderator_user_id: string;
-    moderator_user_login: string;
-    moderator_user_name: string;
-};
-```
-
 ## `channel.unban_request.create`
 
 ```ts
@@ -450,77 +428,6 @@ type ChannelUnbanRequestCreateEvent = {
     user_name: string;
     text: string;
     created_at: string;
-};
-```
-
-## `channel.unban_request.resolve`
-
-```ts
-type ChannelUnbanRequestResolveEvent = {
-    id: string;
-    broadcaster_user_id: string;
-    broadcaster_user_login: string;
-    broadcaster_user_name: string;
-    moderator_user_id: string;
-    moderator_user_login: string;
-    moderator_user_name: string;
-    user_id: string;
-    user_login: string;
-    user_name: string;
-    resolution_text: string | null;
-    status: "approved" | "denied" | "canceled";
-};
-```
-
-## `channel.shared_chat.begin`
-
-```ts
-type ChannelSharedChatBeginEvent = {
-    session_id: string;
-    broadcaster_user_id: string;
-    broadcaster_user_login: string;
-    broadcaster_user_name: string;
-    host_broadcaster_user_id: string;
-    host_broadcaster_user_login: string;
-    host_broadcaster_user_name: string;
-    participants: {
-        broadcaster_user_id: string;
-        broadcaster_user_name: string;
-        broadcaster_user_login: string;
-    }[];
-};
-```
-
-## `channel.shared_chat.update`
-
-```ts
-type ChannelSharedChatUpdateEvent = {
-    session_id: string;
-    broadcaster_user_id: string;
-    broadcaster_user_login: string;
-    broadcaster_user_name: string;
-    host_broadcaster_user_id: string;
-    host_broadcaster_user_login: string;
-    host_broadcaster_user_name: string;
-    participants: {
-        broadcaster_user_id: string;
-        broadcaster_user_name: string;
-        broadcaster_user_login: string;
-    }[];
-};
-```
-
-## `channel.shared_chat.end`
-
-```ts
-type ChannelSharedChatEndEvent = {
-    session_id: string;
-    broadcaster_user_id: string;
-    broadcaster_user_login: string;
-    broadcaster_user_name: string;
-    host_broadcaster_user_id: string;
-    host_broadcaster_user_login: string;
-    host_broadcaster_user_name: string;
 };
 ```
 
@@ -863,108 +770,6 @@ type ChannelChatNotificationEvent = {
 };
 ```
 
-## `channel.chat_settings.update`
-
-```ts
-type ChannelChatSettingsUpdateEvent = {
-    broadcaster_user_id: string;
-    broadcaster_user_login: string;
-    broadcaster_user_name: string;
-    emote_mode: boolean;
-    follower_mode: boolean;
-    follower_mode_duration_minutes: number | null;
-    slow_mode: boolean;
-    slow_mode_wait_time_seconds: number | null;
-    subscriber_mode: boolean;
-    unique_chat_mode: boolean;
-};
-```
-
-## `channel.chat.user_message_hold`
-
-```ts
-type ChannelChatUserMessageHoldEvent = {
-    broadcaster_user_id: string;
-    broadcaster_user_login: string;
-    broadcaster_user_name: string;
-    user_id: string;
-    user_login: string;
-    user_name: string;
-    message_id: string;
-    message: {
-        text: string;
-        fragments: {
-            type: "text" | "cheermote" | "emote" | "mention" | "gif";
-            text: string;
-            cheermote?: ({
-                prefix: string;
-                bits: number;
-                tier: number;
-            } | null) | undefined;
-            emote?: ({
-                id: string;
-                emote_set_id: string;
-                owner_id?: string | undefined;
-                format?: string[] | undefined;
-            } | null) | undefined;
-            mention?: ({
-                user_id: string;
-                user_name: string;
-                user_login: string;
-            } | null) | undefined;
-            gif?: ({
-                id?: string | undefined;
-                gif_id?: string | undefined;
-                url: string;
-            } | null) | undefined;
-        }[];
-    };
-};
-```
-
-## `channel.chat.user_message_update`
-
-```ts
-type ChannelChatUserMessageUpdateEvent = {
-    broadcaster_user_id: string;
-    broadcaster_user_login: string;
-    broadcaster_user_name: string;
-    user_id: string;
-    user_login: string;
-    user_name: string;
-    status: "approved" | "denied" | "invalid";
-    message_id: string;
-    message: {
-        text: string;
-        fragments: {
-            type: "text" | "cheermote" | "emote" | "mention" | "gif";
-            text: string;
-            cheermote?: ({
-                prefix: string;
-                bits: number;
-                tier: number;
-            } | null) | undefined;
-            emote?: ({
-                id: string;
-                emote_set_id: string;
-                owner_id?: string | undefined;
-                format?: string[] | undefined;
-            } | null) | undefined;
-            mention?: ({
-                user_id: string;
-                user_name: string;
-                user_login: string;
-            } | null) | undefined;
-            gif?: ({
-                id?: string | undefined;
-                gif_id?: string | undefined;
-                url: string;
-            } | null) | undefined;
-        }[];
-    };
-};
-```
-
 ## `channel.channel_points_custom_reward.add`
 
 ```ts
@@ -1140,73 +945,6 @@ type ChannelPointsCustomRewardRedemptionUpdateEvent = {
         prompt: string;
     };
     redeemed_at: string;
-};
-```
-
-## `channel.guest_star_session.begin`
-
-```ts
-type ChannelGuestStarSessionBeginEvent = {
-    broadcaster_user_id: string;
-    broadcaster_user_name: string;
-    broadcaster_user_login: string;
-    moderator_user_id: string;
-    moderator_user_name: string;
-    moderator_user_login: string;
-    session_id: string;
-    started_at: string;
-};
-```
-
-## `channel.guest_star_session.end`
-
-```ts
-type ChannelGuestStarSessionEndEvent = {
-    broadcaster_user_id: string;
-    broadcaster_user_name: string;
-    broadcaster_user_login: string;
-    moderator_user_id: string;
-    moderator_user_name: string;
-    moderator_user_login: string;
-    session_id: string;
-    started_at: string;
-    ended_at: string;
-};
-```
-
-## `channel.guest_star_guest.update`
-
-```ts
-type ChannelGuestStarGuestUpdateEvent = {
-    broadcaster_user_id: string;
-    broadcaster_user_name: string;
-    broadcaster_user_login: string;
-    session_id: string;
-    moderator_user_id: string;
-    moderator_user_name: string;
-    moderator_user_login: string;
-    guest_user_id: string;
-    guest_user_name: string;
-    guest_user_login: string;
-    slot_id: string;
-    state: "invited" | "accepted" | "ready" | "backstage" | "live" | "removed";
-    host_video_enabled: boolean;
-    host_audio_enabled: boolean;
-    host_volume: number;
-};
-```
-
-## `channel.guest_star_settings.update`
-
-```ts
-type ChannelGuestStarSettingsUpdateEvent = {
-    broadcaster_user_id: string;
-    broadcaster_user_name: string;
-    broadcaster_user_login: string;
-    is_moderator_send_live_enabled: boolean;
-    slot_count: number;
-    is_browser_source_audio_enabled: boolean;
-    group_layout: "tiled" | "screenshare";
 };
 ```
 
@@ -1413,118 +1151,10 @@ type ChannelModeratorAddEvent = {
 };
 ```
 
-## `channel.moderator.remove`
-
-```ts
-type ChannelModeratorRemoveEvent = {
-    user_id: string;
-    user_login: string;
-    user_name: string;
-    broadcaster_user_id: string;
-    broadcaster_user_login: string;
-    broadcaster_user_name: string;
-};
-```
-
-## `channel.warning.send`
-
-```ts
-type ChannelWarningSendEvent = {
-    broadcaster_user_id: string;
-    broadcaster_user_login: string;
-    broadcaster_user_name: string;
-    moderator_user_id: string;
-    moderator_user_login: string;
-    moderator_user_name: string;
-    user_id: string;
-    user_login: string;
-    user_name: string;
-    reason: string | null;
-    chat_rules_cited: string[] | null;
-};
-```
-
-## `channel.warning.acknowledge`
-
-```ts
-type ChannelWarningAcknowledgeEvent = {
-    broadcaster_user_id: string;
-    broadcaster_user_login: string;
-    broadcaster_user_name: string;
-    user_id: string;
-    user_login: string;
-    user_name: string;
-};
-```
-
-## `channel.suspicious_user.message`
-
-```ts
-type ChannelSuspiciousUserMessageEvent = {
-    broadcaster_user_id: string;
-    broadcaster_user_name: string;
-    broadcaster_user_login: string;
-    user_id: string;
-    user_name: string;
-    user_login: string;
-    low_trust_status: "active_monitoring" | "restricted";
-    shared_ban_channel_ids: string[];
-    types: ("ban_evader" | "shared_ban")[];
-    ban_evasion_evaluation: "likely" | "unlikely" | "possible";
-    message: {
-        message_id: string;
-        text: string;
-        fragments: {
-            type: "text" | "cheermote" | "emote";
-            text: string;
-            cheermote: {
-                prefix: string;
-                bits: number;
-                tier: number;
-            } | null;
-            emote: {
-                id: string;
-                emote_set_id: string;
-            } | null;
-        }[];
-    };
-};
-```
-
-## `channel.suspicious_user.update`
-
-```ts
-type ChannelSuspiciousUserUpdateEvent = {
-    broadcaster_user_id: string;
-    broadcaster_user_name: string;
-    broadcaster_user_login: string;
-    moderator_user_id: string;
-    moderator_user_name: string;
-    moderator_user_login: string;
-    user_id: string;
-    user_name: string;
-    user_login: string;
-    low_trust_status: "active_monitoring" | "restricted" | "none";
-};
-```
-
 ## `channel.vip.add`
 
 ```ts
 type ChannelVipAddEvent = {
-    user_id: string;
-    user_login: string;
-    user_name: string;
-    broadcaster_user_id: string;
-    broadcaster_user_login: string;
-    broadcaster_user_name: string;
-};
-```
-
-## `channel.vip.remove`
-
-```ts
-type ChannelVipRemoveEvent = {
     user_id: string;
     user_login: string;
     user_name: string;
@@ -1616,34 +1246,6 @@ type ChannelHypeTrainEndEvent = {
 };
 ```
 
-## `channel.shield_mode.begin`
-
-```ts
-type ChannelShieldModeBeginEvent = {
-    broadcaster_user_id: string;
-    broadcaster_user_name: string;
-    broadcaster_user_login: string;
-    moderator_user_id: string;
-    moderator_user_name: string;
-    moderator_user_login: string;
-    started_at: string;
-};
-```
-
-## `channel.shield_mode.end`
-
-```ts
-type ChannelShieldModeEndEvent = {
-    broadcaster_user_id: string;
-    broadcaster_user_name: string;
-    broadcaster_user_login: string;
-    moderator_user_id: string;
-    moderator_user_name: string;
-    moderator_user_login: string;
-    ended_at: string;
-};
-```
-
 ## `channel.shoutout.create`
 
 ```ts
@@ -1676,107 +1278,6 @@ type ChannelShoutoutReceiveEvent = {
     from_broadcaster_user_login: string;
     viewer_count: number;
     started_at: string;
-};
-```
-
-## `channel.charity_campaign.donate`
-
-```ts
-type ChannelCharityDonateEvent = {
-    id: string;
-    campaign_id: string;
-    broadcaster_user_id: string;
-    broadcaster_user_name: string;
-    broadcaster_user_login: string;
-    user_id: string;
-    user_login: string;
-    user_name: string;
-    charity_name: string;
-    charity_description: string;
-    charity_logo: string;
-    charity_website: string;
-    amount: {
-        value: number;
-        decimal_places: number;
-        currency: string;
-    };
-};
-```
-
-## `channel.charity_campaign.start`
-
-```ts
-type ChannelCharityCampaignStartEvent = {
-    id: string;
-    broadcaster_id: string;
-    broadcaster_name: string;
-    broadcaster_login: string;
-    charity_name: string;
-    charity_description: string;
-    charity_logo: string;
-    charity_website: string;
-    current_amount: {
-        value: number;
-        decimal_places: number;
-        currency: string;
-    };
-    target_amount: {
-        value: number;
-        decimal_places: number;
-        currency: string;
-    };
-    started_at: string;
-};
-```
-
-## `channel.charity_campaign.progress`
-
-```ts
-type ChannelCharityCampaignProgressEvent = {
-    id: string;
-    broadcaster_id: string;
-    broadcaster_name: string;
-    broadcaster_login: string;
-    charity_name: string;
-    charity_description: string;
-    charity_logo: string;
-    charity_website: string;
-    current_amount: {
-        value: number;
-        decimal_places: number;
-        currency: string;
-    };
-    target_amount: {
-        value: number;
-        decimal_places: number;
-        currency: string;
-    };
-};
-```
-
-## `channel.charity_campaign.stop`
-
-```ts
-type ChannelCharityCampaignStopEvent = {
-    id: string;
-    broadcaster_id: string;
-    broadcaster_name: string;
-    broadcaster_login: string;
-    charity_name: string;
-    charity_description: string;
-    charity_logo: string;
-    charity_website: string;
-    current_amount: {
-        value: number;
-        decimal_places: number;
-        currency: string;
-    };
-    target_amount: {
-        value: number;
-        decimal_places: number;
-        currency: string;
-    };
-    stopped_at: string;
 };
 ```
 
@@ -1830,135 +1331,43 @@ type ChannelGoalEndEvent = {
 };
 ```
 
-## `conduit.shard.disabled`
+## `automod.message.hold`
 
 ```ts
-type ConduitShardDisabledEvent = {
-    conduit_id: string;
-    shard_id: string;
-    status: "webhook_callback_verification_failed" | "webhook_callback_verification_pending" | "notification_failures_exceeded" | "websocket_disconnected" | "websocket_failed_ping_pong" | "websocket_received_inbound_traffic" | "websocket_internal_error" | "websocket_network_timeout" | "websocket_network_error" | "websocket_failed_to_reconnect";
-    transport: {
-        method: "websocket" | "webhook";
-        session_id?: string | undefined;
-        connected_at?: string | undefined;
-        disconnected_at?: string | undefined;
-        callback?: string | undefined;
-    };
-};
-```
-
-## `drop.entitlement.grant`
-
-```ts
-type DropEntitlementGrantEvent = {
-    id: string;
-    data: {
-        organization_id: string;
-        category_id: string;
-        category_name: string;
-        campaign_id: string;
-        user_id: string;
-        user_name: string;
-        user_login: string;
-        entitlement_id: string;
-        benefit_id: string;
-        created_at: string;
-    };
-}[];
-```
-
-## `extension.bits_transaction.create`
-
-```ts
-type ExtensionBitsTransactionCreateEvent = {
-    id: string;
-    extension_client_id: string;
+type AutomodMessageHoldV2Event = {
     broadcaster_user_id: string;
     broadcaster_user_login: string;
     broadcaster_user_name: string;
-    user_name: string;
-    user_login: string;
-    user_id: string;
-    product: {
-        name: string;
-        sku: string;
-        bits: number;
-        in_development: boolean;
-    };
-};
-```
-
-## `stream.online`
-
-```ts
-type StreamOnlineEvent = {
-    id: string;
-    broadcaster_user_id: string;
-    broadcaster_user_login: string;
-    broadcaster_user_name: string;
-    type: "live" | "playlist" | "watch_party" | "premiere" | "rerun";
-    started_at: string;
-};
-```
-
-## `stream.offline`
-
-```ts
-type StreamOfflineEvent = {
-    broadcaster_user_id: string;
-    broadcaster_user_login: string;
-    broadcaster_user_name: string;
-};
-```
-
-## `user.authorization.grant`
-
-```ts
-type UserAuthorizationGrantEvent = {
-    client_id: string;
     user_id: string;
     user_login: string;
     user_name: string;
-};
-```
-
-## `user.authorization.revoke`
-
-```ts
-type UserAuthorizationRevokeEvent = {
-    client_id: string;
-    user_id: string;
-    user_login: string | null;
-    user_name: string | null;
-};
-```
-
-## `user.update`
-
-```ts
-type UserUpdateEvent = {
-    user_id: string;
-    user_login: string;
-    user_name: string;
-    email?: string | undefined;
-    email_verified: boolean;
-    description: string;
-};
-```
-
-## `user.whisper.message`
-
-```ts
-type UserWhisperMessageEvent = {
-    from_user_id: string;
-    from_user_login: string;
-    from_user_name: string;
-    to_user_id: string;
-    to_user_login: string;
-    to_user_name: string;
-    whisper_id: string;
-    whisper: {
+    message_id: string;
+    message: {
         text: string;
+        fragments: {
+            type: "text" | "cheermote" | "emote";
+            text: string;
+            cheermote: {
+                prefix: string;
+                bits: number;
+                tier: number;
+            } | null;
+            emote?: ({
+                id: string;
+                emote_set_id: string;
+            } | null) | undefined;
+        }[];
     };
+    reason: string;
+    automod: {
+        category: string;
+        level: number;
+        boundaries: {
+            start_pos: number;
+            end_pos: number;
+        }[];
+    } | null;
+    blocked_term: unknown | null;
+    held_at: string;
 };
 ```
