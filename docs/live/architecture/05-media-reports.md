@@ -73,10 +73,12 @@ stops leaves its rows open: `ingest.node_silent` is then the one alert,
 and the streams on that node get none of their own.
 What ingest-control did and the Rust ingest still does not: host CPU,
 memory, disk and bandwidth fields in `host_system` (those rules stay
-quiet for Rust nodes), and no `reset_latency` reply
-(SWIRL-375's reset was removed with it; SWIRL-426 brings a new trigger). The rest
-of this section describes the stats of ingest-media and ingest-control,
-which the field mapping below still follows.
+quiet for Rust nodes), and no reply to `reset_latency`. It takes that frame
+from ws-server's `POST /internal/ingest-sessions/:id/reset-latency` (SWIRL-426,
+§4.5), which answers rest-api by itself: 200 when the node's socket took the
+frame, 404 for a session that isn't running, 503 when the node isn't connected.
+The rest of this section describes the stats of ingest-media and
+ingest-control, which the field mapping below still follows.
 
 **ingest-media's stats.** One sample per second and session.
 `session_id` and `user_id` are UUIDs (the `ingest_sessions` row and its
