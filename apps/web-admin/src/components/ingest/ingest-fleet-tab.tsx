@@ -20,7 +20,7 @@ import { ChartGrid } from "@/components/shared/stat-grid";
 import { getRegisteredNodeIds, filterToRegistered, labelNodes } from "@/lib/nodes/registry-nodes";
 import { getFleet, type FleetNode } from "@/lib/nodes/node-fleet";
 import { readActiveSignals } from "@/lib/nodes/active-signals";
-import { mergeIngestNodes } from "@/lib/nodes/ingest-nodes";
+import { countReporting, mergeIngestNodes } from "@/lib/nodes/ingest-nodes";
 import { listIngestNodesAction } from "@/actions/nodes/ingest";
 
 const API_PATH = "/api/metrics/ingest";
@@ -81,7 +81,7 @@ export async function IngestFleetTab() {
       <IngestFleetOverview
         // Registry + health + latest resource snapshot, one row per node.
         initial={{ ingestNodes: mergeIngestNodes(fleet, hostSnapshot), activeSignals, incomplete: activeSignals === null || hostCpu === null }}
-        initialReporting={hostCpu && new Set(hostCpu.map((p) => p.nodeId)).size}
+        initialReporting={hostCpu && countReporting(hostCpu, fleet)}
         initialRegistered={registeredIds?.size ?? null}
         facts={facts}
       />

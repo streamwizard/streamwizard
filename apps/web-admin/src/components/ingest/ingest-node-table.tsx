@@ -14,7 +14,7 @@ import { formatBandwidth } from "@/lib/utils";
 import { useBandwidthUnit } from "@/providers/bandwidth-unit-context";
 import { useIngestLive } from "@/providers/ingest-live-context";
 import type { FleetNode } from "@/lib/nodes/node-fleet";
-import type { IngestNode } from "@/lib/nodes/ingest-nodes";
+import { countReporting, type IngestNode } from "@/lib/nodes/ingest-nodes";
 
 /** The registry columns the fleet list shows. Read once with the page; they
  *  only change when someone edits the node. */
@@ -72,7 +72,11 @@ export function IngestNodeTable({ rows, unread }: { rows: IngestNodeListRow[]; u
           <span className="block font-mono text-xs font-normal break-all text-muted-foreground">
             {row.fleet?.address ?? row.facts?.tailscale_ip ?? "no address"}
           </span>
-          <FleetState status={row.fleet?.status ?? row.facts?.status ?? null} maintenance={row.fleet?.maintenance ?? row.facts?.maintenance ?? false} />
+          <FleetState
+            status={row.fleet?.status ?? row.facts?.status ?? null}
+            maintenance={row.fleet?.maintenance ?? row.facts?.maintenance ?? false}
+            ready={row.fleet?.ready}
+          />
         </>
       ),
     },
@@ -181,7 +185,7 @@ export interface IngestFleetData {
   ingestNodes: IngestNode[];
   /** Null when they couldn't be read: not the same as nobody live. */
   activeSignals: ActiveIngestSignal[] | null;
-  /** The fleet-wide CPU series; only used to count which nodes reported. Null when it couldn't be read. */
+  /** The fleet-wide CPU series; only used to count which nodes reported, with `fleet`. Null when it couldn't be read. */
   hostCpu: NodeMetricPoint[] | null;
   fleet: FleetNode[];
   /** True when not everything could be read. */
@@ -233,7 +237,7 @@ export function IngestFleetOverview({ initial, initialReporting, initialRegister
 
   // The page's first data has no CPU series: the count made on the server
   // holds until a poll brings one.
-  const reporting = data?.hostCpu === undefined ? initialReporting : data.hostCpu && new Set(data.hostCpu.map((p) => p.nodeId)).size;
+  const reporting = data?.hostCpu === undefined ? initialReporting : data.hostCpu && countReporting(data.hostCpu, data.fleet ?? []);
   const registered = data?.fleet && data.fleet.length > 0 ? data.fleet.length : initialRegistered;
   const userCount = activeSignals && new Set(activeSignals.map((s) => s.userId)).size;
   const totalKbps = (activeSignals ?? []).reduce((acc, s) => acc + s.kbps, 0);
@@ -253,7 +257,7 @@ export function IngestFleetOverview({ initial, initialReporting, initialRegister
         <StatCard
           title="Ingest nodes"
           value={unreadNodes ? "—" : registered === null ? reporting : `${reporting} / ${registered}`}
-          description={unreadNodes ?? (registered === null ? "Reporting host metrics" : "Reporting / registered")}
+          description={unreadNodes ?? (registered === null ? "Reporting" : "Reporting / registered")}
           tone={nodesTone}
           icon={Server}
         />

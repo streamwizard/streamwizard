@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
-import { getActiveIngestNodeHosts, lookupIngestNodeByApiKeyHash } from "./nodes";
+import { getActiveIngestNodeHosts, listIngestNodeRegistryRows, lookupIngestNodeByApiKeyHash } from "./nodes";
 
 const clientAnswering = (response: () => Response) =>
   createClient<Database>("http://db.test", "key", {
@@ -49,4 +49,23 @@ test("getActiveIngestNodeHosts: every linked node counts on a database without r
 test("lookupIngestNodeByApiKeyHash: null only for a key we don't know", async () => {
   expect(await lookupIngestNodeByApiKeyHash(empty, "hash")).toBeNull();
   await expect(lookupIngestNodeByApiKeyHash(failing, "hash")).rejects.toMatchObject({ message: "boom" });
+});
+
+test("listIngestNodeRegistryRows: says which nodes are ready, and works without the column", async () => {
+  const row = { id: "node-1", name: "ingest-1" };
+  const database = (hasReadyAt: boolean) =>
+    createClient<Database>("http://db.test", "key", {
+      global: {
+        fetch: (async (input: string) => {
+          const asked = new URL(input).searchParams.get("select")!.split(",").includes("ready_at");
+          if (!asked) return Response.json([row]);
+          return hasReadyAt
+            ? Response.json([{ ...row, ready_at: "2026-08-01T00:00:00Z" }])
+            : Response.json({ code: "42703", message: "column ingest_nodes.ready_at does not exist" }, { status: 400 });
+        }) as unknown as typeof fetch,
+      },
+    });
+  expect(await listIngestNodeRegistryRows(database(true))).toMatchObject({ data: [{ ready_at: "2026-08-01T00:00:00Z" }], error: null });
+  expect(await listIngestNodeRegistryRows(database(false))).toEqual({ data: [row], error: null } as never);
+  expect(await listIngestNodeRegistryRows(failing)).toEqual({ data: null, error: "boom" });
 });

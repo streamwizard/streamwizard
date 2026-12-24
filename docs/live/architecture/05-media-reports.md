@@ -44,17 +44,33 @@ InfluxDB (SWIRL-424): ws-server writes `host_system` into the
 fields `ingest_clock_drift_ppm_max`, `ingest_clock_error_ms_max` and the
 increases of `ingest_sessions_refused_full` and `ingest_lookup_failures`
 (the frame carries totals since start; a lower total means a restart).
-Nothing writes `ingest_stream` for these nodes yet. The ingest sends
-`node_health` only while its dispatcher heartbeat is fresh, so a hung or
-stopped ingest writes no point and `ingest.node_silent` fires.
-Trade-off: ws-server is now the only path for `host_system`. With
-ws-server down, every ingest node looks silent.
+ws-server also writes `ingest_stream` for these nodes (SW-883): one point
+per `ingest_stats` frame of a running session, so one per second and
+session, with ingest-control's tags (`session_id`, `user_id`, `protocol`,
+`stream_key_id`) and fields. It takes only the field names it knows
+(`STREAM_FIELDS` in `packages/metrics/src/ingest-metrics.ts`), and the
+fields of SWIRL-485 are not among them. ingest-control writes its own
+points and sends no `node_health`, so ws-server starts with these points
+only after the first `node_health` on a socket. No session has them twice.
+The ingest sends `node_health` only while its dispatcher heartbeat is
+fresh, so a hung or stopped ingest writes no point and
+`ingest.node_silent` fires. Trade-off: ws-server is the only path for both
+measurements. With ws-server down, every node of the Rust ingest looks
+silent.
+Nothing asks the Rust ingest's `/health` from outside: it only listens on
+the node itself. The alerts and web-admin call a node up while its
+`node_health` points are at most 45 s old. A node is one of these when its
+newest `host_system` point of the last 24 h came from a `node_health`
+frame (`queryNodesReportingHealth`); every other node is asked on port
+8090 as before. web-admin's node list also says `ready` or `not ready`
+(`ingest_nodes.ready_at`).
 Stalls on SWL: the Rust ingest ends the `ingest_sessions` row after 5 s
 without authentic packets (`live/report.rs`, `report_tick` →
 `end_report`), so a phone that stops sending ends its session. The rule
 `ingest.stream_stall` fires for a row that is over 2 min old and has no
-`ingest_stream` point with `kbps` above 0 in the last 2 min. Without those
-points that is every session of these nodes.
+`ingest_stream` point with `kbps` above 0 in the last 2 min. A node that
+stops leaves its rows open: `ingest.node_silent` is then the one alert,
+and the streams on that node get none of their own.
 What ingest-control did and the Rust ingest still does not: host CPU,
 memory, disk and bandwidth fields in `host_system` (those rules stay
 quiet for Rust nodes), and no `reset_latency` reply
@@ -103,9 +119,10 @@ rest-api closes the row, which sends `streamwizard.ingest_session_ended`.
   "poor" at loss > 20 or RTT > 400 ms; blank after 6 s without a sample.
 - *Alert rules* (`packages/alerting` `rules/ingest.ts`): `ingest.node_silent`
   (no `host_system` point for 45 s; written by ingest-control's own sampler,
-  so independent of the media plane), `ingest.stream_stall` (an open
-  `ingest_sessions` row older than 2 min without a `kbps` > 0 point in the
-  last 2 min), CPU, RAM, disk, bandwidth.
+  so independent of the media plane, and by ws-server for the Rust ingest),
+  `ingest.stream_stall` (an open `ingest_sessions` row older than 2 min
+  without a `kbps` > 0 point in the last 2 min, on a node that isn't
+  silent), CPU, RAM, disk, bandwidth.
 
 **Our stats, field by field** (`stats_bridge::swl_stats`; "window" = since
 the previous sample):
@@ -193,11 +210,11 @@ keeps their intent:
   (23505) ends the other row and inserts once more. A failed owner read
   (session or plan) answers 500 and is not counted against the node's
   limit.
-- Migration: `'swl'` in `ingest_sessions_protocol_check` and
-  `ingest_session_stats_protocol_check`; regenerated types.
-- `packages/schemas` `IngestStatsPayloadSchema`: `"swl"` in `protocol`
-  (ws-server and the auto switcher parse with it and drop the sample
-  otherwise), optional `latency_ms`.
+- Done (SW-883): `'swl'` in `ingest_sessions_protocol_check` and
+  `ingest_session_stats_protocol_check`, and in `protocol` of
+  `packages/schemas` `IngestStatsPayloadSchema`, with optional
+  `latency_ms` and `feed_state`. rest-api takes the protocol from the same
+  schema, so a session and its rows can be `swl`.
 - Status card: "/2s" → "/s"; the protocol shows as "SWL".
 - rest-api session lookup (SWIRL-40, SWIRL-286): optional
   `outage_degraded_ms`, `outage_down_ms`, `outage_back_ms` (§6 "On
