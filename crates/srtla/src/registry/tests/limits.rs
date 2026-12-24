@@ -52,11 +52,11 @@ fn silent_pending_group_goes_after_pending_timeout() {
 fn pending_without_srt_has_a_hard_cap() {
     let mut r = reg();
     let (g, _) = create(&mut r, t(0), addr(1, 1), 1);
-    for s in 1..60 {
+    for s in 1..15 {
         r.on_datagram(t(s * 1000), addr(1, 1), &KEEPALIVE);
         assert!(r.poll(t(s * 1000)).is_empty());
     }
-    assert!(pending_end(&r.poll(t(60_000)), g));
+    assert!(pending_end(&r.poll(t(15_000)), g));
 }
 
 #[test]
@@ -68,9 +68,96 @@ fn pending_groups_have_their_own_cap() {
     });
     let (g1, _) = create(&mut r, t(0), addr(1, 1), 1);
     create(&mut r, t(0), addr(2, 1), 2);
+    // Both sent their handshake: no place is free.
+    r.on_datagram(t(0), addr(1, 1), &handshake());
+    r.on_datagram(t(0), addr(2, 1), &handshake());
     refused(&mut r, t(0), addr(3, 1), 3);
     r.authorize(g1);
     create(&mut r, t(0), addr(3, 1), 3);
+}
+
+/// The caps the ingest uses: 128 groups, 96 of them pending.
+fn front_caps() -> Config {
+    Config {
+        max_groups: 128,
+        max_pending_groups: 96,
+        ..Config::default()
+    }
+}
+
+#[test]
+fn silent_senders_do_not_keep_a_new_one_out() {
+    // 48 sources hold two groups each and only send keepalives.
+    let mut r = reg_with(front_caps());
+    for s in 0..10u64 {
+        for host in 1..=48 {
+            for port in [1, 2] {
+                if s == 0 {
+                    create(&mut r, t(0), addr(host, port), host);
+                } else {
+                    r.on_datagram(t(s * 1000), addr(host, port), &KEEPALIVE);
+                }
+            }
+        }
+        assert!(r.poll(t(s * 1000)).is_empty());
+    }
+    assert_eq!(r.group_count(), 96);
+    let (oldest, _) = r.link_of(addr(1, 1)).unwrap();
+    let full = cookie(&mut r, t(9000), addr(100, 1), 1);
+    let Outcome::Reply { reply, event } = r.on_datagram(t(9000), addr(100, 1), &reg2(&full)) else {
+        panic!("no reply");
+    };
+    assert_eq!(reply.as_bytes(), REG3);
+    let Some(Event::GroupCreated {
+        group, replaced, ..
+    }) = event
+    else {
+        panic!("no group: {event:?}");
+    };
+    assert_eq!(replaced, Some(oldest));
+    assert_eq!(r.group_count(), 96);
+    assert_eq!(r.link_of(addr(1, 1)), None);
+    // It keeps its place while the others register again and again: they
+    // hold more, or are at their own cap.
+    for host in 1..=48 {
+        let full = cookie(&mut r, t(10_000), addr(host, 9), host);
+        r.on_datagram(t(10_000), addr(host, 9), &reg2(&full));
+    }
+    assert_eq!(r.group_count(), 96);
+    assert_eq!(r.link_of(addr(100, 1)).map(|(g, _)| g), Some(group));
+}
+
+#[test]
+fn a_group_with_its_handshake_sent_is_never_replaced() {
+    let mut r = reg_with(Config {
+        max_pending_groups: 3,
+        ..Config::default()
+    });
+    let (g1, _) = create(&mut r, t(0), addr(1, 1), 1);
+    r.on_datagram(t(0), addr(1, 1), &handshake());
+    create(&mut r, t(0), addr(2, 1), 2);
+    create(&mut r, t(0), addr(3, 1), 3);
+    create(&mut r, t(0), addr(4, 1), 4); // instead of the second
+    assert_eq!(r.link_of(addr(1, 1)).map(|(g, _)| g), Some(g1));
+    assert_eq!(r.link_of(addr(2, 1)), None);
+    assert!(r.link_of(addr(3, 1)).is_some());
+}
+
+#[test]
+fn the_group_cap_makes_room_too() {
+    let mut r = reg_with(Config {
+        max_groups: 2,
+        max_pending_groups: 2,
+        ..Config::default()
+    });
+    let (g1, _) = create(&mut r, t(0), addr(1, 1), 1);
+    r.on_datagram(t(0), addr(1, 1), &handshake());
+    r.authorize(g1);
+    create(&mut r, t(0), addr(2, 1), 2);
+    create(&mut r, t(0), addr(3, 1), 3);
+    assert_eq!(r.group_count(), 2);
+    assert!(r.link_of(addr(1, 1)).is_some(), "authorized");
+    assert_eq!(r.link_of(addr(2, 1)), None);
 }
 
 #[test]

@@ -57,7 +57,7 @@ out that `NODE_ID`, along with the rest of the node's `.env`, during linking.
 
 3. **Admin runs that command on the new VM.** `install.sh` provisions the
    host (NVIDIA driver if missing — with one automatic reboot and resume —
-   plus the container toolkit, Docker, Tailscale, `obs-net` network, ufw,
+   plus the container toolkit, Docker, Tailscale, `obs-net` network, ufw, the firewall of the instances,
    `obs` service user, and `/opt/obs-instance-manager` holding the fetched
    `docker-compose.yml`) and then calls:
 
@@ -220,7 +220,7 @@ but a spent ticket.
 `sw-hello` from the frame's direct parent whose origin is in `PANEL_ORIGIN`
 (injected into the page on each request, never fetched). With
 `PANEL_ORIGIN=*` or unset it refuses to pair and logs once; the viewer still
-works, without the app's controls. Messages:
+works, without the app's controls. Messages (`@repo/obs-node-contract/viewer-relay`):
 
 | Direction | `type` | Fields |
 |-----------|--------|--------|
@@ -268,9 +268,13 @@ boot. A node can reach what those node-scoped endpoints expose, nothing else.
 
 ## Node and instance settings
 
-`obs_nodes.max_encoder_sessions` is `8` for consumer (GeForce) GPU nodes, the
-concurrent-NVENC-session cap the driver enforces regardless of VRAM headroom,
-and `null` (unlimited) for Quadro/RTX-A nodes, which have no such cap.
+`obs_nodes.max_encoder_sessions` starts at `8`, the concurrent-NVENC-session cap
+the driver enforces on consumer (GeForce) cards regardless of VRAM headroom. Set
+it to `null` (unlimited) by hand for Quadro/RTX-A nodes, which have no such cap.
+
+A new instance goes to the oldest linked node with room that answers `/health`
+at that moment. `obs_nodes.maintenance = true` keeps new instances off a node;
+the ones on it keep running.
 
 `obs_instances.vnc_password_*` is, despite the name, the Selkies viewer's
 basic-auth password. rest-api generates and encrypts it when the node creates

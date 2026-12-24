@@ -155,3 +155,60 @@ fn in_dry_run_a_scene_event_after_a_read_is_passed_on() {
     let moved = Input::SceneChanged(s("mine"));
     assert_eq!(node_event(&mut slot, moved.clone(), Some(1)), Some(moved));
 }
+
+const NODE: &str = "20000000-0000-4000-8000-000000000001";
+
+fn sample_of(user: &str, node: &str) -> Msg {
+    Msg::Feed {
+        user: user.into(),
+        input: Input::Sample(Box::new(switcher_core::Sample {
+            session_id: format!("s-{user}"),
+            kbps: Some(2500.0),
+            node_id: Some(node.into()),
+            ..Default::default()
+        })),
+        at: None,
+    }
+}
+
+/// Feeds 10 good seconds, then `after` for 40 s; what the engine says then
+/// at 20 s and at 40 s without a sample of its own.
+async fn quiet_after_10s(after: impl Fn(&mut Runner)) -> [Option<switcher_core::Verdict>; 2] {
+    let (mut r, _tx) = runner();
+    r.on_msg(Msg::FeedUp);
+    r.on_msg(Msg::Config(U.into(), Some(Box::new(config()))));
+    let verdict = |r: &Runner| {
+        let now = r.ctx.clock.now();
+        r.slots[U].engine.as_ref().unwrap().status(now).verdict
+    };
+    let second = async |r: &mut Runner| {
+        tokio::time::advance(Duration::from_secs(1)).await;
+        r.due();
+    };
+    for _ in 0..10 {
+        second(&mut r).await;
+        r.on_msg(sample_of(U, NODE));
+    }
+    let mut seen = [None, None];
+    for s in seen.iter_mut() {
+        for _ in 0..20 {
+            second(&mut r).await;
+            after(&mut r);
+        }
+        *s = verdict(&r);
+    }
+    seen
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_quiet_stream_is_judged_by_what_its_node_still_sends() {
+    use switcher_core::Verdict::{Blind, Gone};
+    // Another user of the node, without a switcher, still has samples.
+    let others = quiet_after_10s(|r| r.on_msg(sample_of("someone else", NODE))).await;
+    assert_eq!(others, [Some(Gone), Some(Gone)]);
+    // The whole node is quiet: its way here is gone, not this stream.
+    assert_eq!(quiet_after_10s(|_| {}).await, [Some(Blind), Some(Blind)]);
+    // What another node sends says nothing about this one.
+    let elsewhere = quiet_after_10s(|r| r.on_msg(sample_of("someone else", "node-2"))).await;
+    assert_eq!(elsewhere, [Some(Blind), Some(Blind)]);
+}

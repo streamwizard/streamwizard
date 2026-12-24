@@ -135,6 +135,9 @@ pub struct State {
     pub fail_user: HashMap<String, Vec<u16>>,
     /// `GetSceneItemList` answers after this long.
     pub items_delay: Option<Duration>,
+    /// `PUT outage` answers this status and stores nothing (404: a rest-api
+    /// from before it).
+    pub outage_status: Option<u16>,
     /// Every request: (method, path, body).
     pub log: Vec<(String, String, Value)>,
 }
@@ -285,6 +288,16 @@ impl Respond for FakeRest {
             let code = if ok_body { 204 } else { 400 };
             return ResponseTemplate::new(code);
         }
+        if rest.ends_with("/outage") {
+            let mut s = self.lock();
+            if let Some(code) = s.outage_status {
+                return ResponseTemplate::new(code);
+            }
+            if let Some(c) = s.configs.get_mut(&u) {
+                c["outage"] = body["outage"].clone();
+            }
+            return ResponseTemplate::new(204);
+        }
         if rest.ends_with("/hold/clear") {
             return ok(json!({"cleared": true}));
         }
@@ -331,9 +344,11 @@ pub struct Stack {
     pub mock: MockServer,
     pub svc: Running,
     pub health: SocketAddr,
+    opts: Opts,
 }
 
 /// How a test stack is built.
+#[derive(Clone)]
 pub struct Opts {
     pub users: usize,
     pub dry_run: bool,
@@ -391,18 +406,11 @@ pub async fn stack_setup(
 }
 
 pub async fn stack_opts(o: Opts, setup: impl FnOnce(&mut State)) -> Stack {
-    let Opts {
-        users,
-        dry_run,
-        give_up,
-        hook,
-        min_gap,
-    } = o;
     let ws = FakeWs::start().await;
     let rest = FakeRest::default();
     {
         let mut s = rest.lock();
-        for n in 1..=users {
+        for n in 1..=o.users {
             s.configs.insert(user(n), config(&user(n)));
             s.scene.insert(user(n), uuid_of("BRB"));
         }
@@ -413,6 +421,19 @@ pub async fn stack_opts(o: Opts, setup: impl FnOnce(&mut State)) -> Stack {
         .respond_with(rest.clone())
         .mount(&mock)
         .await;
+    let (svc, health) = service(&ws, &mock, &o).await;
+    Stack {
+        ws,
+        rest,
+        mock,
+        svc,
+        health,
+        opts: o,
+    }
+}
+
+/// Starts the service on the fakes.
+async fn service(ws: &FakeWs, mock: &MockServer, o: &Opts) -> (Running, SocketAddr) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let health = listener.local_addr().unwrap();
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
@@ -435,11 +456,11 @@ pub async fn stack_opts(o: Opts, setup: impl FnOnce(&mut State)) -> Stack {
         loader: switcher::configs::LoaderTiming {
             retry_first: Duration::from_millis(100),
             retry_max: Duration::from_millis(200),
-            min_gap,
+            min_gap: o.min_gap,
             ..Default::default()
         },
         rest_timeout: Duration::from_secs(1),
-        give_up,
+        give_up: o.give_up,
         warning: switcher::obs::WarningBudget {
             total: Duration::from_millis(1_500),
             min_second: Duration::from_millis(800),
@@ -449,22 +470,32 @@ pub async fn stack_opts(o: Opts, setup: impl FnOnce(&mut State)) -> Stack {
         ws_server_url: ws.url().parse().unwrap(),
         rest_api_url: mock.uri().parse().unwrap(),
         signer: Arc::new(Signer::from_jwk(JWK).unwrap()),
-        dry_run,
+        dry_run: o.dry_run,
         tls,
         health_listener: Some(listener),
         timing,
-        hook,
+        hook: o.hook.clone(),
     });
-    Stack {
-        ws,
-        rest,
-        mock,
-        svc,
-        health,
-    }
+    (svc, health)
 }
 
 impl Stack {
+    /// A new process of the service; the fakes keep what they have.
+    pub async fn restart(self) -> Self {
+        drop(self.svc);
+        let ws = self.ws;
+        wait_for("the old sockets closed", 3_000, || ws.consumers() == 0).await;
+        let (svc, health) = service(&ws, &self.mock, &self.opts).await;
+        let s = Self {
+            ws,
+            svc,
+            health,
+            ..self
+        };
+        s.ready().await;
+        s
+    }
+
     /// Waits until the feed socket is open and configs are loaded.
     pub async fn ready(&self) {
         wait_for("feed and configs", 5_000, || {

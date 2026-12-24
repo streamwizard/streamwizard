@@ -280,7 +280,7 @@ NETPLAN_CURRENT_ADDR=""
 NETPLAN_CURRENT_GW=""
 detect_primary_nic() {
   local line
-  line="$(ip -o -4 addr show scope global | grep -vE ' (lo|tailscale0|docker0|br-[0-9a-f]+|veth[^ ]*) ' | head -n1 || true)"
+  line="$(ip -o -4 addr show scope global | grep -vE ' (lo|tailscale0|docker0|br-([0-9a-f]+|obs-[^ ]*)|veth[^ ]*) ' | head -n1 || true)"
   NETPLAN_IFACE="$(echo "$line" | awk '{print $2}')"
   NETPLAN_CURRENT_ADDR="$(echo "$line" | awk '{print $4}')"
   NETPLAN_CURRENT_GW="$(ip -4 route show default 2>/dev/null | awk '/default/ {print $3; exit}')"
@@ -710,6 +710,12 @@ curl_with_backoff -fsSL -o "$REPO_DIR/docker-compose.yml" "$RAW_BASE/$REF/$APP_P
 curl_with_backoff -fsSL -o "$REPO_DIR/uninstall.sh" "$RAW_BASE/$REF/$APP_PATH/scripts/uninstall.sh" \
   || warn "Failed to fetch uninstall.sh; to uninstall later, fetch it manually from $RAW_BASE/$REF/$APP_PATH/scripts/uninstall.sh"
 chmod +x "$REPO_DIR/uninstall.sh" 2>/dev/null || true
+
+# Keeps the OBS containers off private networks; see the README, "Instance
+# networks". It loads its own rules at every boot.
+curl_with_backoff -fsSL -o "$REPO_DIR/instance-firewall.sh" "$RAW_BASE/$REF/$APP_PATH/scripts/instance-firewall.sh" \
+  || die "Failed to fetch instance-firewall.sh from ref '$REF'. Check the --ref value and your network connection."
+bash "$REPO_DIR/instance-firewall.sh" install
 
 chown -R "$SERVICE_USER:$SERVICE_USER" "$REPO_DIR"
 

@@ -125,6 +125,38 @@ export const clearExpiredSceneOverride = withMetrics(
       .select("user_id"),
 );
 
+const OUTAGES = "obs_auto_switcher_outages";
+
+export type AutoSwitcherOutageRow = Pick<
+  Database["public"]["Tables"]["obs_auto_switcher_outages"]["Row"],
+  "user_id" | "since" | "camera"
+>;
+
+/** The outages that are going on, of one user or of all. Throws when the read fails. */
+export const selectAutoSwitcherOutages = withMetrics(
+  OUTAGES,
+  "select",
+  async (client: DBClient, userId?: string): Promise<{ data: AutoSwitcherOutageRow[]; error: null }> => {
+    const rows = await fetchAllPages((from, to) => {
+      const query = client.from(OUTAGES).select("user_id, since, camera");
+      return (userId ? query.eq("user_id", userId) : query).order("user_id").range(from, to);
+    });
+    return { data: rows, error: null };
+  },
+);
+
+/** Stores since when the user's stream is gone. */
+export const upsertAutoSwitcherOutage = withMetrics(
+  OUTAGES,
+  "upsert",
+  async (client: DBClient, outage: AutoSwitcherOutageRow) => client.from(OUTAGES).upsert(outage),
+);
+
+/** The user's stream is back, or was stopped. */
+export const deleteAutoSwitcherOutage = withMetrics(OUTAGES, "delete", async (client: DBClient, userId: string) =>
+  client.from(OUTAGES).delete().eq("user_id", userId),
+);
+
 /**
  * The id of the user's one active stream key with this label, or null when no
  * key or more than one has it. Turns the old label pin into a key id, like the

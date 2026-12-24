@@ -45,7 +45,8 @@ pub use bitrate::{
 };
 pub use driver::{
     AddLinkError, Callbacks, DatagramInfo, FailReason, LinkConfig, NetTest, NoCallbacks, Outcome,
-    RecvFilter, SendError, SendFilter, Sender, SenderConfig, SocketSetup, StartError, State, Stats,
+    RecvFilter, SendError, SendFilter, Sender, SenderConfig, SocketFull, SocketSetup, StartError,
+    State, Stats,
 };
 pub use frame_trace::FrameTraceConfig;
 pub use links::{

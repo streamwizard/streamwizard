@@ -3,8 +3,9 @@ use super::*;
 impl Uplink {
     /// The next `DATA` datagram allowed to go now, sealed: a retransmit
     /// first, else the next fragment of the frame in flight, else the first
-    /// fragment of the next waiting frame. `None` when nothing waits or the
-    /// pacer says wait ([`Self::next_send_us`]). Hand it to the socket right
+    /// fragment of the next waiting frame. `None` when nothing waits, the
+    /// pacer says wait ([`Self::next_send_us`]) or every link is blocked
+    /// ([`Self::on_refused`]). Hand it to the socket right
     /// away (its `tx_counter` is its wire order). Stale waiting frames are
     /// dropped here ([`Self::poll_dropped`]).
     pub fn poll_send(&mut self, now_us: u64) -> Result<Option<Outgoing>, SealError> {
@@ -28,7 +29,7 @@ impl Uplink {
             self.pacer.on_repair_idle(now_us);
             return Ok(None);
         }
-        if !self.pacer.ready(now_us) {
+        if self.update_held(now_us) || !self.pacer.ready(now_us) {
             return Ok(None);
         }
         // Retransmits before new media; a stale one is skipped here. Under

@@ -130,20 +130,22 @@ async fn direct_mode_authorizes_relays_and_reports_at_rest_api() {
     drop(bad);
     let e = SrtSocket::connect(ingest.srt_addr.unwrap(), &puller_options("nope")).unwrap_err();
     assert_eq!(e.reject_reason(), Some(1404));
-    // 429 closes the sender too, but is not charged to its address: with
-    // one refusal left in the budget, three of them all reach rest-api.
-    for i in 0..3 {
-        let sock = Sender::connect(input, LIMITED).expect("not limited by address");
-        assert!(
-            wait_snap(&ingest, Duration::from_secs(3), |s| s.srt_in_auth_refused
-                == 2 + i)
-            .await
-        );
-        drop(sock);
-    }
+    // 429 is a wrong key too (rest-api's answer once the node is over its
+    // limit of them) and is charged to the sender's address: with one left
+    // in the budget, the first reaches rest-api and the next is turned
+    // away in the handshake.
+    let sock = Sender::connect(input, LIMITED).expect("one left in the budget");
+    assert!(
+        wait_snap(&ingest, Duration::from_secs(3), |s| s.srt_in_auth_refused
+            == 2)
+        .await
+    );
+    drop(sock);
+    let e = Sender::connect(input, LIMITED).expect_err("over the budget");
+    assert_eq!(e.reject_reason(), Some(1402), "{e}");
     let limited = api.calls(OPEN);
     let limited = limited.iter().filter(|c| c.body["stream_key"] == LIMITED);
-    assert_eq!(limited.count(), 3);
+    assert_eq!(limited.count(), 1);
 
     // A phone session: served, and opened by its wire id (SWIRL-421).
     let (id, key) = (session_id(413), secret(213));

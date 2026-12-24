@@ -62,62 +62,6 @@ export interface Instance {
   created_at: string;
 }
 
-export interface CloudObsPlanLimits {
-  resolution: string;
-  fps: number;
-  max_instances: number;
-  memory_mb: number;
-  cpu_quota: number;
-  shm_size: string;
-  vram_mb: number;
-  // Plan-owned OBS template folder under obs-templates/. Optional: plans seeded
-  // before this key exists fall back to DEFAULT_TEMPLATE.
-  config_template?: string;
-}
-
-export interface HostMetrics {
-  gpu_name: string;
-  vram_used_mb: number;
-  vram_total_mb: number;
-  gpu_util_pct: number;
-  mem_controller_util_pct: number;
-  nvenc_avg_fps: number;
-  // Active NVENC encode sessions. Distinguishes idle from streaming
-  // instances: averageFps reads 0 with zero sessions, so alerting on encode
-  // FPS is only meaningful while this is > 0.
-  nvenc_sessions: number;
-  gpu_temp_c: number;
-  cpu_pct: number;
-  ram_used_mb: number;
-  ram_total_mb: number;
-  rx_bytes_per_sec: number;
-  tx_bytes_per_sec: number;
-  /** Root filesystem usage; omitted when statfs fails. */
-  disk_used_pct?: number;
-  // gpu_util_pct above is time-occupancy: it DROPS when clocks boost under
-  // encode load and excludes the NVENC ASIC entirely. These three are the
-  // honest load signals; omitted when the board reports "[N/A]".
-  /** NVENC ASIC busy %. */
-  encoder_util_pct?: number;
-  power_draw_w?: number;
-  sm_clock_mhz?: number;
-}
-
-export interface ContainerMetrics {
-  cpu_pct: number;
-  ram_used_mb: number;
-  ram_limit_mb: number;
-  vram_used_mb: number;
-  rx_bytes_per_sec: number;
-  tx_bytes_per_sec: number;
-}
-
-export interface MetricsPayload {
-  timestamp: string;
-  host: HostMetrics;
-  containers: Record<string, ContainerMetrics>;
-}
-
 export interface AppVariables {
   userId: string;
   // The verified node token -- the only credential authMiddleware accepts.

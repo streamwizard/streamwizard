@@ -13,6 +13,7 @@ on:
     branches: [staging, production]
     paths:
       - "apps/obs-instance-manager/**"
+      - "packages/obs-node-contract/**"
       - "infra/obs-cloud-container/**"
       - ".github/workflows/obs-node-images.yml"
   workflow_dispatch:

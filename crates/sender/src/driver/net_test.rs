@@ -180,7 +180,7 @@ impl Core {
     /// counts as a send error too.
     fn send_past_shaper(&mut self, id: u8, b: &[u8]) {
         if let Some(l) = self.links.iter_mut().find(|l| l.id == id) {
-            if l.socket.send_to(b, l.remote).is_err() {
+            if batch_io::send_one(&l.socket, l.remote, b).is_err() {
                 l.send_errors += 1;
                 self.c.send_errors += 1;
             }

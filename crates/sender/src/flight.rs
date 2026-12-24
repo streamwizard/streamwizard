@@ -122,6 +122,21 @@ impl Flight {
         }
     }
 
+    /// The original of `seq` did not go out on `slot` after all.
+    pub fn forget(&mut self, seq: u32, slot: u8) {
+        let Some(i) = self.index(seq) else { return };
+        let e = &mut self.entries[i];
+        if !e.set.contains(slot) {
+            return;
+        }
+        e.set.remove(slot);
+        if !e.done {
+            let (s, bytes) = (usize::from(slot), u64::from(e.bytes));
+            self.packets[s] = self.packets[s].saturating_sub(1);
+            self.bytes[s] = self.bytes[s].saturating_sub(bytes);
+        }
+    }
+
     /// Index of `seq`, if remembered.
     fn index(&self, seq: u32) -> Option<usize> {
         let i = seq.wrapping_sub(self.base) as usize;

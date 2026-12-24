@@ -176,6 +176,7 @@ impl Core {
 
     /// Runs every timer that is due.
     pub(super) fn tick(&mut self, now: u64) -> Result<(), Fatal> {
+        self.check_blocked();
         self.net_release(now);
         match self.state {
             State::Connecting => {
@@ -286,6 +287,9 @@ impl Core {
             next = next.min(t);
         }
         if let Some(t) = self.net.as_ref().and_then(net_test::NetShaper::next_due_us) {
+            next = next.min(t);
+        }
+        if let Some(t) = self.next_blocked_check_us(now) {
             next = next.min(t);
         }
         let mut paced = None;

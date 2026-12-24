@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { CORE_MESSAGE_CASES, RELAY_MESSAGE_CASES } from "@repo/obs-node-contract/cases/viewer-relay";
 import {
   AUDIO_GRACE_MS,
   blockRawPointerUpdates,
@@ -71,6 +72,14 @@ describe("message allowlists", () => {
   test("the two directions share no type, so re-posted messages never echo", () => {
     const toCore = new Set<string>(PARENT_TO_CORE_TYPES);
     for (const type of CORE_TO_PARENT_TYPES) expect(toCore.has(type)).toBe(false);
+  });
+
+  test("each message the apps know passes unchanged", () => {
+    expect(CORE_MESSAGE_CASES.map((m) => m.type).sort()).toEqual([...PARENT_TO_CORE_TYPES].sort());
+    for (const message of CORE_MESSAGE_CASES) expect(toCoreMessage(message)).toEqual(message);
+    const forwarded = RELAY_MESSAGE_CASES.filter((m) => (CORE_TO_PARENT_TYPES as readonly string[]).includes(m.type));
+    expect(forwarded).toHaveLength(CORE_TO_PARENT_TYPES.length);
+    for (const message of forwarded) expect(toParentMessage(message)).toEqual(message as ReturnType<typeof toParentMessage>);
   });
 
   test("parent messages are rebuilt from known fields", () => {

@@ -23,6 +23,7 @@
     "@repo/discord-message": "workspace:*",
     "@repo/metrics": "workspace:*",
     "@repo/node-token": "workspace:*",
+    "@repo/obs-node-contract": "workspace:*",
     "@repo/obs-web": "workspace:*",
     "@repo/proxmox": "workspace:*",
     "@repo/schemas": "workspace:*",

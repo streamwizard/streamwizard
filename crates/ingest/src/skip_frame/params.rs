@@ -91,6 +91,11 @@ pub(super) fn parse_h264_sps(rbsp: &[u8]) -> Option<(u32, H264Sps)> {
     ))
 }
 
+/// The largest HEVC picture a skip frame is made for: 4K, 4096x2304 in any
+/// shape. An HEVC skip frame codes every block of the picture, so its cost
+/// grows with the picture (an H.264 one is a single count).
+pub(super) const HEVC_MAX_LUMA_SAMPLES: u32 = 4096 * 2304;
+
 #[derive(Debug, Clone)]
 pub(super) struct HevcSps {
     pub(super) separate_colour_plane: bool,

@@ -154,8 +154,10 @@ impl Engine {
             }
             return self.issue(cmd, out);
         }
-        // Ends a broadcast: only on evidence of no video, never while blind.
-        let evidence = verdict == Some(Verdict::Gone) && self.health.proof;
+        // Ends a broadcast: only on evidence of no video, never while blind
+        // or while the ingest may still have to say that the video is back.
+        let evidence =
+            verdict == Some(Verdict::Gone) && self.health.proof && self.health.up_to_date(now);
         let stop_mode = matches!(mode, Mode::Auto | Mode::Paused);
         if evidence && stop_mode && self.auto_stop_at().is_some_and(|at| now >= at) {
             self.issue(Cmd::Stop, out);
@@ -164,7 +166,8 @@ impl Engine {
 
     pub(super) fn auto_stop_at(&self) -> Option<u64> {
         let minutes = self.cfg.as_ref()?.auto_stop_minutes.filter(|m| *m > 0)?;
-        (!self.stop_done).then_some(self.gone_since? + u64::from(minutes) * 60_000)
+        let at = self.gone_since? + i64::from(minutes) * 60_000;
+        (!self.stop_done).then_some(at.max(0) as u64)
     }
 
     pub(super) fn stream_stopped(&mut self, now: u64) {

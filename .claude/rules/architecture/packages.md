@@ -40,7 +40,8 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
 | `@repo/posthog`, `@repo/metrics` | Product analytics; metrics. |
 | `@repo/logger` | Stream-event logger only (`streamEventsLogger`), not a general logger. |
 | `@repo/service-token`, `@repo/node-token` | Per-service Ed25519 tokens for calls into ws-server, rest-api `/internal/*` and the discord-bot API (signing, `createServiceAuth` for the receiving side, JWKS env schemas in `/jwks`) and `Authorization: Bearer` parsing (`/bearer`); OBS/ingest node tokens. |
-| `@repo/obs-command` | Runs OBS requests on a user's own running Cloud OBS, through the node's `/obs` command route (workflow engine). Server only. |
+| `@repo/obs-node-contract` | What an OBS node and our apps send each other: the OBS command batch (`/command`), the metrics stream (`/metrics`), the viewer's window messages (`/viewer-relay`), plan limits (`/plan-limits`) and the test cases both sides run (`/cases/*`). Nodes update later than the apps, so a new field is optional and an unknown one is dropped, never refused. |
+| `@repo/obs-command` | Runs OBS requests on a user's own running Cloud OBS, through the node's `/obs` command route: the only client for it (workflow engine, and rest-api for the auto switcher). The caller picks the time limit. Server only. |
 | `@repo/workflow-intake` | Handing events to the workflow engine's `workflow-events` queue (the bot's EventSub notifications, rest-api's stream online/offline). |
 | `@repo/ttl-cache` | The in-process TTL cache (`TtlCache`), `createWindowLimit` and `MissLimiter`. Every cache, cooldown and fixed-window counter (see [caching.md](caching.md)). |
 | `@repo/client-address` | `clientAddress(headers, peer)`: the address a request came from, behind our proxy and Cloudflare. For rate limits and lockouts in Bun services; never read `CF-Connecting-IP` or `X-Forwarded-For` yourself there. |

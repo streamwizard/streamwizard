@@ -11,6 +11,7 @@
       "hold": {"scene_uuid": "10000000-0000-4000-8000-000000000003", "scene_name": "Low", "expires_at": "2026-12-15T13:00:00+00:00"},
       "warning_source": {"uuid": null, "name": "Unstable connection"},
       "auto_stop_minutes": 10,
+      "outage": {"since": 1797335000000, "camera": "8a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"},
       "updated_at": "2026-12-15T12:00:00+00:00"
     },
     {
@@ -24,6 +25,7 @@
       "hold": null,
       "warning_source": null,
       "auto_stop_minutes": null,
+      "outage": null,
       "updated_at": "2026-12-15T12:00:00+00:00"
     }
   ]

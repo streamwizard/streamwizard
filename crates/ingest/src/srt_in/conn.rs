@@ -1,7 +1,9 @@
+use super::approvals::Session;
 use super::av_sync::AvSync;
+use super::late_open::LateOpen;
 use super::passphrase::{self, InUse, key_id};
 use super::pending_source::SourceSlot;
-use super::recheck::{Change, Recheck};
+use super::recheck::{Change, Link, Recheck};
 use super::*;
 
 /// Runs on a libsrt thread during the handshake: only cheap checks.
@@ -215,37 +217,59 @@ fn connection(
     let client = shared.control.client();
     let started = Instant::now();
     shared.runtime.spawn(async move {
-        let _ = tx.send(client.open_ingest_session(&req).await);
+        let answer = client.open_ingest_session(&req).await;
+        let _ = tx.send((req, answer));
     });
     let answer = rx.recv();
     // Any answer (ok, refused, error, timeout) frees the source's slot.
     drop(slot);
     let auth_ms = started.elapsed().as_millis() as u64;
-    let mut auth = match answer {
-        Ok(Ok(auth)) => auth,
-        Ok(Err(e)) => {
-            rejected(&shared, &e, peer, charge, protocol, owner);
-            return;
+    let now = Instant::now();
+    let mut session = match answer {
+        Ok((_, Ok(auth))) => {
+            shared.approvals.approve(id, (&auth).into(), started);
+            if let Some(pass) = &auth.srt_passphrase {
+                shared.passphrases.store(id, pass.clone(), now);
+            }
+            Session::Open(auth)
+        }
+        Ok((req, Err(e))) => {
+            let approval = shared.approvals.get(&id, now);
+            let Some(approval) = approval.filter(|_| e.is_unanswered()) else {
+                if e.is_refusal() {
+                    shared.approvals.refuse(&id, now);
+                }
+                rejected(&shared, &e, peer, charge, protocol, owner);
+                return;
+            };
+            inc(&shared.stats.srt_in_remembered);
+            if shared.log_allowed() {
+                warn!(session = %owner, peer = ?peer, protocol = ?protocol, error = %error_chain(&e), "SRT input: rest-api does not answer; sender accepted on its stream key's last approval");
+            }
+            Session::Remembered(approval, req)
         }
         // The runtime is gone (process ending).
         Err(_) => return,
     };
     // `user=` on every line of this sender from here on (SWIRL-498).
-    let _user = tracing::info_span!(
+    let span = tracing::info_span!(
         "srt_in",
-        user = %auth.user_id,
-        ingest_session = %auth.session_id
+        user = %session.user_id(),
+        ingest_session = tracing::field::Empty
     )
     .entered();
+    if let Some(id) = session.id() {
+        span.record("ingest_session", id);
+    }
     // SWIRL-502: the passphrase stays here, not in the report's copy.
-    let pass = auth.srt_passphrase.take();
-    if !passphrase::authorized(&shared, id, &used, pass.as_ref(), owner, peer) {
+    let pass = session.take_passphrase();
+    if !passphrase::matches(&shared, &used, pass.as_ref(), owner, peer) {
         drop(pending);
         let _rt = shared.runtime.enter();
-        shared.control.authorized(auth, protocol).end(None, None);
+        session.end(&shared.control, protocol);
         return;
     }
-    let Some(_slot) = KeySlot::take(&shared, &auth.user_id) else {
+    let Some(_slot) = KeySlot::take(&shared, session.user_id()) else {
         drop(pending);
         inc(&shared.stats.srt_in_rejected_per_key);
         // Slows a key holder's reconnect loop; never behind srtla_rec, whose one address all SRTLA senders share.
@@ -257,33 +281,35 @@ fn connection(
         }
         // Ends the ingest session the authorize just opened, as relay's end does.
         let _rt = shared.runtime.enter();
-        shared.control.authorized(auth, protocol).end(None, None);
+        session.end(&shared.control, protocol);
         return;
     };
     // The group timed out during the authorize: end the ingest session.
     if group.as_ref().is_some_and(|g| !g.authorize(owner)) {
         let _rt = shared.runtime.enter();
-        shared.control.authorized(auth, protocol).end(None, None);
+        session.end(&shared.control, protocol);
         return;
     }
     shared.sessions.fetch_add(1, Ordering::SeqCst);
     drop(pending);
     let _session = Count(&shared.sessions);
     inc(&shared.stats.srt_in_sessions);
+    // A missing field (older rest-api): the handshake's passphrase.
+    let in_use = InUse {
+        id,
+        user_id: session.user_id().to_owned(),
+        pass: pass.unwrap_or(used),
+    };
     relay(
         &shared,
         socket,
         peer,
         protocol,
         owner,
-        auth,
+        session,
         auth_ms,
         group.as_ref(),
-        // A missing field (older rest-api): the handshake's passphrase.
-        InUse {
-            id,
-            pass: pass.unwrap_or(used),
-        },
+        in_use,
     );
 }
 
@@ -304,8 +330,8 @@ fn rejected(
         return;
     }
     inc(&shared.stats.srt_in_auth_refused);
-    // Only a refused key is the sender's doing.
-    if matches!(e, ControlError::Refused)
+    // Only a wrong key is the sender's doing.
+    if e.is_wrong_key()
         && charge
         && let Some(p) = peer
     {
@@ -323,7 +349,7 @@ fn relay(
     peer: Option<SocketAddr>,
     protocol: Protocol,
     owner: RouteOwner,
-    auth: crate::control::Authorization,
+    session: Session,
     auth_ms: u64,
     srtla: Option<&FrontGroup>,
     pass: InUse,
@@ -332,8 +358,8 @@ fn relay(
     let settings = &shared.settings;
     let remux = settings.relay == RelayMode::Remux;
     let routed = match &shared.output {
-        Some(out) if !auth.output_keys.is_empty() => {
-            let (registration, callers) = out.register(owner, &auth.output_keys);
+        Some(out) if !session.output_keys().is_empty() => {
+            let (registration, callers) = out.register(owner, session.output_keys());
             Some((registration, callers, out.queue(), out.caller_lead()))
         }
         _ => None,
@@ -371,7 +397,7 @@ fn relay(
     let plugin = shared
         .plugin
         .as_ref()
-        .and_then(|hub| hub.register_feed(owner, &auth.output_keys, latency));
+        .and_then(|hub| hub.register_feed(owner, session.output_keys(), latency));
     let plugin_feed = plugin.is_some();
     let recheck_now = plugin.as_ref().map(|p| p.recheck_wanted());
     let mut feed = if plugin.is_some() || relay_output.is_some() {
@@ -395,10 +421,10 @@ fn relay(
     };
     info!(
         session = %owner,
-        ingest_session = %auth.session_id,
+        ingest_session = session.id(),
         peer = ?peer,
         protocol = ?protocol,
-        output_keys = auth.output_keys.len(),
+        output_keys = session.output_keys().len(),
         routed = remuxed || passthrough.is_some(),
         relay = if remuxed { "remux" } else { "passthrough" },
         plugin_feed = plugin_feed && feed.is_some(),
@@ -406,17 +432,25 @@ fn relay(
         authorize_ms = auth_ms,
         "SRT input: session started"
     );
+    let output_keys = Zeroizing::new(session.output_keys().to_vec());
+    let (link, mut report) = match session {
+        Session::Open(auth) => {
+            let _rt = shared.runtime.enter();
+            let id = auth.session_id.clone();
+            (
+                Link::Open(id),
+                Some(shared.control.authorized(auth, protocol)),
+            )
+        }
+        Session::Remembered(_, req) => (Link::Opening(LateOpen::start(shared, req)), None),
+    };
     let mut recheck = Recheck::new(
-        auth.session_id.clone(),
-        &auth.output_keys,
+        link,
+        &output_keys,
         settings.recheck_interval,
         recheck_now,
         pass,
     );
-    let report = {
-        let _rt = shared.runtime.enter();
-        shared.control.authorized(auth, protocol)
-    };
     let moved = passthrough.as_ref().map(|(_, r, _)| r.key_moved());
     let interval = shared.control.config().stats_interval;
     let start = Instant::now();
@@ -498,7 +532,9 @@ fn relay(
                 (sample.links, sample.links_alive) =
                     (Some(g.links_total as u64), Some(g.links_active as u64));
             }
-            report.stats(sample);
+            if let Some(report) = &report {
+                report.stats(sample);
+            }
             (window_start, window_bytes) = (now, 0);
             next_stats = (next_stats + interval).max(now);
         }
@@ -506,6 +542,10 @@ fn relay(
         if tail_until.is_none() {
             match recheck.poll(shared, owner, now) {
                 Some(Change::Revoked) => break "revoked",
+                Some(Change::Opened(auth)) => {
+                    let _rt = shared.runtime.enter();
+                    report = Some(shared.control.authorized(auth, protocol));
+                }
                 Some(Change::Keys(keys)) => {
                     if let Some((out, reg, _)) = passthrough.as_mut() {
                         reg.set_keys(&keys);
@@ -538,8 +578,14 @@ fn relay(
     drop(passthrough);
     drop(socket);
     let kbps = average_kbps(total_bytes, duration);
+    let report = report.or_else(|| {
+        let _rt = shared.runtime.enter();
+        Some(shared.control.authorized(recheck.stop()?, protocol))
+    });
     // No reason: libsrt does not say whether the sender closed or timed out.
-    report.end(kbps, None);
+    if let Some(report) = report {
+        report.end(kbps, None);
+    }
     let feed = closing.map(|c| c.join());
     inc(&shared.stats.srt_in_sessions_ended);
     let relay = feed.and_then(|f| f.relay);

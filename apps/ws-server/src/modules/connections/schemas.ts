@@ -33,6 +33,8 @@ export const upgradeQuerySchema = z.object({
   channels: csvSet,
   /** Consumer: the event types this consumer wants. */
   types: csvSet,
+  /** Consumer: "1" from one in test mode, which reads along and acts on nothing. */
+  dry_run: z.literal("1").optional().catch(undefined),
 });
 export type UpgradeQuery = z.infer<typeof upgradeQuerySchema>;
 

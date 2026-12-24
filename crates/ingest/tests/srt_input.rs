@@ -47,6 +47,8 @@ mod per_key;
 mod recheck;
 #[path = "srt_input/reconnect.rs"]
 mod reconnect;
+#[path = "srt_input/remembered.rs"]
+mod remembered;
 #[path = "srt_input/reorder.rs"]
 mod reorder;
 #[path = "srt_input/srtla_front.rs"]
@@ -87,6 +89,10 @@ enum Mode {
     Up,
     /// Every call answers 503.
     Down,
+    /// A proxy answers in place of a rest-api that is not there: 404.
+    NoRoute,
+    /// rest-api refuses every stream key.
+    RefuseAll,
     /// Authorize answers after this long.
     SlowAuthorize(Duration),
 }
@@ -124,13 +130,19 @@ impl Respond for Control {
         if mode == Mode::Down {
             return ResponseTemplate::new(503).set_body_json(serde_json::json!({"error": "down"}));
         }
+        if mode == Mode::NoRoute {
+            return ResponseTemplate::new(404).set_body_string("404 page not found");
+        }
         match path.as_str() {
             OPEN => {}
             TOKEN => return self.ws.token(),
             ROWS => return ResponseTemplate::new(202),
             _ => return ResponseTemplate::new(200).set_body_json(serde_json::json!({"ok": true})),
         }
-        let keys = match body["stream_key"].as_str() {
+        let keys = match body["stream_key"]
+            .as_str()
+            .filter(|_| mode != Mode::RefuseAll)
+        {
             Some(KEY) => vec![OUT],
             Some(KEY2) => vec![OUT2],
             Some(KEY_OTHER) => vec![OUT_OTHER],
@@ -163,7 +175,10 @@ impl Respond for Control {
 
 impl Control {
     async fn start() -> (MockServer, Self) {
-        let mock = MockServer::start().await;
+        Self::start_on(MockServer::start().await).await
+    }
+
+    async fn start_on(mock: MockServer) -> (MockServer, Self) {
         let calls = Arc::<Mutex<Vec<Call>>>::default();
         let c = Self {
             ws: FakeWs::start(calls.clone(), false).await,

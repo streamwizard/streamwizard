@@ -190,12 +190,14 @@ same model and settings as ingest-media's output router.
 - An unknown key, or no `streamid`, is rejected in the SRT handshake with
   reject code 1404 (not found) or 1400 (bad request), so no
   socket is created for it; OBS retries. Logs show no
-  part of a key, only the peer and the reason; a source with too many
-  refused keys (60, then 5/s) is rejected (1402) before the route lookup
-  (SWIRL-503). The budget is loose on purpose: 1404 also answers a known
-  key whose phone is not live yet, and several OBS sources behind one NAT
-  retry every ~2 s; keys are long random strings, so it stops noise, not
-  guessing.
+  part of a key, only the peer and the reason. A source address pays for
+  a refused key once, when the key is new to it (60, then 5/s;
+  SWIRL-503, SW-806); over that budget a key it never used is rejected
+  (1402) before the route lookup. A key it used in the last 10 minutes,
+  right or wrong, costs nothing and is always looked up: every OBS of a
+  node calls from one address, so one that keeps retrying a key without a
+  phone (every ~2 s) must not hold up the others. The ingest keeps only a
+  hash of these keys, 16,384 at most (`srt_out/key_budget.rs`).
 - Several live sessions can carry the same output key: an app stop and
   start gives a new session while the old one stays live until its idle
   timeout (30 s). The **newest** session still registered gets new callers;

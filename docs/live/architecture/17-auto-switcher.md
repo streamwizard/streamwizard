@@ -101,8 +101,8 @@ budget (800 ms). If that changes, rest-api can hand out a short-lived token
 per instance and the switcher calls the node directly. The decisions do not
 change.
 
-One replica. Its state is rebuilt from OBS and the feed within seconds, so
-a restart is harmless.
+One replica. Its state is rebuilt from OBS, the feed and the stored outage
+(§17.5) within seconds, so a restart is harmless, also during an outage.
 
 #### The service (phase 4, SWIRL-487)
 
@@ -171,6 +171,19 @@ What building `crates/switcher` settled:
   that user's old one; a user missing from a good full load is disabled.
   An unchanged config is not handed to the engine again (that would forget
   which scenes OBS said are missing every 5 min).
+- **Outage** (SW-830): `PUT users/:userId/outage` with `{outage: {since,
+  camera}}`, or `null` when it is over. rest-api keeps it in
+  `obs_auto_switcher_outages` and hands it back as `outage` in the config
+  answers, which the service reads only for an engine it just made. It is
+  no report: only the newest value counts and a failed write is retried
+  after 1 s doubling to 10 s, so it never holds up a transition. A 4xx is
+  final, as for a transition: an older rest-api answers 404, and the switcher
+  then works as before, without the memory. When rest-api can't read the
+  table the configs still go out, without the outage.
+- **Ingest nodes** (SW-830): the runner notes when samples of each
+  `node_id` arrived, of all users, also those without a switcher (at most
+  1,024 nodes, each forgotten 10 minutes after its last sample), and tells
+  it to an engine before every input.
 - **Transitions** keep one UUID per engine id across retries and are given
   up 10 minutes after the first send (answered as done to the engine). A
   4xx other than 401, 408 and 429 is final (a warning, not retried). Scene
@@ -198,6 +211,14 @@ What building `crates/switcher` settled:
   in `streamwizard.auto_switcher_status_dry_run` (ws-server routes any
   event type of a bot broadcast; the status card ignores it). Reads stay
   real: they seed its scene, and tell it when OBS is not running.
+  `/health` then says `"status": "dry_run"` (still a 200: the container is
+  fine), and `ok` only when it switches for real.
+- **One switcher** (SW-814): two that both act would switch the same scenes.
+  The feed socket says `dry_run=1` in test mode (an older ws-server ignores
+  it), and ws-server reports to Sentry (`consumers.double`) when two of the
+  same service without it stay connected for more than 3 minutes; the admin
+  app's topology page shows how many are connected. Changing over from the old
+  switcher: `docs/auto-switcher-changeover.md`.
 - **Command delay:** from the decision (the read right before the set) to
   the set's answer, per switch, in the log (`scene switch answered`,
   `delay_ms`; a refused or lost set also logs `scene switch failed` with the
@@ -228,7 +249,7 @@ Everything comes over one ws-server `role=consumer` socket.
 | `streamwizard.obs_instance_lifecycle` | OBS started or stopped |
 
 Already in the samples (§5.4): `kbps`, `rtt_ms`, `drop_pct`, `latency_ms`,
-`ms_rcv_buf`, `feed_state`.
+`ms_rcv_buf`, `feed_state`, and the `node_id` ws-server adds.
 
 New and optional, from phase 2:
 
@@ -288,7 +309,7 @@ Answers: what should be on air?
 | `GOOD` | good for `startup_after_s` (from the first `CHECKING`), or `recover_after_s` × flap factor (from `POOR`, and from `CHECKING` after `GONE`) |
 | `POOR` | poor for `fallback_after_s` |
 | `GONE` | no video, buffer run dry, and `offline_grace_s` passed; the grace is skipped only when the session ended with reason `stopped` |
-| `BLIND` | no samples for 3 s, or the feed is down (also after earlier proof), or it came back less than 3 s ago with no sample since. Timers stop. Samples back: the state it left. 15 s after the last sample with a healthy feed: `GONE`, without proof; with no sample since the feed came back, 45 s after it did (the ingest redials ws-server on its own, up to 40 s later) |
+| `BLIND` | no samples for 3 s, or the feed is down (also after earlier proof), or it came back less than 3 s ago with no sample since. Timers stop. Samples back: the state it left. 15 s after the last sample with a healthy feed: `GONE`, without proof; with no sample since the feed came back, 45 s after it did (the ingest redials ws-server on its own, up to 40 s later). The same 45 s when no stream of the ingest node has samples: the node lost its way to ws-server, not the stream |
 
 - **Present:** `feed_state` is `live`, `degraded` or `recovering`; without
   that field, `kbps` above 0. State `down`, or a zero rate in any state, is
@@ -368,7 +389,18 @@ this engine, a show that got no answer) it is hidden once in `auto` with that
 scene on air; a live scene without the source is no error then.
 
 **Auto stop:** only when `GONE` rests on proof (no video in samples, or a
-session end), never while blind (feed down or just back).
+session end), never while blind (feed down or just back). After the feed came
+back it waits for a sample, or 45 s without one: the video may be back while
+the ingest still redials ws-server.
+
+**A restart during an outage** (SW-830): from `GONE` on proof until the
+stream is back or stopped, the start of the outage and its camera are
+stored outside the service. The next run starts in `GONE` with them, so auto
+stop comes at the time it would have come. When that time has passed, it
+comes at the first sample without video, or 45 s after the feed is up. It
+does no scene switch again: OBS on another managed scene then is the user's
+choice and stays until health changes. Not taken over: an outage of another
+camera than the pinned one, or one that began more than 12 hours ago.
 
 ### 17.6 Settings
 
@@ -454,8 +486,10 @@ with a pin, live status.
 | Ingest restarts | blind for the gap, then normal |
 | ws-server or the feed is down | blind for everyone, scenes stay; when it is back, however long that took, the same session goes on |
 | The ingest is back later than the switcher's feed | blind until its samples are back; `GONE` only 45 s after the feed came back without any |
-| One session's samples stop, feed healthy | `GONE` 15 s after the last sample; no auto stop on this alone |
-| Feed down after proof of an outage | no switch until the feed is back and 3 s passed or a sample came |
+| ws-server restarts during a short dip (the last sample had no video) | as above: that sample is from before, so the ingest gets its 45 s to say how it is now |
+| All streams of one ingest node go quiet, feed healthy | blind; `GONE` only 45 s after the last sample, or after the node's first sample since |
+| One session's samples stop, other streams of its node go on | `GONE` 15 s after the last sample; no auto stop on this alone |
+| Feed down after the switch to offline | no auto stop until the feed is back and a sample without video came, or 45 s passed |
 | An answer of OBS or rest-api is lost | failed after 15 s, retried; a late answer is ignored; OBS is read before the next switch |
 | rest-api unreachable | retry after 1, 2, 4, 8, then every 10 s; status shows it |
 | OBS not running (409) | `obs_unavailable`, no retries; back on the `started` event or a 30 s probe |
@@ -464,6 +498,7 @@ with a pin, live status.
 | User goes to an unmanaged scene | paused until a managed scene is back on air |
 | User changes between managed scenes | left alone until health changes |
 | Switcher restarts | reads the scene, runs the startup check, goes on |
+| Switcher restarts during an outage | no switch; auto stop at the time it would have come (§17.5) |
 | Settings changed mid-stream | applied at once, progress kept |
 | The scene on air is added to or taken out of the config | managed now: the pause ends; unmanaged now: paused |
 | A config load fails | the old config stays; a full load is retried after 1 s, doubling to 30 s |

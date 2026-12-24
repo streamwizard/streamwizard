@@ -15,6 +15,7 @@ impl Uplink {
         // Originals of an earlier link in this slot are not this one's.
         self.flight.clear_slot(slot as u8);
         self.pacer.forget_slot(slot as u8);
+        self.blocked.remove(slot as u8);
         let initial = self.sender.config().initial_rtt_us;
         self.links[slot] = Some(Link::new(link_id, kind, initial));
         Ok(())
@@ -239,10 +240,20 @@ impl Uplink {
             return LinkSet::one(p);
         }
         self.build_views(now_us);
+        // For the scheduler a blocked link is a dead one.
+        let blocked = self.blocked;
+        for v in &mut self.views {
+            v.alive &= !blocked.contains(v.slot);
+        }
         let mut set = self.scheduler.route(class, &self.views, now_us);
-        set.0 &= self.views.iter().fold(0, |m, v| m | LinkSet::one(v.slot).0);
+        set.0 &= self.views.iter().fold(0, |m, v| m | LinkSet::one(v.slot).0) & !blocked.0;
         if set.is_empty() {
-            set = LinkSet::one(self.primary_slot(now_us));
+            let primary = self.primary_slot(now_us);
+            let open = self.open_links(now_us);
+            set = LinkSet::one(match open.iter().next() {
+                Some(other) if !open.contains(primary) => other,
+                _ => primary,
+            });
         } else if !self.power.audio_copies
             && class == PacketClass::Original(FrameType::Audio)
             && set.len() > 1

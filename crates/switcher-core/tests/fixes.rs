@@ -52,7 +52,7 @@ fn fix01_missing_warning_source_is_not_retried_forever() {
 }
 
 #[test]
-fn fix02_auto_stop_never_while_the_feed_is_down_nor_3s_after() {
+fn fix02_auto_stop_never_while_the_feed_is_down_nor_45s_after() {
     let (mut sim, live_at) = live_with(with(|c| c.auto_stop_minutes = Some(1)));
     feed(&mut sim, live_at, 30_000, |_| good("s1"));
     outage(&mut sim, 30_000, "s1"); // offline at 35 s, stop due at 95 s
@@ -60,9 +60,9 @@ fn fix02_auto_stop_never_while_the_feed_is_down_nor_3s_after() {
     sim.input(Input::FeedDown);
     sim.at(200_000);
     sim.input(Input::FeedUp);
-    sim.at(210_000);
+    sim.at(250_000);
     let stops = effect_times(&sim, 0, |e| matches!(e, Effect::StopStream { .. }));
-    assert_eq!(stops, vec![203_000]);
+    assert_eq!(stops, vec![245_000]);
 }
 
 #[test]
@@ -307,11 +307,12 @@ fn fix13_feed_down_after_proof_switches_nothing_until_it_is_back() {
     sim.at(60_000);
     assert_eq!(switches_after(&sim, live_at), vec![]);
     sim.input(Input::FeedUp);
-    sim.at(70_000);
-    // Back with no sample for 3 s: the proof from before stands.
+    sim.at(180_000);
+    // Back without a sample: the proof is from before, so the ingest gets
+    // its 45 s to come back and say how it is now.
     assert_eq!(
         switches_after(&sim, live_at),
-        vec![(63_000, "offline".into())]
+        vec![(105_000, "offline".into())]
     );
 }
 

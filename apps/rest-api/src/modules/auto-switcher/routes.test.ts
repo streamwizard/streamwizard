@@ -1,7 +1,9 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, setSystemTime, test } from "bun:test";
 import { calculateJwkThumbprint, exportJWK, generateKeyPair, SignJWT } from "jose";
 import type { AutoSwitcherDecision } from "@repo/metrics";
-import type { AutoSwitcherConfigRow } from "@repo/supabase/queries/irl/auto-switcher";
+import { COMMAND_CASES } from "@repo/obs-node-contract/cases/command";
+import { obsCommandBodySchema } from "@repo/obs-node-contract/command";
+import type { AutoSwitcherConfigRow, AutoSwitcherOutageRow } from "@repo/supabase/queries/irl/auto-switcher";
 
 // /internal/auto-switcher end to end through Hono: real service tokens, real
 // key decryption, a fake node on loopback. Supabase is mocked at the query
@@ -21,8 +23,13 @@ const instances = new Map<string, { id: string; node_id: string; apiUrl: string 
 let configReads = 0;
 let clearCalls: { userId: string; now: Date }[] = [];
 let clearResult: { user_id: string }[] = [];
+const outages = new Map<string, AutoSwitcherOutageRow>();
+let outageError: Error | null = null;
 
 mock.module("@repo/supabase", () => ({ supabase: {} }));
+const reported: string[] = [];
+const realSentry = await import("@repo/sentry");
+mock.module("@repo/sentry", () => ({ ...realSentry, reportError: (_e: unknown, context: string) => reported.push(context) }));
 let decisionPoints: AutoSwitcherDecision[] = [];
 const realMetrics = await import("@repo/metrics");
 mock.module("@repo/metrics", () => ({ ...realMetrics, trackAutoSwitcherDecision: (d: AutoSwitcherDecision) => decisionPoints.push(d) }));
@@ -37,6 +44,18 @@ mock.module("@repo/supabase/queries/irl/auto-switcher", () => ({
   clearExpiredSceneOverride: async (_c: unknown, userId: string, now: Date) => {
     clearCalls.push({ userId, now });
     return { data: clearResult, error: null };
+  },
+  selectAutoSwitcherOutages: async (_c: unknown, userId?: string) => {
+    if (outageError) throw outageError;
+    return { data: [...outages.values()].filter((o) => !userId || o.user_id === userId), error: null };
+  },
+  upsertAutoSwitcherOutage: async (_c: unknown, row: AutoSwitcherOutageRow) => {
+    if (!outageError) outages.set(row.user_id, row);
+    return { error: outageError };
+  },
+  deleteAutoSwitcherOutage: async (_c: unknown, userId: string) => {
+    if (!outageError) outages.delete(userId);
+    return { error: outageError };
   },
 }));
 const realInstances = await import("@repo/supabase/queries/obs-nodes/instances");
@@ -56,7 +75,8 @@ mock.module("@repo/supabase/queries/obs-nodes/node-api-keys", () => ({
 }));
 
 const { createAutoSwitcherRoutes } = await import("./routes");
-const { BUDGET_MARGIN_MS, nodeBudgetMs, nodeCall, resetObsTargets } = await import("./obs-command");
+const { nodeCall, resetEnabledUsers } = await import("./obs-command");
+const { BUDGET_MARGIN_MS, resetInstanceCache } = await import("@repo/obs-command");
 const { resetTransitions } = await import("./transitions");
 const { resetSigningKey, signServiceToken, SERVICE_TOKEN_ISSUER } = await import("@repo/service-token");
 const PRESET_SETTINGS_MOVE = (await import("@repo/schemas/auto-switcher/constants")).AUTO_SWITCHER_PRESET_SETTINGS.move;
@@ -165,8 +185,12 @@ beforeEach(() => {
   nodeHandler = () => Response.json({ results: [{ ok: true, response: { sceneUuid: "live-1" } }] });
   clearCalls = [];
   clearResult = [];
+  outages.clear();
+  outageError = null;
+  reported.length = 0;
   nodeCall.deadlineMs = 7_000;
-  resetObsTargets();
+  resetEnabledUsers();
+  resetInstanceCache();
   resetTransitions();
   warnings = [];
   console.warn = (...args: unknown[]) => warnings.push(args.map(String).join(" "));
@@ -218,6 +242,7 @@ describe("auth", () => {
     ] as const) {
       expect((await call(path, { body, token: null })).status).toBe(401);
     }
+    expect((await call(`/users/${USER}/outage`, { method: "PUT", body: { outage: null }, token: null })).status).toBe(401);
     expect(nodeCalls).toHaveLength(0);
   });
 
@@ -247,6 +272,7 @@ describe("configs", () => {
       hold: null,
       warning_source: null,
       auto_stop_minutes: null,
+      outage: null,
       updated_at: "2026-12-15T12:00:00Z",
     });
     expect(res.text).not.toContain("template");
@@ -268,6 +294,43 @@ describe("configs", () => {
   });
 });
 
+// ── outage ──────────────────────────────────────────────────────────────────
+
+describe("outage", () => {
+  const since = Date.parse("2026-12-15T12:00:00.250Z");
+  const put = (body: unknown, user = USER) => call(`/users/${user}/outage`, { method: "PUT", body });
+
+  test("is stored, comes back in the configs, and is gone when it is over", async () => {
+    configs.set(OTHER, config(OTHER));
+    expect((await put({ outage: { since, camera: "key-1" } })).status).toBe(204);
+    const list = JSON.parse((await call("/configs")).text).configs as { user_id: string; outage: unknown }[];
+    expect(list.map((c) => [c.user_id, c.outage])).toEqual([
+      [USER, { since, camera: "key-1" }],
+      [OTHER, null],
+    ]);
+    expect(JSON.parse((await call(`/configs/${USER}`)).text).outage).toEqual({ since, camera: "key-1" });
+    expect((await put({ outage: null })).status).toBe(204);
+    expect(JSON.parse((await call(`/configs/${USER}`)).text).outage).toBeNull();
+  });
+
+  test("a store that can't be read costs nobody their config", async () => {
+    outageError = new Error("no such table");
+    expect(JSON.parse((await call("/configs")).text).configs).toHaveLength(1);
+    expect((await call(`/configs/${USER}`)).status).toBe(200);
+    expect(reported).toEqual(["auto-switcher.outages", "auto-switcher.outages"]);
+    // A write that failed is not answered as done: the switcher tries again.
+    expect((await put({ outage: null })).status).toBe(500);
+  });
+
+  test("only the contract is taken", async () => {
+    for (const body of [{}, { outage: { since } }, { outage: { since: "now", camera: "k" } }, { outage: { since, camera: "" } }]) {
+      expect((await put(body)).status).toBe(400);
+    }
+    expect((await put({ outage: null }, "not-a-uuid")).status).toBe(400);
+    expect(outages.size).toBe(0);
+  });
+});
+
 // ── obs-command ─────────────────────────────────────────────────────────────
 
 describe("obs-command", () => {
@@ -281,6 +344,13 @@ describe("obs-command", () => {
     expect(nodeCalls).toEqual([
       { instanceId: "inst-a", auth: `Bearer ${COMMAND_KEY}`, body: { ...setScene, budget_ms: expect.any(Number) } },
     ]);
+  });
+
+  test("once a batch went through, the next ones don't read the config again", async () => {
+    configReads = 0;
+    await cmd(setScene);
+    await cmd(setScene);
+    expect([nodeCalls.length, configReads]).toEqual([2, 1]);
   });
 
   test("the instance comes from the user, never from the body", async () => {
@@ -325,6 +395,16 @@ describe("obs-command", () => {
     expect(nodeCalls).toHaveLength(1);
   });
 
+  test.each(COMMAND_CASES)("the node's case: $name", async ({ body, results }) => {
+    nodeHandler = () => Response.json({ results });
+    const res = await cmd({ commands: body.commands });
+    expect([res.status, JSON.parse(res.text)]).toEqual([200, { results }]);
+    // The node reads everything we send: nothing is dropped by its schema.
+    const sent = nodeCalls.at(-1)!.body as object;
+    expect(sent).toEqual({ commands: body.commands, budget_ms: expect.any(Number) });
+    expect(obsCommandBodySchema.parse(sent)).toEqual(sent as never);
+  });
+
   test("passes on a guard refusal with the scene OBS shows, and the node's other results", async () => {
     const results = [
       { ok: false, error: "scene_guard", current_scene: { uuid: "6f1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d", name: "Chat" } },
@@ -362,6 +442,7 @@ describe("obs-command", () => {
     expect(await statusFor(409)).toEqual([409, "obs_not_running"]);
     expect(await statusFor(502)).toEqual([502, "obs_unreachable"]);
     expect(await statusFor(504)).toEqual([503, "node_busy"]);
+    expect(await statusFor(400)).toEqual([502, "request_not_allowed"]);
     expect(await statusFor(401)).toEqual([502, "node_error"]);
     expect(await statusFor(500)).toEqual([502, "node_error"]);
     nodeHandler = () => new Response("not json");
@@ -406,7 +487,7 @@ describe("obs-command", () => {
 
   test("no resend when the node may have run the batch", async () => {
     for (const first of [() => Response.json({ error: "boom" }, { status: 500 }), () => new Response("not json")]) {
-      resetObsTargets();
+      resetInstanceCache();
       instances.set(USER, { id: "inst-a", node_id: "node-1", apiUrl: `http://127.0.0.1:${node.port}` });
       await cachedThenMoved(first);
       expect((await cmd(setScene)).status).toBe(502);
@@ -423,12 +504,6 @@ describe("obs-command", () => {
     expect(budgets[0]).toBeLessThanOrEqual(2_000 - BUDGET_MARGIN_MS);
     expect(budgets[0]).toBeGreaterThan(1_500);
     expect(budgets[1]).toBeLessThanOrEqual(budgets[0]! - 250);
-  });
-
-  test("budget_ms is 1 to 5000", () => {
-    expect(nodeBudgetMs(100_000, 0)).toBe(5_000);
-    expect(nodeBudgetMs(1_000, 0)).toBe(1_000 - BUDGET_MARGIN_MS);
-    expect(nodeBudgetMs(100, 200)).toBe(1);
   });
 
   test("a node 504 (queue wait ran out, nothing ran) is resent to the user's new instance", async () => {

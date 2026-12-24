@@ -23,6 +23,7 @@ impl SrtInput {
                 Instant::now(),
             )),
             passphrases: super::passphrase::Passphrases::new(settings.max_pending),
+            approvals: super::approvals::Approvals::new(),
             pending_sources: super::pending_source::PendingSources::new(
                 settings.max_pending_per_source,
             ),

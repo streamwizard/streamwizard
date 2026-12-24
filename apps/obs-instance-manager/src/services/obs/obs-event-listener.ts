@@ -7,6 +7,7 @@ import { debug, log } from "@/utils/logger";
 import { OBS_EVENT_RESYNC_INTERVAL_MS } from "@/utils/constants";
 import { NODE_ID } from "@/utils/node";
 import { OUTPUT_STATS_EVENT, OutputStatsRecorder, STATS_VENDOR_NAME } from "@/services/obs/output-stats";
+import { checkPlanVideo, rememberPlanVideo, type PlanVideoStatus } from "@/services/obs/plan-video";
 import type { Instance } from "@/types";
 
 // One long-lived obs-websocket connection per *running* instance, subscribed to
@@ -14,7 +15,8 @@ import type { Instance } from "@/types";
 // no matter who changed it -- the auto-switcher, the browser panel, the
 // streamer clicking around in OBS over VNC, a hotkey, a transition. It also
 // carries the streamwizard-obs-stats plugin's OutputStats vendor event, which
-// services/obs/output-stats.ts persists as stream-quality metrics.
+// services/obs/output-stats.ts persists as stream-quality metrics, and the check
+// of the video settings against the plan (services/obs/plan-video.ts).
 //
 // This lives on the node and talks container-to-container over the instance network, which
 // is the whole point: the product promise is that the streamer's computer is
@@ -41,9 +43,14 @@ interface Session {
   warnedUnreachable: boolean;
   /** Folds the plugin's 1s OutputStats events into 10s obs_output points. */
   outputStats: OutputStatsRecorder;
+  /** The container just started, so OBS still has the plan's video settings. False once they are kept. */
+  justStarted: boolean;
+  /** Last result of the check, to log a change once. */
+  videoStatus: PlanVideoStatus;
 }
 
 const CONNECT_TIMEOUT_MS = 5_000;
+const VIDEO_CHECK_TIMEOUT_MS = 5_000;
 const RETRY_BASE_MS = 2_000;
 const RETRY_MAX_MS = 30_000;
 // Same reasoning as RESTART_STAGGER_MS in utils/constants.ts: a node booting with
@@ -65,7 +72,7 @@ export function attachedInstanceIds(): string[] {
 // every fresh container until the next resync. Callers decide -- syncInstances
 // filters on status, the event path treats the container starting as proof
 // enough, and a container that dies detaches regardless of what the row says.
-export function attachInstance(instance: Instance): void {
+export function attachInstance(instance: Instance, { justStarted = false } = {}): void {
   if (sessions.has(instance.id)) return;
 
   const session: Session = {
@@ -79,6 +86,8 @@ export function attachInstance(instance: Instance): void {
     closing: false,
     warnedUnreachable: false,
     outputStats: new OutputStatsRecorder({ nodeId: NODE_ID, instanceId: instance.id, userId: instance.user_id }),
+    justStarted,
+    videoStatus: "within plan",
   };
   // Inserted before connecting so a second attach for the same instance (event
   // stream + resync racing) is a no-op rather than a duplicate socket.
@@ -138,6 +147,8 @@ export async function syncInstances(): Promise<void> {
     attachInstance(instance);
     await new Promise((resolve) => setTimeout(resolve, ATTACH_STAGGER_MS));
   }
+
+  await Promise.all([...sessions.values()].map(checkVideo));
 
   debug("obs-events", `sync complete, watching ${sessions.size} instance(s)`);
 }
@@ -250,6 +261,37 @@ async function connect(session: Session): Promise<void> {
   } catch (err) {
     debug("obs-events", `seed scene failed for ${session.instanceId}: ${(err as Error).message}`);
   }
+
+  await checkVideo(session);
+}
+
+async function checkVideo(session: Session): Promise<void> {
+  const { obs, instanceId } = session;
+  if (!obs) return;
+  try {
+    // obs-websocket-js never settles a call whose connection closed.
+    const status = await Promise.race([
+      videoStatus(session, obs),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("obs-websocket timeout")), VIDEO_CHECK_TIMEOUT_MS),
+      ),
+    ]);
+    if (status !== session.videoStatus && status !== "within plan") {
+      log("warn", "video settings above the plan", { instanceId, status });
+    }
+    session.videoStatus = status;
+  } catch (err) {
+    // OBS is still loading, or is recording: the next pass looks again.
+    debug("obs-events", `video settings check failed for ${instanceId}: ${(err as Error).message}`);
+  }
+}
+
+async function videoStatus(session: Session, obs: OBSWebSocket): Promise<PlanVideoStatus> {
+  if (session.justStarted) {
+    await rememberPlanVideo(obs, session.instanceId);
+    session.justStarted = false;
+  }
+  return checkPlanVideo(obs, session.instanceId);
 }
 
 function emitScene(session: Session, sceneName: string | undefined, sceneUuid: string | undefined): void {

@@ -29,6 +29,7 @@ describe("parseAgentInterfaces", () => {
         },
         { name: "docker0", "ip-addresses": [{ "ip-address": "172.17.0.1", "ip-address-type": "ipv4", prefix: 16 }] },
         { name: "br-3f2a9c1d0e4b", "ip-addresses": [{ "ip-address": "172.18.0.1", "ip-address-type": "ipv4", prefix: 16 }] },
+        { name: "br-obs-3f2a9c1d", "ip-addresses": [{ "ip-address": "172.19.0.1", "ip-address-type": "ipv4", prefix: 16 }] },
         { name: "ens19" },
       ],
     };

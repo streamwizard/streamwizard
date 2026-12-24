@@ -1,8 +1,12 @@
+import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
 import {
   clearExpiredSceneOverride,
+  deleteAutoSwitcherOutage,
   selectAutoSwitcherConfig,
+  selectAutoSwitcherOutages,
   selectEnabledAutoSwitcherConfigs,
+  upsertAutoSwitcherOutage,
   type AutoSwitcherConfigRow,
 } from "@repo/supabase/queries/irl/auto-switcher";
 import {
@@ -11,6 +15,7 @@ import {
   type AutoSwitcherSceneRef,
   type AutoSwitcherSettings,
 } from "@repo/schemas/auto-switcher/settings";
+import type { SwitcherOutage } from "@/modules/auto-switcher/schemas";
 
 /**
  * What the switcher gets per user: scenes, resolved settings, pin, hold and
@@ -30,12 +35,14 @@ export interface SwitcherConfig {
   warning_source: { uuid: string | null; name: string | null } | null;
   /** null when auto stop is off. */
   auto_stop_minutes: number | null;
+  /** What the switcher stored about an outage that is going on; it reads this only at its start. */
+  outage: SwitcherOutage | null;
   updated_at: string;
 }
 
 const scene = (uuid: string | null, name: string | null): AutoSwitcherSceneRef | null => (uuid ? { uuid, name } : null);
 
-export function toSwitcherConfig(row: AutoSwitcherConfigRow): SwitcherConfig {
+export function toSwitcherConfig(row: AutoSwitcherConfigRow, outage: SwitcherOutage | null = null): SwitcherConfig {
   const live = autoSwitcherLiveScenesSchema.safeParse(row.live_scenes);
   return {
     user_id: row.user_id,
@@ -53,14 +60,42 @@ export function toSwitcherConfig(row: AutoSwitcherConfigRow): SwitcherConfig {
         ? { uuid: row.warning_source_uuid, name: row.warning_source_name }
         : null,
     auto_stop_minutes: row.auto_stop_enabled ? row.auto_stop_minutes : null,
+    outage,
     updated_at: row.updated_at,
   };
 }
 
+/**
+ * The outages that are going on, by user. The configs go out without them when
+ * the read fails (a database without the table yet, too): the switcher then
+ * counts auto stop from its own start, and still switches scenes.
+ */
+async function outagesByUser(userId?: string): Promise<Map<string, SwitcherOutage>> {
+  try {
+    const { data } = await selectAutoSwitcherOutages(supabase, userId);
+    return new Map(data.map((o) => [o.user_id, { since: new Date(o.since).getTime(), camera: o.camera }]));
+  } catch (error) {
+    reportError(error, "auto-switcher.outages");
+    return new Map();
+  }
+}
+
+/** Keeps the user's outage for the switcher's next start; null: there is none. */
+export async function storeOutage(userId: string, outage: SwitcherOutage | null): Promise<void> {
+  const { error } = outage
+    ? await upsertAutoSwitcherOutage(supabase, {
+        user_id: userId,
+        since: new Date(outage.since).toISOString(),
+        camera: outage.camera,
+      })
+    : await deleteAutoSwitcherOutage(supabase, userId);
+  if (error) throw new Error(`auto switcher outage: ${error.message}`);
+}
+
 /** Every enabled config. Throws when the read fails, so the caller answers 5xx instead of "nobody". */
 export async function listSwitcherConfigs(): Promise<SwitcherConfig[]> {
-  const { data } = await selectEnabledAutoSwitcherConfigs(supabase);
-  return data.map(toSwitcherConfig);
+  const [{ data }, outages] = await Promise.all([selectEnabledAutoSwitcherConfigs(supabase), outagesByUser()]);
+  return data.map((row) => toSwitcherConfig(row, outages.get(row.user_id)));
 }
 
 /** The user's config row, or null. Throws when the read fails. */
@@ -73,7 +108,8 @@ export async function readConfigRow(userId: string): Promise<AutoSwitcherConfigR
 /** The user's config when the switcher is on for them, else null. */
 export async function getSwitcherConfig(userId: string): Promise<SwitcherConfig | null> {
   const row = await readConfigRow(userId);
-  return row?.enabled ? toSwitcherConfig(row) : null;
+  if (!row?.enabled) return null;
+  return toSwitcherConfig(row, (await outagesByUser(userId)).get(userId));
 }
 
 /** Clears the hold only if it has expired by `now`; true when one was cleared. */

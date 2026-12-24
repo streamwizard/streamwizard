@@ -197,7 +197,8 @@ done
 log "This will remove:"
 log "  - the obs-instance-manager docker compose stack, its containers/images, and the '$NETWORK_NAME' network"
 [ "$KEEP_DATA" = "true" ] || log "  - /data/obs-configs (per-instance OBS configs/settings) and /data/obs-plugins"
-log "  - $REPO_DIR (docker-compose.yml, .env, and this uninstaller)"
+log "  - the firewall rules for the OBS containers, and the unit that loads them at boot"
+log "  - $REPO_DIR (docker-compose.yml, .env, and the scripts)"
 log "  - the docker.service drop-in that orders Docker after tailscaled ($DOCKER_DROPIN)"
 [ "$KEEP_USER" = "true" ] || log "  - the '$SERVICE_USER' service account and its home directory"
 [ "$REMOVE_UFW_RULE" = "true" ] && log "  - the ufw allow rule for tailscale0:$API_PORT/tcp"
@@ -251,7 +252,10 @@ else
   log "Kept /data/obs-configs and /data/obs-plugins (--keep-data)."
 fi
 
-step "Config directory, resume unit, docker.service drop-in"
+step "Instance firewall, config directory, resume unit, docker.service drop-in"
+if [ -f "$REPO_DIR/instance-firewall.sh" ]; then
+  bash "$REPO_DIR/instance-firewall.sh" remove
+fi
 rm -rf "$REPO_DIR"
 
 # Leftover from an install that rebooted for the NVIDIA driver and never

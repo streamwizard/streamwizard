@@ -7,6 +7,7 @@ mod common;
 mod basics;
 mod decisions;
 mod failures;
+mod restarts;
 mod review;
 mod scenes;
 

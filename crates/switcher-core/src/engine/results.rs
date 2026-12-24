@@ -167,6 +167,7 @@ impl Engine {
             // First look (startup check): no judgement about who changed it.
             self.obs.since = now;
             self.pause = Pause::on(kind);
+            self.judge_resumed(kind);
             return;
         };
         if !changed {
@@ -178,6 +179,15 @@ impl Engine {
         } else {
             Pause::on(kind)
         };
+    }
+
+    /// The first look at the scene on air after an outage was taken over:
+    /// the last run already did what it asked for, so another managed scene
+    /// is the user's choice.
+    pub(super) fn judge_resumed(&mut self, kind: Kind) {
+        if std::mem::take(&mut self.resumed) && matches!(kind, Kind::Live | Kind::Low) {
+            self.pause = Pause::Manual(self.health.screen);
+        }
     }
 
     /// The kind of the scene on air; `None`: not read yet, or switched off.

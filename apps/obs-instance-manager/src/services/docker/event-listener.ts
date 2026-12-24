@@ -114,7 +114,7 @@ async function handleObsSceneWatchEvent(rawLine: string): Promise<void> {
   // first); the listener's own backoff absorbs that.
   const instance = await getInstanceByIdAdmin(instanceId);
   if (!instance) return;
-  attachInstance(instance);
+  attachInstance(instance, { justStarted: true });
 }
 
 // A recreated manager or shared container (rest-api, ingest) is on none of the

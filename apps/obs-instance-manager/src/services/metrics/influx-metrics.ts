@@ -1,6 +1,7 @@
 import { Point } from "@influxdata/influxdb-client";
+import type { ContainerMetrics, HostMetrics } from "@repo/obs-node-contract/metrics";
 import { pushPoint } from "@/clients/influx";
-import type { ContainerMetrics, HostMetrics, Instance, Node } from "@/types";
+import type { Instance, Node } from "@/types";
 
 // Persists what getAllMetrics() already computes (see metrics.ts) into
 // InfluxDB so there's history/dashboarding beyond the live SSE/WS push. Two

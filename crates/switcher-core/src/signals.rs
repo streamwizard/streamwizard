@@ -27,6 +27,8 @@ pub struct Sample {
     pub stream_key_id: Option<String>,
     /// The stream key's label ("Camera 1"); only passed on.
     pub label: Option<String>,
+    /// The ingest node that measured it ([`Engine::node`](crate::Engine::node)).
+    pub node_id: Option<String>,
     pub kbps: Option<f64>,
     pub rtt_ms: Option<f64>,
     pub drop_pct: Option<f64>,

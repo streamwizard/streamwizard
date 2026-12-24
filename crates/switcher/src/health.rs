@@ -1,8 +1,10 @@
 //! `GET /health` on `SWITCHER_HEALTH_LISTEN`: 200 with the commit it was
 //! built from, the feed state, the number of users, the last sample's age,
 //! bad frames and the command delay (last and maximum, decision to answer);
-//! 503 until configs were loaded once. Plain HTTP without auth: keep it on
-//! loopback or a private network. Counters only: no user ids, keys or tokens.
+//! 503 until configs were loaded once. `status` is `ok` only when it
+//! switches for real, `dry_run` in test mode (also a 200: the container is
+//! fine). Plain HTTP without auth: keep it on loopback or a private network.
+//! Counters only: no user ids, keys or tokens.
 
 use std::collections::HashSet;
 use std::io::{self, Read, Write};
@@ -71,8 +73,13 @@ impl Health {
         let last = self.last_sample_at.load(Ordering::Relaxed);
         let switches = self.switches.load(Ordering::Relaxed);
         let delay = |a: &AtomicU64| (switches > 0).then(|| a.load(Ordering::Relaxed));
+        let status = match (loaded, self.dry_run) {
+            (false, _) => "configs_not_loaded",
+            (true, true) => "dry_run",
+            (true, false) => "ok",
+        };
         let body = json!({
-            "status": if loaded { "ok" } else { "configs_not_loaded" },
+            "status": status,
             "commit": self.commit,
             "dry_run": self.dry_run,
             "feed": if self.feed_up.load(Ordering::Relaxed) { "up" } else { "down" },

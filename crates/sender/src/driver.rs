@@ -74,6 +74,11 @@
 //! SWIRL-212).
 //! With one link (the default) everything is as before.
 //!
+//! Sends never wait for a socket. A link whose send buffer is full is
+//! blocked: its `DATA` goes on the other links and it is used again once
+//! its socket takes datagrams (checked every 10 ms). With no other link the
+//! frames wait in the pacer queue.
+//!
 //! A [`SocketSetup`] hook runs on every freshly bound socket (also after a
 //! rebind) before it is used, e.g. to bind it to an Android `Network`.
 //!
@@ -109,6 +114,7 @@ use crate::power::PowerConfig;
 use crate::uplink::{DropReason, DroppedFrame, FrameMark, Incoming, Outgoing, StallConfig, Uplink};
 
 mod batch_io;
+mod blocked;
 mod core_loop;
 mod core_recv;
 mod core_send;
@@ -121,7 +127,7 @@ mod stats_struct;
 pub use net_test::NetTest;
 pub use public_types::{
     AddLinkError, Callbacks, DatagramInfo, FailReason, LinkConfig, NoCallbacks, Outcome,
-    RecvFilter, SendError, SendFilter, SenderConfig, SocketSetup, StartError, State,
+    RecvFilter, SendError, SendFilter, SenderConfig, SocketFull, SocketSetup, StartError, State,
 };
 pub use stats_struct::Stats;
 
@@ -568,6 +574,7 @@ struct Core {
     callbacks: Box<dyn Callbacks>,
     filter: Option<SendFilter>,
     recv_filter: Option<RecvFilter>,
+    full: Option<SocketFull>,
     shared: Arc<Shared>,
     tx: mpsc::Sender<Event>,
     clock: fn() -> u64,

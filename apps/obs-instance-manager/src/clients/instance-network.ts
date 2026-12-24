@@ -29,6 +29,13 @@ export function peersFromEnv(env: Record<string, string | undefined> = process.e
   };
 }
 
+/** The network's interface on the node. The firewall of the instances
+ * (scripts/instance-firewall.sh) matches the br-obs- part. Linux allows 15
+ * characters, so the rest is the start of the instance's uuid. */
+export function instanceBridgeName(instanceId: string): string {
+  return `br-obs-${instanceId.slice(0, 8)}`;
+}
+
 const statusOf = (err: any): number | undefined => err?.statusCode;
 const alreadyConnected = (err: any) =>
   statusOf(err) === 409 || (statusOf(err) === 403 && /already exists/i.test(err?.message ?? ""));
@@ -91,6 +98,7 @@ export async function ensureInstanceNetwork(
         Driver: "bridge",
         CheckDuplicate: true,
         Labels: { [INSTANCE_NETWORK_LABEL]: instanceId },
+        Options: { "com.docker.network.bridge.name": instanceBridgeName(instanceId) },
       })
       .catch((createErr: any) => {
         // Created concurrently since the inspect: reuse it.

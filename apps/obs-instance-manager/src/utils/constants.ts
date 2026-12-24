@@ -12,6 +12,16 @@ export const MAX_REQUEST_BODY_BYTES = 10 * 1024 * 1024;
 export const OBS_MEDIA_MAX_FILE_BYTES = Number(process.env.OBS_MEDIA_MAX_FILE_BYTES) || 2 * 1024 * 1024 * 1024; // 2GB
 export const OBS_MEDIA_QUOTA_MB_FALLBACK = Number(process.env.OBS_MEDIA_QUOTA_MB) || 500;
 
+// Room for an instance's settings folder (OBS, browser storage) on top of its
+// media quota, and the free space the node keeps for everyone
+// (services/storage/disk-check.ts). Free space is looked at every pass; the
+// folders are only measured when it runs short, and every few minutes to log
+// what is over its limit.
+export const OBS_SETTINGS_LIMIT_MB = Number(process.env.OBS_SETTINGS_LIMIT_MB) || 2048;
+export const DISK_RESERVE_MB = Number(process.env.OBS_DISK_RESERVE_MB) || 10 * 1024;
+export const DISK_CHECK_INTERVAL_MS = 15 * 1000;
+export const DISK_MEASURE_INTERVAL_MS = 5 * 60 * 1000;
+
 // An upload whose next bytes take longer than this is dropped.
 export const MEDIA_UPLOAD_STALL_MS = 60 * 1000;
 

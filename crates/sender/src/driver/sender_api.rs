@@ -80,6 +80,7 @@ impl Sender {
             callbacks,
             filter: config.filter.take(),
             recv_filter: config.recv_filter.take(),
+            full: config.full.take(),
             shared: shared.clone(),
             tx: tx.clone(),
             clock: config.clock,

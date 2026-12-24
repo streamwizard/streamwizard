@@ -50,9 +50,11 @@ pub(super) fn change(was: &Option<SecretString>, now: &Option<SecretString>) -> 
     }
 }
 
-/// The passphrase a session runs with, and its stream key's cache id.
+/// The passphrase a session runs with, and its stream key's cache id and
+/// account.
 pub(super) struct InUse {
     pub(super) id: KeyId,
+    pub(super) user_id: String,
     pub(super) pass: Option<SecretString>,
 }
 
@@ -135,8 +137,8 @@ impl Passphrases {
     }
 
     /// A lookup's answer (asked at `asked`): a 200 is cached unless newer
-    /// data came meanwhile, nothing else. Returns whether the sender's
-    /// address is charged (403, an invalid key).
+    /// data came meanwhile, nothing else. Returns whether the key is wrong
+    /// (its approval ends, the sender's address is charged).
     fn finish(
         &self,
         id: &KeyId,
@@ -150,8 +152,7 @@ impl Passphrases {
                 self.store_unless_newer(*id, pass, asked, now);
                 false
             }
-            Err(ControlError::Refused) => true,
-            Err(_) => false,
+            Err(e) => e.is_wrong_key(),
         }
     }
 
@@ -173,13 +174,12 @@ impl Passphrases {
     }
 }
 
-/// The authorize's passphrase `pass` (cached now) against the one the
-/// handshake set: false (counted, logged) when they differ, and the
-/// sender is closed before it publishes. `None` (the field is missing, an
-/// older rest-api): accepted as before, nothing compared or cached.
-pub(super) fn authorized(
+/// The stream key's passphrase `pass` against the one the handshake set:
+/// false (counted, logged) when they differ, and the sender is closed before
+/// it publishes. `None` (the field is missing, an older rest-api): accepted
+/// as before.
+pub(super) fn matches(
     shared: &Shared,
-    id: KeyId,
     used: &Option<SecretString>,
     pass: Option<&Option<SecretString>>,
     owner: RouteOwner,
@@ -188,7 +188,6 @@ pub(super) fn authorized(
     let Some(pass) = pass else {
         return true;
     };
-    shared.passphrases.store(id, pass.clone(), Instant::now());
     if same(used, pass) {
         return true;
     }
@@ -218,10 +217,11 @@ pub(super) fn fetch(shared: &Arc<Shared>, id: KeyId, key: &str, charged: Option<
         {
             debug!(peer = ?charged, error = %error_chain(e), "SRT input: passphrase lookup failed; nothing cached");
         }
-        if s.passphrases.finish(&id, answer, asked, Instant::now())
-            && let Some(p) = charged
-        {
-            lock(&s.refused).charge(p.ip(), Instant::now());
+        if s.passphrases.finish(&id, answer, asked, Instant::now()) {
+            s.approvals.refuse(&id, Instant::now());
+            if let Some(p) = charged {
+                lock(&s.refused).charge(p.ip(), Instant::now());
+            }
         }
     });
 }

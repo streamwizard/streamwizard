@@ -465,8 +465,10 @@ fn group_cap() {
         max_groups: 2,
         ..Config::default()
     });
-    create(&mut r, t(0), addr(1, 1), 1);
-    create(&mut r, t(0), addr(2, 1), 2);
+    for host in [1, 2] {
+        create(&mut r, t(0), addr(host, 1), host);
+        r.on_datagram(t(0), addr(host, 1), &data(1));
+    }
     refused(&mut r, t(0), addr(3, 1), 3);
 }
 

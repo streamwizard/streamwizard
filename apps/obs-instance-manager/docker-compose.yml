@@ -49,7 +49,9 @@ services:
       start_period: 10s
 
   cadvisor:
-    image: gcr.io/cadvisor/cadvisor:latest
+    # Someone else's image: a fixed version and its checksum. To update, take
+    # both from the release: docker buildx imagetools inspect <image>:<tag>
+    image: gcr.io/cadvisor/cadvisor:v0.55.1@sha256:3de2bd5203120b866d74a9b283b2ffb8ec382fbf9dc321814700c6ea6f44ec57
     container_name: cadvisor
     restart: unless-stopped
     privileged: true

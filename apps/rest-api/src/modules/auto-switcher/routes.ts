@@ -4,9 +4,14 @@ import { redact } from "@repo/schemas/redact";
 import { createServiceAuth, type ServiceJwk } from "@repo/service-token";
 import { parseUuid } from "@/lib/node-schemas";
 import { internalAuth } from "@/middleware/internal-auth";
-import { clearExpiredHold, getSwitcherConfig, listSwitcherConfigs } from "@/modules/auto-switcher/configs";
+import { clearExpiredHold, getSwitcherConfig, listSwitcherConfigs, storeOutage } from "@/modules/auto-switcher/configs";
 import { runObsCommands, type ObsCommandOutcome } from "@/modules/auto-switcher/obs-command";
-import { decisionSchema, obsCommandBodySchema, transitionSchema } from "@/modules/auto-switcher/schemas";
+import {
+  decisionSchema,
+  obsCommandBodySchema,
+  outageBodySchema,
+  transitionSchema,
+} from "@/modules/auto-switcher/schemas";
 import { recordTransition } from "@/modules/auto-switcher/transitions";
 
 // /internal/auto-switcher: the new scene switcher's only way to Supabase,
@@ -17,6 +22,7 @@ import { recordTransition } from "@/modules/auto-switcher/transitions";
 const COMMAND_FAILURE_STATUS = {
   not_enabled: 404,
   obs_not_running: 409,
+  request_not_allowed: 502,
   obs_unreachable: 502,
   node_busy: 503,
   node_error: 502,
@@ -86,6 +92,17 @@ export function createAutoSwitcherRoutes(jwks: { keys: ServiceJwk[] } | undefine
     const userId = parseUuid(c.req.param("userId"));
     if (!userId) return c.json(INVALID_USER, 400);
     return c.json({ cleared: await clearExpiredHold(userId, new Date()) });
+  });
+
+  // The outage that is going on, for the switcher's next start (it comes back
+  // in the user's config). Repeating it changes nothing.
+  routes.put("/users/:userId/outage", async (c) => {
+    const userId = parseUuid(c.req.param("userId"));
+    if (!userId) return c.json(INVALID_USER, 400);
+    const body = outageBodySchema.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: "invalid_outage" }, 400);
+    await storeOutage(userId, body.data.outage);
+    return c.body(null, 204);
   });
 
   return routes;

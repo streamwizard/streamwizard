@@ -40,6 +40,11 @@ export function setAsideDir(instanceId: string): string {
 export const CONFIG_SUBDIR = "obs-studio";
 export const MEDIA_SUBDIR = "media";
 
+/** The video settings OBS started this run with (services/obs/plan-video.ts). */
+export function planVideoFile(instanceId: string): string {
+  return join(instanceDir(instanceId), ".plan-video.json");
+}
+
 export function localConfigDir(instanceId: string): string {
   return join(instanceDir(instanceId), CONFIG_SUBDIR);
 }

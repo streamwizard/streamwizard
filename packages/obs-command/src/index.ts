@@ -1,56 +1,86 @@
+import {
+  MAX_COMMANDS,
+  NODE_DEADLINE_MS,
+  type ObsCommand,
+  obsCommandAnswerSchema,
+  type ObsCommandBody,
+  type ObsCommandResult,
+} from "@repo/obs-node-contract/command";
 import { supabase } from "@repo/supabase";
 import { decryptToken } from "@repo/supabase/crypto";
 import { getRunningInstanceWithNodeUrl } from "@repo/supabase/queries/obs-nodes/instances";
 import { getNodeCommandKeyEncrypted } from "@repo/supabase/queries/obs-nodes/node-api-keys";
 import { TtlCache } from "@repo/ttl-cache";
-import { z } from "zod";
 
-export type ObsCommand = { request: string; params?: Record<string, unknown> };
+export { MAX_COMMANDS, type ObsCommand, type ObsCommandResult };
 
-const ObsCommandResultSchema = z.object({
-  ok: z.boolean(),
-  response: z.unknown().optional(),
-  error: z.string().optional(),
-  /** OBS's own status when it refused the request; without one, no answer came and OBS may still have done it. */
-  code: z.number().optional(),
-});
-const NodeAnswerSchema = z.object({ results: z.array(ObsCommandResultSchema) });
+/** Taken off the time left for the hop to the node and its answer back. */
+export const BUDGET_MARGIN_MS = 250;
 
-export type ObsCommandResult = z.infer<typeof ObsCommandResultSchema>;
+/**
+ * Why a batch got no results.
+ * - `obs_not_running`: no running instance, or the node says so.
+ * - `request_not_allowed`: an older node that doesn't know a request yet.
+ * - `obs_unreachable`: the node runs, but can't reach OBS.
+ * - `node_busy`: the time ran out in the node's queue, before anything ran.
+ * - `node_timeout`, `node_error`: the node may still have run the batch.
+ */
+export type ObsCommandFailure =
+  | "obs_not_running"
+  | "request_not_allowed"
+  | "obs_unreachable"
+  | "node_busy"
+  | "node_timeout"
+  | "node_error";
+
+/** The message never holds the node's own text or its key. */
+export class ObsCommandError extends Error {
+  override name = "ObsCommandError";
+  constructor(
+    readonly reason: ObsCommandFailure,
+    message: string,
+    /** False when it's certain that OBS got none of the batch, so sending it again is safe. */
+    readonly mayHaveRun = reason === "node_timeout" || reason === "node_error",
+  ) {
+    super(message);
+  }
+}
 
 /** The user has no Cloud OBS that is running right now. */
-export class ObsNotRunningError extends Error {
+export class ObsNotRunningError extends ObsCommandError {
+  override name = "ObsNotRunningError";
   constructor() {
-    super("no running OBS instance");
-    this.name = "ObsNotRunningError";
+    super("obs_not_running", "no running OBS instance");
   }
 }
 
 /** The node doesn't allow one of the requests: an older node can know fewer of them. Nothing was sent to OBS. */
-export class ObsRequestNotAllowedError extends Error {
+export class ObsRequestNotAllowedError extends ObsCommandError {
+  override name = "ObsRequestNotAllowedError";
   constructor() {
-    super("the node doesn't allow this OBS request");
-    this.name = "ObsRequestNotAllowedError";
+    super("request_not_allowed", "the node doesn't allow this OBS request");
   }
 }
 
-type ResolvedInstance = {
+type Target = {
   instanceId: string;
   apiUrl: string;
-  /** The node's obs_command key (decrypted), the Bearer for its /obs route. Cached here so it is decrypted once per TTL. */
+  /** The node's obs_command key, decrypted. In memory only. */
   commandKey: string;
 };
 
-const REQUEST_TIMEOUT_MS = 10_000;
+type Deadline = { signal: AbortSignal; at: number };
 
-/** The most requests the node takes in one batch. */
-export const MAX_COMMANDS = 10;
+// A command costs no Supabase reads while this is warm. "No running instance"
+// is not kept: OBS that was just started must be reachable on the next try.
+const targets = new TtlCache<Target>({ ttlMs: 30_000, negativeTtlMs: 0, maxEntries: 5000 });
 
-// "No running instance" is not cached (negativeTtlMs 0): OBS that was just
-// started must be reachable on the next attempt, not 30s later.
-const cache = new TtlCache<ResolvedInstance>({ ttlMs: 30_000, negativeTtlMs: 0, maxEntries: 5000 });
+/** For tests. */
+export function resetInstanceCache(): void {
+  targets.deleteWhere(() => true);
+}
 
-async function loadInstance(userId: string): Promise<ResolvedInstance | null> {
+async function loadTarget(userId: string): Promise<Target | null> {
   const { data, error } = await getRunningInstanceWithNodeUrl(supabase, userId);
   if (error) throw new Error(`obs_instances lookup failed: ${error.message}`);
   if (!data?.apiUrl || !data.node_id) return null;
@@ -64,46 +94,85 @@ async function loadInstance(userId: string): Promise<ResolvedInstance | null> {
   };
 }
 
-async function resolveInstance(userId: string): Promise<ResolvedInstance> {
-  const resolved = await cache.fetch(userId, () => loadInstance(userId));
-  if (!resolved) throw new ObsNotRunningError();
-  return resolved;
-}
-
-export function invalidateInstanceCache(userId: string): void {
-  cache.delete(userId);
-}
-
-async function post(resolved: ResolvedInstance, commands: ObsCommand[]): Promise<ObsCommandResult[]> {
-  const res = await fetch(`${resolved.apiUrl}/obs/instances/${resolved.instanceId}/command`, {
-    method: "POST",
-    headers: { authorization: `Bearer ${resolved.commandKey}`, "content-type": "application/json" },
-    body: JSON.stringify({ commands }),
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-  });
-  // The node knows best: unknown there, or not running.
-  if (res.status === 404 || res.status === 409) throw new ObsNotRunningError();
-  if (res.status === 400) throw new ObsRequestNotAllowedError();
-  if (!res.ok) throw new Error(`obs command HTTP ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}`);
-  const answer = NodeAnswerSchema.parse(await res.json());
-  if (answer.results.length !== commands.length) throw new Error("obs command: the node answered for another number of commands");
-  return answer.results;
+async function resolveTarget(userId: string): Promise<Target> {
+  const target = await targets.fetch(userId, () => loadTarget(userId));
+  if (!target) throw new ObsNotRunningError();
+  return target;
 }
 
 /**
- * Runs a command batch against the user's running Cloud OBS. Throws
- * ObsNotRunningError when there is none, ObsRequestNotAllowedError when the
- * node doesn't know a request, and another error when the node is unreachable; per-command OBS failures come back as ok:false. A stale cache
- * entry (instance moved or stopped since) gets one refresh and retry.
+ * What the node may still spend: the time left less the hop, 1 to 5000 ms. The
+ * node runs nothing once it is spent, so a switch doesn't land after we gave
+ * up. An older node ignores it.
  */
-export async function sendObsCommands(userId: string, commands: ObsCommand[]): Promise<ObsCommandResult[]> {
-  const resolved = await resolveInstance(userId);
+function nodeBudgetMs(deadlineAt: number): number {
+  return Math.min(NODE_DEADLINE_MS, Math.max(1, Math.floor(deadlineAt - Date.now() - BUDGET_MARGIN_MS)));
+}
+
+async function post(target: Target, commands: ObsCommand[], deadline: Deadline): Promise<ObsCommandResult[]> {
+  const body: ObsCommandBody = { commands, budget_ms: nodeBudgetMs(deadline.at) };
+  const on = `(instance ${target.instanceId})`;
+  let res: Response;
+  let text: string;
   try {
-    return await post(resolved, commands);
+    res = await fetch(`${target.apiUrl}/obs/instances/${target.instanceId}/command`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${target.commandKey}`, "content-type": "application/json" },
+      body: JSON.stringify(body),
+      signal: deadline.signal,
+    });
+    text = await res.text();
   } catch (err) {
-    invalidateInstanceCache(userId);
-    const fresh = await resolveInstance(userId);
-    if (fresh.instanceId === resolved.instanceId && fresh.apiUrl === resolved.apiUrl) throw err;
-    return await post(fresh, commands);
+    if (deadline.signal.aborted) throw new ObsCommandError("node_timeout", `obs command timed out ${on}`);
+    // Refused: nothing reached the node. Any other connection may have been lost after the request arrived.
+    const { code } = err as { code?: string };
+    const refused = code === "ConnectionRefused" || code === "ECONNREFUSED";
+    throw new ObsCommandError("node_error", `obs command: connection ${refused ? "refused" : "lost"} ${on}`, !refused);
+  }
+
+  // The node knows best: unknown there, or not running.
+  if (res.status === 404 || res.status === 409) throw new ObsNotRunningError();
+  if (res.status === 400) throw new ObsRequestNotAllowedError();
+  if (!res.ok) {
+    const reason = res.status === 502 ? "obs_unreachable" : res.status === 504 ? "node_busy" : "node_error";
+    throw new ObsCommandError(reason, `obs command HTTP ${res.status} ${on}`);
+  }
+  const results = readResults(text);
+  if (results?.length !== commands.length) throw new ObsCommandError("node_error", `obs command: unreadable node answer ${on}`);
+  return results;
+}
+
+function readResults(text: string): ObsCommandResult[] | undefined {
+  try {
+    return obsCommandAnswerSchema.safeParse(JSON.parse(text)).data?.results;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Runs a command batch on the user's running Cloud OBS and returns one result
+ * per command: a command OBS refused comes back as ok:false. Throws an
+ * ObsCommandError when the batch as a whole got no results.
+ *
+ * `deadlineMs` is the most time the node gets, both sends included. The batch
+ * is sent a second time only when it certainly didn't run and the user's OBS
+ * has moved to another instance since.
+ */
+export async function sendObsCommands(
+  userId: string,
+  commands: ObsCommand[],
+  { deadlineMs }: { deadlineMs: number },
+): Promise<ObsCommandResult[]> {
+  const target = await resolveTarget(userId);
+  const deadline: Deadline = { signal: AbortSignal.timeout(deadlineMs), at: Date.now() + deadlineMs };
+  try {
+    return await post(target, commands, deadline);
+  } catch (err) {
+    targets.delete(userId);
+    if (!(err instanceof ObsCommandError) || err.mayHaveRun) throw err;
+    const fresh = await resolveTarget(userId);
+    if (fresh.instanceId === target.instanceId && fresh.apiUrl === target.apiUrl) throw err;
+    return await post(fresh, commands, deadline);
   }
 }

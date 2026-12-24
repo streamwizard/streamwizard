@@ -4,7 +4,9 @@
 
 use std::collections::VecDeque;
 
-use crate::{CmdError, Config, Effect, Engine, Input, Sample, SceneRef, Status, Transition};
+use crate::{
+    CmdError, Config, Effect, Engine, Input, Outage, Sample, SceneRef, Status, Transition,
+};
 
 /// More effects than this from one input means a loop.
 pub const MAX_EFFECTS_AT_ONCE: usize = 200;
@@ -51,6 +53,9 @@ pub struct Sim {
     pub warning: Option<SceneRef>,
     pub hold_clears: u32,
     pub status: Option<Status>,
+    /// What the engine stored; `outage_ok` false: the store fails.
+    pub outage: Option<Outage>,
+    pub outage_ok: bool,
 }
 
 impl Sim {
@@ -75,9 +80,22 @@ impl Sim {
             warning: None,
             hold_clears: 0,
             status: None,
+            outage: None,
+            outage_ok: true,
         };
         sim.input(Input::Tick);
         sim
+    }
+
+    /// The switcher restarts and is back at `t`: a new engine for the same
+    /// OBS, with what the last one stored.
+    pub fn restart(&mut self, cfg: Config, t: u64) {
+        self.now = self.now.max(t);
+        self.engine = Engine::new(None, self.now);
+        self.input(Input::Config(Some(Box::new(cfg))));
+        if let Some(o) = self.outage.clone() {
+            self.input(Input::Outage(o));
+        }
     }
 
     /// Moves time to `t`, ticking the engine at every deadline on the way.
@@ -138,7 +156,10 @@ impl Sim {
         let fail = self.obs_error;
         let obs_cmd = !matches!(
             e,
-            Effect::ReportTransition { .. } | Effect::ClearHold { .. } | Effect::PublishStatus(_)
+            Effect::ReportTransition { .. }
+                | Effect::ClearHold { .. }
+                | Effect::StoreOutage { .. }
+                | Effect::PublishStatus(_)
         );
         let lost_warning = self.lose_warnings && matches!(e, Effect::SetWarning { .. });
         if (obs_cmd && self.lose_commands) || lost_warning {
@@ -205,6 +226,15 @@ impl Sim {
                 queue.push_back(Input::ReportDone {
                     id,
                     ok: self.rest_ok,
+                });
+            }
+            Effect::StoreOutage { id, outage } => {
+                if self.outage_ok {
+                    self.outage = outage;
+                }
+                queue.push_back(Input::ReportDone {
+                    id,
+                    ok: self.outage_ok,
                 });
             }
             Effect::PublishStatus(s) => self.status = Some(*s),

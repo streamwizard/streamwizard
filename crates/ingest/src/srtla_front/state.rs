@@ -148,8 +148,17 @@ impl State {
             Outcome::Reply { reply, event } => {
                 send(&self.stats, self.public.try_send_to(reply.as_bytes(), from));
                 match event {
-                    Some(Event::GroupCreated { group, link }) => {
-                        debug!(group = group.0, link = link.0, addr = %from, "SRTLA: group registered");
+                    Some(Event::GroupCreated {
+                        group,
+                        link,
+                        replaced,
+                    }) => {
+                        debug!(group = group.0, link = link.0, addr = %from, replaced = ?replaced.map(|g| g.0), "SRTLA: group registered");
+                        // It never sent an SRT packet, so it has no entry
+                        // in `groups`.
+                        if replaced.is_some() {
+                            inc(&self.stats.srtla_pending_replaced);
+                        }
                     }
                     Some(Event::LinkAdded {
                         group,

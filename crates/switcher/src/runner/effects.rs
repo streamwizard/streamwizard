@@ -12,6 +12,7 @@ use tracing::{info, warn};
 use super::decisions::{self, Outcome, cmd_error};
 use super::{Ctx, Msg, Slot};
 use crate::clock::Clock;
+use crate::configs::OutageWire;
 use crate::obs;
 use crate::rest::RestError;
 use crate::status::{self, STATUS, STATUS_DRY_RUN, View};
@@ -119,6 +120,21 @@ impl Ctx {
                 let u = user.to_owned();
                 self.spawn(user, slot.epoch, async move {
                     let ok = settled(&u, "transition", rest.transition(&u, &body).await);
+                    vec![Input::ReportDone { id, ok }]
+                });
+            }
+            Effect::StoreOutage { id, outage } => {
+                if dry {
+                    return queue.push_back(Input::ReportDone { id, ok: true });
+                }
+                let outage = outage.map(|o| OutageWire {
+                    since: self.clock.signed_to_wall(o.since),
+                    camera: o.camera,
+                });
+                let rest = self.rest.clone();
+                let u = user.to_owned();
+                self.spawn(user, slot.epoch, async move {
+                    let ok = settled(&u, "outage", rest.outage(&u, outage.as_ref()).await);
                     vec![Input::ReportDone { id, ok }]
                 });
             }
@@ -235,6 +251,8 @@ impl Ctx {
         }
         slot.offline_since = match st.verdict {
             Some(Verdict::Gone) => slot.offline_since.or(Some(Clock::wall())),
+            // Known again when the feed is back: the same outage goes on.
+            Some(Verdict::Blind) => slot.offline_since,
             _ => None,
         };
         let view = View {

@@ -9,6 +9,7 @@
 //! is still where the engine thinks, a [`Effect::SetScene`].
 
 mod extras;
+mod outage;
 mod reconcile;
 mod results;
 mod status;
@@ -17,11 +18,13 @@ use std::collections::BTreeSet;
 
 use serde::Serialize;
 
-use crate::health::{Health, State};
+use crate::health::{Health, NodePath, State};
 use crate::settings::{Config, Kind, MAX_LIVE_SCENES, SceneRef};
 use crate::signals::{Sample, Signals};
 use crate::sources::{Sources, Watch};
 use extras::{ANSWER_TIMEOUT_MS, Backoff, Outbox};
+pub use outage::Outage;
+use outage::Stored;
 pub use status::{ActualScene, Mode, Session, Signal, SignalStatus, Status};
 
 /// What the engine is told.
@@ -57,7 +60,11 @@ pub enum Input {
         id: u64,
         result: Result<(), CmdError>,
     },
-    /// Result of [`Effect::ReportTransition`] or [`Effect::ClearHold`].
+    /// An outage the last run of the switcher stored
+    /// ([`Effect::StoreOutage`]): right after the first [`Input::Config`].
+    Outage(Outage),
+    /// Result of [`Effect::ReportTransition`], [`Effect::ClearHold`] or
+    /// [`Effect::StoreOutage`].
     ReportDone {
         id: u64,
         ok: bool,
@@ -139,6 +146,12 @@ pub enum Effect {
     },
     ClearHold {
         id: u64,
+    },
+    /// Store the outage that is going on for the next run of the switcher;
+    /// `None`: there is none (any more).
+    StoreOutage {
+        id: u64,
+        outage: Option<Outage>,
     },
     PublishStatus(Box<Status>),
 }
@@ -280,8 +293,12 @@ pub struct Engine {
     pub(crate) warning_broken: bool,
     /// Since when no bad time built up (the warning hides after 5 s of it).
     pub(crate) calm_since: Option<u64>,
-    pub(crate) gone_since: Option<u64>,
+    /// When the stream was gone; negative: before the clock began.
+    pub(crate) gone_since: Option<i64>,
     pub(crate) stop_done: bool,
+    stored: Stored,
+    /// An outage was taken over and OBS was not read yet.
+    pub(crate) resumed: bool,
     pub(crate) owed_at: Option<u64>,
     pub(crate) reports: Outbox,
     next_id: u64,
@@ -316,6 +333,8 @@ impl Engine {
             calm_since: None,
             gone_since: None,
             stop_done: false,
+            stored: Stored::none(),
+            resumed: false,
             owed_at: None,
             reports: Outbox::default(),
             next_id: 1,
@@ -346,6 +365,7 @@ impl Engine {
             }
             Input::SceneChanged(scene) => self.observe(scene, now),
             Input::ObsStarted => {
+                self.resumed = false;
                 self.obs.down = false;
                 self.obs.actual = None;
                 self.obs.retry = Backoff::default();
@@ -356,7 +376,11 @@ impl Engine {
             Input::FeedDown => self.health.feed(false, now),
             Input::SceneRead { id, result } => self.scene_read(id, result, now),
             Input::CommandDone { id, result } => self.command_done(id, result, now),
-            Input::ReportDone { id, ok } => self.reports.done(id, ok, now),
+            Input::Outage(outage) => self.resume(outage, now),
+            Input::ReportDone { id, ok } => {
+                self.reports.done(id, ok, now);
+                self.stored.done(id, ok, now);
+            }
             Input::ReadObs => self.obs.must_read = true,
             Input::Tick => {}
         }
@@ -373,6 +397,7 @@ impl Engine {
         let mut out = Vec::new();
         self.reconcile(now, &mut out);
         self.reports.flush(now, &mut out);
+        self.store_outage(now, &mut out);
         self.publish(now, sampled, &mut out);
         out
     }
@@ -382,9 +407,23 @@ impl Engine {
         self.obs.actual.as_ref()
     }
 
+    /// The ingest node of the watched stream, as its last sample named it.
+    pub fn node(&self) -> Option<&str> {
+        self.last_sample.as_ref()?.node_id.as_deref()
+    }
+
+    /// When samples of [`Engine::node`] arrived, whoever's they were: tell
+    /// it before every [`Engine::handle`]. It tells a stream that went quiet
+    /// from a node whose samples do not get here.
+    pub fn node_path(&mut self, path: Option<NodePath>) {
+        self.health.node = path;
+    }
+
     /// When to call [`Engine::handle`] with [`Input::Tick`] at the latest.
     pub fn next_deadline(&self) -> Option<u64> {
-        let cfg = self.cfg.as_ref()?;
+        let Some(cfg) = self.cfg.as_ref() else {
+            return self.store_deadline().filter(|&t| t > self.now);
+        };
         let set = &cfg.settings;
         let mut c = Vec::new();
         c.extend(self.health.deadline(self.now, set, self.obs.delay_ms));
@@ -405,6 +444,7 @@ impl Engine {
         c.extend(cfg.hold.as_ref().and_then(|h| h.expires_at_ms));
         c.extend(self.auto_stop_at());
         c.extend(self.reports.next_at());
+        c.extend(self.store_deadline());
         c.into_iter().filter(|&t| t > self.now).min()
     }
 
@@ -492,7 +532,7 @@ impl Engine {
         }
         self.screen_before = screen;
         if screen == State::Gone {
-            self.gone_since = Some(now);
+            self.gone_since = Some(now as i64);
         } else {
             self.gone_since = None;
             self.stop_done = false;

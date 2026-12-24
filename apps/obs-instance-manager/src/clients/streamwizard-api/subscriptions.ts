@@ -1,4 +1,4 @@
-import type { CloudObsPlanLimits } from "@/types";
+import type { CloudObsPlanLimits } from "@repo/obs-node-contract/plan-limits";
 import { StreamwizardApi, pathSegment } from "./client";
 
 export async function getSubscriptionLimits(subscriptionId: string): Promise<CloudObsPlanLimits> {

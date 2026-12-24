@@ -1,3 +1,4 @@
+use super::key_budget::KeyBudget;
 use super::*;
 
 #[derive(Debug, thiserror::Error)]
@@ -169,15 +170,13 @@ impl Drop for SrtOutput {
 
 fn handshake_filter(routes: Arc<Mutex<Routes>>, stats: Arc<ServerStats>) -> AcceptFilter {
     let log = Mutex::new(LogLimiter::new(5));
-    let refused = Mutex::new(InvalidLimiter::new(
-        REFUSED_LIMIT,
-        REFUSED_SOURCES,
-        Instant::now(),
-    ));
+    let budget = Mutex::new(KeyBudget::new(Instant::now()));
     Arc::new(move |req: &ConnectRequest<'_>| {
         let key = parse_stream_key(req.stream_id);
         let ip = req.peer.map(|p| p.ip());
-        let verdict = if ip.is_some_and(|ip| !lock(&refused).allows(ip, Instant::now())) {
+        let now = Instant::now();
+        let allowed = ip.is_none_or(|ip| lock(&budget).allows(ip, key, now));
+        let verdict = if !allowed {
             Err((
                 RejectCode::OVERLOAD,
                 "too many wrong output keys from this address",
@@ -200,12 +199,13 @@ fn handshake_filter(routes: Arc<Mutex<Routes>>, stats: Arc<ServerStats>) -> Acce
                 Ok(())
             }
         };
+        // Only a wrong key is the caller's doing (SWIRL-503), not a cap.
+        if let Some(ip) = ip.filter(|_| allowed) {
+            let wrong = verdict.is_err_and(|(code, _)| code != RejectCode::OVERLOAD);
+            lock(&budget).looked_up(ip, key, wrong, now);
+        }
         if let Err((code, why)) = verdict {
             inc(&stats.srt_rejected);
-            // Only a wrong key is the caller's doing (SWIRL-503).
-            if let Some(ip) = ip.filter(|_| code != RejectCode::OVERLOAD) {
-                lock(&refused).charge(ip, Instant::now());
-            }
             if lock(&log).allow(Instant::now()) {
                 info!(peer = ?req.peer, reason = why, "SRT output: caller rejected");
             }

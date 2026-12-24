@@ -102,6 +102,11 @@ impl Sources {
         self.watched.as_deref() == Some(id.as_str())
     }
 
+    /// `camera` was watched when the last run of the switcher stopped.
+    pub fn watch(&mut self, camera: String) {
+        self.watched = Some(camera);
+    }
+
     /// The next sample of the chosen camera starts it afresh.
     pub fn unwatch(&mut self) {
         self.watched = None;
@@ -116,7 +121,6 @@ impl Sources {
         }
     }
 
-    #[cfg(test)]
     pub fn watched(&self) -> Option<&str> {
         self.watched.as_deref()
     }

@@ -45,13 +45,22 @@ impl Clock {
 
     /// A wall time on the monotonic clock; a time before the start is 0.
     pub fn to_mono(&self, wall: i64) -> u64 {
-        let now = self.now() as i64;
-        (now + (wall - Self::wall())).max(0) as u64
+        self.to_mono_signed(wall).max(0) as u64
+    }
+
+    /// As [`Self::to_mono`]; a time before the start is negative.
+    pub fn to_mono_signed(&self, wall: i64) -> i64 {
+        self.now() as i64 + (wall - Self::wall())
     }
 
     /// A monotonic time as epoch ms.
     pub fn to_wall(&self, mono: u64) -> i64 {
-        Self::wall() + (mono as i64 - self.now() as i64)
+        self.signed_to_wall(mono as i64)
+    }
+
+    /// As [`Self::to_wall`], also for a time before the start.
+    pub fn signed_to_wall(&self, mono: i64) -> i64 {
+        Self::wall() + (mono - self.now() as i64)
     }
 }
 
@@ -68,5 +77,8 @@ mod tests {
         assert!((65_000..65_100).contains(&m), "{m}");
         assert!((c.to_wall(m) - (w + 60_000)).abs() < 100);
         assert_eq!(c.to_mono(w - 3_600_000), 0, "long past: 0");
+        let past = c.to_mono_signed(w - 3_600_000);
+        assert!((-3_595_000..-3_594_900).contains(&past), "{past}");
+        assert!((c.signed_to_wall(past) - (w - 3_600_000)).abs() < 100);
     }
 }

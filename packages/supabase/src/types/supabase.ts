@@ -3220,6 +3220,7 @@ export type Database = {
           public_hostname: string | null
           public_ip: string | null
           ram_total_mb: number | null
+          ready_at: string | null
           status: string
           storage_total_mb: number | null
           tailscale_ip: string | null
@@ -3242,6 +3243,7 @@ export type Database = {
           public_hostname?: string | null
           public_ip?: string | null
           ram_total_mb?: number | null
+          ready_at?: string | null
           status?: string
           storage_total_mb?: number | null
           tailscale_ip?: string | null
@@ -3264,6 +3266,7 @@ export type Database = {
           public_hostname?: string | null
           public_ip?: string | null
           ram_total_mb?: number | null
+          ready_at?: string | null
           status?: string
           storage_total_mb?: number | null
           tailscale_ip?: string | null
@@ -3879,6 +3882,27 @@ export type Database = {
             referencedColumns: ["id", "user_id"]
           },
         ]
+      }
+      obs_auto_switcher_outages: {
+        Row: {
+          camera: string
+          since: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          camera: string
+          since: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          camera?: string
+          since?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
       }
       obs_beta_feedback: {
         Row: {

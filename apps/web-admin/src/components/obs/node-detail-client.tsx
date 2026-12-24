@@ -20,9 +20,10 @@ import {
   DropdownMenuTrigger,
   Progress,
 } from "@repo/ui";
+import type { ContainerMetrics } from "@repo/obs-node-contract/metrics";
 import type { ObsNode, ObsNodeInstanceOwner } from "@repo/supabase/queries/obs-nodes/nodes";
 import { createInstanceAction, listNodeInstancesAction, toggleInstanceAdminAction } from "@/actions/nodes/obs";
-import { useNodeMetricsStream, type ConnectionStatus, type ContainerMetrics } from "@/hooks/use-node-metrics-stream";
+import { useNodeMetricsStream, type ConnectionStatus } from "@/hooks/use-node-metrics-stream";
 import { HostMetricsCharts } from "@/components/obs/metrics-charts";
 import { openViewerWindow } from "@repo/obs-web";
 import { RemoveInstanceDialog } from "@/components/obs/remove-instance-dialog";

@@ -57,6 +57,7 @@ use crate::links::{
 use crate::pacer::{Pacer, PacingConfig};
 use crate::power::PowerConfig;
 
+mod blocked;
 mod fec_tx;
 mod gauges;
 mod link_ctl;
@@ -328,6 +329,10 @@ pub struct Uplink {
     power: PowerConfig,
     /// Silent standby state (SWIRL-477, `standby.rs`).
     standby: standby::Standby,
+    /// Links whose socket takes nothing now, and whether that makes `DATA`
+    /// wait since the last [`Self::poll_send`] (`blocked.rs`).
+    blocked: LinkSet,
+    held: bool,
 }
 
 impl Uplink {
@@ -399,6 +404,8 @@ impl Uplink {
             ingest_latency_ms: None,
             power: PowerConfig::default(),
             standby: standby::Standby::default(),
+            blocked: LinkSet::default(),
+            held: false,
         })
     }
 }

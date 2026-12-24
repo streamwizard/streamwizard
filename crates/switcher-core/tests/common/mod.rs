@@ -53,6 +53,7 @@ pub fn good(session: &str) -> Sample {
         session_id: session.into(),
         stream_key_id: Some("cam".into()),
         label: Some("Camera 1".into()),
+        node_id: None,
         kbps: Some(2500.0),
         rtt_ms: Some(80.0),
         drop_pct: Some(0.0),

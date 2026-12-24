@@ -1,4 +1,5 @@
 import { test, expect, mock, beforeEach } from "bun:test";
+import type { ObsCommand } from "@repo/obs-node-contract/command";
 
 // The password comes from rest-api now; these cover the paths where it can't
 // be had. Both must fail as a 502 before any obs-websocket connection.
@@ -34,7 +35,7 @@ mock.module("@/services/cache/instance-secrets-cache", () => ({
 const { executeObsCommands, ObsCommandError } = await import("./obs-command");
 
 const instance = { id: "inst-1", container_name: "obs-instance-inst-1", status: "running" } as never;
-const commands = [{ request: "GetCurrentProgramScene" }];
+const commands: ObsCommand[] = [{ request: "GetCurrentProgramScene" }];
 
 beforeEach(() => {
   connects = 0;

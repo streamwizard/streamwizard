@@ -46,7 +46,9 @@ pub struct Config {
     /// Not yet authorized groups made by one source (IPv4 address, IPv6 /56).
     pub max_pending_per_source: usize,
     /// Not yet authorized groups, all sources. Below `max_groups`, so
-    /// pending groups cannot crowd out authorized ones.
+    /// pending groups cannot crowd out authorized ones. At this cap, or at
+    /// `max_groups`, a new group takes the place of a pending one that has
+    /// not sent an SRT packet yet ([`Event::GroupCreated`]).
     pub max_pending_groups: usize,
     /// Group creations per source (IPv4 address, IPv6 /56): a token bucket
     /// of `create_burst` tokens, one back every `create_interval`.
@@ -80,7 +82,8 @@ impl Default for Config {
             link_stale: Duration::from_millis(2500),
             link_timeout: Duration::from_secs(10),
             pending_timeout: Duration::from_secs(5),
-            pending_max: Duration::from_secs(60),
+            // The longest real wait seen is 6 s (B9).
+            pending_max: Duration::from_secs(15),
             idle_timeout: Duration::from_secs(10),
         }
     }
@@ -133,8 +136,13 @@ impl fmt::Debug for Reply {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Event {
     /// REG2 with a valid cookie made a new group; the REG2's address is
-    /// its first link.
-    GroupCreated { group: GroupNum, link: LinkId },
+    /// its first link. At a cap a group without an SRT packet made room;
+    /// it is in `replaced` and gone ([`Registry::poll`] does not return it).
+    GroupCreated {
+        group: GroupNum,
+        link: LinkId,
+        replaced: Option<GroupNum>,
+    },
     /// REG2 added a link. At the link cap a stale link makes room; it is
     /// in `replaced` (the usual cause: the sender's address changed, §4.6).
     LinkAdded {
@@ -174,6 +182,8 @@ pub enum Outcome {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GroupEnd {
     PendingTimeout,
+    /// Made room for a new group ([`Event::GroupCreated`]).
+    Replaced,
     Idle,
     /// The caller removed it ([`Registry::remove_group`]).
     Closed,

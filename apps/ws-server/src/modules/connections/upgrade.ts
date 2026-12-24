@@ -90,7 +90,7 @@ export async function handleUpgrade(req: Request, server: BunServer): Promise<Re
     trackWsAuthFailure("unknown", invalidRole ? "invalid_role" : "invalid_token");
     return new Response(invalidRole ? "Bad Request: missing or invalid role" : "Bad Request", { status: 400 });
   }
-  const { role, token, channels, types } = parsedQuery.query;
+  const { role, token, channels, types, dry_run } = parsedQuery.query;
 
   // --- Monitor (the sanitized ops feed; token signed by web-admin) ---
   // Browsers can't set headers on a WebSocket, so the admin page sends its
@@ -143,6 +143,7 @@ export async function handleUpgrade(req: Request, server: BunServer): Promise<Re
       userId: "_consumer",
       source: auth.service,
       consumerTypes: types,
+      dryRun: dry_run === "1",
       channels: new Set<string>(),
     });
   }

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { RELAY_MESSAGE_CASES } from "@repo/obs-node-contract/cases/viewer-relay";
 import { parseRelayMessage } from "./relay-protocol";
 
 const NODE = "https://node-1.streamwizard.org";
@@ -30,10 +31,7 @@ describe("origin and source checks", () => {
 
 describe("message schemas", () => {
   test("parses each relay message", () => {
-    expect(from({ type: "sw-ready", version: 1 })).toEqual({ type: "sw-ready", version: 1 });
-    expect(from({ type: "pipelineStatusUpdate", video: true })).toEqual({ type: "pipelineStatusUpdate", video: true });
-    expect(from({ type: "clientRoleUpdate", role: "controller" })).toEqual({ type: "clientRoleUpdate", role: "controller" });
-    expect(from({ type: "audio-state", blocked: true })).toEqual({ type: "audio-state", blocked: true });
+    for (const message of RELAY_MESSAGE_CASES) expect(from(message)).toEqual(message);
   });
 
   test("strips unknown keys", () => {

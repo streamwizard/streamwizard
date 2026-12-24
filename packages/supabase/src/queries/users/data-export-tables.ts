@@ -231,6 +231,7 @@ export const EXPORT_EXCLUSIONS: Record<string, string> = {
   banned_accounts: "A banned account can't sign in to use the download; handled by hand on request.",
   cms_agent_keys: "Keys of admins' AI agents, not streamer accounts; the admin page lists them.",
   workflow_waits: "Where a run waits for its next event, kept for minutes; the run itself is in workflow_runs.",
+  obs_auto_switcher_outages: "Since when the stream is gone, kept only until it is back or stopped.",
   cms_authors: "Staff author profiles for the blog, not streamer accounts; handled by hand on request.",
 };
 

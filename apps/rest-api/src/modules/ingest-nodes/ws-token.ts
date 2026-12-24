@@ -1,6 +1,7 @@
 import { hasServiceSigningKey, signServiceToken } from "@repo/service-token";
+import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
-import { getIngestNodeById } from "@repo/supabase/queries/ingest/nodes";
+import { getIngestNodeById, markIngestNodeReady } from "@repo/supabase/queries/ingest/nodes";
 import { env } from "@/env";
 
 /** The ws(s):// base of ws-server, without a trailing /ws (the node adds it). */
@@ -27,10 +28,16 @@ export function wsBaseUrl(url: string): string {
  * node must not get a new token in that minute. The token is a 60-second
  * service token signed by rest-api with the node's id in its `node` claim;
  * the node can't make one for another node.
+ *
+ * The first call also makes the node ready: the ingest sends it once its
+ * listeners are up and it is healthy, and from then on streams may go to it.
  */
 export async function issueWsToken(
   nodeId: string,
 ): Promise<{ ok: true; token: string; ws_server_url: string } | { ok: false; reason: "unavailable" | "not_found" }> {
+  // Also without a ws-server here. A node that can't be marked still gets its
+  // token, and asks again at its next dial.
+  await markIngestNodeReady(supabase, nodeId).catch((error) => reportError(error, "ingest-nodes.ready", { nodeId }));
   const url = env.WS_SERVER_NODE_URL || env.WS_SERVER_URL;
   if (!url || !hasServiceSigningKey()) return { ok: false, reason: "unavailable" };
   const node = await getIngestNodeById(supabase, nodeId);

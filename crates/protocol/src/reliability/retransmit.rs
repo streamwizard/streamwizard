@@ -52,7 +52,8 @@ pub const ENTRY_OVERHEAD: usize = 64;
 pub struct RetransmitStats {
     /// Packets stored (original sends).
     pub sent: u64,
-    /// Retransmits queued (each seq at most once until it is sent).
+    /// Retransmits queued (each seq at most once until it is sent), the
+    /// packets the socket refused included ([`RetransmitBuffer::requeue`]).
     pub retransmitted: u64,
     /// Packets removed because they can no longer arrive in time.
     pub expired: u64,
@@ -283,6 +284,21 @@ impl RetransmitBuffer {
         let first = pack_nacks(&self.gone).into_iter().next();
         self.gone.clear();
         first
+    }
+
+    /// A packet the socket did not take goes again without waiting for a
+    /// `NACK`: marks `seq` queued. False if it is no longer held or is
+    /// queued already.
+    pub fn requeue(&mut self, seq: u32) -> bool {
+        let Some(e) = self.ext(seq).and_then(|k| self.entries.get_mut(&k)) else {
+            return false;
+        };
+        if e.queued {
+            return false;
+        }
+        e.queued = true;
+        self.stats.retransmitted += 1;
+        true
     }
 
     /// The newest held seq, if it is not queued already, was not resent

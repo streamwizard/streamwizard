@@ -19,14 +19,15 @@ containers pull SRT from an ingest node.
 
 `scripts/install.sh` provisions a fresh Ubuntu host end to end (Docker, the
 NVIDIA Container Toolkit, Tailscale, the `obs-net` Docker network, ufw rules,
-and a dedicated `obs` service account):
+the [firewall of the instances](#instance-networks), and a dedicated `obs`
+service account):
 
 ```bash
 sudo bash scripts/install.sh --start
 ```
 
 A node never gets a copy of this source. The installer fetches just
-`docker-compose.yml` and `.env.example` from GitHub into
+`docker-compose.yml`, `.env.example` and two scripts from GitHub into
 `/opt/obs-instance-manager` and pulls the prebuilt API image from GHCR
 (`ghcr.io/streamwizard/obs-instance-manager`), which CI builds
 (see `.github/workflows/obs-node-images.yml`): `:latest` from the `production`
@@ -121,10 +122,23 @@ sudo -u obs bash -c 'cd /opt/obs-instance-manager && docker compose pull && dock
 
 A plain restart or host reboot keeps the images `api` and `gpu-xserver` already run.
 
+**The [firewall of the instances](#instance-networks)** is a host rule, so no
+image update brings it. On a node installed before it existed, or for a newer
+version of the rules, update the manager first and then run:
+
+```bash
+cd /opt/obs-instance-manager
+sudo curl -fsSLO https://raw.githubusercontent.com/streamwizard/streamwizard/production/apps/obs-instance-manager/scripts/instance-firewall.sh
+sudo bash instance-firewall.sh install
+```
+
+This interrupts nobody. An instance that was already running keeps its old
+network, which the rules don't match, until its next stop and start.
+
 ### Removing a node
 
 `scripts/uninstall.sh` reverses `install.sh`: it stops the stack, removes the
-OBS containers/images and the `obs-net` network, deletes `/data/obs-configs`,
+OBS containers/images, the `obs-net` network and the instance firewall, deletes `/data/obs-configs`,
 `/data/obs-plugins` and `/opt/obs-instance-manager`, and removes the `obs`
 service account. The installer drops a copy at
 `/opt/obs-instance-manager/uninstall.sh`, so teardown needs no network access.
@@ -226,7 +240,7 @@ docker run \
   --publish=8080:8080 \
   --detach=true \
   --name=cadvisor \
-  gcr.io/cadvisor/cadvisor:latest
+  gcr.io/cadvisor/cadvisor:v0.55.1@sha256:3de2bd5203120b866d74a9b283b2ffb8ec382fbf9dc321814700c6ea6f44ec57
 ```
 
 Set `CADVISOR_URL` (default `http://localhost:8080`) if it's reachable somewhere other than localhost.
@@ -284,6 +298,8 @@ The server listens on `PORT` (default `3000`) and logs the port on startup.
 | `OBS_IMAGE_TAG` | Read by `docker-compose.yml`, not the app. The tag of the manager image: blank is `:latest`, `sha-<short>` pins one build. It does not change the OBS image |
 | `OBS_INSTANCE_IMAGE` | Full name of the image instances run (default `ghcr.io/streamwizard/obs-cloud-container:latest`), pulled every time an instance is created or started |
 | `OBS_INSTANCE_PIDS_LIMIT` | Most processes and threads one instance may have at a time (Docker's `PidsLimit`), a whole number above 0. Applies to containers created after the manager starts with it set. Default: not set, which leaves Docker's default of no limit |
+| `OBS_SETTINGS_LIMIT_MB` | Room for one instance's settings folder (OBS and browser storage), on top of its media quota (default `2048`). See [Disk space](#disk-space) |
+| `OBS_DISK_RESERVE_MB` | Free space the node keeps. Below it, instances over their limit are stopped (default `10240`) |
 | `CADVISOR_URL` | Base URL of the cAdvisor instance used for container CPU/RAM metrics (default `http://localhost:8080`) |
 | `OBS_NETWORK` | Base name of the Docker networks: each instance gets its own bridge network `<OBS_NETWORK>-<instanceId>`, joined by this manager, so instances cannot reach each other. The manager also stays on `<OBS_NETWORK>` itself (default `obs-net`) |
 | `OBS_SHARED_CONTAINERS` | Comma-separated containers joined to every instance network, so the OBS plugin can reach them (e.g. `net,ingest`). Default empty |
@@ -305,11 +321,39 @@ Each of these writes an `obs_instance_event` point (`crash`, `stopped`, `auto_re
 
 Each instance container is on its own bridge network, `<OBS_NETWORK>-<instanceId>`, so one instance cannot reach another's ports. The manager and the `OBS_SHARED_CONTAINERS` join every instance network. They rejoin at boot, and again whenever one of them is restarted.
 
+On the node, the interface of such a network is called `br-obs-<first 8 characters of the instance id>`. `scripts/instance-firewall.sh` puts rules on those interfaces; the installer runs it. From an instance:
+
+- **Open:** the public internet, DNS (port 53, whichever resolver the node uses), the ingest on the tailnet (UDP 9000 and 9010 for SRT, 7001 for the plugin), and the containers on its own network.
+- **Closed:** every other private address (LAN, tailnet, link-local, other containers) and the node itself. A browser source with such an address stays empty.
+
+The rules are in their own nftables table, `streamwizard_obs`. Docker, ufw and Tailscale don't touch it, so a Docker restart changes nothing. The unit `streamwizard-obs-firewall` loads it at every boot before Docker starts.
+
+```bash
+sudo nft list table inet streamwizard_obs                              # what is loaded
+sudo bash /opt/obs-instance-manager/instance-firewall.sh remove        # take it off
+sudo python3 scripts/instance-firewall.test.py                         # from a checkout: test the rules with real packets
+```
+
+An ingest on another address or port needs a change at the top of the rules, in `instance-firewall.sh`: OBS can't pull its feed otherwise. The same goes for a `REST_API_URL` on a private address, which the plugin in the instance calls.
+
 ### Saved OBS config
 
 An instance's config and media live in S3 and are copied to `OBS_CONFIG_BASE/<instanceId>` while it runs. A pull downloads the plan template and then the user's files to `.pull-<instanceId>`, and renames that to `<instanceId>` only when everything is there. So `<instanceId>` always holds a complete config, and only that dir is ever pushed back (every 5 minutes, at a stop, after a crash, and before the next pull if it was left behind). A dir is renamed to `.removed-<instanceId>` before it is deleted. Both dot dirs are safe to delete when no start or stop is running.
 
 A pull also writes `.sync-manifest.json`. A dir with an `obs-studio/` but no readable manifest came from something else: a start that was cut off, or a blank dir Docker made for a container started by hand. It is never pushed or booted from. An autosave skips it with a warning, and the next start or stop moves it to `.set-aside-<instanceId>`, without the stream key. Only the newest one is kept, until the instance is deleted. Nothing reads it: look there by hand if a user misses changes, and copy files back into the instance's S3 folder while it is stopped.
+
+### Video settings
+
+The profile (resolution, frame rate, encoder) comes from the plan's template at every start and is never saved. While OBS runs, the manager compares resolution and frame rate with what OBS started with, every minute (`src/services/obs/plan-video.ts`). Raised settings are put back when the user isn't live. During a stream they stay, with a warning in the log, and are put back after it. Lower settings stay.
+
+### Disk space
+
+Every instance on a node writes to the same disk. An instance may use its media quota (`storage_quota_mb`) plus `OBS_SETTINGS_LIMIT_MB`. The manager checks this, not the file system (`src/services/storage/disk-check.ts`):
+
+- **Every 15 seconds** it reads the free space. Below `OBS_DISK_RESERVE_MB`, or with fewer than 5% of the inodes free, it measures the instance folders and stops the ones over their limit, the biggest excess first, until enough space comes back. A stop saves the config to S3 and deletes the folder. The other instances keep running.
+- **Every 5 minutes** it measures them anyway and logs a warning for each one over its limit. An instance over its limit on a node with enough space is not stopped.
+
+A stop writes an `obs_instance_event` point `stopped` with reason `disk_limit`. When the disk is short and nobody is over the limit, nothing is stopped: the `obs.disk_full` alert is the signal to clean up. Set the reserve with room for what instances write between two checks.
 
 ## API reference
 

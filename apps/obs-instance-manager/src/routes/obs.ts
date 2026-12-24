@@ -3,7 +3,7 @@ import { commandAuthMiddleware } from "@/middleware/command-auth";
 import { rateLimitByUser } from "@/middleware/rate-limit";
 import { getInstanceById, getInstanceByIdAdmin } from "@/clients/streamwizard-api/instances";
 import { OBS_WS_PORT_INTERNAL } from "@/clients/docker";
-import { executeObsCommands, validateObsCommands, ObsCommandError } from "@/services/obs/obs-command";
+import { batchDeadline, executeObsCommands, ObsCommandError, parseObsCommandBody } from "@/services/obs/obs-command";
 import { issueTicket } from "@/services/auth/ws-tickets";
 import { proxyRoute } from "@/services/proxy/ws-proxy";
 import { KeyedRateLimiter } from "@/utils/rate-limit";
@@ -65,33 +65,27 @@ obs.post(
 // This endpoint speaks obs-websocket on the node, so the OBS password never
 // leaves the node.
 //
-// Body: { commands: [{ request: "SetCurrentProgramScene", params: { sceneUuid } }, ...] }
-// 200:  { results: [{ ok, response | error, code? }, ...] }  (per-command outcome;
-//       code = obs-websocket request status when OBS refused, e.g. 600 not found;
-//       error "timeout" = no answer came, OBS may still have done it; "skipped" = never sent)
+// The body and the answer are in @repo/obs-node-contract/command:
+// Body: { commands: [{ request: "SetCurrentProgramScene", params: { sceneUuid }, only_if_scene_in? }, ...], budget_ms? }
+// 200:  { results: [{ ok, response | error, code?, current_scene? }, ...] }  (per-command outcome)
 // 400 invalid/whitelisted-out request, 401 bad credential, 403 node token,
 // 404 unknown instance, 409 instance not running, 502 obs-websocket unreachable,
 // 504 earlier commands took all the time and nothing was sent.
 obs.post("/instances/:id/command", async (c) => {
+  // The caller's budget runs from here: finding the instance costs time too.
+  const receivedAt = Date.now();
   const instanceId = c.req.param("id");
   if (c.get("nodeToken")) {
     return c.json({ error: "Forbidden" }, 403);
   }
 
-  let body: { commands?: unknown };
   try {
-    body = await c.req.json();
-  } catch {
-    return c.json({ error: "Invalid JSON body" }, 400);
-  }
-
-  try {
-    const commands = validateObsCommands(body.commands);
+    const { commands, budget_ms } = parseObsCommandBody(await c.req.json().catch(() => null));
     const instance = await getInstanceByIdAdmin(instanceId);
     if (!instance) {
       return c.json({ error: "Instance not found" }, 404);
     }
-    const results = await executeObsCommands(instance, commands);
+    const results = await executeObsCommands(instance, commands, batchDeadline(budget_ms, receivedAt));
     return c.json({ results });
   } catch (err) {
     if (err instanceof ObsCommandError) {

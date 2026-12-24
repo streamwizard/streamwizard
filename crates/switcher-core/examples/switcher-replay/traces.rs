@@ -154,6 +154,7 @@ fn build(name: &str, budget: u64, parts: &[(u64, Cond)]) -> Trace {
             session_id: session.clone(),
             stream_key_id: Some("cam".into()),
             label: None,
+            node_id: None,
             kbps: Some(kbps),
             rtt_ms: Some(60.0),
             drop_pct: Some(0.0),

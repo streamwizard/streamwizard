@@ -59,16 +59,24 @@ export async function getUserLatestInstance(client: DBClient, userId: string): P
 }
 
 /** A node an instance can be placed on: linked, with the address callers reach it at. */
-export type AvailableObsNode = Pick<ObsNode, "id" | "max_instances"> & { api_url: string };
+export type AvailableObsNode = Pick<ObsNode, "id"> & { api_url: string };
 
-/** Returns the first linked node that has an address and still has instance
- *  capacity, or null. A linked node has no address until it reports its
- *  tailnet IP (see updateNodeTailscaleIp), so it is skipped until then. */
-export async function pickAvailableNode(client: DBClient): Promise<AvailableObsNode | null> {
+/** Returns the oldest linked node that has an address and room and that
+ *  answers right now, or null. A node in maintenance gets no new instances. A
+ *  linked node has no address until it reports its tailnet IP (see
+ *  updateNodeTailscaleIp), so it is skipped until then.
+ *
+ *  `answers` asks the node at that address whether it is up. Nothing is
+ *  remembered, so a node that misses one check is asked again next time. */
+export async function pickAvailableNode(
+  client: DBClient,
+  answers: (apiUrl: string) => Promise<boolean>,
+): Promise<AvailableObsNode | null> {
   const { data: nodes } = await client
     .from("obs_nodes")
-    .select("id, api_url, max_instances")
+    .select("id, api_url, max_instances, max_encoder_sessions")
     .eq("status", "linked")
+    .eq("maintenance", false)
     .order("created_at", { ascending: true });
   if (!nodes?.length) return null;
 
@@ -80,7 +88,9 @@ export async function pickAvailableNode(client: DBClient): Promise<AvailableObsN
       .select("id", { count: "exact", head: true })
       .eq("node_id", node.id)
       .in("status", ["creating", "running"]);
-    if ((count ?? 0) < node.max_instances) return { id: node.id, max_instances: node.max_instances, api_url: apiUrl };
+    // The node refuses a new instance at either limit. Without an encoder limit (null) only max_instances counts.
+    const room = Math.min(node.max_instances, node.max_encoder_sessions ?? Number.POSITIVE_INFINITY);
+    if ((count ?? 0) < room && (await answers(apiUrl))) return { id: node.id, api_url: apiUrl };
   }
   return null;
 }

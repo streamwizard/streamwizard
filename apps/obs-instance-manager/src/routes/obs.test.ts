@@ -1,4 +1,5 @@
-import { test, expect, mock, beforeEach } from "bun:test";
+import { test, expect, mock, beforeEach, spyOn } from "bun:test";
+import { REFUSED_BODIES } from "@repo/obs-node-contract/cases/command";
 import { Hono } from "hono";
 
 // Import-time env requirements of the transitive module graph
@@ -12,11 +13,15 @@ process.env.NODE_API_KEY ??= "test";
 // REST_API_URL/NODE_API_KEY at import time; stub the client modules so the
 // tests exercise auth + validation + lookup wiring without a panel.
 let mockInstance: Record<string, unknown> | null = null;
+let lookupMs = 0;
 const unused = () => {
   throw new Error("not stubbed");
 };
 mock.module("@/clients/streamwizard-api/instances", () => ({
-  getInstanceByIdAdmin: async () => mockInstance,
+  getInstanceByIdAdmin: async () => {
+    await Bun.sleep(lookupMs);
+    return mockInstance;
+  },
   listUserInstances: unused,
   listNodeInstances: unused,
   getInstanceById: unused,
@@ -52,7 +57,7 @@ mock.module("@/services/auth/command-key", () => ({
 }));
 
 const { default: obs } = await import("./obs");
-const { validateObsCommands, ObsCommandError } = await import("@/services/obs/obs-command");
+const { parseObsCommandBody, ObsCommandError } = await import("@/services/obs/obs-command");
 
 function makeApp() {
   const app = new Hono();
@@ -76,6 +81,7 @@ const validBody = { commands: [{ request: "GetSceneList" }] };
 beforeEach(() => {
   keyLoaded = true;
   mockInstance = null;
+  lookupMs = 0;
 });
 
 test("503 when the command key hasn't loaded yet", async () => {
@@ -121,8 +127,8 @@ test("502 when running instance is missing the obs-ws password", async () => {
   expect(res.status).toBe(502);
 });
 
-test("validateObsCommands accepts the full whitelist and passes params through", () => {
-  const cmds = validateObsCommands([
+test("parseObsCommandBody accepts the full whitelist and passes params through", () => {
+  const { commands: cmds } = parseObsCommandBody({ commands: [
     { request: "SetCurrentProgramScene", params: { sceneUuid: "u-1" } },
     { request: "GetCurrentProgramScene" },
     { request: "GetSceneList" },
@@ -131,12 +137,31 @@ test("validateObsCommands accepts the full whitelist and passes params through",
     { request: "SetSceneItemEnabled", params: { sceneUuid: "u-1", sceneItemId: 3, sceneItemEnabled: false } },
     { request: "GetStreamStatus" },
     { request: "StopStream" },
-  ]);
+  ] });
   expect(cmds).toHaveLength(8);
   expect(cmds[0]!.params).toEqual({ sceneUuid: "u-1" });
 });
 
-test("validateObsCommands rejects >10 commands and array params", () => {
-  expect(() => validateObsCommands(Array(11).fill({ request: "GetSceneList" }))).toThrow(ObsCommandError);
-  expect(() => validateObsCommands([{ request: "GetSceneList", params: [] }])).toThrow(ObsCommandError);
+test("parseObsCommandBody rejects >10 commands and array params", () => {
+  expect(() => parseObsCommandBody({ commands: Array(11).fill({ request: "GetSceneList" }) })).toThrow(ObsCommandError);
+  expect(() => parseObsCommandBody({ commands: [{ request: "GetSceneList", params: [] }] })).toThrow(ObsCommandError);
+});
+
+test.each(Object.entries(REFUSED_BODIES))("400 on %s", async (_name, body) => {
+  expect((await makeApp().fetch(commandRequest(`Bearer ${COMMAND_KEY}`, body))).status).toBe(400);
+});
+
+test("a field from a newer caller is ignored, not refused", async () => {
+  const body = { commands: [{ request: "GetSceneList", later: 1 }], later: 2 };
+  expect((await makeApp().fetch(commandRequest(`Bearer ${COMMAND_KEY}`, body))).status).toBe(404);
+});
+
+test("504 when finding the instance took all the time the caller has", async () => {
+  mockInstance = { id: "inst-1", status: "running", container_name: "obs-x" };
+  lookupMs = 30;
+  const secrets = spyOn(await import("@/services/cache/instance-secrets-cache"), "getInstanceSecrets");
+  secrets.mockResolvedValue({ obs_ws_password: "secret", vnc_password: "vnc" });
+  const res = await makeApp().fetch(commandRequest(`Bearer ${COMMAND_KEY}`, { ...validBody, budget_ms: 10 }));
+  secrets.mockRestore();
+  expect(res.status).toBe(504);
 });

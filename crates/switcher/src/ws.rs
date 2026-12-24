@@ -137,11 +137,14 @@ pub enum Side {
 pub async fn run(dialer: Dialer, side: Side) {
     let types = feed::TYPES.join(",");
     let (name, scope, query): (_, _, Vec<(&str, &str)>) = match &side {
-        Side::Feed { .. } => (
-            "feed",
-            Scope::Consumer,
-            vec![("role", "consumer"), ("types", &types)],
-        ),
+        Side::Feed { health, .. } => {
+            let mut query = vec![("role", "consumer"), ("types", types.as_str())];
+            // ws-server reports two switchers that both act.
+            if health.dry_run {
+                query.push(("dry_run", "1"));
+            }
+            ("feed", Scope::Consumer, query)
+        }
         Side::Status(_) => ("status", Scope::Bot, vec![("role", "bot")]),
     };
     let t = dialer.timing;

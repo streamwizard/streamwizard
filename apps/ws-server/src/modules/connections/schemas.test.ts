@@ -12,6 +12,16 @@ describe("upgrade query", () => {
     });
   });
 
+  test("a consumer in test mode says so; anything else in dry_run is not test mode", () => {
+    const dryRun = (qs: string) => {
+      const parsed = query(qs);
+      return parsed.ok && parsed.query.dry_run;
+    };
+    expect(dryRun("role=consumer&types=a&dry_run=1")).toBe("1");
+    expect(dryRun("role=consumer&types=a")).toBeUndefined();
+    expect(dryRun("role=consumer&types=a&dry_run=yes")).toBeUndefined();
+  });
+
   test("a missing or unknown role is invalid_role", () => {
     expect(query("token=abc")).toEqual({ ok: false, reason: "invalid_role" });
     expect(query("role=admin")).toEqual({ ok: false, reason: "invalid_role" });

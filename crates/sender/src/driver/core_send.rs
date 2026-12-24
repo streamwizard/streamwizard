@@ -239,6 +239,10 @@ impl Core {
             results.clear();
             let link = &self.links[li];
             let calls = match &mut self.net {
+                None if self.full.as_mut().is_some_and(|f| f(id)) => {
+                    results.extend(bufs.iter().map(|_| Err(io::ErrorKind::WouldBlock.into())));
+                    0
+                }
                 None => batch_io::send_batch(&link.socket, link.remote, &bufs, &mut results),
                 // The bad-connection test (SWIRL-493): taken like the kernel would.
                 Some(net) => {
@@ -257,18 +261,24 @@ impl Core {
             for (&i, r) in idx.iter().zip(results.drain(..)) {
                 let o = &outs[i];
                 let link = &mut self.links[li];
-                if r.is_ok() {
-                    link.datagrams += 1;
-                    link.bytes += o.bytes.len() as u64;
-                    self.c.datagrams_sent += 1;
-                    if o.packet_type == PacketType::Data && !o.retransmit && !o.duplicate {
-                        let payload = data_payload_len(o) as u64;
-                        self.send_rate.add((self.clock)(), payload);
+                match r {
+                    Ok(()) => {
+                        link.datagrams += 1;
+                        link.bytes += o.bytes.len() as u64;
+                        self.c.datagrams_sent += 1;
+                        if o.packet_type == PacketType::Data && !o.retransmit && !o.duplicate {
+                            let payload = data_payload_len(o) as u64;
+                            self.send_rate.add((self.clock)(), payload);
+                        }
+                        sent[i] = Sent::Ok;
                     }
-                    sent[i] = Sent::Ok;
-                } else {
-                    link.send_errors += 1;
-                    self.c.send_errors += 1;
+                    Err(e) => {
+                        link.send_errors += 1;
+                        self.c.send_errors += 1;
+                        if e.kind() == io::ErrorKind::WouldBlock {
+                            self.uplink.on_refused(o, (self.clock)());
+                        }
+                    }
                 }
             }
         }

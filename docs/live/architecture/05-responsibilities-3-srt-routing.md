@@ -219,7 +219,8 @@
       measured offset in OBS is not measured yet.
     - Fallbacks: a stream no skip frame can be made for (interlaced H.264,
       separate colour planes, H.264 POC type 1 with per-picture deltas,
-      no reference frames, HEVC past RExt) logs once "no skip frames for
+      no reference frames, HEVC past RExt, HEVC larger than 4K: an HEVC
+      skip frame codes every block of the picture) logs once "no skip frames for
       this video stream; video outages close the callers instead" and
       behaves as `close`. Remuxed SRT input (SWIRL-186) fills like a phone
       session. Relayed SRT input (passthrough) has no filler and

@@ -14,6 +14,8 @@ export interface ConnectionData {
    * consumer sees ALL users' rooms — the role is gated on a service token.
    */
   consumerTypes?: Set<string>;
+  /** Consumer-only: it is in test mode (`?dry_run=1`) and acts on nothing. */
+  dryRun?: boolean;
   /**
    * Who a bot, consumer, ingest-node or monitor connection is ("streamwizard-bot",
    * "ingest-node:<id>"). Taken from the verified service token.
