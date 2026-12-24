@@ -68,6 +68,7 @@ describe("a new session", () => {
     ["takes no plugins", NO_PLUGINS],
     ["isn't linked", { status: "pending" }],
     ["isn't ready yet", { ready_at: null }],
+    ["has a plugin address the plugin refuses", { plugin_host: "us-1 .plugin.example.test" }],
   ])("never goes to a node that %s, also when the phone is there", async (_why, extra) => {
     db.nodes = [node(NODE_A, "eu-1", EU), node(NODE_B, "us-1", US, extra)];
     db.phoneNodeIds.set(USER_A, [NODE_B]);

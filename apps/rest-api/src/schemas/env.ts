@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { readIngestHost } from "@repo/schemas/ingest-host";
 import { serviceJwksJson } from "@repo/service-token/jwks";
 import { serviceSigningJwkEnv } from "@repo/service-token/signing-jwk";
 import { parseNodeTokenJwks } from "@/lib/node-token-jwks";
@@ -6,7 +7,12 @@ import { parseNodeTokenJwks } from "@/lib/node-token-jwks";
 /** One ingest address: what the phone app or the OBS plugin connects to. */
 const liveIngestEndpointSchema = z.object({
   // A hostname or an IP address.
-  host: z.string().trim().min(1).max(253),
+  host: z.string().transform((raw, ctx) => {
+    const host = readIngestHost(raw);
+    if (host !== null) return host;
+    ctx.addIssue({ code: "custom", message: "must be 1-253 visible ASCII characters" });
+    return z.NEVER;
+  }),
   port: z.number().int().min(1).max(65535),
 });
 export type LiveIngestEndpoint = z.infer<typeof liveIngestEndpointSchema>;

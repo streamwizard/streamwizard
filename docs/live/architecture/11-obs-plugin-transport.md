@@ -213,7 +213,8 @@ back; only the cloud path is built now (SWIRL-219, 221, 222, 223).
   `node_id`, and each follows the node of the account's other open session,
   because the ingest only meets plugin and feed on one node (the plugin
   dials only the first endpoint). The plugin gets the node's `plugin_host`/
-  `plugin_port` (`ingest_nodes`); no node with that address means the env
+  `plugin_port` (`ingest_nodes`; a host that isn't 1-253 visible ASCII
+  characters counts as none); no node with that address means the env
   list and no node. A node looks up only sessions bound to itself or to no
   node. A renew is a 404 when the plugin's node no longer
   takes plugins, or it is unbound while such a node exists: the plugin then

@@ -52,6 +52,16 @@ describe("liveNodesFromRows", () => {
     expect(plugin({ plugin_host: null, plugin_port: address.port })).toBeNull();
   });
 
+  test("a plugin_host typed with spaces around it works, and one that can't be a host is no plugin address", () => {
+    const hostOf = (plugin_host: string) => liveNodesFromRows([row({ plugin_host, plugin_port: 7001 })])[0]!.plugin?.host;
+    expect(hostOf(" eu-1.plugin.example.test\n")).toBe("eu-1.plugin.example.test");
+    expect(hostOf("2001:db8::1")).toBe("2001:db8::1");
+    expect(hostOf("a".repeat(253))).toHaveLength(253);
+    for (const bad of ["", " ", "eu-1 .example.test", "nod\u00e9.example.test", "eu-1\u200b.example.test", "a".repeat(254)]) {
+      expect(hostOf(bad)).toBeUndefined();
+    }
+  });
+
   test("a node in maintenance stays in the list, flagged, so open sessions can follow it", () => {
     expect(liveNodesFromRows([row({ maintenance: true })])[0]!.maintenance).toBe(true);
   });

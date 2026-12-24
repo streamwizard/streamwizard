@@ -172,6 +172,10 @@ describe("LIVE_PLUGIN_* (OBS plugin sessions)", () => {
       parse({ LIVE_PLUGIN_INGEST_ENDPOINTS: '[{"host":"ingest.example.test","port":7001}]' }).data
         ?.LIVE_PLUGIN_INGEST_ENDPOINTS,
     ).toEqual([{ host: "ingest.example.test", port: 7001 }]);
+    expect(
+      parse({ LIVE_PLUGIN_INGEST_ENDPOINTS: '[{"host":" ingest.example.test ","port":7001}]' }).data
+        ?.LIVE_PLUGIN_INGEST_ENDPOINTS,
+    ).toEqual([{ host: "ingest.example.test", port: 7001 }]);
     const endpoints = (count: number) => JSON.stringify(Array(count).fill({ host: "a", port: 7001 }));
     expect(parse({ LIVE_PLUGIN_INGEST_ENDPOINTS: endpoints(8) }).success).toBe(true);
     for (const bad of [
@@ -179,6 +183,10 @@ describe("LIVE_PLUGIN_* (OBS plugin sessions)", () => {
       "ingest.example.test:7001",
       "{}",
       '[{"host":"a"}]',
+      '[{"port":7001}]',
+      '[{"host":" ","port":7001}]',
+      '[{"host":"ingest .example.test","port":7001}]',
+      '[{"host":"ing\u00e9st.example.test","port":7001}]',
       '[{"host":"a","port":0}]',
       '[{"host":"a","port":70000}]',
     ]) {
