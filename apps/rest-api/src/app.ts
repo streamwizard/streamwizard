@@ -23,6 +23,7 @@ import { createCmsDraftRoutes } from "@/modules/cms-drafts/routes";
 import { draftStore, findAgentKey, noteAgentKeyUsed } from "@/modules/cms-drafts/store";
 import { eventsubRoutes } from "@/modules/eventsub/routes";
 import { ingestNodeRoutes } from "@/modules/ingest-nodes/routes";
+import { liveSessionRoutes } from "@/modules/live-sessions/routes";
 import { obsNodeRoutes } from "@/modules/obs-nodes/routes";
 import { clipSyncRoutes } from "@/modules/streams/routes";
 import { internalBackups, proxmoxWebhook } from "@/routes/backups";
@@ -172,6 +173,9 @@ export function createApp(backgroundJobs: () => BackgroundJob[]): Hono {
 
   // "Delete account" in the phone app: the same steps as on the website.
   app.route("/api/account", createAccountRoutes({ deleteAccount }));
+
+  // The StreamWizard Live phone app: its sessions, and the account's Cloud OBS.
+  app.route("/api/live", liveSessionRoutes);
 
   return app;
 }
