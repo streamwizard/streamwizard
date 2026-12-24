@@ -177,8 +177,8 @@ interface OverlayEditorState {
    * as they are, unsaved.
    */
   finishSave: (sent: EditorScene, saved: EditorScene | null) => void;
-  /** Ends a save that was refused. `version` is what is stored now, if the save got halfway. */
-  failSave: (sent: EditorScene, version?: string) => void;
+  /** Ends a save that was refused, so nothing of it is stored. */
+  failSave: (sent: EditorScene) => void;
   /** Ends a save that got no answer, so it may or may not be stored. */
   loseSave: (sent: EditorScene) => void;
   selectItem: (id: string | null) => void;
@@ -613,13 +613,12 @@ export const useOverlayStore = create<OverlayEditorState>((set, get) => ({
     });
   },
 
-  failSave: (sent, version) => {
-    const { scene, saved, pendingSave, unconfirmedSave } = get();
-    if (!scene || pendingSave !== sent) return;
+  failSave: (sent) => {
+    const { saved, pendingSave, unconfirmedSave } = get();
+    if (pendingSave !== sent) return;
     commit({
-      scene: version ? { ...scene, version } : scene,
-      // Halfway, or after an earlier try without an answer, what is stored is anyone's guess.
-      saved: version || unconfirmedSave ? null : saved,
+      // After an earlier try without an answer, either of the two can be what is stored.
+      saved: unconfirmedSave ? null : saved,
       pendingSave: null,
       unconfirmedSave: null,
     });

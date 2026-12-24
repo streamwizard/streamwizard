@@ -7666,6 +7666,19 @@ export type Database = {
         Args: { p_actor: string; p_role_id: string }
         Returns: undefined
       }
+      save_overlay_scene: {
+        Args: {
+          p_delete_group_ids: string[]
+          p_delete_item_ids: string[]
+          p_groups: Json
+          p_height: number
+          p_items: Json
+          p_read: Json
+          p_scene_id: string
+          p_width: number
+        }
+        Returns: Json
+      }
       save_workflow_version: {
         Args: {
           p_definition: Json

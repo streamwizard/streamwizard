@@ -174,6 +174,8 @@ Adding a widget:
 
 A new alert setting is one entry in `ALERT_SETTINGS` (`packages/ui/src/components/overlay/widgets/alert/alert-presentation.ts`): the type, the save schema, the default, what is read from a stored alert and what "Use this look for all alerts" copies follow from it. Then add its field to `alert-presentation-fields.tsx`. Tests fail for a setting without a field, and for one that gets lost in a save.
 
+The editor saves an overlay with one database function, `save_overlay_scene` (called through `@repo/supabase/queries/overlays/save-scene`): its size, items and groups all land, or none of them, and only when the overlay is still the one the save was worked out from. A new column of `overlay_items` has to be added to that function; the database test fails until it is.
+
 The programs of the walking stats and auto switcher templates are source files in `packages/schemas/widget-programs/`, with a type check and tests. A script writes the migration from them (`packages/schemas/README.md`), and CI fails when the two differ. Never write a widget's JavaScript into a migration by hand.
 
 The overlay page has `<base href="/">`: addresses on the page and in the custom widgets on it resolve from the overlay origin. So links and files on an overlay page start with `/`.
