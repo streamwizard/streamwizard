@@ -43,7 +43,8 @@ InfluxDB (SWIRL-424): ws-server writes `host_system` into the
 `ingest-nodes` bucket: one point per `node_health` frame, tag `node_id`,
 fields `ingest_clock_drift_ppm_max`, `ingest_clock_error_ms_max` and the
 increases of `ingest_sessions_refused_full` and `ingest_lookup_failures`
-(the frame carries totals since start; a lower total means a restart).
+(the frame carries totals since start; a lower total means a restart; a
+late frame on an older socket of the node adds nothing).
 ws-server also writes `ingest_stream` for these nodes (SW-883): one point
 per `ingest_stats` frame of a running session, so one per second and
 session, with ingest-control's tags (`session_id`, `user_id`, `protocol`,
