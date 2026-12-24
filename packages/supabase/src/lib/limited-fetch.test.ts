@@ -2,13 +2,25 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, set
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
 
-// A Supabase that takes a request and never answers it.
 let received: string[] = [];
+let limits: number[] = [];
+let running: AbortController[] = [];
+
+/** Lets the time of every running call pass, and the clock with it. */
+function timePasses() {
+  setSystemTime(new Date(Date.now() + Math.max(0, ...limits)));
+  for (const limit of running.splice(0)) limit.abort(new DOMException("The operation timed out.", "TimeoutError"));
+}
+
+// A Supabase that takes a request and never answers it. What a test waits for
+// happens once the request is there, so a slow machine can't change the order.
+let onRequest = timePasses;
 const silent = Bun.serve({
   port: 0,
   idleTimeout: 0,
   fetch: (request) => {
     received.push(`${request.method} ${new URL(request.url).pathname}`);
+    onRequest();
     return new Promise<Response>(() => {});
   },
 });
@@ -34,9 +46,6 @@ const { createBrowserClient } = await import("../next/client");
 const { createClient, createRouteHandlerClient } = await import("../next/server");
 const { refreshSession } = await import("../next/proxy");
 
-const realTimeout = AbortSignal.timeout.bind(AbortSignal);
-let limits: number[] = [];
-
 beforeAll(() => {
   Object.assign(process.env, VARIABLES);
   spyOn(console, "error").mockImplementation(() => {});
@@ -44,12 +53,13 @@ beforeAll(() => {
 beforeEach(() => {
   received = [];
   limits = [];
-  // The limit passes in 20 ms, and the clock then says it took all of it.
+  running = [];
+  onRequest = timePasses;
   spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+    const limit = new AbortController();
     limits.push(ms);
-    const limit = realTimeout(20);
-    limit.addEventListener("abort", () => setSystemTime(new Date(Date.now() + ms)), { once: true });
-    return limit;
+    running.push(limit);
+    return limit.signal;
   });
 });
 afterEach(() => void setSystemTime());
@@ -110,16 +120,16 @@ test("a session refresh that gets no answer is not repeated, and counts as an ou
 
 test("a file transfer has no limit", async () => {
   const stop = new AbortController();
+  onRequest = () => stop.abort();
   const upload = limitedFetch(`${url}/storage/v1/object/clips/a.mp4`, { method: "POST", body: "video", signal: stop.signal });
-  stop.abort();
   await expect(upload).rejects.toThrow();
   expect(limits).toEqual([]);
 });
 
 test("a caller that stops its own call sees its own reason", async () => {
   const stop = new AbortController();
+  onRequest = () => stop.abort(new Error("the page is gone"));
   const call = limitedFetch(`${url}/rest/v1/users`, { signal: stop.signal });
-  stop.abort(new Error("the page is gone"));
   await expect(call).rejects.toThrow("the page is gone");
 });
 
@@ -131,6 +141,7 @@ test("an answer that stops halfway ends too", async () => {
   });
   try {
     const answer = await limitedFetch(`http://127.0.0.1:${stuck.port}/rest/v1/users`);
+    timePasses();
     await expect(answer.text()).rejects.toThrow();
   } finally {
     stuck.stop(true);
