@@ -3,11 +3,12 @@ import type { Json } from "@repo/supabase/types/supabase";
 import type { WorkflowOrigin } from "@repo/posthog/server";
 import { reportError } from "@repo/sentry";
 import { getTwitchLinkByUserId } from "@repo/supabase/queries/users/user";
-import { countWorkflows } from "@repo/supabase/queries/workflows/manage";
-import { saveWorkflowVersion, WorkflowOnLimitError } from "@repo/supabase/queries/workflows/workflows";
+import { countWorkflows, getWorkflowForEdit } from "@repo/supabase/queries/workflows/manage";
+import { saveWorkflowVersion, WorkflowCommandError, WorkflowOnLimitError } from "@repo/supabase/queries/workflows/workflows";
 import { broadcastToUser } from "@repo/ws-client";
 import { nodesMissingScopes } from "@repo/workflows/catalog/scopes";
 import { usedStepTypes } from "@repo/workflows/definition/graph";
+import { readDefinition } from "@repo/workflows/definition/migrate";
 import { usedOverlayItems } from "@repo/workflows/definition/overlay-items";
 import { DEFINITION_SCHEMA_VERSION } from "@repo/workflows/definition/schema";
 import { type ValidationIssue, validateDefinition } from "@repo/workflows/definition/validate";
@@ -17,6 +18,9 @@ import type { AuthContext } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { track } from "@/lib/tracking/track";
 import { loadStepProducts, loadWorkflowLimits } from "@/lib/workflows/limits";
+import { checkDiscordPicks } from "@/server/workflows/discord-check";
+import { checkDiscordCommand, commandRefusal, refreshDiscordCommands, savedTrigger } from "@/server/workflows/discord-commands";
+import { checkedInDiscord } from "@/server/workflows/discord-picks";
 import { eventProvider } from "@repo/workflows/events/types";
 import { waitTopics } from "@repo/workflows/waits/waits";
 
@@ -29,13 +33,21 @@ import { waitTopics } from "@repo/workflows/waits/waits";
 export type WorkflowCheck = {
   /** Plain-words problems, each tied to a node where it has one. Empty when it's ready to run. */
   issues: ValidationIssue[];
+  /** Fine to save, but not to have on: another workflow that is on has the same slash command. */
+  issuesWhileOn: ValidationIssue[];
   /** Nodes whose Twitch permission is missing ("Reconnect Twitch"). */
   missingScopeNodes: string[];
   stepCount: number;
   maxSteps: number;
 };
 
-export type SavedWorkflow = WorkflowCheck & { workflowId: string; enabled: boolean; version: number };
+export type SavedWorkflow = WorkflowCheck & {
+  workflowId: string;
+  enabled: boolean;
+  version: number;
+  /** Why it can't be on, in one sentence. Null when it can. */
+  blocked: string | null;
+};
 
 /**
  * Where a workflow's pictures must live: the user's own folder on the media
@@ -47,8 +59,12 @@ function mediaPrefix(userId: string): string {
   return base ? `${base}/assets/${userId}/` : "media-not-configured:";
 }
 
-/** Checks a definition against the user's plan and their Twitch permissions. */
-export async function checkWorkflow(ctx: AuthContext, rawDefinition: unknown) {
+/**
+ * Checks a definition against the user's plan, their Twitch permissions and
+ * their Discord servers. `workflowId`: the saved workflow it is, to compare its
+ * slash command with those of the others.
+ */
+export async function checkWorkflow(ctx: AuthContext, rawDefinition: unknown, workflowId: string | null = null) {
   const [limits, products, link] = await Promise.all([
     loadWorkflowLimits(ctx.user.id),
     loadStepProducts(ctx.user.id),
@@ -62,20 +78,43 @@ export async function checkWorkflow(ctx: AuthContext, rawDefinition: unknown) {
   });
   const granted = link?.twitch_scopes ?? null;
   const missingScopeNodes = result.definition ? nodesMissingScopes(result.definition, granted) : [];
+  // Without the bot's invite the definition check already says so, and there is no server to look in.
+  const hasDiscord = products.includes("discord_bot");
+  const [discord, command] = await Promise.all([
+    hasDiscord && result.definition ? checkDiscordPicks(ctx.user.id, result.definition) : { issues: [], unanswered: [] },
+    hasDiscord && workflowId !== null ? checkDiscordCommand(ctx, workflowId, result.trigger) : null,
+  ]);
   const check: WorkflowCheck = {
-    issues: result.issues,
+    issues: [...result.issues, ...discord.issues],
+    issuesWhileOn: command ? [command] : [],
     missingScopeNodes,
     stepCount: result.stepCount,
     maxSteps: limits.max_steps_per_workflow,
   };
-  return { result, check, limits };
+  return { result, check, limits, hasDiscord, unanswered: discord.unanswered };
+}
+
+/** Why a workflow can't go on right now. It isn't a no: try again. */
+export const DISCORD_SILENT = "Discord didn't answer, so we couldn't check your channels and roles. Try again in a minute.";
+
+/**
+ * Whether a workflow would be on with a channel, role or ping nobody checked. While
+ * Discord doesn't answer, one that is on keeps the ones it had: those were
+ * checked when it went on.
+ */
+async function runsUnchecked(ctx: AuthContext, workflowId: string, enabled: boolean | null, unanswered: readonly string[]): Promise<boolean> {
+  if (unanswered.length === 0 || enabled === false) return false;
+  const saved = await getWorkflowForEdit(ctx.supabase, ctx.user.id, workflowId);
+  if (!saved?.enabled || !saved.definition) return enabled === true;
+  const checked = checkedInDiscord(readDefinition(saved.definition));
+  return unanswered.some((asked) => !checked.has(asked));
 }
 
 /** Whether a checked workflow may be switched on, and if not, why in one sentence. */
 export function blockedReason(check: WorkflowCheck): string | null {
   if (check.issues.length > 0) return check.issues[0]?.message ?? "Finish the steps marked in red first.";
   if (check.missingScopeNodes.length > 0) return "Reconnect Twitch so every step can run, then switch it on.";
-  return null;
+  return check.issuesWhileOn[0]?.message ?? null;
 }
 
 /**
@@ -96,8 +135,8 @@ export async function persistWorkflow(
     expectedVersion: number | null;
   },
 ): Promise<SavedWorkflow> {
-  const { result, check, limits } = await checkWorkflow(ctx, input.definition);
   const existingId = "workflowId" in input.target ? input.target.workflowId : null;
+  const { result, check, limits, hasDiscord, unanswered } = await checkWorkflow(ctx, input.definition, existingId);
   let count = 0;
   if (existingId === null) {
     count = await countWorkflows(ctx.supabase, ctx.user.id);
@@ -109,11 +148,16 @@ export async function persistWorkflow(
   if (!result.definition || !result.trigger) {
     throw new ActionError(check.issues[0]?.message ?? "Pick what starts this workflow first.");
   }
+  const blocked = blockedReason(check);
+  if (existingId !== null && blocked === null && (await runsUnchecked(ctx, existingId, input.enabled, unanswered))) {
+    throw new ActionError(`${DISCORD_SILENT} Nothing was saved, and your edits are still here.`);
+  }
+  const before = hasDiscord && existingId !== null ? await savedTrigger(ctx, existingId) : null;
 
   const { workflowId, version, enabled } = await saveWorkflowVersion(ctx.supabase, {
     workflowId: existingId,
     name: input.name,
-    enabled: blockedReason(check) === null ? input.enabled : false,
+    enabled: blocked === null ? input.enabled : false,
     expectedVersion: input.expectedVersion,
     definition: result.definition as unknown as Json,
     schemaVersion: DEFINITION_SCHEMA_VERSION,
@@ -126,9 +170,12 @@ export async function persistWorkflow(
     listensTo: waitTopics(result.definition),
     overlayItemIds: usedOverlayItems(result.definition),
   }).catch(async (error) => {
-    throw error instanceof WorkflowOnLimitError ? await onLimitRefusal(ctx, limits.max_workflows) : error;
+    if (error instanceof WorkflowOnLimitError) throw await onLimitRefusal(ctx, limits.max_workflows);
+    if (error instanceof WorkflowCommandError && existingId !== null) throw await commandRefusal(ctx, existingId, result.trigger);
+    throw error;
   });
   await notifyWorkflowChanged(ctx.user.id, workflowId);
+  refreshDiscordCommands(ctx.user.id, before ? [before, result.trigger] : [result.trigger]);
 
   const trigger = result.trigger.type;
   if ("source" in input.target) {
@@ -152,7 +199,7 @@ export async function persistWorkflow(
     }
     if (check.stepCount > limits.max_steps_per_workflow) await track("workflow_limit_hit", { limit: "steps" }, ctx.user);
   }
-  return { ...check, workflowId, enabled, version };
+  return { ...check, workflowId, enabled, version, blocked };
 }
 
 /** What to throw when switching on one more than the plan allows, after a downgrade. */

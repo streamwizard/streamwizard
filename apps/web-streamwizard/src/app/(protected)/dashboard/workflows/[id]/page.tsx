@@ -13,6 +13,8 @@ import { RunHistory } from "@/components/workflows/history/run-history";
 import { getPageAuthContext } from "@/lib/auth";
 import { toRunHistory } from "@/lib/workflows/history";
 import { loadStepProducts, loadWorkflowLimits } from "@/lib/workflows/limits";
+import { loadCommandUsage } from "@/server/workflows/discord-commands";
+import { loadDiscordOptions } from "@/server/workflows/discord-options";
 
 export const metadata: Metadata = { title: "Edit workflow" };
 
@@ -53,7 +55,11 @@ export default async function EditWorkflowPage({ params }: { params: Promise<{ i
   ]);
   if (!workflow) notFound();
   const scopes = link?.twitch_scopes ?? null;
-  const rewards = await loadRewards(ctx.broadcasterId, scopes);
+  const [rewards, discord, commands] = await Promise.all([
+    loadRewards(ctx.broadcasterId, scopes),
+    loadDiscordOptions(ctx.user.id, products),
+    loadCommandUsage(ctx, workflow.id, products),
+  ]);
 
   const plan = { allowedStepTypes: limits.allowed_step_types, products };
 
@@ -66,7 +72,7 @@ export default async function EditWorkflowPage({ params }: { params: Promise<{ i
       version={workflow.version}
       grantedScopes={scopes}
       limits={{ maxSteps: limits.max_steps_per_workflow, ...plan }}
-      options={{ elements, overlays, rewards, plan }}
+      options={{ elements, overlays, rewards, plan, discord, commands }}
       history={<RunHistory runs={toRunHistory(runs)} retentionDays={limits.history_retention_days} />}
     />
   );

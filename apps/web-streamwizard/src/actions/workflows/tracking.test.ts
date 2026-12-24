@@ -53,6 +53,8 @@ mock.module("@repo/supabase/queries/workflows/manage", () => ({
     return true;
   },
 }));
+const realTriggers = await import("@repo/supabase/queries/workflows/triggers");
+mock.module("@repo/supabase/queries/workflows/triggers", () => ({ ...realTriggers, getWorkflowTriggerForTest: async () => null }));
 const realShared = await import("@repo/supabase/queries/workflows/shared");
 mock.module("@repo/supabase/queries/workflows/shared", () => ({
   ...realShared,

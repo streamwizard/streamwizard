@@ -3,19 +3,21 @@
 import { revalidatePath } from "next/cache";
 import { guidSchema } from "@repo/schemas/ids";
 import { deleteWorkflow as deleteWorkflowRow, getWorkflowForEdit, setWorkflowEnabled as setEnabledRow } from "@repo/supabase/queries/workflows/manage";
-import { WorkflowOnLimitError } from "@repo/supabase/queries/workflows/workflows";
+import { WorkflowCommandError, WorkflowOnLimitError } from "@repo/supabase/queries/workflows/workflows";
 import { getStep } from "@repo/workflows/catalog/registry";
 import { definitionWithTrigger } from "@repo/workflows/definition/edit";
 import { startInTimeZone } from "@repo/workflows/definition/time-zone";
+import type { ValidatedTrigger } from "@repo/workflows/definition/validate";
 import { getTemplate } from "@repo/workflows/templates/templates";
 import { ActionError, toActionError } from "@/lib/action-error";
 import { tryAuthContext } from "@/lib/auth";
 import { track } from "@/lib/tracking/track";
 import { loadWorkflowLimits } from "@/lib/workflows/limits";
-import { blockedReason, checkWorkflow, notifyWorkflowChanged, onLimitRefusal, persistWorkflow } from "@/lib/workflows/persist";
+import { blockedReason, checkWorkflow, DISCORD_SILENT, notifyWorkflowChanged, onLimitRefusal, persistWorkflow } from "@/lib/workflows/persist";
 import { firstPlayerId, ownTimeZone, SIGNED_OUT } from "@/lib/workflows/new-workflow";
 import { clearLibraryCache } from "@/lib/workflows/library";
 import { setWorkflowEnabledSchema, templateSlugSchema } from "@/schemas/workflows";
+import { commandRefusal, refreshDiscordCommands, savedTrigger } from "@/server/workflows/discord-commands";
 
 /** The on/off switch. Switching on checks the saved version again, so a stale page can't turn on a broken workflow. */
 export async function setWorkflowEnabled(workflowId: string, enabled: boolean): Promise<{ success: boolean; error: string | null }> {
@@ -25,19 +27,24 @@ export async function setWorkflowEnabled(workflowId: string, enabled: boolean): 
   if (!parsed.success) return { success: false, error: "That workflow doesn't exist." };
 
   try {
+    let checked: ValidatedTrigger | null = null;
     if (parsed.data.enabled) {
       const workflow = await getWorkflowForEdit(ctx.supabase, ctx.user.id, parsed.data.workflowId);
       if (!workflow?.definition) throw new ActionError("Save this workflow before switching it on.");
-      const { check } = await checkWorkflow(ctx, workflow.definition);
-      const reason = blockedReason(check);
+      const { result, check, unanswered } = await checkWorkflow(ctx, workflow.definition, workflow.id);
+      const reason = blockedReason(check) ?? (unanswered.length > 0 ? DISCORD_SILENT : null);
       if (reason) throw new ActionError(reason);
+      checked = result.trigger;
     }
+    const trigger = await savedTrigger(ctx, parsed.data.workflowId);
     const found = await setEnabledRow(ctx.supabase, ctx.user.id, parsed.data.workflowId, parsed.data.enabled).catch(async (error) => {
-      if (!(error instanceof WorkflowOnLimitError)) throw error;
-      throw await onLimitRefusal(ctx, (await loadWorkflowLimits(ctx.user.id)).max_workflows);
+      if (error instanceof WorkflowOnLimitError) throw await onLimitRefusal(ctx, (await loadWorkflowLimits(ctx.user.id)).max_workflows);
+      if (error instanceof WorkflowCommandError) throw await commandRefusal(ctx, parsed.data.workflowId, checked);
+      throw error;
     });
     if (!found) throw new ActionError("That workflow doesn't exist.");
     await notifyWorkflowChanged(ctx.user.id, parsed.data.workflowId);
+    refreshDiscordCommands(ctx.user.id, [trigger]);
     await track("workflow_enabled_toggled", { workflow_id: parsed.data.workflowId, enabled: parsed.data.enabled }, ctx.user);
     revalidatePath("/dashboard/workflows");
     return { success: true, error: null };
@@ -53,9 +60,11 @@ export async function deleteWorkflow(workflowId: string): Promise<{ success: boo
   if (!parsed.success) return { success: false, error: "That workflow doesn't exist." };
 
   try {
+    const trigger = await savedTrigger(ctx, parsed.data);
     const found = await deleteWorkflowRow(ctx.supabase, ctx.user.id, parsed.data);
     if (!found) throw new ActionError("That workflow doesn't exist.");
     await notifyWorkflowChanged(ctx.user.id, parsed.data);
+    refreshDiscordCommands(ctx.user.id, [trigger]);
     await track("workflow_deleted", { workflow_id: parsed.data }, ctx.user);
     // A shared workflow leaves the library with it.
     clearLibraryCache();

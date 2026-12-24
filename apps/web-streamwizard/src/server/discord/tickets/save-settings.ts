@@ -1,0 +1,28 @@
+import "server-only";
+
+import { revalidatePath } from "next/cache";
+import { supabaseAdmin } from "@repo/supabase/next/admin";
+import { clearProblems } from "@repo/supabase/queries/discord/servers/problems";
+import { upsertTicketSettings } from "@repo/supabase/queries/tickets/tickets";
+import { discordServerPath } from "@/lib/discord/tabs";
+import { discordBot } from "@/server/discord/servers/bot";
+
+/** The staff role and the place are about tickets as a whole. */
+const WHOLE_SERVER = "";
+
+/**
+ * Saves settings of tickets and tells the bot. `startOver`: the role or the
+ * place changed, so what went wrong with the old one is forgotten. What is
+ * still wrong, the bot says again.
+ */
+export async function saveTicketSettings(
+  guildId: string,
+  patch: Parameters<typeof upsertTicketSettings>[2],
+  { startOver = false }: { startOver?: boolean } = {},
+): Promise<{ botKnows: boolean }> {
+  await upsertTicketSettings(supabaseAdmin, guildId, patch);
+  if (startOver) await clearProblems(supabaseAdmin, { guildId, feature: "tickets", subjectId: WHOLE_SERVER });
+  const { ok } = await discordBot.refreshServer(guildId);
+  revalidatePath(discordServerPath(guildId), "layout");
+  return { botKnows: ok };
+}

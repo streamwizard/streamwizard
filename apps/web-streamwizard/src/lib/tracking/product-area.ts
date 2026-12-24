@@ -12,6 +12,7 @@ export const PRODUCT_AREAS = [
   "workflows",
   "irl",
   "cloud_obs",
+  "discord",
   "deck",
   "settings",
   "upgrade",

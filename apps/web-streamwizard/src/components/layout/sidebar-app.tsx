@@ -31,6 +31,7 @@ interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
   folders: Database["public"]["Tables"]["clip_folders"]["Row"][];
   folderClipCounts: Record<string, number>;
   hasCloudObsAccess?: boolean;
+  showsDiscordBot?: boolean;
 }
 
 export function AppSidebar({
@@ -38,6 +39,7 @@ export function AppSidebar({
   folders,
   folderClipCounts,
   hasCloudObsAccess = false,
+  showsDiscordBot = false,
   ...props
 }: AppSidebarProps) {
   const closeMobile = useCloseMobileSidebar();
@@ -163,6 +165,23 @@ export function AppSidebar({
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
+        {showsDiscordBot && (
+          <SidebarGroup>
+            <SidebarGroupLabel data-record="true">Discord</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                <SidebarMenuItem>
+                  <SidebarMenuButton asChild isActive={pathname.startsWith("/dashboard/discord")}>
+                    <Link data-record="true" href="/dashboard/discord" onClick={closeMobile}>
+                      <FaDiscord className="mr-2 h-4 w-4" />
+                      Discord bot
+                    </Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        )}
         <SidebarGroup>
           <SidebarGroupLabel data-record="true">Commands</SidebarGroupLabel>
           <SidebarGroupContent>

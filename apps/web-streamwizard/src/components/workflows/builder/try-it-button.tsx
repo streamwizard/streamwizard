@@ -6,11 +6,22 @@ import { type SampleValue, sampleValues, type TryItValues } from "@repo/workflow
 import { Button, Input, Label, Popover, PopoverContent, PopoverTrigger, Switch } from "@repo/ui";
 import { FlaskConical } from "lucide-react";
 import { useMemo, useState } from "react";
+import { TEST_CHANNEL, testNeedsChannel } from "@/lib/workflows/try-it-channel";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
+import { DiscordListField, Notice } from "./settings/discord-pickers";
 import { OptionPicker } from "./settings/option-picker";
 
-/** Stands in for the streamer in the form; the server puts their real account in (tryItEvent). */
+/** Stands in for the streamer in the form; the server puts their real accounts in (tryItEvent). */
 const YOU = { id: "0", login: "you", name: "You" };
+const YOU_IN_DISCORD = { server: { id: "0", name: "" }, member: YOU, channel: null };
+
+/** Who does it in the test, and what is real. */
+function helpText(inDiscord: boolean, fields: readonly SampleValue[]): string {
+  const change = fields.length > 0 ? "Change any of them to test a path. " : "";
+  if (!inDiscord) return `${change}"You" is your own Twitch account; type a name to use that real Twitch account. Actions are real, messages are tagged [test].`;
+  const linked = fields.some((field) => field.key === "user.name") ? " Type a Twitch name to use that real account." : "";
+  return `${change}It runs as if you did it, with your own Discord account.${linked} Actions are real, messages are tagged [test] and ping nobody.`;
+}
 
 type TryItButtonProps = {
   disabled: boolean;
@@ -36,21 +47,32 @@ function SampleInput({ field, value, onChange }: { field: SampleValue; value: Sa
 /**
  * Try it, with the trigger's sample values shown first so the streamer can
  * change them (a tier 3 gift, a 100-viewer raid) before it runs. Only the
- * values they changed are sent; "You" means their own Twitch account.
+ * values they changed are sent; "You" means their own account.
  */
 export function TryItButton({ disabled, onRun }: TryItButtonProps) {
   const definition = useWorkflowBuilderStore((s) => s.definition);
   const [open, setOpen] = useState(false);
   const [edits, setEdits] = useState<TryItValues>({});
+  const [channel, setChannel] = useState("");
+  const [askedChannel, setAskedChannel] = useState(false);
 
-  const fields = useMemo(() => {
+  const { fields, inDiscord } = useMemo(() => {
     const node = definition.nodes.find((n) => getStep(n.type)?.kind === "trigger");
     const trigger = node ? getStep(node.type) : undefined;
-    if (!node || trigger?.kind !== "trigger") return [];
-    return sampleValues(trigger, tryItEvent(trigger.sample, node.config, YOU));
+    if (!node || trigger?.kind !== "trigger") return { fields: [], inDiscord: false };
+    const event = tryItEvent(trigger.sample, node.config, { ...YOU, discord: YOU_IN_DISCORD });
+    // Their own server, channel and role follow from the settings, and in Discord it's always themselves.
+    const own = new Set(trigger.outputs.filter((output) => output.ownAccount).map((output) => output.key));
+    const fields = sampleValues(trigger, event).filter((field) => !own.has(field.key) && field.key !== "member.name");
+    return { fields, inDiscord: trigger.provider === "discord" };
   }, [definition]);
+  const needsChannel = useMemo(() => inDiscord && testNeedsChannel(definition), [inDiscord, definition]);
 
   const run = () => {
+    if (needsChannel && !channel) {
+      setAskedChannel(true);
+      return;
+    }
     const changed = Object.fromEntries(
       Object.entries(edits).filter(([key, value]) => {
         const field = fields.find((f) => f.key === key);
@@ -59,7 +81,7 @@ export function TryItButton({ disabled, onRun }: TryItButtonProps) {
       }),
     );
     setOpen(false);
-    onRun(changed);
+    onRun(needsChannel ? { ...changed, [TEST_CHANNEL]: channel } : changed);
   };
 
   return (
@@ -67,7 +89,9 @@ export function TryItButton({ disabled, onRun }: TryItButtonProps) {
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        if (next) setEdits({});
+        if (!next) return;
+        setEdits({});
+        setAskedChannel(false);
       }}
     >
       <PopoverTrigger asChild>
@@ -80,9 +104,18 @@ export function TryItButton({ disabled, onRun }: TryItButtonProps) {
         {/* The padding keeps a box's focus ring from being cut off. */}
         <div className="-m-1 min-h-0 space-y-3 overflow-y-auto p-1">
           <div className="space-y-1">
-            <p className="text-sm font-medium">Try it with these values</p>
-            <p className="text-muted-foreground text-xs">Change any of them to test a path. "You" is your own Twitch account; type a name to use that real Twitch account. Actions are real, chat messages are tagged [test].</p>
+            <p className="text-sm font-medium">{fields.length > 0 ? "Try it with these values" : "Try it"}</p>
+            <p className="text-muted-foreground text-xs">{helpText(inDiscord, fields)}</p>
           </div>
+          {needsChannel && (
+            <div className="space-y-1">
+              <Label htmlFor="try-in-channel" className="text-xs">
+                Channel it happens in
+              </Label>
+              <DiscordListField id="try-in-channel" kind="channel" value={channel} hasIssue={askedChannel && !channel} onChange={setChannel} />
+              <Notice wrong={askedChannel && !channel}>{askedChannel && !channel ? "Pick a channel first." : "The test really posts there, so pick one where that's fine."}</Notice>
+            </div>
+          )}
           {fields.map((field) => (
             <div key={field.key} className="space-y-1">
               <Label htmlFor={`try-${field.key}`} className="text-xs">

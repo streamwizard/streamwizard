@@ -20,6 +20,21 @@ describe("groupSteps and filterSteps", () => {
     expect(filterSteps(actions, "moderation").map((s) => s.type)).toContain("twitch.vip");
   });
 
+  test("Discord has its own group for steps and for triggers, under headings the list knows", () => {
+    const discord = (steps: Parameters<typeof groupSteps>[0]) =>
+      groupSteps(steps).find((group) => group.provider === "discord")?.categories.map((c) => [c.category, c.steps.map((s) => s.type)]);
+    expect(discord(actions)).toEqual([
+      // The one that works without the bot, so for everybody.
+      [undefined, ["discord.webhook_post"]],
+      ["Community", ["discord.give_role", "discord.remove_role"]],
+      ["Chat", expect.arrayContaining(["discord.send_message", "discord.create_thread"])],
+      ["Schedule", ["discord.create_event"]],
+      ["Look up", ["discord.lookup_member", "discord.lookup_twitch"]],
+    ]);
+    expect(discord(listSteps({ kind: "trigger" }))?.flatMap(([, types]) => types)).toContain("discord.command_used");
+    expect(filterSteps(actions, "discord role").map((s) => s.type)).toEqual(["discord.give_role", "discord.remove_role"]);
+  });
+
   test("every word must match the name, description or group", () => {
     expect(filterSteps(actions, "path").map((s) => s.type)).toEqual(expect.arrayContaining(["flow.choose_path", "flow.random_split"]));
     expect(filterSteps(actions, "chat send").map((s) => s.type)).toContain("twitch.send_chat");
@@ -46,6 +61,11 @@ test("a step says when the plan or the trigger doesn't fit it", () => {
   expect(note("twitch.send_chat", "twitch.raid", ["twitch.raid"])).toEqual({ text: "Not part of your plan", inPlan: false });
   expect(note("obs.switch_scene", "twitch.raid")).toEqual({ text: "Comes with Cloud OBS", inPlan: false });
   expect(note("obs.switch_scene", "twitch.raid", null, ["cloud_obs"])).toBeNull();
+  // The Discord bot is by invitation. Posting through a webhook isn't.
+  expect(note("discord.send_message", "twitch.raid", null, ["cloud_obs"])).toEqual({ text: "Comes with the Discord bot (invite only)", inPlan: false });
+  expect(note("discord.command_used", "twitch.raid")?.inPlan).toBe(false);
+  expect(note("discord.send_message", "twitch.raid", null, ["discord_bot"])).toBeNull();
+  expect(note("discord.webhook_post", "twitch.raid")).toBeNull();
   // Triggers can need a product too.
   expect(note("camera.lost", "twitch.raid")).toEqual({ text: "Comes with Cloud OBS", inPlan: false });
   expect(note("camera.lost", "twitch.raid", null, ["cloud_obs"])).toBeNull();

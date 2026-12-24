@@ -65,6 +65,8 @@ export function buildCsp(nonce: string, options: CspOptions = {}): string {
       ...WIDGET_IMAGE_HOSTS,
       // Klipy: the GIF provider behind Discord's GIF picker.
       "https://klipy.com https://*.klipy.com",
+      // Icons of Discord servers.
+      "https://cdn.discordapp.com",
       env.NEXT_PUBLIC_CDN_URL,
       env.NEXT_PUBLIC_ASSET_CDN_URL,
     ]

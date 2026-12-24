@@ -10,6 +10,7 @@ import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { StepIcon } from "../step-icon";
 import { useBuilderOptions } from "./builder-options";
 import { STEP_DRAG_TYPE } from "./canvas/use-step-drop";
+import { DiscordServerHint } from "./discord-server-hint";
 
 type StepRowProps = { step: StepDef; note: ReturnType<typeof stepNote>; canClick: boolean; draggable: boolean; onPick(): void };
 
@@ -164,6 +165,7 @@ export function StepsPanel() {
                     </span>
                   </AccordionTrigger>
                   <AccordionContent className="space-y-3 pb-3">
+                    {group.provider === "discord" && <DiscordServerHint />}
                     {group.categories.map(({ category, steps: categorySteps }) => (
                       <div key={category ?? "-"} className="space-y-2">
                         {category && (

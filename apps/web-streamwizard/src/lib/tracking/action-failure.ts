@@ -20,6 +20,7 @@ const AREAS: Record<string, ActionArea> = {
   "auto-switcher": "irl",
   "cloud-obs": "cloud_obs",
   "node-token": "cloud_obs",
+  discord: "discord",
   twitch: "twitch",
   "reader-comments": "reader_comments",
   settings: "account",

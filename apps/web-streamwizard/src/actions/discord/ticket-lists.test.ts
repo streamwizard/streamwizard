@@ -1,0 +1,350 @@
+import { afterAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { DiscordPermission } from "@repo/discord-api/permissions";
+import * as panels from "@repo/supabase/queries/discord/servers/ticket-panels";
+import * as config from "@repo/supabase/queries/tickets/config";
+import * as tickets from "@repo/supabase/queries/tickets/tickets";
+import { FIRST_PANEL, toDesign } from "@/lib/discord/tickets/panel";
+import { fromSubjectDraft, NEW_SUBJECT } from "@/lib/discord/tickets/subject-form";
+import { discordBot } from "@/server/discord/servers/bot";
+import { botMay, ELSEWHERE, GUILD, IN_SERVER, refused, streamerWithServer } from "../../../test/discord-server-action";
+
+const realCache = { ...(await import("next/cache")) };
+mock.module("next/cache", () => ({ ...realCache, revalidatePath: () => {} }));
+const streamer = streamerWithServer();
+const getSettings = spyOn(tickets, "getTicketSettings");
+const listSubjects = spyOn(config, "listTicketCategories");
+const createSubject = spyOn(config, "createTicketCategory");
+const updateSubject = spyOn(config, "updateTicketCategory");
+const removeSubject = spyOn(config, "removeTicketCategory");
+const listFields = spyOn(config, "listCategoryFormFields");
+const saveForm = spyOn(config, "saveCategoryForm");
+const saveOpening = spyOn(config, "setCategoryOpeningMessage");
+const reorder = spyOn(config, "reorderTicketCategories");
+const listPanels = spyOn(panels, "listTicketPanels");
+const getPanel = spyOn(panels, "getTicketPanel");
+const createPanel = spyOn(panels, "createTicketPanel");
+const updatePanel = spyOn(panels, "updateTicketPanel");
+const deletePanel = spyOn(panels, "deleteTicketPanel");
+const publish = spyOn(discordBot, "publishTicketPanel");
+const takeDown = spyOn(discordBot, "removeTicketPanel");
+const spies = [getSettings, listSubjects, createSubject, updateSubject, removeSubject, listFields, saveForm, saveOpening, reorder, listPanels, getPanel, createPanel, updatePanel, deletePanel, publish, takeDown];
+afterAll(() => {
+  for (const spy of spies) spy.mockRestore();
+  streamer.restore();
+  mock.module("next/cache", () => realCache);
+});
+
+const { deleteDiscordTicketPanel, saveDiscordTicketPanel, takeDownDiscordTicketPanel } = await import("./ticket-panels");
+const { deleteDiscordTicketSubject, reorderDiscordTicketSubjects, saveDiscordTicketSubject } = await import("./ticket-subjects");
+
+const { ViewChannel, SendMessages, EmbedLinks, MentionEveryone } = DiscordPermission;
+const PANEL = "4a1f0c2e-8b7d-4c3a-9e5f-1d2c3b4a5e60";
+const QUESTION = "4a1f0c2e-8b7d-4c3a-9e5f-1d2c3b4a5e61";
+const REPORT = "4a1f0c2e-8b7d-4c3a-9e5f-1d2c3b4a5e62";
+const SOMEWHERE_ELSE = "4a1f0c2e-8b7d-4c3a-9e5f-1d2c3b4a5e63";
+const TITLE_FIELD = "4a1f0c2e-8b7d-4c3a-9e5f-1d2c3b4a5e64";
+const NO_BOT = { ok: false, reason: "unreachable", error: "Couldn't reach the bot. Try again in a minute." } as const;
+
+const subject = (id: string, slug: string, changed: object = {}) => ({
+    id,
+    slug,
+    name: slug,
+    position: 0,
+    enabled: true,
+    archived_at: null,
+    required_role_ids: [],
+    staff_role_ids: [],
+    ping_role_ids: [],
+    discord_category_id: null,
+    opening_message: null,
+    ...changed,
+  }) as never;
+const panel = (changed: object = {}) =>
+  ({ id: PANEL, name: "Main panel", panel: toDesign({ ...FIRST_PANEL, layout: "button" }, null), category_ids: [QUESTION], channel_id: IN_SERVER.text, message_ids: ["1"], ...changed }) as never;
+
+beforeEach(() => {
+  streamer.reset();
+  for (const spy of spies) spy.mockReset();
+  getSettings.mockResolvedValue({ enabled: true, category_id: IN_SERVER.category } as never);
+  listSubjects.mockResolvedValue([subject(QUESTION, "question"), subject(REPORT, "report")]);
+  createSubject.mockImplementation(async (_, __, input) => ({ id: "new-subject", ...input }) as never);
+  updateSubject.mockImplementation(async (_, __, id) => subject(id, "question"));
+  removeSubject.mockResolvedValue("deleted");
+  listFields.mockResolvedValue([]);
+  saveForm.mockResolvedValue(undefined);
+  saveOpening.mockResolvedValue(true);
+  reorder.mockResolvedValue(undefined);
+  listPanels.mockResolvedValue([panel()]);
+  getPanel.mockResolvedValue(panel());
+  createPanel.mockImplementation(async (_, __, input) => ({ id: "new-panel", ...input }) as never);
+  updatePanel.mockImplementation(async (_, __, ___, patch) => panel(patch));
+  deletePanel.mockResolvedValue(undefined);
+  publish.mockResolvedValue({ ok: true, data: { ok: true, channelId: IN_SERVER.text, messageIds: ["1"] } });
+  takeDown.mockResolvedValue({ ok: true, data: { ok: true } });
+  streamer.discord.answer(botMay(IN_SERVER.text, ViewChannel, SendMessages, EmbedLinks));
+});
+
+describe("saveDiscordTicketPanel", () => {
+  const wanted = {
+    guildId: GUILD,
+    name: "Business",
+    title: "Work with us",
+    text: "Ask here.",
+    buttonLabel: "Ask",
+    buttonEmoji: "",
+    layout: "menu" as const,
+    subjectIds: [REPORT, QUESTION],
+    channelId: IN_SERVER.text,
+  };
+
+  test("saves a new one and posts it, with the subjects in the order of the list", async () => {
+    expect(await saveDiscordTicketPanel(wanted)).toEqual({ success: true, notPosted: null });
+    const saved = createPanel.mock.calls[0]?.[2];
+    expect(saved).toMatchObject({ name: "Business", category_ids: [QUESTION, REPORT], panel: { layout: "menu", buttonLabel: "Ask", buttonEmoji: null } });
+    expect(saved?.panel).toMatchObject({ message: { elements: [{ title: "Work with us", description: "Ask here." }] } });
+    expect(publish).toHaveBeenCalledWith(GUILD, "new-panel", { channelId: IN_SERVER.text });
+  });
+
+  test("subjects that aren't in this server's list don't count", async () => {
+    await saveDiscordTicketPanel({ ...wanted, subjectIds: [SOMEWHERE_ELSE, REPORT] });
+    expect(createPanel.mock.calls[0]?.[2].category_ids).toEqual([REPORT]);
+    expect(await saveDiscordTicketPanel({ ...wanted, subjectIds: [SOMEWHERE_ELSE] })).toMatchObject({ success: false });
+    expect(createPanel).toHaveBeenCalledTimes(1);
+  });
+
+  test("a panel needs a subject that is switched on, one that is off can come along", async () => {
+    listSubjects.mockResolvedValue([subject(QUESTION, "question", { enabled: false }), subject(REPORT, "report")]);
+    expect(await saveDiscordTicketPanel({ ...wanted, subjectIds: [QUESTION] })).toMatchObject({ success: false, error: expect.stringContaining("People can pick this now") });
+    expect(createPanel).not.toHaveBeenCalled();
+    expect(await saveDiscordTicketPanel(wanted)).toMatchObject({ success: true });
+    expect(createPanel.mock.calls[0]?.[2].category_ids).toEqual([QUESTION, REPORT]);
+  });
+
+  test("a panel that isn't there any more is never made again under its id", async () => {
+    getPanel.mockResolvedValue(null);
+    expect(await saveDiscordTicketPanel({ ...wanted, panelId: PANEL })).toMatchObject({ success: false, error: expect.stringContaining("deleted") });
+    expect(createPanel).not.toHaveBeenCalled();
+    expect(updatePanel).not.toHaveBeenCalled();
+  });
+
+  test("a channel where the bot can't post is refused with what it needs", async () => {
+    streamer.discord.answer(botMay(IN_SERVER.text, ViewChannel));
+    expect(await saveDiscordTicketPanel(wanted)).toMatchObject({ success: false, error: expect.stringContaining("Send Messages, Embed Links") });
+    expect(createPanel).not.toHaveBeenCalled();
+  });
+
+  test("with tickets off it is saved, not posted", async () => {
+    getSettings.mockResolvedValue({ enabled: false } as never);
+    expect(await saveDiscordTicketPanel(wanted)).toMatchObject({ success: true, notPosted: expect.stringContaining("off") });
+    expect(createPanel).toHaveBeenCalledTimes(1);
+    expect(publish).not.toHaveBeenCalled();
+  });
+
+  test("the reason of the bot reaches the page", async () => {
+    publish.mockResolvedValue({ ok: false, reason: "refused", code: "channel", error: "That channel is gone. Pick another one." });
+    expect(await saveDiscordTicketPanel(wanted)).toEqual({ success: true, notPosted: "That channel is gone. Pick another one." });
+  });
+
+  test("words for an emoji are refused: Discord would refuse the whole message", async () => {
+    expect(await saveDiscordTicketPanel({ ...wanted, buttonEmoji: "ticket" })).toEqual(refused("Use one emoji, or leave it empty."));
+  });
+
+  test("a full plan says how many it allows", async () => {
+    createPanel.mockRejectedValue({ code: "23514", message: "discord limit reached: max_ticket_panels", details: "3" });
+    expect(await saveDiscordTicketPanel(wanted)).toEqual(refused("Your plan allows 3 of these, and you're using all of them."));
+  });
+});
+
+describe("taking a panel away", () => {
+  test("deletes it here only once it is out of Discord", async () => {
+    takeDown.mockResolvedValue(NO_BOT);
+    expect(await deleteDiscordTicketPanel({ guildId: GUILD, panelId: PANEL })).toMatchObject({ success: false, error: expect.stringContaining(NO_BOT.error) });
+    expect(deletePanel).not.toHaveBeenCalled();
+    takeDown.mockResolvedValue({ ok: true, data: { ok: true } });
+    expect(await deleteDiscordTicketPanel({ guildId: GUILD, panelId: PANEL })).toEqual({ success: true });
+    expect(deletePanel.mock.calls[0]?.slice(1)).toEqual([GUILD, PANEL]);
+  });
+
+  test("one that was never posted goes without the bot", async () => {
+    getPanel.mockResolvedValue(panel({ channel_id: null, message_ids: [] }));
+    takeDown.mockResolvedValue(NO_BOT);
+    expect(await deleteDiscordTicketPanel({ guildId: GUILD, panelId: PANEL })).toEqual({ success: true });
+  });
+
+  test("taking it down keeps it here", async () => {
+    expect(await takeDownDiscordTicketPanel({ guildId: GUILD, panelId: PANEL })).toEqual({ success: true });
+    expect(deletePanel).not.toHaveBeenCalled();
+    takeDown.mockResolvedValue(NO_BOT);
+    expect(await takeDownDiscordTicketPanel({ guildId: GUILD, panelId: PANEL })).toEqual(refused(NO_BOT.error));
+  });
+});
+
+describe("saveDiscordTicketSubject", () => {
+  const short = { type: "short" as const, label: "What is it?", hint: "", required: true, choices: [] };
+  const { questions: _, ...options } = fromSubjectDraft(NEW_SUBJECT);
+  const wanted = { guildId: GUILD, ...options, name: "Giveaway prize", emoji: "🎁", questions: [short] };
+
+  test("a new one gets a name of its own for the database and goes on the only panel", async () => {
+    listSubjects.mockResolvedValue([subject(QUESTION, "question"), subject(REPORT, "giveaway_prize", { archived_at: "2026-01-01", position: 4 })]);
+    expect(await saveDiscordTicketSubject(wanted)).toEqual({ success: true, onPanel: true, oldPanels: [] });
+    expect(createSubject.mock.calls[0]?.[2]).toMatchObject({ slug: "giveaway_prize_2", position: 5, emoji: "🎁" });
+    expect(updatePanel.mock.calls[0]?.slice(1)).toEqual([GUILD, PANEL, { category_ids: [QUESTION, "new-subject"] }]);
+  });
+
+  test("subjects that were deleted make room on the panel for a new one", async () => {
+    const deleted = Array.from({ length: 24 }, (_, i) => `4a1f0c2e-8b7d-4c3a-9e5f-1d2c3b4a5f${i + 10}`);
+    listSubjects.mockResolvedValue([subject(QUESTION, "question"), subject(REPORT, "report", { archived_at: "2026-01-01" })]);
+    listPanels.mockResolvedValue([panel({ category_ids: [...deleted, REPORT, QUESTION] })]);
+    expect(await saveDiscordTicketSubject(wanted)).toMatchObject({ success: true, onPanel: true });
+    expect(updatePanel.mock.calls[0]?.[3]).toEqual({ category_ids: [QUESTION, "new-subject"] });
+  });
+
+  test("with more panels they choose themselves where it goes", async () => {
+    listPanels.mockResolvedValue([panel(), panel({ id: "other" })]);
+    expect(await saveDiscordTicketSubject(wanted)).toMatchObject({ success: true, onPanel: false });
+    expect(updatePanel).not.toHaveBeenCalled();
+  });
+
+  test("a panel that names it in Discord is posted again, one with a single button isn't", async () => {
+    const listed = toDesign({ ...FIRST_PANEL, layout: "menu" }, null);
+    listPanels.mockResolvedValue([panel(), panel({ id: "listed", name: "Listed", panel: listed }), panel({ id: "other", panel: listed, category_ids: [REPORT] })]);
+    publish.mockResolvedValue(NO_BOT);
+    expect(await saveDiscordTicketSubject({ ...wanted, subjectId: QUESTION })).toEqual({ success: true, onPanel: true, oldPanels: ["Listed"] });
+    expect(publish.mock.calls.map(([, id]) => id)).toEqual(["listed"]);
+  });
+
+  test("one of another server, or a deleted one, isn't changed", async () => {
+    listSubjects.mockResolvedValue([subject(REPORT, "report", { archived_at: "2026-01-01" })]);
+    for (const subjectId of [SOMEWHERE_ELSE, REPORT]) expect(await saveDiscordTicketSubject({ ...wanted, subjectId })).toMatchObject({ success: false });
+    for (const write of [createSubject, updateSubject, saveForm]) expect(write).not.toHaveBeenCalled();
+  });
+
+  test("the questions: the first short and long one are the ticket's title and text, the rest are answers", async () => {
+    const questions = [short, { ...short, type: "long" as const }, short, { ...short, type: "list" as const, choices: ["Yes", "No"] }, { ...short, type: "files" as const }];
+    await saveDiscordTicketSubject({ ...wanted, questions });
+    const fields = saveForm.mock.calls[0]?.[2] ?? [];
+    expect(fields.map(({ kind }) => kind)).toEqual(["subject", "description", "text", "select", "file"]);
+    expect(fields[3]?.options.map(({ label }) => label)).toEqual(["Yes", "No"]);
+    expect(new Set(fields[3]?.options.map(({ value }) => value)).size).toBe(2);
+  });
+
+  test("a saved question keeps its kind and limits, and can't become another type or come from elsewhere", async () => {
+    listFields.mockResolvedValue([{ id: TITLE_FIELD, kind: "subject", style: "short", max_length: 60, min_length: 5, min_files: null, max_files: null, options: [] } as never]);
+    await saveDiscordTicketSubject({ ...wanted, subjectId: QUESTION, questions: [{ ...short, id: TITLE_FIELD, label: "New words" }, short] });
+    expect(saveForm.mock.calls[0]?.[2]).toMatchObject([{ id: TITLE_FIELD, kind: "subject", label: "New words", min_length: 5, max_length: 60 }, { kind: "text" }]);
+    for (const question of [{ ...short, id: TITLE_FIELD, type: "long" as const }, { ...short, id: SOMEWHERE_ELSE }]) {
+      expect(await saveDiscordTicketSubject({ ...wanted, subjectId: QUESTION, questions: [question] })).toMatchObject({ success: false });
+    }
+    expect(saveForm).toHaveBeenCalledTimes(1);
+    expect(updateSubject).toHaveBeenCalledTimes(1);
+  });
+
+  test("a list without choices, or with the same one twice, is refused", async () => {
+    for (const choices of [[], ["Yes", "Yes"]]) {
+      expect(await saveDiscordTicketSubject({ ...wanted, questions: [{ ...short, type: "list", choices }] })).toMatchObject({ success: false });
+    }
+    expect(createSubject).not.toHaveBeenCalled();
+  });
+
+  describe("its options", () => {
+    const { role, otherRole, category, text } = IN_SERVER;
+    const chosen = {
+      ...wanted,
+      requiredRoleIds: [role],
+      waitSeconds: 3600 as const,
+      maxOpenPerMember: 1,
+      maxOpenTogether: 10,
+      staffRoleIds: [otherRole],
+      pingRoleIds: [otherRole],
+      canTake: false,
+      askRating: false,
+      discordCategoryId: category,
+      channelName: "[ticket.category]-[ticket.number]",
+      slowModeSeconds: 30 as const,
+    };
+    const mayPing = botMay(category, ViewChannel, SendMessages, MentionEveryone);
+
+    test("are saved for a new one and for one that is there", async () => {
+      streamer.discord.answer(mayPing);
+      for (const subjectId of [undefined, QUESTION]) {
+        updateSubject.mockClear();
+        expect(await saveDiscordTicketSubject({ ...chosen, subjectId })).toMatchObject({ success: true });
+        expect(updateSubject.mock.calls[0]?.[3]).toMatchObject({
+          required_role_ids: [role],
+          cooldown_seconds: 3600,
+          member_limit: 1,
+          total_limit: 10,
+          staff_role_ids: [otherRole],
+          ping_role_ids: [otherRole],
+          claiming_enabled: false,
+          feedback_enabled: false,
+          discord_category_id: category,
+          channel_name_template: "[ticket.category]-[ticket.number]",
+          slowmode_seconds: 30,
+        });
+      }
+    });
+
+    test("nothing is saved with a role or category of another server, or a channel as category", async () => {
+      streamer.discord.answer(mayPing);
+      const refusals = [{ requiredRoleIds: [ELSEWHERE] }, { staffRoleIds: [GUILD] }, { pingRoleIds: [ELSEWHERE] }, { discordCategoryId: text }, { discordCategoryId: ELSEWHERE }];
+      for (const change of refusals) expect([change, (await saveDiscordTicketSubject({ ...chosen, ...change })).success]).toEqual([change, false]);
+      for (const write of [createSubject, updateSubject, saveForm, saveOpening]) expect(write).not.toHaveBeenCalled();
+    });
+
+    test("a ping that Discord wouldn't deliver is refused, looked up where these tickets go", async () => {
+      const elsewhere = { ...chosen, discordCategoryId: null };
+      streamer.discord.answer(botMay(category, ViewChannel, SendMessages));
+      expect(await saveDiscordTicketSubject(elsewhere)).toMatchObject({ success: false, error: expect.stringContaining("can't ping @Helpers") });
+      expect(createSubject).not.toHaveBeenCalled();
+      streamer.discord.answer(mayPing);
+      expect(await saveDiscordTicketSubject(elsewhere)).toMatchObject({ success: true });
+    });
+
+    test("what was saved before isn't asked from Discord again", async () => {
+      listSubjects.mockResolvedValue([subject(QUESTION, "question", { required_role_ids: [ELSEWHERE], staff_role_ids: [otherRole], ping_role_ids: [otherRole], discord_category_id: category })]);
+      streamer.look.mockResolvedValue({ status: "not_answering" });
+      expect(await saveDiscordTicketSubject({ ...chosen, subjectId: QUESTION, requiredRoleIds: [ELSEWHERE] })).toMatchObject({ success: true });
+      expect(streamer.clear).not.toHaveBeenCalled();
+    });
+
+    test("another place forgets what was wrong with the old one", async () => {
+      expect(await saveDiscordTicketSubject({ ...wanted, subjectId: QUESTION, discordCategoryId: category })).toMatchObject({ success: true });
+      expect(streamer.clear.mock.calls.map((call) => call[1])).toEqual([{ guildId: GUILD, feature: "tickets", subjectId: QUESTION }]);
+    });
+
+    test("the first message is saved as a design, and emptied when the text is", async () => {
+      await saveDiscordTicketSubject({ ...wanted, subjectId: QUESTION, opening: "Hi [member.mention]!" });
+      expect(saveOpening.mock.calls[0]?.[3]).toMatchObject({ elements: [{ type: "embed", description: "Hi [member.mention]!" }] });
+      listSubjects.mockResolvedValue([subject(QUESTION, "question", { opening_message: toDesign(FIRST_PANEL, null).message })]);
+      await saveDiscordTicketSubject({ ...wanted, subjectId: QUESTION });
+      expect(saveOpening.mock.calls[1]?.[3]).toBeNull();
+      expect(await saveDiscordTicketSubject({ ...wanted, opening: "[ticket.product]" })).toMatchObject({ success: false });
+    });
+
+    test("refuses numbers and names the bot couldn't use", async () => {
+      for (const change of [{ maxOpenPerMember: 0 }, { maxOpenTogether: 51 }, { waitSeconds: 61 }, { slowModeSeconds: 21601 }, { channelName: "Ticket 1" }, { channelName: "" }, { channelName: "[ticket.product]" }]) {
+        expect([change, (await saveDiscordTicketSubject({ ...wanted, ...change } as never)).success]).toEqual([change, false]);
+      }
+      expect(createSubject).not.toHaveBeenCalled();
+    });
+  });
+
+  test("a new order is saved for this server only, and panels that show it are posted again", async () => {
+    const listed = toDesign({ ...FIRST_PANEL, layout: "menu" }, null);
+    listPanels.mockResolvedValue([
+      panel({ category_ids: [QUESTION, REPORT] }),
+      panel({ id: "listed", name: "Listed", panel: listed, category_ids: [QUESTION, REPORT] }),
+      panel({ id: "one", name: "One", panel: listed, category_ids: [REPORT] }),
+    ]);
+    publish.mockResolvedValue(NO_BOT);
+    expect(await reorderDiscordTicketSubjects({ guildId: GUILD, subjectIds: [REPORT, SOMEWHERE_ELSE] })).toEqual({ success: true, oldPanels: ["Listed"] });
+    expect(reorder.mock.calls[0]?.slice(1)).toEqual([GUILD, [REPORT, QUESTION]]);
+    expect(publish.mock.calls.map(([, id]) => id)).toEqual(["listed"]);
+  });
+
+  test("deleting one stays inside the server", async () => {
+    expect(await deleteDiscordTicketSubject({ guildId: GUILD, subjectId: QUESTION })).toEqual({ success: true, oldPanels: [] });
+    expect(removeSubject.mock.calls[0]?.slice(1)).toEqual([GUILD, QUESTION]);
+  });
+});

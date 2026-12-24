@@ -10,8 +10,10 @@ import { fieldNote } from "@/lib/workflows/field-note";
 import { ArrowDown, ArrowLeft, ArrowUp, ChevronDown, Info, Trash2 } from "lucide-react";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { StepIcon } from "../../step-icon";
+import { useBuilderOptions } from "../builder-options";
 import { useBuilderStatus } from "../builder-status";
 import { removeStepWithUndo } from "../remove-step";
+import { CommandUsageNote } from "./command-usage-note";
 import { FieldInput } from "./field-input";
 import { IfFailsField } from "./if-fails-field";
 import { TimeZoneField } from "./time-zone-field";
@@ -28,6 +30,7 @@ export function SettingsPanel() {
   const definition = useWorkflowBuilderStore((s) => s.definition);
   const move = useWorkflowBuilderStore((s) => s.move);
   const { issuesByNode } = useBuilderStatus();
+  const { servers } = useBuilderOptions().discord;
 
   if (!selectedId || !node) return null;
   const step = getStep(node.type);
@@ -38,10 +41,11 @@ export function SettingsPanel() {
 
   const renderField = (field: FieldDef) => {
     const id = `${node.id}-${field.key}`;
+    const wrong = issues.filter((issue) => issue.field === field.key);
     // An unset choice or switch shows what the step will use, the way the saved step gets it.
     const fallback = fieldDefault(step, field.key);
     const value = config[field.key] ?? (field.input === "select" || field.input === "boolean" ? fallback : undefined);
-    const note = fieldNote(definition, node.type, field.key, value);
+    const note = fieldNote(definition, { stepType: node.type, field: field.key, value, config });
     // An empty number box shows what it counts as.
     const drawn = typeof fallback === "number" && !field.placeholder ? { ...field, placeholder: String(fallback) } : field;
     return (
@@ -53,6 +57,7 @@ export function SettingsPanel() {
           id={id}
           field={drawn}
           value={value}
+          hasIssue={wrong.length > 0}
           onChange={(next) => changeSetting(node.id, field.key, () => next)}
           onUpdate={(change) => changeSetting(node.id, field.key, change)}
         />
@@ -61,20 +66,33 @@ export function SettingsPanel() {
             {field.help}
           </p>
         )}
+        {node.type === "discord.command_used" && field.key === "commandName" && <CommandUsageNote hasIssue={wrong.length > 0} />}
         {note && (
           <p className="text-xs text-amber-600" data-record="true">
             {note}
           </p>
         )}
+        {wrong.map((issue) => (
+          <p key={issue.message} className="text-sm text-red-600">
+            {issue.message}
+          </p>
+        ))}
       </div>
     );
   };
 
-  const fields = (step?.fields ?? []).filter((field) => isFieldShown(field, config, step) || issues.some((issue) => issue.field === field.key));
+  // With one Discord server there is nothing to pick, unless the step is still set to one that's gone.
+  const oneServer = (field: FieldDef) =>
+    field.input === "discord_server" && (servers?.length ?? 0) < 2 && (!config[field.key] || servers?.[0]?.id === config[field.key]);
+  const fields = (step?.fields ?? []).filter(
+    (field) => (isFieldShown(field, config, step) && !oneServer(field)) || issues.some((issue) => issue.field === field.key),
+  );
   const basic = fields.filter((f) => !f.advanced);
   const advanced = fields.filter((f) => f.advanced);
   const mayFail = canFail(step);
   const advancedIssue = advanced.some((f) => issues.some((issue) => issue.field === f.key));
+  // A problem with one setting stands under that setting, the others on top.
+  const stepIssues = issues.filter((issue) => !fields.some((f) => f.key === issue.field));
 
   return (
     // One panel per step: text typed for one step and a Twitch answer still on its way never reach the next.
@@ -105,9 +123,9 @@ export function SettingsPanel() {
       </div>
 
       <div className="flex-1 space-y-5 overflow-y-auto p-4">
-        {issues.length > 0 && (
+        {stepIssues.length > 0 && (
           <ul className="space-y-1 rounded-lg border border-red-500/40 bg-red-500/5 p-3 text-sm text-red-600">
-            {issues.map((issue) => (
+            {stepIssues.map((issue) => (
               <li key={issue.message}>{issue.message}</li>
             ))}
           </ul>

@@ -64,14 +64,14 @@ export function TestConfirm({ actions, savesFirst = false, replay = false, onCon
               </span>
             )}
             {replay
-              ? "It runs again on your real channel, for the same viewer. This is what it will do:"
-              : "Try it runs your workflow on your real channel. A name you typed is that real Twitch account. This is what it will do:"}
+              ? "It runs again for real, for the same person. This is what it will do:"
+              : "Try it runs your workflow for real. A Twitch name you typed is that real account. This is what it will do:"}
           </AlertDialogDescription>
         </AlertDialogHeader>
 
         {actions && actions.length === 0 ? (
           <p className="text-muted-foreground text-sm" data-record="true">
-            Nothing on Twitch or your overlay with these values. It only checks and waits.
+            Nothing on Twitch, in Discord or on your overlay with these values. It only checks and waits.
           </p>
         ) : (
           <ol className="max-h-80 space-y-2 overflow-y-auto">
@@ -82,7 +82,7 @@ export function TestConfirm({ actions, savesFirst = false, replay = false, onCon
         )}
 
         <p className="text-muted-foreground text-xs" data-record="true">
-          Chat messages are tagged [test].
+          Messages are tagged [test]. Nobody gets a ping in Discord.
         </p>
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
