@@ -21,7 +21,7 @@ import {
 } from "@repo/ui";
 import { copyToClipboard } from "@/lib/nodes/node-ui";
 
-// The two pieces the OBS and ingest Manage tabs share: the one-time install
+// Two pieces of the Manage tab (nodes-manage-section.tsx): the one-time install
 // command and the type-the-name delete confirm.
 
 export function InstallCommandCard({
@@ -64,6 +64,7 @@ interface NamedNode {
 export function DeleteNodeDialog({
   node,
   leftRunning,
+  pending,
   onClose,
   onDelete,
 }: {
@@ -71,12 +72,13 @@ export function DeleteNodeDialog({
   node: NamedNode | null;
   /** What keeps running on the box: "instances" or "sessions". */
   leftRunning: string;
+  /** While the server is asked. It ends either way: see useAwaitedRequest. */
+  pending: boolean;
   onClose: () => void;
-  /** Resolves when the delete finished either way. The parent clears `node` on success. */
-  onDelete: (id: string) => Promise<void>;
+  /** The parent clears `node` once the node is gone. */
+  onDelete: (id: string) => void;
 }) {
   const [confirmText, setConfirmText] = useState("");
-  const [pending, setPending] = useState(false);
   // Keep the last node around so the text does not blank out while the dialog closes.
   const [shown, setShown] = useState(node);
   if (node && node !== shown) {
@@ -115,13 +117,10 @@ export function DeleteNodeDialog({
           <AlertDialogAction
             variant="destructive"
             disabled={pending || !node || confirmText !== node.name}
-            onClick={async (e) => {
+            onClick={(e) => {
               // Stay open until the server answers, so a failure is not lost behind a closed dialog.
               e.preventDefault();
-              if (!node) return;
-              setPending(true);
-              await onDelete(node.id);
-              setPending(false);
+              if (node) onDelete(node.id);
             }}
           >
             {pending ? "Deleting…" : "Delete"}
