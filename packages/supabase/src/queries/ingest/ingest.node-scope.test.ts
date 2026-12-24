@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
 import { createTestClient, type TestRow } from "../../lib/test-client";
 import { endIngestSession, getIngestSessionOwnersForNode } from "./ingest";
+import { getNodesOfOpenIngestSessions } from "./node-sessions";
 
 // rest-api and ws-server run these on the service role for one ingest node:
 // a node ends and looks up only the sessions it opened itself.
@@ -38,4 +39,12 @@ test("endIngestSession answers another node's session like a missing one and lea
 
 test("getIngestSessionOwnersForNode leaves out another node's sessions", async () => {
   expect(await getIngestSessionOwnersForNode(client, ["session-a", "session-b"], "node-a")).toEqual(new Map([["session-a", "u1"]]));
+});
+
+test("getNodesOfOpenIngestSessions leaves out ended sessions and sessions without a node", async () => {
+  sessions.push(
+    { id: "session-c", node_id: null, user_id: "u3", ended_at: null },
+    { id: "session-d", node_id: "node-a", user_id: "u4", ended_at: "2026-01-01T00:00:00Z" },
+  );
+  expect(await getNodesOfOpenIngestSessions(client)).toEqual(new Map([["session-a", "node-a"], ["session-b", "node-b"]]));
 });

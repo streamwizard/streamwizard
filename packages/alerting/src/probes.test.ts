@@ -118,6 +118,14 @@ describe("fleetTargets", () => {
     ]);
   });
 
+  test("an ingest node that reports its own health is not probed, the others are", () => {
+    const registry = {
+      obsNodes: [],
+      ingestNodes: [fleetNode("ingest-1", { tailscaleIp: "100.64.0.20" }), fleetNode("ingest-2", { tailscaleIp: "100.64.0.21" })],
+    };
+    expect(fleetTargets(registry, new Set(["ingest-2"])).map((t) => t.id)).toEqual(["ingest-node:ingest-1"]);
+  });
+
   test("nodes that are not linked, in maintenance or without an address are skipped", () => {
     expect(
       fleetTargets({

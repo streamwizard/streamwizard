@@ -87,6 +87,39 @@ export async function queryLatestHostSystemFields(range = "10m"): Promise<HostSy
   }));
 }
 
+// A field only a node_health frame writes (see ingest-metrics.ts), and one that
+// only a node's own sampler does.
+const HEALTH_FRAME_FIELD = "ingest_sessions_refused_full";
+const HOST_SAMPLER_FIELD = "cpu_pct";
+
+/**
+ * The ingest nodes whose last host_system point came from a node_health frame.
+ * Such a node answers no health check on its tailnet address: it is up while
+ * its frames come in, and it only sends them while it is healthy. A silent one
+ * stays in the list for the whole range.
+ */
+export async function queryNodesReportingHealth(range = "24h"): Promise<string[]> {
+  assertValidFluxDuration(range, "range");
+  const query = `
+    ${fluxFrom("host_system", `-${range}`)}
+      |> filter(fn: (r) => r._measurement == "host_system")
+      |> filter(fn: (r) => r._field == "${HEALTH_FRAME_FIELD}" or r._field == "${HOST_SAMPLER_FIELD}")
+      |> last()
+      |> yield(name: "node_reports")
+  `;
+  return nodesReportingHealth(await runFluxQuery(query, (row) => ({ nodeId: row.node_id ?? "", field: row._field ?? "", time: row._time ?? "" })));
+}
+
+/** Of the last point per node and field: the nodes whose newest one is a health frame's. */
+export function nodesReportingHealth(points: { nodeId: string; field: string; time: string }[]): string[] {
+  const newest = new Map<string, { field: string; time: number }>();
+  for (const { nodeId, field, time } of points) {
+    const at = new Date(time).getTime();
+    if (nodeId && at > (newest.get(nodeId)?.time ?? -Infinity)) newest.set(nodeId, { field, time: at });
+  }
+  return [...newest].filter(([, point]) => point.field === HEALTH_FRAME_FIELD).map(([nodeId]) => nodeId);
+}
+
 /** Latest reading of every Proxmox guest (qemu VM or lxc container), one row
  * per (PVE node, vmid). Written by PVE's own External Metric Server into the
  * proxmox bucket, not by our code. */
@@ -349,12 +382,17 @@ export async function queryLastWriteByTag(
 // has float disk_used_pct next to integer instance counts) would otherwise merge
 // float and integer _value columns into one table, and last() errors with
 // "schema collision: cannot group float and integer types together".
+// group() puts the series one after the other, not by time. An ingest node that
+// got the Rust ingest has series that stopped (cpu_pct) next to ones that go on,
+// so the last point of each is sorted before the newest is taken.
 export function buildLastWriteByTagQuery(measurement: Measurement, tag: string, range: string): string {
   return `
     ${fluxFrom(measurement, `-${range}`)}
       |> filter(fn: (r) => r._measurement == "${measurement}")
+      |> last()
       |> keep(columns: ["${tag}", "_time"])
       |> group(columns: ["${tag}"])
+      |> sort(columns: ["_time"])
       |> last(column: "_time")
       |> yield(name: "last_write")
   `;

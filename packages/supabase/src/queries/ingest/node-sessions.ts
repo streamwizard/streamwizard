@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
+import { fetchAllPages } from "../../lib/fetch-all-pages";
 import { withMetrics } from "../../lib/with-metrics";
 import { usersWithActiveSubscription } from "../subscriptions/subscriptions";
 
@@ -63,4 +64,17 @@ export async function endOpenIngestSessionsForNode(
   const { data, error } = await closeOpenSessionsForNode(client, nodeId);
   if (error) throw error;
   return data ?? [];
+}
+
+/** The node of every open session, by session id. A session without a node is left out. Throws on error. */
+export async function getNodesOfOpenIngestSessions(client: DBClient): Promise<Map<string, string>> {
+  const rows = await fetchAllPages((from, to) =>
+    client
+      .from("ingest_sessions")
+      .select("id, node_id")
+      .is("ended_at", null)
+      .order("id", { ascending: true })
+      .range(from, to),
+  );
+  return new Map(rows.flatMap((row) => (row.node_id ? [[row.id, row.node_id] as const] : [])));
 }

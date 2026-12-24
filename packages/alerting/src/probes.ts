@@ -65,15 +65,20 @@ export function publicTargets(alertEnv: Env): ProbeTarget[] {
 
 /** Fleet nodes from the registry: OBS nodes expose /health on api_url, ingest
  * boxes on port 8090 over the tailnet. A node answers its own health check,
- * so a redirect is not followed and counts as down. */
-export function fleetTargets(registry: Pick<Registry, "obsNodes" | "ingestNodes">): ProbeTarget[] {
+ * so a redirect is not followed and counts as down. An ingest node that sends
+ * its health itself (`reportsHealth`, by id) has no such port: the rule
+ * ingest.node_silent goes by its messages. */
+export function fleetTargets(
+  registry: Pick<Registry, "obsNodes" | "ingestNodes">,
+  reportsHealth: ReadonlySet<string> = new Set(),
+): ProbeTarget[] {
   const targets: ProbeTarget[] = [];
   for (const node of registry.obsNodes) {
     if (node.status !== "linked" || node.maintenance || !node.apiUrl) continue;
     targets.push({ id: `obs-node:${node.name}`, url: `${stripSlash(node.apiUrl)}/health`, redirect: "manual" });
   }
   for (const node of registry.ingestNodes) {
-    if (node.status !== "linked" || node.maintenance || !node.tailscaleIp) continue;
+    if (node.status !== "linked" || node.maintenance || !node.tailscaleIp || reportsHealth.has(node.id)) continue;
     targets.push({ id: `ingest-node:${node.name}`, url: `http://${node.tailscaleIp}:8090/health`, redirect: "manual" });
   }
   return targets;
@@ -123,7 +128,12 @@ async function meshExtraProbes(): Promise<ProbeResult[]> {
   return Promise.all([probeStun("mesh:stun", hostname, NETBIRD_STUN_PORT, PROBE_TIMEOUT_MS), tls()]);
 }
 
-export async function runProbes(alertEnv: Env, registry: Registry): Promise<Map<string, ProbeResult>> {
+/** `reportsHealth`: the ingest nodes that aren't probed, see fleetTargets. */
+export async function runProbes(
+  alertEnv: Env,
+  registry: Registry,
+  reportsHealth: ReadonlySet<string>,
+): Promise<Map<string, ProbeResult>> {
   const targets: ProbeTarget[] = [...publicTargets(alertEnv)];
 
   // This deployment's own backing services. Supabase is deliberately NOT an
@@ -133,7 +143,7 @@ export async function runProbes(alertEnv: Env, registry: Registry): Promise<Map<
   // injects it into this map — same id, so alert_state entity ids are stable.
   targets.push({ id: "influxdb", url: `${alertConfig.influxdbUrl.replace(/\/$/, "")}/health` });
 
-  targets.push(...fleetTargets(registry), ...meshTargets());
+  targets.push(...fleetTargets(registry, reportsHealth), ...meshTargets());
 
   const [results, meshResults] = await Promise.all([
     Promise.all(targets.map((target) => probeHttp(target, PROBE_TIMEOUT_MS))),
