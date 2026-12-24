@@ -24,12 +24,22 @@ beforeEach(() => {
 });
 
 test("endIngestSession ends the node's own session once", async () => {
-  expect(await endIngestSession(client, "session-a", "node-a", 4000)).toEqual({ user_id: "u1", endedNow: true });
+  expect(await endIngestSession(client, "session-a", "node-a", 4000)).toEqual({ user_id: "u1", firstReport: true });
   const ended = { ...sessions[0] };
   expect(ended).toMatchObject({ ended_at: expect.any(String), last_bitrate_kbps: 4000 });
 
-  expect(await endIngestSession(client, "session-a", "node-a", 0)).toEqual({ user_id: "u1", endedNow: false });
+  expect(await endIngestSession(client, "session-a", "node-a", 0)).toEqual({ user_id: "u1", firstReport: false });
   expect(sessions[0]).toEqual(ended);
+});
+
+test("a session that a key change had ended keeps its end time and gets the bitrate of the node's first report", async () => {
+  sessions[0]!.ended_at = "2026-01-01T00:00:00Z";
+  expect(await endIngestSession(client, "session-a", "node-a", 4000)).toEqual({ user_id: "u1", firstReport: true });
+  const reported = { ...sessions[0] };
+  expect(reported).toMatchObject({ ended_at: "2026-01-01T00:00:00Z", last_bitrate_kbps: 4000 });
+
+  expect(await endIngestSession(client, "session-a", "node-a", 0)).toEqual({ user_id: "u1", firstReport: false });
+  expect(sessions[0]).toEqual(reported);
 });
 
 test("endIngestSession answers another node's session like a missing one and leaves it open", async () => {
@@ -39,6 +49,7 @@ test("endIngestSession answers another node's session like a missing one and lea
   // Also once that session has ended.
   sessions[1]!.ended_at = "2026-01-01T00:00:00Z";
   expect(await endIngestSession(client, "session-b", "node-a", 0)).toBeNull();
+  expect(sessions[1]!.last_bitrate_kbps).toBeNull();
 });
 
 test("getIngestSessionOwnersForNode leaves out another node's sessions", async () => {

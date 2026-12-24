@@ -172,13 +172,16 @@ export async function checkSession(
  * POST /api/ingest-nodes/sessions/:id/end
  * → true, also when it had already ended
  * → false when no session with this id was opened by this node
+ *
+ * The node's first report is announced, also when a rotated or turned off key
+ * had ended the session in the database: this is when its stream stops.
  */
 export async function endSession(nodeId: string, id: string, bitrate: number | null): Promise<boolean> {
   const ended = await endIngestSession(supabase, id, nodeId, bitrate === null ? null : Math.round(bitrate));
   if (!ended) return false;
 
   void endIngestSessionOnWsServer(id);
-  if (ended.endedNow) broadcastSessionEnded(nodeId, id, ended.user_id);
+  if (ended.firstReport) broadcastSessionEnded(nodeId, id, ended.user_id);
   return true;
 }
 

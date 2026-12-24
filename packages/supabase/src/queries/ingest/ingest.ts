@@ -222,6 +222,21 @@ const closeOpenSessionForNode = withMetrics(
       .select("user_id"),
 );
 
+/** For a session that had ended before its node reported it; the report is stored once. */
+const storeBitrateOfEndedSession = withMetrics(
+  "ingest_sessions",
+  "update",
+  async (client: DBClient, sessionId: string, nodeId: string, lastBitrateKbps: number | null) =>
+    client
+      .from("ingest_sessions")
+      .update({ last_bitrate_kbps: lastBitrateKbps })
+      .eq("id", sessionId)
+      .eq("node_id", nodeId)
+      .not("ended_at", "is", null)
+      .is("last_bitrate_kbps", null)
+      .select("user_id"),
+);
+
 const selectSessionOwnerForNode = withMetrics(
   "ingest_sessions",
   "select",
@@ -230,23 +245,30 @@ const selectSessionOwnerForNode = withMetrics(
 );
 
 /**
- * Ends one of the node's sessions. The first call sets ended_at and the last
- * bitrate; later calls change nothing (endedNow: false). null when no session
- * with this id was opened by this node, the same as a missing one.
+ * Stores what a node reports when one of its sessions ends. The first report
+ * sets ended_at and the last bitrate. The session can have ended before it: a
+ * key that is rotated or turned off ends its sessions in the database, and the
+ * node reports them after its next check. That keeps its ended_at, gets the
+ * bitrate and is a first report too. Later reports change nothing (firstReport:
+ * false); only a repeated report without a bitrate counts as the first again.
+ * null when no session with this id was opened by this node, the same as a
+ * missing one.
  */
 export async function endIngestSession(
   client: DBClient,
   sessionId: string,
   nodeId: string,
   lastBitrateKbps: number | null,
-): Promise<{ user_id: string; endedNow: boolean } | null> {
-  const closed = await closeOpenSessionForNode(client, sessionId, nodeId, lastBitrateKbps);
-  if (closed.error) throw closed.error;
-  if (closed.data?.[0]) return { user_id: closed.data[0].user_id, endedNow: true };
+): Promise<{ user_id: string; firstReport: boolean } | null> {
+  for (const store of [closeOpenSessionForNode, storeBitrateOfEndedSession]) {
+    const { data, error } = await store(client, sessionId, nodeId, lastBitrateKbps);
+    if (error) throw error;
+    if (data?.[0]) return { user_id: data[0].user_id, firstReport: true };
+  }
 
   const existing = await selectSessionOwnerForNode(client, sessionId, nodeId);
   if (existing.error) throw existing.error;
-  return existing.data ? { user_id: existing.data.user_id, endedNow: false } : null;
+  return existing.data ? { user_id: existing.data.user_id, firstReport: false } : null;
 }
 
 /** Owners of the node's own sessions among `sessionIds`. Ids that are unknown

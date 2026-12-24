@@ -58,7 +58,7 @@ beforeEach(() => {
   report.mockReset().mockReturnValue(undefined);
   wsEnd.mockReset().mockResolvedValue(undefined);
   broadcast.mockReset().mockResolvedValue(undefined);
-  endOne.mockReset().mockResolvedValue({ user_id: USER, endedNow: true });
+  endOne.mockReset().mockResolvedValue({ user_id: USER, firstReport: true });
   outputKeys.mockReset().mockResolvedValue({ data: [{ output_key: "out-1" }, { output_key: "out-2" }], error: null });
   valid.mockReset();
   endOpen.mockReset();
