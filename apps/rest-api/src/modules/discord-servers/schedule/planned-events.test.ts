@@ -67,6 +67,8 @@ describe("the name", () => {
     expect(nameOf({ title: "x".repeat(100) })).toBe("x".repeat(100));
     expect(nameOf({ title: "x".repeat(140) })).toBe(`${"x".repeat(99)}…`);
     expect(nameOf({ title: `${"x".repeat(98)}🎮 and more` })).toBe(`${"x".repeat(98)}…`);
+    // One flag is two characters of two halves each.
+    expect(nameOf({ title: `${"x".repeat(96)}🇳🇱 and more` })).toBe(`${"x".repeat(96)}…`);
   });
 
   it("is the category, and else a text of ours, when the stream has no title", () => {

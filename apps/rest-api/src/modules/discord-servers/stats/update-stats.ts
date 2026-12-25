@@ -39,7 +39,7 @@ export async function updateStats(signal: AbortSignal): Promise<void> {
   const due = await listStatChannelsToUpdate(supabase, new Date(Date.now() - RENAME_PAUSE_MS));
   const guildIds = new Set(due.map(({ channel }) => channel.guild_id));
   if (env.DISCORD_GUILD_ID) guildIds.delete(env.DISCORD_GUILD_ID);
-  await eachApart([...guildIds], (guildId) => guildId, { context: "discord-servers.stats", signal }, (guildId) =>
+  await eachApart([...guildIds], (guildId) => guildId, { context: "discord-servers.stats", signal, inTurn: true }, (guildId) =>
     updateServer(guildId, due.filter(({ channel }) => channel.guild_id === guildId)),
   );
 }

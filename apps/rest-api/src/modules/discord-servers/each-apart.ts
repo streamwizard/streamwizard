@@ -1,7 +1,8 @@
 import { reportError } from "@repo/sentry";
 import { createReportThrottle, errorFingerprint } from "@repo/sentry/throttle";
+import { takeTurn } from "@/modules/discord-servers/discord-pace";
 
-/** How many servers a job works on at the same moment. All of them share one bot, and Discord counts its requests together. */
+/** How many servers a job works on at the same moment. */
 const AT_ONCE = 8;
 
 // These jobs run every minute, so the same failure comes back every minute:
@@ -13,6 +14,12 @@ interface Options {
   context: string;
   /** Aborted when the process stops: what hasn't started is left for a later pass. */
   signal?: AbortSignal;
+  /**
+   * Each item waits for its turn to ask Discord something (discord-pace.ts).
+   * For work of about one request per item. Leave it out for work that takes
+   * its turns itself, or asks Discord nothing.
+   */
+  inTurn?: boolean;
 }
 
 /**
@@ -22,12 +29,13 @@ interface Options {
 export async function eachApart<T>(
   items: readonly T[],
   guildIdOf: (item: T) => string,
-  { context, signal }: Options,
+  { context, signal, inTurn = false }: Options,
   work: (item: T) => Promise<unknown>,
 ): Promise<void> {
   const left = items.values();
   const worker = async () => {
     for (const item of left) {
+      if (inTurn && !signal?.aborted) await takeTurn("rest", { isPatient: true });
       if (signal?.aborted) return;
       try {
         await work(item);
@@ -37,4 +45,21 @@ export async function eachApart<T>(
     }
   };
   await Promise.all(Array.from({ length: Math.min(AT_ONCE, items.length) }, worker));
+}
+
+/** Per pass, so a list that keeps growing can't keep one going forever. */
+const MAX_BATCHES = 20;
+
+/** Does what a claim function hands out, until it hands out nothing: work can lead to more work that is due right away. */
+export async function eachClaimed<T>(
+  claim: () => Promise<readonly T[]>,
+  guildIdOf: (item: T) => string,
+  options: Options,
+  work: (item: T) => Promise<unknown>,
+): Promise<void> {
+  for (let batch = 0; batch < MAX_BATCHES && !options.signal?.aborted; batch++) {
+    const items = await claim();
+    if (items.length === 0) return;
+    await eachApart(items, guildIdOf, options, work);
+  }
 }

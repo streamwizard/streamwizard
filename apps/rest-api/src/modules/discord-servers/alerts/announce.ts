@@ -13,11 +13,10 @@ import {
 import { env } from "@/env";
 import { LIVE_POST_COOLDOWN_MS } from "@/modules/discord-live/posts";
 import { alertContent } from "@/modules/discord-servers/alerts/content";
-import { endReplaced } from "@/modules/discord-servers/alerts/end";
+import { endReplaced, isOnAgain, isOver } from "@/modules/discord-servers/alerts/end";
 import { editMessage, sendAlert } from "@/modules/discord-servers/alerts/message";
 import { toRow, type LiveStream } from "@/modules/discord-servers/alerts/stream";
 import { eachApart } from "@/modules/discord-servers/each-apart";
-import { isPostingPaused } from "@/modules/discord-servers/posting";
 
 // The go-live post, in every server that follows the channel. Both stream.online
 // and the poll call this, in every process: the row in the database decides who
@@ -27,6 +26,8 @@ import { isPostingPaused } from "@/modules/discord-servers/posting";
 const NEWS_FOR_MS = 60 * 60_000;
 /** A post that is still being sent can go on for the next stream. An older one was left behind. */
 const SENDING_FOR_MS = 3 * 60_000;
+/** With many servers, or while Discord is slow, the last ones wait for minutes. Then what was read at the start is read again. */
+const LIST_COUNTS_FOR_MS = 20_000;
 /** Another process can change the post at the same moment. More often in a row than this is a fault. */
 const MAX_TRIES = 3;
 
@@ -48,10 +49,9 @@ function goesOn(post: DiscordAlertPost, target: DiscordAlertTarget, stream: Live
 async function goOn(post: DiscordAlertPost, target: DiscordAlertTarget, stream: LiveStream): Promise<"done" | "new_post" | "changed"> {
   // The message first: one that was deleted can't go on. Whoever sends a post
   // that isn't sent yet goes on doing that.
-  const edited = post.state === "sending" ? null : await editMessage(post, buildUpdatedAlert(await alertContent(target, stream)));
-  if (edited === "message_gone" || edited === "refused") return "new_post";
-  // Left without a row, so the poll tries again once the pause is over.
-  if (edited === "not_allowed" || edited === "channel_gone") return "done";
+  const edited =
+    post.state === "sending" ? null : await editMessage(post, buildUpdatedAlert(await alertContent(target, stream)), "start");
+  if (edited === "message_gone" || edited === "channel_gone" || edited === "refused") return "new_post";
 
   const moved = await moveAlertPost(supabase, post, toRow(stream));
   if (!moved) return "changed";
@@ -60,8 +60,6 @@ async function goOn(post: DiscordAlertPost, target: DiscordAlertTarget, stream: 
 }
 
 async function announceTo(target: DiscordAlertTarget, stream: LiveStream): Promise<void> {
-  if (isPostingPaused({ guildId: target.guild_id, feature: "alerts", channelId: target.channel_id })) return;
-
   for (let attempt = 0; attempt < MAX_TRIES; attempt++) {
     const last = await getLatestAlertPost(supabase, target.id);
     // Announced before, also when it has ended since; or a late answer about a stream before the last one.
@@ -77,8 +75,23 @@ async function announceTo(target: DiscordAlertTarget, stream: LiveStream): Promi
   throw new Error("The last alert of a target kept changing");
 }
 
+/** The targets as they are when their turn comes: one can be switched off or changed while the others are posted. */
+function targetsOfNow(broadcasterId: string, listed: readonly DiscordAlertTarget[]) {
+  const byId = (targets: readonly DiscordAlertTarget[]) => new Map(targets.map((target) => [target.id, target]));
+  let current = Promise.resolve(byId(listed));
+  let readAt = Date.now();
+  return async (id: string): Promise<DiscordAlertTarget | null> => {
+    if (Date.now() - readAt >= LIST_COUNTS_FOR_MS) {
+      readAt = Date.now();
+      current = listActiveTargetsOf(supabase, broadcasterId).then(byId);
+    }
+    return (await current).get(id) ?? null;
+  };
+}
+
 /** A stream that was taken for over is still on. Its posts go on, and say so at the next look at it. */
 export async function resumeLive(stream: LiveStream, targets: readonly DiscordAlertTarget[]): Promise<void> {
+  isOnAgain(stream);
   await eachApart(
     targets,
     (target) => target.guild_id,
@@ -101,11 +114,15 @@ export async function announceLive(
         listActiveTargetsOf(supabase, stream.broadcasterId),
         listOpenAlertPosts(supabase, [stream.broadcasterId]),
       ]);
+  const targetNow = targetsOfNow(stream.broadcasterId, targets);
   await endReplaced(stream, open);
   await eachApart(
     targets.filter((target) => isNewsFor(target, stream)),
     (target) => target.guild_id,
     { context: "discord-servers.alert-start" },
-    (target) => announceTo(target, stream),
+    async ({ id }) => {
+      const target = await targetNow(id);
+      if (target && isNewsFor(target, stream) && !isOver(stream)) await announceTo(target, stream);
+    },
   );
 }

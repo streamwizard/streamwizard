@@ -3,7 +3,7 @@ import { backgroundWork } from "@/lib/background-work";
 import { announceLive } from "@/modules/discord-servers/alerts/announce";
 import { endLive } from "@/modules/discord-servers/alerts/end";
 import { updateLive } from "@/modules/discord-servers/alerts/update";
-import { recapOnStreamEnd, recapOnStreamStart } from "@/modules/discord-servers/recap/stream-hooks";
+import { recapOnStreamStart } from "@/modules/discord-servers/recap/stream-hooks";
 import { liveRoleOnStreamEnd, liveRoleOnStreamStart } from "@/modules/discord-servers/roles/live-role";
 
 // What a stream of somebody with a StreamWizard account does in the Discord
@@ -45,12 +45,12 @@ export function discordServersOnStreamStart(stream: StreamStart): void {
   backgroundWork.run("discord-servers.stream-start.recap", recapOnStreamStart(stream), { userId, streamId });
 }
 
+/** The recap needs no word of this: its job sees which streams are over. */
 export function discordServersOnStreamEnd(stream: StreamEnd): void {
   if (!isOn()) return;
   const { userId, streamId } = stream;
   backgroundWork.run("discord-servers.stream-end.alerts", endLive(stream), { userId, streamId });
   backgroundWork.run("discord-servers.stream-end.live-role", liveRoleOnStreamEnd(stream), { userId, streamId });
-  backgroundWork.run("discord-servers.stream-end.recap", recapOnStreamEnd(stream), { userId, streamId });
 }
 
 /** A new title or category, also while the channel is offline. */

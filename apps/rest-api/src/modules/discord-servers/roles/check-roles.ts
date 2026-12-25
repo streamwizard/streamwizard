@@ -26,7 +26,7 @@ export async function checkRoles(signal: AbortSignal): Promise<void> {
   await eachApart(
     due,
     ({ server }) => server.guild_id,
-    { context: "discord-servers.role-checks", signal },
+    { context: "discord-servers.role-checks", signal, inTurn: true },
     async (active) => {
       if (hasTooManyRefusals()) return;
       // Before the work: a server that fails is due again after the same time.

@@ -23,8 +23,8 @@ export const discordAlerts = env.DISCORD_BOT_TOKEN
 
 /**
  * The posts that have to be sent again or ended. A job of its own, so Twitch
- * being slow doesn't hold them up, and more often: a post is only tried for 3
- * minutes.
+ * being slow doesn't hold them up, and more often: a live post is worth most in
+ * the first minutes.
  */
 export const discordAlertPosts = env.DISCORD_BOT_TOKEN
   ? createIntervalJob({

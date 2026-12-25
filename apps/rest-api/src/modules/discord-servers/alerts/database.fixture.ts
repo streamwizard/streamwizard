@@ -2,7 +2,9 @@ import { spyOn } from "bun:test";
 import * as alertQueries from "@repo/supabase/queries/discord/servers/alerts";
 import type { DiscordAlertPost, DiscordAlertTarget } from "@repo/supabase/queries/discord/servers/alerts";
 import * as problemQueries from "@repo/supabase/queries/discord/servers/problems";
+import * as serverQueries from "@repo/supabase/queries/discord/servers/servers";
 import * as settingsQueries from "@repo/supabase/queries/discord/servers/settings";
+import { ADDED_BY } from "./discord.fixture";
 
 // The tables of the alerts in memory, for tests. It does what the queries and
 // claim_discord_alert_posts() do, so more than one process can work on it.
@@ -39,20 +41,35 @@ export function createFakeDatabase() {
     const isDue = (post: DiscordAlertPost) =>
       Date.parse(post.next_attempt_at) <= Date.now() &&
       (!post.claimed_at || Date.now() - Date.parse(post.claimed_at) >= MINUTE_MS) &&
-      ((post.state === "sending" && !db.ended.has(post.guild_id)) || (post.state === "live" && post.ended_at !== null));
+      (post.state === "sending" || (post.state === "live" && post.ended_at !== null));
     const due = new Set(db.posts.filter(isDue).slice(0, limit));
     return update(
       (post) => due.has(post),
-      (post) =>
-        post.state === "sending" && Date.now() - Date.parse(post.first_tried_at) >= 3 * MINUTE_MS
-          ? { state: "failed", claimed_at: null }
-          : { claimed_at: now(), attempts: post.attempts + 1 },
+      ({ attempts, first_tried_at }) => ({
+        claimed_at: now(),
+        attempts: attempts + 1,
+        first_tried_at: attempts === 0 ? now() : first_tried_at,
+      }),
     );
   }
 
   /** Puts the queries of the alerts on these tables. mock.restore() takes them off. */
   function install(): void {
     spyOn(alertQueries, "getAlertTarget").mockImplementation(async (_, _guildId, id) => targetOf(id));
+    spyOn(alertQueries, "updateAlertTarget").mockImplementation(async (_, _guildId, id, patch) => {
+      const target = targetOf(id);
+      if (!target) return null;
+      const isElsewhere = patch.channel_id !== undefined && patch.channel_id !== target.channel_id;
+      const isOnAgain = patch.enabled === true && !target.enabled;
+      Object.assign(target, patch, isOnAgain ? { post_from: now() } : {});
+      if (isElsewhere) {
+        update(
+          (post) => post.target_id === id && post.state === "sending" && post.attempts === 0,
+          () => ({ next_attempt_at: now() }),
+        );
+      }
+      return target;
+    });
     spyOn(alertQueries, "listActiveTargetsOf").mockImplementation(async (_, broadcasterId) =>
       active().filter((target) => target.broadcaster_id === broadcasterId),
     );
@@ -103,6 +120,18 @@ export function createFakeDatabase() {
     spyOn(alertQueries, "retryAlertPostLater").mockImplementation(async (_, id, at) => {
       update((post) => post.id === id, () => ({ next_attempt_at: at.toISOString(), claimed_at: null }));
     });
+    spyOn(alertQueries, "giveBackAlertPost").mockImplementation(async (_, { id, attempts, channel_id }, at) => {
+      update(
+        (post) => post.id === id && post.state === "sending" && post.attempts === attempts,
+        () => ({ channel_id, attempts: 0, next_attempt_at: at.toISOString(), claimed_at: null }),
+      );
+    });
+    spyOn(alertQueries, "sendAlertPostAnew").mockImplementation(async (_, from, { title, category }) => {
+      update(
+        (post) => isPost(from)(post) && isOpen(post) && post.state === "live" && post.message_id === from.message_id,
+        () => ({ title, category, state: "sending", message_id: null, attempts: 0, next_attempt_at: now() }),
+      );
+    });
     spyOn(alertQueries, "failAlertPost").mockImplementation(async (_, id) => {
       update((post) => post.id === id && post.state === "sending", () => ({ state: "failed", claimed_at: null }));
     });
@@ -121,6 +150,10 @@ export function createFakeDatabase() {
         ).length > 0,
     );
 
+    spyOn(serverQueries, "getServer").mockImplementation(
+      async (_, guildId) => ({ guild_id: guildId, added_by_discord_user_id: ADDED_BY }) as serverQueries.DiscordServer,
+    );
+    spyOn(serverQueries, "isServerActive").mockImplementation(async (_, guildId) => !db.ended.has(guildId));
     spyOn(settingsQueries, "getServerSettings").mockImplementation(
       async (_, guildId) => ({ alerts_enabled: !db.ended.has(guildId) }) as settingsQueries.DiscordServerSettings,
     );

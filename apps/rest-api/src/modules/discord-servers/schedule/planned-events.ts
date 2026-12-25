@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { DiscordEventInput } from "@repo/discord-api";
+import { cutText } from "@repo/discord-message/text";
 import type { ScheduleSegment, UpcomingSchedule } from "@repo/twitch-api";
 
 /** How far ahead a stream gets its event. Weekly streams repeat without end. */
@@ -57,9 +58,7 @@ function planEvent({ id, start_time, end_time, title, category }: ScheduleSegmen
 
 function eventName(title: string | null, category: string | undefined): string {
   const name = [title, category].map((text) => text?.replace(/\s+/g, " ").trim() ?? "").find(isVisible) ?? "Live on Twitch";
-  if (name.length <= NAME_MAX) return name;
-  // Without the first half of an emoji that was cut in two.
-  return `${name.slice(0, NAME_MAX - 1).replace(/[\ud800-\udbff]$/, "").trimEnd()}…`;
+  return cutText(name, NAME_MAX);
 }
 
 /** Discord refuses a name of only spaces and characters that show nothing. */

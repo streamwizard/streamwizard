@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, mock, setSystemTime, spyOn } from "bun:test";
 import { DiscordPermission } from "@repo/discord-api/permissions";
-import type { DiscordAlertTarget } from "@repo/supabase/queries/discord/servers/alerts";
+import type { AlertTargetPatch, DiscordAlertTarget } from "@repo/supabase/queries/discord/servers/alerts";
 import type { Stream } from "@repo/types/helix";
 import type { ChannelNow, LiveStream } from "@/modules/discord-servers/alerts/stream";
+import { BOT_TOKEN as TOKEN } from "../posts.fixture";
 import { createFakeDatabase } from "./database.fixture";
 import { createFakeDiscord } from "./discord.fixture";
 
@@ -10,7 +11,6 @@ import { createFakeDiscord } from "./discord.fixture";
 // Discord and a Twitch in memory.
 
 const START = Date.parse("2027-03-01T19:00:00.000Z");
-const TOKEN = `${Buffer.from("111111111111111111").toString("base64")}.x.y`;
 export const OWN_SERVER = "900";
 /** A channel that Twitch no longer knows. */
 export const GONE_FROM_TWITCH = "gone";
@@ -28,10 +28,13 @@ mock.module("@repo/twitch-api", () => ({
   },
 }));
 
+const { supabase } = await import("@repo/supabase");
 const userQueries = await import("@repo/supabase/queries/users/user");
+const alertQueries = await import("@repo/supabase/queries/discord/servers/alerts");
+const pace = await import("@/modules/discord-servers/discord-pace");
 const posting = await import("@/modules/discord-servers/posting");
 const { announceLive } = await import("./announce");
-const { endLive } = await import("./end");
+const { endLive, forgetStreams } = await import("./end");
 const { createAlertPoll } = await import("./poller");
 const { handleAlertPosts } = await import("./posts");
 const { updateLive } = await import("./update");
@@ -86,6 +89,9 @@ export function setUpEvening() {
       evening.db.targets.push(target);
       return target;
     },
+    /** The streamer changes an alert on the dashboard. */
+    changeTarget: ({ guild_id, id }: DiscordAlertTarget, patch: AlertTargetPatch) =>
+      alertQueries.updateAlertTarget(supabase, guild_id, id, patch),
     /** stream.online. */
     goesLive: (live: LiveStream) => announceLive(live),
     /** channel.update. */
@@ -114,6 +120,12 @@ export function setUpEvening() {
       if (!message || others.length > 0) throw new Error(`${others.length + (message ? 1 : 0)} messages in server ${guildId}`);
       return message;
     },
+    /** A busy moment: nobody gets a turn to ask Discord until `release`. */
+    holdTurns: () => {
+      const { promise, resolve } = Promise.withResolvers<boolean>();
+      spyOn(pace, "takeTurn").mockReturnValue(promise);
+      return { release: () => resolve(true) };
+    },
     /** A process that stops while it posts, before or after Discord got the message. Its work never gets any further. */
     crashWhilePosting: async (live: LiveStream, how: "ignored" | "lost") => {
       evening.discord.rules.instead = () => how;
@@ -127,13 +139,15 @@ export function setUpEvening() {
     process.env.DISCORD_BOT_TOKEN = TOKEN;
     evening.at(0);
     Object.assign(evening, { db: createFakeDatabase(), discord: createFakeDiscord(), onTwitch: [], own: null });
-    evening.discord.rules.permissions = String(DiscordPermission.MentionEveryone);
+    evening.discord.rules.permissions = String(DiscordPermission.MentionEveryone | DiscordPermission.ReadMessageHistory);
     evening.db.install();
     globalThis.fetch = ((url: string, init?: RequestInit) => evening.discord.answer(url, init)) as typeof fetch;
     spyOn(userQueries, "getTwitchIntegrationByBroadcasterId").mockImplementation(
       async () => ({ data: evening.own ? { user_id: "u1" } : null, error: null }) as never,
     );
+    spyOn(pace, "takeTurn").mockResolvedValue(true);
     posting.resetPostingPauses();
+    forgetStreams();
     reported.mockClear();
   });
   afterEach(() => {

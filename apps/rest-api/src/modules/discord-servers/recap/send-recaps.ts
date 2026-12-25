@@ -6,19 +6,24 @@ import {
   type DiscordRecapPost,
   claimRecapPosts,
   failRecap,
+  giveBackRecap,
   markRecapPosted,
   retryRecapLater,
 } from "@repo/supabase/queries/discord/servers/recap";
 import { getServerState } from "@repo/supabase/queries/discord/servers/servers";
 import { getUserIdentity } from "@repo/supabase/queries/users/identity";
 import { TwitchApi } from "@repo/twitch-api";
-import { eachApart } from "@/modules/discord-servers/each-apart";
-import { postGivenUp, sendClaimedPost } from "@/modules/discord-servers/posting";
+import { eachClaimed } from "@/modules/discord-servers/each-apart";
+import { type ClaimedPost, type PostRow, findClaimedPost, sendClaimedPost } from "@/modules/discord-servers/posting";
 import { clearCodes } from "@/modules/discord-servers/posting-problems";
 import { readStreamNumbers } from "@/modules/discord-servers/recap/stream-numbers";
 import { findTopClips } from "@/modules/discord-servers/recap/top-clips";
 
-// Sends the recaps that are due. stream-hooks.ts writes down when that is.
+// Sends the recaps that are due. The database knows when that is: see
+// save_discord_recap_part() and claim_discord_recap_posts().
+
+/** After this nobody waits for it any more. Until then it waits for Discord, or for a channel the bot can use. */
+const TRIED_FOR_MS = 12 * 60 * 60_000;
 
 interface RecapChannel {
   broadcasterId: string;
@@ -51,7 +56,27 @@ async function findChannel(broadcasterId: string, userId: string): Promise<Recap
   };
 }
 
+const claimed = (post: DiscordRecapPost, channelId: string): ClaimedPost => ({
+  guildId: post.guild_id,
+  feature: "recap",
+  channelId,
+  rowId: [post.guild_id, post.stream_id],
+  attempts: post.attempts,
+  firstTriedAt: post.first_tried_at ?? post.due_at,
+  dueAt: post.next_attempt_at,
+  until: new Date(Date.parse(post.due_at) + TRIED_FOR_MS),
+  urgency: "rest",
+});
+const rowOf = (post: DiscordRecapPost, channelId: string): PostRow => ({
+  sent: (messageId) => markRecapPosted(supabase, post, { channelId, messageId }),
+  retryAt: (at) => retryRecapLater(supabase, post, at, channelId),
+  notThere: (at) => giveBackRecap(supabase, post, at),
+  failed: () => failRecap(supabase, post),
+});
+
 async function sendRecap(post: DiscordRecapPost): Promise<void> {
+  // It may be in the channel it was sent to before, whatever the settings say now.
+  const triedIn = post.attempts > 1 ? post.channel_id : null;
   const guildId = post.guild_id;
   const server = await getServerState(supabase, guildId);
   if (!server?.broadcasterId) return failRecap(supabase, post);
@@ -68,8 +93,10 @@ async function sendRecap(post: DiscordRecapPost): Promise<void> {
   }
   await clearCodes({ guildId, feature: "recap" }, ["no_channel"]);
 
-  const place = { guildId, feature: "recap" as const, channelId };
-  if (post.state === "failed") return postGivenUp(place, post.first_tried_at ?? post.due_at);
+  if (triedIn && triedIn !== channelId) {
+    if ((await findClaimedPost(claimed(post, triedIn), rowOf(post, triedIn))) === "absent") await giveBackRecap(supabase, post, new Date());
+    return;
+  }
 
   const channel = await findChannel(server.broadcasterId, server.server.user_id);
   if (!channel) return failRecap(supabase, post);
@@ -84,14 +111,15 @@ async function sendRecap(post: DiscordRecapPost): Promise<void> {
   // Nothing known about the stream, so nothing to tell.
   if (!message) return failRecap(supabase, post);
 
-  await sendClaimedPost({ ...place, rowId: [guildId, post.stream_id] }, message, {
-    sent: (messageId) => markRecapPosted(supabase, post, { channelId, messageId }),
-    retryAt: (at) => retryRecapLater(supabase, post, at),
-    failed: () => failRecap(supabase, post),
-  });
+  await sendClaimedPost(claimed(post, channelId), message, rowOf(post, channelId));
 }
 
 /** One pass: every recap that is due, or that didn't get through before. */
 export async function sendRecaps(signal: AbortSignal): Promise<void> {
-  await eachApart(await claimRecapPosts(supabase), (post) => post.guild_id, { context: "discord-servers.recap", signal }, sendRecap);
+  await eachClaimed(
+    () => claimRecapPosts(supabase),
+    (post) => post.guild_id,
+    { context: "discord-servers.recap", signal },
+    sendRecap,
+  );
 }

@@ -4,7 +4,7 @@ import { clearProblems, type DiscordProblemFeature, listProblems, reportProblem 
 /**
  * The problems of one feature in one server, read once at the start of a
  * server's turn, so that a turn without trouble writes nothing. `details` has
- * a sentence per code for staff, and for a code the dashboard doesn't know yet.
+ * the sentence per code.
  */
 export async function readOpenProblems<Code extends string>(
   guildId: string,

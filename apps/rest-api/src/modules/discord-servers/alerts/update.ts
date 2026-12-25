@@ -5,6 +5,7 @@ import {
   listActiveTargetsOf,
   listOpenAlertPosts,
   saveAlertPostDetails,
+  sendAlertPostAnew,
   type DiscordAlertPost,
   type DiscordAlertTarget,
 } from "@repo/supabase/queries/discord/servers/alerts";
@@ -31,21 +32,22 @@ type Shown = Pick<ChannelNow, "title" | "category">;
 
 const saysSomethingElse = (post: DiscordAlertPost, now: Shown) => post.title !== now.title || post.category !== now.category;
 
+/** A post that went on for a new stream has neither until it is written again. */
+const isUnwritten = (post: DiscordAlertPost) => post.title === null && post.category === null;
+
 /** Whether a post has to be written again, going by Twitch's list of streams. */
 export function needsUpdate(post: DiscordAlertPost, listed: Shown, now = Date.now()): boolean {
   const written = Date.parse(post.updated_at);
   // The first real picture, in place of the category's cover.
   const firstPicture = Date.parse(post.started_at) + PREVIEW_AFTER_MS;
   if (now - written >= PICTURE_EVERY_MS || (written < firstPicture && now >= firstPicture)) return true;
-  // A post that went on for a new stream has neither until it is written again.
-  const isUnwritten = post.title === null && post.category === null;
-  return saysSomethingElse(post, listed) && (isUnwritten || now - written >= LIST_IS_BEHIND_MS);
+  return saysSomethingElse(post, listed) && (isUnwritten(post) || now - written >= LIST_IS_BEHIND_MS);
 }
 
 /** Writes the message of a running stream again. */
 export async function updatePost(post: DiscordAlertPost, target: DiscordAlertTarget, channel: ChannelNow): Promise<void> {
   const stream = { ...channel, streamId: post.stream_id, startedAt: new Date(post.started_at) };
-  const outcome = await editMessage(post, buildUpdatedAlert(await alertContent(target, stream)));
+  const outcome = await editMessage(post, buildUpdatedAlert(await alertContent(target, stream)), "rest");
   if (outcome === "not_allowed" || outcome === "channel_gone") return;
 
   // The stream can have ended while this was under way, and this edit can have
@@ -57,6 +59,10 @@ export async function updatePost(post: DiscordAlertPost, target: DiscordAlertTar
     return finishAgain({ ...latest, title, category });
   }
   if (outcome === "later") return;
+  // The message was deleted before this stream started, while Discord didn't
+  // answer. What a moderator deletes during the stream stays away.
+  const isOfEarlierStream = Date.parse(post.first_tried_at) < Date.parse(post.started_at);
+  if (outcome === "message_gone" && isUnwritten(post) && isOfEarlierStream) return sendAlertPostAnew(supabase, post, { title, category });
   // Also for a message that is gone, so it isn't tried again every minute.
   await saveAlertPostDetails(supabase, post, { title, category });
 }

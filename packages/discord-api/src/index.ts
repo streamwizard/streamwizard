@@ -77,6 +77,7 @@ export {
   type DiscordThumbnail,
 } from "./messages/components";
 export { sendDiscordDirectMessage } from "./messages/dm";
+export { whyPingNotAllowed, type PingCheck, type PingRefusal } from "./messages/ping-rules";
 export type { DiscordAllowedMentions, DiscordEmbed, DiscordMessageBody, DiscordMessagePayload } from "./messages/payload";
 export {
   executeDiscordWebhook,

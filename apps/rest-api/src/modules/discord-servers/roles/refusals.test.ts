@@ -8,6 +8,7 @@ mock.module("@/env", () => ({ env: { DISCORD_BOT_TOKEN: "bot", DISCORD_GUILD_ID:
 mock.module("@repo/sentry", () => ({ reportError: () => {} }));
 mock.module("@repo/supabase", () => ({ supabase: {} }));
 
+const pace = await import("../discord-pace");
 const { checkRoles, forgetCheckedServers } = await import("./check-roles");
 const { createDatabase } = await import("./database.fixture");
 const { createDiscord, refuse } = await import("./discord.fixture");
@@ -46,6 +47,8 @@ beforeEach(() => {
   db.connect();
   discord = createDiscord();
   globalThis.fetch = discord.fetch;
+  // The pace counts real time.
+  spyOn(pace, "takeTurn").mockResolvedValue(true);
   spyOn(Bun, "sleep").mockImplementation(async (ms) => void setSystemTime(Date.now() + Number(ms)));
   for (let i = 1; i <= SERVERS; i++) {
     db.addServer(`${1000 + i}`, { liveRole: true });

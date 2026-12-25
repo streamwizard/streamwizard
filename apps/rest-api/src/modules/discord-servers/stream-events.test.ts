@@ -34,7 +34,6 @@ beforeEach(() => {
   spyOn(liveRole, "liveRoleOnStreamStart").mockImplementation(step("role"));
   spyOn(liveRole, "liveRoleOnStreamEnd").mockImplementation(step("role over"));
   spyOn(recap, "recapOnStreamStart").mockImplementation(step("recap"));
-  spyOn(recap, "recapOnStreamEnd").mockImplementation(step("recap over"));
 });
 afterEach(() => void mock.restore());
 
@@ -42,14 +41,14 @@ const settled = async () => {
   while (backgroundWork.running().length > 0) await new Promise((resolve) => setTimeout(resolve, 0));
 };
 
-it("tells the alerts, the live role and the recap about a start and an end", async () => {
+it("tells the alerts, the live role and the recap about a start, and the first two about an end", async () => {
   events.discordServersOnStreamStart(START);
   events.discordServersOnStreamEnd(END);
   events.discordServersOnChannelUpdate(START);
   await settled();
   expect(done).toEqual([
     ...["alert", "role", "recap"].map((name): [string, unknown] => [name, START]),
-    ...["alert over", "role over", "recap over"].map((name): [string, unknown] => [name, END]),
+    ...["alert over", "role over"].map((name): [string, unknown] => [name, END]),
     ["update", START],
   ]);
 });

@@ -113,6 +113,10 @@ describe("what Twitch has to allow", () => {
     db.twitch.clear();
     await minutes(1);
     expect(db.shown()).toEqual(["1 twitch_roles twitch_not_connected"]);
+
+    db.twitch.set("user", { id: "chan", scopes: ["moderator:read:followers", "channel:manage:vips"] });
+    await minutes(3);
+    expect(db.shown()).toEqual([]);
   });
 });
 

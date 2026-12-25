@@ -28,7 +28,7 @@ export async function deleteRemovedServers(signal: AbortSignal): Promise<number>
   }
 
   let deleted = 0;
-  await eachApart(servers, (server) => server.guild_id, { context: "discord-servers.cleanup-delete", signal }, async (server) => {
+  await eachApart(servers, (server) => server.guild_id, { context: "discord-servers.cleanup-delete", signal, inTurn: true }, async (server) => {
     const guildId = server.guild_id;
     if (await isBotIn(guildId)) throw new Error("The bot is in a server that it left according to our data; nothing deleted");
     // Somebody can have added the bot again since the list was made.

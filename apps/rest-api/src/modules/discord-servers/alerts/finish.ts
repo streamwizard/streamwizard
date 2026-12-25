@@ -51,7 +51,7 @@ async function channelOf(post: DiscordAlertPost): Promise<Channel | null> {
 }
 
 /** The message of a stream that is over. Null when Twitch no longer knows the channel: a post can't link to it any more, and goes. */
-export async function endedMessage(post: DiscordAlertPost): Promise<DiscordMessageBody | null> {
+async function endedMessage(post: DiscordAlertPost): Promise<DiscordMessageBody | null> {
   const channel = await channelOf(post);
   if (!channel) return null;
   const lengthSeconds = post.ended_at ? (Date.parse(post.ended_at) - Date.parse(post.started_at)) / 1000 : null;
@@ -72,7 +72,7 @@ export async function finishPost(post: DiscordAlertPost): Promise<void> {
 
   if (post.on_end !== "keep") {
     const message = deletes ? null : await endedMessage(post);
-    const outcome = message ? await editMessage(post, message) : await deleteMessage(post);
+    const outcome = message ? await editMessage(post, message, "end") : await deleteMessage(post);
 
     if (outcome === "later") {
       const wait = Math.min(RETRY_STEP_MS * Math.max(post.attempts, 1), RETRY_MAX_MS);

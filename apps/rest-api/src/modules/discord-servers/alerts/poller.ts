@@ -11,7 +11,7 @@ import { getTwitchIntegrationByBroadcasterId } from "@repo/supabase/queries/user
 import { TtlCache } from "@repo/ttl-cache";
 import type { Stream } from "@repo/types/helix";
 import { announceLive, isNewsFor, resumeLive } from "@/modules/discord-servers/alerts/announce";
-import { endLive } from "@/modules/discord-servers/alerts/end";
+import { endLive, sawLive } from "@/modules/discord-servers/alerts/end";
 import { fromHelix, type LiveStream } from "@/modules/discord-servers/alerts/stream";
 import { needsUpdate, updatePost } from "@/modules/discord-servers/alerts/update";
 import { eachApart } from "@/modules/discord-servers/each-apart";
@@ -125,6 +125,7 @@ export function createAlertPoll({ listStreams, getOwnStream }: AlertPollerDeps) 
     for (const stream of seen.values()) {
       if (signal?.aborted) return;
       if (!stream) continue;
+      sawLive(stream);
       const { broadcasterId } = stream;
       await announce(stream, followed.get(broadcasterId) ?? [], postsOf(broadcasterId)).catch((error: unknown) =>
         report(error, "discord-servers.alert-poll.start"),

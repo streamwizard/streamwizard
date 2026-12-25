@@ -29,7 +29,7 @@ export async function syncSchedules(signal: AbortSignal): Promise<void> {
   // Where the schedule was switched off or the server ended.
   const toRemove = await listScheduleEventsToRemove(supabase);
   const endedIds = [...new Set(toRemove.map((row) => row.guild_id))].filter((guildId) => !isOwnServer(guildId));
-  await eachApart(endedIds, (guildId) => guildId, { context: "discord-servers.schedule-off", signal }, async (guildId) => {
+  await eachApart(endedIds, (guildId) => guildId, { context: "discord-servers.schedule-off", signal, inTurn: true }, async (guildId) => {
     try {
       await syncServerEvents(guildId, [], signal);
     } catch (error) {
@@ -43,7 +43,7 @@ export async function syncSchedules(signal: AbortSignal): Promise<void> {
   const until = new Date(Date.now() + DAYS_AHEAD * 86_400_000);
   // Once per channel: a streamer can have several servers.
   const readSchedule = askOnce((broadcasterId) => new TwitchApi(broadcasterId).schedule.getUpcoming(until));
-  await eachApart(servers, ({ server }) => server.guild_id, { context: "discord-servers.schedule", signal }, (active) =>
+  await eachApart(servers, ({ server }) => server.guild_id, { context: "discord-servers.schedule", signal, inTurn: true }, (active) =>
     syncServer(active, logins.get(active.server.user_id), readSchedule, signal),
   );
 }

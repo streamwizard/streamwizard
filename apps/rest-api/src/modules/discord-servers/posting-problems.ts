@@ -10,24 +10,27 @@ export interface PostPlace {
   subjectId?: string | null;
 }
 
-// Why a post isn't in the channel, by its code in discord_server_problems. The
-// dashboard has a text of its own per code; this sentence is for staff, and for
-// a code the dashboard doesn't know yet.
+// Why a post isn't in the channel, by its code in discord_server_problems.
 const POSTING_PROBLEMS = {
   missing_permission: "The bot may not post in this channel. Give it View Channel, Send Messages and Embed Links there.",
   channel_gone: "This channel was deleted in Discord. Pick another one.",
   message_refused: "Discord didn't take this message. We got a report and will look at it.",
-  not_sent: "Discord didn't answer for 3 minutes, so one post is missing. The next one goes out as usual.",
+  not_sent: "Discord didn't answer in time, so one post may be missing. The next one goes out as usual.",
 } as const;
 
 export type PostingProblem = keyof typeof POSTING_PROBLEMS;
 
 export async function reportPostingProblem(place: PostPlace, code: PostingProblem): Promise<void> {
-  const { guildId, feature, subjectId } = place;
+  const { guildId, feature, subjectId = "" } = place;
   if (subjectId === null) return;
-  await reportProblem(supabase, { guildId, feature, subjectId, code, detail: POSTING_PROBLEMS[code] });
   // An answer of Discord takes the place of the one before it. No answer says
-  // nothing about that one.
+  // less than any of them.
+  if (code === "not_sent") {
+    const open = await listProblems(supabase, guildId);
+    const saysMore = (code: string) => code in POSTING_PROBLEMS && code !== "not_sent";
+    if (open.some((problem) => problem.feature === feature && problem.subject_id === subjectId && saysMore(problem.code))) return;
+  }
+  await reportProblem(supabase, { guildId, feature, subjectId, code, detail: POSTING_PROBLEMS[code] });
   if (code !== "not_sent") await clearCodes(place, Object.keys(POSTING_PROBLEMS).filter((other) => other !== code));
 }
 

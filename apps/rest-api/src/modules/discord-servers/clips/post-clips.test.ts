@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, mock, setSystemTime, spyOn } from "bun:test";
 import type { ActiveClipRule, ClipToPost, DiscordClipPost, DiscordClipRule } from "@repo/supabase/queries/discord/servers/clips";
-import { CHANNEL_GONE, DISCORD_DOWN, fakeChannels, fakeProblems, NO_ACCESS, postStates } from "../posts.fixture";
+import { ANSWER_LOST, BOT_TOKEN, CHANNEL_GONE, DISCORD_DOWN, fakeChannels, fakeProblems, NO_ACCESS, postStates } from "../posts.fixture";
 
 // The real passes, with a database, a Discord and a Twitch in memory.
 
@@ -8,7 +8,7 @@ const NOW = Date.parse("2027-03-01T20:00:00.000Z");
 const MINUTE_MS = 60_000;
 const DAY = 24 * 60;
 
-mock.module("@/env", () => ({ env: { DISCORD_BOT_TOKEN: "bot", DISCORD_GUILD_ID: "900" } }));
+mock.module("@/env", () => ({ env: { DISCORD_BOT_TOKEN: BOT_TOKEN, DISCORD_GUILD_ID: "900" } }));
 const reported = mock((_error: unknown, _context: string) => {});
 mock.module("@repo/sentry", () => ({ reportError: reported }));
 mock.module("@repo/supabase", () => ({ supabase: {} }));
@@ -39,6 +39,7 @@ const storedClips = await import("@repo/supabase/queries/clips/clips");
 const problemQueries = await import("@repo/supabase/queries/discord/servers/problems");
 const userQueries = await import("@repo/supabase/queries/users/user");
 const channelOwner = await import("@repo/supabase/queries/users/broadcaster-user");
+const pace = await import("@/modules/discord-servers/discord-pace");
 const { resetPostingPauses } = await import("@/modules/discord-servers/posting");
 const { postClips, refreshWaitingClips } = await import("./post-clips");
 
@@ -102,7 +103,7 @@ function unposted({ rule: of }: ActiveClipRule): StoredClip[] {
 const realFetch = globalThis.fetch;
 beforeEach(() => {
   setSystemTime(new Date(NOW));
-  process.env.DISCORD_BOT_TOKEN = "bot";
+  process.env.DISCORD_BOT_TOKEN = BOT_TOKEN;
   [clips, posts, saved, isSyncOn, isTwitchDown] = [[], [], [], true, false];
   [atTwitch, discord, problems] = [new Map(), fakeChannels(), fakeProblems()];
   rules = [rule()];
@@ -110,6 +111,7 @@ beforeEach(() => {
   resetPostingPauses();
   reported.mockClear();
 
+  spyOn(pace, "takeTurn").mockResolvedValue(true);
   spyOn(problemQueries, "listProblems").mockImplementation(problems.listProblems);
   spyOn(problemQueries, "reportProblem").mockImplementation(problems.reportProblem);
   spyOn(problemQueries, "clearProblems").mockImplementation(problems.clearProblems);
@@ -137,6 +139,9 @@ beforeEach(() => {
   spyOn(clipQueries, "claimClipPosts").mockImplementation(async () => posts.flatMap((post) => postStates.claim(post, false) ?? []));
   spyOn(clipQueries, "markClipPosted").mockImplementation(async (_, key, messageId) => postStates.posted(postOf(key)!, messageId));
   spyOn(clipQueries, "retryClipPostLater").mockImplementation(async (_, key, at) => postStates.later(postOf(key)!, at));
+  spyOn(clipQueries, "takeBackClipPost").mockImplementation(async (_, key) => {
+    posts = posts.filter((post) => post !== postOf(key) || post.state !== "sending" || post.attempts !== key.attempts);
+  });
   spyOn(clipQueries, "failClipPost").mockImplementation(async (_, key) => postStates.failed(postOf(key)!));
   spyOn(channelOwner, "resolveBroadcasterUserId").mockImplementation(async (_, id) => (id === "stranger" ? null : `user-${id}`));
   spyOn(storedClips, "upsertClips").mockImplementation((async (_: unknown, rows: { twitch_clip_id: string; view_count: number; user_id: string }[]) => {
@@ -327,37 +332,27 @@ describe("when a post doesn't get through", () => {
     expect([inChannel(), posts[0]?.state, posts[0]?.message_id, discord.requests.length]).toEqual([["one"], "posted", "700", 2]);
   });
 
-  it("waits for Discord, in the right order, and says so when a clip had to be dropped", async () => {
-    addClip("first", 10);
-    addClip("second", 9);
-    discord.answer("11", DISCORD_DOWN);
-    await pass();
-    // One that waits is enough: the second would get ahead of it.
-    expect([posts.map((post) => post.twitch_clip_id), problems.list()]).toEqual([["first"], []]);
-    later(4);
-    await pass();
-    expect(problems.list()).toEqual(["1 rule not_sent"]);
-    discord.answer("11", null);
-    later(15);
-    await pass();
-    expect([inChannel(), problems.list()]).toEqual([["second"], []]);
-  });
-
-  it("keeps the clips after it while Discord doesn't answer, and goes on with them in order", async () => {
-    for (let i = 1; i <= 9; i++) addClip(`clip${i}`, 60 - i);
-    discord.answer("11", DISCORD_DOWN);
-    for (let minute = 0; minute < 10; minute++) {
+  for (const [what, answer] of [["none gets through", DISCORD_DOWN], ["the first one does", ANSWER_LOST]] as const) {
+    it(`keeps every clip of an outage of hours, and goes on with them in order (${what})`, async () => {
+      for (let i = 1; i <= 9; i++) addClip(`clip${i}`, 60 - i);
+      discord.answer("11", answer);
       await pass();
-      later(1);
-    }
-    discord.answer("11", null);
-    for (let minute = 0; minute < 12; minute++) {
-      await pass();
-      later(1);
-    }
-    expect(inChannel()).toEqual(["clip2", "clip3", "clip4", "clip5", "clip6", "clip7", "clip8", "clip9"]);
-    expect(problems.list()).toEqual([]);
-  });
+      // One that waits is enough: the others would get ahead of it.
+      expect(posts.map((post) => post.twitch_clip_id)).toEqual(["clip1"]);
+      discord.answer("11", DISCORD_DOWN);
+      for (let minute = 0; minute < 180; minute++) {
+        later(1);
+        await pass();
+      }
+      expect(problems.list()).toEqual([]);
+      discord.answer("11", null);
+      for (let minute = 0; minute < 10; minute++) {
+        later(1);
+        await pass();
+      }
+      expect(inChannel()).toEqual(["clip1", "clip2", "clip3", "clip4", "clip5", "clip6", "clip7", "clip8", "clip9"]);
+    });
+  }
 
   it("isn't sent when the rule was switched off or deleted while it waited", async () => {
     for (const [id, after] of [["one", [rule({ enabled: false })]], ["two", []]] as const) {
@@ -374,21 +369,50 @@ describe("when a post doesn't get through", () => {
     }
   });
 
-  it("shows why Discord refuses, leaves the channel alone for a while and goes on when it works again", async () => {
+  it("goes to the channel that is picked while it waited, unless it is in the old one after all", async () => {
+    addClip("lost", 10);
+    addClip("there", 9);
+    discord.answer("11", DISCORD_DOWN);
+    await pass();
+    rules = [rule({ channel_id: "12" })];
+    discord.answer("11", null);
+    discord.answer("12", ANSWER_LOST);
+    later(1);
+    await pass();
+    expect([inChannel(), inChannel("12")]).toEqual([[], ["lost"]]);
+    rules = [rule({ channel_id: "13" })];
+    discord.answer("12", null);
+    later(1);
+    await pass();
+    expect([inChannel("12"), inChannel("13")]).toEqual([["lost"], ["there"]]);
+  });
+
+  it("shows why Discord refuses, leaves the channel alone for a while and posts all of them when it works again", async () => {
     for (const [answer, code] of [[NO_ACCESS, "missing_permission"], [CHANNEL_GONE, "channel_gone"]] as const) {
       addClip(`${code}-1`, 10);
       addClip(`${code}-2`, 9);
       discord.answer("11", answer);
       discord.requests.length = 0;
-      await pass();
-      later(1);
-      await pass();
-      expect([problems.list(), discord.requests]).toEqual([[`1 rule ${code}`], ["11"]]);
+      for (let minute = 0; minute < 50; minute++) {
+        await pass();
+        later(1);
+      }
+      expect([problems.list(), discord.requests]).toEqual([[`1 rule ${code}`], ["11", "11", "11", "11"]]);
       discord.answer("11", null);
-      later(15);
+      later(10);
       await pass();
-      expect([problems.list(), inChannel().at(-1)]).toEqual([[], `${code}-2`]);
+      expect([problems.list(), inChannel().slice(-2)]).toEqual([[], [`${code}-1`, `${code}-2`]]);
     }
+  });
+
+  it("goes out right away in the channel that is picked after the old one was deleted", async () => {
+    addClip("one", 10);
+    discord.answer("11", CHANNEL_GONE);
+    await pass();
+    rules = [rule({ channel_id: "12" })];
+    later(1);
+    await pass();
+    expect([problems.list(), inChannel("12")]).toEqual([[], ["one"]]);
   });
 
   it("holds up no other server", async () => {

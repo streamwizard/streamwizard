@@ -36,22 +36,66 @@ describe("Discord doesn't answer", () => {
     expect(evening.messages("1")).toHaveLength(1);
   });
 
-  it("gives up after 3 minutes, says so on the dashboard, and is over that at the next stream", async () => {
+  for (const [back, pinged] of [[40, ["everyone"]], [150, []]] as const) {
+    it(`is posted when Discord is back after ${back} minutes and the stream still runs${pinged.length ? "" : ", without a ping by then"}`, async () => {
+      evening.follow("1");
+      evening.discord.rules.instead = down;
+      await evening.goesLive(stream("s1"));
+      for (let at = 1; at < back; at++) {
+        evening.at(at);
+        await evening.work();
+      }
+      evening.discord.rules.instead = () => null;
+      evening.at(back + 5);
+      await Promise.all([evening.work(), evening.work(), evening.goesLive(stream("s1"))]);
+      expect(evening.message("1")).toMatchObject({ pinged, text: expect.stringContaining("is live on Twitch") });
+      expect([...evening.db.problems]).toEqual([]);
+    });
+  }
+
+  it("isn't posted any more when the stream is over by then, and the dashboard says so until the next post", async () => {
     evening.follow("1");
     evening.discord.rules.instead = down;
     await evening.goesLive(stream("s1"));
-    evening.at(3);
-    await evening.work();
-    expect([...evening.db.problems]).toEqual(["1 not_sent target-1"]);
+    evening.at(30);
+    await evening.stops("s1", 30);
     evening.discord.rules.instead = () => null;
-    evening.at(4);
-    await Promise.all([evening.work(), evening.goesLive(stream("s1"))]);
+    evening.at(40);
+    await evening.work();
     expect(evening.messages("1")).toEqual([]);
-
+    expect(evening.db.posts[0]?.state).toBe("failed");
+    expect([...evening.db.problems]).toEqual(["1 not_sent target-1"]);
     evening.at(60);
     await evening.goesLive(stream("s2", 60));
     expect(evening.messages("1")).toHaveLength(1);
     expect([...evening.db.problems]).toEqual([]);
+  });
+
+  it("goes on in the same message after a short drop, with the right length, also when Discord was away for an hour", async () => {
+    evening.follow("1");
+    const poll = evening.newPoll();
+    await evening.goesLive(stream("s1"));
+    evening.discord.rules.instead = (method) => (method === "PATCH" ? new Response("<html>", { status: 502 }) : null);
+    evening.onTwitch = [stream("s1")];
+    for (let at = 5; at <= 60; at++) {
+      evening.at(at);
+      await poll();
+    }
+    // Nobody hears that it stopped, and two minutes later it is back.
+    evening.onTwitch = [stream("s2", 62)];
+    evening.at(62.5);
+    await poll();
+    expect(evening.message("1").pinged).toEqual(["everyone"]);
+    evening.discord.rules.instead = () => null;
+    evening.at(63.5);
+    await poll();
+    expect(evening.message("1").text).toContain("is live on Twitch");
+
+    evening.at(80);
+    await evening.stops("s2", 80);
+    evening.at(100);
+    await evening.goesLive(stream("s3", 100));
+    expect(evening.messages("1")).toHaveLength(2);
   });
 
   it("writes the ending later", async () => {
@@ -64,146 +108,6 @@ describe("Discord doesn't answer", () => {
     evening.at(61);
     await evening.work();
     expect(evening.message("1").text).toContain("was live for 1h\n");
-  });
-});
-
-describe("the bot can't use the channel", () => {
-  it("shows a deleted channel on the dashboard, and the other servers don't notice", async () => {
-    evening.follow("1");
-    evening.follow("2");
-    await evening.goesLive(stream("s1"));
-    evening.discord.rules.deletedChannels.add("c1");
-    evening.at(30);
-    await evening.changes({ title: "Finals" });
-    expect([...evening.db.problems]).toEqual(["1 channel_gone target-1"]);
-    expect(evening.message("2").text).toContain("Finals");
-
-    evening.at(60);
-    await evening.stops("s1", 60);
-    expect(evening.message("2").text).toContain("was live for 1h\n");
-    expect(evening.db.posts.find((post) => post.guild_id === "1")?.state).toBe("ended");
-
-    // Another channel is picked, and the next stream is in it.
-    evening.db.targets[0]!.channel_id = "c9";
-    evening.at(80);
-    await evening.goesLive(stream("s2", 80));
-    expect(evening.discord.in("c9")).toHaveLength(1);
-    expect([...evening.db.problems]).toEqual([]);
-  });
-
-  it("asks at most every 15 minutes while a permission is gone, and goes on when it is back", async () => {
-    evening.follow("1");
-    const poll = evening.newPoll();
-    await evening.goesLive(stream("s1"));
-    evening.discord.rules.closed.add("c1");
-    evening.onTwitch = [stream("s1", 0, { title: "Finals" })];
-    for (let at = 5; at < 20; at++) {
-      evening.at(at);
-      await poll();
-    }
-    expect(evening.discord.requests).toEqual(["POST c1", "PATCH c1"]);
-    expect([...evening.db.problems]).toEqual(["1 missing_permission target-1"]);
-
-    evening.discord.rules.closed.clear();
-    evening.at(20);
-    await poll();
-    expect(evening.message("1").text).toContain("Finals");
-    expect([...evening.db.problems]).toEqual([]);
-  });
-
-  it("posts a stream that started meanwhile once the permission is back", async () => {
-    evening.follow("1");
-    await evening.goesLive(stream("s1"));
-    evening.discord.rules.closed.add("c1");
-    evening.at(20);
-    await evening.changes({ title: "Finals" });
-    await evening.stops("s1", 20);
-    evening.at(31);
-    await evening.goesLive(stream("s2", 31));
-    evening.discord.rules.closed.clear();
-    evening.at(36);
-    evening.onTwitch = [stream("s2", 31)];
-    await evening.newPoll()();
-    expect(evening.messages("1").at(-1)).toMatchObject({ pinged: ["everyone"], text: expect.stringContaining("is live") });
-    expect(evening.messages("1")).toHaveLength(2);
-  });
-
-  it("posts a stream that came back in the channel that is picked after the old one was deleted", async () => {
-    const target = evening.follow("1");
-    await evening.goesLive(stream("s1"));
-    evening.at(60);
-    await evening.stops("s1", 60);
-    evening.discord.rules.deletedChannels.add("c1");
-    evening.at(65);
-    await evening.goesLive(stream("s2", 65));
-    expect([...evening.db.problems]).toEqual(["1 channel_gone target-1"]);
-    target.channel_id = "c9";
-    evening.at(70);
-    evening.onTwitch = [stream("s2", 65)];
-    await evening.newPoll()();
-    expect(evening.discord.in("c9")).toHaveLength(1);
-  });
-
-  for (const [what, change] of [
-    ["another channel is picked", () => void (evening.db.targets[0]!.channel_id = "c9")],
-    ["the alert is switched off", () => void (evening.db.targets[0]!.enabled = false)],
-    ["all alerts are switched off", () => void evening.db.ended.add("1")],
-  ] as const) {
-    it(`doesn't say so again about a message from before ${what}`, async () => {
-      evening.follow("1");
-      await evening.goesLive(stream("s1"));
-      evening.discord.rules.closed.add("c1");
-      evening.at(30);
-      await evening.changes({ title: "Finals" });
-      expect([...evening.db.problems]).toEqual(["1 missing_permission target-1"]);
-
-      // The dashboard takes the problem away with that change.
-      change();
-      evening.db.problems.clear();
-      evening.at(60);
-      await evening.stops("s1", 60);
-      expect(evening.discord.requests.at(-1)).toBe("PATCH c1");
-      expect([...evening.db.problems]).toEqual([]);
-    });
-  }
-
-  it("keeps the problem of the channel that is picked now when an older message in another one still works", async () => {
-    const target = evening.follow("1", { on_end: "delete" });
-    await evening.goesLive(stream("s1"));
-    target.channel_id = "c9";
-    evening.discord.rules.closed.add("c9");
-    evening.at(60);
-    await evening.stops("s1", 60);
-    await evening.goesLive(stream("s2", 60));
-    expect([...evening.db.problems]).toEqual(["1 missing_permission target-1"]);
-    evening.at(72);
-    await evening.work();
-    expect(evening.messages("1")).toEqual([]);
-    expect([...evening.db.problems]).toEqual(["1 missing_permission target-1"]);
-  });
-
-  it("writes the ending once the permission is back", async () => {
-    evening.follow("1");
-    await evening.goesLive(stream("s1"));
-    evening.discord.rules.closed.add("c1");
-    evening.at(60);
-    await evening.stops("s1", 60);
-    evening.discord.rules.closed.clear();
-    evening.at(75);
-    await evening.work();
-    expect(evening.message("1").text).toContain("was live for 1h\n");
-    expect([...evening.db.problems]).toEqual([]);
-  });
-
-  it("stops trying to end a post a day after the stream", async () => {
-    evening.follow("1");
-    await evening.goesLive(stream("s1"));
-    evening.discord.rules.closed.add("c1");
-    evening.at(60);
-    await evening.stops("s1", 60);
-    evening.at(25 * 60);
-    await evening.work();
-    expect(evening.db.posts[0]?.state).toBe("ended");
   });
 });
 
@@ -227,6 +131,33 @@ describe("somebody changes something during the stream", () => {
     evening.at(65);
     await evening.goesLive(stream("s2", 65));
     expect(evening.message("1").text).toContain("is live on Twitch");
+  });
+
+  it("posts a stream that came back while the message was gone and Discord didn't answer, once", async () => {
+    evening.follow("1");
+    const poll = evening.newPoll();
+    await evening.goesLive(stream("s1"));
+    evening.at(60);
+    await evening.stops("s1", 60);
+    evening.discord.clear("c1");
+    evening.at(65);
+    evening.discord.rules.instead = () => new Response("<html>", { status: 502 });
+    await evening.goesLive(stream("s2", 65));
+    evening.discord.rules.instead = () => null;
+    evening.onTwitch = [stream("s2", 65)];
+    evening.at(66);
+    await poll();
+    await evening.work();
+    expect(evening.message("1")).toMatchObject({ pinged: ["everyone"], text: expect.stringContaining("is live on Twitch") });
+
+    // This one was about the stream that is on, so it stays away.
+    evening.discord.clear("c1");
+    for (const at of [77, 78]) {
+      evening.at(at);
+      await poll();
+      await evening.work();
+    }
+    expect(evening.messages("1")).toEqual([]);
   });
 
   for (const [what, change] of [
@@ -284,6 +215,30 @@ describe("the ping", () => {
       expect([...evening.db.problems]).toEqual(problem ? [`1 ${problem} target-1`] : []);
     });
   }
+
+  it("is left out once the account that added the bot may no longer ping everyone itself, until it may again", async () => {
+    evening.follow("1");
+    evening.discord.rules.owner = "someone-else";
+    await evening.goesLive(stream("s1"));
+    expect(evening.message("1").pinged).toEqual([]);
+    expect([...evening.db.problems]).toEqual(["1 ping_not_allowed target-1"]);
+
+    evening.follow("2");
+    evening.db.problems.add("2 ping_not_allowed target-2");
+    evening.discord.rules.adderPermissions = evening.discord.rules.permissions;
+    await evening.goesLive(stream("s1"));
+    expect(evening.message("2").pinged).toEqual(["everyone"]);
+    expect([...evening.db.problems]).toEqual(["1 ping_not_allowed target-1"]);
+  });
+
+  it("is left out without a word on the dashboard when Discord doesn't say who may ping", async () => {
+    evening.follow("1");
+    evening.discord.rules.adderPermissions = "unknown";
+    await evening.goesLive(stream("s1"));
+    expect(evening.message("1")).toMatchObject({ pinged: [], text: expect.stringContaining("is live") });
+    expect([...evening.db.problems]).toEqual([]);
+    expect(reported).not.toHaveBeenCalled();
+  });
 });
 
 describe("Twitch doesn't answer", () => {

@@ -1,11 +1,12 @@
 import { DiscordErrorCode, type DiscordMessageComponent } from "@repo/discord-api";
+import { isNonceKnown, listMessages } from "../posts.fixture";
 
 // A Discord in memory for the tests of the alerts: it answers the requests of
 // @repo/discord-api, and keeps what stands in each channel.
 
 const API = "https://discord.com/api/v10";
-/** Discord knows a nonce for a few minutes. */
-const NONCE_KNOWN_FOR_MS = 5 * 60_000;
+/** The Discord account that added the bot. */
+export const ADDED_BY = "500";
 
 interface SentBody {
   components: DiscordMessageComponent[];
@@ -26,6 +27,7 @@ export interface ShownMessage {
   /** The address of its large picture. */
   picture: string | null;
   edits: number;
+  body: Record<string, unknown>;
 }
 
 function textsIn(components: readonly unknown[]): string[] {
@@ -53,6 +55,10 @@ export function createFakeDiscord() {
     deletedChannels: new Set<string>(),
     /** What the bot may do in a channel: every permission as a bit set. */
     permissions: "0",
+    /** The same for the account that added the bot. "unknown": Discord doesn't answer. */
+    adderPermissions: "0",
+    /** Who owns the servers. An owner may do everything. */
+    owner: ADDED_BY,
     roles: [] as { id: string; mentionable: boolean }[],
     /**
      * Answers this instead of doing it. "lost": it is done, but the answer never comes. "unsure": it is done, but the
@@ -69,16 +75,19 @@ export function createFakeDiscord() {
     return new Promise<Response>(() => {});
   };
 
-  function change(method: string, channelId: string, messageId: string | undefined, body: SentBody): Response {
+  function change(method: string, url: string, body: SentBody): Response {
+    const [, channelId = "", messageId] = /\/channels\/(\w+)\/messages(?:\/(\w+))?/.exec(url) ?? [];
     if (rules.deletedChannels.has(channelId)) return refuse(404, DiscordErrorCode.UnknownChannel);
     if (rules.closed.has(channelId)) return refuse(403, DiscordErrorCode.MissingPermissions);
+    if (method === "GET") return listMessages(url, shown.messages.filter((message) => message.channelId === channelId));
     if (method === "POST") {
-      const isSame = (message: ShownMessage) => message.nonce === body.nonce && Date.now() - message.sentAt < NONCE_KNOWN_FOR_MS;
+      const isSame = (message: ShownMessage) => message.nonce === body.nonce && isNonceKnown(message);
       const same = body.enforce_nonce ? shown.messages.find(isSame) : undefined;
       if (same) return Response.json({ id: same.id });
       const { parse = [], roles = [] } = body.allowed_mentions;
       const message = { id: `80000000000000000${++count}`, channelId, nonce: body.nonce, sentAt: Date.now(), pinged: [...parse, ...roles], edits: 0 };
-      shown.messages.push({ ...message, text: textsIn(body.components).join("\n"), picture: pictureIn(body.components) });
+      const says = { text: textsIn(body.components).join("\n"), picture: pictureIn(body.components) };
+      shown.messages.push({ ...message, ...says, body: { components: body.components } });
       return Response.json({ id: message.id });
     }
     const message = shown.messages.find(({ id }) => id === messageId);
@@ -97,7 +106,11 @@ export function createFakeDiscord() {
     const path = url.slice(API.length);
     if (/^\/guilds\/\d+\/roles$/.test(path)) return Response.json(rules.roles);
     const [, channelId = "", rest = ""] = /^\/channels\/(\w+)\/(.+)$/.exec(path) ?? [];
-    if (rest.startsWith("permissions/member/")) return Response.json({ permissions: rules.permissions });
+    if (/^\/guilds\/\d+(\?|$)/.test(path)) return Response.json({ owner_id: rules.owner });
+    if (rest.startsWith("permissions/member/")) {
+      const permissions = rest.endsWith(`/${ADDED_BY}`) ? rules.adderPermissions : rules.permissions;
+      return permissions === "unknown" ? new Response("<html>", { status: 502 }) : Response.json({ permissions });
+    }
 
     shown.requests.push(`${method} ${channelId}`);
     const instead = rules.instead(method, channelId);
@@ -106,7 +119,7 @@ export function createFakeDiscord() {
     const hold = method === "PATCH" ? held.shift() : undefined;
     hold?.arrived();
     await hold?.released;
-    const response = change(method, channelId, rest.split("/")[1], init.body ? JSON.parse(String(init.body)) : {});
+    const response = change(method, url, init.body ? JSON.parse(String(init.body)) : {});
     if (instead === "unsure") return new Response("<html>", { status: 502 });
     return instead === "lost" ? never() : response;
   }

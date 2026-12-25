@@ -27,7 +27,7 @@ export async function leaveEndedServers(signal: AbortSignal): Promise<number> {
   const endedBefore = new Date(Date.now() - LEAVE_AFTER_MS);
   const servers = (await listServersToLeave(supabase, endedBefore)).filter((server) => server.guild_id !== env.DISCORD_GUILD_ID);
   let left = 0;
-  await eachApart(servers, (server) => server.guild_id, { context: "discord-servers.cleanup-leave", signal }, async (server) => {
+  await eachApart(servers, (server) => server.guild_id, { context: "discord-servers.cleanup-leave", signal, inTurn: true }, async (server) => {
     if (await leaveServer(server.guild_id, endedBefore)) left += 1;
   });
   return left;

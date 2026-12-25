@@ -12,9 +12,7 @@ export interface ProblemPlace {
   subjectId?: string;
 }
 
-// Why somebody doesn't get a role, by its code in discord_server_problems. The
-// dashboard has its own text per code; these sentences are for staff and for a
-// code the dashboard doesn't know yet.
+// Why somebody doesn't get a role, by its code in discord_server_problems.
 const DETAILS = {
   no_role_chosen: "No role is chosen yet. Pick the role you get while you're live.",
   no_discord_account: "We don't know your Discord account. Connect Discord in your StreamWizard settings.",
