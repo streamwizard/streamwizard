@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@repo/ui";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@repo/ui";
 import { toast } from "sonner";
 import { listAssets } from "@/actions/media/assets";
 import type { AssetListing, UserAsset } from "@/types/media";
@@ -24,6 +24,7 @@ export function AssetPickerDialog({ open, onOpenChange, onSelect, kindFilter, ti
       <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{title ?? "Pick a file"}</DialogTitle>
+          <DialogDescription className="sr-only">Choose one of your files, or upload a new one.</DialogDescription>
         </DialogHeader>
         <AssetPickerBody
           kindFilter={kindFilter}

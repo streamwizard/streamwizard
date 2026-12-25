@@ -21,7 +21,7 @@ import { AddToObsStep } from "./steps/add-to-obs-step";
 import { DiscordStep } from "./steps/discord-step";
 import { OnboardingFooter } from "./onboarding-footer";
 import type { DiscordStatus } from "@/server/discord/discord-status";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@repo/ui";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@repo/ui";
 
 interface OnboardingValues {
   memes_enabled: boolean;
@@ -286,6 +286,7 @@ function OnboardingWizard({ clipCount, discordStatus }: Omit<OnboardingProps, "i
       >
         <DialogHeader>
           <DialogTitle className="sr-only">Get set up</DialogTitle>
+          <DialogDescription className="sr-only">A few short steps to set up StreamWizard for your channel.</DialogDescription>
         </DialogHeader>
 
         <div className="min-h-[180px] overflow-hidden py-2">
