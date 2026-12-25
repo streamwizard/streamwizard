@@ -270,9 +270,9 @@ Nothing of this is visible for people yet. A streamer sees the new pages only wi
 
 Open [discord.com/developers/applications](https://discord.com/developers/applications) and pick the app of this environment.
 
-- [ ] **General Information**: the links to our terms and our privacy policy are filled in.
+- [ ] **General Information**: the links to our terms and our privacy policy are filled in. **Interactions Endpoint URL** is empty. With an address there, commands and buttons don't reach the bot.
 - [ ] **Installation → Install Link**: choose **None**. Streamers add the bot from their dashboard, so the bot needs no button of its own at Discord.
-- [ ] **Bot → Public Bot**: **on**. When it's off, only the owner of the app can add the bot.
+- [ ] **Bot → Public Bot**: **off** for now. You turn it on in [step 5](#5-release-in-this-order), when the new bot runs. The bot from before this release doesn't know streamers' servers.
 - [ ] **Bot → Requires OAuth2 Code Grant**: **on**. The bot then joins a server only after our site said yes. Do you want to add the bot yourself with a plain link one day, for example to a new server of our own? Then turn it off for that moment.
 - [ ] **Bot → Privileged Gateway Intents**: **Server Members** on, **Message Content** on, **Presence** off.
 - [ ] **OAuth2 → Redirects**: add these three. Put the address of the site in front (the value of `NEXT_PUBLIC_BASE_URL`). Keep the ones that are there already.
@@ -331,6 +331,7 @@ An app reads its settings when it starts. After the release every app has the ne
   ```
 
   It answers with `Registering for direct messages: /clips, /link, /ping, /status` (in some order) and `Done.` These four are for direct messages with the bot. The bot gives every server its own commands by itself. Don't skip this: until it has run, a command from before can show up in a streamer's server.
+- [ ] **Public Bot, last.** In the [Developer Portal](https://discord.com/developers/applications): look that **Bot → Requires OAuth2 Code Grant** is on, and turn **Bot → Public Bot** on. While it's off, only the owner of the app can add the bot.
 
 ### 6. Look at our own server
 

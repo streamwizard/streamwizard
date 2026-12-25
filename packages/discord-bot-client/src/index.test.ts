@@ -257,7 +257,7 @@ describe("the staff routes of our own server", () => {
 });
 
 describe("without a bot to call", () => {
-  test("no address or no key: nothing is sent and nothing is reported", async () => {
+  test("no address or no key: nothing is sent, and a missing address is reported once", async () => {
     for (const off of [clientWith({ baseUrl: undefined }), clientWith({ authorization: async () => null })]) {
       expect(await off.leaveServer(GUILD)).toMatchObject({ ok: false, reason: "unreachable" });
       expect(await off.callGuild(GUILD, "/x")).toEqual({
@@ -267,7 +267,7 @@ describe("without a bot to call", () => {
       });
     }
     expect(asked).toEqual([]);
-    expect(reported).toEqual([]);
+    expect(reported).toEqual([{ tag: "discord.bot-call.no-address", extra: undefined }]);
   });
 
   test("a key that can't sign is reported, and nothing is sent", async () => {

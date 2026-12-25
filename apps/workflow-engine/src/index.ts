@@ -28,6 +28,7 @@ async function main() {
   await app.start();
   const server = Bun.serve({ port: env.PORT, fetch: app.fetch });
   console.log(`[workflow-engine] running on :${server.port}`);
+  if (!env.DISCORD_BOT_TOKEN) console.warn("[workflow-engine] steps in streamers' Discord servers are off: needs DISCORD_BOT_TOKEN");
 
   let stopping = false;
   const shutdown = async () => {

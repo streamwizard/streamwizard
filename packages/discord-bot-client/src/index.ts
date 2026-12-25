@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { reportError } from "@repo/sentry";
+import { createReportThrottle } from "@repo/sentry/throttle";
 import type { ServiceScope, ServiceTokenClaims } from "@repo/service-token";
 import { botRefusalSchema, type BotRefusalCode, SERVER_ROUTES, SERVERS_PATH, VIEWER_ROUTES, VIEWERS_PATH } from "./contract";
 
@@ -75,13 +76,24 @@ function mayHaveArrived(error: unknown): boolean {
 
 const unreachable = (error: string) => ({ ok: false, reason: "unreachable", error }) as const;
 
+const allowNoAddressReport = createReportThrottle({ intervalMs: Number.POSITIVE_INFINITY });
+
+/** Once per process: the user only reads that the bot can't be reached, and trying again doesn't help. */
+function reportNoAddress(): void {
+  if (!allowNoAddressReport("address")) return;
+  reportError(new Error("DISCORD_BOT_INTERNAL_URL is not set, so this app can't reach the Discord bot"), "discord.bot-call.no-address");
+}
+
 function fillPath(path: string, params: Record<string, string>): string {
   return path.replace(/:(\w+)/g, (_, name: string) => encodeURIComponent(params[name] ?? ""));
 }
 
 export function createDiscordBotClient({ baseUrl, authorization }: DiscordBotClientConfig) {
   async function send({ scope, claims, path, body, timeoutMs, report }: Call): Promise<Reply> {
-    if (!baseUrl) return { failure: "not_set_up" };
+    if (!baseUrl) {
+      reportNoAddress();
+      return { failure: "not_set_up" };
+    }
     let header: string | null;
     try {
       header = await authorization(scope, claims);
