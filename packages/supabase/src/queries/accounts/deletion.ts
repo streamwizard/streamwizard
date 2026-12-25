@@ -88,6 +88,8 @@ export interface AccountDeletionRows {
   getDiscordUserId: (userId: string) => Promise<string | null>;
   /** The Discord servers they added our bot to. */
   listDiscordServers: (userId: string) => Promise<OwnedDiscordServer[]>;
+  /** Deletes a row that says StreamWizard's own server is theirs, and only that row. False: there is none, as it should be. */
+  dropOwnServerRow: (userId: string, ownGuildId: string) => Promise<boolean>;
   listObsInstances: (userId: string) => Promise<InstanceOnNode[]>;
   /** Deletes the files they posted in tickets, with any Discord account of theirs, one `deleteObject` call per file. */
   deleteTicketFiles: (userId: string, deleteObject: (key: string) => Promise<void>) => Promise<unknown>;
@@ -107,6 +109,8 @@ export interface AccountDeletionServices {
   deleteEventSubSubscriptions: (twitchUserId: string) => Promise<unknown>;
   /** Takes the Verified Member role off them in our Discord server. */
   leaveDiscord: (discordUserId: string) => Promise<void>;
+  /** StreamWizard's own Discord server, which is nobody's to delete. Undefined in an app that runs without it. */
+  ownGuildId: string | undefined;
   /**
    * Takes the roles the bot gave off again, as many as it can in a short time,
    * and makes the bot leave the server. A server it already left counts as
@@ -146,7 +150,7 @@ export function createAccountDeleter(deps: AccountDeleterDeps) {
    */
   return async function deleteAccount(userId: string, options: DeleteAccountOptions): Promise<DeleteAccountResult> {
     const { reason } = options;
-    const { storage, leaveDiscordServer } = deps;
+    const { storage, ownGuildId, leaveDiscordServer } = deps;
     const failedSteps: AccountDeletionStep[] = [];
     async function best<T>(step: AccountDeletionStep, run: () => Promise<T>, extra?: Record<string, unknown>): Promise<T | null> {
       for (let attempt = 0; ; attempt++) {
@@ -181,9 +185,17 @@ export function createAccountDeleter(deps: AccountDeleterDeps) {
     const getDiscordUserId = () => deps.getDiscordUserId(userId);
     const discordUserId = canRunAgain ? await getDiscordUserId() : await best("discord", getDiscordUserId);
     const listServers = () => deps.listDiscordServers(userId);
-    const servers = (canRunAgain ? await listServers() : await best("discord_servers", listServers)) ?? [];
+    const listed = (canRunAgain ? await listServers() : await best("discord_servers", listServers)) ?? [];
+    const servers = listed.filter(({ guildId }) => guildId !== ownGuildId);
 
     if (options.stillDue && !(await options.stillDue())) return { status: "no_longer_due" };
+
+    // The data delete takes everything of the servers that are in their name.
+    // Ours never is, and if somebody ever put it there, only that goes.
+    if (ownGuildId && (await deps.dropOwnServerRow(userId, ownGuildId))) {
+      const error = new Error("StreamWizard's own server was in this account's name");
+      deps.report(error, "accounts.delete: own_server", { userId, guildId: ownGuildId });
+    }
 
     // Files in the bucket that the data delete can't reach. The ticket messages
     // hold the only list of the ticket files and delete_user_data empties it,

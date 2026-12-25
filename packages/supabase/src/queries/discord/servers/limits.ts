@@ -59,15 +59,6 @@ const allRows =
   (client: DBClient, { guildId }: LimitOwner) =>
     client.from(table).select("id", ONLY_COUNT).eq("guild_id", guildId);
 
-/** Workflows that start with a slash command. One that is off has no command in Discord. */
-const switchedOnCommands = (client: DBClient, userId: string) =>
-  client
-    .from("workflow_triggers")
-    .select("workflow_id, workflows!inner(enabled)", ONLY_COUNT)
-    .eq("user_id", userId)
-    .eq("event_type", "discord.command_used")
-    .eq("workflows.enabled", true);
-
 /** What each limit counts: the same rows as the triggers on those tables. */
 const COUNTED: Record<
   DiscordLimit,
@@ -85,7 +76,14 @@ const COUNTED: Record<
   max_messages: allRows("discord_built_messages"),
   max_message_schedules: allRows("discord_message_schedules"),
   max_stat_channels: allRows("discord_stat_channels"),
-  max_commands: (client, { userId }) => switchedOnCommands(client, userId),
+  // Workflows that start with a slash command. One that is off has no command in Discord.
+  max_commands: (client, { userId }) =>
+    client
+      .from("workflow_triggers")
+      .select("workflow_id, workflows!inner(enabled)", ONLY_COUNT)
+      .eq("user_id", userId)
+      .eq("event_type", "discord.command_used")
+      .eq("workflows.enabled", true),
 };
 
 /** How many of one thing are in use, for "2 of 5" next to the allowed number in the limits. */
@@ -93,28 +91,4 @@ export async function countLimitUsage(client: DBClient, owner: LimitOwner, limit
   const { count, error } = await COUNTED[limit](client, owner);
   if (error) throw error;
   return count ?? 0;
-}
-
-/**
- * Switched-on workflows of an account that start with a slash command, not
- * counting `exceptWorkflowId`. Compare with max_commands before a workflow is
- * saved or switched on, to say what to do: the database only refuses it.
- */
-export async function countOtherCommands(client: DBClient, userId: string, exceptWorkflowId: string): Promise<number> {
-  const { count, error } = await switchedOnCommands(client, userId).neq("workflow_id", exceptWorkflowId);
-  if (error) throw error;
-  return count ?? 0;
-}
-
-/** Every limit with what is in use, for the overview of one server. */
-export async function getLimitUsage(
-  client: DBClient,
-  owner: LimitOwner,
-  limits: DiscordPlanLimits,
-): Promise<Record<DiscordLimit, LimitUsage>> {
-  const names = Object.keys(COUNTED) as DiscordLimit[];
-  const usage = await Promise.all(
-    names.map(async (name) => [name, { used: await countLimitUsage(client, owner, name), allowed: limits[name] }] as const),
-  );
-  return Object.fromEntries(usage) as Record<DiscordLimit, LimitUsage>;
 }

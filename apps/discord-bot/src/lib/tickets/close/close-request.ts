@@ -7,6 +7,7 @@ import { clearTicketCloseRequest, listTicketMembers, requestTicketClose } from "
 import { getTicketByChannelId, type DiscordTicket, type DiscordTicketSettings } from "@repo/supabase/queries/tickets/tickets";
 import type { TicketEventSource } from "@repo/types/platform-events";
 import { guildVariableValues, memberVariableValues } from "@/lib/built-message";
+import { pingRoleIds } from "@/lib/tickets/access";
 import { loadTicketContext, type TicketActionResult } from "@/lib/tickets/manage/actions";
 import { CLOSE_RESULT_MESSAGES, closeTicketChannel } from "@/lib/tickets/close/close";
 import { findCategory, getTicketConfig, type TicketConfig } from "@/lib/tickets/config";
@@ -77,7 +78,7 @@ export async function requestClose(
   });
   if (!requested) return fail("A close request is already waiting for staff.");
 
-  const pingRoles = category?.ping_role_ids.length ? category.ping_role_ids : config.settings?.staff_role_id ? [config.settings.staff_role_id] : [];
+  const pingRoles = pingRoleIds(config.settings, category, (roleId) => channel.guild.roles.cache.has(roleId));
   const content = replaceVariables(parseTicketMessages(config.settings?.messages).closeRequest, {
     ...guildVariableValues(channel.guild),
     ...memberVariableValues(member),

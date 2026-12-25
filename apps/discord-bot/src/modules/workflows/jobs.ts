@@ -46,13 +46,14 @@ async function getServersReady(client: Client<true>, triggers: LiveTriggers): Pr
   if (changed.size === 0) return;
   const [userId] = changed;
   const servers = await listActiveServers(supabase, changed.size === 1 ? { userId } : {});
+  const failed = new Set<string>();
   for (const { server } of servers) {
     if (!changed.has(server.user_id)) continue;
     markCommandsDirty(server.guild_id);
-    // The next round does this account again.
-    if (!(await watchRolesIn(client, server.guild_id))) changed.delete(server.user_id);
+    if (!(await watchRolesIn(client, server.guild_id))) failed.add(server.user_id);
   }
-  for (const account of changed) ready.set(account, wanted.get(account) ?? "");
+  // The next round does the accounts that failed again.
+  for (const account of changed) if (!failed.has(account)) ready.set(account, wanted.get(account) ?? "");
 }
 
 /** One round. */

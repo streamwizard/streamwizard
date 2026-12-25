@@ -142,13 +142,18 @@ export class FakeServer {
     };
   }
 
-  /** As save_discord_invite_crowd() does it: every one of these joins is there and in no crowd yet, or nothing is saved. */
+  /**
+   * As save_discord_invite_crowd() does it: every one of these joins is there and
+   * in no crowd yet, or nothing is saved. One link for all of them is everybody's own.
+   */
   private saveCrowd(crowd: InviteCrowd): void {
     const inLinks = [...crowd.links.values()].reduce((sum, people) => sum + people, 0);
     if (inLinks !== crowd.joinedAt.length) throw new Error(`${inLinks} people in links, and ${crowd.joinedAt.length} joined`);
     const moments = new Set(crowd.joinedAt.map(Number));
     const joins = this.saved.filter((join) => join.code === null && !this.inCrowd.has(join) && moments.has(+join.joinedAt));
     if (joins.length !== crowd.joinedAt.length) return;
+    const [[code] = [null], ...others] = crowd.links;
+    if (others.length === 0) return joins.forEach((join) => (join.code = code));
     for (const join of joins) this.inCrowd.add(join);
     this.crowds.push({ ...crowd, people: joins.map((join) => join.discordUserId) });
   }
@@ -183,7 +188,7 @@ export class FakeServer {
     this.shown.set(code, link);
     this.taken.set(code, uses);
     if (seconds) this.clock.at(this.clock.now + seconds * 1000, () => this.shown.delete(code));
-    if (told) this.clock.at(this.clock.now + this.random.between(...this.delays.event), () => this.tracker.linkMade(GUILD, asMade));
+    if (told) this.tell((tracker) => tracker.linkMade(GUILD, asMade));
     return asMade;
   }
 
@@ -191,7 +196,14 @@ export class FakeServer {
   deleteLink(code: string, { told = true } = {}): void {
     if (!this.shown.delete(code)) return;
     this.taken.delete(code);
-    if (told) this.clock.at(this.clock.now + this.random.between(...this.delays.event), () => this.tracker.linkDeleted(GUILD, code));
+    if (told) this.tell((tracker) => tracker.linkDeleted(GUILD, code));
+  }
+
+  /** Discord tells every bot that is there now, each in its own time. */
+  private tell(event: (tracker: InviteTracker) => void): void {
+    for (const tracker of [this.tracker, this.otherTracker]) {
+      if (tracker) this.clock.at(this.clock.now + this.random.between(...this.delays.event), () => event(tracker));
+    }
   }
 
   has(code: string): boolean {
@@ -203,9 +215,7 @@ export class FakeServer {
   join(code: string | null, discordUserId = `p${++this.people}`): string {
     const joinedAt = new Date(this.clock.now);
     this.truth.set(discordUserId, code);
-    for (const tracker of [this.tracker, this.otherTracker]) {
-      if (tracker) this.clock.at(this.clock.now + this.random.between(...this.delays.event), () => void tracker.joined(GUILD, { discordUserId, joinedAt }));
-    }
+    this.tell((tracker) => void tracker.joined(GUILD, { discordUserId, joinedAt }));
     if (code !== null) {
       this.taken.set(code, (this.taken.get(code) ?? 0) + 1);
       this.clock.at(this.clock.now + this.random.between(...this.delays.count), () => this.count(code));
@@ -219,7 +229,7 @@ export class FakeServer {
     link.uses++;
     if (!link.maxUses || link.uses < link.maxUses) return;
     this.shown.delete(code);
-    this.clock.at(this.clock.now + this.random.between(...this.delays.event), () => this.tracker.linkDeleted(GUILD, code));
+    this.tell((tracker) => tracker.linkDeleted(GUILD, code));
   }
 
   /** How many people came through each link: really, and as the dashboard shows it. */

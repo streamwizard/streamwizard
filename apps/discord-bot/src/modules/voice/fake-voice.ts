@@ -2,7 +2,6 @@ import { ApplicationCommandType, ChannelType, InteractionType, OverwriteType, Pe
 import * as bot from "@/test/fake-bot";
 import { linkServer } from "@/test/fill-server";
 import { rowsOf, type Row } from "@/test/fake-database";
-import { client } from "@/lib/discord-client";
 import { dropServerCaches } from "@/modules/servers/sync-server";
 
 // Only for tests: the part of Discord that voice channels need, on top of
@@ -231,6 +230,4 @@ export function resetVoice(): void {
   places.clear();
   refuse.with = null;
   bot.discordAnswers.with = answer;
-  // discord.js waits after 50 requests in a second, and the tests together make more.
-  client.rest.globalRemaining = client.rest.options.globalRequestsPerSecond;
 }

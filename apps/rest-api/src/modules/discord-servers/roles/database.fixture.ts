@@ -335,8 +335,15 @@ export function createDatabase() {
         grant.expires_at ?? (grant.grant_days === null ? null : iso(Date.now() + grant.grant_days * 86_400_000));
       return change(grant, "give", { state: "active", expires_at, attempts: 0, claimed_at: null }) !== null;
     });
+    spyOn(workerQueries, "noteRefusedRole").mockImplementation(async (_, { id }) => {
+      db.onQuery("noteRefusedRole");
+      const grant = find(id);
+      if (grant?.state === "give") grant.already_had = null;
+      if (grant?.state === "take") Object.assign(grant, { state: "done", claimed_at: null });
+    });
     spyOn(workerQueries, "isRoleStillWanted").mockImplementation(
-      async (_, grant) => others(grant, ["give", "active"]).length > 0,
+      async (_, grant) =>
+        others(grant, server(grant.guild_id)?.isActive ? ["give", "active"] : ["active"]).length > 0,
     );
     spyOn(workerQueries, "finishTakingRole").mockImplementation(
       async (_, grant) => change(grant, "take", { state: "done", claimed_at: null }) !== null,

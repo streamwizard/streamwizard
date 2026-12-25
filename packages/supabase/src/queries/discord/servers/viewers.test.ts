@@ -152,13 +152,22 @@ describe("who is in a server", () => {
 
   it("handles more people than fit in one request", async () => {
     const ids = Array.from({ length: 2300 }, (_, n) => String(10_000 + n));
-    const { client, tables } = createServerTestClient({
+    const { client, tables, calls } = createServerTestClient({
       discord_viewer_links: ids.map(link),
       discord_server_viewers: ids.slice(0, 1200).map((id) => viewer("one", id)),
     });
     const { joined, left } = await syncServerViewers(client, "one", ids.slice(1100), ASKED);
     expect([joined.length, left.length]).toEqual([1100, 1100]);
     expect(people(tables.discord_server_viewers)).toEqual(ids.slice(1100).map((id) => `one:${id}`));
+    expect(calls.map(({ name }) => name)).toEqual(["linked_discord_users"]);
+  });
+
+  it("asks about a server with 50,000 members in five requests", async () => {
+    const ids = Array.from({ length: 50_000 }, (_, n) => String(100_000 + n));
+    const { client, calls } = createServerTestClient({ discord_viewer_links: [link(ids[0]!), link(ids.at(-1)!)] });
+    expect((await syncServerViewers(client, "one", ids, ASKED)).joined).toEqual([ids[0]!, ids.at(-1)!]);
+    expect(calls).toHaveLength(5);
+    expect(calls.flatMap(({ args }) => args.p_discord_user_ids as string[])).toEqual(ids);
   });
 });
 

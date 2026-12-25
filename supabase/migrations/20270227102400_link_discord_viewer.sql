@@ -1,5 +1,5 @@
--- Linking and unlinking a viewer's Twitch and Discord account, and the one way
--- a role grant ends before its time.
+-- Linking and unlinking a viewer's Twitch and Discord account, who of a member
+-- list is linked, and the one way a role grant ends before its time.
 
 -- Ends open grants: one nobody worked on yet is deleted, a role we gave goes to
 -- 'take' and the grants worker takes it off, and a role we didn't give stays
@@ -180,3 +180,19 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.link_discord_viewer(text, text, text, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.link_discord_viewer(text, text, text, text) TO service_role;
+
+-- Which of these Discord accounts are linked. For a server's whole member
+-- list: too many ids for the address of a request. One value and not rows,
+-- because the API cuts rows off at 1000.
+CREATE FUNCTION public.linked_discord_users(p_discord_user_ids text[])
+RETURNS text[]
+LANGUAGE sql
+STABLE
+SET search_path = ''
+AS $$
+  SELECT COALESCE(array_agg(l.discord_user_id), '{}')
+  FROM public.discord_viewer_links l
+  WHERE l.discord_user_id = ANY (p_discord_user_ids);
+$$;
+REVOKE ALL ON FUNCTION public.linked_discord_users(text[]) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.linked_discord_users(text[]) TO service_role;

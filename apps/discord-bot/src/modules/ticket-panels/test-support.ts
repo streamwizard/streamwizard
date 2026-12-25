@@ -1,5 +1,5 @@
 import { ChannelType, ComponentType, InteractionType, PermissionFlagsBits } from "discord.js";
-import type { APIActionRowComponent, APIButtonComponent, Client } from "discord.js";
+import type { APIActionRowComponent, APIButtonComponent } from "discord.js";
 import { SERVER_TICKET_PANEL } from "@repo/supabase/queries/tickets/server-defaults";
 import * as bot from "@/test/fake-bot";
 import { rowsOf, type Row } from "@/test/fake-database";
@@ -24,14 +24,6 @@ function answerOneMessage(method: string, path: string): Response | null {
   if (method !== "GET" || !messageId) return null;
   if (!postsIn(channelId).some(({ id }) => id === messageId)) return refusal(404, 10008);
   return Response.json(bot.messagePayload(null, "", { id: messageId, channel_id: channelId }));
-}
-
-/** The bot, without discord.js's own limit of 50 requests a second: work that waits for it runs on into the next test. */
-export async function startPanelBot(): Promise<Client<true>> {
-  const client = await bot.startBot();
-  Object.assign(client.rest.options, { globalRequestsPerSecond: Infinity });
-  Object.assign(client.rest, { globalRemaining: Infinity });
-  return client;
 }
 
 export function resetPanelTest(): void {

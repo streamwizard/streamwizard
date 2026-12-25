@@ -68,6 +68,14 @@ beforeEach(() => {
   message("m2", "wrong channel, sorry", "2026-09-18T10:01:00.000Z");
 });
 
+test("a long closing text leaves room for the question that belongs to the rating buttons", async () => {
+  Object.assign(db.discord_ticket_settings!.find((row) => row.guild_id === guild.id)!, { messages: { closeDm: "[ticket.close_reason]", feedbackPrompt: "How did we do?" } });
+  ticket.close_reason = "x".repeat(2000);
+  const { content } = await closingDm();
+  expect(content).toHaveLength(2000);
+  expect(content).toEndWith("x\n\nHow did we do?");
+});
+
 test("the member's copy by DM leaves out a message that was deleted", async () => {
   const { files } = await closingDm();
   const text = read(files[0]!);

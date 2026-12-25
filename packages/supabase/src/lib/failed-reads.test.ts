@@ -37,7 +37,7 @@ import {
   recordMissedLeaves,
   saveInviteSnapshot,
 } from "../queries/discord/servers/invites";
-import { countLimitUsage, countOtherCommands, getDiscordLimitsForUser } from "../queries/discord/servers/limits";
+import { countLimitUsage, getDiscordLimitsForUser } from "../queries/discord/servers/limits";
 import { listOpenLiveRoleGrants } from "../queries/discord/servers/live-role-grants";
 import {
   claimMessageSchedules,
@@ -47,7 +47,7 @@ import {
   updateMessageSchedule,
 } from "../queries/discord/servers/message-schedules";
 import { listProblems } from "../queries/discord/servers/problems";
-import { claimRecapPosts, joinWaitingRecap, queueRecap } from "../queries/discord/servers/recap";
+import { claimRecapPosts, saveRecapPart } from "../queries/discord/servers/recap";
 import { syncMemberGrants } from "../queries/discord/servers/role-grant-members";
 import {
   claimRoleGrants,
@@ -75,7 +75,6 @@ import {
   listActiveServers,
   listAllServers,
   listBlockedServers,
-  listOpenServers,
   listServersOfUser,
   markServerReturned,
   setAccessLost,
@@ -237,7 +236,6 @@ const QUERIES: [run: (client: Client) => Promise<unknown>, empty: Answer, nothin
   [(c) => getServerOfUser(c, ID, "guild"), NO_ROW, null],
   [(c) => listActiveServerIds(c, "alerts"), NO_ROWS, new Set()],
   [(c) => listActiveServers(c), NO_ROWS, [], [found([SERVER])]],
-  [(c) => listOpenServers(c), NO_ROWS, [], [found([SERVER]), NO_ROWS]],
   [(c) => listServersOfUser(c, ID), NO_ROWS, [], [NO_ROWS]],
   [(c) => listAllServers(c), NO_ROWS, [], [NO_ROWS]],
   [(c) => markServerReturned(c, { guildId: "guild", name: "Server", iconHash: null }), NO_ROW, "unknown", [found(SERVER)]],
@@ -246,7 +244,6 @@ const QUERIES: [run: (client: Client) => Promise<unknown>, empty: Answer, nothin
   [(c) => listBlockedServers(c), NO_ROWS, []],
   [(c) => getDiscordLimitsForUser(c, ID), found({ max_servers: 1 }), { max_servers: 1 }],
   [(c) => countLimitUsage(c, { guildId: "guild", userId: ID }, "max_clip_rules"), NO_ROW, 0],
-  [(c) => countOtherCommands(c, ID, ID), NO_ROW, 0],
   [(c) => getServerSettings(c, "guild"), NO_ROW, null],
   [(c) => updateServerSettings(c, "guild", {}), NO_ROW, null, [found({})]],
   [(c) => listProblems(c, "guild"), NO_ROWS, []],
@@ -274,13 +271,7 @@ const QUERIES: [run: (client: Client) => Promise<unknown>, empty: Answer, nothin
   [(c) => getClipToPost(c, "clip"), NO_ROW, null],
   [(c) => openClipPost(c, {} as never, "clip"), NO_ROW, null],
   [(c) => claimClipPosts(c), NO_ROWS, []],
-  [
-    (c) => joinWaitingRecap(c, { guildId: "guild", streamId: "stream", startedAt: new Date(), holdUntil: new Date() }),
-    NO_ROW,
-    false,
-    [found({ guild_id: "guild", stream_id: "part", stream_ids: ["part"] })],
-  ],
-  [(c) => queueRecap(c, { guildId: "guild", streamId: "stream", dueAt: new Date() }), NO_ROW, undefined, [NO_ROW]],
+  [(c) => saveRecapPart(c, { guildId: "guild", streamId: "stream" }), NO_ROW, undefined],
   [(c) => claimRecapPosts(c), NO_ROWS, []],
   [(c) => listScheduleEvents(c, "guild"), NO_ROWS, []],
   [(c) => openScheduleEvent(c, { guild_id: "guild", twitch_segment_id: "segment" }, "2027-01-01T00:00:00Z"), NO_ROW, null],

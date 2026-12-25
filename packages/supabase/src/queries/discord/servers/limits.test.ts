@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { createServerTestClient, type TestRow } from "../../../lib/server-test-client";
-import { countLimitUsage, countOtherCommands, type DiscordPlanLimits, getLimitUsage, isDiscordLimitError, readDiscordLimitError } from "./limits";
+import { countLimitUsage, isDiscordLimitError, readDiscordLimitError } from "./limits";
 
 const OWNER = { guildId: "one", userId: "ann" };
 
@@ -42,7 +42,7 @@ describe("what counts for a limit", () => {
     expect(await countLimitUsage(client, OWNER, "max_reward_roles")).toBe(1);
   });
 
-  it("counts switched-on workflows with a slash command, without the one being saved", async () => {
+  it("counts switched-on workflows with a slash command", async () => {
     const trigger = (id: string, enabled: boolean, eventType = "discord.command_used", userId = "ann") => ({
       workflow_id: id,
       user_id: userId,
@@ -59,43 +59,19 @@ describe("what counts for a limit", () => {
       ],
     });
     expect(await countLimitUsage(client, OWNER, "max_commands")).toBe(2);
-    expect(await countOtherCommands(client, "ann", "on")).toBe(1);
-    expect(await countOtherCommands(client, "ann", "off")).toBe(2);
   });
 
-  it("puts every limit next to what is in use", async () => {
-    const limits = {
-      max_servers: 1,
-      max_alert_targets: 2,
-      max_clip_rules: 3,
-      max_reward_roles: 4,
-      max_ticket_panels: 5,
-      max_voice_hubs: 6,
-      max_messages: 7,
-      max_message_schedules: 8,
-      max_stat_channels: 9,
-      max_commands: 10,
-    } as DiscordPlanLimits;
-    const one = [{ guild_id: "one" }];
+  it("counts everything else in a table of its own, of this server only", async () => {
+    const rows = (here: number) => [...Array.from({ length: here }, () => ({ guild_id: "one" })), { guild_id: "other" }];
     const { client } = createServerTestClient({
-      discord_clip_rules: one,
-      discord_ticket_panels: [...one, ...one],
-      discord_voice_hubs: one,
-      discord_built_messages: [...one, ...one, ...one],
-      discord_message_schedules: one,
-      discord_stat_channels: [...one, ...one, { guild_id: "other" }],
+      discord_clip_rules: rows(1),
+      discord_ticket_panels: rows(2),
+      discord_voice_hubs: rows(3),
+      discord_built_messages: rows(4),
+      discord_message_schedules: rows(5),
+      discord_stat_channels: rows(6),
     });
-    expect(await getLimitUsage(client, OWNER, limits)).toEqual({
-      max_servers: { used: 0, allowed: 1 },
-      max_alert_targets: { used: 0, allowed: 2 },
-      max_clip_rules: { used: 1, allowed: 3 },
-      max_reward_roles: { used: 0, allowed: 4 },
-      max_ticket_panels: { used: 2, allowed: 5 },
-      max_voice_hubs: { used: 1, allowed: 6 },
-      max_messages: { used: 3, allowed: 7 },
-      max_message_schedules: { used: 1, allowed: 8 },
-      max_stat_channels: { used: 2, allowed: 9 },
-      max_commands: { used: 0, allowed: 10 },
-    });
+    const limits = ["max_clip_rules", "max_ticket_panels", "max_voice_hubs", "max_messages", "max_message_schedules", "max_stat_channels"] as const;
+    expect(await Promise.all(limits.map((limit) => countLimitUsage(client, OWNER, limit)))).toEqual([1, 2, 3, 4, 5, 6]);
   });
 });

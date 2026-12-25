@@ -16,6 +16,7 @@ import {
   finishGivingRole,
   finishTakingRole,
   isRoleStillWanted,
+  noteRefusedRole,
   pauseRoleGrantsOf,
   pauseServerRoleGrants,
   postponeRoleGrants,
@@ -133,17 +134,30 @@ class ServerRound {
     const roleIds = await this.members.getRoleIds(discordUserId);
     if (!roleIds) return this.memberGone(grant);
     const hasRole = roleIds.includes(roleId);
-    if (!hasRole) await this.waitForTurn();
+    if (!hasRole) {
+      await this.waitForTurn();
+      await this.mark(grant);
+    }
     const started = await startGivingRole(supabase, grant, hasRole);
     if (!started) return "go_on";
-    if (!hasRole) {
-      await this.mark(grant);
-      await this.members.assignRole(discordUserId, roleId, GIVE_REASONS[grant.source as RoleGrantSource]);
-    }
+    if (!hasRole) await this.putOn(started);
     await finishGivingRole(supabase, started);
     await showRoleFine(this.placeOf(grant));
     if (grant.source === "live") await problemsOver(this.placeOf(grant), ["streamer_not_in_server"]);
     return "go_on";
+  }
+
+  private async putOn(grant: ClaimedRoleGrant): Promise<void> {
+    try {
+      const reason = GIVE_REASONS[grant.source as RoleGrantSource];
+      await this.members.assignRole(grant.discord_user_id, grant.role_id, reason);
+    } catch (error) {
+      // Without an answer the role can be on. Any other one says that it isn't.
+      if (error instanceof DiscordApiError && error.kind !== "unavailable") {
+        await noteRefusedRole(supabase, grant).catch((failure: unknown) => report(failure, this.guildId));
+      }
+      throw error;
+    }
   }
 
   private async take(grant: ClaimedRoleGrant): Promise<"go_on" | "stop"> {

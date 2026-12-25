@@ -33,6 +33,17 @@ export function isStaffMember(
   return staffRoleIds(settings, category).some((id) => roles.has(id));
 }
 
+/** Who gets a ping about a ticket of `category`: its own roles, or the server-wide staff role when none of those is left. */
+export function pingRoleIds(
+  settings: Pick<Settings, "staff_role_id"> | null,
+  category: Pick<TicketCategory, "ping_role_ids"> | null | undefined,
+  roleExists: (roleId: string) => boolean,
+): string[] {
+  const own = (category?.ping_role_ids ?? []).filter(roleExists);
+  if (own.length > 0) return own;
+  return settings?.staff_role_id ? [settings.staff_role_id] : [];
+}
+
 export interface OpenAttempt {
   member: { roleIds: readonly string[]; timedOut: boolean };
   settings: Settings;
@@ -56,14 +67,19 @@ const waitText = (seconds: number): string => {
   return `${Math.ceil(seconds / 86400)} days`;
 };
 
+export const isBlocked = (roleIds: readonly string[], settings: Pick<Settings, "blocked_role_ids">): boolean =>
+  settings.blocked_role_ids.some((id) => roleIds.includes(id));
+
+export const hasRequiredRoles = (roleIds: readonly string[], category: Pick<CategoryRules, "required_role_ids">): boolean =>
+  category.required_role_ids.every((id) => roleIds.includes(id));
+
 /** Why this member can't open a ticket here right now, as a sentence for them. Null when they can. */
 export function whyCannotOpen(attempt: OpenAttempt): string | null {
   const { member, settings, category, stats, openInCategory, channelsInParent, now = Date.now() } = attempt;
-  const has = (id: string) => member.roleIds.includes(id);
 
-  if (settings.blocked_role_ids.some(has)) return "You can't open tickets in this server.";
+  if (isBlocked(member.roleIds, settings)) return "You can't open tickets in this server.";
   if (member.timedOut) return "You can't open a ticket while you're timed out.";
-  if (category.required_role_ids.length > 0 && !category.required_role_ids.every(has)) {
+  if (!hasRequiredRoles(member.roleIds, category)) {
     return `You don't have the role needed to open a ${category.name} ticket.`;
   }
 
@@ -82,7 +98,7 @@ export function whyCannotOpen(attempt: OpenAttempt): string | null {
   if (category.cooldown_seconds > 0) {
     const last = stats.lastOpenedByCategory.get(category.slug);
     const remaining = last ? category.cooldown_seconds - (now - new Date(last).getTime()) / 1000 : 0;
-    if (remaining > 0) return `You opened a ${category.name} ticket a moment ago. Try again in ${waitText(remaining)}.`;
+    if (remaining > 0) return `You can open another ${category.name} ticket in ${waitText(remaining)}.`;
   }
 
   if (

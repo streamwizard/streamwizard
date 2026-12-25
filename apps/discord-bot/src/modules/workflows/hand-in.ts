@@ -8,6 +8,8 @@ import type { WorkflowServer } from "./server";
 const MAX_WAITING = 500;
 
 const waiting = new Set<Promise<boolean>>();
+/** Work that may still hand something in: it is looking something up, or answering. */
+const busy = new Set<Promise<void>>();
 
 // Everything here goes wrong for every event at once.
 const mayReport = createReportThrottle({ intervalMs: 60 * 60_000 });
@@ -32,14 +34,22 @@ export async function handIn(server: WorkflowServer, event: NeutralEvent): Promi
   }
 }
 
+/** Keeps the queue open until this is done, when the bot stops. */
+export function keepOpenFor(work: Promise<void>): Promise<void> {
+  busy.add(work);
+  const done = () => void busy.delete(work);
+  work.then(done, done);
+  return work;
+}
+
 /** Something that happened, handled on its own: nobody waits for it, and an error in it stops nothing else. */
 export function inBackground(what: string, guildId: string, work: () => Promise<void>): void {
-  work().catch((error: unknown) => reportWorkflowError(error, what, guildId));
+  keepOpenFor(work()).catch((error: unknown) => reportWorkflowError(error, what, guildId));
 }
 
 /** Closes the queue once the last events are in it. With Redis away that can take for ever. */
 export async function closeQueue(): Promise<void> {
-  await Promise.allSettled(waiting);
+  await Promise.allSettled([...busy, ...waiting]);
   // Closing a queue that has lost Redis fails, and there is nothing left to do about it.
   await workflowIntake?.close().catch(() => undefined);
 }

@@ -7,6 +7,7 @@ import {
   type Guild,
 } from "discord.js";
 import { isMessageChannel, missingPermissions, type MessageChannel } from "@/lib/channel-checks";
+import { findBotMember } from "@/lib/find-member";
 
 /** The permissions a post can need, in the words of Discord's settings. */
 export const POST_PERMISSIONS = {
@@ -48,7 +49,7 @@ export async function findPostPlace(
   }
   if (!isMessageChannel(channel)) return { problem: "channel_gone" };
   // Without its own member the bot can't tell what it may do, which isn't the same as nothing.
-  if (!guild.members.me) await guild.members.fetchMe();
+  await findBotMember(guild);
   const missing = missingPermissions(
     guild,
     channel,

@@ -1,10 +1,10 @@
 import { beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import * as bot from "@/test/fake-bot";
 import { rowsOf } from "@/test/fake-database";
+import { letEmbed, posted, resetMessages } from "@/test/fake-messages";
 import { linkServer } from "@/test/fill-server";
 import { createMessage, roleButtonCustomId } from "@repo/discord-message";
 import type { Client } from "discord.js";
-import { letEmbed, membersWith, posted, resetChannels } from "./fake-channels";
 
 // The welcome, the join role, the role buttons and the link message as the
 // running bot has them: through Discord's events and the dashboard's calls.
@@ -62,7 +62,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await bot.settle();
   bot.resetBot();
-  resetChannels();
+  resetMessages();
   resetPresses();
   bot.inServer(SERVER);
   letEmbed(SERVER, true);
@@ -74,7 +74,7 @@ describe("somebody joins a streamer's server", () => {
   test("they get the role and the message", async () => {
     setUp();
     await join();
-    expect(membersWith(SERVER, ids.memberRole)).toEqual([bot.NEWCOMER_ID]);
+    expect(bot.membersWith(SERVER, ids.memberRole)).toEqual([bot.NEWCOMER_ID]);
     expect(posted.map(({ body }) => body.content)).toEqual([`<@${bot.NEWCOMER_ID}>`]);
     expect(bot.reported).toEqual([]);
   });
@@ -83,14 +83,57 @@ describe("somebody joins a streamer's server", () => {
     setUp();
     await join({ pending: true });
     expect(posted).toEqual([]);
-    expect(membersWith(SERVER, ids.memberRole)).toEqual([]);
+    expect(bot.membersWith(SERVER, ids.memberRole)).toEqual([]);
 
     bot.gateway("GUILD_MEMBER_UPDATE", bot.memberPayload(SERVER, bot.NEWCOMER_ID, { pending: false }));
     await bot.settle();
     bot.gateway("GUILD_MEMBER_UPDATE", bot.memberPayload(SERVER, bot.NEWCOMER_ID, { pending: false, nick: "New" }));
     await bot.settle();
     expect(posted).toHaveLength(1);
-    expect(membersWith(SERVER, ids.memberRole)).toEqual([bot.NEWCOMER_ID]);
+    expect(bot.membersWith(SERVER, ids.memberRole)).toEqual([bot.NEWCOMER_ID]);
+  });
+
+  describe("somebody was still at the rules when the bot restarted", () => {
+    /** They aren't in the bot's memory. Only the member list, read after the start, knows them. */
+    async function restart(waits: boolean): Promise<void> {
+      setUp();
+      const { members } = bot.servers.get(SERVER)!;
+      members.set(bot.NEWCOMER_ID, []);
+      const page = [...members.keys()].map((id) => bot.memberPayload(SERVER, id, { pending: waits && id === bot.NEWCOMER_ID }));
+      const usual = bot.discordAnswers.with;
+      bot.discordAnswers.with = (method, path) =>
+        path.startsWith(`/guilds/${SERVER}/members?`) && path.endsWith("after=0") ? Response.json(page) : (usual?.(method, path) ?? null);
+      await syncServer(client.guilds.cache.get(SERVER)!);
+      await bot.settle();
+      expect(client.guilds.cache.get(SERVER)!.members.cache.has(bot.NEWCOMER_ID)).toBe(false);
+      bot.forgetTraces();
+    }
+    const change = async (patch: Record<string, unknown>) => {
+      bot.gateway("GUILD_MEMBER_UPDATE", bot.memberPayload(SERVER, bot.NEWCOMER_ID, patch));
+      await bot.settle();
+    };
+
+    test("they get both when they are through, once", async () => {
+      await restart(true);
+      await change({ pending: false });
+      await change({ pending: false, nick: "New" });
+      expect(posted.map(({ body }) => body.content)).toEqual([`<@${bot.NEWCOMER_ID}>`]);
+      expect(bot.membersWith(SERVER, ids.memberRole)).toEqual([bot.NEWCOMER_ID]);
+    });
+
+    test("not for another change while they still wait", async () => {
+      await restart(true);
+      await change({ pending: true, nick: "New" });
+      expect(bot.sent).toEqual([]);
+      await change({ pending: false, nick: "New" });
+      expect(posted).toHaveLength(1);
+    });
+
+    test("a change to somebody who was through already is no arrival", async () => {
+      await restart(false);
+      await change({ pending: false, nick: "New" });
+      expect(bot.sent).toEqual([]);
+    });
   });
 
   test.each([
@@ -182,7 +225,7 @@ test("a role button does nothing in our own server", async () => {
   bot.pressButton(bot.OWN_SERVER, roleButtonCustomId("11111111-1111-4111-8111-111111111111", own.memberRole));
   await bot.settle();
   expect(bot.answers()).toEqual(["This doesn't work in this server."]);
-  expect(membersWith(bot.OWN_SERVER, own.memberRole)).toEqual([]);
+  expect(bot.membersWith(bot.OWN_SERVER, own.memberRole)).toEqual([]);
 });
 
 describe("what the dashboard asks", () => {

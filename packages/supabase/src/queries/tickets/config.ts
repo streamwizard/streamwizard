@@ -123,6 +123,21 @@ export interface TicketCategoryInput {
   discord_category_id: string | null;
 }
 
+/**
+ * Whether the database refused a category because this streamer's server has
+ * TICKET_ACTIVE_LIMIT of them, also counting the ones that are switched off.
+ * StreamWizard's own server is never refused.
+ */
+export function isTicketSubjectLimitError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "message" in error &&
+    error.message === "discord limit reached: ticket_subjects"
+  );
+}
+
+/** One too many throws (isTicketSubjectLimitError). */
 export async function createTicketCategory(
   client: DBClient,
   guildId: string,

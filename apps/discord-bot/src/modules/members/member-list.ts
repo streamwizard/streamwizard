@@ -1,4 +1,5 @@
 import { Routes, type Guild, type RESTGetAPIGuildMembersResult } from "discord.js";
+import { noteWhoWaits } from "./rules-screen";
 
 export interface MemberList {
   /** Just before Discord was asked: somebody who joined after this isn't missing from the list. */
@@ -45,6 +46,7 @@ export async function* memberPages(guild: Guild): AsyncGenerator<RESTGetAPIGuild
       if (BigInt(user.id) > BigInt(after)) after = user.id;
     }
     count += page.length;
+    noteWhoWaits(guild, page);
     yield page;
   }
 }

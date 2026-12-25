@@ -28,7 +28,7 @@ const DETAILS = {
   twitch_not_connected: "Your StreamWizard account has no Twitch channel. Connect Twitch in your settings.",
   twitch_login_expired: "Twitch no longer accepts your login. Reconnect Twitch in your settings.",
   missing_permission: "The bot can't rename this channel. Give it View Channel, Connect and Manage Channels there.",
-  channel_gone: "This channel was deleted in Discord. Pick another one.",
+  channel_gone: "This channel was deleted in Discord. Stop showing it here, and add another one.",
   name_refused: "Discord doesn't take this name. Change the text around the number.",
 } as const;
 const VALUE_PROBLEMS = ["twitch_not_connected", "twitch_login_expired"] as const;

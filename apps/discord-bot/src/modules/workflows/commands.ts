@@ -5,8 +5,8 @@ import { commandUsed } from "@repo/workflows/events/discord";
 import { COMMAND_TEXT_MAX } from "@repo/workflows/events/types";
 import { answer, tell, TRY_LATER } from "@/modules/interactions/answers";
 import { getServerAccess } from "@/modules/servers/access";
-import { handIn } from "./hand-in";
-import { happenedIn } from "./interaction";
+import { handIn, keepOpenFor } from "./hand-in";
+import { happenedIn, tellMore } from "./interaction";
 import { personMay, serverMay } from "./limits";
 import { freshTriggers, knownTriggers, triggersIn, type LiveTriggers, type TriggerOf } from "./live-triggers";
 import { workflowServer, type WorkflowServer } from "./server";
@@ -42,18 +42,20 @@ export async function discordCommandsOf(guildId: string): Promise<RESTPostAPIApp
 }
 
 /** Somebody used a slash command that isn't one of our own. They get their answer first, whatever happens to the workflow. */
-export async function runWorkflowCommand(interaction: ChatInputCommandInteraction): Promise<void> {
+export const runWorkflowCommand = (interaction: ChatInputCommandInteraction): Promise<void> => keepOpenFor(run(interaction));
+
+async function run(interaction: ChatInputCommandInteraction): Promise<void> {
   const { commandName, guildId } = interaction;
   const server = guildId === null ? null : workflowServer(guildId, await getServerAccess(guildId));
   const command = server && commandsIn(server, await knownTriggers()).get(commandName);
   if (!server || !command || !interaction.inCachedGuild()) return tell(interaction, NOT_ON);
   if (!personMay(server.guild.id, interaction.user.id)) return tell(interaction, TOO_MANY);
+  if (!serverMay(server.guild.id, COMMAND)) return tell(interaction, TRY_LATER);
 
   const answered = await answer(() =>
     interaction.reply({ content: commandReply(command.config), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } }),
   );
   if (answered === "too_late") return;
   const event = commandUsed({ ...happenedIn(server, interaction), command: commandName, text: interaction.options.getString(COMMAND_TEXT_OPTION) ?? "" });
-  const isOnItsWay = serverMay(server.guild.id, COMMAND) && (await handIn(server, event));
-  if (!isOnItsWay && answered === "yes") await tell(interaction, TRY_LATER);
+  if (!(await handIn(server, event)) && answered === "yes") await tellMore(interaction, TRY_LATER);
 }

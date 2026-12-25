@@ -97,6 +97,67 @@ describe("giving a role", () => {
     expect(discord.rolesOf("1", "anna")).toEqual(["10"]);
   });
 
+  for (const [why, answer] of [
+    ["refused it", () => refuse(403, DiscordErrorCode.MissingPermissions)],
+    ["asked us to wait", () => slowDown(90)],
+  ] as const) {
+    it(`leaves a role on that somebody gave by hand after Discord ${why}`, async () => {
+      const grant = db.addGrant({ discord_user_id: "anna", grant_days: 1 });
+      discord.rules.instead = (method) => (method === "PUT" ? answer() : null);
+      await pass();
+      discord.rules.instead = () => null;
+      discord.giveByHand("1", "anna", "10");
+      await run(16 * MINUTE);
+      expect(grant).toMatchObject({ state: "active", already_had: true });
+      later(25 * 60 * MINUTE);
+      await pass();
+      expect(discord.rolesOf("1", "anna")).toEqual(["10"]);
+    });
+  }
+
+  it("leaves it on as well when the reason ended before Discord's answer", async () => {
+    const grant = db.addGrant({ discord_user_id: "anna" });
+    discord.rules.instead = (method) => {
+      if (method !== "PUT") return null;
+      grant.state = "take";
+      return refuse(403, DiscordErrorCode.MissingPermissions);
+    };
+    await pass();
+    discord.rules.instead = () => null;
+    discord.giveByHand("1", "anna", "10");
+    await run(20 * MINUTE);
+    expect(grant.state).toBe("done");
+    expect(discord.rolesOf("1", "anna")).toEqual(["10"]);
+  });
+
+  it("stops asking after a refusal, also when it can't be written down", async () => {
+    db.addGrant({ discord_user_id: "anna", source: "twitch", rule_id: "a" });
+    db.addGrant({ discord_user_id: "ben", source: "twitch", rule_id: "a" });
+    db.onQuery = (name) => {
+      if (name === "noteRefusedRole") throw new Error("not written down");
+    };
+    discord.rules.instead = (method) => (method === "PUT" ? refuse(403, DiscordErrorCode.MissingPermissions) : null);
+    await run(10 * MINUTE);
+    expect(asked("PUT")).toBe(1);
+    expect(db.shown()).toEqual(["1 twitch_roles bot_cannot_manage_roles"]);
+    expect(reported).toHaveBeenCalledTimes(1);
+  });
+
+  it("still takes a role off that went on without an answer from Discord", async () => {
+    db.addGrant({ discord_user_id: "anna", grant_days: 1 });
+    discord.rules.instead = (method) => {
+      if (method !== "PUT") return null;
+      discord.giveByHand("1", "anna", "10");
+      return refuse(503, 0);
+    };
+    await pass();
+    discord.rules.instead = () => null;
+    await run(2 * MINUTE);
+    later(25 * 60 * MINUTE);
+    await pass();
+    expect(discord.rolesOf("1", "anna")).toEqual([]);
+  });
+
   it("leaves the role alone when it can't be marked", async () => {
     db.addGrant({ discord_user_id: "anna" });
     db.onQuery = (name) => {
@@ -104,6 +165,7 @@ describe("giving a role", () => {
     };
     await pass();
     expect(discord.changes).toEqual([]);
+    expect(db.grants[0]?.already_had).toBeNull();
     expect(reported).toHaveBeenCalledTimes(1);
 
     db.onQuery = () => {};
@@ -172,6 +234,7 @@ describe("taking a role off", () => {
   it("still does it in a server whose plan ended", async () => {
     db.servers[0]!.isActive = false;
     db.addGrant({ discord_user_id: "anna", already_had: false, state: "take" });
+    db.addGrant({ discord_user_id: "anna" });
     db.addGrant({ discord_user_id: "ben" });
     discord.giveByHand("1", "anna", "10");
     await pass();

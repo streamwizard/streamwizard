@@ -16,6 +16,7 @@ import { formatTicketNumber, type DiscordTicket, type TicketOpenerProfile } from
 import { DISCORD_BLURPLE, TWITCH_PURPLE } from "../branding";
 import { memberVariableValues } from "../built-message";
 import { truncate } from "../log-channel/embed-kit";
+import { pingRoleIds } from "./access";
 import { findCategory, findProduct, type TicketConfig } from "./config";
 import { TICKET_IDS } from "./ids";
 import { discordRelative, isWithinWorkingHours, nextOpening } from "@/lib/tickets/automation/working-hours";
@@ -47,6 +48,10 @@ function accountFieldValue(opener: TicketOpenerProfile | null): string {
 const claimedByValue = (ticket: DiscordTicket) =>
   ticket.claimed_by_discord_user_id ? `<@${ticket.claimed_by_discord_user_id}>` : "Unclaimed";
 
+/** For the opener, who can't close the ticket in request mode: they ask. */
+export const requestCloseButton = () =>
+  new ButtonBuilder().setCustomId(TICKET_IDS.closeRequest).setLabel("Request close").setEmoji("🙏").setStyle(ButtonStyle.Secondary);
+
 function buttonRow(ticket: DiscordTicket, config: TicketConfig): ActionRowBuilder<ButtonBuilder> {
   const row = new ActionRowBuilder<ButtonBuilder>();
 
@@ -66,12 +71,7 @@ function buttonRow(ticket: DiscordTicket, config: TicketConfig): ActionRowBuilde
   row.addComponents(
     new ButtonBuilder().setCustomId(TICKET_IDS.close).setLabel("Close Ticket").setEmoji("🔒").setStyle(ButtonStyle.Danger),
   );
-  // In request mode the opener can't close, so they get a button to ask.
-  if (config.settings?.close_mode === "request") {
-    row.addComponents(
-      new ButtonBuilder().setCustomId(TICKET_IDS.closeRequest).setLabel("Request close").setEmoji("🙏").setStyle(ButtonStyle.Secondary),
-    );
-  }
+  if (config.settings?.close_mode === "request") row.addComponents(requestCloseButton());
   return row;
 }
 
@@ -186,13 +186,7 @@ export function buildTicketIntroMessage(
     values?: VariableValues;
   },
 ) {
-  // The category's ping roles, or the server-wide staff role when it has none.
-  const category = findCategory(config, ticket.category);
-  const pingRoles = category?.ping_role_ids.length
-    ? category.ping_role_ids
-    : config.settings?.staff_role_id
-      ? [config.settings.staff_role_id]
-      : [];
+  const pingRoles = pingRoleIds(config.settings, findCategory(config, ticket.category), (roleId) => member.guild.roles.cache.has(roleId));
 
   const mentions = [`<@${ticket.opener_discord_user_id}>`, ...pingRoles.map((id) => `<@&${id}>`)].join(" ");
   const notice = workingHoursNotice(ticket, config, member);

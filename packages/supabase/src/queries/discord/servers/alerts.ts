@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../../types/supabase";
-import { failPost, isDuplicateRow, retryPostLater, SENT_FROM_STATES } from "../../../lib/discord-posts";
+import { failPost, giveBackPost, isDuplicateRow, retryPostLater, SENT_FROM_STATES } from "../../../lib/discord-posts";
 import { fetchAllPages } from "../../../lib/fetch-all-pages";
 import { readByIds } from "../../../lib/read-by-ids";
 import { clearProblems } from "./problems";
@@ -16,7 +16,8 @@ export type DiscordAlertPost = Database["public"]["Tables"]["discord_alert_posts
 //
 // A post is 'sending', then 'live' with its message. The stream's end sets
 // ended_at, and once the message says so the post is 'ended'. claimAlertPosts()
-// hands out the posts to send again and the ones to end.
+// hands out the posts to send again and the ones to end. attempts counts the
+// tries since we last knew that the message isn't in Discord.
 
 // ---------------------------------------------------------------------------
 // Targets, for the dashboard. Every read and write is scoped to the guild.
@@ -69,7 +70,11 @@ export async function createAlertTarget(client: DBClient, guildId: string, input
   return data;
 }
 
-/** Null when the target is gone. A target that is switched on again only counts streams that start after that. */
+/**
+ * Null when the target is gone. A target that is switched on again only counts
+ * streams that start after that. With another channel, an alert that couldn't
+ * go out is tried again right away.
+ */
 export async function updateAlertTarget(
   client: DBClient,
   guildId: string,
@@ -88,7 +93,19 @@ export async function updateAlertTarget(
     .select()
     .maybeSingle();
   if (error) throw error;
+  if (data && data.channel_id !== current.channel_id) await wakeWaitingPosts(client, id);
   return data;
+}
+
+/** The posts of a target that aren't in Discord, and that wait for a later try. */
+async function wakeWaitingPosts(client: DBClient, targetId: string): Promise<void> {
+  const { error } = await client
+    .from("discord_alert_posts")
+    .update({ next_attempt_at: new Date().toISOString() })
+    .eq("target_id", targetId)
+    .eq("state", "sending")
+    .eq("attempts", 0);
+  if (error) throw error;
 }
 
 /** Its open post stays and ends with the stream. */
@@ -251,7 +268,7 @@ export async function moveAlertPost(
   return data;
 }
 
-/** Posts to send again, to end, or that were given up just now: `state` says which. See claim_discord_alert_posts(). */
+/** Posts to send ('sending') or to end ('live'), also in servers where nothing new starts. See claim_discord_alert_posts(). */
 export async function claimAlertPosts(client: DBClient, limit = 50): Promise<DiscordAlertPost[]> {
   const { data, error } = await client.rpc("claim_discord_alert_posts", { p_limit: limit });
   if (error) throw error;
@@ -291,6 +308,13 @@ export async function saveAlertPostDetails(
 /** Tries a post, or the end of one, again from `at`. */
 export const retryAlertPostLater = (client: DBClient, id: string, at: Date): Promise<void> =>
   retryPostLater(client, "discord_alert_posts", { id }, at);
+
+/** Sends a post from `at`, as if for the first time: it certainly isn't in Discord. So it can also go to another channel. */
+export const giveBackAlertPost = (
+  client: DBClient,
+  { id, attempts, channel_id }: Pick<DiscordAlertPost, "id" | "attempts" | "channel_id">,
+  at: Date,
+): Promise<void> => giveBackPost(client, "discord_alert_posts", { id }, { attempts, channel_id }, at);
 
 /** Gives up sending a post. */
 export const failAlertPost = (client: DBClient, id: string): Promise<void> => failPost(client, "discord_alert_posts", { id });

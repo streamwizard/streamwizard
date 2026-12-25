@@ -32,6 +32,7 @@ export async function reconcileOpenTickets(client: Client<true>): Promise<void> 
           id: ref.ticketId,
           guild_id: guild.id,
           opener_discord_user_id: ref.openerId,
+          form_discord_user_id: ref.formOwnerId,
           category: ref.categorySlug,
         });
       } catch (error) {

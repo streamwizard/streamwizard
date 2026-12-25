@@ -21,6 +21,7 @@ const UNIQUE: Partial<Record<TableName, UniqueKey[]>> = {
   discord_server_problems: [{ columns: ["guild_id", "feature", "code", "subject_id"] }],
   discord_blocked_servers: [{ columns: ["guild_id"] }],
   discord_stat_channels: [{ columns: ["channel_id"] }],
+  discord_ticket_panels: [{ columns: ["guild_id", "name"] }],
   discord_role_grants: [{ columns: ["source_key"] }],
   discord_role_rules: [
     // A rule without a tier counts as one tier.
@@ -83,7 +84,8 @@ function compare(a: unknown, b: unknown): number {
  * guild_id, unless the row holds it already.
  *
  * `active_discord_servers` answers the servers in `tables` that have their
- * switch on and no removed_at or access_lost_at. Other functions answer what
+ * switch on and no removed_at or access_lost_at, and `linked_discord_users`
+ * who has a row in discord_viewer_links. Other functions answer what
  * is in `answers`, and a list in there can be filtered, ordered and paged like
  * a table; `calls` has each call with its arguments.
  */
@@ -254,13 +256,16 @@ export function createServerTestClient(tables: Partial<Record<TableName, TestRow
         (feature === undefined || (embed(server, "discord_server_settings") as TestRow | null)?.[`${feature}_enabled`] === true),
     );
 
+  const linkedAmong = (ids: string[]) =>
+    (tables.discord_viewer_links ?? []).map((link) => String(link.discord_user_id)).filter((id) => ids.includes(id));
+
   const client = {
     from: (table: TableName) => query(() => tables[table] ?? [], table),
     rpc: (name: string, args: TestRow = {}) => {
       calls.push({ name, args });
       if (name === "active_discord_servers") return query(() => activeServers(args.p_feature), null);
-      const data = answers[name] ?? null;
-      if (Array.isArray(data)) return query(() => data, null);
+      const data = name === "linked_discord_users" ? linkedAmong(args.p_discord_user_ids as string[]) : (answers[name] ?? null);
+      if (Array.isArray(data) && name !== "linked_discord_users") return query(() => data, null);
       return Object.assign(Promise.resolve({ data, error: null }), { single: async () => ({ data, error: null }) });
     },
   } as unknown as SupabaseClient<Database>;

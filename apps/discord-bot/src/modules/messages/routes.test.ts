@@ -16,7 +16,7 @@ const { general } = bot.idsIn(GUILD);
 let server: Row;
 
 /** One request of the dashboard, after its token was checked. */
-async function ask(name: "publishMessage" | "deleteMessage", { guildId = GUILD, id = ID, json = {} }: { guildId?: string; id?: string; json?: unknown } = {}) {
+async function ask(name: "publishMessage" | "takeDownMessage" | "deleteMessage", { guildId = GUILD, id = ID, json = {} }: { guildId?: string; id?: string; json?: unknown } = {}) {
   const route = FEATURES.flatMap(({ serverRoutes = [] }) => serverRoutes).find(({ path }) => path === SERVER_ROUTES[name].path);
   if (!route) throw new Error(`Nothing answers ${name}`);
   return route.answer({ client, guildId, id, json });
@@ -60,15 +60,19 @@ test("a server that has ended can clean up, but gets nothing new", async () => {
   server.has_plan = false;
   dropServerAccess(GUILD);
   expect((await publish()).body).toMatchObject({ code: "ended" });
-  expect(await ask("deleteMessage")).toEqual({ status: 200, body: { ok: true } });
+  expect(await ask("takeDownMessage")).toEqual({ status: 200, body: { ok: true } });
   expect(postsIn(general)).toEqual([]);
+  expect(rowsOf("discord_built_messages")).toMatchObject([{ channel_id: null, message_ids: [], published: null }]);
+  expect(await ask("deleteMessage")).toEqual({ status: 200, body: { ok: true } });
   expect(rowsOf("discord_built_messages")).toEqual([]);
 });
 
 test("a server the bot isn't in, and our own, aren't for these routes", async () => {
   bot.inServer(bot.OWN_SERVER);
   for (const guildId of [bot.OWN_SERVER, "90000000000000009"]) {
-    expect((await ask("deleteMessage", { guildId })).body).toMatchObject({ code: "not_in_server" });
+    for (const name of ["takeDownMessage", "deleteMessage"] as const) {
+      expect((await ask(name, { guildId })).body).toMatchObject({ code: "not_in_server" });
+    }
     expect((await ask("publishMessage", { guildId, json: { channelId: general } })).body).toMatchObject({ code: "not_in_server" });
   }
 });

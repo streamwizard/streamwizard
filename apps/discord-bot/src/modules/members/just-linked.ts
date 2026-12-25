@@ -1,23 +1,13 @@
-import { DiscordAPIError, RESTJSONErrorCodes, type Client, type Guild } from "discord.js";
+import type { Client, Guild } from "discord.js";
 import { supabase } from "@repo/supabase";
 import { listActiveServerIds } from "@repo/supabase/queries/discord/servers/servers";
 import { addServerViewer } from "@repo/supabase/queries/discord/servers/viewers";
 import { atMost } from "@/lib/at-most";
+import { findMember } from "@/lib/find-member";
 import { expectMissedMembers, inLine } from "./linked-viewers";
 
 /** Over everybody who links at the moment, so the bot's other requests get through. */
 const fiveAtOnce = atMost(5);
-
-async function isMember(guild: Guild, discordUserId: string): Promise<boolean> {
-  try {
-    // From memory when the bot knows them.
-    await guild.members.fetch(discordUserId);
-    return true;
-  } catch (error) {
-    if (error instanceof DiscordAPIError && error.code === RESTJSONErrorCodes.UnknownMember) return false;
-    throw error;
-  }
-}
 
 /**
  * Somebody just linked their Twitch account: adds them to the streamers'
@@ -40,7 +30,7 @@ export async function addLinkedViewer(client: Client, discordUserId: string, onA
     try {
       // Asked while in line, so somebody who leaves in between isn't added after that.
       await inLine(guild, async () => {
-        if ((await isMember(guild, discordUserId)) && (await addServerViewer(supabase, guild.id, discordUserId))) onAdded(guild);
+        if ((await findMember(guild, discordUserId)) && (await addServerViewer(supabase, guild.id, discordUserId))) onAdded(guild);
       });
     } catch (error) {
       expectMissedMembers(guild);

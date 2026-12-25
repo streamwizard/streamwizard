@@ -4,6 +4,7 @@ import {
   createTicketPanel,
   deleteTicketPanel,
   getTicketPanel,
+  isPanelNameTaken,
   listTicketPanels,
   recordTicketPanelPost,
   updateTicketPanel,
@@ -46,6 +47,18 @@ describe("ticket panels", () => {
     });
     expect(made).toMatchObject({ guild_id: "two", name: "Orders", category_ids: ["c1"] });
     expect(await listTicketPanels(client, "two")).toHaveLength(2);
+  });
+
+  it("have a name of their own in a server", async () => {
+    const { client } = setUp();
+    const refusal = async (write: Promise<unknown>) => write.then(() => null, (error: unknown) => error);
+    const input = { name: "help", panel: {}, category_ids: [] };
+    expect(isPanelNameTaken(await refusal(createTicketPanel(client, "one", input)))).toBe(true);
+    expect(isPanelNameTaken(await refusal(updateTicketPanel(client, "one", "shop", { name: "help" })))).toBe(true);
+    expect(await refusal(createTicketPanel(client, "two", input))).toBeNull();
+    for (const error of [null, new Error("db down"), { code: "23514", message: "discord limit reached: max_ticket_panels" }]) {
+      expect(isPanelNameTaken(error)).toBe(false);
+    }
   });
 
   it("can't be read, changed or deleted by another server", async () => {

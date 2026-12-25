@@ -46,12 +46,12 @@ async function readPanel(guildId: string, panelId: string) {
   invalidateTicketConfig(guildId);
   const [panel, { settings, categories }] = await Promise.all([getTicketPanel(supabase, guildId, panelId), getTicketConfig(guildId)]);
   if (!panel) return GONE;
-  if (!settings?.enabled) return refuse("other", "Tickets are off in this server. Switch them on, then publish the panel.");
-  if (!ticketsReady(settings)) return refuse("other", "Pick the role that answers tickets first, then publish the panel.");
+  if (!settings?.enabled) return refuse("other", "Tickets are off in this server. Switch them on, then post the panel.");
+  if (!ticketsReady(settings)) return refuse("other", "Pick the role that answers tickets first, then post the panel.");
   const design = readPanelDesign(panel);
-  if (!design) return refuse("design", "The bot can't read this panel. Save it again, then publish it.");
+  if (!design) return refuse("design", "The bot can't read this panel. Save it again.");
   const offered = categoriesOnPanel(panel, categories);
-  if (offered.length === 0) return refuse("design", "Choose at least one ticket category that is switched on, then publish the panel.");
+  if (offered.length === 0) return refuse("design", "Nobody can pick anything on this panel. Choose a subject that is switched on, then save the panel again.");
   return { ok: true, panel, design, rows: panelRows(design, offered, panelControlIds(panelId)) } as const;
 }
 
@@ -73,7 +73,7 @@ async function publish({ guild, panelId, channelId, userId }: PublishPanelInput)
     });
   } catch (error) {
     reportError(error, "discord-bot ticket panels: save", { guildId: guild.id });
-    return refuse("other", `The panel is in #${channel.name}, but saving that here failed. Delete it in Discord, then publish it again.`);
+    return refuse("other", `The panel is in #${channel.name}, but saving that here failed. Delete it in Discord, then post it again.`);
   }
   if (!isThere) {
     // Somebody deleted the panel in the meantime, and nothing knows where it is any more.

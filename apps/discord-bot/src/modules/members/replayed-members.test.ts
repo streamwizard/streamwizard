@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, expect, it, setSystemTime, spyOn } from "bun:test";
-import { PermissionFlagsBits, Status, type Client } from "discord.js";
+import { PermissionFlagsBits, Status, type APIGuildMember, type Client } from "discord.js";
 import * as bot from "@/test/fake-bot";
 import { rowsOf } from "@/test/fake-database";
 import { linkServer } from "@/test/fill-server";
@@ -17,6 +17,7 @@ let sleeps = 0;
 
 const { inviteTracker } = await import("@/modules/invites/live-tracker");
 const { dropServerAccess } = await import("@/modules/servers/access");
+const { noteWhoWaits } = await import("./rules-screen");
 
 /** Until nobody waits for anything any more. Waiting takes no time. */
 async function done(): Promise<void> {
@@ -118,6 +119,16 @@ it("gives the role to who got through the rules during the break", async () => {
   await done();
   expect(roleGivenTo()).toEqual([]);
   await afterBreak(() => send("GUILD_MEMBER_UPDATE", bot.memberPayload(SERVER, bot.NEWCOMER_ID, { pending: false })));
+  expect(roleGivenTo()).toEqual([bot.NEWCOMER_ID]);
+});
+
+it("gives it too when the bot only knows from the member list that they waited", async () => {
+  bot.servers.get(SERVER)!.members.set(bot.NEWCOMER_ID, []);
+  noteWhoWaits(client.guilds.cache.get(SERVER)!, [{ ...bot.memberPayload(SERVER, bot.NEWCOMER_ID), pending: true } as unknown as APIGuildMember]);
+  await afterBreak(() => {
+    send("GUILD_MEMBER_UPDATE", bot.memberPayload(SERVER, bot.NEWCOMER_ID, { pending: false }));
+    send("GUILD_MEMBER_UPDATE", bot.memberPayload(SERVER, bot.OTHER_ID, { pending: false, nick: "Other" }));
+  });
   expect(roleGivenTo()).toEqual([bot.NEWCOMER_ID]);
 });
 

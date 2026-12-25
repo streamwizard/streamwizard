@@ -47,9 +47,9 @@ export async function watchRoles(guild: Guild): Promise<void> {
 
   const holders = watched.get(guild.id) ?? new RoleHolders();
   watched.set(guild.id, holders);
-  const added = holders.watch(roleIds);
-  if (added.length === 0) return;
-  twoListsAtOnce(() => holders.fill(added, memberPages(guild))).catch((error: unknown) => {
+  const toRead = holders.watch(roleIds);
+  if (!toRead) return;
+  twoListsAtOnce(() => holders.fill(toRead, memberPages(guild))).catch((error: unknown) => {
     reportWorkflowError(error, "member list", guild.id);
     if (watched.get(guild.id) === holders) tryAgainAt.set(guild.id, Date.now() + AGAIN_MS);
   });
@@ -89,7 +89,7 @@ export function memberChanged(guildId: string, member: Pick<APIGuildMember, "use
     if (!server) return;
     const triggers = await knownTriggers();
     const wanted = changes.filter((change) => workflowsFor(server, triggers, change) && serverMay(guildId, changeOf[change.change]));
-    if (wanted.length > 0) await tenLooksAtOnce(() => handInChanges(server, { id: member.user.id, name: nameOf(member) }, wanted, at, late));
+    if (wanted.length > 0) await handInChanges(server, { id: member.user.id, name: nameOf(member) }, wanted, at, late);
   });
 }
 
@@ -97,10 +97,12 @@ async function handInChanges(server: WorkflowServer, member: { id: string; name:
   const { guild, broadcasterId } = server;
   // What we changed ourselves never starts a workflow: it could be the change a
   // workflow made. A failed read throws, and then nothing starts either.
-  const ours = await findOwnRoleChanges(
-    supabase,
-    { guildId: guild.id, discordUserId: member.id, roleIds: changes.map(({ roleId }) => roleId) },
-    late ? new Date(at.getTime() - LONGEST_BREAK_MS) : at,
+  const ours = await tenLooksAtOnce(() =>
+    findOwnRoleChanges(
+      supabase,
+      { guildId: guild.id, discordUserId: member.id, roleIds: changes.map(({ roleId }) => roleId) },
+      late ? new Date(at.getTime() - LONGEST_BREAK_MS) : at,
+    ),
   );
   for (const { roleId, change } of changes) {
     // Not there any more: the role was deleted, nobody took it off them.

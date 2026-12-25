@@ -56,6 +56,6 @@ export function tellReplayedMembers(client: Client<true>): void {
   client.ws.on(GatewayDispatchEvents.GuildMemberUpdate, (data: GatewayGuildMemberUpdateDispatchData, shardId) => {
     const guild = silent(data.guild_id, shardId);
     const pending = guild?.members.cache.get(data.user.id)?.pending ?? null;
-    if (guild && pending) run(guild, later(guild, data.user.id, (member) => welcomeAfterRules({ pending }, member)));
+    if (guild) run(guild, later(guild, data.user.id, (member) => welcomeAfterRules({ pending }, member)));
   });
 }

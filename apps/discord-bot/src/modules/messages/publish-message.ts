@@ -41,7 +41,7 @@ async function publish({ guild, id, channelId, userId }: PublishInput): Promise<
   const row = await getBuiltMessage(supabase, guild.id, id);
   if (!row) return refuse("not_found", "That message was deleted. Reload the page.");
   const design = parseBuiltMessage(row.draft);
-  if (!design) return refuse("design", "The bot can't read this message. Save it again, then publish it.");
+  if (!design) return refuse("design", "The bot can't read this message. Save it again, then post it.");
 
   const { refused, posted } = await postDesign({ guild, what: "message", postedAt: row, userId, channelId, design });
   if (!posted) return refused;
@@ -63,22 +63,40 @@ const explainNotSaved = (channelName: string, changedInPlace: boolean): Refused 
   refuse(
     "other",
     changedInPlace
-      ? `The message in #${channelName} is changed, but saving that here failed. Publish it again.`
-      : `The message is in #${channelName}, but saving that here failed. Delete it in Discord before you publish it again, or it's there twice.`,
+      ? `The message in #${channelName} is changed, but saving that here failed. Update it once more.`
+      : `The message is in #${channelName}, but saving that here failed. Delete it in Discord before you post it again, or it's there twice.`,
   );
 
-export type DeleteResult = { ok: true } | Refused;
+/** Also `ok` when somebody already deleted the message or the row. */
+export type RemoveResult = { ok: true } | Refused;
 
-/** Takes the message out of Discord and deletes the row. One that somebody already deleted doesn't stand in the way. */
-export const deleteMessage = async (input: MessageOfServer): Promise<DeleteResult> => (await alone(input.id, () => remove(input))) ?? BUSY;
-
-async function remove({ guild, id }: MessageOfServer): Promise<DeleteResult> {
+/** Takes the message out of Discord, and then does the rest: with nothing left there, nobody needs to know where it was. */
+async function takeOut({ guild, id }: MessageOfServer, rest: () => Promise<RemoveResult>): Promise<RemoveResult> {
   const row = await getBuiltMessage(supabase, guild.id, id);
   if (!row) return { ok: true };
+  return (await takeDownDesign({ guild, what: "message", postedAt: row })) ?? rest();
+}
 
-  const refused = await takeDownDesign({ guild, what: "message", postedAt: row });
-  if (refused) return refused;
+/** Takes the message out of Discord. The row stays, as a draft that can be posted again. */
+export const takeDownMessage = async (input: MessageOfServer): Promise<RemoveResult> =>
+  (await alone(input.id, () => takeOut(input, () => makeDraft(input)))) ?? BUSY;
 
+async function makeDraft({ guild, id }: MessageOfServer): Promise<RemoveResult> {
+  try {
+    await saveAfterSend(() => recordBuiltMessagePublication(supabase, guild.id, id, null));
+  } catch (error) {
+    reportError(error, "discord-bot messages: save", { guildId: guild.id });
+    return refuse("other", "The message is out of Discord, but saving that here failed. Take it out once more.");
+  }
+  forgetServerButtons(guild.id);
+  return { ok: true };
+}
+
+/** Takes the message out of Discord and deletes the row. */
+export const deleteMessage = async (input: MessageOfServer): Promise<RemoveResult> =>
+  (await alone(input.id, () => takeOut(input, () => deleteRow(input)))) ?? BUSY;
+
+async function deleteRow({ guild, id }: MessageOfServer): Promise<RemoveResult> {
   // Its timed messages go with the row, but what was wrong with them is kept apart from it.
   for (const schedule of await listMessageSchedules(supabase, guild.id)) {
     if (schedule.message_id === id) await clearProblems(supabase, { guildId: guild.id, feature: "messages", subjectId: schedule.id });

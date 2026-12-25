@@ -27,7 +27,7 @@ function list() {
 
 async function watching(...members: APIGuildMember[]): Promise<RoleHolders> {
   const holders = new RoleHolders();
-  await holders.fill(holders.watch(new Set([VIP])), (async function* () { yield members; })());
+  await holders.fill(holders.watch(new Set([VIP]))!, (async function* () { yield members; })());
   return holders;
 }
 
@@ -57,7 +57,7 @@ describe("while the list is being read", () => {
   test("only somebody who was on a page, or whose roles an event told, counts", async () => {
     const holders = new RoleHolders();
     const { read, page, end } = list();
-    const done = holders.fill(holders.watch(new Set([VIP])), read);
+    const done = holders.fill(holders.watch(new Set([VIP]))!, read);
     await page(member("10"), member("11", VIP));
     expect(holders.update("10", [VIP])).toEqual([{ roleId: VIP, change: "gained" }]);
     expect(holders.update("11", [])).toEqual([{ roleId: VIP, change: "lost" }]);
@@ -75,7 +75,7 @@ describe("while the list is being read", () => {
   test("somebody who left isn't put back by an older page", async () => {
     const holders = new RoleHolders();
     const { read, page, end } = list();
-    const done = holders.fill(holders.watch(new Set([VIP])), read);
+    const done = holders.fill(holders.watch(new Set([VIP]))!, read);
     holders.set("20", []);
     await page(member("20", VIP));
     await end();
@@ -85,27 +85,42 @@ describe("while the list is being read", () => {
 
   test("a second role doesn't make the bot forget the first", async () => {
     const holders = await watching(member("1", VIP, MOD));
-    expect(holders.watch(new Set([VIP, MOD]))).toEqual([MOD]);
+    expect(holders.watch(new Set([VIP, MOD]))?.roleIds).toEqual([MOD]);
+    expect(holders.watch(new Set([VIP, MOD]))).toBeNull();
     expect(holders.update("1", [])).toEqual([{ roleId: VIP, change: "lost" }]);
   });
 
   test("a list that can't be read is given up, and read anew the next time", async () => {
     const holders = new RoleHolders();
     const { read, page, fail } = list();
-    const done = holders.fill(holders.watch(new Set([VIP])), read);
+    const done = holders.fill(holders.watch(new Set([VIP]))!, read);
     // Handled here, before it is awaited.
     const outcome = done.catch((error: Error) => error.message);
     await page(member("1"));
     await fail(new Error("no answer"));
     expect(await outcome).toBe("no answer");
     expect(holders.update("1", [VIP])).toEqual([]);
-    expect(holders.watch(new Set([VIP]))).toEqual([VIP]);
+    expect(holders.watch(new Set([VIP]))?.roleIds).toEqual([VIP]);
+  });
+
+  test("a role that isn't needed any more, or is needed again, doesn't leave the others unread", async () => {
+    const holders = new RoleHolders();
+    const both = holders.watch(new Set([VIP, MOD]))!;
+    // Saved twice before the list was asked for.
+    holders.watch(new Set([MOD]));
+    const again = holders.watch(new Set([VIP, MOD]))!;
+    expect(again.roleIds).toEqual([VIP]);
+    const members = [member("1"), member("2", VIP, MOD)];
+    await holders.fill(both, (async function* () { yield members; })());
+    await holders.fill(again, (async function* () { yield members; })());
+    expect(holders.update("1", [VIP, MOD])).toEqual([MOD, VIP].map((roleId) => ({ roleId, change: "gained" })));
+    expect(holders.update("2", [])).toEqual([MOD, VIP].map((roleId) => ({ roleId, change: "lost" })));
   });
 
   test("stops when nobody needs it any more", async () => {
     const holders = new RoleHolders();
     const { read, page, asked } = list();
-    const done = holders.fill(holders.watch(new Set([VIP])), read);
+    const done = holders.fill(holders.watch(new Set([VIP]))!, read);
     await page(member("1"));
     holders.watch(new Set());
     await page(member("2"));

@@ -1,21 +1,24 @@
 import { beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import {
   BOT_ID,
+  discordAnswers,
   gateway,
   idsIn,
   inServer,
   memberPayload,
+  membersWith,
   NEWCOMER_ID,
   reported,
   resetBot,
   sent,
   servers,
   settle,
+  startQuietBot,
 } from "@/test/fake-bot";
 import { outage, rowsOf, writes } from "@/test/fake-database";
+import { letEmbed, messageAnswers, posted, refusal, resetMessages } from "@/test/fake-messages";
 import { createMessage, type ButtonsDraft, type EmbedDraft } from "@repo/discord-message";
 import type { Client, GuildMember } from "discord.js";
-import { letEmbed, membersWith, posted, refusing, resetChannels, startQuietBot } from "./fake-channels";
 
 const { memberJoined, memberThroughRules, gotThroughRules, checkWelcome } = await import("./arrivals");
 const { checkJoinRole } = await import("./join-role");
@@ -64,7 +67,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await settle();
   resetBot();
-  resetChannels();
+  resetMessages();
   forgetKnownProblems(SERVER);
   forgetTakenRoles(SERVER);
   inServer(SERVER);
@@ -183,7 +186,7 @@ describe("the join role", () => {
 
   test("is marked as our own change before it is given", async () => {
     let markedFirst = false;
-    refusing.with = (method, path) => {
+    messageAnswers.with = (method, path) => {
       if (method === "PUT" && path.includes("/roles/"))
         markedFirst = rowsOf("discord_role_marks").some((row) => row.role_id === ids.memberRole);
       return null;
@@ -235,7 +238,7 @@ describe("the join role", () => {
   });
 
   test("a welcome still goes out when the role can't be given", async () => {
-    refusing.with = (_method, path) => (path.includes("/roles/") ? { status: 403, code: 50013 } : null);
+    messageAnswers.with = (_method, path) => (path.includes("/roles/") ? refusal(403, 50013) : null);
     await memberJoined(join(), settings({ join_role_enabled: true }));
     expect(posted).toHaveLength(1);
     expect(problems()).toEqual(["join_role:bot_cannot_manage_roles"]);
@@ -266,14 +269,14 @@ describe("what the streamer has to put right", () => {
   });
 
   test("a deleted channel is a problem, and an answer that says nothing isn't", async () => {
-    refusing.with = (method, path) =>
-      method === "GET" && path === `/channels/${SERVER}98` ? { status: 404, code: 10003 } : null;
+    const usual = discordAnswers.with;
+    discordAnswers.with = (method, path) => (path === `/channels/${SERVER}98` ? refusal(404, 10003) : (usual?.(method, path) ?? null));
     await memberJoined(join(), settings({ welcome_channel_id: `${SERVER}98` }));
     expect(problems()).toEqual(["welcome:channel_gone"]);
 
     rowsOf("discord_server_problems").length = 0;
     forgetKnownProblems(SERVER);
-    refusing.with = (method) => (method === "POST" ? { status: 500, code: 0 } : null);
+    messageAnswers.with = (method) => (method === "POST" ? refusal(500, 0) : null);
     await memberJoined(join(), settings());
     expect(problems()).toEqual([]);
     expect(reported).toHaveLength(1);
@@ -295,13 +298,13 @@ describe("what the streamer has to put right", () => {
 
   test("a problem is written once, and goes with the next welcome that works", async () => {
     const guild = client.guilds.cache.get(SERVER)!;
-    refusing.with = (method) => (method === "POST" ? { status: 403, code: 50013 } : null);
+    messageAnswers.with = (method) => (method === "POST" ? refusal(403, 50013) : null);
     await memberJoined(join(), settings());
     expect(problems()).toEqual(["welcome:missing_permission"]);
     await memberJoined(join(), settings());
     expect(writes.filter((line) => line.endsWith("discord_server_problems"))).toHaveLength(1);
 
-    refusing.with = null;
+    messageAnswers.with = null;
     await memberJoined(join(), settings());
     expect(problems()).toEqual([]);
 

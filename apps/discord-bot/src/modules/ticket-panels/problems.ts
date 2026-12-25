@@ -11,9 +11,9 @@ const DETAILS = {
   discord_category_gone: "The Discord category for the ticket channels was deleted. Pick another one.",
   discord_category_full: "The Discord category for the ticket channels is full: it holds 50 channels. Close some tickets, or pick another one.",
   missing_permission: "The bot can't make ticket channels.",
-  panel_gone: "This panel isn't in Discord any more. Publish it again.",
-  panel_empty: "This panel has no category that people can pick. Choose at least one that is switched on, then publish it again.",
-  panel_unreadable: "The bot can't read this panel. Save it again, then publish it.",
+  panel_gone: "This panel isn't in Discord any more. Save it again to post it.",
+  panel_empty: "Nobody can pick anything on this panel. Choose a subject that is switched on, then save the panel again.",
+  panel_unreadable: "The bot can't read this panel. Save it again.",
 } as const;
 
 export type TicketProblemCode = keyof typeof DETAILS;

@@ -42,6 +42,21 @@ describe("InviteLedger", () => {
     expect(answers(decided)).toEqual([["bob", null]]);
   });
 
+  it("doesn't take a missing link for used up by somebody whose use can be in the first list already", () => {
+    const ledger = new InviteLedger();
+    ledger.join(person("ann", 1), T + 900);
+    look(ledger, 1000, link("bio", 5), link("few", 0, 2));
+    // Only bob came through this one, and then it was deleted with one use left.
+    ledger.join(person("bob", 2), T + 2500);
+    ledger.linkDeleted("few", T + 3000);
+    const { decided, crowd } = look(ledger, 3600, link("bio", 5));
+    expect({ answers: answers(decided), crowd }).toEqual({ answers: [["bob", null]], crowd: null });
+    // From here on everybody is certain again.
+    ledger.linkMade(link("once", 0, 1), T + 5000);
+    ledger.join(person("cas", 3), T + 10_000);
+    expect(answers(look(ledger, 11_100, link("bio", 5)).decided)).toEqual([["cas", "once"]]);
+  });
+
   it("knows a link that was made and used up between two lists", () => {
     const ledger = new InviteLedger();
     look(ledger, 0);

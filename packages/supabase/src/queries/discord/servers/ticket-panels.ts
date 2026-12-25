@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../../types/supabase";
+import { isDuplicateRow } from "../../../lib/discord-posts";
 import { clearProblems } from "./problems";
 
 type DBClient = SupabaseClient<Database>;
@@ -48,7 +49,16 @@ export async function getTicketPanel(
   return data;
 }
 
-/** One too many for the plan throws (isDiscordLimitError). */
+/**
+ * Whether a panel wasn't saved because the server has one with that name
+ * already. Capitals and spaces around it don't count. Two at once can't both
+ * get the name either.
+ */
+export function isPanelNameTaken(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "code" in error && isDuplicateRow({ code: String(error.code) });
+}
+
+/** One too many for the plan throws (isDiscordLimitError), and so does a name that is taken (isPanelNameTaken). */
 export async function createTicketPanel(
   client: DBClient,
   guildId: string,
@@ -63,7 +73,7 @@ export async function createTicketPanel(
   return data;
 }
 
-/** Null when it is gone. What is in Discord only changes when the bot publishes the panel. */
+/** Null when it is gone. A name that is taken throws (isPanelNameTaken). What is in Discord only changes when the bot publishes the panel. */
 export async function updateTicketPanel(
   client: DBClient,
   guildId: string,

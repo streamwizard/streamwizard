@@ -6,7 +6,7 @@ export type Row = Record<string, unknown>;
 type Filter = (row: Row) => boolean;
 
 /** Database functions that only read. Every other one counts as a write. */
-const READING_FUNCTIONS = new Set(["active_discord_servers", "discord_limits_for_user"]);
+const READING_FUNCTIONS = new Set(["active_discord_servers", "discord_limits_for_user", "linked_discord_users"]);
 
 /** Every table, by name. Tests put rows in and read them back. */
 export const tables: Record<string, Row[]> = {};
@@ -83,6 +83,7 @@ function callFunction(name: string, args: Row, query: URLSearchParams): unknown 
   if (functions[name]) return functions[name](args) ?? null;
   if (name === "active_discord_servers") return selectRows(activeServers(args.p_feature), query);
   if (name === "discord_limits_for_user") return { max_servers: 3 };
+  if (name === "linked_discord_users") return rowsOf("discord_viewer_links").map((row) => row.discord_user_id).filter((id) => (args.p_discord_user_ids as unknown[]).includes(id));
   return null;
 }
 

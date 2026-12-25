@@ -11,6 +11,7 @@ import {
   type ArchivedMessage,
 } from "@repo/supabase/queries/tickets/archive";
 import { ticketFilesPrefix } from "@repo/supabase/queries/tickets/purged-files";
+import type { DiscordTicket } from "@repo/supabase/queries/tickets/tickets";
 import { reportError } from "@repo/sentry";
 import { env } from "@/lib/env";
 import { displayNameOf } from "@/lib/server-log/refs";
@@ -45,10 +46,11 @@ interface TicketRef {
 }
 
 /** What the reconcile also needs, to tell staff's messages from the opener's. */
-interface ReconciledTicket extends TicketRef {
-  opener_discord_user_id: string;
+interface ReconciledTicket extends TicketRef, TicketPeople {
   category: string;
 }
+
+type TicketPeople = Pick<DiscordTicket, "opener_discord_user_id" | "form_discord_user_id">;
 
 /** Mutable: how many images of this ticket have an R2 copy so far. */
 export interface ImageBudget {
@@ -110,6 +112,14 @@ export const isSmallImage = (attachment: Pick<Attachment, "contentType" | "size"
 /** Whether a message counts as ticket activity: someone wrote it, not a bot, a webhook or Discord itself. */
 export const isPersonsMessage = (message: Message): boolean => !message.author.bot && !message.webhookId && !message.system;
 
+/**
+ * Whether the opener, or whoever the ticket was opened for, deleted their
+ * account, which emptied the bot's posts in the archive. The card in Discord
+ * still holds the form, so the bot's posts aren't copied again.
+ */
+export const botPostsRemoved = (ticket: TicketPeople): boolean =>
+  ticket.opener_discord_user_id === "deleted" || ticket.form_discord_user_id === null;
+
 /** Whether the author counts as staff for response metrics. The opener never does, whatever their roles. */
 export async function wroteAsStaff(message: Message<true>, ticket: { openerId: string; categorySlug: string }): Promise<boolean> {
   if (message.author.id === ticket.openerId) return false;
@@ -166,7 +176,8 @@ export async function toArchivedMessage(ticket: TicketRef, message: Message, bud
  */
 export async function reconcileTicketTranscript(channel: TextChannel, ticket: ReconciledTicket): Promise<number> {
   const [messages, archived] = await Promise.all([fetchAllMessages(channel), listArchivedMessageIds(supabase, ticket.id)]);
-  const missing = messages.filter((message) => !archived.has(message.id));
+  const withoutBots = botPostsRemoved(ticket);
+  const missing = messages.filter((message) => !archived.has(message.id) && !(withoutBots && message.author.bot));
 
   if (missing.length > 0) {
     // Images already copied count against the cap; the rest of the budget goes to the gap.

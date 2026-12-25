@@ -22,6 +22,7 @@ function deps(overrides: Partial<AccountDeleterDeps> = {}): AccountDeleterDeps {
     getTwitchUserId: async () => null,
     getDiscordUserId: async () => null,
     listDiscordServers: async () => SERVERS,
+    dropOwnServerRow: async () => false,
     listObsInstances: async () => [],
     deleteTicketFiles: step("their own ticket files"),
     deleteUserData: step("data"),
@@ -29,6 +30,7 @@ function deps(overrides: Partial<AccountDeleterDeps> = {}): AccountDeleterDeps {
     revokeTwitchToken: step("twitch token"),
     deleteEventSubSubscriptions: step("eventsub"),
     leaveDiscord: step("leave our server"),
+    ownGuildId: "ours",
     leaveDiscordServer: async ({ guildId, givenRoles }) => {
       steps.push(`leave ${guildId}, ${givenRoles.length} roles`);
     },
@@ -107,6 +109,40 @@ describe("the account's own Discord servers", () => {
   it("don't stop the user's own deletion", async () => {
     expect(await run({ listDiscordServers: fails("db down") })).toEqual({ status: "deleted", failedSteps: ["discord_servers"] });
     expect(steps).toEqual(["their own ticket files", "assets/u1/", "data", "auth"]);
+  });
+
+  it("never include our own, even when a row says so", async () => {
+    const listDiscordServers = async () => [...SERVERS, { guildId: "ours", botIsIn: true, givenRoles: [] }];
+    const dropOwnServerRow = async (userId: string, guildId: string) => {
+      steps.push(`drop the row of ${guildId} from ${userId}`);
+      return true;
+    };
+    for (const reason of ["requested", "admin"] as const) {
+      steps = [];
+      reported = [];
+      expect(await run({ listDiscordServers, dropOwnServerRow }, reason)).toEqual({ status: "deleted", failedSteps: [] });
+      // The data delete would take everything of our server along with that row.
+      expect(steps[0]).toBe("drop the row of ours from u1");
+      expect(steps.filter((step) => step.includes("ours"))).toHaveLength(1);
+      expect(reported).toEqual([{ context: "accounts.delete: own_server", extra: { userId: "u1", guildId: "ours" } }]);
+    }
+  });
+
+  it("can't be told apart from our own when that row can't be dropped, so nothing is touched", async () => {
+    // Also when the servers couldn't be listed.
+    const down = { listDiscordServers: fails("db down"), dropOwnServerRow: fails("db down") };
+    await expect(run(down)).rejects.toThrow("db down");
+    expect(steps).toEqual([]);
+  });
+
+  it("wait for the last check before anything changes", async () => {
+    const dropOwnServerRow = async () => {
+      steps.push("drop");
+      return true;
+    };
+    const options = { reason: "inactive", revokeTwitch: true, stillDue: async () => false } as const;
+    expect(await createAccountDeleter(deps({ dropOwnServerRow }))("u1", options)).toEqual({ status: "no_longer_due" });
+    expect(steps).toEqual([]);
   });
 
   it("are left before a data delete that fails, so the next run finds them and leaves again", async () => {

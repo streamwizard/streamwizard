@@ -7,11 +7,9 @@ import {
   linkServer,
   listActiveServerIds,
   listActiveServers,
-  listOpenServers,
   listServersOfUser,
   markServerRemoved,
   markServerReturned,
-  restartServersOfUser,
   setAccessLost,
   unblockServer,
 } from "./servers";
@@ -101,14 +99,6 @@ describe("lists of servers", () => {
     expect((await listActiveServers(client, { userId: "bob" })).map((row) => row.server.guild_id)).toEqual(["bobs"]);
   });
 
-  it("keeps ended servers in the open ones, and drops the ones the bot left", async () => {
-    const { client } = setUp([server("one"), server("ended", { access_lost_at: LONG_AGO }), server("gone", { removed_at: LONG_AGO })]);
-    expect((await listOpenServers(client)).map((row) => [row.server.guild_id, row.state])).toEqual([
-      ["ended", "ended"],
-      ["one", "active"],
-    ]);
-  });
-
   it("shows an account its removed servers too, but nobody else's", async () => {
     const { client } = setUp([
       server("one"),
@@ -131,9 +121,18 @@ describe("who has a server", () => {
     expect(calls).toEqual([
       {
         name: "link_discord_server",
-        args: { p_guild_id: "one", p_user_id: "ann", p_name: "One", p_added_by_discord_user_id: "d1", p_icon_hash: undefined },
+        args: {
+          p_guild_id: "one",
+          p_user_id: "ann",
+          p_name: "One",
+          p_added_by_discord_user_id: "d1",
+          p_icon_hash: undefined,
+          p_files_deleted: false,
+        },
       },
     ]);
+    await linkServer(client, link, { filesDeleted: true });
+    expect(calls[1]?.args.p_files_deleted).toBe(true);
   });
 
   it("goes on for the same account when the bot is back, and knows no account for a new server", async () => {
@@ -174,24 +173,14 @@ describe("a server that starts again", () => {
     expect(calls).toEqual([{ name: "restart_discord_posting", args: { p_guild_id: "one" } }]);
   });
 
-  it("restarts the servers of one account that the bot is still in", async () => {
-    const { client, tables, calls } = setUp([
-      server("one", { ended_at: LONG_AGO }),
-      server("gone", { ended_at: LONG_AGO, removed_at: LONG_AGO }),
-      server("bobs", { user_id: "bob", ended_at: LONG_AGO }),
-    ]);
-    await restartServersOfUser(client, "ann");
-    expect(calls.map((call) => call.args.p_guild_id)).toEqual(["one"]);
-    expect(tables.discord_servers?.map((row) => row.ended_at)).toEqual([null, LONG_AGO, LONG_AGO]);
-  });
-
-  it("moves the posting points when staff lift a block", async () => {
-    const { client, tables, calls } = setUp([server("one")]);
+  it("goes on from now when staff lift a block, and a later end counts from its own day", async () => {
+    const { client, tables, calls } = setUp([server("one", { ended_at: LONG_AGO }), server("other", { ended_at: LONG_AGO })]);
     await blockServer(client, { guildId: "one", blockedBy: "staff", reason: "spam" });
     await blockServer(client, { guildId: "one", blockedBy: "staff", reason: "more spam" });
     expect(tables.discord_blocked_servers).toMatchObject([{ guild_id: "one", reason: "more spam" }]);
     await unblockServer(client, "one");
     expect(tables.discord_blocked_servers).toEqual([]);
-    expect(calls.map((call) => call.name)).toEqual(["restart_discord_posting"]);
+    expect(calls).toEqual([{ name: "restart_discord_posting", args: { p_guild_id: "one" } }]);
+    expect(tables.discord_servers?.map((row) => row.ended_at)).toEqual([null, LONG_AGO]);
   });
 });

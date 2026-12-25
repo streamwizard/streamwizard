@@ -70,16 +70,20 @@ export interface BuiltMessagePublication {
   message_ids: string[];
 }
 
-/** The bot's write after a publish: what it sent and where. */
+/** The bot's write after a publish: what it sent and where. Null once it took the message out of Discord: a draft again. */
 export async function recordBuiltMessagePublication(
   client: DBClient,
   guildId: string,
   id: string,
-  publication: BuiltMessagePublication,
+  publication: BuiltMessagePublication | null,
 ): Promise<void> {
   const { error } = await client
     .from("discord_built_messages")
-    .update({ ...publication, published_at: new Date().toISOString() })
+    .update(
+      publication
+        ? { ...publication, published_at: new Date().toISOString() }
+        : { published: null, channel_id: null, message_ids: [], published_at: null },
+    )
     .eq("guild_id", guildId)
     .eq("id", id);
 

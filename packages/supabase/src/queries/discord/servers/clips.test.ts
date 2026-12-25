@@ -11,6 +11,7 @@ import {
   listPostedClips,
   markClipPosted,
   openClipPost,
+  takeBackClipPost,
   updateClipRule,
 } from "./clips";
 
@@ -186,6 +187,17 @@ describe("posts", () => {
       ["a", "posted", "m1"],
       ["b", "sending", undefined],
     ]);
+  });
+
+  it("are for the rule to post again when the clip certainly isn't in Discord, unless somebody else is sending it by now", async () => {
+    const row = (id: string, values: TestRow) => ({ rule_id: "r1", twitch_clip_id: id, state: "sending", attempts: 1, created_at: NOW, ...values });
+    const { client } = createServerTestClient({
+      discord_clip_posts: [row("a", {}), row("b", { attempts: 2 }), row("c", { state: "posted" })],
+      clips: ["a", "b", "c"].map((id) => clip(id, "2027-03-09T00:00:00Z")),
+    });
+    expect(await listClipsToPost(client, active())).toEqual([]);
+    for (const id of ["a", "b", "c"]) await takeBackClipPost(client, { rule_id: "r1", twitch_clip_id: id, attempts: 1 });
+    expect(ids(await listClipsToPost(client, active()))).toEqual(["a"]);
   });
 
   it("lists what a server really posted, newest first, also when the clip is gone", async () => {

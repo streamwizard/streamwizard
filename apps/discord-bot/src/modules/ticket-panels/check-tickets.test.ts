@@ -2,10 +2,10 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { ChannelType, PermissionFlagsBits } from "discord.js";
 import * as bot from "@/test/fake-bot";
 import { rowsOf } from "@/test/fake-database";
-import { postsIn, refusal } from "@/test/fake-messages";
-import { addPanel, categoryIdIn, joinStreamerServer, panelIdIn, problemsIn, resetPanelTest, startPanelBot, takeFromBot } from "./test-support";
+import { deletePosts, postsIn, refusal } from "@/test/fake-messages";
+import { addPanel, categoryIdIn, joinStreamerServer, panelIdIn, problemsIn, resetPanelTest, takeFromBot } from "./test-support";
 
-const client = await startPanelBot();
+const client = await bot.startBot();
 const { checkTickets } = await import("./check-tickets");
 const { publishPanel } = await import("./publish-panel");
 const { invalidateTicketConfig } = await import("@/lib/tickets/config");
@@ -93,7 +93,7 @@ describe("a panel in Discord", () => {
   test("that somebody deleted there", async () => {
     addPanel(GUILD);
     await postPanel();
-    postsIn(ids.general).length = 0;
+    deletePosts(ids.general);
     expect(await check()).toEqual([`panel_gone ${PANEL}`]);
   });
 

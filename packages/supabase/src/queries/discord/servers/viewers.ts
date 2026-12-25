@@ -135,6 +135,22 @@ export async function countServerViewers(client: DBClient, guildId: string): Pro
   return count ?? 0;
 }
 
+/** So a big server's member list isn't one request of several megabytes. */
+const MEMBERS_PER_REQUEST = 10_000;
+
+/** Which of these Discord accounts are linked. For a member list of any length. */
+async function linkedAmong(client: DBClient, discordUserIds: string[]): Promise<string[]> {
+  const linked: string[] = [];
+  for (let from = 0; from < discordUserIds.length; from += MEMBERS_PER_REQUEST) {
+    const { data, error } = await client.rpc("linked_discord_users", {
+      p_discord_user_ids: discordUserIds.slice(from, from + MEMBERS_PER_REQUEST),
+    });
+    if (error) throw error;
+    linked.push(...data);
+  }
+  return linked;
+}
+
 /** Somebody left a server. Their roles are up to releaseLeaverGrants(). */
 export async function removeServerViewer(client: DBClient, guildId: string, discordUserId: string): Promise<void> {
   const { error } = await client
@@ -173,11 +189,10 @@ export async function syncServerViewers(
     memberIds,
   );
 
-  const linked = await readByIds(
+  const joined = await linkedAmong(
+    client,
     memberIds.filter((id) => !known.has(id)),
-    (ids) => client.from("discord_viewer_links").select("discord_user_id").in("discord_user_id", ids),
   );
-  const joined = linked.map((link) => link.discord_user_id);
 
   if (joined.length > 0) {
     const { error } = await client.from("discord_server_viewers").upsert(

@@ -1,6 +1,7 @@
 import { createServerLeaver } from "@repo/discord-api";
 import { supabase } from "@repo/supabase";
 import { listOwnedDiscordServers } from "@repo/supabase/queries/accounts/discord-servers";
+import { markRoleChanges } from "@repo/supabase/queries/discord/servers/role-marks";
 import { getServer } from "@repo/supabase/queries/discord/servers/servers";
 import { env } from "@/lib/env";
 import { getServerAccess } from "../access";
@@ -19,6 +20,11 @@ export async function leaveServer(guildId: string): Promise<void> {
   const server = await getServer(supabase, guildId);
   const owned = server ? await listOwnedDiscordServers(supabase, server.user_id) : [];
   const givenRoles = owned.find((entry) => entry.guildId === guildId)?.givenRoles ?? [];
-  const leave = createServerLeaver({ ownGuildId: env.DISCORD_GUILD_ID, botToken: env.DISCORD_BOT_TOKEN, rolesBudgetMs: ROLES_BUDGET_MS });
+  const leave = createServerLeaver({
+    ownGuildId: env.DISCORD_GUILD_ID,
+    botToken: env.DISCORD_BOT_TOKEN,
+    markRoles: (change) => markRoleChanges(supabase, change),
+    rolesBudgetMs: ROLES_BUDGET_MS,
+  });
   await leave({ guildId, givenRoles });
 }

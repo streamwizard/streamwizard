@@ -311,7 +311,7 @@ export async function openClipPost(
   return data;
 }
 
-/** Posts to send again ('sending') and the ones given up just now ('failed'). See claim_discord_clip_posts(). */
+/** Posts whose sender stopped halfway or got no answer. See claim_discord_clip_posts(). */
 export async function claimClipPosts(client: DBClient, limit = 50): Promise<DiscordClipPost[]> {
   const { data, error } = await client.rpc("claim_discord_clip_posts", { p_limit: limit });
   if (error) throw error;
@@ -330,5 +330,21 @@ export async function markClipPosted(client: DBClient, post: ClipPostKey, messag
 export const retryClipPostLater = (client: DBClient, post: ClipPostKey, at: Date): Promise<void> =>
   retryPostLater(client, "discord_clip_posts", keyOf(post), at);
 
+/**
+ * The clip certainly isn't in Discord: its row goes, so the rule posts it again
+ * in its turn (listClipsToPost). Not once somebody else claimed it: they may be
+ * sending it now.
+ */
+export async function takeBackClipPost(client: DBClient, post: ClipPostKey & Pick<DiscordClipPost, "attempts">): Promise<void> {
+  const { error } = await client
+    .from("discord_clip_posts")
+    .delete()
+    .match(keyOf(post))
+    .eq("state", "sending")
+    .eq("attempts", post.attempts);
+  if (error) throw error;
+}
+
+/** Never posts it. */
 export const failClipPost = (client: DBClient, post: ClipPostKey): Promise<void> =>
   failPost(client, "discord_clip_posts", keyOf(post));

@@ -25,11 +25,8 @@ export interface ActiveDiscordServer {
   broadcasterId: string | null;
 }
 
-export interface OpenDiscordServer extends ActiveDiscordServer {
+export interface DiscordServerState extends ActiveDiscordServer {
   state: "active" | "ended";
-}
-
-export interface DiscordServerState extends OpenDiscordServer {
   limits: DiscordPlanLimits;
 }
 
@@ -71,6 +68,17 @@ export async function listActiveServerIds(client: DBClient, feature?: DiscordSer
   return new Set(rows.map((row) => row.guild_id));
 }
 
+/** Whether a server may start things. False for every server that isn't a streamer's. */
+export async function isServerActive(client: DBClient, guildId: string): Promise<boolean> {
+  const { data, error } = await client
+    .rpc("active_discord_servers")
+    .select("guild_id")
+    .eq("guild_id", guildId)
+    .maybeSingle();
+  if (error) throw error;
+  return data !== null;
+}
+
 /**
  * What the bot may do in a server, with everything needed to do it. Null for a
  * server that isn't a streamer's, and for one the bot is no longer in.
@@ -86,14 +94,13 @@ export async function getServerState(client: DBClient, guildId: string): Promise
   if (!data) return null;
 
   const { discord_server_settings: settings, ...server } = data;
-  const [active, limits, broadcasterIds] = await Promise.all([
-    client.rpc("active_discord_servers").select("guild_id").eq("guild_id", guildId).maybeSingle(),
+  const [isActive, limits, broadcasterIds] = await Promise.all([
+    isServerActive(client, guildId),
     getDiscordLimitsForUser(client, server.user_id),
     readBroadcasterIds(client, [server.user_id]),
   ]);
-  if (active.error) throw active.error;
   return {
-    state: active.data ? "active" : "ended",
+    state: isActive ? "active" : "ended",
     server,
     settings,
     limits,
@@ -132,18 +139,6 @@ export async function listActiveServers(
   return withBroadcasters(client, rows);
 }
 
-/** Every streamer's server the bot is in, active or ended: what is running there still has to finish. */
-export async function listOpenServers(client: DBClient): Promise<OpenDiscordServer[]> {
-  const [rows, active] = await Promise.all([
-    fetchAllPages((from, to) =>
-      client.from("discord_servers").select(WITH_SETTINGS).is("removed_at", null).order("guild_id").range(from, to),
-    ),
-    listActiveServerIds(client),
-  ]);
-  const servers = await withBroadcasters(client, rows);
-  return servers.map((open) => ({ state: active.has(open.server.guild_id) ? "active" : "ended", ...open }));
-}
-
 async function listServers(client: DBClient, userId?: string): Promise<ListedDiscordServer[]> {
   const [rows, active] = await Promise.all([
     fetchAllPages((from, to) => {
@@ -175,8 +170,8 @@ export const listAllServers = (client: DBClient): Promise<ListedDiscordServer[]>
 /**
  *   linked             the server is theirs (new, or theirs already)
  *   own_other_account  the bot works there for another account: refuse
- *   needs_cleanup      another account had it. Delete its ticket files and its
- *                      data (deleteServerData with onlyIfGone), then link again
+ *   needs_cleanup      another account had it. Delete its ticket files
+ *                      (serverTicketFilesPrefix), then link with filesDeleted
  *   blocked            staff switched the bot off for this server
  */
 export type LinkServerResult = "linked" | "own_other_account" | "needs_cleanup" | "blocked";
@@ -194,14 +189,22 @@ export interface ServerLink {
  * Gives a server to an account. Check first with Discord that this person may
  * manage it, and that it isn't StreamWizard's own server: the database knows
  * neither. One server too many for the plan throws (isDiscordLimitError).
+ *
+ * With `filesDeleted` everything an earlier account saved there is deleted in
+ * the same go. Roles the bot gave for that account come off soon after.
  */
-export async function linkServer(client: DBClient, link: ServerLink): Promise<LinkServerResult> {
+export async function linkServer(
+  client: DBClient,
+  link: ServerLink,
+  { filesDeleted = false }: { filesDeleted?: boolean } = {},
+): Promise<LinkServerResult> {
   const { data, error } = await client.rpc("link_discord_server", {
     p_guild_id: link.guildId,
     p_user_id: link.userId,
     p_name: link.name,
     p_added_by_discord_user_id: link.addedByDiscordUserId,
     p_icon_hash: link.iconHash ?? undefined,
+    p_files_deleted: filesDeleted,
   });
   if (error) throw error;
   return data as LinkServerResult;
@@ -283,20 +286,10 @@ export async function setAccessLost(client: DBClient, guildId: string, lost: boo
 }
 
 /**
- * After an account got its plan or its access back: its servers go on from
- * now. The clean-up (syncEndedServers) does the same for a change nobody saw.
+ * One server that may start things again: it goes on from now, and when it
+ * ends again the days are counted from then. The clean-up (syncEndedServers)
+ * does the same for a change nobody saw.
  */
-export async function restartServersOfUser(client: DBClient, userId: string): Promise<void> {
-  const { data, error } = await client
-    .from("discord_servers")
-    .select("guild_id")
-    .eq("user_id", userId)
-    .is("removed_at", null);
-  if (error) throw error;
-  for (const { guild_id: guildId } of data) await restartServer(client, guildId);
-}
-
-/** One server that may start things again. */
 export async function restartServer(client: DBClient, guildId: string): Promise<void> {
   await restartPosting(client, guildId);
   const { error } = await client.from("discord_servers").update({ ended_at: null }).eq("guild_id", guildId);
@@ -336,7 +329,7 @@ export async function blockServer(
 }
 
 export async function unblockServer(client: DBClient, guildId: string): Promise<void> {
-  await restartPosting(client, guildId);
+  await restartServer(client, guildId);
   const { error } = await client.from("discord_blocked_servers").delete().eq("guild_id", guildId);
   if (error) throw error;
 }

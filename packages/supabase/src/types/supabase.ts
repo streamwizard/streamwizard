@@ -8691,6 +8691,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      discord_recap_ended_at: {
+        Args: { p_stream_ids: string[] }
+        Returns: string
+      }
       emit_platform_event: {
         Args: {
           p_actor_user_id?: string
@@ -8893,6 +8897,7 @@ export type Database = {
       link_discord_server: {
         Args: {
           p_added_by_discord_user_id: string
+          p_files_deleted?: boolean
           p_guild_id: string
           p_icon_hash?: string
           p_name: string
@@ -8908,6 +8913,10 @@ export type Database = {
           p_twitch_user_id: string
         }
         Returns: boolean
+      }
+      linked_discord_users: {
+        Args: { p_discord_user_ids: string[] }
+        Returns: string[]
       }
       list_banned_accounts_due: {
         Args: { p_limit: number }
@@ -9110,6 +9119,10 @@ export type Database = {
       save_discord_invite_crowd: {
         Args: { p_guild_id: string; p_joined_at: string[]; p_links: Json }
         Returns: boolean
+      }
+      save_discord_recap_part: {
+        Args: { p_guild_id: string; p_stream_id: string }
+        Returns: undefined
       }
       save_overlay_scene: {
         Args: {

@@ -6,6 +6,7 @@ import {
   endAlertPosts,
   endAlertPostsOfServer,
   failAlertPost,
+  giveBackAlertPost,
   listActiveTargetsOf,
   listFollowedChannels,
   listOpenAlertPosts,
@@ -82,6 +83,18 @@ describe("targets", () => {
     expect(tables.discord_alert_targets?.[0]?.post_from).toBe(NOW);
   });
 
+  it("tries what couldn't go out again right away when another channel is picked", async () => {
+    const LATER = "2027-03-01T12:14:00.000Z";
+    const waits = (id: string, values: TestRow = {}) =>
+      post(id, { target_id: "t1", stream_id: id, state: "sending", message_id: null, attempts: 0, next_attempt_at: LATER, ...values });
+    const { client, tables } = withTargets(target("t1"));
+    tables.discord_alert_posts = [waits("p1"), waits("other", { target_id: "t2" }), waits("maybe there", { attempts: 2 }), waits("live", { state: "live" })];
+    await updateAlertTarget(client, "one", "t1", { text: "Hi", channel_id: "c1" });
+    expect(tables.discord_alert_posts.map((row) => row.next_attempt_at)).toEqual([LATER, LATER, LATER, LATER]);
+    await updateAlertTarget(client, "one", "t1", { channel_id: "c2" });
+    expect(tables.discord_alert_posts.map((row) => row.next_attempt_at)).toEqual([NOW, LATER, LATER, LATER]);
+  });
+
   it("can't change or delete a target through another server", async () => {
     const { client, tables } = withTargets(target("t1"));
     expect(await updateAlertTarget(client, "two", "t1", { text: "Hi" })).toBeNull();
@@ -148,6 +161,17 @@ describe("a new post", () => {
     await failAlertPost(client, "p1");
     await failAlertPost(client, "p2");
     expect(tables.discord_alert_posts?.map((row) => row.state)).toEqual(["failed", "live"]);
+  });
+
+  it("starts over when it certainly isn't in Discord, unless somebody else is sending it by now", async () => {
+    const claimed = { state: "sending", message_id: null, claimed_at: NOW };
+    const { client, tables } = withPosts(post("p1", { ...claimed, attempts: 1 }), post("p2", { ...claimed, attempts: 2 }));
+    const at = new Date("2027-03-01T12:15:00.000Z");
+    for (const id of ["p1", "p2"]) await giveBackAlertPost(client, { id, attempts: 1, channel_id: "c9" }, at);
+    expect(tables.discord_alert_posts).toMatchObject([
+      { state: "sending", attempts: 0, channel_id: "c9", claimed_at: null, next_attempt_at: at.toISOString() },
+      { state: "sending", attempts: 2, claimed_at: NOW },
+    ]);
   });
 });
 

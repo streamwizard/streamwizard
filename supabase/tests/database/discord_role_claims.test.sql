@@ -4,7 +4,7 @@
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(19);
+SELECT plan(24);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('5d500000-0000-4000-8000-0000000000a1', 'discord-roles-a@test.local', '{"provider":"email"}', '{}'),
@@ -28,13 +28,13 @@ CREATE SEQUENCE pg_temp.roles;
 CREATE FUNCTION pg_temp.grant_role(
   p_name text, p_state text, p_guild integer DEFAULT 1, p_discord text DEFAULT '9551', p_twitch text DEFAULT 'swtest-1',
   p_role text DEFAULT NULL, p_source text DEFAULT 'reward', p_already_had boolean DEFAULT NULL,
-  p_expires interval DEFAULT NULL, p_give_before interval DEFAULT '30 days'
+  p_expires interval DEFAULT NULL, p_give_before interval DEFAULT '30 days', p_rule uuid DEFAULT NULL
 ) RETURNS void LANGUAGE sql AS $$
   INSERT INTO public.discord_role_grants
-    (guild_id, discord_user_id, twitch_user_id, role_id, source, source_key, state, already_had, attempts, expires_at, give_before)
+    (guild_id, discord_user_id, twitch_user_id, role_id, source, source_key, state, already_had, attempts, expires_at, give_before, rule_id)
   VALUES ('95500000000000000' || p_guild, p_discord, p_twitch, coalesce(p_role, nextval('pg_temp.roles')::text), p_source,
     'role-test:' || p_name, p_state, p_already_had, CASE WHEN p_state IN ('active', 'take') THEN 1 ELSE 0 END,
-    now() + p_expires, now() + p_give_before)
+    now() + p_expires, now() + p_give_before, p_rule)
 $$;
 CREATE FUNCTION pg_temp.claimed(p_limit integer DEFAULT 50, p_per_server integer DEFAULT 25) RETURNS SETOF text LANGUAGE sql AS $$
   SELECT substr(source_key, 11) || ': ' || state FROM public.claim_discord_role_grants(p_limit, p_per_server) ORDER BY source_key
@@ -87,6 +87,29 @@ SELECT results_eq(
 SELECT ok(prosrc ~ 'g\.expires_at <= now\(\)\s+FOR UPDATE SKIP LOCKED', 'a grant that gets more days at this moment is left for the next round')
 FROM pg_proc WHERE oid = 'public.claim_discord_role_grants(integer, integer)'::regprocedure;
 
+-- Roles for Twitch that nothing asks for any more --------------------------------------------
+-- Servers 1 and 3 have a rule for followers. The switch of 3 is off.
+
+DELETE FROM public.discord_role_grants WHERE source_key LIKE 'role-test:%';
+INSERT INTO public.discord_role_rules (id, guild_id, kind, role_id) VALUES
+  ('5d500000-0000-4000-8000-0000000000c1', '955000000000000001', 'follower', '70'),
+  ('5d500000-0000-4000-8000-0000000000c3', '955000000000000003', 'follower', '70');
+UPDATE public.discord_server_settings SET twitch_roles_enabled = true WHERE guild_id = '955000000000000001';
+SELECT pg_temp.grant_role('a the rule asks for it', 'give', p_role => '70', p_source => 'twitch', p_rule => '5d500000-0000-4000-8000-0000000000c1');
+SELECT pg_temp.grant_role('b the rule gives another role now', 'give', p_role => '71', p_source => 'twitch', p_rule => '5d500000-0000-4000-8000-0000000000c1');
+SELECT pg_temp.grant_role('c the rule is gone', 'give', p_role => '72', p_source => 'twitch');
+SELECT pg_temp.grant_role('d the switch is off', 'give', 3, p_role => '70', p_source => 'twitch', p_rule => '5d500000-0000-4000-8000-0000000000c3');
+SELECT pg_temp.grant_role('e the rule is gone, the role is on', 'give', p_role => '73', p_source => 'twitch', p_already_had => false);
+SELECT pg_temp.grant_role('f a reward, the rule is gone', 'give', p_role => '74');
+SELECT results_eq('SELECT pg_temp.claimed()',
+  $$VALUES ('a the rule asks for it: give'), ('e the rule is gone, the role is on: take'), ('f a reward, the rule is gone: give')$$,
+  'a role for Twitch is only given while its rule asks for it');
+SELECT results_eq(
+  $$SELECT pg_temp.state_of(name) FROM unnest(ARRAY['b the rule gives another role now', 'c the rule is gone', 'd the switch is off']) name$$,
+  ARRAY['deleted', 'deleted', 'deleted'], 'and does not wait for a rule that comes back');
+DELETE FROM public.discord_role_rules WHERE guild_id LIKE '95500000000000000_';
+UPDATE public.discord_server_settings SET twitch_roles_enabled = false WHERE guild_id = '955000000000000001';
+
 -- Two reasons for the same role -----------------------------------------------------------
 
 DELETE FROM public.discord_role_grants WHERE source_key LIKE 'role-test:%';
@@ -103,6 +126,17 @@ SELECT results_eq('SELECT pg_temp.claimed()', $$VALUES ('b the other starts: giv
 SELECT is(pg_temp.state_of('a one reason ends'), 'take', 'taking waits for how that ends');
 UPDATE public.discord_role_grants SET state = 'done' WHERE source_key = 'role-test:b the other starts';
 SELECT results_eq('SELECT pg_temp.claimed()', $$VALUES ('a one reason ends: take')$$, 'and is not forgotten');
+
+-- The first reason found the role there. Somebody took it off, and we gave it for the second.
+DELETE FROM public.discord_role_grants WHERE source_key LIKE 'role-test:%';
+SELECT pg_temp.grant_role('a had it by hand', 'active', p_role => '79', p_already_had => true);
+SELECT pg_temp.grant_role('b ours, ends first', 'take', p_role => '79', p_already_had => false);
+SELECT pg_temp.grant_role('c had another one by hand', 'active', p_role => '80', p_already_had => true);
+SELECT is_empty('SELECT pg_temp.claimed()', 'the role stays on for the first reason');
+SELECT results_eq($$SELECT substr(source_key, 11), already_had FROM public.discord_role_grants WHERE state = 'active' ORDER BY 1$$,
+  $$VALUES ('a had it by hand', false), ('c had another one by hand', true)$$, 'and is ours from now on');
+SELECT public.end_discord_role_grants(p_guild_id => '955000000000000001') \gset ignored_
+SELECT results_eq('SELECT pg_temp.claimed()', $$VALUES ('a had it by hand: take')$$, 'so it comes off with the last reason');
 
 -- One large server doesn't hold up the others -----------------------------------------------
 

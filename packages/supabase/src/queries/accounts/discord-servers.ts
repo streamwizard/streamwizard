@@ -43,6 +43,22 @@ async function listGivenRoles(client: SupabaseClient<Database>, guildId: string)
   return [...roles.values()];
 }
 
+/**
+ * Takes a server off an account without its tickets and settings. For
+ * StreamWizard's own: deleteServerData() is the one for a streamer's. False
+ * when the server isn't in their name.
+ */
+export async function dropServerRow(client: SupabaseClient<Database>, userId: string, guildId: string): Promise<boolean> {
+  const { data, error } = await client
+    .from("discord_servers")
+    .delete()
+    .eq("guild_id", guildId)
+    .eq("user_id", userId)
+    .select("guild_id");
+  if (error) throw error;
+  return data.length > 0;
+}
+
 /** The folder with the files of every ticket in a server: ticketFilesPrefix() puts each ticket's own folder in it. */
 export function serverTicketFilesPrefix(guildId: string): string {
   return `discord-tickets/${guildId}/`;

@@ -309,7 +309,9 @@ async function openTicket(
   // Again, now that it counts: the form can sit open for minutes, and a
   // double-click submits twice. The second submit waits here for the first.
   const attempt = `${guild.id}:${opener.id}`;
-  const refusal = await serialised(attempt, async () => {
+  const refusal = await inTurn(attempt, async () => {
+    // Asked when it is this attempt's turn: the one before it may have just got through.
+    if (reserved.has(attempt)) return "Your ticket is being opened. Give it a second.";
     const reason = await whyNot(context, category);
     if (!reason) reserved.add(attempt);
     return reason;
@@ -319,8 +321,17 @@ async function openTicket(
     return;
   }
 
+  const create = () => createTicketChannel(interaction, context, category, form, parent);
   try {
-    await createTicketChannel(interaction, context, category, form, parent);
+    if (category.total_limit === null) {
+      await create();
+      return;
+    }
+    // A limit for everybody together: one at a time, and each counts the ticket of the one before.
+    await inTurn(`${guild.id}/${category.slug}`, async () => {
+      const full = await whyNot(context, category);
+      await (full ? finish(interaction, full) : create());
+    });
   } finally {
     reserved.delete(attempt);
   }
@@ -332,10 +343,10 @@ async function openTicket(
 const queues = new Map<string, Promise<unknown>>();
 const reserved = new Set<string>();
 
-async function serialised<T>(key: string, task: () => Promise<T>): Promise<T | string> {
+/** Runs `task` after every earlier one with the same key. */
+async function inTurn<T>(key: string, task: () => Promise<T>): Promise<T> {
   const previous = queues.get(key) ?? Promise.resolve();
-  // Asked when it is this attempt's turn: the one before it may have just got through.
-  const run = previous.catch(() => {}).then(async () => (reserved.has(key) ? "Your ticket is being opened. Give it a second." : await task()));
+  const run = previous.catch(() => {}).then(task);
   queues.set(key, run);
   try {
     return await run;

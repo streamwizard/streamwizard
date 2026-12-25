@@ -88,6 +88,9 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON public.discord_invite_links, public.disc
 -- also draw the line between two crowds in another place). Unless every one of
 -- these joins is there and still free, nothing is saved and the answer is false:
 -- those people stay unknown.
+--
+-- With one link for all of them it's clear who used it, only later than their
+-- joins were saved (Discord gave no answer for a while). Then it's their link.
 CREATE FUNCTION public.save_discord_invite_crowd(p_guild_id text, p_joined_at timestamptz[], p_links jsonb)
 RETURNS boolean
 LANGUAGE plpgsql
@@ -96,6 +99,7 @@ SET search_path = ''
 AS $$
 DECLARE
   v_crowd_at CONSTANT timestamptz := (SELECT max(moment) FROM unnest(p_joined_at) moment);
+  v_codes CONSTANT text[] := ARRAY(SELECT jsonb_object_keys(p_links));
   v_joins bigint[];
 BEGIN
   IF cardinality(p_joined_at) IS DISTINCT FROM (SELECT sum(people::integer) FROM jsonb_each_text(p_links) l(code, people)) THEN
@@ -112,9 +116,16 @@ BEGIN
     RETURN false;
   END IF;
 
+  IF cardinality(v_codes) = 1 THEN
+    UPDATE public.discord_invite_joins SET code = v_codes[1] WHERE id = ANY (v_joins);
+    RETURN true;
+  END IF;
+
   UPDATE public.discord_invite_joins SET crowd_at = v_crowd_at WHERE id = ANY (v_joins);
-  INSERT INTO public.discord_invite_crowds (guild_id, code, crowd_at, people)
-    SELECT p_guild_id, l.code, v_crowd_at, l.people::integer FROM jsonb_each_text(p_links) l(code, people);
+  -- Two crowds can end in the same millisecond.
+  INSERT INTO public.discord_invite_crowds AS known (guild_id, code, crowd_at, people)
+    SELECT p_guild_id, l.code, v_crowd_at, l.people::integer FROM jsonb_each_text(p_links) l(code, people)
+    ON CONFLICT (guild_id, code, crowd_at) DO UPDATE SET people = known.people + EXCLUDED.people;
   RETURN true;
 END;
 $$;

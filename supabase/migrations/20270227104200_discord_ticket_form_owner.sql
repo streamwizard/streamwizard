@@ -57,7 +57,7 @@ FROM (
        WHERE e.ticket_id = o.id AND e.type = 'opened' AND e.actor_discord_id IS DISTINCT FROM o.created_by_discord_user_id
        ORDER BY e.created_at LIMIT 1),
       (SELECT substring(m.content FROM '^<@([0-9]+)>') FROM public.discord_ticket_messages m
-       WHERE m.ticket_id = o.id AND m.author_is_bot AND public.is_ticket_form_post(m.embeds, '[]')
+       WHERE m.ticket_id = o.id AND m.author_is_bot AND public.is_ticket_form_post(m.embeds, '[]') AND m.content LIKE '<@%'
        ORDER BY m.created_at LIMIT 1))
     END,
     o.opener_discord_user_id) AS discord_user_id
@@ -66,12 +66,11 @@ FROM (
 ) f
 WHERE f.id = t.id;
 
--- Whoever handed their ticket over and deleted their account before this still
--- has their form on it: it goes now. Their account is gone when the timeline no
--- longer names who opened the ticket and the card doesn't say that staff did.
--- The attachment lists stay, like in 20270224100000: they are the only record of
--- the copies in the bucket, which go with the ticket's folder 12 months after it
--- closed.
+-- Tickets that were handed over by somebody who deleted their account before
+-- this: their form goes now too. It was them when the timeline no longer names
+-- who opened the ticket and the card doesn't say that staff did. The attachment
+-- lists stay, like in 20270224100000: they are the only record of the copies in
+-- the bucket, which go with the ticket's folder 12 months after it closed.
 UPDATE public.discord_tickets t
 SET form_discord_user_id = 'deleted', form_user_id = NULL
 WHERE EXISTS (SELECT 1 FROM public.discord_ticket_events e WHERE e.ticket_id = t.id AND e.type = 'transferred')
@@ -79,7 +78,7 @@ WHERE EXISTS (SELECT 1 FROM public.discord_ticket_events e WHERE e.ticket_id = t
               WHERE e.ticket_id = t.id AND e.type = 'opened' AND e.actor_discord_id IS NULL AND e.actor_name = 'Deleted user')
   AND EXISTS (SELECT 1 FROM public.discord_ticket_messages m
               WHERE m.ticket_id = t.id AND m.author_is_bot AND public.is_ticket_form_post(m.embeds, '[]')
-                AND m.content NOT LIKE '%Opened by <@%> on their behalf.%');
+                AND m.content LIKE '<@%' AND m.content NOT LIKE '%Opened by <@%> on their behalf.%');
 UPDATE public.discord_ticket_events e SET detail = e.detail - ARRAY['from', 'to']
 FROM public.discord_tickets t
 WHERE t.id = e.ticket_id AND t.form_discord_user_id = 'deleted' AND e.type = 'renamed';

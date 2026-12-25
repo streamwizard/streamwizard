@@ -1,9 +1,9 @@
 import { beforeAll, beforeEach, expect, test } from "bun:test";
-import { BOT_ID, discordAnswers, idsIn, inServer, NEWCOMER_ID, OWNER_ID, resetBot, settle } from "@/test/fake-bot";
+import { BOT_ID, discordAnswers, idsIn, inServer, NEWCOMER_ID, OWNER_ID, resetBot, settle, startQuietBot } from "@/test/fake-bot";
 import { rowsOf } from "@/test/fake-database";
+import { letEmbed, messageAnswers, posted, refusal, resetMessages } from "@/test/fake-messages";
 import { createMessage } from "@repo/discord-message";
 import type { Client, Guild } from "discord.js";
-import { letEmbed, posted, refusing, resetChannels, startQuietBot } from "./fake-channels";
 
 const { testWelcome } = await import("./test-welcome");
 
@@ -28,7 +28,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await settle();
   resetBot();
-  resetChannels();
+  resetMessages();
   inServer(SERVER);
   letEmbed(SERVER, true);
   await settle();
@@ -94,10 +94,10 @@ test.each([NEWCOMER_ID, null])("without the person who added the bot, it welcome
 
 test("a no from Discord is an answer too", async () => {
   save();
-  refusing.with = (method) => (method === "POST" ? { status: 403, code: 50013 } : null);
+  messageAnswers.with = (method) => (method === "POST" ? refusal(403, 50013) : null);
   await expect(testWelcome(guild, OWNER_ID)).rejects.toMatchObject({ code: "channel" });
-  refusing.with = (method) => (method === "POST" ? { status: 400, code: 50035 } : null);
+  messageAnswers.with = (method) => (method === "POST" ? refusal(400, 50035) : null);
   await expect(testWelcome(guild, OWNER_ID)).rejects.toMatchObject({ code: "design" });
-  refusing.with = (method) => (method === "POST" ? { status: 401, code: 0 } : null);
+  messageAnswers.with = (method) => (method === "POST" ? refusal(401, 0) : null);
   await expect(testWelcome(guild, OWNER_ID)).rejects.not.toHaveProperty("name", "BotRefusalError");
 });

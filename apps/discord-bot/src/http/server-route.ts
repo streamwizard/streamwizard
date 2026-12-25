@@ -93,6 +93,19 @@ export interface ServerCall<Body> {
   id: string;
 }
 
+/** A route that takes something away, for a server the bot is in. Cleaning up also works in one without a plan. */
+export function cleanUpRoute<Body, Answer extends object>(
+  route: ContractRoute<Body, Answer>,
+  run: (call: ServerCall<Body>) => Promise<Answer>,
+): ServerRoute {
+  return anyStateRoute(route, async ({ client, guildId, body, id }) => {
+    const access = await getServerAccess(guildId);
+    const guild = client.guilds.cache.get(guildId);
+    if (!guild || access.kind === "own" || access.kind === "none") throw new BotRefusalError("not_in_server", NOT_IN_SERVER);
+    return run({ guild, access, body, id });
+  });
+}
+
 /**
  * A route that starts something new, so only for an active server the bot is
  * in. The switch of a feature isn't checked: posting a ticket panel or a test
@@ -102,11 +115,8 @@ export function serverRoute<Body, Answer extends object>(
   route: ContractRoute<Body, Answer>,
   run: (call: ServerCall<Body>) => Promise<Answer>,
 ): ServerRoute {
-  return anyStateRoute(route, async ({ client, guildId, body, id }) => {
-    const access = await getServerAccess(guildId);
-    const guild = client.guilds.cache.get(guildId);
-    if (!guild || access.kind === "own" || access.kind === "none") throw new BotRefusalError("not_in_server", NOT_IN_SERVER);
-    if (access.kind === "ended") throw new BotRefusalError("ended", ENDED);
-    return run({ guild, access, body, id });
+  return cleanUpRoute(route, async (call) => {
+    if (call.access.kind === "ended") throw new BotRefusalError("ended", ENDED);
+    return run(call);
   });
 }

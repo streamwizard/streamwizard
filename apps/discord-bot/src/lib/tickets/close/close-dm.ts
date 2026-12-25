@@ -8,6 +8,7 @@ import { guildVariableValues } from "@/lib/built-message";
 import { findCategory, getTicketConfig, type TicketConfig } from "@/lib/tickets/config";
 import { feedbackRow } from "@/lib/tickets/close/feedback";
 import { ticketVariableValues } from "@/lib/tickets/intro";
+import { canOpenAnother } from "@/lib/tickets/open/open-again";
 import { ticketStatsValues } from "@/lib/tickets/stats";
 import { renderTranscriptText, transcriptFileName } from "@/lib/tickets/transcript/transcript-file";
 import { readTranscriptImages } from "@/lib/tickets/transcript/transcript-images";
@@ -41,12 +42,27 @@ export async function buildTranscriptFiles(
   return !isOwn && reader === "staff" ? [file, ...(await readTranscriptImages(ticket.id, rows))] : [file];
 }
 
+/** The last sentence of the standard text. */
+const INVITATION = /[ \t]*\bOpen a new ticket any time\./g;
+
+/** The text of the closing message, without the invitation to open another ticket when they can't. */
+async function closingText(guild: Guild, ticket: DiscordTicket, config: TicketConfig, text: string): Promise<string> {
+  if (text.search(INVITATION) === -1 || (await isOwnServer(guild.id))) return text;
+  const isPossible = await canOpenAnother(guild, config, ticket.opener_discord_user_id).catch((error: unknown) => {
+    // Not known: then it isn't promised either.
+    reportError(error, "discord-bot tickets: can they open another", { ticketId: ticket.id });
+    return false;
+  });
+  return isPossible ? text : text.replace(INVITATION, "").trim();
+}
+
 export async function sendCloseDm(guild: Guild, ticket: DiscordTicket): Promise<void> {
   try {
     const config = await getTicketConfig(guild.id);
     if (!config.settings?.dm_on_close) return;
 
     const messages = parseTicketMessages(config.settings.messages);
+    const text = await closingText(guild, ticket, config, messages.closeDm);
     const values = {
       ...guildVariableValues(guild),
       ...ticketVariableValues(ticket, config),
@@ -56,9 +72,9 @@ export async function sendCloseDm(guild: Guild, ticket: DiscordTicket): Promise<
     };
     // The rating asks once, when the category wants feedback and nobody rated yet (a re-sent DM never re-asks).
     const asksFeedback = findCategory(config, ticket.category)?.feedback_enabled !== false && ticket.feedback_rating === null;
-    const content = [replaceVariables(messages.closeDm, values), ...(asksFeedback ? [replaceVariables(messages.feedbackPrompt, values)] : [])]
-      .join("\n\n")
-      .slice(0, 2000);
+    // The question stands above its buttons, so a text that is too long loses its own end.
+    const question = asksFeedback ? `\n\n${replaceVariables(messages.feedbackPrompt, values)}` : "";
+    const content = (replaceVariables(text, values).slice(0, Math.max(0, 2000 - question.length)) + question).slice(0, 2000);
     const files = await buildTranscriptFiles(guild, ticket, config, "member");
     const user = await guild.client.users.fetch(ticket.opener_discord_user_id);
     await user.send({ content, files, components: asksFeedback ? [feedbackRow(ticket)] : [] });

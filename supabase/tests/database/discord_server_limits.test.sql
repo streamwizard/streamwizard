@@ -5,7 +5,7 @@
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(37);
+SELECT plan(46);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('5d000000-0000-4000-8000-0000000000a1', 'discord-limits-a@test.local', '{"provider":"email"}', '{}'),
@@ -74,7 +74,9 @@ BEGIN
       WHEN 'discord_role_rules' THEN
         'INSERT INTO public.discord_role_rules (guild_id, kind, reward_id, role_id)
          VALUES ($1, ''reward'', gen_random_uuid()::text, ''1'')'
-      WHEN 'discord_ticket_panels' THEN 'INSERT INTO public.discord_ticket_panels (guild_id, name, panel) VALUES ($1, ''Panel'', ''{}'')'
+      WHEN 'discord_ticket_panels' THEN 'INSERT INTO public.discord_ticket_panels (guild_id, name, panel) VALUES ($1, gen_random_uuid()::text, ''{}'')'
+      WHEN 'discord_ticket_categories' THEN
+        'INSERT INTO public.discord_ticket_categories (guild_id, slug, name) VALUES ($1, left(md5(random()::text), 32), ''Subject'')'
       WHEN 'discord_message_schedules' THEN
         'INSERT INTO public.discord_message_schedules (guild_id, message_id, channel_id, next_run_at)
          SELECT $1, m.id, ''1'', now() FROM public.discord_built_messages m WHERE m.guild_id = $1 LIMIT 1'
@@ -99,7 +101,8 @@ INSERT INTO kinds VALUES
   (5, 'discord_ticket_panels', 'max_ticket_panels', 3),
   (6, 'discord_message_schedules', 'max_message_schedules', 5),
   (7, 'discord_stat_channels', 'max_stat_channels', 3),
-  (8, 'discord_voice_hubs', 'max_voice_hubs', 2);
+  (8, 'discord_voice_hubs', 'max_voice_hubs', 2),
+  (9, 'discord_ticket_categories', 'ticket_subjects', 25);
 GRANT SELECT ON kinds TO service_role;
 SET LOCAL ROLE service_role;
 
@@ -116,7 +119,7 @@ SELECT is(
     SELECT 1 FROM pg_locks l
     WHERE l.locktype = 'advisory' AND l.pid = pg_backend_pid() AND l.objsubid = 1
       AND (l.classid::bigint << 32 | l.objid::bigint) = hashtextextended(k.limit_name || ':950000000000000001', 0))),
-  8, 'every kind takes a lock for its server');
+  9, 'every kind takes a lock for its server');
 SELECT ok(EXISTS (
     SELECT 1 FROM pg_locks l
     WHERE l.locktype = 'advisory' AND l.pid = pg_backend_pid() AND l.objsubid = 1
@@ -137,9 +140,25 @@ SELECT throws_ok($$UPDATE public.discord_alert_targets SET is_own = false WHERE 
 SELECT lives_ok($$INSERT INTO public.discord_role_rules (guild_id, kind, role_id) VALUES ('950000000000000001', 'follower', '1')$$,
   'a follower role does not count as a reward role');
 
+-- What a ticket can be about: Discord fits 25, whatever the plan.
+SELECT lives_ok($$SELECT pg_temp.add_rows('discord_ticket_categories', '960000000000000001', 25)$$, 'subjects do not depend on the plan');
+SELECT lives_ok($$INSERT INTO public.discord_ticket_categories (guild_id, slug, name, archived_at)
+  VALUES ('950000000000000001', 'old', 'Old', now())$$, 'a subject that was taken away does not count');
+SELECT throws_ok($$UPDATE public.discord_ticket_categories SET archived_at = NULL WHERE slug = 'old'$$,
+  '23514', 'discord limit reached: ticket_subjects', 'and cannot come back when the list is full');
+
+-- A server has one panel of each name.
+SELECT lives_ok($$INSERT INTO public.discord_ticket_panels (guild_id, name, panel)
+  VALUES ('950000000000000002', 'Main panel', '{}'), ('950000000000000003', 'Main panel', '{}')$$, 'two servers can have a panel with the same name');
+SELECT throws_ok($$INSERT INTO public.discord_ticket_panels (guild_id, name, panel) VALUES ('950000000000000002', ' main Panel ', '{}')$$,
+  '23505', NULL, 'one server cannot');
+SELECT throws_ok($$UPDATE public.discord_ticket_panels SET name = 'Main panel' WHERE guild_id = '950000000000000001'$$,
+  '23505', NULL, 'also not after a new name');
+
 -- StreamWizard's own server has no discord_servers row.
 SELECT lives_ok($$SELECT pg_temp.add_rows('discord_built_messages', '970000000000000001', 25)$$, 'our own server can have any number of messages');
 SELECT lives_ok($$SELECT pg_temp.add_rows('discord_voice_hubs', '970000000000000001', 10)$$, 'and of voice hubs');
+SELECT lives_ok($$SELECT pg_temp.add_rows('discord_ticket_categories', '970000000000000001', 26)$$, 'and of ticket subjects');
 
 RESET ROLE;
 SELECT * FROM finish();

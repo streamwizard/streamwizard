@@ -13,9 +13,6 @@ export type PostChannel =
 
 /** The channel to post this message in, or why the bot can't post it there. Throws when Discord doesn't say. */
 export async function checkPostChannel(guild: Guild, channelId: string, message: BuiltMessage): Promise<PostChannel> {
-  // Without its own member the bot can't tell what it may do, which isn't the same as nothing.
-  if (!guild.members.me) throw new Error("The bot doesn't know its own roles in this server");
-
   const needed = neededFor(message);
   const place = await findPostPlace(guild, channelId, needed);
   if ("channel" in place) return place;

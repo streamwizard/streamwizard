@@ -116,15 +116,15 @@ function explainFailure({ cause, messageIds }: BuiltMessageSendError, what: Subj
   const problem = postProblem(cause);
   if (problem === "channel_gone") return refuse("channel", "That channel is gone. Pick another one.");
   if (problem === "missing_permission") {
-    return refuse("channel", "Discord doesn't let the bot post in that channel. Check its permissions there, then publish again.");
+    return refuse("channel", "Discord doesn't let the bot post in that channel. Check its permissions there, then try again.");
   }
   reportError(cause, `discord-bot ${what}: publish`, { guildId });
   if (problem === "message_refused") {
-    return refuse("design", `Discord didn't take this ${what}. Check its links, images and emoji, then publish it again.`);
+    return refuse("design", `Discord didn't take this ${what}. Check its links, images and emoji, then try again.`);
   }
   return messageIds.length > 0
-    ? refuse("partly_sent", `Discord only took a part of the ${what}. Publish it again to finish it.`)
-    : refuse("other", `The ${what} didn't get through. Check the channel, then publish it again.`);
+    ? refuse("partly_sent", `Discord only took a part of the ${what}. Try again, and the bot finishes it.`)
+    : refuse("other", `The ${what} didn't get through. Check the channel, then try again.`);
 }
 
 /** Takes it out of Discord. Null when it is gone, also when somebody else already deleted it. */

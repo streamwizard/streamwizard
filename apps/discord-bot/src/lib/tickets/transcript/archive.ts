@@ -7,12 +7,12 @@ import {
   markArchivedMessagesDeleted,
   updateArchivedMessage,
 } from "@repo/supabase/queries/tickets/archive";
-import { insertTicketEvent } from "@repo/supabase/queries/tickets/tickets";
+import { getTicketByChannelId, insertTicketEvent } from "@repo/supabase/queries/tickets/tickets";
 import { listRepliedTagNames } from "@repo/supabase/queries/tickets/tags";
 import { replaceVariables } from "@repo/discord-message";
 import { guildVariableValues, memberVariableValues } from "@/lib/built-message";
 import { getOpenTicket, type TrackedTicket } from "@/lib/tickets/ticket-activity";
-import { isPersonsMessage, toArchivedMessage, wroteAsStaff } from "@/lib/tickets/transcript/ticket-transcript";
+import { botPostsRemoved, isPersonsMessage, toArchivedMessage, wroteAsStaff } from "@/lib/tickets/transcript/ticket-transcript";
 import { getTicketConfig } from "@/lib/tickets/config";
 import { matchTags } from "@/lib/tickets/tags";
 import { mayFinish, readServerAccess } from "@/modules/servers/access";
@@ -109,12 +109,13 @@ export async function archiveMessageUpdate(message: Message | PartialMessage): P
   if (!ticket) return;
   const full = message.partial ? await message.fetch().catch(() => null) : message;
   if (!full) return;
-  // The opener, or whoever the ticket was opened for, deleted their account,
-  // which emptied the bot's posts in the archive. The card in Discord still
-  // holds the form, so it isn't copied again.
-  if (full.author.bot && (ticket.openerId === "deleted" || ticket.formOwnerId === null)) return;
 
   try {
+    if (full.author.bot) {
+      // Read now: the cached ticket can be from before an account deletion.
+      const current = await getTicketByChannelId(supabase, message.channelId);
+      if (!current || botPostsRemoved(current)) return;
+    }
     await updateArchivedMessage(supabase, full.id, {
       content: full.content,
       embeds: full.embeds.map((embed) => embed.toJSON()) as unknown as import("@repo/supabase").Json,

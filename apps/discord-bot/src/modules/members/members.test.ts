@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import type { Guild } from "discord.js";
 import * as bot from "@/test/fake-bot";
-import { outage, rowsOf, writes, type Row } from "@/test/fake-database";
+import { outage, reads, rowsOf, writes, type Row } from "@/test/fake-database";
 import { linkServer } from "@/test/fill-server";
 
 // Which linked viewers the database has in a streamer's server, and what
@@ -152,6 +152,8 @@ describe("comparing with the whole member list", () => {
     await update();
     expect(viewers()).toEqual([last]);
     expect(pages).toHaveLength(4);
+    // However many members there are, the database is asked for them at once.
+    expect(reads.filter((name) => name.includes("viewer") || name === "linked_discord_users")).toEqual(["discord_server_viewers", "linked_discord_users"]);
     expect(guildOf().members.cache.size).toBeLessThan(10);
   });
 

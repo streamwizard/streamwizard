@@ -37,7 +37,8 @@ const problems = () => rowsOf("discord_server_problems").filter(({ feature }) =>
 beforeEach(() => {
   bot.resetBot();
   resetCommands();
-  setSystemTime();
+  // Standing still, so a slow machine changes nothing about the waits.
+  setSystemTime(new Date("2026-12-24T12:00:00.000Z"));
   workflows = [];
   streamer = `90000000000000${nextServer++}`;
   nobodys = `90000000000000${nextServer++}`;

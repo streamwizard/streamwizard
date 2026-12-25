@@ -126,6 +126,14 @@ describe("a change whose Discord step failed can be done again", () => {
   });
 });
 
+test("a ticket that was hidden is back for the team after a release, also when hiding was switched off since", async () => {
+  setUp({ hides: true, ticket: { claimed_by_discord_user_id: "staff", claimed_by_name: "Staff" } });
+  expect(inChannel()).not.toContain(STAFF_ROLE);
+  db.discord_ticket_settings!.find((row) => row.guild_id === server.guild.id)!.claim_hides_from_other_staff = false;
+  expect(await releaseTicket(channel.channel, staff)).toMatchObject({ ok: true });
+  expect(inChannel()).toContain(STAFF_ROLE);
+});
+
 describe("a change that is already done is refused", () => {
   test("add, remove, move, transfer and release", async () => {
     setUp({ hides: true, members: ["friend"] });

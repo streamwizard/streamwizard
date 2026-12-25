@@ -77,7 +77,9 @@ describe("who can open a ticket", () => {
     const base = attempt();
     const stats = (iso: string) => ({ openTotal: 0, openByCategory: new Map(), lastOpenedByCategory: new Map([["bug", iso]]) });
     const category = { ...base.category, cooldown_seconds: 600 };
-    expect(whyCannotOpen({ ...base, category, stats: stats("2026-09-17T11:55:00Z") })).toContain("Try again in 5 minutes");
+    expect(whyCannotOpen({ ...base, category, stats: stats("2026-09-17T11:55:00Z") })).toBe("You can open another Bug ticket in 5 minutes.");
+    const aWeek = { ...category, cooldown_seconds: 604_800 };
+    expect(whyCannotOpen({ ...base, category: aWeek, stats: stats("2026-09-14T12:00:00Z") })).toBe("You can open another Bug ticket in 4 days.");
     expect(whyCannotOpen({ ...base, category, stats: stats("2026-09-17T11:49:00Z") })).toBeNull();
   });
 

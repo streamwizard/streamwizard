@@ -228,8 +228,11 @@ describe("when the queue doesn't take it", () => {
       bot.useCommand(server, "vote", [], { member: { ...bot.memberPayload(server, person(i)), permissions: "0" } });
     }
     await bot.settle();
-    expect(bot.answers().filter((answer) => answer === DEFAULT_REPLY)).toHaveLength(1000);
+    expect(bot.answers().filter((answer) => answer === DEFAULT_REPLY)).toHaveLength(300);
+    expect(bot.answers().filter((answer) => answer === TRY_LATER)).toHaveLength(700);
     expect(events()).toHaveLength(300);
+    // One answer each: a second message counts for how much the whole bot may send.
+    expect(bot.sent).toHaveLength(1000);
   });
 });
 

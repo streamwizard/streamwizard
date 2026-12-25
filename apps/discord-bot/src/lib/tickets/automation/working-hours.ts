@@ -3,7 +3,6 @@ import { parseClock, WORKING_DAYS, type WorkingDay, type WorkingHours, hasWorkin
 // Pure time arithmetic on working hours, in the configured zone. No presence
 // data, no I/O: "are staff around now" is answered from the clock alone.
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 const MINUTE_MS = 60 * 1000;
 
 interface ZonedClock {
@@ -93,13 +92,14 @@ export function isWithinWorkingHours(hours: WorkingHours, at: Date = new Date())
  */
 export function nextOpening(hours: WorkingHours, at: Date = new Date()): Date | null {
   if (!hasWorkingHours(hours)) return null;
+  const today = zonedClock(hours.timezone, at);
+  // By the calendar and not by 24 hours: a day is an hour shorter or longer when the clock changes.
   for (let ahead = 0; ahead <= WORKING_DAYS.length; ahead++) {
-    const probe = new Date(at.getTime() + ahead * DAY_MS);
-    const clock = zonedClock(hours.timezone, probe);
-    for (const range of hours.days[clock.day]) {
+    const day = WORKING_DAYS[(WORKING_DAYS.indexOf(today.day) + ahead) % WORKING_DAYS.length]!;
+    for (const range of hours.days[day]) {
       const start = parseClock(range.start);
       if (start === null) continue;
-      const opening = zonedInstant(hours.timezone, clock, start);
+      const opening = zonedInstant(hours.timezone, { ...today, date: today.date + ahead }, start);
       if (opening.getTime() > at.getTime()) return opening;
     }
   }

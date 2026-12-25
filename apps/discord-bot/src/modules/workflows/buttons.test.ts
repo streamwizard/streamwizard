@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { MessageComponentInteraction, type Message } from "discord.js";
 import { workflowButtonCustomId } from "@repo/discord-message";
 import * as bot from "@/test/fake-bot";
 import { outage, reads, rowsOf, type Row } from "@/test/fake-database";
@@ -174,7 +175,9 @@ test("a crowd: every press is taken, and the queue and the database get a part o
     bot.pressButton(server, workflowButtonCustomId("b1", "nothing"), by(person(i)));
   }
   await bot.settle();
-  expect(heard().filter((line) => line === "seen")).toHaveLength(1000);
+  expect(heard().filter((line) => line === "seen")).toHaveLength(300);
+  // In the first answer, like the "seen".
+  expect(bot.answers().filter((line) => line === TRY_LATER)).toHaveLength(700);
   expect(reads.filter((name) => name === "workflow_waits")).toHaveLength(300);
 
   addWorkflow(server, BUTTON, { buttonName: "join", serverId: "" });
@@ -188,5 +191,20 @@ test("a crowd: every press is taken, and the queue and the database get a part o
   for (const id of [server, other]) for (let i = 0; i < 400; i++) bot.pressButton(id, workflowButtonCustomId("b1", "join"), by(person(i)));
   await bot.settle();
   expect(bot.reported.map(({ error }) => String(error))).toEqual(["Error: The workflow engine's Redis is slow: 500 events are waiting for it"]);
-  expect(heard().filter((line) => line === "seen")).toHaveLength(800);
+  expect(heard().filter((line) => line === "seen")).toHaveLength(600);
+});
+
+test("a crowd that hears something more: the bot's other messages don't wait for all of those", async () => {
+  const waiting: (() => void)[] = [];
+  const followUp = spyOn(MessageComponentInteraction.prototype, "followUp").mockImplementation(() => new Promise((resolve) => waiting.push(() => resolve({} as Message))));
+  for (let i = 0; i < 40; i++) bot.pressButton(server, workflowButtonCustomId("b1", "nothing"), by(person(i)));
+  await bot.settle();
+  expect(heard()).toHaveLength(40);
+  expect(followUp).toHaveBeenCalledTimes(5);
+  while (waiting.length > 0) {
+    waiting.shift()!();
+    await bot.settle();
+  }
+  expect(followUp).toHaveBeenCalledTimes(40);
+  followUp.mockRestore();
 });

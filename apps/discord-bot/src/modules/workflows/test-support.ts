@@ -13,8 +13,10 @@ import { linkServer } from "@/test/fill-server";
 export const queued: { job: EventJob; jobId: string }[] = [];
 export const events = (): NeutralEvent[] => queued.map(({ job }) => job.event);
 
-/** "stuck" takes an event and never says so. */
+/** "stuck" takes an event and doesn't say so until giveUp(). */
 export const redis: { is: "fine" | "away" | "stuck" } = { is: "fine" };
+const stuck: ((taken: boolean) => void)[] = [];
+export const giveUp = (): void => stuck.splice(0).forEach((answer) => answer(false));
 
 const intake = createWorkflowIntake({
   resolveUserId: async () => null,
@@ -25,7 +27,7 @@ const intake = createWorkflowIntake({
 mock.module("@repo/workflow-intake/live", () => ({
   createLiveWorkflowIntake: () => ({
     async handIn(userId: string, event: NeutralEvent): Promise<boolean> {
-      if (redis.is === "stuck") return new Promise(() => {});
+      if (redis.is === "stuck") return new Promise((resolve) => stuck.push(resolve));
       if (redis.is === "away") return false;
       await intake.queueKnown(userId, event);
       return true;

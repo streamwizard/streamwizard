@@ -1,14 +1,15 @@
 import { beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { workflowButtonCustomId } from "@repo/discord-message";
 import * as bot from "@/test/fake-bot";
 import { outage, reads, rowsOf, type Row } from "@/test/fake-database";
-import { accountOf, addServer, addWorkflow, command, events, fromDiscord, queued, redis, save } from "./test-support";
+import { accountOf, addServer, addWorkflow, command, events, fromDiscord, giveUp, queued, redis, save } from "./test-support";
 
 const client = await bot.startBot();
 const schedule = await import("@/modules/commands/schedule");
 const { forgetTriggers, freshTriggers, knownTriggers, triggersIn } = await import("./live-triggers");
 const { checkWorkflows, startWorkflows, stopWorkflows } = await import("./jobs");
 const { workflowServer } = await import("./server");
-const { getServerAccess } = await import("@/modules/servers/access");
+const { dropServerAccess, getServerAccess } = await import("@/modules/servers/access");
 const markDirty = spyOn(schedule, "markCommandsDirty");
 startWorkflows(client);
 
@@ -58,6 +59,25 @@ describe("the live workflows", () => {
     await save(server);
     expect([...(await knownTriggers()).values()].flat()).toHaveLength(1);
     await expect(freshTriggers()).rejects.toThrow("workflow_triggers is away");
+  });
+
+  test("a list that was asked for earlier and comes in later doesn't count any more", async () => {
+    const fromDatabase = globalThis.fetch;
+    let letGo = () => {};
+    const slow = spyOn(globalThis, "fetch").mockImplementationOnce((async (...request: Parameters<typeof fetch>) => {
+      const answer = await fromDatabase(...request);
+      await new Promise<void>((resolve) => (letGo = resolve));
+      return answer;
+    }) as typeof fetch);
+    forgetTriggers();
+    const earlier = types();
+    await bot.settle();
+    addWorkflow(server, "discord.member_joined", { serverId: "" });
+    forgetTriggers();
+    expect(await types()).toEqual(["discord.member_joined"]);
+    letGo();
+    expect(await earlier).toEqual(["discord.member_joined"]);
+    slow.mockRestore();
   });
 });
 
@@ -109,7 +129,6 @@ describe("a change gets the server ready", () => {
     // What the bot may do there is known for a minute.
     await getServerAccess(other);
     for (const id of [server, other]) addWorkflow(id, "discord.role_gained", { roleId: bot.idsIn(id).memberRole });
-    const { dropServerAccess } = await import("@/modules/servers/access");
     dropServerAccess(server);
     outage.of = (name) => name === "discord_servers";
     await changes();
@@ -119,6 +138,35 @@ describe("a change gets the server ready", () => {
     expect(events().map(({ data }) => "server" in data && data.server.id)).toEqual([other]);
     expect(await changes()).toEqual([server]);
   });
+
+  test("nor another one of the same streamer", async () => {
+    const second = addServer({}, accountOf(server));
+    await changes();
+    await getServerAccess(second);
+    for (const id of [server, second]) addWorkflow(id, "discord.role_gained", { roleId: bot.idsIn(id).memberRole });
+    dropServerAccess(server);
+    outage.of = (name) => name === "discord_servers";
+    expect((await changes()).sort()).toEqual([server, second].sort());
+    outage.of = null;
+    await bot.settle();
+    await fromDiscord("GUILD_MEMBER_UPDATE", bot.memberPayload(second, bot.MEMBER_ID, { roles: [bot.idsIn(second).memberRole] }));
+    await bot.settle();
+    expect(events()).toHaveLength(1);
+    expect((await changes()).sort()).toEqual([server, second].sort());
+  });
+});
+
+test("the bot stops after what it is still looking up is in the queue", async () => {
+  addWorkflow(server, "discord.role_gained", { roleId: bot.idsIn(server).memberRole });
+  addWorkflow(server, "discord.button_clicked", { buttonName: "join" });
+  await save(server);
+  bot.pressButton(server, workflowButtonCustomId("b1", "join"));
+  await fromDiscord("GUILD_MEMBER_UPDATE", bot.memberPayload(server, bot.MEMBER_ID, { roles: [bot.idsIn(server).memberRole] }));
+  await stopWorkflows();
+  const inTime = events().map(({ type }) => type);
+  await bot.settle();
+  startWorkflows(client);
+  expect(inTime.sort()).toEqual(["discord.button_clicked", "discord.role_gained"]);
 });
 
 test("the bot stops within two seconds, also when Redis never takes the last event", async () => {
@@ -129,6 +177,7 @@ test("the bot stops within two seconds, also when Redis never takes the last eve
   await bot.settle();
   const sleep = spyOn(Bun, "sleep").mockResolvedValue(undefined);
   await stopWorkflows();
+  giveUp();
   expect(sleep.mock.calls).toEqual([[2000]]);
   sleep.mockRestore();
 });

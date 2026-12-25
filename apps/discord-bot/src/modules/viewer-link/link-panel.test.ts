@@ -1,8 +1,8 @@
 import { beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import { discordAnswers, idsIn, inServer, resetBot, servers, settle } from "@/test/fake-bot";
+import { discordAnswers, idsIn, inServer, resetBot, servers, settle, startQuietBot } from "@/test/fake-bot";
 import { outage, rowsOf } from "@/test/fake-database";
+import { messageAnswers, posted, refusal, resetMessages } from "@/test/fake-messages";
 import type { Client, Guild } from "discord.js";
-import { posted, refusing, resetChannels, startQuietBot } from "@/modules/welcome/fake-channels";
 
 const { placeLinkPanel } = await import("./link-panel");
 
@@ -25,7 +25,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await settle();
   resetBot();
-  resetChannels();
+  resetMessages();
   inServer(SERVER);
   await settle();
   guild = client.guilds.cache.get(SERVER)!;
@@ -73,7 +73,7 @@ describe("the message to connect a Twitch account", () => {
   test("is in the new channel before it goes from the old one", async () => {
     await placeLinkPanel(guild, ids.general);
     let whenDeleted: string[] = [];
-    refusing.with = (method) => {
+    messageAnswers.with = (method) => {
       if (method === "DELETE") whenDeleted = posted.map(({ channelId }) => channelId);
       return null;
     };
@@ -85,7 +85,7 @@ describe("the message to connect a Twitch account", () => {
 
   test("stays where it is when the new channel can't be used", async () => {
     const place = await placeLinkPanel(guild, ids.general);
-    refusing.with = (method, path) => (isPost(method, path) ? { status: 403, code: 50013 } : null);
+    messageAnswers.with = (method, path) => (isPost(method, path) ? refusal(403, 50013) : null);
     await expect(placeLinkPanel(guild, ids.ticket)).rejects.toMatchObject({ code: "channel" });
     await expect(placeLinkPanel(guild, ids.lobby)).rejects.toMatchObject({ code: "channel" });
     expect(inDiscord()).toEqual([place as { channelId: string; messageId: string }]);
@@ -94,14 +94,14 @@ describe("the message to connect a Twitch account", () => {
 
   test("a move that can't delete the old one is still a move, and says what is left", async () => {
     await placeLinkPanel(guild, ids.general);
-    refusing.with = (method) => (method === "DELETE" ? { status: 403, code: 50001 } : null);
+    messageAnswers.with = (method) => (method === "DELETE" ? refusal(403, 50001) : null);
     await expect(placeLinkPanel(guild, ids.ticket)).rejects.toMatchObject({ code: "partly_sent" });
     expect(saved()).toEqual({ channelId: ids.ticket, messageId: posted[1]!.id });
   });
 
   test("isn't left behind in Discord when it can't be saved", async () => {
     outage.of = () => false;
-    refusing.with = (method, path) => {
+    messageAnswers.with = (method, path) => {
       if (isPost(method, path)) outage.of = (name) => name === "discord_server_settings";
       return null;
     };
@@ -145,7 +145,7 @@ describe("taking it away", () => {
 
   test("without an answer from Discord it isn't forgotten", async () => {
     const place = await placeLinkPanel(guild, ids.general);
-    refusing.with = (method) => (method === "DELETE" ? { status: 401, code: 0 } : null);
+    messageAnswers.with = (method) => (method === "DELETE" ? refusal(401, 0) : null);
     await expect(placeLinkPanel(guild, null)).rejects.toThrow();
     expect(saved()).toEqual(place);
     expect(servers.has(SERVER)).toBe(true);

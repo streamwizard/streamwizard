@@ -1,7 +1,8 @@
-import { DiscordAPIError, RESTJSONErrorCodes, type Guild, type GuildMember } from "discord.js";
+import type { Guild, GuildMember } from "discord.js";
 import { supabase } from "@repo/supabase";
 import { getServerSettings } from "@repo/supabase/queries/discord/servers/settings";
 import { BotRefusalError } from "@/http/server-route";
+import { findBotMember, findMember } from "@/lib/find-member";
 import { createOneAtATime } from "@/lib/one-at-a-time";
 import { findWelcomeSetup } from "./arrivals";
 import { postWelcome } from "./greeting";
@@ -45,7 +46,7 @@ async function run(guild: Guild, memberId: string | null): Promise<{ channelId: 
     throw new BotRefusalError("channel", `The bot can't post in that channel. Give it ${missing} there.`);
   }
 
-  const problem = await postWelcome(setup.channel, await findMember(guild, memberId), setup.message, { isTest: true });
+  const problem = await postWelcome(setup.channel, await whoToWelcome(guild, memberId), setup.message, { isTest: true });
   if (problem === "channel_gone") throw new BotRefusalError("channel", CHANNEL_GONE);
   if (problem === "missing_permission") {
     throw new BotRefusalError(
@@ -63,11 +64,5 @@ async function run(guild: Guild, memberId: string | null): Promise<{ channelId: 
 }
 
 /** Who the test welcomes. When they aren't in the server any more, the bot welcomes itself. */
-async function findMember(guild: Guild, memberId: string | null): Promise<GuildMember> {
-  try {
-    if (memberId) return await guild.members.fetch(memberId);
-  } catch (error) {
-    if (!(error instanceof DiscordAPIError) || error.code !== RESTJSONErrorCodes.UnknownMember) throw error;
-  }
-  return guild.members.me ?? guild.members.fetchMe();
-}
+const whoToWelcome = async (guild: Guild, memberId: string | null): Promise<GuildMember> =>
+  (memberId && (await findMember(guild, memberId))) || findBotMember(guild);

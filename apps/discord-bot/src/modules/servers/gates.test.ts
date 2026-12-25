@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { beforeAll, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import { PermissionFlagsBits } from "discord.js";
 import * as bot from "@/test/fake-bot";
 import { fillServer, linkServer } from "@/test/fill-server";
@@ -230,7 +230,19 @@ const inOrder = (lines: string[]) => ({
   rest: lines.filter((line) => !/server_viewers|role_grants/.test(line)),
 });
 
-beforeEach(() => bot.resetBot());
+beforeAll(async () => {
+  bot.inServer(OWN_SERVER);
+  fillServer(OWN_SERVER);
+  // The log looks somebody's account up the first time it names them, and that changes the order of what is saved.
+  for (const subjectDiscordId of [MEMBER_ID, OTHER_ID, NEWCOMER_ID]) {
+    await emitServerEvent(client.guilds.cache.get(OWN_SERVER)!, "invite.deleted", { code: "abc", channel: null }, { store: "always", subjectDiscordId });
+  }
+});
+beforeEach(() => {
+  // Standing still: how many seconds somebody talked is saved too.
+  setSystemTime(new Date("2026-12-24T12:00:00.000Z"));
+  bot.resetBot();
+});
 
 describe("our own server does everything", () => {
   test.each(HAPPENINGS)("%s", async (what, act) => {

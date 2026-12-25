@@ -19,6 +19,7 @@ const serverQueries = await import("@repo/supabase/queries/discord/servers/serve
 const grantQueries = await import("@repo/supabase/queries/discord/servers/role-grants");
 const alertQueries = await import("@repo/supabase/queries/discord/servers/alerts");
 const ownedQueries = await import("@repo/supabase/queries/accounts/discord-servers");
+const markQueries = await import("@repo/supabase/queries/discord/servers/role-marks");
 const sweepQueries = await import("@repo/supabase/queries/tickets/sweep");
 const ticketQueries = await import("@repo/supabase/queries/tickets/tickets");
 const archiveQueries = await import("@repo/supabase/queries/tickets/archive");
@@ -101,6 +102,7 @@ beforeEach(() => {
     return found.length;
   };
   withStorage({ deletePrefix: (prefix) => deleteFiles(prefix) });
+  spyOn(markQueries, "markRoleChanges").mockResolvedValue(undefined);
 
   spyOn(cleanUpQueries, "syncEndedServers").mockImplementation(async () => {
     const open = servers.filter((row) => !row.removed_at);

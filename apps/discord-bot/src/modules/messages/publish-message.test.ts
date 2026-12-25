@@ -3,10 +3,10 @@ import { PermissionFlagsBits } from "discord.js";
 import { buttonCustomId } from "@repo/discord-message";
 import * as bot from "@/test/fake-bot";
 import { outage, rowsOf } from "@/test/fake-database";
-import { design, designOfTwo, embed, fault, messageAnswers, postsIn, refusal, resetMessages, serverForMessages, takeFromBot, textsIn } from "@/test/fake-messages";
+import { deletePosts, design, designOfTwo, embed, fault, messageAnswers, posted, postsIn, refusal, resetMessages, serverForMessages, takeFromBot, textsIn } from "@/test/fake-messages";
 
 const client = await bot.startBot();
-const { publishMessage, deleteMessage } = await import("./publish-message");
+const { publishMessage, deleteMessage, takeDownMessage } = await import("./publish-message");
 
 const GUILD = "90000000000000002";
 const OTHER_GUILD = "90000000000000003";
@@ -18,6 +18,7 @@ const guild = () => client.guilds.cache.get(GUILD)!;
 const row = () => rowsOf("discord_built_messages").find(({ id }) => id === ID);
 const publish = (channelId = general) => publishMessage({ guild: guild(), id: ID, channelId, userId: USER });
 const remove = () => deleteMessage({ guild: guild(), id: ID });
+const takeDown = () => takeDownMessage({ guild: guild(), id: ID });
 
 function save(draft: unknown, patch: Record<string, unknown> = {}): void {
   const current = row();
@@ -105,7 +106,7 @@ describe("publishing", () => {
     messageAnswers.with = (method, _path, body) => {
       if (method !== "POST" || lost) return null;
       lost = true;
-      postsIn(general).push({ id: "65000000000000999", body });
+      posted.push({ id: "65000000000000999", channelId: general, body });
       return fault();
     };
     expect(await publish()).toMatchObject({ ok: true, messageIds: ["65000000000000999"] });
@@ -218,6 +219,62 @@ test("a post that couldn't be saved says that it is there", async () => {
   expect(result.ok ? "" : result.error).toContain("saving that here failed");
 }, 10_000);
 
+describe("taking it out of Discord", () => {
+  const DRAFT = { published: null, channel_id: null, message_ids: [], published_at: null };
+  const saved = designOfTwo("One", "Two");
+
+  beforeEach(async () => {
+    save(saved);
+    await publish();
+  });
+
+  test("leaves a draft with the same design, which can be posted again", async () => {
+    expect(await takeDown()).toEqual({ ok: true });
+    expect(postsIn(general)).toEqual([]);
+    expect(row()).toMatchObject({ ...DRAFT, draft: saved, name: "Rules" });
+
+    expect(await publish()).toMatchObject({ ok: true });
+    expect(textsIn(general)).toEqual(["One", "Two"]);
+  });
+
+  test("is done when somebody already deleted the message, its channel or the row", async () => {
+    deletePosts(general);
+    expect(await takeDown()).toEqual({ ok: true });
+    expect(row()).toMatchObject(DRAFT);
+
+    save(saved, { channel_id: `${GUILD}77`, message_ids: ["1"] });
+    bot.discordAnswers.with = () => refusal(404, 10003);
+    expect(await takeDown()).toEqual({ ok: true });
+    expect(row()).toMatchObject(DRAFT);
+
+    rowsOf("discord_built_messages").length = 0;
+    expect(await takeDown()).toEqual({ ok: true });
+  });
+
+  test("isn't done when Discord doesn't answer or the bot can't get in: it stays posted", async () => {
+    const before = { ...row() };
+    messageAnswers.with = () => fault();
+    expect(await takeDown()).toMatchObject({ ok: false, code: "other", error: "Discord didn't answer. Try again in a minute." });
+    messageAnswers.with = () => refusal(403, 50001);
+    expect(await takeDown()).toMatchObject({ ok: false, code: "channel" });
+    expect(row()).toEqual(before);
+  });
+
+  test("waits for nothing that is being posted: one of the two is told to try again", async () => {
+    const results = await Promise.all([publish(), takeDown()]);
+    expect(results.map((result) => (result.ok ? "ok" : result.code))).toEqual(["ok", "busy"]);
+    expect(textsIn(general)).toEqual(["One", "Two"]);
+  });
+
+  test("a save that fails says so, and a second try finishes it", async () => {
+    outage.of = (name) => name === "discord_built_messages" && postsIn(general).length === 0;
+    expect(await takeDown()).toMatchObject({ ok: false, code: "other", error: expect.stringContaining("Take it out once more") });
+    outage.of = null;
+    expect(await takeDown()).toEqual({ ok: true });
+    expect(row()).toMatchObject(DRAFT);
+  }, 10_000);
+});
+
 describe("deleting", () => {
   beforeEach(async () => {
     save(designOfTwo("One", "Two"));
@@ -232,7 +289,7 @@ describe("deleting", () => {
   });
 
   test("goes on past one that a moderator already deleted", async () => {
-    postsIn(general).shift();
+    deletePosts(general, 1);
     expect(await remove()).toEqual({ ok: true });
     expect(postsIn(general)).toEqual([]);
   });

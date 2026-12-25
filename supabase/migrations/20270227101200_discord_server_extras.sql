@@ -68,6 +68,8 @@ CREATE TABLE public.discord_ticket_panels (
 );
 
 CREATE INDEX discord_ticket_panels_guild_id_idx ON public.discord_ticket_panels (guild_id, position);
+-- The name is how the streamer tells them apart. isPanelNameTaken() in packages/supabase goes with this.
+CREATE UNIQUE INDEX discord_ticket_panels_name_key ON public.discord_ticket_panels (guild_id, lower(btrim(name)));
 
 -- Which message was sent by which workflow. A workflow may only change or
 -- delete the messages it sent itself. Kept for 90 days.

@@ -181,6 +181,9 @@ function answerDiscord(method: string, path: string, body: unknown): Response {
       return Response.json(channel);
     }
     if (method === "PATCH" && what === "members") return Response.json(memberOf(server, target[0]!));
+    const [memberId = "", , roleId] = what === "members" ? target : [];
+    const roles = server.members.get(memberId);
+    if (roles && roleId) server.members.set(memberId, [...roles.filter((id) => id !== roleId), ...(method === "PUT" ? [roleId] : [])]);
   }
   const made = method === "GET" && madeChannels.get(place.slice("/channels/".length));
   if (made) return Response.json(made);
@@ -245,6 +248,13 @@ export async function startBot(): Promise<Client<true>> {
   return started.client;
 }
 
+/** The bot without its event listeners, for tests that call a function themselves. */
+export async function startQuietBot(): Promise<Client<true>> {
+  const client = await startBot();
+  client.removeAllListeners();
+  return client;
+}
+
 /** One message from Discord's gateway. */
 export function gateway(type: string, data: Json): void {
   if (!started) throw new Error("startBot() comes first");
@@ -301,6 +311,10 @@ export function makeServer(id: string, patch: Partial<Pick<FakeServer, "name" | 
   servers.set(id, server);
   return server;
 }
+
+/** The members who have a role in Discord. */
+export const membersWith = (guildId: string, roleId: string): string[] =>
+  [...(servers.get(guildId)?.members ?? [])].filter(([, roles]) => roles.includes(roleId)).map(([id]) => id);
 
 /** The bot is added to a server: Discord has it, and tells the bot. */
 export function joinServer(id: string, patch: Parameters<typeof makeServer>[1] = {}): FakeServer {

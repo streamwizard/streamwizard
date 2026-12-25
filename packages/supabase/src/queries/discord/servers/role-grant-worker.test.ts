@@ -6,6 +6,7 @@ import {
   finishGivingRole,
   finishTakingRole,
   isRoleStillWanted,
+  noteRefusedRole,
   pauseRoleGrantsOf,
   pauseServerRoleGrants,
   postponeRoleGrants,
@@ -36,7 +37,10 @@ const grant = (id: string, state: string, values: TestRow = {}): TestRow => ({
 
 /** `row` is what the worker claimed; the others are in the table as well. */
 function setUp(row: TestRow, ...others: TestRow[]) {
-  const { client, tables } = createServerTestClient({ discord_role_grants: [row, ...others] });
+  const { client, tables } = createServerTestClient({
+    discord_role_grants: [row, ...others],
+    discord_servers: [{ guild_id: "one" }],
+  });
   return { client, tables, row, claimed: { ...row } as unknown as ClaimedRoleGrant };
 }
 
@@ -90,6 +94,30 @@ describe("startGivingRole", () => {
     meanwhile(row, { state: "take" });
     expect(await startGivingRole(client, claimed, false)).toBeNull();
     expect(row).toMatchObject({ state: "take", claimed_at: null });
+  });
+});
+
+describe("noteRefusedRole", () => {
+  it("forgets that the role is ours, so one that somebody gives by hand after that stays theirs", async () => {
+    const { client, row, claimed } = setUp(grant("a", "give"));
+    const started = await startGivingRole(client, claimed, false);
+    await noteRefusedRole(client, started!);
+    expect(row).toMatchObject({ state: "give", already_had: null, claimed_at: CLAIMED });
+    expect(await startGivingRole(client, { ...claimed, ...row }, true)).toMatchObject({ already_had: true });
+  });
+
+  it("has nothing to take off when the grant ended meanwhile", async () => {
+    const { client, row, claimed } = setUp(grant("a", "give", { already_had: false }));
+    meanwhile(row, { state: "take" });
+    await noteRefusedRole(client, claimed);
+    expect(row).toMatchObject({ state: "done", claimed_at: null });
+  });
+
+  it("leaves a grant alone that another worker finished", async () => {
+    const { client, row, claimed } = setUp(grant("a", "give", { already_had: false }));
+    meanwhile(row, { state: "active" });
+    await noteRefusedRole(client, claimed);
+    expect(row).toMatchObject({ state: "active", already_had: false });
   });
 });
 
@@ -163,6 +191,16 @@ describe("taking a role off", () => {
         grant("d", "active", { guild_id: "two" }),
       ),
     ).toBe(false);
+  });
+
+  it("doesn't wait in a server that ended for a role that can't be given there any more", async () => {
+    const ended = (...others: TestRow[]) => {
+      const { client, tables, claimed } = setUp(grant("a", "take", { already_had: false }), ...others);
+      tables.discord_servers = [{ guild_id: "one", access_lost_at: CLAIMED }, { guild_id: "two" }];
+      return isRoleStillWanted(client, claimed);
+    };
+    expect(await ended(grant("b", "give"))).toBe(false);
+    expect(await ended(grant("b", "give"), grant("c", "active"))).toBe(true);
   });
 });
 

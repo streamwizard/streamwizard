@@ -33,14 +33,15 @@ const cache = new TtlCache<ServerAccess>({ ttlMs: TTL_MS });
 const ALSO_IN_OWN_SERVER: ReadonlySet<DiscordServerFeature> = new Set(["tickets", "voice"]);
 
 async function loadAccess(guildId: string): Promise<ServerAccess> {
-  const server = await getServerState(supabase, guildId);
+  // Together: a button or command has to be answered within three seconds, and waits for this.
+  const [server, tickets] = await Promise.all([getServerState(supabase, guildId), getTicketSettings(supabase, guildId)]);
   if (!server) {
     // Only on a developer's machine: without DISCORD_GUILD_ID a server no streamer added is our own.
     const ours = !env.DISCORD_GUILD_ID && (await getServer(supabase, guildId)) === null;
     return { kind: ours ? "own" : "none" };
   }
   const switchedOn = new Set<DiscordServerFeature>(DISCORD_SERVER_SWITCHES.filter((name) => server.settings[switchColumn(name)]));
-  if ((await getTicketSettings(supabase, guildId))?.enabled) switchedOn.add("tickets");
+  if (tickets?.enabled) switchedOn.add("tickets");
   return { kind: server.state, server, switchedOn };
 }
 

@@ -4,7 +4,7 @@
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(17);
+SELECT plan(19);
 
 -- a deletes their account. b has a server of their own, and stays.
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
@@ -75,6 +75,18 @@ SELECT results_eq($$SELECT joined, still_here FROM public.discord_invite_stats('
 SELECT is_empty($$SELECT 1 FROM public.discord_invite_joins WHERE discord_user_id IN ('95801', '95802')$$, 'without them');
 SELECT lives_ok($$DELETE FROM auth.users WHERE id = '5d800000-0000-4000-8000-0000000000a1'$$, 'now the sign-in account can go');
 
+-- StreamWizard's own server has no row in discord_servers. If somebody makes one, only that row goes with their account.
+INSERT INTO public.discord_servers (guild_id, user_id, name, added_by_discord_user_id)
+  VALUES ('958000000000000009', '5d800000-0000-4000-8000-0000000000b1', 'Our own', '95899');
+INSERT INTO public.discord_ticket_categories (guild_id, slug, name) VALUES ('958000000000000009', 'help', 'Help');
+INSERT INTO public.discord_ticket_settings (guild_id) VALUES ('958000000000000009');
+INSERT INTO public.discord_tickets (guild_id, ticket_number, channel_id, opener_discord_user_id, subject, description, category)
+  VALUES ('958000000000000009', 1, '95807', '95808', 'Subject', 'Description', 'help');
+SET LOCAL ROLE service_role;
+SELECT lives_ok($$DELETE FROM public.discord_servers
+  WHERE guild_id = '958000000000000009' AND user_id = '5d800000-0000-4000-8000-0000000000b1'$$, 'the deletion takes that row first');
+RESET ROLE;
+
 -- Somebody whose profile is gone already, but who still has a server.
 DELETE FROM public.integrations_twitch WHERE user_id = '5d800000-0000-4000-8000-0000000000b1';
 DELETE FROM public.integrations WHERE user_id = '5d800000-0000-4000-8000-0000000000b1';
@@ -82,6 +94,10 @@ DELETE FROM public.users WHERE id = '5d800000-0000-4000-8000-0000000000b1';
 SELECT is(public.delete_user_data_by_user_id('5d800000-0000-4000-8000-0000000000b1'), NULL, 'without a profile there is nothing to report');
 SELECT is_empty($$SELECT 1 FROM public.discord_servers WHERE guild_id = '958000000000000003'$$, 'but the server is gone');
 SELECT lives_ok($$DELETE FROM auth.users WHERE id = '5d800000-0000-4000-8000-0000000000b1'$$, 'and the account can go');
+SELECT results_eq($$SELECT (SELECT count(*) FROM public.discord_tickets WHERE guild_id = '958000000000000009')
+    + (SELECT count(*) FROM public.discord_ticket_categories WHERE guild_id = '958000000000000009')
+    + (SELECT count(*) FROM public.discord_ticket_settings WHERE guild_id = '958000000000000009')$$, ARRAY[3::bigint],
+  'while everything of our own server stays');
 
 SELECT * FROM finish();
 ROLLBACK;

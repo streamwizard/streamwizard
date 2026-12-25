@@ -4,12 +4,12 @@ import * as bot from "@/test/fake-bot";
 import { fillServer } from "@/test/fill-server";
 import { functions, outage, rowsOf, writes, type Row } from "@/test/fake-database";
 import { postsIn, refusal } from "@/test/fake-messages";
-import { addPanel, categoryIdIn, controls, emptyTickets, joinStreamerServer, panelIdIn, press, problemsIn, resetPanelTest, startPanelBot, takeFromBot } from "./test-support";
+import { addPanel, categoryIdIn, controls, emptyTickets, joinStreamerServer, panelIdIn, press, problemsIn, resetPanelTest, takeFromBot } from "./test-support";
 
 // Tickets in a streamer's server, from the press of a button to the closed
 // ticket, next to StreamWizard's own server.
 
-const client = await startPanelBot();
+const client = await bot.startBot();
 const { FEATURES } = await import("@/modules/features");
 const { dropServerCaches, syncServer } = await import("@/modules/servers/sync-server");
 

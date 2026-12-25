@@ -33,6 +33,8 @@ interface Waiting extends Joiner {
   sameMoment: number;
   /** Written down as unknown because it took too long. They still count in the comparison. */
   written: boolean;
+  /** They came in around the first list, so their use can be in it already. */
+  aroundFirstList?: true;
 }
 
 /** When a link went off the list this long before a join reached us, it wasn't the one: its last use would have been later. */
@@ -141,14 +143,18 @@ export class InviteLedger {
   private startFrom(askedAt: number): LookResult {
     const unknown = this.overdue(Infinity);
     this.people = this.people.filter((one) => one.arrivedAt > askedAt - COUNT_LATE_MS);
+    for (const one of this.people) one.aroundFirstList = true;
     return { decided: unknown, crowd: null, found: [], short: false };
   }
 
   private settle(): Omit<LookResult, "found"> {
     const last = this.looks.at(-1)!;
     const inTime = this.people.filter((one) => one.arrivedAt <= last.answeredAt + EVENT_LATE_MS);
+    // Somebody whose use may not show any more makes one join too many. A limited
+    // link that was deleted by hand would fill that gap, so then only counts say something.
+    const onlyCounts = inTime.some((one) => one.aroundFirstList);
     const decision = decideJoins(
-      this.looks,
+      onlyCounts ? this.looks.map((look) => ({ ...look, usedUp: new Map() })) : this.looks,
       inTime.map((one) => one.arrivedAt),
       this.groupOf,
     );

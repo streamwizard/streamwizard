@@ -6,6 +6,7 @@ import {
   inServer,
   MEMBER_ID,
   memberPayload,
+  membersWith,
   messagePayload,
   reported,
   resetBot,
@@ -13,11 +14,12 @@ import {
   sent,
   servers,
   settle,
+  startQuietBot,
 } from "@/test/fake-bot";
 import { outage, reads, rowsOf } from "@/test/fake-database";
+import { messageAnswers, refusal, resetMessages } from "@/test/fake-messages";
 import { createMessage, defaultTicketPanel, roleButtonCustomId, type BuiltMessage } from "@repo/discord-message";
 import { ChannelType, ComponentType, InteractionType, type ButtonInteraction, type Client } from "discord.js";
-import { membersWith, refusing, resetChannels, startQuietBot } from "@/modules/welcome/fake-channels";
 
 const { handleRoleButton, isRoleButton } = await import("./press");
 const { checkRoleButtons } = await import("./check-buttons");
@@ -105,10 +107,8 @@ beforeAll(async () => {
 beforeEach(async () => {
   await settle();
   setSystemTime();
-  // discord.js counts what it sent per second, and the clock just went back.
-  client.rest.globalReset = -1;
   resetBot();
-  resetChannels();
+  resetMessages();
   resetPresses();
   for (const id of [SERVER, OTHER_SERVER]) {
     forgetServerButtons(id);
@@ -188,7 +188,7 @@ describe("a press", () => {
   test("a second copy of the bot that hears the same press leaves the role alone", async () => {
     const { message, customId } = design(ids.memberRole);
     saveDesign(SERVER, message);
-    refusing.with = (_method, path) => (path.startsWith("/interactions/") ? { status: 400, code: 40060 } : null);
+    messageAnswers.with = (_method, path) => (path.startsWith("/interactions/") ? refusal(400, 40060) : null);
     await press(customId);
     expect(roleChanges()).toEqual([]);
     expect(reported).toEqual([]);
@@ -237,10 +237,10 @@ describe("a role that can't be given", () => {
   test("a no from Discord is a problem until it works again", async () => {
     const { message, customId } = design(ids.memberRole);
     saveDesign(SERVER, message);
-    refusing.with = (_method, path) => (path.includes("/roles/") ? { status: 403, code: 50013 } : null);
+    messageAnswers.with = (_method, path) => (path.includes("/roles/") ? refusal(403, 50013) : null);
     await press(customId);
     expect(problems()).toEqual([`messages:bot_cannot_manage_roles:${ids.memberRole}`]);
-    refusing.with = null;
+    messageAnswers.with = null;
     setSystemTime(Date.now() + 4_000);
     await press(customId);
     expect(problems()).toEqual([]);
@@ -284,13 +284,6 @@ describe("many presses", () => {
     await settle();
     // Discord waits 3 seconds for the first answer, so those don't stand in line behind the role changes.
     expect(sent.filter(({ path }) => path.startsWith("/interactions/"))).toHaveLength(200);
-
-    // The rest goes out at 50 a second. Faster here, or the test takes as long.
-    const { options } = client.rest;
-    const perSecond = options.globalRequestsPerSecond;
-    options.globalRequestsPerSecond = 1_000;
-    while (answers().length < 200) await Bun.sleep(20);
-    options.globalRequestsPerSecond = perSecond;
     expect(membersWith(SERVER, ids.memberRole)).toHaveLength(200);
     expect(reads.filter((name) => name === "discord_built_messages")).toHaveLength(1);
     expect(reads.filter((name) => name === "discord_role_rules")).toHaveLength(1);

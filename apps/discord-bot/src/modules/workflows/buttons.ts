@@ -9,8 +9,8 @@ import { BUTTON_EVENT, waitMatches, WaitMatchSchema } from "@repo/workflows/wait
 import { atMost } from "@/lib/at-most";
 import { answer, tell, TRY_LATER } from "@/modules/interactions/answers";
 import { getServerAccess } from "@/modules/servers/access";
-import { handIn, reportWorkflowError } from "./hand-in";
-import { happenedIn } from "./interaction";
+import { handIn, keepOpenFor, reportWorkflowError } from "./hand-in";
+import { happenedIn, tellMore } from "./interaction";
 import { personMay, serverMay } from "./limits";
 import { knownTriggers, triggersIn } from "./live-triggers";
 import { workflowServer } from "./server";
@@ -43,18 +43,20 @@ async function mayBeWaitedFor(userId: string, event: NeutralEventOf<typeof BUTTO
   }
 }
 
-export async function pressWorkflowButton(interaction: ButtonInteraction): Promise<void> {
+export const pressWorkflowButton = (interaction: ButtonInteraction): Promise<void> => keepOpenFor(press(interaction));
+
+async function press(interaction: ButtonInteraction): Promise<void> {
   const { customId, guildId } = interaction;
   const button = parseWorkflowButtonId(customId);
   const server = guildId === null ? null : workflowServer(guildId, await getServerAccess(guildId));
   if (!button || !server || !interaction.inCachedGuild()) return tell(interaction, NOTHING_BEHIND);
   if (!personMay(server.guild.id, interaction.user.id)) return tell(interaction, TOO_MANY);
+  if (!serverMay(server.guild.id, BUTTON_EVENT)) return tell(interaction, TRY_LATER);
 
   const answered = await answer(() => interaction.deferUpdate());
   if (answered === "too_late") return;
   // Two copies of the bot during a deploy: only the one that answered says something more.
-  const say = async (content: string) => (answered === "yes" ? tell(interaction, content) : undefined);
-  if (!serverMay(server.guild.id, BUTTON_EVENT)) return say(TRY_LATER);
+  const say = async (content: string) => (answered === "yes" ? tellMore(interaction, content) : undefined);
 
   const event = buttonClicked({ ...happenedIn(server, interaction), messageId: interaction.message.id, button: button.name });
   const starts = triggersIn(server, await knownTriggers(), BUTTON_EVENT).some(({ config }) => sameButton(config.buttonName, button.name));

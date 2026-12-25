@@ -2,12 +2,13 @@ import { afterEach, beforeEach, describe, expect, setSystemTime, spyOn, test } f
 import { GuildMemberRoleManager, Status, type Guild } from "discord.js";
 import * as bot from "@/test/fake-bot";
 import { outage, reads, rowsOf, type Row } from "@/test/fake-database";
-import { accountOf, addServer, addWorkflow, channelOf, events, fromDiscord, person, queued, redis, save } from "./test-support";
+import { accountOf, addServer, addWorkflow, channelOf, events, fromDiscord, giveUp, person, queued, redis, save } from "./test-support";
 
 const client = await bot.startBot();
 const { default: available } = await import("@/events/workflows/guildAvailable");
 const { changeRole } = await import("@/modules/roles/change-role");
 const { dropServerAccess } = await import("@/modules/servers/access");
+const { leaveServer } = await import("@/modules/servers/lifecycle/leave-server");
 const { syncServer } = await import("@/modules/servers/sync-server");
 const { startWorkflows } = await import("./jobs");
 const { resetLimits } = await import("./limits");
@@ -136,6 +137,19 @@ describe("somebody gets or loses a role", () => {
     await bot.settle();
     expect(queued).toHaveLength(300);
   });
+
+  test("a crowd while Redis hangs: what it can't take is dropped and reported, not kept", async () => {
+    const servers = [server, addServer(), addServer()];
+    for (const id of servers) addWorkflow(id, GAINED, { roleId: bot.idsIn(id).memberRole });
+    for (const id of servers) await save(id);
+    redis.is = "stuck";
+    for (const id of servers) {
+      for (let i = 0; i < 200; i++) await fromDiscord("GUILD_MEMBER_UPDATE", bot.memberPayload(id, person(i), { roles: [bot.idsIn(id).memberRole] }));
+    }
+    await bot.settle();
+    giveUp();
+    expect(bot.reported.map(({ area }) => area)).toEqual(["discord-bot workflows: queue"]);
+  });
 });
 
 describe("what isn't known starts nothing", () => {
@@ -226,6 +240,20 @@ describe("what we changed ourselves", () => {
     await roles(MEMBER_ID, [role]);
     expect(started()).toEqual([]);
     expect(bot.reported.map(({ area }) => area)).toEqual(["discord-bot workflows: role change"]);
+  });
+
+  test("what comes off when the bot is taken out of the server starts nothing", async () => {
+    await roles(MEMBER_ID, [role]);
+    queued.length = 0;
+    rowsOf("discord_role_grants").push({ guild_id: server, discord_user_id: MEMBER_ID, role_id: role, already_had: false, state: "active" });
+    bot.discordAnswers.with = (method, path) => {
+      if (method === "DELETE" && path.endsWith(`/roles/${role}`)) void fromDiscord("GUILD_MEMBER_UPDATE", bot.memberPayload(server, MEMBER_ID, { roles: [] }));
+      return null;
+    };
+    await leaveServer(server);
+    await bot.settle();
+    expect(bot.sent.map(({ method, path }) => `${method} ${path}`)).toEqual([`DELETE /guilds/${server}/members/${MEMBER_ID}/roles/${role}`, `DELETE /users/@me/guilds/${server}`]);
+    expect(started()).toEqual([]);
   });
 
   test("a mark that can't be written: the role isn't changed", async () => {

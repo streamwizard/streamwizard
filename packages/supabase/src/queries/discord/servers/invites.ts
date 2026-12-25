@@ -232,9 +232,10 @@ export interface InviteCrowd {
 
 /**
  * Counts a crowd for its links, after the join of each of them was saved
- * without a code. False when nothing was saved: they are in a crowd already, or
- * one of these joins isn't there or has a link. Safe to repeat, and two bots
- * that see the same people never count them twice.
+ * without a code. With one link for all of them, that becomes everybody's own
+ * link. False when nothing was saved: they are in a crowd already, or one of
+ * these joins isn't there or has a link. Safe to repeat, and two bots that see
+ * the same people never count them twice.
  */
 export async function recordInviteCrowd(client: DBClient, guildId: string, { joinedAt, links }: InviteCrowd): Promise<boolean> {
   const { data, error } = await client.rpc("save_discord_invite_crowd", {

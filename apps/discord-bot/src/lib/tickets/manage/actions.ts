@@ -107,11 +107,14 @@ const nudgeDashboard = (channel: TextChannel, ticket: DiscordTicket) => {
   forgetOpenTickets(channel.guild.id);
 };
 
+const isHiddenFromStaff = (channel: TextChannel, ticket: DiscordTicket, config: TicketConfig) =>
+  isOutOfStep(channel, ticket, config, config.settings?.staff_role_id ?? undefined);
+
 /** The ticket, when it was released already but its channel still hides it from staff. Null otherwise. */
 async function stillHidden(channel: TextChannel, config: TicketConfig): Promise<DiscordTicket | null> {
   const ticket = await getTicketByChannelId(supabase, channel.id);
   if (!ticket || ticket.status !== "open" || ticket.claimed_by_discord_user_id) return null;
-  return (await isOutOfStep(channel, ticket, config, config.settings?.staff_role_id ?? undefined)) ? ticket : null;
+  return (await isHiddenFromStaff(channel, ticket, config)) ? ticket : null;
 }
 
 export async function releaseTicket(
@@ -120,12 +123,13 @@ export async function releaseTicket(
   source: TicketEventSource = "discord",
 ): Promise<TicketActionResult> {
   const config = await getTicketConfig(channel.guild.id);
-  // A hidden claim took the staff roles off the channel; releasing brings them back.
-  const showsToStaff = Boolean(config.settings?.claim_hides_from_other_staff && canEditPermissions(channel));
-  const released = (await unclaimTicket(supabase, channel.id)) ?? (showsToStaff ? await stillHidden(channel, config) : null);
+  const canShow = canEditPermissions(channel);
+  const released = (await unclaimTicket(supabase, channel.id)) ?? (canShow ? await stillHidden(channel, config) : null);
   if (!released) return fail("This ticket isn't claimed.");
 
-  if (showsToStaff) {
+  // A hidden claim took the staff roles off the channel; releasing brings them
+  // back, also when hiding was switched off since.
+  if (canShow && (config.settings?.claim_hides_from_other_staff || (await isHiddenFromStaff(channel, released, config)))) {
     await applyTicketOverwrites(channel, released, config);
   }
   await refreshIntro(channel, released, config);

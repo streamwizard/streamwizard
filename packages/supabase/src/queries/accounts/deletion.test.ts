@@ -25,9 +25,11 @@ function deps(overrides: Partial<AccountDeleterDeps> = {}): AccountDeleterDeps {
     getTwitchUserId: async () => "tw1",
     getDiscordUserId: async () => "d1",
     listDiscordServers: async () => [],
+    dropOwnServerRow: async () => false,
     revokeTwitchToken: step("twitch token"),
     deleteEventSubSubscriptions: step("eventsub"),
     leaveDiscord: step("discord"),
+    ownGuildId: "own",
     leaveDiscordServer: async ({ guildId, givenRoles }) => {
       steps.push(`leave ${guildId}, ${givenRoles.length} roles`);
     },

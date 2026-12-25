@@ -4,9 +4,9 @@ import { SERVER_TICKET_PANEL } from "@repo/supabase/queries/tickets/server-defau
 import * as bot from "@/test/fake-bot";
 import { outage, rowsOf } from "@/test/fake-database";
 import { fault, messageAnswers, postsIn, refusal } from "@/test/fake-messages";
-import { addPanel, categoryIdIn, controls, joinStreamerServer, panelIdIn, problemsIn, resetPanelTest, startPanelBot, takeFromBot } from "./test-support";
+import { addPanel, categoryIdIn, controls, joinStreamerServer, panelIdIn, problemsIn, resetPanelTest, takeFromBot } from "./test-support";
 
-const client = await startPanelBot();
+const client = await bot.startBot();
 const { publishPanel, removePanel } = await import("./publish-panel");
 
 const GUILD = "90000000000000002";
@@ -118,9 +118,9 @@ describe("a panel isn't published", () => {
     await refused("other", "role");
   });
 
-  test("without a category that people can pick", async () => {
+  test("without a subject that people can pick", async () => {
     addPanel(GUILD, { category_ids: ["a-deleted-category"] });
-    await refused("design", "category");
+    await refused("design", "Choose a subject");
   });
 
   test("when its design can't be read", async () => {

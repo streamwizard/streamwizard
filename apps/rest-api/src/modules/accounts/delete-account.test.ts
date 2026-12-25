@@ -8,7 +8,11 @@ const env: { DISCORD_BOT_TOKEN?: string; DISCORD_GUILD_ID?: string } = {};
 mock.module("@/env", () => ({ env }));
 mock.module("@/lib/r2", () => ({ r2: null }));
 mock.module("@/lib/ws-server", () => ({ revokeAllUserSockets: async () => {} }));
-mock.module("@repo/supabase", () => ({ supabase: {} }));
+const upsert = async ([mark]: { role_id: string }[]) => {
+  asked.push(`mark ${mark?.role_id}`);
+  return { error: null };
+};
+mock.module("@repo/supabase", () => ({ supabase: { from: () => ({ upsert }) } }));
 const realDeletion = await import("@repo/supabase/queries/accounts/deletion");
 let deps: AccountDeleterDeps[] = [];
 mock.module("@repo/supabase/queries/accounts/deletion", () => ({
@@ -36,10 +40,11 @@ afterEach(() => void (globalThis.fetch = realFetch));
 
 it("takes the bot's roles off and the bot out of a server they added it to, never out of our own", async () => {
   await deleteOne();
+  expect(deps[0]?.ownGuildId).toBe("900");
   await deps[0]?.leaveDiscordServer?.(server("1"));
-  expect(asked).toEqual(["DELETE /guilds/1/members/21/roles/5", "DELETE /users/@me/guilds/1"]);
+  expect(asked).toEqual(["mark 5", "DELETE /guilds/1/members/21/roles/5", "DELETE /users/@me/guilds/1"]);
   await expect(deps[0]?.leaveDiscordServer?.(server("900"))).rejects.toThrow("own server");
-  expect(asked).toHaveLength(2);
+  expect(asked).toHaveLength(3);
 });
 
 it("gives every account its own time for that", async () => {

@@ -4,7 +4,7 @@
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(30);
+SELECT plan(33);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('5d300000-0000-4000-8000-0000000000a1', 'discord-viewers@test.local', '{"provider":"email"}', '{}');
@@ -50,6 +50,13 @@ SELECT is((SELECT count(*)::integer FROM pg_locks l
         (hashtextextended('discord_viewer:discord:9531', 0), hashtextextended('discord_viewer:twitch:swtest-1', 0))),
   2, 'one link at a time for each of the two accounts');
 SET LOCAL ROLE service_role;
+
+-- Who of a member list is linked -------------------------------------------------------
+
+SELECT is(public.linked_discord_users(ARRAY['9530', '9531', '9539']), ARRAY['9531'], 'only who is linked is found in a list');
+SELECT is(public.linked_discord_users(ARRAY['9530']), '{}'::text[], 'nobody linked is an empty list, not nothing');
+SELECT ok(NOT has_function_privilege('authenticated', 'public.linked_discord_users(text[])', 'EXECUTE')
+  AND NOT has_function_privilege('anon', 'public.linked_discord_users(text[])', 'EXECUTE'), 'the website''s visitors can''t ask it');
 
 -- Another Twitch account for the same Discord account --------------------------------
 

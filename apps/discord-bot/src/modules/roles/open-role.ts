@@ -4,6 +4,7 @@ import { supabase } from "@repo/supabase";
 import { listReservedRoleIds } from "@repo/supabase/queries/discord/servers/reserved-roles";
 import { listRoleRules } from "@repo/supabase/queries/discord/servers/role-rules";
 import { TtlCache } from "@repo/ttl-cache";
+import { findBotMember } from "@/lib/find-member";
 
 // Roles that anybody can get: by joining, or by pressing a button. Asked right
 // before a role is given, not only when the streamer picked it: since then it
@@ -50,7 +51,7 @@ async function readTakenRoles(guildId: string): Promise<TakenRoles> {
 export const forgetTakenRoles = (guildId: string): void => takenRoles.delete(guildId);
 
 async function botIn(guild: Guild): Promise<RoleManager> {
-  const me = guild.members.me ?? (await guild.members.fetchMe());
+  const me = await findBotMember(guild);
   return {
     isOwner: guild.ownerId === me.id,
     canManageRoles: me.permissions.has(PermissionFlagsBits.ManageRoles),

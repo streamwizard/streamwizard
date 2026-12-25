@@ -13,6 +13,8 @@ export interface RoleChange {
 
 /** The member list being read, for the roles that wait for it. */
 class Reading {
+  constructor(readonly roleIds: readonly string[]) {}
+
   /** Everybody up to this id was on the pages that came in. */
   private upTo = 0n;
   /** Whose roles an event told in the meantime. That is newer than the list. */
@@ -39,15 +41,16 @@ export class RoleHolders {
   private readonly roles = new Map<string, WatchedRole>();
 
   /**
-   * Watches exactly these roles. Gives back which ones are new: read the
-   * member list for them with `fill`.
+   * Watches exactly these roles. Gives back what the member list has to be read
+   * for with `fill`. Null when no role is new.
    */
-  watch(roleIds: ReadonlySet<string>): string[] {
+  watch(roleIds: ReadonlySet<string>): Reading | null {
     for (const roleId of this.roles.keys()) if (!roleIds.has(roleId)) this.roles.delete(roleId);
     const added = [...roleIds].filter((roleId) => !this.roles.has(roleId));
-    const reading = new Reading();
+    if (added.length === 0) return null;
+    const reading = new Reading(added);
     for (const roleId of added) this.roles.set(roleId, { holders: new Set(), reading });
-    return added;
+    return reading;
   }
 
   /**
@@ -55,10 +58,11 @@ export class RoleHolders {
    * so the next `watch` starts them anew. Stops early when none of them is
    * watched any more.
    */
-  async fill(roleIds: readonly string[], pages: AsyncIterable<readonly APIGuildMember[]>): Promise<void> {
-    const reading = this.roles.get(roleIds[0] ?? "")?.reading;
-    if (!reading) return;
+  async fill(reading: Reading, pages: AsyncIterable<readonly APIGuildMember[]>): Promise<void> {
+    // Not by id: a role that was given up and came back waits for another reading.
     const watched = () => [...this.roles].filter(([, role]) => role.reading === reading);
+    // It can have waited in line for a while.
+    if (watched().length === 0) return;
     try {
       for await (const page of pages) {
         const roles = watched();

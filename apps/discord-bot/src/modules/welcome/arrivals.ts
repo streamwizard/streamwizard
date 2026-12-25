@@ -3,6 +3,7 @@ import { parseBuiltMessage, type BuiltMessage } from "@repo/discord-message";
 import { reportError } from "@repo/sentry";
 import type { DiscordServerSettings } from "@repo/supabase/queries/discord/servers/settings";
 import type { MessageChannel } from "@/lib/channel-checks";
+import { wasWaiting } from "@/modules/members/rules-screen";
 import { neededFor, postWelcome } from "./greeting";
 import { giveJoinRole, type JoinRoleSettings } from "./join-role";
 import { findPostPlace } from "./post-place";
@@ -98,11 +99,12 @@ export async function memberJoined(member: GuildMember, settings: WelcomeSetting
 
 /**
  * Whether this change of a member is them getting through the server's rules.
- * A member the bot hadn't seen before has no known "before", so for them the
- * answer is no: anything could have changed.
+ * Of a member the bot didn't come across since it started, only the member list
+ * knows whether they were waiting. When that doesn't say so either, the answer
+ * is no: anything could have changed.
  */
 export const gotThroughRules = (before: Pick<GuildMember | PartialGuildMember, "pending">, after: GuildMember): boolean =>
-  before.pending === true && !after.pending && !after.user.bot;
+  (before.pending ?? wasWaiting(after.guild, after.id)) && !after.pending && !after.user.bot;
 
 /** Somebody is through the rules of a streamer's server. Never throws. */
 export const memberThroughRules = (member: GuildMember, settings: WelcomeSettings & JoinRoleSettings): Promise<void> =>

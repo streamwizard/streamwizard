@@ -4,7 +4,7 @@
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(41);
+SELECT plan(49);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('5d200000-0000-4000-8000-0000000000a1', 'discord-servers-a@test.local', '{"provider":"email"}', '{}'),
@@ -111,11 +111,49 @@ SELECT is(public.link_discord_server('952000000000000001', '5d200000-0000-4000-8
 SELECT is((SELECT user_id || ' ' || name FROM public.discord_servers WHERE guild_id = '952000000000000001'),
   '5d200000-0000-4000-8000-0000000000a1 New name', 'none of these answers changed anything');
 
-SELECT public.delete_discord_server_data('952000000000000001');
-SELECT is(public.link_discord_server('952000000000000001', '5d200000-0000-4000-8000-0000000000b1', 'Mine now', '9523'),
+-- The caller deleted the ticket files. Roles the last owner's bot gave: 1 to 3 are ours, 4 the member had already.
+INSERT INTO public.discord_role_rules (id, guild_id, kind, role_id)
+  VALUES ('5d200000-0000-4000-8000-0000000000d1', '952000000000000001', 'follower', '1');
+CREATE FUNCTION pg_temp.give_roles() RETURNS void LANGUAGE sql AS $$
+  INSERT INTO public.discord_role_grants
+    (guild_id, discord_user_id, twitch_user_id, role_id, rule_id, source, source_key, state, already_had, expires_at) VALUES
+    ('952000000000000001', '95291', 'swtest-91', '1', '5d200000-0000-4000-8000-0000000000d1', 'twitch', 'server-test:1', 'active', false, NULL),
+    ('952000000000000001', '95291', 'swtest-91', '1', NULL, 'reward', 'server-test:1, again', 'give', false, now() + interval '1 day'),
+    ('952000000000000001', '95292', NULL, '2', NULL, 'workflow', 'server-test:2', 'take', false, NULL),
+    ('952000000000000001', '95293', NULL, '3', NULL, 'live', 'server-test:3', 'active', false, NULL),
+    ('952000000000000001', '95294', NULL, '4', NULL, 'live', 'server-test:4', 'active', true, NULL),
+    ('952000000000000001', '95295', NULL, '5', NULL, 'live', 'server-test:5', 'give', NULL, NULL),
+    ('952000000000000001', '95296', NULL, '6', NULL, 'live', 'server-test:6', 'done', false, NULL)
+$$;
+SELECT pg_temp.give_roles();
+UPDATE public.discord_servers SET access_lost_at = now(), removed_at = NULL WHERE guild_id = '952000000000000001';
+SELECT is(public.link_discord_server('952000000000000001', '5d200000-0000-4000-8000-0000000000b1', 'Mine now', '9523', p_files_deleted => true),
   'linked', 'after that it is theirs');
 SELECT ok(NOT (SELECT alerts_enabled FROM public.discord_server_settings WHERE guild_id = '952000000000000001')
   AND NOT EXISTS (SELECT 1 FROM public.discord_alert_targets WHERE guild_id = '952000000000000001'), 'and starts empty');
+SELECT is((SELECT user_id || ' ' || name FROM public.discord_servers WHERE guild_id = '952000000000000001'),
+  '5d200000-0000-4000-8000-0000000000b1 Mine now', 'with its own name and owner');
+SELECT results_eq(
+  $$SELECT discord_user_id, role_id, state, twitch_user_id, rule_id::text, expires_at::text FROM public.discord_role_grants
+    WHERE guild_id = '952000000000000001' ORDER BY 1$$,
+  $$VALUES ('95291', '1', 'take', NULL::text, NULL::text, NULL::text), ('95292', '2', 'take', NULL, NULL, NULL), ('95293', '3', 'take', NULL, NULL, NULL)$$,
+  'and the roles the bot gave for the last owner come off');
+SELECT is((SELECT count(*)::integer FROM public.claim_discord_role_grants() WHERE guild_id = '952000000000000001'), 3, 'by the worker');
+SELECT is(public.link_discord_server('952000000000000001', '5d200000-0000-4000-8000-0000000000a1', 'Back', '9521', p_files_deleted => true),
+  'own_other_account', 'deleted files alone take nothing from an owner who has the bot in');
+
+DELETE FROM public.discord_role_grants WHERE guild_id = '952000000000000001';
+INSERT INTO public.discord_role_rules (id, guild_id, kind, role_id)
+  VALUES ('5d200000-0000-4000-8000-0000000000d1', '952000000000000001', 'follower', '1');
+SELECT pg_temp.give_roles();
+UPDATE public.discord_servers SET access_lost_at = now(), removed_at = now() WHERE guild_id = '952000000000000001';
+SELECT is(public.link_discord_server('952000000000000001', '5d200000-0000-4000-8000-0000000000a1', 'Mine now', '9523', p_files_deleted => true),
+  'linked', 'the same for a server the bot had left');
+SELECT is_empty($$SELECT 1 FROM public.discord_role_grants WHERE guild_id = '952000000000000001'$$,
+  'where roles the bot left behind stay with the members');
+SELECT is(public.delete_discord_server_data('952000000000000001'), true, 'its data can be deleted');
+SELECT is(public.link_discord_server('952000000000000001', '5d200000-0000-4000-8000-0000000000b1', 'Mine now', '9523'),
+  'linked', 'and then anybody can add it');
 
 -- Blocked, and one too many ----------------------------------------------------------
 

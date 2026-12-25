@@ -4,6 +4,7 @@ import { listOwnedDiscordServers, type OwnedDiscordServer } from "@repo/supabase
 import { endAlertPostsOfServer } from "@repo/supabase/queries/discord/servers/alerts";
 import { listServersToLeave } from "@repo/supabase/queries/discord/servers/cleanup";
 import { endRoleGrants } from "@repo/supabase/queries/discord/servers/role-grants";
+import { markRoleChanges } from "@repo/supabase/queries/discord/servers/role-marks";
 import { type DiscordServer, getServerState, markServerRemoved } from "@repo/supabase/queries/discord/servers/servers";
 import { stampTicketTranscript } from "@repo/supabase/queries/tickets/archive";
 import { listOpenTicketsForSweep } from "@repo/supabase/queries/tickets/sweep";
@@ -42,7 +43,8 @@ async function leaveServer(guildId: string, endedBefore: Date): Promise<boolean>
   // them. The bot has to be in the server for that, so it leaves a pass later.
   if (!isDone && Date.now() - Date.parse(now.server.ended_at) < LEAVE_AT_LATEST_MS) return false;
 
-  await createServerLeaver({ ownGuildId: env.DISCORD_GUILD_ID })({ guildId, givenRoles });
+  const leave = createServerLeaver({ ownGuildId: env.DISCORD_GUILD_ID, markRoles: (change) => markRoleChanges(supabase, change) });
+  await leave({ guildId, givenRoles });
   await markServerRemoved(supabase, guildId);
   return true;
 }

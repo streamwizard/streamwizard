@@ -3,20 +3,21 @@ import type { Database } from "../../../types/supabase";
 import { readByIds } from "../../../lib/read-by-ids";
 import { changeRoleGrant } from "../../../lib/role-grant-rows";
 import type { DiscordRoleGrant } from "./role-grants";
+import { isServerActive } from "./servers";
 
 type DBClient = SupabaseClient<Database>;
 
 // What rest-api's worker does with the grants of role-grants.ts. For each one
 // it claimed:
 //
-//   give: read the member's roles, startGivingRole(), markRoleChanges(), put
+//   give: read the member's roles, markRoleChanges(), startGivingRole(), put
 //         the role on, finishGivingRole()
 //   take: when isRoleStillWanted() only postponeRoleGrants(), else
 //         markRoleChanges(), take the role off, finishTakingRole()
 //
-// When Discord refuses or doesn't answer: postponeRoleGrants(). When the
-// member is gone: releaseLeaverGrants(). When the role is gone:
-// closeDeletedRoleGrants().
+// When Discord refuses to put it on: noteRefusedRole(). When it refuses or
+// doesn't answer: postponeRoleGrants(). When the member is gone:
+// releaseLeaverGrants(). When the role is gone: closeDeletedRoleGrants().
 
 /** A grant to work on. Its member is always known. */
 export type ClaimedRoleGrant = DiscordRoleGrant & { state: "give" | "take"; discord_user_id: string };
@@ -41,28 +42,33 @@ export async function claimRoleGrants(
   return data;
 }
 
-/** One of our grants for this role on this member. */
+/** Our grants for this role on this member, this one included. */
 const grantsOfRole = (client: DBClient, grant: ClaimedRoleGrant) =>
   client
     .from("discord_role_grants")
-    .select("id")
+    .select("state")
     .eq("guild_id", grant.guild_id)
     .eq("discord_user_id", grant.discord_user_id)
-    .eq("role_id", grant.role_id)
-    .limit(1);
+    .eq("role_id", grant.role_id);
 
-/** Whether the role has to stay on: for another reason, or for this one again. Ask right before taking it off. */
+/**
+ * Whether the role has to stay on: for another reason, or for this one again.
+ * Ask right before taking it off. A role that is still to be given doesn't
+ * count in a server that ended, because nothing is given there.
+ */
 export async function isRoleStillWanted(client: DBClient, grant: ClaimedRoleGrant): Promise<boolean> {
   const { data, error } = await grantsOfRole(client, grant).in("state", ["give", "active"]);
   if (error) throw error;
-  return data.length > 0;
+  if (data.some(({ state }) => state === "active")) return true;
+  return data.length > 0 && (await isServerActive(client, grant.guild_id));
 }
 
 /** Also through this grant itself: on a second try the role can be on because of the first. */
 async function gaveRoleBefore(client: DBClient, grant: ClaimedRoleGrant): Promise<boolean> {
   const { data, error } = await grantsOfRole(client, grant)
     .eq("already_had", false)
-    .in("state", ["give", "active", "take"]);
+    .in("state", ["give", "active", "take"])
+    .limit(1);
   if (error) throw error;
   return data.length > 0;
 }
@@ -82,6 +88,17 @@ export async function startGivingRole(
   const started = await changeRoleGrant(client, grant, ["give"], () => ({ already_had: alreadyHad }));
   if (!started) await releaseClaim(client, grant);
   return started as ClaimedRoleGrant | null;
+}
+
+/**
+ * Discord refused to put the role on, so it isn't ours: when somebody gives it
+ * by hand before our next try, it is theirs. Not after a request without an
+ * answer, because then the role can be on.
+ */
+export async function noteRefusedRole(client: DBClient, grant: ClaimedRoleGrant): Promise<void> {
+  await changeRoleGrant(client, grant, ["give", "take"], ({ state }) =>
+    state === "take" ? { state: "done", claimed_at: null } : { already_had: null },
+  );
 }
 
 /**

@@ -41,7 +41,11 @@ export interface MessageEdit {
   pinned?: boolean;
 }
 
-/** An edit, a pin or an unfurl: only what changed is written. No-op for messages the archive never saw. */
+/**
+ * An edit, a pin or an unfurl: only what changed is written. No-op for messages
+ * the archive never saw, and for those whose author deleted their account: the
+ * text went with it (`delete_user_data`).
+ */
 export async function updateArchivedMessage(client: DBClient, messageId: string, edit: MessageEdit): Promise<void> {
   const patch: Partial<DiscordTicketMessage> = {};
   if (edit.content !== undefined) patch.content = edit.content;
@@ -49,7 +53,11 @@ export async function updateArchivedMessage(client: DBClient, messageId: string,
   if (edit.editedAt !== undefined) patch.edited_at = edit.editedAt;
   if (edit.pinned !== undefined) patch.pinned = edit.pinned;
   if (Object.keys(patch).length === 0) return;
-  const { error } = await client.from("discord_ticket_messages").update(patch).eq("message_id", messageId);
+  const { error } = await client
+    .from("discord_ticket_messages")
+    .update(patch)
+    .eq("message_id", messageId)
+    .not("author_discord_id", "is", null);
   if (error) throw error;
 }
 

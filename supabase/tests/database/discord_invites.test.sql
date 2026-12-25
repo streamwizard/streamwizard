@@ -3,7 +3,7 @@
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(25);
+SELECT plan(29);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('5d600000-0000-4000-8000-0000000000a1', 'discord-invites@test.local', '{"provider":"email"}', '{}');
@@ -122,6 +122,20 @@ SELECT throws_ok($$UPDATE public.discord_invite_joins SET crowd_at = joined_at W
   '23514', NULL, 'somebody with a link is in no crowd');
 SELECT results_eq($$SELECT * FROM public.discord_invite_stats('956000000000000002') WHERE code IS NULL$$,
   $$VALUES (NULL::text, NULL::text, 1::bigint, 1::bigint, 0::bigint)$$, 'a join of the same moment in another server is left alone');
+
+-- Another evening: 20 and 21 came through the same link, and two crowds end in minute 31.
+INSERT INTO public.discord_invite_joins (guild_id, discord_user_id, joined_at)
+  SELECT '956000000000000003', m::text, pg_temp.moment(m) FROM unnest(ARRAY[20, 21, 30, 31]) m;
+SELECT ok(public.save_discord_invite_crowd('956000000000000003', pg_temp.moments(20, 21), '{"panel": 2}'), 'people of whom the link is clear only later');
+SELECT results_eq($$SELECT code, crowd_at FROM public.discord_invite_joins WHERE guild_id = '956000000000000003' AND joined_at = ANY (pg_temp.moments(20, 21))$$,
+  $$VALUES ('panel', NULL::timestamptz), ('panel', NULL)$$, 'have that link themselves when it is the same one, so it is known who of them stayed');
+SELECT public.save_discord_invite_crowd('956000000000000003', pg_temp.moments(30, 31), '{"bio": 1, "panel": 1}') \gset ignored_
+INSERT INTO public.discord_invite_joins (guild_id, discord_user_id, joined_at) VALUES
+  ('956000000000000003', '29', pg_temp.moment(29)), ('956000000000000003', '32', pg_temp.moment(31));
+SELECT lives_ok($$SELECT public.save_discord_invite_crowd('956000000000000003', pg_temp.moments(29, 31), '{"bio": 1, "talk1": 1}')$$,
+  'two crowds can end in the same millisecond');
+SELECT results_eq('SELECT * FROM pg_temp.stats(29)', $$VALUES
+  ('bio', 'discord', 2::bigint, 0::bigint, 2::bigint), ('panel', 'discord', 1, 0, 1), (NULL, 'voice', 1, 0, 1)$$, 'and then both count');
 
 RESET ROLE;
 SET LOCAL ROLE authenticated;

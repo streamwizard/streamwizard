@@ -61,8 +61,10 @@ async function read(): Promise<LiveTriggers> {
 
 /** The live workflows, at most a minute old and never from before a save. Throws when they can't be read. */
 export async function freshTriggers(): Promise<LiveTriggers> {
-  // The loader never gives null; this only narrows the type.
-  return (await recent.fetch(ALL, read)) ?? new Map();
+  const triggers = await recent.fetch(ALL, read);
+  // Not `triggers`: with two reads at once that can be the older one. `latest`
+  // is never null here; the rest only narrows the type.
+  return latest ?? triggers ?? new Map();
 }
 
 /** The same for something that just happened: the last list that could be read, however old. Throws when there never was one. */

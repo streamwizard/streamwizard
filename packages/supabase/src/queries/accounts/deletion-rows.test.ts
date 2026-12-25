@@ -64,3 +64,15 @@ describe("getAuthUser", () => {
     await expect(authClient([500]).rows.getAuthUser("u1")).rejects.toThrow("auth 500");
   });
 });
+
+describe("dropOwnServerRow", () => {
+  it("deletes that one row of theirs and says whether there was one", async () => {
+    const row = (guild_id: string, user_id: string) => ({ guild_id, user_id });
+    const tables = { discord_servers: [row("own", "u1"), row("g1", "u1")], discord_tickets: [{ guild_id: "own" }] };
+    const rows = accountDeletionRows(createTestClient(tables));
+    expect(await rows.dropOwnServerRow("u2", "own")).toBe(false);
+    expect(tables.discord_servers).toHaveLength(2);
+    expect(await rows.dropOwnServerRow("u1", "own")).toBe(true);
+    expect(tables).toEqual({ discord_servers: [row("g1", "u1")], discord_tickets: [{ guild_id: "own" }] });
+  });
+});
