@@ -20,7 +20,7 @@ const MONOREPO_APPS = [
 ];
 
 // One instance of these serves both environments.
-const SHARED_APPS = ["traefik", "influxdb", "dokploy", "dokploy-postgres", "dokploy-redis", "host-telegraf"];
+const SHARED_APPS = ["traefik", "influxdb", "dokploy", "dokploy-postgres", "host-telegraf"];
 
 /**
  * Apps that should be on the server. The names are the app tags Telegraf

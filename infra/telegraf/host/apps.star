@@ -40,7 +40,6 @@ APPS = {
     # shared: one instance serves both environments
     "dokploy": ("dokploy", "shared"),
     "dokploy-postgres": ("dokploy-postgres", "shared"),
-    "dokploy-redis": ("dokploy-redis", "shared"),
     "dokploy-traefik": ("traefik", "shared"),
     "streamwizard-influxdb-eqyrcm-influxdb-1": ("influxdb", "shared"),
 }

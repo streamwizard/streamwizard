@@ -194,6 +194,14 @@ describe("app and server rules", () => {
       expect(await evaluate("app.down")).toEqual([]);
     });
 
+    // Dokploy removes its own Redis since 0.32. The open alert has to close.
+    test("the Redis Dokploy no longer has is not down, nor kept open", async () => {
+      influxContainers = [stopped(90, { env: "shared", app: "dokploy-redis", exitCode: 0 }), container()];
+      expect(await evaluate("app.down")).toEqual([]);
+      influxContainers = [container()];
+      expect(await rule("app.down").withoutData?.(ctx(), ["shared:dokploy-redis"])).toEqual([]);
+    });
+
     test("staging is left out until its switch is on, and then stays at warn", async () => {
       influxContainers = [stopped(90, { env: "staging" }), stopped(90, { env: "shared", app: "traefik" })];
       expect((await evaluate("app.down")).map((b) => [b.entityId, b.severity])).toEqual([["shared:traefik", "crit"]]);
@@ -319,7 +327,7 @@ describe("app and server rules", () => {
     });
 
     test("staging never goes above warn, and an app without a budget is skipped", async () => {
-      influxSnapshots = [snapshot(2_000, { env: "staging" }), snapshot(2_000, { env: "shared", app: "dokploy-redis" })];
+      influxSnapshots = [snapshot(2_000, { env: "staging" }), snapshot(2_000, { env: "shared", app: "no-budget" })];
       expect(await evaluate("app.memory_high")).toEqual([]);
       expect((await evaluate("app.memory_high", WITH_STAGING)).map((b) => [b.entityId, b.severity])).toEqual([["staging:rest-api", "warn"]]);
     });
