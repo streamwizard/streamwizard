@@ -113,6 +113,8 @@ EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --start-interval=2s --retries=3 \
   CMD curl -fsS -o /dev/null "http://127.0.0.1:${PORT:-3000}/api/health" || exit 1
 
-# DOPPLER_TOKEN must be set in Dokploy's Environment Variables section at runtime
-ENTRYPOINT ["doppler", "run", "--no-exit-on-write-failure", "--"]
+# With DOPPLER_TOKEN set the app gets its settings from Doppler, and otherwise
+# straight from its environment: Dokploy fills that in from Infisical
+# (docs/dokploy-deploy.md).
+ENTRYPOINT ["sh", "-c", "if [ -n \"$DOPPLER_TOKEN\" ]; then exec doppler run --no-exit-on-write-failure -- \"$@\"; else exec \"$@\"; fi", "start"]
 CMD ["bun", "apps/web-admin/server.js"]

@@ -51,6 +51,9 @@ if docker run --rm -v "$name:$kept" --entrypoint grep "$image" -rq from-doppler 
 else
   echo "ok   the kept settings are encrypted"
 fi
+expect "Doppler wins from the container's own settings" "setting: from-doppler" "$(start -e SETTING=from-dokploy)"
+expect "starts without a Doppler token, with its own settings" "setting: from-dokploy" \
+  "$(start -e DOPPLER_TOKEN= -e SETTING=from-dokploy || true)"
 expect "starts when it can't keep the settings" "setting: from-doppler" "$(start -v "$name-other:$kept:ro")"
 
 docker rm -f "$name-api" >/dev/null

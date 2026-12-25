@@ -8,8 +8,9 @@
 # evicted job is a lost workflow step). It is only reachable on the private
 # network, never published on the host, and requires a password.
 #
-# Needed in the environment: DOPPLER_TOKEN (engine) and REDIS_PASSWORD. The
-# engine's REDIS_URL in Doppler is redis://:<REDIS_PASSWORD>@workflow-redis:6379.
+# Needed in the environment: REDIS_PASSWORD, and the engine's settings or a
+# DOPPLER_TOKEN that gets them. The engine's REDIS_URL is
+# redis://:<REDIS_PASSWORD>@workflow-redis:6379.
 services:
   workflow-redis:
     image: redis:7-alpine
@@ -44,8 +45,16 @@ services:
     depends_on:
       workflow-redis:
         condition: service_healthy
+    # Dokploy writes the Environment of the service to this .env. With DOPPLER_TOKEN
+    # in it the engine gets its settings from Doppler, otherwise from the file.
+    env_file:
+      - path: .env
+        required: false
     environment:
-      - DOPPLER_TOKEN=${DOPPLER_TOKEN:?set DOPPLER_TOKEN}
+      - DOPPLER_TOKEN=${DOPPLER_TOKEN:-}
+      # The APP_ENV of docker-compose.dokploy.yml is the name of a network (prod).
+      # The engine would take it for the name of its environment (production).
+      - APP_ENV=
     volumes:
       # The last settings, encrypted, for a start while Doppler doesn't answer.
       - workflow-engine-settings:/home/bun/.doppler/fallback
