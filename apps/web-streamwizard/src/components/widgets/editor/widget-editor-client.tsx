@@ -45,6 +45,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -369,10 +370,10 @@ export function WidgetEditorClient({ widget: loaded }: { widget: Widget }) {
                     placeholder="irl, speed, overlay"
                   />
                 </div>
-                <p className="text-xs text-muted-foreground">
+                <DialogDescription className="text-xs">
                   We review your widget before it shows up in the library. Published it before? This version
                   replaces that one, which leaves the library until we&apos;ve reviewed it.
-                </p>
+                </DialogDescription>
                 <div className="flex justify-end gap-2">
                   <Button
                     variant="outline"

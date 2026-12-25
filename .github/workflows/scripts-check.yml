@@ -29,7 +29,7 @@ jobs:
       # dev-stack-weekly.yml starts the whole stack.
       - name: The local test stack can still read the Dockerfiles
         run: |
-          for app in web-streamwizard web-overlay; do
+          for app in web-streamwizard web-overlay web-admin; do
             infra/dev-stack/next-dockerfile.sh "apps/$app/Dockerfile" > /dev/null
           done
           infra/dev-stack/next-dockerfile.sh infra/docker/web.Dockerfile > /dev/null

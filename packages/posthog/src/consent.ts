@@ -1,6 +1,6 @@
 import posthog from "posthog-js";
 import { captureEvent } from "./events";
-import { startReplay } from "./init";
+import { isPostHogOn, startReplay } from "./init";
 import { countDroppedPageView } from "./page-count";
 
 // Fired on `window` when the visitor accepts analytics. The SDK drops every
@@ -31,7 +31,8 @@ export function getReplaySessionId(): string | undefined {
 }
 
 export function grantConsent(): void {
-  posthog.opt_in_capturing();
+  // Off, it only keeps the answer: there is nothing to send the event with.
+  posthog.opt_in_capturing(isPostHogOn() ? undefined : { captureEventName: null });
   startReplay();
   countDroppedPageView();
   window.dispatchEvent(new Event(CONSENT_GRANTED_EVENT));

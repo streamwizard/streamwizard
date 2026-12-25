@@ -1,0 +1,146 @@
+# On top of docker-compose.yml with `up.sh --hot`: the apps run from the source on
+# disk, so a saved file is in the running app right away. No image is built for them.
+# The commands are the `dev` scripts of the apps, without Doppler.
+#
+# The repository is mounted at its own path, so node_modules, .next and everything
+# else are the same files as outside Docker. The Rust services (ingest, switcher)
+# don't reload: `up.sh rebuild ingest`.
+
+x-hot: &hot
+  build: !reset null
+  user: "${HOST_UID}:${HOST_GID}"
+  volumes: &source
+    - ${REPO_DIR}:${REPO_DIR}
+  depends_on:
+    deps:
+      condition: service_completed_successfully
+
+x-bun: &bun
+  <<: *hot
+  image: oven/bun:1.4.2
+
+# Node and not Bun: `next dev` runs on it outside Docker too.
+x-next: &next
+  <<: *hot
+  image: node:22-bookworm-slim
+  init: true
+
+x-health: &health
+  interval: 30s
+  timeout: 20s
+  retries: 3
+  start_period: 180s
+  start_interval: 3s
+
+x-hot-env: &hot-env
+  HOME: /tmp
+
+x-next-env: &next-env
+  HOME: /tmp
+  NODE_ENV: development
+  NEXT_TELEMETRY_DISABLED: "1"
+
+services:
+  # Installs what bun.lock says before the apps start.
+  deps:
+    image: oven/bun:1.4.2
+    user: "${HOST_UID}:${HOST_GID}"
+    working_dir: ${REPO_DIR}
+    volumes: *source
+    environment:
+      HOME: /tmp
+      BUN_INSTALL_CACHE_DIR: ${REPO_DIR}/infra/dev-stack/.cache/bun
+    command: ["bun", "install", "--frozen-lockfile"]
+
+  rest-api:
+    <<: *bun
+    working_dir: ${REPO_DIR}/apps/rest-api
+    environment: *hot-env
+    command: ["bun", "--preload", "./src/sentry.ts", "--hot", "src/index.ts"]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "bun", "${REPO_DIR}/infra/dev-stack/healthcheck.mjs", "8080/health"]
+
+  ws-server:
+    <<: *bun
+    working_dir: ${REPO_DIR}/apps/ws-server
+    environment: *hot-env
+    command: ["bun", "--preload", "./src/sentry.ts", "--hot", "src/index.ts"]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "bun", "${REPO_DIR}/infra/dev-stack/healthcheck.mjs", "8000/health"]
+
+  streamwizard-bot:
+    <<: *bun
+    working_dir: ${REPO_DIR}/apps/streamwizard-bot
+    environment: *hot-env
+    command: ["bun", "--preload", "./src/sentry.ts", "--hot", "src/index.ts"]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "bun", "${REPO_DIR}/infra/dev-stack/healthcheck.mjs", "8030/health"]
+
+  workflow-engine:
+    <<: *bun
+    working_dir: ${REPO_DIR}/apps/workflow-engine
+    environment: *hot-env
+    command: ["bun", "--preload", "./src/sentry.ts", "--hot", "src/index.ts"]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "bun", "${REPO_DIR}/infra/dev-stack/healthcheck.mjs", "8040/health"]
+
+  send-test-event:
+    <<: *bun
+    working_dir: ${REPO_DIR}/apps/workflow-engine
+    environment: *hot-env
+
+  alert-worker:
+    <<: *bun
+    working_dir: ${REPO_DIR}/apps/alert-worker
+    environment: *hot-env
+    command: ["bun", "--preload", "./src/sentry.ts", "--hot", "src/index.ts"]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "bun", "${REPO_DIR}/infra/dev-stack/healthcheck.mjs", "8020/health"]
+
+  # --watch starts it again instead of swapping the code: it holds one Discord connection.
+  discord-bot:
+    <<: *bun
+    working_dir: ${REPO_DIR}/apps/discord-bot
+    environment: *hot-env
+    command: ["bun", "--preload", "./src/sentry.ts", "--watch", "src/index.ts"]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "bun", "${REPO_DIR}/infra/dev-stack/healthcheck.mjs", "3010/health"]
+
+  web:
+    <<: *next
+    working_dir: ${REPO_DIR}/apps/web-streamwizard
+    environment: *next-env
+    command: ["sh", "-c", "node ../../scripts/prune-turbo-cache.mjs && exec node node_modules/next/dist/bin/next dev --port 3000"]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "node", "${REPO_DIR}/infra/dev-stack/healthcheck.mjs", "3000/api/health"]
+
+  web-overlay:
+    <<: *next
+    working_dir: ${REPO_DIR}/apps/web-overlay
+    environment: *next-env
+    command: ["sh", "-c", "node ../../scripts/prune-turbo-cache.mjs && exec node node_modules/next/dist/bin/next dev --port 3001"]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "node", "${REPO_DIR}/infra/dev-stack/healthcheck.mjs", "3001/api/health"]
+
+  web-admin:
+    <<: *next
+    working_dir: ${REPO_DIR}/apps/web-admin
+    environment: *next-env
+    command: ["sh", "-c", "node ../../scripts/prune-turbo-cache.mjs && exec node node_modules/next/dist/bin/next dev --port 3003"]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "node", "${REPO_DIR}/infra/dev-stack/healthcheck.mjs", "3003/api/health"]
+
+  # Keeps its image, which has the web client of the viewer in it.
+  obs-instance-manager:
+    volumes:
+      - ../../apps/obs-instance-manager/src:/app/apps/obs-instance-manager/src:ro
+    command: ["bun", "--hot", "run", "src/index.ts"]

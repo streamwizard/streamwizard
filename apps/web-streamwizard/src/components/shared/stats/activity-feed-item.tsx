@@ -1,3 +1,6 @@
+"use client";
+
+import { useSyncExternalStore } from "react";
 import type { ActivityEvent } from "@/types/stream-analytics";
 import { EVENT_CONFIG } from "@/lib/stream-events/event-config";
 import { formatOffset } from "@/lib/format";
@@ -6,11 +9,19 @@ function formatTimestamp(iso: string): string {
   return new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
 }
 
+const noSubscribe = () => () => {};
+
 interface ActivityFeedItemProps {
   event: ActivityEvent;
 }
 
 export function ActivityFeedItem({ event }: ActivityFeedItemProps) {
+  // The server doesn't know the reader's time zone, so only the browser fills this in.
+  const time = useSyncExternalStore(
+    noSubscribe,
+    () => formatTimestamp(event.created_at),
+    () => undefined,
+  );
   const config = EVENT_CONFIG[event.event_type];
   if (!config) return null;
 
@@ -33,7 +44,7 @@ export function ActivityFeedItem({ event }: ActivityFeedItemProps) {
   return (
     <div
       className="group flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted/50"
-      title={formatTimestamp(event.created_at)}
+      title={time}
     >
       <Icon className={`h-3.5 w-3.5 shrink-0 ${config.color}`} />
       <span className="flex-1 truncate">{text}</span>
