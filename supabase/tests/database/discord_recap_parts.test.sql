@@ -1,4 +1,4 @@
--- Which streams are in one recap, and when it goes out (20270227102700):
+-- Which streams are in one recap, and when it goes out (20270228102700):
 -- save_discord_recap_part() and what claim_discord_recap_posts() finds out
 -- itself. In every order, also when a start or an end never came in.
 -- Run: supabase test db --local

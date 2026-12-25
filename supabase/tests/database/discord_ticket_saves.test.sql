@@ -1,5 +1,5 @@
 -- Saving a ticket category with its questions, and the texts of tickets
--- (20270227105100): each in one go, and only for the bot and our own servers.
+-- (20270228105100): each in one go, and only for the bot and our own servers.
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
