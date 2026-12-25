@@ -64,7 +64,7 @@ mock.module("@repo/sentry", () => ({ ...realSentry, reportError: () => {} }));
 const realCache = await import("next/cache");
 mock.module("next/cache", () => ({ ...realCache, revalidatePath: () => {} }));
 const realEnv = await import("@/lib/env");
-const env: { CMS_SITE_URL?: string; CMS_REVALIDATE_SECRET?: string } = { ...realEnv.env, CMS_REVALIDATE_SECRET: "test" };
+const env: { NEXT_PUBLIC_BASE_URL?: string; CMS_REVALIDATE_SECRET?: string } = { ...realEnv.env, CMS_REVALIDATE_SECRET: "test" };
 mock.module("@/lib/env", () => ({ ...realEnv, env }));
 let sent: { tags: string[]; indexNow?: string[] }[] = [];
 const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (_url: unknown, init: RequestInit) => {
@@ -82,7 +82,7 @@ const moves = [
 
 afterAll(() => {
   fetchSpy.mockRestore();
-  delete env.CMS_SITE_URL;
+  delete env.NEXT_PUBLIC_BASE_URL;
   mock.restore();
 });
 
@@ -91,7 +91,7 @@ beforeEach(() => {
   failLinks = false;
   answer = null;
   sent = [];
-  delete env.CMS_SITE_URL;
+  delete env.NEXT_PUBLIC_BASE_URL;
   tables = { cms_content: [row], cms_content_published: [], cms_slug_redirects: [], cms_assets: [cover] };
 });
 
@@ -152,7 +152,7 @@ describe("search engines", () => {
 
   /** What the site hears: the pages, undefined for none, null when it isn't called at all. */
   test.each(moved)("%s", async (_name, stored, move, before, after, paths) => {
-    env.CMS_SITE_URL = "https://site.test";
+    env.NEXT_PUBLIC_BASE_URL = "https://site.test";
     tables.cms_content = [stored];
     answer = { before, after, lock_version: 5, first_publish: false };
     expect(await move()).toMatchObject({ error: null });

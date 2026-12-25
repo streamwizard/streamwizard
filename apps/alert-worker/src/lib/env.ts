@@ -50,7 +50,7 @@ const schema = z.object({
   NETBIRD_URL: optionalUrl(),
 
   // Dashboard URL for the "Open dashboard" button on Discord alerts.
-  MONITOR_BASE_URL: z.string().url().optional(),
+  WEB_ADMIN_URL: z.string().url().optional(),
 
   // Dead-man's switch: pinged after every tick, /fail on errors.
   // Compose's `${HEALTHCHECKS_PING_URL:-}` default injects an empty string when

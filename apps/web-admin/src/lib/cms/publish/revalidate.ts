@@ -31,11 +31,11 @@ export async function revalidateCms(
   options: RevalidateOptions = {},
 ): Promise<boolean> {
   if (tags.length === 0) return true;
-  if (!env.CMS_SITE_URL || !env.CMS_REVALIDATE_SECRET) return true;
+  if (!env.NEXT_PUBLIC_BASE_URL || !env.CMS_REVALIDATE_SECRET) return true;
   const indexNow = options.indexNow ?? [];
   const queuedIds = options.queuedIds ?? (options.queuedId == null ? [] : [options.queuedId]);
   try {
-    const response = await fetch(new URL("/api/revalidate", env.CMS_SITE_URL), {
+    const response = await fetch(new URL("/api/revalidate", env.NEXT_PUBLIC_BASE_URL), {
       method: "POST",
       headers: { authorization: `Bearer ${env.CMS_REVALIDATE_SECRET}`, "content-type": "application/json" },
       body: JSON.stringify({ tags, mode, ...(indexNow.length ? { indexNow } : {}) }),

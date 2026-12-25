@@ -246,13 +246,13 @@ export const envSchema = z.object({
   // until web-admin has moved over (SW-494), then removed.
   REST_API_INTERNAL_SECRET: z.string().min(32).optional(),
 
-  // Blog and guides (jobs/cms-scheduler.ts). CMS_SITE_URL is
+  // Blog and guides (jobs/cms-scheduler.ts). NEXT_PUBLIC_BASE_URL is
   // web-streamwizard's origin: the publish checks recognise full links to our
   // own posts by it, and the scheduler POSTs {url}/api/revalidate with
   // the secret it shares with web-streamwizard and web-admin. Optional and
   // paired: without both, scheduled posts still go live on time and the
   // site catches up within the hour.
-  CMS_SITE_URL: z.string().url().optional(),
+  NEXT_PUBLIC_BASE_URL: z.string().url().optional(),
   CMS_REVALIDATE_SECRET: z.string().min(32).optional(),
 
   // StreamWizard's own YouTube channel stats (modules/social-stats). An

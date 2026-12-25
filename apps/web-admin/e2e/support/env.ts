@@ -72,7 +72,7 @@ function shared() {
     TOKEN_ENCRYPTION_KEY: "0".repeat(64),
     STREAMWIZARD_API_URL: API_URL,
     WS_SERVER_URL: `ws://${NOWHERE}`,
-    CMS_SITE_URL: SITE_URL,
+    NEXT_PUBLIC_BASE_URL: SITE_URL,
     CMS_REVALIDATE_SECRET: "e2e".padEnd(32, "-"),
     TWITCH_CLIENT_ID: "e2e",
     TWITCH_CLIENT_SECRET: "e2e",
@@ -110,7 +110,7 @@ export function siteEnv(): NodeJS.ProcessEnv {
   return {
     ...nextEnv("web-streamwizard"),
     NEXT_PUBLIC_BASE_URL: SITE_URL,
-    CMS_ADMIN_URL: ADMIN_URL,
+    WEB_ADMIN_URL: ADMIN_URL,
     TWITCH_CONDUIT_ID: "e2e",
     DISCORD_CLIENT_ID: "e2e",
     DISCORD_CLIENT_SECRET: "e2e",

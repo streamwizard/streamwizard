@@ -21,7 +21,7 @@ const PAGE_SIZE = 50;
 const USED_EVERY_MS = 5 * 60 * 1000;
 /** For a text that isn't a post yet, so no post is "itself". */
 const NO_POST = "00000000-0000-0000-0000-000000000000";
-const SITE_HOST = env.CMS_SITE_URL ? new URL(env.CMS_SITE_URL).host : null;
+const SITE_HOST = env.NEXT_PUBLIC_BASE_URL ? new URL(env.NEXT_PUBLIC_BASE_URL).host : null;
 
 export async function findAgentKey(publicId: string): Promise<StoredAgentKey | null> {
   const { data, error } = await findCmsAgentKey(supabase, publicId);

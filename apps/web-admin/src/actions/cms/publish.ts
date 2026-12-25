@@ -75,7 +75,7 @@ export async function publishContentAction(
       indexNow: pathsForChange(before, after),
       queuedId: result.refresh_id,
     });
-    const url = publicContentUrl(env.CMS_SITE_URL, type, row.slug);
+    const url = publicContentUrl(env.NEXT_PUBLIC_BASE_URL, type, row.slug);
     const base = { ...(await eventBase(id, row, actor)), url };
     await logPlatformEvent(
       supabaseAdmin,

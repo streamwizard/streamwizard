@@ -98,7 +98,7 @@ export const env = createEnv({
     // production; elsewhere those calls are skipped without it.
     WS_SERVICE_SIGNING_JWK: serviceSigningJwkEnv(process.env.APP_ENV || process.env.NODE_ENV),
     // web-admin's origin, allowed to frame the CMS draft previews (src/proxy.ts).
-    CMS_ADMIN_URL: z.url().optional(),
+    WEB_ADMIN_URL: z.url().optional(),
     // SHA-256 fingerprints (AA:BB:..., comma-separated) of the certificates the
     // Android app is signed with. Android opens the app for our sign-in link
     // only when its certificate is listed (lib/live-app.ts). Without it the
@@ -174,7 +174,7 @@ export const env = createEnv({
     POSTHOG_PROJECT_ID: process.env.POSTHOG_PROJECT_ID,
     POSTHOG_MESSAGING_API_KEY: process.env.POSTHOG_MESSAGING_API_KEY,
     POSTHOG_API_HOST: process.env.POSTHOG_API_HOST,
-    CMS_ADMIN_URL: process.env.CMS_ADMIN_URL,
+    WEB_ADMIN_URL: process.env.WEB_ADMIN_URL,
     ANDROID_APP_CERT_SHA256: process.env.ANDROID_APP_CERT_SHA256,
     DEV_ALLOWED_ORIGINS: process.env.DEV_ALLOWED_ORIGINS,
     GITHUB_TOKEN: process.env.GITHUB_TOKEN,

@@ -31,7 +31,7 @@ const oldPosts: OldPostsDeps = {
     if (error) throw error;
     return data;
   },
-  siteUrl: env.CMS_SITE_URL,
+  siteUrl: env.NEXT_PUBLIC_BASE_URL,
 };
 
 const config = postHogReadConfig(env);

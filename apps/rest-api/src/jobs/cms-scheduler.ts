@@ -297,9 +297,9 @@ export function createCmsScheduler(deps: CmsSchedulerDeps) {
 }
 
 async function postRevalidate(request: RevalidateRequest): Promise<boolean> {
-  if (!env.CMS_SITE_URL || !env.CMS_REVALIDATE_SECRET) return true;
+  if (!env.NEXT_PUBLIC_BASE_URL || !env.CMS_REVALIDATE_SECRET) return true;
   try {
-    const response = await fetch(new URL("/api/revalidate", env.CMS_SITE_URL), {
+    const response = await fetch(new URL("/api/revalidate", env.NEXT_PUBLIC_BASE_URL), {
       method: "POST",
       headers: { authorization: `Bearer ${env.CMS_REVALIDATE_SECRET}`, "content-type": "application/json" },
       body: JSON.stringify(request),
@@ -321,7 +321,7 @@ export const cmsScheduler = createCmsScheduler({
     publishDuePost(
       {
         load: (due) => loadDueVersion(supabase, due),
-        check: (row) => checkRow(supabase, row, { siteHost: env.CMS_SITE_URL ? new URL(env.CMS_SITE_URL).host : null }),
+        check: (row) => checkRow(supabase, row, { siteHost: env.NEXT_PUBLIC_BASE_URL ? new URL(env.NEXT_PUBLIC_BASE_URL).host : null }),
         finish: async (input) => {
           const { data, error } = await finishCmsScheduled(supabase, input);
           if (error) throw error;
@@ -377,5 +377,5 @@ export const cmsScheduler = createCmsScheduler({
   },
   reportRun: () => trackJobRun("cms-scheduler"),
   count: trackCmsEvent,
-  siteUrl: env.CMS_SITE_URL,
+  siteUrl: env.NEXT_PUBLIC_BASE_URL,
 });

@@ -72,12 +72,6 @@ export const env = createEnv({
     R2_ACCESS_KEY_ID: z.string().min(1).optional(),
     R2_SECRET_ACCESS_KEY: z.string().min(1).optional(),
     R2_ASSETS_BUCKET: z.string().min(1).optional(),
-    // web-streamwizard's origin (https://streamwizard.org). The Content
-    // section builds preview links on it and tells it which cached pages
-    // changed: POST {CMS_SITE_URL}/api/revalidate with the shared secret.
-    // Without the pair, saves still land and the site catches up within the
-    // hour; without the URL, preview links can't be made.
-    CMS_SITE_URL: z.string().url().optional(),
     // The PostHog project the apps send to (https://eu.posthog.com/project/<id>).
     // Ticket pages link a linked opener's person there, with their replays and
     // events. Without it the link is hidden.
@@ -87,6 +81,9 @@ export const env = createEnv({
     // person with it; without the key the admin is told that didn't happen.
     POSTHOG_KEY: z.string().min(1).optional(),
     POSTHOG_HOST: z.url().optional(),
+    // Tells the site which cached pages changed: POST {NEXT_PUBLIC_BASE_URL}/api/revalidate
+    // with this secret, which both share. Without the pair, saves still land
+    // and the site catches up within the hour.
     CMS_REVALIDATE_SECRET: z.string().min(32).optional(),
     TELEGRAM_BOT_TOKEN: z.string().min(1).optional(),
     TELEGRAM_CHAT_ID: z.string().min(1).optional(),
@@ -140,6 +137,9 @@ export const env = createEnv({
     LOKI_URL: z.url().optional(),
   },
   client: {
+    // web-streamwizard's origin (https://streamwizard.org). The Content
+    // section builds preview links on it. Without it they can't be made.
+    NEXT_PUBLIC_BASE_URL: z.string().url().optional(),
     NEXT_PUBLIC_WS_SERVER_URL: z.string().min(1).optional(),
     NEXT_PUBLIC_SUPABASE_URL: z.string().url(),
     NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().min(1),
@@ -175,7 +175,6 @@ export const env = createEnv({
     R2_ACCESS_KEY_ID: process.env.R2_ACCESS_KEY_ID,
     R2_SECRET_ACCESS_KEY: process.env.R2_SECRET_ACCESS_KEY,
     R2_ASSETS_BUCKET: process.env.R2_ASSETS_BUCKET,
-    CMS_SITE_URL: process.env.CMS_SITE_URL,
     POSTHOG_PROJECT_URL: process.env.POSTHOG_PROJECT_URL,
     POSTHOG_KEY: process.env.POSTHOG_KEY,
     POSTHOG_HOST: process.env.POSTHOG_HOST,
@@ -196,6 +195,7 @@ export const env = createEnv({
     TWITCH_WEBHOOK_SECRET: process.env.TWITCH_WEBHOOK_SECRET,
     NODE_TOKEN_SIGNING_JWK: process.env.NODE_TOKEN_SIGNING_JWK,
     LOKI_URL: process.env.LOKI_URL,
+    NEXT_PUBLIC_BASE_URL: process.env.NEXT_PUBLIC_BASE_URL,
     NEXT_PUBLIC_WS_SERVER_URL: process.env.NEXT_PUBLIC_WS_SERVER_URL,
     NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
     NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
