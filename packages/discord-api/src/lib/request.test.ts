@@ -207,10 +207,12 @@ describe("the request", () => {
   test("nor in what Bun throws when nobody answers, which holds the address", async () => {
     // A port of this machine that nothing listens on.
     const noAnswer: unknown = await discord.realFetch("http://127.0.0.1:1/search?query=sensitive").catch((error: unknown) => error);
-    expect(noAnswer).toMatchObject({ code: "ECONNREFUSED", path: "http://127.0.0.1:1/search?query=sensitive" });
+    // "ConnectionRefused" or "ECONNREFUSED", by the version of Bun.
+    const { code } = noAnswer as { code?: unknown };
+    expect(noAnswer).toMatchObject({ code: expect.stringMatching(/refused/i), path: "http://127.0.0.1:1/search?query=sensitive" });
     discord.breakDown(noAnswer as Error);
     const { cause } = await failureOf(api.guilds.searchMembers("sensitive"));
-    expect(cause).toMatchObject({ code: "ECONNREFUSED", path: "/guilds/1/members/search" });
+    expect(cause).toMatchObject({ code, path: "/guilds/1/members/search" });
   });
 
   test("says which bot is asking, which Discord requires", async () => {
