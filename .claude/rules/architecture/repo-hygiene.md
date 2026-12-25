@@ -94,7 +94,7 @@ Not checked by CI: Biome, dependency-cruiser and knip (not set up), duplicates (
   | `production-build` | `main` | no | `DOPPLER_TOKEN` of a config with only what `next build` reads |
   | `node-images` | `staging`, `production` | no | `GHCR_PUSH_TOKEN` |
   | `deploy-check` | `staging`, `production` | no | `PRODUCTION_HEALTH_URLS`, `STAGING_HEALTH_URLS` (both optional) |
-  | `staging` | `staging` | no | `DOPPLER_TOKEN` |
+  | `staging` | `staging` | no | `DOPPLER_TOKEN`, `SUPABASE_DB_URL` (Infisical puts it there, from the folder `/github` of staging: change it in Infisical) |
 
 - **A gitleaks false positive** gets a `gitleaks:allow` comment on the line; a whole class of them goes in `.github/gitleaks.toml`. A real hit means the secret is already public: rotate it first, then clean up.
 - **Ratchet, never loosen.** Checks that start with existing violations (dupes threshold, knip, dependency-cruiser) record a baseline. A PR may lower it, never raise it.
