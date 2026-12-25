@@ -1,5 +1,6 @@
 import posthog from "posthog-js";
 import type { AppEvent, EventProps } from "./event-map";
+import { isPostHogOn } from "./init";
 
 export type { AppEvent, EventMap } from "./event-map";
 
@@ -8,11 +9,11 @@ export type { AppEvent, EventMap } from "./event-map";
 // most of them decline, their id then changes daily, and the event can't be
 // tied to the account. Those go through `trackServer` instead.
 export function captureEvent<E extends AppEvent>(event: E, ...[properties]: EventProps<E>) {
-  posthog.capture(event, properties);
+  if (isPostHogOn()) posthog.capture(event, properties);
 }
 
 // For the moment a visitor leaves (pagehide, a hidden tab): sent with
 // sendBeacon so the browser still delivers it once the page is gone.
 export function captureEventOnLeave<E extends AppEvent>(event: E, ...[properties]: EventProps<E>) {
-  posthog.capture(event, properties, { transport: "sendBeacon" });
+  if (isPostHogOn()) posthog.capture(event, properties, { transport: "sendBeacon" });
 }

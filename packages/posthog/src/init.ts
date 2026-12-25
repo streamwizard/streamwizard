@@ -85,6 +85,12 @@ export function initPostHog({ key, host = "https://eu.i.posthog.com" }: PostHogC
   if (posthog.get_explicit_consent_status() === "granted") startReplay();
 }
 
+/**
+ * False without initPostHog: in development, or without a key. The cookie choice
+ * still works then, but the SDK logs an error for everything it is asked to send.
+ */
+export const isPostHogOn = (): boolean => posthog.__loaded;
+
 // Only ever called after an explicit "yes". Nothing is recorded unless
 // "Record user sessions" is also on in the PostHog project settings.
 export function startReplay(): void {
