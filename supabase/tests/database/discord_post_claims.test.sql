@@ -1,4 +1,4 @@
--- Who sends a post in a streamer's server (20270227102700): the claims of
+-- Who sends a post in a streamer's server (20270228102700): the claims of
 -- alerts, clips, recaps and timed messages. Two processes never get the same
 -- row, a claim that is never finished comes back, and a server that ended
 -- starts nothing new. Which streams are in a recap: discord_recap_parts.test.sql.

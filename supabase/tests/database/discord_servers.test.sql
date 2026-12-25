@@ -1,5 +1,5 @@
--- Whose Discord server it is, and when it may start things (20270227100300,
--- 20270227102100): link_discord_server(), restart_discord_posting() and
+-- Whose Discord server it is, and when it may start things (20270228100300,
+-- 20270228102100): link_discord_server(), restart_discord_posting() and
 -- active_discord_servers().
 -- Run: supabase test db --local
 BEGIN;

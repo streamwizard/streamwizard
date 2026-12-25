@@ -5,6 +5,9 @@ import { PLAN_STATUSES, whereCounts, whereMayStart } from "./plan-rule";
 
 type DBClient = SupabaseClient<Database>;
 
+/** The product behind Cloud OBS, the auto switcher, the ingest keys and StreamWizard Live. */
+export const CLOUD_OBS_PRODUCT = "cloud_obs";
+
 /** The product of the Discord bot in streamers' own servers. Its one plan is only granted by an admin. */
 export const DISCORD_BOT_PRODUCT = "discord_bot";
 
@@ -123,8 +126,29 @@ export async function usersWithActiveSubscription(
   userIds: string[],
   productId: string,
 ): Promise<Set<string>> {
+  return planHolders(supabase, userIds, productId, whereMayStart);
+}
+
+/**
+ * Which of these users hold a plan for the product that counts, past_due
+ * included: they may keep what is running, not start something new.
+ */
+export async function usersWithPlan(
+  supabase: SupabaseClient<Database>,
+  userIds: string[],
+  productId: string,
+): Promise<Set<string>> {
+  return planHolders(supabase, userIds, productId, whereCounts);
+}
+
+async function planHolders(
+  supabase: SupabaseClient<Database>,
+  userIds: string[],
+  productId: string,
+  rule: typeof whereCounts,
+): Promise<Set<string>> {
   if (userIds.length === 0) return new Set();
-  const { data, error } = await whereMayStart(
+  const { data, error } = await rule(
     supabase
       .from("user_subscriptions")
       .select("user_id, plans!inner(product_id)")

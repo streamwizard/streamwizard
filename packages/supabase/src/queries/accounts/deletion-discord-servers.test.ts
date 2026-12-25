@@ -24,6 +24,7 @@ function deps(overrides: Partial<AccountDeleterDeps> = {}): AccountDeleterDeps {
     listDiscordServers: async () => SERVERS,
     dropOwnServerRow: async () => false,
     listObsInstances: async () => [],
+    deleteDiagnosticsFiles: async () => {},
     deleteTicketFiles: step("their own ticket files"),
     deleteUserData: step("data"),
     deleteAuthUser: step("auth"),

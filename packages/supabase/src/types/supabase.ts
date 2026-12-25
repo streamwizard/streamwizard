@@ -4456,14 +4456,19 @@ export type Database = {
           created_at: string
           hostname: string | null
           id: string
+          ingest_version: string | null
           lan_ip: string | null
+          live_port: number | null
           maintenance: boolean
           max_concurrent_sessions: number | null
           name: string
+          plugin_host: string | null
+          plugin_port: number | null
           public_hostname: string | null
           public_ip: string | null
           ram_total_mb: number | null
           ready_at: string | null
+          region_id: string | null
           status: string
           storage_total_mb: number | null
           tailscale_ip: string | null
@@ -4479,14 +4484,19 @@ export type Database = {
           created_at?: string
           hostname?: string | null
           id?: string
+          ingest_version?: string | null
           lan_ip?: string | null
+          live_port?: number | null
           maintenance?: boolean
           max_concurrent_sessions?: number | null
           name: string
+          plugin_host?: string | null
+          plugin_port?: number | null
           public_hostname?: string | null
           public_ip?: string | null
           ram_total_mb?: number | null
           ready_at?: string | null
+          region_id?: string | null
           status?: string
           storage_total_mb?: number | null
           tailscale_ip?: string | null
@@ -4502,20 +4512,33 @@ export type Database = {
           created_at?: string
           hostname?: string | null
           id?: string
+          ingest_version?: string | null
           lan_ip?: string | null
+          live_port?: number | null
           maintenance?: boolean
           max_concurrent_sessions?: number | null
           name?: string
+          plugin_host?: string | null
+          plugin_port?: number | null
           public_hostname?: string | null
           public_ip?: string | null
           ram_total_mb?: number | null
           ready_at?: string | null
+          region_id?: string | null
           status?: string
           storage_total_mb?: number | null
           tailscale_ip?: string | null
           updated_at?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "ingest_nodes_region_id_fkey"
+            columns: ["region_id"]
+            isOneToOne: false
+            referencedRelation: "ingest_regions"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       ingest_output_keys: {
         Row: {
@@ -4566,6 +4589,33 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      ingest_regions: {
+        Row: {
+          active: boolean
+          created_at: string
+          id: string
+          label: string
+          sort: number
+          updated_at: string
+        }
+        Insert: {
+          active?: boolean
+          created_at?: string
+          id: string
+          label: string
+          sort?: number
+          updated_at?: string
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          id?: string
+          label?: string
+          sort?: number
+          updated_at?: string
+        }
+        Relationships: []
       }
       ingest_session_stats: {
         Row: {
@@ -4632,6 +4682,7 @@ export type Database = {
           id: string
           key_id: string
           last_bitrate_kbps: number | null
+          live_session_id: string | null
           node_id: string | null
           protocol: string
           remote_ip: unknown
@@ -4644,6 +4695,7 @@ export type Database = {
           id?: string
           key_id: string
           last_bitrate_kbps?: number | null
+          live_session_id?: string | null
           node_id?: string | null
           protocol: string
           remote_ip?: unknown
@@ -4656,6 +4708,7 @@ export type Database = {
           id?: string
           key_id?: string
           last_bitrate_kbps?: number | null
+          live_session_id?: string | null
           node_id?: string | null
           protocol?: string
           remote_ip?: unknown
@@ -4669,6 +4722,13 @@ export type Database = {
             columns: ["key_id"]
             isOneToOne: false
             referencedRelation: "ingest_stream_keys"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ingest_sessions_live_session_id_fkey"
+            columns: ["live_session_id"]
+            isOneToOne: false
+            referencedRelation: "live_sessions"
             referencedColumns: ["id"]
           },
           {
@@ -4687,6 +4747,12 @@ export type Database = {
           is_active: boolean
           label: string
           last_used_at: string | null
+          outage_back_ms: number | null
+          outage_degraded_ms: number | null
+          outage_down_ms: number | null
+          srt_passphrase_ciphertext: string | null
+          srt_passphrase_iv: string | null
+          srt_passphrase_tag: string | null
           stream_key: string | null
           stream_key_hash: string
           stream_key_prefix: string
@@ -4698,6 +4764,12 @@ export type Database = {
           is_active?: boolean
           label?: string
           last_used_at?: string | null
+          outage_back_ms?: number | null
+          outage_degraded_ms?: number | null
+          outage_down_ms?: number | null
+          srt_passphrase_ciphertext?: string | null
+          srt_passphrase_iv?: string | null
+          srt_passphrase_tag?: string | null
           stream_key?: string | null
           stream_key_hash: string
           stream_key_prefix: string
@@ -4709,6 +4781,12 @@ export type Database = {
           is_active?: boolean
           label?: string
           last_used_at?: string | null
+          outage_back_ms?: number | null
+          outage_degraded_ms?: number | null
+          outage_down_ms?: number | null
+          srt_passphrase_ciphertext?: string | null
+          srt_passphrase_iv?: string | null
+          srt_passphrase_tag?: string | null
           stream_key?: string | null
           stream_key_hash?: string
           stream_key_prefix?: string
@@ -4940,6 +5018,131 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "vods"
             referencedColumns: ["stream_id"]
+          },
+        ]
+      }
+      live_diagnostics: {
+        Row: {
+          android: string
+          app_version: string
+          created_at: string
+          device: string
+          expires_at: string
+          files: Json
+          id: string
+          includes_location: boolean
+          note: string | null
+          ref: string
+          size_bytes: number
+          user_id: string
+        }
+        Insert: {
+          android: string
+          app_version: string
+          created_at?: string
+          device: string
+          expires_at?: string
+          files?: Json
+          id?: string
+          includes_location?: boolean
+          note?: string | null
+          ref: string
+          size_bytes?: number
+          user_id: string
+        }
+        Update: {
+          android?: string
+          app_version?: string
+          created_at?: string
+          device?: string
+          expires_at?: string
+          files?: Json
+          id?: string
+          includes_location?: boolean
+          note?: string | null
+          ref?: string
+          size_bytes?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "live_diagnostics_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      live_sessions: {
+        Row: {
+          created_at: string
+          created_ip: unknown
+          ended_at: string | null
+          expires_at: string
+          id: string
+          key_id: string
+          latency_max_ms: number | null
+          latency_ms: number | null
+          node_id: string | null
+          protocol_version: number
+          revoked_at: string | null
+          secret_ciphertext: string
+          secret_iv: string
+          secret_tag: string
+          user_id: string
+          wire_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_ip?: unknown
+          ended_at?: string | null
+          expires_at?: string
+          id?: string
+          key_id: string
+          latency_max_ms?: number | null
+          latency_ms?: number | null
+          node_id?: string | null
+          protocol_version: number
+          revoked_at?: string | null
+          secret_ciphertext: string
+          secret_iv: string
+          secret_tag: string
+          user_id: string
+          wire_id: string
+        }
+        Update: {
+          created_at?: string
+          created_ip?: unknown
+          ended_at?: string | null
+          expires_at?: string
+          id?: string
+          key_id?: string
+          latency_max_ms?: number | null
+          latency_ms?: number | null
+          node_id?: string | null
+          protocol_version?: number
+          revoked_at?: string | null
+          secret_ciphertext?: string
+          secret_iv?: string
+          secret_tag?: string
+          user_id?: string
+          wire_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "live_sessions_key_id_fkey"
+            columns: ["key_id"]
+            isOneToOne: false
+            referencedRelation: "ingest_stream_keys"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "live_sessions_node_id_fkey"
+            columns: ["node_id"]
+            isOneToOne: false
+            referencedRelation: "ingest_nodes"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -5382,6 +5585,59 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      obs_plugin_instances: {
+        Row: {
+          created_at: string
+          id: string
+          kind: string
+          last_ip: unknown
+          last_used_at: string | null
+          name: string
+          obs_instance_id: string | null
+          os: string | null
+          plugin_version: string | null
+          revoked_at: string | null
+          token_hash: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          kind: string
+          last_ip?: unknown
+          last_used_at?: string | null
+          name: string
+          obs_instance_id?: string | null
+          os?: string | null
+          plugin_version?: string | null
+          revoked_at?: string | null
+          token_hash: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          kind?: string
+          last_ip?: unknown
+          last_used_at?: string | null
+          name?: string
+          obs_instance_id?: string | null
+          os?: string | null
+          plugin_version?: string | null
+          revoked_at?: string | null
+          token_hash?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "obs_plugin_instances_obs_instance_owner_fkey"
+            columns: ["obs_instance_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "obs_instances"
+            referencedColumns: ["id", "user_id"]
+          },
+        ]
       }
       overlay_item_groups: {
         Row: {
@@ -6105,6 +6361,75 @@ export type Database = {
           subject_user_id?: string | null
         }
         Relationships: []
+      }
+      plugin_sessions: {
+        Row: {
+          client_build: string | null
+          created_at: string
+          created_ip: unknown
+          ended_at: string | null
+          expires_at: string
+          id: string
+          instance_id: string
+          node_id: string | null
+          protocol_version: number
+          revoked_at: string | null
+          secret_ciphertext: string
+          secret_iv: string
+          secret_tag: string
+          user_id: string
+          wire_id: string
+        }
+        Insert: {
+          client_build?: string | null
+          created_at?: string
+          created_ip?: unknown
+          ended_at?: string | null
+          expires_at?: string
+          id?: string
+          instance_id: string
+          node_id?: string | null
+          protocol_version: number
+          revoked_at?: string | null
+          secret_ciphertext: string
+          secret_iv: string
+          secret_tag: string
+          user_id: string
+          wire_id: string
+        }
+        Update: {
+          client_build?: string | null
+          created_at?: string
+          created_ip?: unknown
+          ended_at?: string | null
+          expires_at?: string
+          id?: string
+          instance_id?: string
+          node_id?: string | null
+          protocol_version?: number
+          revoked_at?: string | null
+          secret_ciphertext?: string
+          secret_iv?: string
+          secret_tag?: string
+          user_id?: string
+          wire_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "plugin_sessions_instance_id_fkey"
+            columns: ["instance_id"]
+            isOneToOne: false
+            referencedRelation: "obs_plugin_instances"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "plugin_sessions_node_id_fkey"
+            columns: ["node_id"]
+            isOneToOne: false
+            referencedRelation: "ingest_nodes"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       products: {
         Row: {
@@ -8628,6 +8953,48 @@ export type Database = {
           waiting: number
         }[]
       }
+      create_live_session: {
+        Args: {
+          p_created_ip?: unknown
+          p_key_id: string
+          p_latency_max_ms?: number
+          p_latency_ms?: number
+          p_lifetime_s?: number
+          p_node_id?: string
+          p_protocol_version: number
+          p_secret_ciphertext: string
+          p_secret_iv: string
+          p_secret_tag: string
+          p_stream_key_hash: string
+          p_user_id: string
+          p_wire_id: string
+        }
+        Returns: {
+          expires_at: string
+          latency_max_ms: number
+          latency_ms: number
+          wire_id: string
+        }[]
+      }
+      create_plugin_session: {
+        Args: {
+          p_client_build?: string
+          p_created_ip?: unknown
+          p_instance_id: string
+          p_lifetime_s?: number
+          p_node_id?: string
+          p_protocol_version: number
+          p_secret_ciphertext: string
+          p_secret_iv: string
+          p_secret_tag: string
+          p_token_hash: string
+          p_wire_id: string
+        }
+        Returns: {
+          expires_at: string
+          wire_id: string
+        }[]
+      }
       delete_discord_member_activity: {
         Args: { p_guild_id: string; p_opt_out?: boolean; p_user_id: string }
         Returns: undefined
@@ -8878,6 +9245,14 @@ export type Database = {
         Args: { p_attachments: Json; p_embeds: Json }
         Returns: boolean
       }
+      issue_cloud_plugin_token: {
+        Args: {
+          p_node_id: string
+          p_obs_instance_id: string
+          p_token_hash: string
+        }
+        Returns: boolean
+      }
       jwt_broadcaster_id: { Args: never; Returns: string }
       link_discord_integration:
         | { Args: { p_discord_user_id: string }; Returns: undefined }
@@ -9057,7 +9432,9 @@ export type Database = {
         Args: { p_limit?: number }
         Returns: number
       }
+      purge_live_retention: { Args: { p_batch?: number }; Returns: Json }
       purge_old_discord_ticket_transcripts: { Args: never; Returns: number }
+      purge_old_plugin_sessions: { Args: never; Returns: number }
       purge_platform_event_message_text: { Args: never; Returns: number }
       purge_stream_event_text: { Args: never; Returns: number }
       purge_twitch_event_messages: { Args: never; Returns: undefined }
@@ -9088,6 +9465,20 @@ export type Database = {
       }
       release_platform_event_locks: { Args: never; Returns: number }
       remove_unfinished_discord_links: { Args: never; Returns: number }
+      renew_live_session: {
+        Args: { p_lifetime_s: number; p_user_id: string; p_wire_id: string }
+        Returns: {
+          expires_at: string
+          wire_id: string
+        }[]
+      }
+      renew_plugin_session: {
+        Args: { p_instance_id: string; p_lifetime_s: number; p_wire_id: string }
+        Returns: {
+          expires_at: string
+          wire_id: string
+        }[]
+      }
       report_reader_comment: { Args: { p_id: string }; Returns: string }
       reserve_user_asset: {
         Args: {
@@ -9107,6 +9498,14 @@ export type Database = {
       restart_discord_posting: {
         Args: { p_guild_id: string }
         Returns: undefined
+      }
+      revoke_cloud_plugin_token: {
+        Args: { p_node_id: string; p_obs_instance_id: string }
+        Returns: boolean
+      }
+      revoke_obs_plugin_instance: {
+        Args: { p_instance_id: string; p_user_id?: string }
+        Returns: boolean
       }
       revoke_user_role: {
         Args: { p_actor: string; p_role_id: string }

@@ -29,7 +29,7 @@ Every entry point is listed in `exports` in `package.json`; anything else is pri
 - `@repo/supabase/auth/session-cookies`: tells which cookies hold the session.
 - `@repo/supabase/auth/auth-outage`: tells "Supabase Auth didn't answer" apart from "signed out".
 - `@repo/supabase/auth/safe-next-path`: checks that a `?next=` value is a path on this site.
-- `@repo/supabase/crypto`: AES-256-GCM encryption for tokens, node keys, OBS/VNC passwords and ingest output keys, with a keyring for rotation.
+- `@repo/supabase/crypto`: AES-256-GCM encryption for tokens, node keys, OBS/VNC passwords, ingest output keys, SRT passphrases and StreamWizard Live session secrets, with a keyring for rotation.
 - `@repo/supabase/overlay-slug`: overlay URL slugs: generating them, spotting the old short ones and the date those stop loading.
 - `@repo/supabase/types/supabase`: the generated `Database` types (type-only, safe in client code).
 - `@repo/supabase/queries/*`: every file in `src/queries/`, by its path. One file per domain, with related files grouped in a folder named after the domain (`queries/discord/voice`, `queries/tickets/config`, `queries/obs-nodes/instances`, `queries/twitch/tokens`). No barrels: import the file that has the function.
@@ -41,7 +41,7 @@ Internal helpers (`with-metrics`, `clip-folder-utils`, `fetch-all-pages`) live i
 
 - `SUPABASE_URL` (falls back to `NEXT_PUBLIC_SUPABASE_URL`), `SUPABASE_SECRET_KEY`: the service-role client.
 - `SUPABASE_PUBLIC_KEY`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`: the anon and Next clients.
-- `TOKEN_ENCRYPTION_KEY`, `TOKEN_ENCRYPTION_KEYS`, `TOKEN_ENCRYPTION_KEY_ID`: the token keyring used by `crypto`, the Twitch token helpers and the ingest output keys (parsed in `src/env.ts`, on first use).
+- `TOKEN_ENCRYPTION_KEY`, `TOKEN_ENCRYPTION_KEYS`, `TOKEN_ENCRYPTION_KEY_ID`: the token keyring used by `crypto`, the Twitch token helpers, the ingest output keys and the SRT passphrases (parsed in `src/env.ts`, on first use).
 
 ## Rotating the token key
 

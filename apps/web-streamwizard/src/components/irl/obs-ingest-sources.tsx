@@ -48,7 +48,7 @@ export function ObsIngestSources({
             <Radio className="h-8 w-8 text-muted-foreground/30" />
             <p className="text-sm font-medium text-muted-foreground">No incoming signal yet</p>
             <p className="text-xs text-muted-foreground/55 max-w-xs leading-relaxed">
-              Create an ingest key above, then drop it into a scene here.
+              Make a stream key first, then drop its feed into a scene here.
             </p>
           </div>
         ) : scenes.length === 0 ? (

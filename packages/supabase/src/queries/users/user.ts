@@ -74,6 +74,21 @@ export async function getTwitchUserIdByUserId(client: DBClient, userId: string):
   return data?.twitch_user_id?.trim() || null;
 }
 
+/**
+ * Whether we hold a Twitch login for the user, which they give on the website.
+ * Reads that there is one, never the login itself. Throws on a failed read.
+ */
+export async function hasTwitchLogin(client: DBClient, userId: string): Promise<boolean> {
+  const { data, error } = await client
+    .from("integrations_twitch")
+    .select("user_id")
+    .eq("user_id", userId)
+    .not("access_token_ciphertext", "is", null)
+    .maybeSingle();
+  if (error) throw error;
+  return data !== null;
+}
+
 export async function updateTwitchTokens(
   client: DBClient,
   userId: string,
@@ -196,6 +211,17 @@ export async function updateUserPreferences(
     .single();
 
   if (error) throw error;
+}
+
+/**
+ * Whether the account's profile is still there. An account deletion removes it
+ * with the rest of the data, before the sign-in account itself, so this is
+ * false for an account that is being deleted. Throws on a failed read.
+ */
+export async function hasProfile(client: DBClient, userId: string): Promise<boolean> {
+  const { data, error } = await client.from("users").select("id").eq("id", userId).maybeSingle();
+  if (error) throw error;
+  return data !== null;
 }
 
 /** Name and Twitch avatar for showing who did something, or null for an unknown user. */

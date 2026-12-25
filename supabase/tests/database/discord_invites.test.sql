@@ -1,4 +1,4 @@
--- Which invite link brings people in (20270227101500): discord_invite_stats(),
+-- Which invite link brings people in (20270228101500): discord_invite_stats(),
 -- what stays of somebody who left, and people who came in together.
 -- Run: supabase test db --local
 BEGIN;

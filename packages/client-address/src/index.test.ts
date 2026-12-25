@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { clientAddress, nextClientAddress } from "./index";
+import { clientAddress, networkOf, nextClientAddress } from "./index";
 
 const PROXY = "10.0.1.7";
 const CLOUDFLARE = "172.68.10.20";
@@ -55,4 +55,29 @@ test("in a Next.js app the proxy's X-Forwarded-For stands in for the socket", ()
   expect(next({ "cf-connecting-ip": VISITOR, "x-forwarded-for": CLOUDFLARE })).toBe(VISITOR);
   expect(next({ "cf-connecting-ip": OTHER, "x-forwarded-for": VISITOR })).toBe(VISITOR);
   expect(next({ "x-forwarded-for": "::1" })).toBe("::1");
+});
+
+describe("networkOf", () => {
+  test("an IPv4 address is counted by itself, also inside an IPv6 one", () => {
+    expect(networkOf(VISITOR)).toBe(VISITOR);
+    expect(networkOf(`::ffff:${VISITOR}`)).toBe(VISITOR);
+    expect(networkOf("unknown")).toBe("unknown");
+  });
+
+  test.each([
+    ["2001:db8:1:2::1", "2001:db8:1:2::/64"],
+    ["2001:db8:1:2:ffff:ffff:ffff:ffff", "2001:db8:1:2::/64"],
+    ["2001:0DB8:0001:0002:0:0:0:3", "2001:db8:1:2::/64"],
+    ["2001:db8:1:3::1", "2001:db8:1:3::/64"],
+    ["2001:db8::1", "2001:db8:0:0::/64"],
+    ["2001:db8::2:3:4:5:6", "2001:db8:0:2::/64"],
+    ["2001:db8:1:2:3:4:5::", "2001:db8:1:2::/64"],
+    ["64:ff9b::192.0.2.1", "64:ff9b:0:0::/64"],
+    ["2001:db8:1:2:3:4:192.0.2.1", "2001:db8:1:2::/64"],
+    ["fe80::1%eth0", "fe80:0:0:0::/64"],
+    ["::1", "0:0:0:0::/64"],
+    ["::", "0:0:0:0::/64"],
+  ])("%s is in %s", (address, network) => {
+    expect(networkOf(address)).toBe(network);
+  });
 });

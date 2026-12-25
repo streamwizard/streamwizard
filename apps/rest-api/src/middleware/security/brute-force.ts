@@ -45,7 +45,13 @@ const MAX_TRACKED_IPS = 50_000;
 // Routes that prove the caller another way (Twitch's HMAC signature, bearer
 // secrets, node API keys). Their callers are a handful of fixed machines, so
 // a lockout here could only ever block Twitch or our own nodes (SW-482).
-const EXEMPT_PREFIXES = ["/webhooks/", "/internal/", "/api/obs-nodes", "/api/ingest-nodes"];
+//
+// The OBS plugin sends its own plugin token to /api/obs-plugin/, and those
+// routes have their own limits, per address and per token (modules/obs-plugin).
+// A plugin whose token was turned off keeps getting 401s. They don't count
+// here, so the phone app at the same address keeps working, and so does every
+// other OBS on the same Cloud OBS node.
+const EXEMPT_PREFIXES = ["/webhooks/", "/internal/", "/api/obs-nodes", "/api/ingest-nodes", "/api/obs-plugin/"];
 
 // @supabase/ssr's session cookie, chunked as `.0`, `.1`, ... when large.
 const SUPABASE_AUTH_COOKIE = /^sb-.+-auth-token(\.\d+)?$/;

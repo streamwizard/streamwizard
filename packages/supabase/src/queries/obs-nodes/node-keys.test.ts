@@ -83,6 +83,38 @@ describe.each(KINDS)("the key of an %s node", (kind, nodes, keys, lookup) => {
   });
 });
 
+test("revoking an OBS node ends the plugin tokens of its instances, and no others", async () => {
+  const token = (id: string, node_id: string | null, revoked_at: string | null = null): TestRow => ({
+    id,
+    revoked_at,
+    obs_instances: node_id && { node_id },
+  });
+  const tables = {
+    obs_nodes: [
+      { id: "node-1", status: "linked" },
+      { id: "node-2", status: "linked" },
+    ],
+    ingest_nodes: [{ id: "node-1", status: "linked" }],
+    obs_plugin_instances: [
+      token("on it", "node-1"),
+      token("also on it", "node-1"),
+      token("over before", "node-1", MADE),
+      token("on another node", "node-2"),
+      token("at home", null),
+    ],
+  };
+  const revokedAt = () => Object.fromEntries(tables.obs_plugin_instances.map((row) => [row.id, row.revoked_at]));
+  const client = createTestClient(tables);
+
+  await replaceNodeKey(client, "obs", "node-1", "new");
+  expect(await revokeNodeKeys(client, "ingest", "node-1")).toBe(true);
+  const untouched = { "on it": null, "also on it": null, "over before": MADE, "on another node": null, "at home": null };
+  expect(revokedAt()).toEqual(untouched);
+
+  await revokeNodeKeys(client, "obs", "node-1");
+  expect(revokedAt()).toEqual({ ...untouched, "on it": expect.any(String), "also on it": expect.any(String) });
+});
+
 test("the obs_command key of an OBS node is never touched", async () => {
   const command = { node_id: "node-1", key_hash: "command", type: "obs_command", created_at: MADE };
   const tables = { obs_nodes: [{ id: "node-1", status: "linked" }], obs_node_api_keys: [command] as TestRow[] };

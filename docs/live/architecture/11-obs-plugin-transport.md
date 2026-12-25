@@ -173,10 +173,14 @@ back; only the cloud path is built now (SWIRL-219, 221, 222, 223).
   error is a 5xx, never a 401 or a 403, so the plugin keeps its token and
   tries again. `GET /api/obs-plugin/feeds` (SWIRL-227, the feed picker) →
   `{"feeds":[{"id","name"}]}` of the account, no keys; the same 401, 403
-  and 429 as the session routes, `Cache-Control: no-store`. Beside the
-  plan's limits, renew and end together have 120 a
-  minute per IP, and rest-api remembers a dead token for 5 s (a valid one
-  is read from the database at every call, so a revoke bites at once).
+  and 429 as the session routes, `Cache-Control: no-store`. Limits a
+  minute: per instance 6 creates, 10 renews, 10 ends and 30 feed lists;
+  per IP (an IPv6 /64 counts as one) 120 calls with a token that doesn't
+  work, for create, for renew and end together, and for feeds. An OBS that
+  is new to rest-api and calls from an IP without calls left waits 10 s at
+  most; its `Retry-After` says so. rest-api remembers a dead token for 5 s
+  (a valid one is read from the database at every call, so a revoke bites
+  at once).
 - **Device-code login** (*on hold*; no login needed): `POST
   /api/obs-plugin/device-codes` → `device_code`, `user_code`,
   `verification_uri`, `verification_uri_complete`, `expires_in` (600),
@@ -189,7 +193,7 @@ back; only the cloud path is built now (SWIRL-219, 221, 222, 223).
 - **obs-instance-manager** (its node key): `POST` and `DELETE
   /api/obs-nodes/instances/:id/plugin-token`; deleting the instance
   removes the token and sessions (FK cascade).
-- **As built (SWIRL-221):** `POST …/plugin-token` → `201 {"token":"swlp_…"}` with `Cache-Control: no-store`; `DELETE` → 204, also with no row or a revoked row. Another node, an unknown or a malformed id: one `404 {"error":"Instance not found"}`; a database error is a 500. Two SQL functions (service role only, migration `20261128120000_cloud_plugin_tokens.sql`) do it in one transaction: `issue_cloud_plugin_token` (new `token_hash` on a live row, or delete a revoked row and insert a new one, or insert) and `revoke_cloud_plugin_token`. obs-instance-manager asks for a token right before it creates a container (not for an adopted one), copies it in as `/run/swl-plugin-token` (root 0400) with `putArchive` before start, so it is not in `docker inspect` (SWIRL-442), passes `SWL_API_URL` (its own `REST_API_URL`), and revokes on stop; a failed issue starts the instance without a token. On every start the container entrypoint copies the file to `/dev/shm/swl/plugin-token` (0400 app, tmpfs) and binds it read-only into the jail at `/run/swl/plugin-token` as `SWL_PLUGIN_TOKEN_FILE`. The input file stays in the container's own layer (root 0400) until the manager removes the container (on stop, or on the next start or delete after an out-of-band exit), so a `docker restart` gets the same token and a new session (SWIRL-463).
+- **As built (SWIRL-221):** `POST …/plugin-token` → `201 {"token":"swlp_…"}` with `Cache-Control: no-store`; `DELETE` → 204, also with no row or a revoked row. Another node, an unknown or a malformed id: one `404 {"error":"Instance not found"}`; a database error is a 500. Two SQL functions (service role only, migration `20270227100200_obs_plugin_sessions.sql`) do it in one transaction: `issue_cloud_plugin_token` (new `token_hash` on a live row, or delete a revoked row and insert a new one, or insert) and `revoke_cloud_plugin_token`. Revoking an OBS node's key in web-admin revokes the tokens of its instances, and `POST` gives none on a key that no longer works (404). obs-instance-manager asks for a token right before it creates a container (not for an adopted one), copies it in as `/run/swl-plugin-token` (root 0400) with `putArchive` before start, so it is not in `docker inspect` (SWIRL-442), passes `SWL_API_URL` (its own `REST_API_URL`), and revokes on stop; a failed issue starts the instance without a token. On every start the container entrypoint copies the file to `/dev/shm/swl/plugin-token` (0400 app, tmpfs) and binds it read-only into the jail at `/run/swl/plugin-token` as `SWL_PLUGIN_TOKEN_FILE`. The input file stays in the container's own layer (root 0400) until the manager removes the container (on stop, or on the next start or delete after an out-of-band exit), so a `docker restart` gets the same token and a new session (SWIRL-463).
 - **Ingest** (its node key): `GET
   /api/ingest-nodes/plugin-sessions/:session_id` → `session_id`,
   `session_secret`, `protocol_version`, `user_id`, `instance_id`,
@@ -198,8 +202,10 @@ back; only the cloud path is built now (SWIRL-219, 221, 222, 223).
   `expires_at`, `latency_ms`, `client_build` (the plugin's build
   `"x.y.z"` stored at session create, or null; SWIRL-327: missing, null
   or unreadable is 0.0.0 and never fails the lookup, §4.10); one 404 with
-  `revoked: true` for every dead case (§4.2); miss and request limits as
-  SWIRL-180 with their own counters. As built (SWIRL-219): `output_keys`
+  `revoked: true` for every dead case (§4.2); misses are counted as in
+  SWIRL-180 with their own counters, and the request limit is 60/s, burst
+  200: a node with `max_plugin_conns` plugins does 34 re-checks a second. As
+  built (SWIRL-219): `output_keys`
   is every active output key of the account, oldest first, read at every
   lookup. A plan or database read that fails is a 5xx, not a 404 (also for
   the phone lookup since SWIRL-219), so the ingest keeps the connection
@@ -211,7 +217,8 @@ back; only the cloud path is built now (SWIRL-219, 221, 222, 223).
   `node_id`, and each follows the node of the account's other open session,
   because the ingest only meets plugin and feed on one node (the plugin
   dials only the first endpoint). The plugin gets the node's `plugin_host`/
-  `plugin_port` (`ingest_nodes`); no node with that address means the env
+  `plugin_port` (`ingest_nodes`; a host that isn't 1-253 visible ASCII
+  characters counts as none); no node with that address means the env
   list and no node. A node looks up only sessions bound to itself or to no
   node. A renew is a 404 when the plugin's node no longer
   takes plugins, or it is unbound while such a node exists: the plugin then
@@ -228,8 +235,8 @@ back; only the cloud path is built now (SWIRL-219, 221, 222, 223).
 - **Local test token (SWIRL-219), dev only:**
   `apps/rest-api/src/dev/local-plugin-token.ts` makes a
   home instance in the local Supabase and gives its token out once
-  (`create --user <name> --out <file>`, also `list` and `revoke`). It
-  refuses anything but the local Supabase.
+  (`bun run local-plugin-token create --user <name> --out <file>`, also
+  `list` and `revoke`). It refuses anything but the local Supabase.
 - **Ingest** (built, SWIRL-222, §5.3 "Plugin connections"): an unknown
   plugin session id is looked up like a phone session (dev file first
   when set); `created_at` at or after the

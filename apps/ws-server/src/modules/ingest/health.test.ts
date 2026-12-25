@@ -16,10 +16,10 @@ mock.module("@repo/metrics", () => ({
 const { handleIngestNodeMessage } = await import("./socket");
 
 let nodes = 0;
-/** A node's socket. A new node each time, so no test sees another one's totals. */
-function nodeSocket() {
-  const ingestNodeId = `node-${++nodes}`;
-  const ws = { data: { role: "ingest-node", ingestNodeId }, send: () => {} } as unknown as ServerWebSocket<ConnectionData>;
+let clock = Date.parse("2026-12-08T10:00:00Z");
+/** A node's socket, opened later than the ones before it. A new node each time, so no test sees another one's totals. */
+function nodeSocket(ingestNodeId = `node-${++nodes}`) {
+  const ws = { data: { role: "ingest-node", ingestNodeId, connectedAt: ++clock }, send: () => {} } as unknown as ServerWebSocket<ConnectionData>;
   const send = (frame: Record<string, unknown>) =>
     handleIngestNodeMessage(ws, JSON.stringify({ kind: "node_health", at: "2026-12-08T10:00:00Z", ...frame }));
   return { ingestNodeId, send };
@@ -45,6 +45,29 @@ describe("node_health", () => {
     const totals = [[5, 2], [7, 2], [7, 3], [1, 0]];
     for (const [sessions_refused_full, lookup_failures] of totals) send({ sessions_refused_full, lookup_failures });
     expect(points.map((p) => [p.health.sessionsRefusedFull, p.health.lookupFailures])).toEqual([[0, 0], [2, 0], [0, 1], [1, 0]]);
+  });
+
+  test("a node that dials again counts on, and a late frame of its old socket adds nothing", () => {
+    const old = nodeSocket();
+    const again = nodeSocket(old.ingestNodeId);
+    const send = (socket: typeof old, lookup_failures: number) => socket.send({ sessions_refused_full: 0, lookup_failures });
+    send(old, 400);
+    send(old, 400);
+    send(again, 402);
+    send(old, 401);
+    send(again, 402);
+    send(again, 403);
+    expect(points.map((p) => p.health.lookupFailures)).toEqual([0, 0, 2, 0, 0, 1]);
+  });
+
+  test("a new ingest on a new socket starts from zero, also when the old one's last frame is late", () => {
+    const old = nodeSocket();
+    const restarted = nodeSocket(old.ingestNodeId);
+    old.send({ sessions_refused_full: 0, lookup_failures: 400 });
+    restarted.send({ sessions_refused_full: 0, lookup_failures: 1 });
+    old.send({ sessions_refused_full: 0, lookup_failures: 400 });
+    restarted.send({ sessions_refused_full: 0, lookup_failures: 1 });
+    expect(points.map((p) => p.health.lookupFailures)).toEqual([0, 1, 0, 0]);
   });
 
   test("a malformed one is dropped under its own reason", () => {

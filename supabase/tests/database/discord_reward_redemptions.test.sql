@@ -1,4 +1,4 @@
--- A redemption of a reward that gives a role (20270227103900):
+-- A redemption of a reward that gives a role (20270228103900):
 -- redeem_discord_reward_role() opens a grant or adds the days to the one there is.
 -- Run: supabase test db --local
 BEGIN;

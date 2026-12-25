@@ -4,7 +4,7 @@
 
 ## Entry points
 
-- `@repo/node-token`: `signNodeToken()`, `verifyNodeToken()`, the scope lists and types.
+- `@repo/node-token`: `signNodeToken()`, `verifyNodeToken()`, the scope lists and types. `BROWSER_NODE_SCOPES` is what a streamer's browser can ask web-streamwizard for: every user scope except `obs:command`.
 - `@repo/node-token/teardown`: `destroyInstancesOnNodes()`, removes a user's instances from their nodes when the account is deleted. Pass `adminUserId` when an admin deletes someone else's account.
 - `bun packages/node-token/scripts/generate-key.ts <signer> <out-dir>`: makes one key pair, written to files and never printed.
 
@@ -15,8 +15,10 @@ Every signer has its own key. `svc` in the key names the signer, and `src/policy
 | Signer (`svc`) | Role | Scopes |
 |----------------|------|--------|
 | `web-admin` | `admin` | `admin:instances`, `admin:ws-ticket` |
-| `web-streamwizard` | `user` | every user scope |
-| `rest-api` | `user` | `instances:delete` (account deletion) |
+| `web-streamwizard` | `user` | every user scope except `obs:command` |
+| `rest-api` | `user` | `instances:delete` (account deletion), `instances:control` and `obs:command` (Cloud OBS for the StreamWizard Live app) |
+
+`obs:command` lets rest-api fetch a ticket for one user's running instance: `POST /obs/instances/:id/ws-ticket` on the node, single use, valid for 30 seconds. The phone opens `/obs/instances/:id/ws` with it and talks to OBS over that socket itself. The node decides which requests pass (`TOKEN_ALLOWED_REQUESTS` in `apps/obs-instance-manager/src/services/obs/obs-command.ts`); rest-api doesn't see them. The node's `/obs/instances/:id/command` route refuses node tokens.
 
 How a key is treated:
 
@@ -50,7 +52,7 @@ Do staging first, then production. If both read one Doppler config, a changed va
 4. **Switch the signing keys, one app at a time.** Set the app's `NODE_TOKEN_SIGNING_JWK` to its `<signer>.signing.jwk`, restart it and check it before the next one:
    1. web-admin: open an instance's OBS desktop and stop and start it.
    2. web-streamwizard: open the OBS viewer, launch an instance and open its media files.
-   3. rest-api: it signs only for account deletions. Check that it starts, and that the next deletion of an account with an instance reports no `accounts.delete: cloud_obs` error.
+   3. rest-api: it signs for account deletions and for Cloud OBS in the StreamWizard Live app. Check that it starts, that the app can start an instance, and that the next deletion of an account with an instance reports no `accounts.delete: cloud_obs` error.
    - *Roll back:* put the old signing key back in that app and restart it. Its public key is still listed.
 5. **rest-api: drop the old public key.** A few minutes after the last switch, remove the key without `svc` from `NODE_TOKEN_PUBLIC_JWKS` and restart rest-api. The warning is gone.
    - *Roll back:* add the old public key again and restart rest-api. Do this before any app goes back to the old signing key.

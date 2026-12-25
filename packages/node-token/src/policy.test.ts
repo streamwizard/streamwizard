@@ -1,26 +1,39 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { calculateJwkThumbprint, exportJWK, generateKeyPair, type JSONWebKeySet, type JWK } from "jose";
 import { resetSigningKey, signNodeToken, verifyNodeToken, type NodeTokenInput } from "./index";
-import { isAdminNodeScope, isUserNodeScope, signerMay, USER_NODE_SCOPES, type NodeTokenSigner } from "./policy";
+import {
+  BROWSER_NODE_SCOPES,
+  isAdminNodeScope,
+  isUserNodeScope,
+  signerMay,
+  USER_NODE_SCOPES,
+  type NodeTokenSigner,
+} from "./policy";
 
 /** Every token our apps sign, by the app that signs it. */
 const SIGNED_TODAY: [NodeTokenSigner, NodeTokenInput["role"], NodeTokenInput["scope"]][] = [
   ["web-admin", "admin", "admin:instances"],
   ["web-admin", "admin", "admin:ws-ticket"],
-  ...USER_NODE_SCOPES.map((scope) => ["web-streamwizard", "user", scope] as (typeof SIGNED_TODAY)[number]),
+  ...BROWSER_NODE_SCOPES.map((scope) => ["web-streamwizard", "user", scope] as (typeof SIGNED_TODAY)[number]),
+  ["rest-api", "user", "instances:control"],
   ["rest-api", "user", "instances:delete"],
+  ["rest-api", "user", "obs:command"],
 ];
 
 const REFUSED: typeof SIGNED_TODAY = [
   ["web-streamwizard", "admin", "admin:instances"],
   ["web-streamwizard", "admin", "instances:create"],
   ["web-streamwizard", "user", "admin:instances"],
+  ["web-streamwizard", "user", "obs:command"],
   ["web-admin", "user", "instances:create"],
   ["web-admin", "admin", "instances:create"],
   ["web-admin", "admin", "files"],
+  ["web-admin", "admin", "obs:command"],
   ["rest-api", "user", "instances:create"],
-  ["rest-api", "user", "instances:control"],
+  ["rest-api", "user", "files"],
+  ["rest-api", "user", "ws-ticket"],
   ["rest-api", "admin", "instances:delete"],
+  ["rest-api", "admin", "obs:command"],
 ];
 
 type Key = { signing: JWK; public: JWK & { kid: string } };
@@ -56,6 +69,13 @@ test("user and admin scopes don't overlap", () => {
   expect(isAdminNodeScope("admin:instances")).toBe(true);
   expect(isAdminNodeScope("files")).toBe(false);
   expect(isUserNodeScope("anything")).toBe(false);
+});
+
+test("a browser can ask for every streamer scope but obs:command", () => {
+  expect(USER_NODE_SCOPES.filter((scope) => !(BROWSER_NODE_SCOPES as readonly string[]).includes(scope))).toEqual([
+    "obs:command",
+  ]);
+  expect(isUserNodeScope("obs:command")).toBe(true);
 });
 
 describe("a key that names its signer", () => {

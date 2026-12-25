@@ -1,4 +1,4 @@
--- Account deletion and streamers' Discord servers (20270227103000): the servers
+-- Account deletion and streamers' Discord servers (20270228103000): the servers
 -- somebody added the bot to go with everything in them, and what other
 -- streamers' servers know about them as a viewer goes too.
 -- Run: supabase test db --local

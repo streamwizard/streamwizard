@@ -6,7 +6,7 @@ How our servers talk to [`ws-server`](../../apps/ws-server). Not for browsers.
 
 | Import | What it gives you |
 |---|---|
-| `@repo/ws-client` | One-off calls: `broadcastToUser`, `revokeUserSockets`, `registerIngestSession`, `endIngestSessionOnWs`, `revokeIngestNodeSockets` |
+| `@repo/ws-client` | One-off calls: `broadcastToUser`, `revokeUserSockets`, `registerIngestSession`, `endIngestSessionOnWs`, `resetIngestLatencyOnWs`, `revokeIngestNodeSockets` |
 | `@repo/ws-client/service-socket` | `ServiceSocket`: a connection that stays open and reconnects by itself |
 
 ## Settings

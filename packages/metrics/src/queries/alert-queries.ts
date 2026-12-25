@@ -66,6 +66,9 @@ const HOST_SYSTEM_ALERT_FIELDS = [
   "rx_bytes_per_sec",
   "tx_bytes_per_sec",
   "disk_used_pct",
+  // Only a node_health frame has these, and only while a phone is connected.
+  "ingest_clock_drift_ppm_max",
+  "ingest_clock_error_ms_max",
 ] as const;
 
 // A node that changes to another ingest stops some fields and starts others, and
@@ -88,6 +91,36 @@ export async function queryLatestHostSystemFields(range = "10m"): Promise<HostSy
       HOST_SYSTEM_ALERT_FIELDS.filter((f) => row[f] !== undefined && row[f] !== null).map((f) => [f, Number(row[f])]),
     ),
   }));
+}
+
+/** What the node_health frames of one ingest node counted together, per field. */
+export interface HostSystemSums {
+  nodeId: string;
+  sums: Record<string, number>;
+}
+
+/**
+ * Adds up counting host_system fields over the range, one row per node. For the
+ * fields that say how many were added since the node's previous frame. A node
+ * that wrote none of them has no row.
+ */
+export async function queryHostSystemFieldSums(fields: readonly string[], range = "5m"): Promise<HostSystemSums[]> {
+  assertValidFluxDuration(range, "range");
+  if (fields.length === 0 || fields.some((field) => !/^[a-z0-9_]+$/.test(field))) {
+    throw new Error(`Invalid host_system fields: ${fields.join(", ")}`);
+  }
+  const query = `
+    ${fluxFrom("host_system", `-${range}`)}
+      |> filter(fn: (r) => r._measurement == "host_system")
+      |> filter(fn: (r) => ${fields.map((field) => `r._field == "${field}"`).join(" or ")})
+      |> group(columns: ["node_id", "_field"])
+      |> sum()
+      |> yield(name: "host_system_sums")
+  `;
+  const rows = await runFluxQuery(query, (row) => ({ nodeId: row.node_id ?? "unknown", field: row._field ?? "", value: Number(row._value ?? 0) }));
+  const byNode = new Map<string, Record<string, number>>();
+  for (const { nodeId, field, value } of rows) byNode.set(nodeId, { ...byNode.get(nodeId), [field]: value });
+  return [...byNode].map(([nodeId, sums]) => ({ nodeId, sums }));
 }
 
 // A field only a node_health frame writes (see ingest-metrics.ts), and one that

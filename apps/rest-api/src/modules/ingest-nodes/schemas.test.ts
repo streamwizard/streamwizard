@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { claimIngestNodeSchema, patchIngestNodeMeSchema } from "./schemas";
+import { claimIngestNodeSchema, endIngestSessionSchema, openIngestSessionSchema, patchIngestNodeMeSchema, privacySceneSchema } from "./schemas";
 import { parseUuid } from "@/lib/node-schemas";
 
 describe("ingest node bodies", () => {
@@ -46,6 +46,58 @@ describe("ingest node bodies", () => {
       expect(claimIngestNodeSchema.parse({ ...claim, tailscale_ip: "192.168.1.20" }).tailscale_ip).toBe("192.168.1.20");
       expect(["ingest.test", "", undefined].some(reports)).toBe(false);
     });
+  });
+});
+
+describe("PATCH /me", () => {
+  const takes = (body: unknown) => patchIngestNodeMeSchema.safeParse(body).success;
+
+  test("takes an address, a version or both, and not neither", () => {
+    expect(takes({ tailscale_ip: "100.64.0.9" })).toBe(true);
+    expect(takes({ ingest_version: "sha-abc1234" })).toBe(true);
+    expect(takes({ tailscale_ip: "100.64.0.9", ingest_version: "sha-abc1234" })).toBe(true);
+    expect(takes({})).toBe(false);
+    expect(takes({ tailscale_ip: "", ingest_version: "sha-abc1234" })).toBe(false);
+  });
+
+  test("a version is an image tag", () => {
+    for (const version of ["sha-abc1234", "v1.2.0", "0.1.0-dev", "x".repeat(64)]) expect(takes({ ingest_version: version })).toBe(true);
+    for (const version of ["", "-x", "a b", "<script>", "x".repeat(65), 5, null]) expect(takes({ ingest_version: version })).toBe(false);
+  });
+
+  test("nothing else gets through to the node's row", () => {
+    expect(patchIngestNodeMeSchema.parse({ ingest_version: "sha-abc1234", status: "pending" })).toEqual({ ingest_version: "sha-abc1234" });
+  });
+});
+
+describe("session bodies", () => {
+  const WIRE_ID = "9f3c2a71e04b5d18";
+
+  test("each protocol takes its own credential only", () => {
+    const takes = (body: unknown) => openIngestSessionSchema.safeParse(body).success;
+    for (const protocol of ["rtmp", "srt", "srtla"]) {
+      expect(takes({ protocol, stream_key: "k", remote_ip: null })).toBe(true);
+      expect(takes({ protocol, live_session_id: WIRE_ID })).toBe(false);
+    }
+    expect(takes({ protocol: "swl", live_session_id: WIRE_ID, remote_ip: "203.0.113.4" })).toBe(true);
+    expect(takes({ protocol: "swl", stream_key: "k" })).toBe(false);
+    for (const id of [WIRE_ID.toUpperCase(), "0000000000000000", WIRE_ID.slice(1)]) {
+      expect(takes({ protocol: "swl", live_session_id: id })).toBe(false);
+    }
+  });
+
+  test("the end of a session goes through without a reason, and with one we don't know", () => {
+    expect(endIngestSessionSchema.parse({ last_bitrate_kbps: 100 }).reason).toBeUndefined();
+    expect(endIngestSessionSchema.parse({ last_bitrate_kbps: 100, reason: "exploded" }).reason).toBeUndefined();
+    expect(endIngestSessionSchema.parse({ last_bitrate_kbps: 100, reason: "replaced" }).reason).toBe("replaced");
+  });
+
+  test("a scene is a lower-case id; a field we don't know doesn't matter", () => {
+    const scene = "0a1b2c3d-0000-4000-8000-0000000000e1";
+    expect(privacySceneSchema.parse({ scene_uuid: scene, newer: 1 })).toEqual({ scene_uuid: scene });
+    for (const body of [null, {}, { scene_uuid: scene.toUpperCase() }, { scene_uuid: "Privacy" }]) {
+      expect(privacySceneSchema.safeParse(body).success).toBe(false);
+    }
   });
 });
 

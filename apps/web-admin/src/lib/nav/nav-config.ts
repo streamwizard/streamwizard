@@ -21,6 +21,7 @@ import {
   Radio,
   ScrollText,
   Server,
+  Smartphone,
   Ticket,
   UserPen,
   Users,
@@ -88,6 +89,7 @@ export const navGroups: NavGroup[] = [
         ],
       },
       { href: "/users", label: "Users", icon: Users },
+      { href: "/live-diagnostics", label: "Live diagnostics", icon: Smartphone },
       { href: "/widget-library", label: "Widget review", icon: Package, badge: "widgets" },
       {
         href: "/workflow-library",

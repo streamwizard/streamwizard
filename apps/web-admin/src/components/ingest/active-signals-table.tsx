@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { useIngestLive } from "@/providers/ingest-live-context";
 import type { LiveStreamEntry } from "@/lib/monitor/ingest-live-ws";
 import { isGuid } from "@repo/schemas/ids";
+import { ingestProtocolName } from "@repo/schemas/ingest-protocol";
 
 interface Props {
   /** Null when they couldn't be read. */
@@ -123,8 +124,8 @@ export function IngestStreamList({ rows, nodeNames }: { rows: IngestStreamRow[];
       header: "Protocol",
       mobile: "badge",
       cell: (row) => (
-        <Badge variant="outline" className="font-mono text-[10px] uppercase">
-          {row.protocol}
+        <Badge variant="outline" className="font-mono text-[10px]">
+          {ingestProtocolName(row.protocol)}
         </Badge>
       ),
     },

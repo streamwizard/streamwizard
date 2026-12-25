@@ -21,11 +21,11 @@ type IngestSourceProblemDialogProps = {
 };
 
 const ERRORS: Partial<Record<IngestSourceAlertState, string>> = {
-  failed: "Couldn't fix it. Add it again with Add IRL feed, or from the Ingest tab on your dashboard.",
+  failed: "Couldn't fix it. Add it again with Add IRL feed, or with Add source on the Cloud OBS page.",
 };
 
 // Shown on the cloud OBS dashboard and in the OBS viewer window when an
-// ingest source is removed from a scene or its URL stops pulling a feed.
+// ingest source is removed from a scene or stops showing one of the user's feeds.
 export function IngestSourceProblemDialog({ state, problem, onPutBack, onLeave }: IngestSourceProblemDialogProps) {
   const restoring = state === "restoring";
   const error = ERRORS[state];

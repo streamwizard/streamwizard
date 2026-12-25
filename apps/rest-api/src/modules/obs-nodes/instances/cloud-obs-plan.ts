@@ -1,9 +1,8 @@
 /**
- * Running instances whose owner no longer holds a Cloud OBS plan that may run
- * things (revoked, past_due, or a grant whose expiry has passed), or is
- * banned. The node stops these on its plan sweep. Both lookups must throw when
- * they fail: an empty set of entitled users would read as "nobody has a plan"
- * and stop everything.
+ * Running instances whose owner may not keep them running (see
+ * usersWhoKeepRunning) or is banned. The node stops these on its plan sweep.
+ * Both lookups must throw when they fail: an empty set of entitled users would
+ * read as "nobody has a plan" and stop everything.
  */
 export async function unentitledInstanceIds(
   instances: { id: string; user_id: string }[],
@@ -14,6 +13,26 @@ export async function unentitledInstanceIds(
   const entitled = await entitledUsers([...new Set(instances.map((i) => i.user_id))]);
   const banned = entitled.size > 0 ? await bannedUsers([...entitled]) : new Set<string>();
   return instances.filter((i) => !entitled.has(i.user_id) || banned.has(i.user_id)).map((i) => i.id);
+}
+
+/**
+ * Of these users, the ones whose running instance stays on: with a plan that
+ * may start things, or a past_due plan while they may be live from it. Without
+ * a plan (revoked, or a grant whose expiry has passed) it doesn't. A lookup that
+ * fails must throw, as above.
+ */
+export async function usersWhoKeepRunning(
+  userIds: string[],
+  lookups: {
+    mayStart: (userIds: string[]) => Promise<Set<string>>;
+    hasPlan: (userIds: string[]) => Promise<Set<string>>;
+    mayBeLive: (userId: string) => Promise<boolean>;
+  },
+): Promise<Set<string>> {
+  const keep = await lookups.mayStart(userIds);
+  const pastDue = await lookups.hasPlan(userIds.filter((id) => !keep.has(id)));
+  for (const id of pastDue) if (await lookups.mayBeLive(id)) keep.add(id);
+  return keep;
 }
 
 /**

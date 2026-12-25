@@ -49,6 +49,9 @@ function deps(overrides: Partial<AccountDeleterDeps> = {}): AccountDeleterDeps {
         steps.push(`delete ${prefix}*`);
       },
     },
+    deleteDiagnosticsFiles: async (userId) => {
+      steps.push(`diagnostics files ${userId}`);
+    },
     deleteUserData: async (userId, reason, actorUserId) => {
       steps.push(["delete_user_data", userId, reason, actorUserId].filter(Boolean).join(" "));
     },
@@ -88,6 +91,7 @@ describe("account deletion", () => {
       "discord",
       "cloud obs i1 u1",
       "delete assets/u1/*",
+      "diagnostics files u1",
       "delete_user_data u1 inactive",
       "auth delete",
       "sockets",
@@ -115,6 +119,7 @@ describe("account deletion", () => {
       "delete ticket-of-u1",
       "cloud obs i1 u1",
       "delete assets/u1/*",
+      "diagnostics files u1",
       "delete_user_data u1 admin boss",
       "auth delete",
       "sockets",
@@ -130,6 +135,7 @@ describe("account deletion", () => {
       "discord",
       "cloud obs i1 u1",
       "delete assets/u1/*",
+      "diagnostics files u1",
       "delete_user_data u1 inactive",
       "auth delete",
       "sockets",
@@ -214,6 +220,14 @@ describe("when a step fails", () => {
     expect(steps).toContain("auth delete");
   });
 
+  // rest-api's hourly clean-up removes files whose row is gone.
+  it("goes on without the files of the diagnostics they sent, whoever deletes the account", async () => {
+    for (const reason of ["requested", "inactive", "admin", "twitch_revoked"] as const) {
+      const deleter = createAccountDeleter(deps({ deleteDiagnosticsFiles: fails("storage down") }));
+      expect(await deleter("u1", { reason, revokeTwitch: true })).toEqual({ status: "deleted", failedSteps: ["diagnostics"] });
+    }
+  });
+
   // The ticket rows hold the only record of those files, and the data delete empties them.
   it("keeps everything when the ticket files can't be deleted and the deletion can run again", async () => {
     for (const reason of ["inactive", "admin", "twitch_revoked"] as const) {
@@ -283,6 +297,7 @@ describe("when a step fails", () => {
     expect(steps).toEqual([
       "delete ticket-of-u1",
       "delete assets/u1/*",
+      "diagnostics files u1",
       "delete_user_data u1 admin",
       "auth delete",
       "sockets",

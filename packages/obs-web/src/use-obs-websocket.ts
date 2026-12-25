@@ -15,6 +15,9 @@ const OP_REQUEST_BATCH = 8;
 const OP_REQUEST_BATCH_RESPONSE = 9;
 const OP_EVENT = 5;
 
+/** The source kind of the StreamWizard OBS plugin (plugins/obs). */
+export const STREAMWIZARD_SOURCE_KIND = "streamwizard_source";
+
 const REQUEST_TIMEOUT_MS = 10_000;
 
 interface BatchResult {
@@ -303,16 +306,6 @@ export function useObsWebSocket({ getWsUrl, password }: UseObsWebSocketOptions) 
     await request("SetSourceFilterEnabled", { sourceName, filterName, filterEnabled: enabled });
   }, [request]);
 
-  // Creates a Media Source pulling `url` (an ingest output's SRT URL) and
-  // drops it straight into `sceneName`, enabled. Refreshes the scene item map
-  // afterward so the new item's toggle works in the Sources tree right away.
-  //
-  // - restart_on_activate: false — the IRL feed is a live pull, not a clip;
-  //   restarting playback each time the source activates just adds a stall.
-  // - reconnect_delay_sec: 2 — faster recovery when the ingest link drops.
-  // After creation the source is stretched to fill the whole canvas so the
-  // feed is fullscreen from the start (OBS drops a new media source at its
-  // native pixel size otherwise, which can leave it invisible/off-frame).
   // Bounds a scene item to the base (canvas) resolution and lets OBS scale
   // the feed to fit inside, so a pulled feed fills the frame.
   const fillCanvas = useCallback(async (sceneName: string, sceneItemId: number) => {
@@ -334,22 +327,55 @@ export function useObsWebSocket({ getWsUrl, password }: UseObsWebSocketOptions) 
     }
   }, [request]);
 
-  const addMediaSourceToScene = useCallback(async (sceneName: string, inputName: string, url: string) => {
-    const created = await request<{ sceneItemId: number }>("CreateInput", {
-      sceneName,
-      inputName,
-      inputKind: "ffmpeg_source",
-      inputSettings: {
+  // Creates an input in `sceneName`, enabled and stretched to fill the whole
+  // canvas, so a feed is fullscreen from the start (OBS drops a new source at
+  // its native pixel size otherwise, which can leave it invisible/off-frame).
+  // Refreshes the scene item map afterward so the new item's toggle works in
+  // the Sources tree right away.
+  const addFilledInputToScene = useCallback(
+    async (sceneName: string, inputName: string, inputKind: string, inputSettings: Record<string, unknown>) => {
+      const created = await request<{ sceneItemId: number }>("CreateInput", {
+        sceneName,
+        inputName,
+        inputKind,
+        inputSettings,
+        sceneItemEnabled: true,
+      });
+      await fillCanvas(sceneName, created.sceneItemId);
+      await fetchScenes();
+    },
+    [request, fillCanvas, fetchScenes],
+  );
+
+  // A Media Source pulling `url` (an ingest output's SRT URL).
+  //
+  // - restart_on_activate: false — the IRL feed is a live pull, not a clip;
+  //   restarting playback each time the source activates just adds a stall.
+  // - reconnect_delay_sec: 2 — faster recovery when the ingest link drops.
+  const addMediaSourceToScene = useCallback(
+    (sceneName: string, inputName: string, url: string) =>
+      addFilledInputToScene(sceneName, inputName, "ffmpeg_source", {
         is_local_file: false,
         input: url,
         restart_on_activate: false,
         reconnect_delay_sec: 2,
-      },
-      sceneItemEnabled: true,
-    });
-    await fillCanvas(sceneName, created.sceneItemId);
-    await fetchScenes();
-  }, [request, fillCanvas, fetchScenes]);
+      }),
+    [addFilledInputToScene],
+  );
+
+  // A StreamWizard plugin source showing the feed `feedId`, which is the id of
+  // an ingest_output_keys row (not the output key itself).
+  const addStreamwizardSourceToScene = useCallback(
+    (sceneName: string, inputName: string, feedId: string) =>
+      addFilledInputToScene(sceneName, inputName, STREAMWIZARD_SOURCE_KIND, { feed_id: feedId }),
+    [addFilledInputToScene],
+  );
+
+  // Whether this OBS has the StreamWizard plugin.
+  const hasStreamwizardSource = useCallback(async () => {
+    const data = await request<{ inputKinds: string[] }>("GetInputKindList", { unversioned: true });
+    return data.inputKinds.includes(STREAMWIZARD_SOURCE_KIND);
+  }, [request]);
 
   // Puts a source that still exists (in another scene) into `sceneName`,
   // filling the canvas like addMediaSourceToScene.
@@ -595,6 +621,8 @@ export function useObsWebSocket({ getWsUrl, password }: UseObsWebSocketOptions) 
     setSceneItemEnabled,
     setSourceFilterEnabled,
     addMediaSourceToScene,
+    addStreamwizardSourceToScene,
+    hasStreamwizardSource,
     addExistingSourceToScene,
     getInputSettings,
     setInputSettings,

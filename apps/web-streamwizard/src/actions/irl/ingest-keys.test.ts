@@ -5,6 +5,8 @@ import * as admin from "@repo/supabase/next/admin";
 import * as discordQueries from "@repo/supabase/queries/discord/discord";
 import * as keyQueries from "@repo/supabase/queries/ingest/ingest";
 import * as nodeQueries from "@repo/supabase/queries/ingest/nodes";
+import * as passphraseQueries from "@repo/supabase/queries/ingest/srt-passphrase";
+import * as sessionQueries from "@repo/supabase/queries/ingest/user-sessions";
 import * as auth from "@/lib/auth";
 import * as ingestAccess from "@/lib/obs/ingest-access";
 import { PLAN_CHECK_FAILED } from "@/lib/plan-refusal";
@@ -29,13 +31,16 @@ const insertKey = spyOn(keyQueries, "insertIngestKey");
 const insertOutput = spyOn(keyQueries, "insertOutputKey");
 const deleteKey = spyOn(keyQueries, "deleteIngestKey");
 const rotateKey = spyOn(keyQueries, "rotateIngestKeySecret");
+const keyRows = spyOn(keyQueries, "selectIngestKeys");
+const isStreaming = spyOn(sessionQueries, "ingestKeyHasOpenSession");
+const savePassphrase = spyOn(passphraseQueries, "setIngestKeySrtPassphrase");
 const discordUser = spyOn(discordQueries, "getDiscordUserIdForUser");
 const sendDm = spyOn(discordApi, "sendDiscordDirectMessage");
 spyOn(admin, "createAdminClient").mockReturnValue({} as never);
 spyOn(nodeQueries, "getActiveIngestNodeHosts").mockResolvedValue(null);
 afterAll(() => mock.restore());
 
-const { createIngestKey, rotateIngestKey } = await import("./ingest-keys");
+const { createIngestKey, deleteIngestKey, rotateIngestKey, setSrtPassphrase } = await import("./ingest-keys");
 
 beforeEach(() => {
   signedIn.mockReset().mockResolvedValue({ user: { id: USER }, supabase: {} } as never);
@@ -47,6 +52,9 @@ beforeEach(() => {
   insertOutput.mockReset().mockResolvedValue({ data: {}, error: null } as never);
   deleteKey.mockReset().mockResolvedValue({ error: null } as never);
   rotateKey.mockReset();
+  keyRows.mockReset().mockResolvedValue({ data: [{ ...KEY, stream_key_prefix: "a3f9c2e1" }], error: null } as never);
+  isStreaming.mockReset().mockResolvedValue(false);
+  savePassphrase.mockReset().mockResolvedValue(true);
   discordUser.mockReset().mockResolvedValue(null);
   sendDm.mockReset();
 });
@@ -66,7 +74,7 @@ describe("createIngestKey", () => {
     insertOutput.mockResolvedValue({ data: null, error: dbError } as never);
     const { data, error } = await createIngestKey("Camera 1");
     expect(data).toBeNull();
-    expect(error).toBe("Couldn't create your ingest key. Try again?");
+    expect(error).toBe("Couldn't create your stream key. Try again?");
     expect(deleteKey.mock.calls.map((args) => args.slice(1))).toEqual([[KEY.id, USER]]);
     expect(report.mock.calls.map((args) => args[0])).toEqual([dbError]);
     // No key to use, so nothing to send, and only the error to count.
@@ -86,13 +94,13 @@ describe("createIngestKey", () => {
     existingKeys.mockResolvedValue({ data: null, error: dbError } as never);
     const { data, error } = await createIngestKey("Camera 1");
     expect(data).toBeNull();
-    expect(error).toBe("Couldn't create your ingest key. Try again?");
+    expect(error).toBe("Couldn't create your stream key. Try again?");
     expect(insertKey).not.toHaveBeenCalled();
   });
 
   test("refuses a second key, a missing plan and a signed-out caller", async () => {
     existingKeys.mockResolvedValue({ data: [{ id: KEY.id }], error: null } as never);
-    expect((await createIngestKey("Camera 1")).error).toBe("You've already got an ingest key. Rotate it instead.");
+    expect((await createIngestKey("Camera 1")).error).toBe("You've already got a stream key. Rotate it instead.");
     hasPlan.mockResolvedValue(false);
     expect((await createIngestKey("Camera 1")).error).toBe(ingestAccess.INGEST_PLAN_REQUIRED);
     signedIn.mockResolvedValue(null);
@@ -117,6 +125,15 @@ describe("createIngestKey", () => {
     expect(data?.stream_key).toBeString();
     expect(report).toHaveBeenCalledTimes(1);
   });
+
+  test("the Discord message gives no address while no server is set up", async () => {
+    discordUser.mockResolvedValue("discord-1");
+    const { data } = await createIngestKey("Camera 1");
+    const message = JSON.stringify(sendDm.mock.calls[0]![1]);
+    expect(message).toContain(data!.stream_key);
+    expect(message).toContain("Not set up yet");
+    expect(message).not.toContain("srt://");
+  });
 });
 
 describe("rotateIngestKey", () => {
@@ -130,5 +147,67 @@ describe("rotateIngestKey", () => {
     hasPlan.mockResolvedValue(false);
     expect((await rotateIngestKey(KEY.id)).error).toBe(ingestAccess.INGEST_PLAN_REQUIRED);
     expect(rotateKey).not.toHaveBeenCalled();
+  });
+});
+
+describe("deleteIngestKey", () => {
+  test("deletes a key that no stream is using", async () => {
+    expect(await deleteIngestKey(KEY.id)).toEqual({ error: null });
+    expect(isStreaming.mock.calls[0]!.slice(1)).toEqual([KEY.id, USER]);
+    expect(deleteKey.mock.calls[0]!.slice(1)).toEqual([KEY.id, USER]);
+  });
+
+  test("keeps a key that is streaming right now", async () => {
+    isStreaming.mockResolvedValue(true);
+    expect((await deleteIngestKey(KEY.id)).error).toContain("streaming right now");
+    expect(deleteKey).not.toHaveBeenCalled();
+  });
+
+  test("keeps the key when nobody can say whether it is streaming", async () => {
+    isStreaming.mockRejectedValue(new Error("statement timeout"));
+    expect((await deleteIngestKey(KEY.id)).error).toBe("Couldn't delete your stream key. Try again?");
+    expect(deleteKey).not.toHaveBeenCalled();
+    expect(report).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("setSrtPassphrase", () => {
+  const OWN = "Strong-pass-1234";
+
+  test("saves a passphrase on the caller's own key, and null turns it off", async () => {
+    expect(await setSrtPassphrase(KEY.id, OWN)).toEqual({ error: null });
+    expect(await setSrtPassphrase(KEY.id, null)).toEqual({ error: null });
+    expect(savePassphrase.mock.calls.map((args) => args.slice(1))).toEqual([
+      [KEY.id, USER, OWN],
+      [KEY.id, USER, null],
+    ]);
+  });
+
+  test("only takes one that passes the rules", async () => {
+    expect((await setSrtPassphrase(KEY.id, "Short-pass-123!")).error).toContain("16 to 79");
+    expect((await setSrtPassphrase(KEY.id, "has space A1!abcdef")).error).toContain("No spaces");
+    expect((await setSrtPassphrase(KEY.id, "a3f9c2e17b4d5a6c8e9f0a1b")).error).toContain("stream key");
+    expect((await setSrtPassphrase(KEY.id, { passphrase: OWN } as never)).error).toBe("That passphrase can't be used.");
+    expect(savePassphrase).not.toHaveBeenCalled();
+  });
+
+  test("another user's key or a value that isn't an id saves nothing", async () => {
+    keyRows.mockResolvedValue({ data: [], error: null } as never);
+    expect((await setSrtPassphrase(KEY.id, OWN)).error).toBe("Key not found");
+    expect((await setSrtPassphrase("not-an-id", OWN)).error).toBe("Key not found");
+    expect(savePassphrase).not.toHaveBeenCalled();
+  });
+
+  test("needs a plan", async () => {
+    hasPlan.mockResolvedValue(false);
+    expect((await setSrtPassphrase(KEY.id, OWN)).error).toBe(ingestAccess.INGEST_PLAN_REQUIRED);
+    expect(savePassphrase).not.toHaveBeenCalled();
+  });
+
+  test("a failed save answers in our own words, and no report or count holds the passphrase", async () => {
+    savePassphrase.mockRejectedValue(new Error("23514"));
+    expect((await setSrtPassphrase(KEY.id, OWN)).error).toBe("Couldn't save the passphrase. Try again?");
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify([report.mock.calls, track.mock.calls])).not.toContain(OWN);
   });
 });

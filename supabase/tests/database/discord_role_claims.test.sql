@@ -1,5 +1,5 @@
 -- Which roles have to be given and taken back, and which viewers have to be
--- looked at on Twitch (20270227102700): claim_discord_role_grants() and
+-- looked at on Twitch (20270228102700): claim_discord_role_grants() and
 -- claim_discord_server_viewers().
 -- Run: supabase test db --local
 BEGIN;

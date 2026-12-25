@@ -13,6 +13,7 @@ const TOO_LARGE = 2 * 1024 * 1024;
 const TWITCH = "/webhooks/twitch/eventsub";
 const NODE_CLAIM = "/api/obs-nodes/claim";
 const NODE_STATS = "/api/ingest-nodes/session-stats";
+const DIAGNOSTICS = "/api/live/diagnostics";
 
 let app: AppProcess;
 let url: URL;
@@ -102,6 +103,19 @@ describe("request bodies", () => {
     // It gets as far as the check of the node's key.
     expect((await post(NODE_STATS, JSON.stringify(body))).status).toBe(401);
     expect((await post(NODE_STATS, "x".repeat(LARGER_BODIES[NODE_STATS]! + 1))).status).toBe(413);
+  });
+
+  // Its own limit is 25 MiB, after the sign-in (modules/live-diagnostics/routes.test.ts).
+  // Nothing answers the sign-in check here, so every request stops there, with a 503.
+  it(`${DIAGNOSTICS}: the sign-in check answers before the body is in, whatever its size`, async () => {
+    const head = `POST ${DIAGNOSTICS} HTTP/1.1\r\nHost: rest-api.test`;
+    for (const size of [TOO_LARGE, 20 * TOO_LARGE]) {
+      expect(await answerTo(`${head}\r\nContent-Length: ${size}`, Buffer.alloc(1024, "x"))).toContain("503");
+    }
+    expect(await answerTo(`${head}\r\nTransfer-Encoding: chunked`, Buffer.from("400\r\n"))).toContain("503");
+    // Only that path: the ones around it keep the usual limit.
+    expect((await post(`${DIAGNOSTICS}/other`, "x".repeat(TOO_LARGE))).status).toBe(413);
+    expect((await post("/api/live/sessions", "x".repeat(TOO_LARGE))).status).toBe(413);
   });
 
   it("a normal Twitch event still arrives, also a large one", async () => {

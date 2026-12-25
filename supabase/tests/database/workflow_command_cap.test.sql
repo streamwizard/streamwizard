@@ -1,4 +1,4 @@
--- Slash commands of workflows that are on (20270227104800): one of each name in
+-- Slash commands of workflows that are on (20270228104800): one of each name in
 -- a server, and no more than the plan allows, for a switch and for a save.
 -- Run: supabase test db --local
 BEGIN;

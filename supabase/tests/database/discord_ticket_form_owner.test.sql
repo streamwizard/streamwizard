@@ -1,4 +1,4 @@
--- Whose form a ticket holds (20270227104200). A ticket can be handed to another
+-- Whose form a ticket holds (20270228104200). A ticket can be handed to another
 -- member: the form (subject, description, answers, files) stays of the person
 -- the ticket was opened for, and the rest is the new opener's. Each of them
 -- deletes only what is theirs, whichever of their two Discord accounts it is.

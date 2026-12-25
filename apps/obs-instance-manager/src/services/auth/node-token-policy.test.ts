@@ -17,12 +17,10 @@ const PINNED: NodePolicy = {
   "rest-api": { roles: ["user"], scopes: ["instances:control", "instances:delete", "obs:command"] },
 };
 
-// What this node accepts on top of the streamwizard table: tokens rest-api
-// does not sign from that table yet (SWIRL-419, SWIRL-431). Anything else
-// extra here is drift.
-const NODE_ONLY: Record<string, readonly string[]> = {
-  "rest-api": ["instances:control", "obs:command"],
-};
+// What this node accepts on top of the streamwizard table. Nothing today: a
+// new scope goes to the nodes first, so it is listed here until the app that
+// signs it has it. Anything else extra is drift.
+const NODE_ONLY: Record<string, readonly string[]> = {};
 
 const normalise = (table: NodePolicy) =>
   Object.fromEntries(

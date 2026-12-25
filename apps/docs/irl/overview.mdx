@@ -35,7 +35,8 @@ and [how to keep the stream live when your phone loses signal](https://streamwiz
 
 - **Ingest server**: receives your phone's feed. You get one stream key, and
   two URLs for it: SRT on port 8888 and SRTLA on port 5000. Which one you use
-  depends on your setup, see [SRT or SRTLA](/irl/irl-pro#srt-or-srtla).
+  depends on your setup, see [SRT or SRTLA](/irl/irl-pro#srt-or-srtla). You can
+  encrypt your video with an [SRT passphrase](/irl/ingest-keys#encrypt-your-video-with-an-srt-passphrase).
 - **Cloud OBS**: your own OBS instance in a container. Scenes, sources,
   overlays, uploaded files, all of it persists between sessions. You see and
   control it from the dashboard, including a live view of the actual OBS

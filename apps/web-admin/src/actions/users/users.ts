@@ -541,6 +541,8 @@ function deletionWarning(step: AccountDeletionStep, banDiscord: boolean): string
       return "A Cloud OBS instance is still on its node. Sentry says which one.";
     case "media":
       return "Their media library files are still in storage.";
+    case "diagnostics":
+      return "Files from the Live app's diagnostics are still in storage. They go within a few hours.";
     case "sockets":
       return "Couldn't close their open connections.";
     case "workflow_library":
