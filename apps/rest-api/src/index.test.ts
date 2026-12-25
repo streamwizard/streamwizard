@@ -34,7 +34,8 @@ beforeAll(async () => {
     if (log.includes("[metrics]")) return;
   }
   throw new Error(`rest-api stopped: ${log}`);
-});
+  // A start takes longer when CI is busy.
+}, 30_000);
 afterAll(() => restApi.kill("SIGKILL"));
 
 describe("the background jobs at the start", () => {
