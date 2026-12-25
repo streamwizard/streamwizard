@@ -23,12 +23,15 @@ export async function listProblems(client: DBClient, guildId: string): Promise<D
 export interface ProblemReport {
   guildId: string;
   feature: DiscordProblemFeature;
-  /** Lower case letters and underscores, like "missing_permission". The dashboard picks its text by it. */
+  /** Lower case letters and underscores, like "missing_permission". */
   code: string;
   /** The one target, rule or channel it is about. Left out: the whole feature. */
   subjectId?: string;
-  /** A short sentence of our own, never an answer from Discord or Twitch. */
-  detail?: string;
+  /**
+   * The streamer reads this sentence as it is: say what is wrong and what to
+   * do. Always one of our own, never an answer from Discord or Twitch.
+   */
+  detail: string;
 }
 
 /** Adds a problem, or says that it is still there. */
@@ -40,7 +43,7 @@ export async function reportProblem(client: DBClient, { guildId, feature, code, 
       feature,
       code,
       subject_id: subjectId ?? "",
-      detail: detail ?? null,
+      detail,
       last_seen_at: new Date().toISOString(),
     },
     { onConflict: "guild_id,feature,code,subject_id" },

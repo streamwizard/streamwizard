@@ -365,6 +365,8 @@ BEGIN
       AND o.role_id = replaced.role_id AND o.state = 'active' AND o.already_had;
   END IF;
 
+  -- One at a time here: the next one has to see what this one took.
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('claim_discord_role_grants:queue', 0));
   RETURN QUERY
   WITH due AS (
     SELECT g.id, g.next_attempt_at,
@@ -380,6 +382,12 @@ BEGIN
         SELECT 1 FROM public.discord_role_grants o
         WHERE o.guild_id = g.guild_id AND o.discord_user_id = g.discord_user_id AND o.role_id = g.role_id
           AND o.id <> g.id AND o.state = 'give' AND o.guild_id = ANY (v_active)))
+      -- Another process is changing this role on this member at the moment. What
+      -- it finds on them now can be the opposite a second later.
+      AND NOT EXISTS (
+        SELECT 1 FROM public.discord_role_grants o
+        WHERE o.guild_id = g.guild_id AND o.discord_user_id = g.discord_user_id AND o.role_id = g.role_id
+          AND o.id <> g.id AND o.state IN ('give', 'take') AND o.claimed_at > now() - interval '5 minutes')
   ), picked AS (
     -- Asked again on the row itself: another process may just have taken it.
     SELECT g.id

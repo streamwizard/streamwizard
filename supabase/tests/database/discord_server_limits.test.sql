@@ -5,7 +5,7 @@
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(46);
+SELECT plan(47);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('5d000000-0000-4000-8000-0000000000a1', 'discord-limits-a@test.local', '{"provider":"email"}', '{}'),
@@ -58,6 +58,10 @@ SELECT lives_ok($$INSERT INTO public.discord_servers (guild_id, user_id, name, a
   VALUES ('960000000000000001', '5d000000-0000-4000-8000-0000000000b1', 'Other', '9699')$$, 'somebody else has their own count');
 SELECT throws_ok($$UPDATE public.discord_servers SET user_id = '5d000000-0000-4000-8000-0000000000a1'
   WHERE guild_id = '960000000000000001'$$, '23514', 'discord limit reached: max_servers', 'a server moved to somebody at the limit is refused');
+UPDATE public.discord_servers SET access_lost_at = now() WHERE guild_id = '960000000000000001';
+SELECT throws_ok($$SELECT public.link_discord_server('960000000000000001', '5d000000-0000-4000-8000-0000000000a1', 'Taken over', '9599')$$,
+  '23514', 'discord limit reached: max_servers', 'and one they take over is refused before anybody is asked to delete its files');
+UPDATE public.discord_servers SET access_lost_at = NULL WHERE guild_id = '960000000000000001';
 
 -- Rows per server --------------------------------------------------------------
 -- pg_temp.add_rows() adds rows of one kind to one server.

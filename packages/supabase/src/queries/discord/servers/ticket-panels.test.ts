@@ -10,11 +10,10 @@ import {
   updateTicketPanel,
 } from "./ticket-panels";
 
-const panel = (id: string, guildId: string, position: number, created = "2027-01-01T00:00:00Z") => ({
+const panel = (id: string, guildId: string, created = "2027-01-01T00:00:00Z") => ({
   id,
   guild_id: guildId,
   name: id,
-  position,
   created_at: created,
   channel_id: null,
   message_ids: [] as string[],
@@ -22,10 +21,10 @@ const panel = (id: string, guildId: string, position: number, created = "2027-01
 const setUp = () =>
   createServerTestClient({
     discord_ticket_panels: [
-      panel("shop", "one", 1),
-      panel("new", "one", 0, "2027-01-02T00:00:00Z"),
-      panel("help", "one", 0),
-      panel("other", "two", 0),
+      panel("shop", "one", "2027-01-03T00:00:00Z"),
+      panel("new", "one", "2027-01-02T00:00:00Z"),
+      panel("help", "one"),
+      panel("other", "two"),
     ],
     discord_server_problems: [
       { guild_id: "one", feature: "tickets", code: "missing_permission", subject_id: "help" },
@@ -34,7 +33,7 @@ const setUp = () =>
   });
 
 describe("ticket panels", () => {
-  it("come in the streamer's order, then oldest first", async () => {
+  it("come oldest first", async () => {
     expect((await listTicketPanels(setUp().client, "one")).map((row) => row.id)).toEqual(["help", "new", "shop"]);
   });
 

@@ -52,7 +52,12 @@ BEGIN
   FOR v_guild_id IN
     SELECT s.guild_id FROM public.discord_servers s WHERE s.user_id = p_user_id ORDER BY s.guild_id
   LOOP
-    PERFORM public.delete_discord_server_data(v_guild_id);
+    -- Another account can have taken it over since that list: the lock of
+    -- link_discord_server() first, then whose it is now.
+    PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('discord_server:' || v_guild_id, 0));
+    IF EXISTS (SELECT 1 FROM public.discord_servers s WHERE s.guild_id = v_guild_id AND s.user_id = p_user_id) THEN
+      PERFORM public.delete_discord_server_data(v_guild_id);
+    END IF;
   END LOOP;
 
   SELECT id INTO v_user_id

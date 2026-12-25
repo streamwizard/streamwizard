@@ -46,6 +46,19 @@ export async function upsertTicketSettings(
   return data;
 }
 
+/**
+ * Changes only these texts of the bot, by TicketMessageKey. Null: its own text again. Two forms each
+ * hold some of the texts, so with this neither can write over the other's.
+ */
+export async function setTicketMessages(
+  client: DBClient,
+  guildId: string,
+  messages: Record<string, string | null>,
+): Promise<void> {
+  const { error } = await client.rpc("set_discord_ticket_messages", { p_guild_id: guildId, p_messages: messages });
+  if (error) throw error;
+}
+
 /** Open tickets in a guild, or in one of its categories. */
 export async function countOpenTickets(client: DBClient, guildId: string, category?: string): Promise<number> {
   let query = client

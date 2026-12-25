@@ -20,7 +20,7 @@ export const isTicketPriority = (value: string): value is TicketPriority =>
 export interface OpenerTicketStats {
   openTotal: number;
   openByCategory: Map<string, number>;
-  /** ISO time of their newest ticket per category, open or closed. */
+  /** ISO time of their newest ticket per category, open or closed. One the bot failed to open doesn't count. */
   lastOpenedByCategory: Map<string, string>;
 }
 
@@ -32,7 +32,7 @@ export async function getOpenerTicketStats(
   // Newest 100 is plenty: limits top out at 50 open, and a cooldown only looks at the newest per category.
   const { data, error } = await client
     .from("discord_tickets")
-    .select("category, status, created_at")
+    .select("category, status, created_at, close_code")
     .eq("guild_id", guildId)
     .eq("opener_discord_user_id", openerDiscordUserId)
     .order("created_at", { ascending: false })
@@ -41,7 +41,9 @@ export async function getOpenerTicketStats(
 
   const stats: OpenerTicketStats = { openTotal: 0, openByCategory: new Map(), lastOpenedByCategory: new Map() };
   for (const ticket of data) {
-    if (!stats.lastOpenedByCategory.has(ticket.category)) stats.lastOpenedByCategory.set(ticket.category, ticket.created_at);
+    if (ticket.close_code !== "force" && !stats.lastOpenedByCategory.has(ticket.category)) {
+      stats.lastOpenedByCategory.set(ticket.category, ticket.created_at);
+    }
     if (ticket.status !== "open") continue;
     stats.openTotal += 1;
     stats.openByCategory.set(ticket.category, (stats.openByCategory.get(ticket.category) ?? 0) + 1);

@@ -172,6 +172,20 @@ describe("taking a role off", () => {
     expect(again.row).toMatchObject({ state: "give", claimed_at: null });
   });
 
+  // In a server that ended, a role that was still to be given doesn't keep it on.
+  it("forgets for every reason that the role is ours, so one that somebody gives by hand after that stays theirs", async () => {
+    const { client, tables, row, claimed } = setUp(
+      grant("a", "take", { already_had: false }),
+      grant("b", "give", { already_had: false, claimed_at: null }),
+      grant("c", "give", { already_had: false, claimed_at: null, role_id: "r2" }),
+    );
+    await finishTakingRole(client, claimed);
+    const [, next, other] = tables.discord_role_grants as TestRow[];
+    expect(row.state).toBe("done");
+    expect(other?.already_had).toBe(false);
+    expect(await startGivingRole(client, { ...next } as unknown as ClaimedRoleGrant, true)).toMatchObject({ already_had: true });
+  });
+
   it("only happens when nobody wants the role on any more", async () => {
     const wanted = (...others: TestRow[]) => {
       const { client, claimed } = setUp(grant("a", "take", { already_had: false }), ...others);

@@ -14,6 +14,7 @@ import {
   markAlertPostEnded,
   markAlertPostLive,
   moveAlertPost,
+  sendAlertPostAnew,
   openAlertPost,
   retryAlertPostLater,
   saveAlertPostDetails,
@@ -129,6 +130,11 @@ describe("targets", () => {
     expect(await listTargetBroadcasterIds(client)).toEqual(expect.arrayContaining(["1001", "1002", "1003", "1004"]));
   });
 
+  it("finds every server, also with more than fit in one answer of the database", async () => {
+    const { client } = withTargets(...Array.from({ length: 1200 }, (_, i) => target(`t${i}`)));
+    expect(await listActiveTargetsOf(client, "1001")).toHaveLength(1200);
+  });
+
   it("leaves out a server whose alerts are switched off", async () => {
     const { client, tables } = withTargets(target("t1"));
     tables.discord_server_settings![0] = { guild_id: "one", alerts_enabled: false };
@@ -209,6 +215,22 @@ describe("moveAlertPost", () => {
     expect(await moveAlertPost(client, { id: "p1", stream_id: "s1", state: "ended" }, { ...STREAM, id: "s3" })).toBeNull();
     expect(await moveAlertPost(client, { id: "p3", stream_id: "s1", state: "failed" }, { ...STREAM, id: "s3" })).toBeNull();
     expect(await moveAlertPost(client, { id: "p1", stream_id: "s1", state: "live" }, STREAM)).toBeNull();
+  });
+});
+
+describe("sendAlertPostAnew", () => {
+  const shown = { title: "Part two", category: "Chess" };
+
+  it("hands the post out as one that isn't in Discord", async () => {
+    const { client, tables } = withPosts(post("p1", { attempts: 3, title: null, category: null }));
+    await sendAlertPostAnew(client, { id: "p1", stream_id: "s1", message_id: "m1" }, shown);
+    expect(tables.discord_alert_posts).toMatchObject([{ state: "sending", message_id: null, attempts: 0, claimed_at: null, ...shown }]);
+  });
+
+  it("leaves a post alone whose stream ended, or that is about another stream or message by now", async () => {
+    const { client, tables } = withPosts(post("p1", { ended_at: OLD }), post("p2", { stream_id: "s2" }), post("p3", { message_id: "m2" }));
+    for (const id of ["p1", "p2", "p3"]) await sendAlertPostAnew(client, { id, stream_id: "s1", message_id: "m1" }, shown);
+    expect(tables.discord_alert_posts?.map((row) => row.state)).toEqual(["live", "live", "live"]);
   });
 });
 

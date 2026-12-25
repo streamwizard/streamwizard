@@ -4,7 +4,7 @@
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(19);
+SELECT plan(22);
 
 -- a deletes their account. b has a server of their own, and stays.
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
@@ -98,6 +98,26 @@ SELECT results_eq($$SELECT (SELECT count(*) FROM public.discord_tickets WHERE gu
     + (SELECT count(*) FROM public.discord_ticket_categories WHERE guild_id = '958000000000000009')
     + (SELECT count(*) FROM public.discord_ticket_settings WHERE guild_id = '958000000000000009')$$, ARRAY[3::bigint],
   'while everything of our own server stays');
+
+-- c has two servers, and d takes over the second while the deletion is busy with the first.
+INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
+  ('5d800000-0000-4000-8000-0000000000c1', 'discord-deletion-c@test.local', '{"provider":"twitch"}', '{"provider_id":"swtest-958e","nickname":"deletion_c"}'),
+  ('5d800000-0000-4000-8000-0000000000d1', 'discord-deletion-d@test.local', '{"provider":"twitch"}', '{"provider_id":"swtest-958f","nickname":"deletion_d"}');
+SELECT count(public.link_discord_server(g, '5d800000-0000-4000-8000-0000000000c1', 'Server', '95899'))
+  FROM unnest(ARRAY['958000000000000004', '958000000000000005']) g \gset ignored_
+CREATE FUNCTION pg_temp.take_over() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  UPDATE public.discord_servers SET user_id = '5d800000-0000-4000-8000-0000000000d1' WHERE guild_id = '958000000000000005';
+  RETURN NULL;
+END;
+$$;
+CREATE TRIGGER take_over AFTER DELETE ON public.discord_servers
+  FOR EACH ROW WHEN (OLD.guild_id = '958000000000000004') EXECUTE FUNCTION pg_temp.take_over();
+SELECT is(public.delete_user_data_by_user_id('5d800000-0000-4000-8000-0000000000c1'), '5d800000-0000-4000-8000-0000000000c1'::uuid,
+  'an account whose server is taken over meanwhile is deleted');
+SELECT results_eq($$SELECT guild_id, user_id FROM public.discord_servers WHERE guild_id IN ('958000000000000004', '958000000000000005')$$,
+  $$VALUES ('958000000000000005', '5d800000-0000-4000-8000-0000000000d1'::uuid)$$, 'and that server stays with its new owner');
+SELECT lives_ok($$DELETE FROM auth.users WHERE id = '5d800000-0000-4000-8000-0000000000c1'$$, 'without holding on to the old one');
 
 SELECT * FROM finish();
 ROLLBACK;

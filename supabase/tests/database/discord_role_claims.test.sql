@@ -4,7 +4,7 @@
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(24);
+SELECT plan(28);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('5d500000-0000-4000-8000-0000000000a1', 'discord-roles-a@test.local', '{"provider":"email"}', '{}'),
@@ -137,6 +137,24 @@ SELECT results_eq($$SELECT substr(source_key, 11), already_had FROM public.disco
   $$VALUES ('a had it by hand', false), ('c had another one by hand', true)$$, 'and is ours from now on');
 SELECT public.end_discord_role_grants(p_guild_id => '955000000000000001') \gset ignored_
 SELECT results_eq('SELECT pg_temp.claimed()', $$VALUES ('a had it by hand: take')$$, 'so it comes off with the last reason');
+
+-- Two processes: the first is taking the role off when somebody is to get it again.
+DELETE FROM public.discord_role_grants WHERE source_key LIKE 'role-test:%';
+SELECT pg_temp.grant_role('a comes off', 'take', p_role => '81', p_already_had => false);
+SELECT count(*) FROM pg_temp.claimed() \gset ignored_
+SELECT pg_temp.grant_role('b given again', 'give', p_role => '81');
+SELECT pg_temp.grant_role('c another role', 'give', p_role => '82');
+SELECT results_eq('SELECT pg_temp.claimed()', $$VALUES ('c another role: give')$$, 'a role that is coming off is not given at the same moment');
+UPDATE public.discord_role_grants SET state = 'done', claimed_at = NULL WHERE source_key = 'role-test:a comes off';
+SELECT results_eq('SELECT pg_temp.claimed()', $$VALUES ('b given again: give')$$, 'but right after it');
+UPDATE public.discord_role_grants SET state = 'take', already_had = false, claimed_at = now() - interval '6 minutes'
+  WHERE source_key IN ('role-test:a comes off', 'role-test:b given again');
+SELECT results_eq('SELECT pg_temp.claimed()', $$VALUES ('a comes off: take'), ('b given again: take')$$, 'a process that stopped holds nothing up');
+SELECT ok(EXISTS (
+    SELECT 1 FROM pg_locks l
+    WHERE l.locktype = 'advisory' AND l.pid = pg_backend_pid() AND l.granted
+      AND ((l.classid::bigint << 32) | l.objid::bigint) = hashtextextended('claim_discord_role_grants:queue', 0)),
+  'one process asks at a time, so the next one sees what this one took');
 
 -- One large server doesn't hold up the others -----------------------------------------------
 

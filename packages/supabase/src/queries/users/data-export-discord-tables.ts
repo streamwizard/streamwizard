@@ -211,7 +211,7 @@ export const DISCORD_EXPORT_TABLES: ExportSpec[] = [
     owner: "discord",
     // Everything but the form.
     columns:
-      "id, guild_id, ticket_number, channel_id, opener_discord_user_id, opener_user_id, opener_name, category, status, priority, created_at, updated_at, created_by_discord_user_id, claimed_by_discord_user_id, claimed_by_name, claimed_at, first_response_at, last_message_at, last_message_by_staff, stale_warned_at, close_requested_at, close_requested_by, close_request_expires_at, closed_by_discord_user_id, closed_by_name, closed_at, close_code, close_reason, feedback_rating, feedback_comment, feedback_at, github_issue_number, github_issue_url, transcript_saved_at, transcript_message_count, transcript_purged_at, transcript_files_purged_at",
+      "id, guild_id, ticket_number, channel_id, opener_discord_user_id, opener_user_id, opener_name, category, status, priority, created_at, updated_at, created_by_discord_user_id, claimed_by_discord_user_id, claimed_by_name, claimed_at, first_response_at, last_message_at, last_message_by_staff, stale_warned_at, stale_closes_at, close_requested_at, close_requested_by, close_request_expires_at, closed_by_discord_user_id, closed_by_name, closed_at, close_code, close_reason, feedback_rating, feedback_comment, feedback_at, github_issue_number, github_issue_url, transcript_saved_at, transcript_message_count, transcript_purged_at, transcript_files_purged_at",
     orderBy: ["created_at", "id"],
   },
   { key: "discord_ticket_messages", table: "discord_ticket_messages", column: "author_discord_id", owner: "discord" },

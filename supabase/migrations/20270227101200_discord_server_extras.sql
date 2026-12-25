@@ -24,9 +24,6 @@ CREATE TABLE public.discord_message_schedules (
   attempts integer NOT NULL DEFAULT 0,
   first_tried_at timestamptz,
   last_run_at timestamptz,
-  -- Runs that failed in a row.
-  failures integer NOT NULL DEFAULT 0 CHECK (failures >= 0),
-  last_error text CHECK (char_length(last_error) <= 500),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -62,12 +59,11 @@ CREATE TABLE public.discord_ticket_panels (
   category_ids uuid[] NOT NULL DEFAULT '{}' CHECK (cardinality(category_ids) <= 25),
   channel_id text CHECK (channel_id ~ '^[0-9]{1,20}$'),
   message_ids text[] NOT NULL DEFAULT '{}' CHECK (cardinality(message_ids) <= 50 AND octet_length(message_ids::text) <= 2048),
-  position integer NOT NULL DEFAULT 0,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE INDEX discord_ticket_panels_guild_id_idx ON public.discord_ticket_panels (guild_id, position);
+CREATE INDEX discord_ticket_panels_guild_id_idx ON public.discord_ticket_panels (guild_id);
 -- The name is how the streamer tells them apart. isPanelNameTaken() in packages/supabase goes with this.
 CREATE UNIQUE INDEX discord_ticket_panels_name_key ON public.discord_ticket_panels (guild_id, lower(btrim(name)));
 

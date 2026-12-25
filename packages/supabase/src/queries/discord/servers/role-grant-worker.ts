@@ -119,6 +119,18 @@ export async function finishGivingRole(client: DBClient, grant: ClaimedRoleGrant
 
 /** The role is off. False: it is wanted again since, and is put back on. */
 export async function finishTakingRole(client: DBClient, grant: ClaimedRoleGrant): Promise<boolean> {
+  // The role is off for the others too: one that is still to be given can have
+  // put it on in a try without an answer. When somebody gives it by hand now, it is theirs.
+  const { error } = await client
+    .from("discord_role_grants")
+    .update({ already_had: null })
+    .eq("guild_id", grant.guild_id)
+    .eq("discord_user_id", grant.discord_user_id)
+    .eq("role_id", grant.role_id)
+    .eq("state", "give")
+    .eq("already_had", false)
+    .is("claimed_at", null);
+  if (error) throw error;
   const done = await changeRoleGrant(client, grant, ["take"], () => ({ state: "done", claimed_at: null }));
   if (!done) await releaseClaim(client, grant);
   return done !== null;

@@ -130,15 +130,11 @@ export async function restartAlertTargets(client: DBClient, guildId: string): Pr
 
 /** The switched-on targets for one channel, in every server that may post alerts. */
 export async function listActiveTargetsOf(client: DBClient, broadcasterId: string): Promise<DiscordAlertTarget[]> {
-  const { data, error } = await client
-    .from("discord_alert_targets")
-    .select("*")
-    .eq("broadcaster_id", broadcasterId)
-    .eq("enabled", true)
-    .order("id");
-  if (error) throw error;
+  const targets = await fetchAllPages((from, to) =>
+    client.from("discord_alert_targets").select("*").eq("broadcaster_id", broadcasterId).eq("enabled", true).order("id").range(from, to),
+  );
   // Most channels that go live aren't followed by any server.
-  return data.length > 0 ? onlyActive(client, data) : [];
+  return targets.length > 0 ? onlyActive(client, targets) : [];
 }
 
 /** The channels to look at, each once, with the switched-on targets that follow it. */
@@ -315,6 +311,28 @@ export const giveBackAlertPost = (
   { id, attempts, channel_id }: Pick<DiscordAlertPost, "id" | "attempts" | "channel_id">,
   at: Date,
 ): Promise<void> => giveBackPost(client, "discord_alert_posts", { id }, { attempts, channel_id }, at);
+
+/**
+ * The message is gone, and it never said anything about the stream of this
+ * post: claimAlertPosts() hands it out to send as a new one. Skipped when the
+ * stream ended or the post changed in the meantime.
+ */
+export async function sendAlertPostAnew(
+  client: DBClient,
+  post: Pick<DiscordAlertPost, "id" | "stream_id" | "message_id">,
+  { title, category }: Pick<AlertStream, "title" | "category">,
+): Promise<void> {
+  if (!post.message_id) return;
+  const { error } = await client
+    .from("discord_alert_posts")
+    .update({ title, category, state: "sending", message_id: null, attempts: 0, next_attempt_at: new Date().toISOString() })
+    .eq("id", post.id)
+    .eq("stream_id", post.stream_id)
+    .eq("message_id", post.message_id)
+    .eq("state", "live")
+    .is("ended_at", null);
+  if (error) throw error;
+}
 
 /** Gives up sending a post. */
 export const failAlertPost = (client: DBClient, id: string): Promise<void> => failPost(client, "discord_alert_posts", { id });

@@ -468,59 +468,6 @@ export async function listCategoryFormFields(client: DBClient, categoryId: strin
   return data;
 }
 
-export interface TicketFormFieldInput {
-  /** Set for a field that already exists; new fields get an id from the database. */
-  id?: string;
-  kind: TicketFieldKind;
-  label: string;
-  placeholder: string;
-  style: "short" | "paragraph";
-  required: boolean;
-  min_length: number | null;
-  max_length: number | null;
-  /** File fields only: how many files, within Discord's 10. */
-  min_files: number | null;
-  max_files: number | null;
-  options: TicketSelectOption[];
-}
-
-/**
- * Replaces a category's form with `fields`, in that order. Fields that keep
- * their id are updated in place, so answers on old tickets stay linked to
- * them; fields left out are deleted (their answers keep the label snapshot).
- */
-export async function saveCategoryForm(client: DBClient, categoryId: string, fields: TicketFormFieldInput[]): Promise<void> {
-  const keptIds = fields.flatMap((field) => (field.id ? [field.id] : []));
-  const stale = client.from("discord_ticket_form_fields").delete().eq("category_id", categoryId);
-  const { error: deleteError } = await (keptIds.length > 0 ? stale.not("id", "in", `(${keptIds.join(",")})`) : stale);
-  if (deleteError) throw deleteError;
-
-  // Deleting first matters: replacing the subject field with a new one would
-  // otherwise trip the one-subject-per-form index. A kept field never changes
-  // kind (the editor doesn't offer it), so updates can't collide on it.
-  for (const [position, field] of fields.entries()) {
-    const row = {
-      category_id: categoryId,
-      kind: field.kind,
-      label: field.label,
-      placeholder: field.placeholder,
-      style: field.style,
-      required: field.required,
-      min_length: field.min_length,
-      max_length: field.max_length,
-      min_files: field.min_files,
-      max_files: field.max_files,
-      options: field.options as unknown as Database["public"]["Tables"]["discord_ticket_form_fields"]["Insert"]["options"],
-      position,
-    };
-    const { kind: _kind, ...changes } = row;
-    const { error } = field.id
-      ? await client.from("discord_ticket_form_fields").update(changes).eq("id", field.id).eq("category_id", categoryId)
-      : await client.from("discord_ticket_form_fields").insert(row);
-    if (error) throw error;
-  }
-}
-
 /** A new category's starting form. In a streamer's server that is SERVER_TICKET_FORM (server-defaults.ts). */
 export async function seedCategoryForm(
   client: DBClient,

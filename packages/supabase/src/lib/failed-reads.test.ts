@@ -131,6 +131,9 @@ import {
   getUserAssetQuotaMb,
   isActiveSubscriptionOfUser,
 } from "../queries/subscriptions/subscriptions";
+import { saveTicketCategory } from "../queries/tickets/save-category";
+import { claimStaleWarning, listOpenTicketsForSweep } from "../queries/tickets/sweep";
+import { setTicketMessages } from "../queries/tickets/tickets";
 import { getTwitchScopes, getTwitchScopesByBroadcasterId } from "../queries/twitch/scopes";
 import { getTwitchProfile, getTwitchUserIdByUserId, getTwitchUsernameByUserId } from "../queries/users/user";
 
@@ -319,6 +322,10 @@ const QUERIES: [run: (client: Client) => Promise<unknown>, empty: Answer, nothin
   [(c) => getTicketPanel(c, "guild", ID), NO_ROW, null],
   [(c) => updateTicketPanel(c, "guild", ID, {}), NO_ROW, null],
   [(c) => recordTicketPanelPost(c, "guild", ID, null), NO_ROWS, false],
+  [(c) => saveTicketCategory(c, "guild", { id: ID, fields: [] }), NO_ROW, null],
+  [(c) => setTicketMessages(c, "guild", { closeDm: null }), NO_ROW, undefined],
+  [(c) => listOpenTicketsForSweep(c, "guild"), NO_ROWS, []],
+  [(c) => claimStaleWarning(c, { id: ID, stale_warned_at: null }, new Date()), NO_ROWS, false],
   [(c) => listInviteLinks(c, "guild"), NO_ROWS, []],
   [(c) => saveInviteSnapshot(c, "guild", { invites: [], askedAt: new Date() }), NO_ROWS, undefined],
   [(c) => nameInviteLink(c, "guild", "code", null), NO_ROWS, false],

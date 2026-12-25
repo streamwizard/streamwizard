@@ -111,6 +111,28 @@ describe("the account's own Discord servers", () => {
     expect(steps).toEqual(["their own ticket files", "assets/u1/", "data", "auth"]);
   });
 
+  it("are left alone once another account has taken them over", async () => {
+    let servers = SERVERS;
+    const storage: AccountDeleterDeps["storage"] = {
+      deleteObject: async () => {},
+      deletePrefix: async (prefix) => {
+        steps.push(prefix);
+        if (prefix.includes("g1")) servers = servers.filter(({ guildId }) => guildId !== "g2");
+        if (prefix.includes("g3")) servers = servers.filter(({ guildId }) => guildId !== "g1");
+      },
+    };
+    expect(await run({ storage, listDiscordServers: async () => servers })).toEqual({ status: "deleted", failedSteps: [] });
+    expect(steps).toEqual([
+      "their own ticket files",
+      "discord-tickets/g1/",
+      "discord-tickets/g3/",
+      "leave g3, 0 roles",
+      "assets/u1/",
+      "data",
+      "auth",
+    ]);
+  });
+
   it("never include our own, even when a row says so", async () => {
     const listDiscordServers = async () => [...SERVERS, { guildId: "ours", botIsIn: true, givenRoles: [] }];
     const dropOwnServerRow = async (userId: string, guildId: string) => {

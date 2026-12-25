@@ -3,7 +3,7 @@
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(29);
+SELECT plan(36);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('5d600000-0000-4000-8000-0000000000a1', 'discord-invites@test.local', '{"provider":"email"}', '{}');
@@ -136,6 +136,25 @@ SELECT lives_ok($$SELECT public.save_discord_invite_crowd('956000000000000003', 
   'two crowds can end in the same millisecond');
 SELECT results_eq('SELECT * FROM pg_temp.stats(29)', $$VALUES
   ('bio', 'discord', 2::bigint, 0::bigint, 2::bigint), ('panel', 'discord', 1, 0, 1), (NULL, 'voice', 1, 0, 1)$$, 'and then both count');
+
+-- Two crowds with people who came in without a link: 40 to 43, and 50 to 52.
+INSERT INTO public.discord_invite_joins (guild_id, discord_user_id, joined_at)
+  SELECT '956000000000000003', m::text, pg_temp.moment(m) FROM unnest(ARRAY[40, 41, 42, 43, 50, 51, 52]) m;
+SELECT throws_ok($$SELECT public.save_discord_invite_crowd('956000000000000003', pg_temp.moments(40, 41), '{}')$$,
+  '22023', NULL, 'without any link there is no crowd to save');
+SELECT ok(public.save_discord_invite_crowd('956000000000000003', pg_temp.moments(40, 41, 42, 43), '{"bio": 1, "panel": 1}'),
+  'a crowd is saved when only some of them used a link');
+SELECT ok(public.save_discord_invite_crowd('956000000000000003', pg_temp.moments(50, 51, 52), '{"bio": 2}'), 'also when that was one link');
+SELECT is((SELECT count(*) FROM public.discord_invite_joins WHERE guild_id = '956000000000000003'
+    AND joined_at = ANY (pg_temp.moments(50, 51, 52)) AND code IS NULL AND crowd_at = pg_temp.moment(52)),
+  3::bigint, 'but then it is nobody''s own link: one of them came in without it');
+SELECT results_eq('SELECT * FROM pg_temp.stats(43)', $$VALUES
+  ('bio', 'discord', 3::bigint, 0::bigint, 3::bigint), (NULL, NULL, 3, 0, 3), ('panel', 'discord', 1, 0, 1)$$,
+  'each link has the uses that were seen, and the rest is unknown');
+SELECT results_eq('SELECT * FROM pg_temp.stats(44)', $$VALUES
+  ('bio', 'discord', 2::bigint, 0::bigint, 2::bigint), (NULL, NULL, 1, 0, 1)$$, 'in every period');
+SELECT is((SELECT sum(joined) FROM pg_temp.stats()),
+  (SELECT count(*)::numeric FROM public.discord_invite_joins WHERE guild_id = '956000000000000003'), 'and all lines together are still all joins');
 
 RESET ROLE;
 SET LOCAL ROLE authenticated;

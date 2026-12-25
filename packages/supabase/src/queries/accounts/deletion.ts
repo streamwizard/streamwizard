@@ -187,6 +187,9 @@ export function createAccountDeleter(deps: AccountDeleterDeps) {
     const listServers = () => deps.listDiscordServers(userId);
     const listed = (canRunAgain ? await listServers() : await best("discord_servers", listServers)) ?? [];
     const servers = listed.filter(({ guildId }) => guildId !== ownGuildId);
+    // This can take minutes, and another account can take a server over in the
+    // meantime. So each step outside the database first asks whose it is now.
+    const stillTheirs = async (guildId: string) => (await listServers()).find((server) => server.guildId === guildId);
 
     if (options.stillDue && !(await options.stillDue())) return { status: "no_longer_due" };
 
@@ -207,7 +210,9 @@ export function createAccountDeleter(deps: AccountDeleterDeps) {
     } else {
       const deleteTicketFiles = async () => {
         await deps.deleteTicketFiles(userId, (key) => storage.deleteObject(key));
-        for (const { guildId } of servers) await storage.deletePrefix(serverTicketFilesPrefix(guildId));
+        for (const { guildId } of servers) {
+          if (await stillTheirs(guildId)) await storage.deletePrefix(serverTicketFilesPrefix(guildId));
+        }
       };
       if (canRunAgain) await deleteTicketFiles();
       else await best("ticket_files", deleteTicketFiles);
@@ -227,8 +232,12 @@ export function createAccountDeleter(deps: AccountDeleterDeps) {
     // servers those are, so before the data goes.
     const serversToLeave = servers.filter(({ botIsIn }) => botIsIn);
     if (leaveDiscordServer) {
-      for (const server of serversToLeave) {
-        await best("discord_servers", () => leaveDiscordServer(server), { guildId: server.guildId });
+      for (const { guildId } of serversToLeave) {
+        const leave = async () => {
+          const server = await stillTheirs(guildId);
+          if (server) await leaveDiscordServer(server);
+        };
+        await best("discord_servers", leave, { guildId });
       }
     } else if (serversToLeave.length > 0) {
       const guildIds = serversToLeave.map(({ guildId }) => guildId);

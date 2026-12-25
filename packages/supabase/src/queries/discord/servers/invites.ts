@@ -222,11 +222,11 @@ export async function recordInviteJoin(
   return missed.length > 0 && (await insert());
 }
 
-/** People who came in together through different links: how many used each link is known, not who used which. */
+/** People who came in together and not all through the same link: how many used each link is known, not who used which. */
 export interface InviteCrowd {
   /** When each of them joined, exactly as it was saved with recordInviteJoin. */
   joinedAt: Date[];
-  /** How many of them each link brought in. Together as many as there are in `joinedAt`. */
+  /** How many of them each link brought in. Fewer than there are in `joinedAt`: of the rest nobody knows a link. */
   links: ReadonlyMap<string, number>;
 }
 
@@ -310,7 +310,7 @@ export async function recordMissedLeaves(
  *   code and source       that link; its name and details are in listInviteLinks()
  *   code, no source       a link we no longer have a row for
  *   no code, "voice"      every link of a voice channel's owner together
- *   neither               joins nobody knows the link of
+ *   neither               joins nobody knows the link of, those of a crowd too
  * All lines together are all joins.
  */
 export interface InviteStat {

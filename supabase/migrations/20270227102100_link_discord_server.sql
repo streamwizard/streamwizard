@@ -49,7 +49,7 @@ GRANT EXECUTE ON FUNCTION public.restart_discord_posting(text) TO service_role;
 --                      data and links the server in one go
 --   blocked            staff switched the bot off for this server
 -- One server too many for the plan raises the limit error of
--- enforce_discord_server_cap().
+-- check_discord_server_cap(), also instead of needs_cleanup.
 --
 -- A new owner inherits nothing, with one exception. While the bot is still in
 -- the server, the roles it gave for the last owner have to come off, and only
@@ -84,6 +84,8 @@ BEGIN
     IF v_server.removed_at IS NULL AND v_server.access_lost_at IS NULL THEN
       RETURN 'own_other_account';
     ELSIF NOT p_files_deleted THEN
+      -- One server too many is refused before anything is deleted.
+      PERFORM public.check_discord_server_cap(p_user_id, p_guild_id);
       RETURN 'needs_cleanup';
     END IF;
     -- What the bot left behind when it was taken out stays with the members.
@@ -92,7 +94,7 @@ BEGIN
         SELECT DISTINCT ON (g.discord_user_id, g.role_id) g
         FROM public.discord_role_grants g
         WHERE g.guild_id = p_guild_id AND g.already_had IS FALSE AND g.state IN ('give', 'active', 'take')
-        ORDER BY g.discord_user_id, g.role_id, g.id);
+        ORDER BY g.discord_user_id, g.role_id, g.claimed_at DESC NULLS LAST, g.id);
     END IF;
     PERFORM public.delete_discord_server_data(p_guild_id);
     v_server := NULL;
@@ -102,8 +104,9 @@ BEGIN
     INSERT INTO public.discord_servers (guild_id, user_id, name, icon_hash, added_by_discord_user_id)
     VALUES (p_guild_id, p_user_id, p_name, p_icon_hash, p_added_by_discord_user_id);
     INSERT INTO public.discord_server_settings (guild_id) VALUES (p_guild_id);
-    INSERT INTO public.discord_role_grants (guild_id, discord_user_id, role_id, source, source_key, state, already_had)
-    SELECT g.guild_id, g.discord_user_id, g.role_id, g.source, g.source_key, 'take', false FROM unnest(v_given) g;
+    -- With the claim: a role that is being put on right now comes off after that.
+    INSERT INTO public.discord_role_grants (guild_id, discord_user_id, role_id, source, source_key, state, already_had, claimed_at)
+    SELECT g.guild_id, g.discord_user_id, g.role_id, g.source, g.source_key, 'take', false, g.claimed_at FROM unnest(v_given) g;
     RETURN 'linked';
   END IF;
 

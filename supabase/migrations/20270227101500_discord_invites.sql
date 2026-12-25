@@ -42,8 +42,9 @@ CREATE TABLE public.discord_invite_joins (
   discord_user_id text CHECK (discord_user_id ~ '^[0-9]{1,20}$'),
   joined_at timestamptz NOT NULL DEFAULT now(),
   left_at timestamptz,
-  -- This person's link is only known as a number: they are one of the people in
-  -- the rows of discord_invite_crowds with this guild and crowd_at.
+  -- This person came in with others, and who of them used which link isn't known:
+  -- only how many used each one, in the rows of discord_invite_crowds with this
+  -- guild and crowd_at.
   crowd_at timestamptz,
   CONSTRAINT discord_invite_joins_left_check CHECK (left_at IS NULL OR discord_user_id IS NULL),
   CONSTRAINT discord_invite_joins_crowd_check CHECK (crowd_at IS NULL OR code IS NULL)
@@ -60,7 +61,8 @@ CREATE INDEX discord_invite_joins_discord_user_id_idx ON public.discord_invite_j
 -- shoutout), it's clear how often each link was used, but not by whom. Then
 -- everybody has a row in discord_invite_joins without a link, and how many
 -- people each link brought in is here. Nobody's id: it can't be told whose row
--- belongs to which link. Written by save_discord_invite_crowd() only.
+-- belongs to which link. Fewer people here than rows with this crowd_at: of the
+-- rest nobody knows a link. Written by save_discord_invite_crowd() only.
 CREATE TABLE public.discord_invite_crowds (
   guild_id text NOT NULL REFERENCES public.discord_servers (guild_id) ON DELETE CASCADE,
   -- No foreign key, as in discord_invite_joins.
@@ -81,7 +83,9 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON public.discord_invite_links, public.disc
 
 -- Saves how many people each link brought in ({"code": people}) for joins that
 -- are saved already, without a link. p_joined_at has the moment of each of them:
--- that also finds the row of somebody who left again.
+-- that also finds the row of somebody who left again. There can be more of them
+-- than people in p_links: somebody among them came in without a link, and then
+-- p_links has the uses that were seen.
 --
 -- A join is in one crowd at most, so nobody counts twice when the same crowd
 -- comes again (an answer got lost, or two bots run during a deploy, which can
@@ -100,10 +104,11 @@ AS $$
 DECLARE
   v_crowd_at CONSTANT timestamptz := (SELECT max(moment) FROM unnest(p_joined_at) moment);
   v_codes CONSTANT text[] := ARRAY(SELECT jsonb_object_keys(p_links));
+  v_in_links CONSTANT bigint := (SELECT COALESCE(sum(people::integer), 0) FROM jsonb_each_text(p_links) l(code, people));
   v_joins bigint[];
 BEGIN
-  IF cardinality(p_joined_at) IS DISTINCT FROM (SELECT sum(people::integer) FROM jsonb_each_text(p_links) l(code, people)) THEN
-    RAISE EXCEPTION 'a crowd needs one link per person' USING ERRCODE = '22023';
+  IF v_in_links NOT BETWEEN 1 AND COALESCE(cardinality(p_joined_at), 0) THEN
+    RAISE EXCEPTION 'a crowd has at least one link, and never more uses than people' USING ERRCODE = '22023';
   END IF;
 
   -- Always in the same order, so two bots wait for each other instead of getting stuck.
@@ -116,7 +121,7 @@ BEGIN
     RETURN false;
   END IF;
 
-  IF cardinality(v_codes) = 1 THEN
+  IF cardinality(v_codes) = 1 AND v_in_links = cardinality(p_joined_at) THEN
     UPDATE public.discord_invite_joins SET code = v_codes[1] WHERE id = ANY (v_joins);
     RETURN true;
   END IF;
@@ -136,7 +141,8 @@ GRANT EXECUTE ON FUNCTION public.save_discord_invite_crowd(text, timestamptz[], 
 -- first. in_crowds is how many of them came in a crowd: nobody can say which of
 -- those left again, so still_here is only about the others. Two rows have no
 -- code: source 'voice' is every link made for a temporary voice channel
--- together, and source null is the joins we couldn't tie to a link in any way.
+-- together, and source null is the joins we couldn't tie to a link in any way,
+-- in_crowds of them in a crowd that others came to through a link.
 -- All rows together are all joins, because a crowd counts as a whole: by the
 -- moment the last of them joined.
 CREATE FUNCTION public.discord_invite_stats(p_guild_id text, p_since timestamptz DEFAULT NULL)
@@ -162,6 +168,16 @@ AS $$
     FROM public.discord_invite_crowds w
     WHERE w.guild_id = p_guild_id AND (p_since IS NULL OR w.crowd_at >= p_since)
     GROUP BY w.code
+    UNION ALL
+    SELECT NULL, came.people - used.people, 0, came.people - used.people
+    FROM (
+      SELECT count(*) AS people FROM public.discord_invite_joins j
+      WHERE j.guild_id = p_guild_id AND j.crowd_at IS NOT NULL AND (p_since IS NULL OR j.crowd_at >= p_since)
+    ) came, (
+      SELECT COALESCE(sum(w.people), 0) AS people FROM public.discord_invite_crowds w
+      WHERE w.guild_id = p_guild_id AND (p_since IS NULL OR w.crowd_at >= p_since)
+    ) used
+    WHERE came.people > used.people
   ) c
   LEFT JOIN public.discord_invite_links l ON l.guild_id = p_guild_id AND l.code = c.code
   GROUP BY 1, 2

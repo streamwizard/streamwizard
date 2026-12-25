@@ -21,13 +21,12 @@ export type TicketPanelInput = Pick<Panels["Insert"], "name" | "panel"> & {
   category_ids: string[];
 };
 
-/** In the order the streamer gave them. */
+/** Oldest first. */
 export async function listTicketPanels(client: DBClient, guildId: string): Promise<DiscordTicketPanel[]> {
   const { data, error } = await client
     .from("discord_ticket_panels")
     .select("*")
     .eq("guild_id", guildId)
-    .order("position", { ascending: true })
     .order("created_at", { ascending: true })
     .order("id");
   if (error) throw error;
@@ -62,7 +61,7 @@ export function isPanelNameTaken(error: unknown): boolean {
 export async function createTicketPanel(
   client: DBClient,
   guildId: string,
-  input: TicketPanelInput & { position?: number },
+  input: TicketPanelInput,
 ): Promise<DiscordTicketPanel> {
   const { data, error } = await client
     .from("discord_ticket_panels")
@@ -78,7 +77,7 @@ export async function updateTicketPanel(
   client: DBClient,
   guildId: string,
   id: string,
-  patch: Partial<TicketPanelInput & { position: number }>,
+  patch: Partial<TicketPanelInput>,
 ): Promise<DiscordTicketPanel | null> {
   const { data, error } = await client
     .from("discord_ticket_panels")

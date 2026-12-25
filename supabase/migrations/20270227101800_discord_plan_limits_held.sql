@@ -66,10 +66,10 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.enforce_discord_row_cap() FROM PUBLIC, anon, authenticated;
 
--- The same for servers per account. A server the bot left doesn't count, so
--- this also runs when one comes back or goes to another account.
-CREATE FUNCTION public.enforce_discord_server_cap()
-RETURNS trigger
+-- The same for servers per account: refuses when this account has no room for
+-- this server too. A server the bot left doesn't count.
+CREATE FUNCTION public.check_discord_server_cap(p_user_id uuid, p_guild_id text)
+RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
@@ -78,21 +78,32 @@ DECLARE
   v_max integer;
   v_count bigint;
 BEGIN
-  IF NEW.removed_at IS NOT NULL
-     OR (TG_OP = 'UPDATE' AND OLD.removed_at IS NULL AND OLD.user_id = NEW.user_id) THEN
-    RETURN NEW;
-  END IF;
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('max_servers:' || p_user_id::text, 0));
 
-  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('max_servers:' || NEW.user_id::text, 0));
-
-  SELECT l.max_servers INTO v_max FROM public.discord_limits_for_user(NEW.user_id) l;
+  SELECT l.max_servers INTO v_max FROM public.discord_limits_for_user(p_user_id) l;
   SELECT count(*) INTO v_count
   FROM public.discord_servers s
-  WHERE s.user_id = NEW.user_id AND s.removed_at IS NULL AND s.guild_id <> NEW.guild_id;
+  WHERE s.user_id = p_user_id AND s.removed_at IS NULL AND s.guild_id <> p_guild_id;
 
   IF v_count >= coalesce(v_max, 0) THEN
     RAISE EXCEPTION 'discord limit reached: max_servers'
       USING ERRCODE = 'check_violation', DETAIL = coalesce(v_max, 0)::text;
+  END IF;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.check_discord_server_cap(uuid, text) FROM PUBLIC, anon, authenticated;
+
+-- Also runs when a server comes back or goes to another account.
+CREATE FUNCTION public.enforce_discord_server_cap()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  IF NEW.removed_at IS NULL
+     AND (TG_OP = 'INSERT' OR OLD.removed_at IS NOT NULL OR OLD.user_id <> NEW.user_id) THEN
+    PERFORM public.check_discord_server_cap(NEW.user_id, NEW.guild_id);
   END IF;
   RETURN NEW;
 END;

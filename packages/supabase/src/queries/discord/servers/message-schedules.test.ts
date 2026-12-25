@@ -38,8 +38,6 @@ function setUp(values: TestRow = {}) {
     ...IDLE,
     last_message_ids: ["old"],
     last_run_at: null,
-    failures: 0,
-    last_error: null,
     ...values,
   };
   const { client, tables, calls } = createServerTestClient({
@@ -166,20 +164,13 @@ describe("a run", () => {
   });
 
   it("goes on to the next moment when the message is up", async () => {
-    const { client, row, claimed } = setUp({
-      next_run_at: PAST,
-      ...CLAIM,
-      failures: 2,
-      last_error: "The channel is gone.",
-    });
+    const { client, row, claimed } = setUp({ next_run_at: PAST, ...CLAIM });
     await finishScheduleRun(client, claimed, ["a", "b"], NOW);
     expect(row).toMatchObject({
       next_run_at: "2027-03-02T11:59:50.000Z",
       last_message_ids: ["a", "b"],
       last_run_at: NOW.toISOString(),
       enabled: true,
-      failures: 0,
-      last_error: null,
       ...IDLE,
     });
   });
@@ -190,16 +181,14 @@ describe("a run", () => {
     expect(sent.row).toMatchObject({ enabled: false, ...IDLE });
 
     const failed = setUp({ next_run_at: PAST, every_minutes: null, ...CLAIM });
-    await failScheduleRun(failed.client, failed.claimed, "The channel is gone.", NOW);
-    expect(failed.row).toMatchObject({ enabled: false, last_error: "The channel is gone.", ...IDLE });
+    await failScheduleRun(failed.client, failed.claimed, NOW);
+    expect(failed.row).toMatchObject({ enabled: false, ...IDLE });
   });
 
-  it("counts a failure, keeps the last post and goes on to the next moment", async () => {
-    const { client, row, claimed } = setUp({ next_run_at: PAST, ...CLAIM, failures: 1 });
-    await failScheduleRun(client, claimed, "The channel is gone.", NOW);
+  it("that failed keeps the last post and goes on to the next moment", async () => {
+    const { client, row, claimed } = setUp({ next_run_at: PAST, ...CLAIM });
+    await failScheduleRun(client, claimed, NOW);
     expect(row).toMatchObject({
-      failures: 2,
-      last_error: "The channel is gone.",
       last_message_ids: ["old"],
       last_run_at: null,
       next_run_at: "2027-03-02T11:59:50.000Z",

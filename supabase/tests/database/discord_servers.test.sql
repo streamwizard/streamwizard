@@ -4,7 +4,7 @@
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(49);
+SELECT plan(50);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('5d200000-0000-4000-8000-0000000000a1', 'discord-servers-a@test.local', '{"provider":"email"}', '{}'),
@@ -126,6 +126,8 @@ CREATE FUNCTION pg_temp.give_roles() RETURNS void LANGUAGE sql AS $$
     ('952000000000000001', '95296', NULL, '6', NULL, 'live', 'server-test:6', 'done', false, NULL)
 $$;
 SELECT pg_temp.give_roles();
+-- This one is being put on right now.
+UPDATE public.discord_role_grants SET claimed_at = now() WHERE source_key = 'server-test:1, again';
 UPDATE public.discord_servers SET access_lost_at = now(), removed_at = NULL WHERE guild_id = '952000000000000001';
 SELECT is(public.link_discord_server('952000000000000001', '5d200000-0000-4000-8000-0000000000b1', 'Mine now', '9523', p_files_deleted => true),
   'linked', 'after that it is theirs');
@@ -138,7 +140,11 @@ SELECT results_eq(
     WHERE guild_id = '952000000000000001' ORDER BY 1$$,
   $$VALUES ('95291', '1', 'take', NULL::text, NULL::text, NULL::text), ('95292', '2', 'take', NULL, NULL, NULL), ('95293', '3', 'take', NULL, NULL, NULL)$$,
   'and the roles the bot gave for the last owner come off');
-SELECT is((SELECT count(*)::integer FROM public.claim_discord_role_grants() WHERE guild_id = '952000000000000001'), 3, 'by the worker');
+SELECT results_eq($$SELECT discord_user_id FROM public.claim_discord_role_grants() WHERE guild_id = '952000000000000001' ORDER BY 1$$,
+  ARRAY['95292', '95293'], 'by the worker, but not one that is still being put on');
+UPDATE public.discord_role_grants SET claimed_at = claimed_at - interval '6 minutes' WHERE guild_id = '952000000000000001' AND discord_user_id = '95291';
+SELECT results_eq($$SELECT discord_user_id FROM public.claim_discord_role_grants() WHERE guild_id = '952000000000000001'$$,
+  ARRAY['95291'], 'that one comes off after it');
 SELECT is(public.link_discord_server('952000000000000001', '5d200000-0000-4000-8000-0000000000a1', 'Back', '9521', p_files_deleted => true),
   'own_other_account', 'deleted files alone take nothing from an owner who has the bot in');
 

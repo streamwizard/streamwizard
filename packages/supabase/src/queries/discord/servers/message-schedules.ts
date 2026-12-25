@@ -12,10 +12,6 @@ export type DiscordMessageSchedule = Schedules["Row"];
 // out once or again and again. The bot claims the ones that are due, posts
 // them, and says how it went.
 
-/** The shortest and the longest time between two posts, in minutes; the table's check. */
-export const SCHEDULE_EVERY_MIN = 60;
-export const SCHEDULE_EVERY_MAX = 525_600;
-
 export interface MessageScheduleInput {
   message_id: string;
   channel_id: string;
@@ -206,17 +202,12 @@ export async function finishScheduleRun(
     .eq("id", schedule.id)
     .eq("channel_id", schedule.channel_id);
   if (error) throw error;
-  await endRun(client, schedule, { ...nextRunOf(schedule, now), failures: 0, last_error: null });
+  await endRun(client, schedule, nextRunOf(schedule, now));
 }
 
-/** It didn't work this time: on to the next moment. `reason` is a short sentence of our own, for the dashboard. */
-export async function failScheduleRun(
-  client: DBClient,
-  schedule: DiscordMessageSchedule,
-  reason: string,
-  now = new Date(),
-): Promise<void> {
-  await endRun(client, schedule, { ...nextRunOf(schedule, now), failures: schedule.failures + 1, last_error: reason });
+/** It didn't work this time: on to the next moment. What the streamer hears about it is a problem (reportProblem). */
+export async function failScheduleRun(client: DBClient, schedule: DiscordMessageSchedule, now = new Date()): Promise<void> {
+  await endRun(client, schedule, nextRunOf(schedule, now));
 }
 
 /** Gives a claimed schedule back, to try again in the next round. */

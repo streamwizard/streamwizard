@@ -18,16 +18,16 @@ it("keeps one row for a problem that is still there, without touching when it be
     ],
   });
   setSystemTime(new Date("2027-02-01T00:00:00.000Z"));
-  await reportProblem(client, { guildId: "one", feature: "alerts", code: "missing_permission", subjectId: "t1" });
+  await reportProblem(client, { guildId: "one", feature: "alerts", code: "missing_permission", subjectId: "t1", detail: "New" });
   expect(tables.discord_server_problems).toEqual([
     {
       ...problem("alerts", "missing_permission", "t1"),
-      detail: null,
+      detail: "New",
       first_seen_at: "2027-01-01T00:00:00.000Z",
       last_seen_at: "2027-02-01T00:00:00.000Z",
     },
   ]);
-  await reportProblem(client, { guildId: "one", feature: "alerts", code: "missing_permission" });
+  await reportProblem(client, { guildId: "one", feature: "alerts", code: "missing_permission", detail: "New" });
   expect(tables.discord_server_problems).toHaveLength(2);
 });
 

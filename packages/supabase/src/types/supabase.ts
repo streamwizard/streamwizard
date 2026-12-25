@@ -2737,11 +2737,9 @@ export type Database = {
           delete_previous: boolean
           enabled: boolean
           every_minutes: number | null
-          failures: number
           first_tried_at: string | null
           guild_id: string
           id: string
-          last_error: string | null
           last_message_ids: string[]
           last_run_at: string | null
           message_id: string
@@ -2757,11 +2755,9 @@ export type Database = {
           delete_previous?: boolean
           enabled?: boolean
           every_minutes?: number | null
-          failures?: number
           first_tried_at?: string | null
           guild_id: string
           id?: string
-          last_error?: string | null
           last_message_ids?: string[]
           last_run_at?: string | null
           message_id: string
@@ -2777,11 +2773,9 @@ export type Database = {
           delete_previous?: boolean
           enabled?: boolean
           every_minutes?: number | null
-          failures?: number
           first_tried_at?: string | null
           guild_id?: string
           id?: string
-          last_error?: string | null
           last_message_ids?: string[]
           last_run_at?: string | null
           message_id?: string
@@ -3731,7 +3725,6 @@ export type Database = {
           message_ids: string[]
           name: string
           panel: Json
-          position: number
           updated_at: string
         }
         Insert: {
@@ -3743,7 +3736,6 @@ export type Database = {
           message_ids?: string[]
           name: string
           panel: Json
-          position?: number
           updated_at?: string
         }
         Update: {
@@ -3755,7 +3747,6 @@ export type Database = {
           message_ids?: string[]
           name?: string
           panel?: Json
-          position?: number
           updated_at?: string
         }
         Relationships: [
@@ -3963,6 +3954,7 @@ export type Database = {
           priority: string | null
           product: string | null
           references_message_url: string | null
+          stale_closes_at: string | null
           stale_warned_at: string | null
           status: Database["public"]["Enums"]["discord_ticket_status"]
           subject: string
@@ -4008,6 +4000,7 @@ export type Database = {
           priority?: string | null
           product?: string | null
           references_message_url?: string | null
+          stale_closes_at?: string | null
           stale_warned_at?: string | null
           status?: Database["public"]["Enums"]["discord_ticket_status"]
           subject: string
@@ -4053,6 +4046,7 @@ export type Database = {
           priority?: string | null
           product?: string | null
           references_message_url?: string | null
+          stale_closes_at?: string | null
           stale_warned_at?: string | null
           status?: Database["public"]["Enums"]["discord_ticket_status"]
           subject?: string
@@ -7771,6 +7765,10 @@ export type Database = {
         Returns: Json
       }
       banned_account_is_due: { Args: { p_user_id: string }; Returns: boolean }
+      check_discord_server_cap: {
+        Args: { p_guild_id: string; p_user_id: string }
+        Returns: undefined
+      }
       check_product_access: { Args: { p_product_id: string }; Returns: boolean }
       check_user_role:
         | { Args: { p_role: string }; Returns: boolean }
@@ -7838,11 +7836,9 @@ export type Database = {
           delete_previous: boolean
           enabled: boolean
           every_minutes: number | null
-          failures: number
           first_tried_at: string | null
           guild_id: string
           id: string
-          last_error: string | null
           last_message_ids: string[]
           last_run_at: string | null
           message_id: string
@@ -9124,6 +9120,15 @@ export type Database = {
         Args: { p_guild_id: string; p_stream_id: string }
         Returns: undefined
       }
+      save_discord_ticket_category: {
+        Args: {
+          p_category_id?: string
+          p_fields: Json
+          p_guild_id: string
+          p_values: Json
+        }
+        Returns: string
+      }
       save_overlay_scene: {
         Args: {
           p_delete_group_ids: string[]
@@ -9158,6 +9163,10 @@ export type Database = {
           version: number
           workflow_id: string
         }[]
+      }
+      set_discord_ticket_messages: {
+        Args: { p_guild_id: string; p_messages: Json }
+        Returns: undefined
       }
       set_reader_blocked: {
         Args: { p_actor: string; p_blocked: boolean; p_user_id: string }

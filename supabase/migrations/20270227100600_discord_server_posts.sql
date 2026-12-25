@@ -4,9 +4,10 @@
 -- Every post has its row before it is sent, and only the process that holds the
 -- row's claim sends it. A new alert or clip row counts as claimed by whoever
 -- inserted it. A claim older than a minute can be taken again
--- (claim_discord_alert_posts and the two next to it), and 3 minutes after the
--- first try a post that didn't work is 'failed': by then Discord no longer
--- recognises a second copy of the same message.
+-- (claim_discord_alert_posts and the two next to it). attempts counts the tries
+-- since we last knew that the message isn't in Discord: after more than one it
+-- may be there, and for longer than a few minutes Discord doesn't recognise a
+-- second copy of the same message.
 --
 -- Service role only, all six tables: rest-api and the dashboard's server
 -- actions write them, after checking whose server it is.
@@ -112,8 +113,8 @@ CREATE INDEX discord_clip_posts_due_idx ON public.discord_clip_posts (next_attem
 CREATE INDEX discord_clip_posts_created_at_idx ON public.discord_clip_posts (created_at);
 
 -- One recap per stream. It waits until due_at, so a part that starts right
--- after a dropped connection joins the same recap: stream_id is the first part,
--- stream_ids holds all of them.
+-- after a dropped connection joins the same recap: stream_id is the part it was
+-- made for, stream_ids holds all of them (save_discord_recap_part).
 CREATE TABLE public.discord_recap_posts (
   guild_id text NOT NULL REFERENCES public.discord_servers (guild_id) ON DELETE CASCADE,
   stream_id text NOT NULL CHECK (char_length(stream_id) BETWEEN 1 AND 64),

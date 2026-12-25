@@ -56,8 +56,6 @@ const DEFAULTS: Partial<Record<TableName, TestRow>> = {
     claimed_at: null,
     attempts: 0,
     first_tried_at: null,
-    failures: 0,
-    last_error: null,
   },
 };
 
