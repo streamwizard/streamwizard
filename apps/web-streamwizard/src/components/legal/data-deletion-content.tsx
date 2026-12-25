@@ -2,7 +2,7 @@ import { LegalNotice } from "@/components/legal/legal-notice";
 import { LEGAL_CONTACT_EMAIL } from "@/lib/public/legal";
 import Link from "next/link";
 
-const LAST_UPDATED = "24 December 2026";
+const LAST_UPDATED = "25 December 2026";
 const LINK_CLASS =
   "text-foreground underline underline-offset-4 hover:text-muted-foreground transition-colors";
 const LIST_CLASS =
@@ -73,6 +73,18 @@ export function DataDeletionContent() {
           can check it is yours. We delete the same data as the button above
           and confirm by email within 30 days.
         </p>
+        <p className="text-muted-foreground leading-relaxed mt-4">
+          No StreamWizard account, but you connected your Twitch and
+          Discord account in a streamer&apos;s server? Undo that yourself
+          on{" "}
+          <Link href="/discord/link" rel="nofollow" className={LINK_CLASS}>
+            the page where you made it
+          </Link>
+          . Want your other data from such a server gone too? Email{" "}
+          <ContactEmail />{" "}
+          with your Discord ID. We may ask you to show that the account is
+          yours.
+        </p>
       </section>
 
       <section>
@@ -112,6 +124,30 @@ export function DataDeletionContent() {
             deleted messages in our moderation log. Your messages in support tickets are
             anonymised.
           </li>
+          <li>
+            Your Discord servers with our bot: the bot takes back as many of the
+            roles it gave as it can and leaves. We delete your settings, the
+            tickets with their files, and everything else we saved about those
+            servers.
+          </li>
+          <li>
+            The connection you made between Twitch and Discord as a viewer. In
+            the servers of other streamers, the bot takes back the roles you got
+            for your Twitch account, for channel points or from a workflow.
+          </li>
+          <li>
+            In the servers of other streamers, for the Discord account you
+            linked and the one you connected as a viewer: the images, form
+            answers and feedback comment from your tickets, your remembered
+            voice channel settings, a block on renaming channels, and your
+            Discord ID with the invite links you used or made. Your messages in
+            those tickets are anonymised.
+          </li>
+          <li>
+            Your Discord ID with a server of another account that you added our
+            bot to. The bot stops there until the owner of that server adds it
+            again.
+          </li>
         </ul>
       </section>
 
@@ -147,7 +183,28 @@ export function DataDeletionContent() {
             Clips of your channel that another streamer saved in their own
             folders stay in those folders, no longer linked to your account.
           </li>
-          <li>Replies from our team in support tickets stay.</li>
+          <li>
+            Replies from our team in support tickets stay. So do the replies of
+            a streamer&apos;s team in the tickets of their own server.
+          </li>
+          <li>
+            A role our bot still has to take off you in a streamer&apos;s
+            server: your Discord ID is deleted 7 days after the role is off.
+          </li>
+          <li>
+            If another streamer has our bot tell their server when you go live,
+            the Twitch ID, public name and picture of your channel stay in their
+            settings until they remove that alert.
+          </li>
+          <li>
+            Workflows of other streamers that you set off, or that looked you
+            up: your name and ID stay in their run history for the number of
+            days that comes with their plan (7 days on the free plan).
+          </li>
+          <li>
+            That somebody joined a streamer&apos;s server, when, and through
+            which invite link stays, without who it was.
+          </li>
         </ul>
         <p className="text-muted-foreground leading-relaxed mt-4">
           Want any of this gone sooner? Email <ContactEmail /> and we&apos;ll

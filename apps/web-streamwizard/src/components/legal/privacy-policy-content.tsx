@@ -3,7 +3,7 @@ import { LegalTabs } from "@/components/legal/legal-tabs";
 import { LEGAL_CONTACT_EMAIL } from "@/lib/public/legal";
 import Link from "next/link";
 
-const LAST_UPDATED = "24 December 2026";
+const LAST_UPDATED = "25 December 2026";
 const CONTACT_EMAIL = LEGAL_CONTACT_EMAIL;
 
 function NormalContent() {
@@ -29,6 +29,14 @@ function NormalContent() {
           . Our servers are hosted at Hetzner Online GmbH, Industriestr. 25,
           91710 Gunzenhausen, Germany.
         </p>
+        <p className="text-muted-foreground leading-relaxed mt-4">
+          Streamers can add our bot to their own Discord server. In that server
+          the streamer decides what the bot does, such as which roles you get,
+          what tickets are about and who answers them. We do that work for them.
+          Connecting your Twitch account to your Discord account works the same
+          everywhere, so we are responsible for that part. You can come to us
+          with a question or a request in both cases.
+        </p>
       </section>
 
       <section>
@@ -49,8 +57,13 @@ function NormalContent() {
         <h3 className="text-lg font-medium mb-2">App Content</h3>
         <p className="text-muted-foreground leading-relaxed mb-4">
           We store the content you create inside StreamWizard: clip folders,
-          overlay configurations, widget settings, workflows, and related
-          metadata.
+          overlay configurations, widget settings, workflows, how you set up our
+          bot in your Discord servers, and related metadata. Of each of those
+          servers we save its ID, name and icon, which Discord account added the
+          bot, and what the bot posted there. If you want alerts for other
+          Twitch channels, we save the Twitch ID, public name and picture of
+          those channels. Our team can see which servers use our bot, who added
+          it and what isn&apos;t working there.
         </p>
 
         <h3 className="text-lg font-medium mb-2">Clips On Our Public Pages</h3>
@@ -76,15 +89,17 @@ function NormalContent() {
 
         <h3 className="text-lg font-medium mb-2">Workflow Run History</h3>
         <p className="text-muted-foreground leading-relaxed mb-4">
-          When something in a streamer&apos;s channel starts one of their
-          workflows, we store that run so the streamer can see what happened:
-          the event that started it, and the result of each step. If a viewer
-          caused the event, this includes their Twitch username and user ID,
-          and what they wrote with it, such as a chat message, or the text with
-          a cheer, a subscription or a channel point reward. If a step looks up
-          a viewer, it includes what it found, such as how long they have
-          followed. The streamer sees this in their own dashboard, and our team
-          can see it when we help them.
+          When something in a streamer&apos;s channel or Discord server starts
+          one of their workflows, we store that run so the streamer can see what
+          happened: the event that started it, and the result of each step. If a
+          viewer or a member of the server caused the event, this includes their
+          Twitch or Discord username and user ID, and what they wrote with it,
+          such as a chat message, a Discord command, or the text with a cheer, a
+          subscription or a channel point reward. If a step looks up a viewer,
+          it includes what it found, such as how long they have followed, or
+          which Discord account belongs to their Twitch account. The streamer
+          sees this in their own dashboard, and our team can see it when we help
+          them.
         </p>
 
         <h3 className="text-lg font-medium mb-2">Comments</h3>
@@ -185,7 +200,9 @@ function NormalContent() {
           closed or rated a ticket: the ticket number, category, product, how
           it closed and your rating, never the subject, the messages or your
           comment. Those notes are tied to your account ID like the account
-          events described under analytics below.
+          events described under analytics below. All of this is about our own
+          server. For tickets in a streamer&apos;s server, see &quot;Discord
+          Servers of Streamers&quot; below.
         </p>
 
         <h3 className="text-lg font-medium mb-2">Discord Server Moderation Log</h3>
@@ -200,6 +217,125 @@ function NormalContent() {
           Discord to StreamWizard, your Twitch username. The log is posted to
           staff-only channels in the server and stored with our other
           platform logs.
+        </p>
+
+        <h3 className="text-lg font-medium mb-2">Discord Servers of Streamers</h3>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          Streamers can use our bot in their own Discord server. What we save
+          about you there depends on what the streamer switched on:
+        </p>
+        <ul className="space-y-2 text-muted-foreground leading-relaxed list-disc list-inside mb-4">
+          <li>
+            <span className="font-medium text-foreground">Tickets.</span>{" "}
+            If you open a ticket or write in one, we save the conversation as it
+            happens: the messages, the Discord names and avatars of everyone who
+            wrote in it, what you filled in, who opened, took and closed it,
+            your rating and comment, and images up to 500 KB, 20 per ticket at
+            most. Of other files we keep the name and the size. A message you
+            edit is updated. A message you delete is kept and marked as deleted.
+            The streamer, everyone who may manage the server and the people
+            chosen to answer tickets can get the whole conversation as a file,
+            with the deleted messages, until we delete it. The streamer can
+            limit that to the person who took the ticket, the people in it and
+            the administrators of the server. If you opened the ticket, you can
+            get the file too, without the deleted messages. If the streamer has
+            that on, the bot also sends it to you by Discord DM when the ticket
+            closes. An image we saved can be opened by anyone who has its exact
+            address, which is long and random.
+          </li>
+          <li>
+            <span className="font-medium text-foreground">Invite links.</span>{" "}
+            If the streamer counts who comes in through which invite link, we
+            save your Discord ID, when you joined and through which link. When
+            you leave the server, we delete your Discord ID from it. The
+            streamer sees numbers per link, not who came in. If you made an
+            invite link yourself, we save your Discord ID with it, and the
+            streamer sees your name next to that link.
+          </li>
+          <li>
+            <span className="font-medium text-foreground">Roles.</span>{" "}
+            If our bot gives you a role for being live, for what you are on
+            Twitch, for channel points or from a workflow, we save your Discord
+            ID, your Twitch ID or both, the role, why you got it and until when.
+            If you pick a role with a button or get one when you join, we only
+            remember for a day that the bot changed it.
+          </li>
+          <li>
+            <span className="font-medium text-foreground">Voice channels.</span>{" "}
+            If the bot makes a voice channel for you, we save that it is yours,
+            if it is locked or hidden, and who you kept out, for as long as the
+            channel is there. Unless the streamer turned that off, we remember
+            the name, the settings and who you kept out for the next time. If
+            the streamer&apos;s team stops you from renaming channels, we save
+            your Discord ID and name, who did it and the reason.
+          </li>
+          <li>
+            <span className="font-medium text-foreground">Workflows.</span>{" "}
+            If the streamer made a workflow for it, we save it when you use a
+            command, press a button, join the server, get or lose a role, or
+            connect your Twitch account. That includes your Discord name and ID,
+            and what you typed with a command. See &quot;Workflow Run
+            History&quot; above.
+          </li>
+        </ul>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          We don&apos;t count your messages or your time in voice channels in
+          these servers, and we don&apos;t keep a moderation log there. That
+          only happens in our own server. We don&apos;t send what you do there
+          to our analytics.
+        </p>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          Discord sends our bot the messages in every channel it can see. We
+          only save the ones in tickets. The bot can also read the list of
+          members, to see who is still there. We don&apos;t save that list.
+        </p>
+
+        <h3 className="text-lg font-medium mb-2">
+          Connecting Twitch and Discord as a Viewer
+        </h3>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          In some servers you can connect your Twitch account to your Discord
+          account, to get roles for following, subscribing, being a VIP or a
+          moderator, or for channel points. You don&apos;t need a StreamWizard
+          account for that.
+        </p>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          Discord asks you first. It then tells us who you are there and which
+          accounts you connected to your Discord profile. We only use the Twitch
+          accounts in that list, ask Twitch for their names, and save nothing
+          about the others. We save your Discord ID, the ID, login and display
+          name of the Twitch account you chose, when you connected them, and
+          which servers with our bot you are in. We use the access Discord gave
+          us once, end it right after and never save it. If Discord doesn&apos;t
+          answer at that moment, the access ends by itself within a week.
+        </p>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          The connection counts in every server with our bot that you are in,
+          now or later. If the streamer of such a server gives roles for it or
+          uses it in a workflow, we ask Twitch if you follow, subscribe to,
+          moderate or are a VIP of their channel. Those streamers can see which
+          Twitch account is yours, through their workflows. Other people in the
+          server can see the roles you get.
+        </p>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          If you get a role and haven&apos;t connected your accounts yet, we
+          save your Twitch ID with that role while it waits for you: 30 days for
+          a role from channel points, and 7 to 180 days for one from a workflow,
+          which the streamer picks.
+        </p>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          You can undo the connection at any time on{" "}
+          <Link
+            href="/discord/link"
+            rel="nofollow"
+            className="text-foreground underline underline-offset-4 hover:text-muted-foreground transition-colors"
+          >
+            the page where you made it
+          </Link>
+          . Then we delete it right away, and the bot takes back the roles you
+          got for your Twitch account, for channel points or from a workflow, in
+          every server. What is already in the history of a streamer&apos;s
+          workflows stays there until its own period ends.
         </p>
 
         <h3 className="text-lg font-medium mb-2">Analytics Data</h3>
@@ -315,10 +451,13 @@ function NormalContent() {
           We use Sentry to capture application errors. Error reports may contain
           your account ID, browser type, operating system, and the URL where the
           error occurred. No passwords or payment data are included in error
-          reports. If you accept analytics, Sentry may also record a session
-          replay of a visit where an error occurs, so we can see what led up
-          to a bug. Replays mask all text and block images and video. If you
-          decline, no replay is recorded.
+          reports. Errors in our Discord bot, and in what our site and servers
+          do for it, can also hold the ID of a server, channel, message or
+          ticket and your Discord user ID, but not the text of your messages. If
+          you accept analytics, Sentry may also record a session replay of a
+          visit where an error occurs, so we can see what led up to a bug.
+          Replays mask all text and block images and video. If you decline, no
+          replay is recorded.
         </p>
 
         <h3 className="text-lg font-medium mb-2">Server Logs</h3>
@@ -432,6 +571,29 @@ function NormalContent() {
                 </td>
                 <td className="py-2">Legitimate interest (Art. 6(1)(f))</td>
               </tr>
+              <tr>
+                <td className="py-2 pr-4">
+                  Running our bot in a Discord server, for the streamer who
+                  added it
+                </td>
+                <td className="py-2">
+                  Performance of a contract (Art. 6(1)(b))
+                </td>
+              </tr>
+              <tr>
+                <td className="py-2 pr-4">
+                  Running our bot for the members of that server: tickets,
+                  roles, invite links, voice channels and workflows
+                </td>
+                <td className="py-2">Legitimate interest (Art. 6(1)(f))</td>
+              </tr>
+              <tr>
+                <td className="py-2 pr-4">
+                  Connecting your Twitch and Discord account as a viewer, and
+                  asking Twitch what you are in a streamer&apos;s channel
+                </td>
+                <td className="py-2">Consent (Art. 6(1)(a))</td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -508,8 +670,9 @@ function NormalContent() {
               Cloudflare, Inc.
             </span>{" "}
             — network and file storage. Traffic to StreamWizard passes through
-            Cloudflare, so it sees your IP address. The files you upload and
-            images from support tickets are stored there.{" "}
+            Cloudflare, so it sees your IP address. The files you upload
+            and images from tickets, in our Discord server and in those of
+            streamers, are stored there.{" "}
             <Link
               href="https://www.cloudflare.com/privacypolicy/"
               target="_blank"
@@ -524,7 +687,9 @@ function NormalContent() {
               Twitch Interactive, Inc.
             </span>{" "}
             — OAuth authentication provider. Your use of Twitch is governed by
-            Twitch&apos;s own privacy policy.{" "}
+            Twitch&apos;s own privacy policy. If you connected Discord as a
+            viewer, we ask Twitch if you follow, subscribe to, moderate or
+            are a VIP of a channel.{" "}
             <Link
               href="https://www.twitch.tv/p/en/legal/privacy-notice/"
               target="_blank"
@@ -536,10 +701,13 @@ function NormalContent() {
           </li>
           <li>
             <span className="font-medium text-foreground">Discord Inc.</span> —
-            our Discord server and bot. If you link Discord, Discord tells us
-            who you are there. What our bot posts goes through Discord and is
-            stored by it: go-live posts, support tickets, log entries, direct
-            messages, and what your own workflows post to Discord.{" "}
+            our Discord server, and our bot there and in the servers of
+            streamers who added it. If you link Discord, Discord tells us who
+            you are there. What our bot posts goes through Discord and is stored
+            by it: go-live posts, clips and recaps with the name of who made a
+            clip, planned streams, welcome messages, tickets, log entries,
+            direct messages, and what your own workflows post to
+            Discord.{" "}
             <Link
               href="https://discord.com/privacy"
               target="_blank"
@@ -630,10 +798,14 @@ function NormalContent() {
           <li>
             Discord support tickets: conversations, images and your feedback
             comment are deleted 12 months after the ticket closes; the rating
-            itself stays as an anonymous number. If you delete your account
-            while your Discord account is linked, your messages in tickets are
-            anonymised, your feedback comment and images removed. Replies from
-            our team stay.
+            itself stays as a number, and so do the dates and the Discord name
+            and ID of who took and who closed the ticket. If you closed it
+            yourself, that is you. If you delete your account while your Discord
+            account is linked, your messages in tickets are anonymised, your
+            feedback comment and images removed. Replies from our team stay. All
+            of this also goes for tickets in a streamer&apos;s server and for
+            the Discord account you connected as a viewer. There the replies of
+            the streamer&apos;s team stay.
           </li>
           <li>
             Event log and Discord server moderation log: what happened to your
@@ -649,6 +821,53 @@ function NormalContent() {
           <li>
             Changes our team makes to the settings of our Discord server:
             deleted after 1 year.
+          </li>
+          <li>
+            Your connected Twitch and Discord account: until you undo the
+            connection or delete your StreamWizard account.
+          </li>
+          <li>
+            Roles our bot gave you in a streamer&apos;s server: as long as you
+            have the role, and 7 days after it is off. If you leave the server,
+            a role from channel points or a workflow waits for you until its end
+            date, or 180 days if it has none. A role that waits until you
+            connect your accounts: 30 days for channel points, 7 to 180 days
+            from a workflow. That our bot changed a role of yours: 1 day.
+          </li>
+          <li>
+            How you joined a streamer&apos;s server: your Discord ID is deleted
+            when you leave. That somebody joined and left, when, and through
+            which link stays, without who it was. An invite link that stopped
+            working and brought nobody in is deleted after 1 day. The others
+            stay, with the Discord ID of who made them, until we delete
+            everything about the server.
+          </li>
+          <li>
+            Voice channels our bot made for you: deleted with the channel. Your
+            remembered channel settings stay until you use /voice-reset in your
+            channel, the streamer deletes that lobby, or we delete everything
+            about the server. A block on renaming channels stays until the
+            streamer&apos;s team takes it off.
+          </li>
+          <li>
+            What our bot posted in streamers&apos; servers: we delete our record
+            of it after 90 days, and of a planned stream 30 days after it
+            started. The messages themselves stay in Discord until somebody
+            deletes them there.
+          </li>
+          <li>
+            A Discord server that our bot left: everything we saved about it,
+            ticket files included, is deleted 30 days later, or right away if
+            the streamer chooses that, deletes their account, or another account
+            adds our bot to that server. Only workflow run history and the
+            connections viewers made keep their own period. When a streamer may
+            no longer use the bot, it leaves their server about 14 days later.
+            If our team turns it off in a server, it leaves right away.
+          </li>
+          <li>
+            Discord servers we don&apos;t allow our bot in: the ID of the
+            server, the reason and who on our team decided it, for as long as
+            that is so.
           </li>
           <li>
             What our team does with your account in our admin tool, such as
@@ -750,6 +969,20 @@ function NormalContent() {
           </Link>
           .
         </p>
+        <p className="text-muted-foreground leading-relaxed mt-4">
+          Do you only know us from a streamer&apos;s Discord server, and
+          have no StreamWizard account? You have the same rights. You can
+          undo the connection between Twitch and Discord yourself on{" "}
+          <Link
+            href="/discord/link"
+            rel="nofollow"
+            className="text-foreground underline underline-offset-4 hover:text-muted-foreground transition-colors"
+          >
+            the page where you made it
+          </Link>
+          . For anything else, email us with your Discord ID, or ask the
+          streamer. We may ask you to show that the Discord account is yours.
+        </p>
       </section>
 
       <section>
@@ -792,6 +1025,13 @@ function NormalContent() {
             (StreamWizard) — <code>sidebar_state</code> remembers whether you
             collapsed the dashboard sidebar. Kept for 7 days, used for nothing
             else.
+          </li>
+          <li>
+            <span className="text-foreground font-medium">Discord cookies</span>{" "}
+            (StreamWizard). Strictly necessary. When you add our bot to a
+            server, or connect or disconnect Twitch and Discord as a viewer,
+            they remember for 10 minutes that it was you who started it, and
+            which Discord and Twitch accounts Discord told us about.
           </li>
         </ul>
         <p className="text-muted-foreground leading-relaxed mt-4">
@@ -914,6 +1154,13 @@ function GenZContent() {
           </a>{" "}
           if u got beef (or just questions, that&apos;s fine too).
         </p>
+        <p className="text-muted-foreground leading-relaxed mt-4">
+          streamers can put our bot in their own Discord server. what it does
+          there (which roles u get, what tickets are about, who answers them) is
+          their call, we do the work for them. connecting ur Twitch to ur
+          Discord works the same everywhere, so that one&apos;s on us. questions
+          or requests? come to us for both.
+        </p>
       </section>
 
       <section>
@@ -932,6 +1179,13 @@ function GenZContent() {
         <p className="text-muted-foreground leading-relaxed mb-4">
           clip folders, overlays, widget configs, workflows — all that. it&apos;s yours.
           we just hold it for you.
+        </p>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          our bot in ur Discord servers counts too: we save how u set it up, the
+          server&apos;s ID, name and icon, which Discord account added the bot,
+          and what the bot posted there. want alerts for other Twitch channels?
+          we save their Twitch ID, public name and pic. our team can see which
+          servers use the bot, who added it and what&apos;s broken there.
         </p>
 
         <h3 className="text-lg font-medium mb-2">ur clips on our site 🎬</h3>
@@ -955,14 +1209,16 @@ function GenZContent() {
 
         <h3 className="text-lg font-medium mb-2">what workflows did ⚙️</h3>
         <p className="text-muted-foreground leading-relaxed mb-4">
-          when something in a streamer&apos;s channel kicks off one of their
-          workflows, we save that run so they can see what happened: what
-          started it + what every step did. if a viewer started it, that means
-          their Twitch name and ID, and what they typed with it (a chat
-          message, or the text with a cheer, sub or channel point reward). if
-          a step looks a viewer up, what it found is in there too, like how
-          long they&apos;ve followed. the streamer sees it in their dashboard,
-          and our team can when we&apos;re helping them out.
+          when something in a streamer&apos;s channel or Discord server kicks
+          off one of their workflows, we save that run so they can see what
+          happened: what started it + what every step did. if a viewer or
+          someone in the server started it, that means their Twitch or Discord
+          name and ID, and what they typed with it (a chat message, a Discord
+          command, or the text with a cheer, sub or channel point reward). if a
+          step looks a viewer up, what it found is in there too, like how long
+          they&apos;ve followed, or which Discord account goes with their
+          Twitch. the streamer sees it in their dashboard, and our team can when
+          we&apos;re helping them out.
         </p>
 
         <h3 className="text-lg font-medium mb-2">ur comments 💬</h3>
@@ -1050,7 +1306,9 @@ function GenZContent() {
           with the ticket. DM the bot and all it does is hand you a button to
           open a ticket, we don&apos;t read or keep the DM. it&apos;s so we can
           actually help if the same bug comes back, and see how we&apos;re
-          doing.
+          doing. this one&apos;s about our own server. tickets in a
+          streamer&apos;s server are under &quot;Discord servers of
+          streamers&quot; below.
         </p>
 
         <h3 className="text-lg font-medium mb-2">our Discord mod log 🛡️</h3>
@@ -1062,6 +1320,119 @@ function GenZContent() {
           wrote it and where. it saves ur Discord name, ID and avatar, plus ur
           Twitch name if u linked Discord. it goes to staff-only channels and
           our own logs. nobody else sees it.
+        </p>
+
+        <h3 className="text-lg font-medium mb-2">Discord servers of streamers 🤝</h3>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          streamers can use our bot in their own Discord. what we save about u
+          there depends on what they switched on:
+        </p>
+        <ul className="space-y-2 text-muted-foreground leading-relaxed list-disc list-inside mb-4">
+          <li>
+            <span className="font-medium text-foreground">tickets.</span>{" "}
+            open one or write in one and we save the chat as it happens: the
+            messages, everyone&apos;s Discord name + avatar, what u filled in,
+            who opened, took and closed it, ur stars + comment, and images up to
+            500 KB, 20 per ticket max. other files: just the name and size.
+            edits update, deletes stay with a &quot;deleted&quot; tag. the
+            streamer, everyone who can manage the server and whoever got picked
+            to answer tickets can get the whole chat as a file, deleted messages
+            included, until we delete it. the streamer can limit that to the
+            person who took the ticket, the people in it and the server&apos;s
+            administrators. opened the ticket? then u can get the file too,
+            minus the deleted ones. if the streamer has that on, the bot also
+            DMs it to u when the ticket closes. an image we saved opens for
+            anyone who has its exact address, and that&apos;s long and random.
+          </li>
+          <li>
+            <span className="font-medium text-foreground">invite links.</span>{" "}
+            if the streamer counts who comes in through which invite link, we
+            save ur Discord ID, when u joined and through which link. leave the
+            server and ur ID is out of there. the streamer sees numbers per
+            link, not who came in. made an invite link urself? we save ur
+            Discord ID with it and the streamer sees ur name next to that link.
+          </li>
+          <li>
+            <span className="font-medium text-foreground">roles.</span>{" "}
+            if our bot gives u a role for being live, for what u are on Twitch,
+            for channel points or from a workflow, we save ur Discord ID, ur
+            Twitch ID or both, the role, why u got it and until when. picked a
+            role with a button, or got one for joining? we only remember for a
+            day that the bot changed it.
+          </li>
+          <li>
+            <span className="font-medium text-foreground">voice channels.</span>{" "}
+            if the bot makes u a voice channel, we save that it&apos;s urs, if
+            it&apos;s locked or hidden, and who u kept out, as long as the
+            channel exists. unless the streamer turned that off, we remember the
+            name, settings and who u kept out for next time. if their team stops
+            u from renaming channels, we save ur Discord ID and name, who did it
+            and why.
+          </li>
+          <li>
+            <span className="font-medium text-foreground">workflows.</span>{" "}
+            if the streamer made a workflow for it, we save it when u use a
+            command, press a button, join, get or lose a role, or connect ur
+            Twitch. that includes ur Discord name and ID, and what u typed with
+            a command. more in &quot;what workflows did&quot; above.
+          </li>
+        </ul>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          we don&apos;t count ur messages or ur time in voice channels in these
+          servers, and there&apos;s no mod log of ours there. that&apos;s only
+          in our own server. what u do there doesn&apos;t go to our analytics
+          either.
+        </p>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          Discord sends our bot the messages in every channel it can see. we
+          only save the ones in tickets. the bot can also read the list of
+          members, to see who&apos;s still there. we don&apos;t save that list.
+        </p>
+
+        <h3 className="text-lg font-medium mb-2">
+          connecting Twitch and Discord as a viewer 🔗
+        </h3>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          in some servers u can connect ur Twitch to ur Discord, to get roles
+          for following, subbing, being a VIP or mod, or for channel points. no
+          StreamWizard account needed.
+        </p>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          Discord asks u first. then it tells us who u are there and which
+          accounts are on ur Discord profile. we only use the Twitch ones, ask
+          Twitch for their names, and save nothing about the rest. we save ur
+          Discord ID, the ID, login and display name of the Twitch account u
+          picked, when u connected them, and which servers with our bot
+          u&apos;re in. the access Discord gave us gets used once, ended right
+          after and never saved. if Discord doesn&apos;t answer right then, it
+          ends by itself within a week.
+        </p>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          it counts in every server with our bot that u&apos;re in, now or
+          later. if the streamer of one gives roles for it or uses it in a
+          workflow, we ask Twitch if u follow, sub to, mod or are a VIP of their
+          channel. those streamers can see which Twitch account is urs, through
+          their workflows. everyone else in the server sees the roles u get.
+        </p>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          got a role but haven&apos;t connected ur accounts yet? we save ur
+          Twitch ID with that role while it waits for u: 30 days for a role from
+          channel points, and 7 to 180 days for one from a workflow, the
+          streamer picks.
+        </p>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          changed ur mind? undo it any time on{" "}
+          <Link
+            href="/discord/link"
+            rel="nofollow"
+            className="text-foreground underline underline-offset-4 hover:text-muted-foreground transition-colors"
+          >
+            the page where u made it
+          </Link>
+          . then we delete it right away, and the bot takes back the roles u got
+          for ur Twitch account, for channel points or from a workflow, in every
+          server. what&apos;s already in the history of a streamer&apos;s
+          workflows stays there until its own time is up.
         </p>
 
         <h3 className="text-lg font-medium mb-2">analytics</h3>
@@ -1147,10 +1518,12 @@ function GenZContent() {
         <p className="text-muted-foreground leading-relaxed mb-4">
           Sentry catches app errors. it might grab ur account ID, browser type,
           OS, and the URL that caused the chaos. no passwords, no payment info.
-          just vibes and stack traces. said yes to cookies? Sentry might also
-          record a replay of a visit where something breaks so we can see how
-          the bug happened. all text is masked, images + video blocked. said
-          no? zero replays.
+          just vibes and stack traces. errors in our Discord bot, and in what
+          our site and servers do for it, can also hold the ID of a server,
+          channel, message or ticket and ur Discord ID, but not the text of ur
+          messages. said yes to cookies? Sentry might also record a replay of a
+          visit where something breaks so we can see how the bug happened. all
+          text is masked, images + video blocked. said no? zero replays.
         </p>
 
         <h3 className="text-lg font-medium mb-2">server logs</h3>
@@ -1251,6 +1624,27 @@ function GenZContent() {
                 <td className="py-2 pr-4">keeping our Discord safe (mod log)</td>
                 <td className="py-2">legitimate interest (Art. 6(1)(f))</td>
               </tr>
+              <tr>
+                <td className="py-2 pr-4">
+                  running our bot in a Discord server, for the streamer who
+                  added it
+                </td>
+                <td className="py-2">contract performance (Art. 6(1)(b))</td>
+              </tr>
+              <tr>
+                <td className="py-2 pr-4">
+                  running our bot for the ppl in that server: tickets, roles,
+                  invite links, voice channels and workflows
+                </td>
+                <td className="py-2">legitimate interest (Art. 6(1)(f))</td>
+              </tr>
+              <tr>
+                <td className="py-2 pr-4">
+                  connecting ur Twitch and Discord as a viewer, and asking
+                  Twitch what u are in a streamer&apos;s channel
+                </td>
+                <td className="py-2">consent (Art. 6(1)(a))</td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -1323,8 +1717,9 @@ function GenZContent() {
             <span className="font-medium text-foreground">
               Cloudflare, Inc.
             </span>{" "}
-            — sits in front of our site, so it sees ur IP. also stores the files
-            u upload + images from support tickets.{" "}
+            — sits in front of our site, so it sees ur IP. also stores the
+            files u upload + images from tickets, in our Discord and in
+            streamers&apos; servers.{" "}
             <Link
               href="https://www.cloudflare.com/privacypolicy/"
               target="_blank"
@@ -1339,7 +1734,8 @@ function GenZContent() {
               Twitch Interactive, Inc.
             </span>{" "}
             — OAuth login provider. ur Twitch usage is covered by Twitch&apos;s own
-            policy, not ours.{" "}
+            policy, not ours. connected Discord as a viewer? then we ask
+            Twitch if u follow, sub to, mod or are a VIP of a channel.{" "}
             <Link
               href="https://www.twitch.tv/p/en/legal/privacy-notice/"
               target="_blank"
@@ -1351,10 +1747,12 @@ function GenZContent() {
           </li>
           <li>
             <span className="font-medium text-foreground">Discord Inc.</span> —
-            our server + bot live there. link Discord and they tell us who u
-            are. whatever our bot posts is stored by Discord too: go-live
-            posts, support tickets, log entries, DMs, and what ur own workflows
-            post there.{" "}
+            our server + bot live there, and the bot is in the servers of
+            streamers who added it too. link Discord and they tell us who u are.
+            whatever our bot posts is stored by Discord too: go-live posts,
+            clips and recaps with the name of who made a clip, planned streams,
+            welcome messages, tickets, log entries, DMs, and what ur
+            own workflows post there.{" "}
             <Link
               href="https://discord.com/privacy"
               target="_blank"
@@ -1435,10 +1833,14 @@ function GenZContent() {
           </li>
           <li>
             support tickets: chats, images + ur feedback comment get deleted 12
-            months after the ticket closes (the star rating stays, as a
-            number). delete ur account with Discord linked and ur ticket
-            messages get anonymised, ur comment + images removed. our replies
-            stay.
+            months after the ticket closes (the star rating stays, as a number,
+            and so do the dates and the Discord name and ID of who took and who
+            closed the ticket. closed it urself? then that&apos;s u). delete ur
+            account with Discord linked and ur ticket messages get anonymised,
+            ur comment + images removed. our replies stay. all of this goes for
+            tickets in a streamer&apos;s server too, and for the Discord account
+            u connected as a viewer. there the replies of the streamer&apos;s
+            team stay.
           </li>
           <li>
             event log + Discord mod log: what happened to ur account (signing
@@ -1453,6 +1855,54 @@ function GenZContent() {
           <li>
             changes our team makes to our Discord server settings: gone after
             1 year.
+          </li>
+          <li>
+            ur connected Twitch and Discord: until u undo the connection or
+            delete ur StreamWizard account.
+          </li>
+          <li>
+            roles our bot gave u in a streamer&apos;s server: as long as u have
+            the role, and 7 days after it is off. leave the server and a role
+            from channel points or a workflow waits for u until its end date, or
+            180 days if it has none. a role that waits until u connect ur
+            accounts: 30 days for channel points, 7 to 180 days from a workflow.
+            that our bot changed a role of urs: 1 day.
+          </li>
+          <li>
+            how u joined a streamer&apos;s server: ur Discord ID is gone when u
+            leave. that somebody joined and left, when, and through which link
+            stays, without who it was. an invite link that stopped working and
+            brought nobody in is gone after 1 day. the others stay, with the
+            Discord ID of who made them, until we delete everything about the
+            server.
+          </li>
+          <li>
+            voice channels our bot made for u: gone with the channel. ur
+            remembered channel settings stay until u use /voice-reset in ur
+            channel, the streamer deletes that lobby, or we delete everything
+            about the server. a block on renaming channels stays until the
+            streamer&apos;s team takes it off.
+          </li>
+          <li>
+            what our bot posted in streamers&apos; servers: our record of it is
+            gone after 90 days, and of a planned stream 30 days after it
+            started. the messages themselves stay in Discord until somebody
+            deletes them there.
+          </li>
+          <li>
+            a Discord server that our bot left: everything we saved about it,
+            ticket files included, is gone 30 days later, or straight away if
+            the streamer picks that, deletes their account, or another account
+            adds our bot to that server. only workflow run history and the
+            connections viewers made keep their own time. when a streamer
+            can&apos;t use the bot any more, it leaves their server about 14
+            days later. if our team turns it off in a server, it leaves right
+            away.
+          </li>
+          <li>
+            Discord servers we don&apos;t allow our bot in: the ID of the
+            server, the reason and who on our team decided it, for as long as
+            that&apos;s so.
           </li>
           <li>
             what our team does with ur account in our admin tool (resetting ur
@@ -1551,6 +2001,20 @@ function GenZContent() {
           </Link>{" "}
           (Dutch data watchdog, they&apos;re based).
         </p>
+        <p className="text-muted-foreground leading-relaxed mt-4">
+          only know us from a streamer&apos;s Discord server and no
+          StreamWizard account? same rights. undo the connection between
+          Twitch and Discord urself on{" "}
+          <Link
+            href="/discord/link"
+            rel="nofollow"
+            className="text-foreground underline underline-offset-4 hover:text-muted-foreground transition-colors"
+          >
+            the page where u made it
+          </Link>
+          . anything else: email us with ur Discord ID, or ask the streamer. we
+          might ask u to show that the Discord account is urs.
+        </p>
       </section>
 
       <section>
@@ -1586,6 +2050,13 @@ function GenZContent() {
             <span className="text-foreground font-medium">preference cookie</span>{" "}
             (StreamWizard) — <code>sidebar_state</code> remembers if u collapsed
             the dashboard sidebar. 7 days. that&apos;s literally it.
+          </li>
+          <li>
+            <span className="text-foreground font-medium">Discord cookies</span>{" "}
+            (StreamWizard). strictly necessary. when u add our bot to a server,
+            or connect or disconnect Twitch and Discord as a viewer, they
+            remember for 10 minutes that it was u who started it, and which
+            Discord and Twitch accounts Discord told us about.
           </li>
         </ul>
         <p className="text-muted-foreground leading-relaxed mt-4">
