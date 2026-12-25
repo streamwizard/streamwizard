@@ -2,3 +2,5 @@
 .secrets/
 # Port overrides of the last up.sh start
 .env
+# Packages that up.sh --hot downloaded
+.cache/

@@ -17,18 +17,9 @@ export DOPPLER_API_HOST="http://127.0.0.1:$port" DOPPLER_TOKEN=stand-in NO_PROXY
 for _ in $(seq 20); do curl -s -o /dev/null "$DOPPLER_API_HOST" && break; sleep 0.5; done
 # Something else on this port would hand out other settings.
 kill -0 "$stand_in" 2>/dev/null || { echo "The stand-in didn't start." >&2; exit 1; }
-"$here/up.sh"
-
-failed=0
-for app in "rest-api ${REST_API_PORT:-8080}/health" "ws-server ${WS_PORT:-8000}/health" "streamwizard-bot ${BOT_PORT:-8030}/health" \
-  "workflow-engine ${ENGINE_PORT:-8040}/health" "web ${WEB_PORT:-3000}/api/health" "web-overlay ${OVERLAY_PORT:-3001}/api/health"; do
-  read -r name address <<<"$app"
-  if curl -fsS --retry 30 --retry-delay 2 --retry-all-errors -o /dev/null "http://127.0.0.1:$address" 2>/dev/null; then
-    echo "ok   $name answers"
-  else
-    echo "FAIL $name doesn't answer. Its last lines:"
-    "$here/up.sh" logs --tail 40 "$name"
-    failed=1
-  fi
-done
-exit "$failed"
+# The stand-in has no bot that can sign in to Discord. up.sh fails when any other
+# service doesn't answer.
+export STATUS_SKIP=discord-bot
+if "$here/up.sh"; then exit 0; fi
+"$here/up.sh" logs --tail 40 || true
+exit 1

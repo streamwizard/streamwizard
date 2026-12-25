@@ -2,13 +2,15 @@
 
 | Folder | What it's for |
 |---|---|
-| [`full-stack/`](./full-stack) | Everything on one computer: the apps, the ingest server and cloud OBS |
+| [`full-stack/`](./full-stack) | Everything on one computer for tests with a phone over the internet: a tunnel, logs and a second ingest server |
 | [`ingest/`](./ingest) | The image of the ingest server. `docker-compose.local.yml` is for testing with a phone, `node/` is for a real server |
 | [`switcher/`](./switcher) | The image of the auto switcher |
 | [`plugin-test/`](./plugin-test) | A separate ingest server for testing the OBS plugin |
 | [`rig/`](./rig) | Throwaway test setups. Start them with `scripts/dev/rig.sh` |
 
 ## Start everything
+
+To work on the apps, use [`infra/dev-stack`](../dev-stack/README.md): `bun run stack:dev`. The stack here is for tests with a phone over the internet:
 
 ```bash
 infra/docker/full-stack/up.sh

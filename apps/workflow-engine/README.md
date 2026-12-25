@@ -113,13 +113,11 @@ src/
 
 ### Local test stack
 
-`infra/dev-stack/up.sh` builds and starts the apps from this checkout in
-Docker: web app, overlays, rest-api, ws-server, bot and this engine, with
-Redis (AOF, noeviction) and a local InfluxDB. Supabase stays the local
-Supabase on the host. Every app gets its own Doppler dev config; the engine
-uses the bot's, plus a local ws-server key of its own that `up.sh` makes in
-`.secrets/` and adds to ws-server's key list. The bot queues real Twitch
-events into the stack's Redis. The script's header lists the ports and options.
+`bun run stack:dev` starts this engine with all the other apps:
+[`infra/dev-stack`](../../infra/dev-stack/README.md). There the engine uses the
+bot's Doppler dev config, plus a local ws-server key of its own that `up.sh` makes
+in `.secrets/`. Redis runs with AOF and noeviction, and the bot queues real Twitch
+events into it.
 
 ### Test event
 

@@ -1,11 +1,13 @@
-# The StreamWizard apps in Docker for local testing, built from this checkout:
-# web app, overlays, rest-api, ws-server, bot and the workflow engine, with
-# their Redis and a local InfluxDB. Supabase stays the local `supabase start`
-# stack on the host.
+# All of StreamWizard in Docker for local testing, built from this checkout: the
+# web app, overlays, admin, rest-api, ws-server, both bots, the workflow engine,
+# the alert worker, the ingest server and the auto switcher, with their Redis and a
+# local InfluxDB. Cloud OBS (profile obs) needs an NVIDIA GPU. Supabase stays the
+# local `supabase start` stack on the host.
 #
 # Start it with infra/dev-stack/up.sh, not by hand: it fetches the Doppler dev
 # configs into .secrets/, prepares the builds of the Next apps and checks the
-# ports.
+# ports. `up.sh --hot` adds docker-compose.hot.yml, which runs the apps from the
+# source on disk instead of from an image.
 #
 # Same env as `bun run dev`: the Doppler dev configs point every service at
 # localhost (127.0.0.1:54321, localhost:8080, ws://localhost:8000, ...). So the
@@ -56,10 +58,12 @@ services:
     ports:
       - "127.0.0.1:${WEB_PORT:-3000}:3000"
       - "127.0.0.1:${OVERLAY_PORT:-3001}:3001"
+      - "127.0.0.1:${ADMIN_PORT:-3003}:3003"
       - "127.0.0.1:${WS_PORT:-8000}:8000"
       - "127.0.0.1:${REST_API_PORT:-8080}:8080"
       - "127.0.0.1:${BOT_PORT:-8030}:8030"
       - "127.0.0.1:${ENGINE_PORT:-8040}:8040"
+    networks: [default, obs-net]
     restart: unless-stopped
 
   rest-api:
@@ -67,11 +71,18 @@ services:
     build:
       context: ../..
       dockerfile: apps/rest-api/Dockerfile
-    image: sw-dev/rest-api
+    image: ${COMPOSE_PROJECT_NAME}/rest-api
     depends_on: [net, workflow-redis]
-    env_file: .secrets/dev_rest_api.env
+    # Later files win: rest_api_keys.env has the list of service keys (up.sh).
+    env_file: [.secrets/dev_rest_api.env, .secrets/rest_api_keys.env]
     environment:
       <<: *influx
+      # Where the OBS plugin of a Cloud OBS finds the ingest server (network obs-net).
+      LIVE_PLUGIN_INGEST_ENDPOINTS: '[{"host":"${COMPOSE_PROJECT_NAME}-ingest-1","port":7001}]'
+      # The address the ingest server gets for its live numbers. It is not in `net`.
+      WS_SERVER_NODE_URL: ws://net:8000
+      # What the ingest server here can take; rest-api's own default is 5000.
+      LIVE_MAX_LATENCY_MS: "10000"
       # Hands stream.online / stream.offline to the workflow engine's queue.
       REDIS_URL: redis://workflow-redis:6379
     command: ["bun", "run", "start"]
@@ -81,8 +92,8 @@ services:
     build:
       context: ../..
       dockerfile: apps/ws-server/Dockerfile
-    image: sw-dev/ws-server
-    # Later files win: ws_server_keys.env adds the engine's public key (up.sh).
+    image: ${COMPOSE_PROJECT_NAME}/ws-server
+    # Later files win: ws_server_keys.env has the list of service keys (up.sh).
     env_file: [.secrets/dev_ws_server.env, .secrets/ws_server_keys.env]
     environment:
       <<: *influx
@@ -93,7 +104,7 @@ services:
     build:
       context: ../..
       dockerfile: apps/streamwizard-bot/Dockerfile
-    image: sw-dev/streamwizard-bot
+    image: ${COMPOSE_PROJECT_NAME}/streamwizard-bot
     depends_on: [net, workflow-redis]
     env_file: .secrets/dev_streamwizard_bot.env
     environment:
@@ -112,9 +123,11 @@ services:
       secrets:
         - source: doppler_web
           target: doppler
-    image: sw-dev/web-streamwizard
+    image: ${COMPOSE_PROJECT_NAME}/web-streamwizard
     env_file: .secrets/dev_web_streamwizard.env
     environment:
+      <<: *influx
+      DISCORD_BOT_INTERNAL_URL: http://localhost:3010
       PORT: "3000"
       HOSTNAME: 0.0.0.0
     command: ["bun", "apps/web-streamwizard/server.js"]
@@ -128,12 +141,161 @@ services:
       secrets:
         - source: doppler_overlay
           target: doppler
-    image: sw-dev/web-overlay
+    image: ${COMPOSE_PROJECT_NAME}/web-overlay
     env_file: .secrets/dev_web_overlay.env
     environment:
+      <<: *influx
       PORT: "3001"
       HOSTNAME: 0.0.0.0
     command: ["bun", "apps/web-overlay/server.js"]
+
+  web-admin:
+    <<: *app
+    build:
+      context: ../..
+      # apps/web-admin/Dockerfile, a little changed: next-dockerfile.sh.
+      dockerfile: infra/dev-stack/.secrets/web-admin.Dockerfile
+      secrets:
+        - source: doppler_admin
+          target: doppler
+    image: ${COMPOSE_PROJECT_NAME}/web-admin
+    env_file: .secrets/dev_web_admin.env
+    environment:
+      <<: *influx
+      PORT: "3003"
+      HOSTNAME: 0.0.0.0
+      DISCORD_BOT_INTERNAL_URL: http://localhost:3010
+      # The standalone server says NODE_ENV=production, which would read as prod.
+      ALERT_ENV: dev
+    command: ["bun", "apps/web-admin/server.js"]
+
+  # Signs in to Discord with the dev bot.
+  discord-bot:
+    <<: *app
+    build:
+      context: ../..
+      dockerfile: apps/discord-bot/Dockerfile
+    image: ${COMPOSE_PROJECT_NAME}/discord-bot
+    depends_on: [net, workflow-redis]
+    env_file: [.secrets/dev_discord_bot.env, .secrets/discord_bot_keys.env]
+    environment:
+      <<: *influx
+      REDIS_URL: redis://workflow-redis:6379
+    command: ["bun", "run", "start"]
+
+  # ALERT_ENV=dev writes alerts to the local database only. Its env file holds just
+  # the database's address and key (up.sh), so no Discord or Telegram secret gets here.
+  alert-worker:
+    <<: *app
+    depends_on: [net, influxdb]
+    build:
+      context: ../..
+      dockerfile: apps/alert-worker/Dockerfile
+    image: ${COMPOSE_PROJECT_NAME}/alert-worker
+    env_file: .secrets/alert_worker.env
+    environment:
+      <<: *influx
+      NODE_ENV: development
+      ALERT_ENV: dev
+    command: ["bun", "run", "start"]
+
+  # The Rust ingest server. up.sh registers it in the local database. Only this
+  # computer reaches it, unless INGEST_HOST names an address for phones (up.sh).
+  ingest:
+    extends:
+      file: ../docker/ingest/docker-compose.local.yml
+      service: ingest
+    image: ${COMPOSE_PROJECT_NAME}/ingest
+    env_file: !override [.secrets/ingest.env]
+    environment:
+      SWL_REST_API_URL: http://net:8080
+      SWL_PLUGIN_LISTEN: 0.0.0.0:7001
+      SWL_SRT_INPUT: 0.0.0.0:8888
+      SWL_SRTLA_LISTEN: 0.0.0.0:5000
+      SWL_RECORD: ${SWL_RECORD:-0}
+    ports: !override
+      - "${INGEST_PUBLISH_IP:-127.0.0.1}:${INGEST_PHONE_PORT:-7000}:7000/udp"
+      - "${INGEST_PUBLISH_IP:-127.0.0.1}:${INGEST_SRT_INPUT_PORT:-8888}:8888/udp"
+      - "${INGEST_PUBLISH_IP:-127.0.0.1}:${INGEST_SRTLA_PORT:-5000}:5000/udp"
+      - "127.0.0.1:${INGEST_SRT_PORT:-9000}:9000/udp"
+    networks: [default, obs-net]
+    depends_on: [net, rest-api]
+    healthcheck:
+      test: ["CMD", "ingest", "health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      start_interval: 2s
+    restart: unless-stopped
+
+  # The auto scene switcher. It really switches scenes; SWITCHER_DRY_RUN=1 only logs.
+  switcher:
+    <<: *app
+    depends_on: [net, rest-api, ws-server]
+    build:
+      context: ../..
+      dockerfile: infra/docker/switcher/Dockerfile
+      args:
+        CARGO_JOBS: ${CARGO_BUILD_JOBS:-4}
+    image: ${COMPOSE_PROJECT_NAME}/switcher
+    entrypoint: ["switcher"]
+    env_file: .secrets/switcher.env
+    environment:
+      WS_SERVER_URL: ws://localhost:8000
+      REST_API_URL: http://localhost:8080
+      SWITCHER_DRY_RUN: "${SWITCHER_DRY_RUN:-0}"
+
+  # Cloud OBS, with `up.sh --obs`. It starts an OBS container for each instance.
+  obs-instance-manager:
+    profiles: [obs]
+    build:
+      context: ../..
+      dockerfile: apps/obs-instance-manager/Dockerfile
+    image: ${COMPOSE_PROJECT_NAME}/obs-instance-manager
+    env_file:
+      # Made by apps/obs-instance-manager/scripts/local/register-node.sh (up.sh --obs).
+      - path: ../../apps/obs-instance-manager/.env.local
+        required: false
+    environment:
+      <<: *influx
+      REST_API_URL: http://${COMPOSE_PROJECT_NAME}-net-1:8080
+      CADVISOR_URL: http://cadvisor:8080
+      OBS_NETWORK: obs-net
+      # Containers that every OBS can reach: rest-api and the ingest server.
+      OBS_SHARED_CONTAINERS: ${COMPOSE_PROJECT_NAME}-net-1,${COMPOSE_PROJECT_NAME}-ingest-1
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: utility,compute
+    ports:
+      - "127.0.0.1:${OIM_PORT:-3100}:3000"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Same path inside and out: the manager hands it to Docker as a bind source.
+      - ../../apps/obs-instance-manager/.local-data:${REPO_DIR:-/repo}/apps/obs-instance-manager/.local-data
+    gpus: all
+    networks: [default, obs-net]
+    depends_on: [net, rest-api, cadvisor]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:3000/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      start_interval: 2s
+    restart: unless-stopped
+
+  # What the manager reads the use of each OBS container from.
+  cadvisor:
+    profiles: [obs]
+    image: gcr.io/cadvisor/cadvisor:v0.55.1@sha256:3de2bd5203120b866d74a9b283b2ffb8ec382fbf9dc321814700c6ea6f44ec57
+    privileged: true
+    devices:
+      - /dev/kmsg
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+    restart: unless-stopped
 
   # The engine has no Doppler config of its own (the dev environment is at its
   # config limit): it takes the bot's dev config, which holds every secret it
@@ -145,7 +307,7 @@ services:
     build:
       context: ../..
       dockerfile: apps/workflow-engine/Dockerfile
-    image: sw-dev/workflow-engine
+    image: ${COMPOSE_PROJECT_NAME}/workflow-engine
     # workflow_engine.env: the engine's own ws-server key, over the bot's.
     env_file: [.secrets/dev_streamwizard_bot.env, .secrets/workflow_engine.env]
     environment:
@@ -161,7 +323,7 @@ services:
     profiles: ["test"]
     depends_on: [net, workflow-engine]
     restart: "no"
-    image: sw-dev/workflow-engine
+    image: ${COMPOSE_PROJECT_NAME}/workflow-engine
     env_file: .secrets/dev_streamwizard_bot.env
     environment:
       <<: *engine-env
@@ -211,7 +373,16 @@ secrets:
     file: .secrets/web-streamwizard.doppler
   doppler_overlay:
     file: .secrets/web-overlay.doppler
+  doppler_admin:
+    file: .secrets/web-admin.doppler
+
+networks:
+  # `net` and the ingest server are on it, for the plugin in a Cloud OBS.
+  obs-net:
+    external: true
 
 volumes:
   redis:
   influxdb:
+  recordings:
+  traces:

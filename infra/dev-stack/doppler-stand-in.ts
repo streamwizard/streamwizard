@@ -1,5 +1,6 @@
 // A stand-in for the Doppler API, for up.test.sh: every config gets the same
-// made-up settings, enough for each app to start against the local Supabase.
+// made-up settings, enough for each app to start against the local Supabase, and
+// its own signing key.
 // Outside services (Twitch, Discord, storage) refuse them, which an app has to
 // survive anyway.
 //
@@ -9,15 +10,24 @@ import { generateKeyPairSync, randomBytes } from "node:crypto";
 const { PUBLISHABLE_KEY, SECRET_KEY } = JSON.parse(process.env.SUPABASE_KEYS ?? "{}") as Record<string, string>;
 if (!PUBLISHABLE_KEY || !SECRET_KEY) throw new Error("SUPABASE_KEYS holds no PUBLISHABLE_KEY and SECRET_KEY");
 
-// The key the apps sign their ws-server tokens with. The web apps don't start
-// without one.
-const signingKey = {
+// The keys the apps sign their service tokens with, by Doppler config. The web apps
+// don't start without one, and what a key may do depends on whose it is. Another
+// config, or a token without one, gets the web app's.
+const newKey = (svc: string) => ({
   ...generateKeyPairSync("ed25519").privateKey.export({ format: "jwk" }),
-  kid: "stand-in",
+  kid: `stand-in-${svc}`,
   alg: "EdDSA",
-  svc: "web-streamwizard",
+  svc,
+});
+const webKey = newKey("web-streamwizard");
+const signingKeys: Record<string, typeof webKey> = {
+  dev_web_streamwizard: webKey,
+  dev_web_overlay: newKey("web-overlay"),
+  dev_web_admin: newKey("web-admin"),
+  dev_rest_api: newKey("rest-api"),
+  dev_streamwizard_bot: newKey("streamwizard-bot"),
 };
-const { d: _private, ...publicKey } = signingKey;
+const publicKeys = Object.values(signingKeys).map(({ d: _private, ...key }) => ({ ...key, use: "sig" }));
 
 const settings = {
   // Inside the stack, 127.0.0.1:54321 is always the local Supabase.
@@ -25,8 +35,7 @@ const settings = {
   SUPABASE_PUBLIC_KEY: PUBLISHABLE_KEY,
   SUPABASE_SECRET_KEY: SECRET_KEY,
   TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("hex"),
-  WS_SERVICE_SIGNING_JWK: JSON.stringify(signingKey),
-  WS_SERVICE_JWKS: JSON.stringify({ keys: [{ ...publicKey, use: "sig" }] }),
+  WS_SERVICE_JWKS: JSON.stringify({ keys: publicKeys }),
   NODE_ENV: "development",
   STREAMWIZARD_API_URL: "http://localhost:8080",
   WS_SERVER_URL: "ws://localhost:8000",
@@ -37,10 +46,11 @@ const settings = {
   TWITCH_CLIENT_SECRET: "stand-in",
   TWITCH_WEBHOOK_SECRET: "stand-in",
   TWITCH_CONDUIT_ID: "stand-in",
-  DISCORD_CLIENT_ID: "stand-in",
+  // web-admin checks that these two look like Discord ids.
+  DISCORD_CLIENT_ID: "100000000000000001",
   DISCORD_CLIENT_SECRET: "stand-in",
   DISCORD_BOT_TOKEN: "stand-in",
-  DISCORD_GUILD_ID: "1",
+  DISCORD_GUILD_ID: "100000000000000002",
   OBS_S3_ACCESS_KEY: "stand-in",
   OBS_S3_SECRET_KEY: "stand-in",
   OBS_S3_BUCKET: "stand-in",
@@ -58,10 +68,12 @@ Bun.serve({
     if (url.pathname !== "/v3/configs/config/secrets/download") {
       return Response.json({ messages: ["not in the stand-in"], success: false }, { status: 404 });
     }
+    const signingKey = signingKeys[url.searchParams.get("config") ?? ""] ?? webKey;
+    const ownSettings = { ...settings, WS_SERVICE_SIGNING_JWK: JSON.stringify(signingKey) };
     // Doppler writes the env files itself, the CLI only saves them.
     if (url.searchParams.get("format") === "docker") {
-      return new Response(Object.entries(settings).map(([name, value]) => `${name}=${value}\n`).join(""));
+      return new Response(Object.entries(ownSettings).map(([name, value]) => `${name}=${value}\n`).join(""));
     }
-    return Response.json(settings);
+    return Response.json(ownSettings);
   },
 });
