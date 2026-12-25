@@ -49,14 +49,16 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
 ## Between the apps
 
 - **Work goes through the database:** a row with a state, and a short job that picks it up. The bot is called directly only when somebody is waiting for it, through `@repo/discord-bot-client`. A call that fails never undoes a save.
+- **A dashboard button that sends or makes something in Discord counts first:** `countSend(guildId)` (`server/discord/servers/send-limit.ts`), 30 per 10 minutes per server for all buttons together. Taking something away never counts.
 - **Save, then tell the bot.** In web-streamwizard `saveDiscordSettings` does both. The bot forgets what it knew, or reads it again within a minute.
-- **A retry never posts twice:** claim the row first, and send with `discordNonce`.
+- **A retry never posts twice:** claim the row first, and send with `discordNonce`. Discord only remembers a nonce for a few minutes, so after 3 minutes rest-api first looks for the post in its channel (`find-message.ts`).
+- **Jobs in rest-api share one pace:** `takeTurn` (`discord-pace.ts`), or `inTurn` for `eachApart`, before a request to Discord. Giving and taking roles has its own pace per server.
 
 ## Roles
 
 - **Check a role with `whyRoleNotAllowed` when it's saved and again when it's given.** `readServerRoles` reads what it needs from Discord, `listReservedRoleIds` gives the roles that open something in the bot. Pass whoever picks the role as `actor`: nobody gives out a role through the bot that they couldn't give themselves.
 - **An id from the browser is checked against the server before it's saved:** `checkPostChannel`, `checkChannel`, `checkRole` and `checkRoleToGive` (`server/discord/servers/checked-ids.ts` in web-streamwizard).
-- **Write a mark with `markRoleChanges` before every role change** in a streamer's server, so the bot knows its own changes when Discord reports them.
+- **Write a mark with `markRoleChanges` before every role change** in a streamer's server, so the bot knows its own changes when Discord reports them. In the bot, `changeRole` (`modules/roles/change-role.ts`) checks, marks and changes: use that.
 - A role we gave has a row in `discord_role_grants`. Nothing gives or takes a role from Twitch, a reward or a workflow outside that table.
 
 ## Text and pings

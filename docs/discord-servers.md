@@ -1,6 +1,6 @@
 # The Discord bot in streamers' servers
 
-For the team that builds, runs and supports it. Streamers who are invited can put the StreamWizard bot in their own Discord server. It posts when they go live, shares clips and recaps, gives roles to viewers from Twitch, welcomes people, keeps numbers in channel names, copies the Twitch schedule, tracks invite links, and runs tickets and temporary voice channels. Their workflows can also use it.
+For the team that builds, runs and supports it. Streamers who are invited can put the StreamWizard bot in their own Discord server. It posts when they go live, shares clips and recaps, gives roles to viewers from Twitch, welcomes people, keeps numbers in channel names, copies the Twitch schedule, tracks invite links, and runs tickets and temporary voice channels. Their workflows can also use it: slash commands and buttons that start something, messages, threads, forum posts, events and roles.
 
 It's free and invite only for now.
 
@@ -34,6 +34,8 @@ An invite is a plan like any other: plan `discord_bot_invite` of the product `di
 
 From then on their dashboard has **Discord bot** in the menu. There they press **Add to server**, pick a server at Discord (they need Manage Server there), and switch on what they want.
 
+The bot asks for 17 permissions there, never for Administrator. Which ones and what needs them is in `BOT_PERMISSIONS` (`apps/web-streamwizard/src/lib/discord/permissions.ts`). Manage Threads, for example, is only for deleting a forum post or thread that a workflow made, and for a forum tag that only moderators can use. Manage Server isn't on the list: the bot asks for it once somebody switches on the invite tracker.
+
 **Withdraw** in the same menu ends the invite. Invite them again within 14 days and the bot goes on with the same settings.
 
 ## Limits
@@ -57,7 +59,13 @@ The database holds them (`discord limit reached: <column>`). `max_commands` coun
 
 **To change one,** add a migration that updates the row. Don't do it by hand on staging or production. A lower number deletes nothing: who is over it keeps what they have and can't add more. Lobbies for voice channels are the exception, the ones over the limit stop and say so.
 
-Our own server has no limits.
+Three limits are the same for everybody and aren't in that table:
+
+- **25 ticket subjects** per server, because a menu in Discord fits no more. One that is archived doesn't count.
+- **Every ticket panel in a server has a name of its own.** Capitals don't make a difference.
+- **30 sends in 10 minutes** per server for all buttons on the dashboard that post or make something in Discord: tests, messages, ticket panels and invite links together. Taking something away always works.
+
+Our own server has no limits in that table.
 
 ## What we keep
 
@@ -141,13 +149,13 @@ They're in `discord_server_problems`, with the feature they belong to. A problem
 
 | Code | What to do |
 |---|---|
-| `missing_permission` | Give the bot View Channel, Send Messages and Embed Links in that channel. A message with a picture also needs Attach Files |
-| `channel_gone` | The channel was deleted. Pick another one |
+| `missing_permission` | Give the bot View Channel, Send Messages and Embed Links in that channel. A message with a picture also needs Attach Files. Alerts, clips and recaps that are still of use go out by themselves after that |
+| `channel_gone` | The channel was deleted. Pick another one. What is still of use goes out there |
 | `no_channel`, `no_message` | Pick a channel, or write the welcome message |
 | `message_refused` | Discord didn't take the message. For alerts, clips and recaps it's in Sentry, and ours to fix. For a message they made themselves: check its links and pictures, and save it again |
-| `not_sent` | Discord didn't answer in time, so one post is missing. The next one goes out as usual |
+| `not_sent` | Discord didn't answer in time, so one post may be missing. The next one goes out as usual |
 | `design` | A timed message can't be sent as it's saved. The text says why. Open it, fix that and save it |
-| `ping_role_gone`, `ping_not_allowed` | Pick another role to ping, or give the bot the permission to mention all roles |
+| `ping_role_gone`, `ping_not_allowed` | Pick another role to ping, or give the bot the permission to mention all roles. For everyone and here, the account that added the bot needs it too |
 | `folder_gone` | The clip folder of the rule is gone. Pick another one |
 | `clip_sync_off` | Automatic clip sync is off, so new clips only show up after a sync by hand. Turn it on in the settings |
 
@@ -184,7 +192,7 @@ They're in `discord_server_problems`, with the feature they belong to. A problem
 | `no_staff_role`, `staff_role_gone` | Pick a staff role |
 | `no_discord_category`, `discord_category_gone`, `discord_category_full` | Pick another category for new tickets |
 | `missing_permission` | Give the bot the permission the text names |
-| `panel_gone`, `panel_empty`, `panel_unreadable` | Publish the panel again. An empty one needs a category first |
+| `panel_gone`, `panel_empty`, `panel_unreadable` | Open the panel on the Tickets tab and save it: that posts it again. An empty one first needs a subject that is switched on |
 
 **Commands of their workflows**
 
@@ -249,106 +257,206 @@ Then turn **Public Bot** on again. Don't stop the bot or take its token away ins
 
 ## Release checklist
 
-Once per environment, staging first. Each environment has its own app at Discord.
+Everything you do before the first streamer gets an invite, from top to bottom. Do it all for staging first, then again for production. Staging and production each need their own app at Discord.
 
-### 1. Before the release
+Nothing of this is visible for people yet. A streamer sees the new pages only with an invite, and you give the first one in step 7.
 
-- [ ] The owner approved the new privacy policy, and it goes live with this release.
-- [ ] Nobody has the plan `discord_bot_invite` yet (web-admin, **Discord → Streamer servers**).
-- [ ] The app at Discord has a link to our privacy policy and terms (**General Information**).
+### 1. Before you start
 
-### 2. Discord developer portal
+- [ ] The owner approved the new privacy policy. It goes live with this release.
+- [ ] The person who owns the app at Discord has two-factor login on.
 
-- [ ] **Bot → Public Bot**: on. Without it only the owner of the app can add the bot.
-- [ ] **Bot → Requires OAuth2 Code Grant**: on. The bot then only joins when we finish the visit, so somebody without an invite can't add it with a link of their own.
-- [ ] **Bot → Privileged Gateway Intents**: Server Members and Message Content on, Presence off.
-- [ ] **OAuth2 → Redirects**: add these three, each after the site's own address (`NEXT_PUBLIC_BASE_URL`). Keep the ones that are there. The list comes from `DISCORD_FLOWS` in `apps/web-streamwizard/src/server/discord/oauth/flows.ts`.
+### 2. Discord Developer Portal
 
-  | Path | For |
+Open [discord.com/developers/applications](https://discord.com/developers/applications) and pick the app of this environment.
+
+- [ ] **General Information**: the links to our terms and our privacy policy are filled in.
+- [ ] **Installation → Install Link**: choose **None**. Streamers add the bot from their dashboard, so the bot needs no button of its own at Discord.
+- [ ] **Bot → Public Bot**: **on**. When it's off, only the owner of the app can add the bot.
+- [ ] **Bot → Requires OAuth2 Code Grant**: **on**. The bot then joins a server only after our site said yes. Do you want to add the bot yourself with a plain link one day, for example to a new server of our own? Then turn it off for that moment.
+- [ ] **Bot → Privileged Gateway Intents**: **Server Members** on, **Message Content** on, **Presence** off.
+- [ ] **OAuth2 → Redirects**: add these three. Put the address of the site in front (the value of `NEXT_PUBLIC_BASE_URL`). Keep the ones that are there already.
+
+  | Add this | It's for |
   |---|---|
-  | `/auth/callback/discord/install` | Adding the bot |
-  | `/auth/callback/discord/viewer-link` | A viewer connects Twitch |
-  | `/auth/callback/discord/viewer-unlink` | A viewer disconnects it |
-- [ ] The people who own the app at Discord have two-factor login on.
+  | `<site>/auth/callback/discord/install` | A streamer adds the bot |
+  | `<site>/auth/callback/discord/viewer-link` | A viewer connects Twitch |
+  | `<site>/auth/callback/discord/viewer-unlink` | A viewer disconnects Twitch |
 
-### 3. Settings
+- [ ] Press **Save Changes** on every page.
 
-In Doppler, per app. Look at every line, also the ones that should be there already:
+### 3. Settings in Doppler
 
-| App | Setting | Value |
+**New. Add these:**
+
+| App | Setting | What to fill in |
 |---|---|---|
-| discord-bot | `DISCORD_GUILD_ID` | Our own server. In production the bot doesn't start without it |
-| discord-bot | `REDIS_URL` | The Redis of the workflow engine, the same value as in rest-api. Without it the bot runs, but nothing in Discord starts a workflow. **New** |
-| discord-bot | `DISCORD_BOT_SERVICE_JWKS` | Add the public key of web-streamwizard next to the one of web-admin |
-| web-streamwizard | `DISCORD_BOT_INTERNAL_URL` | The bot's internal address, the same as in web-admin. **New** |
-| web-streamwizard | `WS_SERVICE_SIGNING_JWK` | Should be there. The key above is its public half |
-| web-streamwizard | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID` | Should be there, the app doesn't start without them. All four belong to the Discord app and the server of this environment |
-| workflow-engine | `DISCORD_BOT_TOKEN` | The bot's token. **New** |
-| web-admin | `DISCORD_BOT_INTERNAL_URL`, `WS_SERVICE_SIGNING_JWK` | Should be there. Turning off a server only works with the signed token, not with the old `DISCORD_BOT_INTERNAL_SECRET` |
-| rest-api | `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID` | Should be there. Without the token the jobs above don't run |
-| rest-api, web-streamwizard, web-admin | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ASSETS_BUCKET` | Should be there. Needed to delete ticket files |
+| discord-bot | `REDIS_URL` | The same value as in rest-api. Without it the bot works, but nothing in Discord starts a workflow |
+| workflow-engine | `DISCORD_BOT_TOKEN` | The same value as in discord-bot. Without it the Discord steps in workflows fail |
+| web-streamwizard | `DISCORD_BOT_INTERNAL_URL` | The same value as in web-admin. Without it a change takes up to a minute, and the buttons that post a message or a ticket panel don't work |
 
-- [ ] The public key of web-streamwizard is already in ws-server's `WS_SERVICE_JWKS`, in the entry with `"svc": "web-streamwizard"`. Copy that entry into the `keys` list of the bot's `DISCORD_BOT_SERVICE_JWKS`. No new key is needed.
-- [ ] Give the bot the network of the workflow engine, the same way as rest-api: steps 4 and 5 of [Workflow engine](./dokploy-deploy.md#workflow-engine). Name both networks, because this replaces the default.
-- [ ] web-streamwizard can reach the bot over the internal network. The bot's port is never public.
+**Change this one:**
 
-### 4. Release, in this order
+- [ ] discord-bot, `DISCORD_BOT_SERVICE_JWKS`: a list of public keys. Add the key of web-streamwizard next to the one of web-admin. You don't make a new key: open `WS_SERVICE_JWKS` of ws-server, find the entry with `"svc": "web-streamwizard"`, and copy that entry into the `keys` list.
 
-- [ ] **Database migrations** (`supabase/migrations/20270227*`). CI does this.
-- [ ] **workflow-engine**
-- [ ] **discord-bot, rest-api, streamwizard-bot and web-admin.** Bring out the bot and web-admin together: an older bot can't read a message with a fold-out.
-- [ ] **web-streamwizard**
-- [ ] **Slash commands**, once. In a shell in the new bot container:
+**Should be there already. Look if they are filled in:**
+
+| App | Setting | Good to know |
+|---|---|---|
+| discord-bot | `DISCORD_GUILD_ID` | The id of our own server. In production the bot doesn't start without it |
+| discord-bot | `NEXT_PUBLIC_BASE_URL` | The address of the website. The button for viewers goes there |
+| web-streamwizard | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID` | All four from the app and the server of this environment |
+| web-streamwizard | `WS_SERVICE_SIGNING_JWK` | The secret half of the key you just copied |
+| web-admin | `DISCORD_GUILD_ID`, `DISCORD_BOT_TOKEN` | Also needed when staff delete an account |
+| web-admin | `DISCORD_BOT_INTERNAL_URL`, `WS_SERVICE_SIGNING_JWK` | For **Turn off for this server**. The old `DISCORD_BOT_INTERNAL_SECRET` isn't enough for that |
+| rest-api | `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID` | Without the token the jobs for Discord don't run |
+| rest-api, web-streamwizard, web-admin | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ASSETS_BUCKET` | For deleting the files of tickets |
+
+An app reads its settings when it starts. After the release every app has the new ones.
+
+### 4. Dokploy
+
+- [ ] Give **discord-bot** the network of the workflow engine, the same as rest-api has: step 4 of [Workflow engine](./dokploy-deploy.md#workflow-engine). Fill in both networks, because this replaces the default.
+- [ ] The bot has no public address. Only our other apps talk to it.
+
+### 5. Release, in this order
+
+- [ ] **The database goes first.** The release run does this by itself, before the apps, and has to be green. On staging the apps can start a moment before their database is ready, unless [staging waits for it](./dokploy-deploy.md#staging-waits-for-its-migration). When an app gives errors right after that, press **Deploy** once more.
+- [ ] **Then the apps.** Dokploy builds them after the merge, in any order. That's fine, because nobody has an invite yet. Only discord-bot and web-admin belong together: until both are new, don't publish a message or a ticket panel in web-admin. An older bot can't read a message with a fold-out.
+- [ ] **Watch paths.** Copy the lines of web-streamwizard, rest-api and discord-bot from [`infra/dokploy/watch-paths.txt`](../infra/dokploy/watch-paths.txt) into Dokploy (app → **General** → **Watch Paths**). Without this an app can miss a later update.
+- [ ] **Slash commands, once.** In Dokploy, open a terminal in the new discord-bot container and run:
 
   ```bash
   doppler run -- bun run src/scripts/deploy-commands.ts
   ```
 
-  Only the commands that work in a direct message are registered for everybody: `/link`, `/clips`, `/ping` and `/status`. The bot sets the rest itself, per server. Do this before the first invite, or every command shows up in the streamer's server.
-- [ ] After the merge, copy the changed lines of [`infra/dokploy/watch-paths.txt`](../infra/dokploy/watch-paths.txt) into Dokploy.
+  It answers with `Registering for direct messages: /clips, /link, /ping, /status` (in some order) and `Done.` These four are for direct messages with the bot. The bot gives every server its own commands by itself. Don't skip this: until it has run, a command from before can show up in a streamer's server.
 
-### 5. Look before you invite anybody
+### 6. Look at our own server
 
-- [ ] The bot is online in our own server, and tickets, voice channels and `/clips` work as before.
-- [ ] The jobs of [the list above](#how-the-parts-talk) run (web-admin, API page).
-- [ ] An account without an invite has no **Discord bot** in its menu, and `/dashboard/discord` says it's invite only.
+Nothing should be different there. Give the bot a few minutes after its start, then check:
 
-### 6. First test, in a private server
+- [ ] The bot is online. Its log has no line that `REDIS_URL` is not set.
+- [ ] Each slash command is in the list once. Right after the release they can show twice for a while.
+- [ ] `/clips` works. A ticket opens and closes. The voice lobby gives you a channel, and it goes away when you leave.
+- [ ] In web-admin, **API** shows the jobs of [the list above](#how-the-parts-talk), and none of them fails.
+- [ ] **Discord → Streamer servers** opens in web-admin. Nobody is invited there, and there are no servers.
 
-Use a test server with nobody else in it, a StreamWizard account of your own, and a second Discord account as the viewer.
+### 7. Test in a private server
 
-- [ ] Invite the account. **Discord bot** shows up in its menu.
-- [ ] Add the bot. You come back to the page of that server, and the server is in web-admin as **Active**.
-- [ ] Switch on alerts with a test channel and go live. The post comes, changes with your title, and ends after the stream.
-- [ ] Take Send Messages away from the bot in that channel. The problem shows on the page and in web-admin. Give it back, and it goes away with the next post.
-- [ ] Link the second account as a viewer and give it a role for followers. Unlink, and the role comes off.
-- [ ] Open and close a ticket. Join the voice lobby, get a channel, leave, and it's gone.
-- [ ] Join with the second account through an invite link. It counts for that link.
-- [ ] Run a workflow with a Discord message in it.
-- [ ] Switch on a workflow that starts with a slash command. The command shows up in the server within a minute; use it with the second account, and the run is in the workflow's history.
-- [ ] Switch on a workflow that starts when somebody gets a role, and give the second account that role by hand. It starts. When a workflow gives that role, it doesn't.
-- [ ] **Turn off for this server** in web-admin. The bot leaves, and you can't add it again until you allow it.
-- [ ] Allow it, add the bot, and your settings are still there.
-- [ ] Add the bot to a server with a link you made yourself, without the dashboard. It doesn't join, or it leaves again.
-- [ ] **Remove the bot**, then **Delete this server's data**. The server is gone from the dashboard and from web-admin.
+You need: a new Discord server with nobody else in it, a StreamWizard account with a Twitch channel you can go live on, and a second Discord account with a second Twitch account (the viewer). Give the second account no rights in the server.
 
-Do this on staging and again on production. Then invite the first streamer, and look at Sentry and at their problems for a few days before the next one.
+None of this could be tried with the real Discord and Twitch before the release: until now everything ran against copies of them. So look closely. When something is different, write down the number and the time, and look in Sentry. The first 15 matter most. Don't invite a streamer before they all work.
 
-### 7. Later
+**Adding the bot**
+
+| # | Do this | You should see |
+|---|---|---|
+| 1 | Before the invite, open `/dashboard/discord` | "The Discord bot is invite only for now." There's no **Discord bot** in the menu |
+| 2 | In web-admin, **Discord → Streamer servers → Invite**, pick your account | The account is in the list as **Invited**. After a reload, **Discord bot** is in the menu of the dashboard |
+| 3 | Press **Add to server**, and stop on Discord's screen with **Cancel** | "You stopped at Discord, so nothing changed there." The bot isn't in the server |
+| 4 | Press **Add to server** again, pick the test server and say yes | Discord lists what the bot may do, without Administrator. You come back on the page of your server: "The bot is in your server." In web-admin the server is **Active** |
+| 5 | Add the bot to another server with a link you typed yourself, not from the dashboard | It doesn't join, or it leaves again after about half a minute |
+
+**Going live and roles**
+
+| # | Do this | You should see |
+|---|---|---|
+| 6 | **Alerts**: pick a channel and press **Send a test** | The post is in the channel within seconds and pings nobody |
+| 7 | Choose a ping, save, and go live on Twitch | One post within about a minute, with one ping. Some minutes later it has a picture of the stream |
+| 8 | Change your title. Then end the stream | The post gets the new title. After the stream it says that it's over, or it goes when you chose that |
+| 9 | In Discord, take **Send Messages** away from the bot in that channel, and press **Send a test** | A sentence names what's missing. Give it back, and the test works |
+| 10 | **Roles**: pick a role for followers that stands under the role of the bot, save, and post the message with the button in a channel | The message is there with its button. A role above the bot's role can't be picked, and the page says why |
+| 11 | With the second account, press that button, and connect. Its Twitch account follows you | Discord asks for permission, then our page says that you're connected. The role comes within a few minutes |
+| 12 | With the second account, open the page again and disconnect | The role comes off within a few minutes |
+
+**Turning it off**
+
+| # | Do this | You should see |
+|---|---|---|
+| 13 | In web-admin, **Turn off for this server** | The bot leaves right away. Adding it again gives "We switched the bot off for that server." |
+| 14 | **Allow again**, then add the bot again | Your settings are still there |
+| 15 | Restart discord-bot in Dokploy | It's back within a minute or two, nothing is posted twice, and the commands and buttons still work |
+
+**Tickets and voice**
+
+| # | Do this | You should see |
+|---|---|---|
+| 16 | **Tickets**: pick a role for your team and a channel, and press **Post** | A message with a button, and a new category named Tickets |
+| 17 | Open a ticket with the second account | A private channel. Your team sees it, somebody else in the server doesn't, and the ping goes to the right people |
+| 18 | Write something, add a picture, then close the ticket | With **Send them a copy** on, the second account gets the conversation in a direct message |
+| 19 | **Voice and statistics**: add a lobby and join it | You get a channel of your own and are moved into it. The buttons in its chat work. When you leave, it's gone |
+| 20 | Add a statistics channel, for example with your followers | The number is in the name of the channel within about ten minutes |
+
+**Welcome and messages**
+
+| # | Do this | You should see |
+|---|---|---|
+| 21 | **Messages**: switch on the welcome message and the role for new members. Let the second account leave and join again | One welcome, a ping for that person only, and the role |
+| 22 | Make a message with a picture and a button that gives a role. Press **Post in Discord** | It looks like the preview. Pressing the button gives the role |
+| 23 | Change the message and press **Update in Discord**. Then choose **Take out of Discord** | First the same message changes, without a second one. Then it's gone from Discord, and still a draft on the page |
+| 24 | Give a message a time a few minutes from now | It's posted at that time, once |
+
+**Clips, recap and schedule**
+
+| # | Do this | You should see |
+|---|---|---|
+| 25 | **Clips and recap**: make a rule, go live and make a clip. Automatic clip sync has to be on in your settings | The clip is in the channel within about ten minutes, with a player that works |
+| 26 | Switch on the recap, stream a while and end it | The recap comes a bit more than 20 minutes after the end. The numbers are right, and the part that folds out opens |
+| 27 | **Schedule**: switch it on, with a stream on your Twitch schedule in the next two weeks | The event is in Discord within about ten minutes, at the right time. Move the stream on Twitch, and the event moves too |
+| 28 | Pick a role under **While you're live**, with your own Discord connected, and go live | You have the role while you're live, and lose it after |
+
+**Invite links**
+
+| # | Do this | You should see |
+|---|---|---|
+| 29 | **Invites → Switch on at Discord** | Discord asks for Manage Server. You come back on the same page, and it counts from now on |
+| 30 | Make two links with **New link**. Let the second account join through one of them, leave, and join through the other | Each link counts one person. The first one doesn't count as still here |
+
+**Workflows**
+
+| # | Do this | You should see |
+|---|---|---|
+| 31 | Make a workflow that starts with a slash command and sends a Discord message. Switch it on | The command is in the server within a minute. Use it with the second account: the message comes, and the run is in the history |
+| 32 | Give that message a button, and make a second workflow that starts with it | Pressing the button starts the second workflow once |
+| 33 | Make a workflow that gives a role, and one that starts when somebody gets that role | Give the role by hand: the second one starts. Let the first one give it: the second one doesn't |
+| 34 | Make a workflow with a Discord forum post and an event | A new post in the forum with its tags, and an event with the right time |
+| 35 | Send a text with `@everyone` in it through a workflow, without choosing a ping | The text is there, and nobody gets a ping |
+
+**On a phone, and leaving**
+
+| # | Do this | You should see |
+|---|---|---|
+| 36 | Do steps 11 and 12 on a phone with the Discord app | The same. When Discord opens another browser, the page says to start again from there, and that works |
+| 37 | In Discord, kick the bot from the server | After a reload the server says **Bot removed** on the dashboard. Adding it again brings your settings back |
+| 38 | Withdraw the invite in web-admin while a ticket is open | The server is **Ended**. No new ticket can be opened, and the open one can still be closed |
+| 39 | Invite the account again. Then press **Remove the bot** on the dashboard | The server goes on with the same settings. After **Remove the bot** it leaves and takes back the roles it gave |
+| 40 | Press **Delete this server's data** | The server is gone from the dashboard and from web-admin |
+
+### 8. The first streamers
+
+- [ ] Everything works on staging **and** on production.
+- [ ] Invite one streamer you know well. Look every day at Sentry and at **Discord → Streamer servers** for problems.
+- [ ] After a few good days, invite the next ones.
+
+### 9. Later
 
 - [ ] Discord wants to review an app that uses these two intents once more than 10,000 different people can see it, over all its servers together. The owner of the app then gets 90 days to apply, and does it again every year. Write down now what we use them for: Server Members for welcome, roles and invites, Message Content for saving tickets.
 
 ## Going back
 
-[Going back](./going-back.md) has the general steps. The migrations only add things and let more through, so the old apps run on the new database. Extra for this feature:
+**One thing is wrong, but our own server works?** Then don't go back. [Turn off](#turning-it-off) one server, or everything for streamers. That takes a minute, and our own server keeps working.
 
-1. **First stop it everywhere** ([above](#turning-it-off)). The old bot doesn't know about streamers' servers.
-2. Bring back the bot and web-admin together. If a saved message has a fold-out, the old bot can't publish it.
-3. Set the slash commands of the old version again, in a shell in its container:
+**The new version itself is broken?** [Going back](./going-back.md) has the steps for every release. The migrations only add things and let more through, so the old apps run on the new database, and it stays as it is. Extra for this feature, in this order:
+
+1. **Turn it off everywhere first** ([how](#turning-it-off)). The old bot doesn't know about streamers' servers.
+2. Bring back discord-bot and web-admin together. If a saved message has a fold-out, the old bot can't publish it.
+3. The slash commands can stay. In a streamer's server they get no useful answer from the old bot. Did a command of our own server change since the old version? Then run this in the container of the old bot. It only touches our own server, because `DISCORD_GUILD_ID` is set there:
 
    ```bash
-   doppler run -- env -u DISCORD_GUILD_ID bun run src/scripts/deploy-commands.ts
+   doppler run -- bun run src/scripts/deploy-commands.ts
    ```
+4. Do you go back for longer than a few days? Then have the bot leave each streamer's server first, with **Have the bot leave** in web-admin, while the new version still runs.
+5. The settings of streamers stay in the database. Nothing is cleaned up while the old rest-api runs, so don't stay on it for weeks: the periods above are a promise.
 
-   They then show in streamers' servers too, and get no useful answer there. If you go back for longer than a few days, have the bot leave each server first.
-4. The settings of streamers stay in the database. Nothing is cleaned up while the old rest-api runs, so don't stay on it for weeks: the periods above are a promise.
+**Going forward again:** release the new version, run the slash commands step of [part 5](#5-release-in-this-order) again, and then [turn it on](#turning-it-off).

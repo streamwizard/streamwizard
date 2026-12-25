@@ -304,7 +304,24 @@ Viewers (people who chat, follow, subscribe or redeem in a streamer's channel) a
    FROM public.workflow_runs
    WHERE trigger_event::text LIKE '%"<twitch user id or discord id>"%';
    ```
-3. **Access (Art. 15):** export the rows above as JSON and send them.
+   For a Discord member, or a viewer who connected Twitch and Discord for roles, also the Discord tables. One id often leads to the other: start with `discord_viewer_links`.
+
+   ```sql
+   SELECT * FROM public.discord_viewer_links WHERE discord_user_id = '<discord id>' OR twitch_user_id = '<twitch user id>';
+   SELECT * FROM public.discord_role_grants WHERE discord_user_id = '<discord id>' OR twitch_user_id = '<twitch user id>';
+   SELECT * FROM public.discord_server_viewers WHERE discord_user_id = '<discord id>';
+   SELECT * FROM public.discord_invite_joins WHERE discord_user_id = '<discord id>';
+   SELECT * FROM public.discord_guild_members WHERE user_id = '<discord id>';
+   SELECT * FROM public.discord_daily_activity WHERE user_id = '<discord id>';
+   SELECT * FROM public.discord_voice_sessions WHERE user_id = '<discord id>';
+   SELECT * FROM public.discord_voice_owner_prefs WHERE discord_user_id = '<discord id>';
+   SELECT * FROM public.discord_voice_rename_blocks WHERE discord_user_id = '<discord id>';
+   SELECT * FROM public.discord_tickets WHERE '<discord id>' IN (opener_discord_user_id, form_discord_user_id);
+   SELECT * FROM public.discord_ticket_messages WHERE author_discord_id = '<discord id>';
+   SELECT * FROM public.discord_ticket_members WHERE discord_user_id = '<discord id>';
+   SELECT * FROM public.platform_events WHERE payload->>'discord_user_id' = '<discord id>';
+   ```
+3. **Access (Art. 15):** export the rows above as JSON and send them. First take out what is about somebody else: the ids and names of staff and of people they banned from a voice channel.
 4. **Erasure (Art. 17) or objection (Art. 21):** delete those rows (`DELETE FROM public.stream_events WHERE id IN (...)`, and the same for `public.workflow_runs`; the steps of a run go with it). For a Discord member, delete their ticket attachments from R2 (2.3) and then run the Discord block in 2.4. A member who hasn't opened a ticket needs it too: it also covers their activity, the server log and their roles in streamers' servers. For a viewer with a Twitch account, also end the roles that only know that account:
 
    ```sql

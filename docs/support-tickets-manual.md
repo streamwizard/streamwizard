@@ -37,7 +37,7 @@ You can work a ticket from Discord or from the dashboard. Both do the same thing
 ## 3. The daily routine
 
 1. **Look at open tickets.** Dashboard list filtered on "open", or the Tickets category in Discord. Unclaimed and high priority first. "Open, gone quiet" shows the ones the bot has already nudged.
-2. **Claim it.** Claim button on the ticket card, `/ticket claim`, or the Claim button on the dashboard. Claiming tells the member and other staff that you own it. If "hide claimed tickets from other staff" is on, only you and the member see the channel after that.
+2. **Claim it.** Claim button on the ticket card, `/ticket claim`, or the Claim button on the dashboard. Claiming tells the member and other staff that you own it. If "hide claimed tickets from other staff" is on, only you, the member, people added to the ticket and administrators see the channel after that. `/ticket transcript` follows the same rule, also once the ticket is closed.
 3. **Talk to the member.** Reply in the channel. From the dashboard you can also type a reply; it is posted by the bot with your name on it. For the answers you keep typing, use a tag: `/tag <name>` in Discord, or "Insert a tag" next to the dashboard reply box.
 4. **Set a priority if it matters.** `/ticket priority` or the dropdown on the dashboard.
 5. **Answer close requests.** When the member hits Request close, the bot posts a message with Accept and Keep-open buttons and pings staff. Accept closes the ticket; Keep it open clears the request. The same two buttons are on the dashboard ticket page. A request nobody answers lapses after a day (configurable) and the ticket stays open.
