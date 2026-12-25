@@ -10,6 +10,11 @@ export interface PanelPost {
   notPosted: string | null;
 }
 
+interface UpdateOptions {
+  /** A subject went off them: that is always possible, so it doesn't count for the send limit. */
+  takesAway?: boolean;
+}
+
 export async function postPanel(guildId: string, panelId: string, channelId: string): Promise<PanelPost> {
   const answer = await discordBot.publishTicketPanel(guildId, panelId, { channelId });
   return { notPosted: answer.ok ? null : answer.error };
@@ -21,9 +26,13 @@ export async function postPanel(guildId: string, panelId: string, channelId: str
  * when it is pressed. Gives the names of the panels that Discord still shows
  * the old way: all of them when this server was sent too much already.
  */
-export async function updatePanels(guildId: string, panels: readonly DiscordTicketPanel[]): Promise<string[]> {
+export async function updatePanels(
+  guildId: string,
+  panels: readonly DiscordTicketPanel[],
+  { takesAway = false }: UpdateOptions = {},
+): Promise<string[]> {
   const shown = panels.filter(({ channel_id: channelId, panel }) => channelId && readDesign(panel)?.layout !== "button");
-  if (shown.length > 0 && !maySend(guildId)) return shown.map(({ name }) => name);
+  if (shown.length > 0 && !takesAway && !maySend(guildId)) return shown.map(({ name }) => name);
   const old = await Promise.all(
     shown.map(async ({ id, name, channel_id: channelId }) =>
       channelId && (await postPanel(guildId, id, channelId)).notPosted ? [name] : [],
@@ -32,5 +41,9 @@ export async function updatePanels(guildId: string, panels: readonly DiscordTick
   return old.flat();
 }
 
-export const updatePanelsWith = (guildId: string, subjectId: string, panels: readonly DiscordTicketPanel[]): Promise<string[]> =>
-  updatePanels(guildId, panels.filter(({ category_ids: subjectIds }) => subjectIds.includes(subjectId)));
+export const updatePanelsWith = (
+  guildId: string,
+  subjectId: string,
+  panels: readonly DiscordTicketPanel[],
+  options?: UpdateOptions,
+): Promise<string[]> => updatePanels(guildId, panels.filter(({ category_ids: subjectIds }) => subjectIds.includes(subjectId)), options);

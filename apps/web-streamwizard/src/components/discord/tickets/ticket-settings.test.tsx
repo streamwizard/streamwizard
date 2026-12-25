@@ -2,12 +2,13 @@ import { afterAll, describe, expect, mock, test } from "bun:test";
 import type { ReactNode } from "react";
 import { renderToReadableStream } from "react-dom/server";
 import { DEFAULT_TICKET_MESSAGES } from "@repo/discord-message";
+import { GivenRolesProvider } from "@/components/discord/parts/given-roles";
 import { ServerOptionsProvider } from "@/components/discord/parts/server-options";
 import type { ServerOptions } from "@/lib/discord/picker-options";
 import { FIRST_DAYS, NO_DAYS } from "@/lib/discord/tickets/hours";
 import { fromSubjectDraft, NEW_SUBJECT, type SubjectDraft } from "@/lib/discord/tickets/subject-form";
 import type { SavedHours, SubjectRow } from "@/server/discord/tickets/page-data";
-import { RoleMembersProvider } from "./role-warnings";
+import { RoleFactsProvider } from "./role-warnings";
 import type { TeamSettings } from "./subject-options";
 
 // The forms ask the router to stay when something isn't saved.
@@ -15,6 +16,7 @@ const realNavigation = { ...(await import("next/navigation")) };
 mock.module("next/navigation", () => ({ ...realNavigation, useRouter: () => ({}) }));
 afterAll(() => void mock.module("next/navigation", () => realNavigation));
 
+const { BotText } = await import("./bot-text");
 const { MoreSettings } = await import("./more-settings");
 const { SubjectForm } = await import("./subject-form");
 const { SubjectOptions } = await import("./subject-options");
@@ -27,11 +29,18 @@ const role = (value: string, label: string) => ({ value, label, notGiven: null, 
 const READY: ServerOptions = { status: "ready", channels: [], roles: [role(MODS, "Mods"), role(FANS, "Fans")] };
 const team: TeamSettings = { staffRoleId: MODS, blockedRoleIds: [], sendCopy: true };
 
-/** `members`: how many people have each role, or null when Discord didn't say. */
-async function draw(node: ReactNode, { options = READY, members = { [MODS]: 2, [FANS]: 9 } }: { options?: ServerOptions; members?: Record<string, number> | null } = {}): Promise<string> {
+interface Now {
+  options?: ServerOptions;
+  /** How many people have each role, or null when Discord didn't say. */
+  members?: Record<string, number> | null;
+  pingsEveryRole?: boolean;
+}
+async function draw(node: ReactNode, { options = READY, members = { [MODS]: 2, [FANS]: 9 }, pingsEveryRole = true }: Now = {}): Promise<string> {
   const page = (
     <ServerOptionsProvider options={Promise.resolve(options)}>
-      <RoleMembersProvider members={Promise.resolve(members)}>{node}</RoleMembersProvider>
+      <GivenRolesProvider given={Promise.resolve([])}>
+        <RoleFactsProvider facts={Promise.resolve({ members, pingsEveryRole })}>{node}</RoleFactsProvider>
+      </GivenRolesProvider>
     </ServerOptionsProvider>
   );
   const stream = await renderToReadableStream(page);
@@ -68,6 +77,13 @@ test("the team's role in the list of blocked roles is said next to it", async ()
   expect(await form([FANS])).not.toContain("can't open a ticket themselves");
 });
 
+test("a team that gets no ping is said at its role", async () => {
+  const form = <TicketSettingsForm guildId={GUILD} saved={{ staffRoleId: MODS, discordCategoryId: "35", maxOpenPerMember: null, blockedRoleIds: [], hideTaken: false }} />;
+  const options: ServerOptions = { status: "ready", channels: [], roles: [{ ...role(MODS, "Mods"), mentionable: false }] };
+  expect(await draw(form, { options, pingsEveryRole: false })).toContain("Mods doesn't get a ping from the bot");
+  expect(await draw(form, { options })).not.toContain("get a ping");
+});
+
 test("everything new is behind More options", async () => {
   const html = await draw(<SubjectForm guildId={GUILD} subject={null} team={team} />);
   expect(html).toContain("More options");
@@ -88,6 +104,13 @@ test("the options show what the channel is called and what the first message say
   expect(html).toContain("Hi @Wumpus!");
   expect(html).toContain("Fans gets a ping, but can't see these tickets.");
   expect(await options({ pingRoleIds: [FANS], staffRoleIds: [FANS] })).not.toContain("gets a ping, but");
+});
+
+test("what the example of a text doesn't show stands under it", async () => {
+  const text = (value: string) =>
+    draw(<BotText id="text" label="Text" value={value} max={100} variables={{ offered: [], known: [] }} note="Not always." disabled={false} onChange={() => {}} />);
+  expect(await text("Bye!")).toContain("Not always.");
+  expect(await text("")).not.toContain("Not always.");
 });
 
 test("the settings that can stay as they are say what they do now", async () => {

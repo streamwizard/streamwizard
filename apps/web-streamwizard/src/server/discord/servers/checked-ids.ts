@@ -102,6 +102,10 @@ async function permissionsIn(channelId: string, discordUserId: string): Promise<
 /** Discord gives a bot the id of its app. */
 const botPermissionsIn = (channelId: string) => permissionsIn(channelId, env.DISCORD_CLIENT_ID);
 
+/** What the bot may do in the server as a whole, before the rules of a channel. Throws what Discord answered. */
+export const botPermissionsInServer = (guildId: string): Promise<string> =>
+  new DiscordApi({ guildId, botToken: env.DISCORD_BOT_TOKEN }).members.getPermissions(env.DISCORD_CLIENT_ID);
+
 type PermissionName = keyof typeof BOT_PERMISSIONS;
 
 /**
@@ -119,7 +123,7 @@ export async function checkPostChannel(server: ServerRef, channelId: string, als
   return channel;
 }
 
-const mayPing = (permissions: string) => hasPermission(permissions, DiscordPermission.MentionEveryone);
+export const mayPing = (permissions: string): boolean => hasPermission(permissions, DiscordPermission.MentionEveryone);
 
 /** Whether the Discord account that added the bot may ping everyone in a channel. The server's owner always may. */
 async function accountMayPing({ guild_id: guildId, added_by_discord_user_id: accountId }: DiscordServer, channelId: string): Promise<boolean> {
@@ -131,6 +135,26 @@ async function accountMayPing({ guild_id: guildId, added_by_discord_user_id: acc
     if (error instanceof DiscordApiError) throw new DiscordSilentError();
     throw error;
   }
+}
+
+/** `pingsEveryRole`: the bot may also ping a role that members can't mention themselves. */
+async function checkRolePing(server: ServerRef, roleId: string, pingsEveryRole: boolean): Promise<void> {
+  await askServer(server, ({ roles }): Answer<DiscordRole> => {
+    const found = roles.find(({ id }) => id === roleId);
+    if (!found || roleId === server.guild_id) return { refused: ROLE_GONE };
+    if (found.mentionable || pingsEveryRole) return { found };
+    return {
+      refused: `The bot can't ping @${found.name} yet. In Discord, open that role's settings and switch on "Allow anyone to @mention this role", then save again.`,
+    };
+  });
+}
+
+/** Whether a post can ping a role in a channel that the bot makes itself, like a ticket's: what the category says about pings doesn't count there. */
+export async function checkPingInOwnChannel(server: ServerRef, roleId: string): Promise<void> {
+  const allowed = await botPermissionsInServer(server.guild_id).catch((error: unknown) => {
+    throw error instanceof DiscordApiError ? new DiscordSilentError() : error;
+  });
+  await checkRolePing(server, roleId, mayPing(allowed));
 }
 
 /**
@@ -151,12 +175,5 @@ export async function checkPing(server: DiscordServer, channelId: string, ping: 
     }
     return;
   }
-  await askServer(server, ({ roles }): Answer<DiscordRole> => {
-    const found = roles.find(({ id }) => id === ping);
-    if (!found || ping === server.guild_id) return { refused: ROLE_GONE };
-    if (found.mentionable || botMay) return { found };
-    return {
-      refused: `The bot can't ping @${found.name} yet. In Discord, open that role's settings and switch on "Allow anyone to @mention this role", then save again.`,
-    };
-  });
+  await checkRolePing(server, ping, botMay);
 }

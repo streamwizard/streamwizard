@@ -54,8 +54,8 @@ export const env = createEnv({
     TICK_SECONDS: z.coerce.number().int().positive().optional(),
     DISCORD_BOT_TOKEN: z.string().min(1).optional(),
     // Discord dashboard (/discord). The pages show a "not configured" card
-    // until the guild id and bot token are set. CLIENT_ID lists deployed
-    // slash commands; DISCORD_BOT_INTERNAL_URL reaches the bot's Hono server
+    // until the guild id and bot token are set. CLIENT_ID is the bot's own id,
+    // for when the token doesn't say it; DISCORD_BOT_INTERNAL_URL reaches the bot's Hono server
     // for cache refreshes and actions, with service tokens signed by
     // WS_SERVICE_SIGNING_JWK — without them saves still land in the DB and
     // the bot's cache TTLs pick them up.

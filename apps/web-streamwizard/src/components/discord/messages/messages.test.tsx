@@ -62,10 +62,13 @@ describe("the role buttons of a message", () => {
 
 test("the button says what it does to Discord, and why it can't yet", async () => {
   const card = (more: object) => (
-    <PostCard status="draft" url={null} moves={false} unsaved={false} blocked={null} pending={false} onPost={() => {}} {...more} />
+    <PostCard status="draft" timed={false} url={null} moves={false} unsaved={false} blocked={null} pending={false} onPost={() => {}} {...more} />
   );
   expect(await draw(card({}), ready)).toContain("Post in Discord");
   expect(await draw(card({ unsaved: true }), ready)).toContain("Save and post");
+  expect(await draw(card({}), ready)).toContain("Nobody sees it until you post it.");
+  expect(await draw(card({ timed: true }), ready)).not.toContain("Nobody sees it");
+  expect(await draw(card({ status: "posted", timed: true }), ready)).toContain("In Discord");
   expect(await draw(card({ status: "changed", unsaved: true }), ready)).toContain("Save and update");
   const partly = await draw(card({ status: "partly" }), ready);
   expect(partly).toContain("Post the rest</button>");

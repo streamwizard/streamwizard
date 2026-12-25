@@ -5,9 +5,8 @@ import { getGuildCommandPermissions } from "@repo/supabase/queries/discord/disco
 import { Card, CardContent } from "@repo/ui/components/ui/card";
 import { CommandPermissionList, type CommandView } from "@/components/discord/permissions/command-permission-row";
 import { PageHeader } from "@/components/shared/page/page-header";
-import { getGuildRoles, requireDiscordContext } from "@/lib/discord/api";
+import { getBotId, getGuildRoles, requireDiscordContext } from "@/lib/discord/api";
 import { toRoleOptions } from "@repo/ui/components/discord/options";
-import { env } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
 
@@ -15,9 +14,10 @@ export default async function DiscordPermissionsPage() {
   const { api, guildId } = requireDiscordContext();
 
   let deployed: DiscordApplicationCommand[] | null = null;
-  if (env.DISCORD_CLIENT_ID) {
+  const botId = getBotId();
+  if (botId) {
     try {
-      deployed = await api.guilds.listApplicationCommands(env.DISCORD_CLIENT_ID);
+      deployed = await api.guilds.listApplicationCommands(botId);
     } catch (error) {
       reportError(error, "discord.list-commands");
     }
@@ -55,7 +55,7 @@ export default async function DiscordPermissionsPage() {
       />
       {deployed === null && (
         <p className="text-sm text-amber-600 dark:text-amber-400">
-          {env.DISCORD_CLIENT_ID
+          {botId
             ? "Couldn't load the command list from Discord, so only commands with rules show up."
             : "Set DISCORD_CLIENT_ID to list every command. Until then only commands with rules show up."}
         </p>

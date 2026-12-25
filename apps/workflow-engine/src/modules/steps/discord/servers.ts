@@ -55,7 +55,7 @@ export async function ownChannel(discord: Pick<DiscordServices, "servers">, user
     channel = await getDiscordChannel(channelId);
   } catch (error) {
     if (error instanceof DiscordUnknownChannelError) {
-      throw new StepError("That Discord channel doesn't exist anymore. Pick another one in this step.", false, { cause: error });
+      throw new StepError("That Discord channel doesn't exist any more. Pick another one in this step.", false, { cause: error });
     }
     if (error instanceof DiscordForbiddenError) {
       throw new StepError("The StreamWizard bot can't see that Discord channel. Give it View Channel there, or pick another one.", false, { cause: error });
@@ -76,7 +76,7 @@ export async function ownMessage(discord: Pick<DiscordServices, "servers" | "fin
   const message = await discord.findMessage({ userId, workflowId, messageId });
   if (!message) return null;
   const server = (await ownServers(discord, userId)).find(({ id }) => id === message.guild_id);
-  if (!server) throw new StepError("That message is in a Discord server where the StreamWizard bot isn't active for you anymore.", false);
+  if (!server) throw new StepError("That message is in a Discord server where the StreamWizard bot isn't active for you any more.", false);
   return { server, channelId: message.channel_id, messageId: message.message_id };
 }
 
@@ -117,7 +117,7 @@ export async function ownRole(discord: Pick<DiscordServices, "servers" | "reserv
   ]);
   const role = roles.find(({ id }) => id === roleId);
   if (!role) throw new StepError(ROLE_REFUSALS.missing, false);
-  if (!actor) throw new StepError("The Discord account that added the bot isn't in that server anymore. Add the bot again on your Discord page.", false);
+  if (!actor) throw new StepError("The Discord account that added the bot isn't in that server any more. Add the bot again on your Discord page.", false);
   const refusal = whyRoleNotAllowed({ role, guildId: server.id, bot, reservedRoleIds, actor });
   if (refusal) throw new StepError(ROLE_REFUSALS[refusal], refusal === "bot_unknown");
   return { server, role };

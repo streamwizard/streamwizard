@@ -5,6 +5,7 @@ import { SettingRow } from "@repo/ui/components/discord/setting-row";
 import { TICKET_LIMIT_MAX } from "@repo/supabase/queries/tickets/config";
 import { saveDiscordTicketSettings } from "@/actions/discord/tickets";
 import { ChannelPicker } from "@/components/discord/parts/channel-picker";
+import { GivenRoleWarnings } from "@/components/discord/parts/given-roles";
 import { SettingsFormFrame } from "@/components/discord/parts/settings-form-frame";
 import { useSettingsForm } from "@/components/discord/parts/use-settings-form";
 import { MoreOptions } from "@/components/discord/rooms/more-options";
@@ -57,6 +58,7 @@ export function TicketSettingsForm({ guildId, saved }: TicketSettingsFormProps) 
             />
           </SettingRow>
         </div>
+        <GivenRoleWarnings of="tickets" picked={draft.staffRoleId ? [draft.staffRoleId] : []} />
         <RoleWarnings find={(now) => teamWarnings({ staff: draft.staffRoleId, blocked: draft.blockedRoleIds }, now)} />
         <MoreOptions>
           <div>

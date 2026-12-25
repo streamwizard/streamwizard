@@ -150,14 +150,14 @@ export const discordAccountLinked = defineTrigger({
   type: "discord.account_linked",
   category: "Community",
   event: "discord.account_linked",
-  label: "Someone links Twitch and Discord",
+  label: "Someone connects Twitch and Discord",
   icon: "link",
   help: 'Runs when someone in your Discord server connects their Twitch account. They do that with the "Connect your Twitch account" message you post from the Roles page. Steps after it can use both accounts.',
   config: z.object({ serverId: DiscordServerSchema, filter }),
   fields: [SERVER_FIELD],
-  outputs: [...MEMBER_OUTPUTS, ...userOutputs("user", "Linked viewer"), ...SERVER_OUTPUTS],
+  outputs: [...MEMBER_OUTPUTS, ...userOutputs("user", "Connected viewer"), ...SERVER_OUTPUTS],
   sample: { ...HEAD, type: "discord.account_linked", data: { server: SERVER, member: MEMBER, user: SAMPLE_USER } },
-  summary: () => "When someone links Twitch and Discord",
+  summary: () => "When someone connects Twitch and Discord",
 });
 
 export const DISCORD_TRIGGERS: readonly StepDef[] = [discordCommandUsed, discordButtonClicked, discordMemberJoined, discordRoleGained, discordRoleLost, discordAccountLinked];

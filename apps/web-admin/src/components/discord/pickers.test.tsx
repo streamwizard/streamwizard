@@ -6,6 +6,7 @@ import { installDom } from "@/lib/test-dom";
 
 const dom = await installDom();
 const { MultiPicker, Picker } = await import("@repo/ui/components/discord/pickers");
+const { CommandDialog, CommandInput, Dialog, DialogContent, DialogTitle } = await import("@repo/ui");
 
 afterEach(() => dom.unmount());
 afterAll(() => dom.restore());
@@ -79,6 +80,50 @@ describe("without a mouse", () => {
     expect(picked).toEqual([]);
   });
 
+  test("Enter picks what stands first, also when its category came up for it", async () => {
+    const channels = [
+      { value: "1", label: "#my-clips", group: "Text" },
+      { value: "2", label: "#clips", group: "Media" },
+    ];
+    await dom.render(<Picker options={channels} value={null} onChange={(id) => picked.push(id)} />);
+    await type("clip");
+    await type("clips");
+    expect([...document.querySelectorAll('[role="option"]')].map((one) => one.textContent)).toEqual(["#clips", "#my-clips"]);
+    await key("Enter");
+    expect(picked).toEqual(["2"]);
+  });
+
+  test("in a dialog Escape closes the list and leaves the dialog", async () => {
+    const closed: boolean[] = [];
+    await dom.render(
+      <Dialog open onOpenChange={(open) => closed.push(!open)}>
+        <DialogContent aria-describedby={undefined}>
+          <DialogTitle>New</DialogTitle>
+          {picker("2")}
+        </DialogContent>
+      </Dialog>,
+    );
+    await dom.until(() => document.querySelector("input") !== null);
+    await open();
+    await key("Escape");
+    await dom.until(() => !isOpen() && document.querySelector('[role="option"]') === null);
+    expect(closed).toEqual([]);
+    await key("Escape");
+    expect(closed).toEqual([true]);
+  });
+
+  test("a dialog that is a search itself still closes with Escape", async () => {
+    const closed: boolean[] = [];
+    await dom.render(
+      <CommandDialog open onOpenChange={(open) => closed.push(!open)}>
+        <CommandInput />
+      </CommandDialog>,
+    );
+    await dom.until(() => document.querySelector("input") !== null);
+    await key("Escape");
+    expect(closed).toEqual([true]);
+  });
+
   test("Escape closes the list, and on a closed one takes nothing off", async () => {
     await dom.render(picker("2"));
     await open();
@@ -101,6 +146,29 @@ describe("without a mouse", () => {
     await dom.click("Clear");
     expect(picked).toEqual([null]);
   });
+});
+
+test("what somebody types stays when the page draws again", async () => {
+  const again = () => roles.map((role) => ({ ...role }));
+  for (const picker of [
+    () => <Picker options={again()} value="2" onChange={() => {}} />,
+    () => <MultiPicker options={again()} value={["2"]} onChange={() => {}} />,
+  ]) {
+    await dom.render(picker());
+    await type("mod");
+    await dom.render(picker());
+    expect(input().value).toBe("mod");
+    await dom.unmount();
+  }
+});
+
+test("an emptied field shows its name again when the value stays, like a time zone", async () => {
+  await dom.render(<Picker options={roles} value="2" onChange={() => {}} />);
+  await act(async () => input().focus());
+  await dom.click("Clear");
+  expect(input().value).toBe("");
+  await act(async () => input().blur());
+  expect(input().value).toBe("VIP");
 });
 
 test("a role that can't be picked is listed with the reason, and a click on it does nothing", async () => {

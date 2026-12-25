@@ -53,12 +53,12 @@ export const removeRoleHandler = defineDiscordHandler(discordRemoveRole, { what:
     ...(person.twitchUserId ? { twitchUserId: person.twitchUserId } : {}),
   });
   const { discordUserId } = person;
-  if (!discordUserId) return ended > 0 ? { ok: true, message: `They don't get ${role.name} anymore when they link their accounts` } : { skip: NOT_LINKED };
+  if (!discordUserId) return ended > 0 ? { ok: true, message: `They don't get ${role.name} any more when they connect their accounts` } : { skip: NOT_LINKED };
 
   const member = await memberOf(server.id, discordUserId);
   if (!member) return notHere;
   if (!member.roles.includes(role.id)) {
-    return ended > 0 ? { ok: true, message: `${memberName(member)} doesn't get ${role.name} anymore` } : { skip: `${memberName(member)} doesn't have ${role.name}.` };
+    return ended > 0 ? { ok: true, message: `${memberName(member)} doesn't get ${role.name} any more` } : { skip: `${memberName(member)} doesn't have ${role.name}.` };
   }
   // Marked before the change, so it doesn't start "Someone loses a role".
   await discord.markRoleChanges({ guildId: server.id, discordUserId, roleIds: [role.id] });

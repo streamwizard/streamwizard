@@ -6,18 +6,15 @@ import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { clearProblems } from "@repo/supabase/queries/discord/servers/problems";
 import { type DiscordTicketPanel, listTicketPanels, updateTicketPanel } from "@repo/supabase/queries/discord/servers/ticket-panels";
 import {
-  createTicketCategory,
   isTicketSubjectLimitError,
   listCategoryFormFields,
   listTicketCategories,
   removeTicketCategory,
   reorderTicketCategories,
-  saveCategoryForm,
-  setCategoryOpeningMessage,
   TICKET_ACTIVE_LIMIT,
   uniqueTicketSlug,
-  updateTicketCategory,
 } from "@repo/supabase/queries/tickets/config";
+import { isTicketFormChangedError, saveTicketCategory } from "@repo/supabase/queries/tickets/save-category";
 import { ActionError } from "@/lib/action-error";
 import { discordServerPath } from "@/lib/discord/tabs";
 import { openingProblem, toOpening } from "@/lib/discord/tickets/opening";
@@ -25,7 +22,7 @@ import { ticketSubjectIdSchema, ticketSubjectOrderSchema, ticketSubjectSchema } 
 import { type DiscordActionResult, discordServerAction } from "@/server/discord/servers/action";
 import { discordBot } from "@/server/discord/servers/bot";
 import { updatePanels, updatePanelsWith } from "@/server/discord/tickets/post-panel";
-import { toFormFields } from "@/server/discord/tickets/questions";
+import { QUESTIONS_CHANGED, toFormFields } from "@/server/discord/tickets/questions";
 import { toSubjectRules } from "@/server/discord/tickets/subject-rules";
 
 const LIST_FULL = `Discord shows ${TICKET_ACTIVE_LIMIT} subjects at most. Delete one to make room.`;
@@ -67,32 +64,31 @@ export async function saveDiscordTicketSubject(input: z.input<typeof ticketSubje
       // The last thing that can refuse: from here on it is saved.
       const rules = await toSubjectRules(server, options, current);
 
-      const wanted = { name, description, emoji, enabled };
-      const saved = current
-        ? await updateTicketCategory(supabaseAdmin, guildId, current.id, { ...wanted, ...rules })
-        : await createTicketCategory(supabaseAdmin, guildId, {
-            ...wanted,
-            discord_category_id: null,
-            slug: uniqueTicketSlug(name, subjects.map(({ slug }) => slug), "subject"),
-            position: Math.max(-1, ...subjects.map(({ position }) => position)) + 1,
-          }).catch((error: unknown) => {
-            // The last place went to somebody else since the count above.
-            throw isTicketSubjectLimitError(error) ? new ActionError(LIST_FULL) : error;
-          });
-      if (!saved) throw new ActionError(SUBJECT_GONE);
-      if (!current) await updateTicketCategory(supabaseAdmin, guildId, saved.id, rules);
-      if (opening || current?.opening_message) await setCategoryOpeningMessage(supabaseAdmin, guildId, saved.id, opening);
+      const values = { name, description, emoji, enabled, opening_message: opening, ...rules };
+      const added = {
+        slug: uniqueTicketSlug(name, subjects.map(({ slug }) => slug), "subject"),
+        position: Math.max(-1, ...subjects.map(({ position }) => position)) + 1,
+      };
+      const savedId = await saveTicketCategory(
+        supabaseAdmin,
+        guildId,
+        current ? { id: current.id, values, fields } : { values: { ...values, ...added }, fields },
+      ).catch((error: unknown) => {
+        // Somebody else took the last place, or changed the questions, since they were read above.
+        if (isTicketSubjectLimitError(error)) throw new ActionError(LIST_FULL);
+        throw isTicketFormChangedError(error) ? new ActionError(QUESTIONS_CHANGED) : error;
+      });
+      if (savedId === null) throw new ActionError(SUBJECT_GONE);
       // They were about the old place. What is still wrong, the bot says again.
       if (current && current.discord_category_id !== rules.discord_category_id) {
         await clearProblems(supabaseAdmin, { guildId, feature: "tickets", subjectId: current.id });
       }
-      await saveCategoryForm(supabaseAdmin, saved.id, fields);
 
-      const panels = current ? await listTicketPanels(supabaseAdmin, guildId) : await offerNewSubject(guildId, saved.id, others);
-      const oldPanels = await updatePanelsWith(guildId, saved.id, panels);
+      const panels = current ? await listTicketPanels(supabaseAdmin, guildId) : await offerNewSubject(guildId, savedId, others);
+      const oldPanels = await updatePanelsWith(guildId, savedId, panels);
       await discordBot.refreshServer(guildId);
       revalidatePath(discordServerPath(guildId), "layout");
-      return { onPanel: panels.some(({ category_ids }) => category_ids.includes(saved.id)), oldPanels };
+      return { onPanel: panels.some(({ category_ids }) => category_ids.includes(savedId)), oldPanels };
     },
   );
 }
@@ -105,8 +101,11 @@ export async function deleteDiscordTicketSubject(
     input,
     { schema: ticketSubjectIdSchema, tag: "discord.ticket-subject-delete", failed: "Couldn't delete that. Try again in a minute." },
     async (_, { guildId, subjectId }) => {
+      const subjects = await listTicketCategories(supabaseAdmin, guildId);
+      // Deleting it a second time takes nothing away.
+      const takesAway = subjects.some(({ id, archived_at }) => id === subjectId && !archived_at);
       await removeTicketCategory(supabaseAdmin, guildId, subjectId);
-      const oldPanels = await updatePanelsWith(guildId, subjectId, await listTicketPanels(supabaseAdmin, guildId));
+      const oldPanels = await updatePanelsWith(guildId, subjectId, await listTicketPanels(supabaseAdmin, guildId), { takesAway });
       await discordBot.refreshServer(guildId);
       revalidatePath(discordServerPath(guildId), "layout");
       return { oldPanels };

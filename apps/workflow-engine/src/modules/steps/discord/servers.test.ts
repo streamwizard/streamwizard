@@ -44,7 +44,7 @@ describe("a channel", () => {
   });
 
   test("that moved out of reach says why", async () => {
-    await expect(ownChannel(rows(), ctx.userId, "300000000000000099")).rejects.toMatchObject({ retryable: false, userMessage: expect.stringContaining("doesn't exist anymore") });
+    await expect(ownChannel(rows(), ctx.userId, "300000000000000099")).rejects.toMatchObject({ retryable: false, userMessage: expect.stringContaining("doesn't exist any more") });
     await expect(ownChannel(rows(), ctx.userId, HIDDEN)).rejects.toMatchObject({ retryable: false, userMessage: expect.stringContaining("can't see that Discord channel") });
     await expect(ownChannel(rows(), ctx.userId, "general")).rejects.toMatchObject({ retryable: false });
   });
@@ -81,7 +81,7 @@ describe("a role", () => {
     server.owner_id = "200000000000000099";
     await expect(ownRole(rows(), ctx.userId, VIP)).rejects.toMatchObject({ retryable: false, userMessage: expect.stringContaining("may not manage roles") });
     delete server.members[OWNER];
-    await expect(ownRole(rows(), ctx.userId, VIP)).rejects.toMatchObject({ retryable: false, userMessage: expect.stringContaining("isn't in that server anymore") });
+    await expect(ownRole(rows(), ctx.userId, VIP)).rejects.toMatchObject({ retryable: false, userMessage: expect.stringContaining("isn't in that server any more") });
   });
 
   test("is no 'no' when one of the servers can't be asked", async () => {

@@ -61,7 +61,7 @@ describe("Make a Discord forum post", () => {
   test.each([
     ["another streamer's forum", THEIR_FORUM, "isn't in one of your Discord servers"],
     ["a forum the bot can't see", HIDDEN, "Give it View Channel"],
-    ["a deleted forum", "300000000000000099", "doesn't exist anymore"],
+    ["a deleted forum", "300000000000000099", "doesn't exist any more"],
     ["a media channel", MEDIA, "media channel"],
     ["a text channel", CHAT, "Send a Discord message"],
   ])("not in %s", async (_what, channelId, words) => {

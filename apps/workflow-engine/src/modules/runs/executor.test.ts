@@ -351,7 +351,7 @@ describe("executor", () => {
       });
 
       test.each([
-        ["somebody who didn't link", { linkedViewer: async () => null, products: ["discord_bot"] }, waiting, "haven't linked Discord and Twitch"],
+        ["somebody who didn't link", { linkedViewer: async () => null, products: ["discord_bot"] }, waiting, "haven't connected Discord and Twitch"],
         ["a message that was never sent", { linkedViewer: async () => VIEWER, products: ["discord_bot"] }, { ...waiting, outputs: {} }, "no message with that button"],
         ["an account without the Discord bot", { linkedViewer: async () => VIEWER }, waiting, "isn't on your account"],
       ])("%s: down the other way at once, with the reason", async (_who, opts, step, reason) => {

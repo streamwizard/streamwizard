@@ -128,7 +128,7 @@ function TargetField({ button, choices, onChange }: { button: TargetButton; choi
         value={button.roleId}
         options={roles.map((role) => ({ value: role.id, label: role.name }))}
         placeholder="Pick a role"
-        gone="The role this button had isn't in the list anymore. Pick another one."
+        gone="The role this button had isn't in the list any more. Pick another one."
         hint={roles.length > 0 ? "A press gives the role, and a second press takes it off again." : "There are no roles to pick yet."}
         onChange={(roleId) => onChange({ ...button, roleId })}
       />
@@ -142,7 +142,7 @@ function TargetField({ button, choices, onChange }: { button: TargetButton; choi
         value={button.name}
         options={names.map((name) => ({ value: name, label: name }))}
         placeholder="Pick a workflow"
-        gone={`No workflow starts on "${button.name}" anymore. Pick another one.`}
+        gone={`No workflow starts on "${button.name}" any more. Pick another one.`}
         hint={names.length > 0 ? "Starts every workflow that waits for this button." : "No workflow starts on a button yet."}
         onChange={(name) => onChange({ ...button, name })}
       />

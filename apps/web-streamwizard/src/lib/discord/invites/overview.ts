@@ -3,8 +3,8 @@ import type { DiscordInviteLink, InviteStat } from "@repo/supabase/queries/disco
 export interface JoinCount {
   joined: number;
   /**
-   * How many of them we know by the link they used. When people come in through
-   * different links at the same moment, only the number per link is known.
+   * How many of them we know one by one. When people come in at the same moment
+   * and not all through the same link, only the number per link is known.
    */
   followed: number;
   /** Out of `followed`: nobody can say it of the others. */
@@ -88,8 +88,22 @@ export function inviteOverview(links: readonly DiscordInviteLink[], stats: reado
 export const hasInvites = ({ ranked, waiting, quiet, unknown }: InviteOverview): boolean =>
   unknown.joined > 0 || [ranked, waiting, quiet].some((rows) => rows.length > 0);
 
-/** Whether some of them came in at the same moment as people with another link. */
+/** Whether some of them came in at the same moment as others, so we don't know who of them stayed. */
 export const hasCrowd = ({ joined, followed }: JoinCount): boolean => followed < joined;
+
+/**
+ * The links that brought in the most people: more than one when they are equal.
+ * `isSure`: nobody else can be first or next to them, also when everybody we
+ * know no link of came through the same one.
+ */
+export function mostJoined({ ranked, unknown }: Pick<InviteOverview, "ranked" | "unknown">): { best: InviteRow[]; isSure: boolean } {
+  const most = ranked[0]?.joined ?? 0;
+  const second = ranked[1]?.joined ?? 0;
+  return {
+    best: ranked.filter((row) => row.joined === most),
+    isSure: unknown.joined === 0 || most - second > unknown.joined,
+  };
+}
 
 /** How many of a hundred that we could follow stayed. Only 0 when nobody did, and only 100 when everybody did. */
 export function stayedPercent({ followed, stillHere }: Pick<JoinCount, "followed" | "stillHere">): number {

@@ -24,7 +24,7 @@ describe("who a run waits for", () => {
     });
     expect(match).toEqual({ personId: VIEWER.twitch_user_id });
     expect(asked).toEqual([{ discordUserId: eventMember(discordCommandUsed.sample)?.id }]);
-    expect(await findWaitMatch(follow, run(discordButtonClicked.sample), async () => null)).toEqual({ never: expect.stringContaining("haven't linked") });
+    expect(await findWaitMatch(follow, run(discordButtonClicked.sample), async () => null)).toEqual({ never: expect.stringContaining("haven't connected") });
   });
 
   test("without a person, or for anyone, nobody is looked up", async () => {

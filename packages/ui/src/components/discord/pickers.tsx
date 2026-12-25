@@ -60,8 +60,9 @@ function OptionList({ grouped, emptyText }: { grouped: boolean; emptyText: strin
       <ComboboxEmpty>{emptyText}</ComboboxEmpty>
       <ComboboxList>
         {grouped
-          ? (group: OptionGroup) => (
-              <ComboboxGroup key={group.value} items={group.items}>
+          ? (group: OptionGroup, position: number) => (
+              // New in another place: Base UI doesn't see a group that moves, and Enter would pick what stood first before.
+              <ComboboxGroup key={`${position} ${group.value}`} items={group.items}>
                 <ComboboxLabel>{group.value}</ComboboxLabel>
                 <ComboboxCollection>{(option: PickerOption) => <OptionItem key={option.value} option={option} />}</ComboboxCollection>
               </ComboboxGroup>
@@ -141,11 +142,24 @@ export function Picker({
 }: PickerProps) {
   const saved = useMemo(() => (value ? [value] : NOTHING_SAVED), [value]);
   const { all, grouped, root } = useOptionList(options, saved, missingText);
-  const selected = value ? (all.find((o) => o.value === value) ?? null) : null;
+  const name = value ? all.find((o) => o.value === value)?.label : undefined;
+  const [refills, setRefills] = useState(0);
+  // Base UI writes the name in the field again for every new object, so there is one only when that's wanted:
+  // not when the page draws again while somebody types.
+  const selected = useMemo(() => (value && name !== undefined ? { value, label: name, refills } : null), [value, name, refills]);
 
   return (
     <Combobox<PickerOption> {...root} value={selected} onValueChange={(option) => onChange(option?.value ?? null)} disabled={disabled}>
-      <ComboboxInput id={id} placeholder={placeholder} showClear={!!selected} disabled={disabled} className="w-full" onKeyDown={onPickerKeyDown} />
+      <ComboboxInput
+        id={id}
+        placeholder={placeholder}
+        showClear={!!selected}
+        disabled={disabled}
+        className="w-full"
+        onKeyDown={onPickerKeyDown}
+        // Emptied, but the caller keeps a value: there is always a time zone. An empty field would say there is none.
+        onBlur={(event) => selected && event.currentTarget.value === "" && setRefills((count) => count + 1)}
+      />
       <ComboboxContent>
         <OptionList grouped={grouped} emptyText={emptyText} />
       </ComboboxContent>

@@ -25,8 +25,17 @@ const TEXTS: Record<MessageStatus, PostTexts> = {
   changed: { ...UPDATE, title: "Changed since you posted it", text: "Discord still shows the last one you posted. Update it to show this one." },
 };
 
+/** Not posted, but its times are on: then people do see it. */
+const TIMED: PostTexts = {
+  ...POST,
+  title: "Goes out by itself",
+  text: "Only at the times below. Post it if you also want it in Discord now.",
+};
+
 interface PostCardProps {
   status: MessageStatus;
+  /** One of its times is on. */
+  timed: boolean;
   /** Opens it in Discord. Null when it isn't there. */
   url: string | null;
   /** It goes to another channel than the one it is in now. */
@@ -39,8 +48,8 @@ interface PostCardProps {
 }
 
 /** What Discord shows of this message now, and the button that changes it. */
-export function PostCard({ status, url, moves, unsaved, blocked, pending, onPost }: PostCardProps) {
-  const { title, text, button, saveFirst } = TEXTS[status];
+export function PostCard({ status, timed, url, moves, unsaved, blocked, pending, onPost }: PostCardProps) {
+  const { title, text, button, saveFirst } = status === "draft" && timed ? TIMED : TEXTS[status];
 
   return (
     <Card className="gap-3 p-4">

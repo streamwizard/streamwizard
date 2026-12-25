@@ -3,13 +3,13 @@
 import { createContext, type ReactNode, Suspense, use } from "react";
 import { ProblemList } from "@/components/discord/parts/problem-list";
 import { useServerOptions } from "@/components/discord/parts/server-options";
-import type { RolesNow } from "@/lib/discord/tickets/role-warnings";
+import type { RoleFacts, RolesNow } from "@/lib/discord/tickets/role-warnings";
 
-const Members = createContext<Promise<RolesNow["members"]> | null>(null);
+const Facts = createContext<Promise<RoleFacts> | null>(null);
 
-/** Gives the warnings inside it what loadRoleMembers() asks Discord for. */
-export function RoleMembersProvider({ members, children }: { members: Promise<RolesNow["members"]>; children: ReactNode }) {
-  return <Members value={members}>{children}</Members>;
+/** Gives the warnings inside it what loadRoleFacts() asks Discord for. */
+export function RoleFactsProvider({ facts, children }: { facts: Promise<RoleFacts>; children: ReactNode }) {
+  return <Facts value={facts}>{children}</Facts>;
 }
 
 interface RoleWarningsProps {
@@ -19,11 +19,12 @@ interface RoleWarningsProps {
 
 function Warnings({ find }: RoleWarningsProps) {
   const answer = useServerOptions();
-  const asked = use(Members);
-  const members = asked ? use(asked) : null;
+  const facts = use(Facts);
+  if (!facts) throw new Error("A warning about roles is outside <RoleFactsProvider>");
+  const known = use(facts);
   // Without an answer nobody knows, so nothing is called wrong.
   if (answer.status === "unread") return null;
-  return <ProblemList problems={[...new Set(find({ roles: answer.roles, members }))]} />;
+  return <ProblemList problems={[...new Set(find({ roles: answer.roles, ...known }))]} />;
 }
 
 /** Says it when roles are picked so that something can't work. */

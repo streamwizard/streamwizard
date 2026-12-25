@@ -69,7 +69,7 @@ export function Notice({ children, wrong = false }: { children: ReactNode; wrong
   );
 }
 
-/** Which of the streamer's servers. Only drawn when there is something to pick (showsServerField). */
+/** Which of the streamer's servers. */
 export function DiscordServerField({ id, value, hasIssue, onChange }: DiscordFieldProps) {
   const { servers } = useBuilderOptions().discord;
   const none = useNoServerLabel();
@@ -80,7 +80,7 @@ export function DiscordServerField({ id, value, hasIssue, onChange }: DiscordFie
       <OptionPicker
         id={id}
         value={value}
-        placeholder={servers === null ? "Your saved server" : "Hidden or deleted"}
+        placeholder={servers === null ? "Your saved server" : "Server not found"}
         options={[{ value: "", label: none }, ...(servers ?? []).map((server) => ({ value: server.id, label: server.name }))]}
         onChange={onChange}
       />

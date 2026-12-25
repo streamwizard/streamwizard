@@ -5,7 +5,8 @@ import { MultiPicker } from "@repo/ui/components/discord/pickers";
 import { ListPicker, type ListPickerProps, PickerNote } from "@/components/discord/parts/list-picker";
 import { useServerOptions } from "@/components/discord/parts/server-options";
 
-// Roles that people already have. The bot doesn't give them, so any role will do.
+// Roles that people already have. Any role will do: under the picker of a team,
+// <GivenRoleWarnings> says it when the bot gives one of them to people by itself.
 
 export function StaffRolePicker(props: ListPickerProps) {
   return (

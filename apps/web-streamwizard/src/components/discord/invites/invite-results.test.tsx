@@ -43,8 +43,38 @@ describe("InviteResults", () => {
     );
     expect(text).toContain("40 joinedFor 34 of them we know if they stayed: 30 are still here.");
     expect(text).toContain("35 joined, 35 still here (100%)");
-    expect(text.split("so we can't see who of them stayed")).toHaveLength(2);
-    expect(results(links, [stat("insta", 35, 35)]).text).not.toContain("so we can't see who of them stayed");
+    expect(text.split("Of those people we can't say who stayed.")).toHaveLength(2);
+    expect(results(links, [stat("insta", 35, 35)]).text).not.toContain("we can't say who stayed");
+  });
+
+  test("gives no percentage of the people without a known link when some of them came in with a crowd", () => {
+    const links = [link("insta", "Instagram")];
+    expect(results(links, [stat("insta", 9, 0, 9), stat(null, 5, 2, 2)]).text).toContain(
+      "Link unknown5 people joined. For 3 of them we know if they stayed: 2 are still here.",
+    );
+  });
+
+  test("says that links are equal instead of calling the first one the best", () => {
+    const links = [link("insta", "Instagram"), link("tik", "TikTok"), link("tube", "YouTube"), link("site", "Website")];
+    const answer = (...stats: InviteStat[]) => results(links, stats).text;
+    const two = answer(stat("insta", 7, 7), stat("tik", 7, 2), stat("tube", 3, 3));
+    expect(two).toContain("Instagram and TikTok bring in the most people, and they are equal: 7 people joined through each of them in the last 30 days.");
+    expect(two).not.toContain("Brings in the most");
+    expect(answer(stat("insta", 1, 1), stat("tik", 1, 1), stat("tube", 1, 1))).toContain(
+      "Instagram, TikTok and YouTube bring in the most people, and they are equal: 1 person joined through each of them",
+    );
+    expect(answer(...links.map(({ code }) => stat(code, 2, 1)))).toContain("4 links bring in the most people, and they are equal");
+    expect(answer(stat("insta", 7, 7), stat("tik", 7, 2), stat(null, 1, 1))).toContain(
+      "Instagram and TikTok bring in the most people we know the link of, and they are equal",
+    );
+  });
+
+  test("says what isn't in the numbers, as soon as there are numbers", () => {
+    const note =
+      "Somebody who leaves and comes back counts again. People who joined before you switched this on, or while the bot was offline, aren't counted.";
+    expect(results([link("insta", "Instagram")], [stat("insta", 2, 1)]).text).toContain(note);
+    expect(results([], [stat(null, 3, 3)]).text).toContain(note);
+    expect(results([link("insta", "Instagram")], []).text).not.toContain("comes back");
   });
 
   test("calls no link the best while the people without a known link can change that", () => {

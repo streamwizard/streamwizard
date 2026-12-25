@@ -55,10 +55,10 @@ describe("what a picker says about the one a step holds", () => {
     expect(savedPick("", channels([home]))).toEqual({ label: null, notice: null, wrong: false });
   });
 
-  test("one that's gone is hidden or deleted", () => {
-    expect(savedPick("99", channels([home]))).toMatchObject({ label: "Hidden or deleted", wrong: true });
-    expect(savedPick("99", roles(true)).notice).toContain("role");
-    expect(savedPick("10", { kind: "forum", servers: [home] })).toMatchObject({ notice: expect.stringContaining("this forum"), wrong: true });
+  test("one that's gone is hidden or deleted, and a role is deleted", () => {
+    expect(savedPick("99", channels([home]))).toMatchObject({ label: "Hidden or deleted channel", wrong: true });
+    expect(savedPick("99", roles(true))).toMatchObject({ label: "Deleted role", notice: expect.stringContaining("this role") });
+    expect(savedPick("10", { kind: "forum", servers: [home] })).toMatchObject({ label: "Hidden or deleted forum", notice: expect.stringContaining("this forum"), wrong: true });
   });
 
   test("while Discord doesn't answer for a server nobody says it's deleted", () => {

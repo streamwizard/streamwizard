@@ -5,10 +5,10 @@ import {
   TICKET_FIELD_KINDS,
   TICKET_SUBJECT_MAX,
   type TicketFormField,
-  type TicketFormFieldInput,
   ticketSelectOptions,
   type TicketSelectOption,
 } from "@repo/supabase/queries/tickets/config";
+import type { TicketFormFieldInput } from "@repo/supabase/queries/tickets/save-category";
 import { ActionError } from "@/lib/action-error";
 import type { QuestionType } from "@/lib/discord/tickets/limits";
 import type { TicketQuestion } from "@/schemas/discord/tickets";
@@ -16,6 +16,8 @@ import type { TicketQuestion } from "@/schemas/discord/tickets";
 // The questions of a ticket as a streamer sees them, and as the bot reads
 // them. The first short answer becomes the title of the ticket and the first
 // long one its text, which is why the bot has kinds of its own for those two.
+
+export const QUESTIONS_CHANGED = "These questions were changed in the meantime. Reload the page and try again.";
 
 const SHORT_ANSWER_MAX = 200;
 /** What fits in one field of a Discord message. */
@@ -84,7 +86,7 @@ export function toFormFields(questions: readonly TicketQuestion[], saved: readon
     const before = id === undefined ? undefined : kept.get(id);
     const shape = before ? savedShape(before) : newShape(type, has);
     if (!shape || (id !== undefined && (!before || questionType(before) !== type))) {
-      throw new ActionError("These questions were changed in the meantime. Reload the page and try again.");
+      throw new ActionError(QUESTIONS_CHANGED);
     }
     has.add(shape.kind);
     return {

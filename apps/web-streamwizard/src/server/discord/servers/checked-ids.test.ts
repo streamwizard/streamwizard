@@ -3,7 +3,7 @@ import { combinePermissions, DiscordPermission } from "@repo/discord-api/permiss
 import { env } from "@/lib/env";
 import * as lists from "@/server/workflows/discord-lists";
 import { fakeDiscord } from "../../../../test/fake-discord";
-import { checkChannel, checkPostChannel, checkRole, checkRoleToGive } from "./checked-ids";
+import { checkChannel, checkPingInOwnChannel, checkPostChannel, checkRole, checkRoleToGive } from "./checked-ids";
 import { loadServerOptions } from "./picker-options";
 
 const GUILD = "500000000000000021";
@@ -86,6 +86,26 @@ describe("a channel to post in", () => {
   test("a failed look at the permissions isn't a missing permission", async () => {
     discord.but({ [PERMISSIONS]: () => new Response("", { status: 503 }) });
     expect(await why(checkPostChannel(server, CHANNEL))).toEqual(["ActionError", expect.stringContaining("Discord didn't answer")]);
+  });
+});
+
+describe("a ping in a channel the bot makes itself", () => {
+  const IN_SERVER = `GET /guilds/${GUILD}/permissions/member/${BOT}`;
+  const may = (permission: bigint) => () => Response.json({ permissions: permission.toString() });
+
+  test("works for every role when the bot may ping them in the server, or for a role everybody may mention", async () => {
+    discord.but({ [IN_SERVER]: may(DiscordPermission.MentionEveryone) });
+    expect(await why(checkPingInOwnChannel(server, ROLE))).toBeNull();
+    discord.but({ [IN_SERVER]: may(DiscordPermission.SendMessages) });
+    expect(await why(checkPingInOwnChannel(server, ROLE))).toEqual(["ActionError", expect.stringContaining("can't ping @Fans yet")]);
+    look.mockResolvedValue(ready({ roles: [{ id: ROLE, name: "Fans", mentionable: true }] }));
+    expect(await why(checkPingInOwnChannel(server, ROLE))).toBeNull();
+    expect(new Set(discord.asked())).toEqual(new Set([IN_SERVER]));
+  });
+
+  test("no answer from Discord isn't a no", async () => {
+    discord.but({ [IN_SERVER]: () => new Response("", { status: 503 }) });
+    expect(await why(checkPingInOwnChannel(server, ROLE))).toEqual(["ActionError", expect.stringContaining("Discord didn't answer")]);
   });
 });
 

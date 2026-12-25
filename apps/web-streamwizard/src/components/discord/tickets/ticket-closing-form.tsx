@@ -8,7 +8,7 @@ import { SettingsFormFrame } from "@/components/discord/parts/settings-form-fram
 import { useSettingsForm } from "@/components/discord/parts/use-settings-form";
 import { MoreOptions } from "@/components/discord/rooms/more-options";
 import { CLOSE_MODES, QUIET_CHOICES } from "@/lib/discord/tickets/limits";
-import { messageVariables, TEXT_MAX } from "@/lib/discord/tickets/texts";
+import { exampleNote, messageVariables, TEXT_MAX } from "@/lib/discord/tickets/texts";
 import { type TicketClosingForm as Closing, ticketClosingSchema } from "@/schemas/discord/tickets";
 import { BotText } from "./bot-text";
 import { ChoiceSelect } from "./fields";
@@ -40,6 +40,7 @@ export function TicketClosingForm({ guildId, saved }: { guildId: string; saved: 
       max={TEXT_MAX[key]}
       placeholder="Leave it empty for the bot's own text"
       variables={messageVariables(key)}
+      note={exampleNote(key, draft.texts[key])}
       chosen={hours}
       disabled={pending}
       onChange={(value) => change({ texts: { ...draft.texts, [key]: value } })}
@@ -63,7 +64,7 @@ export function TicketClosingForm({ guildId, saved }: { guildId: string; saved: 
           <ChoiceSelect id="closing-quiet" value={draft.remindAfterHours} choices={NEVER_OR} disabled={pending} onChange={(remindAfterHours) => change({ remindAfterHours })} />
         </SettingRow>
         {reminds && (
-          <SettingRow htmlFor="closing-auto" label="Then close it" hint="How long after the reminder, when nobody answers.">
+          <SettingRow htmlFor="closing-auto" label="Then close it" hint="How long after the reminder, when nobody answers. A ticket that got its reminder before you switched this on gets another one first.">
             <ChoiceSelect id="closing-auto" value={draft.closeAfterHours} choices={NEVER_OR} disabled={pending} onChange={(closeAfterHours) => change({ closeAfterHours })} />
           </SettingRow>
         )}

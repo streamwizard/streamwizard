@@ -10,8 +10,10 @@ mock.module("next/cache", () => ({ ...realCache, revalidatePath: () => {} }));
 const streamer = streamerWithServer();
 const getSettings = spyOn(tickets, "getTicketSettings");
 const saveTickets = spyOn(tickets, "upsertTicketSettings");
+const setMessages = spyOn(tickets, "setTicketMessages");
 afterAll(() => {
   getSettings.mockRestore();
+  setMessages.mockRestore();
   saveTickets.mockRestore();
   streamer.restore();
   mock.module("next/cache", () => realCache);
@@ -20,12 +22,16 @@ afterAll(() => {
 const { saveDiscordTicketClosing } = await import("./tickets-closing");
 const { saveDiscordTicketHours } = await import("./tickets-hours");
 
-let row: Record<string, unknown>;
+let row: { messages?: Record<string, string>; [column: string]: unknown };
 beforeEach(() => {
   streamer.reset();
   row = {};
   getSettings.mockReset().mockImplementation(async () => row as never);
   saveTickets.mockReset().mockImplementation(async (_, __, patch) => Object.assign(row, patch) as never);
+  // As set_discord_ticket_messages does it: only the keys it gets, and null takes one out.
+  setMessages.mockReset().mockImplementation(async (_, __, texts) => {
+    row.messages = Object.fromEntries(Object.entries({ ...row.messages, ...texts }).flatMap(([key, text]) => (text === null ? [] : [[key, text]])));
+  });
 });
 
 describe("saveDiscordTicketClosing", () => {
@@ -72,6 +78,14 @@ describe("saveDiscordTicketClosing", () => {
     }
     expect(saveTickets).not.toHaveBeenCalled();
   });
+});
+
+test("neither form names a text of the other, so two saves at the same moment both stay", async () => {
+  const { workingHoursNotice, ...texts } = DEFAULT_TICKET_MESSAGES;
+  await saveDiscordTicketClosing({ guildId: GUILD, closeMode: "request", questionHours: 72, remindAfterHours: null, closeAfterHours: null, closeWhenMemberLeaves: true, sendCopy: false, texts });
+  await saveDiscordTicketHours({ guildId: GUILD, enabled: false, timeZone: "Europe/Amsterdam", days: NO_DAYS, notice: workingHoursNotice });
+  expect(setMessages.mock.calls.map((call) => Object.keys(call[2]).sort())).toEqual([Object.keys(texts).sort(), ["workingHoursNotice"]]);
+  for (const call of saveTickets.mock.calls) expect(call[2]).not.toHaveProperty("messages");
 });
 
 describe("saveDiscordTicketHours", () => {

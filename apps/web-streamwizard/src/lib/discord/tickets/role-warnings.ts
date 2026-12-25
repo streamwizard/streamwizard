@@ -1,17 +1,30 @@
 import type { RoleOption } from "@/lib/discord/picker-options";
 
 // Roles that are picked so that something can't work: nobody can open a
-// ticket, or nobody sees one. It can still be saved, so it is said on the page.
+// ticket, nobody sees one, or nobody gets a ping. It can still be saved, so it
+// is said on the page.
 
-/** What Discord said about the roles of the server. */
-export interface RolesNow {
-  roles: readonly Pick<RoleOption, "value" | "label">[];
-  /** How many people have each role. Null: Discord didn't say. */
+/** What Discord says about roles besides their names. Null: it didn't say. */
+export interface RoleFacts {
+  /** How many people have each role. */
   members: Readonly<Record<string, number>> | null;
+  /** In a ticket the bot may also ping a role that members can't mention themselves. */
+  pingsEveryRole: boolean | null;
+}
+
+export interface RolesNow extends RoleFacts {
+  roles: readonly Pick<RoleOption, "value" | "label" | "mentionable">[];
 }
 
 const nameOf = ({ roles }: RolesNow, id: string): string | null => roles.find(({ value }) => value === id)?.label ?? null;
 const nobodyHas = ({ members }: RolesNow, id: string): boolean => members !== null && !members[id];
+
+/** For a role that should get a ping about tickets. */
+function pingWarning({ roles, pingsEveryRole }: RolesNow, id: string): string[] {
+  const role = roles.find(({ value }) => value === id);
+  if (!role || role.mentionable || pingsEveryRole !== false) return [];
+  return [`${role.label} doesn't get a ping from the bot. In Discord, open that role's settings and switch on "Allow anyone to @mention this role".`];
+}
 
 /** Why nobody can open a ticket about a subject that needs these roles. */
 export function openingWarnings({ required, blocked }: { required: readonly string[]; blocked: readonly string[] }, now: RolesNow): string[] {
@@ -30,6 +43,7 @@ export function teamWarnings({ staff, blocked }: { staff: string | null; blocked
   if (staff === null || name === null) return [];
   return [
     ...(nobodyHas(now, staff) ? [`Nobody has the role ${name} right now, so only you and your administrators see new tickets.`] : []),
+    ...pingWarning(now, staff),
     ...(blocked.includes(staff) ? [`Your team has the role ${name}, so they can't open a ticket themselves. Answering still works.`] : []),
   ];
 }
@@ -49,7 +63,11 @@ export function answeringWarnings(
     ...pinged.flatMap((id) => {
       const name = nameOf(now, id);
       if (name === null) return "A role that gets a ping was deleted in Discord. Take it out.";
+      const without = pingWarning(now, id);
+      if (without.length > 0) return without;
       return sees.has(id) ? [] : `${name} gets a ping, but can't see these tickets. Add it to the roles that answer them too.`;
     }),
+    // Without roles of its own, the team gets the ping.
+    ...(pinged.length === 0 ? pingWarning(now, team) : []),
   ];
 }

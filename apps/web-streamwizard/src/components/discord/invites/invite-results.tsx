@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { Card } from "@repo/ui/components/ui/card";
-import { followedText, hasCrowd, inviteTitle, type InviteRow as Invite, stayedPercent } from "@/lib/discord/invites/overview";
+import { followedText, hasCrowd, inviteTitle, type InviteRow as Invite, mostJoined, stayedPercent } from "@/lib/discord/invites/overview";
 import type { InviteRange } from "@/lib/discord/invites/ranges";
 import type { LoadedInvites } from "@/server/discord/invites/load";
 import { InviteRow } from "./invite-row";
@@ -16,18 +16,45 @@ interface InviteResultsProps {
 
 const people = (count: number): string => (count === 1 ? "1 person" : `${count.toLocaleString("en-US")} people`);
 
-/** The answer the page is for. `isSure`: also when everybody we know no link of came through another one. */
-function Answer({ best, isSure, range }: { best: Invite; isSure: boolean; range: InviteRange }) {
-  const { joined, stillHere } = best;
+/** More links than this that are equal are only counted. */
+const MAX_NAMED = 3;
+const inOneLine = new Intl.ListFormat("en-GB");
+
+function Titles({ of }: { of: Invite[] }) {
+  if (of.length > MAX_NAMED) return `${of.length} links`;
+  return inOneLine.formatToParts(of.map(inviteTitle)).map(({ type, value }, index) =>
+    type === "element" ? (
+      <strong key={index} className="font-medium break-words">
+        {value}
+      </strong>
+    ) : (
+      value
+    ),
+  );
+}
+
+/** The answer the page is for: the best link, or the best ones when they are equal. */
+function Answer({ best, isSure, range }: { best: [Invite, ...Invite[]]; isSure: boolean; range: InviteRange }) {
+  const [first, ...equal] = best;
+  const { joined, stillHere } = first;
   return (
     <p>
-      <strong className="font-medium break-words">{inviteTitle(best)}</strong> {best.code === null ? "bring" : "brings"} in the most
-      people{!isSure && " we know the link of"}: {people(joined)} joined {range.inWords}
-      {hasCrowd(best) ? (
-        <>. {followedText(best)}</>
+      <Titles of={best} /> {equal.length > 0 || first.code === null ? "bring" : "brings"} in the most people
+      {!isSure && " we know the link of"}
+      {equal.length > 0 ? (
+        <>
+          , and they are equal: {people(joined)} joined through each of them {range.inWords}.
+        </>
       ) : (
         <>
-          , and {stillHere.toLocaleString("en-US")} {stillHere === 1 ? "is" : "are"} still here ({stayedPercent(best)}%).
+          : {people(joined)} joined {range.inWords}
+          {hasCrowd(first) ? (
+            <>. {followedText(first)}</>
+          ) : (
+            <>
+              , and {stillHere.toLocaleString("en-US")} {stillHere === 1 ? "is" : "are"} still here ({stayedPercent(first)}%).
+            </>
+          )}
         </>
       )}
     </p>
@@ -45,19 +72,20 @@ function Rows({ children }: { children: ReactNode }) {
 /** Which links bring people in, the best one first, and under it what can't be ranked. */
 export function InviteResults({ guildId, invites, range, isOn }: InviteResultsProps) {
   const { ranked, waiting, quiet, unknown, inviters } = invites;
-  const [best, second] = ranked;
-  const isSure = !best || unknown.joined === 0 || best.joined - (second?.joined ?? 0) > unknown.joined;
-  const shared = { guildId, inviters, most: best?.joined ?? 0 };
+  const { best, isSure } = mostJoined(invites);
+  const [first, ...others] = best;
+  const winner = others.length === 0 && ranked.length > 1 && isSure ? first : null;
+  const shared = { guildId, inviters, most: first?.joined ?? 0 };
 
   return (
     <div className="space-y-4">
-      {best ? (
+      {first ? (
         <div className="space-y-1">
-          <Answer best={best} isSure={isSure} range={range} />
+          <Answer best={[first, ...others]} isSure={isSure} range={range} />
           {ranked.some(hasCrowd) && (
             <p className="text-muted-foreground text-sm" data-record="true">
-              When people join through different links at the same moment, Discord shows how many used each link but not who did,
-              so we can&apos;t see who of them stayed.
+              When people join at the same moment, we see how many used each link but not always who did. Of those people we
+              can&apos;t say who stayed.
             </p>
           )}
         </div>
@@ -71,7 +99,7 @@ export function InviteResults({ guildId, invites, range, isOn }: InviteResultsPr
       {ranked.length + waiting.length > 0 && (
         <Rows>
           {ranked.map((invite) => (
-            <InviteRow key={invite.code ?? "voice"} {...shared} invite={invite} best={invite === best && ranked.length > 1 && isSure} />
+            <InviteRow key={invite.code ?? "voice"} {...shared} invite={invite} best={invite === winner} />
           ))}
           {waiting.map((invite) => (
             <InviteRow key={invite.code} {...shared} invite={invite} />
@@ -85,13 +113,28 @@ export function InviteResults({ guildId, invites, range, isOn }: InviteResultsPr
             Link unknown
           </h3>
           <p className="tabular-nums">
-            {people(unknown.joined)} joined, {unknown.stillHere.toLocaleString("en-US")} still here ({stayedPercent(unknown)}%)
+            {people(unknown.joined)} joined
+            {hasCrowd(unknown) ? (
+              <>. {followedText(unknown)}</>
+            ) : (
+              <>
+                , {unknown.stillHere.toLocaleString("en-US")} still here ({stayedPercent(unknown)}%)
+              </>
+            )}
           </p>
           <p className="text-muted-foreground" data-record="true">
             Discord doesn&apos;t say which link somebody used, so we work it out from how often each one was used. When those numbers
-            don&apos;t add up, for example because somebody joined without a link, we can&apos;t tell.
+            don&apos;t add up, for example because somebody joined without a link, we can&apos;t tell. So your links can have brought
+            in more people than you see here.
           </p>
         </Card>
+      )}
+
+      {ranked.length + unknown.joined > 0 && (
+        <p className="text-muted-foreground text-sm" data-record="true">
+          Somebody who leaves and comes back counts again. People who joined before you switched this on, or while the bot was
+          offline, aren&apos;t counted.
+        </p>
       )}
 
       {quiet.length > 0 && (

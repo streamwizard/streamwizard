@@ -25,6 +25,6 @@ export async function findWaitMatch(step: WaitSettings, run: WaitingRun, linkedV
   const inDiscord = settings.event === BUTTON_EVENT;
   const known = inDiscord ? eventPerson(run.startedBy) : eventMember(run.startedBy);
   const viewer = known && (await linkedViewer(inDiscord ? { twitchUserId: known.id } : { discordUserId: known.id }));
-  if (!viewer) return { never: "They haven't linked Discord and Twitch, or they aren't in your Discord server, so we can't tell when it's them." };
+  if (!viewer) return { never: "They haven't connected Discord and Twitch, or they aren't in your Discord server, so we can't tell when it's them." };
   return { ...byAnyone, personId: inDiscord ? viewer.discord_user_id : viewer.twitch_user_id };
 }

@@ -13,38 +13,68 @@ export type RichNode =
   | { type: "code"; value: string }
   | { type: "bold" | "italic" | "underline" | "strike"; children: RichNode[] };
 
-/** Text up to where its style ends, on one line. A character behind a backslash is only itself, so \* ends nothing. */
-const until = (end: string) => String.raw`((?:\\[^\n]|(?!${end})[^\\\n])+)${end}`;
+/**
+ * Text up to where its style ends, on one line. A character behind a backslash
+ * is only itself, so \* ends nothing. Of ***both*** the last two end the bold.
+ */
+const until = (end: string, notBefore: string) =>
+  String.raw`((?:\\[^\n]|(?!${end}(?!${notBefore}))[^\\\n])+)${end}(?!${notBefore})`;
 
-// Order matters: a backslash and code first so nothing they hold is styled, ** before *, __ before _.
-const RULES: { pattern: RegExp; build: (match: RegExpExecArray, inner: (text: string) => RichNode[]) => RichNode }[] = [
-  { pattern: /\\([^0-9A-Za-z\s])/u, build: (m) => ({ type: "text", value: m[1] ?? "" }) },
-  { pattern: /`([^`\n]+)`/, build: (m) => ({ type: "code", value: m[1] ?? "" }) },
+type Build = (match: RegExpExecArray, inner: (text: string) => RichNode[]) => RichNode;
+
+const bareLink = (href: string): RichNode => ({ type: "link", href, children: [{ type: "text", value: href }] });
+
+// "y": a rule looks at one place in the text and nowhere behind it, or every key in a long text would take seconds.
+const RULES: { pattern: RegExp; build: Build }[] = [
+  { pattern: /\\([^0-9A-Za-z\s])/uy, build: (m) => ({ type: "text", value: m[1] ?? "" }) },
+  { pattern: /`([^`\n]+)`/y, build: (m) => ({ type: "code", value: m[1] ?? "" }) },
   {
-    pattern: new RegExp(MASKED_LINK),
+    pattern: new RegExp(MASKED_LINK, "y"),
     build: (m, inner) => ({ type: "link", href: m[2] ?? "", children: inner(m[1] ?? ""), masked: true }),
   },
-  { pattern: /https?:\/\/[^\s<>)]+/, build: (m) => ({ type: "link", href: m[0], children: [{ type: "text", value: m[0] }] }) },
-  { pattern: new RegExp(String.raw`\*\*${until(String.raw`\*\*`)}`), build: (m, inner) => ({ type: "bold", children: inner(m[1] ?? "") }) },
-  { pattern: new RegExp(`__${until("__")}`), build: (m, inner) => ({ type: "underline", children: inner(m[1] ?? "") }) },
-  { pattern: new RegExp(`~~${until("~~")}`), build: (m, inner) => ({ type: "strike", children: inner(m[1] ?? "") }) },
-  { pattern: new RegExp(String.raw`\*${until(String.raw`\*`)}`), build: (m, inner) => ({ type: "italic", children: inner(m[1] ?? "") }) },
-  { pattern: new RegExp(String.raw`(?<!\w)_${until("_")}(?!\w)`), build: (m, inner) => ({ type: "italic", children: inner(m[1] ?? "") }) },
+  // Discord leaves a full stop or a comma out of the address, and doesn't show the <> that turn its preview off.
+  { pattern: /https?:\/\/[^\s<>)]*[^\s<>).,:;"'\]]/y, build: (m) => bareLink(m[0]) },
+  { pattern: /<(https?:\/\/[^\s<>]+)>/y, build: (m) => bareLink(m[1] ?? "") },
+  { pattern: new RegExp(String.raw`\*\*${until(String.raw`\*\*`, String.raw`\*`)}`, "y"), build: (m, inner) => ({ type: "bold", children: inner(m[1] ?? "") }) },
+  { pattern: new RegExp(`__${until("__", "_")}`, "y"), build: (m, inner) => ({ type: "underline", children: inner(m[1] ?? "") }) },
+  { pattern: new RegExp(`~~${until("~~", "_")}`, "y"), build: (m, inner) => ({ type: "strike", children: inner(m[1] ?? "") }) },
+  // A star with a space on its inside is a star: 2 * 3 * 4.
+  {
+    pattern: /\*(?!\s)((?:\*\*|\\[^\n]|[^\S\n]+(?=[^\s*]|\*\*)|[^\s*\\])+?)\*(?!\*)/y,
+    build: (m, inner) => ({ type: "italic", children: inner(m[1] ?? "") }),
+  },
+  { pattern: /(?<!\w)_((?:__|\\[^\n]|[^_\\\n])+?)_(?!\w)/y, build: (m, inner) => ({ type: "italic", children: inner(m[1] ?? "") }) },
 ];
+
+/** What starts at this place in the text. Only ** and *, or __ and _, can both fit: then Discord takes the longest. */
+function findAt(text: string, at: number): { match: RegExpExecArray; build: Build } | null {
+  let found: { match: RegExpExecArray; build: Build } | null = null;
+  for (const { pattern, build } of RULES) {
+    pattern.lastIndex = at;
+    const match = pattern.exec(text);
+    if (match && (!found || match[0].length > found.match[0].length)) found = { match, build };
+  }
+  return found;
+}
 
 /**
  * Markdown first, placeholders inside what is left, so **Welcome to
  * [server.name]** is bold with a chip in it. `keys` are the variables there are.
  */
 export function parseRichText(text: string, keys: readonly string[] = []): RichNode[] {
-  if (!text) return [];
   const inner = (part: string) => parseRichText(part, keys);
-  let first: { match: RegExpExecArray; rule: (typeof RULES)[number] } | null = null;
-  for (const rule of RULES) {
-    const match = rule.pattern.exec(text);
-    if (match && (first === null || match.index < first.match.index)) first = { match, rule };
+  const nodes: RichNode[] = [];
+  let plainFrom = 0;
+  let at = 0;
+  while (at < text.length) {
+    const found = findAt(text, at);
+    if (!found) {
+      at += 1;
+      continue;
+    }
+    nodes.push(...tokenize(text.slice(plainFrom, at), keys), found.build(found.match, inner));
+    at += found.match[0].length;
+    plainFrom = at;
   }
-  if (!first) return tokenize(text, keys);
-  const { match, rule } = first;
-  return [...tokenize(text.slice(0, match.index), keys), rule.build(match, inner), ...inner(text.slice(match.index + match[0].length))];
+  return [...nodes, ...tokenize(text.slice(plainFrom), keys)];
 }

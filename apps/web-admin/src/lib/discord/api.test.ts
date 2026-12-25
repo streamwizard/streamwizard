@@ -42,6 +42,7 @@ const role = (id: string, position: number, overrides: Partial<DiscordRole> = {}
 });
 
 beforeEach(() => {
+  env.DISCORD_BOT_TOKEN = "test";
   roles = [role(GUILD, 0), role("live", 1), role("bot", 5, { permissions: MANAGE_ROLES, managed: true }), role("top", 9)];
   staleRoles = null;
   botRoleIds = ["bot"];
@@ -79,6 +80,12 @@ test("everyone, a role of an integration and one that is gone can't be picked", 
   for (const id of [GUILD, "bot", "gone"]) {
     await expect(assertRoleAssignable(id)).rejects.toThrow("doesn't exist in the server anymore");
   }
+});
+
+test("the token says who the bot is when DISCORD_CLIENT_ID isn't set", async () => {
+  Object.assign(env, { DISCORD_BOT_TOKEN: `${Buffer.from(BOT).toString("base64")}.made.up`, DISCORD_CLIENT_ID: undefined });
+  await expect(assertRoleAssignable("top")).rejects.toThrow("The bot can't give out @role top.");
+  await assertRoleAssignable("live");
 });
 
 test("without the bot's own id only the role itself is checked", async () => {

@@ -44,13 +44,13 @@ describe("ConnectTwitch", () => {
     expect(html).toContain(">Post<");
     expect(html).toContain('value="https://streamwizard.test/discord/link"');
     expect(html).toContain("Nobody in this server is connected yet.");
-    expect(html).not.toContain("Take away");
+    expect(html).not.toContain("Take out of Discord");
   });
 
   test("a message that is there can be posted again and taken away", async () => {
     const html = await connect(CHANNEL, 1);
     expect(html).toContain(">Post again<");
-    expect(html).toContain(">Take away<");
+    expect(html).toContain(">Take out of Discord<");
     expect(html).toContain("1 member of this server is connected.");
   });
 });

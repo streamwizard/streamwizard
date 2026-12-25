@@ -37,9 +37,9 @@ function discordFailure(error: unknown, { what, needs, check, refusals }: Failur
     throw new StepError(`Discord didn't allow ${what}. The StreamWizard bot needs ${needs}.`, false, { cause: error });
   }
   if (error instanceof DiscordUnknownGuildError) {
-    throw new StepError("The StreamWizard bot isn't in that Discord server anymore. Add it again on your Discord page.", false, { cause: error });
+    throw new StepError("The StreamWizard bot isn't in that Discord server any more. Add it again on your Discord page.", false, { cause: error });
   }
-  if (error instanceof DiscordNotFoundError) throw new StepError(`Discord doesn't know it anymore, so ${what} didn't work.`, false, { cause: error });
+  if (error instanceof DiscordNotFoundError) throw new StepError(`Discord doesn't know it any more, so ${what} didn't work.`, false, { cause: error });
   if (error instanceof DiscordRefusedError) throw new StepError(refusals?.[error.code] ?? [`Discord refused ${what}.`, check].filter(Boolean).join(" "), false, { cause: error });
   throw error;
 }

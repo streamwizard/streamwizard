@@ -61,7 +61,7 @@ describe("the server", () => {
 
   test("shows with one when the step is set to one that's gone", () => {
     const html = panel(joined("100000000000009999"), discord(home));
-    expect(html).toContain("Hidden or deleted");
+    expect(html).toContain("Server not found");
     expect(html).toContain("stays set until you pick another one");
   });
 });
@@ -73,7 +73,7 @@ describe("a channel", () => {
 
   test("that's gone stays set and says so", () => {
     const html = panel(post("100000000000000999"), discord(home));
-    expect(html).toContain("Hidden or deleted");
+    expect(html).toContain("Hidden or deleted channel");
     expect(html).toContain("stays set until you pick another one");
   });
 

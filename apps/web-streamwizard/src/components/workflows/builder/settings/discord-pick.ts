@@ -60,7 +60,8 @@ export function savedPick(id: string, { kind, servers, assignable }: DiscordPick
   if (found) return assignable && found.notAllowed ? { label: null, notice: found.notAllowed, wrong: true } : FINE;
   if (servers.some((server) => server.problem !== null))
     return { label: `Your saved ${kind}`, notice: `The ${kind} you picked is still set.`, wrong: false };
-  return { label: "Hidden or deleted", notice: GONE[kind], wrong: true };
+  // The bot sees every role, so one that is missing is gone.
+  return { label: kind === "role" ? "Deleted role" : `Hidden or deleted ${kind}`, notice: GONE[kind], wrong: true };
 }
 
 /** Why a server's channels or roles aren't in the list, a sentence per server. */

@@ -26,6 +26,7 @@ export function TakeDownMessage({ guildId, message: { id, name, times }, ...ques
     >
       The bot deletes it in the channel. It stays here as a draft, so you can change it and post it again.
       {times.some(({ enabled }) => enabled) && " It still goes out by itself at the times you set. Switch those off if you don't want that."}
+      {times.some(({ lastRunAt }) => lastRunAt !== null) && " What it already sent by itself stays in the channel."}
     </AskFirst>
   );
 }

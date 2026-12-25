@@ -91,4 +91,9 @@ export const botMay = (channelId: string, ...permissions: bigint[]) => ({
   [`GET /channels/${channelId}/permissions/member/${BOT}`]: () => Response.json({ permissions: combinePermissions(permissions).toString() }),
 });
 
+/** The same for the server as a whole. */
+export const botMayInServer = (...permissions: bigint[]) => ({
+  [`GET /guilds/${GUILD}/permissions/member/${BOT}`]: () => Response.json({ permissions: combinePermissions(permissions).toString() }),
+});
+
 export const refused = (error: string) => ({ success: false as const, error });

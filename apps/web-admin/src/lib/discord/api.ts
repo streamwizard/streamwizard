@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { DiscordApi, type DiscordChannel, type DiscordGuild, type DiscordRole } from "@repo/discord-api";
+import { botUserIdIn } from "@repo/discord-api/bot-user";
 import { roleManager, whyRoleNotAllowed } from "@repo/discord-api/role-rules";
 import { TtlCache } from "@repo/ttl-cache";
 import { env } from "@/lib/env";
@@ -29,6 +30,9 @@ export function requireDiscordContext(): DiscordContext {
   if (!ctx) throw new Error("Discord isn't configured for web-admin");
   return ctx;
 }
+
+/** The bot's own id, which is the id of its app too. Null when neither the token nor DISCORD_CLIENT_ID says it. */
+export const getBotId = (): string | null => botUserIdIn(env.DISCORD_BOT_TOKEN) ?? env.DISCORD_CLIENT_ID ?? null;
 
 // Two cache layers. The TtlCaches live for the process: channels and roles
 // change rarely, and the ticket page used to fetch both on every poll and
@@ -92,11 +96,11 @@ export const getGuild = cache(async (): Promise<DiscordGuild> => {
 /** Name and avatar for the message builder's preview. Falls back to a plain name: a preview isn't worth failing a page over. */
 export const getBotProfile = cache(async (): Promise<{ name: string; avatarUrl: string | null }> => {
   const fallback = { name: "StreamWizard", avatarUrl: null };
-  const clientId = env.DISCORD_CLIENT_ID;
-  if (!clientId) return fallback;
+  const botId = getBotId();
+  if (!botId) return fallback;
   const profile = await botProfileCache
-    .fetch(clientId, async () => {
-      const user = await requireDiscordContext().api.guilds.getUser(clientId);
+    .fetch(botId, async () => {
+      const user = await requireDiscordContext().api.guilds.getUser(botId);
       if (!user) return null;
       return {
         name: user.global_name ?? user.username,
@@ -136,15 +140,16 @@ export async function assertRole(id: string): Promise<void> {
 
 /**
  * Throws unless the bot can hand out `id`: it needs Manage Roles and a role
- * higher than the target. Skipped when DISCORD_CLIENT_ID isn't set, since the
- * bot's own member record can't be looked up without it.
+ * higher than the target. Skipped when the bot's own id isn't known, since its
+ * member record can't be looked up without it.
  */
 export async function assertRoleAssignable(id: string): Promise<void> {
   const { role, roles } = await requireRole(id);
-  if (!env.DISCORD_CLIENT_ID) return;
+  const botId = getBotId();
+  if (!botId) return;
 
   const { api, guildId } = requireDiscordContext();
-  const [guild, botRoleIds] = await Promise.all([getGuild(), api.members.getRoleIds(env.DISCORD_CLIENT_ID)]);
+  const [guild, botRoleIds] = await Promise.all([getGuild(), api.members.getRoleIds(botId)]);
   if (!botRoleIds) throw new DashboardError("The bot isn't in the server");
 
   const refusal = whyRoleNotAllowed({
@@ -152,7 +157,7 @@ export async function assertRoleAssignable(id: string): Promise<void> {
     role: { ...role, permissions: "0" },
     reservedRoleIds: [],
     guildId,
-    bot: roleManager({ userId: env.DISCORD_CLIENT_ID, roleIds: botRoleIds }, guild, roles),
+    bot: roleManager({ userId: botId, roleIds: botRoleIds }, guild, roles),
   });
   if (refusal === "bot_no_manage_roles") throw new DashboardError("The bot needs the Manage Roles permission to give out roles.");
   if (refusal) {

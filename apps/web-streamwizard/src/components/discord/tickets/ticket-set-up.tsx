@@ -7,6 +7,7 @@ import { Button, Card, Label } from "@repo/ui";
 import { SERVER_TICKET_CATEGORIES } from "@repo/supabase/queries/tickets/server-defaults";
 import { setUpDiscordTickets } from "@/actions/discord/tickets";
 import { ChannelPicker } from "@/components/discord/parts/channel-picker";
+import { GivenRoleWarnings } from "@/components/discord/parts/given-roles";
 import { MoreOptions } from "@/components/discord/rooms/more-options";
 import { StaffRolePicker } from "@/components/discord/rooms/staff-role-pickers";
 import { useActionTransition } from "@/hooks/use-action-transition";
@@ -52,6 +53,7 @@ export function TicketSetUp({ guildId, started }: TicketSetUpProps) {
         <Label htmlFor="ticket-staff">Who answers tickets?</Label>
         <StaffRolePicker id="ticket-staff" value={staffRoleId} onChange={setStaffRoleId} disabled={pending} />
         <p className="text-muted-foreground text-xs">Everybody with this role sees every ticket. Your mod role, for example.</p>
+        <GivenRoleWarnings of="tickets" picked={staffRoleId ? [staffRoleId] : []} />
       </div>
       <div className="space-y-2">
         <Label htmlFor="ticket-channel">Where can people open one?</Label>

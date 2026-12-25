@@ -16,12 +16,14 @@ interface BotTextProps {
   /** In characters. */
   max: number;
   hint?: string;
+  /** Said under the example: when the bot posts something else than that. */
+  note?: string;
   placeholder?: string;
   disabled: boolean;
 }
 
 /** A text the bot posts, with an example of it underneath. */
-export function BotText({ variables, chosen, ...text }: BotTextProps) {
+export function BotText({ variables, chosen, note, ...text }: BotTextProps) {
   return (
     <div className="space-y-2">
       <VariableText {...text} variables={variables.offered} />
@@ -31,6 +33,7 @@ export function BotText({ variables, chosen, ...text }: BotTextProps) {
           <div className="rounded-md px-3 py-2 text-sm" style={{ backgroundColor: DISCORD.chat, color: DISCORD.text, fontFamily: DISCORD.font }}>
             <MessageText text={withSamples(text.value, variables.known, chosen)} />
           </div>
+          {note && <p className="text-muted-foreground text-xs">{note}</p>}
         </figure>
       )}
     </div>

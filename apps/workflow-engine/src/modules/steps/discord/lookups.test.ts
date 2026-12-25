@@ -59,7 +59,7 @@ describe("who somebody is on the other platform", () => {
     }
   });
 
-  test("somebody who left the server a moment ago isn't linked anymore", async () => {
+  test("somebody who left the server a moment ago isn't linked any more", async () => {
     delete discord.state.guilds[MINE]?.members[VIEWER];
     const { services } = discordServices({ linked: [linked([MINE])], servers });
     expect(await inDiscord(services)).toMatchObject({ ok: true, outputs: { linked: false, id: "" } });

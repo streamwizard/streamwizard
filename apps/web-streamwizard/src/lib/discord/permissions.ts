@@ -25,13 +25,13 @@ export const BOT_PERMISSIONS = {
   SendMessages: { label: "Send Messages", neededFor: POSTS },
   EmbedLinks: { label: "Embed Links", neededFor: ["clips", "welcome", "messages", "tickets", "voice"], usedFor: ["alerts", "recap"] },
   AttachFiles: { label: "Attach Files", neededFor: ["tickets"], usedFor: ["welcome", "messages"] },
-  ReadMessageHistory: { label: "Read Message History", neededFor: ["tickets"], usedFor: ["voice", "commands"] },
+  ReadMessageHistory: { label: "Read Message History", neededFor: ["tickets"], usedFor: ["alerts", "clips", "recap", "voice", "commands"] },
   SendMessagesInThreads: { label: "Send Messages in Threads", neededFor: [], usedFor: ["alerts", "clips", "recap", "messages", "commands"] },
   CreatePublicThreads: { label: "Create Public Threads", neededFor: [], usedFor: ["messages", "commands"] },
   // Only for deleting a thread or forum post a workflow made, and for a forum tag that only moderators can use.
   ManageThreads: { label: "Manage Threads", neededFor: [], usedFor: ["commands"] },
   // Only for a ping of @everyone or @here, or of a role that members can't mention themselves.
-  MentionEveryone: { label: "Mention @everyone, @here, and All Roles", neededFor: [], usedFor: ["alerts", "clips", "recap", "messages"] },
+  MentionEveryone: { label: "Mention @everyone, @here, and All Roles", neededFor: [], usedFor: ["alerts", "clips", "recap", "messages", "tickets"] },
   ManageMessages: { label: "Manage Messages", neededFor: [], usedFor: ["tickets", "commands"] },
   PinMessages: { label: "Pin Messages", neededFor: [], usedFor: ["tickets", "voice"] },
   ManageRoles: { label: "Manage Roles", neededFor: ["live_role", "twitch_roles", "join_role", "tickets", "voice"], usedFor: ["messages", "commands"] },

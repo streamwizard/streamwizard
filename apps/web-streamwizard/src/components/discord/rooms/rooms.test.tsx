@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, mock, test } from "bun:test";
 import type { ReactNode } from "react";
 import { renderToReadableStream } from "react-dom/server";
+import { GivenRolesProvider } from "@/components/discord/parts/given-roles";
 import { ServerOptionsProvider } from "@/components/discord/parts/server-options";
 import type { ServerOptions } from "@/lib/discord/picker-options";
 import { FIRST_PANEL } from "@/lib/discord/tickets/panel";
@@ -34,7 +35,12 @@ const READY: ServerOptions = {
 const UNREAD: ServerOptions = { status: "unread", text: "Discord didn't answer." };
 
 async function draw(node: ReactNode, options: ServerOptions = READY): Promise<string> {
-  const stream = await renderToReadableStream(<ServerOptionsProvider options={Promise.resolve(options)}>{node}</ServerOptionsProvider>);
+  const page = (
+    <ServerOptionsProvider options={Promise.resolve(options)}>
+      <GivenRolesProvider given={Promise.resolve([])}>{node}</GivenRolesProvider>
+    </ServerOptionsProvider>
+  );
+  const stream = await renderToReadableStream(page);
   await stream.allReady;
   return (await new Response(stream).text()).replaceAll("&#x27;", "'").replaceAll("&quot;", '"').replace(/<!--.*?-->/g, "");
 }

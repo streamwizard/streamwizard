@@ -5,6 +5,7 @@ import { Copy } from "lucide-react";
 import { toast } from "sonner";
 import { Button, Card, IconButton, Input, Label } from "@repo/ui";
 import { placeDiscordLinkMessage } from "@/actions/discord/roles";
+import { TAKE_DOWN } from "@/components/discord/messages/take-down-message";
 import { ChannelPicker } from "@/components/discord/parts/channel-picker";
 import { useActionTransition } from "@/hooks/use-action-transition";
 import { requestOrFail } from "@/lib/actions/guard-request";
@@ -98,7 +99,7 @@ function LinkMessage({ guildId, channelId }: Pick<ConnectTwitchProps, "guildId" 
               disabled={pending}
               onClick={() => place(null, "The message is gone. Everybody who connected stays connected.")}
             >
-              Take away
+              {TAKE_DOWN}
             </Button>
           )}
         </div>

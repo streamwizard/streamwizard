@@ -7,6 +7,7 @@ import { SettingRow } from "@repo/ui/components/discord/setting-row";
 import { placeholderFor, TICKET_CHANNEL_NAME_MAX, TICKET_CHANNEL_VARIABLES } from "@repo/discord-message";
 import { TICKET_LIMIT_MAX } from "@repo/supabase/queries/tickets/config";
 import { ChannelPicker } from "@/components/discord/parts/channel-picker";
+import { GivenRoleWarnings } from "@/components/discord/parts/given-roles";
 import { StaffRolesPicker } from "@/components/discord/rooms/staff-role-pickers";
 import { asChannelName, exampleTicketChannel } from "@/lib/discord/tickets/channel-name";
 import { SLOW_MODE_CHOICES, WAIT_CHOICES } from "@/lib/discord/tickets/limits";
@@ -70,6 +71,7 @@ export function SubjectOptions({ id, draft, change, team, disabled }: SubjectOpt
         <SettingRow htmlFor={id("ping")} label="Who gets a ping" hint="When a ticket opens, or somebody asks to close it. Leave it empty to ping your team.">
           <StaffRolesPicker id={id("ping")} value={draft.pingRoleIds} disabled={disabled} onChange={(pingRoleIds) => change({ pingRoleIds })} />
         </SettingRow>
+        <GivenRoleWarnings of="tickets" picked={draft.staffRoleIds} />
         <RoleWarnings
           find={(now) => answeringWarnings({ team: team.staffRoleId, staff: draft.staffRoleIds, pinged: draft.pingRoleIds, blocked: team.blockedRoleIds }, now)}
         />

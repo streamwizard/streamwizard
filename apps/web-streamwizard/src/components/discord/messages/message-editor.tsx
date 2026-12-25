@@ -53,7 +53,7 @@ function whyNotPost({ name, channelId, message }: MessageDraft): string | null {
 
 /** One message: its name and channel, what it says, and posting it. */
 export function MessageEditor({ guildId, summary, saved, posted, serverName, streamerName, workflowButtons, twitchRoleIds }: MessageEditorProps) {
-  const { id, status } = summary;
+  const { id, status, times } = summary;
   const [refused, setRefused] = useState<Refusal | null>(null);
   const [posting, startPost] = useActionTransition();
   const variables = useMemo(() => messageVariables({ serverName, streamerName }), [serverName, streamerName]);
@@ -100,6 +100,7 @@ export function MessageEditor({ guildId, summary, saved, posted, serverName, str
       <div className="space-y-6">
         <PostCard
           status={status}
+          timed={times.some(({ enabled }) => enabled)}
           url={posted?.url ?? null}
           moves={posted !== null && draft.channelId !== null && draft.channelId !== posted.channelId}
           unsaved={dirty}

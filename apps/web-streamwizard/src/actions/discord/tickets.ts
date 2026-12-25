@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import type { z } from "zod";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { clearProblems } from "@repo/supabase/queries/discord/servers/problems";
-import { createTicketPanel, isPanelNameTaken, listTicketPanels } from "@repo/supabase/queries/discord/servers/ticket-panels";
+import { createTicketPanel, type DiscordTicketPanel, isPanelNameTaken, listTicketPanels } from "@repo/supabase/queries/discord/servers/ticket-panels";
 import { isActiveCategory, listTicketCategories } from "@repo/supabase/queries/tickets/config";
 import { ensureServerTicketDefaults } from "@repo/supabase/queries/tickets/server-defaults";
 import { getTicketSettings, upsertTicketSettings } from "@repo/supabase/queries/tickets/tickets";
@@ -21,20 +21,26 @@ import { type PanelPost, postPanel } from "@/server/discord/tickets/post-panel";
 import { saveTicketSettings } from "@/server/discord/tickets/save-settings";
 import { checkNewRoles } from "@/server/discord/tickets/subject-rules";
 
+const MAIN_PANEL = "Main panel";
+
+/** By name: a server can have other panels before it in the list. A name counts once per server, whatever its capitals. */
+const findMainPanel = (panels: readonly DiscordTicketPanel[]) => panels.find(({ name }) => name.trim().toLowerCase() === MAIN_PANEL.toLowerCase());
+
 /** The panel this server has, or a first one with every subject on it. Two set-ups at once end up with the same one. */
 async function findFirstPanel(guildId: string): Promise<string> {
-  const [subjects, [there]] = await Promise.all([listTicketCategories(supabaseAdmin, guildId), listTicketPanels(supabaseAdmin, guildId)]);
+  const [subjects, panels] = await Promise.all([listTicketCategories(supabaseAdmin, guildId), listTicketPanels(supabaseAdmin, guildId)]);
+  const there = findMainPanel(panels) ?? panels[0];
   if (there) return there.id;
   try {
     const made = await createTicketPanel(supabaseAdmin, guildId, {
-      name: "Main panel",
+      name: MAIN_PANEL,
       panel: toDesign(FIRST_PANEL, null),
       category_ids: subjects.filter(isActiveCategory).map(({ id }) => id),
     });
     return made.id;
   } catch (error) {
     if (!isPanelNameTaken(error)) throw error;
-    const [made] = await listTicketPanels(supabaseAdmin, guildId);
+    const made = findMainPanel(await listTicketPanels(supabaseAdmin, guildId));
     if (!made) throw error;
     return made.id;
   }
@@ -100,6 +106,8 @@ export async function saveDiscordTicketSettings(input: z.input<typeof ticketSett
       const newRole = staffRoleId !== saved?.staff_role_id;
       if (newRole) await checkRole(server, staffRoleId);
       await checkNewRoles(server, blockedRoleIds, saved?.blocked_role_ids);
+      // Then it makes one in Discord.
+      if (discordCategoryId === null) countSend(guildId);
       const place = await placeForTickets(server, discordCategoryId, saved?.category_id ?? null);
 
       return saveTicketSettings(

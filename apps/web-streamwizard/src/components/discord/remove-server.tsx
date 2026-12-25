@@ -20,6 +20,10 @@ import { useActionTransition } from "@/hooks/use-action-transition";
 import type { DiscordResult } from "@/lib/discord/results";
 import { DISCORD_HOME } from "@/lib/discord/tabs";
 
+/** Also for a server the bot already left. */
+const WHAT_GOES =
+  "Everything we saved about this server goes: settings, messages, tickets with their files, who came in through which invite link, and the list of viewers who connected Twitch and Discord here. What is posted in Discord stays there. Your workflows stay too, and so does the connection each viewer made, because it also works in other servers. This can't be undone.";
+
 const CHOICES = {
   remove: {
     action: removeDiscordBot,
@@ -33,16 +37,13 @@ const CHOICES = {
   delete: {
     action: deleteDiscordServerData,
     title: "Delete this server's data",
-    text: "The bot leaves, and everything we saved about this server goes: settings, tickets with their files, and who linked their account. This can't be undone.",
+    text: `The bot takes back the roles it gave and leaves your server. ${WHAT_GOES}`,
     question: (server: string) => `Delete everything about ${server}?`,
     button: "Delete everything",
     busy: "Deleting…",
     result: "deleted",
   },
 } as const satisfies Record<string, { result: DiscordResult } & Record<string, unknown>>;
-
-/** For a server the bot already left. */
-const DELETE_ONLY = "Everything we saved about this server goes: settings, tickets with their files, and who linked their account. This can't be undone.";
 
 /** The way out, in every state a server can be in. */
 export function RemoveServer({ guildId, name, botIsIn }: { guildId: string; name: string; botIsIn: boolean }) {
@@ -51,7 +52,7 @@ export function RemoveServer({ guildId, name, botIsIn }: { guildId: string; name
       <h2 className="font-medium">Stop using the bot here</h2>
       <Card className="gap-0 divide-y py-0">
         {botIsIn && <Choice choice="remove" guildId={guildId} name={name} />}
-        <Choice choice="delete" guildId={guildId} name={name} text={botIsIn ? CHOICES.delete.text : DELETE_ONLY} />
+        <Choice choice="delete" guildId={guildId} name={name} text={botIsIn ? CHOICES.delete.text : WHAT_GOES} />
       </Card>
     </section>
   );

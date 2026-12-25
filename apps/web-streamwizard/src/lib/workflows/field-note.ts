@@ -21,5 +21,5 @@ export function fieldNote(definition: WorkflowDefinition, { stepType, field, val
   const inDiscord = config.event === BUTTON_EVENT;
   if (inDiscord ? eventMember(trigger.sample) : eventPerson(trigger.sample)) return null;
   const [from, to] = inDiscord ? ["Twitch", "Discord"] : ["Discord", "Twitch"];
-  return `Coming from ${from} and waiting ${inDiscord ? "in" : "on"} ${to}? They need to have linked their accounts. If they haven't, this goes on as "Time ran out".`;
+  return `Coming from ${from} and waiting ${inDiscord ? "in" : "on"} ${to}? They need to have connected their accounts. If they haven't, this goes on as "Time ran out".`;
 }

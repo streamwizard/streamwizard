@@ -1,7 +1,7 @@
 import {
   DEFAULT_TICKET_MESSAGES,
-  parseTicketMessages,
   replaceVariables,
+  TICKET_INVITATION,
   TICKET_MESSAGE_VARIABLES,
   TICKET_OPENING_VARIABLES,
   type TicketMessageKey,
@@ -73,10 +73,18 @@ export const OPENING_VARIABLES = inOurWords(TICKET_OPENING_VARIABLES, OFFERED_IN
 export const withSamples = (text: string, variables: readonly VariableDefinition[], chosen: Record<string, string> = {}): string =>
   replaceVariables(text, Object.fromEntries(variables.map(({ key, sample }) => [key, chosen[key] ?? sample])));
 
-/** What to store when these texts change. The others stay, and one that is empty or the bot's own isn't stored. */
-export function toStoredTexts(stored: unknown, changed: Partial<Record<TicketMessageKey, string>>): Record<string, string> {
-  const texts = { ...parseTicketMessages(stored), ...changed };
-  return Object.fromEntries(
-    Object.entries(texts).filter(([key, text]) => text !== "" && text !== DEFAULT_TICKET_MESSAGES[key as TicketMessageKey]),
-  );
+/** What the example of a text doesn't show. */
+export function exampleNote(key: TicketMessageKey, text: string): string | undefined {
+  if (key === "closeDm" && text.includes(TICKET_INVITATION)) {
+    return `The bot leaves out "${TICKET_INVITATION}" when they can't open another one, or have to wait for it.`;
+  }
+  // It is the only warning they get.
+  if (key === "closingSoon" && text.trim() !== "" && !text.includes("[close.hours]")) {
+    return `This doesn't say when the ticket closes. Add "${WORDS["close.hours"]?.label}", so nobody is surprised.`;
+  }
+  return undefined;
 }
+
+/** The texts of a form as they are stored. Null for one that is empty or the bot's own: that isn't stored. */
+export const toStoredTexts = (texts: Partial<Record<TicketMessageKey, string>>): Record<string, string | null> =>
+  Object.fromEntries(Object.entries(texts).map(([key, text]) => [key, text === "" || text === DEFAULT_TICKET_MESSAGES[key as TicketMessageKey] ? null : text]));

@@ -12,7 +12,7 @@ import type { DiscordServices } from "./services";
  * streamer's own servers. Somebody like that reads the same as somebody who
  * never linked, and every sentence about them says both.
  */
-export const NOT_LINKED = "They haven't linked Discord and Twitch, or they aren't in your Discord server.";
+export const NOT_LINKED = "They haven't connected Discord and Twitch, or they aren't in your Discord server.";
 
 export type StepPerson = { discordUserId: string | null; twitchUserId: string | null };
 

@@ -1,5 +1,4 @@
-import { DiscordApi, type DiscordAllowedMentions, DiscordMemberNotFoundError, getDiscordChannelMemberPermissions } from "@repo/discord-api";
-import { DiscordPermission, hasPermission } from "@repo/discord-api/permissions";
+import { type DiscordAllowedMentions, whyPingNotAllowed } from "@repo/discord-api";
 import { isSnowflake } from "@repo/schemas/ids";
 import { readPing } from "@repo/workflows/catalog/discord-fields";
 import type { TemplateScope } from "@repo/workflows/variables/resolve";
@@ -23,39 +22,19 @@ type Place = { server: StreamerServer; channelId: string; botId: string | null }
 
 const NOBODY: DiscordAllowedMentions = { parse: [] };
 
-/** Whether whoever added the bot may ping everyone in that channel themselves. The server's owner always may. */
-async function addedByMayPingEveryone({ server, channelId }: Place): Promise<boolean> {
-  if (!server.addedBy) return false;
-  try {
-    if (hasPermission(await getDiscordChannelMemberPermissions(channelId, server.addedBy), DiscordPermission.MentionEveryone)) return true;
-  } catch (error) {
-    if (error instanceof DiscordMemberNotFoundError) return false;
-    throw error;
+/** Why this ping wouldn't work, or null when it does. */
+async function whyNoPing(ping: { kind: "everyone" | "here" } | { kind: "role"; roleId: string }, { server, channelId, botId }: Place): Promise<string | null> {
+  const wanted = ping.kind === "role" ? ping.roleId : ping.kind;
+  switch (await whyPingNotAllowed({ guildId: server.id, channelId, ping: wanted, addedBy: server.addedBy, botId })) {
+    case null:
+      return null;
+    case "role_gone":
+      return "that role isn't in your Discord server";
+    case "adder_may_not":
+      return `the Discord account that added the bot may not ping @${wanted} there itself`;
+    case "bot_may_not":
+      return "the StreamWizard bot needs Mention Everyone in that channel for it";
   }
-  return (await new DiscordApi({ guildId: server.id }).guilds.getGuild()).owner_id === server.addedBy;
-}
-
-async function botMayPing({ channelId, botId }: Place): Promise<boolean> {
-  // Without its id there's nobody to ask about. Discord then decides by itself.
-  if (!botId) return true;
-  return hasPermission(await getDiscordChannelMemberPermissions(channelId, botId), DiscordPermission.MentionEveryone);
-}
-
-/**
- * Why this ping wouldn't work, or null when it does. Discord posts a ping that
- * isn't allowed as plain text and notifies nobody, without an error, so it is
- * looked up first.
- */
-async function whyNoPing(ping: { kind: "everyone" | "here" } | { kind: "role"; roleId: string }, place: Place): Promise<string | null> {
-  if (ping.kind === "role") {
-    // @everyone is in the list as a role with the server's own id.
-    const role = ping.roleId === place.server.id ? undefined : (await new DiscordApi({ guildId: place.server.id }).guilds.listRoles()).find(({ id }) => id === ping.roleId);
-    if (!role) return "that role isn't in your Discord server";
-    if (role.mentionable) return null;
-  } else if (!(await addedByMayPingEveryone(place))) {
-    return `the Discord account that added the bot may not ping @${ping.kind} there itself`;
-  }
-  return (await botMayPing(place)) ? null : "the StreamWizard bot needs Mention Everyone in that channel for it";
 }
 
 /** The ping of a message. One that can't work is left out, so the message itself still goes. */

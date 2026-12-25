@@ -37,7 +37,7 @@ const PERSON_FIELDS: readonly FieldDef[] = [
     input: "select",
     options: [
       { value: "discord", label: "Discord" },
-      { value: "twitch", label: "Twitch, if they linked their accounts" },
+      { value: "twitch", label: "Twitch, if they connected their accounts" },
     ],
   },
   { key: "memberId", label: "Who", input: "discord_user", showWhen: { key: "personFrom", in: ["discord"] } },
@@ -46,7 +46,7 @@ const PERSON_FIELDS: readonly FieldDef[] = [
 
 const ROLE_FIELD: FieldDef = { key: "roleId", label: "Role", input: "discord_role", assignable: true };
 
-const LINKED: OutputDef = { key: "linked", label: "Linked their accounts", type: "boolean" };
+const LINKED: OutputDef = { key: "linked", label: "Connected their accounts", type: "boolean" };
 
 export const discordGiveRole = defineAction({
   ...COMMON,
@@ -72,9 +72,9 @@ export const discordGiveRole = defineAction({
     { key: "days", label: "Take it off after (days)", input: "number", min: 0, max: ROLE_DAYS_MAX, help: "0 leaves it on." },
     {
       key: "notLinked",
-      label: "If they haven't linked their accounts",
+      label: "If they haven't connected their accounts",
       input: "select",
-      options: [{ value: "skip", label: "Skip this step" }, ...WAIT_DAYS.map((days) => ({ value: days, label: `Give it when they link within ${days} days` }))],
+      options: [{ value: "skip", label: "Skip this step" }, ...WAIT_DAYS.map((days) => ({ value: days, label: `Give it when they connect them within ${days} days` }))],
       showWhen: { key: "personFrom", in: ["twitch"] },
     },
   ],
@@ -103,7 +103,7 @@ export const discordLookupMember = defineAction({
   category: "Look up",
   label: "Find a viewer in Discord",
   icon: "user-search",
-  help: "Find the Discord account of a Twitch viewer. Works when they linked the two and are in your Discord server. Changes nothing.",
+  help: "Find the Discord account of a Twitch viewer. Works when they connected the two and are in your Discord server. Changes nothing.",
   config: z.object({
     /** Template that resolves to a Twitch user id. */
     userId: z.string().trim().min(1).max(200),
@@ -119,7 +119,7 @@ export const discordLookupTwitch = defineAction({
   category: "Look up",
   label: "Look up a member on Twitch",
   icon: "user-search",
-  help: "Get facts about a Discord member's Twitch account: if and how long they follow you, and their sub tier. Works when they linked the two. Changes nothing.",
+  help: "Get facts about a Discord member's Twitch account: if and how long they follow you, and their sub tier. Works when they connected the two. Changes nothing.",
   config: z.object({ memberId: DiscordIdOrValueSchema }),
   fields: [{ key: "memberId", label: "Who", input: "discord_user" }],
   outputs: [LINKED, ...(twitchLookupViewer.outputs ?? [])],

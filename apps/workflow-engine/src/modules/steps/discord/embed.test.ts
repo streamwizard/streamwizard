@@ -40,6 +40,16 @@ describe("Discord embeds", () => {
     expect(buildEmbed(embed({}), fill, now)).toBeNull();
   });
 
+  test.each([
+    ["a picture", { imageUrl: "https://cdn.example/a.png" }, { image: { url: "https://cdn.example/a.png" } }],
+    ["a small picture", { thumbnailUrl: "https://cdn.example/t.png" }, { thumbnail: { url: "https://cdn.example/t.png" } }],
+    ["fields", { fields: [{ name: "Viewers", value: "42" }] }, { fields: [{ name: "Viewers", value: "42", inline: false }] }],
+    ["an author", { authorName: "Ann" }, { author: { name: "Ann" } }],
+    ["a footer", { footer: "Bye" }, { footer: { text: "Bye" } }],
+  ])("one with only %s is posted", (_what, config, shown) => {
+    expect(buildEmbed(embed(config), fill, now)).toMatchObject(shown);
+  });
+
   test("the description gives way when the whole embed would pass 6000 characters", () => {
     const built = buildEmbed(embed({ description: "d".repeat(4000), fields: Array.from({ length: 3 }, () => ({ name: "n", value: "v".repeat(1000) })) }), fill, now);
     const total = (built?.description?.length ?? 0) + (built?.fields ?? []).reduce((n, f) => n + f.name.length + f.value.length, 0);

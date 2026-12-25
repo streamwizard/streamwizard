@@ -1,8 +1,6 @@
 "use server";
 
 import type { z } from "zod";
-import { supabaseAdmin } from "@repo/supabase/next/admin";
-import { getTicketSettings } from "@repo/supabase/queries/tickets/tickets";
 import { NO_DAYS, toStoredHours } from "@/lib/discord/tickets/hours";
 import { toStoredTexts } from "@/lib/discord/tickets/texts";
 import { ticketHoursSchema } from "@/schemas/discord/tickets";
@@ -14,13 +12,12 @@ export async function saveDiscordTicketHours(input: z.input<typeof ticketHoursSc
   return discordServerAction(
     input,
     { schema: ticketHoursSchema, tag: "discord.tickets-hours", failed: "Couldn't save that. Try again in a minute." },
-    async (_, { guildId, enabled, timeZone, days, notice }) => {
-      const saved = await getTicketSettings(supabaseAdmin, guildId);
-      return saveTicketSettings(guildId, {
+    async (_, { guildId, enabled, timeZone, days, notice }) =>
+      saveTicketSettings(
+        guildId,
         // Without a single time the bot never says that somebody is away.
-        working_hours: toStoredHours(timeZone, enabled ? days : NO_DAYS),
-        messages: toStoredTexts(saved?.messages, { workingHoursNotice: notice }),
-      });
-    },
+        { working_hours: toStoredHours(timeZone, enabled ? days : NO_DAYS) },
+        { texts: toStoredTexts({ workingHoursNotice: notice }) },
+      ),
   );
 }

@@ -5,7 +5,7 @@ import { asChannelName, exampleTicketChannel } from "./channel-name";
 import { daysInWords, FIRST_DAYS, fromStoredHours, hoursProblem, NO_DAYS, type TeamDays, toStoredHours } from "./hours";
 import { openingProblem, openingText, toOpening } from "./opening";
 import { answeringWarnings, openingWarnings, teamWarnings } from "./role-warnings";
-import { messageVariables, OPENING_VARIABLES, toStoredTexts, withSamples } from "./texts";
+import { exampleNote, messageVariables, OPENING_VARIABLES, toStoredTexts, withSamples } from "./texts";
 
 const ZONE = "Europe/Amsterdam";
 const time = (start: string, end: string) => ({ start, end });
@@ -48,10 +48,13 @@ describe("the hours of the team", () => {
 });
 
 describe("the bot's own texts", () => {
-  test("only what differs is stored, and the texts of other forms stay", () => {
-    const stored = { workingHoursNotice: "Asleep!", closeDm: "Bye" };
-    expect(toStoredTexts(stored, { closeDm: "", staleWarning: "Still there?" })).toEqual({ workingHoursNotice: "Asleep!", staleWarning: "Still there?" });
-    expect(toStoredTexts(stored, { workingHoursNotice: DEFAULT_TICKET_MESSAGES.workingHoursNotice })).toEqual({ closeDm: "Bye" });
+  test("an empty one, and the bot's own, is taken out, and texts of other forms aren't named", () => {
+    expect(toStoredTexts({ closeDm: "", staleWarning: "Still there?" })).toEqual({ closeDm: null, staleWarning: "Still there?" });
+    expect(toStoredTexts({ workingHoursNotice: DEFAULT_TICKET_MESSAGES.workingHoursNotice })).toEqual({ workingHoursNotice: null });
+  });
+
+  test("the reminder that says nothing about closing doesn't say who closes either: that differs per server", () => {
+    expect(DEFAULT_TICKET_MESSAGES.staleWarning).not.toMatch(/staff|team/i);
   });
 
   test("every text the bot starts with can be shown with an example, without a placeholder left", () => {
@@ -63,6 +66,19 @@ describe("the bot's own texts", () => {
 
   test("the example has the hours that are chosen, not made-up ones", () => {
     expect(withSamples("[request.hours] hours, [member.mention]", messageVariables("closeRequest").known, { "request.hours": "72" })).toBe("72 hours, @Wumpus");
+  });
+
+  test("the closing message says that its last sentence isn't always there, as long as it has that sentence", () => {
+    expect(exampleNote("closeDm", DEFAULT_TICKET_MESSAGES.closeDm)).toContain('leaves out "Open a new ticket any time."');
+    expect(exampleNote("closeDm", "Bye!")).toBeUndefined();
+    expect(exampleNote("staleWarning", DEFAULT_TICKET_MESSAGES.staleWarning)).toBeUndefined();
+  });
+
+  test("a reminder that a ticket closes on says so when the hours aren't in it", () => {
+    expect(exampleNote("closingSoon", "Still there?")).toContain("doesn't say when the ticket closes");
+    expect(exampleNote("closingSoon", "It closes in [close.hours] hours.")).toBeUndefined();
+    expect(exampleNote("closingSoon", "")).toBeUndefined();
+    expect(exampleNote("staleWarning", "Still there?")).toBeUndefined();
   });
 
   test("every button puts in something the bot fills in there", () => {
@@ -98,11 +114,11 @@ test("the example of a channel's name is what the bot would make of it", () => {
 
 describe("roles that can't work", () => {
   const roles = [
-    { value: "1", label: "Mods" },
-    { value: "2", label: "Followers" },
-    { value: "3", label: "Subscribers" },
+    { value: "1", label: "Mods", mentionable: false },
+    { value: "2", label: "Followers", mentionable: true },
+    { value: "3", label: "Subscribers", mentionable: false },
   ];
-  const now = (members: Record<string, number> | null = { 1: 2, 2: 40, 3: 5 }) => ({ roles, members });
+  const now = (members: Record<string, number> | null = { 1: 2, 2: 40, 3: 5 }, pingsEveryRole: boolean | null = true) => ({ roles, members, pingsEveryRole });
 
   test("a needed role that nobody has, that is blocked or that is gone, is said by name", () => {
     expect(openingWarnings({ required: ["2"], blocked: [] }, now())).toEqual([]);
@@ -128,5 +144,21 @@ describe("roles that can't work", () => {
     expect(answeringWarnings(picked, now())).toEqual([]);
     expect(answeringWarnings({ ...picked, pinged: ["2"] }, now())).toEqual([expect.stringContaining("Followers gets a ping, but can't see")]);
     expect(answeringWarnings({ ...picked, staff: ["9"], pinged: ["9"] }, now())).toHaveLength(2);
+  });
+
+  test("a role the bot can't ping: the ones of a subject, or the team's when it has none", () => {
+    const cant = now(undefined, false);
+    const mods = expect.stringContaining("Mods doesn't get a ping from the bot");
+    expect(teamWarnings({ staff: "1", blocked: [] }, cant)).toEqual([mods]);
+    expect(teamWarnings({ staff: "2", blocked: [] }, cant)).toEqual([]);
+    const picked = { team: "1", staff: [], pinged: [], blocked: [] };
+    expect(answeringWarnings(picked, cant)).toEqual([mods]);
+    // Followers get the ping then, and nobody else.
+    expect(answeringWarnings({ ...picked, staff: ["2"], pinged: ["2"] }, cant)).toEqual([]);
+    expect(answeringWarnings({ ...picked, pinged: ["3"] }, cant)).toEqual([expect.stringContaining("Subscribers doesn't get a ping")]);
+  });
+
+  test("a bot that may ping every role, or of which Discord didn't say it, is no reason to warn", () => {
+    for (const pingsEveryRole of [true, null]) expect(teamWarnings({ staff: "1", blocked: [] }, now(undefined, pingsEveryRole))).toEqual([]);
   });
 });

@@ -115,17 +115,35 @@ describe("setUpDiscordTickets", () => {
 
   test("a second try goes on from the first: no second panel", async () => {
     row = { staff_role_id: IN_SERVER.role, category_id: IN_SERVER.category };
-    listPanels.mockResolvedValue([{ id: "panel-0" }] as never);
+    listPanels.mockResolvedValue([{ id: "panel-0", name: "Help" }] as never);
     await setUpDiscordTickets({ ...wanted, discordCategoryId: IN_SERVER.category });
     expect(createPanel).not.toHaveBeenCalled();
     expect(publish).toHaveBeenCalledWith(GUILD, "panel-0", { channelId: IN_SERVER.text });
   });
 });
 
+describe("setUpDiscordTickets with panels that are there", () => {
+  const posts = async (...names: string[]) => {
+    listPanels.mockResolvedValue(names.map((name) => ({ id: name, name })) as never);
+    expect(await setUpDiscordTickets(wanted)).toEqual({ success: true, notPosted: null });
+    expect(createPanel).not.toHaveBeenCalled();
+    return publish.mock.calls.at(-1)?.[1];
+  };
+
+  test("posts the main one, wherever it is in the list and however it is written", async () => {
+    expect(await posts("Business", "Main panel")).toBe("Main panel");
+    expect(await posts("Business", " MAIN PANEL")).toBe(" MAIN PANEL");
+  });
+
+  test("without a main one it is the first", async () => {
+    expect(await posts("Business", "Help")).toBe("Business");
+  });
+});
+
 describe("setUpDiscordTickets, more than once", () => {
   test("at the same moment makes one panel: the second posts the one of the first", async () => {
     createPanel.mockImplementation(async () => {
-      listPanels.mockResolvedValue([{ id: "of-the-first", category_ids: ["question"] }] as never);
+      listPanels.mockResolvedValue([{ id: "of-somebody-else", name: "Business" }, { id: "of-the-first", name: "Main panel" }] as never);
       throw { code: "23505", message: "duplicate key value violates unique constraint" };
     });
     expect(await setUpDiscordTickets(wanted)).toEqual({ success: true, notPosted: null });
@@ -195,6 +213,14 @@ describe("saveDiscordTicketSettings", () => {
     expect(await saveDiscordTicketSettings({ ...settings, blockedRoleIds: [IN_SERVER.otherRole, ELSEWHERE] })).toMatchObject({ success: false });
     expect(await saveDiscordTicketSettings({ ...settings, blockedRoleIds: [GUILD] })).toMatchObject({ success: false });
     expect(saveTickets).not.toHaveBeenCalled();
+  });
+
+  test("a new category counts as something sent to this server, the rest of the settings don't", async () => {
+    expect(await saveDiscordTicketSettings({ ...settings, discordCategoryId: null })).toMatchObject({ success: true });
+    while (maySend(GUILD));
+    expect(await saveDiscordTicketSettings({ ...settings, discordCategoryId: null })).toMatchObject({ success: false, error: expect.stringContaining("sent a lot to this server") });
+    expect(streamer.discord.asked().filter((call) => call === MAKE_CHANNEL)).toHaveLength(1);
+    expect(await saveDiscordTicketSettings(settings)).toMatchObject({ success: true });
   });
 
   test("refuses numbers the page doesn't offer", async () => {
