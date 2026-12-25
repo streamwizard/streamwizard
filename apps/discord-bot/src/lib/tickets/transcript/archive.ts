@@ -11,6 +11,7 @@ import { getTicketByChannelId, insertTicketEvent } from "@repo/supabase/queries/
 import { listRepliedTagNames } from "@repo/supabase/queries/tickets/tags";
 import { replaceVariables } from "@repo/discord-message";
 import { guildVariableValues, memberVariableValues } from "@/lib/built-message";
+import { CONTENT_MAX, cutFilledText } from "@/lib/tickets/fit-text";
 import { getOpenTicket, type TrackedTicket } from "@/lib/tickets/ticket-activity";
 import { botPostsRemoved, isPersonsMessage, toArchivedMessage, wroteAsStaff } from "@/lib/tickets/transcript/ticket-transcript";
 import { getTicketConfig } from "@/lib/tickets/config";
@@ -86,7 +87,7 @@ async function autoReplyTags(message: Message<true>, ticket: TrackedTicket): Pro
       if (ticket.repliedTagNames.has(tag.name)) continue;
       ticket.repliedTagNames.add(tag.name);
       await message.channel.send({
-        content: replaceVariables(tag.content, values).slice(0, 2000),
+        content: cutFilledText(replaceVariables(tag.content, values), CONTENT_MAX),
         allowedMentions: { parse: [], users: [message.author.id] },
       });
       await insertTicketEvent(supabase, {

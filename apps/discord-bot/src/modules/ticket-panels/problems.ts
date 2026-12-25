@@ -2,8 +2,7 @@ import { supabase } from "@repo/supabase";
 import { clearProblems, listProblems, reportProblem } from "@repo/supabase/queries/discord/servers/problems";
 
 // What a streamer has to put right before tickets work, by its code in
-// discord_server_problems. The dashboard has its own text per code; these
-// sentences are for staff and for a code the dashboard doesn't know yet.
+// discord_server_problems.
 const DETAILS = {
   no_staff_role: "No role is chosen for the people who answer tickets. Pick one, or nobody can open a ticket.",
   staff_role_gone: "The role of the people who answer tickets was deleted in Discord. Pick another one.",

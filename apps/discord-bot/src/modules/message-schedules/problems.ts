@@ -13,7 +13,7 @@ import { clearProblems, listProblems, reportProblem } from "@repo/supabase/queri
  */
 export type TimedMessageProblem = "channel_gone" | "missing_permission" | "design" | "message_refused" | "not_sent";
 
-/** What fits in the database, for both places it is saved in. */
+/** What fits in the database. */
 const DETAIL_MAX = 500;
 
 /** Takes away what was wrong with a timed message, except what still is. */
@@ -27,8 +27,7 @@ export async function clearOldProblems({ guild_id: guildId, id: subjectId }: Dis
 
 /** Not this time: on to the next moment, and the dashboard says why. `detail` is what the streamer can do about it. */
 export async function giveUpRun(schedule: DiscordMessageSchedule, code: TimedMessageProblem, detail: string): Promise<void> {
-  const reason = detail.slice(0, DETAIL_MAX);
-  await failScheduleRun(supabase, schedule, reason);
-  await reportProblem(supabase, { guildId: schedule.guild_id, feature: "messages", subjectId: schedule.id, code, detail: reason });
+  await failScheduleRun(supabase, schedule);
+  await reportProblem(supabase, { guildId: schedule.guild_id, feature: "messages", subjectId: schedule.id, code, detail: detail.slice(0, DETAIL_MAX) });
   await clearOldProblems(schedule, code);
 }

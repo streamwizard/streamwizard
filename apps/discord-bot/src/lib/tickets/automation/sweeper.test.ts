@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import type { GuildMember } from "discord.js";
 import {
   addRow,
@@ -6,6 +6,7 @@ import {
   BOT_ID,
   db,
   discordError,
+  failure,
   fakeGuild,
   fakeMessage,
   reported,
@@ -17,6 +18,7 @@ import {
 } from "@/lib/tickets/test-support";
 
 const { sweepGuildTickets } = await import("./sweeper");
+const { invalidateTicketConfig } = await import("@/lib/tickets/config");
 
 const NOW = new Date("2026-06-10T12:00:00.000Z");
 const hoursAgo = (hours: number) => new Date(NOW.getTime() - hours * 60 * 60 * 1000).toISOString();
@@ -52,7 +54,7 @@ const ticket = () => db.discord_tickets![0]!;
 beforeEach(resetTicketTest);
 
 describe("closing a quiet ticket", () => {
-  const REMINDED = { last_message_at: hoursAgo(90), stale_warned_at: hoursAgo(25) };
+  const REMINDED = { last_message_at: hoursAgo(90), stale_warned_at: hoursAgo(25), stale_closes_at: hoursAgo(1) };
 
   test("closes when nobody answered the reminder", async () => {
     setUp(REMINDED);
@@ -74,6 +76,31 @@ describe("closing a quiet ticket", () => {
     });
     expect(channel.deleted).toBe(false);
     expect(db.discord_ticket_messages!.map((row) => row.message_id)).toEqual(["m1", "m2"]);
+  });
+
+  test("stays open when they answer while the bot is closing it", async () => {
+    setUp(REMINDED);
+    channel.history.push(fakeMessage("m1", opener, hoursAgo(90)));
+    const { fetch } = server.guild.members;
+    server.guild.members.fetch = ((id: string) => {
+      Object.assign(ticket(), { last_message_at: NOW.toISOString(), stale_warned_at: null });
+      return fetch(id);
+    }) as typeof fetch;
+    expect(await sweepGuildTickets(server.guild, NOW)).toMatchObject({ closed: 0 });
+    expect(channel.deleted).toBe(false);
+  });
+
+  test("stays open when closing is switched off while the bot is at it", async () => {
+    setUp(REMINDED);
+    const { messages } = channel.channel;
+    const { fetch } = messages;
+    messages.fetch = ((options: never) => {
+      Object.assign(db.discord_ticket_settings![0]!, { auto_close_after_hours: null });
+      invalidateTicketConfig(server.guild.id);
+      return fetch.call(messages, options);
+    }) as typeof fetch;
+    expect(await sweepGuildTickets(server.guild, NOW)).toMatchObject({ closed: 0 });
+    expect(ticket().status).toBe("open");
   });
 
   test("a staff reply found later counts as staff's", async () => {
@@ -129,6 +156,70 @@ describe("the reminder", () => {
     await sweepGuildTickets(server.guild, NOW);
     expect(ticket().stale_warned_at).toBeNull();
     expect(reported).toHaveLength(1);
+  });
+
+  const save = (patch: Record<string, unknown>) => {
+    Object.assign(db.discord_ticket_settings![0]!, patch);
+    invalidateTicketConfig(server.guild.id);
+  };
+  const said = () => channel.sent.map(({ content }) => content);
+  const at = (hours: number) => {
+    setSystemTime(NOW.getTime() + hours * 60 * 60 * 1000);
+    return sweepGuildTickets(server.guild);
+  };
+  afterEach(() => void setSystemTime());
+
+  test("says it again before a ticket closes, when closing was off the first time", async () => {
+    setUp(QUIET);
+    save({ auto_close_after_hours: null, messages: { staleWarning: "Still there?", closingSoon: "Closes in [close.hours] hours." } });
+    await at(0);
+    save({ auto_close_after_hours: 24 });
+    expect(await at(500)).toMatchObject({ warned: 1, closed: 0 });
+    expect(await at(523)).toMatchObject({ warned: 0, closed: 0 });
+    expect(said()).toEqual(["Still there?", "Closes in 24 hours."]);
+    expect(await at(524)).toMatchObject({ closed: 1 });
+  });
+
+  test("keeps its word when the time to close is made shorter, and the reason names the real time", async () => {
+    setUp(QUIET);
+    save({ auto_close_after_hours: 72, messages: { autoClosed: "Quiet for [close.hours] hours after the reminder." } });
+    await at(0);
+    save({ auto_close_after_hours: 24 });
+    expect(await at(71)).toMatchObject({ closed: 0 });
+    expect(await at(72)).toMatchObject({ closed: 1 });
+    expect(ticket().close_reason).toBe("Quiet for 72 hours after the reminder.");
+  });
+
+  test("a second one that couldn't be posted is tried again, and a reply stops it", async () => {
+    setUp({ last_message_at: hoursAgo(90), stale_warned_at: hoursAgo(25) });
+    channel.failOnce.send = discordError(50013);
+    expect(await at(0)).toMatchObject({ warned: 0, closed: 0 });
+    expect(ticket()).toMatchObject({ stale_warned_at: null, stale_closes_at: null });
+    Object.assign(ticket(), { last_message_at: NOW.toISOString() });
+    expect(await at(1)).toMatchObject({ warned: 0, closed: 0 });
+  });
+
+  test("counts only once Discord has it, also when the bot stops halfway", async () => {
+    setUp(QUIET);
+    const { send } = channel.channel;
+    await new Promise<void>((stopped) => {
+      channel.channel.send = (() => new Promise(() => stopped())) as typeof send;
+      void at(0);
+    });
+    channel.channel.send = send;
+    expect(await at(25)).toMatchObject({ warned: 1, closed: 0 });
+    expect(await at(48)).toMatchObject({ closed: 0 });
+    expect(await at(49)).toMatchObject({ closed: 1 });
+  });
+
+  test("counts only once Discord has it, also when giving it back fails", async () => {
+    setUp(QUIET);
+    channel.failOnce.send = discordError(50013);
+    let writes = 0;
+    failure.of = (name, action) => (name === "discord_tickets" && action === "update" && ++writes === 2 ? new Error("database is down") : null);
+    await at(0);
+    failure.of = null;
+    expect(await at(25)).toMatchObject({ warned: 1, closed: 0 });
   });
 
   test("isn't tried again for a channel that is gone", async () => {

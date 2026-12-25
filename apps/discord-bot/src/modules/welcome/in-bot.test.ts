@@ -97,16 +97,20 @@ describe("somebody joins a streamer's server", () => {
     /** They aren't in the bot's memory. Only the member list, read after the start, knows them. */
     async function restart(waits: boolean): Promise<void> {
       setUp();
+      bot.servers.get(SERVER)!.members.set(bot.NEWCOMER_ID, []);
+      await readList(waits);
+      expect(client.guilds.cache.get(SERVER)!.members.cache.has(bot.NEWCOMER_ID)).toBe(false);
+      bot.forgetTraces();
+    }
+    /** After a start and every hour. */
+    async function readList(waits: boolean): Promise<void> {
       const { members } = bot.servers.get(SERVER)!;
-      members.set(bot.NEWCOMER_ID, []);
       const page = [...members.keys()].map((id) => bot.memberPayload(SERVER, id, { pending: waits && id === bot.NEWCOMER_ID }));
       const usual = bot.discordAnswers.with;
       bot.discordAnswers.with = (method, path) =>
         path.startsWith(`/guilds/${SERVER}/members?`) && path.endsWith("after=0") ? Response.json(page) : (usual?.(method, path) ?? null);
       await syncServer(client.guilds.cache.get(SERVER)!);
       await bot.settle();
-      expect(client.guilds.cache.get(SERVER)!.members.cache.has(bot.NEWCOMER_ID)).toBe(false);
-      bot.forgetTraces();
     }
     const change = async (patch: Record<string, unknown>) => {
       bot.gateway("GUILD_MEMBER_UPDATE", bot.memberPayload(SERVER, bot.NEWCOMER_ID, patch));
@@ -127,6 +131,19 @@ describe("somebody joins a streamer's server", () => {
       expect(bot.sent).toEqual([]);
       await change({ pending: false, nick: "New" });
       expect(posted).toHaveLength(1);
+    });
+
+    test("they don't get them again after an outage, which empties the bot's memory", async () => {
+      setUp();
+      await join({ pending: true });
+      await readList(true);
+      await change({ pending: false });
+      expect(posted).toHaveLength(1);
+      bot.gateway("GUILD_DELETE", { id: SERVER, unavailable: true });
+      bot.gateway("GUILD_CREATE", { ...bot.serverPayload(SERVER), members: [bot.memberPayload(SERVER, bot.BOT_ID)] });
+      await bot.settle();
+      await change({ pending: false, nick: "New" });
+      expect(bot.sent.map(({ method }) => method)).toEqual(["PUT", "POST"]);
     });
 
     test("a change to somebody who was through already is no arrival", async () => {

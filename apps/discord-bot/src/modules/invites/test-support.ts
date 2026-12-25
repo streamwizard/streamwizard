@@ -148,12 +148,12 @@ export class FakeServer {
    */
   private saveCrowd(crowd: InviteCrowd): void {
     const inLinks = [...crowd.links.values()].reduce((sum, people) => sum + people, 0);
-    if (inLinks !== crowd.joinedAt.length) throw new Error(`${inLinks} people in links, and ${crowd.joinedAt.length} joined`);
+    if (inLinks === 0 || inLinks > crowd.joinedAt.length) throw new Error(`${inLinks} people in links, and ${crowd.joinedAt.length} joined`);
     const moments = new Set(crowd.joinedAt.map(Number));
     const joins = this.saved.filter((join) => join.code === null && !this.inCrowd.has(join) && moments.has(+join.joinedAt));
     if (joins.length !== crowd.joinedAt.length) return;
     const [[code] = [null], ...others] = crowd.links;
-    if (others.length === 0) return joins.forEach((join) => (join.code = code));
+    if (others.length === 0 && inLinks === joins.length) return joins.forEach((join) => (join.code = code));
     for (const join of joins) this.inCrowd.add(join);
     this.crowds.push({ ...crowd, people: joins.map((join) => join.discordUserId) });
   }

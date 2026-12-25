@@ -49,6 +49,7 @@ export async function findOpeningProblem(guild: Guild, settings: Settings, categ
 /** Whether a posted panel is still in Discord. One the bot may not look at counts as there. Throws when Discord didn't say. */
 export async function isPosted(guild: Guild, channelId: string, messageIds: readonly string[]): Promise<boolean> {
   const channel = await findOldChannel(guild, channelId);
+  if (channel === "hidden") return true;
   // Its last message has the button.
   const last = messageIds.at(-1);
   if (!channel || last === undefined) return false;

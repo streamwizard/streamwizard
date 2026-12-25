@@ -14,7 +14,7 @@ const link = (code: string, uses: number, extra: Partial<Link> = {}): Link => ({
 });
 const list = (...links: Link[]) => new Map(links.map((one) => [one.code, one]));
 const between = (before: Link[], after: Link[], tellsLastUse = true) => {
-  const { seen, usedUp } = usesBetween(list(...before), list(...after), { answeredAt: NOW, tellsLastUse: () => tellsLastUse });
+  const { seen, usedUp } = usesBetween(list(...before), list(...after), { listedAt: NOW - 2000, answeredAt: NOW, tellsLastUse: () => tellsLastUse });
   return { seen: Object.fromEntries(seen), usedUp: Object.fromEntries(usedUp) };
 };
 
@@ -25,6 +25,13 @@ describe("usesBetween", () => {
 
   it("counts every use of a link that is new", () => {
     expect(between([], [link("fresh", 3)])).toEqual({ seen: { fresh: 3 }, usedUp: {} });
+  });
+
+  it("doesn't count the old uses of a link that the list before left out", () => {
+    const made = (ago: number) => ({ createdAt: new Date(NOW - ago).toISOString() });
+    expect(between([], [link("old", 3, made(60_000))]).seen).toEqual({});
+    // Made after that list, or just before it: Discord can be a bit behind.
+    expect(between([], [link("new", 3, made(1000)), link("late", 1, made(3000))]).seen).toEqual({ new: 3, late: 1 });
   });
 
   it("starts from the count of the server's own address instead of counting all of it", () => {

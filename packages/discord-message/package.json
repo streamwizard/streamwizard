@@ -27,6 +27,10 @@
       "types": "./src/welcome.ts",
       "default": "./src/welcome.ts"
     },
+    "./text": {
+      "types": "./src/text.ts",
+      "default": "./src/text.ts"
+    },
     "./assets/themes/*": "./assets/themes/*"
   },
   "scripts": {

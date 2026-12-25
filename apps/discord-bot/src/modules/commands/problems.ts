@@ -2,7 +2,7 @@ import { supabase } from "@repo/supabase";
 import { clearProblems, listProblems, reportProblem } from "@repo/supabase/queries/discord/servers/problems";
 import { TtlCache } from "@repo/ttl-cache";
 
-/** What a streamer sees about the slash commands in their server. The dashboard shows `detail` as it is. */
+/** What a streamer sees about the slash commands in their server. */
 export interface CommandProblem {
   code: "too_many_today" | "command_refused" | "missing_permission";
   /** The name of the command it is about. "" is all of them. */

@@ -3,8 +3,6 @@ import { clearProblems, reportProblem } from "@repo/supabase/queries/discord/ser
 import { TtlCache } from "@repo/ttl-cache";
 
 // What a streamer has to put right, by its code in discord_server_problems.
-// The dashboard has its own text per code; these sentences are for staff and
-// for a code the dashboard doesn't know yet.
 const DETAILS = {
   missing_manage_server:
     "The bot can't see how often each invite link was used, so everybody who joins is counted without a link. Give it Manage Server.",

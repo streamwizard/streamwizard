@@ -323,6 +323,16 @@ describe("the check after a save", () => {
     expect(problems()).toEqual([]);
   });
 
+  test("forgets a bad role once it is put right in Discord, with the button still there", async () => {
+    saveDesign(SERVER, design(ids.managerRole).message);
+    await checkRoleButtons(guild(), LIVE_ROLE);
+    expect(problems()).toHaveLength(1);
+
+    gateway("GUILD_ROLE_UPDATE", { guild_id: SERVER, role: rolePayload(ids.managerRole, 0n) });
+    await checkRoleButtons(guild(), LIVE_ROLE);
+    expect(problems()).toEqual([]);
+  });
+
   test("leaves the problems of timed messages alone", async () => {
     rowsOf("discord_server_problems").push({
       guild_id: SERVER,

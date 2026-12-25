@@ -7,7 +7,7 @@ import { handleCategoryPick, handleCreate } from "@/lib/tickets/open/open";
 import { categoriesOnPanel } from "@/modules/ticket-panels/panel-content";
 import { panelControlIds, parsePanelControlId } from "@/modules/ticket-panels/panel-ids";
 
-const PANEL_GONE = "This panel isn't in use anymore. Ask the team of this server where to open a ticket now.";
+const PANEL_GONE = "This panel isn't in use any more. Ask the team of this server where to open a ticket now.";
 
 /**
  * A button or menu under a ticket panel, and the question which category it is

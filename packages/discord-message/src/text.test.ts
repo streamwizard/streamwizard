@@ -44,6 +44,10 @@ describe("oneLine", () => {
     expect(escapeMarkdown("- a\n> b")).toBe("\\- a\n\\> b");
   });
 
+  test("has no control characters, which nobody sees and Discord may take out", () => {
+    expect(oneLine("disc\u0001ord.gg/koala\u0000 \u009fnow\u007f", 100)).toBe("disc ord.gg/koala now");
+  });
+
   test("a web address keeps working: Discord takes a backslash in it as part of the address", () => {
     expect(oneLine("_new_ https://youtu.be/Ab_c*d_e now_", 100)).toBe("\\_new\\_ https://youtu.be/Ab_c*d_e now\\_");
   });

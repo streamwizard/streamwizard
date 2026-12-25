@@ -210,6 +210,18 @@ describe("the commands of workflows", () => {
     expect(problems()).toEqual([]);
   });
 
+  test("leaves the open problems of other features alone", async () => {
+    const theirs = { guild_id: streamer, feature: "alerts", code: "channel_gone", subject_id: "a-target", last_seen_at: new Date().toISOString() };
+    rowsOf("discord_server_problems").push(theirs);
+    workflows = [workflow("bad")];
+    discord.refuses.add("bad");
+    await start();
+    expect(problems()).toHaveLength(1);
+    await save(() => (workflows = []));
+    expect(problems()).toEqual([]);
+    expect(rowsOf("discord_server_problems").filter(({ feature }) => feature === "alerts")).toEqual([theirs]);
+  });
+
   test("a change that Discord refuses leaves the command as it was", async () => {
     workflows = [workflow("vote")];
     await start();

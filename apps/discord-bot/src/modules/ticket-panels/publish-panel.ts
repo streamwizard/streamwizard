@@ -17,7 +17,7 @@ import { clearPanelProblems } from "@/modules/ticket-panels/problems";
 // up to date, and takes it away. The row in discord_ticket_panels holds the
 // design, the categories and which messages in Discord are its.
 
-const BUSY = refuse("busy", "This panel is being posted right now. Give it a moment.");
+const BUSY = refuse("busy", "The bot is still busy with this panel. Give it a moment.");
 const GONE = refuse("not_found", "That panel was deleted. Reload the page.");
 
 const alone = createOneAtATime();

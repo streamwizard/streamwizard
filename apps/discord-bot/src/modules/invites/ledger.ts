@@ -20,7 +20,7 @@ export interface DecidedJoin extends Joiner {
 /** What one look at Discord's list settled. */
 export interface LookResult {
   decided: DecidedJoin[];
-  /** The people of this look who are saved without a link, when it is clear how many of them each link brought in. */
+  /** The people of this look who are saved without a link, when it is clear how many of them came through one. */
   crowd: InviteCrowd | null;
   /** Links that weren't on the list before and that nobody told us about. */
   found: Link[];
@@ -48,6 +48,8 @@ const GONE_BEFORE_MS = EVENT_LATE_MS;
 export class InviteLedger {
   /** The last list from Discord, or null when there is nothing to compare with. */
   private links: Map<string, Link> | null = null;
+  /** When that list was asked for. */
+  private listedAt = 0;
   private looks: Look[] = [];
   private people: Waiting[] = [];
   /** Links Discord told us about, with when: newer than a list that was asked for before that. */
@@ -94,7 +96,8 @@ export class InviteLedger {
 
   /** The link stays in the comparison for now: its last use can be what took it off the list. */
   linkDeleted(code: string, at: number): void {
-    if (this.links?.has(code)) this.deletedAt.set(code, at);
+    // Also of a link we don't know: that it was made can be told after this.
+    if (this.links) this.deletedAt.set(code, at);
   }
 
   /** A new list from Discord. It becomes what the next one is compared with. */
@@ -108,12 +111,19 @@ export class InviteLedger {
       (link) => !list.has(link.code) && (this.madeAt.get(link.code) ?? -Infinity) >= askedAt,
     );
     const after = new Map([...list, ...newer.map((link) => [link.code, link] as const)]);
+    // A count never goes down. When this list is an older one, the next must not count the same use again.
+    for (const [code, link] of after) {
+      const known = before?.get(code)?.uses ?? 0;
+      if (known > link.uses) after.set(code, { ...link, uses: known });
+    }
+    const listedAt = this.listedAt;
     this.links = after;
+    this.listedAt = askedAt;
     for (const code of this.madeAt.keys()) if (list.has(code) || !after.has(code)) this.madeAt.delete(code);
     for (const code of this.deletedAt.keys()) if (!after.has(code)) this.deletedAt.delete(code);
 
     if (!before) return this.startFrom(askedAt);
-    this.looks.push({ askedAt, answeredAt, ...usesBetween(before, after, { answeredAt, tellsLastUse }) });
+    this.looks.push({ askedAt, answeredAt, ...usesBetween(before, after, { listedAt, answeredAt, tellsLastUse }) });
     return { ...this.settle(), found: [...list.values()].filter((link) => !before.has(link.code)) };
   }
 
@@ -165,7 +175,7 @@ export class InviteLedger {
     this.people = this.people.filter((one) => !inTime.includes(one));
     return {
       decided: inTime.flatMap((one, index) => (one.written ? [] : [decided(one, decision.codes[index] ?? null)])),
-      crowd: decision.explained ? crowdOf(inTime, decision) : null,
+      crowd: crowdOf(inTime, decision),
       short: !decision.explained && seen < inTime.length,
     };
   }
@@ -190,7 +200,7 @@ function crowdOf(people: readonly Waiting[], { codes, crowd }: Extract<JoinDecis
     // Their link is clear by now, but they are saved without it.
     if (code !== null) links.set(code, (links.get(code) ?? 0) + 1);
   });
-  return joinedAt.length > 0 ? { joinedAt, links } : null;
+  return links.size > 0 ? { joinedAt, links } : null;
 }
 
 const decided = ({ discordUserId, joinedAt, leftAt, sameMoment }: Waiting, code: string | null): DecidedJoin => ({

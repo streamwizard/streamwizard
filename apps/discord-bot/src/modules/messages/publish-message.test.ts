@@ -208,6 +208,59 @@ describe("Discord stops halfway", () => {
     messageAnswers.with = () => fault();
     expect(await publish()).toMatchObject({ code: "other" });
   });
+
+  describe("while the old one still has to go", () => {
+    const idsOf = (channelId: string) => postsIn(channelId).map(({ id }) => id);
+    const nameOf = (channelId: string) => guild().channels.cache.get(channelId)!.name;
+
+    beforeEach(async () => {
+      save(designOfTwo("One", "Two"));
+      await publish();
+    });
+
+    test.each([
+      ["Discord doesn't answer", () => fault(), "other"],
+      ["Discord doesn't take the new one", () => refusal(400, 50035), "design"],
+    ])("one that can't move because %s stays where it is, and the next try moves it", async (_why, answer, code) => {
+      const before = idsOf(general);
+      messageAnswers.with = (method) => (method === "POST" ? answer() : null);
+      const result = await publish(second);
+      expect(result).toMatchObject({ ok: false, code });
+      expect(result.ok ? "" : result.error).toEndWith(`Nothing changed in #${nameOf(general)}.`);
+      expect(idsOf(general)).toEqual(before);
+      expect(row()).toMatchObject({ channel_id: general, message_ids: before });
+
+      messageAnswers.with = null;
+      expect(await publish(second)).toMatchObject({ ok: true });
+      expect([textsIn(general), textsIn(second)]).toEqual([[], ["One", "Two"]]);
+    });
+
+    test("one that has to be posted again in the same channel isn't there twice after the next try", async () => {
+      const [first] = idsOf(general);
+      deletePosts(general, 1);
+      messageAnswers.with = (_method, path) => (path.endsWith(`/${first}`) ? null : fault());
+      expect(await publish()).toMatchObject({ ok: false });
+
+      messageAnswers.with = null;
+      expect(await publish()).toMatchObject({ ok: true });
+      expect(textsIn(general)).toEqual(["One", "Two"]);
+      expect(await takeDown()).toEqual({ ok: true });
+      expect(textsIn(general)).toEqual([]);
+    });
+
+    test("a part that got to the new channel goes again, or it says where that is", async () => {
+      const failsOnTwo = (body: { embeds?: { description?: string }[] }) => (body.embeds?.[0]?.description === "Two" ? fault() : null);
+      messageAnswers.with = (_method, _path, body) => failsOnTwo(body);
+      expect(await publish(second)).toMatchObject({ ok: false, code: "other" });
+      expect([textsIn(general), textsIn(second)]).toEqual([["One", "Two"], []]);
+
+      messageAnswers.with = (method, _path, body) => (method === "DELETE" ? refusal(403, 50001) : failsOnTwo(body));
+      const result = await publish(second);
+      expect(result.ok ? "" : result.error).toEndWith(`A part of the new one is in #${nameOf(second)}. Delete that part yourself in Discord.`);
+      expect(textsIn(second)).toEqual(["One"]);
+      expect(row()).toMatchObject({ channel_id: general, message_ids: idsOf(general) });
+    });
+  });
 });
 
 test("a post that couldn't be saved says that it is there", async () => {
@@ -258,6 +311,15 @@ describe("taking it out of Discord", () => {
     messageAnswers.with = () => refusal(403, 50001);
     expect(await takeDown()).toMatchObject({ ok: false, code: "channel" });
     expect(row()).toEqual(before);
+  });
+
+  test("isn't done either when its channel exists, but the bot may not know it", async () => {
+    const hidden = `${GUILD}77`;
+    save(saved, { channel_id: hidden, message_ids: ["1"] });
+    bot.discordAnswers.with = () => refusal(403, 50001);
+    expect(await takeDown()).toMatchObject({ ok: false, code: "channel" });
+    expect(await publish()).toMatchObject({ ok: false, code: "channel" });
+    expect(row()).toMatchObject({ channel_id: hidden, message_ids: ["1"] });
   });
 
   test("waits for nothing that is being posted: one of the two is told to try again", async () => {

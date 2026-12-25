@@ -58,7 +58,6 @@ export function addPanel(guildId: string, patch: Row = {}): Row {
     category_ids: [categoryIdIn(guildId, "bug"), categoryIdIn(guildId, "question")],
     channel_id: null,
     message_ids: [],
-    position: 0,
     ...patch,
   };
   rowsOf("discord_ticket_panels").push(row);

@@ -217,7 +217,7 @@ describe("what a panel offers", () => {
     addPanel(OTHER_GUILD);
     dropServerCaches(OTHER_GUILD);
     expect(await open(GUILD, `ticket-panel:${panelIdIn(OTHER_GUILD)}:bug`)).toBeUndefined();
-    expect(lastAnswer()).toContain("isn't in use anymore");
+    expect(lastAnswer()).toContain("isn't in use any more");
   });
 
   test("isn't guessed when the database is away", async () => {

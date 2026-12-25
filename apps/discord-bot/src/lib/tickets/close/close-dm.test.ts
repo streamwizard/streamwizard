@@ -73,7 +73,7 @@ test("a long closing text leaves room for the question that belongs to the ratin
   ticket.close_reason = "x".repeat(2000);
   const { content } = await closingDm();
   expect(content).toHaveLength(2000);
-  expect(content).toEndWith("x\n\nHow did we do?");
+  expect(content).toEndWith("x…\n\nHow did we do?");
 });
 
 test("the member's copy by DM leaves out a message that was deleted", async () => {

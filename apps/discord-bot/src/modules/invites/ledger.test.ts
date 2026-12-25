@@ -74,6 +74,35 @@ describe("InviteLedger", () => {
     expect(answers(look(ledger, 62_000, link("bio")).decided)).toEqual([["ann", null]]);
   });
 
+  it("doesn't give somebody a link that was deleted long before, when Discord tells that before it tells that the link was made", () => {
+    const ledger = new InviteLedger();
+    look(ledger, 0, link("bio"));
+    ledger.linkDeleted("once", T + 5000);
+    ledger.linkMade(link("once", 0, 1), T + 5100);
+    ledger.join(person("ann"), T + 60_000);
+    expect(answers(look(ledger, 61_100, link("bio")).decided)).toEqual([["ann", null]]);
+  });
+
+  it("counts a use once when Discord answers with an older list in between", () => {
+    const ledger = new InviteLedger();
+    look(ledger, 0, link("bio", 5));
+    ledger.join(person("ann"), T + 10_000);
+    expect(answers(look(ledger, 11_100, link("bio", 6)).decided)).toEqual([["ann", "bio"]]);
+    look(ledger, 20_000, link("bio", 5));
+    // Bob has no link, and the count is only back to what it was.
+    ledger.join(person("bob"), T + 30_000);
+    expect(answers(look(ledger, 31_100, link("bio", 6)).decided)).toEqual([["bob", null]]);
+  });
+
+  it("gives nobody the old uses of a link that one list left out", () => {
+    const ledger = new InviteLedger();
+    const bio = { ...link("bio", 2), createdAt: new Date(T - 60_000).toISOString() };
+    look(ledger, 0, bio, link("panel"));
+    look(ledger, 10_000, link("panel"));
+    for (const name of ["ann", "bob"]) ledger.join(person(name), T + 20_000);
+    expect(look(ledger, 21_100, bio, link("panel"))).toMatchObject({ decided: [{ code: null }, { code: null }], crowd: null });
+  });
+
   it("doesn't take a link for gone that was made while Discord was answering", () => {
     const ledger = new InviteLedger();
     look(ledger, 0, link("bio"));
@@ -125,6 +154,19 @@ describe("InviteLedger", () => {
     expect(look(ledger, 21_100, link("bio", 3), link("panel", 1)).crowd).toBeNull();
     ledger.join(person("eve"), T + 30_000);
     expect(look(ledger, 31_100, link("bio", 3), link("panel", 1)).crowd).toBeNull();
+  });
+
+  it("gives what each link brought in at least when somebody came in without one", () => {
+    const ledger = new InviteLedger();
+    look(ledger, 0, link("bio"), link("panel"));
+    for (const name of ["ann", "bob", "cas", "dee"]) ledger.join(person(name, 10_000 + name.charCodeAt(0)), T + 10_200);
+    const { decided, crowd, short } = look(ledger, 11_300, link("bio", 2), link("panel", 1));
+    expect(answers(decided)).toEqual(["ann", "bob", "cas", "dee"].map((name) => [name, null]));
+    expect(crowd).toEqual({ joinedAt: decided.map((one) => one.joinedAt), links: new Map([["bio", 2], ["panel", 1]]) });
+    expect(short).toBe(true);
+    // Nobody of these two came through a link we can see.
+    for (const name of ["eve", "fay"]) ledger.join(person(name, 30_000), T + 30_000);
+    expect(look(ledger, 31_100, link("bio", 2), link("panel", 1))).toMatchObject({ decided: [{ code: null }, { code: null }], crowd: null });
   });
 
   it("tells how many joined in the same millisecond, whichever look they are in", () => {

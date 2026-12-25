@@ -68,16 +68,16 @@ describe("evenings in a server", () => {
     for (const { really, shown } of numbers) expect(best(really)).toEqual(expect.arrayContaining(best(shown)));
   });
 
-  it("saves no number for a crowd with somebody who came in without a link", async () => {
-    const { score } = await run({ minutes: 20, joins: 0, links: 5, rushes: [{ people: 200, seconds: 20, oneLink: 0.5, noLink: 0.1 }] });
+  it("knows them just as well when some of the raid came in without a link", async () => {
+    const { score, numbers } = await run({ minutes: 20, joins: 5, links: 5, rushes: [{ people: 200, seconds: 20, oneLink: 0.5, noLink: 0.1 }] });
     expect(score).toMatchObject({ wrong: 0, miscounted: 0, missing: 0 });
-    expect(score.unknown - score.counted).toBeGreaterThan(score.joins / 2);
+    for (const { really, shown } of numbers) expect(shown).toEqual(really);
   });
 
   it("counts nobody twice when the bot is replaced in the middle of a raid", async () => {
     const { score, counted } = await run({ minutes: 20, joins: 5, links: 5, deploy: true, rushes: [{ people: 300, seconds: 60, oneLink: 0.4 }] });
     expect(score).toMatchObject({ wrong: 0, miscounted: 0, missing: 0 });
-    expect(counted).toBeGreaterThan(0.1);
+    expect(counted).toBeGreaterThan(0.4);
   });
 
   it("is rarely wrong, not never, when Discord is slower than counted on", async () => {

@@ -109,12 +109,12 @@ describe("many people at once", () => {
     expect(server.score()).toMatchObject({ unknown: 3, counted: 3 });
   });
 
-  it("counts no crowd when somebody in it came in without a link", async () => {
+  it("counts a crowd for its links too when somebody in it came in without one", async () => {
     await begin("bio", "panel");
     for (const code of ["bio", "bio", "panel", null]) server.join(code);
     await clock.run();
-    expect(server.score()).toMatchObject({ unknown: 3, noLink: 1, counted: 0 });
-    expect(server.crowds).toEqual([]);
+    expect(server.score()).toMatchObject({ unknown: 3, noLink: 1, counted: 3, miscounted: 0 });
+    expect(server.crowds.map(({ joinedAt, links }) => [joinedAt.length, Object.fromEntries(links)])).toEqual([[4, { bio: 2, panel: 1 }]]);
   });
 
   it("gets 500 people in 20 seconds with a handful of requests", async () => {

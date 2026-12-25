@@ -207,6 +207,22 @@ describe("the invite tracker in the bot", () => {
     expect(reported).toEqual([]);
   });
 
+  it("counts the use it saw when two people came in together and one of them had no link", async () => {
+    begin();
+    mayManage(true);
+    listed = [invite("bio", 4)];
+    await check();
+    const crowds: unknown[] = [];
+    functions.save_discord_invite_crowd = (args) => crowds.push(args) > 0;
+    const moment = joinedAt();
+    for (const id of [NEWCOMER_ID, OTHER_ID]) joins(id, { joined_at: moment });
+    listed = [invite("bio", 5)];
+    await done();
+    expect(joinRows().map(({ code }) => code)).toEqual([null, null]);
+    expect(crowds).toEqual([{ p_guild_id: guildId, p_joined_at: [moment, moment], p_links: { bio: 1 } }]);
+    expect(reported).toEqual([]);
+  });
+
   it("counts somebody who is back at once as gone and then here", async () => {
     begin();
     mayManage(true);

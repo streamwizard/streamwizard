@@ -61,17 +61,23 @@ export function zonedClock(timeZone: string, at: Date): ZonedClock {
   };
 }
 
-/** The instant at which the wall clock in `timeZone` reads the given local date and minutes. */
+/**
+ * The instant at which the wall clock in `timeZone` reads the given local date
+ * and minutes. A time the clock skips in spring: the moment it jumps past it.
+ */
 function zonedInstant(timeZone: string, local: { year: number; month: number; date: number }, minutes: number): Date {
+  const wanted = Date.UTC(local.year, local.month - 1, local.date) + minutes * MINUTE_MS;
+  /** How far the wall clock still has to go at `at`. Below zero when it is past the time. */
+  const left = (at: number): number => {
+    const shown = zonedClock(timeZone, new Date(at));
+    return wanted - (Date.UTC(shown.year, shown.month - 1, shown.date) + shown.minutes * MINUTE_MS);
+  };
   // Guess as if UTC, read back what the zone shows, and shift by the difference. Twice, for a DST edge.
-  let guess = Date.UTC(local.year, local.month - 1, local.date) + minutes * MINUTE_MS;
-  for (let i = 0; i < 2; i++) {
-    const shown = zonedClock(timeZone, new Date(guess));
-    const shownUtc = Date.UTC(shown.year, shown.month - 1, shown.date) + shown.minutes * MINUTE_MS;
-    const wanted = Date.UTC(local.year, local.month - 1, local.date) + minutes * MINUTE_MS;
-    if (shownUtc === wanted) break;
-    guess += wanted - shownUtc;
-  }
+  let guess = wanted;
+  for (let i = 0; i < 2; i++) guess += left(guess);
+  // Still not there: no clock shows it. From just before the jump on, minute by minute.
+  if (left(guess) < 0) guess += left(guess);
+  while (left(guess) > 0) guess += MINUTE_MS;
   return new Date(guess);
 }
 

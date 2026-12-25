@@ -1,5 +1,4 @@
 import type { GuildMember } from "discord.js";
-import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
 import { getCommandRoles } from "@repo/supabase/queries/discord/discord";
 import { TtlCache } from "@repo/ttl-cache";
@@ -11,19 +10,13 @@ function cacheKey(guildId: string, commandName: string) {
   return `${guildId}:${commandName}`;
 }
 
+/** Throws when the database doesn't say, which isn't "no roles set". That is never cached, so the next call asks again. */
 async function getAllowedRoleIds(guildId: string, commandName: string): Promise<string[]> {
-  try {
-    const roleIds = await cache.fetch(cacheKey(guildId, commandName), async () => {
-      const rows = await getCommandRoles(supabase, guildId, commandName);
-      return rows.map((row) => row.role_id);
-    });
-    return roleIds ?? [];
-  } catch (error) {
-    // Fails open for this one call only: a throwing loader is never cached, so
-    // the next call retries instead of leaving the allowlist off for the TTL.
-    reportError(error, "permissions.load-role-config", { guildId, commandName });
-    return [];
-  }
+  const roleIds = await cache.fetch(cacheKey(guildId, commandName), async () => {
+    const rows = await getCommandRoles(supabase, guildId, commandName);
+    return rows.map((row) => row.role_id);
+  });
+  return roleIds ?? [];
 }
 
 // Call after add/remove so the change takes effect immediately instead of
@@ -42,6 +35,9 @@ export function invalidateGuildPermissionCache(guildId: string) {
 // Outside a guild (DMs) there's no role context to check against, so commands
 // run unrestricted there. The server owner bypasses allowlists entirely, so
 // restricting /permissions itself can never lock them out of undoing it.
+//
+// Throws when the roles can't be read: the command then doesn't run, and the
+// member is told to try again.
 //
 // Commands in ALWAYS_OPEN skip the allowlist: /privacy lets every member see
 // and erase their own activity data, so a role restriction must not block it.

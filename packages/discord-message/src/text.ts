@@ -30,7 +30,7 @@ export function cutText(text: string, max: number): string {
 /** Discord makes a card of these even without https:// in front: an invite, a gift, a server template. */
 const DISCORD_ADDRESS = /(?<!https?:\/\/[^\s<>[\]|`]*)discord(?:app)?\.(?:gg|com|gift|new)(?=\/)/gi;
 /** Nobody sees it, and an address with it is only text. */
-const ZERO_WIDTH_SPACE = "\u200b";
+export const ZERO_WIDTH_SPACE = "\u200b";
 
 /**
  * Shown as typed: an asterisk stays an asterisk instead of starting bold text,
@@ -46,7 +46,7 @@ export const escapeMarkdown = (text: string): string =>
 
 /** A title or a name as one line of plain text that pings nobody, cut to `max` characters before escaping. */
 export const oneLine = (text: string, max: number): string =>
-  breakMentions(escapeMarkdown(cutText(text.replace(/\s+/g, " ").trim(), max)));
+  breakMentions(escapeMarkdown(cutText(text.replace(/[\s\p{Cc}]+/gu, " ").trim(), max)));
 
 /** A streamer's own text with its placeholders filled in. Nothing in it pings, whoever wrote it. */
 export const fillText = (text: string, values: VariableValues): string => breakMentions(replaceVariables(text, values)).trim();

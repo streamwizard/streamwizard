@@ -24,11 +24,12 @@ describe("decideJoins", () => {
     expect(codes([look(1000, { bio: 2, panel: 1 })], [0, 0, 0])).toEqual([null, null, null]);
   });
 
+  const crowd = (looks: Look[], arrivals: number[], groupOf?: (code: string) => string) => {
+    const decision = decideJoins(looks, arrivals, groupOf);
+    return decision.settled && Object.fromEntries(decision.crowd);
+  };
+
   it("says how many people each link brought in when it can't say who used which", () => {
-    const crowd = (looks: Look[], arrivals: number[], groupOf?: (code: string) => string) => {
-      const decision = decideJoins(looks, arrivals, groupOf);
-      return decision.settled && Object.fromEntries(decision.crowd);
-    };
     expect(crowd([look(1000, { bio: 2, panel: 1 })], [0, 0, 0])).toEqual({ bio: 2, panel: 1 });
     expect(crowd([look(1000, { bio: 1 }, { once: 1 })], [0, 0])).toEqual({ bio: 1, once: 1 });
     // The first person's link is known, so it is only about the other two.
@@ -36,9 +37,19 @@ describe("decideJoins", () => {
     // One line for all links of a group, whichever look they are in.
     const together = (code: string) => (code.startsWith("voice") ? "voice" : code);
     expect(crowd([look(1000, { voiceA: 1, voiceB: 1, bio: 1 })], [0, 0, 0], together)).toEqual({ voiceA: 2, bio: 1 });
-    // Nothing to add when everybody's link is known, and nothing certain when the numbers don't add up.
+    // Nothing to add when everybody's link is known.
     expect(crowd([look(1000, { bio: 3 })], [0, 0, 10])).toEqual({});
-    expect(crowd([look(2000, { bio: 2, panel: 1 })], [0, 0, 0, 0])).toEqual({});
+  });
+
+  it("says how many at least when some of them came in without a link", () => {
+    expect(crowd([look(2000, { bio: 2, panel: 1 })], [0, 0, 0, 0])).toEqual({ bio: 2, panel: 1 });
+    expect(crowd([look(1000, { bio: 2 }), look(3000, { bio: 1, panel: 1 })], [0, 0, 0, 1800, 1900, 1900])).toEqual({ bio: 3, panel: 1 });
+    const together = (code: string) => (code.startsWith("voice") ? "voice" : code);
+    expect(crowd([look(2000, { voiceA: 1, voiceB: 1 })], [0, 0, 0], together)).toEqual({ voiceA: 2 });
+    // A link that is gone is no certain use: it can have been deleted by hand.
+    expect(crowd([look(2000, { bio: 1 }, { five: 5 })], [0, 0, 0])).toEqual({ bio: 1 });
+    expect(crowd([look(2000, {})], [0, 0])).toEqual({});
+    // More uses than people: some of them are of somebody we don't know about.
     expect(crowd([look(2000, { bio: 2, panel: 1 })], [0, 0])).toEqual({});
   });
 
@@ -151,8 +162,11 @@ describe("decideJoins against every way it can have been", () => {
 
   it("never names a link or a number that isn't so, and rarely misses a link that is certain", () => {
     const random = randomFrom(20270301);
+    const throughLink = (codes: (string | null)[]) =>
+      new Map(["a", "b", "c"].map((code) => [code, codes.filter((one) => one === code).length] as const).filter(([, people]) => people > 0));
     let named = 0;
     let certain = 0;
+    let [atLeast, usedOne] = [0, 0];
     for (let round = 0; round < 20_000; round++) {
       const world = makeWorld(random);
       const decision = decideJoins(world.looks, world.arrivals);
@@ -164,12 +178,15 @@ describe("decideJoins against every way it can have been", () => {
       });
       if (!decision.explained) {
         expect(decision.codes.every((code) => code === null)).toBe(true);
-        expect(decision.crowd.size).toBe(0);
+        const really = throughLink(world.truth);
+        for (const [code, people] of decision.crowd) {
+          expect(people).toBeLessThanOrEqual(really.get(code) ?? 0);
+          atLeast += people;
+        }
+        usedOne += world.truth.filter((code) => code !== null).length;
         continue;
       }
-      const unknown = world.truth.filter((_code, person) => decision.codes[person] === null);
-      const really = new Map(["a", "b", "c"].map((code) => [code, unknown.filter((one) => one === code).length] as const).filter(([, people]) => people > 0));
-      expect(decision.crowd).toEqual(really as Map<string, number>);
+      expect(decision.crowd).toEqual(throughLink(world.truth.filter((_code, person) => decision.codes[person] === null)));
       possibleCodes(world).forEach((possible, person) => {
         const code = decision.codes[person]!;
         if (code !== null) expect([...possible]).toEqual([code]);
@@ -178,5 +195,7 @@ describe("decideJoins against every way it can have been", () => {
     }
     expect(named).toBeGreaterThan(5000);
     expect(named / certain).toBeGreaterThan(0.99);
+    // The others were in the count already when the first look began.
+    expect(atLeast / usedOne).toBeGreaterThan(0.8);
   });
 });

@@ -12,8 +12,6 @@ export interface ProblemPlace {
 }
 
 // What a streamer has to put right, by its code in discord_server_problems.
-// The dashboard has its own text per code; these sentences are for staff and
-// for a code the dashboard doesn't know yet.
 const DETAILS = {
   no_message: "No welcome message is saved yet. Write one first.",
   no_channel: "No channel is chosen yet. Pick the channel for the welcome message.",

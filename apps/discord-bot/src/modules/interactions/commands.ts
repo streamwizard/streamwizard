@@ -53,7 +53,15 @@ export async function runCommand(interaction: CommandInteraction, access: Server
     return;
   }
 
-  if (!(await canRunCommand(interaction.inCachedGuild() ? interaction.member : null, interaction.commandName))) {
+  let isAllowed: boolean;
+  try {
+    isAllowed = await canRunCommand(interaction.inCachedGuild() ? interaction.member : null, interaction.commandName);
+  } catch (error) {
+    reportError(error, "permissions.load-role-config", { guildId: interaction.guildId, commandName: interaction.commandName });
+    await interaction.reply({ content: TRY_AGAIN, flags: MessageFlags.Ephemeral });
+    return;
+  }
+  if (!isAllowed) {
     await interaction.reply({ content: words.notAllowed, flags: MessageFlags.Ephemeral });
     return;
   }

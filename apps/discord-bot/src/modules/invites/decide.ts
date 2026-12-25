@@ -31,7 +31,7 @@ interface Answers {
   /**
    * How many of the people with null each link brought in, with one link for a
    * whole group. As certain as the links in `codes`: only who used which isn't.
-   * Empty when not every join has a use.
+   * Not explained: the least it can be, and nobody knows it of the others.
    */
   crowd: ReadonlyMap<string, number>;
 }
@@ -79,8 +79,14 @@ export function decideJoins(
   const countMayFollow = arrivals.some((at) => at > last.askedAt - COUNT_LATE_MS);
   if (countMayFollow) return { settled: false };
   if (seen + usedUp === arrivals.length) return { settled: true, explained: true, ...matchUp(looks, arrivals, groupOf, true) };
-  return { settled: true, explained: false, codes: arrivals.map(() => null), crowd: new Map() };
+  // Somebody came in without a link, or through one that is gone. Every use we saw
+  // is of one of these people all the same, unless there are more uses than people.
+  const crowd = seen < arrivals.length ? looks.flatMap((look) => slotsOf(look, groupOf, false)) : [];
+  return { settled: true, explained: false, codes: arrivals.map(() => null), crowd: usesPerLink(mergeByGroup(crowd)) };
 }
+
+const usesPerLink = (slots: ReadonlyMap<string, Slot>): Map<string, number> =>
+  new Map([...slots.values()].filter((slot) => slot.left > 0).map((slot) => [slot.code, slot.left]));
 
 /** Everybody has exactly one use somewhere in these looks. Works out where, as far as that is certain. */
 function matchUp(
@@ -120,8 +126,7 @@ function matchUp(
       }
     }
   }
-  const crowd = [...unmatched.values()].filter((slot) => slot.left > 0);
-  return { codes, crowd: new Map(crowd.map((slot) => [slot.code, slot.left])) };
+  return { codes, crowd: usesPerLink(unmatched) };
 }
 
 function slotsOf(look: Look, groupOf: (code: string) => string, withUsedUp: boolean): Slot[] {

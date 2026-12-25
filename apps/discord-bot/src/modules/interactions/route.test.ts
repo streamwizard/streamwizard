@@ -6,6 +6,7 @@ import { outage, rowsOf, writes } from "@/test/fake-database";
 
 const client = await bot.startBot();
 const { FEATURES } = await import("@/modules/features");
+const { invalidateGuildPermissionCache } = await import("@/lib/permissions");
 const { dropServerCaches } = await import("@/modules/servers/sync-server");
 const { NOT_HERE, TRY_AGAIN } = await import("./answers");
 
@@ -219,6 +220,27 @@ test.each([
   expect(await answerTo(() => bot.pressButton(guildId, workflowButtonCustomId(BUTTON, "Start")))).toBe(NOT_HERE);
   expect(wasPrivate()).toBe(true);
   expect(writes).toEqual([]);
+});
+
+describe("when the database can't say who may use a command", () => {
+  test.each([
+    ["a command in a streamer's server", STREAMER, slash("ping"), TRY_AGAIN, "permissions.load-role-config"],
+    ["a command in our own server", OWN_SERVER, slash("ping"), TRY_AGAIN, "permissions.load-role-config"],
+    ["a voice button", OWN_SERVER, press("voice:invite"), "Something went wrong with that.", "discord-bot voice: button"],
+  ])("%s doesn't run", async (_what, guildId, use, answer, area) => {
+    setUp(guildId, guildId === STREAMER ? { switches: ON } : undefined);
+    invalidateGuildPermissionCache(guildId);
+    outage.of = (name) => name === "discord_command_permissions";
+    expect(await answerTo(() => use(guildId))).toBe(answer);
+    expect(wasPrivate()).toBe(true);
+    expect(bot.reported.map((report) => report.area)).toEqual([area]);
+    // It isn't remembered: the next try works.
+    outage.of = null;
+    use(guildId);
+    await bot.settle();
+    expect(bot.answers()[1]).not.toBe(answer);
+    expect(bot.reported).toHaveLength(1);
+  });
 });
 
 describe("when the database can't say whose server it is", () => {

@@ -8,6 +8,7 @@ import { reportError } from "@repo/sentry";
 import { markSelfAction } from "@/lib/server-log/self-actions";
 import { computeTicketOverwrites } from "@/lib/tickets/access";
 import { recordTicketEvent } from "@/lib/tickets/events";
+import { CONTENT_MAX, cutFilledText } from "@/lib/tickets/fit-text";
 import { buildTicketIntroMessage, type OwnSupport } from "@/lib/tickets/intro";
 import { storedDescription, type TicketFormResult } from "@/lib/tickets/open/form";
 import type { OpenContext } from "@/lib/tickets/open/open";
@@ -122,7 +123,7 @@ export async function createTicketChannel(
     if (forSomeoneElse) lines.push(`Opened by ${member} on their behalf.`);
     // The form's files go on this first message: Discord's links to them expire.
     const me = guild.members.me;
-    skippedFiles = await postWithUploads(channel, { ...intro, content: lines.join("\n").slice(0, 2000) }, form.files, {
+    skippedFiles = await postWithUploads(channel, { ...intro, content: cutFilledText(lines.join("\n"), CONTENT_MAX) }, form.files, {
       // The interaction knows the guild's limit; a DM interaction only knows the DM's.
       limitBytes:
         interaction.guildId === guild.id && interaction.attachmentSizeLimit > 0

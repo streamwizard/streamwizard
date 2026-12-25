@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import * as bot from "@/test/fake-bot";
 import { functions, rowsOf, type Row } from "@/test/fake-database";
-import { postsIn } from "@/test/fake-messages";
+import { design, embed, messageAnswers, postsIn, refusal, textsIn } from "@/test/fake-messages";
 import { addPanel, categoryIdIn, emptyTickets, joinStreamerServer, panelIdIn, press, resetPanelTest } from "./test-support";
 
 // What a streamer sets on the Tickets tab, and what members notice of it.
@@ -91,6 +91,39 @@ describe("who gets a ping", () => {
   });
 });
 
+describe("the first message", () => {
+  const open = async () => {
+    press(GUILD, `${PANEL}:bug`);
+    await bot.settle();
+    return String(openTickets().at(-1)!.channel_id);
+  };
+  const MENTION = `<@${MEMBER_ID}>`;
+
+  test("is shortened when its placeholders make it longer than Discord takes, and nothing is cut in half", async () => {
+    save(subject(), { opening_message: design(embed("e1", "[member.mention]".repeat(256))) });
+    const [opening = ""] = textsIn(await open())[0]!.split("\n");
+    expect(opening.length).toBeLessThanOrEqual(4096);
+    expect(opening.replaceAll(MENTION, "")).toBe("…");
+  });
+
+  test("Discord refuses it: the ticket is gone again, and they don't have to wait for the next one", async () => {
+    save(subject(), { cooldown_seconds: 3600 });
+    messageAnswers.with = (method, path) => (method === "POST" && /^\/channels\/\d+\/messages$/.test(path) ? refusal(400, 50035) : null);
+    press(GUILD, `${PANEL}:bug`);
+    await bot.settle();
+    expect(rowsOf("discord_tickets").map(({ status, close_code }) => [status, close_code])).toEqual([["closed", "force"]]);
+    messageAnswers.with = null;
+    await open();
+    const [ticket] = openTickets();
+    expect(ticket).toBeDefined();
+    // This one was a real ticket: closed or not, the wait counts from it.
+    Object.assign(ticket!, { status: "closed", close_code: "staff" });
+    press(GUILD, `${PANEL}:bug`);
+    await bot.settle();
+    expect(openTickets()).toEqual([]);
+  });
+});
+
 test("members who may ask to close a ticket can also ask it in one that was open already", async () => {
   press(GUILD, `${PANEL}:bug`);
   await bot.settle();
@@ -105,4 +138,38 @@ test("members who may ask to close a ticket can also ask it in one that was open
   press(GUILD, button!.custom_id, { channelId });
   await bot.settle();
   expect(ticket).toMatchObject({ status: "open", close_requested_by: MEMBER_ID });
+});
+
+describe("asking to close a ticket", () => {
+  const ask = async () => {
+    press(GUILD, `${PANEL}:bug`);
+    await bot.settle();
+    const [ticket] = openTickets();
+    const channelId = String(ticket!.channel_id);
+    Object.assign(ticket!, { subject: "a".repeat(101) });
+    save(settings(), { close_mode: "request", messages: { closeRequest: `${"[ticket.subject]".repeat(18)}${"[member.mention]".repeat(20)}` } });
+    const again = async () => {
+      press(GUILD, "ticket:close-request", { channelId });
+      await bot.settle();
+    };
+    return { channelId, again };
+  };
+
+  test("a question that is too long is shortened, and nothing is cut in half", async () => {
+    const { channelId, again } = await ask();
+    await again();
+    const { content } = postsIn(channelId).at(-1)!.body as { content: string };
+    expect(content.replaceAll(`<@${MEMBER_ID}>`, "")).toMatch(/^a+…\n<@&\d+>$/);
+    expect(content.length).toBeGreaterThan(1950);
+  });
+
+  test("Discord refuses the question: nobody is waiting for an answer, and they can ask again", async () => {
+    const { channelId, again } = await ask();
+    messageAnswers.with = (method, path) => (method === "POST" && path === `/channels/${channelId}/messages` ? refusal(400, 50035) : null);
+    await again();
+    expect(openTickets()[0]).toMatchObject({ close_requested_at: null, close_request_expires_at: null });
+    messageAnswers.with = null;
+    await again();
+    expect(openTickets()[0]).toMatchObject({ close_requested_by: MEMBER_ID });
+  });
 });

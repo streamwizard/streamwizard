@@ -12,6 +12,7 @@ import { loadTicketContext, type TicketActionResult } from "@/lib/tickets/manage
 import { CLOSE_RESULT_MESSAGES, closeTicketChannel } from "@/lib/tickets/close/close";
 import { findCategory, getTicketConfig, type TicketConfig } from "@/lib/tickets/config";
 import { recordTicketEvent } from "@/lib/tickets/events";
+import { CONTENT_MAX, cutFilledText } from "@/lib/tickets/fit-text";
 import { TICKET_IDS } from "@/lib/tickets/ids";
 import { ticketVariableValues } from "@/lib/tickets/intro";
 import { isStaff } from "@/lib/tickets/staff";
@@ -85,11 +86,18 @@ export async function requestClose(
     ...ticketVariableValues(requested, config),
     "request.hours": String(hours),
   });
-  await channel.send({
-    content: [content.slice(0, 1900), ...pingRoles.map((id) => `<@&${id}>`)].join("\n"),
-    components: [requestButtons()],
-    allowedMentions: { users: [member.id], roles: pingRoles },
-  });
+  const pings = pingRoles.map((id) => `\n<@&${id}>`).join("");
+  try {
+    await channel.send({
+      content: cutFilledText(content, CONTENT_MAX - pings.length) + pings,
+      components: [requestButtons()],
+      allowedMentions: { users: [member.id], roles: pingRoles },
+    });
+  } catch (error) {
+    // Nobody saw it, so nobody can answer it: they can ask again.
+    await clearTicketCloseRequest(supabase, ticket.id);
+    throw error;
+  }
   await recordTicketEvent(channel.guild, requested, "close_requested", member, source);
   return { ok: true, ticket: requested };
 }

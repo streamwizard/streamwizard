@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import type { User } from "discord.js";
+import { ChannelType, DiscordAPIError, OverwriteType, PermissionFlagsBits, type User } from "discord.js";
 import * as bot from "@/test/fake-bot";
 import { fillServer } from "@/test/fill-server";
 import { functions, outage, rowsOf, type Row } from "@/test/fake-database";
@@ -27,6 +27,8 @@ const categoryRow = (slug: "bug" | "question") => rowsOf("discord_ticket_categor
 beforeEach(async () => {
   resetPanelTest();
   joinStreamerServer(GUILD);
+  const everybodyReads = PermissionFlagsBits.ViewChannel | PermissionFlagsBits.ReadMessageHistory;
+  bot.gateway("GUILD_ROLE_UPDATE", { guild_id: GUILD, role: bot.rolePayload(GUILD, everybodyReads) });
   bot.inServer(OWN_SERVER);
   fillServer(OWN_SERVER);
   for (const id of [GUILD, OWN_SERVER]) {
@@ -74,11 +76,25 @@ test("they can open another one: it says so", async () => {
   expect(await closedAfter(() => {})).toContain(INVITATION);
 });
 
-test("what passes by itself doesn't change that", async () => {
+test("a limit that has room again when a ticket closes doesn't change that", async () => {
   expect(
     await closedAfter(() => {
       settingsOf().max_open_per_user = 1;
-      for (const slug of ["bug", "question"] as const) Object.assign(categoryRow(slug), { cooldown_seconds: 3600, total_limit: 1 });
+      for (const slug of ["bug", "question"] as const) Object.assign(categoryRow(slug), { total_limit: 1 });
+    }),
+  ).toContain(INVITATION);
+});
+
+test("they have to wait for one subject and not for the other", async () => {
+  expect(await closedAfter(save(categoryRow("bug"), { cooldown_seconds: 3600 }))).toContain(INVITATION);
+});
+
+test("a wait that is over by now is no wait", async () => {
+  expect(
+    await closedAfter(() => {
+      Object.assign(categoryRow("bug"), { cooldown_seconds: 3600 });
+      Object.assign(categoryRow("question"), { enabled: false });
+      Object.assign(rowsOf("discord_tickets")[0]!, { created_at: new Date(Date.now() - 3_601_000).toISOString() });
     }),
   ).toContain(INVITATION);
 });
@@ -92,6 +108,18 @@ test("one subject they may pick is enough", async () => {
     }),
   ).toContain(INVITATION);
 });
+
+/** Somebody changes what everybody may do in the channel with the panel. */
+const hideChannel = (patch: { deny: string }) =>
+  bot.gateway("CHANNEL_UPDATE", {
+    id: general,
+    guild_id: GUILD,
+    type: ChannelType.GuildText,
+    name: "general",
+    position: 0,
+    parent_id: null,
+    permission_overwrites: [{ id: GUILD, type: OverwriteType.Role, allow: "0", ...patch }],
+  });
 
 const IMPOSSIBLE: [string, () => void][] = [
   ["tickets were switched off", () => save(settingsOf(), { enabled: false })()],
@@ -112,8 +140,17 @@ const IMPOSSIBLE: [string, () => void][] = [
   ],
   ["the panel was taken away", () => save(rowsOf("discord_ticket_panels")[0]!, { channel_id: null, message_ids: [] })()],
   ["somebody deleted the panel in Discord", () => deletePosts(general)],
+  ["the panel stands where they can't look", () => hideChannel({ deny: String(PermissionFlagsBits.ViewChannel) })],
+  ["they can't read back there, so they don't see the panel", () => hideChannel({ deny: String(PermissionFlagsBits.ReadMessageHistory) })],
   ["everything on the panel was switched off", () => (["bug", "question"] as const).forEach((slug) => save(categoryRow(slug), { enabled: false })())],
   ["everything on it needs a role they don't have", () => (["bug", "question"] as const).forEach((slug) => save(categoryRow(slug), { required_role_ids: [memberRole] })())],
+  [
+    "the only subject left has a wait",
+    () => {
+      save(categoryRow("bug"), { cooldown_seconds: 3600 })();
+      save(categoryRow("question"), { enabled: false })();
+    },
+  ],
   ["the bot can't make channels any more", () => takeFromBot(GUILD, 1n << 4n)],
 ];
 
@@ -126,6 +163,19 @@ test.each(IMPOSSIBLE)("%s: it promises nothing", async (_name, change) => {
 test("a database that doesn't answer is no reason to promise it, nor to keep the conversation from them", async () => {
   expect(await closedAfter(() => (outage.of = (name) => name === "discord_ticket_panels"))).not.toContain(INVITATION);
   expect(bot.reported.map(({ area }) => area)).toContain("discord-bot tickets: can they open another");
+});
+
+test.each([50007, 50278])("who can't be written to is no error (%i)", async (code) => {
+  fetchUser.mockResolvedValue({
+    send: () => Promise.reject(new DiscordAPIError({ code, message: "Cannot send messages to this user" }, code, 403, "POST", "", {})),
+  } as unknown as User);
+  press(GUILD, `ticket-panel:${panelIdIn(GUILD)}:bug`);
+  await bot.settle();
+  const [ticket] = rowsOf("discord_tickets");
+  press(GUILD, "ticket:close-confirm", { userId: STAFF_ID, channelId: String(ticket!.channel_id) });
+  await bot.settle();
+  expect(ticket!.status).toBe("closed");
+  expect(bot.reported.map(({ area }) => area)).not.toContain("discord-bot tickets: close DM");
 });
 
 test("a streamer's own words stay as they are", async () => {

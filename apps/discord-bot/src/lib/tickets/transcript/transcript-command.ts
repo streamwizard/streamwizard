@@ -1,6 +1,8 @@
-import { ChannelType, MessageFlags, type ChatInputCommandInteraction } from "discord.js";
+import { ChannelType, MessageFlags, PermissionFlagsBits, type ChatInputCommandInteraction, type GuildMember } from "discord.js";
 import { supabase } from "@repo/supabase";
+import { listTicketMembers } from "@repo/supabase/queries/tickets/lifecycle";
 import { formatTicketNumber, getTicketByNumber, type DiscordTicket } from "@repo/supabase/queries/tickets/tickets";
+import { isHiddenFromTeam } from "@/lib/tickets/access";
 import { buildTranscriptFiles } from "@/lib/tickets/close/close-dm";
 import { CLOSE_RESULT_MESSAGES } from "@/lib/tickets/close/close";
 import { findCategory, getTicketConfig } from "@/lib/tickets/config";
@@ -18,6 +20,13 @@ async function findTicket({ guildId, channel }: Interaction, number: number | nu
   return (await loadTicketContext(channel))?.ticket ?? CLOSE_RESULT_MESSAGES.not_a_ticket;
 }
 
+/** Whether a ticket that is hidden from the team is one for `member` too: the same people its channel lets in. */
+async function isInTicket({ id, permissions }: GuildMember, ticket: DiscordTicket): Promise<boolean> {
+  if (permissions.has(PermissionFlagsBits.Administrator)) return true;
+  if (id === ticket.claimed_by_discord_user_id || id === ticket.opener_discord_user_id) return true;
+  return (await listTicketMembers(supabase, ticket.id)).some(({ discord_user_id }) => discord_user_id === id);
+}
+
 /**
  * `/ticket transcript`: the conversation as a file, for its opener and staff.
  * With a number it also finds one that closed, whose channel is gone.
@@ -32,6 +41,10 @@ export async function sendTranscript(interaction: Interaction): Promise<void> {
   const staff = isStaff(interaction.member, config.settings, findCategory(config, ticket.category));
   if (!staff && ticket.opener_discord_user_id !== interaction.user.id) {
     return void (await tell("Only the opener and staff can get the transcript."));
+  }
+  if (isHiddenFromTeam(config.settings, ticket) && !(await isInTicket(interaction.member, ticket))) {
+    const name = `Ticket ${formatTicketNumber(ticket.ticket_number)}`;
+    return void (await tell(`${name} is only for the person who took it, the people in it and administrators.`));
   }
   if (ticket.transcript_purged_at) {
     return void (await tell(`The conversation of ticket ${formatTicketNumber(ticket.ticket_number)} is gone. It's deleted a year after a ticket closes.`));

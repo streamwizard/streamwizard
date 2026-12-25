@@ -2,7 +2,13 @@ import type { Client, Guild } from "discord.js";
 import { parseTicketMessages, replaceVariables, type VariableValues } from "@repo/discord-message";
 import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
-import { claimStaleWarning, clearStaleWarning, listOpenTicketsForSweep, type SweepTicketRow } from "@repo/supabase/queries/tickets/sweep";
+import {
+  claimStaleWarning,
+  clearStaleWarning,
+  listOpenTicketsForSweep,
+  setStaleClosesAt,
+  type SweepTicketRow,
+} from "@repo/supabase/queries/tickets/sweep";
 import { getTicketByChannelId, type DiscordTicket } from "@repo/supabase/queries/tickets/tickets";
 import { startWorkLoop, type WorkLoop } from "@repo/work-loop";
 import { guildVariableValues } from "@/lib/built-message";
@@ -11,22 +17,27 @@ import { finalizeTicketClose } from "@/lib/tickets/close/close";
 import { expireCloseRequest } from "@/lib/tickets/close/close-request";
 import { getTicketConfig, type TicketConfig } from "@/lib/tickets/config";
 import { recordTicketEvent } from "@/lib/tickets/events";
+import { CONTENT_MAX, cutFilledText } from "@/lib/tickets/fit-text";
 import { ticketVariableValues } from "@/lib/tickets/intro";
 import { findTicketChannel } from "@/lib/tickets/unknown-channel";
-import { selectDueTickets, type SweepSettings } from "@/lib/tickets/automation/sweep-rules";
+import { closeHours, selectDueTickets, type SweepSettings } from "@/lib/tickets/automation/sweep-rules";
 import { mayFinish, readServerAccess } from "@/modules/servers/access";
 
 // The stale sweeper. Every few minutes, per server: tickets nobody has written
 // in for `stale_after_hours` get a reminder; tickets whose reminder has stood
-// unanswered for `auto_close_after_hours` are closed as inactivity.
+// unanswered for `auto_close_after_hours` are closed as inactivity. Only a
+// reminder that said so counts: when closing was off at the time, there is one
+// more first, and a shorter time never makes it sooner than the reminder said.
 //
 // Restart-safe by construction. The reminder is claimed with a conditional
-// UPDATE (stale_warned_at IS NULL) before anything is posted, and given back
-// when Discord doesn't take it, so a ticket never closes on a reminder nobody
-// saw. The close goes through finalizeTicketClose, whose own UPDATE only wins
-// while the ticket is still open. A run that dies halfway leaves nothing a
-// second run would repeat. The pure decisions are in sweep-rules.ts.
+// UPDATE before anything is posted, and given back when Discord doesn't take
+// it. When the ticket closes is saved after Discord has it, so a ticket never
+// closes on a reminder nobody saw. The close goes through finalizeTicketClose,
+// whose own UPDATE only wins while the ticket is still open. A run that dies
+// halfway leaves at most a reminder that is said twice. The pure decisions are
+// in sweep-rules.ts.
 
+const HOUR_MS = 60 * 60 * 1000;
 const TICK_MS = 5 * 60 * 1000;
 
 let loop: WorkLoop | null = null;
@@ -40,15 +51,20 @@ function sweepSettings(config: TicketConfig): SweepSettings | null {
 }
 
 /** What the reminder texts may mention. The opener may have left; their mention still renders. */
-async function staleVariables(guild: Guild, ticket: DiscordTicket, config: TicketConfig, settings: SweepSettings): Promise<VariableValues> {
+async function staleVariables(
+  guild: Guild,
+  ticket: DiscordTicket,
+  config: TicketConfig,
+  { staleAfterHours, autoCloseAfterHours }: SweepSettings,
+): Promise<VariableValues> {
   const member = await guild.members.fetch(ticket.opener_discord_user_id).catch(() => null);
   return {
     ...guildVariableValues(guild),
     ...ticketVariableValues(ticket, config),
     "member.mention": `<@${ticket.opener_discord_user_id}>`,
     "member.name": member?.displayName ?? ticket.opener_name ?? "there",
-    "stale.hours": String(settings.staleAfterHours ?? ""),
-    "close.hours": String(settings.autoCloseAfterHours ?? ""),
+    "stale.hours": String(staleAfterHours ?? ""),
+    "close.hours": String(autoCloseAfterHours ?? ""),
   };
 }
 
@@ -56,53 +72,61 @@ async function warnTicket(guild: Guild, row: SweepTicketRow, config: TicketConfi
   const [ticket, channel] = await Promise.all([getTicketByChannelId(supabase, row.channel_id), findTicketChannel(guild, row.channel_id)]);
   if (!ticket) return;
   // Claim first: whoever wins this UPDATE posts; everyone else sees false.
-  if (!(await claimStaleWarning(supabase, row.id))) return;
+  const at = new Date();
+  if (!(await claimStaleWarning(supabase, row, at))) return;
+
+  if (channel) {
+    try {
+      const messages = parseTicketMessages(config.settings?.messages);
+      const template = settings.autoCloseAfterHours ? messages.closingSoon : messages.staleWarning;
+      const content = replaceVariables(template, await staleVariables(guild, ticket, config, settings));
+      await channel.send({
+        content: cutFilledText(content, CONTENT_MAX),
+        allowedMentions: { parse: [], users: [ticket.opener_discord_user_id] },
+      });
+    } catch (error) {
+      // Nobody saw it, so it doesn't count: the next pass tries again.
+      await clearStaleWarning(supabase, row.id);
+      throw error;
+    }
+  }
+  // Only now: a claim that a stop or an error left behind gets its reminder first, and never closes the ticket.
+  if (settings.autoCloseAfterHours) {
+    await setStaleClosesAt(supabase, row.id, { at, closesAt: new Date(at.getTime() + settings.autoCloseAfterHours * HOUR_MS) });
+  }
   // A channel deleted by hand is closed by the startup reconcile; the claim stands so it isn't retried every tick.
   if (!channel) return;
-
-  try {
-    const messages = parseTicketMessages(config.settings?.messages);
-    const template = settings.autoCloseAfterHours ? messages.closingSoon : messages.staleWarning;
-    const content = replaceVariables(template, await staleVariables(guild, ticket, config, settings));
-    await channel.send({
-      content: content.slice(0, 2000),
-      allowedMentions: { parse: [], users: [ticket.opener_discord_user_id] },
-    });
-  } catch (error) {
-    // Nobody saw it, so it doesn't count: the next pass tries again.
-    await clearStaleWarning(supabase, row.id);
-    throw error;
-  }
   await recordTicketEvent(guild, ticket, "stale_warned", null, "system", {
     detail: { stale_hours: settings.staleAfterHours, auto_close_hours: settings.autoCloseAfterHours },
   });
 }
 
 /** Saves and closes one ticket. False when it is gone, or the channel holds an answer to the reminder after all. */
-async function closeStaleTicket(
-  guild: Guild,
-  row: SweepTicketRow,
-  config: TicketConfig,
-  settings: SweepSettings,
-  now: Date,
-): Promise<boolean> {
+async function closeStaleTicket(guild: Guild, row: SweepTicketRow, now: Date): Promise<boolean> {
   const [ticket, channel] = await Promise.all([getTicketByChannelId(supabase, row.channel_id), findTicketChannel(guild, row.channel_id)]);
   if (!ticket || ticket.status !== "open") return false;
   if (!channel) return false;
 
   // Like every close: the conversation is saved first, or the ticket stays open.
   const messageCount = await reconcileTicketTranscript(channel, ticket);
-  // Saving it can bring in a message the live archive missed: decide again on the ticket as it is now.
+  const config = await getTicketConfig(guild.id);
+  const settings = sweepSettings(config);
+  if (!settings) return false;
+  const variables = await staleVariables(guild, ticket, config, settings);
+  // That took a while. Saving it can bring in a message the live archive missed,
+  // somebody can have written, and the settings can have changed: decide again
+  // on the ticket and the settings as they are now, last of all.
   const saved = await getTicketByChannelId(supabase, row.channel_id);
   if (!saved || selectDueTickets(settings, [saved], now).close.length === 0) return false;
 
-  const reason = replaceVariables(
-    parseTicketMessages(config.settings?.messages).autoClosed,
-    await staleVariables(guild, ticket, config, settings),
-  );
+  const waited = settings.autoCloseAfterHours && closeHours(saved, settings.autoCloseAfterHours);
+  const reason = replaceVariables(parseTicketMessages(config.settings?.messages).autoClosed, {
+    ...variables,
+    "close.hours": String(waited ?? ""),
+  });
   const closed = await finalizeTicketClose(guild, ticket, {
     code: "inactivity",
-    reason: reason.slice(0, 1000),
+    reason: cutFilledText(reason, 1000),
     actor: null,
     source: "system",
     channel,
@@ -140,7 +164,7 @@ export async function sweepGuildTickets(
   }
   for (const row of plan.close) {
     try {
-      if (await closeStaleTicket(guild, row, config, settings, now)) result.closed++;
+      if (await closeStaleTicket(guild, row, now)) result.closed++;
     } catch (error) {
       reportError(error, "discord-bot tickets: auto-close", { ticketId: row.id, ticketNumber: row.ticket_number });
     }

@@ -15,9 +15,9 @@ import { parseWorkingHours } from "@repo/supabase/queries/tickets/hours";
 import { formatTicketNumber, type DiscordTicket, type TicketOpenerProfile } from "@repo/supabase/queries/tickets/tickets";
 import { DISCORD_BLURPLE, TWITCH_PURPLE } from "../branding";
 import { memberVariableValues } from "../built-message";
-import { truncate } from "../log-channel/embed-kit";
 import { pingRoleIds } from "./access";
 import { findCategory, findProduct, type TicketConfig } from "./config";
+import { CONTENT_MAX, cutFilledText, fitEmbed, fitTexts } from "./fit-text";
 import { TICKET_IDS } from "./ids";
 import { discordRelative, isWithinWorkingHours, nextOpening } from "@/lib/tickets/automation/working-hours";
 
@@ -103,25 +103,14 @@ export function ticketVariableValues(ticket: DiscordTicket, config: TicketConfig
   };
 }
 
-/** The category's designed opening embeds, placeholders filled. Empty when it has none. */
+/** The category's designed opening embeds, placeholders filled and short enough for Discord. Empty when it has none. */
 function openingEmbeds(ticket: DiscordTicket, config: TicketConfig, member: GuildMember, values: VariableValues): APIEmbed[] {
   const opening = parseTicketOpening(findCategory(config, ticket.category)?.opening_message);
   if (!opening) return [];
   const resolved = resolveMessage(opening, { ...values, ...memberVariableValues(member), ...ticketVariableValues(ticket, config) });
   return resolved.elements
-    .flatMap((element) => (element.type === "embed" ? [toApiEmbed(element)] : []))
+    .flatMap((element) => (element.type === "embed" ? [fitEmbed(toApiEmbed(element))] : []))
     .slice(0, TICKET_OPENING_MAX_EMBEDS);
-}
-
-/** Cuts the longest texts, all to the same length, until together they fit in `room` characters. */
-function fitTexts(texts: string[], room: number): string[] {
-  let left = room;
-  for (const [index, length] of texts.map((text) => text.length).sort((a, b) => a - b).entries()) {
-    const share = Math.floor(left / (texts.length - index));
-    if (length > share) return texts.map((text) => truncate(text, share));
-    left -= length;
-  }
-  return texts;
 }
 
 /** The ticket card: what was asked and answered, and who has it. Always the last embed of the intro. */
@@ -155,8 +144,8 @@ function ticketCard(
   };
 
   const texts = [
-    truncate(description, DISCORD_LIMITS.embedDescription),
-    ...asked.map((answer) => truncate(answer.value, DISCORD_LIMITS.embedFieldValue)),
+    cutFilledText(description, DISCORD_LIMITS.embedDescription),
+    ...asked.map((answer) => cutFilledText(answer.value, DISCORD_LIMITS.embedFieldValue)),
   ];
   const card = withTexts(texts);
   // Everything written in a long form can be more than one message takes. The dashboard keeps the full text.
@@ -194,7 +183,7 @@ export function buildTicketIntroMessage(
   const card = ticketCard(ticket, config, support, form);
   const together = [...opening, card].reduce((sum, embed) => sum + embedLength(embed), 0) <= INTRO_EMBEDS_MAX;
   const message = {
-    content: notice ? `${mentions}\n${notice}`.slice(0, 2000) : mentions,
+    content: notice ? cutFilledText(`${mentions}\n${notice}`, CONTENT_MAX) : mentions,
     embeds: together ? [...opening, card] : [card],
     components: [buttonRow(ticket, config)],
     allowedMentions: { users: [ticket.opener_discord_user_id], roles: pingRoles },

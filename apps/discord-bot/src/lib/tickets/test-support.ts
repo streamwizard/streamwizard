@@ -36,6 +36,7 @@ const DEFAULTS: Record<string, Row> = {
     last_message_by_staff: null,
     first_response_at: null,
     stale_warned_at: null,
+    stale_closes_at: null,
     close_requested_at: null,
     close_request_expires_at: null,
     transcript_message_count: null,

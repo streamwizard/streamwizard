@@ -39,8 +39,6 @@ function addSchedule(patch: Row = {}): void {
     attempts: 0,
     first_tried_at: null,
     last_run_at: null,
-    failures: 0,
-    last_error: null,
     ...patch,
   });
 }
@@ -83,7 +81,7 @@ describe("a timed message", () => {
     await round();
     await round();
     expect(textsIn(general)).toEqual(["Welcome to Server 2"]);
-    expect(scheduleRow()).toMatchObject({ claimed_at: null, first_tried_at: null, enabled: true, failures: 0, last_message_ids: [postsIn(general)[0]!.id] });
+    expect(scheduleRow()).toMatchObject({ claimed_at: null, first_tried_at: null, enabled: true, last_message_ids: [postsIn(general)[0]!.id] });
     expect(Date.parse(String(scheduleRow().next_run_at))).toBe(Date.parse(String(before.next_run_at)) + HOUR);
   });
 
@@ -92,7 +90,7 @@ describe("a timed message", () => {
     await round();
     await round();
     expect(postsIn(general)).toHaveLength(1);
-    expect(scheduleRow()).toMatchObject({ enabled: false, last_error: null });
+    expect(scheduleRow()).toMatchObject({ enabled: false });
   });
 
   test("after a day without the bot goes out once, not for every hour it missed", async () => {
@@ -125,7 +123,7 @@ describe("a timed message", () => {
   });
 
   test("clears what was wrong before, and only of itself", async () => {
-    addSchedule({ failures: 2, last_error: "Old" });
+    addSchedule();
     const old = { guild_id: GUILD, feature: "messages", code: "channel_gone" };
     rowsOf("discord_server_problems").push({ ...old, subject_id: "s1" }, { ...old, subject_id: "s2" }, { ...old, subject_id: "s1", feature: "welcome" });
     await round();
@@ -133,7 +131,6 @@ describe("a timed message", () => {
       ["messages", "s2", "channel_gone"],
       ["welcome", "s1", "channel_gone"],
     ]);
-    expect(scheduleRow()).toMatchObject({ failures: 0, last_error: null });
   });
 });
 
@@ -225,9 +222,8 @@ describe("what goes wrong", () => {
   const failed = async (code: string) => {
     await round();
     expect(problems()).toEqual([["messages", "s1", code]]);
-    expect(scheduleRow()).toMatchObject({ claimed_at: null, failures: 1 });
-    expect(scheduleRow().last_error).toBeTruthy();
-    expect(rowsOf("discord_server_problems")[0]!.detail).toBe(scheduleRow().last_error);
+    expect(scheduleRow().claimed_at).toBeNull();
+    expect(rowsOf("discord_server_problems")[0]!.detail).toBeTruthy();
     expect(Date.parse(String(scheduleRow().next_run_at))).toBeGreaterThan(Date.now());
   };
 
@@ -248,7 +244,7 @@ describe("what goes wrong", () => {
     addSchedule();
     takeFromBot(GUILD, PermissionFlagsBits.SendMessages);
     await failed("missing_permission");
-    expect(scheduleRow().last_error).toContain("Send Messages");
+    expect(rowsOf("discord_server_problems")[0]!.detail).toContain("Send Messages");
   });
 
   test("a message that can't be sent as it is saved", async () => {
@@ -279,12 +275,12 @@ describe("Discord doesn't answer", () => {
     Object.assign(rowsOf("discord_built_messages")[0]!, { draft: designOfTwo("One", "Two") });
     messageAnswers.with = (method, _path, body) => (method === "POST" && body.embeds?.[0]?.description === "Two" ? fault() : null);
     await round();
-    expect(scheduleRow()).toMatchObject({ claimed_at: null, failures: 0, enabled: true });
+    expect(scheduleRow()).toMatchObject({ claimed_at: null, enabled: true });
     expect(problems()).toEqual([]);
     messageAnswers.with = null;
     await round();
     expect(textsIn(general)).toEqual(["One", "Two"]);
-    expect(scheduleRow()).toMatchObject({ failures: 0, last_message_ids: postsIn(general).map(({ id }) => id) });
+    expect(scheduleRow()).toMatchObject({ last_message_ids: postsIn(general).map(({ id }) => id) });
   });
 
   test("for three minutes: this one is given up, and what was posted of it goes", async () => {
@@ -309,8 +305,8 @@ describe("Discord doesn't answer", () => {
     addSchedule({ id: "s2" });
     bot.gateway("GUILD_DELETE", { id: GUILD, unavailable: true });
     await round();
-    expect(scheduleRow("s2")).toMatchObject({ claimed_at: null, failures: 0, enabled: true });
-    expect(scheduleRow()).toMatchObject({ claimed_at: null, failures: 0, enabled: true });
+    expect(scheduleRow("s2")).toMatchObject({ claimed_at: null, enabled: true });
+    expect(scheduleRow()).toMatchObject({ claimed_at: null, enabled: true });
     expect(problems()).toEqual([]);
   });
 });

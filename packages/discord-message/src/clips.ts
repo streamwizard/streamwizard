@@ -1,6 +1,6 @@
 import type { DiscordAllowedMentions } from "@repo/discord-api";
 import { isTwitchClipId } from "@repo/schemas/ids";
-import { NAME_MAX, TITLE_MAX, cutText, fillText, oneLine } from "./text";
+import { NAME_MAX, TITLE_MAX, ZERO_WIDTH_SPACE, cutText, fillText, oneLine } from "./text";
 
 // A clip posted in a server. This one is a plain message on purpose: Discord
 // only puts a player under a link in a message's content. A bot can't add a
@@ -23,7 +23,6 @@ export interface ClipPostPayload {
 }
 
 const CONTENT_MAX = 2000;
-const ZERO_WIDTH_SPACE = "\u200b";
 
 export function clipUrl(clipId: string): string {
   if (!isTwitchClipId(clipId)) throw new Error("Not a Twitch clip id");

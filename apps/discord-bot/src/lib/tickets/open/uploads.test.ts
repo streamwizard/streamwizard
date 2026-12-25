@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { GuildPremiumTier, type MessageCreateOptions } from "discord.js";
 import {
   checkUploads,
@@ -156,6 +156,21 @@ describe("posting the first message with uploads", () => {
     });
     expect(names(channel.sent[0]!)).toEqual(["ok.png"]);
     expect(skipped).toEqual([{ name: "gone.png", reason: "couldn't get it from Discord" }]);
+  });
+
+  test("the report of a failed download has the size and type of the file, not its name", async () => {
+    const log = spyOn(console, "error").mockImplementation(() => {});
+    const fetchFails = async () => {
+      throw new Error("404");
+    };
+    const file = upload("Alice Example.png", { size: 1234, contentType: "image/png" });
+    await postWithUploads(fakeChannel(), intro, [file], { limitBytes: 10 * MB, canAttach: true, fetchFile: fetchFails, ticketId: "t1" });
+    const logged = log.mock.calls.map((line) => Bun.inspect(line)).join("\n");
+    log.mockRestore();
+    expect(logged).toContain("t1");
+    expect(logged).toContain("1234");
+    expect(logged).toContain("image/png");
+    expect(logged).not.toContain("Alice");
   });
 
   test("without Attach Files nothing is downloaded and the reason says so", async () => {

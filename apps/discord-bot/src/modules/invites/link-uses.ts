@@ -27,8 +27,13 @@ function usesLeft(link: Link, answeredAt: number, tellsLastUse: (channelId: stri
   return Math.max(link.maxUses - link.uses, 0);
 }
 
+/** It was there already when the list before was asked for, so that list left it out. */
+const wasLeftOut = (link: Link, listedAt: number): boolean =>
+  link.createdAt !== null && Date.parse(link.createdAt) < listedAt - CLOCK_SLACK_MS;
+
 /**
- * Compares two complete lists of a server's links.
+ * Compares two complete lists of a server's links. `listedAt` is when the first
+ * of them was asked for.
  *
  * `tellsLastUse` is whether a link of this channel that went off the list was
  * most likely used up. Not when the channel is gone, for example: its links go
@@ -37,7 +42,7 @@ function usesLeft(link: Link, answeredAt: number, tellsLastUse: (channelId: stri
 export function usesBetween(
   before: Links,
   after: Links,
-  { answeredAt, tellsLastUse }: { answeredAt: number; tellsLastUse: (channelId: string) => boolean },
+  { listedAt, answeredAt, tellsLastUse }: { listedAt: number; answeredAt: number; tellsLastUse: (channelId: string) => boolean },
 ): LinkUses {
   const seen = new Map<string, number>();
   const usedUp = new Map<string, number>();
@@ -45,8 +50,9 @@ export function usesBetween(
   for (const [code, link] of after) {
     const known = before.get(code);
     // A link that wasn't on the list before is new, so all its uses are too. Not
-    // so for the server's own address: that one can come back with an old count.
-    if (!known && link.vanity) continue;
+    // so for the server's own address, or a link that is older than that list:
+    // those can come back with an old count.
+    if (!known && (link.vanity || wasLeftOut(link, listedAt))) continue;
     const uses = link.uses - (known?.uses ?? 0);
     if (uses > 0) seen.set(code, uses);
   }

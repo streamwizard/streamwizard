@@ -3,7 +3,8 @@ import * as bot from "@/test/fake-bot";
 import { fillServer, linkServer } from "@/test/fill-server";
 import { rowsOf } from "@/test/fake-database";
 
-// The bot stops while one of its jobs waits for an answer that doesn't come.
+// The bot stops while something is still going on: a request of a dashboard, or
+// a job that waits for an answer that doesn't come.
 
 const client = await bot.startBot();
 const { stopJobs } = await import("./shutdown");
@@ -43,6 +44,25 @@ async function microtasks(): Promise<void> {
   for (let n = 0; n < 500; n++) await Promise.resolve();
 }
 
+test("what a dashboard asked is finished first, but not for longer than those seconds", async () => {
+  const { promise: answered, resolve } = Promise.withResolvers<void>();
+  const done = { short: false, long: false };
+  void stopJobs(answered).then(() => (done.short = true));
+  await bot.settle();
+  expect(done.short).toBe(false);
+  resolve();
+  await bot.settle();
+  expect(done.short).toBe(true);
+
+  jest.useFakeTimers();
+  void stopJobs(new Promise(() => {})).then(() => (done.long = true));
+  await microtasks();
+  expect(done.long).toBe(false);
+  jest.advanceTimersByTime(3_000);
+  await microtasks();
+  expect(done.long).toBe(true);
+});
+
 test("the time people spent in voice is saved right away, and the bot stops within seconds", async () => {
   for (const id of [MEMBER_ID, OTHER_ID]) {
     gateway("VOICE_STATE_UPDATE", bot.voicePayload(OWN_SERVER, id, idsIn(OWN_SERVER).talk));
@@ -56,7 +76,7 @@ test("the time people spent in voice is saved right away, and the bot stops with
   await asked;
   jest.useFakeTimers();
   let stopped = false;
-  void stopJobs().then(() => (stopped = true));
+  void stopJobs(Promise.resolve()).then(() => (stopped = true));
   await microtasks();
   expect(sessions.every((row) => typeof row.left_at === "string")).toBe(true);
   expect(stopped).toBe(false);

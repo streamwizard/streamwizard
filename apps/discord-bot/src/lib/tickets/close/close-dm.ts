@@ -1,5 +1,5 @@
 import { AttachmentBuilder, DiscordAPIError, RESTJSONErrorCodes, type Guild } from "discord.js";
-import { parseTicketMessages, replaceVariables } from "@repo/discord-message";
+import { parseTicketMessages, replaceVariables, TICKET_INVITATION } from "@repo/discord-message";
 import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
 import { listTicketMessages } from "@repo/supabase/queries/tickets/archive";
@@ -7,6 +7,7 @@ import type { DiscordTicket } from "@repo/supabase/queries/tickets/tickets";
 import { guildVariableValues } from "@/lib/built-message";
 import { findCategory, getTicketConfig, type TicketConfig } from "@/lib/tickets/config";
 import { feedbackRow } from "@/lib/tickets/close/feedback";
+import { CONTENT_MAX, cutFilledText } from "@/lib/tickets/fit-text";
 import { ticketVariableValues } from "@/lib/tickets/intro";
 import { canOpenAnother } from "@/lib/tickets/open/open-again";
 import { ticketStatsValues } from "@/lib/tickets/stats";
@@ -42,18 +43,22 @@ export async function buildTranscriptFiles(
   return !isOwn && reader === "staff" ? [file, ...(await readTranscriptImages(ticket.id, rows))] : [file];
 }
 
-/** The last sentence of the standard text. */
-const INVITATION = /[ \t]*\bOpen a new ticket any time\./g;
+/** DMs off or the bot blocked, and no server in common any more: nothing to do about it. */
+const CANT_REACH = new Set<number | string>([
+  RESTJSONErrorCodes.CannotSendMessagesToThisUser,
+  RESTJSONErrorCodes.CannotSendMessagesToThisUserDueToHavingNoMutualGuilds,
+]);
 
 /** The text of the closing message, without the invitation to open another ticket when they can't. */
 async function closingText(guild: Guild, ticket: DiscordTicket, config: TicketConfig, text: string): Promise<string> {
-  if (text.search(INVITATION) === -1 || (await isOwnServer(guild.id))) return text;
+  if (!text.includes(TICKET_INVITATION) || (await isOwnServer(guild.id))) return text;
   const isPossible = await canOpenAnother(guild, config, ticket.opener_discord_user_id).catch((error: unknown) => {
     // Not known: then it isn't promised either.
     reportError(error, "discord-bot tickets: can they open another", { ticketId: ticket.id });
     return false;
   });
-  return isPossible ? text : text.replace(INVITATION, "").trim();
+  if (isPossible) return text;
+  return text.split(TICKET_INVITATION).map((part) => part.trimEnd()).join("").trim();
 }
 
 export async function sendCloseDm(guild: Guild, ticket: DiscordTicket): Promise<void> {
@@ -74,13 +79,12 @@ export async function sendCloseDm(guild: Guild, ticket: DiscordTicket): Promise<
     const asksFeedback = findCategory(config, ticket.category)?.feedback_enabled !== false && ticket.feedback_rating === null;
     // The question stands above its buttons, so a text that is too long loses its own end.
     const question = asksFeedback ? `\n\n${replaceVariables(messages.feedbackPrompt, values)}` : "";
-    const content = (replaceVariables(text, values).slice(0, Math.max(0, 2000 - question.length)) + question).slice(0, 2000);
+    const content = cutFilledText(cutFilledText(replaceVariables(text, values), CONTENT_MAX - question.length) + question, CONTENT_MAX);
     const files = await buildTranscriptFiles(guild, ticket, config, "member");
     const user = await guild.client.users.fetch(ticket.opener_discord_user_id);
     await user.send({ content, files, components: asksFeedback ? [feedbackRow(ticket)] : [] });
   } catch (error) {
-    // DMs off, or no server in common any more: nothing to do about it.
-    if (error instanceof DiscordAPIError && error.code === RESTJSONErrorCodes.CannotSendMessagesToThisUser) return;
+    if (error instanceof DiscordAPIError && CANT_REACH.has(error.code)) return;
     reportError(error, "discord-bot tickets: close DM", { ticketId: ticket.id });
   }
 }

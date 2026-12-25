@@ -15,7 +15,7 @@ import { forgetServerButtons } from "@/modules/role-buttons/designs";
 // posted up to date, and taking it away. The row in discord_built_messages
 // holds the design and which messages in Discord are its.
 
-const BUSY = refuse("busy", "This message is being posted right now. Give it a moment.");
+const BUSY = refuse("busy", "The bot is still busy with this message. Give it a moment.");
 
 const alone = createOneAtATime();
 

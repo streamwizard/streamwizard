@@ -25,7 +25,6 @@ export type VoiceProblemCode =
 
 export interface VoiceProblem {
   code: VoiceProblemCode;
-  /** For staff, and for a code the dashboard has no text for yet. */
   detail: string;
 }
 

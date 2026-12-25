@@ -35,7 +35,7 @@ const OWN_WORDS = {
   formChanged: "The ticket form changed while you had it open. Hit Create Ticket again, it only takes a moment.",
 };
 const SERVER_WORDS: typeof OWN_WORDS = {
-  categoryGone: "You can't open that kind of ticket here anymore. Pick another one.",
+  categoryGone: "You can't open that kind of ticket here any more. Pick another one.",
   formChanged: "The ticket form changed while you had it open. Open it again, it only takes a moment.",
 };
 const wordsOf = ({ isOwn }: Pick<OpenContext, "isOwn">) => (isOwn ? OWN_WORDS : SERVER_WORDS);

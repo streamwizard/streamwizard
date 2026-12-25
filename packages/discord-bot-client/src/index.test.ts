@@ -188,6 +188,21 @@ describe("a streamer's server", () => {
     expect(limits).toEqual([60_000]);
     expect(reported).toHaveLength(1);
   });
+
+  test("a bot that stops in the middle of it: the text doesn't say that nothing happened either", async () => {
+    const stopping = Bun.serve({
+      port: 0,
+      async fetch(_req, server): Promise<Response> {
+        await server.stop(true);
+        return new Response();
+      },
+    });
+    expect(await clientWith({ baseUrl: stopping.url.href }).publishMessage(GUILD, ROW, { channelId: CHANNEL })).toEqual({
+      ok: false,
+      reason: "unreachable",
+      error: expect.stringMatching(/didn't confirm/),
+    });
+  });
 });
 
 describe("a viewer who linked", () => {

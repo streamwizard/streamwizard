@@ -33,6 +33,20 @@ export function isStaffMember(
   return staffRoleIds(settings, category).some((id) => roles.has(id));
 }
 
+/**
+ * Whether only the claimer, the people in the ticket and administrators may see
+ * it: the server hides claimed tickets from the rest of the team. For the
+ * channel and for everything saved from it. A claimer who deleted their account
+ * leaves only a name: that frees a ticket that is still open, not one that closed.
+ */
+export function isHiddenFromTeam(
+  settings: Pick<Settings, "claim_hides_from_other_staff"> | null,
+  ticket: Pick<DiscordTicket, "claimed_by_discord_user_id"> & Partial<Pick<DiscordTicket, "claimed_by_name" | "status">>,
+): boolean {
+  if (!settings?.claim_hides_from_other_staff) return false;
+  return Boolean(ticket.claimed_by_discord_user_id || (ticket.status === "closed" && ticket.claimed_by_name));
+}
+
 /** Who gets a ping about a ticket of `category`: its own roles, or the server-wide staff role when none of those is left. */
 export function pingRoleIds(
   settings: Pick<Settings, "staff_role_id"> | null,
@@ -73,6 +87,16 @@ export const isBlocked = (roleIds: readonly string[], settings: Pick<Settings, "
 export const hasRequiredRoles = (roleIds: readonly string[], category: Pick<CategoryRules, "required_role_ids">): boolean =>
   category.required_role_ids.every((id) => roleIds.includes(id));
 
+/** How long somebody still has to wait before their next ticket in a category. 0: they don't. */
+export function secondsToWait(
+  category: Pick<CategoryRules, "slug" | "cooldown_seconds">,
+  { lastOpenedByCategory }: Pick<OpenerTicketStats, "lastOpenedByCategory">,
+  now = Date.now(),
+): number {
+  const last = lastOpenedByCategory.get(category.slug);
+  return last ? Math.max(0, category.cooldown_seconds - (now - new Date(last).getTime()) / 1000) : 0;
+}
+
 /** Why this member can't open a ticket here right now, as a sentence for them. Null when they can. */
 export function whyCannotOpen(attempt: OpenAttempt): string | null {
   const { member, settings, category, stats, openInCategory, channelsInParent, now = Date.now() } = attempt;
@@ -95,11 +119,8 @@ export function whyCannotOpen(attempt: OpenAttempt): string | null {
       : `You already have ${openHere} ${category.name} tickets open. Finish one of those first.`;
   }
 
-  if (category.cooldown_seconds > 0) {
-    const last = stats.lastOpenedByCategory.get(category.slug);
-    const remaining = last ? category.cooldown_seconds - (now - new Date(last).getTime()) / 1000 : 0;
-    if (remaining > 0) return `You can open another ${category.name} ticket in ${waitText(remaining)}.`;
-  }
+  const wait = secondsToWait(category, stats, now);
+  if (wait > 0) return `You can open another ${category.name} ticket in ${waitText(wait)}.`;
 
   if (
     (category.total_limit !== null && openInCategory >= category.total_limit) ||
@@ -136,7 +157,7 @@ export interface TicketOverwriteInput {
 export function computeTicketOverwrites(input: TicketOverwriteInput): OverwriteData[] {
   const { everyoneRoleId, botId, settings, category, ticket, memberIds, roleExists } = input;
   const claimer = ticket.claimed_by_discord_user_id;
-  const hideFromStaff = Boolean(claimer && settings?.claim_hides_from_other_staff);
+  const hideFromStaff = isHiddenFromTeam(settings, ticket);
 
   const people = new Set<string>(memberIds);
   // An anonymised opener has no Discord account to grant anything to.

@@ -27,8 +27,13 @@ export async function checkPostChannel(guild: Guild, channelId: string, message:
   return { problem: place.problem, error };
 }
 
-/** The channel an earlier post is in. Null when it is gone: then the post is too. Throws when Discord doesn't say. */
-export async function findOldChannel(guild: Guild, channelId: string): Promise<MessageChannel | null> {
+/**
+ * The channel an earlier post is in. Null when it is gone: then the post is
+ * too. "hidden" when the bot can't get in: then the post is still there.
+ * Throws when Discord doesn't say.
+ */
+export async function findOldChannel(guild: Guild, channelId: string): Promise<MessageChannel | "hidden" | null> {
   const place = await findPostPlace(guild, channelId, []);
-  return "channel" in place ? place.channel : null;
+  if ("channel" in place) return place.channel;
+  return place.problem === "channel_gone" ? null : "hidden";
 }

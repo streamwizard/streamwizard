@@ -31,8 +31,7 @@ async function main() {
   // Flush buffered activity counts and close open voice sessions before exit so
   // we don't lose in-flight data on deploys/restarts.
   const shutdown = async () => {
-    stopInternalServer();
-    await stopJobs();
+    await stopJobs(stopInternalServer());
     await client.destroy();
     // After that nothing new comes in, and what just happened still starts its workflows.
     await stopWorkflows();

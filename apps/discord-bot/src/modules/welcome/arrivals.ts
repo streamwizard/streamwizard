@@ -103,8 +103,11 @@ export async function memberJoined(member: GuildMember, settings: WelcomeSetting
  * knows whether they were waiting. When that doesn't say so either, the answer
  * is no: anything could have changed.
  */
-export const gotThroughRules = (before: Pick<GuildMember | PartialGuildMember, "pending">, after: GuildMember): boolean =>
-  (before.pending ?? wasWaiting(after.guild, after.id)) && !after.pending && !after.user.bot;
+export function gotThroughRules(before: Pick<GuildMember | PartialGuildMember, "pending">, after: GuildMember): boolean {
+  // Asked every time, which takes them off that list: an outage empties what discord.js remembers, and they would get through twice.
+  const waitedOnList = wasWaiting(after.guild, after.id);
+  return (before.pending ?? waitedOnList) && !after.pending && !after.user.bot;
+}
 
 /** Somebody is through the rules of a streamer's server. Never throws. */
 export const memberThroughRules = (member: GuildMember, settings: WelcomeSettings & JoinRoleSettings): Promise<void> =>

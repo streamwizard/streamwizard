@@ -32,7 +32,7 @@ interface Call {
   report: Record<string, string>;
 }
 
-type Failure = "not_set_up" | "not_signed" | "no_connection" | "too_late";
+type Failure = "not_set_up" | "not_signed" | "no_connection" | "no_answer";
 type Reply = { failure: Failure } | { status: number; ok: boolean; body: unknown };
 
 /** A route of the contract for one server. */
@@ -59,8 +59,19 @@ const STAFF_WORDS: Record<Failure, string> = {
   not_set_up: "The bot's internal API isn't configured",
   not_signed: "Couldn't authorize the call to the bot",
   no_connection: "Couldn't reach the bot",
-  too_late: "Couldn't reach the bot",
+  no_answer: "Couldn't reach the bot",
 };
+
+/** The connection broke after the request went out, as when the bot restarts in the middle of it. */
+const BROKEN = new Set<unknown>(["UND_ERR_SOCKET", "ECONNRESET", "EPIPE"]);
+
+/** Whether the bot can have done what it was asked, although no answer came. */
+function mayHaveArrived(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  // Node says why in the cause.
+  const reason = error.cause instanceof Error ? error.cause : error;
+  return error.name === "TimeoutError" || ("code" in reason && BROKEN.has(reason.code));
+}
 
 const unreachable = (error: string) => ({ ok: false, reason: "unreachable", error }) as const;
 
@@ -91,14 +102,14 @@ export function createDiscordBotClient({ baseUrl, authorization }: DiscordBotCli
       return { status: res.status, ok: res.ok, body: await res.json().catch(() => undefined) };
     } catch (error) {
       reportError(error, "discord.bot-call", report);
-      return { failure: error instanceof Error && error.name === "TimeoutError" ? "too_late" : "no_connection" };
+      return { failure: mayHaveArrived(error) ? "no_answer" : "no_connection" };
     }
   }
 
   /** A route of the contract: its answer is checked, and only a refusal the bot explains reaches the user. */
   async function ask<Answer>(answer: z.ZodType<Answer>, call: Call): Promise<BotResult<Answer>> {
     const reply = await send(call);
-    if ("failure" in reply) return unreachable(reply.failure === "too_late" ? NOT_CONFIRMED : NOT_REACHED);
+    if ("failure" in reply) return unreachable(reply.failure === "no_answer" ? NOT_CONFIRMED : NOT_REACHED);
 
     if (reply.ok) {
       const parsed = answer.safeParse(reply.body);
