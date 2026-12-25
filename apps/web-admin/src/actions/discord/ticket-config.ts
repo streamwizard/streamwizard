@@ -23,6 +23,7 @@ import {
   updateTicketProduct,
 } from "@repo/supabase/queries/tickets/config";
 import { parseTicketPanel } from "@repo/discord-message";
+import { discordEmojiSchema } from "@repo/schemas/discord-emoji";
 import { getTicketSettings } from "@repo/supabase/queries/tickets/tickets";
 import { logged } from "@/lib/admin-log/logged";
 import { assertChannel, assertRole } from "@/lib/discord/api";
@@ -38,7 +39,6 @@ import {
 } from "@/lib/discord/action";
 import { recordChange } from "@/lib/discord/audit";
 import { callBot } from "@/lib/discord/bot-bridge";
-import { ticketEmojiSchema } from "@/lib/discord/tickets/ticket-options";
 import { nullableSnowflakeSchema, ticketCategoryRulesSchema, type TicketCategoryRulesInput } from "@/schemas/discord";
 import type { TicketOptionRemoveResult } from "@/types/discord";
 
@@ -49,7 +49,7 @@ import type { TicketOptionRemoveResult } from "@/types/discord";
 const categorySchema = z.object({
   name: z.string().trim().min(1, "Give the category a name.").max(TICKET_NAME_MAX),
   description: z.string().trim().max(TICKET_DESCRIPTION_MAX),
-  emoji: ticketEmojiSchema,
+  emoji: discordEmojiSchema.nullable(),
   enabled: z.boolean(),
   discordCategoryId: nullableSnowflakeSchema,
 });
@@ -58,7 +58,7 @@ type TicketCategoryFormInput = z.infer<typeof categorySchema>;
 const productSchema = z.object({
   label: z.string().trim().min(1, "Give the product a name.").max(TICKET_NAME_MAX),
   description: z.string().trim().max(TICKET_DESCRIPTION_MAX),
-  emoji: ticketEmojiSchema,
+  emoji: discordEmojiSchema.nullable(),
 });
 type TicketProductFormInput = z.infer<typeof productSchema>;
 

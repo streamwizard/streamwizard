@@ -11,12 +11,20 @@ import { SettingsFormFrame } from "@/components/discord/parts/settings-form-fram
 import { useSettingsForm } from "@/components/discord/parts/use-settings-form";
 import { useActionTransition } from "@/hooks/use-action-transition";
 import { requestOrFail } from "@/lib/actions/guard-request";
-import { MESSAGE_NAME_MAX, messageIssues, messageVariables } from "@/lib/discord/messages/design";
+import { MESSAGE_NAME_MAX, messageIssues, type MessageStatus, messageVariables } from "@/lib/discord/messages/design";
 import type { Refusal } from "@/lib/discord/messages/refusal";
 import type { MessageSummary } from "@/lib/discord/messages/view";
 import { DesignField } from "./design-field";
 import { PostCard } from "./post-card";
 import { RefusalNote } from "./refusal-note";
+
+/** What happened, by what Discord had before. */
+const DONE: Record<MessageStatus, string> = {
+  draft: "Posted. Go have a look in Discord.",
+  partly: "Posted the rest. All of it is in Discord now.",
+  posted: "Updated in Discord.",
+  changed: "Updated in Discord.",
+};
 
 interface MessageDraft {
   name: string;
@@ -82,7 +90,7 @@ export function MessageEditor({ guildId, summary, saved, posted, serverName, str
         toast.error(answer.refused.text, { duration: 10_000 });
       } else {
         setRefused(null);
-        toast.success(status === "draft" ? "Posted. Go have a look in Discord." : "Updated in Discord.");
+        toast.success(DONE[status]);
       }
     });
   }

@@ -6,6 +6,7 @@ import { env } from "@/lib/env";
 import * as tracking from "@/lib/tracking/track";
 import * as access from "@/server/discord/servers/access";
 import { NOT_YOURS } from "@/server/discord/servers/action";
+import { maySend, resetSends } from "@/server/discord/servers/send-limit";
 import * as lists from "@/server/workflows/discord-lists";
 import { fakeDiscord } from "../../../test/fake-discord";
 
@@ -43,6 +44,7 @@ const made = { code: "abc123", uses: 0, max_uses: 0, inviter: { id: "50000000000
 const failure = (status: number, code: number) => () => Response.json({ code, message: "no" }, { status });
 
 beforeEach(() => {
+  resetSends();
   for (const spy of spies) spy.mockReset();
   signedIn.mockResolvedValue({ user: { id: USER }, supabase: {}, broadcasterId: "1" } as never);
   check.mockResolvedValue(active());
@@ -96,6 +98,12 @@ describe("createDiscordInviteLink", () => {
       expect.objectContaining({ code: "abc123", uses: 0, channelId: CHANNEL, expiresAt: null }),
       { source: "dashboard", name: "TikTok" },
     ]);
+  });
+
+  test("makes none when a lot was sent to this server already", async () => {
+    while (maySend(GUILD));
+    expect(await createDiscordInviteLink(wanted)).toMatchObject({ success: false, error: expect.stringContaining("sent a lot to this server") });
+    expect(discord.asked()).toEqual([]);
   });
 
   test("still gives the link when only its name couldn't be saved", async () => {

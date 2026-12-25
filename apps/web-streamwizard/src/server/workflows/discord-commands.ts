@@ -79,22 +79,30 @@ export async function savedTrigger(ctx: AuthContext, workflowId: string): Promis
   return { type: saved?.trigger_type ?? null, config: saved?.config ?? null };
 }
 
+/** The Discord server something has to happen in to start a workflow, "" for each of the streamer's, or null when nothing in Discord starts it. */
+function serverOf({ type, config }: StoredTrigger): string | null {
+  if (!type?.startsWith("discord.")) return null;
+  const { serverId } = (config ?? {}) as Record<string, unknown>;
+  return typeof serverId === "string" ? serverId : "";
+}
+
 /**
- * Tells the bot to read the slash commands of a server again, after a workflow
- * with one was saved, switched or deleted. Give the trigger from before the
- * change too: a new name takes the old one away. The change is saved already and
- * the bot looks by itself every minute, so nothing waits for this or fails on it.
+ * Tells the bot that a workflow was saved, switched or deleted that a slash
+ * command, a button, a new member or something else in Discord starts. Give the
+ * trigger from before the change too: a new command name takes the old one away.
+ * The change is saved already and the bot looks by itself every minute, so
+ * nothing waits for this or fails on it.
  */
-export function refreshDiscordCommands(userId: string, triggers: readonly StoredTrigger[]): void {
-  const commands = triggers.flatMap((trigger) => commandOf(trigger) ?? []);
-  if (commands.length === 0) return;
+export function refreshDiscordTriggers(userId: string, triggers: readonly StoredTrigger[]): void {
+  const places = triggers.map(serverOf).filter((place) => place !== null);
+  if (places.length === 0) return;
   after(async () => {
     try {
       const servers = (await listActiveServers(supabaseAdmin, { userId })).map(({ server }) => server.guild_id);
-      const changed = servers.filter((id) => commands.some(({ serverId }) => serverId === "" || serverId === id));
+      const changed = servers.filter((id) => places.includes("") || places.includes(id));
       await Promise.all(changed.map((id) => discordBot.refreshServer(id)));
     } catch (error) {
-      reportError(error, "workflows.refresh-discord-commands", { userId });
+      reportError(error, "workflows.refresh-discord-triggers", { userId });
     }
   });
 }

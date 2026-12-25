@@ -193,6 +193,11 @@ describe("a ping", () => {
     expect(await issuesOf("everyone")).toEqual([]);
   });
 
+  test("doesn't call the channel deleted when that account left the server", async () => {
+    discord.but({ [permissionsOf(ME)]: () => Response.json({ code: 10007, message: "Unknown Member" }, { status: 404 }) });
+    expect(await issuesOf("everyone")).toEqual([["ping", expect.stringContaining("can't ping @everyone in that channel")]]);
+  });
+
   test("says which permission the bot misses", async () => {
     discord.but({ [permissionsOf(BOT)]: may("0") });
     expect(await issuesOf("here")).toEqual([["ping", expect.stringContaining("The bot can't ping @here there yet")]]);

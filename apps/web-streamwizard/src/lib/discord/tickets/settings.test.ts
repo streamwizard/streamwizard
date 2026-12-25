@@ -61,6 +61,10 @@ describe("the bot's own texts", () => {
     }
   });
 
+  test("the example has the hours that are chosen, not made-up ones", () => {
+    expect(withSamples("[request.hours] hours, [member.mention]", messageVariables("closeRequest").known, { "request.hours": "72" })).toBe("72 hours, @Wumpus");
+  });
+
   test("every button puts in something the bot fills in there", () => {
     expect(OPENING_VARIABLES.offered).toHaveLength(4);
     for (const key of Object.keys(DEFAULT_TICKET_MESSAGES) as (keyof typeof DEFAULT_TICKET_MESSAGES)[]) {

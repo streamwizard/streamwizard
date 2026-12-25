@@ -30,6 +30,7 @@ import {
   TICKET_SELECT_OPTION_MAX,
 } from "@repo/supabase/queries/tickets/config";
 import { getTicketSettings, upsertTicketSettings } from "@repo/supabase/queries/tickets/tickets";
+import { discordEmojiSchema } from "@repo/schemas/discord-emoji";
 import { guidSchema } from "@repo/schemas/ids";
 import { logged } from "@/lib/admin-log/logged";
 import {
@@ -43,7 +44,6 @@ import {
 } from "@/lib/discord/action";
 import { recordChange } from "@/lib/discord/audit";
 import { callBot } from "@/lib/discord/bot-bridge";
-import { ticketEmojiSchema } from "@/lib/discord/tickets/ticket-options";
 
 // What a ticket looks like from the member's side: the form a category asks,
 // the message its channel opens with, and the panel tickets are opened from.
@@ -56,7 +56,7 @@ const optionSchema = z.object({
   label: z.string().trim().min(1, "Every option needs a label.").max(TICKET_SELECT_OPTION_MAX),
   value: z.string().trim().min(1).max(TICKET_SELECT_OPTION_MAX),
   description: z.string().trim().max(TICKET_SELECT_OPTION_MAX).optional(),
-  emoji: ticketEmojiSchema.optional(),
+  emoji: discordEmojiSchema.nullable().optional(),
 });
 
 const fieldSchema = z
@@ -208,7 +208,7 @@ export async function saveTicketOpeningMessageAction(
 
 // Panel -----------------------------------------------------------------------
 
-const panelInputSchema = ticketPanelSchema.extend({ buttonEmoji: ticketEmojiSchema });
+const panelInputSchema = ticketPanelSchema.extend({ buttonEmoji: discordEmojiSchema.nullable() });
 
 /** Saves the design, then has the bot bring the posted panel in line with it. */
 export async function saveTicketPanelAction(panel: TicketPanel): Promise<DiscordActionResult> {

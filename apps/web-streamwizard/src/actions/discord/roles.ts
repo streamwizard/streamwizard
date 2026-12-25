@@ -34,6 +34,7 @@ import { discordBot } from "@/server/discord/servers/bot";
 import { checkChannel, checkRoleToGive } from "@/server/discord/servers/checked-ids";
 import type { ActiveServer } from "@/server/discord/servers/page";
 import { saveDiscordSettings } from "@/server/discord/servers/save-settings";
+import { countSend } from "@/server/discord/servers/send-limit";
 
 const CHANGED_ELSEWHERE = "These roles were changed somewhere else in the meantime. Reload the page to see them, then try again.";
 
@@ -192,7 +193,10 @@ export async function placeDiscordLinkMessage(
     input,
     { schema: linkMessageSchema, tag: "discord.link-message", failed: "Couldn't change the message. Look in Discord before you try again." },
     async ({ server }, { guildId, channelId }) => {
-      if (channelId) await checkChannel(server, channelId, POST_CHANNELS);
+      if (channelId) {
+        await checkChannel(server, channelId, POST_CHANNELS);
+        countSend(guildId);
+      }
       const answer = await discordBot.placeLinkPanel(guildId, { channelId });
       // Also after a no: the new message can be there while the old one couldn't be deleted.
       refreshPages(guildId);

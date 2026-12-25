@@ -35,16 +35,27 @@ describe("InviteResults", () => {
     expect(results([link("insta", "Instagram")], [stat("insta", 2, 1)]).text).not.toContain("Link unknown");
   });
 
-  test("ranks by everybody who came in, and says who it couldn't follow and why", () => {
+  test("ranks by everybody who came in, and says of how many it knows if they stayed, and why", () => {
     const links = [link("insta", "Instagram"), link("tik", "TikTok")];
     const { text } = results(links, [stat("tik", 40, 30, 6), stat("insta", 35, 35)]);
     expect(text).toContain(
-      "TikTok brings in the most people: 40 people joined in the last 30 days. We could follow 34 of them, and 30 are still here.",
+      "TikTok brings in the most people: 40 people joined in the last 30 days. For 34 of them we know if they stayed: 30 are still here.",
     );
-    expect(text).toContain("40 joinedWe could follow 34 of them, and 30 are still here.");
+    expect(text).toContain("40 joinedFor 34 of them we know if they stayed: 30 are still here.");
     expect(text).toContain("35 joined, 35 still here (100%)");
     expect(text.split("so we can't see who of them stayed")).toHaveLength(2);
     expect(results(links, [stat("insta", 35, 35)]).text).not.toContain("so we can't see who of them stayed");
+  });
+
+  test("calls no link the best while the people without a known link can change that", () => {
+    const links = [link("insta", "Instagram"), link("tik", "TikTok")];
+    const answer = (unknown: number) => results(links, [stat("insta", 9, 9), stat("tik", 4, 4), ...(unknown ? [stat(null, unknown, 0)] : [])]).text;
+    for (const sure of [0, 4]) {
+      expect(answer(sure)).toContain("Instagram brings in the most people: 9 people joined");
+      expect(answer(sure)).toContain("InstagramBrings in the most");
+    }
+    expect(answer(5)).toContain("Instagram brings in the most people we know the link of: 9 people joined");
+    expect(answer(5)).not.toContain("InstagramBrings in the most");
   });
 
   test("a link that is gone stays in the list, without a button to copy it", () => {

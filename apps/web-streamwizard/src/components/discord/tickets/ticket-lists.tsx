@@ -3,12 +3,12 @@
 import { useState } from "react";
 import { ArrowUpDown } from "lucide-react";
 import { Button } from "@repo/ui";
+import { emojiForDisplay } from "@repo/schemas/discord-emoji";
 import type { LimitUsage } from "@repo/supabase/queries/discord/servers/limits";
 import { TICKET_ACTIVE_LIMIT } from "@repo/supabase/queries/tickets/config";
 import { isFull, UsageHeading } from "@/components/discord/parts/usage-heading";
 import { ChannelName } from "@/components/discord/rooms/channel-name";
 import { AddRow, EditableRow } from "@/components/discord/rooms/editable-row";
-import { emojiForDisplay } from "@/lib/discord/emoji";
 import { openingWarnings } from "@/lib/discord/tickets/role-warnings";
 import type { PanelRow, SubjectRow } from "@/server/discord/tickets/page-data";
 import { PanelForm, type PanelSubject } from "./panel-form";

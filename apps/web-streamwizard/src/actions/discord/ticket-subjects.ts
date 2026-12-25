@@ -7,6 +7,7 @@ import { clearProblems } from "@repo/supabase/queries/discord/servers/problems";
 import { type DiscordTicketPanel, listTicketPanels, updateTicketPanel } from "@repo/supabase/queries/discord/servers/ticket-panels";
 import {
   createTicketCategory,
+  isTicketSubjectLimitError,
   listCategoryFormFields,
   listTicketCategories,
   removeTicketCategory,
@@ -27,6 +28,7 @@ import { updatePanels, updatePanelsWith } from "@/server/discord/tickets/post-pa
 import { toFormFields } from "@/server/discord/tickets/questions";
 import { toSubjectRules } from "@/server/discord/tickets/subject-rules";
 
+const LIST_FULL = `Discord shows ${TICKET_ACTIVE_LIMIT} subjects at most. Delete one to make room.`;
 const SUBJECT_GONE = "This subject was deleted in the meantime. Reload the page to see what's left.";
 
 interface SavedSubject {
@@ -57,9 +59,7 @@ export async function saveDiscordTicketSubject(input: z.input<typeof ticketSubje
       const current = subjects.find(({ id, archived_at }) => id === subjectId && !archived_at);
       if (subjectId && !current) throw new ActionError(SUBJECT_GONE);
       const others = subjects.filter(({ id, archived_at }) => !archived_at && id !== subjectId);
-      if (!current && others.length >= TICKET_ACTIVE_LIMIT) {
-        throw new ActionError(`Discord shows ${TICKET_ACTIVE_LIMIT} subjects at most. Delete one to make room.`);
-      }
+      if (!current && others.length >= TICKET_ACTIVE_LIMIT) throw new ActionError(LIST_FULL);
       const fields = toFormFields(questions, current ? await listCategoryFormFields(supabaseAdmin, current.id) : []);
       const opening = toOpening(text, current?.opening_message);
       const problem = opening && openingProblem(opening);
@@ -75,6 +75,9 @@ export async function saveDiscordTicketSubject(input: z.input<typeof ticketSubje
             discord_category_id: null,
             slug: uniqueTicketSlug(name, subjects.map(({ slug }) => slug), "subject"),
             position: Math.max(-1, ...subjects.map(({ position }) => position)) + 1,
+          }).catch((error: unknown) => {
+            // The last place went to somebody else since the count above.
+            throw isTicketSubjectLimitError(error) ? new ActionError(LIST_FULL) : error;
           });
       if (!saved) throw new ActionError(SUBJECT_GONE);
       if (!current) await updateTicketCategory(supabaseAdmin, guildId, saved.id, rules);

@@ -1,0 +1,16 @@
+import { afterAll, expect, mock, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
+
+const realNavigation = { ...(await import("next/navigation")) };
+mock.module("next/navigation", () => ({ ...realNavigation, useRouter: () => ({}) }));
+afterAll(() => void mock.module("next/navigation", () => realNavigation));
+
+const { RemoveServer } = await import("./remove-server");
+
+test("a server the bot already left only offers to delete what is saved, and doesn't say the bot leaves", () => {
+  const draw = (botIsIn: boolean) => renderToStaticMarkup(<RemoveServer guildId="500000000000000021" name="Server" botIsIn={botIsIn} />);
+  expect(draw(true)).toContain("Remove the bot");
+  expect(draw(true)).toContain("The bot leaves, and everything we saved about this server goes");
+  expect(draw(false)).not.toMatch(/Remove the bot|The bot leaves/);
+  expect(draw(false)).toContain("Everything we saved about this server goes");
+});

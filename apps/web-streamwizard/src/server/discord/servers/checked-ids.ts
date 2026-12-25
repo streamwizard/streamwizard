@@ -5,6 +5,7 @@ import {
   DiscordApiError,
   type DiscordChannel,
   DiscordForbiddenError,
+  DiscordMemberNotFoundError,
   type DiscordRole,
   getDiscordChannelMemberPermissions,
 } from "@repo/discord-api";
@@ -87,12 +88,12 @@ export async function checkRoleToGive(
   });
 }
 
-/** What somebody may do in a channel, with the channel's own rules counted. "0" when the bot can't see it. */
+/** What somebody may do in a channel, with the channel's own rules counted. "0" when the bot can't see it, or they aren't in the server. */
 async function permissionsIn(channelId: string, discordUserId: string): Promise<string> {
   try {
     return await getDiscordChannelMemberPermissions(channelId, discordUserId);
   } catch (error) {
-    if (error instanceof DiscordForbiddenError) return "0";
+    if (error instanceof DiscordForbiddenError || error instanceof DiscordMemberNotFoundError) return "0";
     if (!(error instanceof DiscordApiError)) throw error;
     throw error.kind === "gone" ? new ActionError(CHANNEL_GONE) : new DiscordSilentError();
   }

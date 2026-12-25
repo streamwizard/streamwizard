@@ -40,7 +40,7 @@ export default async function WelcomePage({ params }: { params: Promise<{ guildI
           isOn={settings.welcome_enabled || settings.join_role_enabled}
           canTest={settings.welcome_channel_id !== null && settings.welcome_message !== null}
           welcomeHead={<FeatureHead access={access} feature="welcome" />}
-          roleHead={<FeatureHead access={access} feature="join_role" />}
+          roleHead={<FeatureHead access={access} feature="join_role" second />}
         />
       </div>
     </ServerOptionsProvider>

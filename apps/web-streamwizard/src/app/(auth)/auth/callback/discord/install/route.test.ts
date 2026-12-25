@@ -3,6 +3,7 @@ import * as sentry from "@repo/sentry";
 import * as accountServers from "@repo/supabase/queries/accounts/discord-servers";
 import * as cleanup from "@repo/supabase/queries/discord/servers/cleanup";
 import * as limits from "@repo/supabase/queries/discord/servers/limits";
+import * as roleMarks from "@repo/supabase/queries/discord/servers/role-marks";
 import * as servers from "@repo/supabase/queries/discord/servers/servers";
 import * as subscriptions from "@repo/supabase/queries/subscriptions/subscriptions";
 import * as auth from "@/lib/auth";
@@ -45,12 +46,13 @@ const getBlock = spyOn(servers, "getServerBlock");
 const getState = spyOn(servers, "getServerState");
 const link = spyOn(servers, "linkServer");
 const markRemoved = spyOn(servers, "markServerRemoved");
+const markRoles = spyOn(roleMarks, "markRoleChanges");
 const deleteData = spyOn(cleanup, "deleteServerData");
 const listOwned = spyOn(accountServers, "listOwnedDiscordServers");
 const getStorage = spyOn(storage, "getAssetsStorage");
 const refresh = spyOn(discordBot, "refreshServer");
 const report = spyOn(sentry, "reportError");
-const spies = [signedIn, invited, planLimits, used, getServer, getBlock, getState, link, markRemoved, deleteData, listOwned, getStorage, refresh, report];
+const spies = [signedIn, invited, planLimits, used, getServer, getBlock, getState, link, markRemoved, markRoles, deleteData, listOwned, getStorage, refresh, report];
 afterAll(() => {
   for (const spy of spies) spy.mockRestore();
   browser.restore();
@@ -73,11 +75,12 @@ beforeEach(() => {
   getServer.mockResolvedValue(null);
   getBlock.mockResolvedValue(null);
   getState.mockResolvedValue(null);
-  link.mockImplementation(async () => {
-    steps.push("link");
+  link.mockImplementation(async (_, _server, { filesDeleted } = {}) => {
+    steps.push(filesDeleted ? "link without its files" : "link");
     return "linked";
   });
   markRemoved.mockResolvedValue(true);
+  markRoles.mockResolvedValue(undefined);
   deleteData.mockImplementation(async () => {
     steps.push("delete rows");
     return true;
@@ -131,22 +134,29 @@ describe("a server that may be added", () => {
     expect(await comeBack()).toBe(`/dashboard/discord/${GUILD}?result=added`);
   });
 
-  test("that another account had first loses that account's files and rows", async () => {
+  test("that another account had first loses that account's files, and then its rows in the link itself", async () => {
     link.mockImplementationOnce(async () => {
       steps.push("link");
       return "needs_cleanup";
     });
     expect(await comeBack()).toBe(`/dashboard/discord/${GUILD}?result=added`);
-    expect(steps).toEqual(["link", `delete files discord-tickets/${GUILD}/`, "delete rows", "link"]);
-    // Only while nobody has it: the other account may have come back in the meantime.
-    expect(deleteData.mock.calls[0]!.slice(1)).toEqual([GUILD, { onlyIfGone: true }]);
+    expect(steps).toEqual(["link", `delete files discord-tickets/${GUILD}/`, "link without its files"]);
+    // The link knows which roles the bot still has to take off. Deleted rows don't.
+    expect(deleteData).not.toHaveBeenCalled();
+  });
+
+  test("stays with an account that got its access back in the meantime", async () => {
+    link.mockResolvedValueOnce("needs_cleanup").mockResolvedValueOnce("own_other_account");
+    getState.mockResolvedValue({ state: "active" } as never);
+    expect(await comeBack()).toBe("/dashboard/discord?result=taken");
+    expect(discord.asked()).not.toContain(LEAVE);
   });
 
   test("goes to nobody when the earlier account's files can't be deleted", async () => {
     link.mockResolvedValue("needs_cleanup");
     getStorage.mockReturnValue(null);
     expect(await comeBack()).toBe("/dashboard/discord?result=failed");
-    expect(deleteData).not.toHaveBeenCalled();
+    expect(link).toHaveBeenCalledTimes(1);
     expect(discord.asked()).toContain(LEAVE);
   });
 });

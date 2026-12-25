@@ -39,6 +39,14 @@ describe("ComponentsPreview", () => {
     expect(html).toContain("@Stream fans");
   });
 
+  test("a title with stars in it looks as typed, also inside the streamer's own bold text", () => {
+    const payload = buildLiveAlert({ ...alert, title: "*best* __run__ `x` [y](https://a.b)", text: "**Now: {title}**" }, null);
+    const html = renderToStaticMarkup(<ComponentsPreview payload={payload} />);
+    expect(text(html).match(/\*best\* __run__ `x` \[y\]/g)).toHaveLength(2);
+    expect(html).not.toMatch(/<em>|<u>|<code/);
+    expect(html).toContain("<strong");
+  });
+
   test("a button with a link opens a new tab that can't reach back, any other does nothing", () => {
     const button = { type: 2 as const, label: "Press me" };
     const html = renderToStaticMarkup(

@@ -43,7 +43,7 @@ export function TicketSettingsForm({ guildId, saved }: TicketSettingsFormProps) 
     <Card className="gap-0 p-4">
       <SettingsFormFrame form={form}>
         <div>
-          <SettingRow htmlFor="tickets-staff" label="Who answers tickets" hint="Everybody with this role sees every ticket.">
+          <SettingRow htmlFor="tickets-staff" label="Who answers tickets" hint="Everybody with this role sees new tickets. When you change it, close the tickets that are open now yourself.">
             <StaffRolePicker id="tickets-staff" value={draft.staffRoleId} disabled={pending} onChange={(staffRoleId) => change({ staffRoleId })} />
           </SettingRow>
           <SettingRow htmlFor="tickets-category" label="Where ticket channels go" hint="Tickets that are open now stay where they are.">
@@ -59,19 +59,21 @@ export function TicketSettingsForm({ guildId, saved }: TicketSettingsFormProps) 
         </div>
         <RoleWarnings find={(now) => teamWarnings({ staff: draft.staffRoleId, blocked: draft.blockedRoleIds }, now)} />
         <MoreOptions>
-          <SettingRow htmlFor="tickets-blocked" label="Who can't open a ticket" hint="Everybody with one of these roles.">
-            <StaffRolesPicker id="tickets-blocked" value={draft.blockedRoleIds} disabled={pending} onChange={(blockedRoleIds) => change({ blockedRoleIds })} />
-          </SettingRow>
-          <SettingRow htmlFor="tickets-max" label="Open tickets per person" hint="Leave it empty for as many as they like.">
-            <LimitInput id="tickets-max" value={draft.maxOpenPerMember} max={TICKET_LIMIT_MAX} disabled={pending} onChange={(maxOpenPerMember) => change({ maxOpenPerMember })} />
-          </SettingRow>
-          <SettingRow
-            htmlFor="tickets-hide"
-            label="Hide a claimed ticket from the rest of your team"
-            hint="Once somebody presses Claim, only they and the person who opened it see the ticket. You and your administrators always do. Pressing Release shows it again."
-          >
-            <Switch id="tickets-hide" checked={draft.hideTaken} disabled={pending} onCheckedChange={(hideTaken) => change({ hideTaken })} />
-          </SettingRow>
+          <div>
+            <SettingRow htmlFor="tickets-blocked" label="Who can't open a ticket" hint="Everybody with one of these roles.">
+              <StaffRolesPicker id="tickets-blocked" value={draft.blockedRoleIds} disabled={pending} onChange={(blockedRoleIds) => change({ blockedRoleIds })} />
+            </SettingRow>
+            <SettingRow htmlFor="tickets-max" label="Open tickets per person" hint="Leave it empty for as many as they like.">
+              <LimitInput id="tickets-max" value={draft.maxOpenPerMember} max={TICKET_LIMIT_MAX} disabled={pending} onChange={(maxOpenPerMember) => change({ maxOpenPerMember })} />
+            </SettingRow>
+            <SettingRow
+              htmlFor="tickets-hide"
+              label="Hide a claimed ticket from the rest of your team"
+              hint="Once somebody presses Claim, only they and the person who opened it see the ticket. You and your administrators always do. Pressing Release shows it again."
+            >
+              <Switch id="tickets-hide" checked={draft.hideTaken} disabled={pending} onCheckedChange={(hideTaken) => change({ hideTaken })} />
+            </SettingRow>
+          </div>
         </MoreOptions>
       </SettingsFormFrame>
     </Card>

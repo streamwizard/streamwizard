@@ -15,11 +15,12 @@ import { clearProblems } from "@repo/supabase/queries/discord/servers/problems";
 import { ActionError } from "@/lib/action-error";
 import { discordServerPath } from "@/lib/discord/tabs";
 import { addAlertSchema, alertIdSchema, type AlertSettings, saveAlertSchema, switchAlertSchema, testAlertSchema } from "@/schemas/discord/alerts";
-import { countAlertTest, sendAlertTest } from "@/server/discord/alerts/send-test";
+import { sendAlertTest } from "@/server/discord/alerts/send-test";
 import { channelForTest, lookUpChannel } from "@/server/discord/alerts/twitch-channel";
 import { type DiscordActionResult, discordServerAction } from "@/server/discord/servers/action";
 import { checkPing, checkPostChannel } from "@/server/discord/servers/checked-ids";
 import { saveDiscordSettings } from "@/server/discord/servers/save-settings";
+import { countSend } from "@/server/discord/servers/send-limit";
 
 const ALERT_GONE = "This alert was removed in the meantime. Reload the page to see what's left.";
 const SAVE_FAILED = "Couldn't save that. Try again in a minute.";
@@ -126,7 +127,7 @@ export async function testDiscordAlert(input: z.input<typeof testAlertSchema>): 
     input,
     { schema: testAlertSchema, tag: "discord.alert-test", failed: "Couldn't send the test. Try again in a minute." },
     async ({ server }, { guildId, broadcasterId, channelId, text }) => {
-      countAlertTest(guildId);
+      countSend(guildId);
       const { name: channelName } = await checkPostChannel(server, channelId);
       await sendAlertTest(channelId, await channelForTest(server, broadcasterId), text);
       return { channelName };

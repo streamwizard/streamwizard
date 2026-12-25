@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import { createMessage } from "@repo/discord-message";
-import { discordEmojiSchema, emojiForDisplay } from "@/lib/discord/emoji";
 import { exampleChannelName } from "@/lib/discord/voice/name-example";
 import { fromTemplate, statName, toTemplate } from "@/lib/discord/voice/stat-text";
 import { designProblem, FIRST_PANEL, panelText, readDesign, toDesign } from "./panel";
@@ -28,16 +27,6 @@ describe("a panel's design", () => {
     expect(readDesign({ message: "?" })).toBeNull();
     expect(readDesign(null)).toBeNull();
   });
-});
-
-test("an emoji is one emoji: Discord refuses a message over anything else", () => {
-  for (const emoji of ["🎫", "🇳🇱", "👍🏽", "👨‍👩‍👧", "1️⃣", "❓", "<:wave:500000000000000001>", "<a:wave:500000000000000001>"]) {
-    expect([emoji, discordEmojiSchema.safeParse(emoji).data]).toEqual([emoji, emoji]);
-  }
-  for (const text of ["hi", "🎫🎫", "1", "#", "→", "a\u20e3", "👍\u0301", "👍\u200d", ":ticket:", "<:wave:1>"]) expect([text, discordEmojiSchema.safeParse(text).success]).toEqual([text, false]);
-  expect(discordEmojiSchema.parse(" ")).toBeNull();
-  expect(emojiForDisplay("<:wave:500000000000000001>")).toBe(":wave:");
-  expect(emojiForDisplay("🎫")).toBe("🎫");
 });
 
 test("the choices of a list are lines while they are typed", () => {

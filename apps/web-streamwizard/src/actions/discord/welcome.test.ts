@@ -8,7 +8,7 @@ import { ROLE_FROM_TWITCH } from "@/lib/discord/welcome/join-role";
 import { DEFAULT_WELCOME } from "@/lib/discord/welcome/message";
 import * as tracking from "@/lib/tracking/track";
 import * as access from "@/server/discord/servers/access";
-import { resetAlertTests } from "@/server/discord/alerts/send-test";
+import { resetSends } from "@/server/discord/servers/send-limit";
 import { NOT_YOURS } from "@/server/discord/servers/action";
 import { discordBot } from "@/server/discord/servers/bot";
 import * as ids from "@/server/discord/servers/checked-ids";
@@ -53,7 +53,7 @@ const refused = (error: string) => ({ success: false as const, error });
 const wanted = { guildId: GUILD, channelId: CHANNEL, message: DEFAULT_WELCOME, roleId: ROLE };
 
 beforeEach(() => {
-  resetAlertTests();
+  resetSends();
   for (const spy of spies) spy.mockReset();
   signedIn.mockResolvedValue({ user: { id: USER }, supabase: {}, broadcasterId: "1" } as never);
   check.mockResolvedValue(active());
@@ -140,13 +140,13 @@ describe("testDiscordWelcome", () => {
     expect(await testDiscordWelcome({ guildId: GUILD })).toEqual(refused("The channel is gone."));
   });
 
-  test("a few tests a minute reach the channel, also when they are sent at once", async () => {
+  test("only so many tests reach the channel, also when they are sent at once", async () => {
     check.mockResolvedValue(active({ welcome_channel_id: CHANNEL, welcome_message: DEFAULT_WELCOME }));
     post.mockResolvedValue({ ok: true, data: { ok: true, channelId: CHANNEL } });
-    const answers = await Promise.all(Array.from({ length: 10 }, () => testDiscordWelcome({ guildId: GUILD })));
-    expect(post).toHaveBeenCalledTimes(3);
-    expect(answers.filter(({ success }) => success)).toHaveLength(3);
-    expect(answers.at(-1)).toMatchObject({ success: false, error: expect.stringContaining("Wait a bit") });
+    const answers = await Promise.all(Array.from({ length: 100 }, () => testDiscordWelcome({ guildId: GUILD })));
+    expect(post).toHaveBeenCalledTimes(answers.filter(({ success }) => success).length);
+    expect(post.mock.calls.length).toBeLessThan(50);
+    expect(answers.at(-1)).toMatchObject({ success: false, error: expect.stringContaining("sent a lot to this server") });
   });
 
   test("asks the bot nothing before a channel and a message are saved", async () => {

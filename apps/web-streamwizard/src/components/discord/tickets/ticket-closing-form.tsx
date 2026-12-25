@@ -2,13 +2,13 @@
 
 import { Switch } from "@repo/ui";
 import { SettingRow } from "@repo/ui/components/discord/setting-row";
-import { TICKET_MESSAGE_MAX, type TicketMessageKey } from "@repo/discord-message";
+import type { TicketMessageKey } from "@repo/discord-message";
 import { saveDiscordTicketClosing } from "@/actions/discord/tickets-closing";
 import { SettingsFormFrame } from "@/components/discord/parts/settings-form-frame";
 import { useSettingsForm } from "@/components/discord/parts/use-settings-form";
 import { MoreOptions } from "@/components/discord/rooms/more-options";
 import { CLOSE_MODES, QUIET_CHOICES } from "@/lib/discord/tickets/limits";
-import { messageVariables } from "@/lib/discord/tickets/texts";
+import { messageVariables, TEXT_MAX } from "@/lib/discord/tickets/texts";
 import { type TicketClosingForm as Closing, ticketClosingSchema } from "@/schemas/discord/tickets";
 import { BotText } from "./bot-text";
 import { ChoiceSelect } from "./fields";
@@ -26,15 +26,21 @@ export function TicketClosingForm({ guildId, saved }: { guildId: string; saved: 
     done: "Saved.",
   });
   const { draft, change, pending } = form;
+  const hours = {
+    "request.hours": String(draft.questionHours),
+    ...(draft.remindAfterHours && { "stale.hours": String(draft.remindAfterHours) }),
+    ...(draft.closeAfterHours && { "close.hours": String(draft.closeAfterHours) }),
+  };
   const text = (key: OwnText, label: string, hint?: string) => (
     <BotText
       id={`closing-${key}`}
       label={label}
       hint={hint}
       value={draft.texts[key]}
-      max={TICKET_MESSAGE_MAX}
+      max={TEXT_MAX[key]}
       placeholder="Leave it empty for the bot's own text"
       variables={messageVariables(key)}
+      chosen={hours}
       disabled={pending}
       onChange={(value) => change({ texts: { ...draft.texts, [key]: value } })}
     />

@@ -14,10 +14,12 @@ interface FeatureHeadProps {
   problems?: string[];
   /** Below another one on the same page. What is true for the whole server stands at the first. */
   second?: boolean;
+  /** The list below has its own "1 of 2", in a <UsageHeading>. */
+  counted?: boolean;
 }
 
 /** The top of a feature's page: its switch, what it does, and everything that stands in its way. As on the overview. */
-export async function FeatureHead({ access, feature: key, problems, second = false }: FeatureHeadProps) {
+export async function FeatureHead({ access, feature: key, problems, second = false, counted = false }: FeatureHeadProps) {
   const feature = findFeature(key);
   if (!feature) throw new Error(`${key} has no line in DISCORD_FEATURES`);
   const { features, permissionsKnown } = await loadServerOverview(access, [feature]);
@@ -35,7 +37,7 @@ export async function FeatureHead({ access, feature: key, problems, second = fal
           key={String(row.enabled)}
           guildId={access.server.guild_id}
           // On without anything set up: the page itself says that, next to where to do it.
-          feature={{ ...row, missing: row.enabled ? null : missing, href: null, problems: problems ?? row.problems }}
+          feature={{ ...row, missing: row.enabled ? null : missing, href: null, usage: counted ? null : row.usage, problems: problems ?? row.problems }}
         />
       ))}
     </div>

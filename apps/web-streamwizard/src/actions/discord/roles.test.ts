@@ -10,6 +10,7 @@ import * as auth from "@/lib/auth";
 import * as twitch from "@/lib/discord/roles/rewards";
 import * as access from "@/server/discord/servers/access";
 import { discordBot } from "@/server/discord/servers/bot";
+import { maySend, resetSends } from "@/server/discord/servers/send-limit";
 import * as lists from "@/server/workflows/discord-lists";
 
 const USER = "user-1";
@@ -61,6 +62,7 @@ const nothingSaved = () => {
 };
 
 beforeEach(() => {
+  resetSends();
   for (const spy of spies) spy.mockReset();
   refreshed.length = 0;
   saved = [];
@@ -303,6 +305,16 @@ describe("placeDiscordLinkMessage", () => {
       [GUILD, { channelId: CHANNEL }],
       [GUILD, { channelId: null }],
     ]);
+  });
+
+  test("doesn't post again when a lot was sent to this server already, and can still be taken away", async () => {
+    while (maySend(GUILD));
+    expect(await placeDiscordLinkMessage({ guildId: GUILD, channelId: CHANNEL })).toMatchObject({
+      success: false,
+      error: expect.stringContaining("sent a lot to this server"),
+    });
+    expect(placePanel).not.toHaveBeenCalled();
+    expect((await placeDiscordLinkMessage({ guildId: GUILD, channelId: null })).success).toBe(true);
   });
 
   test("what the bot says about the channel reaches the streamer, and the page is read again", async () => {

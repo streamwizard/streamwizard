@@ -16,13 +16,13 @@ interface InviteResultsProps {
 
 const people = (count: number): string => (count === 1 ? "1 person" : `${count.toLocaleString("en-US")} people`);
 
-/** The answer the page is for. */
-function Answer({ best, range }: { best: Invite; range: InviteRange }) {
+/** The answer the page is for. `isSure`: also when everybody we know no link of came through another one. */
+function Answer({ best, isSure, range }: { best: Invite; isSure: boolean; range: InviteRange }) {
   const { joined, stillHere } = best;
   return (
     <p>
       <strong className="font-medium break-words">{inviteTitle(best)}</strong> {best.code === null ? "bring" : "brings"} in the most
-      people: {people(joined)} joined {range.inWords}
+      people{!isSure && " we know the link of"}: {people(joined)} joined {range.inWords}
       {hasCrowd(best) ? (
         <>. {followedText(best)}</>
       ) : (
@@ -45,14 +45,15 @@ function Rows({ children }: { children: ReactNode }) {
 /** Which links bring people in, the best one first, and under it what can't be ranked. */
 export function InviteResults({ guildId, invites, range, isOn }: InviteResultsProps) {
   const { ranked, waiting, quiet, unknown, inviters } = invites;
-  const [best] = ranked;
+  const [best, second] = ranked;
+  const isSure = !best || unknown.joined === 0 || best.joined - (second?.joined ?? 0) > unknown.joined;
   const shared = { guildId, inviters, most: best?.joined ?? 0 };
 
   return (
     <div className="space-y-4">
       {best ? (
         <div className="space-y-1">
-          <Answer best={best} range={range} />
+          <Answer best={best} isSure={isSure} range={range} />
           {ranked.some(hasCrowd) && (
             <p className="text-muted-foreground text-sm" data-record="true">
               When people join through different links at the same moment, Discord shows how many used each link but not who did,
@@ -70,7 +71,7 @@ export function InviteResults({ guildId, invites, range, isOn }: InviteResultsPr
       {ranked.length + waiting.length > 0 && (
         <Rows>
           {ranked.map((invite) => (
-            <InviteRow key={invite.code ?? "voice"} {...shared} invite={invite} best={invite === best && ranked.length > 1} />
+            <InviteRow key={invite.code ?? "voice"} {...shared} invite={invite} best={invite === best && ranked.length > 1 && isSure} />
           ))}
           {waiting.map((invite) => (
             <InviteRow key={invite.code} {...shared} invite={invite} />

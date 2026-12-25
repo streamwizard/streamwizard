@@ -1,4 +1,4 @@
-import { afterAll, afterEach, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { act } from "react";
 import { installDom } from "@/lib/test-dom";
 
@@ -22,8 +22,23 @@ const option = (label: string) => {
   return found as HTMLElement;
 };
 const press = (element: HTMLElement) => act(async () => element.click());
+/** One key in the input. False when its usual effect was taken away, like sending the form. */
+const key = async (name: string) => {
+  let goesOn = true;
+  await act(async () => void (goesOn = input().dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }))));
+  return goesOn;
+};
+const isOpen = () => input().getAttribute("aria-expanded") === "true";
+const type = async (text: string) => {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input(), text);
+    // The list only opens for something a person typed.
+    input().dispatchEvent(Object.assign(new Event("input", { bubbles: true }), { inputType: "insertText" }));
+  });
+  await dom.until(() => isOpen() && document.querySelector('[data-slot="combobox-list"]') !== null);
+};
 const open = async () => {
-  await act(async () => void input().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })));
+  await key("ArrowDown");
   await dom.until(() => document.querySelector('[role="option"]') !== null);
 };
 
@@ -40,6 +55,54 @@ test("a pick gives the id, and clearing gives null", async () => {
   expect(picked).toEqual(["2", null]);
 });
 
+describe("without a mouse", () => {
+  const picked: (string | null)[] = [];
+  const picker = (value: string | null) => <Picker options={roles} value={value} onChange={(id) => picked.push(id)} />;
+  beforeEach(() => void picked.splice(0));
+
+  test("typing a name and Enter picks it", async () => {
+    await dom.render(picker(null));
+    await type("vi");
+    expect(await key("Enter")).toBe(false);
+    expect(picked).toEqual(["2"]);
+    expect(isOpen()).toBe(false);
+  });
+
+  test("Enter on a name nobody has, or that can't be picked, leaves the list open", async () => {
+    await dom.render(picker(null));
+    for (const text of ["nope", "owner"]) {
+      await type(text);
+      expect(await key("Enter")).toBe(false);
+      expect(isOpen()).toBe(true);
+    }
+    expect(dom.text()).toContain("Above the bot's own role");
+    expect(picked).toEqual([]);
+  });
+
+  test("Escape closes the list, and on a closed one takes nothing off", async () => {
+    await dom.render(picker("2"));
+    await open();
+    await key("Escape");
+    await dom.until(() => !isOpen() && document.querySelector('[role="option"]') === null);
+    await key("Escape");
+    expect(picked).toEqual([]);
+    expect(input().value).toBe("VIP");
+
+    await dom.unmount();
+    const changes: string[][] = [];
+    await dom.render(<MultiPicker options={roles} value={["1", "2"]} onChange={(ids) => changes.push(ids)} />);
+    await key("Escape");
+    expect(changes).toEqual([]);
+  });
+
+  test("the X has a name and a place in the Tab order", async () => {
+    await dom.render(picker("2"));
+    expect(dom.button("Clear").tabIndex).toBe(0);
+    await dom.click("Clear");
+    expect(picked).toEqual([null]);
+  });
+});
+
 test("a role that can't be picked is listed with the reason, and a click on it does nothing", async () => {
   const picked: unknown[] = [];
   await dom.render(<Picker options={roles} value={null} onChange={(id) => picked.push(id)} />);
@@ -54,8 +117,8 @@ test("a role that can't be picked is listed with the reason, and a click on it d
 test("a saved id that is gone from Discord stays visible", async () => {
   await dom.render(<Picker options={roles} value="9" onChange={() => {}} />);
   expect(input().value).toBe("Unknown (9)");
-  await dom.render(<Picker options={roles} value="9" onChange={() => {}} missingText="Hidden or deleted" />);
-  expect(input().value).toBe("Hidden or deleted (9)");
+  await dom.render(<Picker options={roles} value="9" onChange={() => {}} missingText="Deleted role" />);
+  expect(input().value).toBe("Deleted role");
 });
 
 test("in a list, one that is gone or can't be picked any more can still be taken off", async () => {
@@ -64,6 +127,7 @@ test("in a list, one that is gone or can't be picked any more can still be taken
   const chips = [...document.querySelectorAll('[data-slot="combobox-chip"]')];
   expect(chips.map((chip) => chip.textContent)).toEqual(["Moderator", "Owner", "Unknown (9)"]);
 
+  expect(chips.map((chip) => chip.querySelector("button")?.getAttribute("aria-label"))).toEqual(["Take off Moderator", "Take off Owner", "Take off Unknown (9)"]);
   await press(chips[2]!.querySelector("button")!);
   await press(chips[1]!.querySelector("button")!);
   expect(changes).toEqual([

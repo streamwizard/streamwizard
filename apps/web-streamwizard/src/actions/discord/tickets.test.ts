@@ -5,6 +5,7 @@ import * as config from "@repo/supabase/queries/tickets/config";
 import * as defaults from "@repo/supabase/queries/tickets/server-defaults";
 import * as tickets from "@repo/supabase/queries/tickets/tickets";
 import { discordBot } from "@/server/discord/servers/bot";
+import { maySend, resetSends } from "@/server/discord/servers/send-limit";
 import { BOT, botMay, ELSEWHERE, GUILD, IN_SERVER, refused, streamerWithServer } from "../../../test/discord-server-action";
 
 const realCache = { ...(await import("next/cache")) };
@@ -37,6 +38,7 @@ let row: Record<string, unknown> | null = null;
 
 beforeEach(() => {
   streamer.reset();
+  resetSends();
   for (const spy of spies) spy.mockReset();
   row = null;
   getSettings.mockImplementation(async () => row as never);
@@ -117,6 +119,24 @@ describe("setUpDiscordTickets", () => {
     await setUpDiscordTickets({ ...wanted, discordCategoryId: IN_SERVER.category });
     expect(createPanel).not.toHaveBeenCalled();
     expect(publish).toHaveBeenCalledWith(GUILD, "panel-0", { channelId: IN_SERVER.text });
+  });
+});
+
+describe("setUpDiscordTickets, more than once", () => {
+  test("at the same moment makes one panel: the second posts the one of the first", async () => {
+    createPanel.mockImplementation(async () => {
+      listPanels.mockResolvedValue([{ id: "of-the-first", category_ids: ["question"] }] as never);
+      throw { code: "23505", message: "duplicate key value violates unique constraint" };
+    });
+    expect(await setUpDiscordTickets(wanted)).toEqual({ success: true, notPosted: null });
+    expect(publish.mock.calls).toEqual([[GUILD, "of-the-first", { channelId: IN_SERVER.text }]]);
+  });
+
+  test("makes and saves nothing after a lot was sent to this server", async () => {
+    while (maySend(GUILD));
+    expect(await setUpDiscordTickets(wanted)).toMatchObject({ success: false, error: expect.stringContaining("sent a lot to this server") });
+    expect([saveTickets, createPanel, publish].flatMap((spy) => spy.mock.calls as unknown[])).toEqual([]);
+    expect(streamer.discord.asked()).not.toContain(MAKE_CHANNEL);
   });
 });
 

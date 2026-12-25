@@ -67,7 +67,10 @@ test("the button says what it does to Discord, and why it can't yet", async () =
   expect(await draw(card({}), ready)).toContain("Post in Discord");
   expect(await draw(card({ unsaved: true }), ready)).toContain("Save and post");
   expect(await draw(card({ status: "changed", unsaved: true }), ready)).toContain("Save and update");
-  expect(await draw(card({ status: "partly" }), ready)).toContain("Post it again and the bot finishes it.");
+  const partly = await draw(card({ status: "partly" }), ready);
+  expect(partly).toContain("Post the rest</button>");
+  expect(partly).not.toContain("Post in Discord");
+  expect(await draw(card({ status: "partly", unsaved: true }), ready)).toContain("Save and post the rest");
   expect(await draw(card({ status: "posted", moves: true }), ready)).toContain("takes the old one away");
   const blocked = await draw(card({ blocked: "Pick a channel first." }), ready);
   expect(blocked).toContain("Can't post it yet. Pick a channel first.");

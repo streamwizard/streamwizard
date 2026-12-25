@@ -7,6 +7,7 @@ import { reportError } from "@repo/sentry";
 import { createAdminClient } from "@repo/supabase/next/admin";
 import { createAccountDeleter, SignInAccountLeftError } from "@repo/supabase/queries/accounts/deletion";
 import { accountDeletionRows } from "@repo/supabase/queries/accounts/deletion-rows";
+import { markRoleChanges } from "@repo/supabase/queries/discord/servers/role-marks";
 import { TwitchApi } from "@repo/twitch-api";
 import { reportActionError } from "@/lib/action-error";
 import { tryUser } from "@/lib/auth";
@@ -32,7 +33,12 @@ export async function deleteAccount() {
     revokeTwitchToken: (twitchUserId) => new TwitchApi(twitchUserId).auth.revokeUserToken(),
     deleteEventSubSubscriptions: (twitchUserId) => new TwitchApi().eventsub.deleteAllSubscriptions(twitchUserId),
     leaveDiscord: removeVerifiedRole,
-    leaveDiscordServer: createServerLeaver({ ownGuildId: env.DISCORD_GUILD_ID, botToken: env.DISCORD_BOT_TOKEN }),
+    ownGuildId: env.DISCORD_GUILD_ID,
+    leaveDiscordServer: createServerLeaver({
+      ownGuildId: env.DISCORD_GUILD_ID,
+      botToken: env.DISCORD_BOT_TOKEN,
+      markRoles: (change) => markRoleChanges(createAdminClient(), change),
+    }),
     destroyObsInstances: destroyInstancesOnNodes,
     storage: getAssetsStorage(),
     revokeSockets: (userId) => revokeWsSockets(userId, "all"),

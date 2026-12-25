@@ -19,7 +19,7 @@ import { env } from "@/lib/env";
 import { track } from "@/lib/tracking/track";
 import { loadStepProducts, loadWorkflowLimits } from "@/lib/workflows/limits";
 import { checkDiscordPicks } from "@/server/workflows/discord-check";
-import { checkDiscordCommand, commandRefusal, refreshDiscordCommands, savedTrigger } from "@/server/workflows/discord-commands";
+import { checkDiscordCommand, commandRefusal, refreshDiscordTriggers, savedTrigger } from "@/server/workflows/discord-commands";
 import { checkedInDiscord } from "@/server/workflows/discord-picks";
 import { eventProvider } from "@repo/workflows/events/types";
 import { waitTopics } from "@repo/workflows/waits/waits";
@@ -175,7 +175,7 @@ export async function persistWorkflow(
     throw error;
   });
   await notifyWorkflowChanged(ctx.user.id, workflowId);
-  refreshDiscordCommands(ctx.user.id, before ? [before, result.trigger] : [result.trigger]);
+  refreshDiscordTriggers(ctx.user.id, before ? [before, result.trigger] : [result.trigger]);
 
   const trigger = result.trigger.type;
   if ("source" in input.target) {

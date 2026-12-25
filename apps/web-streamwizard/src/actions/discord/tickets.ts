@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import type { z } from "zod";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { clearProblems } from "@repo/supabase/queries/discord/servers/problems";
-import { createTicketPanel, listTicketPanels } from "@repo/supabase/queries/discord/servers/ticket-panels";
+import { createTicketPanel, isPanelNameTaken, listTicketPanels } from "@repo/supabase/queries/discord/servers/ticket-panels";
 import { isActiveCategory, listTicketCategories } from "@repo/supabase/queries/tickets/config";
 import { ensureServerTicketDefaults } from "@repo/supabase/queries/tickets/server-defaults";
 import { getTicketSettings, upsertTicketSettings } from "@repo/supabase/queries/tickets/tickets";
@@ -15,10 +15,30 @@ import { ticketSettingsSchema, ticketSetUpSchema, ticketSwitchSchema } from "@/s
 import { type DiscordActionResult, discordServerAction } from "@/server/discord/servers/action";
 import { discordBot } from "@/server/discord/servers/bot";
 import { checkPostChannel, checkRole } from "@/server/discord/servers/checked-ids";
+import { countSend } from "@/server/discord/servers/send-limit";
 import { placeForTickets } from "@/server/discord/tickets/place";
 import { type PanelPost, postPanel } from "@/server/discord/tickets/post-panel";
 import { saveTicketSettings } from "@/server/discord/tickets/save-settings";
 import { checkNewRoles } from "@/server/discord/tickets/subject-rules";
+
+/** The panel this server has, or a first one with every subject on it. Two set-ups at once end up with the same one. */
+async function findFirstPanel(guildId: string): Promise<string> {
+  const [subjects, [there]] = await Promise.all([listTicketCategories(supabaseAdmin, guildId), listTicketPanels(supabaseAdmin, guildId)]);
+  if (there) return there.id;
+  try {
+    const made = await createTicketPanel(supabaseAdmin, guildId, {
+      name: "Main panel",
+      panel: toDesign(FIRST_PANEL, null),
+      category_ids: subjects.filter(isActiveCategory).map(({ id }) => id),
+    });
+    return made.id;
+  } catch (error) {
+    if (!isPanelNameTaken(error)) throw error;
+    const [made] = await listTicketPanels(supabaseAdmin, guildId);
+    if (!made) throw error;
+    return made.id;
+  }
+}
 
 /**
  * The first set-up: saves who answers and where, gives the server a few
@@ -31,24 +51,18 @@ export async function setUpDiscordTickets(input: z.input<typeof ticketSetUpSchem
     { schema: ticketSetUpSchema, tag: "discord.tickets-set-up", failed: "Couldn't finish the set-up. Reload the page to see how far it got, then try again." },
     async ({ server }, { guildId, staffRoleId, channelId, discordCategoryId }) => {
       const saved = await getTicketSettings(supabaseAdmin, guildId);
-      // Both before anything is made or saved.
+      // All of these before anything is made or saved.
       await checkRole(server, staffRoleId);
       await checkPostChannel(server, channelId, ["EmbedLinks"]);
+      countSend(guildId);
       const place = await placeForTickets(server, discordCategoryId, saved?.category_id ?? null);
       await upsertTicketSettings(supabaseAdmin, guildId, { staff_role_id: staffRoleId, category_id: place });
 
       await ensureServerTicketDefaults(supabaseAdmin, guildId);
-      const [subjects, [there]] = await Promise.all([listTicketCategories(supabaseAdmin, guildId), listTicketPanels(supabaseAdmin, guildId)]);
-      const panel =
-        there ??
-        (await createTicketPanel(supabaseAdmin, guildId, {
-          name: "Main panel",
-          panel: toDesign(FIRST_PANEL, null),
-          category_ids: subjects.filter(isActiveCategory).map(({ id }) => id),
-        }));
+      const panelId = await findFirstPanel(guildId);
 
       await upsertTicketSettings(supabaseAdmin, guildId, { enabled: true });
-      const post = await postPanel(guildId, panel.id, channelId);
+      const post = await postPanel(guildId, panelId, channelId);
       await discordBot.refreshServer(guildId, { switchedOn: ["tickets"] });
       revalidatePath(discordServerPath(guildId), "layout");
       return post;

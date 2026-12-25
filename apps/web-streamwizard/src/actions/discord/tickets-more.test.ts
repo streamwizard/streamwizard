@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:t
 import { DEFAULT_TICKET_MESSAGES } from "@repo/discord-message";
 import * as tickets from "@repo/supabase/queries/tickets/tickets";
 import { NO_DAYS } from "@/lib/discord/tickets/hours";
+import { TEXT_MAX } from "@/lib/discord/tickets/texts";
 import { GUILD, streamerWithServer } from "../../../test/discord-server-action";
 
 const realCache = { ...(await import("next/cache")) };
@@ -55,6 +56,14 @@ describe("saveDiscordTicketClosing", () => {
     }
     expect(await saveDiscordTicketClosing({ ...closing, texts: { ...texts, closeDm: "a".repeat(1501) } })).toMatchObject({ success: false });
     expect(saveTickets).not.toHaveBeenCalled();
+  });
+
+  test("the closing message fits in one Discord message with its reason and its question at their longest", async () => {
+    const longest = Object.fromEntries(Object.keys(texts).map((key) => [key, "x".repeat(TEXT_MAX[key as keyof typeof TEXT_MAX])])) as typeof texts;
+    expect(await saveDiscordTicketClosing({ ...closing, texts: longest })).toMatchObject({ success: true });
+    const { closeDm, autoClosed, feedbackPrompt } = longest;
+    expect([closeDm, autoClosed, feedbackPrompt].join("\n\n").length).toBeLessThanOrEqual(2000);
+    expect(await saveDiscordTicketClosing({ ...closing, texts: { ...texts, autoClosed: `${autoClosed}x` } })).toMatchObject({ success: false });
   });
 
   test("refuses choices the page doesn't offer", async () => {

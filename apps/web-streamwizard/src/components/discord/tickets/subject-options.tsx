@@ -64,10 +64,10 @@ export function SubjectOptions({ id, draft, change, team, disabled }: SubjectOpt
         </SettingRow>
       </Group>
       <Group title="Who answers">
-        <SettingRow htmlFor={id("staff")} label="Also these roles" hint="They see and answer tickets about this, next to your team.">
+        <SettingRow htmlFor={id("staff")} label="Also these roles" hint="They see and answer new tickets about this, next to your team.">
           <StaffRolesPicker id={id("staff")} value={draft.staffRoleIds} disabled={disabled} onChange={(staffRoleIds) => change({ staffRoleIds })} />
         </SettingRow>
-        <SettingRow htmlFor={id("ping")} label="Who gets a ping" hint="When one opens. Leave it empty to ping your team.">
+        <SettingRow htmlFor={id("ping")} label="Who gets a ping" hint="When a ticket opens, or somebody asks to close it. Leave it empty to ping your team.">
           <StaffRolesPicker id={id("ping")} value={draft.pingRoleIds} disabled={disabled} onChange={(pingRoleIds) => change({ pingRoleIds })} />
         </SettingRow>
         <RoleWarnings

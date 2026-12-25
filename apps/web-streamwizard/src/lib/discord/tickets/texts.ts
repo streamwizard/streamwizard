@@ -37,6 +37,20 @@ const OFFERED: Record<TicketMessageKey, string[]> = {
   closeRequest: ["member.mention", "request.hours"],
   workingHoursNotice: ["member.mention", "hours.next_opening"],
 };
+/**
+ * How long each can be. The closing message is one message of 2,000 characters
+ * at most, with the reason and the question for a rating in it. The two that
+ * ping leave room for the most roles a streamer can pick.
+ */
+export const TEXT_MAX: Record<TicketMessageKey, number> = {
+  closeDm: 1000,
+  feedbackPrompt: 400,
+  autoClosed: 500,
+  staleWarning: 1000,
+  closingSoon: 1000,
+  closeRequest: 1000,
+  workingHoursNotice: 1000,
+};
 const OFFERED_IN_OPENING = ["member.mention", "server.name", "ticket.category", "stats.avg_response"];
 
 export interface BotTextVariables {
@@ -55,9 +69,9 @@ function inOurWords(variables: readonly VariableDefinition[], offered: readonly 
 export const messageVariables = (key: TicketMessageKey): BotTextVariables => inOurWords(TICKET_MESSAGE_VARIABLES[key], OFFERED[key]);
 export const OPENING_VARIABLES = inOurWords(TICKET_OPENING_VARIABLES, OFFERED_IN_OPENING);
 
-/** The text with an example for everything the bot fills in. */
-export const withSamples = (text: string, variables: readonly VariableDefinition[]): string =>
-  replaceVariables(text, Object.fromEntries(variables.map(({ key, sample }) => [key, sample])));
+/** The text with an example for everything the bot fills in. `chosen`: what the settings make of it now, by placeholder. */
+export const withSamples = (text: string, variables: readonly VariableDefinition[], chosen: Record<string, string> = {}): string =>
+  replaceVariables(text, Object.fromEntries(variables.map(({ key, sample }) => [key, chosen[key] ?? sample])));
 
 /** What to store when these texts change. The others stay, and one that is empty or the bot's own isn't stored. */
 export function toStoredTexts(stored: unknown, changed: Partial<Record<TicketMessageKey, string>>): Record<string, string> {

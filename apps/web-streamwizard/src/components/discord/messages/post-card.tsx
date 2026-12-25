@@ -2,11 +2,27 @@ import { SquareArrowOutUpRight } from "lucide-react";
 import { Button, Card } from "@repo/ui";
 import type { MessageStatus } from "@/lib/discord/messages/design";
 
-const TEXTS: Record<MessageStatus, { title: string; text: string }> = {
-  draft: { title: "Not in Discord yet", text: "Nobody sees it until you post it." },
-  partly: { title: "Only a part of it is in Discord", text: "Discord stopped halfway. Post it again and the bot finishes it." },
-  posted: { title: "In Discord", text: "Discord shows it the way it's saved here." },
-  changed: { title: "Changed since you posted it", text: "Discord still shows the last one you posted. Update it to show this one." },
+interface PostTexts {
+  title: string;
+  text: string;
+  /** On the button, also while something isn't saved. */
+  button: string;
+  saveFirst: string;
+}
+
+const POST = { button: "Post in Discord", saveFirst: "Save and post" };
+const UPDATE = { button: "Update in Discord", saveFirst: "Save and update" };
+
+const TEXTS: Record<MessageStatus, PostTexts> = {
+  draft: { ...POST, title: "Not in Discord yet", text: "Nobody sees it until you post it." },
+  partly: {
+    title: "Only a part of it is in Discord",
+    text: "Discord stopped halfway. Post the rest to finish it.",
+    button: "Post the rest",
+    saveFirst: "Save and post the rest",
+  },
+  posted: { ...UPDATE, title: "In Discord", text: "Discord shows it the way it's saved here." },
+  changed: { ...UPDATE, title: "Changed since you posted it", text: "Discord still shows the last one you posted. Update it to show this one." },
 };
 
 interface PostCardProps {
@@ -24,9 +40,7 @@ interface PostCardProps {
 
 /** What Discord shows of this message now, and the button that changes it. */
 export function PostCard({ status, url, moves, unsaved, blocked, pending, onPost }: PostCardProps) {
-  const { title, text } = TEXTS[status];
-  const verb = status === "draft" || status === "partly" ? "post" : "update";
-  const label = unsaved ? `Save and ${verb}` : verb === "post" ? "Post in Discord" : "Update in Discord";
+  const { title, text, button, saveFirst } = TEXTS[status];
 
   return (
     <Card className="gap-3 p-4">
@@ -49,12 +63,12 @@ export function PostCard({ status, url, moves, unsaved, blocked, pending, onPost
           aria-describedby={blocked ? "post-blocked" : undefined}
           onClick={onPost}
         >
-          {pending ? "One moment…" : label}
+          {pending ? "One moment…" : unsaved ? saveFirst : button}
         </Button>
       </div>
       {blocked && (
         <p id="post-blocked" role="status" className="text-muted-foreground text-sm">
-          {verb === "post" ? "Can't post it yet." : "Can't update it yet."} {blocked}
+          {status === "draft" || status === "partly" ? "Can't post it yet." : "Can't update it yet."} {blocked}
         </p>
       )}
     </Card>

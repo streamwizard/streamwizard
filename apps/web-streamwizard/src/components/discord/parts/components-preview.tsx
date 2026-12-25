@@ -102,16 +102,13 @@ export function MessageText({ text, roleNames = {} }: { text: string; roleNames?
         const heading = HEADING.exec(line);
         return (
           <p key={index} className={cn("min-h-[1.375em]", heading && HEADINGS[(heading[1]?.length ?? 1) - 1])} style={heading ? { color: DISCORD.heading } : undefined}>
-            <RichTextView text={withoutEscapes(heading?.[2] ?? line)} variables={[]} />
+            <RichTextView text={heading?.[2] ?? line} variables={[]} />
           </p>
         );
       })}
     </div>
   );
 }
-
-/** Discord hides the backslash in front of a character that would style the text. */
-const withoutEscapes = (text: string): string => text.replace(/\\([^\w\s]|_)/g, "$1");
 
 function PreviewButton({ button }: { button: DiscordButton }) {
   const look = {

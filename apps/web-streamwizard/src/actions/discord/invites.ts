@@ -9,6 +9,7 @@ import { discordServerPath } from "@/lib/discord/tabs";
 import { discordInviteNameSchema, discordNewInviteSchema } from "@/schemas/discord/invites";
 import { makeInviteLink } from "@/server/discord/invites/make-link";
 import { type DiscordActionResult, discordServerAction } from "@/server/discord/servers/action";
+import { countSend } from "@/server/discord/servers/send-limit";
 
 /** Gives an invite link a name of its own on our page, or takes it away. Discord doesn't show it. */
 export async function nameDiscordInvite(input: z.input<typeof discordInviteNameSchema>): Promise<DiscordActionResult> {
@@ -40,6 +41,7 @@ export async function createDiscordInviteLink(
       if (!settings.invites_enabled) {
         throw new ActionError("Switch on the counting first. Without it, nobody who joins with this link is counted.");
       }
+      countSend(guildId);
       const made = await makeInviteLink(server, { channelId, name });
       revalidatePath(discordServerPath(guildId), "layout");
       return made;

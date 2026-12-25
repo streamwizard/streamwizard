@@ -10,7 +10,7 @@ import * as auth from "@/lib/auth";
 import { env } from "@/lib/env";
 import * as tracking from "@/lib/tracking/track";
 import { resetLookupLimits } from "@/lib/twitch/lookup-limits";
-import { resetAlertTests } from "@/server/discord/alerts/send-test";
+import { maySend, resetSends } from "@/server/discord/servers/send-limit";
 import * as access from "@/server/discord/servers/access";
 import { discordBot } from "@/server/discord/servers/bot";
 import * as lists from "@/server/workflows/discord-lists";
@@ -95,7 +95,7 @@ const saved = { guildId: GUILD, alertId: ALERT, ...settings };
 
 beforeEach(() => {
   for (const spy of spies) spy.mockReset();
-  resetAlertTests();
+  resetSends();
   resetLookupLimits();
   signedIn.mockResolvedValue({ user: { id: USER }, supabase: {}, broadcasterId: OWN } as never);
   check.mockResolvedValue(active());
@@ -319,10 +319,11 @@ describe("testDiscordAlert", () => {
     nothingSaved();
   });
 
-  test("three a minute per server", async () => {
-    for (let n = 0; n < 3; n++) expect((await testDiscordAlert(wanted)).success).toBe(true);
-    expect(errorOf(await testDiscordAlert(wanted))).toContain("3 tests a minute");
-    expect(discord.asked().filter((asked) => asked === POSTED)).toHaveLength(3);
+  test("counts with everything else that is sent to this server", async () => {
+    expect((await testDiscordAlert(wanted)).success).toBe(true);
+    while (maySend(GUILD));
+    expect(errorOf(await testDiscordAlert(wanted))).toContain("sent a lot to this server");
+    expect(discord.asked().filter((asked) => asked === POSTED)).toHaveLength(1);
   });
 
   test("no answer from Discord doesn't say that it failed", async () => {

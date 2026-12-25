@@ -95,6 +95,7 @@ describe("deleteAccount", () => {
       await expect(deleteAccount()).rejects.toThrow("redirect:/goodbye");
       await deps?.leaveDiscordServer?.({ guildId, botIsIn: true, givenRoles: [] });
       expect(discord.asked()).toEqual([`DELETE /users/@me/guilds/${guildId}`]);
+      expect(deps?.ownGuildId).toBe(OWN_SERVER);
       await expect(deps?.leaveDiscordServer?.({ guildId: OWN_SERVER, botIsIn: true, givenRoles: [] })).rejects.toThrow("own server");
     } finally {
       discord.restore();

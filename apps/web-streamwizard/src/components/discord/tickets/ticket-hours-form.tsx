@@ -3,14 +3,13 @@
 import { Switch } from "@repo/ui";
 import { Picker } from "@repo/ui/components/discord/pickers";
 import { SettingRow } from "@repo/ui/components/discord/setting-row";
-import { TICKET_MESSAGE_MAX } from "@repo/discord-message";
 import { hasWorkingHours } from "@repo/supabase/queries/tickets/hours";
 import { saveDiscordTicketHours } from "@/actions/discord/tickets-hours";
 import { SettingsFormFrame } from "@/components/discord/parts/settings-form-frame";
 import { useSettingsForm } from "@/components/discord/parts/use-settings-form";
 import { timeZoneOptions } from "@/components/workflows/builder/settings/schedule-value";
 import { FIRST_DAYS, NO_DAYS, toStoredHours } from "@/lib/discord/tickets/hours";
-import { messageVariables } from "@/lib/discord/tickets/texts";
+import { messageVariables, TEXT_MAX } from "@/lib/discord/tickets/texts";
 import { browserTimeZone } from "@/lib/workflows/time-zone";
 import { type TicketHoursForm as Hours, ticketHoursSchema } from "@/schemas/discord/tickets";
 import type { SavedHours } from "@/server/discord/tickets/page-data";
@@ -70,7 +69,7 @@ export function TicketHoursForm({ guildId, saved }: { guildId: string; saved: Sa
             id="hours-notice"
             label="What people read when your team is away"
             value={draft.notice}
-            max={TICKET_MESSAGE_MAX}
+            max={TEXT_MAX.workingHoursNotice}
             placeholder="Leave it empty for the bot's own text"
             variables={NOTICE}
             disabled={pending}

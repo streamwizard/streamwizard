@@ -3,11 +3,11 @@ import {
   findUnknownVariables,
   placeholderFor,
   TICKET_BUTTON_LABEL_MAX,
-  TICKET_MESSAGE_MAX,
   TICKET_PANEL_LAYOUTS,
   ticketChannelNameSchema,
   type TicketMessageKey,
 } from "@repo/discord-message";
+import { discordEmojiSchema } from "@repo/schemas/discord-emoji";
 import { guidSchema, SNOWFLAKE_PATTERN } from "@repo/schemas/ids";
 import {
   TICKET_ACTIVE_LIMIT,
@@ -22,7 +22,6 @@ import {
   TICKET_SELECT_OPTION_MAX,
 } from "@repo/supabase/queries/tickets/config";
 import { isValidTimeZone, WORKING_DAYS, WORKING_RANGES_PER_DAY } from "@repo/supabase/queries/tickets/hours";
-import { discordEmojiSchema } from "@/lib/discord/emoji";
 import { hoursProblem } from "@/lib/discord/tickets/hours";
 import {
   CLOSE_MODES,
@@ -35,14 +34,18 @@ import {
   WAIT_CHOICES,
 } from "@/lib/discord/tickets/limits";
 import { OPENING_MAX } from "@/lib/discord/tickets/opening";
-import { type BotTextVariables, messageVariables, OPENING_VARIABLES } from "@/lib/discord/tickets/texts";
+import { type BotTextVariables, messageVariables, OPENING_VARIABLES, TEXT_MAX } from "@/lib/discord/tickets/texts";
 import { discordServerSchema } from "@/schemas/discord";
 
 const picked = (missing: string) => z.string(missing).regex(SNOWFLAKE_PATTERN, missing);
 const words = (what: string, max: number) => z.string().trim().min(1, `Fill in ${what}.`).max(max, `Keep ${what} under ${max + 1} characters.`);
 const optionalWords = (what: string, max: number) => z.string().trim().max(max, `Keep ${what} under ${max + 1} characters.`);
 
-const roleIds = z.array(picked("Pick the roles from the list.")).max(TICKET_ROLES_MAX, `Pick up to ${TICKET_ROLES_MAX} roles.`);
+/** Each once: Discord refuses a ping that names a role twice. */
+const roleIds = z
+  .array(picked("Pick the roles from the list."))
+  .max(TICKET_ROLES_MAX, `Pick up to ${TICKET_ROLES_MAX} roles.`)
+  .transform((ids) => [...new Set(ids)]);
 
 const NOT_A_LIMIT = `Fill in a whole number from 1 to ${TICKET_LIMIT_MAX}, or leave it empty.`;
 /** How many tickets can be open at once. Null: no limit. */
@@ -55,7 +58,7 @@ const botText = (what: string, max: number, { known }: BotTextVariables) =>
     if (unknown) ctx.addIssue({ code: "custom", message: `The bot can't fill in ${placeholderFor(unknown)} there. Use the buttons under the text.` });
   });
 /** One of the bot's own texts. Empty: what the bot says by itself. */
-const messageText = (what: string, key: TicketMessageKey) => botText(what, TICKET_MESSAGE_MAX, messageVariables(key));
+const messageText = (what: string, key: TicketMessageKey) => botText(what, TEXT_MAX[key], messageVariables(key));
 
 const staffRoleId = picked("Pick the role of the people who answer tickets.");
 /** Null: the bot makes a category for them. */

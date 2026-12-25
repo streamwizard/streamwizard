@@ -17,7 +17,7 @@ import { blockedReason, checkWorkflow, DISCORD_SILENT, notifyWorkflowChanged, on
 import { firstPlayerId, ownTimeZone, SIGNED_OUT } from "@/lib/workflows/new-workflow";
 import { clearLibraryCache } from "@/lib/workflows/library";
 import { setWorkflowEnabledSchema, templateSlugSchema } from "@/schemas/workflows";
-import { commandRefusal, refreshDiscordCommands, savedTrigger } from "@/server/workflows/discord-commands";
+import { commandRefusal, refreshDiscordTriggers, savedTrigger } from "@/server/workflows/discord-commands";
 
 /** The on/off switch. Switching on checks the saved version again, so a stale page can't turn on a broken workflow. */
 export async function setWorkflowEnabled(workflowId: string, enabled: boolean): Promise<{ success: boolean; error: string | null }> {
@@ -44,7 +44,7 @@ export async function setWorkflowEnabled(workflowId: string, enabled: boolean): 
     });
     if (!found) throw new ActionError("That workflow doesn't exist.");
     await notifyWorkflowChanged(ctx.user.id, parsed.data.workflowId);
-    refreshDiscordCommands(ctx.user.id, [trigger]);
+    refreshDiscordTriggers(ctx.user.id, [trigger]);
     await track("workflow_enabled_toggled", { workflow_id: parsed.data.workflowId, enabled: parsed.data.enabled }, ctx.user);
     revalidatePath("/dashboard/workflows");
     return { success: true, error: null };
@@ -64,7 +64,7 @@ export async function deleteWorkflow(workflowId: string): Promise<{ success: boo
     const found = await deleteWorkflowRow(ctx.supabase, ctx.user.id, parsed.data);
     if (!found) throw new ActionError("That workflow doesn't exist.");
     await notifyWorkflowChanged(ctx.user.id, parsed.data);
-    refreshDiscordCommands(ctx.user.id, [trigger]);
+    refreshDiscordTriggers(ctx.user.id, [trigger]);
     await track("workflow_deleted", { workflow_id: parsed.data }, ctx.user);
     // A shared workflow leaves the library with it.
     clearLibraryCache();

@@ -105,7 +105,8 @@ export function stayedPercent({ followed, stillHere }: Pick<JoinCount, "followed
 export function followedText({ followed, stillHere }: Pick<JoinCount, "followed" | "stillHere">): string {
   if (followed === 0) return "We can't say how many of them are still here.";
   const [of, here] = [followed, stillHere].map((number) => number.toLocaleString("en-US"));
-  return `We could follow ${of} of them, and ${here} ${stillHere === 1 ? "is" : "are"} still here.`;
+  // Not "follow": to a streamer that is something people do on Twitch.
+  return `For ${of} of them we know if they stayed: ${here} ${stillHere === 1 ? "is" : "are"} still here.`;
 }
 
 /** The address of a link, as people paste it. */

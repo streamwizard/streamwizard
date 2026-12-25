@@ -1,12 +1,12 @@
 "use client";
 
 import { ArrowDown, ArrowUp } from "lucide-react";
+import { emojiForDisplay } from "@repo/schemas/discord-emoji";
 import { Button, Card } from "@repo/ui";
 import { SortableList } from "@repo/ui/components/sortable-list";
 import { reorderDiscordTicketSubjects } from "@/actions/discord/ticket-subjects";
 import { SettingsFormFrame } from "@/components/discord/parts/settings-form-frame";
 import { useSettingsForm } from "@/components/discord/parts/use-settings-form";
-import { emojiForDisplay } from "@/lib/discord/emoji";
 import { tellAboutOldPanels } from "./old-panels";
 
 interface SubjectOrderProps {

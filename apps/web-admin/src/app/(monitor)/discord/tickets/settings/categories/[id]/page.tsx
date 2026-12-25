@@ -27,7 +27,7 @@ import { TicketOpeningEditor } from "@/components/discord/tickets/settings/ticke
 import { getBotProfile, getGuildRoles, requireDiscordContext } from "@/lib/discord/api";
 import { toRoleOptions } from "@repo/ui/components/discord/options";
 import { getBuilderThemes } from "@/lib/discord/messages/theme-assets";
-import { emojiForDisplay } from "@/lib/discord/tickets/ticket-options";
+import { emojiForDisplay } from "@repo/schemas/discord-emoji";
 import { PageCrumb } from "@/lib/nav/crumbs";
 import { isGuid } from "@repo/schemas/ids";
 

@@ -107,6 +107,7 @@ test("without Discord set up, only an asked-for ban counts as failed", async () 
 
 test("the bot leaves the servers they added it to, and without its token that step counts as failed", async () => {
   await deleteUserAccount(TARGET, { actorUserId: ADMIN, banDiscord: false });
+  expect(services.ownGuildId).toBe("guild-1");
   await services.leaveDiscordServer?.({ guildId: "guild-2", botIsIn: true, givenRoles: [] });
   expect(calls).toEqual(["leave guild-2 with bot-token, never guild-1"]);
 

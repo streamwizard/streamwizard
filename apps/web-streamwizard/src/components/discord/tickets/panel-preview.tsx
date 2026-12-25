@@ -2,9 +2,9 @@
 
 import { ChevronDown } from "lucide-react";
 import { TICKET_PANEL_VARIABLES } from "@repo/discord-message";
+import { emojiForDisplay } from "@repo/schemas/discord-emoji";
 import { DISCORD, DiscordMessageFrame, RichTextView } from "@repo/ui/message-builder";
 import { DISCORD_BOT } from "@/components/discord/parts/components-preview";
-import { emojiForDisplay } from "@/lib/discord/emoji";
 import { MENU_TEXT } from "@/lib/discord/tickets/panel";
 import type { TicketPanelForm } from "@/schemas/discord/tickets";
 

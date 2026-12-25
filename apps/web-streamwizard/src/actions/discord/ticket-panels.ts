@@ -3,7 +3,14 @@
 import { revalidatePath } from "next/cache";
 import type { z } from "zod";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
-import { createTicketPanel, deleteTicketPanel, getTicketPanel, updateTicketPanel } from "@repo/supabase/queries/discord/servers/ticket-panels";
+import {
+  createTicketPanel,
+  deleteTicketPanel,
+  getTicketPanel,
+  isPanelNameTaken,
+  type TicketPanelInput,
+  updateTicketPanel,
+} from "@repo/supabase/queries/discord/servers/ticket-panels";
 import { listTicketCategories } from "@repo/supabase/queries/tickets/config";
 import { getTicketSettings } from "@repo/supabase/queries/tickets/tickets";
 import { ActionError } from "@/lib/action-error";
@@ -13,9 +20,23 @@ import { ticketPanelFormSchema, ticketPanelIdSchema } from "@/schemas/discord/ti
 import { type DiscordActionResult, discordServerAction } from "@/server/discord/servers/action";
 import { discordBot } from "@/server/discord/servers/bot";
 import { checkPostChannel } from "@/server/discord/servers/checked-ids";
+import { countSend } from "@/server/discord/servers/send-limit";
 import { type PanelPost, postPanel } from "@/server/discord/tickets/post-panel";
 
 const PANEL_GONE = "This panel was deleted in the meantime. Reload the page to see what's left.";
+
+/** Makes the panel, or changes the one with this id. */
+async function savePanel(guildId: string, panelId: string | undefined, panel: TicketPanelInput): Promise<string> {
+  try {
+    const saved = panelId
+      ? await updateTicketPanel(supabaseAdmin, guildId, panelId, panel)
+      : await createTicketPanel(supabaseAdmin, guildId, panel);
+    if (saved) return saved.id;
+  } catch (error) {
+    throw isPanelNameTaken(error) ? new ActionError(`There is a panel called "${panel.name}" already. Give this one another name.`) : error;
+  }
+  throw new ActionError(PANEL_GONE);
+}
 
 /** Saves a panel, and posts it or brings the one in Discord up to date. */
 export async function saveDiscordTicketPanel(input: z.input<typeof ticketPanelFormSchema>): Promise<DiscordActionResult<PanelPost>> {
@@ -40,14 +61,10 @@ export async function saveDiscordTicketPanel(input: z.input<typeof ticketPanelFo
       if (problem) throw new ActionError(problem);
       if (channelId !== current?.channel_id) await checkPostChannel(server, channelId, ["EmbedLinks"]);
 
-      const wanted = { name, panel: design, category_ids: offered.map(({ id }) => id) };
-      const saved = current
-        ? await updateTicketPanel(supabaseAdmin, guildId, current.id, wanted)
-        : await createTicketPanel(supabaseAdmin, guildId, wanted);
-      if (!saved) throw new ActionError(PANEL_GONE);
-
+      if (settings?.enabled) countSend(guildId);
+      const savedId = await savePanel(guildId, current?.id, { name, panel: design, category_ids: offered.map(({ id }) => id) });
       const post = settings?.enabled
-        ? await postPanel(guildId, saved.id, channelId)
+        ? await postPanel(guildId, savedId, channelId)
         : { notPosted: "Tickets are off. Switch them on, then post the panel." };
       revalidatePath(discordServerPath(guildId), "layout");
       return post;

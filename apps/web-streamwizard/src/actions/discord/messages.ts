@@ -15,6 +15,7 @@ import { refuseChannel, refuseDraft, refusePosting } from "@/server/discord/mess
 import { getMessage, MESSAGE_GONE, revalidateMessages } from "@/server/discord/messages/rows";
 import { type DiscordActionResult, discordServerAction } from "@/server/discord/servers/action";
 import { discordBot } from "@/server/discord/servers/bot";
+import { countSend } from "@/server/discord/servers/send-limit";
 
 /** Makes a message from a starting point. Nothing goes to Discord. */
 export async function createDiscordMessage(input: z.input<typeof createMessageSchema>): Promise<DiscordActionResult<{ id: string }>> {
@@ -101,6 +102,7 @@ export async function postDiscordMessage(input: z.input<typeof oneMessageSchema>
       const refused = await refusePosting(active, row);
       if (refused) return { refused };
 
+      countSend(guildId);
       const answer = await discordBot.publishMessage(guildId, id, { channelId: row.draft_channel_id });
       // Also after a no: a part of it can be in Discord now.
       revalidateMessages(guildId);
@@ -113,6 +115,23 @@ export async function postDiscordMessage(input: z.input<typeof oneMessageSchema>
         return { refused: { field: "message", text: answer.error } };
       }
       throw new ActionError(answer.error);
+    },
+  );
+}
+
+/** Takes the message out of Discord. It stays here as a draft, to post again later. */
+export async function takeDownDiscordMessage(input: z.input<typeof oneMessageSchema>): Promise<DiscordActionResult> {
+  return discordServerAction(
+    input,
+    { schema: oneMessageSchema, tag: "discord.messages.take-down", failed: "Couldn't take that message out of Discord. Try again in a minute." },
+    async (_active, { guildId, id }) => {
+      const row = await getMessage(guildId, id);
+      const answer = await discordBot.takeDownMessage(guildId, id);
+      // Also after a no: it can be out of Discord without us knowing.
+      revalidateMessages(guildId);
+      if (!answer.ok) throw new ActionError(answer.error);
+      await tellAboutRoles(guildId, row.draft, row.published);
+      return {};
     },
   );
 }

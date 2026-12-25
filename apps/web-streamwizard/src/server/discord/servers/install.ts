@@ -17,7 +17,7 @@ import { DiscordOAuthError, type InstalledGuild, withDiscordToken } from "../oau
 import { finishDiscordVisit, startDiscordVisit, type VisitStart } from "../oauth/visit";
 import { forgetManagers } from "./access";
 import { discordBot, leaveDiscordServer } from "./bot";
-import { deleteDiscordServer } from "./delete-data";
+import { deleteTicketFiles } from "./delete-data";
 
 // Adding the bot to a streamer's server, there and back. Discord only shows
 // somebody the servers they manage, and only its token answer says which one it
@@ -80,12 +80,12 @@ export function startInstall(
   });
 }
 
-/** Gives the server to this account, after what an earlier account left there is deleted. */
+/** Gives the server to this account, and deletes what an earlier account left there. */
 async function link(server: ServerLink): Promise<DiscordResult> {
   let answer = await linkServer(supabaseAdmin, server);
   if (answer === "needs_cleanup") {
-    await deleteDiscordServer(server.guildId, { onlyIfGone: true });
-    answer = await linkServer(supabaseAdmin, server);
+    await deleteTicketFiles(server.guildId);
+    answer = await linkServer(supabaseAdmin, server, { filesDeleted: true });
   }
   switch (answer) {
     case "linked":
@@ -95,7 +95,7 @@ async function link(server: ServerLink): Promise<DiscordResult> {
     case "blocked":
       return "blocked";
     case "needs_cleanup":
-      throw new Error("a server still needs its clean-up right after it");
+      throw new Error("a server still needs its files deleted right after that");
   }
 }
 

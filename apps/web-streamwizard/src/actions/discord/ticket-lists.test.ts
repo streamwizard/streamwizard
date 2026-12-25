@@ -6,6 +6,7 @@ import * as tickets from "@repo/supabase/queries/tickets/tickets";
 import { FIRST_PANEL, toDesign } from "@/lib/discord/tickets/panel";
 import { fromSubjectDraft, NEW_SUBJECT } from "@/lib/discord/tickets/subject-form";
 import { discordBot } from "@/server/discord/servers/bot";
+import { maySend, resetSends } from "@/server/discord/servers/send-limit";
 import { botMay, ELSEWHERE, GUILD, IN_SERVER, refused, streamerWithServer } from "../../../test/discord-server-action";
 
 const realCache = { ...(await import("next/cache")) };
@@ -64,6 +65,7 @@ const panel = (changed: object = {}) =>
 
 beforeEach(() => {
   streamer.reset();
+  resetSends();
   for (const spy of spies) spy.mockReset();
   getSettings.mockResolvedValue({ enabled: true, category_id: IN_SERVER.category } as never);
   listSubjects.mockResolvedValue([subject(QUESTION, "question"), subject(REPORT, "report")]);
@@ -149,6 +151,25 @@ describe("saveDiscordTicketPanel", () => {
     expect(await saveDiscordTicketPanel({ ...wanted, buttonEmoji: "ticket" })).toEqual(refused("Use one emoji, or leave it empty."));
   });
 
+  test("a name the server has already is refused, for a new panel and for another name", async () => {
+    const taken = { code: "23505", message: "duplicate key value violates unique constraint" };
+    createPanel.mockRejectedValue(taken);
+    updatePanel.mockRejectedValue(taken);
+    for (const panelId of [undefined, PANEL]) {
+      expect(await saveDiscordTicketPanel({ ...wanted, panelId })).toEqual(refused('There is a panel called "Business" already. Give this one another name.'));
+    }
+    expect(publish).not.toHaveBeenCalled();
+  });
+
+  test("saves nothing when a lot was sent to this server already, unless there is nothing to send", async () => {
+    while (maySend(GUILD));
+    expect(await saveDiscordTicketPanel(wanted)).toMatchObject({ success: false, error: expect.stringContaining("sent a lot to this server") });
+    expect(createPanel).not.toHaveBeenCalled();
+    getSettings.mockResolvedValue({ enabled: false } as never);
+    expect((await saveDiscordTicketPanel(wanted)).success).toBe(true);
+    expect(publish).not.toHaveBeenCalled();
+  });
+
   test("a full plan says how many it allows", async () => {
     createPanel.mockRejectedValue({ code: "23514", message: "discord limit reached: max_ticket_panels", details: "3" });
     expect(await saveDiscordTicketPanel(wanted)).toEqual(refused("Your plan allows 3 of these, and you're using all of them."));
@@ -181,8 +202,7 @@ describe("taking a panel away", () => {
 
 describe("saveDiscordTicketSubject", () => {
   const short = { type: "short" as const, label: "What is it?", hint: "", required: true, choices: [] };
-  const { questions: _, ...options } = fromSubjectDraft(NEW_SUBJECT);
-  const wanted = { guildId: GUILD, ...options, name: "Giveaway prize", emoji: "🎁", questions: [short] };
+  const wanted = { guildId: GUILD, ...fromSubjectDraft(NEW_SUBJECT), name: "Giveaway prize", emoji: "🎁", questions: [short] };
 
   test("a new one gets a name of its own for the database and goes on the only panel", async () => {
     listSubjects.mockResolvedValue([subject(QUESTION, "question"), subject(REPORT, "giveaway_prize", { archived_at: "2026-01-01", position: 4 })]);
@@ -211,6 +231,22 @@ describe("saveDiscordTicketSubject", () => {
     publish.mockResolvedValue(NO_BOT);
     expect(await saveDiscordTicketSubject({ ...wanted, subjectId: QUESTION })).toEqual({ success: true, onPanel: true, oldPanels: ["Listed"] });
     expect(publish.mock.calls.map(([, id]) => id)).toEqual(["listed"]);
+  });
+
+  test("after a lot was sent to this server it is saved, and says which panel is still the old one", async () => {
+    // Nothing to send for a panel with one button, so that counts for nothing.
+    for (let i = 0; i < 100; i++) await saveDiscordTicketSubject({ ...wanted, subjectId: QUESTION });
+    expect(maySend(GUILD)).toBe(true);
+    while (maySend(GUILD));
+    listPanels.mockResolvedValue([panel({ name: "Listed", panel: toDesign({ ...FIRST_PANEL, layout: "menu" }, null) })]);
+    expect(await saveDiscordTicketSubject({ ...wanted, subjectId: QUESTION })).toEqual({ success: true, onPanel: true, oldPanels: ["Listed"] });
+    expect(publish).not.toHaveBeenCalled();
+  });
+
+  test("the last free place taken by another tab says how many fit", async () => {
+    createSubject.mockRejectedValue({ code: "23514", message: "discord limit reached: ticket_subjects", details: "25" });
+    expect(await saveDiscordTicketSubject(wanted)).toEqual(refused("Discord shows 25 subjects at most. Delete one to make room."));
+    expect(updatePanel).not.toHaveBeenCalled();
   });
 
   test("one of another server, or a deleted one, isn't changed", async () => {
@@ -283,6 +319,13 @@ describe("saveDiscordTicketSubject", () => {
           slowmode_seconds: 30,
         });
       }
+    });
+
+    test("a role that comes twice is saved once, or Discord refuses the message with its ping", async () => {
+      streamer.discord.answer(mayPing);
+      const twice = { requiredRoleIds: [role, role], staffRoleIds: [otherRole, otherRole], pingRoleIds: [otherRole, otherRole] };
+      expect(await saveDiscordTicketSubject({ ...chosen, ...twice })).toMatchObject({ success: true });
+      expect(updateSubject.mock.calls[0]?.[3]).toMatchObject({ required_role_ids: [role], staff_role_ids: [otherRole], ping_role_ids: [otherRole] });
     });
 
     test("nothing is saved with a role or category of another server, or a channel as category", async () => {

@@ -70,10 +70,10 @@ test("the share that stayed is 100 only when everybody did, and 0 only when nobo
   expect([share(0, 0), share(8, 0), share(1000, 1), share(3, 2), share(1000, 999), share(8, 8)]).toEqual([0, 0, 1, 67, 99, 100]);
 });
 
-test("says who stayed only of the people we could follow", () => {
+test("says how many stayed only of the people we know it of", () => {
   const text = (followed: number, stillHere: number) => followedText({ followed, stillHere });
-  expect(text(34, 30)).toBe("We could follow 34 of them, and 30 are still here.");
-  expect(text(1200, 1)).toBe("We could follow 1,200 of them, and 1 is still here.");
+  expect(text(34, 30)).toBe("For 34 of them we know if they stayed: 30 are still here.");
+  expect(text(1200, 1)).toBe("For 1,200 of them we know if they stayed: 1 is still here.");
   expect(text(0, 0)).toBe("We can't say how many of them are still here.");
 });
 

@@ -14,6 +14,7 @@ import * as access from "@/server/discord/servers/access";
 import { NOT_YOURS } from "@/server/discord/servers/action";
 import { discordBot } from "@/server/discord/servers/bot";
 import * as checkedIds from "@/server/discord/servers/checked-ids";
+import { maySend, resetSends } from "@/server/discord/servers/send-limit";
 
 const GUILD = "500000000000000021";
 const CHANNEL = "500000000000000031";
@@ -44,16 +45,17 @@ const checkChannel = spyOn(checkedIds, "checkPostChannel");
 const checkRole = spyOn(checkedIds, "checkRoleToGive");
 const publish = spyOn(discordBot, "publishMessage");
 const takeOut = spyOn(discordBot, "deleteMessage");
+const takeDown = spyOn(discordBot, "takeDownMessage");
 const refresh = spyOn(discordBot, "refreshServer");
 const track = spyOn(tracking, "track");
 const report = spyOn(sentry, "reportError");
-const spies = [signedIn, check, get, create, save, remove, listTimes, getTime, createTime, updateTime, removeTime, clearProblems, listRules, twitchName, listWorkflows, checkChannel, checkRole, publish, takeOut, refresh, track, report];
+const spies = [signedIn, check, get, create, save, remove, listTimes, getTime, createTime, updateTime, removeTime, clearProblems, listRules, twitchName, listWorkflows, checkChannel, checkRole, publish, takeOut, takeDown, refresh, track, report];
 afterAll(() => {
   for (const spy of spies) spy.mockRestore();
   mock.module("next/cache", () => realCache);
 });
 
-const { createDiscordMessage, deleteDiscordMessage, duplicateDiscordMessage, postDiscordMessage, saveDiscordMessage } = await import("./messages");
+const { createDiscordMessage, deleteDiscordMessage, duplicateDiscordMessage, postDiscordMessage, saveDiscordMessage, takeDownDiscordMessage } = await import("./messages");
 const { deleteDiscordMessageSchedule, saveDiscordMessageSchedule, switchDiscordMessageSchedule } = await import("./message-schedules");
 
 const text = (description: string): ElementDraft => ({ type: "embed", title: "Rules", description, color: 0, fields: [], footer: "" });
@@ -72,6 +74,7 @@ const saving = (message: BuiltMessage, more: object = {}) => saveDiscordMessage(
 const refusedText = (answer: Awaited<ReturnType<typeof saving>>) => (answer.success ? `${answer.refused?.field}: ${answer.refused?.text}` : `error: ${answer.error}`);
 
 beforeEach(() => {
+  resetSends();
   for (const spy of spies) spy.mockReset();
   signedIn.mockResolvedValue({ user: { id: "user-1" }, supabase: {}, broadcasterId: "1" } as never);
   check.mockResolvedValue({ status: "active", server: { guild_id: GUILD, user_id: "user-1" }, settings: { guild_id: GUILD, live_role_id: LIVE_ROLE }, limits: {} } as never);
@@ -92,6 +95,7 @@ beforeEach(() => {
   checkRole.mockResolvedValue({} as never);
   publish.mockResolvedValue({ ok: true, data: {} } as never);
   takeOut.mockResolvedValue({ ok: true, data: {} } as never);
+  takeDown.mockResolvedValue({ ok: true, data: {} } as never);
   refresh.mockResolvedValue({ ok: true, data: {} } as never);
   track.mockResolvedValue(undefined);
   report.mockReturnValue(undefined);
@@ -122,7 +126,7 @@ describe("making a message", () => {
 
 test("every action looks a message up in this server only, and only when the server is theirs", async () => {
   get.mockResolvedValue(null);
-  for (const answer of [await duplicateDiscordMessage(one), await saving(RULES), await postDiscordMessage(one)]) {
+  for (const answer of [await duplicateDiscordMessage(one), await saving(RULES), await postDiscordMessage(one), await takeDownDiscordMessage(one)]) {
     expect(answer).toEqual({ success: false, error: "That message was deleted. Go back to your list to see the ones that are left." });
   }
   expect(get.mock.calls.every(([, guildId]) => guildId === GUILD)).toBe(true);
@@ -130,7 +134,8 @@ test("every action looks a message up in this server only, and only when the ser
 
   check.mockResolvedValue({ status: "not_found" });
   expect(await postDiscordMessage(one)).toEqual({ success: false, error: NOT_YOURS });
-  for (const spy of [save, publish, takeOut, remove]) expect(spy).not.toHaveBeenCalled();
+  expect(await takeDownDiscordMessage(one)).toEqual({ success: false, error: NOT_YOURS });
+  for (const spy of [save, publish, takeOut, takeDown, remove]) expect(spy).not.toHaveBeenCalled();
 });
 
 describe("saving a message", () => {
@@ -228,6 +233,13 @@ describe("posting a message", () => {
     expect(publish).not.toHaveBeenCalled();
   });
 
+  test("stops when a lot was sent to this server already, and taking it away still works", async () => {
+    while (maySend(GUILD));
+    expect(refusedText(await postDiscordMessage(one))).toContain("sent a lot to this server");
+    expect(publish).not.toHaveBeenCalled();
+    expect(await takeDownDiscordMessage(one)).toEqual({ success: true });
+  });
+
   test("shows the bot's no next to what it is about", async () => {
     const answers = [];
     for (const code of ["channel", "design", "partly_sent", "busy"] as const) {
@@ -237,6 +249,22 @@ describe("posting a message", () => {
     publish.mockResolvedValue({ ok: false, reason: "unreachable", error: "The bot didn't answer." });
     answers.push(refusedText(await postDiscordMessage(one)));
     expect(answers).toEqual(["channel: channel", "message: design", "message: partly_sent", "error: busy", "error: The bot didn't answer."]);
+  });
+});
+
+describe("taking a message out of Discord", () => {
+  test("is the bot's work, and the design stays", async () => {
+    get.mockResolvedValue(row({ message_ids: ["9"], channel_id: CHANNEL, published: ROLES }));
+    expect(await takeDownDiscordMessage(one)).toEqual({ success: true });
+    expect(takeDown.mock.calls).toEqual([[GUILD, ID]]);
+    // Its role buttons are gone, so what was wrong with them is too.
+    expect(refresh.mock.calls).toEqual([[GUILD]]);
+    for (const spy of [takeOut, remove]) expect(spy).not.toHaveBeenCalled();
+  });
+
+  test("without an answer it isn't done", async () => {
+    takeDown.mockResolvedValue({ ok: false, reason: "unreachable", error: "The bot didn't answer." });
+    expect(await takeDownDiscordMessage(one)).toEqual({ success: false, error: "The bot didn't answer." });
   });
 });
 

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Clock, Copy, Trash2 } from "lucide-react";
+import { Clock, Copy, Trash2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { IconButton } from "@repo/ui";
 import { duplicateDiscordMessage } from "@/actions/discord/messages";
@@ -14,6 +14,7 @@ import { discordServerPath } from "@/lib/discord/tabs";
 import { ChannelName } from "./channel-name";
 import { DeleteMessage } from "./delete-message";
 import { StatusBadge } from "./status-badge";
+import { TAKE_DOWN, TakeDownMessage } from "./take-down-message";
 
 interface MessageRowProps {
   guildId: string;
@@ -25,6 +26,7 @@ interface MessageRowProps {
 /** One message: where it is, whether Discord has the newest one, and when it goes out by itself. */
 export function MessageRow({ guildId, message, atLimit }: MessageRowProps) {
   const { id, name, status, channelId, times } = message;
+  const [takingDown, setTakingDown] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [pending, startTransition] = useActionTransition();
   const timed = describeTimes(times);
@@ -66,12 +68,18 @@ export function MessageRow({ guildId, message, atLimit }: MessageRowProps) {
           <IconButton variant="ghost" label={`Copy ${name}`} disabled={pending || atLimit} onClick={copy}>
             <Copy className="h-4 w-4" />
           </IconButton>
+          {status !== "draft" && (
+            <IconButton variant="ghost" label={`${TAKE_DOWN}: ${name}`} disabled={pending} onClick={() => setTakingDown(true)}>
+              <Undo2 className="h-4 w-4" />
+            </IconButton>
+          )}
           <IconButton variant="ghost" label={`Delete ${name}`} disabled={pending} onClick={() => setDeleting(true)}>
             <Trash2 className="h-4 w-4" />
           </IconButton>
         </div>
       </div>
       <ProblemList problems={[...new Set(times.flatMap(({ problems }) => problems))]} />
+      <TakeDownMessage guildId={guildId} message={message} open={takingDown} onOpenChange={setTakingDown} />
       <DeleteMessage guildId={guildId} message={message} open={deleting} onOpenChange={setDeleting} />
     </li>
   );

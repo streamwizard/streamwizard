@@ -70,7 +70,8 @@ function WithList({ pick, missing, empty, what, always, id, value, onChange, pla
         placeholder={placeholder}
         disabled={disabled}
         options={options}
-        missingText="Hidden or deleted"
+        // The sentence under it says the rest. The bot sees every role, so one that is missing is gone.
+        missingText={what === "role" ? "Deleted role" : `Hidden or deleted ${what}`}
         emptyText={empty}
       />
       {isMissing && <PickerNote wrong>{missing}</PickerNote>}

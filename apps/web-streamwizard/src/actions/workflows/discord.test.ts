@@ -250,14 +250,23 @@ describe("slash commands", () => {
   });
 });
 
-describe("the bot hears about a change to a command", () => {
-  test("in every server the command was and is in", async () => {
+describe("the bot hears about a change to what starts a workflow in Discord", () => {
+  test("in every server its command was and is in", async () => {
     saved = { enabled: true, definition: commandWorkflow("vote", HOME) };
     await save(commandWorkflow("vote", SECOND));
     expect((await refreshes()).sort()).toEqual([HOME, SECOND]);
   });
 
-  test("also when the workflow stops starting with one", async () => {
+  test.each(["discord.button_clicked", "discord.member_joined", "discord.role_gained", "discord.role_lost", "discord.account_linked"])(
+    "also about %s",
+    async (type) => {
+      saved = { enabled: true, definition: definitionWithTrigger(type, { serverId: HOME }) };
+      expect((await setWorkflowEnabled(WORKFLOW, false)).success).toBe(true);
+      expect(await refreshes()).toEqual([HOME]);
+    },
+  );
+
+  test("also when nothing in Discord starts it any more", async () => {
     saved = { enabled: true, definition: commandWorkflow("vote", HOME) };
     await save(post(CHANNEL));
     expect(await refreshes()).toEqual([HOME]);
@@ -270,7 +279,7 @@ describe("the bot hears about a change to a command", () => {
     expect(await refreshes()).toEqual([HOME, HOME]);
   });
 
-  test("and not about a workflow without one", async () => {
+  test("and not about a workflow that something on Twitch starts", async () => {
     saved = { enabled: true, definition: post(CHANNEL) };
     await save(post(NEW_CHANNEL));
     await deleteWorkflow(WORKFLOW);

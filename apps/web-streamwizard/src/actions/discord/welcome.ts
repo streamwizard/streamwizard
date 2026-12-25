@@ -10,11 +10,11 @@ import { discordServerPath } from "@/lib/discord/tabs";
 import { ROLE_FROM_TWITCH } from "@/lib/discord/welcome/join-role";
 import { discordServerSchema } from "@/schemas/discord";
 import { discordWelcomeSchema } from "@/schemas/discord/welcome";
-import { countAlertTest } from "@/server/discord/alerts/send-test";
 import { type DiscordActionResult, discordServerAction } from "@/server/discord/servers/action";
 import { discordBot } from "@/server/discord/servers/bot";
 import { checkPostChannel, checkRoleToGive } from "@/server/discord/servers/checked-ids";
 import { saveDiscordSettings } from "@/server/discord/servers/save-settings";
+import { countSend } from "@/server/discord/servers/send-limit";
 
 /**
  * Saves the welcome message, its channel and the role for new members. Only a
@@ -58,7 +58,7 @@ export async function testDiscordWelcome(input: z.input<typeof discordServerSche
     { schema: discordServerSchema.strict(), tag: "discord.welcome-test", failed: "Couldn't send the test. Try again in a minute." },
     async ({ settings }, { guildId }) => {
       if (!settings.welcome_channel_id || !settings.welcome_message) throw new ActionError("Pick a channel and save first. Then you can send a test.");
-      countAlertTest(guildId);
+      countSend(guildId);
       const answer = await discordBot.testWelcome(guildId);
       if (!answer.ok) throw new ActionError(answer.error);
       return {};
