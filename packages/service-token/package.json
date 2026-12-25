@@ -19,6 +19,18 @@
       "types": "./src/jwks.ts",
       "default": "./src/jwks.ts"
     },
+    "./kms": {
+      "types": "./src/kms.ts",
+      "default": "./src/kms.ts"
+    },
+    "./kms-env": {
+      "types": "./src/kms-env.ts",
+      "default": "./src/kms-env.ts"
+    },
+    "./public-keys": {
+      "types": "./src/public-keys.ts",
+      "default": "./src/public-keys.ts"
+    },
     "./bearer": {
       "types": "./src/bearer.ts",
       "default": "./src/bearer.ts"

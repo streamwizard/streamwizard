@@ -1,5 +1,6 @@
 import { createEnv } from "@t3-oss/env-nextjs";
 import { z } from "zod";
+import { kmsEnv } from "@repo/service-token/kms-env";
 import { serviceSigningJwkEnv } from "@repo/service-token/signing-jwk";
 import { serverActionsKeySchema } from "@repo/schemas/server-actions-key";
 import { snowflakeSchema } from "@repo/schemas/ids";
@@ -111,7 +112,10 @@ export const env = createEnv({
     // ws-server, rest-api /internal/* and the discord-bot API
     // (@repo/service-token reads it). Secret. Required in production;
     // elsewhere those calls are skipped without it.
-    WS_SERVICE_SIGNING_JWK: serviceSigningJwkEnv(process.env.APP_ENV || process.env.NODE_ENV),
+    WS_SERVICE_SIGNING_JWK: serviceSigningJwkEnv(process.env.APP_ENV || process.env.NODE_ENV, process.env.KMS_KEY_ID),
+    // The same key in Infisical KMS, in place of the private JWK. Used once
+    // WS_SERVICE_SIGNING_JWK is gone (@repo/service-token README).
+    ...kmsEnv(process.env.KMS_KEY_ID),
     // Old bearer secret for rest-api's /internal/backups (the /backups page).
     // While set it is sent instead of a service token; delete it to switch to
     // tokens, then it goes away (SW-494).
@@ -188,6 +192,10 @@ export const env = createEnv({
     TOKEN_ENCRYPTION_KEY_ID: process.env.TOKEN_ENCRYPTION_KEY_ID,
     WS_SERVER_URL: process.env.WS_SERVER_URL,
     WS_SERVICE_SIGNING_JWK: process.env.WS_SERVICE_SIGNING_JWK,
+    INFISICAL_KMS_URL: process.env.INFISICAL_KMS_URL,
+    KMS_KEY_ID: process.env.KMS_KEY_ID,
+    KMS_CLIENT_ID: process.env.KMS_CLIENT_ID,
+    KMS_CLIENT_SECRET: process.env.KMS_CLIENT_SECRET,
     REST_API_INTERNAL_SECRET: process.env.REST_API_INTERNAL_SECRET,
     PVE_HOSTS: process.env.PVE_HOSTS,
     TWITCH_CLIENT_ID: process.env.TWITCH_CLIENT_ID,

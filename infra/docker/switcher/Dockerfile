@@ -8,7 +8,9 @@
 # Env (no defaults for the first three):
 #   WS_SERVER_URL            ws-server base, ws:// or wss://
 #   REST_API_URL             rest-api base (its /internal/auto-switcher routes)
-#   WS_SERVICE_SIGNING_JWK   secret: obs-auto-switcher's Ed25519 private JWK
+#   WS_SERVICE_SIGNING_JWK   secret: obs-auto-switcher's Ed25519 private JWK, or
+#                            its key in Infisical KMS: INFISICAL_KMS_URL,
+#                            KMS_KEY_ID, KMS_CLIENT_ID, KMS_CLIENT_SECRET (secret)
 #   NODE_ENV                 `staging` or `production`: named in every token
 #   SWITCHER_DRY_RUN         on unless 0/false/off/no; dry run never switches
 #   SWITCHER_HEALTH_LISTEN   /health, default 127.0.0.1:8097 (`off` disables)

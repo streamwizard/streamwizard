@@ -5,6 +5,7 @@ import { Hono } from "hono";
 import { backupConfig } from "@/modules/backups/config";
 import { cachedBackupEventsSince, cachedBackupPoll, invalidateBackupCache } from "@/modules/backups/cache";
 import { env } from "@/env";
+import { internalCallerKeys } from "@/lib/service-keys";
 import { internalAuth } from "@/middleware/internal-auth";
 import { backupPoller } from "@/modules/backups/poller";
 import { createBackupsInternalRoute } from "@/routes/internal-backups";
@@ -31,7 +32,7 @@ internalBackups.use(
   "*",
   internalAuth({
     scope: "backups",
-    auth: createServiceAuth({ audience: "rest-api", jwks: env.REST_API_SERVICE_JWKS }),
+    auth: createServiceAuth({ audience: "rest-api", jwks: internalCallerKeys() }),
     legacySecret: env.REST_API_INTERNAL_SECRET,
   }),
 );

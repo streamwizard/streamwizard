@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { serviceJwksJson } from "@repo/service-token/jwks";
+import { servicePublicKeys } from "@repo/service-token/public-keys";
+import { kmsEnv } from "@repo/service-token/kms-env";
 import { serviceSigningJwkEnv } from "@repo/service-token/signing-jwk";
 import { ipAddress } from "@/lib/node-schemas";
 import { parseNodeTokenJwks } from "@/lib/node-token-jwks";
@@ -197,7 +199,10 @@ export const envSchema = z.object({
   // Ed25519 private JWK this service signs its ws-server tokens with
   // (@repo/service-token reads it). Secret. Required in production; elsewhere
   // ws-server calls are skipped without it.
-  WS_SERVICE_SIGNING_JWK: serviceSigningJwkEnv(process.env.APP_ENV || process.env.NODE_ENV),
+  WS_SERVICE_SIGNING_JWK: serviceSigningJwkEnv(process.env.APP_ENV || process.env.NODE_ENV, process.env.KMS_KEY_ID),
+  // The same key in Infisical KMS, in place of the private JWK. Used once
+  // WS_SERVICE_SIGNING_JWK is gone (@repo/service-token README).
+  ...kmsEnv(process.env.KMS_KEY_ID),
   // The ws-server address ingest nodes dial (POST /api/ingest-nodes/me/ws-token).
   // Only needed when it differs from WS_SERVER_URL, e.g. rest-api reaches
   // ws-server on an internal address the nodes can't, or a local Docker node
@@ -242,6 +247,10 @@ export const envSchema = z.object({
   // /internal/auto-switcher answers 404; without this and
   // REST_API_INTERNAL_SECRET so does /internal/backups.
   REST_API_SERVICE_JWKS: serviceJwksJson("REST_API_SERVICE_JWKS").optional(),
+  // The public keys of all our services in one line, `<service>.<key>,...`, the
+  // same in every app. Counts next to REST_API_SERVICE_JWKS, and takes its place. Not secret.
+  // OBS nodes get the keys of the apps that sign node tokens from it too.
+  SERVICE_PUBLIC_KEYS: servicePublicKeys.optional(),
   // Old bearer secret for /internal/*. Still accepted next to service tokens
   // until web-admin has moved over (SW-494), then removed.
   REST_API_INTERNAL_SECRET: z.string().min(32).optional(),

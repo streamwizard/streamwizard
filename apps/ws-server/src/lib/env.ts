@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { serviceJwksJsonSchema } from "@repo/service-token/jwks"
+import { servicePublicKeys } from "@repo/service-token/public-keys"
 
 const schema = z.object({
   NODE_ENV: z.enum(["development", "staging", "production"]).default("development"),
@@ -17,6 +18,9 @@ const schema = z.object({
   // Gates the /internal/* routes and the role=bot, consumer, ingest-node and
   // monitor upgrades, each by the calling service's SERVICE_POLICY. Not secret.
   WS_SERVICE_JWKS: serviceJwksJsonSchema.optional(),
+  // The public keys of all our services in one line, `<service>.<key>,...`, the
+  // same in every app. Counts next to WS_SERVICE_JWKS, and takes its place. Not secret.
+  SERVICE_PUBLIC_KEYS: servicePublicKeys.optional(),
 
   // InfluxDB (@repo/metrics). Metrics are off unless all three are set.
   INFLUXDB_URL: z.string().url().optional(),

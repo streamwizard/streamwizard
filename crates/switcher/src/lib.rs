@@ -15,6 +15,7 @@ pub mod clock;
 pub mod configs;
 pub mod feed;
 pub mod health;
+pub mod kms;
 pub mod obs;
 pub mod rest;
 pub mod runner;

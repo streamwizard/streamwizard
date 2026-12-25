@@ -1,5 +1,6 @@
 import { createEnv } from "@t3-oss/env-nextjs"
 import { z } from "zod"
+import { kmsEnv } from "@repo/service-token/kms-env"
 import { serviceSigningJwkEnv } from "@repo/service-token/signing-jwk"
 import { serverActionsKeySchema } from "@repo/schemas/server-actions-key"
 
@@ -64,7 +65,10 @@ export const env = createEnv({
     // Ed25519 private JWK this app signs its ws-server broadcasts with
     // (@repo/service-token reads it). Secret. Required in production;
     // elsewhere broadcasts are skipped without it.
-    WS_SERVICE_SIGNING_JWK: serviceSigningJwkEnv(process.env.APP_ENV || process.env.NODE_ENV),
+    WS_SERVICE_SIGNING_JWK: serviceSigningJwkEnv(process.env.APP_ENV || process.env.NODE_ENV, process.env.KMS_KEY_ID),
+    // The same key in Infisical KMS, in place of the private JWK. Used once
+    // WS_SERVICE_SIGNING_JWK is gone (@repo/service-token README).
+    ...kmsEnv(process.env.KMS_KEY_ID),
     // Comma-separated extra hosts allowed to reach the dev server and its HMR
     // websocket (next.config.ts allowedDevOrigins), e.g. a LAN address for
     // testing from another device. Dev only; 127.0.0.1 is always allowed.
@@ -99,6 +103,10 @@ export const env = createEnv({
     POSTHOG_HOST: process.env.POSTHOG_HOST,
     POSTHOG_OPT_OUT_USER_IDS: process.env.POSTHOG_OPT_OUT_USER_IDS,
     WS_SERVICE_SIGNING_JWK: process.env.WS_SERVICE_SIGNING_JWK,
+    INFISICAL_KMS_URL: process.env.INFISICAL_KMS_URL,
+    KMS_KEY_ID: process.env.KMS_KEY_ID,
+    KMS_CLIENT_ID: process.env.KMS_CLIENT_ID,
+    KMS_CLIENT_SECRET: process.env.KMS_CLIENT_SECRET,
     DEV_ALLOWED_ORIGINS: process.env.DEV_ALLOWED_ORIGINS,
     // Derived in next.config.ts env: block from their non-prefixed Doppler counterparts
     NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,

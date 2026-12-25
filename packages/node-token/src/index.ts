@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { createLocalJWKSet, errors, importJWK, jwtVerify, SignJWT, type JSONWebKeySet, type JWK } from "jose";
+import { createLocalJWKSet, errors, importJWK, jwtVerify, SignJWT, type JSONWebKeySet, type JWK, type JWTPayload } from "jose";
+import { kmsSigner, resetKmsSigner, type KmsSigner } from "@repo/service-token/kms";
 import {
   isAdminNodeScope,
   isNodeTokenSigner,
@@ -69,25 +70,44 @@ function loadSigningKey(): Promise<SigningKey> {
   return signingKey;
 }
 
+/**
+ * Signs with NODE_TOKEN_SIGNING_JWK, else with this app's key in Infisical KMS,
+ * the same one its service tokens use (@repo/service-token). A verifier can't
+ * take one for the other: they have another issuer.
+ */
 export async function signNodeToken(input: NodeTokenInput): Promise<string> {
+  const kms = process.env.NODE_TOKEN_SIGNING_JWK ? null : kmsSigner();
+  if (kms) return signWithKms(kms, input);
   const { key, kid, signer } = await loadSigningKey();
   // A verifier refuses such a token anyway; fail here, where the cause is clear.
   if (signer && !signerMay(signer, input.role, input.scope)) {
     throw new Error(`NODE_TOKEN_SIGNING_JWK is ${signer}'s key, which may not sign ${input.scope} for role ${input.role}`);
   }
-  return new SignJWT({
+  return new SignJWT(tokenPayload(input)).setProtectedHeader({ alg: "EdDSA", kid, typ: "JWT" }).sign(key);
+}
+
+/** Never used twice, unlike a service token: a node or rest-api may take one only once. */
+function signWithKms(kms: KmsSigner, input: NodeTokenInput): Promise<string> {
+  const { service } = kms;
+  if (!isNodeTokenSigner(service) || !signerMay(service, input.role, input.scope)) {
+    throw new Error(`KMS_KEY_ID is ${service}'s key, which may not sign ${input.scope} for role ${input.role}`);
+  }
+  return kms.signJwt(() => tokenPayload(input));
+}
+
+function tokenPayload(input: NodeTokenInput): JWTPayload {
+  const now = Math.floor(Date.now() / 1000);
+  return {
     scope: input.scope,
     role: input.role,
     ...(input.instanceId ? { iid: input.instanceId } : {}),
-  })
-    .setProtectedHeader({ alg: "EdDSA", kid, typ: "JWT" })
-    .setIssuer(NODE_TOKEN_ISSUER)
-    .setAudience(input.nodeId)
-    .setSubject(input.userId)
-    .setIssuedAt()
-    .setExpirationTime(`${NODE_TOKEN_TTL_SECONDS}s`)
-    .setJti(randomUUID())
-    .sign(key);
+    iss: NODE_TOKEN_ISSUER,
+    aud: input.nodeId,
+    sub: input.userId,
+    iat: now,
+    exp: now + NODE_TOKEN_TTL_SECONDS,
+    jti: randomUUID(),
+  };
 }
 
 export interface VerifiedNodeToken {
@@ -149,4 +169,5 @@ export async function verifyNodeToken(token: string, jwks: JSONWebKeySet, nodeId
 /** Test-only: forget the parsed key so a test can swap NODE_TOKEN_SIGNING_JWK. */
 export function resetSigningKey(): void {
   signingKey = null;
+  resetKmsSigner();
 }

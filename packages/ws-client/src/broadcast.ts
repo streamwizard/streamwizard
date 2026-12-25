@@ -40,7 +40,7 @@ export type BroadcastResult =
   | { ok: false; reason: "status"; status: number }
   /** Never reached ws-server (DNS, connection refused, timeout). */
   | { ok: false; reason: "network"; error: unknown }
-  /** WS_SERVICE_SIGNING_JWK is set but unusable — a config bug, not an outage. */
+  /** No token: WS_SERVICE_SIGNING_JWK is unusable, or the key is in Infisical KMS and Infisical doesn't answer. */
   | { ok: false; reason: "signing"; error: unknown };
 
 export function toHttpUrl(wsServerUrl: string): string {

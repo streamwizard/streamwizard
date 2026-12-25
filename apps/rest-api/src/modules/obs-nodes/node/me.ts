@@ -3,7 +3,8 @@ import { supabase } from "@repo/supabase";
 import { getNodeById, updateNodeTailscaleIp } from "@repo/supabase/queries/obs-nodes/nodes";
 import { getNodeCommandKeyHash } from "@repo/supabase/queries/obs-nodes/node-api-keys";
 import { TtlCache } from "@repo/ttl-cache";
-import { env } from "@/env";
+import type { NodeTokenJwks } from "@/lib/node-token-jwks";
+import { nodeTokenKeys } from "@/lib/service-keys";
 
 /**
  * `/me` is two Supabase reads (node row + command key hash) on top of the auth
@@ -16,7 +17,7 @@ const ME_TTL_MS = 30 * 1000;
 
 type NodeMePayload = NonNullable<Awaited<ReturnType<typeof getNodeById>>> & {
   command_key_hash: string | null;
-  node_token_jwks: typeof env.NODE_TOKEN_PUBLIC_JWKS;
+  node_token_jwks: NodeTokenJwks | null;
 };
 
 const meByNodeId = new TtlCache<NodeMePayload>({ ttlMs: ME_TTL_MS });
@@ -33,7 +34,7 @@ export async function getObsNodeMe(nodeId: string): Promise<NodeMePayload | null
     const command_key_hash = await getNodeCommandKeyHash(supabase, nodeId);
     // Public keys only (schemas/env.ts refuses a private one). The node verifies the
     // short-lived tokens our apps sign, and each key's svc says which app that is.
-    return { ...node, command_key_hash, node_token_jwks: env.NODE_TOKEN_PUBLIC_JWKS };
+    return { ...node, command_key_hash, node_token_jwks: nodeTokenKeys() };
   });
   return payload;
 }

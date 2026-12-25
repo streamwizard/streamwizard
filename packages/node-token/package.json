@@ -22,6 +22,7 @@
     "generate-key": "bun scripts/generate-key.ts"
   },
   "dependencies": {
+    "@repo/service-token": "workspace:*",
     "jose": "^6.2.3"
   },
   "devDependencies": {

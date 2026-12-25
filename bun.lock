@@ -551,6 +551,7 @@
       "name": "@repo/node-token",
       "version": "0.0.0",
       "dependencies": {
+        "@repo/service-token": "workspace:*",
         "jose": "^6.2.3",
       },
       "devDependencies": {

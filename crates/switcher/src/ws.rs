@@ -100,7 +100,7 @@ impl Dialer {
             .as_str()
             .into_client_request()
             .map_err(|e| e.to_string())?;
-        let token = self.signer.sign(scope).map_err(|e| e.to_string())?;
+        let token = self.signer.token(scope).await.map_err(|e| e.to_string())?;
         let bearer = Zeroizing::new(format!("Bearer {}", token.as_str()));
         let mut value = HeaderValue::from_str(&bearer).map_err(|_| "token header")?;
         value.set_sensitive(true);

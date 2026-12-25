@@ -1,5 +1,6 @@
 import { createEnv } from "@t3-oss/env-nextjs"
 import { z } from "zod"
+import { kmsEnv } from "@repo/service-token/kms-env"
 import { serviceSigningJwkEnv } from "@repo/service-token/signing-jwk"
 import { serverActionsKeySchema } from "@repo/schemas/server-actions-key"
 import { certFingerprintsSchema } from "./live-app"
@@ -96,7 +97,10 @@ export const env = createEnv({
     // Ed25519 private JWK that signs this app's ws-server tokens (broadcasts,
     // socket revokes; @repo/service-token reads it). Secret. Required in
     // production; elsewhere those calls are skipped without it.
-    WS_SERVICE_SIGNING_JWK: serviceSigningJwkEnv(process.env.APP_ENV || process.env.NODE_ENV),
+    WS_SERVICE_SIGNING_JWK: serviceSigningJwkEnv(process.env.APP_ENV || process.env.NODE_ENV, process.env.KMS_KEY_ID),
+    // The same key in Infisical KMS, in place of the private JWK. Used once
+    // WS_SERVICE_SIGNING_JWK is gone (@repo/service-token README).
+    ...kmsEnv(process.env.KMS_KEY_ID),
     // web-admin's origin, allowed to frame the CMS draft previews (src/proxy.ts).
     CMS_ADMIN_URL: z.url().optional(),
     // SHA-256 fingerprints (AA:BB:..., comma-separated) of the certificates the
@@ -169,6 +173,10 @@ export const env = createEnv({
     CMS_REVALIDATE_SECRET: process.env.CMS_REVALIDATE_SECRET,
     NODE_TOKEN_SIGNING_JWK: process.env.NODE_TOKEN_SIGNING_JWK,
     WS_SERVICE_SIGNING_JWK: process.env.WS_SERVICE_SIGNING_JWK,
+    INFISICAL_KMS_URL: process.env.INFISICAL_KMS_URL,
+    KMS_KEY_ID: process.env.KMS_KEY_ID,
+    KMS_CLIENT_ID: process.env.KMS_CLIENT_ID,
+    KMS_CLIENT_SECRET: process.env.KMS_CLIENT_SECRET,
     POSTHOG_KEY: process.env.POSTHOG_KEY,
     POSTHOG_HOST: process.env.POSTHOG_HOST,
     POSTHOG_PROJECT_ID: process.env.POSTHOG_PROJECT_ID,

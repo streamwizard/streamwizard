@@ -35,7 +35,7 @@ Accepting a key without `svc` is temporary. It goes away in the last step of the
 
 | Variable | Read by | What |
 |----------|---------|------|
-| `NODE_TOKEN_SIGNING_JWK` | this package, in web-admin, web-streamwizard and rest-api | That app's own private key. Secret. |
+| `NODE_TOKEN_SIGNING_JWK` | this package, in web-admin, web-streamwizard and rest-api | That app's own private key. Secret. Without it the app signs with its key in Infisical KMS, see [`@repo/service-token`](../service-token/README.md#the-key-in-infisical-kms). |
 | `NODE_TOKEN_PUBLIC_JWKS` | rest-api, which checks tokens with it and sends it to nodes in `GET /api/obs-nodes/me` | `{"keys":[...]}` with the public key of every signer. Not secret. |
 
 `NODE_TOKEN_SIGNING_JWK` has the same name in all three apps but needs a different value in each. The containers start with `doppler run`, which puts Doppler's value over one set on the deployment. So where apps read the same Doppler config, the variable can't stay in that config: set it on each app's own deployment first (in every environment that reads the config), then remove it from the config.

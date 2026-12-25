@@ -83,7 +83,8 @@ impl Rest {
             .map_err(|_| RestError::Unreachable)?;
         let token = self
             .signer
-            .sign(Scope::AutoSwitcher)
+            .token(Scope::AutoSwitcher)
+            .await
             .map_err(|_| RestError::Unreachable)?;
         let mut req = self.http.request(method, url).bearer_auth(token.as_str());
         if let Some(b) = body {
