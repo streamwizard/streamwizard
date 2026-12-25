@@ -103,7 +103,7 @@ It also puts planned updates to live posts on the site. What it checks and publi
 | A lookup failed, or the checks took over 10 seconds | Stays scheduled, next try after 1, 2, 4 and 4 minutes. The fifth failure turns it back into a draft, or cancels the update |
 | A newer web-admin wrote it (`too_new`) | The same tries, so a deploy of rest-api can catch up |
 
-`CMS_SITE_URL` has to be the same as web-admin's: the checks recognise full links to our own posts by it.
+`NEXT_PUBLIC_BASE_URL` has to be the same as web-admin's: the checks recognise full links to our own posts by it.
 
 ## Unfinished image uploads
 

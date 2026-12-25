@@ -105,7 +105,7 @@ const jobs = [
   // Proxmox backup monitoring.
   onlyWith(backupPoller, "backup-poller", ["PBS_URL", "PBS_NAMESPACE", "PBS_TOKEN_ID", "PBS_TOKEN_SECRET"]),
   // Blog and guides: scheduled posts go live, failed cache refreshes retry.
-  // Always on; the cache refresh is skipped without CMS_SITE_URL + secret.
+  // Always on; the cache refresh is skipped without NEXT_PUBLIC_BASE_URL + secret.
   cmsScheduler,
   // Media library hygiene: abandoned uploads and R2 objects with no row.
   onlyWith(assetReconciler, "asset-reconciler", R2_SETTINGS),

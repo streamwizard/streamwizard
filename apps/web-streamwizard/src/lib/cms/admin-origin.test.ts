@@ -2,8 +2,8 @@ import { afterAll, beforeEach, describe, expect, it } from "bun:test";
 import { env } from "@/lib/env";
 import { adminOrigin, editorOriginFor } from "./admin-origin";
 
-const before = env.CMS_ADMIN_URL;
-const set = (url: string | undefined) => Object.assign(env, { CMS_ADMIN_URL: url });
+const before = env.WEB_ADMIN_URL;
+const set = (url: string | undefined) => Object.assign(env, { WEB_ADMIN_URL: url });
 beforeEach(() => set("https://admin.example/content"));
 afterAll(() => set(before));
 

@@ -38,14 +38,14 @@ spyOn(people, "loadCmsPeople").mockImplementation(async () => (id) => (id ? { na
 const { createEditorPreviewLinkAction, createPreviewLinkAction, extendEditorPreviewLinkAction, listPreviewLinksAction } =
   await import("./preview");
 
-const site = env.CMS_SITE_URL;
+const site = env.NEXT_PUBLIC_BASE_URL;
 beforeEach(() => {
-  Object.assign(env, { CMS_SITE_URL: "https://site.example" });
+  Object.assign(env, { NEXT_PUBLIC_BASE_URL: "https://site.example" });
   insert.mockClear();
   extend.mockClear();
 });
 afterAll(() => {
-  Object.assign(env, { CMS_SITE_URL: site });
+  Object.assign(env, { NEXT_PUBLIC_BASE_URL: site });
   for (const spy of [insert, extend, list]) spy.mockRestore();
   mock.restore();
 });

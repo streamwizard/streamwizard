@@ -20,7 +20,7 @@ export default async function PublishedWorkflowsPage() {
             name,
             publishedAt,
             maker,
-            url: env.CMS_SITE_URL ? new URL(`/workflows/${slug}`, env.CMS_SITE_URL).toString() : null,
+            url: env.NEXT_PUBLIC_BASE_URL ? new URL(`/workflows/${slug}`, env.NEXT_PUBLIC_BASE_URL).toString() : null,
           }))}
         />
       )}

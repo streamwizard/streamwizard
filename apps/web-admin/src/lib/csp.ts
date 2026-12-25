@@ -5,10 +5,10 @@ import { env } from "@/lib/env";
 // Next.js reads the nonce from the request's Content-Security-Policy header
 // and stamps it on its inline (hydration/RSC) scripts, which is what lets us
 // drop 'unsafe-inline' from script-src.
-/** The public site's origin (CMS_SITE_URL), or null when unset or invalid. */
+/** The public site's origin (NEXT_PUBLIC_BASE_URL), or null when unset or invalid. */
 function siteOrigin(): string | null {
   try {
-    return env.CMS_SITE_URL ? new URL(env.CMS_SITE_URL).origin : null;
+    return env.NEXT_PUBLIC_BASE_URL ? new URL(env.NEXT_PUBLIC_BASE_URL).origin : null;
   } catch {
     return null;
   }

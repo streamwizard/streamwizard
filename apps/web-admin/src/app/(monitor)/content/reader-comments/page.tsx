@@ -50,7 +50,7 @@ export default async function ReaderCommentsPage({
         <ReaderCommentsList
           comments={(comments?.data ?? []).slice(0, REVIEW_PAGE_SIZE).map((row) => ({
             ...row,
-            liveUrl: row.live_slug && publicContentUrl(env.CMS_SITE_URL, asContentType(row.content_type), row.live_slug),
+            liveUrl: row.live_slug && publicContentUrl(env.NEXT_PUBLIC_BASE_URL, asContentType(row.content_type), row.live_slug),
           }))}
         />
       )}

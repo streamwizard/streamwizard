@@ -56,7 +56,7 @@ interface ExtendPreviewResult extends CmsActionResult {
 }
 
 async function makeLink(input: Omit<CmsPreviewTokenInput, "tokenHash" | "expiresAt">, worksForMs: number) {
-  if (!env.CMS_SITE_URL) throw new CmsError("Preview links need CMS_SITE_URL in this environment.");
+  if (!env.NEXT_PUBLIC_BASE_URL) throw new CmsError("Preview links need NEXT_PUBLIC_BASE_URL in this environment.");
   const token = createPreviewToken();
   const { data, error } = await insertCmsPreviewToken(supabaseAdmin, {
     ...input,
@@ -64,7 +64,7 @@ async function makeLink(input: Omit<CmsPreviewTokenInput, "tokenHash" | "expires
     expiresAt: new Date(Date.now() + worksForMs).toISOString(),
   });
   if (error) throw error;
-  return { url: new URL(`/preview/${token}`, env.CMS_SITE_URL).toString(), row: data };
+  return { url: new URL(`/preview/${token}`, env.NEXT_PUBLIC_BASE_URL).toString(), row: data };
 }
 
 /** A shared link as the Share dialog shows it. */

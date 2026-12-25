@@ -15,12 +15,12 @@ let dest = "document";
 const real = { ...(await import("next/headers")) };
 mock.module("next/headers", () => ({ ...real, headers: async () => new Headers({ "sec-fetch-dest": dest }) }));
 const { PreviewPost } = await import("./preview-post");
-const { CMS_ADMIN_URL, NEXT_PUBLIC_CDN_URL } = env;
+const { WEB_ADMIN_URL, NEXT_PUBLIC_CDN_URL } = env;
 beforeAll(() => {
-  Object.assign(env, { CMS_ADMIN_URL: "https://admin.example", NEXT_PUBLIC_CDN_URL: "https://cdn.example" });
+  Object.assign(env, { WEB_ADMIN_URL: "https://admin.example", NEXT_PUBLIC_CDN_URL: "https://cdn.example" });
 });
 afterAll(() => {
-  Object.assign(env, { CMS_ADMIN_URL, NEXT_PUBLIC_CDN_URL });
+  Object.assign(env, { WEB_ADMIN_URL, NEXT_PUBLIC_CDN_URL });
   mock.module("next/headers", () => real);
 });
 

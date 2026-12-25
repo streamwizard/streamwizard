@@ -47,7 +47,7 @@ A job made with `createIntervalJob` in rest-api needs no rule of its own: `job.s
 | `TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID` | Optional: send alerts to Telegram |
 | `WS_SERVER_URL, STREAMWIZARD_API_URL, OVERLAY_URL, *_HEALTH_URL, NETBIRD_URL` | Optional: services to check |
 | `SENTRY_STATS_TOKEN` | Optional: a Sentry token that may read the organization (`org:read`). Warns when Sentry refuses errors. The organization comes from `SENTRY_DSN_ALERT_WORKER` or `SENTRY_DSN` |
-| `MONITOR_BASE_URL` | Optional: adds an "Open dashboard" button to Discord alerts |
+| `WEB_ADMIN_URL` | Optional: adds an "Open dashboard" button to Discord alerts |
 
 ## Who uses it
 

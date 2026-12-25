@@ -75,7 +75,7 @@ export const alertConfig = {
   /** Where the web-admin dashboard lives; adds an "Open dashboard" button
    * to Discord alerts when set. */
   get monitorBaseUrl() {
-    return optional("MONITOR_BASE_URL");
+    return optional("WEB_ADMIN_URL");
   },
   /** Escape hatch for the tick overlap lock, which rides the snapshot RPC and
    * so costs nothing. Default on — it guards against Dokploy accidentally

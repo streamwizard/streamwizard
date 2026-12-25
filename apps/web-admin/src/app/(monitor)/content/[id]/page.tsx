@@ -73,7 +73,7 @@ export default async function ContentEditorPage({
       wasPublic={row.first_published_at !== null}
       publishAt={row.publish_at}
       planned={plannedUpdate(row)}
-      liveUrl={row.published ? publicContentUrl(env.CMS_SITE_URL, contentType(row), row.published.slug) : null}
+      liveUrl={row.published ? publicContentUrl(env.NEXT_PUBLIC_BASE_URL, contentType(row), row.published.slug) : null}
       publishedAt={row.published?.snapshot_at ?? null}
       live={live}
       scheduleNotice={scheduleNotice(row, scheduleFailure?.data ?? null)}
@@ -94,7 +94,7 @@ export default async function ContentEditorPage({
       // Where the Discord message about a comment links to.
       linkedComment={isGuid(comment) ? comment : null}
       images={images}
-      siteUrl={env.CMS_SITE_URL ?? null}
+      siteUrl={env.NEXT_PUBLIC_BASE_URL ?? null}
       options={{
         authors: (authors.data ?? [])
           .filter((author) => !author.deleted_at || row.credits.some((credit) => credit.author_id === author.id))

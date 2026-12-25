@@ -26,7 +26,7 @@ const fakeClient = {
 const realAdmin = await import("@repo/supabase/next/admin");
 mock.module("@repo/supabase/next/admin", () => ({ ...realAdmin, supabaseAdmin: fakeClient }));
 const realEnv = await import("@/lib/env");
-const env: { CMS_SITE_URL?: string; CMS_REVALIDATE_SECRET?: string } = { ...realEnv.env, CMS_REVALIDATE_SECRET: "test" };
+const env: { NEXT_PUBLIC_BASE_URL?: string; CMS_REVALIDATE_SECRET?: string } = { ...realEnv.env, CMS_REVALIDATE_SECRET: "test" };
 mock.module("@/lib/env", () => ({ ...realEnv, env }));
 const realMetrics = await import("@repo/metrics");
 mock.module("@repo/metrics", () => ({ ...realMetrics, trackCmsEvent: (event: string) => void counted.push(event) }));
@@ -40,7 +40,7 @@ const { revalidateCms } = await import("./revalidate");
 afterAll(() => {
   fetchSpy.mockRestore();
   warnSpy.mockRestore();
-  delete env.CMS_SITE_URL;
+  delete env.NEXT_PUBLIC_BASE_URL;
   mock.restore();
 });
 
@@ -49,7 +49,7 @@ beforeEach(() => {
   inserted = [];
   queueError = null;
   counted = [];
-  env.CMS_SITE_URL = "https://site.test";
+  env.NEXT_PUBLIC_BASE_URL = "https://site.test";
   answer = () => new Response("{}");
 });
 
@@ -78,7 +78,7 @@ describe("revalidateCms", () => {
   });
 
   test("leaves it when this app doesn't know the site", async () => {
-    delete env.CMS_SITE_URL;
+    delete env.NEXT_PUBLIC_BASE_URL;
     await refresh(12);
     expect(deleted).toEqual([]);
   });
