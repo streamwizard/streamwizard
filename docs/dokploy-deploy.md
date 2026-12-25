@@ -244,12 +244,39 @@ Check it with `dockerd --validate --config-file /etc/docker/daemon.json`, then
 one. The maximum counts for containers made after it: deploy each app once, and
 make the containers of Dokploy itself again with its next update.
 
+## Settings from Infisical
+
+Each app gets its settings from Doppler while it has a `DOPPLER_TOKEN`. Without
+one it uses what is in its **Environment** in Dokploy, and Dokploy can fill that
+in from Infisical. That takes Dokploy 0.31 or newer, which can also read folders.
+
+1. **Settings > Secrets** > Add provider, once per environment: Infisical, with
+   the project, the environment, path `/` and a machine identity that can only
+   read. Then assign it to the project the apps are in.
+2. App > **Environment**: one line for each setting the app reads. The names are
+   in its `env.ts`:
+
+   ```
+   SUPABASE_URL=${{vault.<provider>.SUPABASE_URL}}
+   KMS_CLIENT_ID=${{vault.<provider>.rest-api:KMS_CLIENT_ID}}
+   ```
+
+   The second one is in a folder. Leave a setting out when Infisical doesn't
+   have it: a name that isn't there stops the deploy.
+3. Remove `DOPPLER_TOKEN` and deploy. To go back, put it in again and deploy: the
+   settings of Doppler win.
+
+- Dokploy gets the values when it deploys. After a change in Infisical, deploy
+  the apps that use it. A restart uses the values of the last deploy, so the app
+  also starts when Infisical doesn't answer, and needs no volume for that.
+- The web apps still need Doppler for their build.
+
 ## Starting while Doppler doesn't answer
 
-Each app gets its settings from Doppler when it starts (`doppler run`). It keeps
-the last ones in an encrypted file, in `/home/bun/.doppler/fallback`, and starts
-with those when Doppler gives an error or no answer. That takes 10 to 70 seconds
-longer than a normal start.
+Each app with a `DOPPLER_TOKEN` gets its settings from Doppler when it starts
+(`doppler run`). It keeps the last ones in an encrypted file, in
+`/home/bun/.doppler/fallback`, and starts with those when Doppler gives an error
+or no answer. That takes 10 to 70 seconds longer than a normal start.
 
 The file is part of the container, and Dokploy makes a new container after a
 crash and for every deploy. So give each app a volume there, once it has been
