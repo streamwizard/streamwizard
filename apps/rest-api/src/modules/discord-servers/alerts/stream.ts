@@ -49,6 +49,9 @@ export const fromRow = (post: DiscordAlertPost, target: DiscordAlertTarget): Liv
   category: post.category,
 });
 
+/** The post was made for the stream before this one, and went on for it. */
+export const isOfEarlierStream = (post: DiscordAlertPost): boolean => Date.parse(post.first_tried_at) < Date.parse(post.started_at);
+
 /** Where a post is, and the target its problems are about. */
 export const placeOf = (post: DiscordAlertPost): PostPlace => ({
   guildId: post.guild_id,

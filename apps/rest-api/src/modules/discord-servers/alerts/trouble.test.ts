@@ -98,6 +98,24 @@ describe("Discord doesn't answer", () => {
     expect(evening.messages("1")).toHaveLength(2);
   });
 
+  it("is one post with one ping when the stream drops and is back before Discord answers again", async () => {
+    evening.follow("1");
+    evening.discord.rules.instead = () => "unsure";
+    await evening.goesLive(stream("s1"));
+    evening.discord.rules.instead = () => new Response("<html>", { status: 502 });
+    evening.at(10);
+    await evening.stops("s1", 10);
+    evening.discord.rules.instead = (method) => (method === "GET" ? new Response("<html>", { status: 502 }) : "unsure");
+    evening.at(12);
+    await evening.goesLive(stream("s2", 12, { title: "Second try" }));
+    evening.discord.rules.instead = () => null;
+    evening.at(18);
+    await evening.work();
+    evening.onTwitch = [stream("s2", 12, { title: "Second try" })];
+    await evening.newPoll()();
+    expect(evening.message("1")).toMatchObject({ pinged: ["everyone"], text: expect.stringContaining("Second try") });
+  });
+
   it("writes the ending later", async () => {
     evening.follow("1");
     await evening.goesLive(stream("s1"));

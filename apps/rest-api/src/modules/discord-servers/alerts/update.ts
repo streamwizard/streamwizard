@@ -12,7 +12,7 @@ import {
 import { alertContent } from "@/modules/discord-servers/alerts/content";
 import { finishAgain } from "@/modules/discord-servers/alerts/finish";
 import { editMessage } from "@/modules/discord-servers/alerts/message";
-import type { ChannelNow } from "@/modules/discord-servers/alerts/stream";
+import { isOfEarlierStream, type ChannelNow } from "@/modules/discord-servers/alerts/stream";
 import { eachApart } from "@/modules/discord-servers/each-apart";
 
 // Keeps the post of a running stream current: its title, category and picture.
@@ -61,8 +61,7 @@ export async function updatePost(post: DiscordAlertPost, target: DiscordAlertTar
   if (outcome === "later") return;
   // The message was deleted before this stream started, while Discord didn't
   // answer. What a moderator deletes during the stream stays away.
-  const isOfEarlierStream = Date.parse(post.first_tried_at) < Date.parse(post.started_at);
-  if (outcome === "message_gone" && isUnwritten(post) && isOfEarlierStream) return sendAlertPostAnew(supabase, post, { title, category });
+  if (outcome === "message_gone" && isUnwritten(post) && isOfEarlierStream(post)) return sendAlertPostAnew(supabase, post, { title, category });
   // Also for a message that is gone, so it isn't tried again every minute.
   await saveAlertPostDetails(supabase, post, { title, category });
 }

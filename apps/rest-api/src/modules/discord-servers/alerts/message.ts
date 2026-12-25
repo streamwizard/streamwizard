@@ -13,13 +13,14 @@ import {
   giveBackAlertPost,
   markAlertPostLive,
   retryAlertPostLater,
+  saveAlertPostDetails,
   type DiscordAlertPost,
   type DiscordAlertTarget,
 } from "@repo/supabase/queries/discord/servers/alerts";
 import { getServerSettings } from "@repo/supabase/queries/discord/servers/settings";
 import { alertContent } from "@/modules/discord-servers/alerts/content";
 import { pingFor } from "@/modules/discord-servers/alerts/ping";
-import { placeOf, type LiveStream } from "@/modules/discord-servers/alerts/stream";
+import { isOfEarlierStream, placeOf, type LiveStream } from "@/modules/discord-servers/alerts/stream";
 import { takeTurn, type Urgency } from "@/modules/discord-servers/discord-pace";
 import {
   findClaimedPost,
@@ -51,7 +52,11 @@ export const claimed = (post: DiscordAlertPost): ClaimedPost => ({
   urgency: "start",
 });
 const rowOf = (post: DiscordAlertPost): PostRow => ({
-  sent: (messageId) => markAlertPostLive(supabase, post.id, messageId),
+  sent: async (messageId) => {
+    await markAlertPostLive(supabase, post.id, messageId);
+    // It can still be about the stream before this one: the next look writes it again.
+    if (post.attempts > 1 && isOfEarlierStream(post)) await saveAlertPostDetails(supabase, post, { title: null, category: null });
+  },
   retryAt: (at) => retryAlertPostLater(supabase, post.id, at),
   notThere: (at) => giveBackAlertPost(supabase, post, at),
   failed: () => failAlertPost(supabase, post.id),

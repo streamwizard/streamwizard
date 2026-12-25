@@ -24,8 +24,6 @@ import { eachApart } from "@/modules/discord-servers/each-apart";
 
 /** An older stream isn't news any more, for example after rest-api was down. */
 const NEWS_FOR_MS = 60 * 60_000;
-/** A post that is still being sent can go on for the next stream. An older one was left behind. */
-const SENDING_FOR_MS = 3 * 60_000;
 /** With many servers, or while Discord is slow, the last ones wait for minutes. Then what was read at the start is read again. */
 const LIST_COUNTS_FOR_MS = 20_000;
 /** Another process can change the post at the same moment. More often in a row than this is a fault. */
@@ -38,10 +36,9 @@ export const isNewsFor = (target: DiscordAlertTarget, stream: LiveStream): boole
   Date.now() - stream.startedAt.getTime() < NEWS_FOR_MS &&
   Date.parse(target.post_from) <= stream.startedAt.getTime();
 
-/** Whether a stream that dropped and came back goes on in the post it had. */
+/** Whether a stream that dropped and came back goes on in the post it had, also in one that still waits for Discord. */
 function goesOn(post: DiscordAlertPost, target: DiscordAlertTarget, stream: LiveStream): boolean {
   if (post.state === "failed" || post.channel_id !== target.channel_id) return false;
-  if (post.state === "sending") return Date.now() - Date.parse(post.first_tried_at) < SENDING_FOR_MS;
   return !post.ended_at || stream.startedAt.getTime() - Date.parse(post.ended_at) < LIVE_POST_COOLDOWN_MS;
 }
 
