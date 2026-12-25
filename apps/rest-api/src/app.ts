@@ -8,6 +8,7 @@ import { createServiceAuth } from "@repo/service-token";
 import { cors } from "hono/cors";
 import { Sentry } from "@/sentry";
 import { env } from "@/env";
+import { internalCallerKeys } from "@/lib/service-keys";
 import { supabase } from "@repo/supabase";
 import { hasTwitchLogin } from "@repo/supabase/queries/users/user";
 import { createApiErrorHandler } from "@/middleware/error-handler";
@@ -128,7 +129,7 @@ export function createApp(backgroundJobs: () => BackgroundJob[]): Hono {
   app.route(
     "/internal/jobs",
     createBackgroundJobRoutes({
-      auth: createServiceAuth({ audience: "rest-api", jwks: env.REST_API_SERVICE_JWKS }),
+      auth: createServiceAuth({ audience: "rest-api", jwks: internalCallerKeys() }),
       legacySecret: env.REST_API_INTERNAL_SECRET,
       list: backgroundJobs,
     }),
@@ -136,7 +137,7 @@ export function createApp(backgroundJobs: () => BackgroundJob[]): Hono {
 
   // The auto scene switcher (service token of obs-auto-switcher). Same
   // reason: server to server, before the "/api/*" middleware.
-  app.route("/internal/auto-switcher", createAutoSwitcherRoutes(env.REST_API_SERVICE_JWKS));
+  app.route("/internal/auto-switcher", createAutoSwitcherRoutes(internalCallerKeys()));
 
   // Node claim handshake -- called by obs-instance-manager's install script
   // from a fresh, untrusted VM with a one-time token, no Supabase session

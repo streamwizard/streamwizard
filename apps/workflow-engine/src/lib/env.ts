@@ -1,3 +1,4 @@
+import { kmsEnv } from "@repo/service-token/kms-env"
 import { serviceSigningJwkEnv } from "@repo/service-token/signing-jwk"
 import { z } from "zod"
 
@@ -37,7 +38,10 @@ const schema = z.object({
   // production doesn't start without the key.
   WS_SERVER_URL: z.url({ protocol: /^(wss?|https?)$/ }).optional(),
   // Ed25519 private JWK with svc "workflow-engine" (@repo/service-token reads it). Secret.
-  WS_SERVICE_SIGNING_JWK: serviceSigningJwkEnv(process.env.APP_ENV || process.env.NODE_ENV),
+  WS_SERVICE_SIGNING_JWK: serviceSigningJwkEnv(process.env.APP_ENV || process.env.NODE_ENV, process.env.KMS_KEY_ID),
+  // The same key in Infisical KMS, in place of the private JWK. Used once
+  // WS_SERVICE_SIGNING_JWK is gone (@repo/service-token README).
+  ...kmsEnv(process.env.KMS_KEY_ID),
 
   // The media CDN (R2) the dashboard's media library serves from. Set: a
   // workflow's pictures must be the owner's own files there, or it won't run.

@@ -1,7 +1,8 @@
 //! `switcher`: the auto scene switcher service (crate docs).
 //!
 //! Env: `WS_SERVER_URL`, `REST_API_URL`, `WS_SERVICE_SIGNING_JWK` (secret:
-//! read, never printed), `NODE_ENV` (`staging` or `production` goes into each
+//! read, never printed) or in its place `INFISICAL_KMS_URL`, `KMS_KEY_ID`,
+//! `KMS_CLIENT_ID` and `KMS_CLIENT_SECRET` (secret), `NODE_ENV` (`staging` or `production` goes into each
 //! token), `SWITCHER_DRY_RUN` (default on),
 //! `SWITCHER_HEALTH_LISTEN` (default `127.0.0.1:8097`, `off` disables),
 //! `RUST_LOG`. `switcher health` probes `/health` (Docker's healthcheck).
@@ -12,9 +13,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use reqwest::Url;
+use switcher::kms::Kms;
 use switcher::token::Signer;
 use switcher::{Service, Timing, health, ws};
 use tracing::{error, info, warn};
+use zeroize::Zeroizing;
 
 const HEALTH_DEFAULT: &str = "127.0.0.1:8097";
 
@@ -82,15 +85,30 @@ fn main() -> ExitCode {
     }
 }
 
+/// `WS_SERVICE_SIGNING_JWK`, else the key in Infisical KMS: as in
+/// `@repo/service-token`, deleting the first is the change to the second.
+async fn signer() -> Result<Signer, String> {
+    let var = |name: &str| std::env::var(name).ok().filter(|v| !v.is_empty());
+    if let Some(jwk) = var("WS_SERVICE_SIGNING_JWK").map(Zeroizing::new) {
+        return Signer::from_jwk(&jwk).map_err(|e| e.to_string());
+    }
+    let key = var("KMS_KEY_ID")
+        .ok_or("WS_SERVICE_SIGNING_JWK is not set, and KMS_KEY_ID isn't either")?;
+    let kms = Kms::new(
+        &var("INFISICAL_KMS_URL").ok_or("INFISICAL_KMS_URL is not set")?,
+        &key,
+        var("KMS_CLIENT_ID").unwrap_or_default(),
+        var("KMS_CLIENT_SECRET")
+            .map(Zeroizing::new)
+            .unwrap_or_default(),
+    )
+    .map_err(|e| e.to_string())?;
+    Signer::from_kms(kms).await.map_err(|e| e.to_string())
+}
+
 async fn serve() -> Result<(), String> {
-    let jwk = std::env::var("WS_SERVICE_SIGNING_JWK")
-        .map_err(|_| "WS_SERVICE_SIGNING_JWK is not set".to_owned())?;
     let environment = std::env::var("NODE_ENV").unwrap_or_default();
-    let signer = Signer::from_jwk(&jwk)
-        .map_err(|e| e.to_string())?
-        .for_environment(&environment);
-    let signer = Arc::new(signer);
-    drop(jwk);
+    let signer = Arc::new(signer().await?.for_environment(&environment));
     let dry_run = dry_run();
     let health_listener = match health_addr()? {
         Some(a) => Some(

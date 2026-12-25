@@ -40,8 +40,9 @@ export const SERVICE_SIGNING_JWK_ERROR = "must be an Ed25519 private JWK with a 
  *
  * `environment` is `APP_ENV || NODE_ENV`, the name Sentry uses as well. Next
  * apps need APP_ENV: their server sets NODE_ENV to production everywhere.
+ * With `kmsKeyId` (KMS_KEY_ID) the key is in Infisical KMS, so this one isn't needed.
  */
-export function serviceSigningJwkEnv(environment: string | undefined) {
+export function serviceSigningJwkEnv(environment: string | undefined, kmsKeyId?: string) {
   const key = z.string("is required in production").min(1).refine(isServiceSigningJwk, SERVICE_SIGNING_JWK_ERROR);
-  return environment === "production" ? key : key.optional();
+  return environment === "production" && !kmsKeyId ? key : key.optional();
 }

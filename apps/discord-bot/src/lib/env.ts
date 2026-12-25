@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { serviceJwksJson } from "@repo/service-token/jwks";
+import { servicePublicKeys } from "@repo/service-token/public-keys";
 
 const schema = z.object({
   NODE_ENV: z.enum(["development", "staging", "production"]).default("development"),
@@ -27,6 +28,9 @@ const schema = z.object({
   // healthcheck; never expose the port publicly — the dashboards reach it over
   // the internal network.
   DISCORD_BOT_SERVICE_JWKS: serviceJwksJson("DISCORD_BOT_SERVICE_JWKS").optional(),
+  // The public keys of all our services in one line, `<service>.<key>,...`, the
+  // same in every app. Counts next to DISCORD_BOT_SERVICE_JWKS, and takes its place. Not secret.
+  SERVICE_PUBLIC_KEYS: servicePublicKeys.optional(),
   // Old bearer secret, still accepted next to service tokens until web-admin
   // has moved over (SW-494), then removed.
   DISCORD_BOT_INTERNAL_SECRET: z.string().min(16).optional(),

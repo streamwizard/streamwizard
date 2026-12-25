@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { decodeProtectedHeader, errors, importJWK, jwtVerify, SignJWT } from "jose";
+import { decodeProtectedHeader, errors, importJWK, jwtVerify, SignJWT, type JWTPayload } from "jose";
 
 // Short-lived tokens our own services use to call each other.
 //
@@ -8,7 +8,8 @@ import { decodeProtectedHeader, errors, importJWK, jwtVerify, SignJWT } from "jo
 // handles that action (its audience, from SCOPE_AUDIENCE). The receiving
 // service holds only public keys, knows which service each key belongs to,
 // and checks the action against SERVICE_POLICY. A leaked key is limited to
-// that service's actions, and no receiver holds a secret at all. The token also
+// that service's actions, and no receiver holds a secret at all. The key can also
+// stay in Infisical KMS, which then signs for the service (kms.ts). The token also
 // names the environment it is for, so staging and production refuse each
 // other's.
 
@@ -24,7 +25,9 @@ import {
   type ServiceName,
   type ServiceScope,
 } from "./policy";
+import { kmsSigner, resetKmsSigner, type KmsSigner } from "./kms";
 import { parseServiceSigningJwk, SERVICE_SIGNING_JWK_ERROR, type ServiceJwk } from "./signing-jwk";
+import { createTokenCache, type TokenCache } from "./token-cache";
 
 export {
   SERVICE_SCOPES,
@@ -70,13 +73,26 @@ function tokenEnvironment(): string | undefined {
 
 // ── Signing (the calling services) ──────────────────────────────────────────
 
-type SigningKey = { key: CryptoKey | Uint8Array; kid: string; service: ServiceName };
+type SigningKey =
+  | { service: ServiceName; key: CryptoKey | Uint8Array; kid: string; kms?: undefined }
+  | { service: ServiceName; kms: KmsSigner; tokens: TokenCache };
 let signingKey: Promise<SigningKey> | null = null;
+const NO_KEY = "WS_SERVICE_SIGNING_JWK is not set, and KMS_KEY_ID isn't either";
 
-/** Parses WS_SERVICE_SIGNING_JWK once per process. */
-function loadSigningKey(raw: string): Promise<SigningKey> {
+/**
+ * Reads the key once per process: WS_SERVICE_SIGNING_JWK, else the one in
+ * Infisical KMS. So an app can have its KMS settings before it changes over,
+ * and deleting WS_SERVICE_SIGNING_JWK is the change.
+ */
+function loadSigningKey(): Promise<SigningKey> {
   if (signingKey) return signingKey;
   signingKey = (async () => {
+    const raw = process.env.WS_SERVICE_SIGNING_JWK;
+    if (!raw) {
+      const kms = kmsSigner();
+      if (!kms) throw new Error(NO_KEY);
+      return { service: kms.service, kms, tokens: createTokenCache() };
+    }
     const jwk = parseServiceSigningJwk(raw);
     if (!jwk) throw new Error(`WS_SERVICE_SIGNING_JWK ${SERVICE_SIGNING_JWK_ERROR}`);
     return { key: await importJWK(jwk, "EdDSA"), kid: jwk.kid, service: jwk.svc };
@@ -90,40 +106,58 @@ function loadSigningKey(raw: string): Promise<SigningKey> {
 
 /** True when this process has a service signing key. */
 export function hasServiceSigningKey(): boolean {
-  return Boolean(process.env.WS_SERVICE_SIGNING_JWK);
+  return Boolean(process.env.KMS_KEY_ID || process.env.WS_SERVICE_SIGNING_JWK);
 }
 
 /**
  * Signs a 60-second token for one action. `claims` adds fields such as
  * `{ node }` on an ingest-node token; they can't replace the token's own
- * claims. Throws if this service has no key, or a required claim is missing.
+ * claims. Throws if this service has no key, a required claim is missing, or
+ * the key is in Infisical KMS and Infisical doesn't answer.
  */
 export async function signServiceToken(scope: ServiceScope, claims: ServiceTokenClaims = {}): Promise<string> {
-  const raw = process.env.WS_SERVICE_SIGNING_JWK;
-  if (!raw) throw new Error("WS_SERVICE_SIGNING_JWK is not set");
+  if (!hasServiceSigningKey()) throw new Error(NO_KEY);
   for (const name of Object.keys(claims)) {
     if (RESERVED_CLAIMS.has(name)) throw new Error(`claim ${name} is reserved`);
   }
   checkRequiredClaim(scope, claims);
-  const { key, kid, service } = await loadSigningKey(raw);
-  return new SignJWT({ ...claims, scope, env: tokenEnvironment() })
-    .setProtectedHeader({ alg: "EdDSA", kid, typ: "JWT" })
-    .setIssuer(SERVICE_TOKEN_ISSUER)
-    .setAudience(SCOPE_AUDIENCE[scope])
-    .setSubject(service)
-    .setIssuedAt()
-    .setExpirationTime(`${SERVICE_TOKEN_TTL_SECONDS}s`)
-    .setJti(randomUUID())
-    .sign(key);
+  const signing = await loadSigningKey();
+  if (signing.kms) {
+    const { kms, tokens, service } = signing;
+    const make = () => kms.signJwt(() => tokenPayload(service, scope, claims));
+    if (HANDED_OUT.has(scope)) return make();
+    return tokens.get(JSON.stringify([scope, Object.entries(claims).sort()]), make);
+  }
+  return new SignJWT(tokenPayload(signing.service, scope, claims))
+    .setProtectedHeader({ alg: "EdDSA", kid: signing.kid, typ: "JWT" })
+    .sign(signing.key);
+}
+
+/** Scopes whose token goes to a browser or a node, which each get a fresh one of their own. */
+const HANDED_OUT = new Set<ServiceScope>(["monitor", "ingest-node"]);
+
+function tokenPayload(service: ServiceName, scope: ServiceScope, claims: ServiceTokenClaims): JWTPayload {
+  const now = Math.floor(Date.now() / 1000);
+  return {
+    ...claims,
+    scope,
+    env: tokenEnvironment(),
+    iss: SERVICE_TOKEN_ISSUER,
+    aud: SCOPE_AUDIENCE[scope],
+    sub: service,
+    iat: now,
+    exp: now + SERVICE_TOKEN_TTL_SECONDS,
+    jti: randomUUID(),
+  };
 }
 
 /**
  * The Authorization header for one service call: a fresh service token when
- * this service has WS_SERVICE_SIGNING_JWK, else null (those calls are off
+ * this service has a signing key, else null (those calls are off
  * here). `claims` as in signServiceToken.
  */
 export async function serviceAuthHeader(scope: ServiceScope, claims?: ServiceTokenClaims): Promise<string | null> {
-  if (process.env.WS_SERVICE_SIGNING_JWK) return `Bearer ${await signServiceToken(scope, claims)}`;
+  if (hasServiceSigningKey()) return `Bearer ${await signServiceToken(scope, claims)}`;
   return null;
 }
 
@@ -205,4 +239,5 @@ export function createServiceTokenVerifier(jwks: { keys: ServiceJwk[] }, audienc
 /** Test-only: forget the parsed key so a test can swap WS_SERVICE_SIGNING_JWK. */
 export function resetSigningKey(): void {
   signingKey = null;
+  resetKmsSigner();
 }

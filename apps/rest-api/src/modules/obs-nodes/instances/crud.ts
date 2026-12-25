@@ -9,6 +9,7 @@ import {
 } from "@repo/supabase/queries/subscriptions/subscriptions";
 import { listBannedUserIds } from "@repo/supabase/queries/users/banned-accounts";
 import { env } from "@/env";
+import { nodeTokenKeys } from "@/lib/service-keys";
 import { mayBeLiveFromCloudObs } from "@/modules/live-sessions/running-stream";
 import { launchSubscriptionId, unentitledInstanceIds, usersWhoKeepRunning } from "@/modules/obs-nodes/instances/cloud-obs-plan";
 import { checkInstanceCreateToken, type CreateTokenCheck } from "@/modules/obs-nodes/instances/instance-create-token";
@@ -79,7 +80,7 @@ export async function createInstance(input: {
     token: createToken,
     nodeId,
     userId,
-    jwks: env.NODE_TOKEN_PUBLIC_JWKS,
+    jwks: nodeTokenKeys(),
   });
   if (!tokenCheck.ok) return { ok: false, reason: "create_token", tokenCheck };
 

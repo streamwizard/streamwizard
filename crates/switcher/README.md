@@ -14,7 +14,8 @@ cargo run -p switcher
 |---|---|
 | `WS_SERVER_URL` | Address of `ws-server`. Required |
 | `REST_API_URL` | Address of `rest-api`. Required |
-| `WS_SERVICE_SIGNING_JWK` | The key of this service (secret). Required |
+| `WS_SERVICE_SIGNING_JWK` | The key of this service (secret). Required, or the four below |
+| `INFISICAL_KMS_URL`, `KMS_KEY_ID`, `KMS_CLIENT_ID`, `KMS_CLIENT_SECRET` (secret) | The key in Infisical KMS, used when `WS_SERVICE_SIGNING_JWK` isn't set. See [`@repo/service-token`](../../packages/service-token/README.md#the-key-in-infisical-kms). The service then doesn't start without Infisical |
 | `NODE_ENV` | `staging` or `production`: goes into every token, so the other environment refuses it |
 | `SWITCHER_DRY_RUN` | On by default: it only logs what it would do. Set to `0` to really switch scenes |
 | `SWITCHER_HEALTH_LISTEN` | Where the health check answers. Default `127.0.0.1:8097` |
