@@ -12,15 +12,16 @@ export interface LinkAt extends TextRange {
   url: string;
 }
 
-// Same shape the preview renders as a link (rich-text.ts).
-const MASKED_LINK = /\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g;
+/** The label and the address of a link. A bracket behind a backslash is part of the label. The preview uses it too (rich-text.ts). */
+export const MASKED_LINK = String.raw`\[((?:\\[^\n]|[^\\\]\n])+)\]\((https?://[^\s)]+)\)`;
+/** A link, or what keeps one from being a link: a backslash, or code (\x60 is a backtick). */
+const LINKS = new RegExp(String.raw`\\[^\n]|\x60[^\x60\n]+\x60|${MASKED_LINK}`, "g");
 
 /** Every masked link in the text, in order. */
 export function findLinks(text: string): LinkAt[] {
-  return [...text.matchAll(MASKED_LINK)].map((match) => {
-    const start = match.index ?? 0;
-    return { start, end: start + match[0].length, label: match[1] ?? "", url: match[2] ?? "" };
-  });
+  return [...text.matchAll(LINKS)].flatMap(({ index: start, 0: found, 1: label, 2: url }) =>
+    label && url ? [{ start, end: start + found.length, label, url }] : [],
+  );
 }
 
 export type LinkSegment = { type: "text"; value: string } | ({ type: "link" } & LinkAt);

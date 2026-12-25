@@ -23,6 +23,17 @@ describe("scrubEvent", () => {
     expect(scrubEvent(event({ $pathname: `/preview/${TOKEN}` }))).toBeNull();
   });
 
+  it("masks the Discord server a page is about, and keeps which page it is", () => {
+    const page = "/dashboard/discord/112233445566778899/alerts";
+    const scrubbed = scrubEvent(event({ $current_url: `https://streamwizard.org${page}?saved=1`, $pathname: page, $referrer: `https://streamwizard.org${page}` }));
+    expect(scrubbed?.properties).toMatchObject({
+      $current_url: "https://streamwizard.org/dashboard/discord/[server]/alerts",
+      $pathname: "/dashboard/discord/[server]/alerts",
+      $referrer: "https://streamwizard.org/dashboard/discord/[server]/alerts",
+    });
+    expect(JSON.stringify(scrubbed)).not.toContain("112233445566778899");
+  });
+
   it("masks a preview token in the referrer of a later page", () => {
     const scrubbed = scrubEvent(
       event({

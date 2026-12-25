@@ -3,10 +3,9 @@
 import { useState } from "react";
 import { Columns2, PanelBottom } from "lucide-react";
 import { DISCORD_LIMITS, type EmbedElement as Embed, type EmbedField, type VariableDefinition } from "@repo/discord-message";
-import { cn } from "../../lib/utils";
 import { ColorDot } from "./color-dot";
 import { DISCORD, toHex } from "./discord-styles";
-import { REVEAL } from "./element-shell";
+import { TOOLS } from "./element-shell";
 import { EmbedFields } from "./embed-fields";
 import { InlineText } from "./inline-text";
 import { TextTools, useTextTools } from "./text-tools";
@@ -51,7 +50,7 @@ export function EmbedElement({ embed, variables, disabled, onChange }: EmbedElem
       className="relative max-w-[520px] rounded-[4px] border-l-4 py-2 pl-3 pr-4 text-sm"
       style={{ backgroundColor: DISCORD.embed, borderLeftColor: toHex(embed.color), color: DISCORD.text }}
     >
-      <div className={cn("absolute -top-4 right-2 z-[1] flex items-center gap-1", REVEAL)}>
+      <div className={TOOLS}>
         <TextTools tools={tools} variables={variables} disabled={disabled} />
         <ToolbarButton
           label={embed.fields.length >= DISCORD_LIMITS.embedFields ? "Discord allows 25 fields" : "Add a field"}

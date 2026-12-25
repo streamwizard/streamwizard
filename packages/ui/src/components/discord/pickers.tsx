@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { type ComponentProps, useMemo, useState } from "react";
 import {
   Combobox,
   ComboboxChip,
@@ -18,7 +18,7 @@ import {
   useComboboxAnchor,
 } from "../ui/combobox";
 import type { PickerOption } from "./options";
-import { groupOptions, type OptionGroup, withMissing } from "./picker-list";
+import { groupOptions, type OptionGroup, orderForSearch, withMissing } from "./picker-list";
 
 const isSameOption = (a: PickerOption, b: PickerOption) => a.value === b.value;
 
@@ -72,12 +72,47 @@ function OptionList({ grouped, emptyText }: { grouped: boolean; emptyText: strin
   );
 }
 
+/** The list a picker shows, saved ids included, and what makes Enter pick the first match while somebody types. */
+function useOptionList(options: PickerOption[], saved: string[], missingText: string | undefined) {
+  const [query, setQuery] = useState("");
+  const all = useMemo(() => withMissing(options, saved, missingText), [options, saved, missingText]);
+  const listed = useMemo(() => orderForSearch(all, query), [all, query]);
+  const items = useMemo(() => groupOptions(listed), [listed]);
+  return {
+    all,
+    grouped: items !== listed,
+    root: {
+      items,
+      autoHighlight: true,
+      isItemEqualToValue: isSameOption,
+      onInputValueChange: (text: string, { reason }: { reason: string }) => reason === "input-change" && setQuery(text),
+      // Not sooner: the list would jump while it closes.
+      onOpenChangeComplete: (open: boolean) => open || setQuery(""),
+    },
+  };
+}
+
+type PickerKeyDown = NonNullable<ComponentProps<typeof ComboboxInput>["onKeyDown"]>;
+
+/** Two keys that would do something nobody asked for. */
+const onPickerKeyDown: PickerKeyDown = (event) => {
+  const input = event.currentTarget;
+  const isOpen = input.getAttribute("aria-expanded") === "true";
+  // On a closed list Escape would empty the picker. Now it's for what is around it, like a dialog.
+  if (event.key === "Escape" && !isOpen) event.preventBaseUIHandler();
+  // Nothing has that name, and the list says so. It would close, or send the form it is in.
+  if (event.key === "Enter" && isOpen && input.hasAttribute("data-list-empty")) {
+    event.preventDefault();
+    event.preventBaseUIHandler();
+  }
+};
+
 interface SharedProps {
   id?: string;
   options: PickerOption[];
   placeholder?: string;
   emptyText?: string;
-  /** What a saved id that isn't in `options` is called. */
+  /** What a saved id that isn't in `options` is called, like "Deleted role". Left out it's "Unknown" and the id. */
   missingText?: string;
   disabled?: boolean;
 }
@@ -87,10 +122,12 @@ interface PickerProps extends SharedProps {
   onChange: (value: string | null) => void;
 }
 
+const NOTHING_SAVED: string[] = [];
+
 /**
- * Picks one Discord channel or role. Clearing the input sets `null`, so
- * nullable settings can be unset. A saved id that isn't in the list shows as
- * "Unknown (id)" rather than silently disappearing.
+ * Picks one Discord channel or role. Emptying the input or the X sets `null`,
+ * so nullable settings can be unset. A saved id that isn't in the list stays
+ * visible rather than silently disappearing.
  */
 export function Picker({
   id,
@@ -102,21 +139,15 @@ export function Picker({
   missingText,
   disabled,
 }: PickerProps) {
-  const items = useMemo(() => withMissing(options, value ? [value] : [], missingText), [options, value, missingText]);
-  const grouped = useMemo(() => groupOptions(items), [items]);
-  const selected = value ? (items.find((o) => o.value === value) ?? null) : null;
+  const saved = useMemo(() => (value ? [value] : NOTHING_SAVED), [value]);
+  const { all, grouped, root } = useOptionList(options, saved, missingText);
+  const selected = value ? (all.find((o) => o.value === value) ?? null) : null;
 
   return (
-    <Combobox<PickerOption>
-      items={grouped}
-      value={selected}
-      onValueChange={(option) => onChange(option?.value ?? null)}
-      isItemEqualToValue={isSameOption}
-      disabled={disabled}
-    >
-      <ComboboxInput id={id} placeholder={placeholder} showClear={!!selected} disabled={disabled} className="w-full" />
+    <Combobox<PickerOption> {...root} value={selected} onValueChange={(option) => onChange(option?.value ?? null)} disabled={disabled}>
+      <ComboboxInput id={id} placeholder={placeholder} showClear={!!selected} disabled={disabled} className="w-full" onKeyDown={onPickerKeyDown} />
       <ComboboxContent>
-        <OptionList grouped={grouped !== items} emptyText={emptyText} />
+        <OptionList grouped={grouped} emptyText={emptyText} />
       </ComboboxContent>
     </Combobox>
   );
@@ -139,20 +170,18 @@ export function MultiPicker({
   disabled,
 }: MultiPickerProps) {
   const anchor = useComboboxAnchor();
-  const items = useMemo(() => withMissing(options, value, missingText), [options, value, missingText]);
-  const grouped = useMemo(() => groupOptions(items), [items]);
+  const { all, grouped, root } = useOptionList(options, value, missingText);
   const selected = useMemo(
-    () => value.map((v) => items.find((o) => o.value === v)).filter((o): o is PickerOption => !!o),
-    [items, value],
+    () => value.map((v) => all.find((o) => o.value === v)).filter((o): o is PickerOption => !!o),
+    [all, value],
   );
 
   return (
     <Combobox<PickerOption, true>
       multiple
-      items={grouped}
+      {...root}
       value={selected}
       onValueChange={(options) => onChange(options.map((o) => o.value))}
-      isItemEqualToValue={isSameOption}
       disabled={disabled}
     >
       <ComboboxChips ref={anchor}>
@@ -160,17 +189,22 @@ export function MultiPicker({
           {(chips: PickerOption[]) => (
             <>
               {chips.map((option) => (
-                <ComboboxChip key={option.value}>
+                <ComboboxChip key={option.value} removeLabel={`Take off ${option.label}`}>
                   <OptionLabel option={option} />
                 </ComboboxChip>
               ))}
-              <ComboboxChipsInput id={id} placeholder={chips.length ? undefined : placeholder} disabled={disabled} />
+              <ComboboxChipsInput
+                id={id}
+                placeholder={chips.length ? undefined : placeholder}
+                disabled={disabled}
+                onKeyDown={onPickerKeyDown}
+              />
             </>
           )}
         </ComboboxValue>
       </ComboboxChips>
       <ComboboxContent anchor={anchor}>
-        <OptionList grouped={grouped !== items} emptyText={emptyText} />
+        <OptionList grouped={grouped} emptyText={emptyText} />
       </ComboboxContent>
     </Combobox>
   );

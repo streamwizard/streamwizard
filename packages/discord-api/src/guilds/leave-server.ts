@@ -17,6 +17,12 @@ export interface ServerLeaverOptions {
   ownGuildId: string | undefined;
   /** DISCORD_BOT_TOKEN when left out. */
   botToken?: string;
+  /**
+   * Called before a role is taken off, to save that it was us: markRoleChanges()
+   * of @repo/supabase. Otherwise the bot, which is still there, starts the
+   * workflows for somebody who loses a role. When it throws, so does leaving.
+   */
+  markRoles: (change: { guildId: string; discordUserId: string; roleIds: string[] }) => Promise<void>;
   rolesBudgetMs?: number;
 }
 
@@ -30,7 +36,7 @@ export interface ServerLeaverOptions {
  * skips the roles it already handled. The 20 seconds are for everything one
  * leaver does, so make one per account deletion, or per server for a job.
  */
-export function createServerLeaver({ ownGuildId, botToken, rolesBudgetMs = ROLES_BUDGET_MS }: ServerLeaverOptions) {
+export function createServerLeaver({ ownGuildId, botToken, markRoles, rolesBudgetMs = ROLES_BUDGET_MS }: ServerLeaverOptions) {
   let budgetMs = rolesBudgetMs;
   const handled = new Set<string>();
 
@@ -40,6 +46,10 @@ export function createServerLeaver({ ownGuildId, botToken, rolesBudgetMs = ROLES
     const timeLeft = () => deadline - performance.now();
     // Roles the bot can't manage here. Too many of those answers get our address blocked.
     const refused = new Set<string>();
+    const takeOff = async (discordUserId: string, roleId: string) => {
+      await markRoles({ guildId, discordUserId, roleIds: [roleId] });
+      await members.removeRole(discordUserId, roleId, REASON);
+    };
 
     for (const { discordUserId, roleId } of givenRoles) {
       const key = `${guildId}:${discordUserId}:${roleId}`;
@@ -49,7 +59,7 @@ export function createServerLeaver({ ownGuildId, botToken, rolesBudgetMs = ROLES
         if (timeLeft() <= 0) return;
         try {
           // A request that is still out when the time is up isn't waited for.
-          await within(timeLeft(), members.removeRole(discordUserId, roleId, REASON));
+          await within(timeLeft(), takeOff(discordUserId, roleId));
           handled.add(key);
         } catch (error) {
           if (!(error instanceof DiscordApiError)) throw error;

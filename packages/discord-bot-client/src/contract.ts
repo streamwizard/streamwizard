@@ -47,6 +47,8 @@ export const SERVER_ROUTES = {
   leave: { path: "/leave", body: nothing, answer: done },
   /** Posts the saved draft of a discord_built_messages row, or changes what is already posted. */
   publishMessage: { path: "/messages/:id/publish", body: inChannel, answer: posted },
+  /** Takes the message out of Discord. The row stays, as a draft that can be posted again. Also done when it was already gone. */
+  takeDownMessage: { path: "/messages/:id/take-down", body: nothing, answer: done },
   /** Takes the message out of Discord and deletes the row. Also done when it was already gone. */
   deleteMessage: { path: "/messages/:id/delete", body: nothing, answer: done },
   /** Posts or moves the "connect your Twitch account" message; `null` takes it away. */

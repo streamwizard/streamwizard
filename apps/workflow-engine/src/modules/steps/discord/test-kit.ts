@@ -47,7 +47,6 @@ const BOT_ROLE = "400000000000000010";
 
 const MANAGE_ROLES = String(1n << 28n);
 const MANAGE_MESSAGES = String(1n << 13n);
-const MENTION_EVERYONE = String(1n << 17n);
 
 type Role = { id: string; name: string; position: number; managed: boolean; mentionable: boolean; permissions: string };
 type Guild = { id: string; owner_id: string; roles: Role[]; members: Record<string, string[]> };
@@ -92,6 +91,8 @@ function world() {
     ) as Record<string, ReturnType<typeof channel> & Partial<ReturnType<typeof forum>>>,
     /** What the bot may do in a channel, where a test says so. */
     channelPermissions: "0",
+    /** What a member may do in a channel, by their id. */
+    memberPermissions: {} as Record<string, string>,
     messages: [] as Message[],
     /** Threads by id, with the message they started at. */
     threads: [] as { id: string; parent: string; name: string; at: string | null; body: Record<string, unknown> }[],
@@ -122,7 +123,11 @@ export function fakeDiscord() {
         return Response.json({ id });
       }
       if (!part) return Response.json(found ?? { ...channel(id, state.channels[thread!.parent]!.guild_id, 11), parent_id: thread!.parent });
-      if (part === "permissions") return Response.json({ permissions: state.channelPermissions });
+      if (part === "permissions") {
+        if (deeper === BOT) return Response.json({ permissions: state.channelPermissions });
+        const { guild_id: guild } = found ?? state.channels[thread!.parent]!;
+        return state.guilds[guild]?.members[deeper] ? Response.json({ permissions: state.memberPermissions[deeper] ?? "0" }) : gone(10007);
+      }
       if (part === "threads") {
         const made = { id: nextId(), parent: id, name: String(body.name), at: null, body };
         state.threads.push(made);
@@ -153,9 +158,6 @@ export function fakeDiscord() {
     if (!server) return gone(10004);
     if (!part) return Response.json({ id, owner_id: server.owner_id, name: "A server" });
     if (part === "roles") return Response.json(server.roles);
-    if (part === "permissions") {
-      return server.members[deeper] ? Response.json({ permissions: server.owner_id === deeper ? MENTION_EVERYONE : "0" }) : gone(10007);
-    }
     if (part === "scheduled-events") {
       if (method === "GET") return Response.json(state.events.filter((e) => e.guild === id));
       const made = { ...(body as unknown as Event), id: nextId(), guild: id, creator_id: BOT };

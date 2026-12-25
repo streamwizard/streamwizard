@@ -2,7 +2,7 @@ import { DiscordApi, DiscordErrorCode } from "@repo/discord-api";
 import { discordCreateEvent } from "@repo/workflows/catalog/discord-messages";
 import { nextScheduleTime } from "@repo/workflows/schedule/schedule";
 import { twitchFailure } from "../twitch/errors";
-import { sendOnce } from "../twitch/once";
+import { firstSentAt, sendOnce } from "../twitch/once";
 import { defineDiscordHandler } from "./failures";
 import { quietText } from "./message";
 import { isNo } from "./once";
@@ -37,7 +37,8 @@ export const createEventHandler = defineDiscordHandler(
         return twitchFailure(error, "Looking up your channel");
       }
     }
-    const start = nextScheduleTime(config.when, new Date());
+    // As the first try worked it out: once that time has come, "next" is a week later.
+    const start = nextScheduleTime(config.when, new Date((await firstSentAt({ ctx, services })) ?? Date.now()));
     const { events } = new DiscordApi({ guildId: server.id });
 
     const event = await sendOnce<{ id: string }>(

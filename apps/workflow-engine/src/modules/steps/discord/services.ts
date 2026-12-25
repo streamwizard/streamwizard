@@ -1,10 +1,10 @@
+import { botUserIdIn } from "@repo/discord-api/bot-user";
 import { listReservedRoleIds } from "@repo/supabase/queries/discord/servers/reserved-roles";
 import { endRoleGrants, requestWorkflowRole } from "@repo/supabase/queries/discord/servers/role-grants";
 import { markRoleChanges } from "@repo/supabase/queries/discord/servers/role-marks";
 import { listActiveServers } from "@repo/supabase/queries/discord/servers/servers";
 import { findLinkedViewer } from "@repo/supabase/queries/discord/servers/viewers";
 import { deleteWorkflowMessage, findWorkflowMessage, recordWorkflowMessage } from "@repo/supabase/queries/discord/servers/workflow-messages";
-import { isSnowflake } from "@repo/schemas/ids";
 import type { DBClient } from "@/types/db";
 
 /** Every argument of a query but the client. */
@@ -41,15 +41,9 @@ export type DiscordServices = {
   forgetMessage: Asked<typeof deleteWorkflowMessage>;
 };
 
-/** A bot's token starts with its user id, in base64. */
-function idInToken(token: string): string | null {
-  const id = Buffer.from(token.split(".")[0] ?? "", "base64").toString("latin1");
-  return isSnowflake(id) ? id : null;
-}
-
 export function createDiscordServices(client: DBClient, botToken: string): DiscordServices {
   return {
-    botId: idInToken(botToken),
+    botId: botUserIdIn(botToken),
     servers: async (userId) =>
       (await listActiveServers(client, { userId })).map(({ server }) => ({
         id: server.guild_id,

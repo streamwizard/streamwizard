@@ -23,15 +23,16 @@ type Place = { server: StreamerServer; channelId: string; botId: string | null }
 
 const NOBODY: DiscordAllowedMentions = { parse: [] };
 
-/** Whether whoever added the bot may ping everyone in that server themselves. */
-async function addedByMayPingEveryone(server: StreamerServer): Promise<boolean> {
+/** Whether whoever added the bot may ping everyone in that channel themselves. The server's owner always may. */
+async function addedByMayPingEveryone({ server, channelId }: Place): Promise<boolean> {
   if (!server.addedBy) return false;
   try {
-    return hasPermission(await new DiscordApi({ guildId: server.id }).members.getPermissions(server.addedBy), DiscordPermission.MentionEveryone);
+    if (hasPermission(await getDiscordChannelMemberPermissions(channelId, server.addedBy), DiscordPermission.MentionEveryone)) return true;
   } catch (error) {
     if (error instanceof DiscordMemberNotFoundError) return false;
     throw error;
   }
+  return (await new DiscordApi({ guildId: server.id }).guilds.getGuild()).owner_id === server.addedBy;
 }
 
 async function botMayPing({ channelId, botId }: Place): Promise<boolean> {
@@ -51,8 +52,8 @@ async function whyNoPing(ping: { kind: "everyone" | "here" } | { kind: "role"; r
     const role = ping.roleId === place.server.id ? undefined : (await new DiscordApi({ guildId: place.server.id }).guilds.listRoles()).find(({ id }) => id === ping.roleId);
     if (!role) return "that role isn't in your Discord server";
     if (role.mentionable) return null;
-  } else if (!(await addedByMayPingEveryone(place.server))) {
-    return `the Discord account that added the bot may not ping @${ping.kind} itself`;
+  } else if (!(await addedByMayPingEveryone(place))) {
+    return `the Discord account that added the bot may not ping @${ping.kind} there itself`;
   }
   return (await botMayPing(place)) ? null : "the StreamWizard bot needs Mention Everyone in that channel for it";
 }

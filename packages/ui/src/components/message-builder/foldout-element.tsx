@@ -15,7 +15,7 @@ import {
 } from "@repo/discord-message";
 import { cn } from "../../lib/utils";
 import { DISCORD } from "./discord-styles";
-import { REVEAL } from "./element-shell";
+import { TOOLS } from "./element-shell";
 import { FoldoutPart, type PartText } from "./foldout-part";
 import { TextTools, useTextTools } from "./text-tools";
 import { ToolbarButton } from "./toolbar-button";
@@ -82,7 +82,7 @@ export function FoldoutElement({ foldout, variables, disabled, onChange }: Foldo
       className="relative max-w-[520px] rounded-lg border text-sm"
       style={{ backgroundColor: DISCORD.embed, borderColor: DISCORD.line, color: DISCORD.text }}
     >
-      <div className={cn("absolute -top-4 right-2 z-[1] flex items-center gap-1", REVEAL)}>
+      <div className={cn("px-3 pt-2 sm:pointer-fine:p-0", TOOLS)}>
         <TextTools tools={tools} variables={variables} disabled={disabled} />
         <ToolbarButton label={full ? `Discord allows ${DISCORD_LIMITS.foldoutItems} parts` : "Add a part"} disabled={disabled || full} onClick={add}>
           <ListPlus />

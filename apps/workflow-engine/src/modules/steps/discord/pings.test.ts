@@ -21,7 +21,10 @@ describe("who a message pings", () => {
 
   test("not everyone when the bot may but whoever added it may not", async () => {
     discord.state.channelPermissions = String(1n << 17n);
-    expect(await ping("everyone", { server: { ...place.server, addedBy: VIEWER } })).toMatchObject({ line: "", allowed: { parse: [] }, leftOut: expect.stringContaining("may not ping @everyone itself") });
+    expect(await ping("everyone", { server: { ...place.server, addedBy: VIEWER } })).toMatchObject({ line: "", allowed: { parse: [] }, leftOut: expect.stringContaining("may not ping @everyone there itself") });
+    // In that channel it may.
+    discord.state.memberPermissions[VIEWER] = String(1n << 17n);
+    expect(await ping("everyone", { server: { ...place.server, addedBy: VIEWER } })).toEqual({ line: "@everyone", allowed: { parse: ["everyone"] } });
     // Left the server since.
     expect(await ping("everyone", { server: { ...place.server, addedBy: "200000000000000077" } })).toMatchObject({ line: "", leftOut: expect.any(String) });
   });

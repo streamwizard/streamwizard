@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { parseRichText } from "./rich-text";
+import { parseRichText, type RichNode } from "./rich-text";
+
+/** What people read of it. */
+const textOf = (node: RichNode): string => ("children" in node ? node.children.map(textOf).join("") : node.type === "variable" ? node.raw : node.value);
 
 describe("parseRichText", () => {
   test("plain text stays one node, line breaks included", () => {
@@ -34,6 +37,26 @@ describe("parseRichText", () => {
   test("nothing inside code is styled, and snake_case isn't italic", () => {
     expect(parseRichText("`**x**`")).toEqual([{ type: "code", value: "**x**" }]);
     expect(parseRichText("my_var_name")).toEqual([{ type: "text", value: "my_var_name" }]);
+  });
+
+  test("a backslash keeps the character behind it as typed, as Discord does", () => {
+    const shown = (text: string) => parseRichText(text).map((node) => ("children" in node ? { [node.type]: textOf(node) } : textOf(node)));
+    expect(shown("\\*best\\* \\_clip\\_ \\`x\\` \\~\\~y\\~\\~").join("")).toBe("*best* _clip_ `x` ~~y~~");
+    expect(shown("**a \\* \\*\\* b** c")).toEqual([{ bold: "a * ** b" }, " c"]);
+    expect(shown("*a\\*")).toEqual(["*a", "*"]);
+    expect(shown("\\\\*a*")).toEqual(["\\", { italic: "a" }]);
+    // Letters and spaces have no use for one, so there it stays.
+    expect(shown("C:\\new \\ x").join("")).toBe("C:\\new \\ x");
+  });
+
+  test("a link needs its brackets, and may have some in its label", () => {
+    expect(parseRichText("\\[x\\](https://a.b)").some((node) => node.type === "link" && node.masked)).toBe(false);
+    expect(parseRichText("[\\[x\\] \\*y\\*](https://a.b)")).toMatchObject([{ type: "link", href: "https://a.b", masked: true }]);
+    expect(textOf(parseRichText("[\\[x\\] \\*y\\*](https://a.b)")[0]!)).toBe("[x] *y*");
+  });
+
+  test("a title that looks like a placeholder is text once its brackets are kept", () => {
+    expect(parseRichText("\\[server.name\\]").every((node) => node.type === "text")).toBe(true);
   });
 
   test("short placeholders count only where they exist, inside other markup too", () => {

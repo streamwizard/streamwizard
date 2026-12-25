@@ -9,7 +9,6 @@ import {
 } from "@repo/discord-api";
 import { type RoleRefusal, whyRoleNotAllowed } from "@repo/discord-api/role-rules";
 import { isSnowflake } from "@repo/schemas/ids";
-import { z } from "zod";
 import { StepError } from "../types";
 import type { DiscordServices, StreamerServer } from "./services";
 
@@ -47,9 +46,6 @@ export async function ownServer(discord: Pick<DiscordServices, "servers">, userI
   return server;
 }
 
-/** Every channel in a server says which one. A direct message doesn't. */
-const InServerSchema = z.object({ guild_id: z.string() });
-
 /** A channel or thread in one of the streamer's servers. */
 export async function ownChannel(discord: Pick<DiscordServices, "servers">, userId: string, channelId: string): Promise<{ server: StreamerServer; channel: DiscordChannel }> {
   const servers = await ownServers(discord, userId);
@@ -66,8 +62,7 @@ export async function ownChannel(discord: Pick<DiscordServices, "servers">, user
     }
     throw error;
   }
-  const place = InServerSchema.safeParse(channel);
-  const server = servers.find(({ id }) => place.success && id === place.data.guild_id);
+  const server = servers.find(({ id }) => id === channel.guild_id);
   if (!server) throw new StepError("That channel isn't in one of your Discord servers. Pick another one in this step.", false);
   return { server, channel };
 }

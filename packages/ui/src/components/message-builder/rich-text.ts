@@ -1,8 +1,10 @@
 import { tokenize } from "@repo/discord-message";
+import { MASKED_LINK } from "./links";
 
 // The slice of Discord markdown the preview understands: bold, italic,
-// underline, strikethrough, inline code, masked links, bare links and
-// placeholders. Pure, so it is tested without a DOM.
+// underline, strikethrough, inline code, masked links, bare links,
+// placeholders, and a backslash that keeps the character behind it as typed.
+// Pure, so it is tested without a DOM.
 
 export type RichNode =
   | { type: "text"; value: string }
@@ -11,19 +13,23 @@ export type RichNode =
   | { type: "code"; value: string }
   | { type: "bold" | "italic" | "underline" | "strike"; children: RichNode[] };
 
-// Order matters: code first so nothing inside it is styled, ** before *, __ before _.
+/** Text up to where its style ends, on one line. A character behind a backslash is only itself, so \* ends nothing. */
+const until = (end: string) => String.raw`((?:\\[^\n]|(?!${end})[^\\\n])+)${end}`;
+
+// Order matters: a backslash and code first so nothing they hold is styled, ** before *, __ before _.
 const RULES: { pattern: RegExp; build: (match: RegExpExecArray, inner: (text: string) => RichNode[]) => RichNode }[] = [
+  { pattern: /\\([^0-9A-Za-z\s])/u, build: (m) => ({ type: "text", value: m[1] ?? "" }) },
   { pattern: /`([^`\n]+)`/, build: (m) => ({ type: "code", value: m[1] ?? "" }) },
   {
-    pattern: /\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/,
+    pattern: new RegExp(MASKED_LINK),
     build: (m, inner) => ({ type: "link", href: m[2] ?? "", children: inner(m[1] ?? ""), masked: true }),
   },
   { pattern: /https?:\/\/[^\s<>)]+/, build: (m) => ({ type: "link", href: m[0], children: [{ type: "text", value: m[0] }] }) },
-  { pattern: /\*\*([^\n]+?)\*\*/, build: (m, inner) => ({ type: "bold", children: inner(m[1] ?? "") }) },
-  { pattern: /__([^\n]+?)__/, build: (m, inner) => ({ type: "underline", children: inner(m[1] ?? "") }) },
-  { pattern: /~~([^\n]+?)~~/, build: (m, inner) => ({ type: "strike", children: inner(m[1] ?? "") }) },
-  { pattern: /\*([^*\n]+?)\*/, build: (m, inner) => ({ type: "italic", children: inner(m[1] ?? "") }) },
-  { pattern: /(?<![\w])_([^_\n]+?)_(?![\w])/, build: (m, inner) => ({ type: "italic", children: inner(m[1] ?? "") }) },
+  { pattern: new RegExp(String.raw`\*\*${until(String.raw`\*\*`)}`), build: (m, inner) => ({ type: "bold", children: inner(m[1] ?? "") }) },
+  { pattern: new RegExp(`__${until("__")}`), build: (m, inner) => ({ type: "underline", children: inner(m[1] ?? "") }) },
+  { pattern: new RegExp(`~~${until("~~")}`), build: (m, inner) => ({ type: "strike", children: inner(m[1] ?? "") }) },
+  { pattern: new RegExp(String.raw`\*${until(String.raw`\*`)}`), build: (m, inner) => ({ type: "italic", children: inner(m[1] ?? "") }) },
+  { pattern: new RegExp(String.raw`(?<!\w)_${until("_")}(?!\w)`), build: (m, inner) => ({ type: "italic", children: inner(m[1] ?? "") }) },
 ];
 
 /**

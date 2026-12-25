@@ -33,6 +33,12 @@ describe("buildClipPost", () => {
     expect(content.match(/https:\/\//g)).toHaveLength(1);
   });
 
+  test("no invite in a title or a name either, with or without https", () => {
+    const { content } = buildClipPost(clip({ title: "discord.gg/one https://discord.gg/two", creator: "discord.gg/three", streamer: "discord.gg/four", text: "{streamer}" }));
+    expect(content).not.toContain("discord.gg/");
+    expect(content.replaceAll("\u200b", "")).toContain("discord.gg/one");
+  });
+
   test("markdown in an address is still shown as typed", () => {
     expect(clipText("https://a.b](https://evil.example) **x**", 100).replaceAll("\u200b", "")).toBe(
       "https://a.b\\](https://evil.example) \\*\\*x\\*\\*",

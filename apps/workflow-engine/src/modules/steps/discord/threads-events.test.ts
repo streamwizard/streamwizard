@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import { discordCreateEvent, discordCreateThread } from "@repo/workflows/catalog/discord-messages";
 import { ctx } from "../twitch/test-kit";
 import type { StepContext, StepServices } from "../types";
@@ -7,6 +7,7 @@ import { CHAT, CHAT_TOO, discordServices, fakeDiscord, FORUM, MINE, MINE_TOO, NE
 import { createThreadHandler } from "./threads";
 
 const discord = fakeDiscord();
+afterEach(() => void setSystemTime());
 const MESSAGE = "500000000000000001";
 const scope = { event: {}, steps: { sent: { messageId: MESSAGE } } };
 
@@ -105,6 +106,15 @@ describe("Add a Discord event", () => {
   test("a step that runs again after the engine stopped finds the event it added", async () => {
     const { services } = discordServices({}, twitch);
     const first = await add(services);
+    expect(await add(services)).toEqual(first);
+    expect(discord.state.events).toHaveLength(1);
+  });
+
+  test("isn't added for a day later too when its time comes before the next try", async () => {
+    const { services } = discordServices({}, twitch);
+    setSystemTime(new Date("2026-06-01T19:59:30Z"));
+    const first = await add(services);
+    setSystemTime(new Date("2026-06-01T20:00:30Z"));
     expect(await add(services)).toEqual(first);
     expect(discord.state.events).toHaveLength(1);
   });

@@ -27,13 +27,22 @@ export function cutText(text: string, max: number): string {
   return `${(escapes % 2 === 1 ? kept.slice(0, -1) : kept).trimEnd()}…`;
 }
 
+/** Discord makes a card of these even without https:// in front: an invite, a gift, a server template. */
+const DISCORD_ADDRESS = /(?<!https?:\/\/[^\s<>[\]|`]*)discord(?:app)?\.(?:gg|com|gift|new)(?=\/)/gi;
+/** Nobody sees it, and an address with it is only text. */
+const ZERO_WIDTH_SPACE = "\u200b";
+
 /**
- * Shown as typed: an asterisk stays an asterisk instead of starting bold text.
- * Web addresses are left alone: Discord styles nothing in them, and would take
- * a backslash as part of the address.
+ * Shown as typed: an asterisk stays an asterisk instead of starting bold text,
+ * and discord.gg/name stays a name instead of becoming an invite. Whole web
+ * addresses are left alone: Discord styles nothing in them, and would take a
+ * backslash as part of the address.
  */
 export const escapeMarkdown = (text: string): string =>
-  text.replace(/https?:\/\/[^\s<>[\]|`]+|[\\*_~`|[\]<>]/g, (found) => (found.length > 1 ? found : `\\${found}`)).replace(/^[#+-]/gm, "\\$&");
+  text
+    .replace(/https?:\/\/[^\s<>[\]|`]+|[\\*_~`|[\]<>]/g, (found) => (found.length > 1 ? found : `\\${found}`))
+    .replace(/^[#+-]/gm, "\\$&")
+    .replace(DISCORD_ADDRESS, `$&${ZERO_WIDTH_SPACE}`);
 
 /** A title or a name as one line of plain text that pings nobody, cut to `max` characters before escaping. */
 export const oneLine = (text: string, max: number): string =>

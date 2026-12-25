@@ -45,7 +45,7 @@ export function ButtonsElement({ row, variables, choices, disabled, onChange }: 
               style={{ backgroundColor: STYLE_COLOR[button.kind === "link" ? "secondary" : button.style] }}
             >
               <span className={cn("truncate", !button.label.trim() && "italic text-white/60")}>
-                {button.label.trim() ? <RichTextView text={button.label} variables={variables} /> : "No label"}
+                {button.label.trim() ? <RichTextView text={button.label} variables={variables} plain /> : "No label"}
               </span>
               {button.kind === "link" && <ExternalLink className="size-3.5 shrink-0" />}
             </button>

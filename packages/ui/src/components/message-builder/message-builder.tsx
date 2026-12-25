@@ -103,7 +103,10 @@ export function MessageBuilder({
     <div className={cn("grid gap-4", showThemes && "lg:grid-cols-[minmax(0,1fr)_17rem]")}>
       <div className="min-w-0 space-y-3">
         <div className="flex min-h-8 items-center justify-between gap-2">
-          <p className="text-xs text-muted-foreground">Hover an element to edit it. Click any text to change it.</p>
+          <p className="text-xs text-muted-foreground">
+            <span className="pointer-coarse:hidden">Hover an element to edit it. Click any text to change it.</span>
+            <span className="hidden pointer-coarse:inline">Tap any text to change it. The buttons around it do the rest.</span>
+          </p>
           {onReset && (
             <AlertDialog>
               <AlertDialogTrigger asChild>

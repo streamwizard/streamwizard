@@ -2,7 +2,7 @@ import { twitchCancelScheduled, twitchScheduleStream, twitchVacation } from "@re
 import { nextScheduleTime } from "@repo/workflows/schedule/schedule";
 import { defineHandler, StepError } from "../types";
 import { helixStatus, isNotAllowed, twitchFailure } from "./errors";
-import { sendAtMostOnce, sendOnce } from "./once";
+import { firstSentAt, sendAtMostOnce, sendOnce } from "./once";
 import { stepText } from "./text";
 
 /** Twitch's longest schedule title. */
@@ -21,7 +21,8 @@ export const scheduleStreamHandler = defineHandler(twitchScheduleStream, async (
       return twitchFailure(error, "Category search");
     }
   }
-  const start = nextScheduleTime(config.when, new Date());
+  // As the first try worked it out: once that time has come, "next" is a week later.
+  const start = nextScheduleTime(config.when, new Date((await firstSentAt({ ctx, services })) ?? Date.now()));
   let segmentId: string;
   try {
     const segment = await sendOnce<{ id: string }>(

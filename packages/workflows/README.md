@@ -16,7 +16,7 @@ save them, and by the services that hand in events. Pure TypeScript: no database
 | `@repo/workflows/catalog/discord` | "Post to Discord" through the streamer's own webhook, and the embed schema the bot's messages share |
 | `@repo/workflows/catalog/discord-triggers`, `/discord-messages`, `/discord-members` | The steps that use our bot in the streamer's Discord server |
 | `@repo/workflows/catalog/discord-command` | A workflow's slash command: name rules and reserved names, the body the bot registers (`toDiscordCommand`), `commandProblem` for the limit and doubles |
-| `@repo/workflows/catalog/discord-fields` | What the Discord steps' settings hold: `readPing`, buttons, `sameButton` |
+| `@repo/workflows/catalog/discord-fields` | What the Discord steps' settings hold: `readPing`, buttons, `sameButton`, forums and their tags |
 | `@repo/workflows/catalog/scopes` | Which Twitch scopes a step needs and which nodes miss one |
 | `@repo/workflows/audience/schema`, `/audience/check` | "Who can use this" and cooldown rules for chat triggers, and `checkAudience` |
 | `@repo/workflows/templates/templates` | The starter templates the editor offers |

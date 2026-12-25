@@ -163,6 +163,9 @@ export function createDiscordBotClient({ baseUrl, authorization }: DiscordBotCli
     publishMessage: (guildId: string, messageId: string, body: { channelId: string }) =>
       askServer(SERVER_ROUTES.publishMessage, guildId, body, { timeoutMs: PUBLISH_TIMEOUT_MS, id: messageId }),
 
+    takeDownMessage: (guildId: string, messageId: string) =>
+      askServer(SERVER_ROUTES.takeDownMessage, guildId, {}, { timeoutMs: REMOVE_TIMEOUT_MS, id: messageId }),
+
     deleteMessage: (guildId: string, messageId: string) =>
       askServer(SERVER_ROUTES.deleteMessage, guildId, {}, { timeoutMs: REMOVE_TIMEOUT_MS, id: messageId }),
 

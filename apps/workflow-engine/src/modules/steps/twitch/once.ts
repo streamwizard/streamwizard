@@ -1,6 +1,6 @@
 import { isHttpClientError } from "@repo/sentry/safe-error";
 import type { StepInput } from "../types";
-import { helixStatus, MaybeDoneError } from "./errors";
+import { helixStatus, MaybeDoneError, twitchMessage } from "./errors";
 
 /**
  * Steps that must not happen twice. When the connection breaks, when a call
@@ -33,9 +33,14 @@ export function answerLost(error: unknown): boolean {
   return mayHaveArrived(helixStatus(error), error.code);
 }
 
-/** Whether an earlier try of this step got as far as sending, so what it asked for may be done already. */
-export async function answerWasLost({ ctx, services }: OnceInput): Promise<boolean> {
-  return (await services.lostAnswers.get(ctx.idempotencyKey)) !== null;
+/** When an earlier try of this step got as far as sending, or null when none did. */
+export function firstSentAt({ ctx, services }: OnceInput): Promise<number | null> {
+  return services.lostAnswers.get(ctx.idempotencyKey);
+}
+
+/** Whether an earlier try got as far as sending, so what it asked for may be done already. */
+export async function answerWasLost(input: OnceInput): Promise<boolean> {
+  return (await firstSentAt(input)) !== null;
 }
 
 /**
@@ -74,10 +79,20 @@ export async function sendAtMostOnce<T>(
   }
 }
 
+/** How Twitch says that it's this way already: "is already banned", "is not a VIP". */
+const THIS_WAY_ALREADY = /\balready\b|\bnot (an? )?(banned|mod|moderator|vip)\b/i;
+
+/** Whether a refusal gives another reason, like a mod, who can't be banned. */
+function refusedForAnother(error: unknown): boolean {
+  const message = twitchMessage(error);
+  return message !== "" && helixStatus(error) !== 404 && !THIS_WAY_ALREADY.test(message);
+}
+
 /**
  * Sends something that does no harm when it's sent twice. `alreadyDone`: the
  * statuses Twitch refuses a second time with. When an earlier try may have
- * done it, such a refusal means that it did, so it isn't an error.
+ * done it, such a refusal means that it did, so it isn't an error, unless
+ * Twitch says it's for another reason: then the earlier try was refused too.
  */
 export async function sendAgain(input: OnceInput, send: () => Promise<unknown>, ...alreadyDone: number[]): Promise<void> {
   const lost = await answerWasLost(input);
@@ -85,7 +100,7 @@ export async function sendAgain(input: OnceInput, send: () => Promise<unknown>, 
     await sendRemembered(input, send);
   } catch (error) {
     const status = helixStatus(error);
-    if (lost && status !== undefined && alreadyDone.includes(status)) return;
+    if (lost && status !== undefined && alreadyDone.includes(status) && !refusedForAnother(error)) return;
     throw error;
   }
 }

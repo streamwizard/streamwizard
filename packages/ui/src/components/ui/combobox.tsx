@@ -45,7 +45,10 @@ function ComboboxClear({ className, ...props }: ComboboxPrimitive.Clear.Props) {
     <ComboboxPrimitive.Clear
       data-slot="combobox-clear"
       render={<InputGroupButton variant="ghost" size="icon-xs" />}
-      className={cn(className)}
+      className={cn("pointer-coarse:size-9", className)}
+      aria-label="Clear"
+      // Base UI leaves it out of the Tab order, and then nobody without a mouse finds it.
+      tabIndex={0}
       {...props}
     >
       <XIcon className="pointer-events-none" />
@@ -80,7 +83,7 @@ function ComboboxInput({
             className="group-has-data-[slot=combobox-clear]/input-group:hidden data-pressed:bg-transparent"
             disabled={disabled}
           >
-            <ComboboxTrigger />
+            <ComboboxTrigger aria-label="Show the list" />
           </InputGroupButton>
         )}
         {showClear && <ComboboxClear disabled={disabled} />}
@@ -247,9 +250,12 @@ function ComboboxChip({
   className,
   children,
   showRemove = true,
+  removeLabel = "Remove",
   ...props
 }: ComboboxPrimitive.Chip.Props & {
   showRemove?: boolean
+  /** What the button with the X is called, with the name of what it takes off. */
+  removeLabel?: string
 }) {
   return (
     <ComboboxPrimitive.Chip
@@ -266,6 +272,7 @@ function ComboboxChip({
           render={<Button variant="ghost" size="icon-xs" />}
           className="-ml-1 opacity-50 hover:opacity-100"
           data-slot="combobox-chip-remove"
+          aria-label={removeLabel}
         >
           <XIcon className="pointer-events-none" />
         </ComboboxPrimitive.ChipRemove>

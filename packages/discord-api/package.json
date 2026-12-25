@@ -12,6 +12,10 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./bot-user": {
+      "types": "./src/bot-user.ts",
+      "default": "./src/bot-user.ts"
+    },
     "./mentions": {
       "types": "./src/messages/mentions.ts",
       "default": "./src/messages/mentions.ts"

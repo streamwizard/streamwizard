@@ -48,7 +48,8 @@ export const deleteMessageHandler = defineHandler(twitchDeleteMessage, async ({ 
   if (!messageId) return { skip: "There was no chat message to delete: this only works with a chat trigger." };
   if (event?.user?.id === ctx.broadcasterId) return { skip: "Your own messages aren't deleted." };
   try {
-    await services.twitch(ctx.broadcasterId).moderation.deleteChatMessage(messageId);
+    const { moderation } = services.twitch(ctx.broadcasterId);
+    await sendAgain({ ctx, services }, () => moderation.deleteChatMessage(messageId), 404);
   } catch (error) {
     // 400: a mod's message, or one too old to delete. 404: already gone.
     const status = helixStatus(error);

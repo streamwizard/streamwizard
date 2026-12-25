@@ -37,6 +37,8 @@ export interface DiscordForumTag {
 
 export interface DiscordChannel {
   id: string;
+  /** The server it is in. Missing on a direct message. */
+  guild_id?: string;
   name: string;
   type: number;
   parent_id: string | null;
@@ -149,4 +151,6 @@ export interface DiscordInvite {
   temporary: boolean;
   created_at: string;
   expires_at: string | null;
+  /** Discord's invite flags as one number. The first bit: a link for guests, who are only there for one voice call. */
+  flags?: number;
 }

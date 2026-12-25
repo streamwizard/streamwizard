@@ -2,7 +2,7 @@ import type { AutoModCategory } from "@repo/twitch-api";
 import { AUTOMOD_CATEGORIES, BLOCKED_TERM_LIMITS, twitchAutoModLevel, twitchAutoModMessage, twitchBlockedTerm } from "@repo/workflows/catalog/twitch-automod";
 import { defineHandler } from "../types";
 import { helixStatus, twitchFailure } from "./errors";
-import { sendAgain } from "./once";
+import { answerWasLost, sendAgain } from "./once";
 import { stepText } from "./text";
 
 /** The body Update AutoMod Settings gets: the overall level, or every category's. */
@@ -28,11 +28,14 @@ export const autoModMessageHandler = defineHandler(twitchAutoModMessage, async (
   const allow = config.action === "allow";
   try {
     const { moderation } = services.twitch(ctx.broadcasterId);
-    await sendAgain({ ctx, services }, () => moderation.resolveHeldMessage(messageId, allow), 400, 404);
+    await sendAgain({ ctx, services }, () => moderation.resolveHeldMessage(messageId, allow));
   } catch (error) {
     // 400: a mod already decided, or it expired. 404: gone.
     const status = helixStatus(error);
-    if (status === 400 || status === 404) return { skip: "That message was already decided or expired." };
+    if (status === 400 || status === 404) {
+      const lost = await answerWasLost({ ctx, services });
+      return { skip: lost ? "That message is decided or expired, but we didn't hear whether this step or someone else did it." : "That message was already decided or expired." };
+    }
     return twitchFailure(error, "Held message");
   }
   return { ok: true, message: allow ? "Let the message in" : "Denied the message" };
@@ -48,8 +51,8 @@ export const blockedTermHandler = defineHandler(twitchBlockedTerm, async ({ conf
       return { ok: true, message: `Blocked "${term}"` };
     }
     const match = await moderation.findBlockedTerm(term);
-    if (!match) return { skip: `"${term}" wasn't a blocked term.` };
-    await moderation.removeBlockedTerm(match.id);
+    if (match) await sendAgain({ ctx, services }, () => moderation.removeBlockedTerm(match.id), 404);
+    else if (!(await answerWasLost({ ctx, services }))) return { skip: `"${term}" wasn't a blocked term.` };
   } catch (error) {
     if (helixStatus(error) === 400) return { skip: "Twitch refused that term: check its length and wildcards." };
     return twitchFailure(error, "Blocked term change");

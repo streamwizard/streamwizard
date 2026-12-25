@@ -52,6 +52,20 @@ describe("oneLine", () => {
     expect(escapeMarkdown("https://a.b](https://evil.example) ||x||")).toBe("https://a.b\\](https://evil.example) \\|\\|x\\|\\|");
   });
 
+  test.each(["discord.gg/koala", "Discord.GG/koala", "discord.com/invite/koala", "discordapp.com/invite/koala", "www.discord.gg/koala", "discord.gift/abc", "discord.new/abc"])(
+    "%s stays text instead of becoming a card",
+    (address) => {
+      const line = oneLine(`join (${address})`, 100);
+      expect(line).not.toContain(address);
+      expect(line.replaceAll("\u200b", "")).toBe(`join (${address})`);
+    },
+  );
+
+  test("leaves a whole address to Discord as it is, and words that aren't one", () => {
+    for (const text of ["https://discord.gg/koala", "https://www.discord.gg/koala", "my discord.gg", "discord/koala"]) expect(oneLine(text, 100)).toBe(text);
+    for (const between of [" ", "<", "|", "["]) expect(oneLine(`https://twitch.tv/koala${between}discord.gg/koala`, 100)).not.toContain("discord.gg/koala");
+  });
+
   test("breaks mentions", () => {
     const line = oneLine("@everyone <@&123456789012345678>", 100);
     expect(line).not.toContain("@everyone");

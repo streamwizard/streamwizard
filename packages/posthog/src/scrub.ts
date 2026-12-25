@@ -1,5 +1,5 @@
 import type { CaptureResult } from "posthog-js";
-import { cleanAddress, isAddress, isSafeCampaignTag, maskPreviewPaths } from "./lib/page-address";
+import { cleanAddress, isAddress, isSafeCampaignTag, maskPaths } from "./lib/page-address";
 
 // Nothing on a CMS preview page is tracked. Its token can still show up in a
 // later event: PostHog copies the previous page into $prev_pageview_pathname,
@@ -23,7 +23,7 @@ function mapTexts(value: unknown, change: (text: string) => string, depth = 0): 
   return out;
 }
 
-const cleanText = (text: string) => (isAddress(text) ? cleanAddress(text) : maskPreviewPaths(text));
+const cleanText = (text: string) => (isAddress(text) ? cleanAddress(text) : maskPaths(text));
 
 // A click also describes the clicked elements in one text, each attribute as
 // name="value", with \" for a quote inside a value.
@@ -55,7 +55,7 @@ export function scrubEvent(event: CaptureResult | null): CaptureResult | null {
   // and it holds whole stylesheets, where a "/" at the start means nothing.
   const clean =
     event.event === "$snapshot"
-      ? (part: Record<string, unknown>) => mapTexts(part, maskPreviewPaths) as Record<string, unknown>
+      ? (part: Record<string, unknown>) => mapTexts(part, maskPaths) as Record<string, unknown>
       : cleanProperties;
   event.properties = clean(event.properties) as CaptureResult["properties"];
   if (event.$set) event.$set = clean(event.$set) as CaptureResult["$set"];

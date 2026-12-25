@@ -93,6 +93,7 @@ const SERVER_CALLS: [string, (c: Client) => Promise<BotResult<unknown>>, string,
   ["refresh after a switch", (c) => c.refreshServer(GUILD, { switchedOn: ["invites"] }), "/refresh", { switchedOn: ["invites"] }, done],
   ["leave", (c) => c.leaveServer(GUILD), "/leave", {}, done],
   ["publish a message", (c) => c.publishMessage(GUILD, ROW, { channelId: CHANNEL }), `/messages/${ROW}/publish`, { channelId: CHANNEL }, postedIn],
+  ["take a message out of Discord", (c) => c.takeDownMessage(GUILD, ROW), `/messages/${ROW}/take-down`, {}, done],
   ["delete a message", (c) => c.deleteMessage(GUILD, ROW), `/messages/${ROW}/delete`, {}, done],
   [
     "place the link message",

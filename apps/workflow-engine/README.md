@@ -57,8 +57,9 @@ workflow-maintenance worker ──► daily retention purge, hourly orphaned-run
   polls and predictions at Twitch, chat among the messages the bot saw. Steps
   that can't be checked aren't tried again, and the history says so. A Discord
   message goes with a nonce, the same on every try, for 3 minutes at most
-  (Discord forgets it after that); an event is looked up in the server. A
-  Discord step notes that it sends before it does, so this also holds when the
+  (Discord forgets it after that); an event is looked up in the server; a thread
+  or a forum post isn't tried again. Every step notes that it sends before it
+  does (`once.ts` in `twitch/` and `discord/`), so this also holds when the
   engine stops halfway.
 - **Loop guard:** chat from the bot's own account is ignored, and so is every
   message the engine sent as the broadcaster (remembered for 5 minutes; what
