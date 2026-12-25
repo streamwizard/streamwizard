@@ -48,9 +48,9 @@ async function askManager({ guild_id: guildId, added_by_discord_user_id: discord
 /** For right after the bot was added again: whatever Discord said before that is old. */
 export const forgetManagers = (guildId: string): void => managers.deleteWhere((key) => key.startsWith(`${guildId}:`));
 
-async function whyEnded(server: DiscordServer): Promise<ServerStop> {
-  if (await getServerBlock(supabaseAdmin, server.guild_id)) return "blocked";
-  return server.access_lost_at ? "access_lost" : "no_plan";
+/** Staff switching the bot off comes first: then it left because of that, and adding it again doesn't work. */
+async function blockedOr(server: DiscordServer, why: ServerStop): Promise<ServerStop> {
+  return (await getServerBlock(supabaseAdmin, server.guild_id)) ? "blocked" : why;
 }
 
 /**
@@ -68,12 +68,12 @@ export async function checkDiscordServer(userId: string, guildId: string): Promi
   if (!server) return { status: "not_found" };
   const stopped = (why: ServerStop): ServerAccess => ({ status: "stopped", why, server });
 
-  if (server.removed_at) return stopped("removed");
+  if (server.removed_at) return stopped(await blockedOr(server, "removed"));
   const state = await getServerState(supabaseAdmin, guildId);
   // Between the two reads the bot left, or another account got the server.
-  if (!state) return stopped("removed");
+  if (!state) return stopped(await blockedOr(server, "removed"));
   if (state.server.user_id !== userId) return { status: "not_found" };
-  if (state.state === "ended") return stopped(await whyEnded(state.server));
+  if (state.state === "ended") return stopped(await blockedOr(state.server, state.server.access_lost_at ? "access_lost" : "no_plan"));
 
   let manager: ManagerCheck | null;
   try {

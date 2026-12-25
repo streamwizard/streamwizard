@@ -12,7 +12,7 @@ const STATES = {
   removed: { label: "Bot removed", variant: "outline" },
 } as const;
 
-const HINTS = { active: null, ended: "Nothing new starts here. Open it to see why.", removed: "Add the bot again, or delete what we saved." };
+const HINTS = { active: null, ended: "Nothing new starts here. Open it to see why.", removed: "Open it to see what you can do." };
 
 export function ServerCard({ state, server }: ListedDiscordServer) {
   const { label, variant } = STATES[state];

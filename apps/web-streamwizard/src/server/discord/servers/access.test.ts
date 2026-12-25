@@ -80,6 +80,8 @@ describe("a server of theirs that is stopped says why", () => {
   test.each([
     ["removed", { removed_at: "2026-12-01" }, null],
     ["blocked", { access_lost_at: "2026-12-01" }, { guild_id: "1" }],
+    // The bot leaves as soon as staff switch it off.
+    ["blocked", { removed_at: "2026-12-01" }, { guild_id: "1" }],
     ["access_lost", { access_lost_at: "2026-12-01" }, null],
     ["no_plan", {}, null],
   ])("%s", async (why, more, block) => {
