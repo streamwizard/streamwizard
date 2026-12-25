@@ -32,7 +32,7 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
   | discord-bot | `getServerAccess` / `readServerAccess`, then `mayStart(access, feature)` or `mayFinish(access)` (`modules/servers/access.ts`) |
   | web-streamwizard, a page | `requireDiscordServer(guildId)` (`server/discord/servers/page.ts`), in the page itself: a layout isn't asked again between two tabs |
   | web-streamwizard, an action | `discordServerAction(input, { schema, tag, failed }, run)` (`server/discord/servers/action.ts`) |
-  | rest-api, workflow-engine | `getServerState`, `listActiveServers({ feature })` or `listOpenServers` from `@repo/supabase/queries/discord/servers/servers` |
+  | rest-api, workflow-engine | `getServerState` or `listActiveServers({ feature })` from `@repo/supabase/queries/discord/servers/servers` |
   | SQL | `active_discord_servers(p_feature)` |
 
 - **"May start" and "must finish" are two questions.** Without a plan or access nothing new starts, but a live post still gets its end, a role still comes off and a ticket can still be closed.
