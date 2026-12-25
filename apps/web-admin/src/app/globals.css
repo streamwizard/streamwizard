@@ -165,6 +165,14 @@
   }
 }
 
+/* The shared pickers are 36px high; on a phone a finger needs 44. The same rule is in web-streamwizard */
+@media (max-width: 767px) {
+  [data-slot="sidebar-inset"] [data-slot="input-group"],
+  [data-slot="sidebar-inset"] [data-slot="combobox-chips"] {
+    min-height: 2.75rem;
+  }
+}
+
 /* The CMS editor's focus mode. The menus only go out of sight, so they come
    back as they were. Outside the layers, to win from the classes on them. */
 html:has([data-focus-mode]) :is([data-admin-menu], [data-slot="sidebar"]) {

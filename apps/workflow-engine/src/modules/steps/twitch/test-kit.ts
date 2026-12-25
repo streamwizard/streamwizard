@@ -9,6 +9,7 @@ export const BROADCASTER = "12345";
 export const ctx: StepContext = {
   userId: "33333333-3333-4333-8333-333333333333",
   broadcasterId: BROADCASTER,
+  workflowId: "22222222-2222-4222-8222-222222222222",
   runId: "11111111-1111-4111-8111-111111111111",
   seq: 2,
   tries: 0,
@@ -17,6 +18,7 @@ export const ctx: StepContext = {
   chainDepth: 0,
   chatterId: null,
   starterId: null,
+  eventServerId: null,
 };
 
 /** A raid by user 67890 ("SampleViewer"). */
@@ -44,8 +46,9 @@ export function servicesWith(twitch: Record<string, unknown>): StepServices {
     twitch: () => api,
     rememberSentMessage: async () => {},
     findSentChat: async () => null,
-    lostAnswers: { get: async () => null, save: async () => {} },
+    lostAnswers: { get: async () => null, save: async () => {}, forget: async () => {} },
     discordWebhook: async () => ({ id: "" }),
+    discord: null,
     obs: async () => [],
     overlay: { playerScene: async () => "scene", send: async () => "delivered", change: async () => "ok" },
   };

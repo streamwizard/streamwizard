@@ -62,20 +62,41 @@ export function createLiveWorkflowIntake(options: LiveWorkflowIntakeOptions) {
     else reportError(error, "workflows.intake", { ...context, ...who });
   }
 
-  async function guarded(kind: string, who: Streamer, work: () => Promise<boolean>): Promise<void> {
+  async function guarded(kind: string, who: Streamer, work: () => Promise<boolean>): Promise<boolean> {
     try {
-      await work();
+      return await work();
     } catch (error) {
       report(kind, error, who);
+      return false;
     }
   }
 
+  // BullMQ keeps what is added before it was ever connected, without a limit.
+  // Once it was, it refuses at once while Redis is away.
+  let connected = false;
+  queue.waitUntilReady().then(
+    () => (connected = true),
+    // Closed before it got there. handIn() reports it when there is something to hand in.
+    () => undefined,
+  );
+
   return {
     /** An EventSub notification (the bot). */
-    send: (n: TwitchNotificationInput) =>
-      guarded(n.subscriptionType, { broadcasterId: n.broadcasterId }, () => intake.handleTwitch(n)),
+    send: async (n: TwitchNotificationInput): Promise<void> =>
+      void (await guarded(n.subscriptionType, { broadcasterId: n.broadcasterId }, () => intake.handleTwitch(n))),
     /** A neutral event built by the caller for the channel of this user (rest-api's stream.online / stream.offline). */
-    submit: (userId: string, event: NeutralEvent) => guarded(event.type, { userId }, () => intake.submit(userId, event)),
+    submit: async (userId: string, event: NeutralEvent): Promise<void> => void (await guarded(event.type, { userId }, () => intake.submit(userId, event))),
+    /**
+     * The same for a caller that keeps the live workflows itself (discord-bot),
+     * so one that was just switched on doesn't wait for the cache here. False
+     * when the queue didn't take it: then nothing starts.
+     */
+    handIn: (userId: string, event: NeutralEvent): Promise<boolean> =>
+      guarded(event.type, { userId }, async () => {
+        if (!connected) throw new Error("The workflow engine's Redis can't be reached");
+        await intake.queueKnown(userId, event);
+        return true;
+      }),
     close: () => queue.close(),
   };
 }

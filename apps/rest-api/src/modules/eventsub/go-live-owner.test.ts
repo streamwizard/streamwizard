@@ -44,7 +44,11 @@ mock.module("@repo/supabase/queries/users/identity", () => ({
     return { userId: "u1", discord: { userId: "d1", username: null } };
   },
 }));
-mock.module("@repo/supabase/queries/discord/discord", () => ({ getGuildSettings: async () => ({ live_enabled: false, live_role_id: null }) }));
+const realDiscordQueries = await import("@repo/supabase/queries/discord/discord");
+mock.module("@repo/supabase/queries/discord/discord", () => ({
+  ...realDiscordQueries,
+  getGuildSettings: async () => ({ live_enabled: false, live_role_id: null }),
+}));
 const realLiveStatus = await import("@repo/supabase/queries/stream/live-status");
 mock.module("@repo/supabase/queries/stream/live-status", () => ({
   ...realLiveStatus,
@@ -64,13 +68,10 @@ mock.module("@repo/twitch-api", () => ({
   },
 }));
 mock.module("@/lib/platform-events", () => ({ logStreamOnlineFailed: async () => {} }));
-// Never the real one. Same export set as posts.test.ts and role.test.ts: bun's
-// mock.module is process-wide, so files mocking a module must agree on its shape.
+// Never the real requests.
+const realDiscord = await import("@repo/discord-api");
 mock.module("@repo/discord-api", () => ({
-  DiscordUnknownMessageError: class extends Error {},
-  DiscordRateLimitError: class extends Error {},
-  DiscordMemberNotFoundError: class extends Error {},
-  DiscordRoleNotFoundError: class extends Error {},
+  ...realDiscord,
   DiscordApi: class {},
   sendDiscordChannelMessage: async () => ({ id: "m1" }),
   editDiscordChannelMessage: async () => ({ id: "m1" }),
@@ -87,6 +88,9 @@ const { liveStreamWatcher } = await import("@/modules/streams/live-stream-watche
 const { userStateService } = await import("@/lib/user-state");
 // It keeps the Discord client it makes, and role.test.ts needs its own.
 spyOn(await import("@/modules/discord-live/role"), "grantLiveRole").mockResolvedValue("skipped");
+spyOn(await import("@/modules/discord-servers/stream-events"), "discordServersOnStreamStart").mockImplementation(
+  ({ userId }) => void workedFor.push(["discord servers", userId]),
+);
 spyOn(userStateService, "resetStreamStates").mockResolvedValue(undefined as never);
 spyOn(userStateService, "setMany").mockImplementation((async (userId: string) => void workedFor.push(["user state", userId])) as never);
 
@@ -107,6 +111,7 @@ test("whose channel went live is looked up once, for every step", async () => {
   expect(ownerLookups).toEqual(["integration"]);
   // The preferences are read for the Discord post and for the clips.
   expect([...workedFor].sort()).toEqual([
+    ["discord servers", "u1"],
     ["preferences", "u1"],
     ["preferences", "u1"],
     ["user state", "u1"],

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  isTicketSubjectLimitError,
   slugifyTicketName,
   ticketFileCounts,
   ticketOptionLabel,
@@ -39,6 +40,14 @@ describe("ticket config slugs", () => {
     expect(slug.length).toBe(TICKET_SLUG_MAX);
     expect(slug.endsWith("_2")).toBe(true);
   });
+});
+
+test("a full list of subjects is told apart from a full plan and from a failure", () => {
+  const refused = (what: string) => ({ code: "23514", message: `discord limit reached: ${what}`, details: "25" });
+  expect(isTicketSubjectLimitError(refused("ticket_subjects"))).toBe(true);
+  for (const error of [refused("max_ticket_panels"), new Error("db down"), null, "ticket_subjects"]) {
+    expect(isTicketSubjectLimitError(error)).toBe(false);
+  }
 });
 
 describe("ticket option label", () => {

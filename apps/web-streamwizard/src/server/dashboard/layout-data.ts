@@ -10,6 +10,9 @@ interface DashboardLayoutDeps extends DiscordStatusDeps {
   getUser: () => Promise<User>;
   getPreferences: () => Promise<{ onboarding_completed: boolean | null } | null>;
   hasCloudObsAccess: () => Promise<boolean>;
+  hasDiscordBotAccess: () => Promise<boolean>;
+  /** In how many Discord servers of theirs the bot is. */
+  countDiscordServers: (userId: string) => Promise<number>;
   getFolders: (userId: string) => Promise<ClipFolder[] | null>;
   getFolderClipCounts: (userId: string) => Promise<Record<string, number>>;
   countClips: (userId: string) => Promise<number>;
@@ -23,6 +26,8 @@ export interface DashboardLayoutData {
   onboardingCompleted: boolean;
   discordStatus: DiscordStatus;
   hasCloudObsAccess: boolean;
+  /** Invited, or no longer invited with the bot still in a server of theirs: only there can they remove it. */
+  showsDiscordBot: boolean;
 }
 
 /**
@@ -32,20 +37,22 @@ export interface DashboardLayoutData {
  * preferences, and only while onboarding is still in progress.
  */
 export async function loadDashboardLayoutData(deps: DashboardLayoutDeps): Promise<DashboardLayoutData> {
-  const [user, prefs, cloudObsAccess] = await Promise.all([
+  const [user, prefs, cloudObsAccess, discordBotAccess] = await Promise.all([
     deps.getUser(),
     deps.getPreferences(),
     // Only for the IRL links in the sidebar, which every page has. The pages behind them check for themselves.
     orNull(deps.hasCloudObsAccess(), "dashboard-layout.cloud-obs-access"),
+    orNull(deps.hasDiscordBotAccess(), "dashboard-layout.discord-bot-access"),
   ]);
 
-  const [folders, folderClipCounts, clipCount] = await Promise.all([
+  const [folders, folderClipCounts, clipCount, discordServers] = await Promise.all([
     deps.getFolders(user.id),
     deps.getFolderClipCounts(user.id).catch((err: unknown) => {
       console.error("Failed to count clips per folder:", err);
       return {} as Record<string, number>;
     }),
     deps.countClips(user.id),
+    discordBotAccess ? null : orNull(deps.countDiscordServers(user.id), "dashboard-layout.discord-servers"),
   ]);
 
   const onboardingCompleted = !!prefs?.onboarding_completed;
@@ -61,5 +68,6 @@ export async function loadDashboardLayoutData(deps: DashboardLayoutDeps): Promis
     onboardingCompleted,
     discordStatus,
     hasCloudObsAccess: cloudObsAccess ?? false,
+    showsDiscordBot: discordBotAccess || (discordServers ?? 0) > 0,
   };
 }

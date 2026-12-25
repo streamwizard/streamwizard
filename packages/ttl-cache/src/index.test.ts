@@ -141,6 +141,45 @@ describe("TtlCache", () => {
       expect(calls).toBe(2);
     });
 
+    describe("a value that is dropped while it loads", () => {
+      const ways: [string, (cache: TtlCache<string>) => void][] = [
+        ["delete", (cache) => cache.delete("k")],
+        ["deleteWhere", (cache) => cache.deleteWhere((key) => key === "k")],
+        ["clear", (cache) => cache.clear()],
+      ];
+
+      it.each(ways)("isn't kept after %s, and the next one loads again", async (_name, dropIt) => {
+        const cache = new TtlCache<string>({ ttlMs: 1000 });
+        const old = Promise.withResolvers<string>();
+        const fresh = Promise.withResolvers<string>();
+
+        const first = cache.fetch("k", () => old.promise);
+        dropIt(cache);
+        const second = cache.fetch("k", () => fresh.promise);
+        const third = cache.fetch("k", async () => "one load too many");
+
+        // The old one comes in first and changes nothing for the others.
+        old.resolve("old");
+        expect(await first).toBe("old");
+        expect(cache.get("k")).toBeUndefined();
+        const fourth = cache.fetch("k", async () => "one load too many");
+        fresh.resolve("new");
+        expect(await Promise.all([second, third, fourth])).toEqual(["new", "new", "new"]);
+        expect(cache.get("k")).toBe("new");
+      });
+
+      it("doesn't replace the new one when it comes in later", async () => {
+        const cache = new TtlCache<string>({ ttlMs: 1000 });
+        const old = Promise.withResolvers<string>();
+        const first = cache.fetch("k", () => old.promise);
+        cache.delete("k");
+        await cache.fetch("k", async () => "new");
+        old.resolve("old");
+        await first;
+        expect(cache.get("k")).toBe("new");
+      });
+    });
+
     it("collapses concurrent misses into a single loader call", async () => {
       const cache = new TtlCache<string>({ ttlMs: 1000 });
       let calls = 0;

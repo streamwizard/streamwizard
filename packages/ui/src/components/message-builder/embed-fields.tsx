@@ -18,6 +18,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { Columns3, GripVertical, Rows2, X } from "lucide-react";
 import { dropField, fieldRows, type EmbedField, type FieldDropSide } from "@repo/discord-message";
 import { cn } from "../../lib/utils";
+import { PART_BUTTON } from "./element-shell";
 
 // Fields are arranged by dragging. Drop one on the left or right edge of
 // another and the two share a row; drop it on the top or bottom half and it
@@ -144,8 +145,6 @@ const MARKER: Record<FieldDropSide, string> = {
   below: "-bottom-1 -left-2 -right-2 h-0.5",
 };
 
-const FIELD_BUTTON = "rounded p-0.5 text-[#949ba4] hover:text-white";
-
 interface FieldShellProps {
   field: EmbedField;
   span: string;
@@ -187,7 +186,7 @@ function FieldShell({ field, span, draggable, disabled, marker, onToggleInline, 
             aria-label="Move field"
             title="Drag beside another field to share a row, above or below for a row of its own"
             disabled={disabled}
-            className={cn(FIELD_BUTTON, "cursor-grab touch-none active:cursor-grabbing")}
+            className={cn(PART_BUTTON, "cursor-grab touch-none active:cursor-grabbing")}
             {...attributes}
             {...listeners}
           >
@@ -201,11 +200,11 @@ function FieldShell({ field, span, draggable, disabled, marker, onToggleInline, 
           aria-pressed={!field.inline}
           disabled={disabled}
           onClick={onToggleInline}
-          className={FIELD_BUTTON}
+          className={PART_BUTTON}
         >
           {field.inline ? <Rows2 className="size-3.5" /> : <Columns3 className="size-3.5" />}
         </button>
-        <button type="button" aria-label="Remove field" title="Remove field" disabled={disabled} onClick={onRemove} className={FIELD_BUTTON}>
+        <button type="button" aria-label="Remove field" title="Remove field" disabled={disabled} onClick={onRemove} className={PART_BUTTON}>
           <X className="size-3.5" />
         </button>
       </div>

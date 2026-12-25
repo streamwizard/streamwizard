@@ -1,3 +1,4 @@
+import { snowflakeSchema } from "@repo/schemas/ids";
 import { z } from "zod";
 
 /**
@@ -10,8 +11,8 @@ import { z } from "zod";
  * (`broadcasterId`) and the event `data` that triggers expose as variables.
  */
 
-/** Where an event came from: a platform, or StreamWizard itself (a schedule, a camera on our ingest server). */
-export const ProviderSchema = z.enum(["twitch", "streamwizard"]);
+/** Where an event came from: a platform, the bot in a streamer's Discord server, or StreamWizard itself (a schedule, a camera on our ingest server). */
+export const ProviderSchema = z.enum(["twitch", "streamwizard", "discord"]);
 export type Provider = z.infer<typeof ProviderSchema>;
 
 export const UserRefSchema = z.object({
@@ -194,8 +195,57 @@ export const CameraLostEventSchema = envelope("camera.lost", z.object({ camera }
 export const CameraBackEventSchema = envelope("camera.back", z.object({ camera, awaySeconds: z.number().int().min(0) }));
 export const CameraBitrateLowEventSchema = envelope("camera.bitrate_low", z.object({ camera, kbps: z.number().int().min(0) }));
 
+/** Longest text a command takes along. Every value of an event has to fit in the run's row. */
+export const COMMAND_TEXT_MAX = 1000;
+
+/** A server, channel, role or member in Discord. `name` is the one people see there (a member's nickname). */
+export const DiscordRefSchema = z.object({ id: snowflakeSchema, name: z.string().max(100) });
+export type DiscordRef = z.infer<typeof DiscordRefSchema>;
+
+/**
+ * What happens in a streamer's Discord server. `broadcasterId` stays the
+ * streamer's own Twitch channel, so the Twitch steps of a workflow work after
+ * a Discord trigger. The member is `member` and never `user`: `user` is a
+ * Twitch account everywhere, and these ids mean nothing on Twitch.
+ */
+const inServer = { server: DiscordRefSchema, member: DiscordRefSchema };
+
+/** Someone used a slash command that a workflow added. */
+export const DiscordCommandEventSchema = envelope(
+  "discord.command_used",
+  z.object({
+    ...inServer,
+    channel: DiscordRefSchema,
+    /** The command's name without the "/". */
+    command: z.string().min(1).max(32),
+    /** What they typed with it, "" when they typed nothing or the command takes no text. */
+    text: z.string().max(COMMAND_TEXT_MAX),
+  }),
+);
+
+/** Someone pressed a workflow button under a message. */
+export const DiscordButtonEventSchema = envelope(
+  "discord.button_clicked",
+  z.object({
+    ...inServer,
+    channel: DiscordRefSchema,
+    /** The message the button is under. */
+    messageId: snowflakeSchema,
+    /** The button's name, which isn't its text. */
+    button: z.string().min(1).max(32),
+  }),
+);
+
+export const DiscordMemberJoinedEventSchema = envelope("discord.member_joined", z.object(inServer));
+export const DiscordRoleGainedEventSchema = envelope("discord.role_gained", z.object({ ...inServer, role: DiscordRefSchema }));
+export const DiscordRoleLostEventSchema = envelope("discord.role_lost", z.object({ ...inServer, role: DiscordRefSchema }));
+
+/** A member of the server linked their Twitch account: the one event that has both accounts. */
+export const DiscordAccountLinkedEventSchema = envelope("discord.account_linked", z.object({ ...inServer, user: UserRefSchema }));
+
 /** The provider an event type comes from, for the trigger index (workflow_triggers.provider). */
 export function eventProvider(type: NeutralEventType): Provider {
+  if (type.startsWith("discord.")) return "discord";
   return type.startsWith("schedule.") || type.startsWith("camera.") ? "streamwizard" : "twitch";
 }
 
@@ -225,6 +275,12 @@ export const NeutralEventSchema = z.discriminatedUnion("type", [
   CameraLostEventSchema,
   CameraBackEventSchema,
   CameraBitrateLowEventSchema,
+  DiscordCommandEventSchema,
+  DiscordButtonEventSchema,
+  DiscordMemberJoinedEventSchema,
+  DiscordRoleGainedEventSchema,
+  DiscordRoleLostEventSchema,
+  DiscordAccountLinkedEventSchema,
 ]);
 
 export type NeutralEvent = z.infer<typeof NeutralEventSchema>;

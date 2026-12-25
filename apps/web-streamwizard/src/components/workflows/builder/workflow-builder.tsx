@@ -24,7 +24,7 @@ import { useWorkflowRunFeed } from "@/hooks/workflows/use-workflow-run-feed";
 import { requestOrFail } from "@/lib/actions/guard-request";
 import { createHistoryRefresh } from "@/lib/workflows/history-refresh";
 import { followTestRun, NO_TEST_RUN, nextTestRun } from "@/lib/workflows/try-it-outcomes";
-import { stepIssues } from "@/lib/workflows/step-issues";
+import { type SavedIssues, stepIssues, withSavedIssues } from "@/lib/workflows/step-issues";
 import { tryItAsks, tryItProblem } from "@/lib/workflows/try-it-plan";
 import { StepDetailsDialog } from "./step-details/step-details-dialog";
 import { TestConfirm } from "../test-confirm";
@@ -107,9 +107,10 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
     [current, grantedScopes],
   );
 
+  const [savedIssues, setSavedIssues] = useState<SavedIssues | null>(null);
   const status: BuilderStatus = useMemo(
-    () => ({ issuesByNode: stepIssues(validation.issues), missingScopeNodes, outcomes }),
-    [validation.issues, missingScopeNodes, outcomes],
+    () => ({ enabled, issuesByNode: stepIssues(withSavedIssues(validation.issues, savedIssues, current)), missingScopeNodes, outcomes }),
+    [enabled, validation.issues, savedIssues, current, missingScopeNodes, outcomes],
   );
   const generalIssues = validation.issues.filter((issue) => !issue.nodeId);
 
@@ -191,10 +192,9 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
     markSaved(sent);
     version.current = data.version;
     setEnabled(data.enabled);
-    if ((wantEnabled ?? enabled) && !data.enabled && data.issues.length + data.missingScopeNodes.length > 0) {
-      toast.warning(data.issues[0]?.message ?? "Reconnect Twitch so every step can run, then switch it on.", {
-        description: "Saved, but it stays off until that's fixed.",
-      });
+    setSavedIssues({ issues: [...data.issues, ...data.issuesWhileOn], definition: sent.definition });
+    if ((wantEnabled ?? enabled) && !data.enabled && data.blocked !== null) {
+      toast.warning(data.blocked, { description: "Saved, but it stays off until that's fixed." });
     }
     router.refresh();
     return data.issues.length === 0;
@@ -243,7 +243,7 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
       "StreamWizard didn't answer. Look in the History before you try again: it may have run.",
     );
     if (error) toast.error(error);
-    else toast.success("Running it now. Its actions are real; chat messages are tagged [test].");
+    else toast.success("Running it now. Its actions are real; messages are tagged [test].");
   };
 
   const onTry = (values: TryItValues) => {

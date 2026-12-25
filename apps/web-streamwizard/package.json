@@ -21,6 +21,8 @@
     "@repo/client-address": "workspace:*",
     "@repo/cms": "workspace:*",
     "@repo/discord-api": "workspace:*",
+    "@repo/discord-bot-client": "workspace:*",
+    "@repo/discord-message": "workspace:*",
     "@repo/fonts": "workspace:*",
     "@repo/node-token": "workspace:*",
     "@repo/obs-web": "workspace:*",

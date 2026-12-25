@@ -17,7 +17,6 @@ import { supabaseAdmin } from "@repo/supabase/next/admin";
 import {
   getTicketCategory,
   listCategoryFormFields,
-  saveCategoryForm,
   setCategoryOpeningMessage,
   SINGLE_TICKET_FIELD_KINDS,
   TICKET_FIELD_FILES_MAX,
@@ -29,7 +28,9 @@ import {
   TICKET_SELECT_MAX_OPTIONS,
   TICKET_SELECT_OPTION_MAX,
 } from "@repo/supabase/queries/tickets/config";
+import { isTicketFormChangedError, saveTicketCategory } from "@repo/supabase/queries/tickets/save-category";
 import { getTicketSettings, upsertTicketSettings } from "@repo/supabase/queries/tickets/tickets";
+import { discordEmojiSchema } from "@repo/schemas/discord-emoji";
 import { guidSchema } from "@repo/schemas/ids";
 import { logged } from "@/lib/admin-log/logged";
 import {
@@ -43,12 +44,12 @@ import {
 } from "@/lib/discord/action";
 import { recordChange } from "@/lib/discord/audit";
 import { callBot } from "@/lib/discord/bot-bridge";
-import { ticketEmojiSchema } from "@/lib/discord/tickets/ticket-options";
 
 // What a ticket looks like from the member's side: the form a category asks,
 // the message its channel opens with, and the panel tickets are opened from.
 
 const GONE = "That category doesn't exist anymore. Refresh the page?";
+const FORM_CHANGED = "That form changed in another tab. Refresh the page?";
 
 // Form ------------------------------------------------------------------------
 
@@ -56,7 +57,7 @@ const optionSchema = z.object({
   label: z.string().trim().min(1, "Every option needs a label.").max(TICKET_SELECT_OPTION_MAX),
   value: z.string().trim().min(1).max(TICKET_SELECT_OPTION_MAX),
   description: z.string().trim().max(TICKET_SELECT_OPTION_MAX).optional(),
-  emoji: ticketEmojiSchema.optional(),
+  emoji: discordEmojiSchema.nullable().optional(),
 });
 
 const fieldSchema = z
@@ -110,15 +111,14 @@ export async function saveTicketCategoryFormAction(
     for (const field of next) {
       // An id from another category, or a changed kind, would detach old answers from what they answered.
       const existing = field.id ? known.get(field.id) : undefined;
-      if (field.id && !existing) throw new DashboardError("That form changed in another tab. Refresh the page?");
+      if (field.id && !existing) throw new DashboardError(FORM_CHANGED);
       if (existing && existing.kind !== field.kind) throw new DashboardError("A question can't change type. Add a new one instead.");
     }
 
-    await logged(userId, "tickets.save-form", { target: category.id }, () =>
-      saveCategoryForm(
-        supabaseAdmin,
-        category.id,
-        next.map((field) => {
+    const saved = await logged(userId, "tickets.save-form", { target: category.id }, () =>
+      saveTicketCategory(supabaseAdmin, guildId, {
+        id: category.id,
+        fields: next.map((field) => {
           // Only free text has a style and lengths; a dropdown has options; an upload has a file count.
           const isText = field.kind === "subject" || field.kind === "description" || field.kind === "text";
           const isFile = field.kind === "file";
@@ -144,8 +144,11 @@ export async function saveTicketCategoryFormAction(
                 : [],
           };
         }),
-      ),
-    );
+      }),
+    ).catch((error: unknown) => {
+      throw isTicketFormChangedError(error) ? new DashboardError(FORM_CHANGED) : error;
+    });
+    if (saved === null) throw new DashboardError(GONE);
 
     const summary = (list: { kind: string; label: string }[]) => list.map((f) => `${f.label} (${f.kind})`);
     await recordChange({
@@ -208,7 +211,7 @@ export async function saveTicketOpeningMessageAction(
 
 // Panel -----------------------------------------------------------------------
 
-const panelInputSchema = ticketPanelSchema.extend({ buttonEmoji: ticketEmojiSchema });
+const panelInputSchema = ticketPanelSchema.extend({ buttonEmoji: discordEmojiSchema.nullable() });
 
 /** Saves the design, then has the bot bring the posted panel in line with it. */
 export async function saveTicketPanelAction(panel: TicketPanel): Promise<DiscordActionResult> {

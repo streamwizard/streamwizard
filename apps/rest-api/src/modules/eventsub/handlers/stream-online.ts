@@ -15,6 +15,7 @@ import { findVideoIdForStream } from "@/modules/streams/stream-video";
 import { postGoLive } from "@/modules/discord-live/posts";
 import { grantLiveRole } from "@/modules/discord-live/role";
 import { resolveLiveTarget } from "@/modules/discord-live/target";
+import { discordServersOnStreamStart } from "@/modules/discord-servers/stream-events";
 import { backgroundWork } from "@/lib/background-work";
 import { wentOfflineSince } from "@/modules/streams/offline-marker";
 import { keepOnline, takeOnline } from "@/modules/streams/pending-online";
@@ -189,4 +190,17 @@ export const handleStreamOnline = async (
     ),
     { streamId: stream.id },
   );
+
+  // The same in the Discord servers of streamers. Never throws, nothing waits on it.
+  discordServersOnStreamStart({
+    broadcasterId: stream.user_id,
+    userId,
+    login: stream.user_login,
+    name: stream.user_name,
+    streamId: stream.id,
+    startedAt: new Date(stream.started_at),
+    title: stream.title || null,
+    categoryId: stream.game_id || null,
+    category: stream.game_name || null,
+  });
 };

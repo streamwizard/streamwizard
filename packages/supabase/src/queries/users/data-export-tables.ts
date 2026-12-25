@@ -8,9 +8,14 @@
  */
 
 import { maskDiscordWebhookUrl } from "@repo/schemas/discord-webhook";
+import { DISCORD_EXPORT_TABLES } from "./data-export-discord-tables";
 
-/** Which of the user's ids a table's owner column holds. */
-export type OwnerKind = "user" | "broadcaster" | "discord";
+/**
+ * Which of the user's ids a table's owner column holds. "discord": their
+ * Discord accounts, the one on their profile and the one linked to their Twitch
+ * account. "server": the Discord servers they added our bot to.
+ */
+export type OwnerKind = "user" | "broadcaster" | "discord" | "server";
 
 export interface ExportSpec {
   /** Key in the exported JSON. */
@@ -25,6 +30,8 @@ export interface ExportSpec {
   ownerThrough?: string;
   /** Joined rows to select along, in PostgREST's syntax. */
   embed?: string;
+  /** For a table where only some of those rows belong in the export. */
+  only?: [column: string, operator: "eq" | "neq", value: string | boolean][];
   /** Unique together, so no row repeats or goes missing between pages. */
   orderBy?: string[];
   /** For tables with large rows. Defaults to PAGE_SIZE. */
@@ -304,55 +311,7 @@ export const EXPORT_TABLES: ExportSpec[] = [
     orderBy: ["created_at", "id"],
   },
 
-  // Discord: live notifications for the user's channel
-  { key: "discord_live_posts", table: "discord_live_posts", column: "user_id", owner: "user" },
-  { key: "discord_live_roles", table: "discord_live_roles", column: "user_id", owner: "user" },
-
-  // Discord community activity of the linked Discord account (keyed by Discord id)
-  { key: "discord_activity_opt_outs", table: "discord_activity_opt_outs", column: "user_id", owner: "discord" },
-  { key: "discord_daily_activity", table: "discord_daily_activity", column: "user_id", owner: "discord" },
-  { key: "discord_voice_sessions", table: "discord_voice_sessions", column: "user_id", owner: "discord" },
-  { key: "discord_server_membership", table: "discord_guild_members", column: "user_id", owner: "discord" },
-  { key: "discord_voice_preferences", table: "discord_voice_owner_prefs", column: "discord_user_id", owner: "discord" },
-  { key: "discord_voice_rename_blocks", table: "discord_voice_rename_blocks", column: "discord_user_id", owner: "discord" },
-  { key: "discord_tickets", table: "discord_tickets", column: "opener_discord_user_id", owner: "discord" },
-  { key: "discord_ticket_messages", table: "discord_ticket_messages", column: "author_discord_id", owner: "discord" },
-  {
-    key: "discord_ticket_answers",
-    table: "discord_ticket_answers",
-    column: "ticket_id",
-    owner: "discord",
-    embed: "discord_tickets!discord_ticket_answers_ticket_id_fkey!inner()",
-    ownerThrough: "discord_tickets.opener_discord_user_id",
-    orderBy: ["ticket_id", "position", "id"],
-  },
-  {
-    key: "discord_ticket_memberships",
-    table: "discord_ticket_members",
-    column: "discord_user_id",
-    owner: "discord",
-    // Without who added them: that is someone else's id.
-    columns: "ticket_id, name, added_at",
-    orderBy: ["ticket_id"],
-  },
-  {
-    key: "discord_ticket_actions",
-    table: "discord_ticket_events",
-    column: "actor_discord_id",
-    owner: "discord",
-    // What they did themselves. The target is someone else.
-    columns: "id, ticket_id, type, detail, created_at",
-    orderBy: ["created_at", "id"],
-  },
-  {
-    key: "discord_voice_channels",
-    table: "discord_voice_channels",
-    column: "owner_discord_user_id",
-    owner: "discord",
-    // Without banned_user_ids, which are other people.
-    columns: "channel_id, guild_id, locked, hidden, created_at, updated_at",
-    orderBy: ["channel_id"],
-  },
+  ...DISCORD_EXPORT_TABLES,
 ];
 
 /** Tables with data about users that the export leaves out, and why. */
@@ -364,7 +323,8 @@ export const EXPORT_EXCLUSIONS: Record<string, string> = {
   obs_auto_switcher_outages: "Since when the stream is gone, kept only until it is back or stopped.",
   cms_authors: "Staff author profiles for the blog, not streamer accounts; handled by hand on request.",
   banned_identities: "The sign-in ids of a banned account; same reason as banned_accounts.",
-  discord_settings_audit: "Which staff member changed what in our Discord server's settings; handled by hand on request.",
+  discord_blocked_servers: "Which Discord servers staff switched the bot off for, and why; handled by hand on request.",
+  discord_role_marks: "A note our bot keeps for a day about a role it just changed; the roles themselves are in discord_role_grants.",
   users: "Read on its own by exportUserData: it is the profile at the top of the file.",
   workflow_resource_refs: "An index of what a workflow's steps point at; the steps themselves are in workflow_revisions.",
 };
@@ -375,6 +335,7 @@ export const TABLES_WITHOUT_USER_DATA: { why: string; tables: string[] }[] = [
     why: "Our catalog: what every account can pick from, the same for everyone.",
     tables: [
       "default_chat_commands",
+      "discord_plan_limits",
       "overlay_template_items",
       "overlay_templates",
       "overlay_widget_templates",
@@ -411,25 +372,6 @@ export const TABLES_WITHOUT_USER_DATA: { why: string; tables: string[] }[] = [
       "cms_slug_redirects",
       "cms_tags",
       "reader_comment_posts",
-    ],
-  },
-  {
-    why: "How our Discord server is set up and what our team posts there. The people named in them are staff.",
-    tables: [
-      "discord_activity_ignored_channels",
-      "discord_activity_settings",
-      "discord_announcements",
-      "discord_built_messages",
-      "discord_command_permissions",
-      "discord_guild_settings",
-      "discord_log_event_settings",
-      "discord_ticket_categories",
-      "discord_ticket_form_fields",
-      "discord_ticket_products",
-      "discord_ticket_settings",
-      "discord_ticket_tags",
-      "discord_voice_hubs",
-      "discord_voice_settings",
     ],
   },
   {

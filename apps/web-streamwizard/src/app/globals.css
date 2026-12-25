@@ -326,6 +326,8 @@
 :root:not(.dark) [data-slot="sidebar-inset"] textarea[data-slot="textarea"],
 :root:not(.dark) [data-slot="sidebar-inset"] [data-slot="select-trigger"],
 :root:not(.dark) [data-slot="sidebar-inset"] [data-slot="native-select"],
+:root:not(.dark) [data-slot="sidebar-inset"] [data-slot="input-group"],
+:root:not(.dark) [data-slot="sidebar-inset"] [data-slot="combobox-chips"],
 :root:not(.dark) [data-slot="sidebar-inset"] [data-slot="checkbox"]:not([data-state="checked"]),
 :root:not(.dark) [data-slot="sidebar-inset"] [data-slot="radio-group-item"],
 :root:not(.dark) [data-slot="sidebar-inset"] [data-slot="button"][data-variant="outline"],
@@ -334,6 +336,14 @@
   box-shadow:
     0 0 0 1px oklch(0.84 0.016 260 / 0.55),
     0 1px 3px oklch(0.4 0.02 260 / 0.06) !important;
+}
+
+/* The shared channel and role pickers are 36px high; on a phone a finger needs 44 */
+@media (max-width: 767px) {
+  [data-slot="sidebar-inset"] [data-slot="input-group"],
+  [data-slot="sidebar-inset"] [data-slot="combobox-chips"] {
+    min-height: 2.75rem;
+  }
 }
 
 /* An off switch is filled with --input, which is white here: on a card only its shadow would show */

@@ -44,6 +44,7 @@ describe("findNavLocation", () => {
     expect(at("/discord/logs/settings")).toEqual({ item: "Event log", tab: "Routing" });
     expect(at("/discord/messages/abc")).toEqual({ item: "Messages", tab: null });
     expect(at("/discord/announcements")).toEqual({ item: "Announcements", tab: null });
+    expect(at("/discord/servers")).toEqual({ item: "Streamer servers", tab: null });
   });
 
   test("Content pages keep their item, author pages included", () => {

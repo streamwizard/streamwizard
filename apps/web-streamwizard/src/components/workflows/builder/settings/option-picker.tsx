@@ -30,6 +30,10 @@ export type PickerOption = {
   detail?: string;
   /** Options with the same group share a heading. */
   group?: string;
+  /** A dot in front of the label: a Discord role's colour. */
+  color?: string;
+  /** Why it can't be picked. It's still listed, greyed out. */
+  disabledReason?: string;
 };
 
 /**
@@ -41,6 +45,11 @@ export const POPUP_CLASS = "w-max min-w-64 max-w-[min(24rem,calc(100vw-1rem))] p
 
 /** More options than this get a search box. */
 const SEARCH_FROM = 7;
+
+function ColorDot({ color }: { color?: string }) {
+  if (!color) return null;
+  return <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden />;
+}
 
 function byGroup(options: readonly PickerOption[]): [string | undefined, PickerOption[]][] {
   const groups = new Map<string | undefined, PickerOption[]>();
@@ -70,9 +79,23 @@ export function OptionItems({
       {items.map((option) => {
         const key = itemValue(option, index++);
         return (
-          <CommandItem key={key} value={key} keywords={[option.label, option.detail ?? ""]} onSelect={() => onSelect(option.value)}>
+          <CommandItem
+            key={key}
+            value={key}
+            keywords={[option.label, option.detail ?? ""]}
+            disabled={option.disabledReason !== undefined}
+            // Only the name is dimmed: the reason has to stay readable.
+            className="data-[disabled=true]:opacity-100"
+            onSelect={() => onSelect(option.value)}
+          >
             <Check className={cn("h-4 w-4 shrink-0", option.value === selected ? "opacity-100" : "opacity-0")} />
-            <span className="min-w-0 break-words">{option.label}</span>
+            <span className="grid min-w-0 gap-0.5">
+              <span className={cn("flex min-w-0 items-center gap-2", option.disabledReason !== undefined && "opacity-50")}>
+                <ColorDot color={option.color} />
+                <span className="min-w-0 break-words">{option.label}</span>
+              </span>
+              {option.disabledReason !== undefined && <span className="text-muted-foreground text-xs">{option.disabledReason}</span>}
+            </span>
             {option.detail && <span className="text-muted-foreground ml-auto shrink-0 pl-3 text-xs">{option.detail}</span>}
           </CommandItem>
         );
@@ -113,7 +136,10 @@ export function OptionPicker({ id, value, options, onChange, placeholder = "Pick
           aria-label={label && `${label}: ${current?.label ?? placeholder}`}
           className={cn("w-full min-w-0 justify-between font-normal", className)}
         >
-          <span className={cn("truncate", !current && "text-muted-foreground")}>{current?.label ?? placeholder}</span>
+          <span className={cn("flex min-w-0 items-center gap-2", !current && "text-muted-foreground")}>
+            <ColorDot color={current?.color} />
+            <span className="truncate">{current?.label ?? placeholder}</span>
+          </span>
           <ChevronsUpDown className="text-muted-foreground h-4 w-4 shrink-0" />
         </Button>
       </PopoverTrigger>

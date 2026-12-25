@@ -7,6 +7,13 @@ test("the image cache on disk has a fixed maximum size", () => {
   expect((config as { images: { maximumDiskCacheSize?: number } }).images.maximumDiskCacheSize).toBe(512 * 1024 * 1024);
 });
 
+test("next/image takes the icons of Discord servers, and nothing else of Discord's", () => {
+  const { remotePatterns } = (config as { images: { remotePatterns: { protocol: string; hostname: string; pathname?: string }[] } }).images;
+  expect(remotePatterns.filter(({ hostname }) => hostname.includes("discord"))).toEqual([
+    { protocol: "https", hostname: "cdn.discordapp.com", pathname: "/icons/**" },
+  ]);
+});
+
 test("an approval that came too late or twice goes to the page that says so", async () => {
   type Rule = { source: string; has: { key: string; value: string }[]; destination: string; permanent: boolean };
   const rules = await (config as unknown as { redirects: () => Promise<Rule[]> }).redirects();

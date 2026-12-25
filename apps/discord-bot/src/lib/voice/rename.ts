@@ -1,4 +1,6 @@
-import { RateLimitError, REST, Routes, type Client, type VoiceChannel } from "discord.js";
+import { RateLimitError, Routes, type Client, type REST, type VoiceChannel } from "discord.js";
+import { limitWaitMs } from "@/modules/voice/refusal";
+import { impatientRest } from "@/modules/voice/rest";
 import { RenameLimiter, RENAME_WINDOW_MS } from "./rename-limit";
 
 // /voice-rename goes through its own REST client that rejects on a rate limit
@@ -9,13 +11,7 @@ import { RenameLimiter, RENAME_WINDOW_MS } from "./rename-limit";
 const limiter = new RenameLimiter();
 let rest: REST | null = null;
 
-function renameRest(client: Client): REST {
-  if (!rest) {
-    if (!client.token) throw new Error("Bot token missing for the rename client");
-    rest = new REST({ rejectOnRateLimit: () => true }).setToken(client.token);
-  }
-  return rest;
-}
+const renameRest = (client: Client): REST => (rest ??= impatientRest(client, () => true));
 
 export type RenameResult = { ok: true } | { ok: false; retryAt: number };
 
@@ -29,7 +25,7 @@ export async function renameTempChannel(channel: VoiceChannel, name: string, rea
   } catch (error) {
     if (!(error instanceof RateLimitError)) throw error;
     // Discord's own wait wins: someone else may have renamed the channel too.
-    const ms = Math.max(error.retryAfter, error.sublimitTimeout, error.timeToReset) || RENAME_WINDOW_MS;
+    const ms = limitWaitMs(error) || RENAME_WINDOW_MS;
     limiter.block(channel.id, ms);
     return { ok: false, retryAt: Date.now() + ms };
   }

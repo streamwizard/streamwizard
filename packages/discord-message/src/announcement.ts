@@ -1,6 +1,7 @@
+import type { DiscordActionRow } from "@repo/discord-api";
 import { z } from "zod";
 import { DISCORD_LIMITS, type MessageIssue } from "./limits";
-import type { ApiActionRow, ApiEmbed } from "./plan";
+import type { ApiEmbed } from "./plan";
 import { DEFAULT_EMBED_COLOR } from "./presets";
 import { SERVER_VARIABLES, findUnknownVariables, replaceVariables, type VariableValues } from "./variables";
 
@@ -146,7 +147,7 @@ export type AnnouncementAllowedMentions = { parse: "everyone"[]; roles?: string[
 export interface AnnouncementPayload {
   content: string;
   embeds: ApiEmbed[];
-  components: ApiActionRow[];
+  components: DiscordActionRow[];
   allowedMentions: AnnouncementAllowedMentions;
 }
 

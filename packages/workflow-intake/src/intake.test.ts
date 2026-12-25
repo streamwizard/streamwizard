@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { memberJoined } from "@repo/workflows/events/discord";
 import type { EventJob } from "@repo/workflows/queues";
 import { sentChatKey } from "@repo/workflows/sent-chat";
 import { createWorkflowIntake } from "./intake";
@@ -91,5 +92,18 @@ describe("workflow intake", () => {
     expect(await listening.intake.submit(USER, online)).toBe(true);
     expect(listening.queued[0]?.job).toMatchObject({ userId: USER, event: { type: "stream.online" } });
     expect(await harness(["stream.raid"]).intake.submit(USER, online)).toBe(false);
+  });
+
+  test("an event from the Discord bot goes the same way, with an id that is the same when it comes twice", async () => {
+    const joined = memberJoined({
+      broadcasterId: "100",
+      server: { id: "100000000000000001", name: "Server" },
+      member: { id: "200000000000000002", name: "Member" },
+      at: new Date("2026-12-24T20:00:00Z"),
+    });
+    const h = harness(["discord.member_joined"], null);
+    expect(await h.intake.submit(USER, joined)).toBe(true);
+    expect(h.queued[0]).toMatchObject({ jobId: `evt_discord_${joined.id}`, job: { userId: USER, chainDepth: 0, event: { provider: "discord", broadcasterId: "100" } } });
+    expect(await harness(["discord.role_gained"]).intake.submit(USER, joined)).toBe(false);
   });
 });

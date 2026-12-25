@@ -3,7 +3,6 @@ import { OverwriteType, PermissionFlagsBits } from "discord.js";
 import {
   computeTicketOverwrites,
   isStaffMember,
-  renderChannelName,
   staffRoleIds,
   whyCannotOpen,
   type OpenAttempt,
@@ -78,7 +77,9 @@ describe("who can open a ticket", () => {
     const base = attempt();
     const stats = (iso: string) => ({ openTotal: 0, openByCategory: new Map(), lastOpenedByCategory: new Map([["bug", iso]]) });
     const category = { ...base.category, cooldown_seconds: 600 };
-    expect(whyCannotOpen({ ...base, category, stats: stats("2026-09-17T11:55:00Z") })).toContain("Try again in 5 minutes");
+    expect(whyCannotOpen({ ...base, category, stats: stats("2026-09-17T11:55:00Z") })).toBe("You can open another Bug ticket in 5 minutes.");
+    const aWeek = { ...category, cooldown_seconds: 604_800 };
+    expect(whyCannotOpen({ ...base, category: aWeek, stats: stats("2026-09-14T12:00:00Z") })).toBe("You can open another Bug ticket in 4 days.");
     expect(whyCannotOpen({ ...base, category, stats: stats("2026-09-17T11:49:00Z") })).toBeNull();
   });
 
@@ -116,6 +117,7 @@ describe("ticket channel permissions", () => {
     category: { staff_role_ids: [BUG_STAFF] },
     ticket: { opener_discord_user_id: "500", claimed_by_discord_user_id: null },
     memberIds: ["600"],
+    roleExists: () => true,
   };
   const ids = (overwrites: ReturnType<typeof computeTicketOverwrites>, type: OverwriteType) =>
     overwrites.filter((o) => o.type === type && "allow" in o).map((o) => o.id);
@@ -125,6 +127,11 @@ describe("ticket channel permissions", () => {
     expect(overwrites[0]).toEqual({ id: "1", type: OverwriteType.Role, deny: [PermissionFlagsBits.ViewChannel] });
     expect(ids(overwrites, OverwriteType.Role)).toEqual([STAFF, BUG_STAFF]);
     expect(ids(overwrites, OverwriteType.Member)).toEqual(["600", "500", "9"]);
+  });
+
+  test("a staff role that was deleted in Discord is left out", () => {
+    const overwrites = computeTicketOverwrites({ ...input, roleExists: (id) => id !== BUG_STAFF });
+    expect(ids(overwrites, OverwriteType.Role)).toEqual([STAFF]);
   });
 
   test("a hidden claim drops the staff roles and keeps the claimer", () => {
@@ -151,21 +158,5 @@ describe("ticket channel permissions", () => {
       ticket: { opener_discord_user_id: "deleted", claimed_by_discord_user_id: null },
     });
     expect(ids(overwrites, OverwriteType.Member)).toEqual(["600", "9"]);
-  });
-});
-
-describe("channel names", () => {
-  const values = { "ticket.number": "0012", "member.name": "Wümpus The 3rd!", "ticket.category": "Bug" };
-
-  test("the default template", () => {
-    expect(renderChannelName("ticket-[ticket.number]", values, "ticket-0012")).toBe("ticket-0012");
-  });
-
-  test("names are made safe for Discord", () => {
-    expect(renderChannelName("[ticket.category]-[member.name]", values, "x")).toBe("bug-wumpus-the-3rd");
-  });
-
-  test("a template that renders to nothing falls back", () => {
-    expect(renderChannelName("[member.name]", { "member.name": "🎮🎮" }, "ticket-0012")).toBe("ticket-0012");
   });
 });

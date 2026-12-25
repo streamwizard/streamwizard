@@ -1,53 +1,21 @@
-import {
-  ChannelType,
-  DiscordAPIError,
-  RESTJSONErrorCodes,
-  type CategoryChannel,
-  type Client,
-  type Guild,
-  type GuildMember,
-  type VoiceBasedChannel,
-  type VoiceState,
-} from "discord.js";
-import type { VoiceHub } from "@repo/supabase/queries/discord/voice";
+import type { Client, Guild, GuildMember, VoiceState } from "discord.js";
 import { reportError } from "@repo/sentry";
-import {
-  applyTempPermissions,
-  asTempVoiceChannel,
-  botExtraPermissions,
-  deleteTempChannel,
-  humanCount,
-  postVoiceHelp,
-  rawOverwrites,
-  refreshVoicePanel,
-} from "./channel";
-import { serialized } from "./command";
+import { joinLobby, seatWaitingMembers } from "@/modules/voice/lobby";
+import { reportVoiceError } from "@/modules/voice/report";
+import { serialized } from "../serialized";
+import { applyTempPermissions, asTempVoiceChannel, deleteTempChannel, humanCount, refreshVoicePanel } from "./channel";
 import { forgetChannelInvites, forgetInvites, pendingInvites, usedInviteCodes } from "./invites";
-import { buildTempOverwrites } from "./overwrites";
-import { startingState } from "./prefs";
-import { reconcileAction, type TempChannel } from "./rules";
-import {
-  addTempChannel,
-  ensureLoaded,
-  findOwnedChannel,
-  forgetTempChannels,
-  getHubs,
-  getStaffRoleIds,
-  getTempChannel,
-  isRenameBlocked,
-  listTempChannels,
-  loadOwnerPrefs,
-} from "./store";
-import { renderChannelName } from "./template";
+import { reconcileAction } from "./rules";
+import { ensureLoaded, forgetTempChannels, getTempChannel, listTempChannels } from "./store";
 
 // Join-to-create: a member joins a hub's lobby, gets a channel of their own,
 // and the channel goes away when the last person leaves it. Runs next to the
 // activity tracker on every voice state change; the two never touch each
 // other's state, and the move into the new channel is just another voice
 // change the tracker sees.
-
-/** `${guildId}:${userId}` of members the bot is making a channel for right now. */
-const creating = new Set<string>();
+//
+// Whether voice is on in a server is only asked where a new channel starts, in
+// modules/voice/lobby.ts. What is open goes on until it is empty.
 
 export async function handleTempVoiceState(oldState: VoiceState, newState: VoiceState): Promise<void> {
   if (oldState.channelId === newState.channelId) return;
@@ -64,17 +32,11 @@ export async function handleTempVoiceState(oldState: VoiceState, newState: Voice
   // the old one before a new one is made.
   if (oldState.channelId && getTempChannel(oldState.channelId)) {
     await deleteIfEmpty(guild, oldState.channelId).catch((error) =>
-      reportError(error, "discord-bot voice: delete empty channel", { channelId: oldState.channelId }),
+      reportVoiceError(error, "discord-bot voice: delete empty channel", { guildId: guild.id, channelId: oldState.channelId }),
     );
   }
 
-  const member = newState.member;
-  if (!newState.channel || !member || member.user.bot) return;
-  const hub = (await getHubs(guild.id)).find((h) => h.lobby_channel_id === newState.channelId);
-  if (!hub) return;
-  await createForMember(member, hub, newState.channel).catch((error) =>
-    reportError(error, "discord-bot voice: create channel", { guildId: guild.id, hubId: hub.id }),
-  );
+  if (newState.channel && newState.member) await joinLobby(newState.member, newState.channel);
 }
 
 async function deleteIfEmpty(guild: Guild, channelId: string): Promise<void> {
@@ -83,120 +45,18 @@ async function deleteIfEmpty(guild: Guild, channelId: string): Promise<void> {
   await deleteTempChannel(guild, channelId, "Temporary voice channel is empty");
 }
 
-/** The hub's category when it still exists, otherwise the lobby's own. */
-function resolveParent(guild: Guild, hub: VoiceHub, lobby: VoiceBasedChannel): CategoryChannel | null {
-  const configured = hub.category_id ? guild.channels.cache.get(hub.category_id) : undefined;
-  if (configured?.type === ChannelType.GuildCategory) return configured;
-  return lobby.parent;
-}
-
-/**
- * Makes `member` a channel from `hub` and moves them into it. One at a time
- * per member: rejoining the lobby while the first channel is being made does
- * nothing, and a member who already owns a channel is sent back to it instead
- * of getting a second one (the database's unique owner key backs this up).
- */
-export async function createForMember(member: GuildMember, hub: VoiceHub, lobby: VoiceBasedChannel): Promise<void> {
-  const guild = member.guild;
-  const key = `${guild.id}:${member.id}`;
-  if (creating.has(key)) return;
-  creating.add(key);
-
-  try {
-    const owned = findOwnedChannel(guild.id, member.id);
-    if (owned) {
-      const existing = asTempVoiceChannel(guild.channels.cache.get(owned.channelId));
-      if (existing) {
-        await moveMember(member, lobby.id, existing.id, "Back to their own temporary channel");
-        return;
-      }
-      await forgetTempChannels([owned.channelId]);
-    }
-
-    const parent = resolveParent(guild, hub, lobby);
-    // A channel without its staff roles still beats no channel; the next
-    // permission change (or settings save) puts them on.
-    const staffRoleIds = await getStaffRoleIds(guild.id, hub.id).catch((error: unknown) => {
-      reportError(error, "discord-bot voice: load staff roles", { guildId: guild.id, hubId: hub.id });
-      return [];
-    });
-    // What the owner had last time in this hub, the hub's defaults otherwise.
-    // A member blocked from renaming gets the lobby's name whatever they saved.
-    const prefs = await loadOwnerPrefs(hub, member.id);
-    const blocked = await isRenameBlocked(guild.id, member.id);
-    const start = startingState(hub, prefs && blocked ? { ...prefs, name: null } : prefs, {
-      templateName: renderChannelName(hub.name_template, { username: member.user.username, displayname: member.displayName }),
-      ownerId: member.id,
-    });
-    const channel = await guild.channels.create({
-      name: start.name,
-      type: ChannelType.GuildVoice,
-      parent: parent?.id ?? null,
-      userLimit: start.userLimit,
-      bitrate: lobby.bitrate,
-      permissionOverwrites: buildTempOverwrites({
-        parent: parent ? rawOverwrites(parent) : [],
-        everyoneId: guild.id,
-        botId: guild.client.user.id,
-        ownerId: member.id,
-        ownerCanRename: !blocked,
-        locked: start.locked,
-        hidden: start.hidden,
-        bannedUserIds: start.bannedUserIds,
-        guestIds: [],
-        botExtraPermissions: botExtraPermissions(guild),
-        staffRoleIds,
-      }),
-      reason: `Temporary voice channel for ${member.user.tag}`,
-    });
-
-    let temp: TempChannel;
-    try {
-      temp = await addTempChannel({
-        channel_id: channel.id,
-        guild_id: guild.id,
-        hub_id: hub.id,
-        owner_discord_user_id: member.id,
-        locked: start.locked,
-        hidden: start.hidden,
-        banned_user_ids: start.bannedUserIds,
-      });
-    } catch (error) {
-      await channel.delete("Couldn't save the temporary voice channel").catch(() => {});
-      throw error;
-    }
-
-    if (await moveMember(member, lobby.id, channel.id, "Moved into their temporary channel")) {
-      void postVoiceHelp(channel, temp);
-    } else if (humanCount(channel) === 0) {
-      await deleteTempChannel(guild, channel.id, "Its owner left before it was ready");
-    }
-  } finally {
-    creating.delete(key);
-  }
-}
-
-/** Moves the member when they're still in the lobby. False when they had already gone. */
-async function moveMember(member: GuildMember, lobbyId: string, channelId: string, reason: string): Promise<boolean> {
-  if (member.voice.channelId !== lobbyId) return false;
-  try {
-    await member.voice.setChannel(channelId, reason);
-    return true;
-  } catch (error) {
-    // Left voice between the check and the move.
-    if (error instanceof DiscordAPIError && error.code === RESTJSONErrorCodes.TargetUserIsNotConnectedToVoice) return false;
-    throw error;
-  }
-}
-
 /**
  * Deletes the server's empty temp channels and forgets the ones Discord no
- * longer has. Shared by the startup reconcile and /voice-clean.
+ * longer has. Shared by the reconcile and /voice-clean. One that can't be
+ * deleted doesn't keep the others: its error comes after them.
  */
 export async function cleanTempChannels(guild: Guild): Promise<{ deleted: number; forgotten: number }> {
   await ensureLoaded();
+  // During an outage Discord sends no channels, which doesn't mean they're gone.
+  if (!guild.available) return { deleted: 0, forgotten: 0 };
   const now = Date.now();
   const gone: string[] = [];
+  const failures: unknown[] = [];
   let deleted = 0;
 
   for (const temp of listTempChannels(guild.id)) {
@@ -205,36 +65,33 @@ export async function cleanTempChannels(guild: Guild): Promise<{ deleted: number
     const action = reconcileAction({ exists: !!voice, humans: voice ? humanCount(voice) : 0, ageMs: now - temp.createdAt });
     if (action === "forget") gone.push(temp.channelId);
     if (action === "delete") {
-      await deleteTempChannel(guild, temp.channelId, "Temporary voice channel is empty");
-      deleted++;
+      try {
+        await deleteTempChannel(guild, temp.channelId, "Temporary voice channel is empty");
+        deleted++;
+      } catch (error) {
+        failures.push(error);
+      }
     }
   }
 
-  await forgetTempChannels(gone);
+  await forgetTempChannels(guild.id, gone);
+  if (failures.length > 0) throw failures[0];
   return { deleted, forgotten: gone.length };
 }
 
 /**
- * After a restart: clean every server, then give a channel to anyone who
- * joined a lobby while the bot was away (no voice event will come for them).
+ * After a restart: clean every server, whoever's it is, then give a channel to
+ * anyone who joined a lobby while the bot was away (no voice event will come
+ * for them).
  */
 export async function reconcileTempChannels(client: Client<true>): Promise<void> {
   await ensureLoaded();
   for (const guild of client.guilds.cache.values()) {
     try {
       await cleanTempChannels(guild);
-      for (const hub of await getHubs(guild.id)) {
-        const lobby = guild.channels.cache.get(hub.lobby_channel_id);
-        if (!lobby?.isVoiceBased()) continue;
-        for (const member of lobby.members.values()) {
-          if (member.user.bot) continue;
-          await createForMember(member, hub, lobby).catch((error) =>
-            reportError(error, "discord-bot voice: create channel on startup", { guildId: guild.id, hubId: hub.id }),
-          );
-        }
-      }
+      await seatWaitingMembers(guild);
     } catch (error) {
-      reportError(error, "discord-bot voice: reconcile", { guildId: guild.id });
+      reportVoiceError(error, "discord-bot voice: reconcile", { guildId: guild.id });
     }
   }
 }
@@ -300,9 +157,9 @@ export async function refreshTempPermissions(guild: Guild): Promise<void> {
     await serialized(channelId, async () => {
       const temp = getTempChannel(channelId);
       if (!temp) return;
-      await applyTempPermissions(channel, temp, { reason: "Voice settings changed in the dashboard" });
+      await applyTempPermissions(channel, temp, { reason: "Voice settings changed in the dashboard", onlyIfChanged: true });
       // The lobby may have started or stopped remembering settings.
       await refreshVoicePanel(channel);
-    }).catch((error) => reportError(error, "discord-bot voice: refresh permissions", { guildId: guild.id, channelId }));
+    }).catch((error) => reportVoiceError(error, "discord-bot voice: refresh permissions", { guildId: guild.id, channelId }));
   }
 }

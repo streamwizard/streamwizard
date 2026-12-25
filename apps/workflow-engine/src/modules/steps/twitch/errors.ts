@@ -2,6 +2,19 @@ import { describeError, isHttpClientError } from "@repo/sentry/safe-error";
 import { isNoTwitchLink } from "@repo/supabase/queries/twitch/tokens";
 import { StepError, type StepResult } from "../types";
 
+/** What was asked may be done already, and there's nobody to ask (`sendAtMostOnce`, once.ts). */
+export class MaybeDoneError extends Error {
+  constructor(options?: ErrorOptions) {
+    super("This may have been done already", options);
+    this.name = "MaybeDoneError";
+  }
+}
+
+/** What a step says then. */
+export function maybeDone(who: string): StepResult {
+  return { skip: `${who} didn't answer, so this may not have happened. We didn't try again, to keep it from happening twice.` };
+}
+
 const RECONNECT = "Reconnect Twitch to use this step.";
 
 /** The HTTP status of a Helix failure, or undefined for anything else (network, our own bug). */
@@ -47,7 +60,8 @@ export function isNotAllowed(error: unknown): boolean {
 }
 
 /**
- * Turns a Helix failure into a step outcome. 429 waits: until the reset
+ * Turns a Helix failure into a step outcome. What may be done already isn't
+ * tried again and says so. 429 waits: until the reset
  * Twitch names when the general limit is used up, else a minute; no Twitch link, a 401 or a 403 for
  * a missing permission means the streamer must reconnect Twitch; a 409 is two
  * requests that got in each other's way, and Twitch asks to try again; other
@@ -57,6 +71,7 @@ export function isNotAllowed(error: unknown): boolean {
  * what the history shows once the last try failed.
  */
 export function twitchFailure(error: unknown, what: string, now: () => number = Date.now): StepResult {
+  if (error instanceof MaybeDoneError) return maybeDone("Twitch");
   if (isNoTwitchLink(error)) throw new StepError(RECONNECT, false, { cause: error, note: "reconnect_twitch" });
   if (!isHttpClientError(error)) throw new StepError(`${what} failed.`, true, { cause: error });
   const response = (error as { response?: { status?: number; headers?: Record<string, unknown> } }).response;

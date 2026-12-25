@@ -15,6 +15,7 @@ import {
   LayoutDashboard,
   Megaphone,
   MessagesSquare,
+  Network,
   Package,
   PanelTop,
   Radio,
@@ -155,6 +156,7 @@ export const navGroups: NavGroup[] = [
           { href: "/discord/permissions", label: "Permissions" },
         ],
       },
+      { href: "/discord/servers", label: "Streamer servers", icon: Network },
     ],
   },
   {

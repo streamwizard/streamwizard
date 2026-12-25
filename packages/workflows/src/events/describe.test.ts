@@ -23,6 +23,15 @@ describe("describeEvent", () => {
     expect(describeEvent(sample("camera.bitrate_low"))).toBe("Camera 1 dropped to 850 kbps");
   });
 
+  test("says who did what in Discord", () => {
+    expect(describeEvent(sample("discord.command_used"))).toBe("SampleMember used /vote: Mario Kart");
+    expect(describeEvent(sample("discord.button_clicked"))).toBe('SampleMember pressed the button "join"');
+    expect(describeEvent(sample("discord.member_joined"))).toBe("SampleMember joined My server");
+    expect(describeEvent(sample("discord.role_gained"))).toBe("SampleMember got the role VIP");
+    expect(describeEvent(sample("discord.role_lost"))).toBe("SampleMember lost the role VIP");
+    expect(describeEvent(sample("discord.account_linked"))).toBe("SampleMember linked the Twitch account SampleViewer");
+  });
+
   test("cuts long chat messages", () => {
     const event = sample("twitch.chat_message");
     if (event.type !== "stream.chat_message") throw new Error("expected a chat sample");

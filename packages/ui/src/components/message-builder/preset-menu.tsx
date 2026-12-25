@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus } from "lucide-react";
+import { ChevronRight, Plus } from "lucide-react";
 import type { PresetSkeleton } from "@repo/discord-message";
 import { Badge } from "../ui/badge";
 import { cn } from "../../lib/utils";
@@ -26,6 +26,18 @@ function Skeleton({ kind }: { kind: PresetSkeleton }) {
         <div className="flex h-4 w-1/3 items-center justify-center rounded bg-[#4e5058]">
           <div className={cn(bar, "w-1/2 text-white/70")} />
         </div>
+      </div>
+    );
+  }
+  if (kind === "foldout") {
+    return (
+      <div className="flex h-10 flex-col justify-center divide-y rounded-md border bg-muted px-2 text-muted-foreground">
+        {["w-1/2", "w-2/5"].map((width) => (
+          <div key={width} className="flex items-center justify-between py-1">
+            <div className={cn(bar, width)} />
+            <ChevronRight className="size-2.5" />
+          </div>
+        ))}
       </div>
     );
   }

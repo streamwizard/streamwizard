@@ -46,6 +46,19 @@ export async function upsertTicketSettings(
   return data;
 }
 
+/**
+ * Changes only these texts of the bot, by TicketMessageKey. Null: its own text again. Two forms each
+ * hold some of the texts, so with this neither can write over the other's.
+ */
+export async function setTicketMessages(
+  client: DBClient,
+  guildId: string,
+  messages: Record<string, string | null>,
+): Promise<void> {
+  const { error } = await client.rpc("set_discord_ticket_messages", { p_guild_id: guildId, p_messages: messages });
+  if (error) throw error;
+}
+
 /** Open tickets in a guild, or in one of its categories. */
 export async function countOpenTickets(client: DBClient, guildId: string, category?: string): Promise<number> {
   let query = client
@@ -370,34 +383,42 @@ export async function getTicketHistory(
 }
 
 /**
- * Removes the R2 copies of a Discord user's ticket files: the ones they posted,
- * and the ones from their ticket form, which the bot posted for them. Every
- * account deletion runs it before `delete_user_data`, which empties the only
- * list of them and can't reach R2. Returns how many objects were deleted.
- * `deleteObject` is the storage client's method, so this package stays free of
- * a storage dependency.
+ * Removes the R2 copies of a person's ticket files, by their Discord accounts:
+ * the ones they posted, and the ones from their ticket form, which the bot
+ * posted for them. A form stays theirs when the ticket is handed to somebody
+ * else. Every account deletion runs it before `delete_user_data`, which empties
+ * the only list of them and can't reach R2. Returns how many objects were
+ * deleted. `deleteObject` is the storage client's method, so this package stays
+ * free of a storage dependency.
  */
 export async function deleteTicketAttachments(
   client: DBClient,
-  discordUserId: string,
+  discordUserIds: string[],
   deleteObject: (key: string) => Promise<void>,
 ): Promise<number> {
+  if (discordUserIds.length === 0) return 0;
   const [posted, fromForms] = await Promise.all([
-    client
-      .from("discord_ticket_messages")
-      .select("attachments")
-      .eq("author_discord_id", discordUserId)
-      .neq("attachments", "[]"),
-    client
-      .from("discord_ticket_messages")
-      .select("attachments, discord_tickets!inner(opener_discord_user_id)")
-      .eq("discord_tickets.opener_discord_user_id", discordUserId)
-      .eq("author_is_bot", true)
-      .neq("attachments", "[]"),
+    fetchAllPages((from, to) =>
+      client
+        .from("discord_ticket_messages")
+        .select("attachments")
+        .in("author_discord_id", discordUserIds)
+        .neq("attachments", "[]")
+        .order("id")
+        .range(from, to),
+    ),
+    fetchAllPages((from, to) =>
+      client
+        .from("discord_ticket_messages")
+        .select("attachments, discord_tickets!inner(form_discord_user_id)")
+        .in("discord_tickets.form_discord_user_id", discordUserIds)
+        .eq("author_is_bot", true)
+        .neq("attachments", "[]")
+        .order("id")
+        .range(from, to),
+    ),
   ]);
-  if (posted.error) throw posted.error;
-  if (fromForms.error) throw fromForms.error;
-  const keys = [...posted.data, ...fromForms.data].flatMap((row) =>
+  const keys = [...posted, ...fromForms].flatMap((row) =>
     (row.attachments as { r2_key?: string | null }[]).map((a) => a.r2_key).filter((key): key is string => !!key),
   );
   await Promise.all(keys.map((key) => deleteObject(key)));

@@ -5,7 +5,7 @@ import type { StepJob } from "@repo/workflows/queues";
 import { memoryStore } from "@/modules/limits/test-kit";
 import { servicesWith } from "@/modules/steps/twitch/test-kit";
 import type { BoundHandler } from "@/modules/steps/types";
-import { createExecutor } from "./executor";
+import { createExecutor, type ExecutorDeps } from "./executor";
 import { createStepResults, type StepResults } from "./step-results";
 
 /** Shared setup for the executor's tests: a small workflow, its jobs, and an executor that notes what it does. */
@@ -68,6 +68,8 @@ export function harness(
     waitFree?: boolean;
     /** Stands in for `waitFree`: the real claim on a fake store. */
     claimTimeout?: (waitId: string) => Promise<boolean>;
+    /** Who an account belongs to on the other platform. Left out: nobody linked. */
+    linkedViewer?: ExecutorDeps["waits"]["linkedViewer"];
     /** The first step log write fails (a Supabase blip after the handler ran). */
     failFirstLog?: boolean;
   } = {},
@@ -97,6 +99,7 @@ export function harness(
       },
       keepJob: async () => void waitCalls.push("keepJob"),
       claimTimeout: opts.claimTimeout ?? (async () => opts.waitFree ?? true),
+      linkedViewer: opts.linkedViewer ?? (async () => null),
     },
     handler: (type) => (type === (opts.actType ?? "flow.noop") ? handler : undefined),
     maxSteps: async () => opts.maxSteps ?? 20,

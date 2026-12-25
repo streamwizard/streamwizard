@@ -211,9 +211,11 @@ export const useWorkflowBuilderStore = create<WorkflowBuilderState>((set, get) =
     changeSetting: (id, key, change) => {
       const node = get().definition.nodes.find((n) => n.id === id);
       if (!node) return;
-      const { [key]: now, ...rest } = node.config;
+      const now = node.config[key];
       const value = change(now);
-      get().setConfig(id, value === undefined ? rest : { ...node.config, [key]: value });
+      const clears = value === now ? [] : (getStep(node.type)?.fields.find((field) => field.key === key)?.clears ?? []);
+      const next = Object.entries({ ...node.config, [key]: value }).filter(([name, setting]) => setting !== undefined && !clears.includes(name));
+      get().setConfig(id, Object.fromEntries(next));
     },
     rename: (id, label) => edit(`${id}:name`, renameStep(get().definition, id, label)),
     setIfFails: (id, choice) => commitPaths(setIfFails(get().definition, id, choice)),

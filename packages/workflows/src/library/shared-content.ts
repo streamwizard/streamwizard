@@ -1,12 +1,13 @@
 import { z } from "zod";
-import { getStep } from "../catalog/registry";
-import { type FieldDef, type FieldInput, isFieldShown, type StepDef, type StepProduct } from "../catalog/types";
+import { type DiscordButton, readPing } from "../catalog/discord-fields";
+import { getStep, productsFor } from "../catalog/registry";
+import { type FieldDef, type FieldInput, isFieldShown, type StepProduct } from "../catalog/types";
 import type { Audience } from "../audience/schema";
 import type { Condition } from "../conditions/evaluate";
 import { type WorkflowDefinition, WorkflowDefinitionSchema, type WorkflowNode } from "../definition/schema";
 import { startInTimeZone } from "../definition/time-zone";
 import { listVariables } from "../definition/variables";
-import { templatePaths } from "../variables/resolve";
+import { onlyValuePath, templatePaths } from "../variables/resolve";
 
 /**
  * A workflow in the public library. It leaves out everything that belongs to
@@ -28,8 +29,6 @@ export type SharedContent = z.infer<typeof SharedContentSchema>;
 
 /** Every input has to say what happens to it, so a new one can't be shared by accident. */
 const HOW_TO_SHARE: Record<FieldInput, "share" | "leave_out" | "clean"> = {
-  text: "share",
-  template: "share",
   number: "share",
   boolean: "share",
   select: "share",
@@ -42,7 +41,18 @@ const HOW_TO_SHARE: Record<FieldInput, "share" | "leave_out" | "clean"> = {
   paths: "clean",
   audience: "clean",
   discord_embed: "clean",
+  text: "share",
+  template: "share",
   schedule: "clean",
+  discord_buttons: "clean",
+  discord_channel: "clean",
+  discord_user: "clean",
+  discord_message: "clean",
+  discord_ping: "clean",
+  discord_server: "leave_out",
+  discord_role: "leave_out",
+  discord_forum: "leave_out",
+  discord_tags: "leave_out",
   reward: "leave_out",
   image: "leave_out",
   sound: "leave_out",
@@ -61,29 +71,30 @@ function namesSomeone(field: FieldDef, value: unknown): boolean {
   return typeof value === "string" && value !== "" && templatePaths(value).length === 0;
 }
 
-/** The values in this workflow that hold someone's name or id. */
-function peoplePaths(def: WorkflowDefinition): Set<string> {
+/** The values in this workflow that hold someone's name or id, or name something of the maker's own (their server, a channel, a role). */
+function privatePaths(def: WorkflowDefinition): Set<string> {
   const paths = new Set<string>();
   for (const variable of listVariables(def)) {
-    if (!variable.person) continue;
+    if (variable.ownAccount) paths.add(variable.path);
+    if (!variable.person && !variable.discordPerson) continue;
     const prefix = variable.path.replace(/id$/, "");
     for (const key of ["id", "name", "login"]) paths.add(`${prefix}${key}`);
   }
   return paths;
 }
 
-/** A check without the names of people it compares with. The check itself stays, to be filled in. */
-function withoutPeople(condition: Condition, people: ReadonlySet<string>): { condition: Condition; changed: boolean } {
+/** A check without the names it compares with. The check itself stays, to be filled in. */
+function withoutNames(condition: Condition, hidden: ReadonlySet<string>): { condition: Condition; changed: boolean } {
   if ("field" in condition) {
-    if (!people.has(condition.field) || condition.value === undefined) return { condition, changed: false };
+    if (!hidden.has(condition.field) || condition.value === undefined) return { condition, changed: false };
     return { condition: { field: condition.field, op: condition.op }, changed: true };
   }
   if ("not" in condition) {
-    const inner = withoutPeople(condition.not, people);
+    const inner = withoutNames(condition.not, hidden);
     return { condition: { not: inner.condition }, changed: inner.changed };
   }
   const group = "all" in condition ? condition.all : condition.any;
-  const children = group.map((child) => withoutPeople(child, people));
+  const children = group.map((child) => withoutNames(child, hidden));
   const next = children.map((child) => child.condition);
   return { condition: "all" in condition ? { all: next } : { any: next }, changed: children.some((child) => child.changed) };
 }
@@ -91,14 +102,37 @@ function withoutPeople(condition: Condition, people: ReadonlySet<string>): { con
 /** Pictures in a Discord embed come from the maker's own media. */
 const EMBED_PICTURES = ["authorIconUrl", "thumbnailUrl", "imageUrl"] as const;
 
-function clean(field: FieldDef, value: unknown, people: ReadonlySet<string>): Cleaned {
+/**
+ * A channel, role, person or command of the maker's Discord server, the way a
+ * text names one: <#…>, <@&…>, <@…>, </vote:…>, or a link to a channel,
+ * message or event there, with or without https.
+ */
+const DISCORD_REFERENCE = /<(?:#|@[&!]?|\/[^:<>]+:)\d{17,20}>|(?:https?:\/\/)?(?:\w+\.)?discord(?:app)?\.com\/(?:channels|events)\/[\w@/-]+/gi;
+
+/** Any setting with texts in it, without the Discord references those texts hold. */
+function withoutReferences<T>(value: T): { value: T; changed: boolean } {
+  let changed = false;
+  const walk = (part: unknown): unknown => {
+    if (typeof part === "string") {
+      const text = part.replace(DISCORD_REFERENCE, "");
+      if (text !== part) changed = true;
+      return text;
+    }
+    if (Array.isArray(part)) return part.map(walk);
+    if (part && typeof part === "object") return Object.fromEntries(Object.entries(part).map(([key, child]) => [key, walk(child)]));
+    return part;
+  };
+  return { value: walk(value) as T, changed };
+}
+
+function clean(field: FieldDef, value: unknown, hidden: ReadonlySet<string>): Cleaned {
   switch (field.input) {
     case "condition": {
-      const { condition, changed } = withoutPeople(value as Condition, people);
+      const { condition, changed } = withoutNames(value as Condition, hidden);
       return { value: condition, changed };
     }
     case "paths": {
-      const paths = (value as { when: Condition }[]).map((path) => ({ path, ...withoutPeople(path.when, people) }));
+      const paths = (value as { when: Condition }[]).map((path) => ({ path, ...withoutNames(path.when, hidden) }));
       return { value: paths.map(({ path, condition }) => ({ ...path, when: condition })), changed: paths.some((p) => p.changed) };
     }
     case "audience": {
@@ -107,10 +141,22 @@ function clean(field: FieldDef, value: unknown, people: ReadonlySet<string>): Cl
     }
     case "discord_embed": {
       if (!value) return { value, changed: false };
-      const embed = { ...(value as Record<string, unknown>) };
-      const changed = EMBED_PICTURES.some((key) => embed[key]);
-      for (const key of EMBED_PICTURES) embed[key] = "";
-      return { value: embed, changed };
+      const embed = value as Record<string, unknown>;
+      const pictures = Object.fromEntries(EMBED_PICTURES.map((key) => [key, ""]));
+      return { value: { ...embed, ...pictures }, changed: EMBED_PICTURES.some((key) => embed[key]) };
+    }
+    case "discord_buttons":
+      // An id is never shown, so nobody would see what the maker's says.
+      return { value: (value as DiscordButton[]).map((button, i) => ({ ...button, id: `b${i + 1}` })), changed: false };
+    case "discord_channel":
+    case "discord_user":
+    case "discord_message":
+      // A value of the workflow works for anyone. An id is the maker's own.
+      return onlyValuePath(String(value)) === null ? { changed: true } : { value, changed: false };
+    case "discord_ping": {
+      const kind = readPing(String(value))?.kind;
+      // A role is the maker's own.
+      return kind === "everyone" || kind === "here" || kind === "member" ? { value, changed: false } : { changed: true };
     }
     case "schedule":
       // Whoever uses it gets their own timezone (copyShared); the maker's says where they live.
@@ -120,15 +166,18 @@ function clean(field: FieldDef, value: unknown, people: ReadonlySet<string>): Cl
   }
 }
 
-function shareSetting(field: FieldDef, value: unknown, people: ReadonlySet<string>): Cleaned {
-  if (value === undefined || value === null || value === "") return { changed: false };
+function shareSetting(field: FieldDef, value: unknown, hidden: ReadonlySet<string>): Cleaned {
+  if (value === undefined || value === null || value === "" || (Array.isArray(value) && value.length === 0)) return { changed: false };
   if (field.secret || field.ownAccount || HOW_TO_SHARE[field.input] === "leave_out" || namesSomeone(field, value)) return { changed: true };
-  return HOW_TO_SHARE[field.input] === "clean" ? clean(field, value, people) : { value, changed: false };
+  const kept = HOW_TO_SHARE[field.input] === "clean" ? clean(field, value, hidden) : { value, changed: false };
+  // Any setting can hold a text: a check, the name of a path, an answer of a poll.
+  const bare = withoutReferences(kept.value);
+  return { value: bare.value, changed: kept.changed || bare.changed };
 }
 
 /** Takes the maker's own things out of a finished definition (one `validateDefinition` found nothing wrong with). */
 export function makeShared(def: WorkflowDefinition): SharedContent {
-  const people = peoplePaths(def);
+  const hidden = privatePaths(def);
   const leftOut: SharedContent["leftOut"] = [];
   const nodes = def.nodes.map((node): WorkflowNode => {
     const step = getStep(node.type);
@@ -136,11 +185,12 @@ export function makeShared(def: WorkflowDefinition): SharedContent {
     const config: Record<string, unknown> = {};
     for (const field of step.fields) {
       if (!isFieldShown(field, node.config, step)) continue;
-      const { value, changed } = shareSetting(field, node.config[field.key], people);
+      const { value, changed } = shareSetting(field, node.config[field.key], hidden);
       if (value !== undefined) config[field.key] = value;
       if (changed) leftOut.push({ nodeId: node.id, field: field.key });
     }
-    return { id: node.id, type: node.type, config, ...(node.label ? { label: node.label } : {}), ...(node.ifFails ? { ifFails: node.ifFails } : {}) };
+    const label = node.label && withoutReferences(node.label).value.trim();
+    return { id: node.id, type: node.type, config, ...(label ? { label } : {}), ...(node.ifFails ? { ifFails: node.ifFails } : {}) };
   });
   return { definition: { schemaVersion: def.schemaVersion, nodes, edges: def.edges.map(({ from, to, kind }) => ({ from, to, kind })) }, leftOut };
 }
@@ -155,12 +205,11 @@ export function copyShared(content: SharedContent, own: { timeZone: string; over
   return def.nodes.reduce((next, node) => startInTimeZone(next, node.id, own.timeZone), def);
 }
 
-/** The paid products its steps need. */
+/** The products its steps need. */
 export function productsNeeded(def: WorkflowDefinition): StepProduct[] {
   const needed = def.nodes.flatMap((node) => {
-    const step: StepDef | undefined = getStep(node.type);
-    const product = step && step.kind !== "condition" ? step.requires?.product : undefined;
-    return product ? [product] : [];
+    const step = getStep(node.type);
+    return step ? productsFor(step, node.config) : [];
   });
   return [...new Set(needed)];
 }

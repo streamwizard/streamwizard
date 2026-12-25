@@ -46,4 +46,5 @@ For the team that runs [streamwizard.org](https://streamwizard.org).
 | [Going back](./going-back.md) | What to do after a bad release: the apps, the database, who decides |
 | [Rebuilding the web server](./rebuild-server.md) | What to install and in which order when the server is gone |
 | [Support tickets](./support-tickets-manual.md) | The Discord ticket system, for the support team |
+| [Discord bot in streamers' servers](./discord-servers.md) | Invites, limits, problems, turning it off, and the release checklist |
 | [Privacy requests](./compliance-workflows.md) | What to do when someone asks for their data |

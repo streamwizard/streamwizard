@@ -5,6 +5,7 @@ import { recordMessage } from "@/lib/activity/activity-tracker";
 import { archiveNewMessage } from "@/lib/tickets/transcript/archive";
 import { TICKET_IDS } from "../lib/tickets/ids";
 import { findDmTicketGuild } from "@/lib/tickets/open/open";
+import { isOwnServer } from "@/modules/servers/access";
 import type { BotEvent } from "../types/discord";
 import type { Message } from "discord.js";
 
@@ -38,12 +39,12 @@ async function offerTicketFromDm(message: Message): Promise<void> {
 
 export default {
   name: Events.MessageCreate,
-  execute(message) {
-    void recordMessage(message);
-    if (message.guildId) {
-      void archiveNewMessage(message);
-    } else {
+  async execute(message) {
+    if (!message.guildId) {
       void offerTicketFromDm(message);
+      return;
     }
+    void archiveNewMessage(message);
+    if (await isOwnServer(message.guildId)) void recordMessage(message);
   },
 } satisfies BotEvent<typeof Events.MessageCreate>;

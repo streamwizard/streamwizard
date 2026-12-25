@@ -4,12 +4,13 @@ import type { Database } from "../types/supabase";
 export type TestRow = Record<string, unknown>;
 type TableName = keyof Database["public"]["Tables"];
 
-/** One `column.op.value` term of an `or()` filter: `is.null` and `gt` (a timestamp). */
+/** One `column.op.value` term of an `or()` filter: `is.null`, `eq` and `gt` (a timestamp). */
 function orTermMatches(row: TestRow, term: string): boolean {
   const [column, operator, ...rest] = term.split(".");
   const actual = row[column!];
   const value = rest.join(".");
   if (operator === "is" && value === "null") return actual === null;
+  if (operator === "eq") return actual === value;
   if (operator === "gt") return typeof actual === "string" && Date.parse(actual) > Date.parse(value);
   throw new Error(`or() term not supported: ${term}`);
 }
@@ -18,8 +19,8 @@ function orTermMatches(row: TestRow, term: string): boolean {
  * In-memory client for query tests: it applies the filters, updates and
  * deletes a query asks for to `tables`, so a test can check which rows a query
  * reaches. Only the calls listed here exist; anything else throws. `select()`
- * keeps every column, and `order()` keeps the order of the array. `eq()` on
- * `relation.column` reads the row's embedded `relation` object, like a filter
+ * keeps every column, and `order()` keeps the order of the array. `eq()` and
+ * `in()` on `relation.column` read the row's embedded `relation` object, like a filter
  * on an `!inner` embed, or else the row of table `relation` that `node_id`
  * points to.
  */
@@ -87,7 +88,7 @@ export function createTestClient(tables: Partial<Record<TableName, TestRow[]>>):
       // Only `not(column, "is", null)`.
       not: (column: string, operator: "is", value: null) => where((row) => row[column] !== value),
       or: (terms: string) => where((row) => terms.split(",").some((term) => orTermMatches(row, term))),
-      in: (column: string, values: unknown[]) => where((row) => values.includes(row[column])),
+      in: (column: string, values: unknown[]) => where((row) => values.includes(read(row, column))),
       // Timestamps only: null is never later than anything, as in SQL.
       gt: (column: string, value: string) =>
         where((row) => typeof row[column] === "string" && Date.parse(row[column]) > Date.parse(value)),

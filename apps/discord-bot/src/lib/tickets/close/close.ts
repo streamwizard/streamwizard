@@ -27,8 +27,9 @@ import { sendCloseDm } from "@/lib/tickets/close/close-dm";
 import { findCategory, getTicketConfig } from "@/lib/tickets/config";
 import { recordTicketEvent } from "@/lib/tickets/events";
 import { TICKET_IDS } from "@/lib/tickets/ids";
+import { requestCloseButton } from "@/lib/tickets/intro";
 import { isStaff } from "@/lib/tickets/staff";
-import { isUnknownChannel } from "@/lib/tickets/unknown-channel";
+import { findTicketChannel, isUnknownChannel } from "@/lib/tickets/unknown-channel";
 
 export type CloseTicketResult = "closed" | "not_a_ticket" | "already_closed" | "transcript_failed";
 
@@ -175,34 +176,46 @@ export async function closeTicketsOfDepartedMember(guild: Guild, discordUserId: 
   if (!config.settings?.close_on_member_leave) return;
 
   for (const ticket of await listOpenTicketsByOpener(supabase, guild.id, discordUserId)) {
-    const fetched = await guild.channels.fetch(ticket.channel_id).catch(() => null);
-    const channel = fetched?.type === ChannelType.GuildText ? fetched : null;
+    let channel: TextChannel | null;
     let messageCount: number | undefined;
-    if (channel) {
-      try {
-        messageCount = await reconcileTicketTranscript(channel, ticket);
-      } catch (error) {
-        reportError(error, "discord-bot tickets: transcript", { ticketId: ticket.id, ticketNumber: ticket.ticket_number });
-        continue;
-      }
+    try {
+      channel = await findTicketChannel(guild, ticket.channel_id);
+      if (channel) messageCount = await reconcileTicketTranscript(channel, ticket);
+    } catch (error) {
+      reportError(error, "discord-bot tickets: transcript", { ticketId: ticket.id, ticketNumber: ticket.ticket_number });
+      continue;
     }
     await finalizeTicketClose(guild, ticket, { code: "member_left", actor: null, channel, messageCount });
   }
 }
 
+interface ClosePermission {
+  allowed: boolean;
+  refusal: string;
+  /** Under the refusal: what they can do instead. */
+  components?: ActionRowBuilder<ButtonBuilder>[];
+}
+
 /**
  * Whether `member` may close the ticket in this channel, with the sentence
  * for when they may not. Staff always may; the opener may when the server's
- * close mode says "either", and is pointed at Request close under "request".
+ * close mode says "either", and gets the button to ask for it under "request":
+ * a ticket from before that mode has none.
  */
-async function mayClose(member: GuildMember, channelId: string): Promise<{ allowed: boolean; refusal: string }> {
+async function mayClose(member: GuildMember, channelId: string): Promise<ClosePermission> {
   const [config, ticket] = await Promise.all([getTicketConfig(member.guild.id), getTicketByChannelId(supabase, channelId)]);
   const category = findCategory(config, ticket?.category);
   if (isStaff(member, config.settings, category)) return { allowed: true, refusal: "" };
   const opener = !!ticket && member.id === ticket.opener_discord_user_id;
   const mode = config.settings?.close_mode ?? "staff_only";
   if (opener && mode === "either") return { allowed: true, refusal: "" };
-  if (opener && mode === "request") return { allowed: false, refusal: "Only staff can close tickets. Hit Request close and they'll take it from there." };
+  if (opener && mode === "request") {
+    return {
+      allowed: false,
+      refusal: "Only staff can close tickets. Hit Request close and they'll take it from there.",
+      components: [new ActionRowBuilder<ButtonBuilder>().addComponents(requestCloseButton())],
+    };
+  }
   return { allowed: false, refusal: "Only staff can close tickets." };
 }
 
@@ -211,7 +224,7 @@ export async function handleCloseButton(interaction: ButtonInteraction): Promise
 
   const permission = await mayClose(interaction.member, interaction.channelId);
   if (!permission.allowed) {
-    await interaction.reply({ content: permission.refusal, flags: MessageFlags.Ephemeral });
+    await interaction.reply({ content: permission.refusal, components: permission.components, flags: MessageFlags.Ephemeral });
     return;
   }
 

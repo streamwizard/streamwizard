@@ -11,6 +11,21 @@ import { ToolbarButton } from "./toolbar-button";
 export const REVEAL =
   "opacity-0 transition-opacity group-hover/element:opacity-100 group-focus-within/element:opacity-100 pointer-coarse:opacity-100";
 
+/**
+ * The tools of an element, over its top right corner. A touch screen shows them
+ * all the time and a narrow one has no room there, so there they get a line of
+ * their own instead of covering what is above.
+ */
+export const TOOLS = cn(
+  "flex flex-wrap items-center justify-end gap-1",
+  "sm:pointer-fine:absolute sm:pointer-fine:-top-4 sm:pointer-fine:right-2 sm:pointer-fine:z-[1] sm:pointer-fine:flex-nowrap",
+  "sm:pointer-fine:opacity-0 sm:pointer-fine:transition-opacity",
+  "sm:pointer-fine:group-hover/element:opacity-100 sm:pointer-fine:group-focus-within/element:opacity-100",
+);
+
+/** The small controls on one part of an element: a field, a part of a fold-out. */
+export const PART_BUTTON = "rounded p-0.5 text-[#949ba4] hover:text-white";
+
 interface ElementShellProps {
   id: string;
   /** "Welcome banner", "Rules embed": names the element for screen readers. */

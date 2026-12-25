@@ -1,12 +1,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
-import { getDiscordUserIdForUser } from "../discord/discord";
+import { getDiscordUserIdForUser, listDiscordAccountsOfUser } from "../discord/discord";
 import { deleteLiveDiagnosticsFilesOfUser } from "../live/diagnostics-files";
 import { listUserInstanceNodes } from "../obs-nodes/instances";
 import { deleteTicketAttachments } from "../tickets/tickets";
 import { countActiveObsInstances } from "../users/admin-users";
 import { deleteUserData, getTwitchUserIdByUserId } from "../users/user";
 import type { AccountDeletionRows } from "./deletion";
+import { dropServerRow, listOwnedDiscordServers } from "./discord-servers";
 
 /** One more try for the last step, so a hiccup there doesn't mean running the whole deletion again. */
 const AUTH_DELETE_ATTEMPTS = 2;
@@ -22,9 +23,12 @@ export function accountDeletionRows(client: SupabaseClient<Database>): AccountDe
     countActiveObsInstances: (userId) => countActiveObsInstances(client, userId),
     getTwitchUserId: (userId) => getTwitchUserIdByUserId(client, userId),
     getDiscordUserId: (userId) => getDiscordUserIdForUser(client, userId),
+    listDiscordServers: (userId) => listOwnedDiscordServers(client, userId),
+    dropOwnServerRow: (userId, ownGuildId) => dropServerRow(client, userId, ownGuildId),
     listObsInstances: (userId) => listUserInstanceNodes(client, userId),
     deleteDiagnosticsFiles: (userId) => deleteLiveDiagnosticsFilesOfUser(client, userId),
-    deleteTicketFiles: (discordUserId, deleteObject) => deleteTicketAttachments(client, discordUserId, deleteObject),
+    deleteTicketFiles: async (userId, deleteObject) =>
+      deleteTicketAttachments(client, await listDiscordAccountsOfUser(client, userId), deleteObject),
     deleteUserData: async (userId, reason, actorUserId) => {
       const { error } = await deleteUserData(client, userId, reason, actorUserId);
       if (error) throw error;

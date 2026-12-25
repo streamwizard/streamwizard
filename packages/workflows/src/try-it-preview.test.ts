@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { discordAccountLinked, discordCommandUsed } from "./catalog/discord-triggers";
 import { twitchRaid } from "./catalog/twitch";
 import { definitionWithTrigger, insertStep, renameStep } from "./definition/edit";
 import type { NeutralEvent } from "./events/types";
@@ -137,4 +138,55 @@ test("a Discord webhook URL is never shown back in full", () => {
   expect(details).toContainEqual({ label: "Webhook URL", value: "Discord webhook 1234…" });
   expect(details).toContainEqual({ label: "Message", value: "[test] Raid from StreamwizardBot" });
   expect(JSON.stringify(details)).not.toContain(token);
+});
+
+describe("a preview of Discord steps", () => {
+  const ID = "123456789012345678";
+  const START = { from: "trigger", kind: "next" } as const;
+  const command: NeutralEvent = { ...discordCommandUsed.sample };
+
+  test("names the member and the channel, and says a test pings nobody", () => {
+    const send = insertStep(definitionWithTrigger("discord.command_used", { commandName: "vote", description: "Vote" }), START, "discord.send_message", {
+      channelId: "{{ event.channel.id }}",
+      text: "Hi {{ event.member.name }}",
+      ping: "everyone",
+      buttons: [{ id: "a", label: "Join {{ event.member.name }}", name: "join", style: "primary" }],
+    });
+    const role = insertStep(send.definition, { from: send.nodeId, kind: "next" }, "discord.give_role", { personFrom: "discord", memberId: "{{ event.member.id }}", roleId: ID });
+    const [message, given] = previewTryIt(role.definition, discordCommandUsed, command);
+    expect(message?.details).toEqual([
+      { label: "Channel", value: "general" },
+      { label: "Message", value: "[test] Hi SampleMember" },
+      { label: "Buttons", value: "Join SampleMember" },
+      { label: "Who gets a ping", value: "Nobody: a test doesn't ping" },
+    ]);
+    expect(given?.details).toContainEqual({ label: "Who", value: "SampleMember" });
+    expect(given?.details).toContainEqual({ label: "Role", value: "A role in your Discord server" });
+    // A role is something done to a person, a message isn't.
+    expect([message?.asksFirst, given?.asksFirst]).toEqual([false, true]);
+  });
+
+  test("a forum post shows its title as a test posts it, and how many tags it gets", () => {
+    const config = { channelId: ID, title: "{{ event.from.name }} raided", tagIds: [ID], text: "Say hi" };
+    const { definition } = insertStep(definitionWithTrigger("twitch.raid"), START, "discord.create_forum_post", config);
+    expect(previewTryIt(definition, twitchRaid, raid)[0]?.details).toEqual([
+      { label: "Forum", value: "A forum in your Discord server" },
+      { label: "Title", value: "[test] StreamwizardBot raided" },
+      { label: "Tags", value: "1 tag of the forum" },
+      { label: "Message", value: "[test] Say hi" },
+    ]);
+  });
+
+  test("an account typed in is one of its own platform, and an event is left out of a test", () => {
+    const role = insertStep(definitionWithTrigger("twitch.raid"), START, "discord.remove_role", { personFrom: "discord", memberId: ID, roleId: ID });
+    const event = insertStep(role.definition, { from: role.nodeId, kind: "next" }, "discord.create_event", { name: "Stream", when: { days: [1], time: "20:00", timeZone: "UTC" } });
+    const [taken, made] = previewTryIt(event.definition, twitchRaid, raid);
+    expect(taken?.details).toContainEqual({ label: "Who", value: `Discord account ${ID}` });
+    expect(made?.skipped).toBe("No event is made in your Discord server in a test run.");
+  });
+
+  test("a member's typed name isn't looked up on Twitch", () => {
+    expect(typedPeople(discordCommandUsed, { "member.name": "somebody" })).toEqual([]);
+    expect(typedPeople(discordAccountLinked, { "member.name": "somebody", "user.name": "viewer" })).toEqual([{ prefix: "user", name: "viewer" }]);
+  });
 });

@@ -20,6 +20,7 @@ let roleActors: string[];
 let broken: Set<string>;
 let deletion: () => Promise<DeleteAccountResult>;
 let suspendWarnings: string[];
+let discordWarnings: string[];
 
 function user(overrides: Partial<AdminUserDetail> = {}): AdminUserDetail {
   return {
@@ -117,6 +118,10 @@ spyOn(cloudObs, "applyCloudObsPlan").mockImplementation(async (_client, userId) 
   calls.push(`apply cloud obs plan ${userId}`);
   return [];
 });
+spyOn(await import("@/lib/users/discord-bot-access"), "applyDiscordBotAccess").mockImplementation(async (_client, userId, activeBefore) => {
+  calls.push(`discord servers ${userId}, ${activeBefore ? `${activeBefore.size} active before` : "nothing comes back"}`);
+  return discordWarnings;
+});
 spyOn(await import("@/lib/users/account-deletion"), "deleteUserAccount").mockImplementation(async (userId, options) => {
   calls.push(`delete account ${userId} by ${options.actorUserId}${options.banDiscord ? " with Discord ban" : ""}`);
   return deletion();
@@ -137,6 +142,7 @@ beforeEach(() => {
   broken = new Set();
   deletion = async () => ({ status: "deleted", failedSteps: [] });
   suspendWarnings = [];
+  discordWarnings = [];
 });
 
 afterAll(() => mock.restore());
@@ -164,16 +170,23 @@ describe("who may be banned or deleted", () => {
 });
 
 describe("banUserAction", () => {
-  test("bans for good, records it, stops their workflows, ends the sessions and stops Cloud OBS and ingest", async () => {
+  test("bans for good, records it, stops their workflows, ends the sessions, stops Cloud OBS and ingest and tells the Discord bot", async () => {
     expect(await ban()).toEqual({ error: null, warnings: [] });
-    expect(calls).toEqual(["ban_duration 876000h", "record ban tw1 spam", "workflows off", "workflows unshared", "end sessions", `suspend cloud obs ${TARGET}`]);
+    expect(calls).toEqual([
+      "ban_duration 876000h",
+      "record ban tw1 spam",
+      "workflows off",
+      "workflows unshared",
+      "end sessions",
+      `suspend cloud obs ${TARGET}`,
+      `discord servers ${TARGET}, nothing comes back`,
+    ]);
   });
 
-  test("shows the admin when Cloud OBS couldn't be stopped", async () => {
+  test("shows the admin when Cloud OBS couldn't be stopped or the Discord bot couldn't be told", async () => {
     suspendWarnings = ["Still running."];
-    const res = await ban();
-    expect(res.error).toBeNull();
-    expect(res.warnings.join(" ")).toContain("Still running.");
+    discordWarnings = ["Not told."];
+    expect(await ban()).toEqual({ error: null, warnings: ["Still running.", "Not told."] });
   });
 
   test("does nothing else when the ban itself fails", async () => {
@@ -190,9 +203,14 @@ describe("banUserAction", () => {
 });
 
 describe("unbanUserAction", () => {
-  test("lifts the ban, clears its record and brings Cloud OBS access back in line with the plan", async () => {
+  test("lifts the ban, clears its record and brings Cloud OBS and their Discord servers back in line with the plan", async () => {
     expect((await unbanUserAction(TARGET, { unbanDiscord: false })).error).toBeNull();
-    expect(calls).toEqual(["ban_duration none", "clear ban record", `apply cloud obs plan ${TARGET}`]);
+    expect(calls).toEqual([
+      "ban_duration none",
+      "clear ban record",
+      `apply cloud obs plan ${TARGET}`,
+      `discord servers ${TARGET}, 0 active before`,
+    ]);
   });
 
   test("warns when the ban record stays", async () => {

@@ -1,5 +1,6 @@
 import { MessageFlags, type ButtonInteraction, type ModalSubmitInteraction } from "discord.js";
 import { reportError } from "@repo/sentry";
+import { reportVoiceError } from "@/modules/voice/report";
 import { canRunCommand } from "../permissions";
 import { inviteMember, makeInviteLink, resetChannel } from "./actions";
 import { isVoiceStaff, reasonFor, resolveContext, runVoiceAction } from "./command";
@@ -60,7 +61,7 @@ async function openInvite(interaction: ButtonInteraction<"cached">): Promise<voi
   }
   const link = await makeInviteLink(found.channel, found.member, reasonFor(found, "Invite link made")).catch(
     (error: unknown) => {
-      reportError(error, "discord-bot voice: invite link", { channelId: found.channel.id });
+      reportVoiceError(error, "discord-bot voice: invite link", { guildId: found.channel.guild.id, channelId: found.channel.id });
       return { ok: false as const, refusal: "I couldn't make a link right now. You can still pick people who are already in the server." };
     },
   );

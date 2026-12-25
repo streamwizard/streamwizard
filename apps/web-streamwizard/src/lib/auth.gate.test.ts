@@ -13,8 +13,8 @@ const SRC = path.join(import.meta.dir, "..");
 const HTTP_METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];
 const SIGNED_OUT = "signed out";
 
-/** Signing in and out can't ask for a session. */
-const PUBLIC_ACTIONS = ["actions/auth/login.ts", "actions/auth/logout.ts"];
+/** Signing in and out can't ask for a session. A viewer has no account: theirs act on what Discord just proved about the browser. */
+const PUBLIC_ACTIONS = ["actions/auth/login.ts", "actions/auth/logout.ts", "actions/discord/viewer-link.ts"];
 
 /** These work on the account itself, also when it has no Twitch channel, so they start with tryUser(). */
 const ACCOUNT_ACTIONS = ["deleteAccount", "signOutEverywhere"];
@@ -64,14 +64,22 @@ const OTHER_PROOF: Record<string, (string | number)[]> = {
   // The code of a sign-in, which becomes the session.
   "app/(auth)/auth/callback/twitch/route.ts": ["/auth/auth-code-error"],
   "app/(auth)/auth/callback/discord/route.ts": ["/auth/auth-code-error"],
+  // A visit to Discord that this browser started, by a viewer without an account.
+  "app/(auth)/auth/callback/discord/viewer-link/route.ts": ["/discord/link"],
+  "app/(auth)/auth/callback/discord/viewer-unlink/route.ts": ["/discord/link/disconnect"],
+  // The start of that visit: a click on our own page.
+  "app/(auth)/auth/link/discord/viewer-link/route.ts": ["/discord/link"],
+  "app/(auth)/auth/link/discord/viewer-unlink/route.ts": ["/discord/link/disconnect"],
 };
 
 /** Routes that look at the request before the session get one they accept. */
-const REQUESTS: Record<string, { params?: Record<string, string>; init?: { headers: HeadersInit; body: string } }> = {
+const REQUESTS: Record<string, { params?: Record<string, string>; init?: { headers: HeadersInit; body?: string } }> = {
   "app/api/twitch/assets/[resource]/route.ts": { params: { resource: "goals" } },
   "app/api/activity/route.ts": {
     init: { headers: { "sec-fetch-site": "same-origin" }, body: JSON.stringify({ event: "clip_played" }) },
   },
+  "app/(auth)/auth/link/discord/viewer-link/route.ts": { init: { headers: { "sec-fetch-site": "cross-site" } } },
+  "app/(auth)/auth/link/discord/viewer-unlink/route.ts": { init: { headers: { "sec-fetch-site": "cross-site" } } },
 };
 
 type Exported = (...args: unknown[]) => unknown;

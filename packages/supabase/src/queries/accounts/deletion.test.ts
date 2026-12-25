@@ -24,16 +24,22 @@ function deps(overrides: Partial<AccountDeleterDeps> = {}): AccountDeleterDeps {
     countActiveObsInstances: async () => 0,
     getTwitchUserId: async () => "tw1",
     getDiscordUserId: async () => "d1",
+    listDiscordServers: async () => [],
+    dropOwnServerRow: async () => false,
     revokeTwitchToken: step("twitch token"),
     deleteEventSubSubscriptions: step("eventsub"),
     leaveDiscord: step("discord"),
+    ownGuildId: "own",
+    leaveDiscordServer: async ({ guildId, givenRoles }) => {
+      steps.push(`leave ${guildId}, ${givenRoles.length} roles`);
+    },
     listObsInstances: async () => INSTANCES,
     destroyObsInstances: async (instances, userId) => {
       steps.push(`cloud obs ${instances.map((instance) => instance.id).join(",")} ${userId}`);
       return [];
     },
-    deleteTicketFiles: async (discordUserId, deleteObject) => {
-      await deleteObject(`ticket-of-${discordUserId}`);
+    deleteTicketFiles: async (userId, deleteObject) => {
+      await deleteObject(`ticket-of-${userId}`);
     },
     storage: {
       deleteObject: async (key) => {
@@ -79,7 +85,7 @@ describe("account deletion", () => {
   it("runs the full clean-up, data before the sign-in account", async () => {
     expect(await createAccountDeleter(deps())("u1", { reason: "inactive", revokeTwitch: true })).toEqual(CLEAN);
     expect(steps).toEqual([
-      "delete ticket-of-d1",
+      "delete ticket-of-u1",
       "twitch token",
       "eventsub",
       "discord",
@@ -109,14 +115,23 @@ describe("account deletion", () => {
   it("wipes the data of an account without Twitch or Discord the same way, by its user id", async () => {
     const deleter = createAccountDeleter(deps({ getTwitchUserId: async () => null, getDiscordUserId: async () => null }));
     expect(await deleter("u1", { reason: "admin", revokeTwitch: true, actorUserId: "boss" })).toEqual(CLEAN);
-    expect(steps).toEqual(["cloud obs i1 u1", "delete assets/u1/*", "diagnostics files u1", "delete_user_data u1 admin boss", "auth delete", "sockets", "workflow library"]);
+    expect(steps).toEqual([
+      "delete ticket-of-u1",
+      "cloud obs i1 u1",
+      "delete assets/u1/*",
+      "diagnostics files u1",
+      "delete_user_data u1 admin boss",
+      "auth delete",
+      "sockets",
+      "workflow library",
+    ]);
   });
 
   it("wipes the Discord side of an account without Twitch", async () => {
     const deleter = createAccountDeleter(deps({ getTwitchUserId: async () => null }));
     expect(await deleter("u1", { reason: "inactive", revokeTwitch: true })).toEqual(CLEAN);
     expect(steps).toEqual([
-      "delete ticket-of-d1",
+      "delete ticket-of-u1",
       "discord",
       "cloud obs i1 u1",
       "delete assets/u1/*",
@@ -279,7 +294,15 @@ describe("when a step fails", () => {
       listObsInstances: async () => [],
     });
     expect(await createAccountDeleter(leftover)("u1", { reason: "admin", revokeTwitch: true })).toEqual(CLEAN);
-    expect(steps).toEqual(["delete assets/u1/*", "diagnostics files u1", "delete_user_data u1 admin", "auth delete", "sockets", "workflow library"]);
+    expect(steps).toEqual([
+      "delete ticket-of-u1",
+      "delete assets/u1/*",
+      "diagnostics files u1",
+      "delete_user_data u1 admin",
+      "auth delete",
+      "sockets",
+      "workflow library",
+    ]);
   });
 });
 

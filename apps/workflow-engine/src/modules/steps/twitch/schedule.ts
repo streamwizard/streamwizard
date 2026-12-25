@@ -2,7 +2,7 @@ import { twitchCancelScheduled, twitchScheduleStream, twitchVacation } from "@re
 import { nextScheduleTime } from "@repo/workflows/schedule/schedule";
 import { defineHandler, StepError } from "../types";
 import { helixStatus, isNotAllowed, twitchFailure } from "./errors";
-import { answerLost, MAYBE_DONE, sendOnce } from "./once";
+import { firstSentAt, sendAtMostOnce, sendOnce } from "./once";
 import { stepText } from "./text";
 
 /** Twitch's longest schedule title. */
@@ -21,7 +21,8 @@ export const scheduleStreamHandler = defineHandler(twitchScheduleStream, async (
       return twitchFailure(error, "Category search");
     }
   }
-  const start = nextScheduleTime(config.when, new Date());
+  // As the first try worked it out: once that time has come, "next" is a week later.
+  const start = nextScheduleTime(config.when, new Date((await firstSentAt({ ctx, services })) ?? Date.now()));
   let segmentId: string;
   try {
     const segment = await sendOnce<{ id: string }>(
@@ -68,11 +69,10 @@ export const cancelScheduledHandler = defineHandler(twitchCancelScheduled, async
   }
   if (!next) return { skip: titleHas ? `There's no upcoming stream with "${titleHas}" in its title.` : "There's no upcoming stream on your schedule." };
   try {
-    await schedule.cancelSegment(next.id);
+    // At most once: this stream may be off the schedule by the next try, which would then cancel the one after it.
+    await sendAtMostOnce({ ctx, services }, () => schedule.cancelSegment(next.id));
   } catch (error) {
     if (helixStatus(error) === 404) return { skip: "That stream was already gone from your schedule." };
-    // Trying again would look for the next one, and cancel that too.
-    if (answerLost(error)) return MAYBE_DONE;
     return twitchFailure(error, "Schedule change");
   }
   return { ok: true, message: `Canceled the stream of ${next.start_time}`, outputs: { startsAt: next.start_time } };

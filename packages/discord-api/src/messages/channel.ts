@@ -1,0 +1,46 @@
+import { DiscordErrorCode } from "../errors";
+import { discordRequest, nullOn } from "../lib/request";
+import { route } from "../lib/route";
+import type { DiscordMessageBody, DiscordMessagePayload } from "./payload";
+
+/**
+ * Posts a message to a Discord channel or thread via the bot's REST API — no
+ * gateway connection needed, just the bot token. Throws on failure (missing
+ * channel, missing Send Messages permission, …); callers that want this to be
+ * best-effort should catch it. A 429 throws DiscordRateLimitError so callers
+ * can honor retry_after. After a DiscordUnavailableError the message may be
+ * there all the same: only send it again with a nonce. Resolves with the new
+ * message's id.
+ */
+export async function sendDiscordChannelMessage(channelId: string, payload: DiscordMessagePayload): Promise<{ id: string }> {
+  const message = await discordRequest<{ id: string }>(route`/channels/${channelId}/messages`, {
+    method: "POST",
+    body: payload,
+    failed: `Couldn't send message in channel ${channelId}`,
+  });
+  return { id: message.id };
+}
+
+/**
+ * Edits a message the bot posted earlier. Same rules as sending, plus a
+ * DiscordUnknownMessageError when the message was deleted in the meantime,
+ * so callers can treat that as "nothing to update" instead of a failure.
+ * An edit never pings anyone, whatever the content or the payload says.
+ */
+export async function editDiscordChannelMessage(channelId: string, messageId: string, payload: DiscordMessageBody): Promise<{ id: string }> {
+  const message = await discordRequest<{ id: string }>(route`/channels/${channelId}/messages/${messageId}`, {
+    method: "PATCH",
+    body: { ...payload, allowed_mentions: { parse: [] } },
+    failed: `Couldn't edit message ${messageId} in channel ${channelId}`,
+  });
+  return { id: message.id };
+}
+
+/** Deletes a message. One that is already gone counts as done. The bot's own need no permission, others Manage Messages. */
+export async function deleteDiscordChannelMessage(channelId: string, messageId: string, reason?: string): Promise<void> {
+  await discordRequest<void>(route`/channels/${channelId}/messages/${messageId}`, {
+    method: "DELETE",
+    reason,
+    failed: `Couldn't delete message ${messageId} in channel ${channelId}`,
+  }).catch(nullOn(DiscordErrorCode.UnknownMessage));
+}

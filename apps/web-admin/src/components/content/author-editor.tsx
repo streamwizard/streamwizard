@@ -21,7 +21,7 @@ import {
 } from "@/actions/cms/authors";
 import type { CmsAccountOption } from "@/types/cms";
 import { PageHeader } from "@/components/shared/page/page-header";
-import { SaveBar } from "@/components/shared/page/save-bar";
+import { SaveBar } from "@repo/ui/components/discord/save-bar";
 import { addressHint } from "@/lib/cms/address-hint";
 import { PageCrumb } from "@/lib/nav/crumbs";
 import { ConfirmButton } from "./confirm-button";

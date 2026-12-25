@@ -46,22 +46,19 @@ function categoryRank(category: string | undefined): number {
 }
 
 /** One provider's steps, split by category ("Chat", "Moderation"); steps without one come first, under no heading. */
-export type StepGroup = { label: string; categories: { category: string | undefined; steps: StepDef[] }[] };
+export type StepGroup = { provider: StepProvider; label: string; categories: { category: string | undefined; steps: StepDef[] }[] };
 
 /** The steps one group per provider (catalog order), and within it one per category (CATEGORY_ORDER). */
 export function groupSteps(steps: readonly StepDef[]): StepGroup[] {
-  const groups = new Map<string, StepDef[]>();
-  for (const step of steps) {
-    const label = GROUP_LABELS[step.provider] ?? step.provider;
-    groups.set(label, [...(groups.get(label) ?? []), step]);
-  }
-  return [...groups.entries()].map(([label, group]) => {
+  const groups = new Map<StepProvider, StepDef[]>();
+  for (const step of steps) groups.set(step.provider, [...(groups.get(step.provider) ?? []), step]);
+  return [...groups.entries()].map(([provider, group]) => {
     const byCategory = new Map<string | undefined, StepDef[]>();
     for (const step of group) byCategory.set(step.category, [...(byCategory.get(step.category) ?? []), step]);
     const categories = [...byCategory.entries()]
       .sort(([a], [b]) => categoryRank(a) - categoryRank(b))
       .map(([category, categorySteps]) => ({ category, steps: categorySteps }));
-    return { label, categories };
+    return { provider, label: GROUP_LABELS[provider] ?? provider, categories };
   });
 }
 

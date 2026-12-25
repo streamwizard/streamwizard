@@ -19,4 +19,10 @@ describe("buildCsp", () => {
     expect(directive(policy, "media-src")).toContain(CLIP_VIDEO_HOST);
     expect(directive(policy, "frame-src")).toContain(CLIP_PLAYER_HOST);
   });
+
+  test("allows the icons of Discord servers, and nothing else from Discord", () => {
+    const policy = buildCsp("nonce");
+    expect(directive(policy, "img-src")).toContain("https://cdn.discordapp.com");
+    expect(policy.match(/discord[\w.]*/g)).toEqual(["discordapp.com"]);
+  });
 });

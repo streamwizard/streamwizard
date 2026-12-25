@@ -23,6 +23,7 @@ import {
   type DiscordActivitySettings,
 } from "@repo/supabase/queries/discord/activity";
 import { reportError } from "@repo/sentry";
+import { isOwnServer } from "@/modules/servers/access";
 
 // How long a guild's settings + ignored-channel list stays cached before we
 // re-read it. Messages are high-frequency, so we must not hit the DB per event.
@@ -57,6 +58,9 @@ const settingsCache = new TtlCache<TrackingContext>({ ttlMs: SETTINGS_TTL_MS });
 // Open voice sessions in memory, keyed by `${guildId}:${userId}`.
 type OpenSession = { sessionId: string; channelId: string; startedAt: Date };
 const openSessions = new Map<string, OpenSession>();
+
+// Only StreamWizard's own server is counted. The listeners in src/events ask
+// that before they call in here.
 
 // ---------------------------------------------------------------------------
 // Settings cache
@@ -339,6 +343,7 @@ export async function handleVoiceStateUpdate(oldState: VoiceState, newState: Voi
 // everyone currently sitting in voice.
 export async function reconcileVoiceSessions(client: Client): Promise<void> {
   for (const guild of client.guilds.cache.values()) {
+    if (!(await isOwnServer(guild.id))) continue;
     try {
       const orphans = await getOpenVoiceSessions(supabase, guild.id);
       const now = new Date();

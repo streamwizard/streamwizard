@@ -26,5 +26,8 @@ export function memoryStore(): CounterStore & { ttl: Map<string, number> } {
     async exists(key) {
       return values.has(key);
     },
+    async del(key) {
+      values.delete(key);
+    },
   };
 }

@@ -4,12 +4,33 @@
   "private": true,
   "license": "MIT",
   "type": "module",
+  "sideEffects": false,
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
     ".": {
       "types": "./src/index.ts",
       "default": "./src/index.ts"
+    },
+    "./bot-user": {
+      "types": "./src/bot-user.ts",
+      "default": "./src/bot-user.ts"
+    },
+    "./mentions": {
+      "types": "./src/messages/mentions.ts",
+      "default": "./src/messages/mentions.ts"
+    },
+    "./nonce": {
+      "types": "./src/messages/nonce.ts",
+      "default": "./src/messages/nonce.ts"
+    },
+    "./permissions": {
+      "types": "./src/roles/permissions.ts",
+      "default": "./src/roles/permissions.ts"
+    },
+    "./role-rules": {
+      "types": "./src/roles/role-rules.ts",
+      "default": "./src/roles/role-rules.ts"
     }
   },
   "scripts": {

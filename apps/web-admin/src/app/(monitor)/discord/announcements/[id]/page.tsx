@@ -7,7 +7,7 @@ import { ANNOUNCEMENT_CHANNEL_KINDS } from "@/lib/discord/messages/announcements
 import { getBotProfile, getGuildChannels, getGuildRoles, requireDiscordContext } from "@/lib/discord/api";
 import { bannerUploadsEnabled } from "@/lib/discord/messages/banner-storage";
 import { env } from "@/lib/env";
-import { toChannelOptions, toRoleOptions } from "@/lib/discord/options";
+import { toChannelOptions, toRoleOptions } from "@repo/ui/components/discord/options";
 import { PageCrumb } from "@/lib/nav/crumbs";
 import { isGuid } from "@repo/schemas/ids";
 

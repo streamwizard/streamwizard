@@ -5,9 +5,10 @@ import { useRouter } from "next/navigation";
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Switch } from "@repo/ui";
 import { saveWelcomeSettings, sendTestWelcome } from "@/actions/discord/welcome";
 import type { WelcomeSettingsInput } from "@/schemas/discord";
-import type { PickerOption } from "@/lib/discord/options";
-import { Picker } from "@/components/discord/pickers";
-import { SaveBar, SettingRow } from "@/components/discord/setting-row";
+import type { PickerOption } from "@repo/ui/components/discord/options";
+import { Picker } from "@repo/ui/components/discord/pickers";
+import { SaveBar } from "@repo/ui/components/discord/save-bar";
+import { SettingRow } from "@repo/ui/components/discord/setting-row";
 import { toastResult } from "@/components/discord/toast-result";
 import { useActionTransition } from "@/hooks/use-action-transition";
 

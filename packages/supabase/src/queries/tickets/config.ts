@@ -123,6 +123,21 @@ export interface TicketCategoryInput {
   discord_category_id: string | null;
 }
 
+/**
+ * Whether the database refused a category because this streamer's server has
+ * TICKET_ACTIVE_LIMIT of them, also counting the ones that are switched off.
+ * StreamWizard's own server is never refused.
+ */
+export function isTicketSubjectLimitError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "message" in error &&
+    error.message === "discord limit reached: ticket_subjects"
+  );
+}
+
+/** One too many throws (isTicketSubjectLimitError). */
 export async function createTicketCategory(
   client: DBClient,
   guildId: string,
@@ -155,6 +170,8 @@ export interface TicketCategoryRules {
 
 /** A Discord category holds 50 channels, so no limit can promise more. */
 export const TICKET_LIMIT_MAX = 50;
+/** In each list of roles a category or a server's ticket settings have. */
+export const TICKET_ROLES_MAX = 25;
 export const TICKET_COOLDOWN_MAX_SECONDS = 30 * 24 * 60 * 60;
 /** Discord's slowmode ceiling: six hours. */
 export const TICKET_SLOWMODE_MAX_SECONDS = 6 * 60 * 60;
@@ -269,13 +286,28 @@ export const reorderTicketCategories = (client: DBClient, guildId: string, order
 export const reorderTicketProducts = (client: DBClient, guildId: string, orderedIds: string[]) =>
   reorder(client, "discord_ticket_products", guildId, orderedIds);
 
+/** What a guild's tickets start with. */
+export interface TicketDefaults {
+  categories: readonly { slug: string; name: string; description: string; emoji: string }[];
+  products: readonly { slug: string; label: string; description: string; emoji: string }[];
+  /** The questions of each starting category. */
+  form: readonly TicketStartingField[];
+}
+
 /**
- * Gives a guild the starting categories and products, once. Guarded by
- * discord_ticket_settings.defaults_seeded_at, so removing every category on
- * purpose doesn't bring them back. Call it from a write path (setup, saving
- * settings), never from a page load. Returns whether anything was seeded.
+ * Gives StreamWizard's own server the starting categories and products, once.
+ * A streamer's server gets ensureServerTicketDefaults (server-defaults.ts).
+ * Call it from a write path (setup, saving settings), never from a page load.
+ * Returns whether anything was seeded.
  */
-export async function ensureTicketDefaults(client: DBClient, guildId: string): Promise<boolean> {
+export const ensureTicketDefaults = (client: DBClient, guildId: string): Promise<boolean> =>
+  seedTicketDefaults(client, guildId, { categories: DEFAULT_TICKET_CATEGORIES, products: DEFAULT_TICKET_PRODUCTS, form: DEFAULT_TICKET_FORM });
+
+/**
+ * Guarded by discord_ticket_settings.defaults_seeded_at, so removing every
+ * category on purpose doesn't bring them back.
+ */
+export async function seedTicketDefaults(client: DBClient, guildId: string, defaults: TicketDefaults): Promise<boolean> {
   const { data: settings, error } = await client
     .from("discord_ticket_settings")
     .select("defaults_seeded_at")
@@ -285,16 +317,18 @@ export async function ensureTicketDefaults(client: DBClient, guildId: string): P
   if (settings?.defaults_seeded_at) return false;
 
   const categories = await client.from("discord_ticket_categories").upsert(
-    DEFAULT_TICKET_CATEGORIES.map((category, position) => ({ guild_id: guildId, position, ...category })),
+    defaults.categories.map((category, position) => ({ guild_id: guildId, position, ...category })),
     { onConflict: "guild_id,slug", ignoreDuplicates: true },
   );
   if (categories.error) throw categories.error;
 
-  const products = await client.from("discord_ticket_products").upsert(
-    DEFAULT_TICKET_PRODUCTS.map((product, position) => ({ guild_id: guildId, position, ...product })),
-    { onConflict: "guild_id,slug", ignoreDuplicates: true },
-  );
-  if (products.error) throw products.error;
+  if (defaults.products.length > 0) {
+    const products = await client.from("discord_ticket_products").upsert(
+      defaults.products.map((product, position) => ({ guild_id: guildId, position, ...product })),
+      { onConflict: "guild_id,slug", ignoreDuplicates: true },
+    );
+    if (products.error) throw products.error;
+  }
 
   // Each starting category gets the standard form, unless it somehow has one.
   const [seeded, existingForms] = await Promise.all([
@@ -302,7 +336,7 @@ export async function ensureTicketDefaults(client: DBClient, guildId: string): P
     listTicketFormFields(client, guildId),
   ]);
   for (const category of seeded) {
-    if (!existingForms.has(category.id)) await seedCategoryForm(client, category.id);
+    if (!existingForms.has(category.id)) await seedCategoryForm(client, category.id, defaults.form);
   }
 
   const stamped = await client
@@ -382,6 +416,15 @@ export function ticketSelectOptions(field: Pick<TicketFormField, "options">): Ti
   });
 }
 
+/** A question a new category starts with. */
+export interface TicketStartingField {
+  kind: TicketFieldKind;
+  label: string;
+  placeholder: string;
+  style: "short" | "paragraph";
+  max_length: number | null;
+}
+
 /** The form a new category starts with: what the bot asked before forms were configurable. */
 export const DEFAULT_TICKET_FORM = [
   { kind: "subject", label: "Subject", placeholder: "A short summary of your issue", style: "short", max_length: 100 },
@@ -425,63 +468,14 @@ export async function listCategoryFormFields(client: DBClient, categoryId: strin
   return data;
 }
 
-export interface TicketFormFieldInput {
-  /** Set for a field that already exists; new fields get an id from the database. */
-  id?: string;
-  kind: TicketFieldKind;
-  label: string;
-  placeholder: string;
-  style: "short" | "paragraph";
-  required: boolean;
-  min_length: number | null;
-  max_length: number | null;
-  /** File fields only: how many files, within Discord's 10. */
-  min_files: number | null;
-  max_files: number | null;
-  options: TicketSelectOption[];
-}
-
-/**
- * Replaces a category's form with `fields`, in that order. Fields that keep
- * their id are updated in place, so answers on old tickets stay linked to
- * them; fields left out are deleted (their answers keep the label snapshot).
- */
-export async function saveCategoryForm(client: DBClient, categoryId: string, fields: TicketFormFieldInput[]): Promise<void> {
-  const keptIds = fields.flatMap((field) => (field.id ? [field.id] : []));
-  const stale = client.from("discord_ticket_form_fields").delete().eq("category_id", categoryId);
-  const { error: deleteError } = await (keptIds.length > 0 ? stale.not("id", "in", `(${keptIds.join(",")})`) : stale);
-  if (deleteError) throw deleteError;
-
-  // Deleting first matters: replacing the subject field with a new one would
-  // otherwise trip the one-subject-per-form index. A kept field never changes
-  // kind (the editor doesn't offer it), so updates can't collide on it.
-  for (const [position, field] of fields.entries()) {
-    const row = {
-      category_id: categoryId,
-      kind: field.kind,
-      label: field.label,
-      placeholder: field.placeholder,
-      style: field.style,
-      required: field.required,
-      min_length: field.min_length,
-      max_length: field.max_length,
-      min_files: field.min_files,
-      max_files: field.max_files,
-      options: field.options as unknown as Database["public"]["Tables"]["discord_ticket_form_fields"]["Insert"]["options"],
-      position,
-    };
-    const { kind: _kind, ...changes } = row;
-    const { error } = field.id
-      ? await client.from("discord_ticket_form_fields").update(changes).eq("id", field.id).eq("category_id", categoryId)
-      : await client.from("discord_ticket_form_fields").insert(row);
-    if (error) throw error;
-  }
-}
-
-/** A new category's starting form. */
-export async function seedCategoryForm(client: DBClient, categoryId: string): Promise<void> {
+/** A new category's starting form. In a streamer's server that is SERVER_TICKET_FORM (server-defaults.ts). */
+export async function seedCategoryForm(
+  client: DBClient,
+  categoryId: string,
+  form: readonly TicketStartingField[] = DEFAULT_TICKET_FORM,
+): Promise<void> {
   const { error } = await client.from("discord_ticket_form_fields").insert(
-    DEFAULT_TICKET_FORM.map((field, position) => ({
+    form.map((field, position) => ({
       category_id: categoryId,
       kind: field.kind,
       label: field.label,

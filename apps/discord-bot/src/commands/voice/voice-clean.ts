@@ -1,4 +1,5 @@
 import { InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
+import { isMissingRight } from "@/modules/voice/refusal";
 import type { Command } from "../../types/discord";
 import { cleanTempChannels } from "../../lib/voice/lifecycle";
 import { cleanSummary } from "../../lib/voice/rules";
@@ -22,6 +23,11 @@ export default {
     }
 
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-    await interaction.editReply(cleanSummary(await cleanTempChannels(interaction.guild)));
+    try {
+      await interaction.editReply(cleanSummary(await cleanTempChannels(interaction.guild)));
+    } catch (error) {
+      if (!isMissingRight(error)) throw error;
+      await interaction.editReply("I may not delete some of the empty channels. Give my role Manage Channels, or delete them yourself.");
+    }
   },
 } satisfies Command;

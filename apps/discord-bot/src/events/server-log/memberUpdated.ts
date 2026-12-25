@@ -4,6 +4,7 @@ import type { BotEvent } from "../../types/discord";
 import { diffRoleIds, memberRef, roleRef } from "../../lib/server-log/refs";
 import { isSelfAction } from "../../lib/server-log/self-actions";
 import { getGuildWelcomeSettings } from "../../lib/welcome";
+import { isOwnServer } from "@/modules/servers/access";
 
 // Timeouts, nickname and role changes all arrive as GuildMemberUpdate. When the
 // old member wasn't cached there's nothing to compare with, so nothing is logged.
@@ -13,6 +14,7 @@ export default {
   async execute(oldMember, newMember) {
     if (oldMember.partial) return;
     const guild = newMember.guild;
+    if (!(await isOwnServer(guild.id))) return;
     const member = memberRef(newMember);
     const options = { subjectDiscordId: newMember.id };
     const memberUpdate = (key: string) => ({

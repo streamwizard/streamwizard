@@ -9,6 +9,7 @@ import {
 } from "@repo/supabase/queries/tickets/tickets";
 import type { DiscordUserRef, PlatformEventPayloads, TicketEventSource } from "@repo/types/platform-events";
 import { reportError } from "@repo/sentry";
+import { isOwnServer } from "@/modules/servers/access";
 import { env } from "../env";
 import { emitServerEvent } from "../server-log/emit";
 import { memberRef } from "../server-log/refs";
@@ -57,6 +58,9 @@ async function ticketEventPayload(
 // log channel as a ticket.* event (stored even when the type is turned off,
 // so the dashboard viewer keeps it).
 //
+// Only the timeline is for every server. Our log, our analytics and the ticket
+// pages they link to are about StreamWizard's own support.
+//
 // `actor` is null for a close nobody clicked for (the channel was deleted, the
 // opener left). Only "closed" can be actorless in the log channel.
 export async function recordTicketEvent(
@@ -78,6 +82,7 @@ export async function recordTicketEvent(
   } catch (error) {
     reportError(error, "discord-bot tickets: record event", { type, ticketId: ticket.id });
   }
+  if (!(await isOwnServer(guild.id))) return;
   trackTicketEvent(ticket, type, actor, extra.detail);
 
   const base = await ticketEventPayload(guild, ticket, source);

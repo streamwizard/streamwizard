@@ -4,7 +4,7 @@ import { PLATFORM_EVENT_TYPES } from "@repo/schemas/platform-events";
 import { LogSettingsForm } from "@/components/discord/logs/log-settings-form";
 import { PageHeader } from "@/components/shared/page/page-header";
 import { getGuildChannels, requireDiscordContext } from "@/lib/discord/api";
-import { toChannelOptions } from "@/lib/discord/options";
+import { toChannelOptions } from "@repo/ui/components/discord/options";
 
 export const dynamic = "force-dynamic";
 

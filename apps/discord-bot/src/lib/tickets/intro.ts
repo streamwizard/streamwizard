@@ -13,10 +13,11 @@ import {
 import { ticketOptionLabel, type TicketAnswerInput } from "@repo/supabase/queries/tickets/config";
 import { parseWorkingHours } from "@repo/supabase/queries/tickets/hours";
 import { formatTicketNumber, type DiscordTicket, type TicketOpenerProfile } from "@repo/supabase/queries/tickets/tickets";
-import { TWITCH_PURPLE } from "../branding";
+import { DISCORD_BLURPLE, TWITCH_PURPLE } from "../branding";
 import { memberVariableValues } from "../built-message";
-import { truncate } from "../log-channel/embed-kit";
+import { pingRoleIds } from "./access";
 import { findCategory, findProduct, type TicketConfig } from "./config";
+import { CONTENT_MAX, cutFilledText, fitEmbed, fitTexts } from "./fit-text";
 import { TICKET_IDS } from "./ids";
 import { discordRelative, isWithinWorkingHours, nextOpening } from "@/lib/tickets/automation/working-hours";
 
@@ -30,6 +31,12 @@ const MAX_ANSWER_FIELDS = 20;
  */
 const INTRO_EMBEDS_MAX = DISCORD_LIMITS.embedTotalCharacters - 500;
 
+/** What a ticket with StreamWizard's own support shows on top: which product it is about, and the opener's account. */
+export interface OwnSupport {
+  /** Null: they have no account, or it isn't linked. */
+  opener: TicketOpenerProfile | null;
+}
+
 // Shows whether the opener has a linked StreamWizard account, and who, so staff
 // can match the ticket to a StreamWizard user instead of just a Discord handle.
 // Everyone in the ticket reads this: anything more is in web-admin, on the user's page.
@@ -40,6 +47,10 @@ function accountFieldValue(opener: TicketOpenerProfile | null): string {
 
 const claimedByValue = (ticket: DiscordTicket) =>
   ticket.claimed_by_discord_user_id ? `<@${ticket.claimed_by_discord_user_id}>` : "Unclaimed";
+
+/** For the opener, who can't close the ticket in request mode: they ask. */
+export const requestCloseButton = () =>
+  new ButtonBuilder().setCustomId(TICKET_IDS.closeRequest).setLabel("Request close").setEmoji("🙏").setStyle(ButtonStyle.Secondary);
 
 function buttonRow(ticket: DiscordTicket, config: TicketConfig): ActionRowBuilder<ButtonBuilder> {
   const row = new ActionRowBuilder<ButtonBuilder>();
@@ -60,12 +71,7 @@ function buttonRow(ticket: DiscordTicket, config: TicketConfig): ActionRowBuilde
   row.addComponents(
     new ButtonBuilder().setCustomId(TICKET_IDS.close).setLabel("Close Ticket").setEmoji("🔒").setStyle(ButtonStyle.Danger),
   );
-  // In request mode the opener can't close, so they get a button to ask.
-  if (config.settings?.close_mode === "request") {
-    row.addComponents(
-      new ButtonBuilder().setCustomId(TICKET_IDS.closeRequest).setLabel("Request close").setEmoji("🙏").setStyle(ButtonStyle.Secondary),
-    );
-  }
+  if (config.settings?.close_mode === "request") row.addComponents(requestCloseButton());
   return row;
 }
 
@@ -97,39 +103,28 @@ export function ticketVariableValues(ticket: DiscordTicket, config: TicketConfig
   };
 }
 
-/** The category's designed opening embeds, placeholders filled. Empty when it has none. */
+/** The category's designed opening embeds, placeholders filled and short enough for Discord. Empty when it has none. */
 function openingEmbeds(ticket: DiscordTicket, config: TicketConfig, member: GuildMember, values: VariableValues): APIEmbed[] {
   const opening = parseTicketOpening(findCategory(config, ticket.category)?.opening_message);
   if (!opening) return [];
   const resolved = resolveMessage(opening, { ...values, ...memberVariableValues(member), ...ticketVariableValues(ticket, config) });
   return resolved.elements
-    .flatMap((element) => (element.type === "embed" ? [toApiEmbed(element)] : []))
+    .flatMap((element) => (element.type === "embed" ? [fitEmbed(toApiEmbed(element))] : []))
     .slice(0, TICKET_OPENING_MAX_EMBEDS);
-}
-
-/** Cuts the longest texts, all to the same length, until together they fit in `room` characters. */
-function fitTexts(texts: string[], room: number): string[] {
-  let left = room;
-  for (const [index, length] of texts.map((text) => text.length).sort((a, b) => a - b).entries()) {
-    const share = Math.floor(left / (texts.length - index));
-    if (length > share) return texts.map((text) => truncate(text, share));
-    left -= length;
-  }
-  return texts;
 }
 
 /** The ticket card: what was asked and answered, and who has it. Always the last embed of the intro. */
 function ticketCard(
   ticket: DiscordTicket,
   config: TicketConfig,
-  opener: TicketOpenerProfile | null,
+  support: OwnSupport | null,
   { answers, description }: { answers: TicketAnswerInput[]; description: string },
 ): APIEmbed {
   const asked = answers.slice(0, MAX_ANSWER_FIELDS);
 
   const withTexts = ([shownDescription, ...values]: string[]): APIEmbed => {
     const embed = new EmbedBuilder()
-      .setColor(TWITCH_PURPLE)
+      .setColor(support ? TWITCH_PURPLE : DISCORD_BLURPLE)
       .setAuthor({ name: `Ticket ${formatTicketNumber(ticket.ticket_number)}` })
       .setTitle(ticket.subject.slice(0, DISCORD_LIMITS.embedTitle))
       .setTimestamp(new Date(ticket.created_at));
@@ -140,17 +135,17 @@ function ticketCard(
 
     embed.addFields(
       ...values.map((value, i) => ({ name: asked[i]!.label.slice(0, DISCORD_LIMITS.embedFieldName), value, inline: false })),
-      { name: "Product", value: ticketOptionLabel(findProduct(config, ticket.product), ticket.product), inline: true },
+      ...(support ? [{ name: "Product", value: ticketOptionLabel(findProduct(config, ticket.product), ticket.product), inline: true }] : []),
       { name: "Category", value: ticketOptionLabel(findCategory(config, ticket.category), ticket.category), inline: true },
-      { name: "StreamWizard account", value: accountFieldValue(opener), inline: true },
+      ...(support ? [{ name: "StreamWizard account", value: accountFieldValue(support.opener), inline: true }] : []),
       { name: CLAIMED_BY, value: claimedByValue(ticket), inline: true },
     );
     return embed.toJSON();
   };
 
   const texts = [
-    truncate(description, DISCORD_LIMITS.embedDescription),
-    ...asked.map((answer) => truncate(answer.value, DISCORD_LIMITS.embedFieldValue)),
+    cutFilledText(description, DISCORD_LIMITS.embedDescription),
+    ...asked.map((answer) => cutFilledText(answer.value, DISCORD_LIMITS.embedFieldValue)),
   ];
   const card = withTexts(texts);
   // Everything written in a long form can be more than one message takes. The dashboard keeps the full text.
@@ -162,12 +157,12 @@ function ticketCard(
  * The first message in a ticket channel: the category's opening embeds (if it
  * has any), then the ticket card with the Claim and Close buttons. Opening
  * embeds that don't fit in one message with the card come back as `leading`,
- * to be posted above it.
+ * to be posted above it. `support` is null in a streamer's server.
  */
 export function buildTicketIntroMessage(
   ticket: DiscordTicket,
   config: TicketConfig,
-  opener: TicketOpenerProfile | null,
+  support: OwnSupport | null,
   {
     member,
     values = {},
@@ -180,21 +175,15 @@ export function buildTicketIntroMessage(
     values?: VariableValues;
   },
 ) {
-  // The category's ping roles, or the server-wide staff role when it has none.
-  const category = findCategory(config, ticket.category);
-  const pingRoles = category?.ping_role_ids.length
-    ? category.ping_role_ids
-    : config.settings?.staff_role_id
-      ? [config.settings.staff_role_id]
-      : [];
+  const pingRoles = pingRoleIds(config.settings, findCategory(config, ticket.category), (roleId) => member.guild.roles.cache.has(roleId));
 
   const mentions = [`<@${ticket.opener_discord_user_id}>`, ...pingRoles.map((id) => `<@&${id}>`)].join(" ");
   const notice = workingHoursNotice(ticket, config, member);
   const opening = openingEmbeds(ticket, config, member, values);
-  const card = ticketCard(ticket, config, opener, form);
+  const card = ticketCard(ticket, config, support, form);
   const together = [...opening, card].reduce((sum, embed) => sum + embedLength(embed), 0) <= INTRO_EMBEDS_MAX;
   const message = {
-    content: notice ? `${mentions}\n${notice}`.slice(0, 2000) : mentions,
+    content: notice ? cutFilledText(`${mentions}\n${notice}`, CONTENT_MAX) : mentions,
     embeds: together ? [...opening, card] : [card],
     components: [buttonRow(ticket, config)],
     allowedMentions: { users: [ticket.opener_discord_user_id], roles: pingRoles },

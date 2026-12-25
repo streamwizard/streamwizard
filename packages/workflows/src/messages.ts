@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { OutcomeNoteSchema } from "./outcome-notes";
-import { type NeutralEvent, NeutralEventSchema, splitChatCommand } from "./events/types";
+import { type DiscordRef, type NeutralEvent, NeutralEventSchema, splitChatCommand, type UserRef } from "./events/types";
 
 /**
  * Messages that travel through ws-server between the dashboard and the
@@ -67,16 +67,53 @@ export function dashboardEventId(source: WorkflowTestMessage["source"]): string 
   return `${source}-${crypto.randomUUID()}`;
 }
 
+/** The streamer in their own Discord server, for a test of a workflow that starts there. */
+export type StreamerInDiscord = {
+  server: DiscordRef;
+  /** Their own Discord account. */
+  member: DiscordRef;
+  /** A channel the bot can post in, for a workflow that answers in the channel of the command. Null leaves the sample's, which isn't there. */
+  channel: DiscordRef | null;
+};
+
+type DiscordEvent = Extract<NeutralEvent, { type: `discord.${string}` }>;
+
+/** A Discord sample as the trigger's own settings ask for it: its command, button or role, done by the streamer. */
+function discordTryIt(event: DiscordEvent, config: Record<string, unknown>, me: StreamerInDiscord | undefined, user: UserRef): DiscordEvent {
+  const chosen = (key: string, sample: string) => (typeof config[key] === "string" && config[key] ? config[key] : sample);
+  const place = me ? { server: me.server, member: me.member } : {};
+  const channel = me?.channel ? { channel: me.channel } : {};
+  switch (event.type) {
+    case "discord.command_used": {
+      const text = config.takesText === "optional" || config.takesText === "required" ? event.data.text : "";
+      return { ...event, data: { ...event.data, ...place, ...channel, command: chosen("commandName", event.data.command), text } };
+    }
+    case "discord.button_clicked":
+      return { ...event, data: { ...event.data, ...place, ...channel, button: chosen("buttonName", event.data.button) } };
+    case "discord.role_gained":
+      return { ...event, data: { ...event.data, ...place, role: { ...event.data.role, id: chosen("roleId", event.data.role.id) } } };
+    case "discord.role_lost":
+      return { ...event, data: { ...event.data, ...place, role: { ...event.data.role, id: chosen("roleId", event.data.role.id) } } };
+    case "discord.account_linked":
+      return { ...event, data: { ...event.data, ...place, user } };
+    case "discord.member_joined":
+      return { ...event, data: { ...event.data, ...place } };
+  }
+}
+
 /**
  * The event a "Try it" run starts from: the trigger's sample with a fresh id,
  * the streamer's own channel, and the streamer standing in for the viewer, so
  * clip and user lookups hit a real account. A chat trigger's sample says its
  * command; a redemption's sample names its reward.
+ *
+ * A Discord trigger also needs `streamer.discord`. Without it the sample keeps
+ * a server and a member that don't exist: fine to show in a form, not to run.
  */
 export function tryItEvent(
   sample: NeutralEvent,
   triggerConfig: Record<string, unknown>,
-  streamer: { id: string; login: string; name: string },
+  { discord, ...streamer }: UserRef & { discord?: StreamerInDiscord },
   now: Date = new Date(),
 ): NeutralEvent {
   const head = { id: dashboardEventId("try_it"), broadcasterId: streamer.id, occurredAt: now.toISOString() };
@@ -93,6 +130,13 @@ export function tryItEvent(
       const rewardId = typeof triggerConfig.rewardId === "string" && triggerConfig.rewardId ? triggerConfig.rewardId : sample.data.reward.id;
       return { ...sample, ...head, data: { ...sample.data, user: streamer, reward: { ...sample.data.reward, id: rewardId } } };
     }
+    case "discord.command_used":
+    case "discord.button_clicked":
+    case "discord.member_joined":
+    case "discord.role_gained":
+    case "discord.role_lost":
+    case "discord.account_linked":
+      return discordTryIt({ ...sample, ...head }, triggerConfig, discord, streamer);
     default:
       return "user" in sample.data && sample.data.user
         ? ({ ...sample, ...head, data: { ...sample.data, user: streamer } } as NeutralEvent)

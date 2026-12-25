@@ -8,6 +8,7 @@ import {
   currentGuestIds,
   GUEST_PERMISSIONS,
   OWNER_PERMISSIONS,
+  sameOverwrites,
   STAFF_PERMISSIONS,
   type RawOverwrite,
   type TempOverwriteInput,
@@ -149,5 +150,23 @@ describe("currentGuestIds", () => {
       "guest",
       "previous-owner",
     ]);
+  });
+});
+
+describe("sameOverwrites", () => {
+  const rule = (id: string, allow = Connect, deny = 0n): RawOverwrite => ({ id, type: OverwriteType.Role, allow, deny });
+
+  test("the order doesn't matter", () => {
+    expect(sameOverwrites([rule("a"), rule("b")], [rule("b"), rule("a")])).toBe(true);
+  });
+
+  test.each([
+    ["one more", [rule("a"), rule("b")]],
+    ["one less", []],
+    ["another role", [rule("b")]],
+    ["another permission", [rule("a", Speak)]],
+    ["a denied one", [rule("a", Connect, Speak)]],
+  ])("%s is a change", (_what, other) => {
+    expect(sameOverwrites([rule("a")], other)).toBe(false);
   });
 });

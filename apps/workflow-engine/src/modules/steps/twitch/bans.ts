@@ -1,7 +1,7 @@
 import { twitchBan, twitchModerator, twitchResolveUnbanRequest, twitchSuspicious } from "@repo/workflows/catalog/twitch-bans";
 import { defineHandler } from "../types";
 import { helixStatus, twitchFailure } from "./errors";
-import { sendAgain } from "./once";
+import { answerWasLost, sendAgain } from "./once";
 import { botLeftAlone, stepPersonId, stepText } from "./text";
 
 export const banHandler = defineHandler(twitchBan, async ({ config, scope, ctx, services }) => {
@@ -71,11 +71,14 @@ export const resolveUnbanRequestHandler = defineHandler(twitchResolveUnbanReques
   const approve = config.state === "approve";
   try {
     const { moderation } = services.twitch(ctx.broadcasterId);
-    await sendAgain({ ctx, services }, () => moderation.resolveUnbanRequest({ requestId, approve, ...(note ? { resolutionText: note } : {}) }), 400, 404);
+    await sendAgain({ ctx, services }, () => moderation.resolveUnbanRequest({ requestId, approve, ...(note ? { resolutionText: note } : {}) }));
   } catch (error) {
     // 400 or 404: already answered, withdrawn, or gone.
     const status = helixStatus(error);
-    if (status === 400 || status === 404) return { skip: "That unban request was already answered or withdrawn." };
+    if (status === 400 || status === 404) {
+      const lost = await answerWasLost({ ctx, services });
+      return { skip: lost ? "That unban request is answered or withdrawn, but we didn't hear whether this step or someone else did it." : "That unban request was already answered or withdrawn." };
+    }
     return twitchFailure(error, "Unban request answer");
   }
   return { ok: true, message: approve ? "Approved the unban request" : "Denied the unban request" };

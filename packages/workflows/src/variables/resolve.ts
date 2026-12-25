@@ -45,6 +45,13 @@ export function templatePaths(template: string): string[] {
   return [...template.matchAll(TOKEN)].map((m) => m[1] as string);
 }
 
+const ONLY_VALUE = /^\s*\{\{\s*([A-Za-z0-9_.-]{1,200})\s*\}\}\s*$/;
+
+/** The path of a setting that is one value and nothing else ("{{ event.member.id }}"), else null. */
+export function onlyValuePath(value: string): string | null {
+  return ONLY_VALUE.exec(value)?.[1] ?? null;
+}
+
 /** The paths a template has nothing to fall back on for: an empty value there leaves a hole. */
 export function pathsWithoutFallback(template: string): string[] {
   return [...template.matchAll(TOKEN)].filter((m) => !m[2]?.trim()).map((m) => m[1] as string);

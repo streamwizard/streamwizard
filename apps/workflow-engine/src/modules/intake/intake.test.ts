@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { STREAMWIZARD_BOT_USER_ID } from "@repo/twitch-api";
 import { cameraLost } from "@repo/workflows/catalog/camera";
+import { discordCommandUsed } from "@repo/workflows/catalog/discord-triggers";
 import { twitchAutoModHoldTrigger } from "@repo/workflows/catalog/twitch-automod";
 import { twitchChatMessage, twitchFollow, twitchRaid } from "@repo/workflows/catalog/twitch";
 import { readDefinition } from "@repo/workflows/definition/migrate";
@@ -48,6 +49,7 @@ type Opts = {
   product?: boolean;
   live?: boolean;
   cameraConfig?: Json;
+  commandCooldown?: Json;
   /** Asking whether the channel is live fails. */
   liveFails?: boolean;
   /** Set: the revision fails the engine's check with this problem. */
@@ -84,6 +86,8 @@ function harness(opts: Opts = {}) {
           ]
         : type === "camera.lost"
         ? [{ workflow_id: WF, trigger_type: "camera.lost", config: opts.cameraConfig ?? {}, version: 3 }]
+        : type === "discord.command_used"
+        ? [{ workflow_id: WF, trigger_type: type, config: { commandName: "vote", description: "Vote", cooldown: opts.commandCooldown ?? {} }, version: 3 }]
         : type === "stream.raid" || type === "stream.chat_message"
         ? [
             {
@@ -190,6 +194,24 @@ describe("intake", () => {
 
     expect((await starts(twitchRaid.sample, 40)).started).toBe(29);
     expect((await starts(twitchChatMessage.sample, 1)).started).toBe(0);
+  });
+
+  test("a minute full of slash commands leaves chat and a raid their runs", async () => {
+    const limits = createRateLimits(memoryStore(), () => 0);
+    const h = harness({ limits, maxPerMinute: 2 });
+    const start = async (event: EventJob["event"], id: string) => (await h.intake.handle({ ...raidJob, event: { ...event, id } })).started.length;
+    expect([await start(discordCommandUsed.sample, "c1"), await start(discordCommandUsed.sample, "c2"), await start(discordCommandUsed.sample, "c3")]).toEqual([1, 1, 0]);
+    expect(h.runs.at(-1)?.finished).toEqual({ status: "skipped", error: "Skipped: your Discord server started more than 2 runs in one minute." });
+    expect(await start(twitchChatMessage.sample, "chat")).toBe(1);
+    expect(await start(twitchRaid.sample, "raid")).toBe(1);
+  });
+
+  test("a slash command's cooldown is per member", async () => {
+    const h = harness({ limits: createRateLimits(memoryStore()), maxPerMinute: 30, commandCooldown: { globalSeconds: 0, userSeconds: 60 } });
+    const sample = discordCommandUsed.sample as NeutralEventOf<"discord.command_used">;
+    const use = async (id: string, memberId: string) =>
+      (await h.intake.handle({ ...raidJob, event: { ...sample, id, data: { ...sample.data, member: { id: memberId, name: "Member" } } } })).started.length;
+    expect([await use("c1", "200000000000000003"), await use("c2", "200000000000000003"), await use("c3", "200000000000000004")]).toEqual([1, 0, 1]);
   });
 
   test("loop guard: our own chat messages are ignored", async () => {

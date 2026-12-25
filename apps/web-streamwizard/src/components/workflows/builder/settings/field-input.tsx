@@ -1,6 +1,7 @@
 "use client";
 
-import type { FieldDef } from "@repo/workflows/catalog/types";
+import { DISCORD_BUTTONS_MAX, FORUM_TAGS_MAX } from "@repo/workflows/catalog/discord-fields";
+import { type FieldDef, type FieldOption, STEP_PRODUCTS } from "@repo/workflows/catalog/types";
 import type { Condition } from "@repo/workflows/conditions/evaluate";
 import { Input, Switch } from "@repo/ui";
 import { listVariables, variablesBefore } from "@repo/workflows/definition/variables";
@@ -8,12 +9,17 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { getTwitchChannel } from "@/actions/workflows/twitch-lookup";
 import { requestOrFail } from "@/lib/actions/guard-request";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
+import { useBuilderOptions } from "../builder-options";
 import { AudienceField } from "./audience-field";
 import { readAudience } from "./audience-value";
 import { ChoicesField } from "./choices-field";
 import { ConditionField } from "./condition-field";
 import { CooldownField } from "./cooldown-field";
+import { DiscordButtonsField } from "./discord-buttons-field";
 import { DiscordEmbedField } from "./discord-embed-field";
+import { DiscordChannelField, DiscordListField, DiscordServerField } from "./discord-pickers";
+import { DiscordTagsField } from "./discord-tags-field";
+import { DiscordMessageField, DiscordPingField, DiscordUserField } from "./discord-value-fields";
 import { MediaLinkField } from "./media-link-field";
 import { DurationField } from "./duration-field";
 import { OptionPicker } from "./option-picker";
@@ -31,6 +37,8 @@ type FieldInputProps = {
   id: string;
   field: FieldDef;
   value: unknown;
+  /** The panel says under it what's wrong, so the field doesn't have to. */
+  hasIssue?: boolean;
   onChange(value: unknown): void;
   /** A change to what the step holds by then, for one that waited for an answer. */
   onUpdate(change: (now: unknown) => unknown): void;
@@ -148,8 +156,18 @@ function PersonSelect({ id, value, placeholder, onChange }: { id: string; value:
   );
 }
 
+/** A choice that needs a product the streamer doesn't have is greyed out, like a step that does. */
+function SelectField({ id, value, options, onChange }: { id: string; value: string; options: readonly FieldOption[]; onChange(value: string): void }) {
+  const { plan } = useBuilderOptions();
+  const drawn = options.map(({ product, ...option }) => ({
+    ...option,
+    disabledReason: product && !plan.products.includes(product) ? `Comes with ${STEP_PRODUCTS[product]}` : undefined,
+  }));
+  return <OptionPicker id={id} value={value} options={drawn} onChange={onChange} />;
+}
+
 /** One setting in the side panel, drawn by its catalog input type. */
-export function FieldInput({ id, field, value, onChange, onUpdate }: FieldInputProps) {
+export function FieldInput({ id, field, value, hasIssue = false, onChange, onUpdate }: FieldInputProps) {
   switch (field.input) {
     case "template":
       if (field.twitchLookup) {
@@ -182,7 +200,7 @@ export function FieldInput({ id, field, value, onChange, onUpdate }: FieldInputP
     case "boolean":
       return <Switch id={id} checked={value === true} onCheckedChange={onChange} />;
     case "select":
-      return <OptionPicker id={id} value={asText(value)} options={field.options ?? []} onChange={onChange} />;
+      return <SelectField id={id} value={asText(value)} options={field.options ?? []} onChange={onChange} />;
     case "choices":
       return <ChoicesField id={id} value={value} min={field.min ?? 2} max={field.max ?? 5} onChange={onChange} />;
     case "image":
@@ -191,6 +209,34 @@ export function FieldInput({ id, field, value, onChange, onUpdate }: FieldInputP
       return <MediaLinkField id={id} kind={field.input} value={asText(value)} onChange={onChange} />;
     case "discord_embed":
       return <DiscordEmbedField id={id} value={value} onChange={onChange} />;
+    case "discord_server":
+      return <DiscordServerField id={id} value={asText(value)} placeholder={field.placeholder} hasIssue={hasIssue} onChange={onChange} />;
+    case "discord_channel":
+      return <DiscordChannelField id={id} value={asText(value)} placeholder={field.placeholder} hasIssue={hasIssue} onChange={onChange} />;
+    case "discord_forum":
+      return <DiscordListField id={id} kind="forum" value={asText(value)} placeholder={field.placeholder} hasIssue={hasIssue} onChange={onChange} />;
+    case "discord_tags":
+      return <DiscordTagsField id={id} value={value} max={field.max ?? FORUM_TAGS_MAX} hasIssue={hasIssue} onChange={onChange} />;
+    case "discord_role":
+      return (
+        <DiscordListField
+          id={id}
+          kind="role"
+          value={asText(value)}
+          placeholder={field.placeholder}
+          assignable={field.assignable}
+          hasIssue={hasIssue}
+          onChange={onChange}
+        />
+      );
+    case "discord_user":
+      return <DiscordUserField key={id} id={id} value={asText(value)} placeholder={field.placeholder} onChange={onChange} />;
+    case "discord_message":
+      return <DiscordMessageField id={id} value={asText(value)} onChange={onChange} />;
+    case "discord_ping":
+      return <DiscordPingField id={id} value={asText(value)} hasIssue={hasIssue} onChange={onChange} />;
+    case "discord_buttons":
+      return <DiscordButtonsField id={id} value={value} max={field.max ?? DISCORD_BUTTONS_MAX} onChange={onChange} />;
     case "schedule":
       return <ScheduleField id={id} value={value} onChange={onChange} />;
     case "random_paths":

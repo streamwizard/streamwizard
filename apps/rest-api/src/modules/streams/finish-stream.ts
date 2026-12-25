@@ -6,6 +6,7 @@ import type { TwitchApi } from "@repo/twitch-api";
 import { setStreamUserState } from "@/lib/user-state";
 import { endGoLive } from "@/modules/discord-live/posts";
 import { revokeLiveRole } from "@/modules/discord-live/role";
+import { discordServersOnStreamEnd } from "@/modules/discord-servers/stream-events";
 import { bestEffort } from "@/modules/streams/best-effort";
 import { syncTwitch } from "@/modules/streams/clip-sync";
 import { findVideoIdForStream } from "@/modules/streams/stream-video";
@@ -32,6 +33,8 @@ export async function finishStream({ broadcasterId, userId, streamId, endedAt }:
   // waits on them.
   void endGoLive(broadcasterId, endedAt.toISOString());
   void revokeLiveRole(broadcasterId);
+  // The same in the Discord servers of streamers.
+  discordServersOnStreamEnd({ broadcasterId, userId, streamId, endedAt });
   // The streamer's "I go offline" workflows. Never throws, nothing waits on it.
   void streamWentOffline(userId, broadcasterId, streamId, endedAt);
 

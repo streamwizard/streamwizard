@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useId, useMemo, useState, useSync
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import type { DiscordActionResult } from "@/lib/discord/action";
-import { SaveBar } from "@/components/discord/setting-row";
+import { SaveBar } from "@repo/ui/components/discord/save-bar";
 import { useActionTransition } from "@/hooks/use-action-transition";
 import { guardRequest } from "@/lib/actions/guard-request";
 

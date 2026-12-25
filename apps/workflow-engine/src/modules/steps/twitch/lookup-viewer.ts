@@ -12,7 +12,7 @@ function daysSince(iso: string | undefined, now: number): number {
 }
 
 /** The facts "Look up a viewer" gives, for one Twitch user id. */
-async function lookUp(userId: string, broadcasterId: string, services: StepServices): Promise<StepResult> {
+export async function lookUpViewer(userId: string, broadcasterId: string, services: StepServices): Promise<StepResult> {
   const twitch = services.twitch(broadcasterId);
   let user: Awaited<ReturnType<typeof twitch.search.lookupUser>>;
   let follow: Awaited<ReturnType<typeof twitch.followers.getFollowInfo>>;
@@ -47,12 +47,12 @@ async function lookUp(userId: string, broadcasterId: string, services: StepServi
 export const lookupViewerHandler = defineHandler(twitchLookupViewer, async ({ config, scope, ctx, services }) => {
   const userId = stepText(config.userId, scope, false, 50);
   if (!/^\d{1,20}$/.test(userId)) return { skip: "There was nobody to look up." };
-  return lookUp(userId, ctx.broadcasterId, services);
+  return lookUpViewer(userId, ctx.broadcasterId, services);
 });
 
 export const lookupViewerByNameHandler = defineHandler(twitchLookupViewerByName, async ({ config, scope, ctx, services }) => {
   const knownId = stepNamedPersonId(config.name, scope);
-  if (knownId) return lookUp(knownId, ctx.broadcasterId, services);
+  if (knownId) return lookUpViewer(knownId, ctx.broadcasterId, services);
   const login = stepText(config.name, scope, false, 200).trim().replace(/^@/, "").split(/\s+/)[0]?.toLowerCase() ?? "";
   if (!/^[a-z0-9_]{1,25}$/.test(login)) return { skip: "There was no Twitch name to look up." };
   let user: Awaited<ReturnType<ReturnType<typeof services.twitch>["search"]["lookupUserByLogin"]>>;
@@ -62,5 +62,5 @@ export const lookupViewerByNameHandler = defineHandler(twitchLookupViewerByName,
     return twitchFailure(error, "Viewer lookup");
   }
   if (!user) return { skip: `There's no Twitch account called ${login}.` };
-  return lookUp(user.id, ctx.broadcasterId, services);
+  return lookUpViewer(user.id, ctx.broadcasterId, services);
 });

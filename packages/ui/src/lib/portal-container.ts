@@ -21,3 +21,13 @@ export function usePortalContainer<T extends HTMLElement>(ref?: React.Ref<T>) {
   )
   return [container, setRef] as const
 }
+
+/**
+ * For a modal's onEscapeKeyDown: Escape closes the open list of a combobox and
+ * nothing else. Radix hears the key first, and would close the modal with
+ * everything that was typed in it. Only Base UI's comboboxes have
+ * data-popup-open: a search whose list is always there leaves Escape to the modal.
+ */
+export function closeListFirst(event: KeyboardEvent) {
+  if (event.target instanceof Element && event.target.matches('[role="combobox"][data-popup-open]')) event.preventDefault()
+}

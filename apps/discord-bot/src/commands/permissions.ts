@@ -3,6 +3,8 @@ import { supabase } from "@repo/supabase";
 import { addCommandRole, getCommandRoles, getGuildCommandPermissions, removeCommandRole } from "@repo/supabase/queries/discord/discord";
 import type { Command } from "../types/discord";
 import { invalidateCommandPermissionCache } from "../lib/permissions";
+import { hasCommand } from "@/modules/interactions/commands";
+import { getServerAccess } from "@/modules/servers/access";
 
 export default {
   data: new SlashCommandBuilder()
@@ -39,8 +41,9 @@ export default {
     ),
   async autocomplete(interaction) {
     const focused = interaction.options.getFocused().toLowerCase();
+    const access = interaction.guildId ? await getServerAccess(interaction.guildId) : null;
     const choices = [...interaction.client.commands.keys()]
-      .filter((name) => name.includes(focused))
+      .filter((name) => name.includes(focused) && access !== null && hasCommand(access, name))
       .slice(0, 25)
       .map((name) => ({ name, value: name }));
 
@@ -65,7 +68,7 @@ export default {
     const subcommand = interaction.options.getSubcommand();
     const commandName = interaction.options.getString("command")?.toLowerCase();
 
-    if (commandName && !interaction.client.commands.has(commandName)) {
+    if (commandName && !(interaction.client.commands.has(commandName) && hasCommand(await getServerAccess(interaction.guildId), commandName))) {
       await interaction.reply({ content: `Unknown command \`/${commandName}\`.`, flags: MessageFlags.Ephemeral });
       return;
     }

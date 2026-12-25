@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { sentChatKey } from "@repo/workflows/sent-chat";
-import { createRateLimits, runBudget } from "./rate";
+import { createRateLimits, type RunBudget, runBudget } from "./rate";
 import { memoryStore } from "./test-kit";
 
 describe("rate limits", () => {
@@ -17,18 +17,20 @@ describe("rate limits", () => {
     expect(await limits.allowRun("u1", "events", 2, "r5")).toBe(true);
   });
 
-  test("chat and everything else each have their own runs per minute", async () => {
+  test("chat, Discord and everything else each have their own runs per minute", async () => {
     const limits = createRateLimits(memoryStore(), () => 0);
-    const used = async (budget: "chat" | "events") => {
+    const used = async (budget: RunBudget) => {
       let runs = 0;
       while (await limits.allowRun("u1", budget, 30, `${budget}-${runs}`)) runs++;
       return runs;
     };
     expect(await used("chat")).toBe(30);
+    expect(await used("discord")).toBe(30);
     expect(await used("events")).toBe(30);
 
     expect(["stream.chat_message", "stream.automod_hold"].map((type) => runBudget(type as "stream.chat_message"))).toEqual(["chat", "chat"]);
     expect(["stream.raid", "stream.subscribe", "stream.redemption"].map((type) => runBudget(type as "stream.raid"))).toEqual(["events", "events", "events"]);
+    expect((["discord.command_used", "discord.button_clicked", "discord.member_joined"] as const).map(runBudget)).toEqual(["discord", "discord", "discord"]);
   });
 
   test("a retry of the same run isn't counted again, and passes when the minute has filled up since", async () => {
@@ -56,26 +58,28 @@ describe("rate limits", () => {
     const store = memoryStore();
     const limits = createRateLimits(store);
     expect(await limits.isOwnMessage("m1")).toBe(false);
-    await limits.rememberSentMessage("m1", "b1", 1, null);
+    await limits.rememberSentMessage("m1", "b1", 1, null, "step");
     expect(await limits.isOwnMessage("m1")).toBe(true);
     expect(store.ttl.get("wf:sent:m1")).toBe(300);
   });
 
-  test("a sent message we have no id for is found by its text, unless it's one we know", async () => {
+  test("a sent message we have no id for is found by its text, unless another step sent it", async () => {
     const store = memoryStore();
     const limits = createRateLimits(store);
-    expect(await limits.findSentChat("b1", "bot", "Hi there")).toBeNull();
+    const find = (sender = "bot", step = "step") => limits.findSentChat("b1", sender, "Hi there", step);
+    expect(await find()).toBeNull();
     await store.set(sentChatKey("b1", "bot", " Hi  there "), "m1", "EX", "300");
-    expect(await limits.findSentChat("b1", "bot", "Hi there")).toBe("m1");
-    expect(await limits.findSentChat("b1", "someone-else", "Hi there")).toBeNull();
-    await limits.rememberSentMessage("m1", "b1", 0, null);
-    expect(await limits.findSentChat("b1", "bot", "Hi there")).toBeNull();
+    expect(await find()).toBe("m1");
+    expect(await find("someone-else")).toBeNull();
+    await limits.rememberSentMessage("m1", "b1", 0, null, "step");
+    expect(await find()).toBe("m1");
+    expect(await find("bot", "another step")).toBeNull();
   });
 
   test("the same chatter right after our answer to them counts one level deeper; others don't", async () => {
     const limits = createRateLimits(memoryStore());
     expect(await limits.chainDepthFor("b1", "bot", 0)).toBe(0);
-    await limits.rememberSentMessage("m1", "b1", 2, "bot");
+    await limits.rememberSentMessage("m1", "b1", 2, "bot", "step");
     expect(await limits.chainDepthFor("b1", "bot", 0)).toBe(3);
     // A crowd typing the command after our answer isn't a loop.
     expect(await limits.chainDepthFor("b1", "viewer", 0)).toBe(0);

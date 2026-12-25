@@ -3,8 +3,8 @@
 Shared building blocks of StreamWizard workflows: the step catalog, the
 definition schema and validator, the neutral event shape, conditions, the
 variable resolver and the queue contracts. Used by `apps/workflow-engine` to
-run workflows, and later by the web app's editor and its server actions to
-build and save them. Pure TypeScript: no database, network or environment.
+run workflows, by the web app's editor and its server actions to build and
+save them, and by the services that hand in events. Pure TypeScript: no database, network or environment.
 
 ## Entry points
 
@@ -13,6 +13,10 @@ build and save them. Pure TypeScript: no database, network or environment.
 | `@repo/workflows/catalog/registry` | `getStep`, `listSteps`, `triggersForEvent`: every trigger, condition and action |
 | `@repo/workflows/catalog/types` | `TriggerDef`, `ConditionDef`, `ActionDef`, field and output definitions |
 | `@repo/workflows/catalog/twitch`, `/catalog/flow`, `/catalog/overlay` | The Twitch triggers and actions; the flow steps ("Only if", "Choose a path", wait, end, no-op); the Workflow player actions |
+| `@repo/workflows/catalog/discord` | "Post to Discord" through the streamer's own webhook, and the embed schema the bot's messages share |
+| `@repo/workflows/catalog/discord-triggers`, `/discord-messages`, `/discord-members` | The steps that use our bot in the streamer's Discord server |
+| `@repo/workflows/catalog/discord-command` | A workflow's slash command: name rules and reserved names, the body the bot registers (`toDiscordCommand`), `commandProblem` for the limit and doubles |
+| `@repo/workflows/catalog/discord-fields` | What the Discord steps' settings hold: `readPing`, buttons, `sameButton`, forums and their tags |
 | `@repo/workflows/catalog/scopes` | Which Twitch scopes a step needs and which nodes miss one |
 | `@repo/workflows/audience/schema`, `/audience/check` | "Who can use this" and cooldown rules for chat triggers, and `checkAudience` |
 | `@repo/workflows/templates/templates` | The starter templates the editor offers |
@@ -22,10 +26,14 @@ build and save them. Pure TypeScript: no database, network or environment.
 | `@repo/workflows/definition/graph` | Walking a definition: `findNode`, `nextNodeId`, `branchesOf` (every way out of a step: `next`, `yes`/`no`, `path:<id>`/`otherwise`), `isCountedStep` |
 | `@repo/workflows/definition/edit` | Pure edits for the builder: `insertStep`, `removeStep`, `setTrigger`, `updateStepConfig`, `insertPoints` |
 | `@repo/workflows/definition/variables` | `listVariables`: the values a template or condition can use |
+| `@repo/workflows/definition/discord-checks` | The part of the save check about Discord: a Twitch value in a Discord setting, a wait for a button nobody sends |
 | `@repo/workflows/definition/migrate` | `readDefinition`: reads stored definitions of older schema versions |
 | `@repo/workflows/events/types` | The provider-neutral event envelope (`NeutralEvent`) |
 | `@repo/workflows/events/describe` | `describeEvent`: one plain-words line per event, for run history |
 | `@repo/workflows/events/twitch` | `mapTwitchEvent`: EventSub notification → `NeutralEvent` |
+| `@repo/workflows/events/discord` | Builds the `NeutralEvent`s of a streamer's Discord server, each with its fixed id |
+| `@repo/workflows/events/person` | Who did it: `eventPerson` (Twitch), `eventMember` (Discord), `eventActor` (on the event's own platform) |
+| `@repo/workflows/waits/waits` | "Wait for something": `waitMatchFor` (what a waiting run matches on), `waitMatches`, `waitValues` |
 | `@repo/workflows/conditions/evaluate` | `ConditionSchema`, `evaluateCondition` |
 | `@repo/workflows/conditions/paths` | "Choose a path": `PathsSchema`, `choosePath` (first match from the top, else Otherwise), `MAX_PATHS` |
 | `@repo/workflows/variables/resolve` | `{{ event.user.name }}` templates: `resolveTemplate`, `templatePaths` |
@@ -41,6 +49,8 @@ build and save them. Pure TypeScript: no database, network or environment.
   `DEFINITION_SCHEMA_VERSION` and adds a step to `definition/migrate.ts`.
 - Events are mapped to the neutral shape at the edge; nothing past the mapper
   reads raw EventSub payloads.
+- A Twitch id and a Discord id are never mixed: outputs mark them with `person`
+  and `discordPerson`, and the save check refuses one where the other goes.
 
 ## Environment
 

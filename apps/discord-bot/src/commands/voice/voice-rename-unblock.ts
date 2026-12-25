@@ -1,7 +1,7 @@
 import { InteractionContextType, MessageFlags, SlashCommandBuilder } from "discord.js";
 import type { Command } from "../../types/discord";
 import { applyTempPermissions, asTempVoiceChannel, refreshVoicePanel } from "../../lib/voice/channel";
-import { serialized } from "../../lib/voice/command";
+import { serialized } from "../../lib/serialized";
 import { isServerVoiceStaff } from "../../lib/voice/rename-block";
 import { ensureLoaded, findOwnedChannel, getTempChannel, removeRenameBlock } from "../../lib/voice/store";
 

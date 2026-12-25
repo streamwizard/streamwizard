@@ -18,10 +18,11 @@ import { getTicketByChannelId, type DiscordTicket } from "@repo/supabase/queries
 import type { TicketEventSource } from "@repo/types/platform-events";
 import { reportError } from "@repo/sentry";
 import { forgetOpenTickets } from "@/lib/tickets/ticket-activity";
-import { computeTicketOverwrites } from "@/lib/tickets/access";
+import { computeTicketOverwrites, DISCORD_CATEGORY_CHANNELS } from "@/lib/tickets/access";
 import { findCategory, getTicketConfig, type TicketConfig } from "@/lib/tickets/config";
 import { recordTicketEvent } from "@/lib/tickets/events";
 import { findIntroMessage, withTicketState } from "@/lib/tickets/intro";
+import { isOwnServer } from "@/modules/servers/access";
 
 // What staff can do to an open ticket besides claiming and closing it. Every
 // action is the same shape whether it came from a slash command, a button or
@@ -62,6 +63,7 @@ async function ticketOverwrites(channel: TextChannel, ticket: DiscordTicket, con
     category: findCategory(config, ticket.category) ?? null,
     ticket,
     memberIds: members.map((member) => member.discord_user_id),
+    roleExists: (roleId) => channel.guild.roles.cache.has(roleId),
   });
 }
 
@@ -105,11 +107,14 @@ const nudgeDashboard = (channel: TextChannel, ticket: DiscordTicket) => {
   forgetOpenTickets(channel.guild.id);
 };
 
+const isHiddenFromStaff = (channel: TextChannel, ticket: DiscordTicket, config: TicketConfig) =>
+  isOutOfStep(channel, ticket, config, config.settings?.staff_role_id ?? undefined);
+
 /** The ticket, when it was released already but its channel still hides it from staff. Null otherwise. */
 async function stillHidden(channel: TextChannel, config: TicketConfig): Promise<DiscordTicket | null> {
   const ticket = await getTicketByChannelId(supabase, channel.id);
   if (!ticket || ticket.status !== "open" || ticket.claimed_by_discord_user_id) return null;
-  return (await isOutOfStep(channel, ticket, config, config.settings?.staff_role_id ?? undefined)) ? ticket : null;
+  return (await isHiddenFromStaff(channel, ticket, config)) ? ticket : null;
 }
 
 export async function releaseTicket(
@@ -118,12 +123,13 @@ export async function releaseTicket(
   source: TicketEventSource = "discord",
 ): Promise<TicketActionResult> {
   const config = await getTicketConfig(channel.guild.id);
-  // A hidden claim took the staff roles off the channel; releasing brings them back.
-  const showsToStaff = Boolean(config.settings?.claim_hides_from_other_staff && canEditPermissions(channel));
-  const released = (await unclaimTicket(supabase, channel.id)) ?? (showsToStaff ? await stillHidden(channel, config) : null);
+  const canShow = canEditPermissions(channel);
+  const released = (await unclaimTicket(supabase, channel.id)) ?? (canShow ? await stillHidden(channel, config) : null);
   if (!released) return fail("This ticket isn't claimed.");
 
-  if (showsToStaff) {
+  // A hidden claim took the staff roles off the channel; releasing brings them
+  // back, also when hiding was switched off since.
+  if (canShow && (config.settings?.claim_hides_from_other_staff || (await isHiddenFromStaff(channel, released, config)))) {
     await applyTicketOverwrites(channel, released, config);
   }
   await refreshIntro(channel, released, config);
@@ -234,8 +240,6 @@ export async function removeMember(
   return { ok: true, ticket };
 }
 
-const DISCORD_CATEGORY_CHANNELS = 50;
-
 export async function moveTicket(
   channel: TextChannel,
   actor: GuildMember,
@@ -292,7 +296,10 @@ export async function transferTicket(
   if (alreadyOwner && !(await isOutOfStep(channel, ticket, config, target.id))) return fail("They already own this ticket.");
   if (!canEditPermissions(channel)) return fail(NEEDS_MANAGE_ROLES);
 
-  const { data: integration } = await getDiscordIntegrationByDiscordUserId(supabase, target.id);
+  // Whose StreamWizard account it is only matters to our own support.
+  const { data: integration } = (await isOwnServer(channel.guild.id))
+    ? await getDiscordIntegrationByDiscordUserId(supabase, target.id)
+    : { data: null };
   const transferred = await setTicketOpener(supabase, channel.id, {
     discordUserId: target.id,
     name: target.displayName,

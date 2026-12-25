@@ -141,11 +141,14 @@ export const TICKET_HOURS_VARIABLES: VariableDefinition[] = [
 
 export const TICKET_MESSAGE_MAX = 1500;
 
+/** The end of the standard closing message. In a streamer's server the bot leaves it out when they can't open another one. */
+export const TICKET_INVITATION = "Open a new ticket any time.";
+
 export const DEFAULT_TICKET_MESSAGES = {
   closeDm:
-    "Your ticket [ticket.number] in [server.name] was closed.\n\n**[ticket.subject]**\n[ticket.close_reason]\n\nThe conversation is attached. Open a new ticket any time.",
+    `Your ticket [ticket.number] in [server.name] was closed.\n\n**[ticket.subject]**\n[ticket.close_reason]\n\nThe conversation is attached. ${TICKET_INVITATION}`,
   staleWarning:
-    "[member.mention] it's been quiet in here for [stale.hours] hours. Still need a hand? Reply and this ticket stays open. All sorted? Staff can close it for you.",
+    "[member.mention] it's been quiet in here for [stale.hours] hours. Still need a hand? Reply and this ticket stays open. All sorted? Then it can be closed.",
   closingSoon:
     "[member.mention] it's been quiet in here for [stale.hours] hours. Still need a hand? Reply and this ticket stays open. If nobody writes in the next [close.hours] hours it closes on its own.",
   autoClosed: "Closed automatically: no reply for [close.hours] hours after the reminder.",

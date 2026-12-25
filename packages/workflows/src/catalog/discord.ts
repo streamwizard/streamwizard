@@ -3,17 +3,19 @@ import { z } from "zod";
 import { defineAction, type StepDef } from "./types";
 
 /**
- * Discord, through a webhook the streamer makes in their own server (Server
- * settings › Integrations › Webhooks). No bot joins their server: the step
- * can post, and that's all. The webhook URL holds a token, so it's a secret
- * field: never shown back in full, never logged.
+ * "Post to Discord", through a webhook the streamer makes in their own server
+ * (Server settings › Integrations › Webhooks). It works without our bot in
+ * their server, for everyone: it can post, and that's all. The webhook URL
+ * holds a token, so it's a secret field: never shown back in full, never
+ * logged. The steps that use the bot are in discord-messages.ts,
+ * discord-members.ts and discord-triggers.ts.
  *
  * A post is a message, an embed, or both, filled in like a form; every text
  * takes values (@). Caps here are structural only: the engine cuts the filled
  * in text to Discord's own limits (DISCORD_LIMITS) when it posts.
  */
 
-const text = (max: number) => z.string().trim().max(max).default("");
+export const text = (max: number) => z.string().trim().max(max).default("");
 
 export const DiscordEmbedFieldSchema = z.object({
   name: text(1024),

@@ -2,6 +2,7 @@
 
 import type { OverlayElement } from "@repo/supabase/queries/overlays/workflow-players";
 import { createContext, useContext } from "react";
+import { type CommandUsage, type DiscordOptions, NO_DISCORD } from "@/lib/workflows/discord-choices";
 
 /** Channel data the settings fields pick from, loaded once by the editor page. */
 export type BuilderOptions = {
@@ -13,9 +14,20 @@ export type BuilderOptions = {
   rewards: { id: string; title: string; ours: boolean }[] | null;
   /** What the plan includes: the step types (null for all of them) and the paid products some steps need. */
   plan: { allowedStepTypes: string[] | null; products: string[] };
+  /** The streamer's Discord servers, for the server, channel, forum and role pickers. */
+  discord: DiscordOptions;
+  /** The slash commands that are on. Null without the Discord bot, and when we couldn't look. */
+  commands: CommandUsage | null;
 };
 
-const EMPTY: BuilderOptions = { elements: [], overlays: [], rewards: null, plan: { allowedStepTypes: null, products: [] } };
+const EMPTY: BuilderOptions = {
+  elements: [],
+  overlays: [],
+  rewards: null,
+  plan: { allowedStepTypes: null, products: [] },
+  discord: NO_DISCORD,
+  commands: null,
+};
 
 export const BuilderOptionsContext = createContext<BuilderOptions>(EMPTY);
 

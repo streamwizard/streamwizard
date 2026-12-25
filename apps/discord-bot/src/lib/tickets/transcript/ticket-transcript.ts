@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHmac } from "node:crypto";
 import type { Attachment, Collection, Message, TextChannel } from "discord.js";
 import { R2Storage } from "@repo/storage";
 import { supabase } from "@repo/supabase";
@@ -11,6 +11,7 @@ import {
   type ArchivedMessage,
 } from "@repo/supabase/queries/tickets/archive";
 import { ticketFilesPrefix } from "@repo/supabase/queries/tickets/purged-files";
+import type { DiscordTicket } from "@repo/supabase/queries/tickets/tickets";
 import { reportError } from "@repo/sentry";
 import { env } from "@/lib/env";
 import { displayNameOf } from "@/lib/server-log/refs";
@@ -45,10 +46,11 @@ interface TicketRef {
 }
 
 /** What the reconcile also needs, to tell staff's messages from the opener's. */
-interface ReconciledTicket extends TicketRef {
-  opener_discord_user_id: string;
+interface ReconciledTicket extends TicketRef, TicketPeople {
   category: string;
 }
+
+type TicketPeople = Pick<DiscordTicket, "opener_discord_user_id" | "form_discord_user_id">;
 
 /** Mutable: how many images of this ticket have an R2 copy so far. */
 export interface ImageBudget {
@@ -86,17 +88,20 @@ async function fetchAllMessages(channel: TextChannel): Promise<Message<true>[]> 
 
 async function copyImage(ticket: TicketRef, attachment: Attachment) {
   const storage = getR2();
-  if (!storage || !env.NEXT_PUBLIC_CDN_URL) return null;
+  if (!storage || !env.R2_SECRET_ACCESS_KEY || !env.NEXT_PUBLIC_CDN_URL) return null;
 
   const response = await fetch(attachment.url, { signal: AbortSignal.timeout(10_000) });
   if (!response.ok) return null;
   const body = new Uint8Array(await response.arrayBuffer());
   if (body.byteLength > MAX_IMAGE_BYTES) return null;
 
-  // Random segment: the bucket is served publicly, so keys mustn't be guessable.
+  // Not guessable, because the bucket is served publicly. Always the same for
+  // one image: saving it again replaces the copy that is there, so the archive
+  // names every image in the bucket.
+  const name = createHmac("sha256", env.R2_SECRET_ACCESS_KEY).update(`${ticket.id}/${attachment.id}`).digest("hex").slice(0, 32);
   const safeName = attachment.name.replace(/[^\w.-]/g, "_").slice(-80);
   // In the ticket's own folder: rest-api deletes that folder once the transcript is purged.
-  const key = `${ticketFilesPrefix(ticket.guild_id, ticket.id)}${randomUUID()}-${safeName}`;
+  const key = `${ticketFilesPrefix(ticket.guild_id, ticket.id)}${name}-${safeName}`;
   await storage.putObject(key, body, attachment.contentType ?? "application/octet-stream");
   return { key, url: `${env.NEXT_PUBLIC_CDN_URL.replace(/\/$/, "")}/${key}` };
 }
@@ -106,6 +111,14 @@ export const isSmallImage = (attachment: Pick<Attachment, "contentType" | "size"
 
 /** Whether a message counts as ticket activity: someone wrote it, not a bot, a webhook or Discord itself. */
 export const isPersonsMessage = (message: Message): boolean => !message.author.bot && !message.webhookId && !message.system;
+
+/**
+ * Whether the opener, or whoever the ticket was opened for, deleted their
+ * account, which emptied the bot's posts in the archive. The card in Discord
+ * still holds the form, so the bot's posts aren't copied again.
+ */
+export const botPostsRemoved = (ticket: TicketPeople): boolean =>
+  ticket.opener_discord_user_id === "deleted" || ticket.form_discord_user_id === null;
 
 /** Whether the author counts as staff for response metrics. The opener never does, whatever their roles. */
 export async function wroteAsStaff(message: Message<true>, ticket: { openerId: string; categorySlug: string }): Promise<boolean> {
@@ -163,7 +176,8 @@ export async function toArchivedMessage(ticket: TicketRef, message: Message, bud
  */
 export async function reconcileTicketTranscript(channel: TextChannel, ticket: ReconciledTicket): Promise<number> {
   const [messages, archived] = await Promise.all([fetchAllMessages(channel), listArchivedMessageIds(supabase, ticket.id)]);
-  const missing = messages.filter((message) => !archived.has(message.id));
+  const withoutBots = botPostsRemoved(ticket);
+  const missing = messages.filter((message) => !archived.has(message.id) && !(withoutBots && message.author.bot));
 
   if (missing.length > 0) {
     // Images already copied count against the cap; the rest of the budget goes to the gap.

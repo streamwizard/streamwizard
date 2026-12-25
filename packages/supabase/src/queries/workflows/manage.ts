@@ -87,7 +87,7 @@ export async function getWorkflowForEdit(client: DBClient, userId: string, workf
   return { id: data.id, name: data.name, enabled: data.enabled, version: data.current_version, definition: revision.data?.definition ?? null };
 }
 
-/** Turns a workflow on or off. Returns false when it isn't the user's; throws WorkflowOnLimitError when the plan is full. */
+/** Turns a workflow on or off. Returns false when it isn't the user's; throws WorkflowOnLimitError when the plan is full, WorkflowCommandError when its slash command has no room. */
 export async function setWorkflowEnabled(client: DBClient, userId: string, workflowId: string, enabled: boolean): Promise<boolean> {
   const { data, error } = await client
     .from("workflows")

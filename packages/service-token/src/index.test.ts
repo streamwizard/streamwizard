@@ -1,16 +1,19 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { calculateJwkThumbprint, decodeJwt, exportJWK, generateKeyPair, SignJWT } from "jose";
 import {
+  createServiceAuth,
   createServiceTokenVerifier,
   looksLikeJwt,
   resetSigningKey,
   SCOPE_AUDIENCE,
   SERVICE_AUDIENCES,
+  SERVICE_NAMES,
   SERVICE_SCOPES,
   SERVICE_TOKEN_ISSUER,
   serviceAuthHeader,
   signServiceToken,
   type ServiceAudience,
+  type ServiceAuth,
   type ServiceJwk,
   type ServiceName,
   type ServiceScope,
@@ -276,6 +279,92 @@ describe("audiences", () => {
     await expect(botVerify(await signServiceToken("discord-guilds"), "discord-guilds")).rejects.toThrow(
       "rest-api may not discord-guilds",
     );
+  });
+});
+
+describe.each([
+  { scope: "discord-servers", claim: "guild", mine: "111111111111111111", other: "222222222222222222" },
+  { scope: "discord-viewers", claim: "viewer", mine: "333333333333333333", other: "444444444444444444" },
+] as const)("$scope tokens", ({ scope, claim, mine, other }) => {
+  const pairs = {} as Record<ServiceName, Pair>;
+  let bot: ServiceAuth;
+
+  /** A signed token that isn't made by signServiceToken, to change one thing in it. */
+  async function handMade(change: { claims?: Record<string, string>; audience?: string; issuer?: string; scope?: string }) {
+    const { claims = { [claim]: mine }, audience = "discord-bot", issuer = SERVICE_TOKEN_ISSUER } = change;
+    const token = await new SignJWT({ scope: change.scope ?? scope, ...claims })
+      .setProtectedHeader({ alg: "EdDSA", kid: pairs["web-streamwizard"].publicJwk.kid })
+      .setIssuer(issuer)
+      .setAudience(audience)
+      .setSubject("web-streamwizard")
+      .setIssuedAt()
+      .setExpirationTime("60s")
+      .setJti("j")
+      .sign(pairs["web-streamwizard"].privateKey);
+    return `Bearer ${token}`;
+  }
+
+  beforeAll(async () => {
+    for (const name of SERVICE_NAMES) pairs[name] = await makePair(name);
+    bot = createServiceAuth({ audience: "discord-bot", jwks: { keys: Object.values(pairs).map((pair) => pair.publicJwk) } });
+  });
+
+  beforeEach(() => useKey(pairs["web-streamwizard"]));
+
+  test("only the two web apps that need them may sign one", async () => {
+    const allowed: ServiceName[] = [];
+    for (const name of SERVICE_NAMES) {
+      useKey(pairs[name]);
+      if ((await bot.authorize(await serviceAuthHeader(scope, { [claim]: mine }), scope, mine)).ok) allowed.push(name);
+    }
+    expect(allowed.sort()).toEqual(["web-admin", "web-streamwizard"]);
+  });
+
+  test("the answer says who asked, and about what", async () => {
+    expect(await bot.authorize(await serviceAuthHeader(scope, { [claim]: mine }), scope, mine)).toEqual({
+      ok: true,
+      service: "web-streamwizard",
+      claims: { [claim]: mine },
+    });
+  });
+
+  test("a token for another one is refused", async () => {
+    const header = await serviceAuthHeader(scope, { [claim]: other });
+    expect(await bot.authorize(header, scope, mine)).toEqual({ ok: false, reason: "invalid" });
+  });
+
+  test("a receiver that doesn't say what the request is about gets a no", async () => {
+    const header = await serviceAuthHeader(scope, { [claim]: mine });
+    expect((await bot.authorize(header, scope)).ok).toBe(false);
+    expect((await bot.authorize(header, scope, "")).ok).toBe(false);
+  });
+
+  test("can't be signed without the claim, and one without it is refused", async () => {
+    await expect(signServiceToken(scope)).rejects.toThrow(`${claim} claim`);
+    await expect(signServiceToken(scope, { [claim]: "" })).rejects.toThrow(`${claim} claim`);
+    expect((await bot.authorize(await handMade({ claims: {} }), scope, mine)).ok).toBe(false);
+    expect((await bot.authorize(await handMade({ claims: { node: mine } }), scope, mine)).ok).toBe(false);
+  });
+
+  test("another audience, issuer or scope is refused", async () => {
+    expect((await bot.authorize(await handMade({}), scope, mine)).ok).toBe(true);
+    expect((await bot.authorize(await handMade({ audience: "ws-server" }), scope, mine)).ok).toBe(false);
+    expect((await bot.authorize(await handMade({ issuer: "someone-else" }), scope, mine)).ok).toBe(false);
+    expect((await bot.authorize(await handMade({ scope: "broadcast" }), scope, mine)).ok).toBe(false);
+  });
+
+  test("web-admin's token for our own server doesn't open these routes, and the other way round", async () => {
+    useKey(pairs["web-admin"]);
+    expect((await bot.authorize(await serviceAuthHeader("discord-guilds"), scope, mine)).ok).toBe(false);
+    expect((await bot.authorize(await serviceAuthHeader(scope, { [claim]: mine }), "discord-guilds")).ok).toBe(false);
+  });
+
+  test("every other service refuses it", async () => {
+    const header = await serviceAuthHeader(scope, { [claim]: mine });
+    for (const audience of SERVICE_AUDIENCES.filter((name) => name !== "discord-bot")) {
+      const auth = createServiceAuth({ audience, jwks: { keys: [pairs["web-streamwizard"].publicJwk] } });
+      expect((await auth.authorize(header, scope, mine)).ok).toBe(false);
+    }
   });
 });
 

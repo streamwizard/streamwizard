@@ -4,16 +4,14 @@ import { sentChatKey } from "@repo/workflows/sent-chat";
 import { createRateLimits } from "@/modules/limits/rate";
 import { memoryStore } from "@/modules/limits/test-kit";
 import type { StepServices } from "../types";
-import { announcementHandler } from "./announcement";
-import { createClipHandler } from "./clip";
-import { answerLost } from "./once";
+import { MaybeDoneError } from "./errors";
+import { answerLost, sendAtMostOnce, sendRemembered } from "./once";
 import { pollHandler } from "./poll";
 import { predictionHandler } from "./prediction";
 import { sendChatHandler } from "./send-chat";
-import { shoutoutHandler } from "./shoutout";
 import { BROADCASTER, ctx, httpError, noAnswer, scope, servicesWith } from "./test-kit";
 
-/* A call whose answer got lost: Twitch may have done it. It must not happen twice. */
+/* A call whose answer got lost, or that this engine never heard the answer of: Twitch may have done it. It must not happen twice. */
 
 /** Services on a real (in memory) store, as the engine wires them. */
 function harness(twitch: Record<string, unknown>) {
@@ -59,7 +57,7 @@ describe("chat message", () => {
     const chat = failsOnce(noAnswer(), said);
     const { store, services } = harness({ chat: { sendMessage: chat.call } });
     await store.set(sentChatKey(BROADCASTER, STREAMWIZARD_BOT_USER_ID, "Welcome SampleViewer!"), "m-before", "EX", "300");
-    await services.rememberSentMessage("m-before", BROADCASTER, 0, null);
+    await services.rememberSentMessage("m-before", BROADCASTER, 0, null, "another step");
     await expect(send(services)).rejects.toMatchObject({ retryable: true });
     expect(await send(services)).toMatchObject({ outputs: { messageId: "m-new" } });
     expect(chat.calls).toHaveLength(2);
@@ -103,15 +101,69 @@ describe("poll and prediction", () => {
   }
 });
 
-describe("steps Twitch can't be asked about afterwards", () => {
-  test("aren't tried again, and the history says it may not have happened", async () => {
-    const lost = async () => Promise.reject(noAnswer("ECONNABORTED"));
-    const { services } = harness({ clips: { createClip: lost }, chat: { sendAnnouncement: lost, sendShoutout: lost } });
-    const results = await Promise.all([
-      createClipHandler.run({ config: { title: "", seconds: 30 }, scope, ctx, services }),
-      announcementHandler.run({ config: { message: "hi", color: "primary" }, scope, ctx, services }),
-      shoutoutHandler.run({ config: { userId: "67890" }, scope, ctx, services }),
-    ]);
-    for (const result of results) expect(result).toEqual({ skip: expect.stringContaining("may not have happened") });
+describe("an engine that stops right after Twitch did it", () => {
+  test("finds the message, poll or prediction it sent", async () => {
+    const calls: string[] = [];
+    const does = <T>(name: string, answer: T) => async () => (calls.push(name), answer);
+    const now = new Date().toISOString();
+    const { store, services } = harness({
+      chat: { sendMessage: does("chat", { data: [{ message_id: "m-new", is_sent: true }] }) },
+      polls: { createPoll: does("poll", { id: "p" }), getLatestPoll: async () => ({ id: "p", title: "Next game?", started_at: now }) },
+      predictions: { createPrediction: does("prediction", { id: "pr" }), getLatestPrediction: async () => ({ id: "pr", title: "Next game?", created_at: now }) },
+    });
+    const runs = [
+      () => sendChatHandler.run({ config: { message: "Hi", sendAs: "bot" }, scope, ctx: { ...ctx, idempotencyKey: "chat" }, services }),
+      () => pollHandler.run({ config: { title: "Next game?", choices: ["A", "B"], seconds: 60 }, scope, ctx: { ...ctx, idempotencyKey: "poll" }, services }),
+      () => predictionHandler.run({ config: { title: "Next game?", outcomes: ["A", "B"], seconds: 60 }, scope, ctx: { ...ctx, idempotencyKey: "prediction" }, services }),
+    ];
+    for (const run of runs) {
+      const first = await run();
+      // The bot sees our message come by in chat.
+      await store.set(sentChatKey(BROADCASTER, STREAMWIZARD_BOT_USER_ID, "Hi"), "m-new", "EX", "300");
+      expect(first).toMatchObject({ ok: true });
+      expect(await run()).toEqual(first);
+    }
+    expect(calls).toEqual(["chat", "poll", "prediction"]);
+  });
+
+  test("leaves a chat message alone once we don't know anymore what was in chat", async () => {
+    let sent = 0;
+    const { services } = harness({ chat: { sendMessage: async () => (sent++, { data: [{ message_id: "m", is_sent: true }] }) } });
+    await services.lostAnswers.save(ctx.idempotencyKey, Date.now() - 6 * 60_000);
+    expect(await sendChatHandler.run({ config: { message: "Hi", sendAs: "bot" }, scope, ctx, services })).toEqual({ skip: expect.stringContaining("may not have happened") });
+    expect(sent).toBe(0);
+  });
+});
+
+describe("the note that a step sends", () => {
+  const input = () => ({ ctx, services: harness({}).services });
+  const noted = async ({ services }: ReturnType<typeof input>) => (await services.lostAnswers.get(ctx.idempotencyKey)) !== null;
+
+  test("is there before the call, and stays after a yes and after no answer", async () => {
+    const step = input();
+    let duringCall = false;
+    await sendRemembered(step, async () => void (duringCall = await noted(step)));
+    expect([duringCall, await noted(step)]).toEqual([true, true]);
+    const unheard = input();
+    await expect(sendRemembered(unheard, () => Promise.reject(noAnswer()))).rejects.toThrow();
+    expect(await noted(unheard)).toBe(true);
+  });
+
+  test("goes after a clear no, but not when an earlier try may have worked", async () => {
+    const step = input();
+    const no = () => sendRemembered(step, () => Promise.reject(httpError(503)));
+    await expect(no()).rejects.toThrow();
+    expect(await noted(step)).toBe(false);
+    await expect(sendRemembered(step, () => Promise.reject(noAnswer()))).rejects.toThrow();
+    await expect(no()).rejects.toThrow();
+    expect(await noted(step)).toBe(true);
+  });
+
+  test("goes when the call was never made, like without a Twitch login", async () => {
+    const step = input();
+    await expect(sendAtMostOnce(step, () => Promise.reject(new Error("no token")))).rejects.toThrow("no token");
+    expect(await noted(step)).toBe(false);
+    await expect(sendAtMostOnce(step, () => Promise.reject(noAnswer("ECONNRESET", "https://id.twitch.tv/oauth2/token")))).rejects.not.toBeInstanceOf(MaybeDoneError);
+    expect(await noted(step)).toBe(false);
   });
 });

@@ -11,11 +11,13 @@ import {
   type VoiceBasedChannel,
   type VoiceChannel,
 } from "discord.js";
-import { reportError } from "@repo/sentry";
+import { reportVoiceError } from "@/modules/voice/report";
+import { TtlCache } from "@repo/ttl-cache";
+import { holdable } from "@/modules/voice/held-permissions";
 import { isContextMenuCommand } from "../../types/discord";
 import { buildVoiceHelpEmbed, buildVoicePanelButtons, buildVoiceSettingsEmbed, VOICE_HELP_TITLE, type HelpCommand } from "./help";
 import { forgetChannelInvites } from "./invites";
-import { BOT_EXTRA_PERMISSIONS, buildTempOverwrites, currentGuestIds, type RawOverwrite } from "./overwrites";
+import { BOT_EXTRA_PERMISSIONS, buildTempOverwrites, currentGuestIds, sameOverwrites, type RawOverwrite } from "./overwrites";
 import { forgetRenameHistory } from "./rename";
 import type { TempChannel } from "./rules";
 import { forgetTempChannels, getHubs, getStaffRoleIds, getTempChannel, isRenameBlocked } from "./store";
@@ -49,30 +51,39 @@ export function rawOverwrites(channel: VoiceChannel | CategoryChannel): RawOverw
 export async function applyTempPermissions(
   channel: VoiceChannel,
   temp: TempChannel,
-  { add = [], drop = [], reason }: { add?: string[]; drop?: string[]; reason?: string } = {},
+  {
+    add = [],
+    drop = [],
+    reason,
+    onlyIfChanged = false,
+  }: { add?: string[]; drop?: string[]; reason?: string; onlyIfChanged?: boolean } = {},
 ): Promise<void> {
   const botId = channel.client.user.id;
-  const existing = currentGuestIds(rawOverwrites(channel), { ownerId: temp.ownerId, botId, bannedUserIds: temp.bannedUserIds });
+  const current = rawOverwrites(channel);
+  const existing = currentGuestIds(current, { ownerId: temp.ownerId, botId, bannedUserIds: temp.bannedUserIds });
   const guestIds = [...new Set([...existing, ...add])].filter(
     (id) => !drop.includes(id) && id !== temp.ownerId && id !== botId && !temp.bannedUserIds.includes(id),
   );
-  await channel.permissionOverwrites.set(
-    buildTempOverwrites({
-      parent: channel.parent ? rawOverwrites(channel.parent) : [],
-      everyoneId: channel.guild.id,
-      botId,
-      ownerId: temp.ownerId,
-      ownerCanRename: !(await isRenameBlocked(temp.guildId, temp.ownerId)),
-      locked: temp.locked,
-      hidden: temp.hidden,
-      bannedUserIds: temp.bannedUserIds,
-      guestIds,
-      botExtraPermissions: botExtraPermissions(channel.guild),
-      staffRoleIds: await getStaffRoleIds(channel.guild.id, temp.hubId),
-    }),
-    reason,
-  );
+  const staffRoleIds = await getStaffRoleIds(channel.guild.id, temp.hubId);
+  const next = buildTempOverwrites({
+    parent: channel.parent ? holdable(rawOverwrites(channel.parent), channel.guild).overwrites : [],
+    everyoneId: channel.guild.id,
+    botId,
+    ownerId: temp.ownerId,
+    ownerCanRename: !(await isRenameBlocked(temp.guildId, temp.ownerId)),
+    locked: temp.locked,
+    hidden: temp.hidden,
+    bannedUserIds: temp.bannedUserIds,
+    guestIds,
+    botExtraPermissions: botExtraPermissions(channel.guild),
+    staffRoleIds: existingRoleIds(channel.guild, staffRoleIds),
+  });
+  if (onlyIfChanged && sameOverwrites(current, next)) return;
+  await channel.permissionOverwrites.set(next, reason);
 }
+
+/** Without the roles that were deleted since: Discord refuses everything else along with them. */
+export const existingRoleIds = (guild: Guild, roleIds: readonly string[]): string[] => roleIds.filter((id) => guild.roles.cache.has(id));
 
 /** The BOT_EXTRA_PERMISSIONS the bot has server-wide: all of them with Administrator. */
 export function botExtraPermissions(guild: Guild): bigint {
@@ -81,24 +92,27 @@ export function botExtraPermissions(guild: Guild): bigint {
   return permissions.has(PermissionFlagsBits.Administrator) ? BOT_EXTRA_PERMISSIONS : permissions.bitfield & BOT_EXTRA_PERMISSIONS;
 }
 
-const COMMAND_IDS_TTL_MS = 60 * 60 * 1000;
-const commandIdsCache = new Map<string, { ids: Map<string, string>; at: number }>();
+const commandIdsCache = new TtlCache<Map<string, string>>({ ttlMs: 60 * 60 * 1000 });
+
+/** The server's commands may have changed. */
+export const forgetCommandIds = (guildId: string): void => commandIdsCache.delete(guildId);
 
 /**
  * Slash command name → id, for clickable mentions. Global commands plus the
- * guild's own (dev deploys there), cached an hour since they only change on a
- * deploy. Empty when Discord can't be asked, so the list falls back to text.
+ * guild's own, cached an hour: whoever changes them calls forgetCommandIds().
+ * Empty when Discord can't be asked, so the list falls back to text.
  */
 async function commandIds(guild: Guild): Promise<Map<string, string>> {
   const cached = commandIdsCache.get(guild.id);
-  if (cached && Date.now() - cached.at < COMMAND_IDS_TTL_MS) return cached.ids;
+  if (cached) return cached;
 
   const results = await Promise.allSettled([guild.client.application.commands.fetch(), guild.commands.fetch()]);
   const ids = new Map<string, string>();
   for (const result of results) {
     if (result.status === "fulfilled") for (const command of result.value.values()) ids.set(command.name, command.id);
   }
-  if (results.some((result) => result.status === "fulfilled")) commandIdsCache.set(guild.id, { ids, at: Date.now() });
+  // None yet: the switch just went on and the commands are still on their way to Discord.
+  if (ids.size > 0) commandIdsCache.set(guild.id, ids);
   return ids;
 }
 
@@ -141,7 +155,7 @@ export async function postVoiceHelp(channel: VoiceChannel, temp: TempChannel): P
     panels.set(channel.id, { messageId: message.id, settings: JSON.stringify(settings) });
     await message.pin("Voice channel commands");
   } catch (error) {
-    reportError(error, "discord-bot voice: post command list", { guildId: channel.guild.id, channelId: channel.id });
+    reportVoiceError(error, "discord-bot voice: post command list", { guildId: channel.guild.id, channelId: channel.id });
   }
 }
 
@@ -181,7 +195,7 @@ export async function refreshVoicePanel(channel: VoiceChannel): Promise<void> {
     await message.edit({ embeds: [help, settings], components: [buildVoicePanelButtons()], allowedMentions: { parse: [] } });
     panels.set(channel.id, { messageId: message.id, settings: rendered });
   } catch (error) {
-    reportError(error, "discord-bot voice: update settings message", { guildId: channel.guild.id, channelId: channel.id });
+    reportVoiceError(error, "discord-bot voice: update settings message", { guildId: channel.guild.id, channelId: channel.id });
   }
 }
 
@@ -211,11 +225,16 @@ export async function deleteTempChannel(guild: Guild, channelId: string, reason:
         if (!(error instanceof DiscordAPIError && error.code === RESTJSONErrorCodes.UnknownChannel)) throw error;
       });
     }
-    await forgetTempChannels([channelId]);
-    forgetRenameHistory(channelId);
-    forgetChannelInvites(channelId);
-    panels.delete(channelId);
+    await forgetChannel(guild.id, channelId);
   } finally {
     deleting.delete(channelId);
   }
+}
+
+/** The channel is gone from Discord: drops everything the bot keeps about it. */
+export async function forgetChannel(guildId: string, channelId: string): Promise<void> {
+  await forgetTempChannels(guildId, [channelId]);
+  forgetRenameHistory(channelId);
+  forgetChannelInvites(channelId);
+  panels.delete(channelId);
 }

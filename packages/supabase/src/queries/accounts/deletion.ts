@@ -1,4 +1,5 @@
 import type { UserDeletedReason } from "@repo/types/platform-events";
+import { type OwnedDiscordServer, serverTicketFilesPrefix } from "./discord-servers";
 
 // The steps of an account deletion, in order, for everything that deletes an
 // account: the user's own "Delete account" (web-streamwizard, and rest-api for
@@ -19,6 +20,7 @@ export type AccountDeletionStep =
   | "twitch_token"
   | "eventsub"
   | "discord"
+  | "discord_servers"
   | "cloud_obs"
   | "media"
   | "diagnostics"
@@ -83,12 +85,17 @@ export interface AccountDeletionRows {
   getAuthUser: (userId: string) => Promise<{ createdAt: string } | null>;
   countActiveObsInstances: (userId: string) => Promise<number>;
   getTwitchUserId: (userId: string) => Promise<string | null>;
+  /** The Discord account they connected in their settings: the only one that can have a role in our server. */
   getDiscordUserId: (userId: string) => Promise<string | null>;
+  /** The Discord servers they added our bot to. */
+  listDiscordServers: (userId: string) => Promise<OwnedDiscordServer[]>;
+  /** Deletes a row that says StreamWizard's own server is theirs, and only that row. False: there is none, as it should be. */
+  dropOwnServerRow: (userId: string, ownGuildId: string) => Promise<boolean>;
   listObsInstances: (userId: string) => Promise<InstanceOnNode[]>;
   /** Deletes the files of the diagnostics they sent from the Live app. Their rows go with deleteUserData. Throws on failure. */
   deleteDiagnosticsFiles: (userId: string) => Promise<void>;
-  /** Deletes the files a Discord user posted in tickets, one `deleteObject` call per file. */
-  deleteTicketFiles: (discordUserId: string, deleteObject: (key: string) => Promise<void>) => Promise<unknown>;
+  /** Deletes the files they posted in tickets, with any Discord account of theirs, one `deleteObject` call per file. */
+  deleteTicketFiles: (userId: string, deleteObject: (key: string) => Promise<void>) => Promise<unknown>;
   /**
    * Emits user.deleted with the reason and wipes every row the user owns, with
    * or without a Twitch link. Does nothing when an earlier run already did.
@@ -105,6 +112,15 @@ export interface AccountDeletionServices {
   deleteEventSubSubscriptions: (twitchUserId: string) => Promise<unknown>;
   /** Takes the Verified Member role off them in our Discord server. */
   leaveDiscord: (discordUserId: string) => Promise<void>;
+  /** StreamWizard's own Discord server, which is nobody's to delete. Undefined in an app that runs without it. */
+  ownGuildId: string | undefined;
+  /**
+   * Takes the roles the bot gave off again, as many as it can in a short time,
+   * and makes the bot leave the server. A server it already left counts as
+   * done. createServerLeaver() of @repo/discord-api, a new one per deletion.
+   * Undefined without a bot token: the step is then reported as failed.
+   */
+  leaveDiscordServer: ((server: OwnedDiscordServer) => Promise<void>) | undefined;
   /** Destroys the instances on their nodes and returns the ones that failed (@repo/node-token/teardown). */
   destroyObsInstances: (instances: InstanceOnNode[], userId: string) => Promise<{ instanceId: string; reason: string }[]>;
   /** The bucket with ticket files and media library uploads. Null when it isn't configured. */
@@ -137,9 +153,9 @@ export function createAccountDeleter(deps: AccountDeleterDeps) {
    */
   return async function deleteAccount(userId: string, options: DeleteAccountOptions): Promise<DeleteAccountResult> {
     const { reason } = options;
-    const { storage } = deps;
+    const { storage, ownGuildId, leaveDiscordServer } = deps;
     const failedSteps: AccountDeletionStep[] = [];
-    async function best<T>(step: AccountDeletionStep, run: () => Promise<T>): Promise<T | null> {
+    async function best<T>(step: AccountDeletionStep, run: () => Promise<T>, extra?: Record<string, unknown>): Promise<T | null> {
       for (let attempt = 0; ; attempt++) {
         try {
           return await run();
@@ -149,8 +165,8 @@ export function createAccountDeleter(deps: AccountDeleterDeps) {
             await wait(waitMs);
             continue;
           }
-          deps.report(error, `accounts.delete: ${step}`, { userId });
-          failedSteps.push(step);
+          deps.report(error, `accounts.delete: ${step}`, { userId, ...extra });
+          if (!failedSteps.includes(step)) failedSteps.push(step);
           return null;
         }
       }
@@ -171,18 +187,36 @@ export function createAccountDeleter(deps: AccountDeleterDeps) {
     const twitchUserId = await deps.getTwitchUserId(userId);
     const getDiscordUserId = () => deps.getDiscordUserId(userId);
     const discordUserId = canRunAgain ? await getDiscordUserId() : await best("discord", getDiscordUserId);
+    const listServers = () => deps.listDiscordServers(userId);
+    const listed = (canRunAgain ? await listServers() : await best("discord_servers", listServers)) ?? [];
+    const servers = listed.filter(({ guildId }) => guildId !== ownGuildId);
+    // This can take minutes, and another account can take a server over in the
+    // meantime. So each step outside the database first asks whose it is now.
+    const stillTheirs = async (guildId: string) => (await listServers()).find((server) => server.guildId === guildId);
 
     if (options.stillDue && !(await options.stillDue())) return { status: "no_longer_due" };
 
+    // The data delete takes everything of the servers that are in their name.
+    // Ours never is, and if somebody ever put it there, only that goes.
+    if (ownGuildId && (await deps.dropOwnServerRow(userId, ownGuildId))) {
+      const error = new Error("StreamWizard's own server was in this account's name");
+      deps.report(error, "accounts.delete: own_server", { userId, guildId: ownGuildId });
+    }
+
     // Files in the bucket that the data delete can't reach. The ticket messages
     // hold the only list of the ticket files and delete_user_data empties it,
-    // so those go first: stopping here leaves the account as it was.
+    // so those go first: stopping here leaves the account as it was. The same
+    // goes for the tickets of other people in this account's own servers.
     if (!storage) {
       deps.report(new Error("Storage isn't configured; user files kept"), "accounts.delete: storage", { userId });
-      if (discordUserId) failedSteps.push("ticket_files");
-      failedSteps.push("media");
-    } else if (discordUserId) {
-      const deleteTicketFiles = () => deps.deleteTicketFiles(discordUserId, (key) => storage.deleteObject(key));
+      failedSteps.push("ticket_files", "media");
+    } else {
+      const deleteTicketFiles = async () => {
+        await deps.deleteTicketFiles(userId, (key) => storage.deleteObject(key));
+        for (const { guildId } of servers) {
+          if (await stillTheirs(guildId)) await storage.deletePrefix(serverTicketFilesPrefix(guildId));
+        }
+      };
       if (canRunAgain) await deleteTicketFiles();
       else await best("ticket_files", deleteTicketFiles);
     }
@@ -196,6 +230,23 @@ export function createAccountDeleter(deps: AccountDeleterDeps) {
 
     // Leaving the account doesn't remove them from the Discord server.
     if (discordUserId) await best("discord", () => deps.leaveDiscord(discordUserId));
+
+    // The bot leaves the servers they added it to. Only their rows know which
+    // servers those are, so before the data goes.
+    const serversToLeave = servers.filter(({ botIsIn }) => botIsIn);
+    if (leaveDiscordServer) {
+      for (const { guildId } of serversToLeave) {
+        const leave = async () => {
+          const server = await stillTheirs(guildId);
+          if (server) await leaveDiscordServer(server);
+        };
+        await best("discord_servers", leave, { guildId });
+      }
+    } else if (serversToLeave.length > 0) {
+      const guildIds = serversToLeave.map(({ guildId }) => guildId);
+      deps.report(new Error("This app can't make the bot leave a server"), "accounts.delete: discord_servers", { userId, guildIds });
+      failedSteps.push("discord_servers");
+    }
 
     // Stopped instances still hold a container, config and storage folders. The
     // node needs the instance row to reach them, so this runs while the rows

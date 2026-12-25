@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import type { MiddlewareHandler } from "hono";
+import type { Context, MiddlewareHandler } from "hono";
 import type { ServiceAuth, ServiceScope } from "@repo/service-token";
 import { readBearerToken } from "@repo/service-token/bearer";
 
@@ -12,21 +12,24 @@ function secretMatches(provided: string, expected: string): boolean {
 }
 
 export interface ServiceTokenAuthConfig {
-  /** The action these routes need: `discord-guilds`. */
+  /** The action these routes need: `discord-guilds`, `discord-servers` or `discord-viewers`. */
   scope: ServiceScope;
+  /** The server or the viewer a request is about, for a scope whose tokens name one. The token has to name the same. */
+  target?: (c: Context) => string | undefined | Promise<string | undefined>;
   /** `createServiceAuth({ audience: "discord-bot", jwks: env.DISCORD_BOT_SERVICE_JWKS })`. */
   auth: ServiceAuth;
-  /** DISCORD_BOT_INTERNAL_SECRET. Accepted next to service tokens until web-admin has moved over (SW-494). */
+  /** DISCORD_BOT_INTERNAL_SECRET. Accepted next to service tokens until web-admin has moved over (SW-494).
+   *  Only for `discord-guilds`: it names no server. */
   legacySecret?: string;
 }
 
 /** `Authorization: Bearer <service token>` for `scope`, or for now the old shared secret. */
-export function serviceTokenAuth({ scope, auth, legacySecret }: ServiceTokenAuthConfig): MiddlewareHandler {
+export function serviceTokenAuth({ scope, auth, target, legacySecret }: ServiceTokenAuthConfig): MiddlewareHandler {
   return async (c, next) => {
     const header = c.req.header("Authorization");
     const token = readBearerToken(header);
     if (legacySecret && token !== null && secretMatches(token.trim(), legacySecret)) return next();
-    if (!(await auth.authorize(header, scope)).ok) return c.json({ error: "Unauthorized" }, 401);
+    if (!(await auth.authorize(header, scope, await target?.(c))).ok) return c.json({ error: "Unauthorized" }, 401);
     await next();
   };
 }

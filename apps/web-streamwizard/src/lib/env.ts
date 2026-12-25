@@ -54,6 +54,10 @@ export const env = createEnv({
     DISCORD_CLIENT_SECRET: z.string().min(1),
     DISCORD_BOT_TOKEN: z.string().min(1),
     DISCORD_GUILD_ID: z.string().min(1),
+    // The bot's internal address, for "read this server's settings again" and
+    // "leave this server" (@repo/discord-bot-client). Without it a change on
+    // the Discord pages takes up to a minute.
+    DISCORD_BOT_INTERNAL_URL: z.url().optional(),
     WS_SERVER_URL: z.string(),
     STREAMWIZARD_API_URL: z.string().url(),
     SENTRY_DSN: z.string().url().optional(),
@@ -151,6 +155,7 @@ export const env = createEnv({
     DISCORD_CLIENT_SECRET: process.env.DISCORD_CLIENT_SECRET,
     DISCORD_BOT_TOKEN: process.env.DISCORD_BOT_TOKEN,
     DISCORD_GUILD_ID: process.env.DISCORD_GUILD_ID,
+    DISCORD_BOT_INTERNAL_URL: process.env.DISCORD_BOT_INTERNAL_URL,
     WS_SERVER_URL: process.env.WS_SERVER_URL,
     STREAMWIZARD_API_URL: process.env.STREAMWIZARD_API_URL,
     SENTRY_DSN: process.env.SENTRY_DSN,

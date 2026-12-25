@@ -28,7 +28,7 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
 - **Levels:** `console.debug` for step-by-step tracing and `console.log` for routine lifecycle (both stay in container output only); `console.warn` for degraded but working; errors go through `reportError` (it writes the `console.error` line for you). Only `warn` and `error` are forwarded to Sentry Logs, which is metered, so a warn per tick or per message is a quota bug.
 - **Prefix every line with its area** in brackets: `[stats-feed] connected`.
 - **Never log** tokens, keys, passwords, cookies, `Authorization` headers, full request or response bodies of secret routes, or personal data beyond ids.
-- **Never log or report a raw HTTP client error** (an AxiosError, a Helix error, a fetch `Response`): its config carries headers, params and bodies with tokens and secrets. Log axios and Helix errors with `describeError` and report them with `reportError`, both from `@repo/sentry` (`@repo/sentry/safe-error`), never by passing the raw error object to `console.*`.
+- **Never log or report a raw HTTP client error** (an AxiosError, a Helix error, an error of discord.js, a fetch `Response`): it carries headers, params, bodies and addresses with tokens, secrets and people's texts. Log axios, Helix and discord.js errors with `describeError` and report them with `reportError`, both from `@repo/sentry` (`@repo/sentry/safe-error`), never by passing the raw error object to `console.*`.
 
 ## What callers see
 

@@ -330,6 +330,45 @@ describe("executor", () => {
       expect(await matchFor("stream.follow")).toHaveProperty("match", {});
     });
 
+    describe("for a button in Discord", () => {
+      const MESSAGE = "500000000000000001";
+      const VIEWER = { discord_user_id: "200000000000000003", twitch_user_id: "67890", twitch_login: "sampleviewer", twitch_display_name: "SampleViewer", guildIds: ["100000000000000001"] };
+      const nodes = waitFor.nodes.map((n) => (n.id === "wf" ? { ...n, config: { event: "discord.button_clicked", who: "same", button: "join", seconds: 300 } } : n));
+      const post = { id: "post", type: "discord.send_message", config: { channelId: "300000000000000001", text: "Join?", buttons: [{ id: "b1", label: "Join", name: "Join" }] } };
+      const definition = { ...waitFor, nodes: [...nodes, post] };
+      const waiting = { ...job("wf", 1), outputs: { post: { messageId: MESSAGE } } };
+
+      test("the raider is found in Discord by the link they made", async () => {
+        const asked: unknown[] = [];
+        const linkedViewer = async (...question: unknown[]) => {
+          asked.push(question);
+          return VIEWER;
+        };
+        const h = harness({ definition, linkedViewer, products: ["discord_bot"] });
+        expect(await h.executor.run(waiting, false)).toEqual({ kind: "waiting" });
+        expect(asked).toEqual([[IDS.user, { twitchUserId: "67890" }]]);
+        expect(h.waits[0]).toMatchObject({ topic: "discord.button_clicked", match: { personId: VIEWER.discord_user_id, messageIds: [MESSAGE], button: "join" } });
+      });
+
+      test.each([
+        ["somebody who didn't link", { linkedViewer: async () => null, products: ["discord_bot"] }, waiting, "haven't connected Discord and Twitch"],
+        ["a message that was never sent", { linkedViewer: async () => VIEWER, products: ["discord_bot"] }, { ...waiting, outputs: {} }, "no message with that button"],
+        ["an account without the Discord bot", { linkedViewer: async () => VIEWER }, waiting, "isn't on your account"],
+      ])("%s: down the other way at once, with the reason", async (_who, opts, step, reason) => {
+        const h = harness({ definition, ...opts });
+        await h.executor.run(step, false);
+        expect(h.waits).toEqual([]);
+        expect(h.queued[0]).toMatchObject({ delayMs: 0, job: { nodeId: "no", outputs: { wf: { name: null, id: null, button: null } } } });
+        expect(h.logs[0]).toMatchObject({ outcome: "skipped", message: expect.stringContaining(reason) });
+      });
+
+      test("a link that can't be looked up isn't a no: the step is tried again", async () => {
+        const h = harness({ definition, linkedViewer: () => Promise.reject(new Error("db blip")), products: ["discord_bot"] });
+        await expect(h.executor.run(waiting, false)).rejects.toThrow("db blip");
+        expect(h.queued).toEqual([]);
+      });
+    });
+
     test("the event came: down It happened, with who did it for later steps", async () => {
       const h = harness({ definition: waitFor });
       const resumed = { ...job("wf", 2), resume: { waitId: IDS.run, outcome: "happened" as const, values: { name: "Raider", id: "67890", text: "" } } };

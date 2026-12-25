@@ -31,10 +31,19 @@ export class WorkflowOnLimitError extends Error {
   }
 }
 
+/** Another workflow that is on has the same slash command, or the plan's number of commands is reached. */
+export class WorkflowCommandError extends Error {
+  constructor() {
+    super("There is no room for this workflow's slash command");
+    this.name = "WorkflowCommandError";
+  }
+}
+
 /** The database's own refusals (SQLSTATEs raised by the workflow functions) as errors a caller can tell apart. */
 export function workflowWriteError(error: { code?: string; message: string }, what: string): Error {
   if (error.code === "WF409") return new WorkflowChangedError();
   if (error.code === "WF402") return new WorkflowOnLimitError();
+  if (error.code === "WF412") return new WorkflowCommandError();
   return new Error(`${what}: ${error.message}`);
 }
 
@@ -43,7 +52,8 @@ export function workflowWriteError(error: { code?: string; message: string }, wh
  * immutable revision, the trigger index row the bot reads, the overlay items
  * it uses, and the workflow pointing at the new version. Creates the workflow
  * when `workflowId` is null. Keeps the last 10 versions. The function checks
- * the owner itself. Throws WorkflowChangedError or WorkflowOnLimitError.
+ * the owner itself. Throws WorkflowChangedError, WorkflowOnLimitError or
+ * WorkflowCommandError.
  */
 export async function saveWorkflowVersion(
   client: DBClient,

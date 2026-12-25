@@ -2,8 +2,8 @@ import { z } from "zod";
 import { type NeutralEvent, NeutralEventSchema } from "./events/types";
 
 /**
- * BullMQ queue names and job payloads, shared by the producers (bot, later
- * discord-bot and the ws-server consumer) and the workflow engine. Every job
+ * BullMQ queue names and job payloads, shared by the producers (the
+ * Twitch bot, the Discord bot and the engine itself) and the workflow engine. Every job
  * is parsed with these schemas on the way in.
  */
 

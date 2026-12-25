@@ -45,6 +45,8 @@ beforeEach(() => {
     countActiveObsInstances: async () => 0,
     getTwitchUserId: async (id) => accounts.get(id)?.twitch ?? null,
     getDiscordUserId: async () => null,
+    listDiscordServers: async () => [],
+    dropOwnServerRow: async () => false,
     listObsInstances: async () => [],
     deleteDiagnosticsFiles: async () => {},
     deleteTicketFiles: async () => {},
@@ -53,6 +55,8 @@ beforeEach(() => {
     revokeTwitchToken: async (id) => void calls.push(`twitch ${id}`),
     deleteEventSubSubscriptions: async (id) => void calls.push(`eventsub ${id}`),
     leaveDiscord: async () => {},
+    ownGuildId: undefined,
+    leaveDiscordServer: async () => {},
     destroyObsInstances: async () => [],
     storage: {
       deleteObject: async () => {},

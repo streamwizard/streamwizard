@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { twitchChatMessage, twitchRaid, twitchRedemption, twitchSubscribe } from "@repo/workflows/catalog/twitch";
-import type { NeutralEvent } from "@repo/workflows/events/types";
-import { chatRules, triggerMatches } from "./match";
+import { discordButtonClicked, discordCommandUsed, discordMemberJoined, discordRoleGained } from "@repo/workflows/catalog/discord-triggers";
+import type { NeutralEvent, NeutralEventOf } from "@repo/workflows/events/types";
+import { triggerMatches, usageRules } from "./match";
 import { flowSchedule } from "@repo/workflows/catalog/schedule";
 
 const raid = twitchRaid.sample;
@@ -32,7 +33,7 @@ describe("triggerMatches", () => {
     const t = { trigger_type: "twitch.chat_message", config: { command: "" } };
     expect(triggerMatches(t, chat("anything"))).toBe(true);
     expect(triggerMatches(t, chat("!hype"))).toBe(true);
-    expect(chatRules(t, chat("anything"))?.who.roles).toEqual(["everyone"]);
+    expect(usageRules(t, chat("anything"))?.who?.roles).toEqual(["everyone"]);
   });
 
   test("a reward id must match", () => {
@@ -52,8 +53,44 @@ describe("triggerMatches", () => {
   });
 
   test("chat rules come with defaults; other triggers have none", () => {
-    expect(chatRules({ trigger_type: "twitch.chat_message", config: {} }, chat("hi"))?.who.roles).toEqual(["everyone"]);
-    expect(chatRules({ trigger_type: "twitch.raid", config: {} }, raid)).toBeNull();
+    expect(usageRules({ trigger_type: "twitch.chat_message", config: {} }, chat("hi"))?.who?.roles).toEqual(["everyone"]);
+    expect(usageRules({ trigger_type: "twitch.raid", config: {} }, raid)).toBeNull();
+  });
+});
+
+describe("Discord triggers", () => {
+  const command = { commandName: "vote", description: "Vote" };
+  const { data } = discordRoleGained.sample as NeutralEventOf<"discord.role_gained">;
+  const server = data.server.id;
+  const role = data.role.id;
+  const other = "100000000000000099";
+
+  test("a slash command starts the workflow with that name, in that server", () => {
+    const wants = (config: object) => triggerMatches({ trigger_type: "discord.command_used", config: { ...command, ...config } }, discordCommandUsed.sample);
+    expect(wants({})).toBe(true);
+    expect(wants({ commandName: "votes" })).toBe(false);
+    expect(wants({ serverId: server })).toBe(true);
+    expect(wants({ serverId: other })).toBe(false);
+  });
+
+  test("a button by its name, capitals or not", () => {
+    const wants = (config: object) => triggerMatches({ trigger_type: "discord.button_clicked", config }, discordButtonClicked.sample);
+    expect(wants({ buttonName: "Join" })).toBe(true);
+    expect(wants({ buttonName: "leave" })).toBe(false);
+    expect(wants({ buttonName: "join", serverId: other })).toBe(false);
+  });
+
+  test("a role by its id, and a join by its server", () => {
+    expect(triggerMatches({ trigger_type: "discord.role_gained", config: { roleId: role } }, discordRoleGained.sample)).toBe(true);
+    expect(triggerMatches({ trigger_type: "discord.role_gained", config: { roleId: other } }, discordRoleGained.sample)).toBe(false);
+    expect(triggerMatches({ trigger_type: "discord.role_lost", config: { roleId: role } }, discordRoleGained.sample)).toBe(false);
+    expect(triggerMatches({ trigger_type: "discord.member_joined", config: {} }, discordMemberJoined.sample)).toBe(true);
+    expect(triggerMatches({ trigger_type: "discord.member_joined", config: { serverId: other } }, discordMemberJoined.sample)).toBe(false);
+  });
+
+  test("a command has a cooldown and no audience", () => {
+    expect(usageRules({ trigger_type: "discord.command_used", config: { ...command, cooldown: { userSeconds: 30 } } }, discordCommandUsed.sample)).toMatchObject({ who: null, cooldown: { userSeconds: 30 } });
+    expect(usageRules({ trigger_type: "discord.member_joined", config: {} }, discordMemberJoined.sample)).toBeNull();
   });
 });
 

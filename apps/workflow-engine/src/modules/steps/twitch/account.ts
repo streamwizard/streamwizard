@@ -2,7 +2,7 @@ import { BIO_MAX, CHAT_COLORS, twitchBio, twitchBlockUser, twitchChatColor, twit
 import { STREAMWIZARD_BOT_USER_ID } from "@repo/twitch-api";
 import { defineHandler, StepError } from "../types";
 import { helixStatus, isCooldown, isLoginRefused, isNotAllowed, twitchFailure } from "./errors";
-import { answerLost, MAYBE_DONE } from "./once";
+import { sendAtMostOnce } from "./once";
 import { stepPersonId, stepText } from "./text";
 
 export const whisperHandler = defineHandler(twitchWhisper, async ({ config, scope, ctx, services }) => {
@@ -12,7 +12,7 @@ export const whisperHandler = defineHandler(twitchWhisper, async ({ config, scop
   const message = stepText(config.message, scope, ctx.test, WHISPER_MAX);
   if (!message.trim()) return { skip: "The whisper was empty." };
   try {
-    await services.twitch(ctx.broadcasterId).chat.sendWhisper(userId, message);
+    await sendAtMostOnce({ ctx, services }, () => services.twitch(ctx.broadcasterId).chat.sendWhisper(userId, message));
   } catch (error) {
     const status = helixStatus(error);
     // 401: no verified phone on the account, unless Twitch says it's the login itself.
@@ -22,7 +22,6 @@ export const whisperHandler = defineHandler(twitchWhisper, async ({ config, scop
     if (isNotAllowed(error)) return { skip: "Twitch doesn't let your account send whispers right now." };
     // Mostly the 40-new-people-a-day cap, which a retry in a minute won't lift.
     if (isCooldown(error)) return { skip: "Twitch's whisper limit is reached (40 new people a day). Try again tomorrow." };
-    if (answerLost(error)) return MAYBE_DONE;
     return twitchFailure(error, "Whisper");
   }
   return { ok: true, message: "Sent the whisper" };

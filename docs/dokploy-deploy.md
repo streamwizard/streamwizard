@@ -321,9 +321,10 @@ If both are set, Doppler's value wins, at build and at runtime.
 
 ## Workflow engine
 
-The engine and its Redis are one Compose service per environment. The bot and
-rest-api put events in that Redis, so they need to reach it. Production and
-staging share the server; each has a network of its own for this.
+The engine and its Redis are one Compose service per environment.
+streamwizard-bot, rest-api and discord-bot put events in that Redis, so they
+need to reach it. Production and staging share the server; each has a network of
+its own for this.
 
 For production (staging is the same with `staging` instead of `prod`):
 
@@ -342,17 +343,19 @@ For production (staging is the same with `staging` instead of `prod`):
    | `DOPPLER_TOKEN` | service token of the engine's production config |
    | `REDIS_PASSWORD` | a new one: `openssl rand -hex 32` |
 
-4. For the bot and for rest-api: **Advanced > Cluster Settings > Swarm
-   Settings > Network**. This replaces the default, so name both:
+4. For streamwizard-bot, rest-api and discord-bot, each: **Advanced > Cluster
+   Settings > Swarm Settings > Network**. This replaces the default, so name both:
 
    ```json
    [{ "Target": "dokploy-network" }, { "Target": "workflows-prod" }]
    ```
 
-5. In Doppler, for the engine, the bot and rest-api:
+5. In Doppler, for the engine, streamwizard-bot, rest-api and discord-bot:
    `REDIS_URL` = `redis://:<REDIS_PASSWORD>@workflow-redis-prod:6379`
-6. Deploy the Compose service, then the bot and rest-api. Type a chat command
-   that starts a workflow and look at its history.
+6. Deploy the Compose service, then streamwizard-bot, rest-api and discord-bot.
+   Type a chat command that starts a workflow and look at its history. When
+   discord-bot starts without `REDIS_URL` it says so in its log: everything else
+   works, but nothing in Discord starts a workflow.
 7. Redeploy the Telegraf of the server (`infra/telegraf/host`). The admin page
    Apps then lists `workflow-engine` and `workflow-redis` for this environment,
    and the alert "App down" watches them.

@@ -7,14 +7,16 @@ import {
   markArchivedMessagesDeleted,
   updateArchivedMessage,
 } from "@repo/supabase/queries/tickets/archive";
-import { insertTicketEvent } from "@repo/supabase/queries/tickets/tickets";
+import { getTicketByChannelId, insertTicketEvent } from "@repo/supabase/queries/tickets/tickets";
 import { listRepliedTagNames } from "@repo/supabase/queries/tickets/tags";
 import { replaceVariables } from "@repo/discord-message";
 import { guildVariableValues, memberVariableValues } from "@/lib/built-message";
+import { CONTENT_MAX, cutFilledText } from "@/lib/tickets/fit-text";
 import { getOpenTicket, type TrackedTicket } from "@/lib/tickets/ticket-activity";
-import { isPersonsMessage, toArchivedMessage, wroteAsStaff } from "@/lib/tickets/transcript/ticket-transcript";
+import { botPostsRemoved, isPersonsMessage, toArchivedMessage, wroteAsStaff } from "@/lib/tickets/transcript/ticket-transcript";
 import { getTicketConfig } from "@/lib/tickets/config";
 import { matchTags } from "@/lib/tickets/tags";
+import { mayFinish, readServerAccess } from "@/modules/servers/access";
 
 // The live archive: every message in an open ticket channel is written as it
 // happens, edits update it, deletes flag it. The cached open-ticket map is
@@ -24,6 +26,7 @@ import { matchTags } from "@/lib/tickets/tags";
 
 /** The open ticket in a channel. A failed lookup is reported and reads as "not a ticket". */
 async function findOpenTicket(guildId: string, channelId: string): Promise<TrackedTicket | null> {
+  if (!mayFinish(await readServerAccess(guildId))) return null;
   try {
     return await getOpenTicket(guildId, channelId);
   } catch (error) {
@@ -84,7 +87,7 @@ async function autoReplyTags(message: Message<true>, ticket: TrackedTicket): Pro
       if (ticket.repliedTagNames.has(tag.name)) continue;
       ticket.repliedTagNames.add(tag.name);
       await message.channel.send({
-        content: replaceVariables(tag.content, values).slice(0, 2000),
+        content: cutFilledText(replaceVariables(tag.content, values), CONTENT_MAX),
         allowedMentions: { parse: [], users: [message.author.id] },
       });
       await insertTicketEvent(supabase, {
@@ -107,11 +110,13 @@ export async function archiveMessageUpdate(message: Message | PartialMessage): P
   if (!ticket) return;
   const full = message.partial ? await message.fetch().catch(() => null) : message;
   if (!full) return;
-  // The opener deleted their account, which emptied the bot's posts in the
-  // archive. The card in Discord still holds their form, so it isn't copied again.
-  if (ticket.openerId === "deleted" && full.author.bot) return;
 
   try {
+    if (full.author.bot) {
+      // Read now: the cached ticket can be from before an account deletion.
+      const current = await getTicketByChannelId(supabase, message.channelId);
+      if (!current || botPostsRemoved(current)) return;
+    }
     await updateArchivedMessage(supabase, full.id, {
       content: full.content,
       embeds: full.embeds.map((embed) => embed.toJSON()) as unknown as import("@repo/supabase").Json,

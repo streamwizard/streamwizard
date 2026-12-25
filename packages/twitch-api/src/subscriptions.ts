@@ -1,5 +1,6 @@
 import axios, { type AxiosError } from "axios";
 import { TwitchApiBaseClient } from "./base-client";
+import { assertIdCount, listIn, repeatedParams } from "./id-list";
 
 export interface Subscription {
   broadcaster_id: string;
@@ -16,23 +17,26 @@ export interface Subscription {
   user_name: string;
 }
 
-export interface GetSubscriptionsOptions {
-  broadcasterId: string;
-  userId?: string[];
-  first?: number;
-  after?: string;
-}
-
 export class TwitchSubscriptionsClient extends TwitchApiBaseClient {
 
   constructor(broadcaster_id: string | null = null) {
     super(broadcaster_id);
   }
 
-
-  async getSubscriptions(options: GetSubscriptionsOptions, channelId: string): Promise<{ data: Subscription[]; pagination: { cursor?: string } }> {
-    const response = await this.clientApi().get("/subscriptions", { params: options });
-    return response.data;
+  /**
+   * The subscriptions of those of these users (at most 100) who subscribe to
+   * this channel. Broadcaster's token (channel:read:subscriptions). Every
+   * failure throws, also the 400 that Twitch gives for a channel that isn't
+   * Affiliate or Partner: none of them says that somebody isn't subscribed.
+   */
+  async getSubscribersAmong(userIds: string[]): Promise<Subscription[]> {
+    if (userIds.length === 0) return [];
+    assertIdCount("getSubscribersAmong", userIds);
+    const response = await this.clientApi().get<{ data: Subscription[] }>("/subscriptions", {
+      params: { broadcaster_id: this.broadcaster_id, user_id: userIds, first: 100 },
+      paramsSerializer: repeatedParams,
+    });
+    return listIn("getSubscribersAmong", response.data);
   }
 
   /**

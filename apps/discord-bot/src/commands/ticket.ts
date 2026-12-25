@@ -7,7 +7,6 @@ import { formatTicketNumber } from "@repo/supabase/queries/tickets/tickets";
 import type { Command } from "../types/discord";
 import {
   addMember,
-  buildTranscriptFile,
   changePriority,
   changeSubject,
   claimTicketAs,
@@ -25,6 +24,7 @@ import {
   releaseTicket,
   removeMember,
   requestClose,
+  sendTranscript,
   transferTicket,
   type TicketActionResult,
 } from "../lib/tickets";
@@ -132,7 +132,12 @@ export default {
         .setDescription("Staff: reword this ticket's subject")
         .addStringOption((opt) => opt.setName("text").setDescription("The new subject").setRequired(true).setMaxLength(100)),
     )
-    .addSubcommand((sub) => sub.setName("transcript").setDescription("This ticket's conversation so far, as a file (only you see it)")),
+    .addSubcommand((sub) =>
+      sub
+        .setName("transcript")
+        .setDescription("This ticket's conversation so far, as a file (only you see it)")
+        .addIntegerOption((opt) => opt.setName("number").setDescription("Another ticket, also one that closed").setMinValue(1)),
+    ),
 
   async autocomplete(interaction) {
     if (!interaction.inCachedGuild()) return void (await interaction.respond([]));
@@ -251,16 +256,7 @@ export default {
     }
 
     if (subcommand === "transcript") {
-      if (interaction.channel?.type !== ChannelType.GuildText) return void (await ephemeral(interaction, "This isn't a ticket channel."));
-      const context = await loadTicketContext(interaction.channel);
-      if (!context) return void (await ephemeral(interaction, CLOSE_RESULT_MESSAGES.not_a_ticket));
-      const staff = isStaff(interaction.member, context.config.settings, context.category);
-      const allowed = staff || context.ticket.opener_discord_user_id === interaction.user.id;
-      if (!allowed) return void (await ephemeral(interaction, "Only the opener and staff can get the transcript."));
-
-      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-      const file = await buildTranscriptFile(interaction.guild, context.ticket, context.config, staff ? "staff" : "member");
-      await interaction.editReply({ content: "The conversation so far.", files: [file] });
+      await sendTranscript(interaction);
     }
   },
 } satisfies Command;

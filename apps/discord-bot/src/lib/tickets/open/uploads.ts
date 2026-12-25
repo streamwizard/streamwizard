@@ -139,7 +139,7 @@ async function download(
       try {
         return { attachment: await fetchFile(upload, limitBytes), name: upload.name } satisfies AttachmentPayload;
       } catch (error) {
-        reportError(error, "discord-bot tickets: download form upload", { ticketId, name: upload.name });
+        reportError(error, "discord-bot tickets: download form upload", { ticketId, size: upload.size, type: upload.contentType });
         skipped.push({ name: upload.name, reason: DOWNLOAD_FAILED });
         return null;
       }

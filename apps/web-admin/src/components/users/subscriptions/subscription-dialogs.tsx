@@ -33,7 +33,7 @@ import {
   ResponsiveDialogTitle,
   ResponsiveDialogTrigger,
 } from "@/components/shared/responsive-dialog";
-import { reportResult } from "@/components/users/report-result";
+import { reportResult } from "@/components/shared/report-result";
 import { endOfPickedDay, planEndDay } from "@/lib/users/plan-expiry";
 import type { ProductWithPlans, SubscriptionRow, UserRow } from "./types";
 

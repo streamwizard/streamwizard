@@ -5,6 +5,7 @@ import { listOpenTicketRefs } from "@repo/supabase/queries/tickets/archive";
 import { reconcileTicketTranscript } from "@/lib/tickets/transcript/ticket-transcript";
 import { closeOrphanedTicket } from "@/lib/tickets/close/close";
 import { isUnknownChannel } from "@/lib/tickets/unknown-channel";
+import { mayFinish, readServerAccess } from "@/modules/servers/access";
 
 /**
  * At startup: every open ticket's channel is walked once and whatever the
@@ -14,6 +15,7 @@ import { isUnknownChannel } from "@/lib/tickets/unknown-channel";
  */
 export async function reconcileOpenTickets(client: Client<true>): Promise<void> {
   for (const guild of client.guilds.cache.values()) {
+    if (!mayFinish(await readServerAccess(guild.id))) continue;
     let refs;
     try {
       refs = await listOpenTicketRefs(supabase, guild.id);
@@ -30,6 +32,7 @@ export async function reconcileOpenTickets(client: Client<true>): Promise<void> 
           id: ref.ticketId,
           guild_id: guild.id,
           opener_discord_user_id: ref.openerId,
+          form_discord_user_id: ref.formOwnerId,
           category: ref.categorySlug,
         });
       } catch (error) {

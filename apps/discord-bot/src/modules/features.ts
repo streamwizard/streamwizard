@@ -1,0 +1,31 @@
+import { ticketsFeature } from "@/lib/tickets/feature";
+import { voiceFeature } from "@/lib/voice/feature";
+import { commandsFeature } from "@/modules/commands/feature";
+import { invitesFeature } from "@/modules/invites/feature";
+import { membersFeature, twitchRolesFeature } from "@/modules/members/feature";
+import { messagesFeature } from "@/modules/messages/feature";
+import { roleButtonsFeature } from "@/modules/role-buttons/feature";
+import { everyServerFeature } from "@/modules/servers/every-server-feature";
+import type { BotFeature } from "@/modules/servers/feature";
+import { ownServerFeature } from "@/modules/servers/own-server-feature";
+import { viewerLinkFeature } from "@/modules/viewer-link/feature";
+import { joinRoleFeature, welcomeFeature } from "@/modules/welcome/feature";
+import { workflowsFeature } from "@/modules/workflows/feature";
+
+/** Everything the bot does, one line per feature. See BotFeature for what a feature can hook into. */
+export const FEATURES: readonly BotFeature[] = [
+  ownServerFeature, //
+  everyServerFeature,
+  ticketsFeature,
+  voiceFeature,
+  messagesFeature,
+  invitesFeature,
+  welcomeFeature,
+  joinRoleFeature,
+  roleButtonsFeature,
+  viewerLinkFeature,
+  membersFeature,
+  twitchRolesFeature,
+  workflowsFeature,
+  commandsFeature,
+];

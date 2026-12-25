@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
+import { fetchAllPages } from "../../lib/fetch-all-pages";
+import { clearProblems } from "./servers/problems";
 
 type DBClient = SupabaseClient<Database>;
 
@@ -110,10 +112,11 @@ export async function updateVoiceHub(
   return data;
 }
 
-/** False when there was nothing to delete. */
+/** With the problems the dashboard shows for it. False when there was nothing to delete. */
 export async function deleteVoiceHub(client: DBClient, guildId: string, id: string): Promise<boolean> {
   const { data, error } = await client.from("discord_voice_hubs").delete().eq("guild_id", guildId).eq("id", id).select("id");
   if (error) throw error;
+  await clearProblems(client, { guildId, feature: "voice", subjectId: id });
   return data.length > 0;
 }
 
@@ -143,9 +146,7 @@ export async function upsertVoiceSettings(
 
 /** Every temp channel the bot knows about, across servers. For the bot's startup reconcile. */
 export async function listAllVoiceChannels(client: DBClient): Promise<VoiceChannelRow[]> {
-  const { data, error } = await client.from("discord_voice_channels").select("*");
-  if (error) throw error;
-  return data;
+  return fetchAllPages((from, to) => client.from("discord_voice_channels").select("*").order("channel_id").range(from, to));
 }
 
 export async function listVoiceChannels(client: DBClient, guildId: string): Promise<VoiceChannelRow[]> {
@@ -166,12 +167,14 @@ export async function insertVoiceChannel(
 
 export async function updateVoiceChannel(
   client: DBClient,
+  guildId: string,
   channelId: string,
   patch: Partial<Pick<VoiceChannelRow, "owner_discord_user_id" | "locked" | "hidden" | "banned_user_ids">>,
 ): Promise<VoiceChannelRow | null> {
   const { data, error } = await client
     .from("discord_voice_channels")
     .update(patch)
+    .eq("guild_id", guildId)
     .eq("channel_id", channelId)
     .select()
     .maybeSingle();
@@ -179,9 +182,9 @@ export async function updateVoiceChannel(
   return data;
 }
 
-export async function deleteVoiceChannels(client: DBClient, channelIds: string[]): Promise<void> {
+export async function deleteVoiceChannels(client: DBClient, guildId: string, channelIds: string[]): Promise<void> {
   if (channelIds.length === 0) return;
-  const { error } = await client.from("discord_voice_channels").delete().in("channel_id", channelIds);
+  const { error } = await client.from("discord_voice_channels").delete().eq("guild_id", guildId).in("channel_id", channelIds);
   if (error) throw error;
 }
 
@@ -192,10 +195,11 @@ export async function deleteVoiceChannels(client: DBClient, channelIds: string[]
 export type VoiceOwnerPrefsPatch = Partial<Pick<VoiceOwnerPrefs, "name" | "user_limit" | "locked" | "hidden" | "banned_user_ids">>;
 
 /** What `userId` saved for `hubId`'s channels. Null when nothing. */
-export async function getVoiceOwnerPrefs(client: DBClient, hubId: string, userId: string): Promise<VoiceOwnerPrefs | null> {
+export async function getVoiceOwnerPrefs(client: DBClient, guildId: string, hubId: string, userId: string): Promise<VoiceOwnerPrefs | null> {
   const { data, error } = await client
     .from("discord_voice_owner_prefs")
     .select("*")
+    .eq("guild_id", guildId)
     .eq("hub_id", hubId)
     .eq("discord_user_id", userId)
     .maybeSingle();
@@ -216,10 +220,11 @@ export async function upsertVoiceOwnerPrefs(
 }
 
 /** False when there was nothing saved. */
-export async function deleteVoiceOwnerPrefs(client: DBClient, hubId: string, userId: string): Promise<boolean> {
+export async function deleteVoiceOwnerPrefs(client: DBClient, guildId: string, hubId: string, userId: string): Promise<boolean> {
   const { data, error } = await client
     .from("discord_voice_owner_prefs")
     .delete()
+    .eq("guild_id", guildId)
     .eq("hub_id", hubId)
     .eq("discord_user_id", userId)
     .select("hub_id");

@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { parseRichText } from "./rich-text";
+import { parseRichText, type RichNode } from "./rich-text";
+
+/** What people read of it. */
+const textOf = (node: RichNode): string => ("children" in node ? node.children.map(textOf).join("") : node.type === "variable" ? node.raw : node.value);
 
 describe("parseRichText", () => {
   test("plain text stays one node, line breaks included", () => {
@@ -34,6 +37,57 @@ describe("parseRichText", () => {
   test("nothing inside code is styled, and snake_case isn't italic", () => {
     expect(parseRichText("`**x**`")).toEqual([{ type: "code", value: "**x**" }]);
     expect(parseRichText("my_var_name")).toEqual([{ type: "text", value: "my_var_name" }]);
+  });
+
+  test("a backslash keeps the character behind it as typed, as Discord does", () => {
+    const shown = (text: string) => parseRichText(text).map((node) => ("children" in node ? { [node.type]: textOf(node) } : textOf(node)));
+    expect(shown("\\*best\\* \\_clip\\_ \\`x\\` \\~\\~y\\~\\~").join("")).toBe("*best* _clip_ `x` ~~y~~");
+    expect(shown("**a \\* \\*\\* b** c")).toEqual([{ bold: "a * ** b" }, " c"]);
+    expect(shown("*a\\*")).toEqual(["*a", "*"]);
+    expect(shown("\\\\*a*")).toEqual(["\\", { italic: "a" }]);
+    // Letters and spaces have no use for one, so there it stays.
+    expect(shown("C:\\new \\ x").join("")).toBe("C:\\new \\ x");
+  });
+
+  test("bold and italic in each other, as Discord does", () => {
+    const styled = (nodes: RichNode[]): unknown[] => nodes.map((node) => ("children" in node ? { [node.type]: styled(node.children) } : textOf(node)));
+    const shown = (text: string) => styled(parseRichText(text));
+    expect(shown("***Live now!***")).toEqual([{ bold: [{ italic: ["Live now!"] }] }]);
+    expect(shown("**a *b***, *a **b** c*")).toEqual([{ bold: ["a ", { italic: ["b"] }] }, ", ", { italic: ["a ", { bold: ["b"] }, " c"] }]);
+    expect(shown("___a___")).toEqual([{ underline: [{ italic: ["a"] }] }]);
+    expect(shown("2 * 3 * 4")).toEqual(["2 * 3 * 4"]);
+    expect(shown("**https://a.b/x*** is live")).toEqual([{ bold: [{ link: ["https://a.b/x*"] }] }, " is live"]);
+  });
+
+  test("an address ends where Discord ends it", () => {
+    const links = (text: string) => parseRichText(text).map((node) => (node.type === "link" ? [node.href] : textOf(node)));
+    expect(links("See https://a.b/x. Or (https://c.d), now")).toEqual(["See ", ["https://a.b/x"], ". Or (", ["https://c.d"], "), now"]);
+    expect(links("See <https://a.b/x>.")).toEqual(["See ", ["https://a.b/x"], "."]);
+  });
+
+  test("a long text full of backslashes is ready before the next key", () => {
+    const start = performance.now();
+    for (const piece of ["\\*", "[\\*", "\\[a\\] "]) expect(parseRichText(piece.repeat(4000 / piece.length)).length).toBeGreaterThan(1000);
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
+  test("a link needs its brackets, and may have some in its label", () => {
+    expect(parseRichText("\\[x\\](https://a.b)").some((node) => node.type === "link" && node.masked)).toBe(false);
+    expect(parseRichText("[\\[x\\] \\*y\\*](https://a.b)")).toMatchObject([{ type: "link", href: "https://a.b", masked: true }]);
+    expect(textOf(parseRichText("[\\[x\\] \\*y\\*](https://a.b)")[0]!)).toBe("[x] *y*");
+  });
+
+  test("a title that looks like a placeholder is text once its brackets are kept", () => {
+    expect(parseRichText("\\[server.name\\]").every((node) => node.type === "text")).toBe(true);
+  });
+
+  test("short placeholders count only where they exist, inside other markup too", () => {
+    expect(parseRichText("{title}")).toEqual([{ type: "text", value: "{title}" }]);
+    expect(parseRichText("**{title}** {typo}", ["title"])).toEqual([
+      { type: "bold", children: [{ type: "variable", key: "title", raw: "{title}" }] },
+      { type: "text", value: " " },
+      { type: "variable", key: "typo", raw: "{typo}" },
+    ]);
   });
 
   test("a placeholder inside bold text survives", () => {

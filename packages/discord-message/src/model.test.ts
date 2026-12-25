@@ -111,7 +111,7 @@ describe("stored shape", () => {
 
   test("the builder offers the presets the page promises", () => {
     expect(MESSAGE_PRESETS.map((p) => p.id)).toEqual([
-      "advanced-embed", "custom-banner", "buttons", "link-account-buttons", "welcome-embed", "welcome-banner", "rules-embed", "rules-banner",
+      "advanced-embed", "custom-banner", "buttons", "foldout", "link-account-buttons", "welcome-embed", "welcome-banner", "rules-embed", "rules-banner",
       "invite-embed", "invite-banner", "mods-embed", "mods-banner", "links-embed", "links-banner",
     ]);
   });

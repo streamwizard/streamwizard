@@ -59,5 +59,6 @@ export function createCommandClient(url: string, open: (url: string) => Connecti
     set: (key, value, ...options) => client.set(key, value, ...options),
     get: (key) => client.get(key),
     exists: (key) => client.exists(key),
+    del: (key) => client.del(key),
   };
 }

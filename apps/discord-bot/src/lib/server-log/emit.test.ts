@@ -10,6 +10,17 @@ import type { Guild } from "discord.js";
 const OPEN_TICKET = "ticket-chan";
 const LOG_CHANNEL = "log-chan";
 
+// Read when the log is loaded. Only the id of our own server matters here.
+Object.assign(process.env, {
+  NODE_ENV: "development",
+  SUPABASE_URL: "http://127.0.0.1:54321",
+  SUPABASE_SECRET_KEY: "test",
+  DISCORD_BOT_TOKEN: "test",
+  DISCORD_CLIENT_ID: "test",
+  DISCORD_GUILD_ID: "g",
+  NEXT_PUBLIC_BASE_URL: "http://localhost:3000",
+});
+
 mock.module("@repo/supabase", () => ({ supabase: {} }));
 mock.module("@repo/sentry", () => ({ reportError: () => {} }));
 const identity = await import("@repo/supabase/queries/users/identity");
@@ -39,6 +50,11 @@ describe("isLoggedChannel for threads", () => {
 
   test("a thread inside a log channel is not logged", async () => {
     expect(await isLoggedChannel(guild, thread(LOG_CHANNEL, "staff-cat"))).toBe(false);
+  });
+
+  test("a thread in another server is not logged", async () => {
+    const other = { id: "other", client: {} } as unknown as Guild;
+    expect(await isLoggedChannel(other, thread("general", "community-cat"))).toBe(false);
   });
 
   test("an ordinary thread still is", async () => {

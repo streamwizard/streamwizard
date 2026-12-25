@@ -59,6 +59,7 @@ src/
     cms/          the check and publishing of a scheduled post that is due, cleanup of blog and guide images (uploads that were never finished, files that were replaced) and of ended preview links, content-stats/ (how posts are read), monthly message about old posts
     cms-drafts/   the API for an admin's AI agent: routes.ts, schemas.ts, drafts.ts (what it can do), new-draft.ts (from its text to a draft), proposals.ts (a change to a post), store.ts (the database)
     discord-live/ go-live posts, live role, role sweeper
+    discord-servers/ jobs for the Discord servers of streamers: alerts/, clips/, recap/, roles/, schedule/, stats/, cleanup/
     discord-tickets/ purged-files.ts (image copies of tickets whose conversation was purged)
     eventsub/     routes.ts (webhook mount), handler registry, handlers/
     obs-nodes/
@@ -113,6 +114,44 @@ It doesn't look for files under `cms/` without a row. The key doesn't say which 
 ## Replaced image files
 
 `modules/cms/replaced-files.ts` deletes the old file of a blog or guide image that got another file in web-admin, 30 days after the replacement. Until then cached pages, share cards and open editors can still load it. Every hour (first pass 4 minutes after boot) it takes at most 100 files from `cms_replaced_files`; `cms_replaced_files_to_delete` leaves out a file that an image or a live post still uses. The file goes first and its row last, so a file that couldn't be deleted is tried again. It needs the four `R2_*` variables and logs like the one above, as `[cms-replaced-files]`. Both share `modules/cms/file-sweeper.ts`.
+
+## Discord servers of streamers: go-live alerts
+
+These need `DISCORD_BOT_TOKEN` and never post in StreamWizard's own server (`DISCORD_GUILD_ID`), which has its own posts in `modules/discord-live`. The code is in `modules/discord-servers/alerts/`. A post gets its row in the database before it is sent, so two processes never send the same one.
+
+- **`stream.online`, `channel.update` and `stream.offline`** post, change and end the alerts of a channel with a StreamWizard account right away, through `modules/discord-servers/stream-events.ts`. That also tells the live role and the recap. Nothing of ours waits for it.
+- **`[discord-alerts]`**, every minute: asks Twitch who is live among all channels that servers follow, 100 per request. For a channel without an account this is all there is. A stream is announced up to an hour after its start. It is over when it is missing from three answers in a row; for somebody with an account their own login is asked too, because Twitch keeps some streams out of its lists. An answer that didn't come counts for nothing.
+- **`[discord-alert-posts]`**, every 20 seconds: sends a post that didn't get through again, with the same nonce, for 3 minutes, and writes the endings.
+- **`[discord-alert-names]`**, once a day: the current name, login and picture of every followed channel.
+
+A stream that is back within 10 minutes goes on in the same message without a second ping. That is why a post that is deleted at the end first says that the stream is over, and goes 12 minutes later. The post shows the category's cover at first, the stream's own picture 5 minutes after the start, and a new one every 10 minutes: each is an edit in every server, and all of them share the bot's one limit. When Discord says that the bot may not post in a channel, nothing is asked of that channel for 15 minutes. The alert that got the refusal and one that comes up in that time both wait, and go out after the 15 minutes if the stream is still on. What a streamer has to fix goes in `discord_server_problems`, where the dashboard shows it.
+
+## Discord servers of streamers: clips and recaps
+
+These need `DISCORD_BOT_TOKEN`. A post gets its row in the database before it is sent, so two processes never send the same one, and one that didn't get through is sent again with the same nonce for 3 minutes. What a streamer has to fix goes in `discord_server_problems`, where the dashboard shows it.
+
+- **`[discord-clips]`**, every minute: the clips each rule still has to post, oldest first and at most 5 per rule. All new clips, or the ones put in a folder, from when the rule was made or changed and never older than 7 days. Twitch is asked first whether a clip is still there. A deleted one is skipped; when Twitch doesn't answer, the clips wait.
+- **`[discord-clip-views]`**, every 10 minutes: new view counts for the clips that are only short of a rule's minimum.
+- **`[discord-recaps]`**, every minute: the recaps that are due. `modules/discord-servers/recap/stream-hooks.ts` writes down when, at the start and end of a stream: 22 minutes after the end, so a stream that is back within about 20 minutes gets one recap about all its parts. The numbers come from the same functions as the end credits and the stream page. One we don't know is left out, and a stream we know nothing about gets no recap.
+
+## Discord servers of streamers: roles
+
+These need `DISCORD_BOT_TOKEN` and never work in StreamWizard's own server (`DISCORD_GUILD_ID`), which has its own live role in `modules/discord-live`. Who should have which role is in `discord_role_grants`. Only the second job below changes roles in Discord; everything else, the bot and the workflows included, asks for a role by writing a row.
+
+- **`[discord-server-live-roles]`**, every minute: makes the live roles match who is live. `stream.online` and `stream.offline` ask for the role and end it right away; this job repairs what they missed.
+- **`[discord-role-grants]`**, every 20 seconds: puts roles on and takes them off, at most one change per second per server. A role somebody already had is never taken off. Before every change it checks again whether the bot may give that role.
+- **`[discord-viewer-checks]`**, every 20 seconds: asks Twitch whether linked viewers still follow, sub, moderate or are a VIP. Each viewer about every 17 minutes, at most 100 per channel per pass, so it takes 309 of the 800 points a minute that Twitch gives a channel's token. No answer changes nothing. A rule for a tier is for exactly that tier; a rule without one is for every sub.
+- **`[discord-role-checks]`**, every minute: looks at the roles a streamer picked, each server every 15 minutes, or every 2 while something is wrong.
+
+A role that can't be given waits 15 minutes and is tried again. Why it waits is in `discord_server_problems`, where the dashboard shows it. After 300 refusals by Discord within 10 minutes the role jobs stop asking until that number drops, because Discord blocks an address that gets 10,000.
+
+## Discord servers of streamers: schedule, statistics and the end of a server
+
+These need `DISCORD_BOT_TOKEN` and never work in StreamWizard's own server (`DISCORD_GUILD_ID`). What a streamer has to fix goes in `discord_server_problems`, where the dashboard shows it.
+
+- **`[discord-schedule]`**, every 10 minutes: the streams on the Twitch schedule of the next 14 days become events in Discord, at most 25 per server. It changes and deletes only its own events that haven't started. An event that somebody deleted in Discord isn't made again. Off, or a server that ended: the events that are still to come go.
+- **`[discord-stats]`**, every 10 minutes: followers, members or live now in the name of a channel, renamed only when it changes.
+- **`[discord-clean-up]`**, once a day and 10 minutes after every start: a server whose plan or access ended keeps the bot for 14 days. Then its roles come off, its live posts and tickets are ended, and the bot leaves: at once when nothing was running, else a pass later, and after 16 days in any case. 30 days after the bot left, the job asks Discord whether it really is out and deletes the ticket files and all data of the server. That last step needs the four `R2_*` variables too; without them the data stays and Sentry gets `discord-servers.cleanup-storage`.
 
 ## Files of purged Discord tickets
 

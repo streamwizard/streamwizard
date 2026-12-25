@@ -12,15 +12,18 @@ import type { BotEvent } from "../types/discord";
 import { reportError } from "@repo/sentry";
 import { trackServer } from "@repo/posthog/server";
 import { admitInvitedMember } from "../lib/voice/lifecycle";
+import { isOwnServer } from "@/modules/servers/access";
 
 export default {
   name: Events.GuildMemberAdd,
   async execute(member) {
-    // No member name or tag: logs are not the place for who joined.
-    console.log(`[guildMemberAdd] Member ${member.id} joined guild "${member.guild.name}"`);
-
     // A /voice-invite link: let them into its channel. Never waits on, or breaks, the welcome below.
     void admitInvitedMember(member).catch((error) => reportError(error, "discord-bot voice: admit invited member"));
+
+    // The rest is about joining StreamWizard's own server.
+    if (!(await isOwnServer(member.guild.id))) return;
+    // No member name or tag: logs are not the place for who joined.
+    console.log(`[guildMemberAdd] Member ${member.id} joined guild "${member.guild.name}"`);
 
     // Connection info is fetched before the welcome-settings early returns so
     // every join gets counted, welcome message or not.

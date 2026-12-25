@@ -137,6 +137,11 @@ const nextConfig = {
         protocol: "https",
         hostname: "clips-media-assets2.twitch.tv",
       },
+      {
+        protocol: "https",
+        hostname: "cdn.discordapp.com",
+        pathname: "/icons/**",
+      },
       ...remotePatternFor(process.env.NEXT_PUBLIC_CDN_URL),
       ...remotePatternFor(process.env.NEXT_PUBLIC_ASSET_CDN_URL),
     ],

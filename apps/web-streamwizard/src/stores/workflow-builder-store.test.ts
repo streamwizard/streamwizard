@@ -290,3 +290,19 @@ test("a workflow started from nothing gets the streamer's timezone, and a picked
   store().undo();
   expect(store().definition.timeZone).not.toBe("Asia/Tokyo");
 });
+
+test("another forum empties the tags of the old one, and the same forum keeps them", () => {
+  store().load("Raid", definitionWithTrigger("twitch.raid"));
+  store().openPicker({ mode: "step", at: { from: "trigger", kind: "next" } });
+  store().pick("discord.create_forum_post");
+  const id = store().selectedId ?? "";
+  const config = () => store().definition.nodes.find((node) => node.id === id)?.config;
+  store().changeSetting(id, "channelId", () => "100000000000000301");
+  store().changeSetting(id, "tagIds", () => ["400000000000000001"]);
+  store().changeSetting(id, "channelId", () => "100000000000000301");
+  store().changeSetting(id, "title", () => "Hi");
+  expect(config()).toMatchObject({ channelId: "100000000000000301", tagIds: ["400000000000000001"], title: "Hi" });
+  store().changeSetting(id, "channelId", () => "100000000000000302");
+  expect(config()).toMatchObject({ channelId: "100000000000000302", title: "Hi" });
+  expect(config()).not.toHaveProperty("tagIds");
+});

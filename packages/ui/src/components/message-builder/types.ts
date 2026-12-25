@@ -1,4 +1,4 @@
-import type { BuiltMessage, ElementPreset, ThemeDefinition, VariableDefinition } from "@repo/discord-message";
+import type { BuiltMessage, ButtonActionKey, ElementPreset, ThemeDefinition, VariableDefinition } from "@repo/discord-message";
 
 // The builder knows nothing about the feature it sits in. Everything that
 // differs per use (presets, variables, themes, limits, gating, uploads)
@@ -13,14 +13,30 @@ export type BuilderPreset = ElementPreset & Lockable;
 
 export type BuilderTheme = ThemeDefinition & Lockable & { imageUrl: string };
 
+/**
+ * What a button may do besides opening a link. Roles and workflows are only
+ * offered when the app passes them, an empty list included: the form then says
+ * there is nothing to pick yet.
+ */
+export interface ButtonChoices {
+  /** Which of BUTTON_ACTIONS. All of them when left out, none with []. */
+  actions?: readonly ButtonActionKey[];
+  /** Roles a press gives, or takes off again. Pass only the ones the bot may give. */
+  roles?: readonly { id: string; name: string }[];
+  /** Names of buttons that workflows here start on. */
+  workflows?: readonly string[];
+}
+
 export interface MessageBuilderProps {
   value: BuiltMessage;
   /** Called with the whole next message on every edit. The builder keeps no copy of its own. */
   onChange: (next: BuiltMessage) => void;
   /** Cards in the "Add element" menu, in order. */
   presets: BuilderPreset[];
-  /** Placeholders this feature can fill. Anything else typed as [x.y] is flagged. */
+  /** Placeholders this feature can fill. Anything else typed as [x.y] is flagged, and {x} too when one of these has a short name. */
   variables: VariableDefinition[];
+  /** What buttons can do here. Links and every action when left out. */
+  buttonChoices?: ButtonChoices;
   /** Every theme a banner may resolve to. Needs the default theme at least when the feature has banners. */
   themes: BuilderTheme[];
   /** Hide the "Choose your theme" panel where themes don't fit. Banners then use the default theme or an upload. */

@@ -33,6 +33,31 @@ export function isStaffMember(
   return staffRoleIds(settings, category).some((id) => roles.has(id));
 }
 
+/**
+ * Whether only the claimer, the people in the ticket and administrators may see
+ * it: the server hides claimed tickets from the rest of the team. For the
+ * channel and for everything saved from it. A claimer who deleted their account
+ * leaves only a name: that frees a ticket that is still open, not one that closed.
+ */
+export function isHiddenFromTeam(
+  settings: Pick<Settings, "claim_hides_from_other_staff"> | null,
+  ticket: Pick<DiscordTicket, "claimed_by_discord_user_id"> & Partial<Pick<DiscordTicket, "claimed_by_name" | "status">>,
+): boolean {
+  if (!settings?.claim_hides_from_other_staff) return false;
+  return Boolean(ticket.claimed_by_discord_user_id || (ticket.status === "closed" && ticket.claimed_by_name));
+}
+
+/** Who gets a ping about a ticket of `category`: its own roles, or the server-wide staff role when none of those is left. */
+export function pingRoleIds(
+  settings: Pick<Settings, "staff_role_id"> | null,
+  category: Pick<TicketCategory, "ping_role_ids"> | null | undefined,
+  roleExists: (roleId: string) => boolean,
+): string[] {
+  const own = (category?.ping_role_ids ?? []).filter(roleExists);
+  if (own.length > 0) return own;
+  return settings?.staff_role_id ? [settings.staff_role_id] : [];
+}
+
 export interface OpenAttempt {
   member: { roleIds: readonly string[]; timedOut: boolean };
   settings: Settings;
@@ -46,7 +71,8 @@ export interface OpenAttempt {
   now?: number;
 }
 
-const DISCORD_CATEGORY_CHANNELS = 50;
+/** What fits in a Discord category. */
+export const DISCORD_CATEGORY_CHANNELS = 50;
 
 const waitText = (seconds: number): string => {
   if (seconds < 90) return `${Math.max(1, Math.ceil(seconds))} seconds`;
@@ -55,14 +81,29 @@ const waitText = (seconds: number): string => {
   return `${Math.ceil(seconds / 86400)} days`;
 };
 
+export const isBlocked = (roleIds: readonly string[], settings: Pick<Settings, "blocked_role_ids">): boolean =>
+  settings.blocked_role_ids.some((id) => roleIds.includes(id));
+
+export const hasRequiredRoles = (roleIds: readonly string[], category: Pick<CategoryRules, "required_role_ids">): boolean =>
+  category.required_role_ids.every((id) => roleIds.includes(id));
+
+/** How long somebody still has to wait before their next ticket in a category. 0: they don't. */
+export function secondsToWait(
+  category: Pick<CategoryRules, "slug" | "cooldown_seconds">,
+  { lastOpenedByCategory }: Pick<OpenerTicketStats, "lastOpenedByCategory">,
+  now = Date.now(),
+): number {
+  const last = lastOpenedByCategory.get(category.slug);
+  return last ? Math.max(0, category.cooldown_seconds - (now - new Date(last).getTime()) / 1000) : 0;
+}
+
 /** Why this member can't open a ticket here right now, as a sentence for them. Null when they can. */
 export function whyCannotOpen(attempt: OpenAttempt): string | null {
   const { member, settings, category, stats, openInCategory, channelsInParent, now = Date.now() } = attempt;
-  const has = (id: string) => member.roleIds.includes(id);
 
-  if (settings.blocked_role_ids.some(has)) return "You can't open tickets in this server.";
+  if (isBlocked(member.roleIds, settings)) return "You can't open tickets in this server.";
   if (member.timedOut) return "You can't open a ticket while you're timed out.";
-  if (category.required_role_ids.length > 0 && !category.required_role_ids.every(has)) {
+  if (!hasRequiredRoles(member.roleIds, category)) {
     return `You don't have the role needed to open a ${category.name} ticket.`;
   }
 
@@ -78,11 +119,8 @@ export function whyCannotOpen(attempt: OpenAttempt): string | null {
       : `You already have ${openHere} ${category.name} tickets open. Finish one of those first.`;
   }
 
-  if (category.cooldown_seconds > 0) {
-    const last = stats.lastOpenedByCategory.get(category.slug);
-    const remaining = last ? category.cooldown_seconds - (now - new Date(last).getTime()) / 1000 : 0;
-    if (remaining > 0) return `You opened a ${category.name} ticket a moment ago. Try again in ${waitText(remaining)}.`;
-  }
+  const wait = secondsToWait(category, stats, now);
+  if (wait > 0) return `You can open another ${category.name} ticket in ${waitText(wait)}.`;
 
   if (
     (category.total_limit !== null && openInCategory >= category.total_limit) ||
@@ -106,6 +144,8 @@ export interface TicketOverwriteInput {
   ticket: Pick<DiscordTicket, "opener_discord_user_id" | "claimed_by_discord_user_id">;
   /** Members added to the ticket. */
   memberIds: readonly string[];
+  /** Whether a staff role is still there: over one that was deleted since, Discord refuses the whole list. */
+  roleExists: (roleId: string) => boolean;
 }
 
 /**
@@ -115,9 +155,9 @@ export interface TicketOverwriteInput {
  * an earlier state.
  */
 export function computeTicketOverwrites(input: TicketOverwriteInput): OverwriteData[] {
-  const { everyoneRoleId, botId, settings, category, ticket, memberIds } = input;
+  const { everyoneRoleId, botId, settings, category, ticket, memberIds, roleExists } = input;
   const claimer = ticket.claimed_by_discord_user_id;
-  const hideFromStaff = Boolean(claimer && settings?.claim_hides_from_other_staff);
+  const hideFromStaff = isHiddenFromTeam(settings, ticket);
 
   const people = new Set<string>(memberIds);
   // An anonymised opener has no Discord account to grant anything to.
@@ -128,7 +168,7 @@ export function computeTicketOverwrites(input: TicketOverwriteInput): OverwriteD
   return [
     { id: everyoneRoleId, type: OverwriteType.Role, deny: [PermissionFlagsBits.ViewChannel] },
     // Claimed and hidden: staff roles get nothing here, so @everyone's deny applies to them too.
-    ...(hideFromStaff ? [] : staffRoleIds(settings, category)).map((id) => ({
+    ...(hideFromStaff ? [] : staffRoleIds(settings, category).filter(roleExists)).map((id) => ({
       id,
       type: OverwriteType.Role,
       allow: PARTICIPANT,
@@ -136,24 +176,4 @@ export function computeTicketOverwrites(input: TicketOverwriteInput): OverwriteD
     ...[...people].map((id) => ({ id, type: OverwriteType.Member, allow: PARTICIPANT })),
     { id: botId, type: OverwriteType.Member, allow: BOT },
   ];
-}
-
-const NAME_VARIABLE = /\[([a-z]+\.[a-z_]+)\]/g;
-
-/**
- * A ticket channel's name from the category's template. Discord lowercases
- * names and allows letters, digits, dashes and underscores, so everything else
- * becomes a dash here rather than failing the channel create.
- */
-export function renderChannelName(template: string, values: Record<string, string>, fallback: string): string {
-  const name = template
-    .replace(NAME_VARIABLE, (raw, key: string) => values[key] ?? raw)
-    .normalize("NFKD")
-    .replace(/\p{M}+/gu, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9_-]+/g, "-")
-    .replace(/-{2,}/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 100);
-  return name || fallback;
 }

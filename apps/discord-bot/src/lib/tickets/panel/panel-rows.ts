@@ -16,9 +16,18 @@ const STYLES: Record<PanelButtonStyle, ButtonStyle> = {
   danger: ButtonStyle.Danger,
 };
 
-function singleButton(panel: TicketPanel): ExtraActionRow[] {
+/** The custom ids of a panel's controls. */
+export interface PanelIds {
+  /** The button of a category, or without one the button that asks which. */
+  button: (categorySlug?: string) => string;
+  menu: string;
+}
+
+const OWN_PANEL: PanelIds = { button: (slug) => ticketId(TICKET_IDS.create, slug), menu: TICKET_IDS.pickCategory };
+
+function singleButton(panel: TicketPanel, ids: PanelIds): ExtraActionRow[] {
   const button = new ButtonBuilder()
-    .setCustomId(TICKET_IDS.create)
+    .setCustomId(ids.button())
     .setLabel(panel.buttonLabel)
     .setStyle(STYLES[panel.buttonStyle]);
   if (panel.buttonEmoji) button.setEmoji(panel.buttonEmoji);
@@ -30,12 +39,12 @@ function singleButton(panel: TicketPanel): ExtraActionRow[] {
  * show; with none (or one, where a menu of one would be silly) it falls back
  * to the single button, which answers "not set up yet" on its own.
  */
-export function panelRows(panel: TicketPanel, categories: TicketCategory[]): ExtraActionRow[] {
-  if (panel.layout === "button" || categories.length < 2) return singleButton(panel);
+export function panelRows(panel: TicketPanel, categories: TicketCategory[], ids: PanelIds = OWN_PANEL): ExtraActionRow[] {
+  if (panel.layout === "button" || categories.length < 2) return singleButton(panel, ids);
 
   if (panel.layout === "menu") {
     const select = new StringSelectMenuBuilder()
-      .setCustomId(TICKET_IDS.pickCategory)
+      .setCustomId(ids.menu)
       .setPlaceholder(panel.menuPlaceholder)
       .setMinValues(1)
       .setMaxValues(1)
@@ -55,7 +64,7 @@ export function panelRows(panel: TicketPanel, categories: TicketCategory[]): Ext
     const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
       categories.slice(i, i + BUTTONS_PER_ROW).map((category) => {
         const button = new ButtonBuilder()
-          .setCustomId(ticketId(TICKET_IDS.create, category.slug))
+          .setCustomId(ids.button(category.slug))
           .setLabel(category.name.slice(0, 80))
           .setStyle(STYLES[panel.buttonStyle]);
         if (category.emoji) button.setEmoji(category.emoji);

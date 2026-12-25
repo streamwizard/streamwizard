@@ -1,4 +1,6 @@
 import { TwitchApiBaseClient } from "./base-client";
+import type { ChatterRef } from "./chat";
+import { assertIdCount, listIn, repeatedParams } from "./id-list";
 
 /** Update Chat Settings fields (Helix names). */
 export interface ChatSettingsUpdate {
@@ -95,6 +97,31 @@ export class TwitchModerationClient extends TwitchApiBaseClient {
       { is_active: active },
       { params: { broadcaster_id: this.broadcaster_id, moderator_id: this.broadcaster_id } },
     );
+  }
+
+  /**
+   * Which of these users (at most 100) are a VIP of the channel. Broadcaster's
+   * token with channel:read:vips or channel:manage:vips. Throws when Twitch
+   * doesn't answer or the scope is missing.
+   */
+  getVipsAmong(userIds: string[]): Promise<ChatterRef[]> {
+    return this.usersIn("getVipsAmong", "/channels/vips", userIds);
+  }
+
+  /** Which of these users (at most 100) moderate the channel, like getVipsAmong. Needs moderation:read or channel:manage:moderators. */
+  getModeratorsAmong(userIds: string[]): Promise<ChatterRef[]> {
+    return this.usersIn("getModeratorsAmong", "/moderation/moderators", userIds);
+  }
+
+  private async usersIn(caller: string, list: string, userIds: string[]): Promise<ChatterRef[]> {
+    if (userIds.length === 0) return [];
+    assertIdCount(caller, userIds);
+    // With user ids Twitch answers in one page.
+    const response = await this.clientApi().get<{ data: ChatterRef[] }>(list, {
+      params: { broadcaster_id: this.broadcaster_id, user_id: userIds },
+      paramsSerializer: repeatedParams,
+    });
+    return listIn(caller, response.data);
   }
 
   /** Makes a user a VIP, or takes it away. Needs channel:manage:vips. */

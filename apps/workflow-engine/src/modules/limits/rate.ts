@@ -15,12 +15,13 @@ export type CounterStore = {
   set(key: string, value: string, ...options: string[]): Promise<unknown>;
   get(key: string): Promise<string | null>;
   exists(key: string): Promise<boolean>;
+  del(key: string): Promise<unknown>;
 };
 
 /** How long we remember a message we sent, to ignore it as a trigger. */
 const SENT_MESSAGE_TTL_SECONDS = 5 * 60;
-/** How long we remember that a step's answer got lost. Longer than its retries take. */
-const LOST_ANSWER_TTL_SECONDS = 60 * 60;
+/** How long we remember that a step sent something. As long as its result (runs/step-results): a job that this engine left behind may be picked up hours later. */
+const LOST_ANSWER_TTL_SECONDS = 24 * 60 * 60;
 /** How long we remember that a run was counted. Longer than an event job's retries take. */
 const COUNTED_RUN_TTL_SECONDS = 10 * 60;
 /**
@@ -31,15 +32,18 @@ const COUNTED_RUN_TTL_SECONDS = 10 * 60;
 const CHAIN_WINDOW_SECONDS = 5;
 
 /**
- * A streamer has two budgets of runs per minute, each as large as the plan's
- * `max_runs_per_minute`: one for what people type in chat and one for
- * everything else (raids, subs, redemptions, schedules, the camera). A busy
- * chat reaches its cap in seconds, and that must not cost the streamer their
- * raid; a train of subs must not switch off the chat commands either.
+ * A streamer has three budgets of runs per minute, each as large as the
+ * plan's `max_runs_per_minute`: one for what people type in chat, one for
+ * what they do in the streamer's Discord server, and one for everything else
+ * (raids, subs, redemptions, schedules, the camera). A busy chat reaches its
+ * cap in seconds, and that must not cost the streamer their raid; a train of
+ * subs, or a server full of people pressing one button, must not switch off
+ * the chat commands either.
  */
-export type RunBudget = "chat" | "events";
+export type RunBudget = "chat" | "discord" | "events";
 
 export function runBudget(eventType: NeutralEvent["type"]): RunBudget {
+  if (eventType.startsWith("discord.")) return "discord";
   // A message AutoMod holds was typed in chat too.
   return eventType === "stream.chat_message" || eventType === "stream.automod_hold" ? "chat" : "events";
 }
@@ -71,11 +75,12 @@ export function createRateLimits(store: CounterStore, now: () => number = Date.n
     /**
      * Called after our own chat send: the message can't start a workflow
      * (loop guard), and chat in this channel for the next few seconds counts
-     * one level deeper than the run that sent it.
+     * one level deeper than the run that sent it. `chatterId`: who started that
+     * run (null when no chatter did, like a raid). `step`: the idempotency key
+     * of the step that sent it.
      */
-    /** `chatterId`: who started the run that sent it (null when no chatter did, like a raid). */
-    async rememberSentMessage(messageId: string, broadcasterId: string, chainDepth: number, chatterId: string | null): Promise<void> {
-      await store.set(`wf:sent:${messageId}`, "1", "EX", String(SENT_MESSAGE_TTL_SECONDS));
+    async rememberSentMessage(messageId: string, broadcasterId: string, chainDepth: number, chatterId: string | null, step: string): Promise<void> {
+      await store.set(`wf:sent:${messageId}`, step, "EX", String(SENT_MESSAGE_TTL_SECONDS));
       if (chatterId) await store.set(`wf:lastsend:${broadcasterId}:${chatterId}`, String(chainDepth), "EX", String(CHAIN_WINDOW_SECONDS));
     },
 
@@ -94,13 +99,15 @@ export function createRateLimits(store: CounterStore, now: () => number = Date.n
     },
 
     /**
-     * A message we sent whose answer got lost: the bot saw one with this text
-     * come by (sent-chat), and it isn't one we already know as ours. Null when
-     * it isn't in chat.
+     * The message this step sent before it could say so: the bot saw one with
+     * this text come by (sent-chat), and it isn't one we know from another
+     * step. Null when it isn't in chat.
      */
-    async findSentChat(broadcasterId: string, senderId: string, text: string): Promise<string | null> {
+    async findSentChat(broadcasterId: string, senderId: string, text: string, step: string): Promise<string | null> {
       const messageId = await store.get(sentChatKey(broadcasterId, senderId, text));
-      return messageId !== null && !(await store.exists(`wf:sent:${messageId}`)) ? messageId : null;
+      if (messageId === null) return null;
+      const sentBy = await store.get(`wf:sent:${messageId}`);
+      return sentBy === null || sentBy === step ? messageId : null;
     },
 
     lostAnswers: {
@@ -110,6 +117,9 @@ export function createRateLimits(store: CounterStore, now: () => number = Date.n
       },
       async save(key: string, sentAt: number): Promise<void> {
         await store.set(`wf:lost:${key}`, String(sentAt), "EX", String(LOST_ANSWER_TTL_SECONDS));
+      },
+      async forget(key: string): Promise<void> {
+        await store.del(`wf:lost:${key}`);
       },
     },
 

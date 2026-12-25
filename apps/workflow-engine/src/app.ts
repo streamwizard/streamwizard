@@ -7,6 +7,7 @@ import { reportError } from "@repo/sentry";
 import { createReportThrottle } from "@repo/sentry/throttle";
 import { supabase } from "@repo/supabase";
 import { applyOverlayItemLiveOp } from "@repo/supabase/queries/overlays/live-states";
+import { findLinkedViewer } from "@repo/supabase/queries/discord/servers/viewers";
 import { getIngestSessionRoute, getLastIngestStatsAt } from "@repo/supabase/queries/ingest/ingest";
 import { getWorkflowPlayerSceneId } from "@repo/supabase/queries/overlays/workflow-players";
 import { usersWithActiveSubscription } from "@repo/supabase/queries/subscriptions/subscriptions";
@@ -43,6 +44,7 @@ import { createExecutor } from "@/modules/runs/executor";
 import { createStepsWorker } from "@/modules/runs/worker";
 import { createCheckedDefinitions } from "@/modules/definitions/checked";
 import { createStepResults } from "@/modules/runs/step-results";
+import { createDiscordServices } from "@/modules/steps/discord/services";
 import { getHandler } from "@/modules/steps/registry";
 import type { OverlayDelivery } from "@/modules/steps/types";
 import { executeDiscordWebhook } from "@repo/discord-api";
@@ -152,6 +154,7 @@ export function createApp() {
       create: (wait) => createWorkflowWait(supabase, wait),
       keepJob: (waitId, job, seconds) => keepWaitingJob(redis, waitId, job, seconds),
       claimTimeout: (waitId) => claimTimeout(waitDeps, waitId),
+      linkedViewer: (userId, account) => findLinkedViewer(supabase, userId, account),
     },
     maxSteps: async (userId) => (await limits.forUser(userId)).max_steps_per_workflow,
     logStep: (line) => logWorkflowRunStep(supabase, line),
@@ -163,10 +166,11 @@ export function createApp() {
     counts,
     services: {
       twitch,
-      rememberSentMessage: (id, broadcasterId, depth, chatterId) => rate.rememberSentMessage(id, broadcasterId, depth, chatterId),
-      findSentChat: (broadcasterId, senderId, text) => rate.findSentChat(broadcasterId, senderId, text),
+      rememberSentMessage: rate.rememberSentMessage,
+      findSentChat: rate.findSentChat,
       lostAnswers: rate.lostAnswers,
       discordWebhook: executeDiscordWebhook,
+      discord: env.DISCORD_BOT_TOKEN ? createDiscordServices(supabase, env.DISCORD_BOT_TOKEN) : null,
       // Above the node's own 5 s, so it has answered (or given up) before we do.
       obs: (userId, commands) => sendObsCommands(userId, commands, { deadlineMs: 10_000 }),
       overlay: {

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { createMessage } from "./model";
 import { BLANK_EMBED_PRESET } from "./presets";
-import { CORE_VARIABLES, findUnknownVariables, replaceVariables, resolveMessage, sampleValues, tokenize } from "./variables";
+import { CORE_VARIABLES, findUnknownVariables, placeholderFor, replaceVariables, resolveMessage, sampleValues, tokenize } from "./variables";
 
 describe("tokenize", () => {
   test("splits text and placeholders in order", () => {
@@ -42,6 +42,32 @@ describe("replaceVariables", () => {
 
   test("an empty value replaces the placeholder", () => {
     expect(replaceVariables("a[x.y]b", { "x.y": "" })).toBe("ab");
+  });
+});
+
+describe("short variables", () => {
+  test("count only where the feature has them", () => {
+    const text = "{title} by {who} [server.name]";
+    expect(tokenize(text).map((s) => s.type)).toEqual(["text", "variable"]);
+    expect(tokenize(text, ["server.name"]).map((s) => s.type)).toEqual(["text", "variable"]);
+    expect(tokenize(text, ["title"])).toEqual([
+      { type: "variable", key: "title", raw: "{title}" },
+      { type: "text", value: " by " },
+      { type: "variable", key: "who", raw: "{who}" },
+      { type: "text", value: " " },
+      { type: "variable", key: "server.name", raw: "[server.name]" },
+    ]);
+  });
+
+  test("fill in, and a name every object has stays as typed", () => {
+    expect(replaceVariables("{title}! {who} {constructor} { title }", { title: "Hi" })).toBe("Hi! {who} {constructor} { title }");
+    expect(replaceVariables("{title}", { "server.name": "SW" })).toBe("{title}");
+  });
+
+  test("a typo is found, and named the way it was typed", () => {
+    expect(findUnknownVariables("{title} {titel} [a.b]", ["title"])).toEqual(["titel", "a.b"]);
+    expect(findUnknownVariables("{titel}", ["server.name"])).toEqual([]);
+    expect(["title", "server.name"].map(placeholderFor)).toEqual(["{title}", "[server.name]"]);
   });
 });
 

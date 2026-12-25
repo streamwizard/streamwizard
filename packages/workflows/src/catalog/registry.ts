@@ -1,6 +1,9 @@
 import type { NeutralEventType } from "../events/types";
 import { CAMERA_STEPS } from "./camera";
 import { DISCORD_STEPS } from "./discord";
+import { DISCORD_MEMBER_STEPS } from "./discord-members";
+import { DISCORD_MESSAGE_STEPS } from "./discord-messages";
+import { DISCORD_TRIGGERS } from "./discord-triggers";
 import { FLOW_STEPS } from "./flow";
 import { OBS_STEPS } from "./obs";
 import { OVERLAY_STEPS } from "./overlay";
@@ -17,9 +20,9 @@ import { TWITCH_AUTOMOD_STEPS } from "./twitch-automod";
 import { TWITCH_BAN_STEPS } from "./twitch-bans";
 import { TWITCH_LOOKUP_STEPS } from "./twitch-lookups";
 import { TWITCH_SCHEDULE_STEPS } from "./twitch-schedule";
-import type { StepDef, StepKind, StepProduct, StepProvider, TriggerDef } from "./types";
+import { isFieldShown, type StepDef, type StepKind, type StepProduct, type StepProvider, type TriggerDef } from "./types";
 
-const ALL_STEPS: readonly StepDef[] = [...TWITCH_STEPS, ...TWITCH_STREAM_STEPS, ...TWITCH_CHANNEL_STEPS, ...TWITCH_LIVE_STEPS, ...TWITCH_VIEWER_STEPS, ...TWITCH_MODERATION_STEPS, ...TWITCH_BAN_STEPS, ...TWITCH_AUTOMOD_STEPS, ...TWITCH_REWARD_STEPS, ...TWITCH_ACCOUNT_STEPS, ...TWITCH_SCHEDULE_STEPS, ...TWITCH_LOOKUP_STEPS, ...DISCORD_STEPS, ...OVERLAY_STEPS, ...OBS_STEPS, ...CAMERA_STEPS, ...FLOW_STEPS, ...SCHEDULE_STEPS];
+const ALL_STEPS: readonly StepDef[] = [...TWITCH_STEPS, ...TWITCH_STREAM_STEPS, ...TWITCH_CHANNEL_STEPS, ...TWITCH_LIVE_STEPS, ...TWITCH_VIEWER_STEPS, ...TWITCH_MODERATION_STEPS, ...TWITCH_BAN_STEPS, ...TWITCH_AUTOMOD_STEPS, ...TWITCH_REWARD_STEPS, ...TWITCH_ACCOUNT_STEPS, ...TWITCH_SCHEDULE_STEPS, ...TWITCH_LOOKUP_STEPS, ...DISCORD_STEPS, ...DISCORD_TRIGGERS, ...DISCORD_MESSAGE_STEPS, ...DISCORD_MEMBER_STEPS, ...OVERLAY_STEPS, ...OBS_STEPS, ...CAMERA_STEPS, ...FLOW_STEPS, ...SCHEDULE_STEPS];
 const BY_TYPE = new Map(ALL_STEPS.map((step) => [step.type, step]));
 
 export function getStep(type: string): StepDef | undefined {
@@ -51,8 +54,15 @@ export function triggerNeeded(step: StepDef): string {
   return `Only works when ${names.join(" or ")} starts the workflow.`;
 }
 
-/** The paid product this step needs that isn't in `products`, or null. */
+/** The product this step needs that isn't in `products`, or null. */
 export function missingProduct(step: StepDef, products: readonly string[]): StepProduct | null {
   const product = step.kind === "condition" ? undefined : step.requires?.product;
   return product && !products.includes(product) ? product : null;
+}
+
+/** Every product a step needs with these settings: its own, and the one of a choice in them ("Wait for" a button press). */
+export function productsFor(step: StepDef, config: Record<string, unknown>): StepProduct[] {
+  const own = step.kind === "condition" ? undefined : step.requires?.product;
+  const chosen = step.fields.flatMap((field) => (isFieldShown(field, config, step) ? (field.options ?? []).filter((option) => option.value === config[field.key]) : []));
+  return [...new Set([own, ...chosen.map((option) => option.product)].filter((product) => product !== undefined))];
 }

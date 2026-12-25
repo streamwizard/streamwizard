@@ -1,9 +1,12 @@
+import { isSnowflake } from "@repo/schemas/ids";
+
 // What a button can do. A link button opens a web address and needs nothing
 // from the bot. An action button runs one of the actions below: the builder
 // offers them by key, the bot has a handler for every key
 // (apps/discord-bot/src/lib/built-buttons.ts), so an admin can only pick
 // something the bot knows how to answer. A new action is a row here plus its
-// handler.
+// handler. A role button gives a role and a workflow button starts a workflow;
+// the builder only offers those two where the app has roles or workflows to pick.
 
 export interface ButtonActionDefinition {
   key: string;
@@ -42,17 +45,56 @@ export const BUTTON_STYLES = ["primary", "secondary", "success", "danger"] as co
 export type ButtonStyle = (typeof BUTTON_STYLES)[number];
 
 /** Discord's numbers for button styles. Link buttons are always 5. */
-export const API_BUTTON_STYLE: Record<ButtonStyle | "link", number> = { primary: 1, secondary: 2, success: 3, danger: 4, link: 5 };
+export const API_BUTTON_STYLE = { primary: 1, secondary: 2, success: 3, danger: 4, link: 5 } as const satisfies Record<ButtonStyle | "link", number>;
 
-// custom_id of an action button: "built:<action>:<button id>". The button id
-// keeps two buttons with the same action in one message apart, which Discord
-// insists on. It survives bot restarts: the handler needs nothing but the id.
-const CUSTOM_ID_PREFIX = "built";
+// Discord's custom_id, the text a press sends back. It holds everything the
+// bot needs, so a button keeps working after a restart:
+//
+//   built:<action>:<button id>
+//   built:role:<button id>:<role id>
+//   wf:<button id>:<name>
+//
+// The button id keeps two buttons that do the same apart, which Discord
+// insists on in one message. A button id is at most 64 characters (schema.ts),
+// so each of these fits.
+const BUILT_PREFIX = "built";
+const ROLE_ACTION = "role";
+const WORKFLOW_PREFIX = "wf";
 
-export const buttonCustomId = (action: string, buttonId: string): string => `${CUSTOM_ID_PREFIX}:${action}:${buttonId}`;
+export const CUSTOM_ID_MAX = 100;
 
-/** The action a pressed button asks for. Null when the button isn't one of ours. */
+/** What is left for the name when the button id is as long as it can be. */
+export const WORKFLOW_BUTTON_NAME_MAX = 32;
+
+export const buttonCustomId = (action: string, buttonId: string): string => `${BUILT_PREFIX}:${action}:${buttonId}`;
+
+/** The action a pressed button asks for. Null when it isn't an action button of ours. */
 export function parseButtonCustomId(customId: string): { action: string } | null {
   const [prefix, action] = customId.split(":");
-  return prefix === CUSTOM_ID_PREFIX && action ? { action } : null;
+  return prefix === BUILT_PREFIX && action && action !== ROLE_ACTION ? { action } : null;
+}
+
+/** A name both the button and the workflow can hold: one line, no spaces around it, short enough for the custom id. */
+export const isWorkflowButtonName = (name: string): boolean =>
+  name.length > 0 && name.length <= WORKFLOW_BUTTON_NAME_MAX && name === name.trim() && !/\p{Cc}/u.test(name);
+
+const isButtonId = (value: string | undefined): value is string => value !== undefined && /^[^:]{1,64}$/.test(value);
+
+export const roleButtonCustomId = (buttonId: string, roleId: string): string => `${BUILT_PREFIX}:${ROLE_ACTION}:${buttonId}:${roleId}`;
+
+/** The role a pressed button is about. Null when it isn't a whole role button id. */
+export function parseRoleButtonId(customId: string): { buttonId: string; roleId: string } | null {
+  const [prefix, action, buttonId, roleId, ...rest] = customId.split(":");
+  if (prefix !== BUILT_PREFIX || action !== ROLE_ACTION || rest.length > 0) return null;
+  return isButtonId(buttonId) && isSnowflake(roleId) ? { buttonId, roleId } : null;
+}
+
+export const workflowButtonCustomId = (buttonId: string, name: string): string => `${WORKFLOW_PREFIX}:${buttonId}:${name}`;
+
+/** The name a pressed workflow button carries, colons in it included. Null when it isn't a whole workflow button id. */
+export function parseWorkflowButtonId(customId: string): { buttonId: string; name: string } | null {
+  const [prefix, buttonId, ...nameParts] = customId.split(":");
+  const name = nameParts.join(":");
+  if (prefix !== WORKFLOW_PREFIX || customId.length > CUSTOM_ID_MAX) return null;
+  return isButtonId(buttonId) && isWorkflowButtonName(name) ? { buttonId, name } : null;
 }

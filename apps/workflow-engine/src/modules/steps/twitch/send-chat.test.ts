@@ -19,7 +19,7 @@ describe("send chat message", () => {
     const rememberSentMessage = async (...args: unknown[]) => void remembered.push(args);
     const result = await sendChatHandler.run({ config, scope, ctx, services: { ...services, rememberSentMessage } });
     expect(sent).toEqual(["Welcome SampleViewer!"]);
-    expect(remembered).toEqual([["m1", BROADCASTER, 0, null]]);
+    expect(remembered).toEqual([["m1", BROADCASTER, 0, null, "x"]]);
     expect(result).toEqual({ ok: true, message: "Sent a chat message", outputs: { messageId: "m1" } });
   });
 

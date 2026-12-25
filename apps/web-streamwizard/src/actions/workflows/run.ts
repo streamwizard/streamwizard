@@ -17,6 +17,9 @@ import { type AuthContext, tryAuthContext } from "@/lib/auth";
 import { track } from "@/lib/tracking/track";
 import { countLookup } from "@/lib/twitch/lookup-limits";
 import { checkWorkflow, requestTestRun } from "@/lib/workflows/persist";
+import { TEST_CHANNEL, testNeedsChannel } from "@/lib/workflows/try-it-channel";
+import { withDiscordNames } from "@/server/workflows/discord-names";
+import { discordTestEvent } from "@/server/workflows/discord-test";
 
 const SIGNED_OUT = "Your session ran out. Refresh the page and sign in again.";
 
@@ -56,14 +59,21 @@ function triggerOf(definition: WorkflowDefinition): { trigger: TriggerDef; confi
   return { trigger, config: node.config };
 }
 
-/**
- * The event a Try it runs on: the trigger's sample with the streamer standing
- * in for the viewer, their edited values in place, and every typed name
- * swapped for that real Twitch account.
- */
-async function testRun(ctx: AuthContext, definition: WorkflowDefinition, values: TryItValues): Promise<TestRun> {
+/** The trigger's sample with the streamer standing in for whoever did it. In Discord it also happens in their own server. */
+async function sampleEvent(ctx: AuthContext, definition: WorkflowDefinition, channelId: string): Promise<TestRun> {
   const { trigger, config } = triggerOf(definition);
-  const sample = tryItEvent(trigger.sample, config, streamerRef(ctx));
+  if (trigger.provider !== "discord") return { trigger, event: tryItEvent(trigger.sample, config, streamerRef(ctx)) };
+  if (!channelId && testNeedsChannel(definition)) throw new ActionError("Pick the channel this test happens in first.");
+  return { trigger, event: await discordTestEvent(ctx.user.id, streamerRef(ctx), trigger, { config, channelId }) };
+}
+
+/**
+ * The event a Try it runs on: the sample with the streamer's edited values in
+ * place, and every typed name swapped for that real Twitch account.
+ */
+async function testRun(ctx: AuthContext, definition: WorkflowDefinition, testValues: TryItValues): Promise<TestRun> {
+  const { [TEST_CHANNEL]: channelId = "", ...values } = testValues;
+  const { trigger, event: sample } = await sampleEvent(ctx, definition, String(channelId));
   const edited = applySampleValues(trigger, sample, values);
   if (!edited.ok) throw new ActionError(edited.message);
   let event = edited.event;
@@ -83,8 +93,8 @@ function parseTryArgs(workflowId: string, testValues: unknown): { id: string; va
 
 /** The builder's unsaved edits, passing the same checks as a save. */
 async function checkedDraft(ctx: AuthContext, rawDraft: unknown): Promise<WorkflowDefinition> {
-  const { result } = await checkWorkflow(ctx, rawDraft);
-  if (!result.ok || !result.definition) throw new ActionError(result.issues[0]?.message ?? "Finish the steps marked in red first.");
+  const { result, check } = await checkWorkflow(ctx, rawDraft);
+  if (check.issues.length > 0 || !result.definition) throw new ActionError(check.issues[0]?.message ?? "Finish the steps marked in red first.");
   return result.definition;
 }
 
@@ -105,7 +115,7 @@ export async function previewTryWorkflow(
   try {
     const definition = rawDraft === undefined ? await savedDefinition(ctx, args.id) : await checkedDraft(ctx, rawDraft);
     const { trigger, event } = await testRun(ctx, definition, args.values);
-    return { actions: previewTryIt(definition, trigger, event), error: null };
+    return { actions: await withDiscordNames(ctx.user.id, definition, previewTryIt(definition, trigger, event)), error: null };
   } catch (error) {
     return { actions: [], error: toActionError(error, "workflows.try_preview", "Couldn't check this test. Try again in a minute.") };
   }
@@ -114,7 +124,7 @@ export async function previewTryWorkflow(
 /**
  * "Try it": runs the saved version now on a sample event, with the streamer's
  * own test values in it when given. A typed name is that real Twitch account.
- * Its actions are real; chat messages are tagged [test].
+ * Its actions are real; messages are tagged [test].
  */
 export async function tryWorkflow(workflowId: string, testValues: unknown = {}): Promise<{ success: boolean; error: string | null }> {
   const ctx = await tryAuthContext();
@@ -150,7 +160,7 @@ export async function previewReplay(runId: string): Promise<{ actions: PreviewAc
   try {
     const { workflowId, event } = await pastRun(ctx, runId);
     const definition = await savedDefinition(ctx, workflowId);
-    return { actions: previewTryIt(definition, triggerOf(definition).trigger, event), error: null };
+    return { actions: await withDiscordNames(ctx.user.id, definition, previewTryIt(definition, triggerOf(definition).trigger, event)), error: null };
   } catch (error) {
     return { actions: [], error: toActionError(error, "workflows.replay_preview", "Couldn't check that run. Try again in a minute.") };
   }

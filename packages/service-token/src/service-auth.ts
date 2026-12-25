@@ -1,6 +1,6 @@
 import { readBearerToken } from "./bearer";
 import { createServiceTokenVerifier, type ServiceTokenClaims } from "./index";
-import type { ServiceAudience, ServiceName, ServiceScope } from "./policy";
+import { TARGET_CLAIM, type ServiceAudience, type ServiceName, type ServiceScope } from "./policy";
 import type { ServiceJwk } from "./signing-jwk";
 
 // The receiving side of service tokens, for one service: ws-server, rest-api
@@ -21,8 +21,18 @@ export interface ServiceAuthConfig {
 export interface ServiceAuth {
   /** False when this environment has no service keys, so no action can be authorized. */
   configured(scope: ServiceScope): boolean;
-  /** Checks `Authorization: Bearer <service token>` for one action. Never throws. */
-  authorize(header: string | null | undefined, scope: ServiceScope): Promise<ServiceAuthResult>;
+  /**
+   * Checks `Authorization: Bearer <service token>` for one action. Never throws.
+   * `target` is the server or the viewer the request is about, for the scopes in
+   * TARGET_CLAIM: the token has to name the same one, and a request that names
+   * none is refused.
+   */
+  authorize(header: string | null | undefined, scope: ServiceScope, target?: string): Promise<ServiceAuthResult>;
+}
+
+function namesTarget(claims: ServiceTokenClaims, scope: ServiceScope, target: string | undefined): boolean {
+  const claim = TARGET_CLAIM[scope];
+  return claim === undefined || (target !== undefined && claims[claim] === target);
 }
 
 export function createServiceAuth(config: ServiceAuthConfig): ServiceAuth {
@@ -31,12 +41,13 @@ export function createServiceAuth(config: ServiceAuthConfig): ServiceAuth {
   return {
     configured: () => verify !== null,
 
-    async authorize(header, scope) {
+    async authorize(header, scope, target) {
       const token = readBearerToken(header) ?? "";
       if (!token) return { ok: false, reason: "missing" };
       if (!verify) return { ok: false, reason: "invalid" };
       try {
         const { service, claims } = await verify(token, scope);
+        if (!namesTarget(claims, scope, target)) return { ok: false, reason: "invalid" };
         return { ok: true, service, claims };
       } catch {
         return { ok: false, reason: "invalid" };

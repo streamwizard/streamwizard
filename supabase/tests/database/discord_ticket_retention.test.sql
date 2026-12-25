@@ -59,8 +59,9 @@ SELECT is((SELECT count(*)::int FROM public.discord_ticket_answers WHERE ticket_
 SELECT is((SELECT count(*)::int FROM public.discord_ticket_members WHERE ticket_id = '53000000-0000-4000-8000-000000000101'), 0, 'the added members are gone');
 SELECT results_eq($$SELECT subject, description, references_message_url FROM public.discord_tickets WHERE id = '53000000-0000-4000-8000-000000000101'$$,
   $$VALUES ('Removed'::text, ''::text, NULL::text)$$, 'the subject, the description and the linked message are gone');
-SELECT results_eq($$SELECT opener_discord_user_id, opener_name, opener_user_id FROM public.discord_tickets WHERE id = '53000000-0000-4000-8000-000000000101'$$,
-  $$VALUES ('deleted'::text, 'Removed'::text, NULL::uuid)$$, 'the opener is no longer named');
+SELECT results_eq($$SELECT opener_discord_user_id, opener_name, opener_user_id, form_discord_user_id, form_user_id
+  FROM public.discord_tickets WHERE id = '53000000-0000-4000-8000-000000000101'$$,
+  $$VALUES ('deleted'::text, 'Removed'::text, NULL::uuid, NULL::text, NULL::uuid)$$, 'the opener is no longer named, and neither is whose form it was');
 SELECT results_eq($$SELECT close_reason, feedback_comment, close_requested_by FROM public.discord_tickets WHERE id = '53000000-0000-4000-8000-000000000101'$$,
   $$VALUES (NULL::text, NULL::text, NULL::text)$$, 'the close reason, the feedback comment and who asked to close are gone');
 SELECT isnt((SELECT transcript_purged_at FROM public.discord_tickets WHERE id = '53000000-0000-4000-8000-000000000101'), NULL, 'the purge is stamped');
@@ -82,8 +83,9 @@ SELECT results_eq($$SELECT right(t.id::text, 1), t.subject, t.description, t.ope
   $$VALUES ('2'::text, 'My overlay is broken'::text, 'It shows my address'::text, '953000000000000a1'::text, 'sw530_opener'::text, 'Thanks, quick help'::text),
            ('3', 'My overlay is broken', 'It shows my address', '953000000000000a1', 'sw530_opener', 'Thanks, quick help')$$,
   'a ticket closed 11 months ago and an open ticket keep their text and their opener');
-SELECT is((SELECT count(*)::int FROM public.discord_tickets WHERE guild_id = '9530000000000000g1' AND opener_user_id IS NOT NULL), 2,
-  'and their link to the account');
+SELECT is((SELECT count(*)::int FROM public.discord_tickets WHERE guild_id = '9530000000000000g1' AND opener_user_id IS NOT NULL
+    AND form_user_id IS NOT NULL AND form_discord_user_id = '953000000000000a1'), 2,
+  'and their link to the account, for the form too');
 SELECT is((SELECT count(*)::int FROM public.discord_ticket_messages m JOIN public.discord_tickets t ON t.id = m.ticket_id
   WHERE t.guild_id = '9530000000000000g1'), 2, 'their messages stay');
 SELECT is((SELECT (SELECT count(*) FROM public.discord_ticket_events e WHERE e.ticket_id = t.id)

@@ -26,6 +26,11 @@ const schema = z.object({
   TWITCH_CLIENT_ID: z.string().min(1),
   TWITCH_CLIENT_SECRET: z.string().min(1),
 
+  // The Discord bot's token (@repo/discord-api reads it): posting, roles, threads
+  // and events in the streamers' own Discord servers. Without it those steps
+  // fail with a sentence that says so, and everything else works.
+  DISCORD_BOT_TOKEN: z.string().min(1).optional(),
+
   // ws-server: overlay commands and Try it progress go out through
   // /internal/broadcast; Try it requests and "workflow changed" pushes come in
   // on a consumer socket. Without both, overlay steps are skipped and Try it is off;

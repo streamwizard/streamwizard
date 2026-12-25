@@ -1,7 +1,8 @@
-import { fitsTrigger, getStep, missingProduct, triggerNeeded } from "../catalog/registry";
-import { STEP_PRODUCTS, type StepDef, type TriggerDef } from "../catalog/types";
+import { fitsTrigger, getStep, productsFor, triggerNeeded } from "../catalog/registry";
+import { type FieldInput, isFieldShown, STEP_PRODUCTS, type StepDef, type TriggerDef } from "../catalog/types";
 import { conditionFields, conditionLeaves, type Condition, isFinishedCheck } from "../conditions/evaluate";
 import { templatePaths } from "../variables/resolve";
+import { discordProblems } from "./discord-checks";
 import { branchesOf, isBranching, isCountedStep } from "./graph";
 import { type WorkflowDefinition, WorkflowDefinitionSchema } from "./schema";
 import { settingProblems } from "./setting-problems";
@@ -28,7 +29,8 @@ export type ValidationIssueCode =
   | "unreachable"
   | "cycle"
   | "too_many_steps"
-  | "unknown_variable";
+  | "unknown_variable"
+  | "wrong_value";
 
 /** `field`: the setting it is about, so the panel shows it even when it wouldn't otherwise. */
 export type ValidationIssue = { code: ValidationIssueCode; message: string; nodeId?: string; field?: string };
@@ -38,7 +40,7 @@ export type ValidationLimits = {
   /** Null or undefined: every step type is allowed. */
   allowedStepTypes?: readonly string[] | null;
   /**
-   * The paid products the owner has ("cloud_obs"). Unset: not checked (the engine's
+   * The products the owner has ("cloud_obs"). Unset: not checked (the engine's
    * check of a whole version; it skips just the step instead).
    */
   products?: readonly string[];
@@ -90,6 +92,9 @@ function mediaLinks(step: StepDef, config: Record<string, unknown>): string[] {
   return links.filter((url) => url !== "");
 }
 
+/** The inputs whose text can hold values (@), besides the ones that hold a value inside something bigger. */
+const VALUE_INPUTS: ReadonlySet<FieldInput> = new Set(["template", "user", "discord_user", "discord_channel", "discord_message", "discord_ping"]);
+
 /** Every condition a step's settings hold: "Only if", each path of "Choose a path", and a trigger's own filter (not a panel field). */
 function conditionsIn(step: StepDef, config: Record<string, unknown>): Condition[] {
   const conditions: Condition[] = [];
@@ -107,10 +112,12 @@ function conditionsIn(step: StepDef, config: Record<string, unknown>): Condition
 function variablesUsed(step: StepDef, config: Record<string, unknown>): string[] {
   const used = conditionsIn(step, config).flatMap(conditionFields);
   for (const field of step.fields) {
+    // What a hidden setting still holds from before does nothing, and the streamer couldn't find it to change it.
+    if (!isFieldShown(field, config, step)) continue;
     const value = config[field.key];
-    if ((field.input === "template" || field.input === "user") && typeof value === "string") used.push(...templatePaths(value));
-    // Every text in an embed is a template.
-    if (field.input === "discord_embed" && value && typeof value === "object") used.push(...templatePathsDeep(value));
+    if (VALUE_INPUTS.has(field.input) && typeof value === "string") used.push(...templatePaths(value));
+    // Every text in an embed and on a button is a template.
+    if (field.input === "discord_embed" || field.input === "discord_buttons") used.push(...templatePathsDeep(value));
   }
   return used;
 }
@@ -159,6 +166,8 @@ export function validateDefinition(raw: unknown, limits: ValidationLimits): Vali
   }
   const def = parsed.data;
   const steps = new Map<string, StepDef>();
+  /** The steps whose settings passed their own schema. */
+  const sound = new Set<string>();
   const ids = new Set<string>();
   const allowed = limits.allowedStepTypes ? new Set(limits.allowedStepTypes) : null;
 
@@ -174,7 +183,7 @@ export function validateDefinition(raw: unknown, limits: ValidationLimits): Vali
     if (allowed && !allowed.has(node.type)) {
       issues.push({ code: "step_not_allowed", message: `"${step.label}" isn't part of your plan.`, nodeId: node.id });
     }
-    const product = limits.products && missingProduct(step, limits.products);
+    const product = limits.products && productsFor(step, node.config).find((needed) => !limits.products?.includes(needed));
     if (product) {
       issues.push({ code: "step_not_allowed", message: `"${step.label}": This step comes with ${STEP_PRODUCTS[product]}.`, nodeId: node.id });
     }
@@ -185,6 +194,7 @@ export function validateDefinition(raw: unknown, limits: ValidationLimits): Vali
       }
       return node;
     }
+    sound.add(node.id);
     return { ...node, config: config.data as Record<string, unknown> };
   });
   const definition: WorkflowDefinition = { ...def, nodes };
@@ -260,12 +270,17 @@ export function validateDefinition(raw: unknown, limits: ValidationLimits): Vali
     issues.push({ code: "unknown_variable", message, nodeId: node.id });
   }
 
-  const choices = new Map(listVariables(definition).map((v) => [v.path, v.options]));
+  const variables = new Map(every.map((v) => [v.path, v]));
   for (const node of nodes) {
     const step = steps.get(node.id);
     if (!step) continue;
+    if (sound.has(node.id)) {
+      for (const problem of discordProblems(node, { step, def: definition, variables })) {
+        issues.push({ code: "wrong_value", nodeId: node.id, ...problem, message: `"${step.label}": ${problem.message}` });
+      }
+    }
     const checks = conditionsIn(step, node.config).flatMap(conditionLeaves);
-    if (checks.some((check) => !isFinishedCheck(check, choices.get(check.field)))) {
+    if (checks.some((check) => !isFinishedCheck(check, variables.get(check.field)?.options))) {
       issues.push({
         code: "unfinished_check",
         message: `"${step.label}" has a check with nothing to compare with. Fill it in, or pick "is empty" or "has a value".`,

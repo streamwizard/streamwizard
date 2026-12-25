@@ -89,6 +89,24 @@ describe("working hours in a zone", () => {
     expect(nextOpening(amsterdam, new Date("2026-10-24T12:00:00.000Z"))?.toISOString()).toBe("2026-10-26T08:00:00.000Z");
   });
 
+  test("nextOpening doesn't skip a day that is shorter or longer", () => {
+    const sundays: WorkingHours = { timezone: "Europe/Amsterdam", days: { ...emptyWorkingHours().days, sun: [{ start: "18:00", end: "22:00" }] } };
+    // Saturday 23:30 local, with 23 hours in the Sunday that follows.
+    expect(nextOpening(sundays, new Date("2027-03-27T22:30:00.000Z"))?.toISOString()).toBe("2027-03-28T16:00:00.000Z");
+    // Sunday 00:30 local, after which the day has 25 hours.
+    expect(nextOpening(sundays, new Date("2027-10-30T22:30:00.000Z"))?.toISOString()).toBe("2027-10-31T17:00:00.000Z");
+    // The same Sunday after closing time: a week later.
+    expect(nextOpening(sundays, new Date("2027-10-31T21:30:00.000Z"))?.toISOString()).toBe("2027-11-07T17:00:00.000Z");
+  });
+
+  test("nextOpening says when the clock jumps, for an opening time it skips in spring", () => {
+    const from = (timezone: string): WorkingHours => ({ timezone, days: { ...emptyWorkingHours().days, sun: [{ start: "02:30", end: "10:00" }] } });
+    // From 02:00 to 03:00 local at 01:00Z.
+    expect(nextOpening(from("Europe/Amsterdam"), new Date("2027-03-27T22:30:00.000Z"))?.toISOString()).toBe("2027-03-28T01:00:00.000Z");
+    // And west of Greenwich, at 07:00Z.
+    expect(nextOpening(from("America/New_York"), new Date("2027-03-13T22:30:00.000Z"))?.toISOString()).toBe("2027-03-14T07:00:00.000Z");
+  });
+
   test("discordRelative renders the R timestamp", () => {
     expect(discordRelative(new Date(1_700_000_000_500))).toBe("<t:1700000000:R>");
   });

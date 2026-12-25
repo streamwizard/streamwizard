@@ -2,8 +2,9 @@ import { reportError } from "@repo/sentry";
 import { createReportThrottle } from "@repo/sentry/throttle";
 import { STREAMWIZARD_BOT_USER_ID, type TwitchApi } from "@repo/twitch-api";
 import { twitchSendChat } from "@repo/workflows/catalog/twitch";
+import { SENT_CHAT_TTL_SECONDS } from "@repo/workflows/sent-chat";
 import { defineHandler, StepError } from "../types";
-import { helixStatus, isNotAllowed, twitchFailure } from "./errors";
+import { helixStatus, isNotAllowed, MaybeDoneError, twitchFailure } from "./errors";
 import { sendOnce } from "./once";
 import { stepText } from "./text";
 
@@ -20,8 +21,10 @@ export const sendChatHandler = defineHandler(twitchSendChat, async ({ config, sc
     result = await sendOnce(
       { ctx, services },
       {
-        find: async (): Promise<SentMessage | null> => {
-          const messageId = await services.findSentChat(ctx.broadcasterId, senderId, message);
+        find: async (sentAt): Promise<SentMessage | null> => {
+          const messageId = await services.findSentChat(ctx.broadcasterId, senderId, message, ctx.idempotencyKey);
+          // What came by in chat is only kept for so long: after that, not finding it says nothing.
+          if (messageId === null && Date.now() - sentAt > SENT_CHAT_TTL_SECONDS * 1000) throw new MaybeDoneError();
           return messageId === null ? null : { message_id: messageId, is_sent: true, drop_reason: null };
         },
         send: async () => (await services.twitch(ctx.broadcasterId).chat.sendMessage({ message, sender: config.sendAs })).data[0],
@@ -44,7 +47,7 @@ export const sendChatHandler = defineHandler(twitchSendChat, async ({ config, sc
   // Our own message must not trigger a workflow again (loop guard). It is in
   // chat by now, so a failure here must not fail the step: a retry would send it twice.
   try {
-    await services.rememberSentMessage(result.message_id, ctx.broadcasterId, ctx.chainDepth, ctx.chatterId);
+    await services.rememberSentMessage(result.message_id, ctx.broadcasterId, ctx.chainDepth, ctx.chatterId, ctx.idempotencyKey);
   } catch (error) {
     reportError(error, "steps.remember_message", { runId: ctx.runId, seq: ctx.seq });
   }

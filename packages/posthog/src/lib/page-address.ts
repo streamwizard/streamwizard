@@ -28,12 +28,14 @@ const KEPT_PARAMS = new Set([
 const PREVIEW_PATH = /\/preview\/[A-Za-z0-9_-]{8,}/g;
 // The address of a clip folder is made from its name.
 const CLIP_FOLDER_PATH = /^((?:https?:\/\/[^/]+)?\/dashboard\/clips\/).+$/;
+// A streamer's Discord server, by its id.
+const DISCORD_SERVER_PATH = /\/dashboard\/discord\/\d{15,}/g;
 // Links to a clip, a channel or its Twitch dashboard hold the channel's name.
 const TWITCH_PATH = /^(https?:\/\/(?:[^/]+\.)?twitch\.tv)\/.*$/i;
 
-/** Hides preview tokens anywhere in a text. */
-export function maskPreviewPaths(text: string): string {
-  return text.includes("/preview/") ? text.replace(PREVIEW_PATH, "/preview/[token]") : text;
+/** Hides preview tokens and Discord servers anywhere in a text. */
+export function maskPaths(text: string): string {
+  return text.replace(PREVIEW_PATH, "/preview/[token]").replace(DISCORD_SERVER_PATH, "/dashboard/discord/[server]");
 }
 
 /** A full address, or one that starts at our own site ("/pricing", "?page=2"). */
@@ -56,5 +58,5 @@ export function cleanAddress(address: string): string {
   if (CLIP_FOLDER_PATH.test(path)) return path.replace(CLIP_FOLDER_PATH, "$1[folder]");
   if (TWITCH_PATH.test(path)) return path.replace(TWITCH_PATH, "$1");
   // A heading on the page (#alerts) stays. Anything longer than one word can hold more.
-  return maskPreviewPaths(path) + keptQuery(query) + (/^[\w-]+$/.test(hash) ? `#${hash}` : "");
+  return maskPaths(path) + keptQuery(query) + (/^[\w-]+$/.test(hash) ? `#${hash}` : "");
 }

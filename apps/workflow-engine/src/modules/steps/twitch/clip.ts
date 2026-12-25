@@ -1,7 +1,7 @@
 import { twitchClipFromVod, twitchCreateClip } from "@repo/workflows/catalog/twitch-live";
 import { defineHandler, StepError } from "../types";
 import { helixStatus, isCooldown, isNotAllowed, twitchFailure } from "./errors";
-import { answerLost, MAYBE_DONE } from "./once";
+import { sendAtMostOnce } from "./once";
 import { stepText } from "./text";
 
 /** Twitch's longest clip title. */
@@ -13,7 +13,7 @@ export const createClipHandler = defineHandler(twitchCreateClip, async ({ config
   const title = config.title ? stepText(config.title, scope, false, TITLE_MAX) : "";
   let created: Awaited<ReturnType<ReturnType<typeof services.twitch>["clips"]["createClip"]>>;
   try {
-    created = await services.twitch(ctx.broadcasterId).clips.createClip({ ...(title ? { title } : {}), duration: config.seconds });
+    created = await sendAtMostOnce({ ctx, services }, () => services.twitch(ctx.broadcasterId).clips.createClip({ ...(title ? { title } : {}), duration: config.seconds }));
   } catch (error) {
     // Helix answers 404 when the channel isn't live.
     if (helixStatus(error) === 404) return { skip: "Clips only work while you're live.", note: "clip_not_live" };
@@ -21,7 +21,6 @@ export const createClipHandler = defineHandler(twitchCreateClip, async ({ config
     // Not later: it would be a clip of another moment.
     if (isCooldown(error)) return { skip: "Twitch didn't make the clip: too many clips in a short time." };
     if (isNotAllowed(error)) throw new StepError(CLIPS_OFF, false, { cause: error });
-    if (answerLost(error)) return MAYBE_DONE;
     return twitchFailure(error, "Clip");
   }
   const id = created.data?.[0]?.id;
@@ -64,13 +63,12 @@ export const clipFromVodHandler = defineHandler(twitchClipFromVod, async ({ conf
   if (offset < config.seconds) return { skip: "The clip would start before the VOD does." };
   let created: Awaited<ReturnType<typeof twitch.clips.createClipFromVod>>;
   try {
-    created = await twitch.clips.createClipFromVod({ vod_id: vod.id, vod_offset: offset, duration: config.seconds, title });
+    created = await sendAtMostOnce({ ctx, services }, () => twitch.clips.createClipFromVod({ vod_id: vod.id, vod_offset: offset, duration: config.seconds, title }));
   } catch (error) {
     // 400: not clippable (yet), or the title failed AutoMod. 404: the VOD is gone.
     const status = helixStatus(error);
     if (status === 400 || status === 404) return { skip: "Twitch couldn't clip that VOD: it may not be clippable yet, or the title was refused." };
     if (isNotAllowed(error)) throw new StepError(CLIPS_OFF, false, { cause: error });
-    if (answerLost(error)) return MAYBE_DONE;
     return twitchFailure(error, "Clip");
   }
   const id = created.data?.[0]?.id;

@@ -59,6 +59,8 @@ function embedLines(embed: EmbedLike): string[] {
 export interface TranscriptContext {
   serverName: string;
   categoryName: string;
+  /** Whether a saved file is there as a link. The links lead to our own storage. */
+  fileLinks: boolean;
 }
 
 export function renderTranscriptText(ticket: TranscriptTicket, rows: TranscriptRow[], context: TranscriptContext): string {
@@ -87,7 +89,7 @@ export function renderTranscriptText(ticket: TranscriptTicket, rows: TranscriptR
       for (const line of embedLines(embed)) out.push(`    | ${line}`);
     }
     for (const attachment of (Array.isArray(row.attachments) ? row.attachments : []) as AttachmentLike[]) {
-      out.push(`    attachment: ${attachment.name} (${kb(attachment.size)})${attachment.url ? ` ${attachment.url}` : ""}`);
+      out.push(`    attachment: ${attachment.name} (${kb(attachment.size)})${context.fileLinks && attachment.url ? ` ${attachment.url}` : ""}`);
     }
     out.push("");
   }

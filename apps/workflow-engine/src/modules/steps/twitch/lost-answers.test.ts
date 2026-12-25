@@ -2,8 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { createRateLimits } from "@/modules/limits/rate";
 import { memoryStore } from "@/modules/limits/test-kit";
 import type { StepServices } from "../types";
-import { runAdHandler } from "./ads";
+import { whisperHandler } from "./account";
+import { runAdHandler, snoozeAdHandler } from "./ads";
+import { announcementHandler } from "./announcement";
 import { banHandler } from "./bans";
+import { clipFromVodHandler, createClipHandler } from "./clip";
 import { endPollHandler, endPredictionHandler } from "./end-poll";
 import { markerHandler } from "./marker";
 import { warnHandler } from "./moderation-actions";
@@ -11,9 +14,10 @@ import { answerLost } from "./once";
 import { cancelRaidHandler } from "./raid";
 import { redemptionStatusHandler, rewardDeleteHandler } from "./rewards";
 import { cancelScheduledHandler, scheduleStreamHandler } from "./schedule";
-import { ctx, findIn, httpError, noAnswer, scope, servicesWith } from "./test-kit";
+import { shoutoutHandler } from "./shoutout";
+import { BROADCASTER, ctx, findIn, httpError, noAnswer, scope, servicesWith } from "./test-kit";
 
-/* Twitch did the work, but we never heard so: the next try must not do more, nor say it wasn't done. */
+/* Twitch did the work, but we never heard so, or this engine stopped right after: the next try must not do more, nor say it wasn't done. */
 
 /** Services that remember a lost answer, as the engine wires them. */
 function servicesFor(twitch: Record<string, unknown>): StepServices {
@@ -112,15 +116,68 @@ describe("a step that would do more the second time", () => {
     expect(segments[1]?.canceled_until).toBeNull();
   });
 
-  test("a warning, a marker and an ad aren't tried again", async () => {
-    const lost = async () => Promise.reject(noAnswer("ECONNABORTED"));
-    const services = servicesFor({ moderation: { warnUser: lost }, markers: { createMarker: lost }, ads: { startCommercial: lost } });
-    const results = await Promise.all([
-      warnHandler.run({ config: { userId: "67890", reason: "Spam" }, scope, ctx, services }),
-      markerHandler.run({ config: {}, scope, ctx, services }),
-      runAdHandler.run({ config: { seconds: "60" }, scope, ctx, services }),
-    ]);
-    for (const result of results) expect(result).toEqual({ skip: expect.stringContaining("may not have happened") });
+  test("nor does it after the engine stopped before it could say the stream was cancelled", async () => {
+    const segments = [1, 25].map((hours) => ({ id: `s${hours}`, title: "", start_time: new Date(Date.now() + hours * 3_600_000).toISOString(), canceled_until: null as string | null }));
+    const cancelled: string[] = [];
+    const cancelSegment = async (id: string) => {
+      cancelled.push(id);
+      for (const segment of segments) if (segment.id === id) segment.canceled_until = segment.start_time;
+    };
+    const services = servicesFor({ schedule: { findSegment: findIn(segments), cancelSegment } });
+    const run = () => cancelScheduledHandler.run({ config: { titleHas: "" }, scope, ctx, services });
+    expect(await run()).toMatchObject({ ok: true });
+    expect(await run()).toEqual({ skip: expect.stringContaining("may not have happened") });
+    expect(cancelled).toEqual(["s1"]);
+  });
+});
+
+/** The steps Twitch can't be asked about afterwards, each with the call it makes. */
+const ONLY_ONCE = [
+  { name: "a clip", handler: createClipHandler, config: { title: "", seconds: 30 }, api: "clips", call: "createClip", answer: { data: [{ id: "c" }] } },
+  { name: "a clip from a VOD", handler: clipFromVodHandler, config: { title: "Best of", endsAt: "", vodId: "", seconds: 30 }, api: "clips", call: "createClipFromVod", answer: { data: [{ id: "c" }] } },
+  { name: "an announcement", handler: announcementHandler, config: { message: "hi", color: "primary" }, api: "chat", call: "sendAnnouncement" },
+  { name: "a shoutout", handler: shoutoutHandler, config: { userId: "67890" }, api: "chat", call: "sendShoutout" },
+  { name: "a whisper", handler: whisperHandler, config: { userId: "67890", message: "hi" }, api: "chat", call: "sendWhisper" },
+  { name: "a warning", handler: warnHandler, config: { userId: "67890", reason: "Spam" }, api: "moderation", call: "warnUser" },
+  { name: "a marker", handler: markerHandler, config: {}, api: "markers", call: "createMarker" },
+  { name: "an ad", handler: runAdHandler, config: { seconds: "60" }, api: "ads", call: "startCommercial", answer: { length: 60, retry_after: 480 } },
+  { name: "an ad snooze", handler: snoozeAdHandler, config: {}, api: "ads", call: "snoozeNextAd" },
+];
+
+describe.each(ONLY_ONCE)("$name", ({ handler, config, api, call, answer }) => {
+  /** Runs the step with these answers from Twitch, one a call, and yes after that. */
+  function step(...failures: Error[]) {
+    let calls = 0;
+    const asked = async () => {
+      const failure = failures[calls++];
+      if (failure) throw failure;
+      return answer;
+    };
+    const videos = { getVods: async () => ({ data: [{ id: "v", user_id: BROADCASTER, duration: "1h0m0s" }] }) };
+    const services = servicesFor({ videos, [api]: { [call]: asked } });
+    return { run: () => handler.run({ config, scope, ctx, services }), calls: () => calls };
+  }
+  const left = { skip: expect.stringContaining("may not have happened") };
+
+  test("isn't done again when the engine stops right after Twitch did it", async () => {
+    const { run, calls } = step();
+    expect(await run()).toMatchObject({ ok: true });
+    expect(await run()).toEqual(left);
+    expect(calls()).toBe(1);
+  });
+
+  test("isn't tried again without an answer", async () => {
+    const { run, calls } = step(noAnswer("ECONNABORTED"));
+    expect(await run()).toEqual(left);
+    expect(await run()).toEqual(left);
+    expect(calls()).toBe(1);
+  });
+
+  test("is tried again after a clear no", async () => {
+    const { run, calls } = step(httpError(503));
+    await expect(run()).rejects.toMatchObject({ retryable: true });
+    expect(await run()).toMatchObject({ ok: true });
+    expect(calls()).toBe(2);
   });
 });
 

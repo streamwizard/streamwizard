@@ -20,6 +20,13 @@ import { resumePendingOnline } from "@/modules/eventsub/resume-online";
 import { liveStreamWatcher } from "@/modules/streams/live-stream-watcher";
 import { twitchTokenValidator } from "@/jobs/twitch-token-validator";
 import { liveRoleSweeper } from "@/modules/discord-live/role-sweeper";
+import { discordAlertNames, discordAlertPosts, discordAlerts } from "@/modules/discord-servers/alerts/jobs";
+import { discordClips, discordClipViews } from "@/modules/discord-servers/clips/jobs";
+import { discordRecaps } from "@/modules/discord-servers/recap/job";
+import { discordCleanUp } from "@/modules/discord-servers/cleanup/job";
+import { discordRoleChecks, discordRoleGrants, discordServerLiveRoles, discordViewerChecks } from "@/modules/discord-servers/roles/jobs";
+import { discordSchedule } from "@/modules/discord-servers/schedule/job";
+import { discordStats } from "@/modules/discord-servers/stats/job";
 import { backupPoller } from "@/modules/backups/poller";
 import { assetReconciler } from "@/jobs/asset-reconciler";
 import { bannedAccounts } from "@/jobs/banned-accounts";
@@ -73,6 +80,28 @@ const jobs = [
   // The Discord live role is event-driven; this pass fixes what a restart or a
   // settings change in web-admin left behind.
   onlyWith(env.DISCORD_BOT_TOKEN && env.DISCORD_GUILD_ID ? liveRoleSweeper : null, "discord-live-role", ["DISCORD_BOT_TOKEN", "DISCORD_GUILD_ID"]),
+  // Go-live alerts in the Discord servers of streamers: who is live, posts that
+  // still have to be sent or ended, and the names in them once a day.
+  onlyWith(discordAlerts, "discord-alerts", ["DISCORD_BOT_TOKEN"]),
+  onlyWith(discordAlertPosts, "discord-alert-posts", ["DISCORD_BOT_TOKEN"]),
+  onlyWith(discordAlertNames, "discord-alert-names", ["DISCORD_BOT_TOKEN"]),
+  // Clips and stream recaps in the Discord servers of streamers.
+  onlyWith(discordClips, "discord-clips", ["DISCORD_BOT_TOKEN"]),
+  onlyWith(discordClipViews, "discord-clip-views", ["DISCORD_BOT_TOKEN"]),
+  onlyWith(discordRecaps, "discord-recaps", ["DISCORD_BOT_TOKEN"]),
+  // Roles in the Discord servers of streamers: who should have one, putting them
+  // on and taking them off, and what is wrong with the ones they picked.
+  onlyWith(discordServerLiveRoles, "discord-server-live-roles", ["DISCORD_BOT_TOKEN"]),
+  onlyWith(discordViewerChecks, "discord-viewer-checks", ["DISCORD_BOT_TOKEN"]),
+  onlyWith(discordRoleGrants, "discord-role-grants", ["DISCORD_BOT_TOKEN"]),
+  onlyWith(discordRoleChecks, "discord-role-checks", ["DISCORD_BOT_TOKEN"]),
+  // The Twitch schedule as events, and channels whose name shows a number, in
+  // the Discord servers of streamers.
+  onlyWith(discordSchedule, "discord-schedule", ["DISCORD_BOT_TOKEN"]),
+  onlyWith(discordStats, "discord-stats", ["DISCORD_BOT_TOKEN"]),
+  // Servers whose plan or access ended: the bot leaves after 14 days, and the
+  // data goes 30 days after that. Daily.
+  onlyWith(discordCleanUp, "discord-clean-up", ["DISCORD_BOT_TOKEN"]),
   // Proxmox backup monitoring.
   onlyWith(backupPoller, "backup-poller", ["PBS_URL", "PBS_NAMESPACE", "PBS_TOKEN_ID", "PBS_TOKEN_SECRET"]),
   // Blog and guides: scheduled posts go live, failed cache refreshes retry.

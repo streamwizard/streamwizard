@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { applyLink, findLinkAt, formatLink, normalizeUrl, pasteAsLink, removeLink, splitLinks } from "./links";
+import { applyLink, findLinkAt, findLinks, formatLink, normalizeUrl, pasteAsLink, removeLink, splitLinks } from "./links";
+import { parseRichText } from "./rich-text";
 
 describe("normalizeUrl", () => {
   test("adds https when the scheme is left out", () => {
@@ -18,6 +19,14 @@ describe("normalizeUrl", () => {
   test("escapes brackets that would end the link early", () => {
     expect(normalizeUrl("https://en.wikipedia.org/wiki/Twitch_(service)")).toBe("https://en.wikipedia.org/wiki/Twitch_%28service%29");
   });
+});
+
+test("findLinks finds what the preview shows as a link, in the same order", () => {
+  const text = "\\[no\\](https://a.b) `[code](https://c.d)` [\\[a\\]](https://e.f) [b](https://g.h)";
+  expect(findLinks(text).map(({ label, url }) => [label, url])).toEqual([["\\[a\\]", "https://e.f"], ["b", "https://g.h"]]);
+  for (const { start, end, label, url } of findLinks(text)) expect(text.slice(start, end)).toBe(`[${label}](${url})`);
+  const previewed = parseRichText(text).flatMap((node) => (node.type === "link" && node.masked ? [node.href] : []));
+  expect(previewed).toEqual(["https://e.f", "https://g.h"]);
 });
 
 describe("formatLink", () => {

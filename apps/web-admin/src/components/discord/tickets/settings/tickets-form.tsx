@@ -6,9 +6,10 @@ import { useRouter } from "next/navigation";
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input, Switch } from "@repo/ui";
 import { repostTicketPanel, saveTicketSettings } from "@/actions/discord/ticket-settings";
 import type { TicketSettingsInput } from "@/schemas/discord";
-import type { PickerOption } from "@/lib/discord/options";
-import { MultiPicker, Picker } from "@/components/discord/pickers";
-import { SaveBar, SettingRow } from "@/components/discord/setting-row";
+import type { PickerOption } from "@repo/ui/components/discord/options";
+import { MultiPicker, Picker } from "@repo/ui/components/discord/pickers";
+import { SaveBar } from "@repo/ui/components/discord/save-bar";
+import { SettingRow } from "@repo/ui/components/discord/setting-row";
 import { toastResult } from "@/components/discord/toast-result";
 import { useActionTransition } from "@/hooks/use-action-transition";
 

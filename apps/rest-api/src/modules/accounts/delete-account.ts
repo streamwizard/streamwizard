@@ -1,14 +1,21 @@
 import { cmsTags } from "@repo/cms";
-import { DiscordApi } from "@repo/discord-api";
+import { createServerLeaver, DiscordApi } from "@repo/discord-api";
 import { destroyInstancesOnNodes } from "@repo/node-token/teardown";
 import { trackServer } from "@repo/posthog/server";
 import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
-import { createAccountDeleter } from "@repo/supabase/queries/accounts/deletion";
+import {
+  type AccountDeletionServices,
+  createAccountDeleter,
+  type DeleteAccountOptions,
+  type DeleteAccountResult,
+} from "@repo/supabase/queries/accounts/deletion";
 import { accountDeletionRows } from "@repo/supabase/queries/accounts/deletion-rows";
 import { queueCmsRevalidation } from "@repo/supabase/queries/cms/schedule";
 import { getGuildSettings } from "@repo/supabase/queries/discord/discord";
+import { markRoleChanges } from "@repo/supabase/queries/discord/servers/role-marks";
 import { TwitchApi } from "@repo/twitch-api";
+import { env } from "@/env";
 import { r2 } from "@/lib/r2";
 import { revokeAllUserSockets } from "@/lib/ws-server";
 import { liveEnv } from "@/modules/discord-live/target";
@@ -21,8 +28,7 @@ import { liveEnv } from "@/modules/discord-live/target";
 // shared with web-streamwizard and web-admin and live in
 // @repo/supabase/queries/accounts/deletion; this file wires rest-api's services.
 
-export const deleteAccount = createAccountDeleter({
-  ...accountDeletionRows(supabase),
+const services: Omit<AccountDeletionServices, "ownGuildId" | "leaveDiscordServer"> = {
   revokeTwitchToken: (twitchUserId) => new TwitchApi(twitchUserId).auth.revokeUserToken(),
   deleteEventSubSubscriptions: (twitchUserId) => new TwitchApi().eventsub.deleteAllSubscriptions(twitchUserId),
   leaveDiscord: async (discordUserId) => {
@@ -51,4 +57,17 @@ export const deleteAccount = createAccountDeleter({
       { person: { email: null, name: null } },
     ),
   report: reportError,
-});
+};
+
+export function deleteAccount(userId: string, options: DeleteAccountOptions): Promise<DeleteAccountResult> {
+  const ownGuildId = env.DISCORD_GUILD_ID;
+  // A leaver for each account: it has 20 seconds for the roles in all its servers together.
+  const leaveDiscordServer = env.DISCORD_BOT_TOKEN
+    ? createServerLeaver({
+        ownGuildId,
+        botToken: env.DISCORD_BOT_TOKEN,
+        markRoles: (change) => markRoleChanges(supabase, change),
+      })
+    : undefined;
+  return createAccountDeleter({ ...accountDeletionRows(supabase), ...services, ownGuildId, leaveDiscordServer })(userId, options);
+}

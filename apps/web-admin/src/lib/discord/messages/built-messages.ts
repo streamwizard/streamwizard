@@ -1,5 +1,5 @@
 import { MESSAGE_PRESETS, SERVER_VARIABLES, type BuiltMessage, type ValidateOptions } from "@repo/discord-message";
-import type { ChannelKind } from "@/lib/discord/channel-kind";
+import type { ChannelKind } from "@repo/ui/components/discord/channel-kind";
 
 // What the Messages pages share: a server builds as many messages as it likes
 // and posts each in a channel of its choice. Safe to import from client

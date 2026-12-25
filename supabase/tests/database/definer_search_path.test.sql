@@ -1,10 +1,10 @@
 -- Security definer functions run with an empty search_path (20270118120000),
--- and the thirteen that changed still do their work. Several of them catch
+-- and the ones that changed still do their work. Several of them catch
 -- their own errors and carry on, so each check looks at what the function wrote.
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(18);
+SELECT plan(17);
 
 -- These seven keep their setting here.
 SELECT is_empty($$SELECT p.oid::regprocedure::text FROM pg_proc p
@@ -90,8 +90,6 @@ SELECT is((SELECT used_bytes FROM public.user_storage_usage WHERE user_id = 'd01
 INSERT INTO public.discord_ticket_categories (guild_id, slug, name) VALUES ('9011812000000000g1', 'general', 'General');
 INSERT INTO public.discord_tickets (id, guild_id, ticket_number, channel_id, opener_discord_user_id, subject, description, category) VALUES
   ('d0118120-0000-4000-8000-0000000000b1', '9011812000000000g1', 1, '9011812000000000c1', '9011812000000000d1', 'Subject', 'Description', 'general');
-INSERT INTO public.discord_ticket_answers (ticket_id, label, value) VALUES
-  ('d0118120-0000-4000-8000-0000000000b1', 'Question', 'An answer');
 SELECT public.archive_ticket_message('d0118120-0000-4000-8000-0000000000b1',
   '{"message_id":"9011812000000000m1","author_discord_id":"9011812000000000d1","author_name":"Opener","content":"Hello","created_at":"2027-01-18T12:00:00Z"}',
   true, false) \gset ignored_
@@ -99,10 +97,6 @@ SELECT is((SELECT m.content || ' / ' || (t.last_message_at = '2027-01-18T12:00:0
     FROM public.discord_ticket_messages m JOIN public.discord_tickets t ON t.id = m.ticket_id
     WHERE m.message_id = '9011812000000000m1'),
   'Hello / true', 'archive_ticket_message stores the message and stamps the ticket');
-
-UPDATE public.discord_tickets SET opener_discord_user_id = 'deleted' WHERE id = 'd0118120-0000-4000-8000-0000000000b1';
-SELECT is((SELECT value FROM public.discord_ticket_answers WHERE ticket_id = 'd0118120-0000-4000-8000-0000000000b1'),
-  '', 'removing the opener empties the ticket''s answers');
 
 -- Clips nobody owns ------------------------------------------------------------------------------
 

@@ -6,6 +6,8 @@ import {
   type ElementDraft,
   type EmbedElement,
   type EmbedField,
+  type FoldoutItem,
+  type FoldoutItemDraft,
   type MessageButton,
   type MessageElement,
 } from "./schema";
@@ -17,9 +19,14 @@ const newId = (): string => crypto.randomUUID();
 
 export const createButton = (draft: ButtonDraft): MessageButton => ({ ...draft, id: newId() }) as MessageButton;
 
+const BLANK_ITEM: FoldoutItemDraft = { label: "", description: "", text: "", expanded: false };
+
+export const createFoldoutItem = (draft: FoldoutItemDraft = BLANK_ITEM): FoldoutItem => ({ ...draft, id: newId() });
+
 export function createElement(draft: ElementDraft): MessageElement {
   if (draft.type === "banner") return { ...draft, id: newId() };
   if (draft.type === "buttons") return { ...draft, id: newId(), buttons: draft.buttons.map(createButton) };
+  if (draft.type === "foldout") return { ...draft, id: newId(), items: draft.items.map((item) => createFoldoutItem(item)) };
   return { ...draft, id: newId(), fields: draft.fields.map((field) => ({ ...field, id: newId() })) };
 }
 
@@ -35,16 +42,22 @@ export function removeElement(message: BuiltMessage, elementId: string): BuiltMe
   return { ...message, elements: message.elements.filter((el) => el.id !== elementId) };
 }
 
+/** The list with one item moved to where `overId` sits now. Unknown ids give the same list back. */
+export function moveById<T extends { id: string }>(list: T[], id: string, overId: string): T[] {
+  const from = list.findIndex((item) => item.id === id);
+  const to = list.findIndex((item) => item.id === overId);
+  if (from === -1 || to === -1 || from === to) return list;
+  const next = [...list];
+  const [moved] = next.splice(from, 1);
+  if (!moved) return list;
+  next.splice(to, 0, moved);
+  return next;
+}
+
 /** Moves an element to where `overId` sits now. Unknown ids leave the message as it was. */
 export function moveElement(message: BuiltMessage, elementId: string, overId: string): BuiltMessage {
-  const from = message.elements.findIndex((el) => el.id === elementId);
-  const to = message.elements.findIndex((el) => el.id === overId);
-  if (from === -1 || to === -1 || from === to) return message;
-  const elements = [...message.elements];
-  const [moved] = elements.splice(from, 1);
-  if (!moved) return message;
-  elements.splice(to, 0, moved);
-  return { ...message, elements };
+  const elements = moveById(message.elements, elementId, overId);
+  return elements === message.elements ? message : { ...message, elements };
 }
 
 export function updateElement<T extends MessageElement>(

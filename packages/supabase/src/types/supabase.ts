@@ -1984,6 +1984,149 @@ export type Database = {
         }
         Relationships: []
       }
+      discord_alert_posts: {
+        Row: {
+          attempts: number
+          broadcaster_id: string
+          category: string | null
+          channel_id: string
+          claimed_at: string | null
+          created_at: string
+          ended_at: string | null
+          first_tried_at: string
+          guild_id: string
+          id: string
+          message_id: string | null
+          next_attempt_at: string
+          on_end: string
+          started_at: string
+          state: string
+          stream_id: string
+          target_id: string | null
+          title: string | null
+          updated_at: string
+        }
+        Insert: {
+          attempts?: number
+          broadcaster_id: string
+          category?: string | null
+          channel_id: string
+          claimed_at?: string | null
+          created_at?: string
+          ended_at?: string | null
+          first_tried_at?: string
+          guild_id: string
+          id?: string
+          message_id?: string | null
+          next_attempt_at?: string
+          on_end: string
+          started_at: string
+          state?: string
+          stream_id: string
+          target_id?: string | null
+          title?: string | null
+          updated_at?: string
+        }
+        Update: {
+          attempts?: number
+          broadcaster_id?: string
+          category?: string | null
+          channel_id?: string
+          claimed_at?: string | null
+          created_at?: string
+          ended_at?: string | null
+          first_tried_at?: string
+          guild_id?: string
+          id?: string
+          message_id?: string | null
+          next_attempt_at?: string
+          on_end?: string
+          started_at?: string
+          state?: string
+          stream_id?: string
+          target_id?: string | null
+          title?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "discord_alert_posts_guild_id_fkey"
+            columns: ["guild_id"]
+            isOneToOne: false
+            referencedRelation: "discord_servers"
+            referencedColumns: ["guild_id"]
+          },
+          {
+            foreignKeyName: "discord_alert_posts_target_id_fkey"
+            columns: ["target_id"]
+            isOneToOne: false
+            referencedRelation: "discord_alert_targets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      discord_alert_targets: {
+        Row: {
+          avatar_url: string | null
+          broadcaster_id: string
+          broadcaster_login: string
+          broadcaster_name: string
+          channel_id: string
+          created_at: string
+          enabled: boolean
+          guild_id: string
+          id: string
+          is_own: boolean
+          on_end: string
+          ping: string | null
+          post_from: string
+          text: string
+          updated_at: string
+        }
+        Insert: {
+          avatar_url?: string | null
+          broadcaster_id: string
+          broadcaster_login: string
+          broadcaster_name: string
+          channel_id: string
+          created_at?: string
+          enabled?: boolean
+          guild_id: string
+          id?: string
+          is_own?: boolean
+          on_end?: string
+          ping?: string | null
+          post_from?: string
+          text?: string
+          updated_at?: string
+        }
+        Update: {
+          avatar_url?: string | null
+          broadcaster_id?: string
+          broadcaster_login?: string
+          broadcaster_name?: string
+          channel_id?: string
+          created_at?: string
+          enabled?: boolean
+          guild_id?: string
+          id?: string
+          is_own?: boolean
+          on_end?: string
+          ping?: string | null
+          post_from?: string
+          text?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "discord_alert_targets_guild_id_fkey"
+            columns: ["guild_id"]
+            isOneToOne: false
+            referencedRelation: "discord_servers"
+            referencedColumns: ["guild_id"]
+          },
+        ]
+      }
       discord_announcements: {
         Row: {
           channel_id: string | null
@@ -2035,6 +2178,27 @@ export type Database = {
         }
         Relationships: []
       }
+      discord_blocked_servers: {
+        Row: {
+          blocked_by: string | null
+          created_at: string
+          guild_id: string
+          reason: string
+        }
+        Insert: {
+          blocked_by?: string | null
+          created_at?: string
+          guild_id: string
+          reason: string
+        }
+        Update: {
+          blocked_by?: string | null
+          created_at?: string
+          guild_id?: string
+          reason?: string
+        }
+        Relationships: []
+      }
       discord_built_messages: {
         Row: {
           channel_id: string | null
@@ -2079,6 +2243,123 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      discord_clip_posts: {
+        Row: {
+          attempts: number
+          channel_id: string
+          claimed_at: string | null
+          created_at: string
+          first_tried_at: string
+          guild_id: string
+          message_id: string | null
+          next_attempt_at: string
+          rule_id: string
+          state: string
+          twitch_clip_id: string
+          updated_at: string
+        }
+        Insert: {
+          attempts?: number
+          channel_id: string
+          claimed_at?: string | null
+          created_at?: string
+          first_tried_at?: string
+          guild_id: string
+          message_id?: string | null
+          next_attempt_at?: string
+          rule_id: string
+          state?: string
+          twitch_clip_id: string
+          updated_at?: string
+        }
+        Update: {
+          attempts?: number
+          channel_id?: string
+          claimed_at?: string | null
+          created_at?: string
+          first_tried_at?: string
+          guild_id?: string
+          message_id?: string | null
+          next_attempt_at?: string
+          rule_id?: string
+          state?: string
+          twitch_clip_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "discord_clip_posts_guild_id_fkey"
+            columns: ["guild_id"]
+            isOneToOne: false
+            referencedRelation: "discord_servers"
+            referencedColumns: ["guild_id"]
+          },
+          {
+            foreignKeyName: "discord_clip_posts_rule_id_fkey"
+            columns: ["rule_id"]
+            isOneToOne: false
+            referencedRelation: "discord_clip_rules"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      discord_clip_rules: {
+        Row: {
+          channel_id: string
+          created_at: string
+          enabled: boolean
+          folder_id: string | null
+          guild_id: string
+          id: string
+          min_views: number
+          post_from: string
+          scope: string
+          text: string
+          updated_at: string
+        }
+        Insert: {
+          channel_id: string
+          created_at?: string
+          enabled?: boolean
+          folder_id?: string | null
+          guild_id: string
+          id?: string
+          min_views?: number
+          post_from?: string
+          scope?: string
+          text?: string
+          updated_at?: string
+        }
+        Update: {
+          channel_id?: string
+          created_at?: string
+          enabled?: boolean
+          folder_id?: string | null
+          guild_id?: string
+          id?: string
+          min_views?: number
+          post_from?: string
+          scope?: string
+          text?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "discord_clip_rules_folder_id_fkey"
+            columns: ["folder_id"]
+            isOneToOne: false
+            referencedRelation: "clip_folders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "discord_clip_rules_guild_id_fkey"
+            columns: ["guild_id"]
+            isOneToOne: false
+            referencedRelation: "discord_servers"
+            referencedColumns: ["guild_id"]
+          },
+        ]
       }
       discord_command_permissions: {
         Row: {
@@ -2209,6 +2490,129 @@ export type Database = {
         }
         Relationships: []
       }
+      discord_invite_crowds: {
+        Row: {
+          code: string
+          crowd_at: string
+          guild_id: string
+          people: number
+        }
+        Insert: {
+          code: string
+          crowd_at: string
+          guild_id: string
+          people: number
+        }
+        Update: {
+          code?: string
+          crowd_at?: string
+          guild_id?: string
+          people?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "discord_invite_crowds_guild_id_fkey"
+            columns: ["guild_id"]
+            isOneToOne: false
+            referencedRelation: "discord_servers"
+            referencedColumns: ["guild_id"]
+          },
+        ]
+      }
+      discord_invite_joins: {
+        Row: {
+          code: string | null
+          crowd_at: string | null
+          discord_user_id: string | null
+          guild_id: string
+          id: number
+          joined_at: string
+          left_at: string | null
+        }
+        Insert: {
+          code?: string | null
+          crowd_at?: string | null
+          discord_user_id?: string | null
+          guild_id: string
+          id?: never
+          joined_at?: string
+          left_at?: string | null
+        }
+        Update: {
+          code?: string | null
+          crowd_at?: string | null
+          discord_user_id?: string | null
+          guild_id?: string
+          id?: never
+          joined_at?: string
+          left_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "discord_invite_joins_guild_id_fkey"
+            columns: ["guild_id"]
+            isOneToOne: false
+            referencedRelation: "discord_servers"
+            referencedColumns: ["guild_id"]
+          },
+        ]
+      }
+      discord_invite_links: {
+        Row: {
+          channel_id: string | null
+          code: string
+          created_at: string
+          expires_at: string | null
+          gone_at: string | null
+          guild_id: string
+          invite_created_at: string | null
+          inviter_discord_user_id: string | null
+          last_uses: number
+          max_uses: number | null
+          name: string | null
+          source: string
+          updated_at: string
+        }
+        Insert: {
+          channel_id?: string | null
+          code: string
+          created_at?: string
+          expires_at?: string | null
+          gone_at?: string | null
+          guild_id: string
+          invite_created_at?: string | null
+          inviter_discord_user_id?: string | null
+          last_uses?: number
+          max_uses?: number | null
+          name?: string | null
+          source?: string
+          updated_at?: string
+        }
+        Update: {
+          channel_id?: string | null
+          code?: string
+          created_at?: string
+          expires_at?: string | null
+          gone_at?: string | null
+          guild_id?: string
+          invite_created_at?: string | null
+          inviter_discord_user_id?: string | null
+          last_uses?: number
+          max_uses?: number | null
+          name?: string | null
+          source?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "discord_invite_links_guild_id_fkey"
+            columns: ["guild_id"]
+            isOneToOne: false
+            referencedRelation: "discord_servers"
+            referencedColumns: ["guild_id"]
+          },
+        ]
+      }
       discord_live_posts: {
         Row: {
           broadcaster_id: string
@@ -2324,6 +2728,593 @@ export type Database = {
         }
         Relationships: []
       }
+      discord_message_schedules: {
+        Row: {
+          attempts: number
+          channel_id: string
+          claimed_at: string | null
+          created_at: string
+          delete_previous: boolean
+          enabled: boolean
+          every_minutes: number | null
+          first_tried_at: string | null
+          guild_id: string
+          id: string
+          last_message_ids: string[]
+          last_run_at: string | null
+          message_id: string
+          next_run_at: string
+          timezone: string
+          updated_at: string
+        }
+        Insert: {
+          attempts?: number
+          channel_id: string
+          claimed_at?: string | null
+          created_at?: string
+          delete_previous?: boolean
+          enabled?: boolean
+          every_minutes?: number | null
+          first_tried_at?: string | null
+          guild_id: string
+          id?: string
+          last_message_ids?: string[]
+          last_run_at?: string | null
+          message_id: string
+          next_run_at: string
+          timezone?: string
+          updated_at?: string
+        }
+        Update: {
+          attempts?: number
+          channel_id?: string
+          claimed_at?: string | null
+          created_at?: string
+          delete_previous?: boolean
+          enabled?: boolean
+          every_minutes?: number | null
+          first_tried_at?: string | null
+          guild_id?: string
+          id?: string
+          last_message_ids?: string[]
+          last_run_at?: string | null
+          message_id?: string
+          next_run_at?: string
+          timezone?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "discord_message_schedules_guild_id_fkey"
+            columns: ["guild_id"]
+            isOneToOne: false
+            referencedRelation: "discord_servers"
+            referencedColumns: ["guild_id"]
+          },
+          {
+            foreignKeyName: "discord_message_schedules_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "discord_built_messages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      discord_plan_limits: {
+        Row: {
+          id: string
+          max_alert_targets: number
+          max_clip_rules: number
+          max_commands: number
+          max_message_schedules: number
+          max_messages: number
+          max_reward_roles: number
+          max_servers: number
+          max_stat_channels: number
+          max_ticket_panels: number
+          max_voice_hubs: number
+          plan_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          id: string
+          max_alert_targets: number
+          max_clip_rules: number
+          max_commands: number
+          max_message_schedules: number
+          max_messages: number
+          max_reward_roles: number
+          max_servers: number
+          max_stat_channels: number
+          max_ticket_panels: number
+          max_voice_hubs: number
+          plan_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          max_alert_targets?: number
+          max_clip_rules?: number
+          max_commands?: number
+          max_message_schedules?: number
+          max_messages?: number
+          max_reward_roles?: number
+          max_servers?: number
+          max_stat_channels?: number
+          max_ticket_panels?: number
+          max_voice_hubs?: number
+          plan_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "discord_plan_limits_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: true
+            referencedRelation: "plans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      discord_recap_posts: {
+        Row: {
+          attempts: number
+          channel_id: string | null
+          claimed_at: string | null
+          created_at: string
+          due_at: string
+          first_tried_at: string | null
+          guild_id: string
+          message_id: string | null
+          next_attempt_at: string
+          state: string
+          stream_id: string
+          stream_ids: string[]
+          updated_at: string
+        }
+        Insert: {
+          attempts?: number
+          channel_id?: string | null
+          claimed_at?: string | null
+          created_at?: string
+          due_at: string
+          first_tried_at?: string | null
+          guild_id: string
+          message_id?: string | null
+          next_attempt_at?: string
+          state?: string
+          stream_id: string
+          stream_ids: string[]
+          updated_at?: string
+        }
+        Update: {
+          attempts?: number
+          channel_id?: string | null
+          claimed_at?: string | null
+          created_at?: string
+          due_at?: string
+          first_tried_at?: string | null
+          guild_id?: string
+          message_id?: string | null
+          next_attempt_at?: string
+          state?: string
+          stream_id?: string
+          stream_ids?: string[]
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "discord_recap_posts_guild_id_fkey"
+            columns: ["guild_id"]
+            isOneToOne: false
+            referencedRelation: "discord_servers"
+            referencedColumns: ["guild_id"]
+          },
+        ]
+      }
+      discord_role_grants: {
+        Row: {
+          already_had: boolean | null
+          attempts: number
+          changed_at: string
+          claimed_at: string | null
+          created_at: string
+          discord_user_id: string | null
+          expires_at: string | null
+          give_before: string | null
+          grant_days: number | null
+          guild_id: string
+          id: string
+          next_attempt_at: string
+          role_id: string
+          rule_id: string | null
+          source: string
+          source_key: string
+          state: string
+          twitch_user_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          already_had?: boolean | null
+          attempts?: number
+          changed_at?: string
+          claimed_at?: string | null
+          created_at?: string
+          discord_user_id?: string | null
+          expires_at?: string | null
+          give_before?: string | null
+          grant_days?: number | null
+          guild_id: string
+          id?: string
+          next_attempt_at?: string
+          role_id: string
+          rule_id?: string | null
+          source: string
+          source_key: string
+          state: string
+          twitch_user_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          already_had?: boolean | null
+          attempts?: number
+          changed_at?: string
+          claimed_at?: string | null
+          created_at?: string
+          discord_user_id?: string | null
+          expires_at?: string | null
+          give_before?: string | null
+          grant_days?: number | null
+          guild_id?: string
+          id?: string
+          next_attempt_at?: string
+          role_id?: string
+          rule_id?: string | null
+          source?: string
+          source_key?: string
+          state?: string
+          twitch_user_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "discord_role_grants_guild_id_fkey"
+            columns: ["guild_id"]
+            isOneToOne: false
+            referencedRelation: "discord_servers"
+            referencedColumns: ["guild_id"]
+          },
+          {
+            foreignKeyName: "discord_role_grants_rule_id_fkey"
+            columns: ["rule_id"]
+            isOneToOne: false
+            referencedRelation: "discord_role_rules"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      discord_role_marks: {
+        Row: {
+          changed_at: string
+          discord_user_id: string
+          guild_id: string
+          role_id: string
+        }
+        Insert: {
+          changed_at?: string
+          discord_user_id: string
+          guild_id: string
+          role_id: string
+        }
+        Update: {
+          changed_at?: string
+          discord_user_id?: string
+          guild_id?: string
+          role_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "discord_role_marks_guild_id_fkey"
+            columns: ["guild_id"]
+            isOneToOne: false
+            referencedRelation: "discord_servers"
+            referencedColumns: ["guild_id"]
+          },
+        ]
+      }
+      discord_role_rules: {
+        Row: {
+          created_at: string
+          grant_days: number | null
+          guild_id: string
+          id: string
+          kind: string
+          reward_id: string | null
+          reward_title: string | null
+          role_id: string
+          sub_tier: string | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          grant_days?: number | null
+          guild_id: string
+          id?: string
+          kind: string
+          reward_id?: string | null
+          reward_title?: string | null
+          role_id: string
+          sub_tier?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          grant_days?: number | null
+          guild_id?: string
+          id?: string
+          kind?: string
+          reward_id?: string | null
+          reward_title?: string | null
+          role_id?: string
+          sub_tier?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "discord_role_rules_guild_id_fkey"
+            columns: ["guild_id"]
+            isOneToOne: false
+            referencedRelation: "discord_servers"
+            referencedColumns: ["guild_id"]
+          },
+        ]
+      }
+      discord_schedule_events: {
+        Row: {
+          claimed_at: string | null
+          created_at: string
+          discord_event_id: string | null
+          fingerprint: string | null
+          guild_id: string
+          starts_at: string
+          state: string
+          twitch_segment_id: string
+          updated_at: string
+        }
+        Insert: {
+          claimed_at?: string | null
+          created_at?: string
+          discord_event_id?: string | null
+          fingerprint?: string | null
+          guild_id: string
+          starts_at: string
+          state?: string
+          twitch_segment_id: string
+          updated_at?: string
+        }
+        Update: {
+          claimed_at?: string | null
+          created_at?: string
+          discord_event_id?: string | null
+          fingerprint?: string | null
+          guild_id?: string
+          starts_at?: string
+          state?: string
+          twitch_segment_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "discord_schedule_events_guild_id_fkey"
+            columns: ["guild_id"]
+            isOneToOne: false
+            referencedRelation: "discord_servers"
+            referencedColumns: ["guild_id"]
+          },
+        ]
+      }
+      discord_server_problems: {
+        Row: {
+          code: string
+          detail: string | null
+          feature: string
+          first_seen_at: string
+          guild_id: string
+          last_seen_at: string
+          subject_id: string
+        }
+        Insert: {
+          code: string
+          detail?: string | null
+          feature: string
+          first_seen_at?: string
+          guild_id: string
+          last_seen_at?: string
+          subject_id?: string
+        }
+        Update: {
+          code?: string
+          detail?: string | null
+          feature?: string
+          first_seen_at?: string
+          guild_id?: string
+          last_seen_at?: string
+          subject_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "discord_server_problems_guild_id_fkey"
+            columns: ["guild_id"]
+            isOneToOne: false
+            referencedRelation: "discord_servers"
+            referencedColumns: ["guild_id"]
+          },
+        ]
+      }
+      discord_server_settings: {
+        Row: {
+          alerts_enabled: boolean
+          clips_enabled: boolean
+          created_at: string
+          guild_id: string
+          invites_enabled: boolean
+          join_role_enabled: boolean
+          join_role_id: string | null
+          link_channel_id: string | null
+          link_message_id: string | null
+          live_role_enabled: boolean
+          live_role_id: string | null
+          recap_channel_id: string | null
+          recap_enabled: boolean
+          recap_text: string | null
+          schedule_enabled: boolean
+          stats_enabled: boolean
+          twitch_roles_enabled: boolean
+          updated_at: string
+          voice_enabled: boolean
+          welcome_channel_id: string | null
+          welcome_enabled: boolean
+          welcome_message: Json | null
+        }
+        Insert: {
+          alerts_enabled?: boolean
+          clips_enabled?: boolean
+          created_at?: string
+          guild_id: string
+          invites_enabled?: boolean
+          join_role_enabled?: boolean
+          join_role_id?: string | null
+          link_channel_id?: string | null
+          link_message_id?: string | null
+          live_role_enabled?: boolean
+          live_role_id?: string | null
+          recap_channel_id?: string | null
+          recap_enabled?: boolean
+          recap_text?: string | null
+          schedule_enabled?: boolean
+          stats_enabled?: boolean
+          twitch_roles_enabled?: boolean
+          updated_at?: string
+          voice_enabled?: boolean
+          welcome_channel_id?: string | null
+          welcome_enabled?: boolean
+          welcome_message?: Json | null
+        }
+        Update: {
+          alerts_enabled?: boolean
+          clips_enabled?: boolean
+          created_at?: string
+          guild_id?: string
+          invites_enabled?: boolean
+          join_role_enabled?: boolean
+          join_role_id?: string | null
+          link_channel_id?: string | null
+          link_message_id?: string | null
+          live_role_enabled?: boolean
+          live_role_id?: string | null
+          recap_channel_id?: string | null
+          recap_enabled?: boolean
+          recap_text?: string | null
+          schedule_enabled?: boolean
+          stats_enabled?: boolean
+          twitch_roles_enabled?: boolean
+          updated_at?: string
+          voice_enabled?: boolean
+          welcome_channel_id?: string | null
+          welcome_enabled?: boolean
+          welcome_message?: Json | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "discord_server_settings_guild_id_fkey"
+            columns: ["guild_id"]
+            isOneToOne: true
+            referencedRelation: "discord_servers"
+            referencedColumns: ["guild_id"]
+          },
+        ]
+      }
+      discord_server_viewers: {
+        Row: {
+          claimed_at: string | null
+          created_at: string
+          discord_user_id: string
+          guild_id: string
+          next_check_at: string
+        }
+        Insert: {
+          claimed_at?: string | null
+          created_at?: string
+          discord_user_id: string
+          guild_id: string
+          next_check_at?: string
+        }
+        Update: {
+          claimed_at?: string | null
+          created_at?: string
+          discord_user_id?: string
+          guild_id?: string
+          next_check_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "discord_server_viewers_discord_user_id_fkey"
+            columns: ["discord_user_id"]
+            isOneToOne: false
+            referencedRelation: "discord_viewer_links"
+            referencedColumns: ["discord_user_id"]
+          },
+          {
+            foreignKeyName: "discord_server_viewers_guild_id_fkey"
+            columns: ["guild_id"]
+            isOneToOne: false
+            referencedRelation: "discord_servers"
+            referencedColumns: ["guild_id"]
+          },
+        ]
+      }
+      discord_servers: {
+        Row: {
+          access_lost_at: string | null
+          added_at: string
+          added_by_discord_user_id: string | null
+          created_at: string
+          ended_at: string | null
+          guild_id: string
+          icon_hash: string | null
+          name: string
+          removed_at: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          access_lost_at?: string | null
+          added_at?: string
+          added_by_discord_user_id?: string | null
+          created_at?: string
+          ended_at?: string | null
+          guild_id: string
+          icon_hash?: string | null
+          name: string
+          removed_at?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          access_lost_at?: string | null
+          added_at?: string
+          added_by_discord_user_id?: string | null
+          created_at?: string
+          ended_at?: string | null
+          guild_id?: string
+          icon_hash?: string | null
+          name?: string
+          removed_at?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       discord_settings_audit: {
         Row: {
           action: string
@@ -2359,6 +3350,50 @@ export type Database = {
           section?: string
         }
         Relationships: []
+      }
+      discord_stat_channels: {
+        Row: {
+          channel_id: string
+          created_at: string
+          guild_id: string
+          id: string
+          kind: string
+          last_changed_at: string | null
+          last_name: string | null
+          template: string
+          updated_at: string
+        }
+        Insert: {
+          channel_id: string
+          created_at?: string
+          guild_id: string
+          id?: string
+          kind: string
+          last_changed_at?: string | null
+          last_name?: string | null
+          template: string
+          updated_at?: string
+        }
+        Update: {
+          channel_id?: string
+          created_at?: string
+          guild_id?: string
+          id?: string
+          kind?: string
+          last_changed_at?: string | null
+          last_name?: string | null
+          template?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "discord_stat_channels_guild_id_fkey"
+            columns: ["guild_id"]
+            isOneToOne: false
+            referencedRelation: "discord_servers"
+            referencedColumns: ["guild_id"]
+          },
+        ]
       }
       discord_ticket_answers: {
         Row: {
@@ -2680,6 +3715,50 @@ export type Database = {
           },
         ]
       }
+      discord_ticket_panels: {
+        Row: {
+          category_ids: string[]
+          channel_id: string | null
+          created_at: string
+          guild_id: string
+          id: string
+          message_ids: string[]
+          name: string
+          panel: Json
+          updated_at: string
+        }
+        Insert: {
+          category_ids?: string[]
+          channel_id?: string | null
+          created_at?: string
+          guild_id: string
+          id?: string
+          message_ids?: string[]
+          name: string
+          panel: Json
+          updated_at?: string
+        }
+        Update: {
+          category_ids?: string[]
+          channel_id?: string | null
+          created_at?: string
+          guild_id?: string
+          id?: string
+          message_ids?: string[]
+          name?: string
+          panel?: Json
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "discord_ticket_panels_guild_id_fkey"
+            columns: ["guild_id"]
+            isOneToOne: false
+            referencedRelation: "discord_servers"
+            referencedColumns: ["guild_id"]
+          },
+        ]
+      }
       discord_ticket_products: {
         Row: {
           archived_at: string | null
@@ -2861,6 +3940,8 @@ export type Database = {
           feedback_comment: string | null
           feedback_rating: number | null
           first_response_at: string | null
+          form_discord_user_id: string | null
+          form_user_id: string | null
           github_issue_number: number | null
           github_issue_url: string | null
           guild_id: string
@@ -2873,6 +3954,7 @@ export type Database = {
           priority: string | null
           product: string | null
           references_message_url: string | null
+          stale_closes_at: string | null
           stale_warned_at: string | null
           status: Database["public"]["Enums"]["discord_ticket_status"]
           subject: string
@@ -2904,6 +3986,8 @@ export type Database = {
           feedback_comment?: string | null
           feedback_rating?: number | null
           first_response_at?: string | null
+          form_discord_user_id?: string | null
+          form_user_id?: string | null
           github_issue_number?: number | null
           github_issue_url?: string | null
           guild_id: string
@@ -2916,6 +4000,7 @@ export type Database = {
           priority?: string | null
           product?: string | null
           references_message_url?: string | null
+          stale_closes_at?: string | null
           stale_warned_at?: string | null
           status?: Database["public"]["Enums"]["discord_ticket_status"]
           subject: string
@@ -2947,6 +4032,8 @@ export type Database = {
           feedback_comment?: string | null
           feedback_rating?: number | null
           first_response_at?: string | null
+          form_discord_user_id?: string | null
+          form_user_id?: string | null
           github_issue_number?: number | null
           github_issue_url?: string | null
           guild_id?: string
@@ -2959,6 +4046,7 @@ export type Database = {
           priority?: string | null
           product?: string | null
           references_message_url?: string | null
+          stale_closes_at?: string | null
           stale_warned_at?: string | null
           status?: Database["public"]["Enums"]["discord_ticket_status"]
           subject?: string
@@ -2978,6 +4066,13 @@ export type Database = {
             referencedColumns: ["guild_id", "slug"]
           },
           {
+            foreignKeyName: "discord_tickets_form_user_id_fkey"
+            columns: ["form_user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "discord_tickets_opener_user_id_fkey"
             columns: ["opener_user_id"]
             isOneToOne: false
@@ -2992,6 +4087,33 @@ export type Database = {
             referencedColumns: ["guild_id", "slug"]
           },
         ]
+      }
+      discord_viewer_links: {
+        Row: {
+          discord_user_id: string
+          linked_at: string
+          twitch_display_name: string
+          twitch_login: string
+          twitch_user_id: string
+          updated_at: string
+        }
+        Insert: {
+          discord_user_id: string
+          linked_at?: string
+          twitch_display_name: string
+          twitch_login: string
+          twitch_user_id: string
+          updated_at?: string
+        }
+        Update: {
+          discord_user_id?: string
+          linked_at?: string
+          twitch_display_name?: string
+          twitch_login?: string
+          twitch_user_id?: string
+          updated_at?: string
+        }
+        Relationships: []
       }
       discord_voice_channels: {
         Row: {
@@ -3203,6 +4325,48 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      discord_workflow_messages: {
+        Row: {
+          channel_id: string
+          created_at: string
+          guild_id: string
+          message_id: string
+          user_id: string
+          workflow_id: string
+        }
+        Insert: {
+          channel_id: string
+          created_at?: string
+          guild_id: string
+          message_id: string
+          user_id: string
+          workflow_id: string
+        }
+        Update: {
+          channel_id?: string
+          created_at?: string
+          guild_id?: string
+          message_id?: string
+          user_id?: string
+          workflow_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "discord_workflow_messages_guild_id_fkey"
+            columns: ["guild_id"]
+            isOneToOne: false
+            referencedRelation: "discord_servers"
+            referencedColumns: ["guild_id"]
+          },
+          {
+            foreignKeyName: "discord_workflow_messages_workflow_id_fkey"
+            columns: ["workflow_id"]
+            isOneToOne: false
+            referencedRelation: "workflows"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       feedback: {
         Row: {
@@ -6821,6 +7985,28 @@ export type Database = {
     Functions: {
       account_has_plan: { Args: { p_user_id: string }; Returns: boolean }
       account_last_activity: { Args: { p_user_id: string }; Returns: string }
+      active_discord_servers: {
+        Args: { p_feature?: string }
+        Returns: {
+          access_lost_at: string | null
+          added_at: string
+          added_by_discord_user_id: string | null
+          created_at: string
+          ended_at: string | null
+          guild_id: string
+          icon_hash: string | null
+          name: string
+          removed_at: string | null
+          updated_at: string
+          user_id: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "discord_servers"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       admin_query_stats: {
         Args: { limit_count?: number }
         Returns: {
@@ -6856,6 +8042,10 @@ export type Database = {
           p_owner: string
         }
         Returns: Json
+      }
+      anonymise_discord_tickets: {
+        Args: { p_discord_user_ids: string[] }
+        Returns: undefined
       }
       apply_overlay_item_live_op: {
         Args: {
@@ -6900,10 +8090,157 @@ export type Database = {
         Returns: Json
       }
       banned_account_is_due: { Args: { p_user_id: string }; Returns: boolean }
+      check_discord_server_cap: {
+        Args: { p_guild_id: string; p_user_id: string }
+        Returns: undefined
+      }
       check_product_access: { Args: { p_product_id: string }; Returns: boolean }
       check_user_role:
         | { Args: { p_role: string }; Returns: boolean }
         | { Args: { p_role: string; p_user_id: string }; Returns: boolean }
+      claim_discord_alert_posts: {
+        Args: { p_limit?: number }
+        Returns: {
+          attempts: number
+          broadcaster_id: string
+          category: string | null
+          channel_id: string
+          claimed_at: string | null
+          created_at: string
+          ended_at: string | null
+          first_tried_at: string
+          guild_id: string
+          id: string
+          message_id: string | null
+          next_attempt_at: string
+          on_end: string
+          started_at: string
+          state: string
+          stream_id: string
+          target_id: string | null
+          title: string | null
+          updated_at: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "discord_alert_posts"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      claim_discord_clip_posts: {
+        Args: { p_limit?: number }
+        Returns: {
+          attempts: number
+          channel_id: string
+          claimed_at: string | null
+          created_at: string
+          first_tried_at: string
+          guild_id: string
+          message_id: string | null
+          next_attempt_at: string
+          rule_id: string
+          state: string
+          twitch_clip_id: string
+          updated_at: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "discord_clip_posts"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      claim_discord_message_schedules: {
+        Args: { p_limit?: number }
+        Returns: {
+          attempts: number
+          channel_id: string
+          claimed_at: string | null
+          created_at: string
+          delete_previous: boolean
+          enabled: boolean
+          every_minutes: number | null
+          first_tried_at: string | null
+          guild_id: string
+          id: string
+          last_message_ids: string[]
+          last_run_at: string | null
+          message_id: string
+          next_run_at: string
+          timezone: string
+          updated_at: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "discord_message_schedules"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      claim_discord_recap_posts: {
+        Args: { p_limit?: number }
+        Returns: {
+          attempts: number
+          channel_id: string | null
+          claimed_at: string | null
+          created_at: string
+          due_at: string
+          first_tried_at: string | null
+          guild_id: string
+          message_id: string | null
+          next_attempt_at: string
+          state: string
+          stream_id: string
+          stream_ids: string[]
+          updated_at: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "discord_recap_posts"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      claim_discord_role_grants: {
+        Args: { p_limit?: number; p_per_server?: number }
+        Returns: {
+          already_had: boolean | null
+          attempts: number
+          changed_at: string
+          claimed_at: string | null
+          created_at: string
+          discord_user_id: string | null
+          expires_at: string | null
+          give_before: string | null
+          grant_days: number | null
+          guild_id: string
+          id: string
+          next_attempt_at: string
+          role_id: string
+          rule_id: string | null
+          source: string
+          source_key: string
+          state: string
+          twitch_user_id: string | null
+          updated_at: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "discord_role_grants"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      claim_discord_server_viewers: {
+        Args: { p_limit?: number; p_per_server?: number }
+        Returns: {
+          discord_user_id: string
+          guild_id: string
+          twitch_login: string
+          twitch_user_id: string
+        }[]
+      }
       claim_inactivity_warning: {
         Args: { p_user_id: string }
         Returns: boolean
@@ -7662,6 +8999,10 @@ export type Database = {
         Args: { p_guild_id: string; p_opt_out?: boolean; p_user_id: string }
         Returns: undefined
       }
+      delete_discord_server_data: {
+        Args: { p_guild_id: string; p_only_if_gone?: boolean }
+        Returns: boolean
+      }
       delete_own_reader_comment: { Args: { p_id: string }; Returns: boolean }
       delete_user_data: {
         Args: {
@@ -7675,6 +9016,48 @@ export type Database = {
         Args: { p_actor_user_id?: string; p_reason?: string; p_user_id: string }
         Returns: string
       }
+      discord_accounts_of_user: {
+        Args: { p_user_id: string }
+        Returns: string[]
+      }
+      discord_invite_stats: {
+        Args: { p_guild_id: string; p_since?: string }
+        Returns: {
+          code: string
+          in_crowds: number
+          joined: number
+          source: string
+          still_here: number
+        }[]
+      }
+      discord_limits_for_user: {
+        Args: { p_user_id: string }
+        Returns: {
+          id: string
+          max_alert_targets: number
+          max_clip_rules: number
+          max_commands: number
+          max_message_schedules: number
+          max_messages: number
+          max_reward_roles: number
+          max_servers: number
+          max_stat_channels: number
+          max_ticket_panels: number
+          max_voice_hubs: number
+          plan_id: string | null
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "discord_plan_limits"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      discord_recap_ended_at: {
+        Args: { p_stream_ids: string[] }
+        Returns: string
+      }
       emit_platform_event: {
         Args: {
           p_actor_user_id?: string
@@ -7686,6 +9069,18 @@ export type Database = {
       }
       emit_twitch_token_refresh_failed: {
         Args: { p_error: string; p_status?: number; p_twitch_user_id: string }
+        Returns: number
+      }
+      end_discord_grants: { Args: { p_ids: string[] }; Returns: number }
+      end_discord_role_grants: {
+        Args: {
+          p_discord_user_id?: string
+          p_guild_id?: string
+          p_role_id?: string
+          p_rule_id?: string
+          p_sources?: string[]
+          p_twitch_user_id?: string
+        }
         Returns: number
       }
       fail_orphaned_workflow_runs: {
@@ -7846,6 +9241,10 @@ export type Database = {
       is_dashboard_ticket_reply: { Args: { p_embeds: Json }; Returns: boolean }
       is_strong_admin: { Args: never; Returns: boolean }
       is_synced_clip: { Args: { p_twitch_clip_id: string }; Returns: boolean }
+      is_ticket_form_post: {
+        Args: { p_attachments: Json; p_embeds: Json }
+        Returns: boolean
+      }
       issue_cloud_plugin_token: {
         Args: {
           p_node_id: string
@@ -7866,6 +9265,30 @@ export type Database = {
             }
             Returns: undefined
           }
+      link_discord_server: {
+        Args: {
+          p_added_by_discord_user_id: string
+          p_files_deleted?: boolean
+          p_guild_id: string
+          p_icon_hash?: string
+          p_name: string
+          p_user_id: string
+        }
+        Returns: string
+      }
+      link_discord_viewer: {
+        Args: {
+          p_discord_user_id: string
+          p_twitch_display_name: string
+          p_twitch_login: string
+          p_twitch_user_id: string
+        }
+        Returns: boolean
+      }
+      linked_discord_users: {
+        Args: { p_discord_user_ids: string[] }
+        Returns: string[]
+      }
       list_banned_accounts_due: {
         Args: { p_limit: number }
         Returns: {
@@ -8028,6 +9451,14 @@ export type Database = {
         Args: { p_guild_id: string; p_member_count: number; p_user_id: string }
         Returns: number
       }
+      redeem_discord_reward_role: {
+        Args: {
+          p_redemption_id: string
+          p_rule_id: string
+          p_twitch_user_id: string
+        }
+        Returns: string
+      }
       refresh_sign_in_providers: {
         Args: { p_user_ids: string[] }
         Returns: undefined
@@ -8064,6 +9495,10 @@ export type Database = {
         Returns: boolean
       }
       reset_stream_states: { Args: { p_user_id: string }; Returns: Json[] }
+      restart_discord_posting: {
+        Args: { p_guild_id: string }
+        Returns: undefined
+      }
       revoke_cloud_plugin_token: {
         Args: { p_node_id: string; p_obs_instance_id: string }
         Returns: boolean
@@ -8075,6 +9510,23 @@ export type Database = {
       revoke_user_role: {
         Args: { p_actor: string; p_role_id: string }
         Returns: undefined
+      }
+      save_discord_invite_crowd: {
+        Args: { p_guild_id: string; p_joined_at: string[]; p_links: Json }
+        Returns: boolean
+      }
+      save_discord_recap_part: {
+        Args: { p_guild_id: string; p_stream_id: string }
+        Returns: undefined
+      }
+      save_discord_ticket_category: {
+        Args: {
+          p_category_id?: string
+          p_fields: Json
+          p_guild_id: string
+          p_values: Json
+        }
+        Returns: string
       }
       save_overlay_scene: {
         Args: {
@@ -8110,6 +9562,10 @@ export type Database = {
           version: number
           workflow_id: string
         }[]
+      }
+      set_discord_ticket_messages: {
+        Args: { p_guild_id: string; p_messages: Json }
+        Returns: undefined
       }
       set_reader_blocked: {
         Args: { p_actor: string; p_blocked: boolean; p_user_id: string }
@@ -8190,6 +9646,10 @@ export type Database = {
           opened: number
           rating_count: number
         }[]
+      }
+      unlink_discord_viewer: {
+        Args: { p_discord_user_id?: string; p_twitch_user_id?: string }
+        Returns: boolean
       }
       upsert_user_row: { Args: { p_user_id: string }; Returns: undefined }
       user_owns_channel: { Args: { channel_id: string }; Returns: boolean }

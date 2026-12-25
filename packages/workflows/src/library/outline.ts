@@ -1,5 +1,6 @@
 import { AUDIENCE_ROLE_LABELS, type Audience, type Cooldown } from "../audience/schema";
 import type { DiscordEmbedConfig } from "../catalog/discord";
+import { type DiscordButton, readPing } from "../catalog/discord-fields";
 import { formatSeconds } from "../catalog/flow";
 import { getStep } from "../catalog/registry";
 import { type FieldDef, isFieldShown, type StepDef } from "../catalog/types";
@@ -99,6 +100,21 @@ function embedText(embed: DiscordEmbedConfig, names: Names): string {
   return lines.flatMap(([label, text]) => (text ? [`${withNames(label, names)}: ${withNames(text, names)}`] : [])).join("\n");
 }
 
+/** A Discord person, channel or message picked from the workflow: what it is, not the id it holds. */
+function pickedText(value: string, names: Names): string {
+  return replaceValues(value, (path) => {
+    const variable = names.get(path);
+    if (variable?.discordMessage) return `The message from "${variable.source}"`;
+    return variable?.discordPerson ?? variable?.discordChannel ?? variable?.label ?? "a value";
+  });
+}
+
+function pingText(setting: string, names: Names): string | null {
+  const ping = readPing(setting);
+  if (ping?.kind === "member") return pickedText(ping.value, names);
+  return ping?.kind === "everyone" || ping?.kind === "here" ? `@${ping.kind}` : null;
+}
+
 function settingText(field: FieldDef, raw: unknown, names: Names): string | null {
   if (raw === undefined || raw === null || raw === "") return null;
   switch (field.input) {
@@ -131,6 +147,14 @@ function settingText(field: FieldDef, raw: unknown, names: Names): string | null
       return describeSchedule(raw as Schedule);
     case "discord_embed":
       return embedText(raw as DiscordEmbedConfig, names);
+    case "discord_user":
+    case "discord_channel":
+    case "discord_message":
+      return pickedText(String(raw), names);
+    case "discord_ping":
+      return pingText(String(raw), names);
+    case "discord_buttons":
+      return (raw as DiscordButton[]).map((button) => `${withNames(button.label, names)} (button name: ${button.name})`).join("\n") || null;
     // The maker's own things, never in a shared workflow.
     case "reward":
     case "image":
@@ -140,14 +164,19 @@ function settingText(field: FieldDef, raw: unknown, names: Names): string | null
     case "overlay_element":
     case "overlay_text":
     case "overlay_timer":
+    case "discord_server":
+    case "discord_role":
+    case "discord_forum":
+    case "discord_tags":
       return null;
   }
 }
 
-/** What is left to fill in, in words: a setting's own name, or which part of it. */
-function leftOutLabel(field: FieldDef): string {
+/** What is left to fill in, in words: a setting's own name, or which part of it when the rest is there (`value`). */
+function leftOutLabel(field: FieldDef, value: unknown): string {
   if (field.input === "audience") return "People to always allow or never allow";
-  if (field.input === "discord_embed") return "Pictures in the embed";
+  if (field.input === "discord_embed") return "Pictures, channels and people in the embed";
+  if (value !== undefined && (field.input === "text" || field.input === "template" || field.input === "discord_buttons")) return `Channels and people in "${field.label}"`;
   if (field.input === "condition" || field.input === "paths") return "The names it checks for";
   return field.label;
 }
@@ -167,7 +196,7 @@ function outlineStep(node: WorkflowNode, step: StepDef, content: SharedContent, 
       }),
       ...(node.ifFails === "go_on" ? [{ label: "If this step fails", value: "Go on with the next step" }] : []),
     ],
-    toFillIn: step.fields.filter((field) => missing.has(field.key)).map(leftOutLabel),
+    toFillIn: step.fields.filter((field) => missing.has(field.key)).map((field) => leftOutLabel(field, node.config[field.key])),
   };
 }
 

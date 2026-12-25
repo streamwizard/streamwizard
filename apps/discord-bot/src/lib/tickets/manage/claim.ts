@@ -52,6 +52,8 @@ export async function handleClaimButton(interaction: ButtonInteraction): Promise
     return;
   }
 
+  // Answered before anything is written: a press Discord no longer waits for claims nothing.
+  await interaction.deferUpdate();
   const claimed = await claimTicket(
     supabase,
     interaction.channelId,
@@ -61,7 +63,7 @@ export async function handleClaimButton(interaction: ButtonInteraction): Promise
 
   // Race-safe: claimTicket returns null if it was already claimed (or not a ticket).
   if (!claimed) {
-    await interaction.reply({
+    await interaction.followUp({
       content: await explainFailedClaim(interaction.channelId, interaction.user.id),
       flags: MessageFlags.Ephemeral,
     });
@@ -69,7 +71,7 @@ export async function handleClaimButton(interaction: ButtonInteraction): Promise
   }
 
   // Edit the intro message in place so the claim state and its button update for everyone.
-  await interaction.update(withTicketState(interaction.message, claimed, config));
+  await interaction.editReply(withTicketState(interaction.message, claimed, config));
   await afterClaim(interaction.channel, claimed, interaction.member, config, "discord");
   await interaction.followUp({ content: `🙋 You claimed this ticket.`, flags: MessageFlags.Ephemeral });
 }

@@ -6,6 +6,7 @@ import type { TwitchApi } from "@repo/twitch-api";
 import type { ActionDef } from "@repo/workflows/catalog/types";
 import type { OutcomeNote } from "@repo/workflows/outcome-notes";
 import type { TemplateScope } from "@repo/workflows/variables/resolve";
+import type { DiscordServices } from "./discord/services";
 
 /** What a handler may produce for later steps (see StepOutputsSchema). */
 export type StepOutputValues = Record<string, string | number | boolean | null>;
@@ -20,6 +21,7 @@ export type StepResult =
 export type StepContext = {
   userId: string;
   broadcasterId: string;
+  workflowId: string;
   runId: string;
   seq: number;
   /** Times this step already ran in this run and was put off (`retryAt`): lets a handler give up after a few. */
@@ -34,6 +36,8 @@ export type StepContext = {
   chatterId: string | null;
   /** The viewer behind the event that started the run (`eventPerson`); null when there is none or they're anonymous. */
   starterId: string | null;
+  /** The Discord server the event that started the run came from. It says where the step is about, never that it's the streamer's: discord/servers.ts decides that. */
+  eventServerId: string | null;
 };
 
 /** What happened to an overlay command. */
@@ -41,14 +45,16 @@ export type OverlayDelivery = "delivered" | "not_open" | "unavailable";
 
 export type StepServices = {
   twitch(broadcasterId: string): TwitchApi;
-  /** Loop guard: our own message can't trigger a workflow, and replies to it count one chain level deeper. */
-  rememberSentMessage(messageId: string, broadcasterId: string, chainDepth: number, chatterId: string | null): Promise<void>;
-  /** The id of a message this account sent in the channel that we have no answer for, or null: it isn't there. */
-  findSentChat(broadcasterId: string, senderId: string, text: string): Promise<string | null>;
-  /** When a step sent something whose answer got lost, by its idempotency key (steps/twitch/once). */
-  lostAnswers: { get(key: string): Promise<number | null>; save(key: string, sentAt: number): Promise<void> };
+  /** Loop guard: our own message can't trigger a workflow, and replies to it count one chain level deeper. `step` is the idempotency key of the step that sent it. */
+  rememberSentMessage(messageId: string, broadcasterId: string, chainDepth: number, chatterId: string | null, step: string): Promise<void>;
+  /** The id of a message with this text in the channel, from this account, that no other step sent, or null: it isn't there. */
+  findSentChat(broadcasterId: string, senderId: string, text: string, step: string): Promise<string | null>;
+  /** When a step first sent something that must not happen twice, by its idempotency key (steps/twitch/once, steps/discord/once). */
+  lostAnswers: { get(key: string): Promise<number | null>; save(key: string, sentAt: number): Promise<void>; forget(key: string): Promise<void> };
   /** Posts through a Discord webhook (@repo/discord-api); throws its rate-limit and gone errors. */
   discordWebhook(webhook: { id: string; token: string }, message: { content: string; username?: string }): Promise<{ id: string }>;
+  /** Our bot in the streamer's own Discord servers. Null when this engine has no bot token. */
+  discord: DiscordServices | null;
   /** Runs requests on the streamer's own running Cloud OBS (@repo/obs-command); throws ObsNotRunningError when it isn't running. */
   obs(userId: string, commands: ObsCommand[]): Promise<ObsCommandResult[]>;
   overlay: {

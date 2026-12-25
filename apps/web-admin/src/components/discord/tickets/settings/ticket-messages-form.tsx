@@ -12,7 +12,7 @@ import {
 } from "@repo/discord-message";
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Label, Textarea } from "@repo/ui";
 import { saveTicketMessages } from "@/actions/discord/ticket-settings";
-import { SaveBar } from "@/components/discord/setting-row";
+import { SaveBar } from "@repo/ui/components/discord/save-bar";
 import { toastResult } from "@/components/discord/toast-result";
 import { useActionTransition } from "@/hooks/use-action-transition";
 

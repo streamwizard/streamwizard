@@ -13,6 +13,18 @@ import { copyShared, makeShared, productsNeeded, SharedContentSchema } from "./s
 const PLAYER = "11111111-1111-4111-8111-111111111111";
 const LIMITS = { maxSteps: 100 };
 
+const DISCORD_ID = "123456789012345678";
+/** The ways a text can name something in a Discord server. */
+const REFERENCES = [
+  `<#${DISCORD_ID}>`,
+  `<@${DISCORD_ID}>`,
+  `<@&${DISCORD_ID}>`,
+  `</vote:${DISCORD_ID}>`,
+  `https://discord.com/channels/${DISCORD_ID}/${DISCORD_ID}`,
+  `discord.com/channels/${DISCORD_ID}/${DISCORD_ID}`,
+  `canary.discord.com/events/${DISCORD_ID}/${DISCORD_ID}`,
+];
+
 /** A trigger with one step after it. */
 function oneStep(type: string, config: Record<string, unknown>, trigger = "twitch.raid", triggerConfig: Record<string, unknown> = {}): WorkflowDefinition {
   return {
@@ -56,6 +68,8 @@ function marked(field: FieldDef): unknown {
       return [`${mark}-1`, `${mark}-2`];
     case "schedule":
       return { days: [1], time: "20:00", timeZone: "PRIVATE/Zone" };
+    case "discord_buttons":
+      return [{ id: "PRIVATE-id", label: `${mark}-label`, name: `${mark}-name`, style: "primary" }];
     case "number":
     case "duration_seconds":
       return 12345;
@@ -85,6 +99,12 @@ describe("makeShared, for every step there is", () => {
       const seen = JSON.stringify(outlineOf(content));
       for (const text of shared.match(/MARK-[A-Za-z0-9_-]+/g) ?? []) expect(seen).toContain(text);
       expect(SharedContentSchema.safeParse(content).success).toBe(true);
+
+      // Wherever a text goes, what it names in the maker's Discord server doesn't go with it.
+      for (const reference of REFERENCES) {
+        const naming = JSON.parse(JSON.stringify(def).replaceAll("MARK-", `${reference} MARK-`)) as WorkflowDefinition;
+        expect(JSON.stringify(makeShared(naming))).not.toContain(DISCORD_ID);
+      }
     });
   }
 });
@@ -115,6 +135,83 @@ describe("makeShared", () => {
     const content = makeShared(def);
     expect(configOf(content.definition)?.when).toEqual({ all: [{ field: "event.viewers", op: "gte", value: 10 }, { field: "event.from.name", op: "neq" }] });
     expect(validateDefinition(content.definition, LIMITS).issues.map((issue) => issue.code)).toContain("unfinished_check");
+  });
+});
+
+describe("a workflow for a Discord server", () => {
+  const ID = "123456789012345678";
+  const send = (config: Record<string, unknown>) => ({ text: "Hi", embed: null, buttons: [], ping: "", ...config });
+
+  test("no server, channel, role or person id is shared, and each is something to pick", () => {
+    const def: WorkflowDefinition = {
+      schemaVersion: 1,
+      nodes: [
+        { id: "t", type: "discord.button_clicked", config: { buttonName: "join", serverId: ID } },
+        { id: "m", type: "discord.send_message", config: send({ channelId: ID, ping: ID }) },
+        { id: "r", type: "discord.give_role", config: { personFrom: "discord", memberId: ID, userId: "", roleId: ID, days: 0, notLinked: "skip" } },
+      ],
+      edges: [
+        { from: "t", to: "m", kind: "next" },
+        { from: "m", to: "r", kind: "next" },
+      ],
+    };
+    const content = makeShared(def);
+    expect(JSON.stringify(content)).not.toContain(ID);
+    expect(outlineOf(content).map((step) => step.toFillIn)).toEqual([["Server"], ["Channel", "Who gets a ping"], ["Who", "Role"]]);
+  });
+
+  test("a forum post keeps its texts, not its forum and tags; a post without tags leaves none to fill in", () => {
+    const post = (tagIds: string[]) => makeShared(oneStep("discord.create_forum_post", send({ channelId: ID, title: "Live now", tagIds })));
+    const content = post([ID]);
+    expect(JSON.stringify(content)).not.toContain(ID);
+    expect(configOf(content.definition)).toMatchObject({ title: "Live now", text: "Hi" });
+    expect(outlineOf(content)[1]?.toFillIn).toEqual(["Forum", "Tags"]);
+    expect(outlineOf(post([]))[1]?.toFillIn).toEqual(["Forum"]);
+  });
+
+  test("a channel, person, message or ping from the workflow stays, and the outline says which", () => {
+    const def: WorkflowDefinition = {
+      schemaVersion: 1,
+      nodes: [
+        { id: "t", type: "discord.command_used", config: { commandName: "vote", description: "Vote" } },
+        { id: "m", type: "discord.send_message", config: send({ channelId: "{{ event.channel.id }}", ping: "{{ event.member.id }}" }) },
+        { id: "d", type: "discord.delete_message", config: { messageId: "{{ steps.m.messageId }}" } },
+      ],
+      edges: [
+        { from: "t", to: "m", kind: "next" },
+        { from: "m", to: "d", kind: "next" },
+      ],
+    };
+    const content = makeShared(def);
+    expect(content.leftOut).toEqual([]);
+    const [, message, gone] = outlineOf(content);
+    expect(message?.settings).toEqual([
+      { label: "Channel", value: "Channel of the command" },
+      { label: "Message", value: "Hi" },
+      { label: "Who gets a ping", value: "Member" },
+    ]);
+    expect(gone?.settings).toEqual([{ label: "Message", value: 'The message from "Send a Discord message"' }]);
+  });
+
+  test("a check on the maker's server, channel, role or a member loses what it compares with", () => {
+    const fields = ["event.server.name", "event.role.id", "event.member.name"];
+    const def = oneStep("flow.condition", { when: { all: fields.map((field) => ({ field, op: "eq", value: "PRIVATE" })) } }, "discord.role_gained", { roleId: ID });
+    const content = makeShared(def);
+    expect(JSON.stringify(content)).not.toContain("PRIVATE");
+    expect(configOf(content.definition)?.when).toEqual({ all: fields.map((field) => ({ field, op: "eq" })) });
+  });
+
+  test("a text loses the channels, roles, people and links in it, and says so", () => {
+    const text = `Go to <#${ID}> with <@&${ID}> and <@${ID}>, see https://discord.com/channels/${ID}/${ID}/${ID} now`;
+    const content = makeShared(oneStep("twitch.send_chat", { message: text, sendAs: "bot" }));
+    expect(JSON.stringify(content)).not.toContain(ID);
+    expect(configOf(content.definition)?.message).toBe("Go to  with  and , see  now");
+    expect(outlineOf(content)[1]?.toFillIn).toEqual(['Channels and people in "Message"']);
+    const named = oneStep("flow.noop", {});
+    const { definition } = makeShared({ ...named, nodes: named.nodes.map((node) => ({ ...node, label: node.id === "s" ? `Vote in <#${ID}>` : `<#${ID}>` })) });
+    expect(definition.nodes.map((node) => node.label)).toEqual([undefined, "Vote in"]);
+    // An invite is made to be shared.
+    expect(makeShared(oneStep("twitch.send_chat", { message: "https://discord.gg/abc", sendAs: "bot" })).leftOut).toEqual([]);
   });
 });
 
@@ -149,6 +246,11 @@ describe("copyShared", () => {
 test("productsNeeded names each paid product once", () => {
   expect(productsNeeded(oneStep("obs.switch_scene", {}, "camera.lost"))).toEqual(["cloud_obs"]);
   expect(productsNeeded(oneStep("flow.wait", { seconds: 5 }))).toEqual([]);
+  expect(productsNeeded(oneStep("discord.webhook_post", {}))).toEqual([]);
+  expect(productsNeeded(oneStep("discord.delete_message", {}, "discord.member_joined"))).toEqual(["discord_bot"]);
+  // Not the step's own: only waiting for a button press needs the bot.
+  expect(productsNeeded(oneStep("flow.wait_for", { event: "discord.button_clicked" }))).toEqual(["discord_bot"]);
+  expect(productsNeeded(oneStep("flow.wait_for", { event: "stream.follow" }))).toEqual([]);
 });
 
 test("a setting that picks a person says who", () => {

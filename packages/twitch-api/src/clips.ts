@@ -1,4 +1,5 @@
 import { TwitchApiBaseClient } from "./base-client";
+import { assertIdCount, listIn, repeatedParams } from "./id-list";
 import type {
   CreateClipFromVodParams,
   CreateClipFromVodResponse,
@@ -6,6 +7,7 @@ import type {
   CreateClipResponse,
   GetClipsParams,
   GetClipsResponse,
+  TwitchClip,
 } from "@repo/types/helix";
 
 export interface ClipDownloadUrl {
@@ -23,8 +25,21 @@ export class TwitchClipsClient extends TwitchApiBaseClient {
   async getClips(options: GetClipsParams): Promise<GetClipsResponse> {
     const response = await this.appApi().get<GetClipsResponse>("/clips", {
       params: options,
+      paramsSerializer: repeatedParams,
     });
     return response.data;
+  }
+
+  /**
+   * Up to 100 clips by id in one call, with their view counts of now, in no
+   * promised order. A clip that isn't in the answer was deleted, but an empty
+   * answer can also mean that Twitch shows no videos where the request comes
+   * from. Throws when Twitch doesn't answer.
+   */
+  async getClipsByIds(clipIds: string[]): Promise<TwitchClip[]> {
+    if (clipIds.length === 0) return [];
+    assertIdCount("getClipsByIds", clipIds);
+    return listIn("getClipsByIds", await this.getClips({ id: clipIds }));
   }
 
   /** Create a clip from the broadcaster's live stream. Requires `clips:edit` scope. */

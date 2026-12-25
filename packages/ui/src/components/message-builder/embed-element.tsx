@@ -1,19 +1,15 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Columns2, PanelBottom } from "lucide-react";
 import { DISCORD_LIMITS, type EmbedElement as Embed, type EmbedField, type VariableDefinition } from "@repo/discord-message";
-import { cn } from "../../lib/utils";
 import { ColorDot } from "./color-dot";
 import { DISCORD, toHex } from "./discord-styles";
-import { REVEAL } from "./element-shell";
+import { TOOLS } from "./element-shell";
 import { EmbedFields } from "./embed-fields";
-import { EmojiPicker } from "./emoji-picker";
-import { InlineText, type Caret } from "./inline-text";
-import { LinkMenu, type LinkDraft } from "./link-menu";
-import { applyLink, findLinkAt, removeLink, type LinkAt, type TextRange } from "./links";
+import { InlineText } from "./inline-text";
+import { TextTools, useTextTools } from "./text-tools";
 import { ToolbarButton } from "./toolbar-button";
-import { VariableMenu } from "./variable-menu";
 
 interface EmbedElementProps {
   embed: Embed;
@@ -29,71 +25,21 @@ type Target = { part: "title" | "description" | "footer" } | { part: "field"; fi
 const takesLinks = (target: Target) => target.part === "description" || (target.part === "field" && target.side === "value");
 
 export function EmbedElement({ embed, variables, disabled, onChange }: EmbedElementProps) {
-  // Emoji and variables land where the caret last was. Opening their menu
-  // blurs the text, so the spot is remembered on the way out.
-  const last = useRef<{ target: Target; caret: Caret }>({ target: { part: "description" }, caret: { start: -1, end: -1 } });
-  const remember = (target: Target) => (caret: Caret) => {
-    last.current = { target, caret };
-  };
-
   // An empty footer takes no room, as in Discord. The toolbar button opens it for typing.
   const [footerOpen, setFooterOpen] = useState(false);
 
   const setField = (fieldId: string, patch: Partial<Omit<EmbedField, "id">>) =>
     onChange({ fields: embed.fields.map((field) => (field.id === fieldId ? { ...field, ...patch } : field)) });
 
-  const insert = (text: string) => {
-    const { target, caret } = last.current;
-    const splice = (value: string) => {
-      const start = caret.start < 0 ? value.length : Math.min(caret.start, value.length);
-      const end = caret.end < 0 ? value.length : Math.min(caret.end, value.length);
-      last.current = { target, caret: { start: start + text.length, end: start + text.length } };
-      return value.slice(0, start) + text + value.slice(end);
-    };
-    if (target.part !== "field") return onChange({ [target.part]: splice(embed[target.part]) });
-    const field = embed.fields.find((f) => f.id === target.fieldId);
-    if (!field) return onChange({ description: embed.description + text });
-    setField(field.id, { [target.side]: splice(field[target.side]) });
-  };
-
-  const read = (target: Target) =>
-    target.part === "field" ? (embed.fields.find((f) => f.id === target.fieldId)?.[target.side] ?? null) : embed[target.part];
-  const write = (target: Target, value: string) =>
-    target.part === "field" ? setField(target.fieldId, { [target.side]: value }) : onChange({ [target.part]: value });
-
-  // The link menu works on the spot the caret left. `where` is kept from open
-  // to submit: the words to replace, or the whole link being edited.
-  const [linkDraft, setLinkDraft] = useState<LinkDraft | null>(null);
-  const linkSpot = useRef<{ target: Target; where: TextRange | LinkAt } | null>(null);
-
-  const openLink = () => {
-    // From a title or footer the link goes at the end of the embed text.
-    const target: Target = takesLinks(last.current.target) && read(last.current.target) !== null ? last.current.target : { part: "description" };
-    const text = read(target) ?? "";
-    const caret = target === last.current.target ? last.current.caret : { start: -1, end: -1 };
-    const range = {
-      start: caret.start < 0 ? text.length : Math.min(caret.start, text.length),
-      end: caret.end < 0 ? text.length : Math.min(caret.end, text.length),
-    };
-    const existing = findLinkAt(text, range);
-    linkSpot.current = { target, where: existing ?? range };
-    setLinkDraft(
-      existing
-        ? { label: existing.label, url: existing.url, existing: true }
-        : { label: text.slice(range.start, range.end).trim(), url: "", existing: false },
-    );
-  };
-
-  const finishLink = (edit: (text: string, where: TextRange | LinkAt) => { text: string; caret: number }) => {
-    const spot = linkSpot.current;
-    const text = spot && read(spot.target);
-    if (spot && typeof text === "string") {
-      const next = edit(text, spot.where);
-      last.current = { target: spot.target, caret: { start: next.caret, end: next.caret } };
-      write(spot.target, next.text);
-    }
-    setLinkDraft(null);
-  };
+  const tools = useTextTools<Target>({
+    read: (target) =>
+      target.part === "field" ? (embed.fields.find((f) => f.id === target.fieldId)?.[target.side] ?? null) : embed[target.part],
+    write: (target, value) =>
+      target.part === "field" ? setField(target.fieldId, { [target.side]: value }) : onChange({ [target.part]: value }),
+    takesLinks,
+    main: { part: "description" },
+  });
+  const { remember, openLink } = tools;
 
   // A new field follows the one before it, so a stacked list keeps stacking.
   const addField = () =>
@@ -104,17 +50,8 @@ export function EmbedElement({ embed, variables, disabled, onChange }: EmbedElem
       className="relative max-w-[520px] rounded-[4px] border-l-4 py-2 pl-3 pr-4 text-sm"
       style={{ backgroundColor: DISCORD.embed, borderLeftColor: toHex(embed.color), color: DISCORD.text }}
     >
-      <div className={cn("absolute -top-4 right-2 z-[1] flex items-center gap-1", REVEAL)}>
-        <EmojiPicker onPick={insert} disabled={disabled} />
-        <VariableMenu variables={variables} onPick={insert} disabled={disabled} />
-        <LinkMenu
-          draft={linkDraft}
-          onOpen={openLink}
-          onClose={() => setLinkDraft(null)}
-          onSubmit={(label, url) => finishLink((text, where) => applyLink(text, where, label, url))}
-          onRemove={() => finishLink((text, where) => ("url" in where ? removeLink(text, where) : { text, caret: where.end }))}
-          disabled={disabled}
-        />
+      <div className={TOOLS}>
+        <TextTools tools={tools} variables={variables} disabled={disabled} />
         <ToolbarButton
           label={embed.fields.length >= DISCORD_LIMITS.embedFields ? "Discord allows 25 fields" : "Add a field"}
           disabled={disabled || embed.fields.length >= DISCORD_LIMITS.embedFields}

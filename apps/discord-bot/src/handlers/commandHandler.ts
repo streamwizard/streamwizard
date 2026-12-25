@@ -4,8 +4,10 @@ import type { AnyCommand } from "../types/discord";
 
 const commandsDir = path.join(import.meta.dir, "..", "commands");
 
-export async function loadCommands(client: Client) {
+/** Every command the bot has: slash commands and right-click entries alike, one per file in src/commands. */
+export async function readCommands(): Promise<AnyCommand[]> {
   const glob = new Bun.Glob("**/*.ts");
+  const commands: AnyCommand[] = [];
 
   for await (const file of glob.scan({ cwd: commandsDir, absolute: true })) {
     const command = (await import(file)).default as AnyCommand | undefined;
@@ -15,8 +17,13 @@ export async function loadCommands(client: Client) {
       continue;
     }
 
-    client.commands.set(command.data.name, command);
+    commands.push(command);
   }
+  return commands;
+}
+
+export async function loadCommands(client: Client) {
+  for (const command of await readCommands()) client.commands.set(command.data.name, command);
 
   console.log(`[commands] Loaded ${client.commands.size} command(s)`);
 }

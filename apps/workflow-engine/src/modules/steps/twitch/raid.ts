@@ -1,7 +1,7 @@
 import { twitchCancelRaid, twitchStartRaid } from "@repo/workflows/catalog/twitch-live";
 import { defineHandler } from "../types";
 import { helixStatus, isCooldown, twitchFailure } from "./errors";
-import { sendAgain } from "./once";
+import { sendAgain, sendAtMostOnce } from "./once";
 import { stepNamedPersonId, stepText } from "./text";
 
 /** A Twitch username as typed: "@Some Name" becomes "somename". */
@@ -23,7 +23,8 @@ export const startRaidHandler = defineHandler(twitchStartRaid, async ({ config, 
   }
   if (targetId === ctx.broadcasterId) return { skip: "You can't raid your own channel." };
   try {
-    await twitch.raids.startRaid(targetId);
+    // At most once: the streamer may have cancelled the first one by the next try, or be raiding already.
+    await sendAtMostOnce({ ctx, services }, () => twitch.raids.startRaid(targetId));
   } catch (error) {
     // 409: a raid is already counting down.
     const status = helixStatus(error);

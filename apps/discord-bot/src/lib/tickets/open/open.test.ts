@@ -229,7 +229,7 @@ describe("the server the bot answers in", () => {
     env.DISCORD_GUILD_ID = "the-streamwizard-server";
     const { modal, text } = await rightClick();
     expect(modal).toBeNull();
-    expect(text).toEqual(["This bot only works in the StreamWizard server."]);
+    expect(text).toEqual(["This doesn't work in this server."]);
   });
 });
 
@@ -330,6 +330,8 @@ describe("opening a ticket", () => {
     const { sent, deleted } = [...server.channels.values()][0]!;
     expect(deleted).toBe(false);
     expect(sent.map((message) => embedsIn(message)[0]?.description?.[0])).toEqual(["w", "x", "S"]);
+    // The database finds the card in the archive by this line of the last embed (is_ticket_form_post).
+    expect(sent.map((message) => /^Ticket #[0-9]+$/.test(embedsIn(message).at(-1)?.author?.name ?? ""))).toEqual([false, false, true]);
     expect(sent.at(-1)?.components).toHaveLength(1);
   });
 });

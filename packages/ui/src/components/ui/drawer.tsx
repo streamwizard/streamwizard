@@ -3,7 +3,7 @@
 import * as React from "react"
 import { Drawer as DrawerPrimitive } from "vaul"
 
-import { PortalContainerContext, usePortalContainer } from "../../lib/portal-container"
+import { closeListFirst, PortalContainerContext, usePortalContainer } from "../../lib/portal-container"
 import { cn } from "@/lib/utils"
 
 function Drawer({
@@ -50,6 +50,7 @@ function DrawerContent({
   className,
   children,
   ref,
+  onEscapeKeyDown,
   ...props
 }: React.ComponentProps<typeof DrawerPrimitive.Content>) {
   const [container, setRef] = usePortalContainer(ref)
@@ -67,6 +68,10 @@ function DrawerContent({
           "data-[vaul-drawer-direction=left]:inset-y-0 data-[vaul-drawer-direction=left]:left-0 data-[vaul-drawer-direction=left]:w-3/4 data-[vaul-drawer-direction=left]:border-r data-[vaul-drawer-direction=left]:sm:max-w-sm",
           className
         )}
+        onEscapeKeyDown={(event) => {
+          closeListFirst(event)
+          onEscapeKeyDown?.(event)
+        }}
         {...props}
       >
         <div className="mx-auto mt-4 hidden h-2 w-[100px] shrink-0 rounded-full bg-muted group-data-[vaul-drawer-direction=bottom]/drawer-content:block" />

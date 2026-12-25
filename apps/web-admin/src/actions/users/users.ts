@@ -27,6 +27,7 @@ import { removeVerifiedRole } from "@/lib/discord/verified-role";
 import { actorIdentity, eventIdentity } from "@/lib/platform-events";
 import { deleteUserAccount } from "@/lib/users/account-deletion";
 import { applyCloudObsPlan, suspendCloudObs } from "@/lib/users/cloud-obs-access";
+import { applyDiscordBotAccess } from "@/lib/users/discord-bot-access";
 import { PERMANENT_BAN, type BanNote } from "@/lib/users/user-auth";
 import { helixFailureMessage } from "@/lib/users/user-eventsub";
 import { helixConfigured, loadUserEventSub } from "@/lib/users/user-eventsub-server";
@@ -412,6 +413,7 @@ async function banUser(ctx: AdminContext, options: z.infer<typeof banSchema>): P
 
   // Signing in is over, but a container or an encoder doesn't need a session.
   warnings.push(...(await suspendCloudObs(ctx.adminClient, userId)));
+  warnings.push(...(await applyDiscordBotAccess(ctx.adminClient, userId)));
 
   let discordBanned = false;
   if (options.banDiscord && user.discord) {
@@ -484,6 +486,8 @@ async function unbanUser({ userId: actorId, adminClient }: AdminContext, options
   }
   // The ban turned these off; a plan that is still running turns them on again.
   warnings.push(...(await applyCloudObsPlan(adminClient, userId)));
+  // None of their Discord servers could start anything during the ban.
+  warnings.push(...(await applyDiscordBotAccess(adminClient, userId, new Set())));
 
   let discordUnbanned = false;
   if (options.unbanDiscord && user.discord) {
@@ -531,6 +535,8 @@ function deletionWarning(step: AccountDeletionStep, banDiscord: boolean): string
       return banDiscord
         ? "Discord ban failed. Ban them in the server settings."
         : "Couldn't take the Verified Member role off them in Discord.";
+    case "discord_servers":
+      return "Our bot is still in a Discord server they added it to. Sentry says which one.";
     case "cloud_obs":
       return "A Cloud OBS instance is still on its node. Sentry says which one.";
     case "media":

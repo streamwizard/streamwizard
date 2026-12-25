@@ -54,6 +54,7 @@ This file is the shared rulebook. Every change, whoever or whatever makes it, sh
 | error handling, Sentry, logging, error messages | [.claude/rules/architecture/errors-and-logging.md](.claude/rules/architecture/errors-and-logging.md) |
 | anything behind a plan or product | [.claude/rules/architecture/paid-features.md](.claude/rules/architecture/paid-features.md) |
 | workflows: the step catalog, the engine, workflow tables | [.claude/rules/architecture/workflows.md](.claude/rules/architecture/workflows.md) |
+| the Discord bot in streamers' servers | [.claude/rules/architecture/discord-servers.md](.claude/rules/architecture/discord-servers.md) |
 | tests | [.claude/rules/architecture/testing.md](.claude/rules/architecture/testing.md) |
 | branches, commits, PRs, Jira (always loaded) | [.claude/rules/architecture/git-and-prs.md](.claude/rules/architecture/git-and-prs.md) |
 | queries, polling, page data loading, bundle size | [.claude/rules/architecture/performance.md](.claude/rules/architecture/performance.md) |
@@ -71,13 +72,13 @@ This file is the shared rulebook. Every change, whoever or whatever makes it, sh
 
 | App | Role | Stack |
 |-----|------|-------|
-| `apps/web-streamwizard` | Public site and streamer dashboard: Twitch integrations, clips, VODs, analytics, IRL, media, overlay editor. | Next.js App Router |
+| `apps/web-streamwizard` | Public site and streamer dashboard: Twitch integrations, clips, VODs, analytics, IRL, media, overlay editor, their Discord servers. | Next.js App Router |
 | `apps/web-overlay` | OBS browser-source playback, widget data APIs, telemetry. | Next.js App Router |
 | `apps/web-admin` | Internal ops console: users, infra, OBS/ingest nodes, backups, alerts, CMS, Discord. | Next.js App Router |
 | `apps/rest-api` | HTTP API: EventSub webhooks, clip sync, streams/ingest, OBS nodes, backups, pollers/jobs. | Bun, Hono |
 | `apps/ws-server` | Real-time WebSocket service: overlay event fan-out, ingest-node traffic, monitor endpoints. | Bun WebSocket |
 | `apps/streamwizard-bot` | Twitch EventSub/chat automation; forwards events to ws-server. | Bun |
-| `apps/discord-bot` | Discord bot: commands, events, tickets, voice, logs, plus an internal HTTP API. | Bun, discord.js, Hono |
+| `apps/discord-bot` | Discord bot, in our own server and in the servers of streamers who added it ([how that works](docs/discord-servers.md)): commands, buttons, tickets, voice, welcome, logs, plus an internal HTTP API. | Bun, discord.js, Hono |
 | `apps/alert-worker` | Evaluates alert rules and sends notifications. | Bun, `@repo/alerting` |
 | `apps/workflow-engine` | Runs streamers' workflows: event intake, step execution, retention. | Bun, BullMQ (Redis), `@repo/workflows` |
 | `apps/obs-instance-manager` | Runs on every OBS node: starts and stops cloud OBS containers, proxies their viewer and OBS websocket, reports metrics. | Bun, Hono, Docker |

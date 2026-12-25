@@ -33,27 +33,34 @@ import { ButtonsElement } from "./buttons-element";
 import { DISCORD } from "./discord-styles";
 import { ElementShell } from "./element-shell";
 import { EmbedElement } from "./embed-element";
+import { FoldoutElement } from "./foldout-element";
 import { DiscordMessageFrame } from "./message-frame";
 import { PresetMenu } from "./preset-menu";
 import { ThemePanel } from "./theme-panel";
-import type { MessageBuilderProps } from "./types";
+import type { ButtonChoices, MessageBuilderProps } from "./types";
 
 const elementName = (element: MessageElement): string => {
   if (element.type === "banner") return `${element.text || "Blank"} banner`;
   if (element.type === "buttons") return "button row";
+  if (element.type === "foldout") return `${element.items[0]?.label || "Untitled"} fold-out`;
   return `${element.title || "Untitled"} embed`;
 };
 
+/** Links and every action, what a builder offers when the app doesn't say. */
+const DEFAULT_CHOICES: ButtonChoices = {};
+
 /**
- * Visual editor for a Discord message made of banners and embeds. Feature
- * agnostic: it takes a message and reports every edit through onChange. What
- * it shows is what @repo/discord-message's planDiscordMessages has the bot send.
+ * Visual editor for a Discord message made of banners, embeds, fold-outs and
+ * buttons. Feature agnostic: it takes a message and reports every edit through
+ * onChange. What it shows is what @repo/discord-message's planDiscordMessages
+ * has the bot send.
  */
 export function MessageBuilder({
   value,
   onChange,
   presets,
   variables,
+  buttonChoices = DEFAULT_CHOICES,
   themes,
   themePanel = true,
   bot,
@@ -96,7 +103,10 @@ export function MessageBuilder({
     <div className={cn("grid gap-4", showThemes && "lg:grid-cols-[minmax(0,1fr)_17rem]")}>
       <div className="min-w-0 space-y-3">
         <div className="flex min-h-8 items-center justify-between gap-2">
-          <p className="text-xs text-muted-foreground">Hover an element to edit it. Click any text to change it.</p>
+          <p className="text-xs text-muted-foreground">
+            <span className="pointer-coarse:hidden">Hover an element to edit it. Click any text to change it.</span>
+            <span className="hidden pointer-coarse:inline">Tap any text to change it. The buttons around it do the rest.</span>
+          </p>
           {onReset && (
             <AlertDialog>
               <AlertDialogTrigger asChild>
@@ -146,6 +156,14 @@ export function MessageBuilder({
                     ) : element.type === "buttons" ? (
                       <ButtonsElement
                         row={element}
+                        variables={variables}
+                        choices={buttonChoices}
+                        disabled={disabled}
+                        onChange={(patch) => onChange(updateElement(value, element.id, patch))}
+                      />
+                    ) : element.type === "foldout" ? (
+                      <FoldoutElement
+                        foldout={element}
                         variables={variables}
                         disabled={disabled}
                         onChange={(patch) => onChange(updateElement(value, element.id, patch))}

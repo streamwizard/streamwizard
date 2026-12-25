@@ -141,6 +141,19 @@ spyOn(await import("@/lib/users/user-auth"), "loadUserAuthState").mockImplementa
   totpFactors: [],
 }));
 
+/** What happened to the user's Discord servers, in order. "after" names the servers that were active before the change. */
+let discord: string[];
+const discordAccess = await import("@/lib/users/discord-bot-access");
+spyOn(discordAccess, "readActiveServers").mockImplementation(async (_client, userId) => {
+  if (broken.has("servers")) throw new Error("servers failed");
+  discord.push(`before ${userId}, writes: ${writes.length}`);
+  return new Set(["1"]);
+});
+spyOn(discordAccess, "applyDiscordBotAccess").mockImplementation(async (_client, userId, activeBefore) => {
+  discord.push(`after ${userId}, writes: ${writes.length}, active before: ${activeBefore ? [...activeBefore] : "not asked"}`);
+  return ["bot warning"];
+});
+
 const { grantSubscriptionAction, revokeSubscriptionAction, updateSubscriptionAction } = await import("./subscriptions");
 
 beforeEach(() => {
@@ -153,6 +166,7 @@ beforeEach(() => {
   live = [];
   writes = [];
   broken = new Set();
+  discord = [];
 });
 
 afterAll(() => mock.restore());
@@ -320,5 +334,47 @@ describe("grantSubscriptionAction", () => {
     broken.add("instances");
     const res = await grantSubscriptionAction(USER, "plan-1", "active", null, null);
     expect(res).toEqual({ error: null, warnings: [expect.stringContaining("old limits")] });
+  });
+});
+
+describe("a plan for the Discord bot", () => {
+  beforeEach(() => {
+    before = subscription("discord_bot");
+  });
+  const WARNED = { error: null, warnings: ["bot warning"] };
+
+  test("a grant and a change look at the servers before and after the write", async () => {
+    expect(await grantSubscriptionAction(USER, "discord_bot_invite", "active", null, null)).toEqual(WARNED);
+    expect(await updateSubscriptionAction(SUB, { status: "active", expiresAt: null, note: null })).toEqual(WARNED);
+    expect(discord).toEqual([
+      `before ${USER}, writes: 0`,
+      `after ${USER}, writes: 1, active before: 1`,
+      `before ${USER}, writes: 1`,
+      `after ${USER}, writes: 2, active before: 1`,
+    ]);
+  });
+
+  test("a revoke only tells the bot, since it brings nothing back", async () => {
+    expect(await revokeSubscriptionAction(SUB)).toEqual(WARNED);
+    expect(discord).toEqual([`after ${USER}, writes: 1, active before: not asked`]);
+  });
+
+  test("changes nothing when the servers can't be read first", async () => {
+    broken.add("servers");
+    expect((await grantSubscriptionAction(USER, "discord_bot_invite", "active", null, null)).error).toBeString();
+    expect((await updateSubscriptionAction(SUB, { status: "active", expiresAt: null, note: null })).error).toBeString();
+    expect(writes).toEqual([]);
+  });
+
+  test("leaves Cloud OBS alone, and a Cloud OBS plan leaves Discord alone", async () => {
+    await revokeSubscriptionAction(SUB);
+    expect(keyChanges).toEqual([]);
+    discord = [];
+    before = subscription();
+    usersWithPlan.add(USER);
+    await grantSubscriptionAction(USER, "plan-1", "active", null, null);
+    await updateSubscriptionAction(SUB, { status: "active", expiresAt: null, note: null });
+    await revokeSubscriptionAction(SUB);
+    expect(discord).toEqual([]);
   });
 });

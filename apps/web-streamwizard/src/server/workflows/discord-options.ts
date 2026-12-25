@@ -1,0 +1,81 @@
+import "server-only";
+
+import { type DiscordChannel, DiscordChannelType, type DiscordRole, forumNeedsTag } from "@repo/discord-api";
+import { reportError } from "@repo/sentry";
+import { supabaseAdmin } from "@repo/supabase/next/admin";
+import { listActiveServers } from "@repo/supabase/queries/discord/servers/servers";
+import { toChannelOptions, toRoleOptions } from "@repo/ui/components/discord/options";
+import {
+  type ChannelChoice,
+  type DiscordOptions,
+  type DiscordServerChoices,
+  type DiscordServerRef,
+  type ForumChoice,
+  NO_DISCORD,
+  ROLE_REFUSALS,
+  type RoleChoice,
+} from "@/lib/workflows/discord-choices";
+import { lookAtServer, type ServerLists } from "./discord-lists";
+
+const NOT_ANSWERING = "Discord didn't answer, so we can't show its channels and roles right now. Try again in a minute.";
+
+function channelChoices({ channels }: ServerLists): ChannelChoice[] {
+  return toChannelOptions(channels, ["text", "announcement"]).map(({ value, label, group }) => ({ id: value, name: label, category: group ?? null }));
+}
+
+/** In Discord's order: first the ones without a category, then category by category. */
+function forumChoices({ channels }: ServerLists): ForumChoice[] {
+  const parentOf = (channel: DiscordChannel) => channels.find(({ id }) => id === channel.parent_id);
+  const place = (channel: DiscordChannel) => parentOf(channel)?.position ?? -1;
+  return channels
+    .filter(({ type }) => type === DiscordChannelType.GuildForum)
+    .sort((a, b) => place(a) - place(b) || a.position - b.position)
+    .map((forum) => ({
+      id: forum.id,
+      name: forum.name,
+      category: parentOf(forum)?.name ?? null,
+      tags: (forum.available_tags ?? []).map(({ id, name, moderated }) => ({ id, name, moderated })),
+      needsTag: forumNeedsTag(forum),
+    }));
+}
+
+function roleChoices(guildId: string, { roles, whyNotGive }: ServerLists): RoleChoice[] {
+  // @everyone has the server's own id, and nobody gains or loses it.
+  const listed = roles.filter((role) => role.id !== guildId);
+  const whyNot = (role: DiscordRole) => {
+    const refusal = whyNotGive(role.id);
+    return refusal && ROLE_REFUSALS[refusal];
+  };
+  return toRoleOptions(listed, whyNot).map(({ value, label, color, disabledReason }) => ({
+    id: value,
+    name: label,
+    color: color ?? null,
+    notAllowed: disabledReason ?? null,
+  }));
+}
+
+/** One server's lists. A server that can't be read says why, and never looks like one without channels. */
+async function choicesOf(userId: string, server: DiscordServerRef): Promise<DiscordServerChoices> {
+  const look = await lookAtServer(userId, server.id);
+  if (look.status !== "ready") {
+    return { ...server, channels: [], forums: [], roles: [], problem: look.status === "stopped" ? look.text : NOT_ANSWERING };
+  }
+  return { ...server, channels: channelChoices(look.lists), forums: forumChoices(look.lists), roles: roleChoices(server.id, look.lists), problem: null };
+}
+
+/**
+ * The streamer's Discord servers for the builder. The names come from our own
+ * database. The channels and roles are a promise, so a slow Discord never holds
+ * up the page. Without the bot's invite nothing is asked at all.
+ */
+export async function loadDiscordOptions(userId: string, products: readonly string[]): Promise<DiscordOptions> {
+  if (!products.includes("discord_bot")) return NO_DISCORD;
+  let servers: DiscordServerRef[];
+  try {
+    servers = (await listActiveServers(supabaseAdmin, { userId })).map(({ server }) => ({ id: server.guild_id, name: server.name }));
+  } catch (error) {
+    reportError(error, "workflows.discord-servers", { userId });
+    return { servers: null, choices: NO_DISCORD.choices };
+  }
+  return { servers, choices: Promise.all(servers.map((server) => choicesOf(userId, server))) };
+}

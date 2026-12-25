@@ -11,6 +11,7 @@ Object.assign(process.env, {
   DISCORD_BOT_TOKEN: "test",
   DISCORD_CLIENT_ID: "test",
   NEXT_PUBLIC_BASE_URL: "http://localhost:3000",
+  DISCORD_GUILD_ID: "100000000000000001",
 });
 const { createInternalApp } = await import("./app");
 const { createServiceAuth } = await import("@repo/service-token");

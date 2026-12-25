@@ -26,6 +26,19 @@ class Schedule extends TwitchScheduleClient {
   }
 }
 
+/** The schedule as anyone can read it: only the app token gives an answer. */
+class PublicSchedule extends TwitchScheduleClient {
+  constructor(private readonly api: AxiosInstance) {
+    super("12345");
+  }
+  protected override appApi(): AxiosInstance {
+    return this.api;
+  }
+  protected override clientApi(): AxiosInstance {
+    throw new Error("The streamer's token isn't needed for this");
+  }
+}
+
 class Moderation extends TwitchModerationClient {
   constructor(private readonly api: AxiosInstance) {
     super("12345");
@@ -36,6 +49,8 @@ class Moderation extends TwitchModerationClient {
 }
 
 const week = (n: number) => [{ id: `s${n}`, title: `Week ${n}` }];
+
+const failing = (status: number) => ({ get: async () => Promise.reject(Object.assign(new Error(String(status)), { response: { status } })) }) as unknown as AxiosInstance;
 
 describe("findSegment", () => {
   test("looks past the first page, from the given time on", async () => {
@@ -56,9 +71,37 @@ describe("findSegment", () => {
   });
 
   test("no schedule is nothing found; any other failure throws", async () => {
-    const failing = (status: number) => ({ get: async () => Promise.reject(Object.assign(new Error(String(status)), { response: { status } })) }) as unknown as AxiosInstance;
     expect(await new Schedule(failing(404)).findSegment(() => true)).toBeNull();
     await expect(new Schedule(failing(503)).findSegment(() => true)).rejects.toThrow("503");
+  });
+});
+
+describe("getUpcoming", () => {
+  const segment = (id: string, day: number) => ({ id, start_time: `2027-01-${String(day).padStart(2, "0")}T19:00:00Z`, canceled_until: null });
+  const until = new Date("2027-01-15T00:00:00Z");
+
+  test("reads on until a stream starts too late, and leaves that one out", async () => {
+    const asked: Page["params"][] = [];
+    const pages = [[segment("a", 1), segment("b", 8)], [segment("c", 14), segment("d", 15)], [segment("e", 22)]];
+    const upcoming = await new PublicSchedule(helix(pages, (segments) => ({ segments, vacation: null }), asked)).getUpcoming(until);
+    expect(upcoming.segments.map(({ id }) => id)).toEqual(["a", "b", "c"]);
+    expect(upcoming.vacation).toBeNull();
+    expect(asked).toEqual([
+      { broadcaster_id: "12345", first: 25 },
+      { broadcaster_id: "12345", first: 25, after: "1" },
+    ]);
+  });
+
+  test("stops at the last page, and gives the vacation", async () => {
+    const vacation = { start_time: "2027-01-03T00:00:00Z", end_time: "2027-01-05T00:00:00Z" };
+    const api = helix([[segment("a", 1)]], (segments) => ({ segments, vacation }));
+    expect(await new PublicSchedule(api).getUpcoming(until)).toMatchObject({ segments: [{ id: "a" }], vacation });
+  });
+
+  test("no schedule is an empty one; not knowing isn't", async () => {
+    expect(await new PublicSchedule(failing(404)).getUpcoming(until)).toEqual({ segments: [], vacation: null });
+    await expect(new PublicSchedule(failing(503)).getUpcoming(until)).rejects.toThrow("503");
+    await expect(new PublicSchedule(helix([null], () => undefined)).getUpcoming(until)).rejects.toThrow("no schedule");
   });
 });
 

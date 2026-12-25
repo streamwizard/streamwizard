@@ -1,5 +1,19 @@
 import { afterAll, beforeAll, expect, mock, spyOn, test } from "bun:test";
-import { DiscordApi, editDiscordChannelMessage, executeDiscordWebhook, getDiscordTokenOwner, sendDiscordChannelMessage, sendDiscordDirectMessage } from "./index";
+import {
+  createDiscordForumPost,
+  createDiscordInvite,
+  createDiscordThread,
+  deleteDiscordChannelMessage,
+  DiscordApi,
+  editDiscordChannelMessage,
+  executeDiscordWebhook,
+  getDiscordChannel,
+  getDiscordChannelMemberPermissions,
+  getDiscordTokenOwner,
+  renameDiscordChannel,
+  sendDiscordChannelMessage,
+  sendDiscordDirectMessage,
+} from "./index";
 
 // A Discord that takes a request and never answers it, on this computer.
 const silent = Bun.serve({ port: 0, idleTimeout: 0, fetch: () => new Promise<Response>(() => {}) });
@@ -35,10 +49,25 @@ const calls: [string, () => Promise<unknown>][] = [
   ["lift a ban", () => api.members.unban("2")],
   ["look a ban up", () => api.members.isBanned("2")],
   ["read a member", () => api.guilds.getMember("2")],
+  ["read a member's permissions", () => api.members.getPermissions("2")],
   ["make a role", () => api.guilds.createRole({ name: "Live" })],
+  ["make a channel", () => api.guilds.createChannel({ name: "Members: 1", type: 2 })],
+  ["leave a server", () => api.guilds.leave()],
+  ["read the events", () => api.events.list()],
+  ["change an event", () => api.events.edit("6", { name: "Stream" })],
+  ["delete an event", () => api.events.delete("6")],
+  ["read the invites", () => api.invites.list()],
+  ["read a server's own address", () => api.invites.getVanity()],
   ["ask whose token it is", () => getDiscordTokenOwner("token")],
   ["post in a channel", () => sendDiscordChannelMessage("4", message)],
   ["edit a message", () => editDiscordChannelMessage("4", "5", message)],
+  ["delete a message", () => deleteDiscordChannelMessage("4", "5")],
+  ["read a channel", () => getDiscordChannel("4")],
+  ["rename a channel", () => renameDiscordChannel("4", "Members: 1")],
+  ["read permissions in a channel", () => getDiscordChannelMemberPermissions("4", "2")],
+  ["make an invite", () => createDiscordInvite("4", { max_age: 0, max_uses: 0 })],
+  ["start a thread", () => createDiscordThread("4", { name: "Tonight" })],
+  ["start a forum post", () => createDiscordForumPost("4", { name: "Tonight", message })],
   ["open a direct message", () => sendDiscordDirectMessage("2", message)],
   ["post to a webhook", () => executeDiscordWebhook({ id: "123456789012345678", token: "t".repeat(68) }, message)],
 ];

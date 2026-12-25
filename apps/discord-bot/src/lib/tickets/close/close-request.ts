@@ -7,10 +7,12 @@ import { clearTicketCloseRequest, listTicketMembers, requestTicketClose } from "
 import { getTicketByChannelId, type DiscordTicket, type DiscordTicketSettings } from "@repo/supabase/queries/tickets/tickets";
 import type { TicketEventSource } from "@repo/types/platform-events";
 import { guildVariableValues, memberVariableValues } from "@/lib/built-message";
+import { pingRoleIds } from "@/lib/tickets/access";
 import { loadTicketContext, type TicketActionResult } from "@/lib/tickets/manage/actions";
 import { CLOSE_RESULT_MESSAGES, closeTicketChannel } from "@/lib/tickets/close/close";
 import { findCategory, getTicketConfig, type TicketConfig } from "@/lib/tickets/config";
 import { recordTicketEvent } from "@/lib/tickets/events";
+import { CONTENT_MAX, cutFilledText } from "@/lib/tickets/fit-text";
 import { TICKET_IDS } from "@/lib/tickets/ids";
 import { ticketVariableValues } from "@/lib/tickets/intro";
 import { isStaff } from "@/lib/tickets/staff";
@@ -77,18 +79,25 @@ export async function requestClose(
   });
   if (!requested) return fail("A close request is already waiting for staff.");
 
-  const pingRoles = category?.ping_role_ids.length ? category.ping_role_ids : config.settings?.staff_role_id ? [config.settings.staff_role_id] : [];
+  const pingRoles = pingRoleIds(config.settings, category, (roleId) => channel.guild.roles.cache.has(roleId));
   const content = replaceVariables(parseTicketMessages(config.settings?.messages).closeRequest, {
     ...guildVariableValues(channel.guild),
     ...memberVariableValues(member),
     ...ticketVariableValues(requested, config),
     "request.hours": String(hours),
   });
-  await channel.send({
-    content: [content.slice(0, 1900), ...pingRoles.map((id) => `<@&${id}>`)].join("\n"),
-    components: [requestButtons()],
-    allowedMentions: { users: [member.id], roles: pingRoles },
-  });
+  const pings = pingRoles.map((id) => `\n<@&${id}>`).join("");
+  try {
+    await channel.send({
+      content: cutFilledText(content, CONTENT_MAX - pings.length) + pings,
+      components: [requestButtons()],
+      allowedMentions: { users: [member.id], roles: pingRoles },
+    });
+  } catch (error) {
+    // Nobody saw it, so nobody can answer it: they can ask again.
+    await clearTicketCloseRequest(supabase, ticket.id);
+    throw error;
+  }
   await recordTicketEvent(channel.guild, requested, "close_requested", member, source);
   return { ok: true, ticket: requested };
 }

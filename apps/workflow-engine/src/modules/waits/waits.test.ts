@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { discordButtonClicked } from "@repo/workflows/catalog/discord-triggers";
 import { twitchFollow, twitchRaid } from "@repo/workflows/catalog/twitch";
 import type { NeutralEventOf } from "@repo/workflows/events/types";
 import type { StepJob } from "@repo/workflows/queues";
@@ -100,6 +101,21 @@ describe("resuming waiting runs", () => {
       [USER, "stream.follow", "67890"],
       [USER, "stream.cheer", null],
     ]);
+  });
+
+  test("a button press ends the wait of its member, under a message of that run", async () => {
+    const press = discordButtonClicked.sample as NeutralEventOf<"discord.button_clicked">;
+    const { member, messageId } = press.data;
+    const pressJob = { ...followJob, event: press };
+    const h = harness({ personId: member.id, messageIds: [messageId], button: "Join" });
+    await keepWaitingJob(h.store, WAIT, waiting, 300);
+    expect(await resumeWaitingRuns(h.deps, pressJob)).toBe(1);
+    expect(h.askedFor).toEqual([[USER, "discord.button_clicked", member.id]]);
+    expect(h.enqueued[0]?.job).toMatchObject({ resume: { outcome: "happened", values: { id: member.id, button: "join" } } });
+
+    const elsewhere = harness({ personId: member.id, messageIds: ["500000000000000099"], button: "join" });
+    await keepWaitingJob(elsewhere.store, WAIT, waiting, 300);
+    expect(await resumeWaitingRuns(elsewhere.deps, pressJob)).toBe(0);
   });
 
   test("someone else, a claimed wait or a Try it sample moves nothing", async () => {

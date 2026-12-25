@@ -11,7 +11,8 @@ export type { HelixPoll, HelixPollChoice, HelixPollStatus } from "./polls";
 export type { HelixPrediction, HelixPredictionOutcome, HelixPredictionStatus } from "./predictions";
 export type { AutoModCategory, ChatSettingsUpdate, HelixBan, HelixBlockedTerm, SuspiciousStatus } from "./moderation";
 export type { BlockReason } from "./users";
-export type { NewScheduleSegment, ScheduleSegment } from "./schedule";
+export type { NewScheduleSegment, ScheduleSegment, UpcomingSchedule } from "./schedule";
+export type { Subscription } from "./subscriptions";
 export type { HypeTrainNow, HypeTrainStatus } from "./hype-train";
 export type { CharityAmount, CharityCampaign } from "./charity";
 export type {
