@@ -6,7 +6,15 @@ import { PrivacyPolicyContent } from "./privacy-policy-content";
 // how long we keep it has to be in both.
 
 const { normal, genz } = PrivacyPolicyContent().props;
-const text = (version: React.ReactNode) => renderToStaticMarkup(version).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").toLowerCase();
+const plain = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ").toLowerCase();
+const text = (version: React.ReactNode) => plain(renderToStaticMarkup(version));
+
+/** The text under the heading that has these words in it, up to the next heading. */
+function under(version: React.ReactNode, heading: string): string {
+  const parts = renderToStaticMarkup(version).split(/<h[1-6][^>]*>/);
+  const found = parts.map((part) => part.split(/<\/h[1-6]>/)).find(([title = ""]) => plain(title).includes(heading));
+  return plain(found?.[1] ?? "");
+}
 
 describe.each([["normal", text(normal)], ["Gen-Z", text(genz)]])("the %s privacy policy", (_name, policy) => {
   test("says what the diagnostics of the phone app hold and that only a tap sends them", () => {
@@ -16,5 +24,99 @@ describe.each([["normal", text(normal)], ["Gen-Z", text(genz)]])("the %s privacy
 
   test("names how long they stay (docs/compliance-workflows.md 1.3 has the same period)", () => {
     expect(policy).toMatch(/diagnostics (you|u) send from the phone app: (deleted|gone) 30 days after (you|u) send them/);
+  });
+});
+
+describe.each([["normal", normal], ["Gen-Z", genz]])("the Discord bot in the %s privacy policy", (_name, version) => {
+  test("names what we save about members of a streamer's server, per feature", () => {
+    const section = under(version, "discord servers of streamers");
+    const kinds: Record<string, (string | RegExp)[]> = {
+      tickets: [
+        "messages",
+        /discord names? (and|\+) avatar/,
+        "filled in",
+        "comment",
+        "images up to 500 kb, 20 per ticket",
+        "manage the server",
+        /took the ticket, the people in it and the (server's )?administrators/,
+        /(if you )?opened the ticket(, you|\? then u) can get the file too/,
+        /when the ticket closes/,
+        "deleted messages",
+        "exact address",
+      ],
+      "invite links": ["discord id", "through which link", "leave the server", "numbers per link"],
+      roles: ["being live", "channel points", "twitch id or both", "until when", "for a day"],
+      "voice channels": ["locked or hidden", "kept out", "unless the streamer turned that off", "for (the )?next time", "renaming channels"],
+      workflows: ["use a command", "press a button", "lose a role", "typed with a command"],
+    };
+    for (const [kind, parts] of Object.entries(kinds)) {
+      const item = section.split(` ${kind}. `)[1] ?? "";
+      for (const part of parts) expect(item).toMatch(new RegExp(part));
+    }
+  });
+
+  test("says what we don't save there", () => {
+    const section = under(version, "discord servers of streamers");
+    expect(section).toMatch(/don't count (your|ur) messages or (your|ur) time in voice channels/);
+    expect(section).toMatch(/moderation log|mod log/);
+    expect(section).toContain("our analytics");
+    expect(section).toContain("we only save the ones in tickets");
+    expect(section).toMatch(/list of members.*we don't save that list/);
+  });
+
+  test("says what connecting Twitch and Discord saves, who sees it and how to undo it", () => {
+    const section = under(version, "connecting twitch and discord as a viewer");
+    for (const part of [
+      "discord id",
+      "login and display name of the twitch account",
+      "which servers with our bot",
+      "ends by itself within a week",
+      "we ask twitch if",
+      /those streamers can see which twitch account is (yours|urs)/,
+      "undo",
+      "takes back the roles",
+      "history of a streamer's workflows",
+    ]) {
+      expect(section).toMatch(part);
+    }
+  });
+
+  // docs/compliance-workflows.md 1.3 has the same periods.
+  test.each([
+    ["tickets", /12 months after the ticket closes.*(goes for|for) tickets in a streamer's server/],
+    ["who took and closed a ticket", /number, and so do the dates and the discord name and id of who took and who closed the ticket/],
+    ["the connection", /connected twitch and discord( account)?: until (you|u) undo the connection/],
+    ["roles that are off", /as long as (you|u) have the role, and 7 days after it is off/],
+    ["roles of somebody who left", /until its end date, or 180 days if it has none/],
+    ["roles that wait for the connection", /30 days for channel points, 7 to 180 days from a workflow/],
+    ["role changes", /our bot changed a role of (yours|urs): 1 day/],
+    ["how somebody joined", /discord id is (deleted|gone) when (you|u) leave/],
+    ["invite links", /brought nobody in is (deleted|gone) after 1 day/],
+    ["voice channels", /(deleted|gone) with the channel.*\/voice-reset.*renaming channels stays until/],
+    ["posts", /record of it (after|is gone after) 90 days, and of a planned stream 30 days after it started/],
+    ["servers the bot left", /ticket files included, is (deleted|gone) 30 days later/],
+    ["servers that another account takes over", /or another account adds our bot to that server/],
+    ["servers of streamers who may no longer use it", /leaves their server about 14 days later.*turns it off in a server, it leaves right away/],
+    ["blocked servers", /don't allow our bot in: the id of the server, the reason/],
+    ["workflow runs", /workflow run history: (kept for the number of days|stays for as many days)/],
+  ])("names how long we keep %s", (_what, period) => {
+    expect(under(version, "5. ")).toMatch(period);
+  });
+
+  test("names the cookies and how long they stay", () => {
+    expect(under(version, "7. cookies")).toMatch(/discord cookies \(streamwizard\)\. strictly necessary\. .*for 10 minutes/);
+  });
+
+  test("tells people without an account how to use their rights", () => {
+    const section = under(version, "6. ");
+    expect(section).toMatch(/no streamwizard account\?/);
+    expect(section).toMatch(/email us with (your|ur) discord id/);
+  });
+
+  test("has a legal basis for the bot and the connection", () => {
+    const section = under(version, "3. why we");
+    expect(section).toMatch(/for the streamer who added it (performance of a contract|contract performance)/);
+    expect(section).toMatch(/tickets, roles, invite links, voice channels and workflows legitimate interest/);
+    expect(section).toMatch(/what (you|u) are in a streamer's channel consent/);
   });
 });
