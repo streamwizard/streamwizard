@@ -132,3 +132,84 @@ describe("reportError", () => {
     expectNoSecrets(output);
   });
 });
+
+// The errors discord.js throws carry the body of the request and its whole address.
+describe("an error of discord.js", () => {
+  const BODY = ["text", "of", "a", "member"].join(" ");
+  const TOKEN = ["interaction", "token"].join("-");
+  const BASE = "https://discord.com/api/v10";
+  const request = { url: `${BASE}/webhooks/123/${TOKEN}/messages/@original?with_components=true`, method: "PATCH" };
+
+  /** Built like the classes of @discordjs/rest: the name says the code, and is a getter. */
+  class DiscordAPIError extends Error {
+    requestBody = { files: undefined, json: { content: BODY } };
+    rawError: unknown;
+    constructor(
+      message: string,
+      public code: number,
+      public status: number,
+      public url = request.url,
+      public method = request.method,
+    ) {
+      super(message);
+      this.rawError = { code, message };
+    }
+    override get name() {
+      return `DiscordAPIError[${this.code}]`;
+    }
+  }
+  const refused = (url?: string) => new DiscordAPIError("Missing Permissions", 50013, 403, url);
+
+  const outcomeOf = (error: unknown) => {
+    const safe = toSafeError(error) as Error;
+    const printed = [Bun.inspect(safe), JSON.stringify(safe), describeError(error)].join("\n");
+    // The source lines Bun prints around a stack hold neither: both are put together above.
+    expect(printed).not.toContain(BODY);
+    expect(printed).not.toContain(TOKEN);
+    return safe;
+  };
+
+  it("keeps the code, method, path, status, message and stack", () => {
+    const original = refused();
+    const safe = outcomeOf(original);
+    expect(safe.name).toBe("DiscordAPIError[50013]");
+    expect(safe.message).toBe("PATCH /api/v10/webhooks/123/[token]/messages/@original -> 403 (Missing Permissions)");
+    expect(safe.stack!.split("\n").slice(1)).toEqual(original.stack!.split("\n").slice(1));
+    expect(describeError(original)).toBe(`${safe.name}: ${safe.message}`);
+  });
+
+  it("takes the token out of the answer to an interaction too, and leaves other paths whole", () => {
+    expect(outcomeOf(refused(`${BASE}/interactions/456/${TOKEN}/callback`)).message).toContain("/interactions/456/[token]/callback ->");
+    expect(outcomeOf(refused(`${BASE}/channels/1/messages/2`)).message).toContain("PATCH /api/v10/channels/1/messages/2 ->");
+  });
+
+  it("keeps the line that says which part Discord refused, once", () => {
+    const safe = outcomeOf(new DiscordAPIError("Invalid Form Body\nembeds[0].title[BASE_TYPE_MAX_LENGTH]: Must be 256 or fewer in length.", 50035, 400));
+    expect(safe.message).toContain("embeds[0].title[BASE_TYPE_MAX_LENGTH]: Must be 256 or fewer in length.");
+    expect(safe.stack!.split("BASE_TYPE_MAX_LENGTH")).toHaveLength(2);
+  });
+
+  it("reduces a failure on Discord's side, which has no code", () => {
+    const error = Object.assign(new Error("Service Unavailable"), { name: "HTTPError", status: 503, ...request, requestBody: { json: { content: BODY } } });
+    expect(outcomeOf(error).message).toBe("PATCH /api/v10/webhooks/123/[token]/messages/@original -> 503 (Service Unavailable)");
+  });
+
+  it("reduces a request that a rate limit stopped", () => {
+    const error = Object.assign(new Error(), { name: "RateLimitError[/webhooks/:id/:token]", ...request, majorParameter: `123/${TOKEN}`, hash: "abc", retryAfter: 1500 });
+    expect(outcomeOf(error).message).toBe("PATCH /api/v10/webhooks/123/[token]/messages/@original -> rate limit, 1500 ms to wait");
+  });
+
+  it("reduces it as the cause of another error", () => {
+    const outer = new TypeError("Couldn't post in #general", { cause: refused() });
+    const safe = outcomeOf(outer);
+    expect([safe.name, safe.message, safe.stack]).toEqual([outer.name, outer.message, outer.stack]);
+    expect((safe.cause as Error).message).toContain("-> 403 (Missing Permissions)");
+  });
+
+  it("leaves an error with any other cause as it is, also one that is its own cause", () => {
+    const plain = new Error("outer", { cause: new Error("db down") });
+    expect(toSafeError(plain)).toBe(plain);
+    plain.cause = plain;
+    expect(toSafeError(plain)).toBe(plain);
+  });
+});

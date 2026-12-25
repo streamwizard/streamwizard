@@ -6,10 +6,17 @@
 // failed: method, path, status, error code and the error fields of the
 // response body.
 //
-// Axios is detected by shape (`isAxiosError: true`), so this package doesn't
-// depend on axios and works for any copy of it in the workspace.
+// The errors discord.js throws carry the request too: its body (`requestBody`)
+// and its whole address, which for an answer to an interaction holds a token.
+//
+// Both are detected by shape (`isAxiosError: true`, `requestBody`), so this
+// package doesn't depend on either and works for any copy in the workspace.
 
 const FIELD_MAX = 200;
+/** Discord names every part of a message it refuses, a line for each. */
+const DISCORD_MESSAGE_MAX = 500;
+/** How deep an error's causes are looked at. */
+const CAUSES_MAX = 5;
 
 type HttpClientErrorLike = Error & {
   isAxiosError: true;
@@ -18,18 +25,33 @@ type HttpClientErrorLike = Error & {
   response?: { status?: unknown; statusText?: unknown; data?: unknown };
 };
 
+/** DiscordAPIError, HTTPError and RateLimitError of @discordjs/rest. */
+type DiscordRequestErrorLike = Error & { method: string; url: string; status?: unknown; retryAfter?: unknown };
+
+function isDiscordRequestError(error: unknown): error is DiscordRequestErrorLike {
+  if (!(error instanceof Error)) return false;
+  const { method, url } = error as { method?: unknown; url?: unknown };
+  // A request that a rate limit stopped has no body, but does have the part of the address it counts for.
+  return typeof method === "string" && typeof url === "string" && ("requestBody" in error || "majorParameter" in error);
+}
+
 /** True for axios errors (any axios version or copy). */
 export function isHttpClientError(error: unknown): error is HttpClientErrorLike {
   return error instanceof Error && (error as { isAxiosError?: unknown }).isAxiosError === true;
 }
 
-function text(value: unknown): string | undefined {
+function text(value: unknown, max = FIELD_MAX): string | undefined {
   if (typeof value !== "string" || value === "") return undefined;
-  return value.length > FIELD_MAX ? `${value.slice(0, FIELD_MAX)}…` : value;
+  return value.length > max ? `${value.slice(0, max)}…` : value;
 }
 
-/** The request path without query string or fragment; never the host. */
-function requestPath(url: unknown, baseURL: unknown): string {
+/** In Discord's paths the part after the id of a webhook or an interaction is a token. */
+const withoutTokens = (path: string): string => path.replace(/\/(webhooks|interactions)\/(\d+)\/[^/]+/g, "/$1/$2/[token]");
+
+/** The request path without query string, fragment or token; never the host. */
+const requestPath = (url: unknown, baseURL?: unknown): string => withoutTokens(pathOf(url, baseURL));
+
+function pathOf(url: unknown, baseURL: unknown): string {
   if (typeof url !== "string" || url === "") return "?";
   // Joined the way axios does: a relative url is appended to baseURL.
   const absolute = /^([a-z][a-z\d+\-.]*:)?\/\//i.test(url);
@@ -68,13 +90,28 @@ function describeHttpClientError(error: HttpClientErrorLike): string {
   return line;
 }
 
+function describeDiscordRequestError(error: DiscordRequestErrorLike): string {
+  const waits = typeof error.retryAfter === "number" ? `rate limit, ${error.retryAfter} ms to wait` : "no response";
+  const outcome = typeof error.status === "number" ? error.status : waits;
+  const message = text(error.message, DISCORD_MESSAGE_MAX);
+  return `${error.method.toUpperCase()} ${requestPath(error.url)} -> ${outcome}${message ? ` (${message})` : ""}`;
+}
+
+/** What went wrong with a request, for an error that carries the request. Null for every other value. */
+function describeRequest(error: unknown): string | null {
+  if (isHttpClientError(error)) return describeHttpClientError(error);
+  return isDiscordRequestError(error) ? describeDiscordRequestError(error) : null;
+}
+
 /**
  * One line that says what went wrong, safe to log. For an axios error:
- * `POST /oauth2/token -> 400 (Invalid refresh token)`. For any other Error:
- * `Name: message`. Never includes request config, params, headers or bodies.
+ * `POST /oauth2/token -> 400 (Invalid refresh token)`, and the same for one of
+ * discord.js. For any other Error: `Name: message`. Never includes request
+ * config, params, headers, bodies or tokens.
  */
 export function describeError(error: unknown): string {
-  if (isHttpClientError(error)) return `${error.name}: ${describeHttpClientError(error)}`;
+  const request = describeRequest(error);
+  if (request !== null) return `${(error as Error).name}: ${request}`;
   if (error instanceof Error) return `${error.name}: ${error.message}`;
   // Error-shaped values that aren't Error instances, like Supabase's { code, message }.
   if (error !== null && typeof error === "object") {
@@ -86,17 +123,31 @@ export function describeError(error: unknown): string {
 }
 
 /**
- * For reportError / captureException: an axios error becomes a plain Error with
- * describeError's summary and the original stack, so nothing from the request
- * reaches the console or Sentry. Every other value is returned unchanged.
+ * For reportError / captureException: an error of axios or discord.js becomes a
+ * plain Error with describeError's summary and the original stack, so nothing
+ * from the request reaches the console or Sentry. An error that has one as its
+ * cause becomes a copy with a safe cause. Every other value is returned unchanged.
  */
 export function toSafeError(error: unknown): unknown {
-  if (!isHttpClientError(error)) return error;
-  const safe = new Error(describeHttpClientError(error));
+  return makeSafe(error, CAUSES_MAX);
+}
+
+function makeSafe(error: unknown, causesLeft: number): unknown {
+  if (!(error instanceof Error)) return error;
+  const request = describeRequest(error);
+  if (request === null) {
+    const cause = causesLeft > 0 ? makeSafe(error.cause, causesLeft - 1) : error.cause;
+    if (cause === error.cause) return error;
+    const copy = new Error(error.message, { cause });
+    copy.name = error.name;
+    copy.stack = error.stack;
+    return copy;
+  }
+  const safe = new Error(request);
   safe.name = error.name;
   if (error.stack) {
-    // The first stack line repeats the original message; the frames are kept.
-    const frames = error.stack.split("\n").slice(1).join("\n");
+    // The stack starts with the original message, which can have more than one line; the frames are kept.
+    const frames = error.stack.split("\n").slice(error.message.split("\n").length).join("\n");
     safe.stack = frames ? `${safe.name}: ${safe.message}\n${frames}` : `${safe.name}: ${safe.message}`;
   }
   return safe;
