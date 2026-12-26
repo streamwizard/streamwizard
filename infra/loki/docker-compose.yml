@@ -1,0 +1,63 @@
+# The service logs of one environment on the Dokploy server: Loki keeps them,
+# Alloy brings them in. web-admin shows them in a Live diagnostics bundle. How to
+# set it up: "Service logs" in docs/dokploy-deploy.md.
+#
+# Needed in the environment: APP_ENV, prod or staging. The network
+# logs-<APP_ENV> has to exist. Each environment has a Loki of its own, because
+# Loki has no login: whoever reaches it can read everything in it.
+#
+# The config files are copied into the images. Dokploy replaces its checkout on
+# every deploy, which would leave a mounted file pointing at nothing.
+services:
+  loki:
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM grafana/loki:3.7.11
+        COPY loki.yml /etc/loki/loki.yml
+    command: ["-config.file=/etc/loki/loki.yml"]
+    restart: unless-stopped
+    volumes:
+      - loki:/loki
+    networks:
+      internal:
+      logs:
+        aliases:
+          - loki-${APP_ENV:?set APP_ENV to prod or staging}
+    labels:
+      org.streamwizard.env: ${APP_ENV}
+    mem_limit: 512m
+
+  alloy:
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM grafana/alloy:v1.23.0
+        COPY config.alloy /etc/alloy/config.alloy
+    command: ["run", "--storage.path=/var/lib/alloy/data", "/etc/alloy/config.alloy"]
+    restart: unless-stopped
+    environment:
+      APP_ENV: ${APP_ENV}
+    volumes:
+      # `:ro` only stops the socket file being replaced: through it Alloy still
+      # has the full Docker API (root on the host). Pinned image, no published
+      # port, and on a network with Loki only.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      # Read positions: a restart does not send the same lines again.
+      - alloy:/var/lib/alloy/data
+    networks:
+      - internal
+    depends_on: [loki]
+    labels:
+      org.streamwizard.env: ${APP_ENV}
+    mem_limit: 256m
+
+volumes:
+  loki:
+  alloy:
+
+networks:
+  internal:
+  logs:
+    name: logs-${APP_ENV}
+    external: true

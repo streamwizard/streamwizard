@@ -36,7 +36,7 @@ APPS = {
     "app-reboot-auxiliary-driver-njgrqr": ("streamwizard-bot", "staging"),
     "streamwizard-alertworker-xparwj": ("alert-worker", "staging"),
     "streamwizard-discord-bot-1rs1qa": ("discord-bot", "staging"),
-    "streamwizard-obsautoswicther-aoqp89": ("obs-auto-switcher", "staging"),
+    "streamwizard-staging-auto-switcher-dnsbxu": ("obs-auto-switcher", "staging"),
     # shared: one instance serves both environments
     "dokploy": ("dokploy", "shared"),
     "dokploy-postgres": ("dokploy-postgres", "shared"),
