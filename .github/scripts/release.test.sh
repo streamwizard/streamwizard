@@ -138,7 +138,10 @@ holds "workflow: the builds can have an environment of their own" grep -qxF \
 holds "workflow: the builds only get the build token" absent "secrets\.(PROD|BACKUP)" <(job build)
 for file in "$scripts/../workflows/"*.yml; do
   grep -qE "^ +packages: write" "$file" || continue
-  holds "images: $(basename "$file") pushes from its own environment" grep -qxF "    environment: node-images" "$file"
+  # The app images have one of their own: it holds the addresses that start a deploy.
+  environment=node-images
+  if [ "$(basename "$file")" = app-images.yml ]; then environment=app-images; fi
+  holds "images: $(basename "$file") pushes from its own environment" grep -qxF "    environment: $environment" "$file"
 done
 holds "workflow: no other workflow holds the deploy token" absent 'PROD_DEPLOY_TOKEN' \
   --exclude=deploy-prod.yml "$scripts/../workflows"
