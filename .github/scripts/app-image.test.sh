@@ -15,7 +15,7 @@ mkdir "$tmp/bin"
 cat >"$tmp/bin/docker" <<'DOCKER'
 #!/usr/bin/env bash
 case "$*" in
-  "buildx imagetools inspect ghcr.io/streamwizard/ws-server:"*) cat "$REGISTRY/${4##*:}" 2>/dev/null ;;
+  "buildx imagetools inspect ghcr.io/streamwizard/${PRIVATE_IMAGE:-ws-server}:"*) cat "$REGISTRY/${4##*:}" 2>/dev/null ;;
   "buildx imagetools create --tag ghcr.io/streamwizard/ws-server:edge ghcr.io/streamwizard/ws-server@"*)
     echo "MOVED" && echo "${6#*@}" >"$REGISTRY/edge" ;;
   *) echo "unexpected: docker $*" >&2 && exit 64 ;;
@@ -27,8 +27,10 @@ if [ "$*" = "api repos/o/r/commits/staging --jq .sha" ]; then echo "$TIP"; else 
 GH
 cat >"$tmp/bin/curl" <<'CURL'
 #!/usr/bin/env bash
-echo "${*: -1} $(cat)" >>"$REGISTRY/../calls"
-printf %s "$ANSWER"
+case "${*: -1}" in
+  "https://ghcr.io/token?scope=repository:streamwizard/$PRIVATE_IMAGE:pull") printf %s "$ANYBODY" ;;
+  *) echo "${*: -1} $(cat)" >>"$REGISTRY/../calls" && printf %s "$ANSWER" ;;
+esac
 CURL
 chmod +x "$tmp/bin/"*
 export REGISTRY="$tmp/registry" REPO=o/r BRANCH=staging SHA=aaaaaaaaaa
@@ -87,11 +89,44 @@ is "find: a package it uses does" "$(found | grep build)" "build=true"
 rm "$repo/packages/logger/index.ts" && commit "undone"
 is "find: undone, the image from before" "$(found)" "tag=$tag"$'\n'"build=false"
 
+# find for an image that has to be private.
+private() { # <build|stop> <case> <answer without a login> <text>
+  local out status=build
+  out="$(cd "$repo" && PATH="$tmp/bin:$PATH" PRIVATE_IMAGE=ws-server-staging ANYBODY=$3 BUILD_ARGS="${5:-}" .github/scripts/app-image.sh find ws-server 2>&1)" || status=stop
+  if [ "$status" = "$1" ] && grep -qF -- "$4" <<<"$out" && { [ "$status" = build ] || ! grep -q "build=" <<<"$out"; }; then
+    report "$2" yes
+  else
+    report "$2" no "$status"$'\n'"$out"
+  fi
+}
+denied='{"errors":[{"code":"DENIED","message":"requested access to the resource is denied"}]}'
+rm -rf "$REGISTRY" && mkdir "$REGISTRY"
+private stop "private: an image that isn't there yet is never built" "$denied" "isn't there"
+echo sha256:p >"$REGISTRY/private"
+private build "private: a private one is built" "$denied" "build=true"
+private build "private: also when the registry calls it unauthorized" '{"errors":[{"code":"UNAUTHORIZED","message":"authentication required"}]}' "build=true"
+private stop "private: a public one isn't" '{"token":"abc"}' "doesn't look private"
+private stop "private: no answer isn't private" "" "says nothing"
+private stop "private: another error isn't either" '{"errors":[{"code":"TOOMANYREQUESTS"}]}' "says TOOMANYREQUESTS"
+private stop "private: nor is a page of something else" '<html>' "says nothing"
+echo sha256:one >"$REGISTRY/$tag"
+private build "settings: without them, the name of the files" "$denied" "build=false"
+private build "settings: they are in the name" "$denied" "build=true" "WS_SERVER_URL=one"
+
 # Every app in the workflow is one that app-paths.sh knows.
 apps="$(sed -nE 's/^ +- app: ([a-z-]+)$/\1/p' "$workflow")"
-is "workflow: it has the apps" "$([ "$(wc -l <<<"$apps")" -ge 6 ] && echo yes)" yes
+is "workflow: it has the apps" "$([ "$(wc -l <<<"$apps")" -ge 9 ] && echo yes)" yes
 for app in $apps; do
   if "$scripts/app-paths.sh" "$app" >/dev/null 2>&1; then report "workflow: $app" yes; else report "workflow: $app" no "unknown app"; fi
 done
+
+
+# The web apps: private, and nothing of their build in GitHub's cache.
+web="$(sed -n '/^  web:$/,$p' "$workflow")"
+is "workflow: each web app is in the job of the private ones" \
+  "$(sed -nE 's/^ +- app: (.*)$/\1/p' <<<"$web" | sort | xargs)" "$(cd "$scripts/../../apps" && echo web-*)"
+is "workflow: that job only pushes the private image" \
+  "$(grep -oE 'ghcr.io/streamwizard/[^:]+' <<<"$web" | sort -u)" "ghcr.io/streamwizard/\${{ env.PRIVATE_IMAGE }}"
+is "workflow: and keeps no cache" "$(grep -cE '^ +cache-(to|from):' <<<"$web")" 0
 
 if [ "$failures" -gt 0 ]; then echo "$failures failed" && exit 1; fi

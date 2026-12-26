@@ -182,13 +182,14 @@ since. That happens once its watch paths are set, see below.
 
 ## Images from GitHub
 
-The workflow **App Images** builds the backend apps after each push to `staging`
-and puts the images on GHCR. Dokploy then only downloads them, and only for the
-apps whose files changed. An app changes over one at a time, on staging:
+The workflow **App Images** builds the apps after each push to `staging` and puts
+the images on GHCR. Dokploy then only downloads them, and only for the
+apps whose files changed. An app changes over one at a time, on staging. The web
+apps first need what is in "Images of the web apps" below.
 
 1. In Dokploy, the app > **General** > Provider **Docker**: image
-   `ghcr.io/streamwizard/<app>:edge`, no username or password: these images are
-   public, as the code in them is. Leave **Autodeploy** on. Save and deploy.
+   `ghcr.io/streamwizard/<app>:edge`, or `<app>-staging:edge` for a web app. No
+   username or password. Leave **Autodeploy** on. Save and deploy.
 2. Copy the webhook address from the app's **Deployments** tab.
 3. On GitHub, Settings > Environments > `app-images` (limited to the branch
    `staging`): in the secret `DEPLOY_HOOKS`, add a line with the name of the app,
@@ -207,9 +208,33 @@ An app without a line there gets an image and no deploy.
 - The settings don't change: they come from the app's **Environment** when it
   starts. The Build tab and watch paths do nothing with an image.
 
-The web apps aren't in it. The addresses of one environment end up in their
-pages, so they need an image per environment, and that image has to stay private
-(see "Server actions key"). GitHub makes a new image as public as the repository.
+### Images of the web apps
+
+The addresses of one environment end up in the pages of a web app, so it has an
+image per environment: `web-admin-staging`. That image is private, because the key
+of the server actions is in it (see below). The images of the backend apps are
+public, as the code in them is.
+
+**The image has to be there, and be private, before the first build.** An image that
+a workflow makes is as public as the repository, and GitHub can't make a public one
+private again. The workflow checks it and builds nothing otherwise. Per web app:
+
+1. Push an empty image with the tag `private`, from your own computer and with your
+   own login (it needs `write:packages`). Don't give it a label with the address of
+   the repository.
+2. On GitHub, the package > Package settings: change **Internal** to **Private** if
+   it says that, and never pick **Public**. Under **Manage Actions access**, add
+   this repository with the role **Write**.
+
+**The settings of the build** are secrets of the environment `app-images` on GitHub.
+Infisical fills them in, from the folder `/github/app-images`. The names are in the
+workflow. After a change there, start the workflow by hand: a changed setting makes
+a new image.
+
+**Dokploy** needs a login to download them, once for all apps: Settings > Registry,
+address `ghcr.io`, your GitHub name, and a personal access token (classic) that can
+only do `read:packages`. When that token ends, new images don't arrive and the apps
+keep running the version they have.
 
 ## Rebuild only what changed
 

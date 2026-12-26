@@ -12,15 +12,38 @@
 #
 # The log is public: it never prints the address that starts a deploy.
 #
+# Env for both, for an app whose image holds what isn't for everybody:
+# PRIVATE_IMAGE, the name of that image. `find` stops when it isn't private: an
+# image a workflow makes is as public as the repository, and a public one can never
+# become private again. So it has to be there before the first build, with the tag
+# `private`. BUILD_ARGS: the settings of the build, which are in the name too.
+#
 # Env for release: SHA (the commit), BRANCH, REPO, GH_TOKEN (reads the repo), and
 # DEPLOY_HOOKS: one "<app> <address>" per line. An app without a line only gets
 # its image. FORCE=true deploys again.
 set -euo pipefail
 
 command="${1:-}" app="${2:-}" tag="${3:-}"
-image="ghcr.io/streamwizard/$app"
+name="${PRIVATE_IMAGE:-$app}"
+image="ghcr.io/streamwizard/$name"
 
 digest() { docker buildx imagetools inspect "$image:$1" --format '{{.Manifest.Digest}}' 2>/dev/null || true; }
+
+# The registry gives somebody who isn't logged in a token for a public image, and
+# refuses it for a private one. Also for one that doesn't exist, hence the tag.
+stop_unless_private() {
+  local answer
+  if [ -z "$(digest private)" ]; then
+    echo "::error::$image isn't there, or this workflow can't read it. Nothing is built: a workflow would make it public. See \"Images of the web apps\" in docs/dokploy-deploy.md." >&2
+    exit 1
+  fi
+  answer="$(curl -s --max-time 20 "https://ghcr.io/token?scope=repository:streamwizard/$name:pull" |
+    jq -r 'if .token then "a token" else .errors[0].code end')" || true
+  if [ "$answer" != UNAUTHORIZED ] && [ "$answer" != DENIED ]; then
+    echo "::error::$image doesn't look private: without a login the registry says ${answer:-nothing}. Nothing is built." >&2
+    exit 1
+  fi
+}
 
 find_image() {
   local paths files
@@ -29,14 +52,16 @@ find_image() {
     echo "::error::app-paths.sh knows no files for $app." >&2
     exit 1
   fi
+  if [ -n "${PRIVATE_IMAGE:-}" ]; then stop_unless_private; fi
   files="$(git ls-tree -r HEAD -- "${paths[@]}")"
+  if [ -n "${BUILD_ARGS:-}" ]; then files+=$'\n'"$BUILD_ARGS"; fi
   tag="files-$(sha256sum <<<"$files" | cut -c1-20)"
   echo "tag=$tag"
   if [ -n "$(digest "$tag")" ]; then echo "build=false"; else echo "build=true"; fi
 }
 
 release() {
-  local tip new hook name address answer
+  local tip new hook line address answer
   tip="$(gh api "repos/$REPO/commits/$BRANCH" --jq .sha)"
   if [ "$tip" != "$SHA" ]; then
     echo "$BRANCH has a newer commit. Its own run releases $app."
@@ -54,8 +79,8 @@ release() {
   docker buildx imagetools create --tag "$image:edge" "$image@$new"
 
   hook=""
-  while read -r name address; do
-    if [ "$name" = "$app" ]; then hook="$address"; fi
+  while read -r line address; do
+    if [ "$line" = "$app" ]; then hook="$address"; fi
   done <<<"${DEPLOY_HOOKS:-}"
   if [ -z "$hook" ]; then
     echo "::notice::$app has a new image. Dokploy doesn't deploy it from here: DEPLOY_HOOKS has no address for it."

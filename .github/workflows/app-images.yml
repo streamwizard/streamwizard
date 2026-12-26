@@ -1,6 +1,6 @@
 name: App Images
 
-# Builds the images of the backend apps and pushes them to GHCR. Dokploy only
+# Builds the images of the apps on staging and pushes them to GHCR. Dokploy only
 # downloads them, so the server that runs production builds nothing for these.
 # How an app changes over: "Images from GitHub" in docs/dokploy-deploy.md.
 #
@@ -10,8 +10,9 @@ name: App Images
 #
 # An app whose files didn't change isn't built or deployed.
 #
-# Not the web apps: the addresses of one environment end up in their pages, and
-# those images can hold a key, while the images here are public.
+# The images of the backend apps are public. Those of the web apps are private and
+# for one environment: its addresses end up in the pages, and each image holds the
+# key of its server actions.
 on:
   push:
     branches: [staging]
@@ -99,4 +100,86 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DEPLOY_HOOKS: ${{ secrets.DEPLOY_HOOKS }}
           # A run started again: maybe the deploy is what went wrong.
+          FORCE: ${{ github.event_name == 'workflow_dispatch' || github.run_attempt > 1 }}
+
+  web:
+    name: ${{ matrix.app }}
+    if: github.ref == 'refs/heads/staging'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Infisical fills in the settings below (docs/dokploy-deploy.md).
+    environment: app-images
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: web-streamwizard
+            dsn: SENTRY_DSN_WEB_STREAMWIZARD
+          - app: web-admin
+            dsn: SENTRY_DSN_WEB_ADMIN
+          - app: web-overlay
+            dsn: SENTRY_DSN_WEB_OVERLAY
+    env:
+      APP: ${{ matrix.app }}
+      PRIVATE_IMAGE: ${{ matrix.app }}-staging
+      # All of it ends up in the pages. A change here is a new image.
+      BUILD_ARGS: |
+        APP=${{ matrix.app }}
+        APP_ENV=staging
+        SUPABASE_URL=${{ secrets.SUPABASE_URL }}
+        SUPABASE_PUBLIC_KEY=${{ secrets.SUPABASE_PUBLIC_KEY }}
+        WS_SERVER_URL=${{ secrets.WS_SERVER_URL }}
+        SENTRY_DSN=${{ secrets[matrix.dsn] }}
+        NEXT_PUBLIC_BASE_URL=${{ secrets.NEXT_PUBLIC_BASE_URL }}
+        NEXT_PUBLIC_OVERLAY_URL=${{ secrets.NEXT_PUBLIC_OVERLAY_URL }}
+        NEXT_PUBLIC_CDN_URL=${{ secrets.NEXT_PUBLIC_CDN_URL }}
+        NEXT_PUBLIC_POSTHOG_KEY=${{ secrets.NEXT_PUBLIC_POSTHOG_KEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      - name: Is it private, and is there an image of these files?
+        id: image
+        shell: bash
+        run: .github/scripts/app-image.sh find "$APP" | tee -a "$GITHUB_OUTPUT"
+
+      # No cache: GitHub's is readable from pull requests, and the layers of the
+      # build hold what the image has to keep private.
+      - name: Build and push
+        if: steps.image.outputs.build == 'true'
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          file: infra/docker/web.Dockerfile
+          build-args: |
+            ${{ env.BUILD_ARGS }}
+            SENTRY_RELEASE=${{ github.sha }}
+          secrets: |
+            SENTRY_AUTH_TOKEN=${{ secrets.SENTRY_AUTH_TOKEN }}
+          push: true
+          tags: |
+            ghcr.io/streamwizard/${{ env.PRIVATE_IMAGE }}:${{ steps.image.outputs.tag }}
+            ghcr.io/streamwizard/${{ env.PRIVATE_IMAGE }}:sha-${{ github.sha }}
+
+      - name: Deploy it to staging
+        run: .github/scripts/app-image.sh release "$APP" "$TAG"
+        env:
+          TAG: ${{ steps.image.outputs.tag }}
+          SHA: ${{ github.sha }}
+          BRANCH: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_HOOKS: ${{ secrets.DEPLOY_HOOKS }}
           FORCE: ${{ github.event_name == 'workflow_dispatch' || github.run_attempt > 1 }}
