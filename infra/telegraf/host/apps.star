@@ -37,6 +37,7 @@ APPS = {
     "streamwizard-alertworker-xparwj": ("alert-worker", "staging"),
     "streamwizard-discord-bot-1rs1qa": ("discord-bot", "staging"),
     "streamwizard-staging-auto-switcher-dnsbxu": ("obs-auto-switcher", "staging"),
+    "streamwizard-staging-workflow-engine-i3vyt1": ("workflow-engine", "staging"),
     # shared: one instance serves both environments
     "dokploy": ("dokploy", "shared"),
     "dokploy-postgres": ("dokploy-postgres", "shared"),
@@ -49,7 +50,6 @@ APPS = {
 # (prod or staging). Without the label they are env "other".
 COMPOSE_SERVICES = {
     "host-telegraf": "shared",
-    "workflow-engine": None,
     "workflow-redis": None,
 }
 ENV_LABEL = "org.streamwizard.env"

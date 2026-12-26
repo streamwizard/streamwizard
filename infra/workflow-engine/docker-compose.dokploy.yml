@@ -1,10 +1,11 @@
-# The workflow engine for one environment on the Dokploy server: the services of
-# docker-compose.yml, on a network the bot and rest-api can join, and with a
-# label that tells the monitoring which environment this is. How to set it up:
+# The Redis of the workflow engine for one environment on the Dokploy server: the
+# one of docker-compose.yml, on a network the apps that use it can join, and with
+# a label that tells the monitoring which environment this is. The engine itself is
+# an app in Dokploy, so a new version of it leaves Redis alone. How to set it up:
 # "Workflow engine" in docs/dokploy-deploy.md.
 #
-# Needed in the environment, next to what docker-compose.yml needs: APP_ENV, prod
-# or staging. The network workflows-<APP_ENV> has to exist.
+# Needed in the environment: REDIS_PASSWORD, and APP_ENV, prod or staging. The
+# network workflows-<APP_ENV> has to exist.
 #
 # Production and staging share the server, and an app can be on several networks,
 # so the name workflow-redis could mean either one. The apps use the name with the
@@ -21,16 +22,8 @@ services:
     labels:
       org.streamwizard.env: ${APP_ENV}
 
-  workflow-engine:
-    extends:
-      file: docker-compose.yml
-      service: workflow-engine
-    labels:
-      org.streamwizard.env: ${APP_ENV}
-
 volumes:
   workflow-redis-data:
-  workflow-engine-settings:
 
 networks:
   workflows:

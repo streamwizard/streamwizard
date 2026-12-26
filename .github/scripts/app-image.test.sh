@@ -115,7 +115,7 @@ private build "settings: they are in the name" "$denied" "build=true" "WS_SERVER
 
 # Every app in the workflow is one that app-paths.sh knows.
 apps="$(sed -nE 's/^ +- app: ([a-z-]+)$/\1/p' "$workflow")"
-is "workflow: it has the apps" "$([ "$(wc -l <<<"$apps")" -ge 9 ] && echo yes)" yes
+is "workflow: it has the apps" "$([ "$(wc -l <<<"$apps")" -ge 10 ] && echo yes)" yes
 for app in $apps; do
   if "$scripts/app-paths.sh" "$app" >/dev/null 2>&1; then report "workflow: $app" yes; else report "workflow: $app" no "unknown app"; fi
 done

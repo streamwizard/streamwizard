@@ -75,7 +75,7 @@ users.
 | web-admin | `infra/docker/web.Dockerfile` | `APP=web-admin` |
 | web-overlay | `infra/docker/web.Dockerfile` | `APP=web-overlay` |
 | web-streamwizard | `infra/docker/web.Dockerfile` | `APP=web-streamwizard` |
-| workflow-engine | `infra/docker/service.Dockerfile` | `APP=workflow-engine`, [in its Compose file](#the-workflow-engine) |
+| workflow-engine | `infra/docker/service.Dockerfile` | `APP=workflow-engine` |
 
 **The order.** Staging first: `alert-worker`, then `web-admin`, and when both
 run well, the others. Production after staging ran on them for a few days, in
@@ -103,22 +103,6 @@ check the name in step 4.
 **To go back:** set **Docker File** to `apps/<app>/Dockerfile` again and deploy.
 `APP` can stay. Do this too before you bring back a version from before these two
 files.
-
-### The workflow engine
-
-Its Dockerfile is named in the repository, not in Dokploy. Change it in a pull
-request once the services on staging run well. In
-`infra/workflow-engine/docker-compose.yml`:
-
-```yaml
-    build:
-      context: ../..
-      dockerfile: infra/docker/service.Dockerfile
-      args:
-        APP: workflow-engine
-```
-
-It reaches staging with the merge and production with the next release.
 
 ### When every app has changed over
 
@@ -427,48 +411,43 @@ If both are set, Doppler's value wins, at build and at runtime.
 
 ## Workflow engine
 
-The engine and its Redis are one Compose service per environment.
-streamwizard-bot, rest-api and discord-bot put events in that Redis, so they
-need to reach it. Production and staging share the server; each has a network of
-its own for this.
+The engine is an app, like the others. Its Redis is a Compose service, so a new
+version of the engine leaves Redis alone. streamwizard-bot, rest-api and
+discord-bot put events in that Redis, so they need to reach it. Production and
+staging share the server; each has a network and a Redis of its own.
 
-For production (staging is the same with `staging` instead of `prod`):
+For staging (production is the same with `prod` and branch `production`):
 
-1. On the server: `docker network create --driver overlay --attachable workflows-prod`
-2. Make the metrics bucket: `scripts/influx-setup.sh prod`. It prints a new
-   token when the current one can't read the new bucket. Put that one in Doppler
-   as `INFLUXDB_TOKEN` before the release: the admin graphs of Twitch and
-   Supabase calls read every app's bucket at once, and fail without it.
-3. In Dokploy, a new **Compose** service: this repo, branch `production`,
-   compose path `infra/workflow-engine/docker-compose.dokploy.yml`. Under
-   **Environment**:
+1. In Dokploy, make an overlay network `workflows-staging` that is internal and
+   attachable.
+2. Make the metrics bucket: `scripts/influx-setup.sh staging`. It prints a new
+   token when the current one can't read the new bucket. Save that one as
+   `INFLUXDB_TOKEN` first: the admin graphs of Twitch and Supabase calls read
+   every app's bucket at once, and fail without it. Until then, leave the three
+   `INFLUXDB_*` settings out of the engine: it then sends no metrics.
+3. Where the settings are (Infisical, or Doppler for production):
+   - `REDIS_PASSWORD`: a new one, `openssl rand -hex 32`.
+   - `REDIS_URL`: `redis://:<REDIS_PASSWORD>@workflow-redis-staging:6379`. The
+     engine, streamwizard-bot, rest-api and discord-bot read it.
+4. A new **Compose** service: this repo, branch `staging`, compose path
+   `infra/workflow-engine/docker-compose.dokploy.yml`. Under **Environment**:
+   `APP_ENV=staging` and `REDIS_PASSWORD`. Deploy it.
+5. A new app `workflow-engine`, with its image from GitHub
+   ([Images from GitHub](#images-from-github)) and the settings of its `env.ts`.
+   `ASSET_CDN_URL` is the value of `NEXT_PUBLIC_CDN_URL`. Under **Advanced**: join
+   `workflows-staging` next to `dokploy-network`, and a stop grace period of 30
+   seconds, so it finishes its jobs before a new version. No domain. Deploy it.
+6. streamwizard-bot, rest-api and discord-bot, each: join `workflows-staging` next
+   to `dokploy-network`, add `REDIS_URL` and deploy. Type a chat command that
+   starts a workflow and look at its history. When discord-bot starts without
+   `REDIS_URL` it says so in its log: everything else works, but nothing in
+   Discord starts a workflow.
+7. Add the engine's name to `infra/telegraf/host/apps.star` and redeploy the
+   Telegraf of the server. The admin page Apps then lists `workflow-engine` and
+   `workflow-redis` for this environment, and the alert "App down" watches them.
 
-   | Key | Value |
-   | --- | --- |
-   | `APP_ENV` | `prod` |
-   | `DOPPLER_TOKEN` | service token of the engine's production config |
-   | `REDIS_PASSWORD` | a new one: `openssl rand -hex 32` |
-
-4. For streamwizard-bot, rest-api and discord-bot, each: **Advanced > Cluster
-   Settings > Swarm Settings > Network**. This replaces the default, so name both:
-
-   ```json
-   [{ "Target": "dokploy-network" }, { "Target": "workflows-prod" }]
-   ```
-
-5. In Doppler, for the engine, streamwizard-bot, rest-api and discord-bot:
-   `REDIS_URL` = `redis://:<REDIS_PASSWORD>@workflow-redis-prod:6379`
-6. Deploy the Compose service, then streamwizard-bot, rest-api and discord-bot.
-   Type a chat command that starts a workflow and look at its history. When
-   discord-bot starts without `REDIS_URL` it says so in its log: everything else
-   works, but nothing in Discord starts a workflow.
-7. Redeploy the Telegraf of the server (`infra/telegraf/host`). The admin page
-   Apps then lists `workflow-engine` and `workflow-redis` for this environment,
-   and the alert "App down" watches them.
-
-`docker-compose.yml` in the same folder is the stack without the shared network
-and the environment label. A stack that uses it keeps working, but the
-monitoring lists it under "Other".
+`docker-compose.yml` in the same folder is the engine and Redis in one, for a
+server without Dokploy.
 
 ## Service logs
 

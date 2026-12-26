@@ -92,9 +92,9 @@ Dokploy's names carry neither, and a recreated application gets a new random
 suffix. A service that is missing from the table shows up as `env=other`.
 After adding or recreating an app in Dokploy, update its row and redeploy.
 
-The workflow engine and its Redis are a compose stack per environment. They are
-known by their compose service name, and the label `org.streamwizard.env` says
-which environment they belong to (`infra/workflow-engine/docker-compose.dokploy.yml`).
+The Redis of the workflow engine is a compose stack per environment. It is known
+by its compose service name, and the label `org.streamwizard.env` says which
+environment it belongs to (`infra/workflow-engine/docker-compose.dokploy.yml`).
 
 Find the current names with `docker service ls` on the host.
 
