@@ -121,12 +121,14 @@ for app in $apps; do
 done
 
 
-# The web apps: private, and nothing of their build in GitHub's cache.
+# Everything for staging is private. Of the web apps, nothing is in GitHub's cache.
 web="$(sed -n '/^  web:$/,$p' "$workflow")"
 is "workflow: each web app is in the job of the private ones" \
   "$(sed -nE 's/^ +- app: (.*)$/\1/p' <<<"$web" | sort | xargs)" "$(cd "$scripts/../../apps" && echo web-*)"
-is "workflow: that job only pushes the private image" \
-  "$(grep -oE 'ghcr.io/streamwizard/[^:]+' <<<"$web" | sort -u)" "ghcr.io/streamwizard/\${{ env.PRIVATE_IMAGE }}"
-is "workflow: and keeps no cache" "$(grep -cE '^ +cache-(to|from):' <<<"$web")" 0
+is "workflow: it only pushes private images" \
+  "$(grep -oE 'ghcr.io/streamwizard/[^:]+' "$workflow" | sort -u)" "ghcr.io/streamwizard/\${{ env.PRIVATE_IMAGE }}"
+is "workflow: both jobs name the one for staging" \
+  "$(grep -cF "      PRIVATE_IMAGE: \${{ matrix.app }}-staging" "$workflow")" 2
+is "workflow: the web apps keep no cache" "$(grep -cE '^ +cache-(to|from):' <<<"$web")" 0
 
 if [ "$failures" -gt 0 ]; then echo "$failures failed" && exit 1; fi
