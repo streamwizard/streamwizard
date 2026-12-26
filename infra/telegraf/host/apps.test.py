@@ -28,18 +28,17 @@ def compose(service, **labels):
 
 
 class Apps(unittest.TestCase):
-    def test_the_workflow_stack_is_known_by_its_environment(self):
-        for service in ("workflow-engine", "workflow-redis"):
-            for env in ("prod", "staging"):
-                self.assertEqual(
-                    tagged(compose(service, **{"org.streamwizard.env": env})),
-                    {"service": f"stack-abc-{service}-1", "app": service, "env": env, "left": []},
-                )
+    def test_the_redis_of_the_workflow_engine_is_known_by_its_environment(self):
+        for env in ("prod", "staging"):
+            self.assertEqual(
+                tagged(compose("workflow-redis", **{"org.streamwizard.env": env})),
+                {"service": "stack-abc-workflow-redis-1", "app": "workflow-redis", "env": env, "left": []},
+            )
 
-    def test_a_workflow_stack_without_the_label_is_other(self):
+    def test_that_redis_without_the_label_is_other(self):
         self.assertEqual(
-            tagged(compose("workflow-engine")),
-            {"service": "stack-abc-workflow-engine-1", "app": "stack-abc-workflow-engine-1", "env": "other", "left": []},
+            tagged(compose("workflow-redis")),
+            {"service": "stack-abc-workflow-redis-1", "app": "stack-abc-workflow-redis-1", "env": "other", "left": []},
         )
 
     def test_a_shared_compose_service_needs_no_label(self):

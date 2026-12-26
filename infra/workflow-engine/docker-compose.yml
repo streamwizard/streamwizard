@@ -1,6 +1,5 @@
-# Workflow engine and its Redis on a network of their own. On the Dokploy server,
-# where the bot and rest-api have to reach this Redis, use
-# docker-compose.dokploy.yml.
+# Workflow engine and its Redis on a network of their own. On the Dokploy server
+# the engine is an app and its Redis is docker-compose.dokploy.yml.
 # Build context is the repository root, like the other Bun services.
 #
 # Redis holds the BullMQ queues: pending events, steps and delayed waits. It
@@ -52,9 +51,6 @@ services:
         required: false
     environment:
       - DOPPLER_TOKEN=${DOPPLER_TOKEN:-}
-      # The APP_ENV of docker-compose.dokploy.yml is the name of a network (prod).
-      # The engine would take it for the name of its environment (production).
-      - APP_ENV=
     volumes:
       # The last settings, encrypted, for a start while Doppler doesn't answer.
       - workflow-engine-settings:/home/bun/.doppler/fallback

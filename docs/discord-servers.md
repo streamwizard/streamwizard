@@ -316,7 +316,7 @@ An app reads its settings when it starts. After the release every app has the ne
 
 ### 4. Dokploy
 
-- [ ] Give **discord-bot** the network of the workflow engine, the same as rest-api has: step 4 of [Workflow engine](./dokploy-deploy.md#workflow-engine). Fill in both networks, because this replaces the default.
+- [ ] Give **discord-bot** the network of the workflow engine, the same as rest-api has: [Workflow engine](./dokploy-deploy.md#workflow-engine). It stays on `dokploy-network` too.
 - [ ] The bot has no public address. Only our other apps talk to it.
 
 ### 5. Release, in this order

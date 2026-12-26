@@ -102,7 +102,7 @@ when its test passes. `/health` answers with the commit that runs.
 | 1 | InfluxDB | `scripts/influx-setup.sh prod` makes the buckets and prints a token. Put it in Doppler as `INFLUXDB_TOKEN` |
 | 2 | ws-server | `/health` answers |
 | 3 | rest-api | `/health` answers |
-| 4 | workflow-engine, with its Redis | Dokploy shows both containers as healthy ([setup](./dokploy-deploy.md#workflow-engine)) |
+| 4 | workflow-engine, with its Redis | Dokploy shows both as healthy ([setup](./dokploy-deploy.md#workflow-engine)) |
 | 5 | streamwizard-bot | A chat command gets its answer in a Twitch chat |
 | 6 | web-streamwizard | You can sign in with Twitch and the dashboard loads |
 | 7 | web-overlay | An overlay in OBS or a browser reacts to a test alert |

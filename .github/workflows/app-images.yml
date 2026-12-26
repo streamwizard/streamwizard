@@ -51,6 +51,8 @@ jobs:
             file: infra/docker/service.Dockerfile
           - app: alert-worker
             file: infra/docker/service.Dockerfile
+          - app: workflow-engine
+            file: infra/docker/service.Dockerfile
           - app: obs-auto-switcher
             file: infra/docker/switcher/Dockerfile
     env:
