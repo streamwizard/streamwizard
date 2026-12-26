@@ -1,0 +1,102 @@
+name: App Images
+
+# Builds the images of the backend apps and pushes them to GHCR. Dokploy only
+# downloads them, so the server that runs production builds nothing for these.
+# How an app changes over: "Images from GitHub" in docs/dokploy-deploy.md.
+#
+#   files-<hash>   named after the files in it; never moves
+#   sha-<commit>   the commit that built it; never moves
+#   edge           what staging runs
+#
+# An app whose files didn't change isn't built or deployed.
+#
+# Not the web apps: the addresses of one environment end up in their pages, and
+# those images can hold a key, while the images here are public.
+on:
+  push:
+    branches: [staging]
+  # Builds what is missing and deploys every app again.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time, so `edge` never goes back. GitHub keeps the newest waiting run.
+concurrency:
+  group: app-images-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  image:
+    name: ${{ matrix.app }}
+    if: github.ref == 'refs/heads/staging'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Limited to the branch staging. Holds the addresses that start a deploy.
+    environment: app-images
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: rest-api
+            file: infra/docker/service.Dockerfile
+          - app: ws-server
+            file: infra/docker/service.Dockerfile
+          - app: streamwizard-bot
+            file: infra/docker/service.Dockerfile
+          - app: discord-bot
+            file: infra/docker/service.Dockerfile
+          - app: alert-worker
+            file: infra/docker/service.Dockerfile
+          - app: obs-auto-switcher
+            file: infra/docker/switcher/Dockerfile
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      - name: Is there an image of these files?
+        id: image
+        # Naming the shell turns on pipefail: a crash in the script stops here.
+        shell: bash
+        run: .github/scripts/app-image.sh find "$APP" | tee -a "$GITHUB_OUTPUT"
+        env:
+          APP: ${{ matrix.app }}
+
+      - name: Build and push
+        if: steps.image.outputs.build == 'true'
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          file: ${{ matrix.file }}
+          build-args: APP=${{ matrix.app }}
+          push: true
+          tags: |
+            ghcr.io/streamwizard/${{ matrix.app }}:${{ steps.image.outputs.tag }}
+            ghcr.io/streamwizard/${{ matrix.app }}:sha-${{ github.sha }}
+          cache-from: type=gha,scope=app-${{ matrix.app }}
+          cache-to: type=gha,mode=max,scope=app-${{ matrix.app }}
+
+      - name: Deploy it to staging
+        run: .github/scripts/app-image.sh release "$APP" "$TAG"
+        env:
+          APP: ${{ matrix.app }}
+          TAG: ${{ steps.image.outputs.tag }}
+          SHA: ${{ github.sha }}
+          BRANCH: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_HOOKS: ${{ secrets.DEPLOY_HOOKS }}
+          # A run started again: maybe the deploy is what went wrong.
+          FORCE: ${{ github.event_name == 'workflow_dispatch' || github.run_attempt > 1 }}

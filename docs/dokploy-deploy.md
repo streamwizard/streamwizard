@@ -180,6 +180,37 @@ never printed.
 An app that keeps an older commit is fine when nothing it is made of changed
 since. That happens once its watch paths are set, see below.
 
+## Images from GitHub
+
+The workflow **App Images** builds the backend apps after each push to `staging`
+and puts the images on GHCR. Dokploy then only downloads them, and only for the
+apps whose files changed. An app changes over one at a time, on staging:
+
+1. In Dokploy, the app > **General** > Provider **Docker**: image
+   `ghcr.io/streamwizard/<app>:edge`, no username or password: these images are
+   public, as the code in them is. Leave **Autodeploy** on. Save and deploy.
+2. Copy the webhook address from the app's **Deployments** tab.
+3. On GitHub, Settings > Environments > `app-images` (limited to the branch
+   `staging`): in the secret `DEPLOY_HOOKS`, add a line with the name of the app,
+   a space and that address. Whoever has the address can start a deploy, so it is
+   a secret. The names are the ones in the workflow.
+
+An app without a line there gets an image and no deploy.
+
+- **To go back to an earlier version:** put its tag in the image field, such as
+  `sha-<commit>`, and deploy. New images then don't reach the app until it says
+  `edge` again.
+- **To deploy again:** start the workflow by hand on `staging`, or the job of one
+  app again. That also helps when Dokploy didn't answer.
+- **To let Dokploy build again:** Provider **GitHub**, and remove its line from
+  `DEPLOY_HOOKS`.
+- The settings don't change: they come from the app's **Environment** when it
+  starts. The Build tab and watch paths do nothing with an image.
+
+The web apps aren't in it. The addresses of one environment end up in their
+pages, so they need an image per environment, and that image has to stay private
+(see "Server actions key"). GitHub makes a new image as public as the repository.
+
 ## Rebuild only what changed
 
 Without watch paths Dokploy builds every app again on every push. With them it
