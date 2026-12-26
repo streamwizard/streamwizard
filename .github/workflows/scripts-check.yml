@@ -42,4 +42,5 @@ jobs:
             bash "$test" || status=1
           done
           python3 infra/telegraf/host/apps.test.py || status=1
+          python3 infra/loki/config.test.py || status=1
           exit "$status"

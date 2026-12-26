@@ -1,0 +1,156 @@
+// Grafana Alloy: the logs of the services a stream goes through, from the
+// containers on the Dokploy server into the Loki next to it. The names are the
+// ones web-admin asks for (LOKI_SERVICES in lib/live-diagnostics/log-format.ts).
+//
+// Production and staging share the server. APP_ENV (prod or staging) says which
+// of the two this Alloy reads; the other one's containers are dropped.
+
+discovery.docker "server" {
+	host = "unix:///var/run/docker.sock"
+}
+
+// Dokploy's service names carry no app or environment, so they are listed here,
+// as in infra/telegraf/host/apps.star. A recreated app gets a new suffix: change
+// its row in both. config.test.sh compares them.
+discovery.relabel "services" {
+	targets = discovery.docker.server.targets
+
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_swarm_service_name"]
+		regex         = "app-compress-multi-byte-microchip-3eedas"
+		target_label  = "service"
+		replacement   = "rest-api"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_swarm_service_name"]
+		regex         = "app-compress-multi-byte-microchip-3eedas"
+		target_label  = "env"
+		replacement   = "staging"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_swarm_service_name"]
+		regex         = "app-index-virtual-sensor-b6p3ph"
+		target_label  = "service"
+		replacement   = "ws-server"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_swarm_service_name"]
+		regex         = "app-index-virtual-sensor-b6p3ph"
+		target_label  = "env"
+		replacement   = "staging"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_swarm_service_name"]
+		regex         = "streamwizard-staging-auto-switcher-dnsbxu"
+		target_label  = "service"
+		replacement   = "switcher"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_swarm_service_name"]
+		regex         = "streamwizard-staging-auto-switcher-dnsbxu"
+		target_label  = "env"
+		replacement   = "staging"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_swarm_service_name"]
+		regex         = "streamwizard-restapi-13udoq"
+		target_label  = "service"
+		replacement   = "rest-api"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_swarm_service_name"]
+		regex         = "streamwizard-restapi-13udoq"
+		target_label  = "env"
+		replacement   = "prod"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_swarm_service_name"]
+		regex         = "streamwizard-websocket-5w7efr"
+		target_label  = "service"
+		replacement   = "ws-server"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_swarm_service_name"]
+		regex         = "streamwizard-websocket-5w7efr"
+		target_label  = "env"
+		replacement   = "prod"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_swarm_service_name"]
+		regex         = "streamwizard-obs-auto-switcher-hx1sui"
+		target_label  = "service"
+		replacement   = "switcher"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_swarm_service_name"]
+		regex         = "streamwizard-obs-auto-switcher-hx1sui"
+		target_label  = "env"
+		replacement   = "prod"
+	}
+
+	// A container without a row has no env, so this drops it too.
+	rule {
+		source_labels = ["env"]
+		regex         = sys.env("APP_ENV")
+		action        = "keep"
+	}
+}
+
+loki.source.docker "services" {
+	host       = "unix:///var/run/docker.sock"
+	targets    = discovery.relabel.services.output
+	forward_to = [loki.process.redact.receiver]
+}
+
+// Defence in depth: secrets a service printed by mistake are masked before
+// they are stored. web-admin redacts every line again when it shows it.
+loki.process "redact" {
+	forward_to = [loki.write.local.receiver]
+
+	stage.replace {
+		expression = "(?i)bearer\\s+([^\\s\"',]+)"
+		replace    = "<redacted>"
+	}
+
+	stage.replace {
+		expression = "(eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+)"
+		replace    = "<redacted>"
+	}
+
+	stage.replace {
+		expression = "(?i)(?:passphrase|password|passwd)[\"']?\\s*[=:]\\s*[\"']?([^\\s\"'&,;]+)"
+		replace    = "<redacted>"
+	}
+
+	stage.replace {
+		expression = "(?i)streamid=([^\\s\"'&]+)"
+		replace    = "<redacted>"
+	}
+
+	stage.replace {
+		expression = "#!::(?:[^\\s\"',]*,)*r=([^\\s\"',]+)"
+		replace    = "<redacted>"
+	}
+
+	stage.replace {
+		expression = "(?i)(?:\\b|_)key=([^\\s\"'&,;]+)"
+		replace    = "<redacted>"
+	}
+}
+
+loki.write "local" {
+	endpoint {
+		url = "http://loki:3100/loki/api/v1/push"
+	}
+}

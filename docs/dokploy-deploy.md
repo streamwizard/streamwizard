@@ -418,6 +418,29 @@ For production (staging is the same with `staging` instead of `prod`):
 and the environment label. A stack that uses it keeps working, but the
 monitoring lists it under "Other".
 
+## Service logs
+
+Grafana Loki keeps the logs of rest-api, ws-server and the auto switcher for 30
+days, and Alloy brings them in. The admin app shows them in the **Server logs**
+tab of a Live diagnostics bundle. One Compose service per environment
+(`infra/loki`): Loki has no login, so staging's admin must not reach the logs of
+production.
+
+For staging (production is the same with `prod` and branch `production`):
+
+1. In Dokploy, make an overlay network `logs-staging` that is attachable.
+2. A new **Compose** service: this repo, branch `staging`, compose path
+   `infra/loki/docker-compose.yml`, with `APP_ENV=staging` under **Environment**.
+   Deploy it.
+3. The admin app: join `logs-staging` next to `dokploy-network`, and set
+   `LOKI_URL=http://loki-staging:3100`. Deploy it.
+
+No other app joins that network. After an app is recreated in Dokploy its name
+changes: update its row in `infra/loki/config.alloy` and in
+`infra/telegraf/host/apps.star`, then deploy both.
+
+The logs of the ingest and OBS servers are not in it: those are other machines.
+
 ## How many copies each app may run
 
 Run every backend service as **one** copy unless this table says otherwise.
