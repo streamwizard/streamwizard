@@ -269,7 +269,33 @@ in from Infisical. That takes Dokploy 0.31 or newer, which can also read folders
 - Dokploy gets the values when it deploys. After a change in Infisical, deploy
   the apps that use it. A restart uses the values of the last deploy, so the app
   also starts when Infisical doesn't answer, and needs no volume for that.
-- The web apps still need Doppler for their build.
+
+**The web apps** also need settings while they build, because those end up in the
+pages. Same app > **Environment** tab, with the `DOPPLER_TOKEN` there removed too:
+
+- **Build arguments**, for each of the three apps:
+
+  ```
+  APP_ENV=${{vault.<provider>.NODE_ENV}}
+  SUPABASE_URL=${{vault.<provider>.SUPABASE_URL}}
+  SUPABASE_PUBLIC_KEY=${{vault.<provider>.SUPABASE_PUBLIC_KEY}}
+  WS_SERVER_URL=${{vault.<provider>.WS_SERVER_URL}}
+  SENTRY_DSN=${{vault.<provider>.SENTRY_DSN_WEB_ADMIN}}
+  NEXT_PUBLIC_BASE_URL=${{vault.<provider>.NEXT_PUBLIC_BASE_URL}}
+  NEXT_PUBLIC_OVERLAY_URL=${{vault.<provider>.NEXT_PUBLIC_OVERLAY_URL}}
+  NEXT_PUBLIC_CDN_URL=${{vault.<provider>.NEXT_PUBLIC_CDN_URL}}
+  NEXT_PUBLIC_POSTHOG_KEY=${{vault.<provider>.NEXT_PUBLIC_POSTHOG_KEY}}
+  ```
+
+  `SENTRY_DSN` is the one of the app itself. Add each other `NEXT_PUBLIC_*` setting
+  that Infisical has: the Dockerfile lists them. Don't forget `APP_ENV`: without it
+  the app thinks it is production. With it, the build stops when one of the others
+  is missing (not for `SENTRY_DSN` and `NEXT_PUBLIC_POSTHOG_KEY`).
+- **Build-time secrets:** `SENTRY_AUTH_TOKEN`, to upload the source maps. Never as
+  a build argument: those stay readable in the image.
+- With a `DOPPLER_TOKEN` in the build arguments, the values of Doppler win.
+- After a change of one of these settings, deploy the app: a restart keeps the
+  old pages.
 
 ## Starting while Doppler doesn't answer
 
@@ -300,7 +326,8 @@ The workflow engine's compose file has its volume already.
 - An older version, whose Dockerfile doesn't make this folder yet, doesn't start
   with the volume (`permission denied` on `.doppler.yaml`). Remove the volume
   from the app before you go back to one.
-- A build of a web app still needs Doppler.
+- The build of a web app has no such copy: with a `DOPPLER_TOKEN` in its build
+  arguments it needs Doppler to answer.
 
 To test an image: `scripts/docker/doppler-fallback.test.sh <image>`.
 

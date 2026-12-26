@@ -67,7 +67,7 @@ check "next-dockerfile.sh can read web.Dockerfile" rewrites "$web"
 check "it can read one with much more after the build step" rewrites "$tmp/long.Dockerfile"
 check "it refuses a build step without its first secret" refuses 's/^RUN --mount=type=secret,id=NEXT_SERVER_ACTIONS_ENCRYPTION_KEY .$/RUN \\/'
 check "it refuses a build that Doppler starts in another way" refuses 's/doppler run --token/doppler run -t/'
-check "it refuses a build in a step of its own" refuses 's/^    fi; .$/    fi\nRUN \\/'
+check "it refuses a build in a step of its own" refuses 's/^    done; .$/    done\nRUN \\/'
 check "docker-compose.yml starts the Next apps like web.Dockerfile" starts_like_the_image
 
 [ "$failures" -eq 0 ] || { echo "$failures case(s) failed."; exit 1; }

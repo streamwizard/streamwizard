@@ -29,17 +29,15 @@ while IFS=: read -r file count; do
 done < <(grep -rcE '^ *-? *uses: oven-sh/setup-bun@' .github/workflows | grep -v ':0$')
 
 # --- The same Dockerfile -----------------------------------------------------
-# A Dockerfile without its comments and empty lines, and without the choice to
-# build without Doppler: only the shared file and that of web-admin have one.
+# A Dockerfile without its comments and empty lines.
 plain() { # <Dockerfile>
-  sed -E -e '/^ *#/d' -e '/^$/d' -e '/^ARG SUPABASE_(URL|PUBLIC_KEY)$/d' \
-    -e 's/if \[ .* \]; then (doppler run .*); else bun run build; fi$/\1/' "$1"
+  sed -E -e '/^ *#/d' -e '/^$/d' "$1"
 }
 # The shared file as it is for one app: APP filled in, and the health check and
 # the start command written out.
 shared() { # <service|web> <app>
   local text
-  text="$(plain "infra/docker/$1.Dockerfile" | sed -E -e '/^ARG APP$/d' -e '/^RUN \[ -f "apps\/[$]APP\//d' -e "s/[$]APP/$2/g" \
+  text="$(plain "infra/docker/$1.Dockerfile" | sed -E -e '/^ARG APP$/d' -e '/^RUN \[ -f "apps\/[$]APP\//d' -e "s/[$]APP\\b/$2/g" \
     -e '/^WORKDIR /{N;s/^WORKDIR \/app\/(.*)\nCMD \["bun", "server.js"\]$/CMD ["bun", "\1\/server.js"]/}')"
   echo "${text/bun run --silent health/"$(jq -r .scripts.health "apps/$2/package.json")"}"
 }
