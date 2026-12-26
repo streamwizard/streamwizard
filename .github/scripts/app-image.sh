@@ -12,11 +12,11 @@
 #
 # The log is public: it never prints the address that starts a deploy.
 #
-# Env for both, for an app whose image holds what isn't for everybody:
-# PRIVATE_IMAGE, the name of that image. `find` stops when it isn't private: an
-# image a workflow makes is as public as the repository, and a public one can never
-# become private again. So it has to be there before the first build, with the tag
-# `private`. BUILD_ARGS: the settings of the build, which are in the name too.
+# Env for both: PRIVATE_IMAGE, the name of an image that isn't for everybody, such as
+# each one for staging. `find` stops when it isn't private: an image a workflow
+# makes is as public as the repository, and a public one can never become private
+# again. So it has to be there before the first build, with the tag `private`.
+# BUILD_ARGS: the settings of a web app's build, which are in the name too.
 #
 # Env for release: SHA (the commit), BRANCH, REPO, GH_TOKEN (reads the repo), and
 # DEPLOY_HOOKS: one "<app> <address>" per line. An app without a line only gets
@@ -34,7 +34,7 @@ digest() { docker buildx imagetools inspect "$image:$1" --format '{{.Manifest.Di
 stop_unless_private() {
   local answer
   if [ -z "$(digest private)" ]; then
-    echo "::error::$image isn't there, or this workflow can't read it. Nothing is built: a workflow would make it public. See \"Images of the web apps\" in docs/dokploy-deploy.md." >&2
+    echo "::error::$image isn't there, or this workflow can't read it. Nothing is built: a workflow would make it public. See \"Images from GitHub\" in docs/dokploy-deploy.md." >&2
     exit 1
   fi
   answer="$(curl -s --max-time 20 "https://ghcr.io/token?scope=repository:streamwizard/$name:pull" |
