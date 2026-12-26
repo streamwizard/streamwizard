@@ -53,27 +53,46 @@ ARG DOPPLER_TOKEN
 # tags server events.
 ARG SENTRY_RELEASE
 ENV SENTRY_RELEASE=$SENTRY_RELEASE
-# Only for a build without Doppler, on your own computer or in CI. NEXT_PUBLIC_*
-# values end up in the pages at build time, so they have to be here then. These two
-# are enough for web-admin; the other apps have more. With neither a token nor
-# SUPABASE_URL the build stops.
+# What a build without DOPPLER_TOKEN needs. It ends up in the pages, so nothing here
+# is secret, and an app ignores what it doesn't use. Dokploy fills these in from
+# Infisical (docs/dokploy-deploy.md). APP_ENV is staging or production.
+ARG APP_ENV
 ARG SUPABASE_URL
 ARG SUPABASE_PUBLIC_KEY
+ARG WS_SERVER_URL
+ARG SENTRY_DSN
+ARG NEXT_PUBLIC_BASE_URL
+ARG NEXT_PUBLIC_OVERLAY_URL
+ARG NEXT_PUBLIC_CDN_URL
+ARG NEXT_PUBLIC_ASSET_CDN_URL
+ARG NEXT_PUBLIC_DOCS_URL
+ARG NEXT_PUBLIC_POSTHOG_KEY
+ARG NEXT_PUBLIC_POSTHOG_HOST
+ARG NEXT_PUBLIC_INGEST_HOST
+ARG NEXT_PUBLIC_OBS_PULL_HOST
+ARG NEXT_PUBLIC_OBS_PULL_LATENCY_MS
+ARG NEXT_PUBLIC_OBS_PLUGIN_SOURCES
 
 ARG APP
 RUN [ -f "apps/$APP/next.config.ts" ] || { echo "Set the build argument APP to a web app in apps/. It is '$APP'." >&2; exit 1; }
 WORKDIR /app/apps/$APP
-# Optional build secret. With the same key in every build, server action ids stay
-# the same, so a tab opened before a deploy can still save after it. Passed as a
-# BuildKit secret, never as an ARG or ENV: those stay readable in the image
-# history. Without it Next makes a new key for this build. Setup steps:
-# docs/dokploy-deploy.md.
+# Optional build secrets, never an ARG or ENV: those stay readable in the image
+# history. SENTRY_AUTH_TOKEN uploads the source maps. With the same
+# NEXT_SERVER_ACTIONS_ENCRYPTION_KEY in every build, server action ids stay the
+# same, so a tab opened before a deploy can still save after it. Without it Next
+# makes a new key for this build. Setup steps: docs/dokploy-deploy.md.
 RUN --mount=type=secret,id=NEXT_SERVER_ACTIONS_ENCRYPTION_KEY \
-    if [ -s /run/secrets/NEXT_SERVER_ACTIONS_ENCRYPTION_KEY ]; then \
-      NEXT_SERVER_ACTIONS_ENCRYPTION_KEY="$(cat /run/secrets/NEXT_SERVER_ACTIONS_ENCRYPTION_KEY)" && \
-      export NEXT_SERVER_ACTIONS_ENCRYPTION_KEY; \
+    --mount=type=secret,id=SENTRY_AUTH_TOKEN \
+    for name in NEXT_SERVER_ACTIONS_ENCRYPTION_KEY SENTRY_AUTH_TOKEN; do \
+      if [ -s "/run/secrets/$name" ]; then export "$name=$(cat "/run/secrets/$name")"; fi; \
+    done; \
+    if [ -n "$DOPPLER_TOKEN" ]; then doppler run --token "$DOPPLER_TOKEN" -- bun run build; exit; fi; \
+    : "${SUPABASE_URL:?is missing, and so is DOPPLER_TOKEN}" "${SUPABASE_PUBLIC_KEY:?is missing}"; \
+    if [ -n "$APP_ENV" ]; then \
+      : "${WS_SERVER_URL:?is missing}" "${NEXT_PUBLIC_BASE_URL:?is missing}" \
+        "${NEXT_PUBLIC_OVERLAY_URL:?is missing}" "${NEXT_PUBLIC_CDN_URL:?is missing}"; \
     fi; \
-    if [ -n "$DOPPLER_TOKEN" ] || [ -z "$SUPABASE_URL" ]; then doppler run --token "$DOPPLER_TOKEN" -- bun run build; else bun run build; fi
+    NODE_ENV="${APP_ENV:-production}" bun run build
 
 # ============================================
 # Stage 3: Runner
