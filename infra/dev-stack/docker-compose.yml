@@ -309,7 +309,8 @@ services:
       dockerfile: apps/workflow-engine/Dockerfile
     image: ${COMPOSE_PROJECT_NAME}/workflow-engine
     # workflow_engine.env: the engine's own ws-server key, over the bot's.
-    env_file: [.secrets/dev_streamwizard_bot.env, .secrets/workflow_engine.env]
+    # workflow_engine_discord.env: only the Discord bot's token, for the Discord steps.
+    env_file: [.secrets/dev_streamwizard_bot.env, .secrets/workflow_engine.env, .secrets/workflow_engine_discord.env]
     environment:
       <<: *engine-env
     command: ["bun", "run", "start"]
