@@ -111,7 +111,7 @@ async function previewOf(ctx: AuthContext, definition: WorkflowDefinition, trigg
     keys.channel.length > 0 ? readers.channel.getDefinitions(ctx.user.id) : [],
     Promise.all(keys.viewer.map((key) => viewerValues.definition(ctx.user.id, key))),
   ]);
-  const channelSettingsByKey = Object.fromEntries(channelRules.map((rule) => [rule.key, channelSettings(rule)]));
+  const channelSettingsByKey = Object.fromEntries(channelRules.map((rule) => [rule.key, channelSettings(rule, saved.state?.[rule.key])]));
   const viewerSettings = Object.fromEntries(
     viewerRules.flatMap((rule) => (rule ? [[rule.key, { type: rule.value_type, allowNegative: rule.allow_negative, defaultValue: rule.default_value }]] : [])),
   );

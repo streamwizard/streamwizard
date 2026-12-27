@@ -45,7 +45,10 @@ export function createStateServices(client: Client, wsServerUrl: string | undefi
       increment: async (userId, key, delta, opId) => (await refused(channel.increment(userId, key, delta, { opId }))).value,
       toggle: async (userId, key, opId) => (await refused(channel.toggle(userId, key, { opId }))).value,
       clear: async (userId, key, opId) => void (await refused(channel.delete(userId, key, { opId }))),
-      settings: async (userId, key) => channelSettings((await channel.getDefinitions(userId)).find((d) => d.key === key)),
+      settings: async (userId, key) => {
+        const [definitions, current] = await Promise.all([channel.getDefinitions(userId), channel.get(userId, key)]);
+        return channelSettings(definitions.find((d) => d.key === key), current);
+      },
     },
     viewer: {
       definition: async (userId, key) => {

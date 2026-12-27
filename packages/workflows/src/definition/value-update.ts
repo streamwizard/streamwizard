@@ -12,7 +12,7 @@ import type { WorkflowDefinition, WorkflowNode } from "./schema";
 export class ValueProblem extends Error {}
 
 export type ValueSettings = {
-  /** What the value holds; null when nothing says so (a channel value takes any kind). */
+  /** What the value holds and keeps; null when nothing says so (a channel value a widget made takes any kind). */
   type: "number" | "text" | "boolean" | null;
   allowNegative: boolean;
 };

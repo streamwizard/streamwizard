@@ -96,7 +96,7 @@ export type StateServices = {
     /** Yes becomes No and back. */
     toggle(userId: string, key: string, opId: string): Promise<unknown>;
     clear(userId: string, key: string, opId: string): Promise<void>;
-    /** If it can go below 0, and "text" when the streamer made it as text: a viewer typing 42 must not turn it into a number. */
+    /** If it can go below 0, and the kind it keeps: a viewer typing 42 must not turn a text into a number, nor "hello" a number into text. */
     settings(userId: string, key: string): Promise<ValueSettings>;
   };
   viewer: {

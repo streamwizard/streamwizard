@@ -51,12 +51,24 @@ export interface UserStateDefinition {
 }
 
 /**
- * How a workflow may change a channel value, from its settings. Only text is
- * certain: the value starts as "" then, while 0 is also what a definition
- * without a start value has.
+ * How a workflow may change a channel value: what kind it keeps, and if it can
+ * go below 0. A value made in the app keeps the kind of its start value. The
+ * kind is null, so anything goes, for a value without settings (a widget made
+ * it and may switch kinds) and for one a widget keeps in its own format.
  */
-export function channelSettings(definition: UserStateDefinition | undefined): { type: "text" | null; allowNegative: boolean } {
-  return { type: typeof definition?.resetValue === "string" ? "text" : null, allowNegative: definition?.allowNegative ?? true };
+export function channelSettings(
+  definition: UserStateDefinition | undefined,
+  current: unknown
+): { type: "number" | "text" | "boolean" | null; allowNegative: boolean } {
+  return { type: channelKind(definition?.resetValue, current), allowNegative: definition?.allowNegative ?? true };
+}
+
+function channelKind(start: unknown, current: unknown): "number" | "text" | "boolean" | null {
+  if (typeof start === "string") return "text";
+  if (typeof start === "boolean") return "boolean";
+  // 0 is also what settings without a start value have, so what is saved now must agree.
+  if (typeof start === "number" && (current === null || current === undefined || typeof current === "number")) return "number";
+  return null;
 }
 
 export interface UserStateServiceOptions {

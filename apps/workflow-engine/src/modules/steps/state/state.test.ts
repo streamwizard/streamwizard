@@ -50,6 +50,19 @@ describe("channel values", () => {
     expect(Object.fromEntries(channel)).toEqual({ goal: 500, raider: "SampleViewer", answer: "42" });
   });
 
+  test("a value made as a number or yes/no refuses another kind, the same in a real run and a Try it", async () => {
+    for (const test of [false, true]) {
+      const { services, writes } = setup({ channel: { deaths: 4, open: true }, channelSettings: { deaths: { type: "number" }, open: { type: "boolean" } } });
+      const run = (key: string, action: "set" | "yes", value = "") =>
+        channelUpdateHandler.run({ config: { key, action, value }, scope, ctx: { ...ctx, test }, services });
+      await expect(run("deaths", "set", "{{ event.from.name }}")).rejects.toMatchObject({ retryable: false, userMessage: 'This value is a number, and "SampleViewer" isn\'t one.' });
+      await expect(run("deaths", "yes")).rejects.toThrow("isn't a Yes or No");
+      await expect(run("open", "set", "5")).rejects.toThrow("is a Yes or No");
+      expect(writes).toEqual([]);
+      expect(await run("deaths", "set", "{{ event.viewers }}")).toMatchObject({ outputs: { value: 42 } });
+    }
+  });
+
   test("a Try it run reads but doesn't write", async () => {
     const { services, writes } = setup({ channel: { deaths: 4 } });
     const change = await channelUpdateHandler.run({ config: { key: "deaths", action: "add", value: "2" }, scope, ctx: { ...ctx, test: true }, services });
