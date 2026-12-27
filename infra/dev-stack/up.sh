@@ -153,6 +153,9 @@ done
 # Only the database for the alert worker, so it can't send anything.
 grep -E '^(SUPABASE_URL|SUPABASE_SECRET_KEY)=' "$here/.secrets/dev_rest_api.env" > "$here/.secrets/alert_worker.env" \
   || die "no SUPABASE_URL and SUPABASE_SECRET_KEY in dev_rest_api"
+# The token of the Discord bot, for the workflow steps in a streamer's Discord server.
+grep -E '^DISCORD_BOT_TOKEN=' "$here/.secrets/dev_discord_bot.env" > "$here/.secrets/workflow_engine_discord.env" \
+  || die "no DISCORD_BOT_TOKEN in dev_discord_bot"
 
 # The keys the services know each other by.
 bun "$repo/packages/service-token/scripts/dev-stack-keys.ts" "$here/.secrets" || die "making the service keys failed"
