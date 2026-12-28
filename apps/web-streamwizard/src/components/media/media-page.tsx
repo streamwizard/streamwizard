@@ -23,6 +23,7 @@ import { useMediaUploads } from "@/hooks/media/use-media-uploads";
 import { usePageFileDrop } from "@/hooks/media/use-page-file-drop";
 import { useReturnFocus } from "@/hooks/media/use-return-focus";
 import { useActionTransition } from "@/hooks/use-action-transition";
+import { downloadMedia } from "@/lib/media/download-media";
 import { folderPathName, visibleFiles, visibleFolders, type MediaMove, type MediaType } from "@/lib/media/library";
 import { mediaDisplay, mediaLayout, mediaSort } from "@/lib/media/library-preferences";
 import { filesFromDrop, type PickedFile } from "@/lib/media/media-upload";
@@ -132,6 +133,7 @@ function Library({ library, listing }: { library: ReturnType<typeof useMediaLibr
         toast.error("Your browser didn't allow copying.");
       }
     },
+    download: (chosen) => void downloadMedia(chosen).then((error) => error && toast.error(error)),
     toggleSelected: (id) =>
       setPicked((ids) => {
         const next = new Set(ids);
@@ -197,7 +199,7 @@ function Library({ library, listing }: { library: ReturnType<typeof useMediaLibr
           <div className={cn("grid grid-cols-1 gap-6", hasTree && "lg:grid-cols-[16rem_minmax(0,1fr)]")}>
             {hasTree && (
               <div className="max-lg:hidden">
-                <FolderTree library={listing} current={folderId} />
+                <FolderTree library={listing} current={folderId} onCreate={library.createFolder} />
               </div>
             )}
             <section
@@ -254,6 +256,7 @@ function Library({ library, listing }: { library: ReturnType<typeof useMediaLibr
           focus.giveBack();
         }}
         onCopyUrl={actions.copyUrl}
+        onDownload={(file) => actions.download([file])}
       />
       <MediaDialogs
         dialog={dialog}

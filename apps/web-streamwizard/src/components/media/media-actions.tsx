@@ -6,7 +6,8 @@ import type { MediaFolder, UserAsset } from "@/types/media";
 
 /** What a menu can ask for. Each opens its own window. */
 export type MediaDialog =
-  | { kind: "new-folder"; parentId: string | null }
+  /** With files, those go into the new folder. */
+  | { kind: "new-folder"; parentId: string | null; assetIds?: string[] }
   | { kind: "rename-folder"; folder: MediaFolder }
   | { kind: "delete-folder"; folder: MediaFolder }
   | { kind: "rename-file"; file: UserAsset }
@@ -18,6 +19,7 @@ export interface MediaActions {
   ask: (dialog: MediaDialog) => void;
   preview: (file: UserAsset) => void;
   copyUrl: (file: UserAsset) => void;
+  download: (files: UserAsset[]) => void;
   toggleSelected: (fileId: string) => void;
 }
 

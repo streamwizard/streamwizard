@@ -60,6 +60,7 @@ export const ensureMediaFoldersSchema = z.object({
 export const deleteAssetsSchema = z.object({ assetIds: z.array(guidSchema).min(1).max(MAX_ASSETS_PER_CALL) });
 
 export const findMediaUsesSchema = deleteAssetsSchema;
+export const downloadMediaSchema = deleteAssetsSchema;
 
 /** `name` is without its extension: that stays what it is. */
 export const renameAssetSchema = z.object({ assetId: guidSchema, name: nameSchema(MAX_FILE_NAME) });
