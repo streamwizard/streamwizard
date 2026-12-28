@@ -49,7 +49,7 @@ function UserList({
 
   return (
     <div className="space-y-1.5">
-      <Label className="text-xs" data-record="true">
+      <Label data-record="true">
         {label}
       </Label>
       {users.length > 0 && (
@@ -68,6 +68,7 @@ function UserList({
         <Input
           value={login}
           placeholder="Twitch name"
+          className="h-11 md:h-9"
           aria-label={`${label}: Twitch name`}
           onChange={(e) => setLogin(e.target.value)}
           onKeyDown={(e) => {
@@ -77,11 +78,11 @@ function UserList({
             }
           }}
         />
-        <Button type="button" variant="outline" disabled={pending || !login.trim()} onClick={add}>
+        <Button type="button" variant="outline" className="h-11 md:h-9" disabled={pending || !login.trim()} onClick={add}>
           Add
         </Button>
       </div>
-      {error && <p className="text-xs text-red-600">{error}</p>}
+      {error && <p className="text-destructive text-sm">{error}</p>}
     </div>
   );
 }

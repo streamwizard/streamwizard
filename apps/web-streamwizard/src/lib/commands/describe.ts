@@ -1,5 +1,5 @@
 import { builtinOf } from "@repo/commands/builtins";
-import type { CommandSettings, DiscordTwitchRole } from "@repo/commands/schema";
+import type { CommandSettings } from "@repo/commands/schema";
 import { COMMAND_VALUES } from "@repo/commands/values";
 import { type Audience, AUDIENCE_ROLE_LABELS, type Cooldown } from "@repo/workflows/audience/schema";
 import { valueName } from "@repo/workflows/catalog/state";
@@ -9,13 +9,6 @@ import { parseTemplate } from "@/components/shared/fields/template-segments";
 
 // What a command does, in words for the list and the window.
 
-export const DISCORD_ROLE_LABELS: Record<DiscordTwitchRole, string> = {
-  follower: "Followers",
-  subscriber: "Subscribers",
-  vip: "VIPs",
-  moderator: "Moderators",
-};
-
 function whoOnTwitch({ twitchWho: { roles } }: CommandSettings): string {
   if (roles.includes("everyone")) return "Everyone";
   const others = roles.filter((role) => role !== "broadcaster");
@@ -24,7 +17,7 @@ function whoOnTwitch({ twitchWho: { roles } }: CommandSettings): string {
 
 function whoInDiscord({ discordWho: { everyone, roleIds, twitchRoles } }: CommandSettings): string {
   if (everyone) return "Everyone";
-  const parts = twitchRoles.map((role) => DISCORD_ROLE_LABELS[role]);
+  const parts = twitchRoles.map((role) => AUDIENCE_ROLE_LABELS[role]);
   if (roleIds.length > 0) parts.push(roleIds.length === 1 ? "1 Discord role" : `${roleIds.length} Discord roles`);
   return parts.length > 0 ? parts.join(", ") : "Only you";
 }
@@ -74,6 +67,8 @@ export function peopleText({ allowUsers, blockUsers }: Audience): string {
   const parts = [allowUsers.length > 0 && `${allowUsers.length} allowed`, blockUsers.length > 0 && `${blockUsers.length} blocked`];
   return parts.filter(Boolean).join(", ") || "Nobody";
 }
+
+export const sharedChatText = ({ allowSharedChat }: Audience): string => (allowSharedChat ? "All channels" : "Only yours");
 
 /** A value the "@" list offers. `source` is its heading. */
 export type OfferedValue = { path: string; label: string; source: string };

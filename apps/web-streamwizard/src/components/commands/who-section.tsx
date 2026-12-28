@@ -1,19 +1,18 @@
 "use client";
 
-import { Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch } from "@repo/ui";
-import { AUDIENCE_ROLE_LABELS, AUDIENCE_ROLES } from "@repo/workflows/audience/schema";
+import { Button, Switch } from "@repo/ui";
 import type { ReactNode } from "react";
 import { FaDiscord, FaTwitch } from "react-icons/fa";
-import { AudienceDetails } from "@/components/shared/fields/audience-details";
-import { toggleRole } from "@/components/shared/fields/audience-value";
+import { AudienceRoles, EveryoneSelect } from "@/components/shared/fields/audience-roles";
 import type { CommandDraft } from "@/lib/commands/draft";
 import { DISCORD_HOME } from "@/lib/discord/tabs";
 import type { CommandsPageData } from "@/server/commands/load";
 import { DiscordWho } from "./discord-who";
 import { FieldError } from "./field-error";
-import { RoleChips } from "./role-chips";
 
-const MAIN_ROLES: readonly string[] = ["follower", "subscriber", "vip", "moderator"];
+// The colors of the platforms themselves.
+const TWITCH_ICON = <FaTwitch className="size-4 text-[#9146FF]" aria-hidden />;
+const DISCORD_ICON = <FaDiscord className="size-4 text-[#5865F2]" aria-hidden />;
 
 type PlatformProps = {
   name: "Twitch" | "Discord";
@@ -38,15 +37,7 @@ function Platform({ name, icon, on, onSwitch, everyone, onEveryone, nobody, chil
           {name}
         </h4>
         {on ? (
-          <Select value={everyone ? "everyone" : "some"} onValueChange={(next) => onEveryone(next === "everyone")}>
-            <SelectTrigger aria-label={`Who can use it on ${name}`} className="order-last w-full data-[size=default]:h-11 sm:order-none sm:w-48 md:data-[size=default]:h-9">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="everyone">Everyone</SelectItem>
-              <SelectItem value="some">Only some people</SelectItem>
-            </SelectContent>
-          </Select>
+          <EveryoneSelect label={`Who can use it on ${name}`} everyone={everyone} onChange={onEveryone} className="order-last sm:order-none sm:w-48" />
         ) : (
           <span className="text-muted-foreground text-sm">Off</span>
         )}
@@ -76,9 +67,6 @@ type WhoSectionProps = Pick<CommandsPageData, "bot" | "discord"> & {
 /** Where a command works, and for whom there. */
 export function WhoSection({ draft, bot, discord, hasDiscord, twitchOnly, error, onUpdate }: WhoSectionProps) {
   const { twitchWho, discordWho } = draft;
-  // "You" isn't one to pick: the streamer can always use their own commands.
-  const others: readonly string[] = twitchWho.roles.filter((role) => role !== "broadcaster");
-  const roles = AUDIENCE_ROLES.filter((role) => role !== "everyone" && (MAIN_ROLES.includes(role) || others.includes(role)));
 
   return (
     <section className="space-y-3">
@@ -86,29 +74,23 @@ export function WhoSection({ draft, bot, discord, hasDiscord, twitchOnly, error,
       <ul className="divide-y rounded-lg border">
         <Platform
           name="Twitch"
-          icon={<FaTwitch className="size-4" aria-hidden />}
+          icon={TWITCH_ICON}
           on={draft.onTwitch}
           onSwitch={hasDiscord || !draft.onTwitch ? (onTwitch) => onUpdate((now) => ({ ...now, onTwitch })) : undefined}
           everyone={twitchWho.roles.includes("everyone")}
           onEveryone={(everyone) => onUpdate((now) => ({ ...now, twitchWho: { ...now.twitchWho, roles: everyone ? ["everyone"] : [] } }))}
-          nobody={others.length === 0}
+          nobody={twitchWho.roles.every((role) => role === "broadcaster")}
         >
-          <RoleChips
-            label="Who can use it on Twitch"
-            options={roles.map((value) => ({ value, label: AUDIENCE_ROLE_LABELS[value] }))}
-            picked={twitchWho.roles}
-            onToggle={(role, on) => onUpdate((now) => ({ ...now, twitchWho: { ...now.twitchWho, roles: toggleRole(now.twitchWho.roles, role, on) } }))}
-          />
-          <AudienceDetails audience={twitchWho} onUpdate={(change) => onUpdate((now) => ({ ...now, twitchWho: change(now.twitchWho) }))} />
+          <AudienceRoles streamerAlways audience={twitchWho} onUpdate={(change) => onUpdate((now) => ({ ...now, twitchWho: change(now.twitchWho) }))} />
         </Platform>
         {hasDiscord && (
           <Platform
             name="Discord"
-            icon={<FaDiscord className="size-4" aria-hidden />}
+            icon={DISCORD_ICON}
             on={draft.onDiscord}
             onSwitch={(onDiscord) => onUpdate((now) => ({ ...now, onDiscord }))}
             everyone={discordWho.everyone}
-            onEveryone={(everyone) => onUpdate((now) => ({ ...now, discordWho: { everyone, roleIds: [], twitchRoles: [] } }))}
+            onEveryone={(everyone) => onUpdate((now) => ({ ...now, discordWho: { ...now.discordWho, everyone } }))}
             nobody={discordWho.roleIds.length + discordWho.twitchRoles.length === 0}
           >
             <DiscordWho discord={discord} value={discordWho} onUpdate={(change) => onUpdate((now) => ({ ...now, discordWho: change(now.discordWho) }))} />
@@ -117,7 +99,7 @@ export function WhoSection({ draft, bot, discord, hasDiscord, twitchOnly, error,
         {bot === "add" && !twitchOnly && (
           <li className="flex min-h-15 items-center gap-3 p-3">
             <h4 className="flex flex-1 items-center gap-2 text-sm font-medium">
-              <FaDiscord className="size-4" aria-hidden /> Discord
+              {DISCORD_ICON} Discord
             </h4>
             {/* In a new tab, so what they typed stays. */}
             <Button asChild variant="outline" size="sm" className="h-11 md:h-8">

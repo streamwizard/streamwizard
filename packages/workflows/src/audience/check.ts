@@ -40,6 +40,13 @@ function badgeFacts(badges: ChatEvent["data"]["badges"]): BadgeFacts {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** A tier Twitch named is the one the rule asks for, or higher. Null: not subscribed. */
+export const hasSubTier = (rule: Pick<Audience, "minSubTier">, tier: SubTier | null): boolean => tier !== null && Number(tier) >= Number(rule.minSubTier);
+
+/** Null: doesn't follow. */
+export const hasFollowedLongEnough = (rule: Pick<Audience, "minFollowDays">, followedAt: Date | null, now: number): boolean =>
+  followedAt !== null && now - followedAt.getTime() >= rule.minFollowDays * DAY_MS;
+
 async function roleMatches(
   role: Audience["roles"][number],
   rule: Audience,
@@ -69,14 +76,10 @@ async function roleMatches(
       if (!facts.sets.has("subscriber") && !facts.sets.has("founder")) return false;
       if (facts.subMonths < rule.minSubMonths) return false;
       if (rule.minSubTier === "1") return true;
-      const tier = facts.badgeTier ?? (await lookups.subTier(userId));
-      return tier !== null && Number(tier) >= Number(rule.minSubTier);
+      return hasSubTier(rule, facts.badgeTier ?? (await lookups.subTier(userId)));
     }
-    case "follower": {
-      const followedAt = await lookups.followedAt(userId);
-      if (!followedAt) return false;
-      return now - followedAt.getTime() >= rule.minFollowDays * DAY_MS;
-    }
+    case "follower":
+      return hasFollowedLongEnough(rule, await lookups.followedAt(userId), now);
   }
 }
 

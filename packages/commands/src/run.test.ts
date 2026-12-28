@@ -86,6 +86,15 @@ test("followers, subscribers and VIPs through the connected account", async () =
   }
 });
 
+test("follow age and sub tier count in Discord too", async () => {
+  Object.assign(twitchSays, { followedAt: { "7": "2020-01-01T00:00:00Z", "8": new Date(clock - 5 * 86_400_000).toISOString() }, subscribers: ["7"] });
+  const cooldown = { globalSeconds: 0, userSeconds: 0 };
+  const loyal = command({ discordWho: { everyone: false, twitchRoles: ["follower"], minFollowDays: 30 }, cooldown });
+  expect([(await use(loyal, member("7"))).kind, (await use(loyal, member("8"))).kind]).toEqual(["answer", "not_allowed"]);
+  const tier = (minSubTier: "1" | "3") => command({ discordWho: { everyone: false, twitchRoles: ["subscriber"], minSubTier }, cooldown });
+  expect([(await use(tier("1"), member("7"))).kind, (await use(tier("3"), member("7"))).kind]).toEqual(["answer", "not_allowed"]);
+});
+
 test("not linked: nothing counts and no cooldown starts", async () => {
   const points = command({ answer: "{{ viewer.points }}", counts: { scope: "viewer", key: "points", by: 5 } });
   expect(await use(points, member())).toEqual({ kind: "not_linked" });

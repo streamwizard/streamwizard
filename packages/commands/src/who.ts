@@ -1,4 +1,4 @@
-import { checkAudience } from "@repo/workflows/audience/check";
+import { checkAudience, hasFollowedLongEnough, hasSubTier } from "@repo/workflows/audience/check";
 import type { NeutralEventOf } from "@repo/workflows/events/types";
 import type { Command, DiscordTwitchRole, DiscordWho } from "./schema";
 import type { TwitchFacts } from "./twitch";
@@ -21,9 +21,10 @@ export type CommandPerson =
 
 export type MayUse = "yes" | "no" | "not_linked";
 
-const ROLE_CHECKS: Record<DiscordTwitchRole, (twitch: TwitchFacts, userId: string) => Promise<boolean>> = {
-  follower: async (twitch, userId) => (await twitch.followedAt(userId)) !== null,
-  subscriber: async (twitch, userId) => (await twitch.subTier(userId)) !== null,
+// The same rules as in Twitch chat, for what Twitch tells about somebody who isn't in chat.
+const ROLE_CHECKS: Record<DiscordTwitchRole, (twitch: TwitchFacts, userId: string, who: DiscordWho, now: number) => Promise<boolean>> = {
+  follower: async (twitch, userId, who, now) => hasFollowedLongEnough(who, await twitch.followedAt(userId), now),
+  subscriber: async (twitch, userId, who) => hasSubTier(who, await twitch.subTier(userId)),
   vip: (twitch, userId) => twitch.isVip(userId),
   moderator: (twitch, userId) => twitch.isModerator(userId),
 };
@@ -33,19 +34,22 @@ async function mayUseInDiscord(
   person: Extract<CommandPerson, { platform: "discord" }>,
   broadcasterId: string,
   twitch: TwitchFacts,
+  now: number,
 ): Promise<MayUse> {
   if (who.everyone || person.isOwner || who.roleIds.some((id) => person.roleIds.includes(id))) return "yes";
   const account = await person.twitchAccount();
   if (!account) return who.twitchRoles.length > 0 ? "not_linked" : "no";
   if (account.id === broadcasterId) return "yes";
-  for (const role of who.twitchRoles) if (await ROLE_CHECKS[role](twitch, account.id)) return "yes";
+  for (const role of who.twitchRoles) if (await ROLE_CHECKS[role](twitch, account.id, who, now)) return "yes";
   return "no";
 }
 
 /** Whether somebody may use a command. The streamer always may. Throws when Twitch has to say it and doesn't answer. */
-export async function mayUse(command: Command, person: CommandPerson, broadcasterId: string, twitch: TwitchFacts, now?: number): Promise<MayUse> {
-  if (person.platform === "discord") return mayUseInDiscord(command.discordWho, person, broadcasterId, twitch);
-  if (person.message.data.user.id === broadcasterId) return "yes";
-  const { allowed } = await checkAudience(command.twitchWho, person.message, twitch, now);
+export async function mayUse(command: Command, person: CommandPerson, broadcasterId: string, twitch: TwitchFacts, now: number): Promise<MayUse> {
+  if (person.platform === "discord") return mayUseInDiscord(command.discordWho, person, broadcasterId, twitch, now);
+  const isStreamer = person.message.data.user.id === broadcasterId;
+  // Also for the streamer: what they type in another channel of a shared chat is for the bot there.
+  const rule = isStreamer ? { ...command.twitchWho, roles: ["everyone" as const], blockUsers: [] } : command.twitchWho;
+  const { allowed } = await checkAudience(rule, person.message, twitch, now);
   return allowed ? "yes" : "no";
 }

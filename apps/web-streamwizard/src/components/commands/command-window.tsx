@@ -70,7 +70,7 @@ export function CommandWindow({ id: commandId, draft: start, bot, discord, value
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         // Only the middle scrolls, so the name and the save button stay in view.
-        className={`flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 ${builtin?.fixedAnswer ? "sm:max-w-xl" : "sm:max-w-4xl"}`}
+        className={`flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-clip p-0 ${builtin?.fixedAnswer ? "sm:max-w-xl" : "sm:max-w-4xl"}`}
         // A click beside the window doesn't throw away what was typed.
         onInteractOutside={(event) => draft !== start && event.preventDefault()}
       >
@@ -79,9 +79,9 @@ export function CommandWindow({ id: commandId, draft: start, bot, discord, value
           <DialogDescription>{builtin ? builtin.description : "Somebody types it, the bot answers."}</DialogDescription>
         </DialogHeader>
         <form onSubmit={save} className="flex min-h-0 flex-1 flex-col">
-          <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
-            <div className={`grid grid-cols-1 gap-6 ${builtin?.fixedAnswer ? "" : "md:grid-cols-[minmax(0,1fr)_17rem] md:grid-rows-[auto_1fr]"}`}>
-              <div className="space-y-6">
+          <div className="relative min-h-0 flex-1 overflow-y-auto p-4 md:p-0">
+            <div className={`grid grid-cols-1 gap-6 ${builtin?.fixedAnswer ? "" : "md:grid-cols-[minmax(0,1fr)_19rem] md:grid-rows-[auto_1fr] md:gap-x-0"}`}>
+              <div className="space-y-6 md:px-6 md:pt-6">
                 <div className="space-y-1.5">
                   <Label htmlFor={`${id}-name`}>Command</Label>
                   <InputGroup className="h-11 md:h-9">
@@ -108,7 +108,7 @@ export function CommandWindow({ id: commandId, draft: start, bot, discord, value
                 )}
               </div>
               {!builtin?.fixedAnswer && <CommandExample draft={draft} hasDiscord={hasDiscord} />}
-              <div className="space-y-6">
+              <div className="space-y-6 md:px-6 md:pb-6">
                 <WhoSection draft={draft} bot={bot} discord={discord} hasDiscord={hasDiscord} twitchOnly={builtin?.twitchOnly === true} error={errors.platforms} onUpdate={update} />
                 <CommandOptions
                   id={id}

@@ -24,6 +24,9 @@ export const DiscordWhoSchema = z.object({
   /** From any of the streamer's servers: a role id exists once in all of Discord. */
   roleIds: z.array(z.string().regex(/^\d{1,20}$/)).max(COMMAND_LIMITS.roles).default([]),
   twitchRoles: z.array(z.enum(DISCORD_TWITCH_ROLES)).max(DISCORD_TWITCH_ROLES.length).default([]),
+  // The same as on Twitch. For how many months, Twitch only says in chat.
+  minSubTier: AudienceSchema.shape.minSubTier,
+  minFollowDays: AudienceSchema.shape.minFollowDays,
 });
 export type DiscordWho = z.infer<typeof DiscordWhoSchema>;
 
@@ -137,7 +140,7 @@ export function defaultCommand(id: BuiltinId): CommandSettings {
     onTwitch: true,
     onDiscord: !builtin.twitchOnly,
     twitchWho: AudienceSchema.parse({ roles: [forEveryone ? "everyone" : "moderator"] }),
-    discordWho: { everyone: forEveryone, roleIds: [], twitchRoles: forEveryone ? [] : ["moderator"] },
+    discordWho: DiscordWhoSchema.parse({ everyone: forEveryone, twitchRoles: forEveryone ? [] : ["moderator"] }),
     cooldown: DEFAULT_COOLDOWN,
     activeWhen: "always",
     counts: null,

@@ -84,7 +84,13 @@ test("says nothing to what isn't a command here, and reads the list once", async
 test("never answers itself, or a message from another channel in shared chat", async () => {
   expect(await say("!hi", { chatter_user_id: BOT })).toEqual([]);
   expect(await say("!hi", { source_broadcaster_user_id: "2000" })).toEqual([]);
+  expect(await say("!hi", { source_broadcaster_user_id: "2000", chatter_user_id: CHANNEL })).toEqual([]);
   expect(await say("!hi", { source_broadcaster_user_id: CHANNEL })).toEqual(["Hi Alex"]);
+});
+
+test("answers somebody from another channel in shared chat when the command allows it", async () => {
+  rows = [row({ names: ["hi"], twitch_who: { allowSharedChat: true } })];
+  expect(await say("!hi", { source_broadcaster_user_id: "2000" })).toEqual(["Hi Alex"]);
 });
 
 test("one that is off, only for Discord, or for somebody else stays quiet", async () => {

@@ -1,13 +1,14 @@
 "use client";
 
 import { Badge } from "@repo/ui";
+import { AUDIENCE_ROLE_LABELS } from "@repo/workflows/audience/schema";
 import { COMMAND_LIMITS, DISCORD_TWITCH_ROLES, type DiscordWho as Who } from "@repo/commands/schema";
 import { X } from "lucide-react";
 import { type ReactNode, Suspense, use } from "react";
+import { AudienceDetails } from "@/components/shared/fields/audience-details";
 import { OptionPicker, type PickerOption } from "@/components/shared/fields/option-picker";
-import { DISCORD_ROLE_LABELS } from "@/lib/commands/describe";
+import { RoleChips } from "@/components/shared/fields/role-chips";
 import type { DiscordOptions } from "@/lib/workflows/discord-choices";
-import { RoleChips } from "./role-chips";
 
 type WhoProps = { value: Who; onUpdate(change: (now: Who) => Who): void };
 
@@ -55,7 +56,7 @@ function RoleList({ value, onUpdate, choices }: WhoProps & { choices: DiscordOpt
 
 const Note = ({ children }: { children: ReactNode }) => <p className="text-muted-foreground text-sm">{children}</p>;
 
-const TWITCH_ROLES = DISCORD_TWITCH_ROLES.map((value) => ({ value, label: DISCORD_ROLE_LABELS[value] }));
+const TWITCH_ROLES = DISCORD_TWITCH_ROLES.map((value) => ({ value, label: AUDIENCE_ROLE_LABELS[value] }));
 
 /** Which people in Discord: roles of the server, or what somebody is on Twitch. */
 export function DiscordWho({ value, discord, onUpdate }: WhoProps & { discord: DiscordOptions }) {
@@ -71,13 +72,18 @@ export function DiscordWho({ value, discord, onUpdate }: WhoProps & { discord: D
           </Suspense>
         )}
       </div>
-      <div className="space-y-2">
+      <div className="space-y-3">
         <h5 className="text-sm">Or one of these on Twitch</h5>
         <RoleChips
           label="Who they are on Twitch"
           options={TWITCH_ROLES}
           picked={value.twitchRoles}
           onToggle={(role, on) => onUpdate((now) => ({ ...now, twitchRoles: toggled(now.twitchRoles, role, on) }))}
+        />
+        <AudienceDetails
+          roles={value.twitchRoles}
+          value={{ minSubTier: value.minSubTier, minFollowDays: value.minFollowDays }}
+          onChange={(patch) => onUpdate((now) => ({ ...now, ...patch }))}
         />
         {value.twitchRoles.length > 0 && <Note>They have to connect Twitch to Discord once. The bot gives them the button.</Note>}
       </div>

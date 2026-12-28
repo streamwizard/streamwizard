@@ -61,14 +61,14 @@ function toChatEvent(message: ChannelChatMessageEvent, command: string, args: st
   };
 }
 
-/** In shared chat every channel gets the message. Only the bot of the channel it was typed in answers. */
-const isFromAnotherChannel = ({ source_broadcaster_user_id: source, broadcaster_user_id: channel }: ChannelChatMessageEvent): boolean =>
-  Boolean(source) && source !== channel;
-
-/** Answers a "!command" in chat. Whoever may not use it, or is too soon, gets no answer: chat would be full of them. */
+/**
+ * Answers a "!command" in chat. Whoever may not use it, or is too soon, gets
+ * no answer: chat would be full of them. In a shared chat every channel gets
+ * the message; one from another channel only counts when the command allows it.
+ */
 export async function handleChatCommand(message: ChannelChatMessageEvent, twitchApi: Pick<TwitchApi, "chat">): Promise<void> {
   const typed = readCommand(message.message.text);
-  if (!typed || message.chatter_user_id === STREAMWIZARD_BOT_USER_ID || isFromAnotherChannel(message)) return;
+  if (!typed || message.chatter_user_id === STREAMWIZARD_BOT_USER_ID) return;
 
   const broadcasterId = message.broadcaster_user_id;
   let command: Command | null = null;
