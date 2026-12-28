@@ -1,37 +1,26 @@
 "use client";
 
-import { Badge, Checkbox, Label } from "@repo/ui";
-import { COMMAND_LIMITS, DISCORD_TWITCH_ROLES, type DiscordWho } from "@repo/commands/schema";
+import { Badge } from "@repo/ui";
+import { COMMAND_LIMITS, DISCORD_TWITCH_ROLES, type DiscordWho as Who } from "@repo/commands/schema";
 import { X } from "lucide-react";
 import { type ReactNode, Suspense, use } from "react";
 import { OptionPicker, type PickerOption } from "@/components/shared/fields/option-picker";
 import { DISCORD_ROLE_LABELS } from "@/lib/commands/describe";
 import type { DiscordOptions } from "@/lib/workflows/discord-choices";
+import { RoleChips } from "./role-chips";
 
-type WhoProps = { id: string; value: DiscordWho; onUpdate(change: (now: DiscordWho) => DiscordWho): void };
+type WhoProps = { value: Who; onUpdate(change: (now: Who) => Who): void };
 
-function Tick({ id, label, checked, onChange }: { id: string; label: string; checked: boolean; onChange(on: boolean): void }) {
-  return (
-    <div className="flex items-center gap-2">
-      <Checkbox id={id} checked={checked} onCheckedChange={(on) => onChange(on === true)} />
-      <Label htmlFor={id} className="text-sm font-normal">
-        {label}
-      </Label>
-    </div>
-  );
-}
-
-/** Ticks or unticks something else than "Everyone", which it replaces. */
 const toggled = <T,>(list: readonly T[], item: T, on: boolean): T[] => (on ? [...list.filter((other) => other !== item), item] : list.filter((other) => other !== item));
 
-function RoleList({ value, onUpdate, choices }: Omit<WhoProps, "id"> & { choices: DiscordOptions["choices"] }) {
+function RoleList({ value, onUpdate, choices }: WhoProps & { choices: DiscordOptions["choices"] }) {
   const servers = use(choices);
   const roles = servers.flatMap((server) => server.roles.map((role) => ({ ...role, server: server.name })));
   const problems = servers.flatMap(({ name, problem }) => (problem ? [`${name}: ${problem}`] : []));
   const options: PickerOption[] = roles
     .filter(({ id }) => !value.roleIds.includes(id))
     .map(({ id, name, color, server }) => ({ value: id, label: name, color: color ?? undefined, group: servers.length > 1 ? server : undefined }));
-  const set = (roleId: string, on: boolean) => onUpdate((now) => ({ ...now, everyone: false, roleIds: toggled(now.roleIds, roleId, on) }));
+  const set = (roleId: string, on: boolean) => onUpdate((now) => ({ ...now, roleIds: toggled(now.roleIds, roleId, on) }));
   // Only gone for sure when every server gave its list.
   const unknown = problems.length > 0 ? "A role we can't see now" : "Deleted role";
 
@@ -66,19 +55,14 @@ function RoleList({ value, onUpdate, choices }: Omit<WhoProps, "id"> & { choices
 
 const Note = ({ children }: { children: ReactNode }) => <p className="text-muted-foreground text-sm">{children}</p>;
 
-/** Who can use it in Discord: everyone, roles of the server, or what somebody is on Twitch. */
-export function DiscordWhoField({ id, value, discord, onUpdate }: WhoProps & { discord: DiscordOptions }) {
-  const nobody = !value.everyone && value.roleIds.length === 0 && value.twitchRoles.length === 0;
+const TWITCH_ROLES = DISCORD_TWITCH_ROLES.map((value) => ({ value, label: DISCORD_ROLE_LABELS[value] }));
+
+/** Which people in Discord: roles of the server, or what somebody is on Twitch. */
+export function DiscordWho({ value, discord, onUpdate }: WhoProps & { discord: DiscordOptions }) {
   return (
-    <div className="space-y-4">
-      <Tick
-        id={`${id}-everyone`}
-        label="Everyone"
-        checked={value.everyone}
-        onChange={(everyone) => onUpdate((now) => (everyone ? { everyone, roleIds: [], twitchRoles: [] } : { ...now, everyone }))}
-      />
+    <>
       <div className="space-y-2">
-        <p className="text-sm font-medium">Your Discord roles</p>
+        <h5 className="text-sm">With one of these Discord roles</h5>
         {discord.servers === null ? (
           <Note>Couldn&apos;t load your Discord servers. Reload the page in a minute. What you picked is still set.</Note>
         ) : (
@@ -88,21 +72,15 @@ export function DiscordWhoField({ id, value, discord, onUpdate }: WhoProps & { d
         )}
       </div>
       <div className="space-y-2">
-        <p className="text-sm font-medium">From your Twitch</p>
-        <div className="grid grid-cols-2 gap-2">
-          {DISCORD_TWITCH_ROLES.map((role) => (
-            <Tick
-              key={role}
-              id={`${id}-${role}`}
-              label={DISCORD_ROLE_LABELS[role]}
-              checked={value.twitchRoles.includes(role)}
-              onChange={(on) => onUpdate((now) => ({ ...now, everyone: false, twitchRoles: toggled(now.twitchRoles, role, on) }))}
-            />
-          ))}
-        </div>
+        <h5 className="text-sm">Or one of these on Twitch</h5>
+        <RoleChips
+          label="Who they are on Twitch"
+          options={TWITCH_ROLES}
+          picked={value.twitchRoles}
+          onToggle={(role, on) => onUpdate((now) => ({ ...now, twitchRoles: toggled(now.twitchRoles, role, on) }))}
+        />
         {value.twitchRoles.length > 0 && <Note>They have to connect Twitch to Discord once. The bot gives them the button.</Note>}
       </div>
-      {nobody && <p className="text-sm">Only you can use it.</p>}
-    </div>
+    </>
   );
 }

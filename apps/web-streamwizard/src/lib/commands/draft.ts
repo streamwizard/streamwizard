@@ -1,5 +1,6 @@
 import { builtinOf } from "@repo/commands/builtins";
 import { answerOf, CommandSchema, type CommandSettings } from "@repo/commands/schema";
+import { templatePaths } from "@repo/workflows/variables/resolve";
 
 /** A command as it is in the window: names and answer as typed. */
 export type CommandDraft = Omit<CommandSettings, "names" | "answer"> & { name: string; otherNames: string; answer: string };
@@ -46,6 +47,13 @@ export function fromDraft(draft: CommandDraft): { command: CommandSettings; erro
   const errors: DraftErrors = {};
   for (const { path, message } of parsed.error.issues) errors[fieldOf(path)] ??= message;
   return { command: null, errors };
+}
+
+/** The answer with the number it counts at the end. Null when it doesn't count, or says the number already. */
+export function answerWithCount({ builtin, answer, counts }: CommandDraft): string | null {
+  if (!counts || builtinOf(builtin)?.fixedAnswer) return null;
+  const path = `${counts.scope === "viewer" ? "viewer" : "state"}.${counts.key}`;
+  return templatePaths(answer).includes(path) ? null : `${answer.trimEnd()} {{ ${path} }}`.trimStart();
 }
 
 /** Whether a default command works as it is, or first needs the streamer's own text (!socials). */

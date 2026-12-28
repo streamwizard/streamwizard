@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { CommandSchema, defaultCommand } from "@repo/commands/schema";
-import { exampleOf, offeredValues, whoText } from "./describe";
-import { fromDraft, newDraft, toDraft, worksAsIs } from "./draft";
+import { cooldownText, countsText, exampleOf, namesText, offeredValues, peopleText, whoText } from "./describe";
+import { answerWithCount, fromDraft, newDraft, toDraft, worksAsIs } from "./draft";
 
 const command = (patch: object = {}) => CommandSchema.parse({ names: ["hi"], answer: "Hi", ...patch });
 
@@ -44,4 +44,25 @@ test("the example fills in every value there is", () => {
     for (const { path } of offeredValues(id, values)) expect([path, exampleOf(`{{ ${path} }}`, id)]).not.toEqual([path, ""]);
   }
   expect(exampleOf("{{ event.name }} died {{ state.deaths }} times", null)).toBe("Alex died 12 times");
+});
+
+test("each option says in a few words how it is set", () => {
+  const { counts, cooldown, twitchWho } = command();
+  const values = { channel: [], viewer: [{ key: "points", label: "Coins", type: "number" as const }] };
+  expect([countsText(counts, values), cooldownText(cooldown), namesText(""), peopleText(twitchWho)]).toEqual(["Nothing", "5 seconds", "None", "Nobody"]);
+  expect(countsText({ scope: "channel", key: "death_count", by: 1 }, values)).toBe("Death count +1");
+  expect(countsText({ scope: "viewer", key: "points", by: -5 }, values)).toBe("Coins -5");
+  expect(cooldownText({ globalSeconds: 1, userSeconds: 30 })).toBe("1 second, 30 seconds per viewer");
+  expect(cooldownText({ globalSeconds: 0, userSeconds: 0 })).toBe("None");
+  expect(namesText("!Links,  insta")).toBe("!links, !insta");
+  expect(peopleText({ ...twitchWho, allowUsers: [{ id: "1", login: "a" }], blockUsers: [{ id: "2", login: "b" }] })).toBe("1 allowed, 1 blocked");
+});
+
+test("the number it counts goes at the end of the answer, once", () => {
+  const draft = { ...newDraft(), answer: "Deaths: ", counts: { scope: "channel" as const, key: "deaths", by: 1 } };
+  expect(answerWithCount({ ...draft, counts: null })).toBeNull();
+  expect(answerWithCount(draft)).toBe("Deaths: {{ state.deaths }}");
+  expect(answerWithCount({ ...draft, answer: "" })).toBe("{{ state.deaths }}");
+  expect(answerWithCount({ ...draft, answer: "{{state.deaths}} deaths" })).toBeNull();
+  expect(answerWithCount({ ...draft, counts: { scope: "viewer", key: "points", by: 1 } })).toBe("Deaths: {{ viewer.points }}");
 });

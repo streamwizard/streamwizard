@@ -1,7 +1,7 @@
 import { builtinOf } from "@repo/commands/builtins";
 import type { CommandSettings, DiscordTwitchRole } from "@repo/commands/schema";
 import { COMMAND_VALUES } from "@repo/commands/values";
-import { AUDIENCE_ROLE_LABELS } from "@repo/workflows/audience/schema";
+import { type Audience, AUDIENCE_ROLE_LABELS, type Cooldown } from "@repo/workflows/audience/schema";
 import { valueName } from "@repo/workflows/catalog/state";
 import type { KnownValues } from "@repo/workflows/definition/saved-values";
 import { stateKeyOf } from "@repo/workflows/variables/state-paths";
@@ -36,6 +36,43 @@ export function whoText(command: CommandSettings, hasDiscord: boolean): string {
   if (!command.onTwitch) return whoInDiscord(command);
   const [twitch, discord] = [whoOnTwitch(command), whoInDiscord(command)];
   return twitch === discord ? twitch : `Twitch: ${twitch}. Discord: ${discord}`;
+}
+
+/** A name as it is being typed, the way chat will use it. */
+export const typedName = (name: string): string => name.trim().replace(/^[!/]+\s*/, "").toLowerCase();
+
+// How each option in the window is set, in a few words.
+
+export const WHEN_LABELS: Record<CommandSettings["activeWhen"], string> = {
+  always: "Always",
+  live: "Only while you're live",
+  offline: "Only while you're offline",
+};
+
+export function countsText(counts: CommandSettings["counts"], values: KnownValues): string {
+  if (!counts) return "Nothing";
+  const label = (counts.scope === "viewer" && values.viewer.find(({ key }) => key === counts.key)?.label) || valueName(counts.key);
+  return `${label} ${counts.by < 0 ? "-" : "+"}${Math.abs(counts.by)}`;
+}
+
+const secondsText = (seconds: number): string => (seconds === 1 ? "1 second" : `${seconds} seconds`);
+
+export function cooldownText({ globalSeconds, userSeconds }: Cooldown): string {
+  // The longer one for everyone makes the one per viewer do nothing.
+  if (userSeconds > globalSeconds) return `${globalSeconds > 0 ? `${secondsText(globalSeconds)}, ` : ""}${secondsText(userSeconds)} per viewer`;
+  return globalSeconds > 0 ? secondsText(globalSeconds) : "None";
+}
+
+export const namesText = (otherNames: string): string =>
+  otherNames
+    .split(/[\s,]+/)
+    .filter(Boolean)
+    .map((name) => `!${typedName(name)}`)
+    .join(", ") || "None";
+
+export function peopleText({ allowUsers, blockUsers }: Audience): string {
+  const parts = [allowUsers.length > 0 && `${allowUsers.length} allowed`, blockUsers.length > 0 && `${blockUsers.length} blocked`];
+  return parts.filter(Boolean).join(", ") || "Nobody";
 }
 
 /** A value the "@" list offers. `source` is its heading. */
