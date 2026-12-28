@@ -151,10 +151,18 @@ export function commandToRow(command: CommandSettings): ChatCommandValues {
   };
 }
 
+/** Who can use a new command that isn't made in the command window. In Discord a moderator is one on Twitch. */
+export function whoFor(who: "everyone" | "moderator"): Pick<CommandSettings, "twitchWho" | "discordWho"> {
+  const everyone = who === "everyone";
+  return {
+    twitchWho: AudienceSchema.parse({ roles: [who] }),
+    discordWho: DiscordWhoSchema.parse({ everyone, twitchRoles: everyone ? [] : [who] }),
+  };
+}
+
 /** A default command as it is before the streamer changes anything: off. */
 export function defaultCommand(id: BuiltinId): CommandSettings {
   const builtin = builtinOf(id)!;
-  const forEveryone = builtin.who === "everyone";
   return {
     names: [builtin.name],
     builtin: id,
@@ -165,8 +173,7 @@ export function defaultCommand(id: BuiltinId): CommandSettings {
     enabled: false,
     onTwitch: true,
     onDiscord: builtin.startsInDiscord ?? false,
-    twitchWho: AudienceSchema.parse({ roles: [forEveryone ? "everyone" : "moderator"] }),
-    discordWho: DiscordWhoSchema.parse({ everyone: forEveryone, twitchRoles: forEveryone ? [] : ["moderator"] }),
+    ...whoFor(builtin.who === "everyone" ? "everyone" : "moderator"),
     cooldown: DEFAULT_COOLDOWN,
     activeWhen: "always",
     counts: null,

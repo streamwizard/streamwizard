@@ -422,7 +422,7 @@ None of this could be tried with the real Discord and Twitch before the release:
 
 | # | Do this | You should see |
 |---|---|---|
-| 31 | Make a workflow that starts with a slash command and sends a Discord message. Switch it on | The command is in the server within a minute. Use it with the second account: the message comes, and the run is in the history |
+| 31 | Make a command that starts a new workflow, let that send a Discord message, and switch it on | The command is in the server within a minute. Use it with the second account: the message comes, and the run is in the history |
 | 32 | Give that message a button, and make a second workflow that starts with it | Pressing the button starts the second workflow once |
 | 33 | Make a workflow that gives a role, and one that starts when somebody gets that role | Give the role by hand: the second one starts. Let the first one give it: the second one doesn't |
 | 34 | Make a workflow with a Discord forum post and an event | A new post in the forum with its tags, and an event with the right time |

@@ -59,6 +59,26 @@ export function triggerMatches(trigger: StoredTrigger, event: NeutralEvent): boo
   return true;
 }
 
+/**
+ * How much earlier than the bot the engine lets a command go again. The bot
+ * starts its cooldown first, so counting to the same second here would drop
+ * a command the bot just let through.
+ */
+const COMMAND_HEAD_START_SECONDS = 10;
+
+/**
+ * What is left of a command's cooldown. The bot keeps to it by itself, but
+ * forgets it on a restart, and the bots don't know each other's. Null when it
+ * is too short to matter.
+ */
+export function commandCooldown(event: NeutralEvent, now: number): { commandId: string; cooldown: Cooldown } | null {
+  if (event.type !== "command.used" || !event.data.cooldown) return null;
+  const { commandId, globalSeconds, userSeconds } = event.data.cooldown;
+  const gone = COMMAND_HEAD_START_SECONDS + Math.max(0, Math.ceil((now - Date.parse(event.occurredAt)) / 1000));
+  const cooldown = { globalSeconds: Math.max(0, globalSeconds - gone), userSeconds: Math.max(0, userSeconds - gone) };
+  return cooldown.globalSeconds + cooldown.userSeconds > 0 ? { commandId, cooldown } : null;
+}
+
 /** The cooldown of a trigger people set off themselves, with who may do that when it's in chat. Null for triggers without them. */
 export function usageRules(trigger: StoredTrigger, event: NeutralEvent): { who: Audience | null; cooldown: Cooldown } | null {
   const config = parseConfig(trigger, event);

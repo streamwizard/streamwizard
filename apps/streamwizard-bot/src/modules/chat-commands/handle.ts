@@ -95,7 +95,7 @@ export async function handleChatCommand(message: ChannelChatMessageEvent, twitch
       useId: message.message_id,
     });
     if (result.kind === "answer" && result.start) {
-      const { workflowId, user } = result.start;
+      const { workflowId, user, cooldown } = result.start;
       if (!user || !workflowIntake) return;
       const event = commandUsed({
         platform: "twitch",
@@ -106,6 +106,7 @@ export async function handleChatCommand(message: ChannelChatMessageEvent, twitch
         at: new Date(),
         command: typed.name,
         text: typed.text,
+        cooldown,
       });
       // It says why it couldn't by itself.
       hasStarted = await workflowIntake.handIn(userId, event);

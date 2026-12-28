@@ -1,6 +1,7 @@
 import type { TwitchApi } from "@repo/twitch-api";
 import type { UserStateService } from "@repo/user-state";
 import type { ViewerStateService } from "@repo/user-state/viewer";
+import type { Cooldown } from "@repo/workflows/audience/schema";
 import { resolveTemplate, templatePaths } from "@repo/workflows/variables/resolve";
 import { stateKeysUsed } from "@repo/workflows/variables/state-paths";
 import { type ActionResult, RUN_ACTION } from "./actions";
@@ -33,9 +34,9 @@ export type CommandResult =
   /**
    * `text` is "" when it says nothing. `start` is there for a command that
    * starts a workflow: the bot hands that in, with the person's Twitch
-   * account when we know it.
+   * account when we know it and the cooldown that just started.
    */
-  | { kind: "answer"; text: string; start?: { workflowId: string; user: TwitchAccount | null } }
+  | { kind: "answer"; text: string; start?: { workflowId: string; user: TwitchAccount | null; cooldown: Cooldown & { commandId: string } } }
   /** The other ones changed nothing: no cooldown started and nothing was counted. */
   | { kind: "not_allowed" }
   /** Somebody in Discord has to connect their Twitch account first. */
@@ -149,7 +150,7 @@ export function createCommandRunner(services: CommandServices) {
     const text = resolveTemplate(isEmpty ? whenEmpty.answer : template, { event, ...saved }, { maxLength: COMMAND_LIMITS.answer });
     // A value somebody typed can come first, and Twitch reads "/ban ..." as a command.
     const answer = { kind: "answer" as const, text: text.replace(/^[/.\s]+/, "") };
-    return command.workflowId ? { ...answer, start: { workflowId: command.workflowId, user: account } } : answer;
+    return command.workflowId ? { ...answer, start: { workflowId: command.workflowId, user: account, cooldown: { ...command.cooldown, commandId: command.id } } } : answer;
   };
 }
 

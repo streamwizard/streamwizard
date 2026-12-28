@@ -52,7 +52,7 @@ export function fitsTrigger(step: StepDef, trigger: StepDef): boolean {
 
 /** What a step that doesn't fit its trigger needs: `Only works when "Someone redeems a reward" starts the workflow.` */
 export function triggerNeeded(step: StepDef): string {
-  const names = (step.onlyWith ?? []).flatMap(triggersForEvent).map((trigger) => `"${trigger.label}"`);
+  const names = (step.onlyWith ?? []).flatMap(triggersForEvent).filter((trigger) => !trigger.hidden).map((trigger) => `"${trigger.label}"`);
   return `Only works when ${names.join(" or ")} starts the workflow.`;
 }
 

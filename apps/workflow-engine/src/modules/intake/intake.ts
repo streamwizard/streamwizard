@@ -12,7 +12,7 @@ import type { WorkflowRunMessage } from "@repo/workflows/messages";
 import type { ActiveWorkflowTrigger } from "@repo/supabase/queries/workflows/triggers";
 import type { Json } from "@repo/supabase";
 import { type RunBudget, runBudget } from "@/modules/limits/rate";
-import { onlyWhileLive, triggerMatches, usageRules } from "./match";
+import { commandCooldown, onlyWhileLive, triggerMatches, usageRules } from "./match";
 
 /**
  * Turns one neutral event into runs: finds the streamer's switched-on
@@ -50,8 +50,8 @@ type IntakeDeps = {
   /** The revision, validated against the owner's plan (definitions/checked), or null when it's gone. */
   definition(workflowId: string, version: number, userId: string): Promise<CheckedDefinition | null>;
   audienceLookups(broadcasterId: string): AudienceLookups;
-  /** False while the cooldown runs, except for the event that started it (a retry). */
-  passCooldown(workflowId: string, chatterId: string | null, cooldown: Cooldown, eventId: string): Promise<boolean>;
+  /** False while the cooldown runs, except for the event that started it (a retry). `ofWhat` is what the cooldown belongs to: a workflow, or one command of it. */
+  passCooldown(ofWhat: string, chatterId: string | null, cooldown: Cooldown, eventId: string): Promise<boolean>;
   /** Whether the user has a paid product now ("cloud_obs"). */
   hasProduct(userId: string, product: string): Promise<boolean>;
   /** Whether a Twitch channel is live now. */
@@ -121,15 +121,19 @@ export function createIntake(deps: IntakeDeps) {
     return job.workflowId ? all.filter((t) => t.workflow_id === job.workflowId) : all;
   }
 
-  /** "Who can use this?" in chat, and the cooldown of chat, a slash command or a button. */
+  /** "Who can use this?" in chat, and the cooldown of chat, a command or a button. */
   async function mayUse({ event }: EventJob, trigger: ActiveWorkflowTrigger): Promise<boolean> {
+    const actorId = eventActor(event)?.id ?? null;
+    const used = commandCooldown(event, now());
+    // Two commands can start one workflow, each with its own cooldown.
+    if (used) return deps.passCooldown(`${trigger.workflow_id}:${used.commandId}`, actorId, used.cooldown, eventJobId(event));
     const rules = usageRules(trigger, event);
     if (!rules) return true;
     if (rules.who && event.type === "stream.chat_message") {
       const decision = await checkAudience(rules.who, event, deps.audienceLookups(event.broadcasterId));
       if (!decision.allowed) return false;
     }
-    return deps.passCooldown(trigger.workflow_id, eventActor(event)?.id ?? null, rules.cooldown, eventJobId(event));
+    return deps.passCooldown(trigger.workflow_id, actorId, rules.cooldown, eventJobId(event));
   }
 
   /** What the trigger needs besides the event itself: its paid product, being live, and who may use it how often. Not checked for a test run. */

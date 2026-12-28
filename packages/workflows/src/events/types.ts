@@ -1,5 +1,6 @@
 import { snowflakeSchema } from "@repo/schemas/ids";
 import { z } from "zod";
+import { CooldownSchema } from "../audience/schema";
 
 /**
  * Provider-neutral events. A trigger listens to one of these, never to a raw
@@ -266,6 +267,8 @@ export const CommandUsedEventSchema = envelope(
     member: DiscordRefSchema.nullable(),
     channel: DiscordRefSchema.nullable(),
     server: DiscordRefSchema.nullable(),
+    /** The cooldown the bot just started, so the engine still knows it after the bot restarts. */
+    cooldown: CooldownSchema.extend({ commandId: z.string() }).optional(),
   }),
 );
 

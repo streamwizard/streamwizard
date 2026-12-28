@@ -50,7 +50,7 @@ test("each step gets its own settings boxes, so typed text and a late Twitch ans
 
 /** Opens the settings of a chat command, and gives its boxes as they were drawn at that moment. */
 function openCommand() {
-  const command = definitionWithTrigger("twitch.chat_message");
+  const command = definitionWithTrigger("twitch.chat_message", { command: "!hype" });
   useWorkflowBuilderStore.getState().load("Command", command);
   const boxes = drawn<ComponentProps<typeof FieldInput>>(drawPanel({ definition: command, selectedId: "trigger" }), FieldInput);
   return {

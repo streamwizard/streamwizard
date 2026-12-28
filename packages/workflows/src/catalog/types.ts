@@ -102,6 +102,8 @@ export type FieldDef = {
   max?: number;
   /** Shown only while another setting has one of these values ("How much time?" only for adding or taking off). */
   showWhen?: ShowWhen;
+  /** A setting something else took over: shown only in workflows that still have it, so those keep working. */
+  onlyIfSet?: true;
   /** Settings that belong to what is picked here (the tags of a forum): the builder empties them when this one changes. */
   clears?: readonly string[];
 };
@@ -115,8 +117,9 @@ export function fieldDefault(step: Pick<StepDef, "config"> | undefined, key: str
   return parsed?.success ? parsed.data : undefined;
 }
 
-/** Whether a field (or an output) counts with these settings: without `showWhen` always. A setting left unset counts as its default. */
-export function isFieldShown(field: { showWhen?: ShowWhen }, config: Record<string, unknown>, step?: Pick<StepDef, "config">): boolean {
+/** Whether a field (or an output) counts with these settings: without `showWhen` or `onlyIfSet` always. A setting left unset counts as its default. */
+export function isFieldShown(field: { key: string; showWhen?: ShowWhen; onlyIfSet?: true }, config: Record<string, unknown>, step?: Pick<StepDef, "config">): boolean {
+  if (field.onlyIfSet && config[field.key] === undefined) return false;
   if (!field.showWhen) return true;
   const { key } = field.showWhen;
   return field.showWhen.in.includes(String(config[key] ?? fieldDefault(step, key) ?? ""));
@@ -178,7 +181,7 @@ type StepBase<C extends z.ZodType> = {
   whenText?(config: z.infer<C>): string | undefined;
   /** Only works when one of these events started the run ("Delete the chat message"). */
   onlyWith?: readonly NeutralEventType[];
-  /** Not offered in the picker (internal and test steps). */
+  /** Not offered in the picker: internal and test steps, and ones that have a better replacement. */
   hidden?: boolean;
   /** The settings a new step starts with, when its branches depend on them ("Choose a path" starts with one path). */
   initialConfig?: Record<string, unknown>;

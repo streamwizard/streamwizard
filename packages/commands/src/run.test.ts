@@ -191,10 +191,10 @@ test("one that starts a workflow says which, and with whose Twitch account", asy
   const cooldown = { globalSeconds: 0, userSeconds: 0 };
   const hype = command({ startsWorkflow: true, workflowId: WORKFLOW, answer: null, cooldown });
   const user = { id: "7", login: "name7", name: "Name7" };
-  expect(await use(hype, chatter("7"))).toEqual({ kind: "answer", text: "", start: { workflowId: WORKFLOW, user } });
-  expect(await use(hype, member("7"))).toEqual({ kind: "answer", text: "", start: { workflowId: WORKFLOW, user } });
+  expect(await use(hype, chatter("7"))).toEqual({ kind: "answer", text: "", start: { workflowId: WORKFLOW, user, cooldown: { ...cooldown, commandId: hype.id } } });
+  expect(await use(hype, member("7"))).toEqual({ kind: "answer", text: "", start: { workflowId: WORKFLOW, user, cooldown: { ...cooldown, commandId: hype.id } } });
   // Not connected is fine: the workflow runs without it.
-  expect(await use(hype, member())).toEqual({ kind: "answer", text: "", start: { workflowId: WORKFLOW, user: null } });
+  expect(await use(hype, member())).toEqual({ kind: "answer", text: "", start: { workflowId: WORKFLOW, user: null, cooldown: { ...cooldown, commandId: hype.id } } });
   const both = command({ startsWorkflow: true, workflowId: WORKFLOW, answer: "Go {{ event.name }}", cooldown });
   expect(await use(both, member())).toMatchObject({ text: "Go Member", start: { workflowId: WORKFLOW } });
   const mods = command({ startsWorkflow: true, workflowId: WORKFLOW, answer: null, twitchWho: { roles: ["moderator"] } });

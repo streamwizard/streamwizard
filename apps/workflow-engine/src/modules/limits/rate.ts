@@ -137,9 +137,9 @@ export function createRateLimits(store: CounterStore, now: () => number = Date.n
      * own cooldown doesn't use up the global one. The cooldown remembers which
      * event started it (`eventId`), so a retry of that event passes again.
      */
-    async passCooldown(workflowId: string, chatterId: string | null, cooldown: Cooldown, eventId: string): Promise<boolean> {
-      const globalKey = `wf:cd:${workflowId}:g`;
-      const userKey = chatterId && cooldown.userSeconds > 0 ? `wf:cd:${workflowId}:u:${chatterId}` : null;
+    async passCooldown(ofWhat: string, chatterId: string | null, cooldown: Cooldown, eventId: string): Promise<boolean> {
+      const globalKey = `wf:cd:${ofWhat}:g`;
+      const userKey = chatterId && cooldown.userSeconds > 0 ? `wf:cd:${ofWhat}:u:${chatterId}` : null;
       if (userKey) {
         const startedBy = await store.get(userKey);
         if (startedBy !== null && startedBy !== eventId) return false;

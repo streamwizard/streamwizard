@@ -30,6 +30,14 @@ describe("workflow templates", () => {
     }
   });
 
+  test("a template has a command exactly when a command starts it", () => {
+    for (const template of WORKFLOW_TEMPLATES) {
+      const trigger = template.build({ overlayItemId: PLAYER }).nodes[0]?.type;
+      expect({ slug: template.slug, hasCommand: template.command !== undefined }).toEqual({ slug: template.slug, hasCommand: trigger === "command.used" });
+      expect(trigger).not.toBe("twitch.chat_message");
+    }
+  });
+
   test("a template with a file to pick says so on that step", () => {
     const template = getTemplate("channel-point-sound");
     const result = validateDefinition(template!.build({ overlayItemId: PLAYER }), { maxSteps: 20 });

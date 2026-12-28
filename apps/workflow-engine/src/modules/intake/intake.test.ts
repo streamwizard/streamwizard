@@ -218,6 +218,17 @@ describe("intake", () => {
     expect([await use("c1", "200000000000000003"), await use("c2", "200000000000000003"), await use("c3", "200000000000000004")]).toEqual([1, 0, 1]);
   });
 
+  test("a command's long cooldown holds after the bot forgot it, for that command and that person", async () => {
+    const h = harness({ limits: createRateLimits(memoryStore()), maxPerMinute: 30 });
+    const sample = commandUsed.sample as NeutralEventOf<"command.used">;
+    const use = async (id: string, userId: string, commandId = "a") => {
+      const cooldown = { commandId, globalSeconds: 0, userSeconds: 43_200 };
+      const data = { ...sample.data, workflowId: WF, user: { ...sample.data.user!, id: userId }, messageId: id, cooldown };
+      return (await h.intake.handle({ ...raidJob, event: { ...sample, id, data } })).started.length;
+    };
+    expect([await use("c1", "7"), await use("c2", "7"), await use("c3", "8"), await use("c4", "7", "b")]).toEqual([1, 0, 1, 1]);
+  });
+
   test("loop guard: our own chat messages are ignored", async () => {
     const own = harness({ own: true });
     expect((await own.intake.handle({ ...raidJob, event: twitchChatMessage.sample })).ignored).toBe("own_message");

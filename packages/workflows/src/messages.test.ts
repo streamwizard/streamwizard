@@ -47,7 +47,7 @@ test("the test values for gifted subs name the streamer as the gifter", () => {
 
 describe("a test of a workflow that starts in Discord", () => {
   const discord = { server: { id: "111111111111111111", name: "Mine" }, member: { id: "222222222222222222", name: "Me" }, channel: { id: "333333333333333333", name: "bots" } };
-  const samples = listSteps({ kind: "trigger", provider: "discord" }).flatMap((step) => (step.kind === "trigger" ? [step] : []));
+  const samples = listSteps({ kind: "trigger", provider: "discord", includeHidden: true }).flatMap((step) => (step.kind === "trigger" ? [step] : []));
 
   test("happens in the streamer's own server, by themselves", () => {
     expect(samples.length).toBe(6);

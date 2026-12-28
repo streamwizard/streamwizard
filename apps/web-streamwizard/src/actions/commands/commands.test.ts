@@ -47,6 +47,7 @@ mock.module("@repo/supabase/queries/workflows/manage", () => ({ ...realManage, d
 
 const { deleteCommand, saveCommand, switchCommand } = await import("./commands");
 const { commandWithNameOf } = await import("@/server/commands/names");
+const { makeTemplateCommand } = await import("@/server/commands/save");
 
 const command = (patch: object = {}) => CommandSchema.parse({ names: ["hi"], answer: "Hi", ...patch });
 const rowOf = (id: string, patch: object = {}): ChatCommandRow =>
@@ -166,4 +167,26 @@ test("deleting one that is gone says so", async () => {
   rows = [rowOf(ID)];
   expect((await deleteCommand(ID)).success).toBe(true);
   expect((await deleteCommand(OTHER)).success).toBe(false);
+});
+
+describe("the command of a template", () => {
+  const ctx = { user: { id: "user-1" }, supabase: {} } as Parameters<typeof makeTemplateCommand>[0];
+  const death = { name: "death", who: "moderator", cooldown: { globalSeconds: 0, userSeconds: 60 } } as const;
+
+  test("starts the new workflow from Twitch chat, for who it is meant for", async () => {
+    expect(await makeTemplateCommand(ctx, OTHER, death)).toBeNull();
+    const values = { names: ["death"], enabled: true, answer: null, workflow_id: OTHER, on_twitch: true, on_discord: false, twitch_who: { roles: ["moderator"] }, cooldown: death.cooldown };
+    expect(saved).toMatchObject([{ id: null, values }]);
+  });
+
+  test("takes the command a deleted workflow left behind, as they had set it", async () => {
+    rows = [rowOf(ID, { names: ["rip", "death"], answer: "Oof", startsWorkflow: true, enabled: false })];
+    expect(await makeTemplateCommand(ctx, OTHER, death)).toBeNull();
+    expect(saved).toMatchObject([{ id: ID, values: { names: ["rip", "death"], answer: "Oof", workflow_id: OTHER, enabled: true, on_discord: true } }]);
+  });
+
+  test("a taken name gives the reason, so the workflow can still be opened", async () => {
+    answer = "taken";
+    expect(await makeTemplateCommand(ctx, OTHER, death)).toContain("You already have !death");
+  });
 });

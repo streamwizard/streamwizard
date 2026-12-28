@@ -185,11 +185,11 @@ export const twitchChatMessage = defineTrigger({
   provider: "twitch",
   category: "Chat",
   event: "stream.chat_message",
-  label: "Chat command or message",
+  label: "Someone sends a chat message",
   icon: "message-square",
-  help: "Runs on a chat command like !hype, or on any chat message.",
+  help: "Runs on every message in your Twitch chat. For a command like !hype, pick \"Someone uses my command\".",
   config: z.object({
-    /** "!hype": the message's first word must match (any case). Empty or not set = every message. */
+    /** From before commands had their own page (catalog/command). "!hype": the message's first word must match (any case). Empty or not set = every message. */
     command: z
       .string()
       .regex(/^(![A-Za-z0-9_]{1,30})?$/, "A command is ! and a word, like !hype.")
@@ -199,8 +199,8 @@ export const twitchChatMessage = defineTrigger({
     filter,
   }),
   fields: [
-    { key: "command", label: "Command", input: "text", placeholder: "!hype", help: "Leave empty to run on every chat message." },
-    { key: "who", label: "Who can use this?", input: "audience" },
+    { key: "command", label: "Command", input: "text", placeholder: "!hype", help: "Leave empty to run on every chat message.", onlyIfSet: true },
+    { key: "who", label: "Whose messages start it?", input: "audience" },
     { key: "cooldown", label: "Cooldown", input: "cooldown", advanced: true },
   ],
   outputs: [

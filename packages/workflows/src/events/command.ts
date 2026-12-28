@@ -1,3 +1,4 @@
+import type { Cooldown } from "../audience/schema";
 import { cutText } from "../lib/text";
 import { COMMAND_TEXT_MAX, type DiscordRef, type NeutralEventOf, type UserRef } from "./types";
 
@@ -12,6 +13,8 @@ type Used = {
   /** Without the "!" or "/". */
   command: string;
   text: string;
+  /** What the bot keeps itself to, and which command it belongs to. */
+  cooldown: Cooldown & { commandId: string };
 } & (
   | { platform: "twitch"; user: UserRef }
   | {
@@ -48,6 +51,7 @@ export function commandUsed(use: Used): NeutralEventOf<"command.used"> {
       member: inDiscord ? named(use.member) : null,
       channel: inDiscord ? named(use.channel) : null,
       server: inDiscord ? named(use.server) : null,
+      cooldown: use.cooldown,
     },
   };
 }

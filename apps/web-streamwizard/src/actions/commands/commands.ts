@@ -1,7 +1,7 @@
 "use server";
 
-import { type CommandSettings, commandFromRow, CommandSchema, commandToRow, defaultCommand } from "@repo/commands/schema";
-import { type ChatCommandRow, deleteChatCommand, listChatCommands, listCommandWorkflows, saveChatCommand } from "@repo/supabase/queries/commands/chat-commands";
+import { type CommandSettings, commandFromRow, CommandSchema, defaultCommand } from "@repo/commands/schema";
+import { deleteChatCommand, listChatCommands, listCommandWorkflows } from "@repo/supabase/queries/commands/chat-commands";
 import { deleteWorkflow } from "@repo/supabase/queries/workflows/manage";
 import { commandUsed } from "@repo/workflows/catalog/command";
 import { revalidatePath } from "next/cache";
@@ -9,10 +9,9 @@ import { reportError } from "@repo/sentry";
 import { ActionError, toActionError, zodErrorMessage } from "@/lib/action-error";
 import { type AuthContext, tryAuthContext } from "@/lib/auth";
 import { NEW_WORKFLOW } from "@/lib/commands/draft";
-import { isFull } from "@/lib/database-limit";
 import { makeBlankWorkflow } from "@/lib/workflows/new-workflow";
 import { commandIdSchema, saveCommandSchema, switchCommandSchema } from "@/schemas/commands";
-import { workflowWithName } from "@/server/commands/names";
+import { COMMAND_GONE as GONE, saveCheckedCommand as save } from "@/server/commands/save";
 import { refreshServersOf } from "@/server/discord/servers/refresh";
 
 /** The commands of the Commands page. The Twitch bot reads them again within a minute, the Discord bot hears it at once. */
@@ -21,31 +20,12 @@ type Result = { success: boolean; error: string | null };
 
 const PATH = "/dashboard/commands";
 const SIGNED_OUT = "Your session ran out. Refresh the page and sign in again.";
-const GONE = "That command doesn't exist any more. Refresh the page.";
 const NO_WORKFLOW = "That workflow is gone, or something else starts it now. Pick another one.";
-const FULL = "You have 100 commands, the most you can have. Delete one to make another.";
 
 function changed(userId: string): Result {
   refreshServersOf(userId, "commands.refresh-discord");
   revalidatePath(PATH);
   return { success: true, error: null };
-}
-
-/** Which of these names another command has, also one that is off. */
-function takenName(rows: readonly ChatCommandRow[], id: string | null, { names }: CommandSettings): ActionError {
-  const others = new Set(rows.filter((row) => row.id !== id).flatMap((row) => row.names));
-  const name = names.find((candidate) => others.has(candidate)) ?? names[0];
-  return new ActionError(`You already have !${name}. Pick another name, or change that one.`);
-}
-
-async function save(ctx: AuthContext, id: string | null, command: CommandSettings): Promise<void> {
-  const workflow = command.enabled ? await workflowWithName(ctx, command) : null;
-  if (workflow) throw new ActionError(`!${workflow.name} already starts your workflow "${workflow.workflowName}". Pick another name, or switch that workflow off.`);
-  const saved = await saveChatCommand(ctx.supabase, ctx.user.id, id, commandToRow(command)).catch((error) => {
-    throw isFull(error) ? new ActionError(FULL) : error;
-  });
-  if (saved === "gone") throw new ActionError(GONE);
-  if (saved === "taken") throw takenName(await listChatCommands(ctx.supabase, ctx.user.id), id, command);
 }
 
 /** Saves a command together with the new workflow it starts, or neither. Gives the workflow's id. */

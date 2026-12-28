@@ -16,6 +16,7 @@ import { blockedReason, checkWorkflow, DISCORD_SILENT, notifyWorkflowChanged, on
 import { firstPlayerId, makeBlankWorkflow, ownTimeZone, SIGNED_OUT } from "@/lib/workflows/new-workflow";
 import { clearLibraryCache } from "@/lib/workflows/library";
 import { setWorkflowEnabledSchema, templateSlugSchema } from "@/schemas/workflows";
+import { makeTemplateCommand } from "@/server/commands/save";
 import { commandRefusal, refreshDiscordTriggers, savedTrigger } from "@/server/workflows/discord-commands";
 
 /** The on/off switch. Switching on checks the saved version again, so a stale page can't turn on a broken workflow. */
@@ -78,8 +79,9 @@ export async function deleteWorkflow(workflowId: string): Promise<{ success: boo
  * Makes a workflow from a template, switched off so the streamer can look it
  * over first. Steps that play in an overlay get the streamer's first visible
  * Workflow player; without one they stay unset and the builder asks for it.
+ * `noCommand`: why the command that should start it couldn't be made.
  */
-export async function createWorkflowFromTemplate(slug: string, timeZone: string): Promise<{ data: { workflowId: string } | null; error: string | null }> {
+export async function createWorkflowFromTemplate(slug: string, timeZone: string): Promise<{ data: { workflowId: string; noCommand: string | null } | null; error: string | null }> {
   const ctx = await tryAuthContext();
   if (!ctx) return { data: null, error: SIGNED_OUT };
   const parsed = templateSlugSchema.safeParse(slug);
@@ -96,8 +98,10 @@ export async function createWorkflowFromTemplate(slug: string, timeZone: string)
       enabled: false,
       expectedVersion: null,
     });
+    const noCommand = template.command ? await makeTemplateCommand(ctx, saved.workflowId, template.command) : null;
+    if (template.command) revalidatePath("/dashboard/commands");
     revalidatePath("/dashboard/workflows");
-    return { data: { workflowId: saved.workflowId }, error: null };
+    return { data: { workflowId: saved.workflowId, noCommand }, error: null };
   } catch (error) {
     return { data: null, error: toActionError(error, "workflows.create-from-template", "Couldn't make that workflow. Try again in a minute.") };
   }

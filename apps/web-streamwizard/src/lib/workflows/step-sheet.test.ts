@@ -31,7 +31,7 @@ describe("groupSteps and filterSteps", () => {
       ["Schedule", ["discord.create_event"]],
       ["Look up", ["discord.lookup_member", "discord.lookup_twitch"]],
     ]);
-    expect(discord(listSteps({ kind: "trigger" }))?.flatMap(([, types]) => types)).toContain("discord.command_used");
+    expect(discord(listSteps({ kind: "trigger" }))?.flatMap(([, types]) => types)).toContain("discord.button_clicked");
     expect(filterSteps(actions, "discord role").map((s) => s.type)).toEqual(["discord.give_role", "discord.remove_role"]);
   });
 
@@ -56,8 +56,8 @@ test("slotLabel says where a + is", () => {
 test("a step says when the plan or the trigger doesn't fit it", () => {
   const note = (type: string, trigger: string, allowedStepTypes: string[] | null = null, products: string[] = []) =>
     stepNote(getStep(type)!, definitionWithTrigger(trigger), { allowedStepTypes, products });
-  expect(note("twitch.delete_message", "twitch.chat_message")).toBeNull();
-  expect(note("twitch.delete_message", "twitch.raid")).toEqual({ text: 'Only works when "Chat command or message" starts the workflow.', inPlan: true });
+  for (const trigger of ["twitch.chat_message", "command.used"]) expect(note("twitch.delete_message", trigger)).toBeNull();
+  expect(note("twitch.delete_message", "twitch.raid")).toEqual({ text: 'Only works when "Someone uses my command" or "Someone sends a chat message" starts the workflow.', inPlan: true });
   expect(note("twitch.send_chat", "twitch.raid", ["twitch.raid"])).toEqual({ text: "Not part of your plan", inPlan: false });
   expect(note("obs.switch_scene", "twitch.raid")).toEqual({ text: "Comes with Cloud OBS", inPlan: false });
   expect(note("obs.switch_scene", "twitch.raid", null, ["cloud_obs"])).toBeNull();

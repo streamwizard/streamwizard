@@ -7,7 +7,7 @@ import { describeEvent } from "./describe";
 import { eventActor, eventChatMessage, eventMember, eventPerson } from "./person";
 import { COMMAND_TEXT_MAX, eventProvider, NeutralEventSchema } from "./types";
 
-const use = { workflowId: "w1", broadcasterId: "1000", useId: "abc", at: new Date("2027-01-01T20:00:00Z"), command: "hype", text: " let's go " };
+const use = { workflowId: "w1", broadcasterId: "1000", useId: "abc", at: new Date("2027-01-01T20:00:00Z"), command: "hype", text: " let's go ", cooldown: { commandId: "c1", globalSeconds: 0, userSeconds: 0 } };
 const user = { id: "7", login: "alex", name: "Alex" };
 const place = { member: { id: "200000000000000002", name: "Mem" }, channel: { id: "300000000000000003", name: "general" }, server: { id: "100000000000000001", name: "Server" } };
 const onTwitch = commandUsed({ ...use, platform: "twitch", user });

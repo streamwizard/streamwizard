@@ -44,8 +44,10 @@ const SERVER_FIELD: FieldDef = { key: "serverId", label: "Server", input: "disco
 const COOLDOWN_FIELD: FieldDef = { key: "cooldown", label: "Cooldown", input: "cooldown", advanced: true };
 const cooldown = CooldownSchema.default(CooldownSchema.parse({}));
 
+/** From before commands had their own page (catalog/command), which work with "/" too. Workflows that have it keep working. */
 export const discordCommandUsed = defineTrigger({
   ...COMMON,
+  hidden: true,
   type: "discord.command_used",
   category: "Chat",
   event: "discord.command_used",
