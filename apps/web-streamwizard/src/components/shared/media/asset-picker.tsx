@@ -1,16 +1,20 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
-import { cn } from "@repo/ui";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { FolderPlus } from "lucide-react";
+import { IconButton, cn } from "@repo/ui";
 import { toast } from "sonner";
+import { createMediaFolder } from "@/actions/media/folders";
 import { PickerFiles, PickerFolders } from "@/components/shared/media/asset-picker-items";
 import { FolderPath } from "@/components/shared/media/folder-path";
+import { FolderTree } from "@/components/shared/media/folder-tree";
 import { StorageUse, UploadLine, UploadRules } from "@/components/shared/media/library-status";
 import { MediaEmpty } from "@/components/shared/media/media-empty";
 import { MediaToolbar } from "@/components/shared/media/media-toolbar";
 import { UploadButton } from "@/components/shared/media/upload-button";
-import { hasFiles } from "@/hooks/media/use-folder-drop";
+import { FolderDropContext, hasFiles } from "@/hooks/media/use-folder-drop";
 import { useMediaUploads } from "@/hooks/media/use-media-uploads";
+import { requestOrFail } from "@/lib/actions/guard-request";
 import type { AssetKind } from "@/lib/media/asset-mime";
 import { folderContents, folderPathName, visibleFiles, visibleFolders, type MediaSort, type MediaType } from "@/lib/media/library";
 import { filesFromDrop, type PickedFile } from "@/lib/media/media-upload";
@@ -90,17 +94,24 @@ export function AssetPicker({ listing, onListing, onSelect, kindFilter, prepare,
     return place && ` in ${place}`;
   };
 
-  const add = (picked: PickedFile[]) => {
+  const add = (picked: PickedFile[], target = folderId) => {
     setProblem(null);
-    upload(picked, folderId, { prepare, onUploaded: pick });
+    upload(picked, target, { prepare, onUploaded: pick });
   };
 
-  const drop = (event: DragEvent) => {
-    if (!hasFiles(event)) return;
-    event.preventDefault();
+  const createFolder = async (name: string, parentId: string | null) => {
+    const { data, error } = await requestOrFail(
+      () => createMediaFolder({ name, parentId }),
+      (error) => ({ data: null, error }),
+    );
+    if (data) onListing(data);
+    return error;
+  };
+
+  const dropFiles = (dataTransfer: DataTransfer, target: string | null) => {
     setFilesOver(false);
-    void filesFromDrop(event.dataTransfer).then(
-      add,
+    void filesFromDrop(dataTransfer).then(
+      (picked) => add(picked, target),
       () => toast.error("Your browser couldn't read that. Try the upload button."),
     );
   };
@@ -110,11 +121,16 @@ export function AssetPicker({ listing, onListing, onSelect, kindFilter, prepare,
       className={cn("flex min-h-0 min-w-0 flex-col gap-3 rounded-md", filesOver && "ring-2 ring-ring ring-offset-4 ring-offset-background")}
       onDragOver={(event) => {
         if (!hasFiles(event)) return;
+        // A folder it hangs over shows that itself.
+        setFilesOver(!event.isDefaultPrevented());
         event.preventDefault();
-        setFilesOver(true);
       }}
       onDragLeave={(event) => !event.currentTarget.contains(event.relatedTarget as Node | null) && setFilesOver(false)}
-      onDrop={drop}
+      onDrop={(event) => {
+        if (!hasFiles(event) || event.isDefaultPrevented()) return;
+        event.preventDefault();
+        dropFiles(event.dataTransfer, folderId);
+      }}
     >
       <MediaToolbar
         query={query}
@@ -124,43 +140,69 @@ export function AssetPicker({ listing, onListing, onSelect, kindFilter, prepare,
         sort={sort}
         onSort={setSort}
       >
-        <UploadButton folders kinds={kindFilter} variant="outline" onPick={add} />
+        <UploadButton folders kinds={kindFilter} variant="outline" onPick={(picked) => add(picked)} />
       </MediaToolbar>
-      <div className="flex flex-wrap items-center justify-between gap-x-4">
-        {searching ? (
-          <h3 className="flex h-11 items-center text-sm font-medium md:h-8">Results from all folders</h3>
-        ) : (
-          <FolderPath folders={library.folders} folderId={folderId} onOpen={goTo} />
-        )}
-        <StorageUse listing={listing} />
-      </div>
-      {progress && <UploadLine progress={progress} />}
-      {problem && (
-        <p role="alert" className="text-sm text-destructive">
-          {problem}
-        </p>
-      )}
-      <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 py-1">
-        {folders.length > 0 && (
-          <PickerFolders
-            folders={folders}
-            grid={grid}
-            detailsOf={(folder) => folderContents(library, folder.id) + placeOf(folder.parent_folder_id)}
-            onOpen={goTo}
-          />
-        )}
-        {files.length > 0 && (
-          <PickerFiles files={files} grid={grid} placeOf={(file) => placeOf(file.folder_id)} checking={checking} onPick={pick} />
-        )}
-        {files.length === 0 && folders.length === 0 && !progress && (
-          <MediaEmpty
-            view={view}
-            nothingYet={library.files.length === 0 && library.folders.length === 0}
-            hasFolders={false}
-            onReset={() => (searching ? setQuery("") : setType("all"))}
-          />
-        )}
-      </div>
+      <FolderDropContext value={{ accepts: () => false, onFiles: dropFiles }}>
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-6 md:grid-cols-[13rem_minmax(0,1fr)] lg:grid-cols-[15rem_minmax(0,1fr)]">
+          <div className="-m-1 min-h-0 overflow-y-auto p-1 max-md:hidden">
+            <FolderTree
+              library={library}
+              current={folderId}
+              onOpen={goTo}
+              onCreate={createFolder}
+              // Only at the open folder, or every row has the same button.
+              actionsOf={(folder, newInside) =>
+                folder.id === folderId && (
+                  <IconButton variant="ghost" label={`New folder in ${folder.name}`} className="shrink-0" onClick={newInside}>
+                    <FolderPlus />
+                  </IconButton>
+                )
+              }
+            />
+          </div>
+          <div className="flex min-h-0 min-w-0 flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-x-4">
+              {searching ? (
+                <h3 className="flex h-11 items-center text-sm font-medium md:h-8">Results from all folders</h3>
+              ) : (
+                <FolderPath folders={library.folders} folderId={folderId} onOpen={goTo} />
+              )}
+              <StorageUse listing={listing} />
+            </div>
+            {progress && <UploadLine progress={progress} />}
+            {problem && (
+              <p role="alert" className="text-sm text-destructive">
+                {problem}
+              </p>
+            )}
+            <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 py-1">
+              {folders.length > 0 && (
+                <PickerFolders
+                  folders={folders}
+                  grid={grid}
+                  detailsOf={(folder) => folderContents(library, folder.id) + placeOf(folder.parent_folder_id)}
+                  onOpen={goTo}
+                  // The list on the left has them already, except what a search finds.
+                  className={searching ? undefined : "md:hidden"}
+                />
+              )}
+              {files.length > 0 && (
+                <PickerFiles files={files} grid={grid} placeOf={(file) => placeOf(file.folder_id)} checking={checking} onPick={pick} />
+              )}
+              {files.length === 0 && (folders.length === 0 || !searching) && !progress && (
+                <div className={folders.length > 0 ? "max-md:hidden" : undefined}>
+                  <MediaEmpty
+                    view={view}
+                    nothingYet={library.files.length === 0 && library.folders.length === 0}
+                    hasFolders={folders.length > 0}
+                    onReset={() => (searching ? setQuery("") : setType("all"))}
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </FolderDropContext>
       <UploadRules kinds={kindFilter} />
     </div>
   );
