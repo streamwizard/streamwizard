@@ -27,6 +27,8 @@ export type BuilderOptions = {
     isSaved: boolean;
     commands: StartingCommand[];
   };
+  /** For a ready-made workflow: the step types it came with, and how many workflows of their own the streamer has. Null for one of their own. */
+  readyMade: { steps: string[]; count: number; max: number } | null;
   /** The streamer's saved values (channel and per viewer), for the value pickers and `state.` / `viewer.` chips. */
   values: KnownValues;
 };
@@ -39,6 +41,7 @@ const EMPTY: BuilderOptions = {
   discord: NO_DISCORD,
   commands: null,
   startedBy: { workflowId: "", isSaved: false, commands: [], bot: "none", granted: null },
+  readyMade: null,
   values: { channel: [], viewer: [] },
 };
 

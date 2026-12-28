@@ -92,18 +92,21 @@ export type WorkflowForEdit = {
   enabled: boolean;
   version: number | null;
   definition: unknown;
+  /** The step types a ready-made one came with. Null for one of their own. */
+  readyMadeSteps: string[] | null;
 };
 
 export async function getWorkflowForEdit(client: DBClient, userId: string, workflowId: string): Promise<WorkflowForEdit | null> {
   const { data, error } = await client
     .from("workflows")
-    .select("id, name, enabled, current_version")
+    .select("id, name, enabled, current_version, ready_made_steps")
     .eq("id", workflowId)
     .eq("user_id", userId)
     .maybeSingle();
   if (error) throw new Error(`Couldn't load workflow: ${error.message}`);
   if (!data) return null;
-  if (data.current_version === null) return { id: data.id, name: data.name, enabled: data.enabled, version: null, definition: null };
+  const workflow = { id: data.id, name: data.name, enabled: data.enabled, version: data.current_version, readyMadeSteps: data.ready_made_steps };
+  if (data.current_version === null) return { ...workflow, definition: null };
 
   const revision = await client
     .from("workflow_revisions")
@@ -112,7 +115,7 @@ export async function getWorkflowForEdit(client: DBClient, userId: string, workf
     .eq("version", data.current_version)
     .maybeSingle();
   if (revision.error) throw new Error(`Couldn't load workflow version: ${revision.error.message}`);
-  return { id: data.id, name: data.name, enabled: data.enabled, version: data.current_version, definition: revision.data?.definition ?? null };
+  return { ...workflow, definition: revision.data?.definition ?? null };
 }
 
 /** Turns a workflow on or off. Returns false when it isn't the user's; throws WorkflowOnLimitError when the plan is full, WorkflowCommandError when its slash command has no room. */

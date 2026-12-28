@@ -30,6 +30,7 @@ import { StepDetailsDialog } from "./step-details/step-details-dialog";
 import { unsavedCommands } from "@/lib/workflows/command-edits";
 import { TestConfirm } from "../test-confirm";
 import { LostStepsDialog } from "./lost-steps-dialog";
+import { OwnWorkflowDialog } from "./own-workflow-dialog";
 import { ChangedElsewhereDialog } from "./changed-elsewhere-dialog";
 import { listOverCanvas, useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { type BuilderOptions, BuilderOptionsContext } from "./builder-options";
@@ -202,7 +203,7 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
     if ((wantEnabled ?? enabled) && !data.enabled && data.blocked !== null) {
       toast.warning(data.blocked, { description: "Saved, but it stays off until that's fixed." });
     }
-    if (data.becameOwn !== null) toast.info(data.becameOwn, { description: "You added something a ready-made workflow doesn't have." });
+    if (data.becameOwn !== null) toast.info(data.becameOwn);
     // After the workflow: a command only starts one that is saved with the trigger for it.
     const commandsSaved = await saveCommands();
     router.refresh();
@@ -344,6 +345,7 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
         <UnsavedChangesDialog {...unsavedDialogProps} />
         <ChangedElsewhereDialog open={changedElsewhere !== null} onCancel={() => setChangedElsewhere(null)} onLoadNewer={loadNewer} onSaveMine={saveMine} />
         <LostStepsDialog />
+        <OwnWorkflowDialog />
         <TestConfirm
           actions={confirming?.actions ?? null}
           savesFirst={confirming?.savesFirst ? { live: enabled } : false}

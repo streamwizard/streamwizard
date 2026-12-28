@@ -32,7 +32,7 @@ function panel(commands: StartingCommand[]): string {
     plan: { allowedStepTypes: null, products: [] },
     discord: NO_DISCORD,
     commands: null,
-    startedBy: { workflowId: THIS, isSaved: true, commands, bot: "none", granted: null },
+    readyMade: null, startedBy: { workflowId: THIS, isSaved: true, commands, bot: "none", granted: null },
     values: { channel: [], viewer: [] },
   };
   return renderToStaticMarkup(

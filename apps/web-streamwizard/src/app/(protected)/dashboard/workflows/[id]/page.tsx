@@ -4,7 +4,7 @@ import { listOverlayElements } from "@repo/supabase/queries/overlays/workflow-pl
 import { getTwitchLinkByUserId } from "@repo/supabase/queries/users/user";
 import { getUserStates } from "@repo/supabase/queries/users/user-states";
 import { selectViewerStateDefinitions } from "@repo/supabase/queries/users/viewer-states";
-import { getWorkflowForEdit, listWorkflowRuns } from "@repo/supabase/queries/workflows/manage";
+import { countWorkflows, getWorkflowForEdit, listWorkflowRuns } from "@repo/supabase/queries/workflows/manage";
 import { describeError } from "@repo/sentry/safe-error";
 import { TwitchApi } from "@repo/twitch-api";
 import { commandUsed } from "@repo/workflows/catalog/command";
@@ -63,10 +63,11 @@ export default async function EditWorkflowPage({ params }: { params: Promise<{ i
   ]);
   if (!workflow) notFound();
   const scopes = link?.twitch_scopes ?? null;
-  const [rewards, discord, commands] = await Promise.all([
+  const [rewards, discord, commands, readyMade] = await Promise.all([
     loadRewards(ctx.broadcasterId, scopes),
     loadDiscordOptions(ctx.user.id, products),
     loadCommandUsage(ctx, workflow.id, products),
+    workflow.readyMadeSteps && countWorkflows(ctx.supabase, ctx.user.id).then((count) => ({ steps: workflow.readyMadeSteps ?? [], count, max: limits.max_workflows })),
   ]);
 
   const values = {
@@ -96,7 +97,7 @@ export default async function EditWorkflowPage({ params }: { params: Promise<{ i
       version={workflow.version}
       grantedScopes={scopes}
       limits={{ maxSteps: limits.max_steps_per_workflow, ...plan }}
-      options={{ elements, overlays, rewards, plan, discord, commands, startedBy, values }}
+      options={{ elements, overlays, rewards, plan, discord, commands, startedBy, readyMade, values }}
       history={<RunHistory runs={toRunHistory(runs)} retentionDays={limits.history_retention_days} />}
     />
   );
