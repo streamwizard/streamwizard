@@ -3,7 +3,7 @@
 // component so they can be tested without a browser.
 
 import { HIDDEN_CHARACTERS, MAX_FOLDER_NAME } from "@/schemas/assets";
-import { kindFromMime, uploadMimeType } from "@/lib/media/asset-mime";
+import { kindFromMime, uploadMimeType, type AssetKind } from "@/lib/media/asset-mime";
 
 /** A picked file, with the names of the folders it was in, outermost first. */
 export interface PickedFile {
@@ -15,13 +15,15 @@ export interface PickedFile {
  * Files worth sending: not hidden (.DS_Store and friends ride along in every
  * folder) and of a type the upload action accepts. The rest would each fail
  * with its own error toast, which is noise when someone drops a folder.
+ * With `kinds`, only files of those kinds are worth it.
  */
-export function partitionUploadable(picked: PickedFile[]): { uploadable: PickedFile[]; skipped: PickedFile[] } {
+export function partitionUploadable(picked: PickedFile[], kinds?: AssetKind[]): { uploadable: PickedFile[]; skipped: PickedFile[] } {
   const uploadable: PickedFile[] = [];
   const skipped: PickedFile[] = [];
   for (const item of picked) {
     const hidden = [...item.folders, item.file.name].some((name) => name.startsWith("."));
-    if (!hidden && kindFromMime(uploadMimeType(item.file))) uploadable.push(item);
+    const kind = kindFromMime(uploadMimeType(item.file));
+    if (!hidden && kind && (!kinds || kinds.includes(kind))) uploadable.push(item);
     else skipped.push(item);
   }
   return { uploadable, skipped };

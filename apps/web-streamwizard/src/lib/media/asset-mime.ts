@@ -45,6 +45,18 @@ export function kindFromMime(mime: string): AssetKind | null {
   return MIME_TO_KIND[MIME_ALIASES[normalised] ?? normalised] ?? null;
 }
 
+const INPUT_ACCEPT: Record<AssetKind, string> = {
+  image: "image/*",
+  audio: "audio/*",
+  video: "video/*",
+  lottie: ".json",
+  font: ".woff,.woff2,font/woff,font/woff2",
+};
+
+/** The `accept` of an `<input type="file">` for these kinds, or for all of them. */
+export const fileInputAccept = (kinds: AssetKind[] = Object.keys(INPUT_ACCEPT) as AssetKind[]): string =>
+  kinds.map((kind) => INPUT_ACCEPT[kind]).join(",");
+
 // Plenty of systems have no type registered for web fonts, so the browser
 // hands over "" or application/octet-stream. Only fonts are guessed from the
 // extension; every other kind still needs a type the browser vouches for.

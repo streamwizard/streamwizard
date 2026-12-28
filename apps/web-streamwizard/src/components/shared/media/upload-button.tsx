@@ -3,6 +3,7 @@
 import { useRef, type RefObject } from "react";
 import { ChevronDown, FileUp, FolderUp, Upload } from "lucide-react";
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, cn } from "@repo/ui";
+import { fileInputAccept, type AssetKind } from "@/lib/media/asset-mime";
 import { filesFromInput, type PickedFile } from "@/lib/media/media-upload";
 
 type OnPick = (files: PickedFile[]) => void;
@@ -10,10 +11,11 @@ type OnPick = (files: PickedFile[]) => void;
 interface HiddenInputProps {
   inputRef: RefObject<HTMLInputElement | null>;
   folder?: boolean;
+  kinds?: AssetKind[];
   onPick: OnPick;
 }
 
-function HiddenInput({ inputRef, folder = false, onPick }: HiddenInputProps) {
+function HiddenInput({ inputRef, folder = false, kinds, onPick }: HiddenInputProps) {
   return (
     <input
       ref={(el) => {
@@ -23,7 +25,7 @@ function HiddenInput({ inputRef, folder = false, onPick }: HiddenInputProps) {
       }}
       type="file"
       multiple
-      accept={folder ? undefined : "image/*,audio/*,video/*,.json,.woff,.woff2,font/woff,font/woff2"}
+      accept={folder ? undefined : fileInputAccept(kinds)}
       className="hidden"
       tabIndex={-1}
       aria-hidden
@@ -43,10 +45,12 @@ interface UploadButtonProps {
    * straight to the files.
    */
   folders?: boolean;
+  /** What the window of the browser offers. Left out: everything the library takes. */
+  kinds?: AssetKind[];
   variant?: "default" | "outline";
 }
 
-export function UploadButton({ onPick, folders = false, variant = "default" }: UploadButtonProps) {
+export function UploadButton({ onPick, folders = false, kinds, variant = "default" }: UploadButtonProps) {
   const files = useRef<HTMLInputElement | null>(null);
   const folder = useRef<HTMLInputElement | null>(null);
   return (
@@ -54,7 +58,7 @@ export function UploadButton({ onPick, folders = false, variant = "default" }: U
       <Button type="button" variant={variant} className={cn("h-11 md:h-9", folders && "md:hidden")} onClick={() => files.current?.click()}>
         <Upload /> Upload files
       </Button>
-      <HiddenInput inputRef={files} onPick={onPick} />
+      <HiddenInput inputRef={files} kinds={kinds} onPick={onPick} />
       {folders && (
         <>
           <DropdownMenu>

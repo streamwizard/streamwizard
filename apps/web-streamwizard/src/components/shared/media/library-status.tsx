@@ -3,6 +3,7 @@
 import { Progress, Spinner } from "@repo/ui";
 import type { UploadProgress } from "@/hooks/media/use-media-uploads";
 import { formatBytes } from "@/lib/format";
+import type { AssetKind } from "@/lib/media/asset-mime";
 import type { AssetListing } from "@/types/media";
 
 /** How much room is used. A number that couldn't be read is a dash, never 0. */
@@ -33,12 +34,23 @@ export function UploadLine({ progress }: { progress: UploadProgress }) {
   );
 }
 
+const RULE_NAMES: ReadonlyArray<[AssetKind, string]> = [
+  ["image", "images"],
+  ["audio", "sounds"],
+  ["video", "videos"],
+  ["lottie", "Lottie animations"],
+  ["font", "fonts (.woff2, .woff)"],
+];
+const inWords = new Intl.ListFormat("en-GB");
+
 /** What can go in, and the one rule about fonts. */
-export function UploadRules({ fonts = true }: { fonts?: boolean }) {
+export function UploadRules({ kinds }: { kinds?: AssetKind[] }) {
+  const taken = (kind: AssetKind) => !kinds || kinds.includes(kind);
+  const names = inWords.format(RULE_NAMES.filter(([kind]) => taken(kind)).map(([, name]) => name));
   return (
     <p className="max-w-3xl text-sm text-muted-foreground">
-      Images, sounds, videos, Lottie animations and fonts (.woff2, .woff), up to 10MB each.
-      {fonts && " Only upload fonts you have the right to use on stream."}
+      {names.charAt(0).toUpperCase() + names.slice(1)}, up to 10MB each.
+      {taken("font") && " Only upload fonts you have the right to use on stream."}
     </p>
   );
 }

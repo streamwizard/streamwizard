@@ -49,6 +49,14 @@ describe("partitionUploadable", () => {
   });
 });
 
+describe("partitionUploadable for a field", () => {
+  it("only keeps the kinds the field takes", () => {
+    const png = file("logo.png", "image/png");
+    const mp3 = file("ding.mp3", "audio/mpeg");
+    expect(partitionUploadable(loose(png, mp3), ["image"])).toEqual({ uploadable: loose(png), skipped: loose(mp3) });
+  });
+});
+
 describe("partitionUploadable with fonts", () => {
   it("keeps a font the browser couldn't type", () => {
     const font = file("Brand.woff2", "");
