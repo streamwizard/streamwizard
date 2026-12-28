@@ -11,9 +11,9 @@ type PermissionBannerProps = {
   next: string;
 };
 
-/** For commands that are on, but whose roles Twitch doesn't tell us about yet. */
+/** For commands that are on or start a workflow, but whose roles Twitch doesn't tell us about yet. */
 export function PermissionBanner({ items, allowed, next }: PermissionBannerProps) {
-  const waiting = items.filter(({ command }) => command.enabled && unseenIn(command, allowed).length > 0);
+  const waiting = items.filter(({ command }) => (command.enabled || command.startsWorkflow) && unseenIn(command, allowed).length > 0);
   if (waiting.length === 0) return null;
   const roles = [...new Set(waiting.flatMap(({ command }) => unseenIn(command, allowed)))];
   const names = waiting.map(({ command }) => `!${command.names[0]}`);

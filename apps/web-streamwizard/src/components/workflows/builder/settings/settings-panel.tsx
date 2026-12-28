@@ -15,6 +15,7 @@ import { StepIcon } from "../../step-icon";
 import { useBuilderOptions } from "../builder-options";
 import { useBuilderStatus } from "../builder-status";
 import { removeStepWithUndo } from "../remove-step";
+import { CommandPanel } from "./command-panel";
 import { CommandUsageNote } from "./command-usage-note";
 import { FieldInput } from "./field-input";
 import { IfFailsField } from "./if-fails-field";
@@ -32,11 +33,13 @@ export function SettingsPanel() {
   const openPicker = useWorkflowBuilderStore((s) => s.openPicker);
   const definition = useWorkflowBuilderStore((s) => s.definition);
   const move = useWorkflowBuilderStore((s) => s.move);
+  const editingCommand = useWorkflowBuilderStore((s) => s.editingCommand);
   const { issuesByNode } = useBuilderStatus();
   const { discord, values } = useBuilderOptions();
   const { servers } = discord;
 
   if (!selectedId || !node) return null;
+  if (node.type === "command.used" && editingCommand) return <CommandPanel key={editingCommand.id ?? "new"} editing={editingCommand} />;
   const step = getStep(node.type);
   const config = node.config ?? {};
   const issues = issuesByNode.get(node.id) ?? [];

@@ -2,12 +2,10 @@
 
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@repo/ui";
 import { Plus } from "lucide-react";
-import { useState } from "react";
-import { CommandControls } from "@/components/shared/commands/command-controls";
-import { CommandWindow } from "@/components/shared/commands/command-window";
+import { CommandMenu } from "@/components/shared/commands/command-menu";
 import { PermissionBanner } from "@/components/shared/commands/permission-banner";
 import { whoText } from "@/lib/commands/describe";
-import { type CommandDraft, newDraft, toDraft } from "@/lib/commands/draft";
+import { newDraft, toDraft } from "@/lib/commands/draft";
 import type { OwnCommand } from "@/server/commands/load";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { useBuilderOptions } from "../builder-options";
@@ -22,22 +20,21 @@ function doesNow({ command, workflow }: OwnCommand): string {
 
 /** The commands that start this workflow, on the trigger "Someone uses my command": add, change and delete them right here. */
 export function StartedByCommands() {
-  const { startedBy, discord, values } = useBuilderOptions();
+  const { startedBy } = useBuilderOptions();
   const { workflowId, isSaved, bot, granted } = startedBy;
   const { enabled } = useBuilderStatus();
   const { busy, saveThen } = useBuilderSave();
-  const workflowName = useWorkflowBuilderStore((s) => s.name);
-  const [editing, setEditing] = useState<{ id: string | null; draft: CommandDraft } | null>(null);
+  const editCommand = useWorkflowBuilderStore((s) => s.editCommand);
 
   const mine = startedBy.commands.filter(({ command }) => command.workflowId === workflowId);
   const others = startedBy.commands.filter(({ command }) => command.workflowId !== workflowId);
   const hasDiscord = bot === "ready";
-  const open = (item: OwnCommand | null, turnOn: boolean) => {
-    const draft = item ? toDraft(item.command) : newDraft();
-    setEditing({ id: item?.id ?? null, draft: { ...draft, startsWorkflow: true, workflowId, enabled: turnOn || draft.enabled } });
+  const open = (item: OwnCommand | null) => {
+    const start = { ...(item ? toDraft(item.command) : newDraft()), startsWorkflow: true, workflowId };
+    editCommand({ id: item?.id ?? null, start, draft: start });
   };
   // A command can only start a workflow that is saved with this trigger.
-  const add = (item: OwnCommand | null) => (isSaved ? open(item, true) : saveThen(() => open(item, true)));
+  const add = (item: OwnCommand | null) => (isSaved ? open(item) : saveThen(() => open(item)));
 
   const addButton = (
     <Button type="button" variant="outline" className="h-11 w-full md:h-9" disabled={busy} onClick={others.length === 0 ? () => add(null) : undefined}>
@@ -58,11 +55,12 @@ export function StartedByCommands() {
                 <p className="font-medium">{item.command.names.map((name) => `!${name}`).join(" ")}</p>
                 <p className="text-muted-foreground text-xs">{whoText(item.command, hasDiscord)}</p>
               </div>
-              <CommandControls item={item} onEdit={(turnOn) => open(item, turnOn)} />
+              <CommandMenu item={item} onEdit={() => open(item)} />
             </li>
           ))}
         </ul>
       )}
+      {mine.length > 0 && !enabled && <p className="text-muted-foreground text-sm">Works once you switch this workflow on.</p>}
       <PermissionBanner items={mine} allowed={{ granted, hasDiscord }} next={`/dashboard/workflows/${workflowId}`} />
       {others.length === 0 ? (
         addButton
@@ -83,18 +81,6 @@ export function StartedByCommands() {
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
-      )}
-      {editing && (
-        <CommandWindow
-          {...editing}
-          isInWorkflow
-          startable={[{ id: workflowId, name: workflowName, enabled }]}
-          bot={bot}
-          discord={discord}
-          values={values}
-          granted={granted}
-          onClose={() => setEditing(null)}
-        />
       )}
     </section>
   );

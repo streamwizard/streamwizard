@@ -72,6 +72,7 @@ export const CommandSchema = z
     /** Null until one is picked, and again when that one is deleted. */
     workflowId: guidSchema.nullable().default(null),
     description: z.string().trim().max(COMMAND_LIMITS.description).default(""),
+    /** One that starts a workflow has no switch of its own: `commandFromRow` gives the workflow's, and it is always saved as on. */
     enabled: z.boolean().default(true),
     onTwitch: z.boolean().default(true),
     onDiscord: z.boolean().default(true),
@@ -111,6 +112,7 @@ function startedWorkflow({ workflow }: ChatCommandRow): StartedWorkflow | null {
 
 /** A saved command, or null when its settings don't fit any more: it does nothing then, rather than let the wrong people in. */
 export function commandFromRow(row: ChatCommandRow): Command | null {
+  const workflow = startedWorkflow(row);
   const parsed = CommandSchema.safeParse({
     names: row.names,
     builtin: row.builtin,
@@ -118,8 +120,8 @@ export function commandFromRow(row: ChatCommandRow): Command | null {
     description: row.description,
     startsWorkflow: row.starts_workflow,
     workflowId: row.workflow_id,
-    // Its workflow was deleted: it is off until they pick another.
-    enabled: row.enabled && !(row.starts_workflow && !row.workflow_id),
+    // Off too when its workflow is deleted, or starts with something else.
+    enabled: row.starts_workflow ? workflow?.state === "on" : row.enabled,
     onTwitch: row.on_twitch,
     onDiscord: row.on_discord,
     twitchWho: row.twitch_who,
@@ -128,7 +130,7 @@ export function commandFromRow(row: ChatCommandRow): Command | null {
     activeWhen: row.active_when,
     counts: row.counts,
   });
-  return parsed.success ? { ...parsed.data, id: row.id, workflow: startedWorkflow(row) } : null;
+  return parsed.success ? { ...parsed.data, id: row.id, workflow } : null;
 }
 
 export const commandsFromRows = (rows: readonly ChatCommandRow[]): Command[] => rows.flatMap((row) => commandFromRow(row) ?? []);

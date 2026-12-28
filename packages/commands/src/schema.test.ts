@@ -48,12 +48,15 @@ test("it follows its workflow: off with it, and off when it is deleted", () => {
   const row = { ...commandToRow(settings), id: settings.id, workflow: { name: "Hype", enabled: true, triggerType: "command.used" } } as ChatCommandRow;
   const works = (patch: Partial<ChatCommandRow>) => {
     const read = commandFromRow({ ...row, ...patch });
+    expect(read?.enabled).toBe(read?.workflow?.state === "on");
     return [read?.workflow?.state, read && findCommand([read], "twitch", settings.names[0]!) !== null];
   };
   expect(works({})).toEqual(["on", true]);
   expect(works({ workflow: { name: "Hype", enabled: false, triggerType: "command.used" } })).toEqual(["off", false]);
   expect(works({ workflow: { name: "Hype", enabled: true, triggerType: "twitch.raid" } })).toEqual(["other_trigger", false]);
   expect(works({ workflow: null, workflow_id: null })).toEqual([undefined, false]);
+  // It has no switch of its own.
+  expect(works({ enabled: false })).toEqual(["on", true]);
 });
 
 test("every default command is valid as it is, off, and has its own name", () => {

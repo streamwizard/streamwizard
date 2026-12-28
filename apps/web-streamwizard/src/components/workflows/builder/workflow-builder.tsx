@@ -96,9 +96,11 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
   }, [workflowId, load, name, definition, initialVersion, initialEnabled]);
 
   // Closing the tab, every link in the app and the browser's Back ask first while there are unsaved edits.
-  const { requestLeave, dialogProps: unsavedDialogProps } = useUnsavedChangesGuard(dirty);
-  useLeavingLinkGuard(dirty, requestLeave);
-  useBackGuard(dirty, requestLeave);
+  const isTypingCommand = useWorkflowBuilderStore((s) => s.editingCommand !== null && s.editingCommand.draft !== s.editingCommand.start);
+  const isUnsaved = dirty || isTypingCommand;
+  const { requestLeave, dialogProps: unsavedDialogProps } = useUnsavedChangesGuard(isUnsaved);
+  useLeavingLinkGuard(isUnsaved, requestLeave);
+  useBackGuard(isUnsaved, requestLeave);
 
   const validation = useMemo(() => validateDefinition(current, limits), [current, limits]);
   const missingScopeNodes = useMemo(() => new Set(nodesMissingScopes(current, grantedScopes)), [current, grantedScopes]);

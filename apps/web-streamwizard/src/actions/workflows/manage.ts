@@ -47,6 +47,8 @@ export async function setWorkflowEnabled(workflowId: string, enabled: boolean): 
     refreshDiscordTriggers(ctx.user.id, [trigger]);
     await track("workflow_enabled_toggled", { workflow_id: parsed.data.workflowId, enabled: parsed.data.enabled }, ctx.user);
     revalidatePath("/dashboard/workflows");
+    // Its commands go on and off with it.
+    revalidatePath("/dashboard/commands");
     return { success: true, error: null };
   } catch (error) {
     return { success: false, error: toActionError(error, "workflows.set-enabled", "Couldn't switch that workflow. Try again in a minute.") };
@@ -69,6 +71,7 @@ export async function deleteWorkflow(workflowId: string): Promise<{ success: boo
     // A shared workflow leaves the library with it.
     clearLibraryCache();
     revalidatePath("/dashboard/workflows");
+    revalidatePath("/dashboard/commands");
     return { success: true, error: null };
   } catch (error) {
     return { success: false, error: toActionError(error, "workflows.delete", "Couldn't delete that workflow. Try again in a minute.") };

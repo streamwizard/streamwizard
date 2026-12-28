@@ -87,6 +87,6 @@ test("one more than the plan allows says what to do", async () => {
 test("a chat command that is on the Commands page already can't start a workflow as well", async () => {
   commands = [{ ...commandToRow(CommandSchema.parse({ names: ["hype"], answer: "Hype!" })), id: "command-1" }];
   const hype = insertStep(definitionWithTrigger("twitch.chat_message", { command: "!hype" }), START, "twitch.send_chat", { message: "Hi" }).definition;
-  expect((await save(hype, true)).data).toMatchObject({ enabled: false, blocked: "!hype is already on your Commands page. Switch it off there, or pick another name." });
+  expect((await save(hype, true)).data).toMatchObject({ enabled: false, blocked: "!hype is already on your Commands page. Change it there, or pick another name." });
   expect(sent[0]?.enabled).toBe(false);
 });

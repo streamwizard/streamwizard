@@ -51,9 +51,9 @@ describe("the commands of a workflow", () => {
     expect(html).not.toContain("/dashboard/commands");
   });
 
-  test("shows its own with a switch and a menu, not those of another workflow", () => {
+  test("shows its own with a menu and no switch, not those of another workflow", () => {
     const html = panel([starting("hype", THIS), starting("death", OTHER)]);
-    expect(html).toContain('aria-label="!hype, on or off"');
+    expect(html).not.toContain("on or off");
     expect(html).toContain("More for !hype");
     expect(html).not.toContain("!death");
   });

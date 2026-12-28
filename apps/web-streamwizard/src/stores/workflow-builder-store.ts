@@ -4,6 +4,7 @@ import { type IfFails, type InsertPoint, insertStep, lostSteps, moveStep, remove
 import { isBranching } from "@repo/workflows/definition/graph";
 import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
 import { startInTimeZone } from "@repo/workflows/definition/time-zone";
+import type { CommandDraft } from "@/lib/commands/draft";
 import { browserTimeZone } from "@/lib/workflows/time-zone";
 import { changedField } from "@/lib/workflows/changed-field";
 
@@ -17,6 +18,9 @@ const BURST_MS = 1000;
 
 /** An edit that also takes other steps away, waiting for the streamer's OK. */
 export type LosingSteps = { why: "remove" | "end" | "path"; count: number; onConfirm(): void };
+
+/** A command open in the panel. `start` is how it was opened: another `draft` is something not saved yet. */
+export type EditingCommand = { id: string | null; start: CommandDraft; draft: CommandDraft };
 
 type Saved = { name: string; definition: WorkflowDefinition };
 
@@ -85,6 +89,9 @@ type WorkflowBuilderState = {
   /** The step whose details window is open, or null. */
   detailsFor: string | null;
   openDetails(id: string | null): void;
+  /** The command in the panel of the trigger, kept while another step is open. It has its own save, next to the workflow's. */
+  editingCommand: EditingCommand | null;
+  editCommand(command: EditingCommand | null): void;
   /** Goes up on every run message, so an open details window reloads its runs. */
   runTick: number;
   bumpRunTick(): void;
@@ -139,6 +146,7 @@ export const useWorkflowBuilderStore = create<WorkflowBuilderState>((set, get) =
     listAsked: false,
     showHistory: false,
     detailsFor: null,
+    editingCommand: null,
     movingId: null,
     losing: null,
     runTick: 0,
@@ -147,9 +155,10 @@ export const useWorkflowBuilderStore = create<WorkflowBuilderState>((set, get) =
     past: [],
     typing: null,
     load: (name, definition) =>
-      set({ name, definition, saved: { name, definition }, dirty: false, selectedId: null, picker: null, showHistory: false, detailsFor: null, losing: null, past: [], typing: null }),
+      set({ name, definition, saved: { name, definition }, dirty: false, selectedId: null, picker: null, showHistory: false, detailsFor: null, editingCommand: null, losing: null, past: [], typing: null }),
     setName: (name) => edit("name", get().definition, { name }),
     openDetails: (detailsFor) => set({ detailsFor }),
+    editCommand: (editingCommand) => set({ editingCommand }),
     askLosing: (losing) => set({ losing }),
     setTimeZone: (timeZone) => commit({ ...get().definition, timeZone }),
     setMoving: (movingId) => set({ movingId }),

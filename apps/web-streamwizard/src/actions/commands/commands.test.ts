@@ -111,7 +111,7 @@ describe("a command that starts a workflow", () => {
 
   test("one whose workflow was deleted can't go on", async () => {
     rows = [{ ...rowOf(ID, { answer: null, startsWorkflow: true, workflowId: OTHER }), workflow_id: null }];
-    expect((await switchCommand({ id: ID, enabled: true })).error).toBe("Pick the workflow it starts first.");
+    expect((await switchCommand({ id: ID, enabled: true })).error).toContain("with the workflow it starts");
     expect(saved).toEqual([]);
   });
 });

@@ -24,6 +24,8 @@ test("one that starts a workflow needs the workflow, not the words", () => {
   expect(fromDraft(draft).errors).toEqual({ workflowId: "Pick the workflow it starts." });
   expect(fromDraft({ ...draft, workflowId: NEW_WORKFLOW }).command).toMatchObject({ answer: null, startsWorkflow: true, workflowId: NEW_WORKFLOW });
   expect(fromDraft({ ...draft, workflowId: NEW_WORKFLOW, answer: "Go!" }).command?.answer).toBeNull();
+  // On when the workflow is, so never saved as off.
+  expect(fromDraft({ ...draft, workflowId: NEW_WORKFLOW, enabled: false }).command?.enabled).toBe(true);
   // Switched back to an answer.
   expect(fromDraft({ ...draft, workflowId: NEW_WORKFLOW, answer: "Hi", startsWorkflow: false }).command).toMatchObject({ workflowId: null, answer: "Hi" });
   const saved = command({ answer: null, startsWorkflow: true, workflowId: NEW_WORKFLOW });

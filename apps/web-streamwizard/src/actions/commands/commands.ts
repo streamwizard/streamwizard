@@ -75,7 +75,7 @@ async function switched(ctx: AuthContext, input: { id: string; enabled: boolean 
   const row = (await listChatCommands(ctx.supabase, ctx.user.id)).find(({ id }) => id === input.id);
   const command = row && commandFromRow(row);
   if (!command) throw new ActionError(GONE);
-  if (input.enabled && command.startsWorkflow && !command.workflowId) throw new ActionError("Pick the workflow it starts first.");
+  if (command.startsWorkflow) throw new ActionError("This one goes on and off with the workflow it starts.");
   return { id: input.id, command: { ...command, enabled: input.enabled } };
 }
 

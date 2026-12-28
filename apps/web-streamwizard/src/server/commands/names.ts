@@ -39,6 +39,7 @@ export async function commandWithNameOf(ctx: AuthContext, trigger: { type: strin
   if (name === null) return null;
   const platform = trigger.type === DISCORD_COMMAND ? "discord" : "twitch";
   const commands = commandsFromRows(await listChatCommands(ctx.supabase, ctx.user.id));
-  const taken = commands.some((command) => command.enabled && clashes(command, { name, platform }));
-  return taken ? `${platform === "discord" ? "/" : "!"}${name} is already on your Commands page. Switch it off there, or pick another name.` : null;
+  // One that starts a workflow keeps its name while that is off, so it can go on again.
+  const taken = commands.some((command) => (command.enabled || command.startsWorkflow) && clashes(command, { name, platform }));
+  return taken ? `${platform === "discord" ? "/" : "!"}${name} is already on your Commands page. Change it there, or pick another name.` : null;
 }

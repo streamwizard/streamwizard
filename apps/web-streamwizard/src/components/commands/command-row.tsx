@@ -11,13 +11,14 @@ import { useMemo } from "react";
 import { FaDiscord, FaTwitch } from "react-icons/fa";
 import { toast } from "sonner";
 import { deleteCommand } from "@/actions/commands/commands";
-import { CommandControls } from "@/components/shared/commands/command-controls";
+import { CommandMenu } from "@/components/shared/commands/command-menu";
 import { ValueText } from "@/components/shared/fields/value-pill";
 import { RowMenu } from "@/components/shared/row-menu";
 import { useActionTransition } from "@/hooks/use-action-transition";
 import { offeredValues, whoText } from "@/lib/commands/describe";
 import type { CommandItem } from "@/server/commands/load";
 import type { WorkflowCommand } from "@/server/commands/names";
+import { CommandSwitch } from "./command-switch";
 
 function Row({ title, text, details, children }: { title: ReactNode; text: ReactNode; details?: ReactNode; children?: ReactNode }) {
   return (
@@ -47,7 +48,7 @@ const NO_SLASH = {
   full: "In Discord only with !",
 } as const;
 
-/** What a command that starts a workflow does, or why it does nothing now. */
+/** What a command that starts a workflow does, or why it can't. */
 function StartsText({ workflow, workflowId }: { workflow: StartedWorkflow | null; workflowId: string | null }) {
   if (!workflow || !workflowId) return "The workflow it started is deleted. Pick another one.";
   const link = (
@@ -55,9 +56,8 @@ function StartsText({ workflow, workflowId }: { workflow: StartedWorkflow | null
       {workflow.name}
     </Link>
   );
-  if (workflow.state === "on") return <>Starts your workflow {link}</>;
-  if (workflow.state === "off") return <>Does nothing yet, because your workflow {link} is off</>;
-  return <>Something else starts your workflow {link} now. Pick another one.</>;
+  if (workflow.state === "other_trigger") return <>Something else starts your workflow {link} now. Pick another one.</>;
+  return <>Starts your workflow {link}</>;
 }
 
 type CommandRowProps = {
@@ -94,7 +94,8 @@ export function CommandRow({ item, hasDiscord, values, onEdit }: CommandRowProps
         </div>
       }
     >
-      <CommandControls item={item} onEdit={onEdit} />
+      <CommandSwitch item={item} onIncomplete={() => onEdit(true)} />
+      <CommandMenu item={item} onEdit={() => onEdit(false)} />
     </Row>
   );
 }

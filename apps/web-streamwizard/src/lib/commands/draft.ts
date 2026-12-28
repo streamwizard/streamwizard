@@ -46,6 +46,8 @@ export function fromDraft(draft: CommandDraft): { command: CommandSettings; erro
     ...rest,
     names: [name, ...otherNames.split(/[\s,]+/).filter(Boolean)],
     answer: answerFrom(draft),
+    // One that starts a workflow is on when that is.
+    enabled: draft.startsWorkflow || draft.enabled,
     // Kept in the window, for somebody who switches back.
     workflowId: draft.startsWorkflow ? draft.workflowId : null,
     // Nobody ticked is only the streamer.
