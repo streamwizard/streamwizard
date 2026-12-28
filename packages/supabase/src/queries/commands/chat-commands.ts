@@ -1,0 +1,72 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "../../types/supabase";
+
+type DBClient = SupabaseClient<Database>;
+type Tables = Database["public"]["Tables"];
+
+/**
+ * Commands of a streamer, for Twitch chat and their Discord servers. A row
+ * holds settings as jsonb; read and make them with @repo/commands/schema.
+ */
+export type ChatCommandRow = Tables["chat_commands"]["Row"];
+export type ChatCommandValues = Omit<Tables["chat_commands"]["Insert"], "id" | "user_id" | "created_at" | "updated_at">;
+
+/** Oldest first: with more slash commands than the plan allows, the oldest ones count. */
+export async function listChatCommands(client: DBClient, userId: string): Promise<ChatCommandRow[]> {
+  const { data, error } = await client.from("chat_commands").select("*").eq("user_id", userId).order("created_at").order("id");
+  if (error) throw error;
+  return data;
+}
+
+/** "taken": another command of this account has one of the names, or it is a default command that is there already. */
+export type SavedChatCommand = { id: string } | "taken" | "gone";
+
+/** Makes a command, or changes the one with this id. Throws when the account has its maximum. */
+export async function saveChatCommand(
+  client: DBClient,
+  userId: string,
+  id: string | null,
+  values: ChatCommandValues,
+): Promise<SavedChatCommand> {
+  const { data, error } = id
+    ? await client.from("chat_commands").update(values).eq("user_id", userId).eq("id", id).select("id").maybeSingle()
+    : await client.from("chat_commands").insert({ ...values, user_id: userId }).select("id").single();
+  if (error?.code === "23505") return "taken";
+  if (error) throw error;
+  return data ?? "gone";
+}
+
+/** Changes some of a command's settings. False when it isn't there. */
+export async function updateChatCommand(
+  client: DBClient,
+  userId: string,
+  id: string,
+  values: Partial<ChatCommandValues>,
+): Promise<boolean> {
+  const { data, error } = await client.from("chat_commands").update(values).eq("user_id", userId).eq("id", id).select("id");
+  if (error) throw error;
+  return data.length > 0;
+}
+
+/** False when it wasn't there. */
+export async function deleteChatCommand(client: DBClient, userId: string, id: string): Promise<boolean> {
+  const { data, error } = await client.from("chat_commands").delete().eq("user_id", userId).eq("id", id).select("id");
+  if (error) throw error;
+  return data.length > 0;
+}
+
+/** A switched-on workflow that starts with a command. */
+export type WorkflowCommandRow = { workflowId: string; name: string; triggerType: string; config: unknown };
+
+/** The switched-on workflows of an account that a chat message or a slash command starts. */
+export async function listWorkflowCommandRows(client: DBClient, userId: string): Promise<WorkflowCommandRow[]> {
+  const { data, error } = await client
+    .from("workflow_triggers")
+    .select("workflow_id, trigger_type, config, workflows!inner(name, enabled)")
+    .eq("user_id", userId)
+    .in("trigger_type", ["twitch.chat_message", "discord.command_used"])
+    .eq("workflows.enabled", true)
+    .limit(200);
+  if (error) throw error;
+  return data.map((row) => ({ workflowId: row.workflow_id, name: row.workflows.name, triggerType: row.trigger_type, config: row.config }));
+}

@@ -473,6 +473,89 @@ export type Database = {
           },
         ]
       }
+      chat_command_names: {
+        Row: {
+          command_id: string
+          name: string
+          user_id: string
+        }
+        Insert: {
+          command_id: string
+          name: string
+          user_id: string
+        }
+        Update: {
+          command_id?: string
+          name?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_command_names_command_id_fkey"
+            columns: ["command_id"]
+            isOneToOne: false
+            referencedRelation: "chat_commands"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      chat_commands: {
+        Row: {
+          active_when: string
+          answer: string | null
+          builtin: string | null
+          cooldown: Json
+          counts: Json | null
+          created_at: string
+          description: string
+          discord_who: Json
+          enabled: boolean
+          id: string
+          names: string[]
+          on_discord: boolean
+          on_twitch: boolean
+          twitch_who: Json
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          active_when?: string
+          answer?: string | null
+          builtin?: string | null
+          cooldown?: Json
+          counts?: Json | null
+          created_at?: string
+          description?: string
+          discord_who?: Json
+          enabled?: boolean
+          id?: string
+          names: string[]
+          on_discord?: boolean
+          on_twitch?: boolean
+          twitch_who?: Json
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          active_when?: string
+          answer?: string | null
+          builtin?: string | null
+          cooldown?: Json
+          counts?: Json | null
+          created_at?: string
+          description?: string
+          discord_who?: Json
+          enabled?: boolean
+          id?: string
+          names?: string[]
+          on_discord?: boolean
+          on_twitch?: boolean
+          twitch_who?: Json
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       clip_folder_junction: {
         Row: {
           clip_id: string

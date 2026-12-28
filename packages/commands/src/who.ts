@@ -1,0 +1,51 @@
+import { checkAudience } from "@repo/workflows/audience/check";
+import type { NeutralEventOf } from "@repo/workflows/events/types";
+import type { Command, DiscordTwitchRole, DiscordWho } from "./schema";
+import type { TwitchFacts } from "./twitch";
+
+/** A Twitch account: the person's own one, or the one they connected to Discord. */
+export type TwitchAccount = { id: string; name: string };
+
+/** Somebody who uses a command, and what their platform says about them. */
+export type CommandPerson =
+  | { platform: "twitch"; name: string; message: NeutralEventOf<"stream.chat_message"> }
+  | {
+      platform: "discord";
+      name: string;
+      roleIds: readonly string[];
+      /** The server is theirs. */
+      isOwner: boolean;
+      /** The Twitch account they connected, or null without one. Asked only when it matters. */
+      twitchAccount(): Promise<TwitchAccount | null>;
+    };
+
+export type MayUse = "yes" | "no" | "not_linked";
+
+const ROLE_CHECKS: Record<DiscordTwitchRole, (twitch: TwitchFacts, userId: string) => Promise<boolean>> = {
+  follower: async (twitch, userId) => (await twitch.followedAt(userId)) !== null,
+  subscriber: async (twitch, userId) => (await twitch.subTier(userId)) !== null,
+  vip: (twitch, userId) => twitch.isVip(userId),
+  moderator: (twitch, userId) => twitch.isModerator(userId),
+};
+
+async function mayUseInDiscord(
+  who: DiscordWho,
+  person: Extract<CommandPerson, { platform: "discord" }>,
+  broadcasterId: string,
+  twitch: TwitchFacts,
+): Promise<MayUse> {
+  if (who.everyone || person.isOwner || who.roleIds.some((id) => person.roleIds.includes(id))) return "yes";
+  const account = await person.twitchAccount();
+  if (!account) return who.twitchRoles.length > 0 ? "not_linked" : "no";
+  if (account.id === broadcasterId) return "yes";
+  for (const role of who.twitchRoles) if (await ROLE_CHECKS[role](twitch, account.id)) return "yes";
+  return "no";
+}
+
+/** Whether somebody may use a command. The streamer always may. Throws when Twitch has to say it and doesn't answer. */
+export async function mayUse(command: Command, person: CommandPerson, broadcasterId: string, twitch: TwitchFacts, now?: number): Promise<MayUse> {
+  if (person.platform === "discord") return mayUseInDiscord(command.discordWho, person, broadcasterId, twitch);
+  if (person.message.data.user.id === broadcasterId) return "yes";
+  const { allowed } = await checkAudience(command.twitchWho, person.message, twitch, now);
+  return allowed ? "yes" : "no";
+}
