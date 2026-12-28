@@ -11,7 +11,7 @@ import type { AssetListing, MediaResult } from "@/types/media";
 const failed = (error: string): MediaResult => ({ data: null, error });
 
 /** At least one part, so a move of only folders still goes out. */
-function inParts(ids: string[]): string[][] {
+export function inParts(ids: string[]): string[][] {
   const parts: string[][] = [];
   for (let i = 0; i === 0 || i < ids.length; i += MAX_ASSETS_PER_CALL) parts.push(ids.slice(i, i + MAX_ASSETS_PER_CALL));
   return parts;

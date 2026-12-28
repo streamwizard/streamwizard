@@ -9699,6 +9699,17 @@ export type Database = {
         Returns: boolean
       }
       upsert_user_row: { Args: { p_user_id: string }; Returns: undefined }
+      user_asset_uses: {
+        Args: { p_asset_ids: string[]; p_user_id: string }
+        Returns: {
+          asset_ids: string[]
+          guild_id: string
+          id: string
+          kind: string
+          name: string
+          server_name: string
+        }[]
+      }
       user_owns_channel: { Args: { channel_id: string }; Returns: boolean }
       workflow_limits_for_user: {
         Args: { p_user_id: string }

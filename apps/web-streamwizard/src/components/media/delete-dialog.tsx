@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -17,11 +18,15 @@ interface DeleteDialogProps {
   title: string;
   description: string;
   action: string;
+  /** More to know before deciding, below the description. */
+  children?: ReactNode;
+  /** While that is still loading: too early to decide. */
+  waiting?: boolean;
   onDelete: () => Promise<void>;
   onClose: () => void;
 }
 
-export function DeleteDialog({ title, description, action, onDelete, onClose }: DeleteDialogProps) {
+export function DeleteDialog({ title, description, action, children, waiting = false, onDelete, onClose }: DeleteDialogProps) {
   const [deleting, startDeleting] = useActionTransition();
   return (
     <AlertDialog open onOpenChange={(open) => !open && !deleting && onClose()}>
@@ -30,6 +35,7 @@ export function DeleteDialog({ title, description, action, onDelete, onClose }: 
           <AlertDialogTitle className="[overflow-wrap:anywhere]">{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
+        {children}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={deleting} className="h-11 md:h-9">
             Cancel
@@ -38,7 +44,7 @@ export function DeleteDialog({ title, description, action, onDelete, onClose }: 
           <Button
             variant="destructive"
             className="h-11 md:h-9"
-            disabled={deleting}
+            disabled={deleting || waiting}
             onClick={() =>
               startDeleting(async () => {
                 await onDelete();

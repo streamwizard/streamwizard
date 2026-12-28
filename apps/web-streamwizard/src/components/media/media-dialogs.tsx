@@ -2,11 +2,12 @@
 
 import { toast } from "sonner";
 import { DeleteDialog } from "@/components/media/delete-dialog";
+import { DeleteFilesDialog } from "@/components/media/delete-files-dialog";
 import type { MediaDialog } from "@/components/media/media-actions";
 import { MoveDialog } from "@/components/media/move-dialog";
 import { NameDialog } from "@/components/media/name-dialog";
 import type { useMediaLibrary } from "@/hooks/media/use-media-library";
-import { countOf, withoutExtension, type MediaMove } from "@/lib/media/library";
+import { withoutExtension, type MediaMove } from "@/lib/media/library";
 import type { AssetListing } from "@/types/media";
 
 interface MediaDialogsProps {
@@ -88,13 +89,10 @@ export function MediaDialogs({ dialog, library, listing, onMove, onFolderDeleted
         />
       );
     case "delete-files": {
-      const [first] = dialog.files;
       const one = dialog.files.length === 1;
       return (
-        <DeleteDialog
-          title={one && first ? `Delete ${first.file_name}?` : `Delete ${countOf(dialog.files.length, "file")}?`}
-          description={`Overlays, workflows and Discord messages that use ${one ? "it" : "them"} will lose ${one ? "it" : "them"}. This can't be undone.`}
-          action={one ? "Delete file" : "Delete files"}
+        <DeleteFilesDialog
+          files={dialog.files}
           onDelete={async () => tell(await library.deleteFiles(dialog.files.map((file) => file.id)), one ? "File deleted" : "Files deleted")}
           onClose={onClose}
         />

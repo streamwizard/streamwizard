@@ -24,5 +24,13 @@ export interface AssetListing {
   quota_bytes: number;
 }
 
+/** One place that uses files of the library. */
+export interface MediaUse {
+  kind: "overlay" | "widget" | "workflow" | "discord";
+  name: string;
+  href: string;
+  assetIds: string[];
+}
+
 /** What every action that changes the library answers with. A change that went through partly has both. */
 export type MediaResult = { data: AssetListing | null; error: string | null };
