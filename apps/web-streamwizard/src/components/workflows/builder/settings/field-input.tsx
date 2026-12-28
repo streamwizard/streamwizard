@@ -267,7 +267,7 @@ export function FieldInput({ id, field, value, hasIssue = false, onChange, onUpd
     case "condition":
       return <ConditionField value={value} onChange={(next: Condition) => onChange(next)} />;
     case "audience":
-      return <AudienceField id={id} value={value} onUpdate={(change) => onUpdate((now) => change(readAudience(now)))} />;
+      return <AudienceField value={value} onUpdate={(change) => onUpdate((now) => change(readAudience(now)))} />;
     case "cooldown":
       return <CooldownField id={id} value={value} onChange={onChange} />;
     case "overlay_player":

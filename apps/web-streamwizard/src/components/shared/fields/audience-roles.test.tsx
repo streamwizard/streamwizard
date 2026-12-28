@@ -10,7 +10,6 @@ const offered = (streamerAlways: boolean) => {
 };
 
 test("workflows offer every role there is, and commands all but the streamer, who always may", () => {
-  const roles = AUDIENCE_ROLES.filter((role) => role !== "everyone");
-  expect(offered(false)).toEqual(roles);
-  expect(offered(true)).toEqual(roles.filter((role) => role !== "broadcaster"));
+  expect(offered(false)).toEqual([...AUDIENCE_ROLES]);
+  expect(offered(true)).toEqual(AUDIENCE_ROLES.filter((role) => role !== "broadcaster"));
 });

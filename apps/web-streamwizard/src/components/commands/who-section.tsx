@@ -3,7 +3,7 @@
 import { Button, Switch } from "@repo/ui";
 import type { ReactNode } from "react";
 import { FaDiscord, FaTwitch } from "react-icons/fa";
-import { AudienceRoles, EveryoneSelect } from "@/components/shared/fields/audience-roles";
+import { AudienceRoles } from "@/components/shared/fields/audience-roles";
 import type { CommandDraft } from "@/lib/commands/draft";
 import { DISCORD_HOME } from "@/lib/discord/tabs";
 import type { CommandsPageData } from "@/server/commands/load";
@@ -20,33 +20,27 @@ type PlatformProps = {
   on: boolean;
   /** Left out when it is the only place there is. */
   onSwitch?(on: boolean): void;
-  everyone: boolean;
-  onEveryone(everyone: boolean): void;
-  /** "Only some people", and nobody is picked. */
+  /** Not everyone, and nobody is picked. */
   nobody: boolean;
   /** Picks which people. */
   children: ReactNode;
 };
 
-function Platform({ name, icon, on, onSwitch, everyone, onEveryone, nobody, children }: PlatformProps) {
+function Platform({ name, icon, on, onSwitch, nobody, children }: PlatformProps) {
   return (
-    <li className="space-y-4 p-3">
-      <div className="flex min-h-9 flex-wrap items-center gap-3">
+    <li className="space-y-3 p-4">
+      <div className="flex items-center gap-3">
         <h4 className="flex flex-1 items-center gap-2 text-sm font-medium">
           {icon}
           {name}
         </h4>
-        {on ? (
-          <EveryoneSelect label={`Who can use it on ${name}`} everyone={everyone} onChange={onEveryone} className="order-last sm:order-none sm:w-48" />
-        ) : (
-          <span className="text-muted-foreground text-sm">Off</span>
-        )}
+        {!on && <span className="text-muted-foreground text-sm">Off</span>}
         {onSwitch && (
           <Switch checked={on} onCheckedChange={onSwitch} aria-label={`Works on ${name}`} className="relative after:absolute after:-inset-x-1.5 after:-inset-y-3.5" />
         )}
       </div>
-      {on && !everyone && (
-        <div className="space-y-4">
+      {on && (
+        <div className="flex flex-col gap-4">
           {children}
           {nobody && <p className="text-muted-foreground text-sm">Nobody picked yet, so only you can use it.</p>}
         </div>
@@ -77,8 +71,6 @@ export function WhoSection({ draft, bot, discord, hasDiscord, twitchOnly, error,
           icon={TWITCH_ICON}
           on={draft.onTwitch}
           onSwitch={hasDiscord || !draft.onTwitch ? (onTwitch) => onUpdate((now) => ({ ...now, onTwitch })) : undefined}
-          everyone={twitchWho.roles.includes("everyone")}
-          onEveryone={(everyone) => onUpdate((now) => ({ ...now, twitchWho: { ...now.twitchWho, roles: everyone ? ["everyone"] : [] } }))}
           nobody={twitchWho.roles.every((role) => role === "broadcaster")}
         >
           <AudienceRoles streamerAlways audience={twitchWho} onUpdate={(change) => onUpdate((now) => ({ ...now, twitchWho: change(now.twitchWho) }))} />
@@ -89,15 +81,13 @@ export function WhoSection({ draft, bot, discord, hasDiscord, twitchOnly, error,
             icon={DISCORD_ICON}
             on={draft.onDiscord}
             onSwitch={(onDiscord) => onUpdate((now) => ({ ...now, onDiscord }))}
-            everyone={discordWho.everyone}
-            onEveryone={(everyone) => onUpdate((now) => ({ ...now, discordWho: { ...now.discordWho, everyone } }))}
-            nobody={discordWho.roleIds.length + discordWho.twitchRoles.length === 0}
+            nobody={!discordWho.everyone && discordWho.roleIds.length + discordWho.twitchRoles.length === 0}
           >
             <DiscordWho discord={discord} value={discordWho} onUpdate={(change) => onUpdate((now) => ({ ...now, discordWho: change(now.discordWho) }))} />
           </Platform>
         )}
         {bot === "add" && !twitchOnly && (
-          <li className="flex min-h-15 items-center gap-3 p-3">
+          <li className="flex items-center gap-3 p-4">
             <h4 className="flex flex-1 items-center gap-2 text-sm font-medium">
               {DISCORD_ICON} Discord
             </h4>
