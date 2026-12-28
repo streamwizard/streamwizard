@@ -3,18 +3,18 @@
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import {
-  createViewerStateDefinition,
   deleteViewerStateDefinition,
   raiseNegativeViewerStates,
   selectViewerStates,
   updateViewerStateDefinition,
 } from "@repo/supabase/queries/users/viewer-states";
-import { allowNegativeSchema, stateKeySchema, viewerListSchema, viewerRefSchema, viewerResetSchema, viewerValueSchema } from "@/schemas/values";
+import { stateKeySchema, viewerListSchema, viewerRefSchema, viewerSettingsSchema, viewerValueSchema } from "@/schemas/values";
 import { ActionError, toActionError, zodErrorMessage } from "@/lib/action-error";
 import { tryAuthContext } from "@/lib/auth";
-import { type NewValueInput, type NewValueResult, newValueError, readNewValue, SIGNED_OUT } from "@/lib/values/new-value";
+import { makeViewerValue } from "@/lib/values/make-value";
+import { type NewValueInput, type NewValueResult, newValueError, readNewValue, SIGNED_OUT, VALUE_LIMITS } from "@/lib/values/new-value";
 import { viewerValues } from "@/lib/values/services";
-import { BELOW_ZERO, isBelowZero, START_VALUES, typedLike } from "@/lib/values/typed";
+import { BELOW_ZERO, isBelowZero, typedLike } from "@/lib/values/typed";
 
 /** Saved values every viewer has their own of: making one, and each viewer's value. */
 
@@ -32,54 +32,30 @@ export async function createViewerValue(input: NewValueInput): Promise<NewValueR
   const read = await readNewValue(input);
   if (!read.ok) return { key: null, error: read.error };
   const { ctx, value } = read;
-  const { key, name, kind, allowNegative } = value;
   try {
-    const made = await createViewerStateDefinition(ctx.supabase, ctx.user.id, {
-      key,
-      label: name,
-      value_type: kind,
-      default_value: START_VALUES[kind],
-      reset_policy: "never",
-      allow_negative: allowNegative,
-    });
+    const existed = await makeViewerValue(ctx, value);
     revalidatePath(PATH);
-    return { key, existed: !made, error: null };
+    return { key: value.key, existed, error: null };
   } catch (error) {
-    return { key: null, error: toActionError(error, "values.viewer-create", newValueError(error, 20)) };
+    return { key: null, error: toActionError(error, "values.viewer-create", newValueError(error, VALUE_LIMITS.viewer)) };
   }
 }
 
-/** When every viewer starts over: never, or each new stream. */
-export async function setViewerReset(input: { key: string; resetPolicy: string }): Promise<Result> {
+/** When every viewer starts over, and "Can go below 0". With that off, every viewer who is below 0 now goes to 0. */
+export async function changeViewerSettings(input: { key: string; resetPolicy: string; allowNegative: boolean }): Promise<Result> {
   const ctx = await tryAuthContext();
   if (!ctx) return { success: false, error: SIGNED_OUT };
-  const parsed = viewerResetSchema.safeParse(input);
+  const parsed = viewerSettingsSchema.safeParse(input);
   if (!parsed.success) return { success: false, error: "Pick when it starts over." };
+  const { key, resetPolicy, allowNegative } = parsed.data;
   try {
-    const found = await updateViewerStateDefinition(ctx.supabase, ctx.user.id, parsed.data.key, { reset_policy: parsed.data.resetPolicy });
-    if (!found) throw new ActionError("That value doesn't exist anymore.");
-    revalidatePath(PATH);
-    return { success: true, error: null };
-  } catch (error) {
-    return { success: false, error: toActionError(error, "values.viewer-reset", "Couldn't save that. Try again in a minute.") };
-  }
-}
-
-/** "Can go below 0". Switched off, every viewer who is below 0 now goes to 0. */
-export async function setViewerAllowNegative(input: { key: string; allowNegative: boolean }): Promise<Result> {
-  const ctx = await tryAuthContext();
-  if (!ctx) return { success: false, error: SIGNED_OUT };
-  const parsed = allowNegativeSchema.safeParse(input);
-  if (!parsed.success) return { success: false, error: "That value doesn't exist anymore." };
-  const { key, allowNegative } = parsed.data;
-  try {
-    const found = await updateViewerStateDefinition(ctx.supabase, ctx.user.id, key, { allow_negative: allowNegative });
+    const found = await updateViewerStateDefinition(ctx.supabase, ctx.user.id, key, { reset_policy: resetPolicy, allow_negative: allowNegative });
     if (!found) throw new ActionError("That value doesn't exist anymore.");
     if (!allowNegative) await raiseNegativeViewerStates(supabaseAdmin, ctx.user.id, key);
     revalidatePath(PATH);
     return { success: true, error: null };
   } catch (error) {
-    return { success: false, error: toActionError(error, "values.viewer-negative", "Couldn't save that. Try again in a minute.") };
+    return { success: false, error: toActionError(error, "values.viewer-settings", "Couldn't save that. Try again in a minute.") };
   }
 }
 

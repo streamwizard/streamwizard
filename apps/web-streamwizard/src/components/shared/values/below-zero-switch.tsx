@@ -1,21 +1,22 @@
 "use client";
 
-import { Switch } from "@repo/ui";
+import { Label, Switch } from "@repo/ui";
 
 type BelowZeroSwitchProps = {
-  /** The value's name, for screen readers when several are on the page. */
-  name?: string;
+  id: string;
   checked: boolean;
-  disabled?: boolean;
   onChange(allowNegative: boolean): void;
 };
 
 /** "Can go below 0": off, a number stops at 0. */
-export function BelowZeroSwitch({ name, checked, disabled, onChange }: BelowZeroSwitchProps) {
+export function BelowZeroSwitch({ id, checked, onChange }: BelowZeroSwitchProps) {
   return (
-    <label className="flex shrink-0 items-center gap-2 text-sm">
-      <Switch checked={checked} disabled={disabled} aria-label={name ? `${name} can go below 0` : "Can go below 0"} onCheckedChange={onChange} />
-      Can go below 0
-    </label>
+    <div className="flex items-center justify-between gap-4">
+      <div className="space-y-0.5">
+        <Label htmlFor={id}>Can go below 0</Label>
+        <p className="text-muted-foreground text-sm">Off: it stops at 0.</p>
+      </div>
+      <Switch id={id} checked={checked} onCheckedChange={onChange} />
+    </div>
   );
 }

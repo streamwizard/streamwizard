@@ -66,18 +66,20 @@ export function SavedValueField({ id, scope, value, canCreate, onlyNumbers, onCh
         />
       )}
       {showForm && (
-        <NewValueForm
-          id={options.length === 0 ? id : `${id}-new`}
-          scope={scope}
-          autoFocus={making}
-          onCancel={options.length > 0 ? () => setMaking(false) : undefined}
-          onCreated={(key, kind) => {
-            setMaking(false);
-            onChange(key, kind ? KIND_OF[kind] : kindOf(key));
-            // The lists come from the page; reload them so the new value shows everywhere.
-            router.refresh();
-          }}
-        />
+        <div className="bg-muted/40 rounded-lg border p-3">
+          <NewValueForm
+            id={options.length === 0 ? id : `${id}-new`}
+            scope={scope}
+            autoFocus={making}
+            onCancel={options.length > 0 ? () => setMaking(false) : undefined}
+            onCreated={(key, kind) => {
+              setMaking(false);
+              onChange(key, kind ? KIND_OF[kind] : kindOf(key));
+              // The lists come from the page; reload them so the new value shows everywhere.
+              router.refresh();
+            }}
+          />
+        </div>
       )}
     </div>
   );

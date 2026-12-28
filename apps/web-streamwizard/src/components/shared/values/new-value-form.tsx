@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Input } from "@repo/ui";
+import { Button, Input, Label, ToggleGroup, ToggleGroupItem } from "@repo/ui";
 import { useState } from "react";
 import { toast } from "sonner";
 import { createChannelValue } from "@/actions/values/channel";
@@ -9,9 +9,9 @@ import { useActionTransition } from "@/hooks/use-action-transition";
 import { BelowZeroSwitch } from "./below-zero-switch";
 
 const KINDS = [
-  { value: "number", label: "Number", like: { channel: "Deaths", viewer: "Points" } },
-  { value: "text", label: "Text", like: { channel: "Current game", viewer: "Favourite game" } },
-  { value: "boolean", label: "Yes/no", like: { channel: "Giveaway open", viewer: "Got a welcome" } },
+  { value: "number", label: "Number", help: "Counts up and down.", like: { channel: "Deaths", viewer: "Points" } },
+  { value: "text", label: "Text", help: "A word or a sentence.", like: { channel: "Current game", viewer: "Favorite game" } },
+  { value: "boolean", label: "Yes or no", help: "Something that is on or off.", like: { channel: "Giveaway open", viewer: "Got a welcome" } },
 ] as const;
 
 export type NewValueKind = (typeof KINDS)[number]["value"];
@@ -37,6 +37,7 @@ export function NewValueForm({ id, scope, autoFocus, onCreated, onCancel }: NewV
   const [allowNegative, setAllowNegative] = useState(false);
   const [pending, startTransition] = useActionTransition();
   const ready = name.trim() !== "" && !pending;
+  const chosen = KINDS.find((option) => option.value === kind) ?? KINDS[0];
 
   const create = () =>
     startTransition(async () => {
@@ -52,47 +53,54 @@ export function NewValueForm({ id, scope, autoFocus, onCreated, onCancel }: NewV
     });
 
   return (
-    <div className="bg-muted/40 space-y-3 rounded-lg border p-3">
-      <Input
-        id={id}
-        value={name}
-        maxLength={60}
-        autoFocus={autoFocus}
-        aria-label="Name"
-        placeholder={`Give it a name, like ${KINDS.find((option) => option.value === kind)?.like[scope]}`}
-        onChange={(e) => setName(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key !== "Enter") return;
-          e.preventDefault();
-          if (ready) create();
-        }}
-      />
-      {kind === "number" && <BelowZeroSwitch checked={allowNegative} onChange={setAllowNegative} />}
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex gap-1" role="group" aria-label="What it holds">
+    <div className="space-y-4">
+      <div className="space-y-1.5">
+        <Label htmlFor={id}>Name</Label>
+        <Input
+          id={id}
+          className="h-11 md:h-9"
+          value={name}
+          maxLength={60}
+          autoFocus={autoFocus}
+          autoComplete="off"
+          placeholder={`Like ${chosen.like[scope]}`}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter") return;
+            e.preventDefault();
+            if (ready) create();
+          }}
+        />
+      </div>
+      <div className="space-y-1.5">
+        <Label id={`${id}-kind`}>What does it hold?</Label>
+        <ToggleGroup
+          type="single"
+          variant="outline"
+          className="w-full"
+          aria-labelledby={`${id}-kind`}
+          value={kind}
+          // Pressing the chosen one again gives "", and one is always chosen.
+          onValueChange={(next) => next && setKind(next as NewValueKind)}
+        >
           {KINDS.map((option) => (
-            <Button
-              key={option.value}
-              type="button"
-              size="sm"
-              variant={kind === option.value ? "default" : "outline"}
-              aria-pressed={kind === option.value}
-              onClick={() => setKind(option.value)}
-            >
+            <ToggleGroupItem key={option.value} value={option.value} className="h-11 flex-1 md:h-9">
               {option.label}
-            </Button>
+            </ToggleGroupItem>
           ))}
-        </div>
-        <div className="ml-auto flex gap-1">
-          {onCancel && (
-            <Button type="button" size="sm" variant="ghost" onClick={onCancel}>
-              Cancel
-            </Button>
-          )}
-          <Button type="button" size="sm" disabled={!ready} onClick={create}>
-            Make it
+        </ToggleGroup>
+        <p className="text-muted-foreground text-sm">{chosen.help}</p>
+      </div>
+      {kind === "number" && <BelowZeroSwitch id={`${id}-below-zero`} checked={allowNegative} onChange={setAllowNegative} />}
+      <div className="flex justify-end gap-2">
+        {onCancel && (
+          <Button type="button" variant="ghost" className="h-11 md:h-9" onClick={onCancel}>
+            Cancel
           </Button>
-        </div>
+        )}
+        <Button type="button" className="h-11 md:h-9" disabled={!ready} onClick={create}>
+          {pending ? "Making it…" : "Make value"}
+        </Button>
       </div>
     </div>
   );

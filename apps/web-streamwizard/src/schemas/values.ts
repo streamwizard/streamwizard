@@ -16,13 +16,18 @@ export const newValueSchema = z
   .transform((v) => ({ ...v, key: valueKey(v.name) }))
   .refine((v) => v.key !== "", { message: "Use at least one letter (a to z) or number in the name.", path: ["name"] });
 
-export const channelValueSchema = z.object({ key: stateKeySchema, value: z.string().max(2000) });
+/** A change to a channel value: what it is now, its settings, or both. What's left out stays. */
+export const channelChangeSchema = z.object({
+  key: stateKeySchema,
+  value: z.string().max(2000, "Keep it under 2000 characters.").optional(),
+  resetPolicy: z.enum(["never", "stream", "daily"]).optional(),
+  allowNegative: z.boolean().optional(),
+});
 
-export const channelResetSchema = z.object({ key: stateKeySchema, resetPolicy: z.enum(["never", "stream", "daily"]) });
+/** One step up or down, from the - and + of a counter. */
+export const channelStepSchema = z.object({ key: stateKeySchema, by: z.union([z.literal(1), z.literal(-1)]) });
 
-export const viewerResetSchema = z.object({ key: stateKeySchema, resetPolicy: z.enum(["never", "stream"]) });
-
-export const allowNegativeSchema = z.object({ key: stateKeySchema, allowNegative: z.boolean() });
+export const viewerSettingsSchema = z.object({ key: stateKeySchema, resetPolicy: z.enum(["never", "stream"]), allowNegative: z.boolean() });
 
 const viewerIdSchema = z.string().regex(/^\d{1,20}$/, "That viewer doesn't exist.");
 

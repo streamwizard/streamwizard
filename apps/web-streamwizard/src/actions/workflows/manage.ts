@@ -12,6 +12,7 @@ import { getTemplate } from "@repo/workflows/templates/templates";
 import { ActionError, toActionError } from "@/lib/action-error";
 import { tryAuthContext } from "@/lib/auth";
 import { track } from "@/lib/tracking/track";
+import { makeTemplateValues } from "@/lib/values/make-value";
 import { loadWorkflowLimits } from "@/lib/workflows/limits";
 import { blockedReason, checkWorkflow, DISCORD_SILENT, notifyWorkflowChanged, onLimitRefusal, persistWorkflow } from "@/lib/workflows/persist";
 import { firstPlayerId, ownTimeZone, SIGNED_OUT } from "@/lib/workflows/new-workflow";
@@ -89,6 +90,7 @@ export async function createWorkflowFromTemplate(slug: string, timeZone: string)
 
   try {
     const overlayItemId = template.needsOverlayPlayer ? await firstPlayerId(ctx) : null;
+    await makeTemplateValues(ctx, template.values);
     const saved = await persistWorkflow(ctx, {
       target: { source: "template", template: template.slug },
       name: template.name,

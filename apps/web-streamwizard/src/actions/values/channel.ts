@@ -1,13 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import type { UserStateDefinition } from "@repo/user-state";
-import { allowNegativeSchema, channelResetSchema, channelValueSchema, stateKeySchema } from "@/schemas/values";
+import { channelChangeSchema, channelStepSchema, stateKeySchema } from "@/schemas/values";
 import { ActionError, toActionError, zodErrorMessage } from "@/lib/action-error";
-import { type AuthContext, tryAuthContext } from "@/lib/auth";
-import { type NewValueInput, type NewValueResult, newValueError, readNewValue, SIGNED_OUT } from "@/lib/values/new-value";
+import { tryAuthContext } from "@/lib/auth";
+import { makeChannelValue } from "@/lib/values/make-value";
+import { type NewValueInput, type NewValueResult, newValueError, readNewValue, SIGNED_OUT, VALUE_LIMITS } from "@/lib/values/new-value";
 import { channelValues } from "@/lib/values/services";
-import { BELOW_ZERO, isBelowZero, START_VALUES, startValue, typedLike } from "@/lib/values/typed";
+import { BELOW_ZERO, isBelowZero, startValue, typedLike } from "@/lib/values/typed";
 
 /** The channel's saved values: the same ones widgets and workflow steps read and write. */
 
@@ -19,41 +19,62 @@ export async function createChannelValue(input: NewValueInput): Promise<NewValue
   const read = await readNewValue(input);
   if (!read.ok) return { key: null, error: read.error };
   const { ctx, value } = read;
-  const { key, kind, allowNegative } = value;
   try {
-    const service = channelValues(ctx.supabase);
-    const start = START_VALUES[kind];
-    // The settings go first, so the value never exists without its rule. A value that's there keeps its own.
-    const existed = (await service.get(ctx.user.id, key)) !== null;
-    if (!existed) {
-      await service.defineState(ctx.user.id, key, { resetPolicy: "never", resetValue: start, allowNegative: kind !== "number" || allowNegative });
-    }
-    await service.createIfMissing(ctx.user.id, key, start);
+    const existed = await makeChannelValue(ctx, value);
     revalidatePath(PATH);
-    return { key, existed, error: null };
+    return { key: value.key, existed, error: null };
   } catch (error) {
-    return { key: null, error: toActionError(error, "values.channel-create", newValueError(error, 200)) };
+    return { key: null, error: toActionError(error, "values.channel-create", newValueError(error, VALUE_LIMITS.channel)) };
   }
 }
 
-export async function setChannelValue(input: { key: string; value: string }): Promise<Result> {
+type ChannelChange = { key: string; value?: string; resetPolicy?: string; allowNegative?: boolean };
+
+/** Changes what a value is now, its settings, or both. Everything is checked before anything is saved. */
+export async function changeChannelValue(input: ChannelChange): Promise<Result> {
   const ctx = await tryAuthContext();
   if (!ctx) return { success: false, error: SIGNED_OUT };
-  const parsed = channelValueSchema.safeParse(input);
+  const parsed = channelChangeSchema.safeParse(input);
   if (!parsed.success) return { success: false, error: zodErrorMessage(parsed.error, "Check the value.") };
+  const { key, value, resetPolicy, allowNegative } = parsed.data;
   try {
     const service = channelValues(ctx.supabase);
-    const typed = typedLike(await service.get(ctx.user.id, parsed.data.key), parsed.data.value);
-    if (!typed.ok) throw new ActionError(typed.message);
-    if (isBelowZero(typed.value)) {
-      const settings = (await service.getDefinitions(ctx.user.id)).find((d) => d.key === parsed.data.key);
-      if (settings && !settings.allowNegative) throw new ActionError(BELOW_ZERO);
+    const [current, definitions] = await Promise.all([service.get(ctx.user.id, key), service.getDefinitions(ctx.user.id)]);
+    const saved = definitions.find((definition) => definition.key === key);
+    const typed = value === undefined ? null : typedLike(current, value);
+    if (typed && !typed.ok) throw new ActionError(typed.message);
+    if (typed && isBelowZero(typed.value) && !(allowNegative ?? saved?.allowNegative ?? true)) throw new ActionError(BELOW_ZERO);
+
+    if (resetPolicy !== undefined || allowNegative !== undefined) {
+      await service.defineState(ctx.user.id, key, {
+        resetPolicy: resetPolicy ?? saved?.resetPolicy ?? "never",
+        resetValue: startValue(current, saved?.resetValue),
+        resetGraceSeconds: saved?.resetGraceSeconds,
+        allowNegative: allowNegative ?? saved?.allowNegative,
+      });
     }
-    await service.set(ctx.user.id, parsed.data.key, typed.value);
+    if (typed) await service.set(ctx.user.id, key, typed.value);
+    // Adding nothing saves it again under the new rule, also when a workflow took it below 0 a moment ago.
+    else if (allowNegative === false && typeof current === "number") await service.increment(ctx.user.id, key, 0);
     revalidatePath(PATH);
     return { success: true, error: null };
   } catch (error) {
-    return { success: false, error: toActionError(error, "values.channel-set", "Couldn't save that value. Try again in a minute.") };
+    return { success: false, error: toActionError(error, "values.channel-change", "Couldn't save that. Try again in a minute.") };
+  }
+}
+
+/** The - and + of a counter. Adds to what it is right now, so a !death in chat at the same moment still counts. */
+export async function stepChannelValue(input: { key: string; by: 1 | -1 }): Promise<Result> {
+  const ctx = await tryAuthContext();
+  if (!ctx) return { success: false, error: SIGNED_OUT };
+  const parsed = channelStepSchema.safeParse(input);
+  if (!parsed.success) return { success: false, error: "That value doesn't exist." };
+  try {
+    await channelValues(ctx.supabase).increment(ctx.user.id, parsed.data.key, parsed.data.by);
+    revalidatePath(PATH);
+    return { success: true, error: null };
+  } catch (error) {
+    return { success: false, error: toActionError(error, "values.channel-step", "Couldn't save that. Try again in a minute.") };
   }
 }
 
@@ -69,52 +90,5 @@ export async function deleteChannelValue(key: string): Promise<Result> {
     return { success: true, error: null };
   } catch (error) {
     return { success: false, error: toActionError(error, "values.channel-delete", "Couldn't remove that value. Try again in a minute.") };
-  }
-}
-
-/** Saves some of a value's settings and keeps the others. Returns the value as it is now. */
-async function changeSettings(ctx: AuthContext, key: string, change: Partial<Pick<UserStateDefinition, "resetPolicy" | "allowNegative">>): Promise<unknown> {
-  const service = channelValues(ctx.supabase);
-  const [current, definitions] = await Promise.all([service.get(ctx.user.id, key), service.getDefinitions(ctx.user.id)]);
-  const saved = definitions.find((definition) => definition.key === key);
-  await service.defineState(ctx.user.id, key, {
-    resetPolicy: change.resetPolicy ?? saved?.resetPolicy ?? "never",
-    resetValue: startValue(current, saved?.resetValue),
-    resetGraceSeconds: saved?.resetGraceSeconds,
-    allowNegative: change.allowNegative ?? saved?.allowNegative,
-  });
-  return current;
-}
-
-/** When a value goes back to empty: never, each new stream, or each day (UTC). */
-export async function setChannelReset(input: { key: string; resetPolicy: string }): Promise<Result> {
-  const ctx = await tryAuthContext();
-  if (!ctx) return { success: false, error: SIGNED_OUT };
-  const parsed = channelResetSchema.safeParse(input);
-  if (!parsed.success) return { success: false, error: "Pick when it resets." };
-  try {
-    await changeSettings(ctx, parsed.data.key, { resetPolicy: parsed.data.resetPolicy });
-    revalidatePath(PATH);
-    return { success: true, error: null };
-  } catch (error) {
-    return { success: false, error: toActionError(error, "values.channel-reset", "Couldn't save that. Try again in a minute.") };
-  }
-}
-
-/** "Can go below 0". Switched off, a value that is below 0 now goes to 0. */
-export async function setChannelAllowNegative(input: { key: string; allowNegative: boolean }): Promise<Result> {
-  const ctx = await tryAuthContext();
-  if (!ctx) return { success: false, error: SIGNED_OUT };
-  const parsed = allowNegativeSchema.safeParse(input);
-  if (!parsed.success) return { success: false, error: "That value doesn't exist." };
-  const { key, allowNegative } = parsed.data;
-  try {
-    const current = await changeSettings(ctx, key, { allowNegative });
-    // Adding nothing saves it again under the new rule, also when a workflow took it below 0 a moment ago.
-    if (!allowNegative && typeof current === "number") await channelValues(ctx.supabase).increment(ctx.user.id, key, 0);
-    revalidatePath(PATH);
-    return { success: true, error: null };
-  } catch (error) {
-    return { success: false, error: toActionError(error, "values.channel-negative", "Couldn't save that. Try again in a minute.") };
   }
 }

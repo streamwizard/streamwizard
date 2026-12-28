@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { validateDefinition } from "../definition/validate";
+import { valueKey } from "../catalog/state";
+import { savedValuesUsed } from "../try-it-preview";
 import { getTemplate, WORKFLOW_TEMPLATES } from "./templates";
 
 const PLAYER = "0f6b7a52-3c1d-4e8f-9a2b-6c5d4e3f2a1b";
@@ -14,6 +16,17 @@ describe("workflow templates", () => {
     for (const template of WORKFLOW_TEMPLATES.filter((t) => !t.needsMedia)) {
       const result = validateDefinition(template.build({ overlayItemId: PLAYER }), { maxSteps: 20 });
       expect({ slug: template.slug, issues: result.issues }).toEqual({ slug: template.slug, issues: [] });
+    }
+  });
+
+  test("a template lists every saved value its steps use", () => {
+    for (const template of WORKFLOW_TEMPLATES) {
+      const keys = (scope: string) => (template.values ?? []).filter((v) => v.scope === scope).map((v) => valueKey(v.name));
+      expect({ slug: template.slug, ...savedValuesUsed(template.build({ overlayItemId: PLAYER })) }).toEqual({
+        slug: template.slug,
+        channel: keys("channel"),
+        viewer: keys("viewer"),
+      });
     }
   });
 

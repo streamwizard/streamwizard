@@ -1,90 +1,114 @@
 "use client";
 
-import { Button, Card, NativeSelect, NativeSelectOption } from "@repo/ui";
+import { Button, Card, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@repo/ui";
 import { valueName } from "@repo/workflows/catalog/state";
 import type { ValueKind } from "@repo/workflows/definition/saved-values";
-import { ChevronDown, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { ChevronDown } from "lucide-react";
+import { type FormEvent, useId, useState } from "react";
 import { toast } from "sonner";
-import { deleteViewerKey, setViewerAllowNegative, setViewerReset } from "@/actions/values/viewer";
+import { changeViewerSettings, deleteViewerKey } from "@/actions/values/viewer";
 import { BelowZeroSwitch } from "@/components/shared/values/below-zero-switch";
-import { NewValueForm } from "@/components/shared/values/new-value-form";
 import { useActionTransition } from "@/hooks/use-action-transition";
+import { cn } from "@/lib/utils";
+import type { UsedIn } from "@/lib/values/used-in";
+import { ResetSelect } from "./reset-select";
+import { ValueRow } from "./value-row";
 import { ViewerList } from "./viewer-list";
 
-export type ViewerKeyItem = { key: string; label: string; kind: ValueKind; allowNegative: boolean; resetPolicy: "never" | "stream" };
+export type ViewerKeyItem = {
+  key: string;
+  label: string;
+  kind: ValueKind;
+  allowNegative: boolean;
+  resetPolicy: "never" | "stream";
+  usedIn: UsedIn;
+};
 
-const MAX_VIEWER_KEYS = 20;
+const RESETS = ["never", "stream"] as const;
 
-function KeyRow({ item }: { item: ViewerKeyItem }) {
-  const [open, setOpen] = useState(false);
+function SettingsForm({ item, onDone }: { item: ViewerKeyItem; onDone(): void }) {
+  const id = useId();
+  const [resetPolicy, setResetPolicy] = useState<"never" | "stream">(item.resetPolicy);
+  const [allowNegative, setAllowNegative] = useState(item.allowNegative);
   const [pending, startTransition] = useActionTransition();
-  const name = item.label || valueName(item.key);
-  const run = (action: () => Promise<{ error: string | null }>) =>
+  const save = (event: FormEvent) => {
+    event.preventDefault();
     startTransition(async () => {
-      const { error } = await action();
+      const { error } = await changeViewerSettings({ key: item.key, resetPolicy, allowNegative });
       if (error) toast.error(error);
+      else onDone();
     });
+  };
 
   return (
-    <div className="py-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className="flex min-w-40 flex-1 items-center gap-2 text-left" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${open ? "" : "-rotate-90"}`} />
-          <span className="truncate text-sm font-medium">{name}</span>
-        </button>
-        {item.kind === "number" && (
-          <BelowZeroSwitch
-            name={name}
-            checked={item.allowNegative}
-            disabled={pending}
-            onChange={(allowNegative) =>
-              (allowNegative || window.confirm(`Stop ${name} at 0? Every viewer below 0 goes to 0, and you can't undo that.`)) &&
-              run(() => setViewerAllowNegative({ key: item.key, allowNegative }))
-            }
-          />
-        )}
-        <NativeSelect
-          className="w-48"
-          value={item.resetPolicy}
-          disabled={pending}
-          aria-label={`When ${name} starts over`}
-          onChange={(e) => run(() => setViewerReset({ key: item.key, resetPolicy: e.target.value }))}
-        >
-          <NativeSelectOption value="never">Keeps going</NativeSelectOption>
-          <NativeSelectOption value="stream">Starts over each stream</NativeSelectOption>
-        </NativeSelect>
-        <Button
-          variant="ghost"
-          size="icon"
-          disabled={pending}
-          aria-label={`Delete ${name}`}
-          onClick={() => window.confirm(`Delete ${name}? Every viewer loses theirs.`) && run(() => deleteViewerKey(item.key))}
-        >
-          <Trash2 className="h-4 w-4" />
+    <form onSubmit={save} className="space-y-4">
+      <ResetSelect<"never" | "stream"> id={`${id}-reset`} value={resetPolicy} choices={RESETS} onChange={setResetPolicy} />
+      {resetPolicy === "stream" && item.resetPolicy !== "stream" && <p className="text-sm">Every viewer loses what they have when your next stream starts.</p>}
+      {item.kind === "number" && <BelowZeroSwitch id={`${id}-below-zero`} checked={allowNegative} onChange={setAllowNegative} />}
+      {item.allowNegative && !allowNegative && <p className="text-sm">Saving puts every viewer who is below 0 at 0. You can&apos;t undo that.</p>}
+      <DialogFooter>
+        <Button type="button" variant="ghost" className="h-11 md:h-9" onClick={onDone}>
+          Cancel
         </Button>
-      </div>
-      {open && <ViewerList key={String(item.allowNegative)} valueKey={item.key} kind={item.kind} />}
-    </div>
+        <Button type="submit" className="h-11 md:h-9" disabled={pending}>
+          {pending ? "Saving…" : "Save"}
+        </Button>
+      </DialogFooter>
+    </form>
   );
 }
 
-/** The values every viewer has their own of, each with its viewers, and a form for a new one. */
+function KeyRow({ item }: { item: ViewerKeyItem }) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [, startTransition] = useActionTransition();
+  const name = item.label || valueName(item.key);
+  const remove = () =>
+    startTransition(async () => {
+      const { error } = await deleteViewerKey(item.key);
+      if (error) toast.error(error);
+      else toast.success(`${name} deleted`);
+    });
+
+  return (
+    <ValueRow
+      name={name}
+      resetPolicy={item.resetPolicy}
+      usedIn={item.usedIn}
+      deleteText={`Every viewer loses theirs.${item.usedIn.length > 0 ? ` ${item.usedIn[0]?.name} uses it and stops working.` : ""}`}
+      onEdit={() => setEditing(true)}
+      onDelete={remove}
+      control={
+        <Button variant="outline" size="sm" className="h-11 md:h-8" aria-expanded={open} aria-controls={id} aria-label={`Viewers with ${name}`} onClick={() => setOpen(!open)}>
+          Viewers
+          <ChevronDown className={cn("transition-transform", open && "rotate-180")} aria-hidden />
+        </Button>
+      }
+    >
+      <div id={id}>{open && <ViewerList key={String(item.allowNegative)} valueKey={item.key} name={name} kind={item.kind} />}</div>
+      <Dialog open={editing} onOpenChange={setEditing}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="pr-6 leading-snug [overflow-wrap:anywhere]">{name}</DialogTitle>
+            <DialogDescription>Every viewer has their own.</DialogDescription>
+          </DialogHeader>
+          <SettingsForm item={item} onDone={() => setEditing(false)} />
+        </DialogContent>
+      </Dialog>
+    </ValueRow>
+  );
+}
+
+/** The values every viewer has their own of, each with its viewers. */
 export function ViewerValues({ items }: { items: ViewerKeyItem[] }) {
   return (
-    <Card className="space-y-3 p-4">
-      {items.length > 0 && (
-        <div className="divide-y">
-          {items.map((item) => (
-            <KeyRow key={item.key} item={item} />
-          ))}
-        </div>
-      )}
-      {items.length >= MAX_VIEWER_KEYS ? (
-        <p className="text-muted-foreground text-sm">You have {MAX_VIEWER_KEYS}, the most you can have. Delete one to make another.</p>
-      ) : (
-        <NewValueForm id="new-viewer-value" scope="viewer" />
-      )}
+    <Card className="gap-0 overflow-hidden py-0">
+      <ul className="divide-y">
+        {items.map((item) => (
+          <KeyRow key={item.key} item={item} />
+        ))}
+      </ul>
     </Card>
   );
 }
