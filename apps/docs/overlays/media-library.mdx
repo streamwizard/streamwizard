@@ -1,19 +1,25 @@
 ---
 title: "Media library"
-description: "Upload alert images, sounds, videos, and fonts once. Use them in any overlay or widget."
+description: "Upload alert images, sounds, videos, and fonts once, sort them into folders, and use them in any overlay or widget."
 ---
 
 **Dashboard → Media** is your storage for overlay files: alert images, sound
-effects, video loops, fonts, and Lottie animations. Upload once, pick them anywhere
-a widget asks for an image or sound.
+effects, video loops, fonts, and Lottie animations. Upload once, sort them into
+folders, and pick them anywhere a widget asks for an image or sound.
 
-<Frame caption="Your uploaded images, sounds and video.">
-  <img src="/images/overlays/media-library.png" alt="The media library page with its storage meter and upload area." />
+<Frame caption="Your folders on the left, the files in the open one on the right.">
+  <img src="/images/overlays/media-library.png" alt="The media library page with a list of folders, a storage meter and the files as cards." />
 </Frame>
 
 ## Uploading
 
-Drag files onto the page or click to browse. Supported:
+Drag files anywhere onto the page, or select **Upload files**. They land in the
+folder you have open. Drop them on a folder and they go in there instead.
+
+Got a whole folder on your computer? Drag it onto the page or select
+**Upload folder**. Its subfolders come along.
+
+Supported:
 
 - **Images**: PNG, JPEG, WebP, GIF, AVIF
 - **Audio**: MP3, WAV, OGG
@@ -22,6 +28,45 @@ Drag files onto the page or click to browse. Supported:
 - **Lottie**: JSON animations
 
 Up to 10MB per file. SVG is not supported.
+
+## Sorting files into folders
+
+Files keep the same URL wherever you put them. Moving one never breaks an
+overlay.
+
+<Steps>
+  <Step title="Make a folder">
+    Select **New folder** and give it a name. It's made inside the folder you
+    have open. You can put folders in folders.
+  </Step>
+  <Step title="Move files into it">
+    Drag a file onto the folder. To move more than one, tick their boxes first
+    and drag any of them.
+  </Step>
+</Steps>
+
+On a phone or with the keyboard, open the menu of a file or folder and select
+**Move to**. That menu also has **Rename** and **Delete**.
+
+<Note>
+Deleting a folder doesn't delete your files. Everything in it moves up one
+level.
+</Note>
+
+### Two ways to see your folders
+
+On a big screen your folders are in a list on the left. Hold a file over a
+closed folder and it opens. Rather have the full width for your files? Select
+**Show folders as cards**, and your folders sit above your files. Your browser
+remembers what you picked. Phones always show the cards.
+
+## Finding a file
+
+- **Search all folders** looks at the names of all your files and folders.
+- **All**, **Images**, **Sounds**, **Videos** and **More** show one type, from
+  the open folder and everything in it. Fonts and Lottie animations are under
+  **More**.
+- The sort menu has **Newest**, **Oldest**, **Name** and **Largest**.
 
 ## Which format to use
 
@@ -75,24 +120,28 @@ Lottie, so a Lottie file is for [custom widgets](/widgets/overview): use
 
 ## Storage limits
 
-The bar at the top shows what you're using. Every account gets 100MB, paid
+The bar above your files shows what you're using. Every account gets 100MB, paid
 plans included. Deleting a file frees its space right away.
 
 ## Using your files
 
 - **In widget settings**: an empty image or sound field shows **Add an image**
   or **Add a video**, which opens your library. A filled one offers
-  **Replace** and **Remove**. The picker only lists files of the kind that
-  field takes, so a sound never shows up in an image slot.
+  **Replace** and **Remove**. The picker has the same folders and search, and
+  only lists files of the kind that field takes, so a sound never shows up in
+  an image slot.
 - **In widget code**: the **Insert asset** button in the widget editor drops
   the file's URL at your cursor.
-- **Anywhere else**: every file has a **Copy URL** button. The URL is public,
+- **Anywhere else**: every file has **Copy URL** in its menu. The URL is public,
   so it works in OBS, on your overlay, or wherever you paste it.
 
 <Warning>
-Deleting a file breaks any overlay still pointing at it. Swap it out in the
-widget settings first.
+Deleting a file breaks any overlay, workflow or Discord message still pointing
+at it. Swap it out there first.
 </Warning>
+
+Renaming a file only changes the name you see in the library. Its URL stays the
+same.
 
 ## Why SVG isn't allowed
 
@@ -103,5 +152,5 @@ Export a PNG or WebP instead.
 ## What happens if you delete your account
 
 Your uploads go with it. Deleting your StreamWizard account removes every file
-in your media library, and that can't be undone. If you want to keep anything,
+and folder in your media library, and that can't be undone. If you want to keep anything,
 use **Copy URL** and download it first.
