@@ -15,6 +15,17 @@ describe("R2Storage.presignPut", () => {
   });
 });
 
+describe("R2Storage.presignDownload", () => {
+  it("saves the file under the given name, whatever is in it", async () => {
+    const url = new URL(await r2.presignDownload("assets/u/a/file.png", 'Größe "1"; (x).png', 60));
+    expect(url.pathname).toEndWith("/assets/u/a/file.png");
+    expect(url.searchParams.get("X-Amz-Expires")).toBe("60");
+    expect(url.searchParams.get("response-content-disposition")).toBe(
+      "attachment; filename=\"Gr__e__1____x_.png\"; filename*=UTF-8''Gr%C3%B6%C3%9Fe%20%221%22%3B%20%28x%29.png",
+    );
+  });
+});
+
 describe("R2Storage.getObject (S3 endpoint)", () => {
   it("returns the stored bytes", async () => {
     const stored = new Uint8Array([0, 255, 10, 13, 128]);

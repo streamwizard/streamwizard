@@ -32,9 +32,9 @@ export function MediaDialogs({ dialog, library, listing, onMove, onFolderDeleted
       return (
         <NameDialog
           title="New folder"
-          description="Files keep working wherever you put them."
-          action="Create folder"
-          onSave={(name) => library.createFolder(name, dialog.parentId)}
+          description={dialog.assetIds ? "The file goes right into it, and keeps working." : "Files keep working wherever you put them."}
+          action={dialog.assetIds ? "Create and move" : "Create folder"}
+          onSave={(name) => library.createFolder(name, dialog.parentId, dialog.assetIds)}
           onClose={onClose}
         />
       );

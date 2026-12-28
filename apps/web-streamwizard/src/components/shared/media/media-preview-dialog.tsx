@@ -1,6 +1,6 @@
 "use client";
 
-import { Copy, FileJson } from "lucide-react";
+import { Copy, Download, FileJson } from "lucide-react";
 import {
   Button,
   Dialog,
@@ -19,6 +19,7 @@ interface MediaPreviewDialogProps {
   asset: UserAsset | null;
   onOpenChange: (open: boolean) => void;
   onCopyUrl: (asset: UserAsset) => void;
+  onDownload: (asset: UserAsset) => void;
 }
 
 function FontPreview({ url }: { url: string }) {
@@ -60,7 +61,7 @@ function Preview({ asset }: { asset: UserAsset }) {
   );
 }
 
-export function MediaPreviewDialog({ asset, onOpenChange, onCopyUrl }: MediaPreviewDialogProps) {
+export function MediaPreviewDialog({ asset, onOpenChange, onCopyUrl, onDownload }: MediaPreviewDialogProps) {
   return (
     <Dialog open={asset !== null} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-2xl">
@@ -79,6 +80,10 @@ export function MediaPreviewDialog({ asset, onOpenChange, onCopyUrl }: MediaPrev
               <Button variant="outline" onClick={() => onCopyUrl(asset)}>
                 <Copy className="mr-2 h-4 w-4" />
                 Copy URL
+              </Button>
+              <Button variant="outline" onClick={() => onDownload(asset)}>
+                <Download className="mr-2 h-4 w-4" />
+                Download
               </Button>
             </DialogFooter>
           </>

@@ -61,13 +61,26 @@ export function useMediaLibrary(initial: AssetListing | null) {
     [run],
   );
 
+  /** With files, those go into the new folder. */
+  const createFolder = useCallback(
+    async (name: string, parentId: string | null, assetIds: string[] = []) => {
+      const { data, error } = await requestOrFail(() => createMediaFolder({ name, parentId }), failed);
+      if (data) setListing(data);
+      if (error || assetIds.length === 0) return error;
+      const made = data?.folders.find((folder) => folder.parent_folder_id === parentId && folder.name === name.trim());
+      const problem = made ? await run(() => moveMedia({ assetIds, folderIds: [], targetId: made.id })) : "";
+      return problem === null ? null : "The folder is there, but the move didn't work. Drag the file onto it instead.";
+    },
+    [run],
+  );
+
   return {
     listing,
     setListing,
     move,
     deleteFiles,
     reload: useCallback(() => run(listAssets), [run]),
-    createFolder: useCallback((name: string, parentId: string | null) => run(() => createMediaFolder({ name, parentId })), [run]),
+    createFolder,
     renameFolder: useCallback((folderId: string, name: string) => run(() => renameMediaFolder({ folderId, name })), [run]),
     deleteFolder: useCallback((folderId: string) => run(() => deleteMediaFolder({ folderId })), [run]),
     renameFile: useCallback((assetId: string, name: string) => run(() => renameAsset({ assetId, name })), [run]),

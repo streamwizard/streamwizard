@@ -1,6 +1,6 @@
 "use client";
 
-import { FolderInput, Trash2, X } from "lucide-react";
+import { Download, FolderInput, Trash2, X } from "lucide-react";
 import { Button, IconButton } from "@repo/ui";
 import { useMediaActions } from "@/components/media/media-actions";
 import { countOf } from "@/lib/media/library";
@@ -15,7 +15,7 @@ interface SelectionBarProps {
 
 /** What to do with the selected files. Stays in sight while scrolling. */
 export function SelectionBar({ files, onSelectAll, onClear }: SelectionBarProps) {
-  const { ask } = useMediaActions();
+  const { ask, download } = useMediaActions();
   const what = countOf(files.length, "file");
   return (
     <div
@@ -23,7 +23,7 @@ export function SelectionBar({ files, onSelectAll, onClear }: SelectionBarProps)
       aria-label="Selected files"
       className="sticky bottom-[calc(1rem+var(--cookie-banner-space,0px))] z-10 mx-auto flex w-full max-w-xl items-center gap-2 rounded-xl border bg-popover p-2 pl-4 text-popover-foreground shadow-lg"
     >
-      <p className="mr-auto text-sm font-medium tabular-nums" aria-live="polite">
+      <p className="mr-auto text-sm font-medium whitespace-nowrap tabular-nums" aria-live="polite">
         {files.length} selected
       </p>
       {onSelectAll && (
@@ -37,8 +37,11 @@ export function SelectionBar({ files, onSelectAll, onClear }: SelectionBarProps)
         className="h-11 md:h-8"
         onClick={() => ask({ kind: "move", move: { assetIds: files.map((file) => file.id), folderIds: [] }, what })}
       >
-        <FolderInput /> Move to
+        <FolderInput /> <span className="max-sm:sr-only">Move to</span>
       </Button>
+      <IconButton variant="ghost" label="Download selected files" onClick={() => download(files)}>
+        <Download />
+      </IconButton>
       <IconButton variant="ghost" label="Delete selected files" onClick={() => ask({ kind: "delete-files", files })}>
         <Trash2 />
       </IconButton>
