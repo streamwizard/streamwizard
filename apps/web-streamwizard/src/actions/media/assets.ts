@@ -5,6 +5,7 @@ import { reportError } from "@repo/sentry";
 import { ActionError, reportActionError, toActionError } from "@/lib/action-error";
 import type { R2Storage } from "@repo/storage";
 import { assetKey, isAssetKeyOf } from "@repo/storage/asset-key";
+import { assetUrl } from "@/lib/media/asset-url";
 import { getAssetsStorage } from "@/lib/media/assets-storage";
 import { getUserAssetQuotaMb } from "@repo/supabase/queries/subscriptions/subscriptions";
 import { createAdminClient } from "@repo/supabase/next/admin";
@@ -79,9 +80,10 @@ function getR2(): R2Storage {
   return r2;
 }
 
-function assetUrl(key: string): string {
-  if (!env.NEXT_PUBLIC_ASSET_CDN_URL) throw new ActionError("Media storage is not configured on this environment.");
-  return `${env.NEXT_PUBLIC_ASSET_CDN_URL.replace(/\/$/, "")}/${key}`;
+function requireAssetUrl(key: string): string {
+  const url = assetUrl(key);
+  if (!url) throw new ActionError("Media storage is not configured on this environment.");
+  return url;
 }
 
 function sanitizeFileName(name: string): string {
@@ -125,7 +127,7 @@ export async function listAssets(): Promise<{ data: AssetListing | null; error: 
           mime_type: row.mime_type,
           size_bytes: row.size_bytes,
           kind: row.kind as AssetKind,
-          url: assetUrl(row.key),
+          url: requireAssetUrl(row.key),
           created_at: row.created_at,
         })),
         used_bytes,
@@ -184,7 +186,7 @@ export async function createAssetUpload(input: {
     }
 
     const uploadUrl = await r2.presignPut(key, upload.mimeType, upload.sizeBytes, PRESIGN_EXPIRY_SECONDS);
-    return { data: { assetId, uploadUrl, url: assetUrl(key) }, error: null };
+    return { data: { assetId, uploadUrl, url: requireAssetUrl(key) }, error: null };
   } catch (err) {
     return { data: null, error: toActionError(err, "actions/assets", "Failed to start the upload.") };
   }

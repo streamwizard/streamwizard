@@ -5,41 +5,18 @@ import { Upload, Music, Video, FileJson, Trash2, Loader2, Copy, ImageIcon, Folde
 import { Button, Progress } from "@repo/ui";
 import { cn } from "@repo/ui";
 import { toast } from "sonner";
-import { confirmAssetUpload, createAssetUpload, deleteAsset } from "@/actions/media/assets";
+import { deleteAsset } from "@/actions/media/assets";
 import type { AssetListing, UserAsset } from "@/types/media";
-import { uploadMimeType, type AssetKind } from "@/lib/media/asset-mime";
+import type { AssetKind } from "@/lib/media/asset-mime";
 import { formatBytes } from "@/lib/format";
 import { filesFromDrop, partitionUploadable } from "@/lib/media/media-upload";
+import { uploadAsset } from "@/lib/media/upload-asset";
 import { MediaPreviewDialog } from "./media-preview-dialog";
 
 interface Uploading {
   id: string;
   name: string;
   progress: number;
-}
-
-// Browser PUTs straight to the presigned R2 URL; XHR gives real progress.
-function putToPresignedUrl(
-  url: string,
-  file: File,
-  mimeType: string,
-  onProgress: (percent: number) => void,
-): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("PUT", url);
-    // Has to match the type the URL was signed for.
-    xhr.setRequestHeader("Content-Type", mimeType);
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100));
-    };
-    xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) resolve();
-      else reject(new Error(`Upload failed (${xhr.status})`));
-    };
-    xhr.onerror = () => reject(new Error("Upload failed: network error"));
-    xhr.send(file);
-  });
 }
 
 function KindIcon({ asset }: { asset: UserAsset }) {
@@ -102,21 +79,10 @@ export function MediaLibrary({ initialListing, onSelect, kindFilter }: MediaLibr
       const id = crypto.randomUUID();
       setUploads((prev) => [...prev, { id, name: file.name, progress: 0 }]);
       try {
-        const mimeType = uploadMimeType(file);
-        const { data, error } = await createAssetUpload({
-          fileName: file.name,
-          mimeType,
-          sizeBytes: file.size,
-        });
-        if (error || !data) throw new Error(error ?? "Failed to start the upload.");
-
-        await putToPresignedUrl(data.uploadUrl, file, mimeType, (p) =>
+        const { listing: next } = await uploadAsset(file, (p) =>
           setUploads((prev) => prev.map((u) => (u.id === id ? { ...u, progress: p } : u))),
         );
-
-        const confirmed = await confirmAssetUpload(data.assetId);
-        if (confirmed.error || !confirmed.data) throw new Error(confirmed.error ?? "Failed to finish the upload.");
-        setListing(confirmed.data);
+        setListing(next);
         uploaded++;
         if (single) toast.success(`Uploaded ${file.name}`);
       } catch (err) {
@@ -129,7 +95,7 @@ export function MediaLibrary({ initialListing, onSelect, kindFilter }: MediaLibr
   }, []);
 
   const onDelete = useCallback(async (asset: UserAsset) => {
-    if (!window.confirm(`Delete ${asset.file_name}? Overlays using it will lose it.`)) return;
+    if (!window.confirm(`Delete ${asset.file_name}? Overlays, workflows and Discord messages using it will lose it.`)) return;
     const { data, error } = await deleteAsset(asset.id);
     if (error) {
       toast.error(error);
@@ -197,7 +163,7 @@ export function MediaLibrary({ initialListing, onSelect, kindFilter }: MediaLibr
             Drop files or a folder here, or click to browse
           </button>
           <p className="text-xs text-muted-foreground mt-1">
-            Images, sounds, videos, and fonts (.woff2, .woff) for your overlays. Up to 10MB per file.
+            Images, sounds, videos, and fonts (.woff2, .woff) for your overlays and Discord messages. Up to 10MB per file.
           </p>
           {!kindFilter || kindFilter.includes("font") ? (
             <p className="text-xs text-muted-foreground mt-1">
@@ -268,7 +234,7 @@ export function MediaLibrary({ initialListing, onSelect, kindFilter }: MediaLibr
           <ImageIcon className="h-8 w-8 text-muted-foreground" />
           <p className="text-sm font-medium">Nothing here yet</p>
           <p className="text-xs text-muted-foreground">
-            Upload alert images, sounds, or videos and use them in any overlay.
+            Upload images, sounds, or videos and use them in any overlay or Discord message.
           </p>
         </div>
       ) : (
