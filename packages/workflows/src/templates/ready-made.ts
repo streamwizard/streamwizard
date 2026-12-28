@@ -56,14 +56,14 @@ const isYes = (field: string): Condition => ({ all: [{ field, op: "eq", value: t
 const LOOK_AT_STREAM: Step = { type: "twitch.stream_now", config: {} };
 const LOOK_AT_VIEWER: Step = { type: "twitch.lookup_viewer", config: { userId: "{{ event.user.id }}" } };
 
-/** `!cmd add !rules Be nice`: a path for each first word, which does it and says what happened. */
+/** `!cmd add !rules Be nice`: a path for each first word, which does it and says so, or says why it couldn't. */
 function changeCommands(): WorkflowDefinition {
   const name = "{{ event.secondWord }}";
   const answer = "{{ event.afterSecondWord }}";
   const ways = [
-    { word: "add", label: "Add", config: { name, answer } },
-    { word: "edit", label: "Edit", config: { name, answer } },
-    { word: "remove", label: "Remove", config: { name } },
+    { word: "add", label: "Add", config: { name, answer }, done: `Added ${name}. You can use it within a minute.` },
+    { word: "edit", label: "Edit", config: { name, answer }, done: `Changed ${name}. Chat sees it within a minute.` },
+    { word: "remove", label: "Remove", config: { name }, done: `Removed ${name}. It stops within a minute.` },
   ];
   const typed = "!{{ event.command }}";
   return {
@@ -75,14 +75,21 @@ function changeCommands(): WorkflowDefinition {
         type: "flow.choose_path",
         config: { paths: ways.map(({ word, label }, i) => ({ id: `p${i + 1}`, name: label, when: { all: [{ field: "event.firstWord", op: "eq", value: word }] } })) },
       },
-      ...ways.flatMap(({ word, config }) => [{ id: word, type: `command.${word}`, config }, say(`${word}_tell`, `{{ steps.${word}.result }}`)]),
+      ...ways.flatMap(({ word, config, done }) => [
+        { id: word, type: `command.${word}`, config },
+        { id: `${word}_check`, type: "flow.condition", config: { when: isYes(`steps.${word}.done`) } },
+        say(`${word}_yes`, done),
+        say(`${word}_no`, `{{ steps.${word}.result }}`),
+      ]),
       say("help", `Type ${typed} add !name what it says, ${typed} edit !name what it says, or ${typed} remove !name`),
     ],
     edges: [
       { from: "trigger", to: "choose", kind: "next" },
       ...ways.flatMap(({ word }, i): WorkflowDefinition["edges"] => [
         { from: "choose", to: word, kind: `path:p${i + 1}` },
-        { from: word, to: `${word}_tell`, kind: "next" },
+        { from: word, to: `${word}_check`, kind: "next" },
+        { from: `${word}_check`, to: `${word}_yes`, kind: "yes" },
+        { from: `${word}_check`, to: `${word}_no`, kind: "no" },
       ]),
       { from: "choose", to: "help", kind: "otherwise" },
     ],
