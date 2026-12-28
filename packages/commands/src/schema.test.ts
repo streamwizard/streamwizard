@@ -33,10 +33,10 @@ test("it needs a platform and something to say", () => {
 
 const WORKFLOW = "00000000-0000-4000-8000-000000000001";
 
-test("one that starts a workflow needs no words, but does need the workflow to be on", () => {
+test("one that starts a workflow has no words, and needs the workflow to be on", () => {
   const starts = { answer: null, startsWorkflow: true };
   expect(problem({ ...starts, workflowId: WORKFLOW })).toBeUndefined();
-  expect(problem({ ...starts, workflowId: WORKFLOW, answer: "Hi" })).toBeUndefined();
+  expect(problem({ ...starts, workflowId: WORKFLOW, answer: "Hi" })).toContain("gives no answer");
   expect(problem({ ...starts, enabled: true })).toBe("Pick the workflow it starts.");
   expect(problem({ ...starts, enabled: false })).toBeUndefined();
   expect(problem({ ...starts, workflowId: WORKFLOW, builtin: "uptime" })).toContain("ready-made");

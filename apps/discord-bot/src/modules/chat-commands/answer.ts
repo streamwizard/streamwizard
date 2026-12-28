@@ -65,8 +65,8 @@ export async function runSlashCommand(interaction: ChatInputCommandInteraction):
   const work = runFor(found.server, found.command, interaction.member, use).then(
     (result) => {
       if (result.kind !== "answer") return { said: refusal(result), isAnswer: false };
-      // Discord wants an answer. When only the workflow says something, this one is for who used it.
-      if (result.start && !result.text) return { said: { content: DEFAULT_REPLY }, isAnswer: false };
+      // Discord wants an answer. The workflow says the rest, so this one is only for who used it.
+      if (result.start) return { said: { content: DEFAULT_REPLY }, isAnswer: false };
       return { said: { content: result.text || "Done." }, isAnswer: true };
     },
     (error: unknown) => {

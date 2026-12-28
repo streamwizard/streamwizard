@@ -52,6 +52,7 @@ export function createEditCommands(client: SupabaseClient<Database>, onChange: (
       onChange(userId);
       return `Removed !${name}.`;
     }
+    if (row.starts_workflow) return `!${name} starts a workflow. Change it on the dashboard.`;
     const parsed = CommandSchema.safeParse({ names: [name], answer: rest });
     if (!parsed.success) return parsed.error.issues[0]?.message ?? HOW;
     await updateChatCommand(client, userId, row.id, { answer: parsed.data.answer });

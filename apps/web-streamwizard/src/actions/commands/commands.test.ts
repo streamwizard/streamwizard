@@ -180,9 +180,9 @@ describe("the command of a template", () => {
   });
 
   test("takes the command a deleted workflow left behind, as they had set it", async () => {
-    rows = [rowOf(ID, { names: ["rip", "death"], answer: "Oof", startsWorkflow: true, enabled: false })];
+    rows = [rowOf(ID, { names: ["rip", "death"], answer: null, startsWorkflow: true, enabled: false })];
     expect(await makeTemplateCommand(ctx, OTHER, death)).toBeNull();
-    expect(saved).toMatchObject([{ id: ID, values: { names: ["rip", "death"], answer: "Oof", workflow_id: OTHER, enabled: true, on_discord: true } }]);
+    expect(saved).toMatchObject([{ id: ID, values: { names: ["rip", "death"], answer: null, workflow_id: OTHER, enabled: true, on_discord: true } }]);
   });
 
   test("a taken name gives the reason, so the workflow can still be opened", async () => {

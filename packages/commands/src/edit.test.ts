@@ -36,7 +36,8 @@ test("add, edit and remove a text command", async () => {
 });
 
 test("it leaves the rest alone", async () => {
-  rows = [{ id: "d", names: ["uptime"], builtin: "uptime" } as ChatCommandRow];
+  rows = [{ id: "d", names: ["uptime"], builtin: "uptime" }, { id: "w", names: ["boom"], builtin: null, starts_workflow: true }] as ChatCommandRow[];
+  expect(await edit("user", "edit !boom hi")).toBe("!boom starts a workflow. Change it on the dashboard.");
   expect(await edit("user", "edit !uptime hi")).toContain("default command");
   expect(await edit("user", "remove !uptime")).toContain("default command");
   expect(await edit("user", "edit !nope hi")).toBe("There's no !nope.");
@@ -45,7 +46,7 @@ test("it leaves the rest alone", async () => {
   expect(await edit("user", "add !x")).toBe("Type what the bot says.");
   expect(await edit("user", "")).toContain("Type it like this");
   expect(await edit("user", "rename !a b")).toContain("Type it like this");
-  expect(rows).toHaveLength(1);
+  expect(rows).toHaveLength(2);
 });
 
 test("no more than the database allows an account", async () => {

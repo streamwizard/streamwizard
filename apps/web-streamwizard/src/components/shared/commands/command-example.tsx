@@ -29,10 +29,9 @@ type CommandExampleProps = {
 /** What chat sees, with made-up people and numbers. */
 export function CommandExample({ draft, hasDiscord, workflowName }: CommandExampleProps) {
   const name = typedName(draft.name) || "command";
-  const words = exampleOf(draft.answer, draft.builtin);
-  // Next to a workflow it only says something when they typed it.
-  const isQuiet = draft.startsWorkflow && !words;
-  const answer = words || <span className="text-muted-foreground">Your answer</span>;
+  // The workflow says it then.
+  const isQuiet = draft.startsWorkflow;
+  const answer = exampleOf(draft.answer, draft.builtin) || <span className="text-muted-foreground">Your answer</span>;
   return (
     <section className="md:bg-muted/40 md:col-start-2 md:row-span-2 md:row-start-1 md:border-l md:p-6" aria-label="Example">
       <div className="space-y-3 md:sticky md:top-6">

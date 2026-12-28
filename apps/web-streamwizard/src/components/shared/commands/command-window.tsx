@@ -90,7 +90,7 @@ export function CommandWindow({ id: commandId, draft: start, bot, discord, value
       >
         <DialogHeader className="border-b p-4 text-left sm:px-6">
           <DialogTitle className="pr-6 leading-snug [overflow-wrap:anywhere]">{name}</DialogTitle>
-          <DialogDescription>{builtin ? builtin.description : draft.startsWorkflow ? "Somebody types it, your workflow starts." : "Somebody types it, the bot answers."}</DialogDescription>
+          <DialogDescription>{builtin ? builtin.description : draft.startsWorkflow ? `Somebody types it, your workflow starts.${start.answer && " It no longer gives its answer."}` : "Somebody types it, the bot answers."}</DialogDescription>
         </DialogHeader>
         <form onSubmit={save} className="flex min-h-0 flex-1 flex-col">
           <div className="relative min-h-0 flex-1 overflow-y-auto p-4 md:p-0">
@@ -116,9 +116,8 @@ export function CommandWindow({ id: commandId, draft: start, bot, discord, value
                   <FieldError id={`${id}-name-error`}>{errors.name}</FieldError>
                 </div>
                 {!builtin && !isInWorkflow && <WorkflowChoice id={id} draft={draft} startable={startable} error={errors.workflowId} onChange={change} />}
-                {builtin?.fixedAnswer ? (
-                  <CmdHelp name={draft.name} />
-                ) : (
+                {builtin?.fixedAnswer && <CmdHelp name={draft.name} />}
+                {!builtin?.fixedAnswer && !draft.startsWorkflow && (
                   <AnswerField id={`${id}-answer`} draft={draft} values={values} warnAboutLink={hasDiscord && draft.onDiscord} error={errors.answer} onChange={(answer) => change({ answer })} />
                 )}
               </div>

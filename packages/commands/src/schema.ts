@@ -65,9 +65,9 @@ export const CommandSchema = z
       .max(COMMAND_LIMITS.names, `A command can have ${COMMAND_LIMITS.names} names.`)
       .refine((names) => new Set(names).size === names.length, "You have the same name twice."),
     builtin: z.enum(BUILTIN_IDS).nullable().default(null),
-    /** Null: what a default command says by itself, or nothing for one that starts a workflow. */
+    /** Null: what a default command says by itself, and always for one that starts a workflow. */
     answer: AnswerSchema.nullable(),
-    /** It starts a workflow. What it says comes next to that, and isn't needed. */
+    /** It starts a workflow, instead of giving an answer. */
     startsWorkflow: z.boolean().default(false),
     /** Null until one is picked, and again when that one is deleted. */
     workflowId: guidSchema.nullable().default(null),
@@ -88,6 +88,7 @@ export const CommandSchema = z
     if (builtin?.twitchOnly && command.onDiscord) problem("onDiscord", "This one only works on Twitch.");
     if (command.startsWorkflow && builtin) problem("workflowId", "A ready-made command can't start a workflow. Make one of your own.");
     if (command.startsWorkflow && command.enabled && !command.workflowId) problem("workflowId", "Pick the workflow it starts.");
+    if (command.startsWorkflow && command.answer !== null) problem("answer", "One that starts a workflow gives no answer. Let the workflow say it.");
     if (!command.startsWorkflow && command.workflowId) problem("workflowId", "This command only gives an answer.");
     if (command.answer === null && !command.startsWorkflow && !builtin?.answer && !builtin?.fixedAnswer) problem("answer", "Type what the bot says.");
     const [unknown] = unknownValues(command.answer ?? "", builtin?.values ?? []);

@@ -195,8 +195,6 @@ test("one that starts a workflow says which, and with whose Twitch account", asy
   expect(await use(hype, member("7"))).toEqual({ kind: "answer", text: "", start: { workflowId: WORKFLOW, user, cooldown: { ...cooldown, commandId: hype.id } } });
   // Not connected is fine: the workflow runs without it.
   expect(await use(hype, member())).toEqual({ kind: "answer", text: "", start: { workflowId: WORKFLOW, user: null, cooldown: { ...cooldown, commandId: hype.id } } });
-  const both = command({ startsWorkflow: true, workflowId: WORKFLOW, answer: "Go {{ event.name }}", cooldown });
-  expect(await use(both, member())).toMatchObject({ text: "Go Member", start: { workflowId: WORKFLOW } });
   const mods = command({ startsWorkflow: true, workflowId: WORKFLOW, answer: null, twitchWho: { roles: ["moderator"] } });
   expect(await use(mods, chatter("7"))).toEqual({ kind: "not_allowed" });
 });

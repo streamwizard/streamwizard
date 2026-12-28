@@ -32,8 +32,8 @@ export type CommandUse = {
 
 export type CommandResult =
   /**
-   * `text` is "" when it says nothing. `start` is there for a command that
-   * starts a workflow: the bot hands that in, with the person's Twitch
+   * `start` is there for a command that starts a workflow, and `text` is ""
+   * then: the bot hands that in, with the person's Twitch
    * account when we know it and the cooldown that just started.
    */
   | { kind: "answer"; text: string; start?: { workflowId: string; user: TwitchAccount | null; cooldown: Cooldown & { commandId: string } } }

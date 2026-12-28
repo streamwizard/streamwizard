@@ -208,7 +208,7 @@ describe("a command that starts a workflow", () => {
     return workflowId;
   };
 
-  test("with / and with !, once each, and it needs no answer or Twitch account", async () => {
+  test("with / and with !, once each, and it needs no Twitch account", async () => {
     const workflowId = starts();
     await saved();
     expect((await use("hype", "let's go"))[0]).toMatchObject({ content: "Got it.", flags: 64 });
@@ -220,11 +220,11 @@ describe("a command that starts a workflow", () => {
     ]);
   });
 
-  test("it can say something too, and knows who connected Twitch", async () => {
-    starts({ answer: "Here we go, {{ event.name }}" });
+  test("it knows who connected Twitch", async () => {
+    starts();
     await saved();
     link();
-    expect(await type("!hype")).toEqual(["Here we go, user-2"]);
+    expect(await type("!hype")).toEqual([]);
     expect(events()).toMatchObject([{ data: { user: { id: "4242", login: "koala_fan", name: "Koala_Fan" } } }]);
   });
 
@@ -244,8 +244,8 @@ describe("a command that starts a workflow", () => {
     expect(queued).toEqual([]);
   });
 
-  test("when the engine can't take it, it says try again instead of its answer", async () => {
-    starts({ answer: "Here we go" });
+  test("when the engine can't take it, it says try again", async () => {
+    starts();
     await saved();
     redis.is = "away";
     expect((await use("hype"))[0]).toMatchObject({ content: TRY_LATER, flags: 64 });

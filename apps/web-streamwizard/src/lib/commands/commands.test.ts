@@ -23,7 +23,7 @@ test("one that starts a workflow needs the workflow, not the words", () => {
   const draft = { ...newDraft(), name: "hype", startsWorkflow: true };
   expect(fromDraft(draft).errors).toEqual({ workflowId: "Pick the workflow it starts." });
   expect(fromDraft({ ...draft, workflowId: NEW_WORKFLOW }).command).toMatchObject({ answer: null, startsWorkflow: true, workflowId: NEW_WORKFLOW });
-  expect(fromDraft({ ...draft, workflowId: NEW_WORKFLOW, answer: "Go!" }).command?.answer).toBe("Go!");
+  expect(fromDraft({ ...draft, workflowId: NEW_WORKFLOW, answer: "Go!" }).command?.answer).toBeNull();
   // Switched back to an answer.
   expect(fromDraft({ ...draft, workflowId: NEW_WORKFLOW, answer: "Hi", startsWorkflow: false }).command).toMatchObject({ workflowId: null, answer: "Hi" });
   const saved = command({ answer: null, startsWorkflow: true, workflowId: NEW_WORKFLOW });
@@ -74,6 +74,7 @@ test("each option says in a few words how it is set", () => {
 test("the number it counts goes at the end of the answer, once", () => {
   const draft = { ...newDraft(), answer: "Deaths: ", counts: { scope: "channel" as const, key: "deaths", by: 1 } };
   expect(answerWithCount({ ...draft, counts: null })).toBeNull();
+  expect(answerWithCount({ ...draft, startsWorkflow: true })).toBeNull();
   expect(answerWithCount(draft)).toBe("Deaths: {{ state.deaths }}");
   expect(answerWithCount({ ...draft, answer: "" })).toBe("{{ state.deaths }}");
   expect(answerWithCount({ ...draft, answer: "{{state.deaths}} deaths" })).toBeNull();

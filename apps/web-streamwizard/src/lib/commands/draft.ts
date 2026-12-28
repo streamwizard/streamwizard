@@ -25,9 +25,9 @@ export function toDraft(command: CommandSettings, workflow: StartedWorkflow | nu
   return { ...command, workflowId, name, otherNames: others.join(", "), answer: answerOf(command) };
 }
 
-/** Its own answer. Null when a default command says what it always says, and when a workflow does the work. */
+/** Its own answer. Null when a default command says what it always says, and when it starts a workflow. */
 function answerFrom({ builtin: id, answer, startsWorkflow }: CommandDraft): string | null {
-  if (startsWorkflow && !answer.trim()) return null;
+  if (startsWorkflow) return null;
   const builtin = builtinOf(id);
   if (builtin?.fixedAnswer) return null;
   return builtin?.answer && answer.trim() === builtin.answer ? null : answer;
@@ -57,9 +57,9 @@ export function fromDraft(draft: CommandDraft): { command: CommandSettings; erro
   return { command: null, errors };
 }
 
-/** The answer with the number it counts at the end. Null when it doesn't count, or says the number already. */
-export function answerWithCount({ builtin, answer, counts }: CommandDraft): string | null {
-  if (!counts || builtinOf(builtin)?.fixedAnswer) return null;
+/** The answer with the number it counts at the end. Null when it doesn't count, says the number already, or gives no answer. */
+export function answerWithCount({ builtin, answer, counts, startsWorkflow }: CommandDraft): string | null {
+  if (!counts || startsWorkflow || builtinOf(builtin)?.fixedAnswer) return null;
   const path = `${counts.scope === "viewer" ? "viewer" : "state"}.${counts.key}`;
   return templatePaths(answer).includes(path) ? null : `${answer.trimEnd()} {{ ${path} }}`.trimStart();
 }
