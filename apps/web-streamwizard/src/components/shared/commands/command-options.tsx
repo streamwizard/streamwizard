@@ -14,6 +14,7 @@ import { cooldownText, countsText, namesText, peopleText, sharedChatText, typedN
 import { answerWithCount, type CommandDraft, type DraftErrors } from "@/lib/commands/draft";
 import { CountsField } from "./counts-field";
 import { FieldError } from "./field-error";
+import { OtherNamesInput } from "./other-names-input";
 
 export type OptionName = "counts" | "cooldown" | "otherNames" | "when" | "people" | "sharedChat" | "description";
 
@@ -80,16 +81,7 @@ export function CommandOptions({ id, draft, errors, values, hasDiscord, opened, 
           <Label htmlFor={`${id}-others`} className="text-muted-foreground font-normal">
             These do the same as !{typed}.
           </Label>
-          <Input
-            id={`${id}-others`}
-            className="h-11 md:h-9"
-            value={draft.otherNames}
-            placeholder="Like !links, !insta"
-            autoComplete="off"
-            autoCapitalize="none"
-            onChange={(e) => onChange({ otherNames: e.target.value })}
-          />
-          <FieldError>{errors.otherNames}</FieldError>
+          <OtherNamesInput id={`${id}-others`} value={draft.otherNames} error={errors.otherNames} onChange={(otherNames) => onChange({ otherNames })} />
         </Option>
         <Option name="when" icon={Radio} title="When it works" now={WHEN_LABELS[draft.activeWhen]}>
           <RadioGroup aria-label="When it works" value={draft.activeWhen} onValueChange={(when) => onChange({ activeWhen: when as CommandSettings["activeWhen"] })} className="gap-0">

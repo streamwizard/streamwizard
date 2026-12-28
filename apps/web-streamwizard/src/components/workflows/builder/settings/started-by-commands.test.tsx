@@ -24,7 +24,7 @@ const starting = (name: string, workflowId: string): OwnCommand => ({
   workflow: { name: "Some workflow", state: "on" },
 });
 
-function panel(commands: OwnCommand[], isSaved = true): string {
+function panel(commands: OwnCommand[]): string {
   Object.assign(initial, { definition: definitionWithTrigger("command.used"), selectedId: "trigger" });
   const value: Options = {
     elements: [],
@@ -33,7 +33,7 @@ function panel(commands: OwnCommand[], isSaved = true): string {
     plan: { allowedStepTypes: null, products: [] },
     discord: NO_DISCORD,
     commands: null,
-    startedBy: { workflowId: THIS, isSaved, commands, bot: "none", granted: null },
+    startedBy: { workflowId: THIS, isSaved: true, commands, bot: "none", granted: null },
     values: { channel: [], viewer: [] },
   };
   return renderToStaticMarkup(
@@ -44,21 +44,26 @@ function panel(commands: OwnCommand[], isSaved = true): string {
 }
 
 describe("the commands of a workflow", () => {
-  test("can be added without leaving it", () => {
+  test("a new one has its settings right there", () => {
     const html = panel([]);
-    expect(html).toContain("None yet");
-    expect(html).toContain("Add a command");
+    for (const text of ["Command", "Other names", "Who can use it", "Cooldown", "All settings"]) expect(html).toContain(text);
     expect(html).not.toContain("/dashboard/commands");
+    expect(html).not.toContain("Add another command");
   });
 
-  test("shows its own with a menu and no switch, not those of another workflow", () => {
+  test("shows its own, without a switch, and not that of another workflow", () => {
     const html = panel([starting("hype", THIS), starting("death", OTHER)]);
-    expect(html).not.toContain("on or off");
+    expect(html).toContain('value="hype"');
     expect(html).toContain("More for !hype");
-    expect(html).not.toContain("!death");
+    expect(html).toContain("Add another command");
+    expect(html).not.toContain("on or off");
+    expect(html).not.toContain("death");
   });
 
-  test("says that it saves first when the trigger isn't saved yet", () => {
-    expect(panel([], false)).toContain("Save and add a command");
+  test("with more than one, picks which one is open", () => {
+    const html = panel([starting("hype", THIS), starting("boom", THIS)]);
+    expect(html).toContain("!boom");
+    expect(html).toContain('value="hype"');
+    expect(html).not.toContain('value="boom"');
   });
 });

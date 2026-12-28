@@ -62,7 +62,7 @@ beforeEach(() => {
 
 describe("saving", () => {
   test("a new command is saved, and Discord hears about it", async () => {
-    expect(await saveCommand({ timeZone: "UTC", id: null, command: command() })).toEqual({ success: true, error: null });
+    expect(await saveCommand({ timeZone: "UTC", id: null, command: command() })).toEqual({ success: true, error: null, id: expect.any(String) });
     expect(saved).toMatchObject([{ id: null, values: { names: ["hi"], answer: "Hi" } }]);
     expect(refreshed).toEqual(["user-1"]);
   });
@@ -96,7 +96,7 @@ describe("a command that starts a workflow", () => {
     expect((await saveCommand({ timeZone: "UTC", id: null, command: starts(OTHER) })).error).toContain("Pick another one");
     expect(saved).toEqual([]);
     startable = [{ id: OTHER, name: "Hype", enabled: false }];
-    expect(await saveCommand({ timeZone: "UTC", id: null, command: starts(OTHER) })).toEqual({ success: true, error: null });
+    expect(await saveCommand({ timeZone: "UTC", id: null, command: starts(OTHER) })).toEqual({ success: true, error: null, id: expect.any(String) });
     expect(saved).toMatchObject([{ values: { answer: null, starts_workflow: true, workflow_id: OTHER } }]);
   });
 

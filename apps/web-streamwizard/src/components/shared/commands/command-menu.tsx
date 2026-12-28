@@ -7,19 +7,25 @@ import { useActionTransition } from "@/hooks/use-action-transition";
 import type { CommandItem } from "@/server/commands/load";
 
 type CommandMenuProps = {
-  item: Pick<CommandItem, "id" | "command">;
-  onEdit(): void;
+  item: { id: string | null; command: Pick<CommandItem["command"], "names" | "builtin" | "startsWorkflow"> };
+  /** Left out where the settings are on screen already. */
+  onEdit?(): void;
+  onDeleted?(): void;
 };
 
 /** Edit and delete, at the end of a command's row. */
-export function CommandMenu({ item: { id, command }, onEdit }: CommandMenuProps) {
+export function CommandMenu({ item: { id, command }, onEdit, onDeleted }: CommandMenuProps) {
   const [, startTransition] = useActionTransition();
   const name = `!${command.names[0]}`;
   const onConfirm = () =>
     startTransition(async () => {
       const { error } = await deleteCommand(id ?? "");
-      if (error) toast.error(error);
-      else toast.success(command.builtin ? `${name} is back to how it was` : `${name} deleted`);
+      if (error) {
+        toast.error(error);
+        return;
+      }
+      toast.success(command.builtin ? `${name} is back to how it was` : `${name} deleted`);
+      onDeleted?.();
     });
   const text = `It stops working in chat. ${command.startsWorkflow ? "Your workflow stays. " : ""}You can't undo this.`;
 

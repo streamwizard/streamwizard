@@ -44,8 +44,8 @@ async function saveWithNewWorkflow(ctx: AuthContext, id: string | null, command:
   return workflowId;
 }
 
-/** `madeWorkflowId`: the workflow that was made along with it, which has no steps yet. */
-export async function saveCommand(input: { id: string | null; command: unknown; timeZone: string }): Promise<Result & { madeWorkflowId?: string }> {
+/** `id`: the command, also one that was just made. `madeWorkflowId`: the workflow that was made along with it, which has no steps yet. */
+export async function saveCommand(input: { id: string | null; command: unknown; timeZone: string }): Promise<Result & { id?: string; madeWorkflowId?: string }> {
   const ctx = await tryAuthContext();
   if (!ctx) return { success: false, error: SIGNED_OUT };
   const parsed = saveCommandSchema.safeParse(input);
@@ -57,8 +57,8 @@ export async function saveCommand(input: { id: string | null; command: unknown; 
       return { ...changed(ctx.user.id), madeWorkflowId };
     }
     if (command.workflowId && !(await listCommandWorkflows(ctx.supabase, ctx.user.id)).some((workflow) => workflow.id === command.workflowId)) throw new ActionError(NO_WORKFLOW);
-    await save(ctx, id, command);
-    return changed(ctx.user.id);
+    const savedId = await save(ctx, id, command);
+    return { ...changed(ctx.user.id), id: savedId };
   } catch (error) {
     return { success: false, error: toActionError(error, "commands.save", "Couldn't save that command. Try again in a minute.") };
   }

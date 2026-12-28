@@ -18,8 +18,8 @@ function takenName(rows: readonly ChatCommandRow[], id: string | null, { names }
   return new ActionError(`You already have !${name}. Pick another name, or change that one.`);
 }
 
-/** Saves a command, or throws an ActionError with why it can't be. `id` null makes a new one. */
-export async function saveCheckedCommand(ctx: AuthContext, id: string | null, command: CommandSettings): Promise<void> {
+/** Saves a command and gives its id, or throws an ActionError with why it can't be. `id` null makes a new one. */
+export async function saveCheckedCommand(ctx: AuthContext, id: string | null, command: CommandSettings): Promise<string> {
   const workflow = command.enabled ? await workflowWithName(ctx, command) : null;
   if (workflow) throw new ActionError(`!${workflow.name} already starts your workflow "${workflow.workflowName}". Pick another name, or switch that workflow off.`);
   const saved = await saveChatCommand(ctx.supabase, ctx.user.id, id, commandToRow(command)).catch((error) => {
@@ -27,6 +27,7 @@ export async function saveCheckedCommand(ctx: AuthContext, id: string | null, co
   });
   if (saved === "gone") throw new ActionError(COMMAND_GONE);
   if (saved === "taken") throw takenName(await listChatCommands(ctx.supabase, ctx.user.id), id, command);
+  return saved.id;
 }
 
 /**
