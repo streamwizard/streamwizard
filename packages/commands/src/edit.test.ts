@@ -16,10 +16,12 @@ mock.module("@repo/supabase/queries/commands/chat-commands", () => ({
 }));
 
 let commands: ReturnType<typeof Create>;
+let told: string[] = [];
 beforeEach(async () => {
   rows = [];
+  told = [];
   const { createEditCommands } = await import("./edit");
-  commands = createEditCommands({} as Parameters<typeof createEditCommands>[0]);
+  commands = createEditCommands({} as Parameters<typeof createEditCommands>[0], (userId) => void told.push(userId));
 });
 
 test("add, edit and remove a text command", async () => {
@@ -30,6 +32,8 @@ test("add, edit and remove a text command", async () => {
   expect(rows[0]?.answer).toBe("Be kind");
   expect(await commands.remove("user", "!rules")).toEqual({ outcome: "done", name: "!rules", message: "Removed !rules." });
   expect(rows).toEqual([]);
+  // Once for each change, not for the one that was there already.
+  expect(told).toEqual(["user", "user", "user"]);
 });
 
 test("it leaves the rest alone, and says why", async () => {
@@ -49,6 +53,7 @@ test("it leaves the rest alone, and says why", async () => {
   ];
   for (const [result, outcome, why] of cases) expect(await result).toMatchObject({ outcome, message: expect.stringContaining(why) });
   expect(rows).toHaveLength(3);
+  expect(told).toEqual([]);
 });
 
 test("no more than the database allows an account", async () => {

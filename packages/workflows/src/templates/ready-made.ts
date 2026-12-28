@@ -69,7 +69,7 @@ function changeCommands(): WorkflowDefinition {
       config: { name, answer },
       needs: [typed("secondWord"), typed("afterSecondWord")],
       says: {
-        done: "Added {{ steps.add.name }}. You can use it within a minute.",
+        done: "Added {{ steps.add.name }}. You can use it now.",
         taken: `{{ steps.add.name }} is already there. To change it: ${cmd} edit {{ steps.add.name }} new text`,
         refused: "That can't be a command. Use one word with letters and numbers, and a text that doesn't start with /",
       },
@@ -80,7 +80,7 @@ function changeCommands(): WorkflowDefinition {
       config: { name, answer },
       needs: [typed("secondWord"), typed("afterSecondWord")],
       says: {
-        done: "Changed {{ steps.edit.name }}. Chat sees it within a minute.",
+        done: "Changed {{ steps.edit.name }}.",
         missing: `There's no {{ steps.edit.name }}. To make it: ${cmd} add {{ steps.edit.name }} your text`,
         refused: "{{ steps.edit.name }} can't be changed from chat. Do it on the StreamWizard dashboard.",
       },
@@ -91,7 +91,7 @@ function changeCommands(): WorkflowDefinition {
       config: { name },
       needs: [typed("secondWord")],
       says: {
-        done: "Removed {{ steps.remove.name }}. It stops within a minute.",
+        done: "Removed {{ steps.remove.name }}.",
         missing: "There's no {{ steps.remove.name }}.",
         refused: "{{ steps.remove.name }} can't be removed from chat. Do it on the StreamWizard dashboard.",
       },

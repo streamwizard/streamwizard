@@ -35,6 +35,7 @@ mock.module("@/lib/user-state-service", () => ({
 mock.module("@/modules/workflows/live", () => ({ workflowIntake: { handIn: async (userId: string, event: unknown) => (started.push({ userId, event }), engineTakes) } }));
 
 const { handleChatCommand, resetChatCommands } = await import("./handle");
+const { createCommandChangesFeed } = await import("./changes-feed");
 
 const row = (patch: Partial<ChatCommandRow>): Partial<ChatCommandRow> => ({
   id: String(patch.names),
@@ -146,4 +147,36 @@ test("one that starts a workflow hands it in once, and says nothing itself", asy
   started.length = 0;
   expect(await say("!hype")).toEqual([]);
   expect(started).toEqual([]);
+});
+
+test("a change is there at once, for that account only", async () => {
+  const sockets: Record<"onopen" | "onmessage", (event: { data: string }) => void>[] = [];
+  const urls: string[] = [];
+  const feed = createCommandChangesFeed("ws://test", async () => "Bearer x", (url) => {
+    urls.push(url);
+    const socket = { readyState: 1, close: () => {} } as unknown as (typeof sockets)[number];
+    sockets.push(socket);
+    return socket as unknown as WebSocket;
+  });
+  feed.connect();
+  await Bun.sleep(0);
+  expect(decodeURIComponent(urls[0] ?? "")).toContain("role=consumer&types=commands.changed,workflow.changed");
+  const push = (message: object) => sockets[0]?.onmessage({ data: JSON.stringify(message) });
+
+  rows = [row({ names: ["hi"], answer: "Old" })];
+  expect(await say("!hi")).toEqual(["Old"]);
+  rows = [row({ names: ["hi"], answer: "New" })];
+  push({ userId: "somebody-else", type: "commands.changed", payload: {} });
+  expect(await say("!hi")).toEqual(["Old"]);
+  push({ userId: "user", type: "commands.changed", payload: {} });
+  expect(await say("!hi")).toEqual(["New"]);
+  // Its workflow went off.
+  rows = [];
+  push({ userId: "user", type: "workflow.changed", payload: { workflowId: "00000000-0000-4000-8000-000000000001" } });
+  expect(await say("!hi")).toEqual([]);
+  // Whatever was missed while it was down.
+  rows = [row({ names: ["hi"], answer: "Back" })];
+  sockets[0]?.onopen({ data: "" });
+  expect(await say("!hi")).toEqual(["Back"]);
+  feed.disconnect();
 });

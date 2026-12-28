@@ -25,7 +25,7 @@ let signedIn = true;
 mock.module("@/lib/auth", () => ({ ...realAuth, tryAuthContext: async () => (signedIn ? { user: { id: "user-1" }, supabase: {}, broadcasterId: "1" } : null) }));
 const realCache = await import("next/cache");
 mock.module("next/cache", () => ({ ...realCache, revalidatePath: () => {} }));
-mock.module("@/server/discord/servers/refresh", () => ({ refreshServersOf: (userId: string) => void refreshed.push(userId) }));
+mock.module("@/server/commands/notify", () => ({ notifyCommandsChanged: async (userId: string) => void refreshed.push(userId) }));
 const realCommands = await import("@repo/supabase/queries/commands/chat-commands");
 mock.module("@repo/supabase/queries/commands/chat-commands", () => ({
   ...realCommands,

@@ -17,9 +17,9 @@ import { workflowIntake } from "@/modules/workflows/live";
 
 /**
  * Commands change only when the streamer edits them, but every chat message
- * that starts with "!" asks for them, commands for other bots included. So a
- * change takes up to a minute to work in chat. An account without commands is
- * remembered too.
+ * that starts with "!" asks for them, commands for other bots included. A
+ * change drops them at once (changes-feed.ts); this is for when that push got
+ * lost. An account without commands is remembered too.
  */
 const COMMANDS_MS = 60_000;
 
@@ -117,6 +117,12 @@ export async function handleChatCommand(message: ChannelChatMessageEvent, twitch
   recordChatCommand(broadcasterId, command.builtin ? "default" : "custom", `!${command.builtin ?? typed.name}`);
   if (!result.text) return;
   await twitchApi.chat.sendMessage({ message: result.text, replyToMessageId: message.message_id });
+}
+
+/** Reads this account's commands again at the next one, or everybody's without an account. */
+export function forgetCommands(userId?: string): void {
+  if (userId) commands.delete(userId);
+  else commands.clear();
 }
 
 /** For tests. */

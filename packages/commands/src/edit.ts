@@ -20,8 +20,7 @@ export type EditResult = { outcome: "done" | "taken" | "missing" | "refused"; na
 /**
  * Adds, changes and removes commands from a workflow, for `!cmd` in chat. It
  * only makes text commands that everyone can use, and never touches a
- * ready-made command, a workflow or who can use one. The bots read the
- * commands again within a minute.
+ * ready-made command, a workflow or who can use one.
  */
 export type EditCommands = {
   add(userId: string, name: string, answer: string): Promise<EditResult>;
@@ -31,7 +30,8 @@ export type EditCommands = {
 
 const nameFrom = (typed: string) => CommandNameSchema.safeParse(typed).data ?? null;
 
-export function createEditCommands(client: SupabaseClient<Database>): EditCommands {
+/** `onChange`: runs after each change, to tell the bot. */
+export function createEditCommands(client: SupabaseClient<Database>, onChange: (userId: string) => void): EditCommands {
   /** The text command with this name, or why it stays as it is. */
   async function find(userId: string, typed: string): Promise<{ id: string; name: string } | EditResult> {
     const name = nameFrom(typed);
@@ -54,7 +54,9 @@ export function createEditCommands(client: SupabaseClient<Database>): EditComman
       // The database's own limit isn't for a service.
       if (rows.length >= COMMAND_LIMITS.commands) return result("refused", `You have ${COMMAND_LIMITS.commands} commands, and that's the most there can be.`);
       const saved = await saveChatCommand(client, userId, null, commandToRow(parsed.data));
-      return saved === "taken" ? result("taken", `!${name} is already there.`) : result("done", `Added !${name}.`);
+      if (saved === "taken") return result("taken", `!${name} is already there.`);
+      onChange(userId);
+      return result("done", `Added !${name}.`);
     },
 
     async edit(userId, typed, text) {
@@ -64,13 +66,16 @@ export function createEditCommands(client: SupabaseClient<Database>): EditComman
       const parsed = CommandSchema.safeParse({ names: [found.name], answer: text });
       if (!parsed.success) return { outcome: "refused", name, message: parsed.error.issues[0]?.message ?? "It can't say that." };
       const changed = await updateChatCommand(client, userId, found.id, { answer: parsed.data.answer });
-      return changed ? { outcome: "done", name, message: `Changed ${name}.` } : { outcome: "missing", name, message: `There's no ${name}.` };
+      if (!changed) return { outcome: "missing", name, message: `There's no ${name}.` };
+      onChange(userId);
+      return { outcome: "done", name, message: `Changed ${name}.` };
     },
 
     async remove(userId, typed) {
       const found = await find(userId, typed);
       if ("outcome" in found) return found;
       await deleteChatCommand(client, userId, found.id);
+      onChange(userId);
       return { outcome: "done", name: `!${found.name}`, message: `Removed !${found.name}.` };
     },
   };

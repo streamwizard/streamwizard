@@ -15,6 +15,7 @@ import { createEventSubLogger, emitEventSubRow } from "./lib/eventsub-log";
 import { createEventSubLogGroup } from "./lib/eventsub-log-group";
 import { createEventSubTelemetry, createShardHeartbeat } from "./lib/eventsub-telemetry";
 import { overlayWsClient } from "./overlay-ws-client";
+import { createCommandChangesFeed } from "./modules/chat-commands/changes-feed";
 import { workflowIntake } from "./modules/workflows/live";
 import { isMetricsEnabled, initMetrics, BUCKETS } from "@repo/metrics";
 import { serviceAuthHeader } from "@repo/service-token";
@@ -29,8 +30,10 @@ async function main() {
     const intake = workflowIntake;
     if (intake) handlers.setWorkflowSink((n) => intake.send(n));
 
+    const commandChanges = websocketUrl ? createCommandChangesFeed(websocketUrl, () => serviceAuthHeader("consumer")) : null;
     if (websocketUrl) {
       overlayWsClient.connect(websocketUrl, () => serviceAuthHeader("bot"));
+      commandChanges?.connect();
     }
 
     // One receiver per conduit shard. Each shard gets its own logger and
@@ -88,6 +91,7 @@ async function main() {
     const shutdown = async () => {
       healthServer.stop();
       overlayWsClient.disconnect();
+      commandChanges?.disconnect();
       await shards.stop();
       await workflowIntake?.close();
       await logGroup?.flush();

@@ -75,7 +75,7 @@ export function CommandWindow({ id: commandId, draft: start, bot, discord, value
         return;
       }
       const isWaiting = startable.some((workflow) => workflow.id === command.workflowId && !workflow.enabled);
-      const works = isWaiting ? "It works once the workflow is on." : "Chat can use it within a minute.";
+      const works = isWaiting ? "It works once the workflow is on." : "Chat can use it now.";
       toast.success(`!${command.names[0]} is saved. ${command.enabled ? works : "It's still off."}`);
       onClose();
     });

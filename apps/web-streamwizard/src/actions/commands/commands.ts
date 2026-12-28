@@ -11,10 +11,10 @@ import { type AuthContext, tryAuthContext } from "@/lib/auth";
 import { NEW_WORKFLOW } from "@/lib/commands/draft";
 import { makeBlankWorkflow } from "@/lib/workflows/new-workflow";
 import { commandIdSchema, saveCommandSchema, switchCommandSchema } from "@/schemas/commands";
+import { notifyCommandsChanged } from "@/server/commands/notify";
 import { COMMAND_GONE as GONE, saveCheckedCommand as save } from "@/server/commands/save";
-import { refreshServersOf } from "@/server/discord/servers/refresh";
 
-/** The commands of the Commands page. The Twitch bot reads them again within a minute, the Discord bot hears it at once. */
+/** The commands of the Commands page. Both bots hear of a change at once. */
 
 type Result = { success: boolean; error: string | null };
 
@@ -22,8 +22,8 @@ const PATH = "/dashboard/commands";
 const SIGNED_OUT = "Your session ran out. Refresh the page and sign in again.";
 const NO_WORKFLOW = "That workflow is gone, or something else starts it now. Pick another one.";
 
-function changed(userId: string): Result {
-  refreshServersOf(userId, "commands.refresh-discord");
+async function changed(userId: string): Promise<Result> {
+  await notifyCommandsChanged(userId);
   revalidatePath(PATH);
   // The builder shows the commands that start a workflow.
   revalidatePath("/dashboard/workflows/[id]", "page");
@@ -54,11 +54,11 @@ export async function saveCommand(input: { id: string | null; command: unknown; 
     const { id, command, timeZone } = parsed.data;
     if (command.workflowId === NEW_WORKFLOW) {
       const madeWorkflowId = await saveWithNewWorkflow(ctx, id, command, timeZone);
-      return { ...changed(ctx.user.id), madeWorkflowId };
+      return { ...(await changed(ctx.user.id)), madeWorkflowId };
     }
     if (command.workflowId && !(await listCommandWorkflows(ctx.supabase, ctx.user.id)).some((workflow) => workflow.id === command.workflowId)) throw new ActionError(NO_WORKFLOW);
     const savedId = await save(ctx, id, command);
-    return { ...changed(ctx.user.id), id: savedId };
+    return { ...(await changed(ctx.user.id)), id: savedId };
   } catch (error) {
     return { success: false, error: toActionError(error, "commands.save", "Couldn't save that command. Try again in a minute.") };
   }
@@ -88,7 +88,7 @@ export async function switchCommand(input: { id: string; enabled: boolean } | { 
   try {
     const { id, command } = await switched(ctx, parsed.data);
     await save(ctx, id, command);
-    return changed(ctx.user.id);
+    return await changed(ctx.user.id);
   } catch (error) {
     return { success: false, error: toActionError(error, "commands.switch", "Couldn't switch that command. Try again in a minute.") };
   }
@@ -102,7 +102,7 @@ export async function deleteCommand(commandId: string): Promise<Result> {
   if (!parsed.success) return { success: false, error: GONE };
   try {
     if (!(await deleteChatCommand(ctx.supabase, ctx.user.id, parsed.data))) throw new ActionError(GONE);
-    return changed(ctx.user.id);
+    return await changed(ctx.user.id);
   } catch (error) {
     return { success: false, error: toActionError(error, "commands.delete", "Couldn't delete that command. Try again in a minute.") };
   }
