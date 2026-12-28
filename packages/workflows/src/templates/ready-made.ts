@@ -69,9 +69,9 @@ function changeCommands(): WorkflowDefinition {
       config: { name, answer },
       needs: [typed("secondWord"), typed("afterSecondWord")],
       says: {
-        done: "Added {{ steps.add.name }}. You can use it now.",
-        taken: `{{ steps.add.name }} is already there. To change it: ${cmd} edit {{ steps.add.name }} new text`,
-        refused: "That can't be a command. Use one word with letters and numbers, and a text that doesn't start with /",
+        done: "Added {{ steps.add.name }} | You can use it now",
+        taken: `{{ steps.add.name }} is already there | Change it: ${cmd} edit {{ steps.add.name }} <new text>`,
+        refused: "That can't be a command | Name: one word with letters and numbers | Text: can't start with /",
       },
     },
     {
@@ -80,9 +80,9 @@ function changeCommands(): WorkflowDefinition {
       config: { name, answer },
       needs: [typed("secondWord"), typed("afterSecondWord")],
       says: {
-        done: "Changed {{ steps.edit.name }}.",
-        missing: `There's no {{ steps.edit.name }}. To make it: ${cmd} add {{ steps.edit.name }} your text`,
-        refused: "{{ steps.edit.name }} can't be changed from chat. Do it on the StreamWizard dashboard.",
+        done: "Changed {{ steps.edit.name }}",
+        missing: `There's no {{ steps.edit.name }} | Add it: ${cmd} add {{ steps.edit.name }} <text>`,
+        refused: "{{ steps.edit.name }} can't be changed from chat | Do it on the StreamWizard dashboard",
       },
     },
     {
@@ -91,9 +91,9 @@ function changeCommands(): WorkflowDefinition {
       config: { name },
       needs: [typed("secondWord")],
       says: {
-        done: "Removed {{ steps.remove.name }}.",
-        missing: "There's no {{ steps.remove.name }}.",
-        refused: "{{ steps.remove.name }} can't be removed from chat. Do it on the StreamWizard dashboard.",
+        done: "Removed {{ steps.remove.name }}",
+        missing: "There's no {{ steps.remove.name }}",
+        refused: "{{ steps.remove.name }} can't be removed from chat | Do it on the StreamWizard dashboard",
       },
     },
   ];
@@ -110,7 +110,7 @@ function changeCommands(): WorkflowDefinition {
         { id: word, type: `command.${word}`, config },
         ...Object.entries(says).map(([outcome, message]) => say(`${word}_${outcome}`, message)),
       ]),
-      say("help", `Type ${cmd} add !name your text, ${cmd} edit !name new text, or ${cmd} remove !name`),
+      say("help", `How to use: ${cmd} add !<name> <text> | ${cmd} edit !<name> <new text> | ${cmd} remove !<name>`),
     ],
     edges: [
       { from: "trigger", to: "choose", kind: "next" },
@@ -136,7 +136,7 @@ export const READY_MADE: Record<ReadyMadeId, ReadyMade> = {
         { type: "twitch.channel_info", config: { title: "{{ event.text }}" } },
         hasValue("steps.first.title"),
         "The title is now: {{ steps.first.title }}",
-        "The title didn't change. Type it like this: !settitle My new title",
+        "The title didn't change | How to use: !settitle <new title>",
       ),
   },
   setgame: {
@@ -151,7 +151,7 @@ export const READY_MADE: Record<ReadyMadeId, ReadyMade> = {
         { type: "twitch.channel_info", config: { category: "{{ event.text }}" } },
         hasValue("steps.first.category"),
         "The game is now {{ steps.first.category }}.",
-        "The game didn't change. Type a game Twitch knows, like this: !setgame Minecraft",
+        "The game didn't change | How to use: !setgame <game on Twitch> | Example: !setgame Minecraft",
       ),
   },
   cmd: {
