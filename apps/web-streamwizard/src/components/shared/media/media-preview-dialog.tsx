@@ -10,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@repo/ui";
+import { MediaPlayer } from "@/components/shared/media/media-player";
 import type { UserAsset } from "@/types/media";
 import { formatBytes } from "@/lib/format";
 import { uploadedFontRef } from "@repo/ui/overlay";
@@ -44,11 +45,8 @@ function Preview({ asset }: { asset: UserAsset }) {
       <img src={asset.url} alt={asset.file_name} className="max-h-[60vh] w-full rounded-md object-contain bg-muted" />
     );
   }
-  if (asset.kind === "video") {
-    return <video src={asset.url} controls autoPlay className="max-h-[60vh] w-full rounded-md bg-black" />;
-  }
-  if (asset.kind === "audio") {
-    return <audio src={asset.url} controls autoPlay className="w-full" />;
+  if (asset.kind === "video" || asset.kind === "audio") {
+    return <MediaPlayer key={asset.url} kind={asset.kind} url={asset.url} />;
   }
   if (asset.kind === "font") {
     return <FontPreview url={asset.url} />;
@@ -64,7 +62,14 @@ function Preview({ asset }: { asset: UserAsset }) {
 export function MediaPreviewDialog({ asset, onOpenChange, onCopyUrl, onDownload }: MediaPreviewDialogProps) {
   return (
     <Dialog open={asset !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl">
+      <DialogContent
+        className="outline-none sm:max-w-2xl"
+        onOpenAutoFocus={(event) => {
+          // On the window itself: on its first button the tooltip opens too, over the player.
+          event.preventDefault();
+          (event.currentTarget as HTMLElement).focus();
+        }}
+      >
         {asset && (
           <>
             <DialogHeader className="min-w-0">
@@ -77,12 +82,12 @@ export function MediaPreviewDialog({ asset, onOpenChange, onCopyUrl, onDownload 
             </DialogHeader>
             <Preview asset={asset} />
             <DialogFooter>
-              <Button variant="outline" onClick={() => onCopyUrl(asset)}>
-                <Copy className="mr-2 h-4 w-4" />
+              <Button variant="outline" className="h-11 md:h-9" onClick={() => onCopyUrl(asset)}>
+                <Copy />
                 Copy URL
               </Button>
-              <Button variant="outline" onClick={() => onDownload(asset)}>
-                <Download className="mr-2 h-4 w-4" />
+              <Button variant="outline" className="h-11 md:h-9" onClick={() => onDownload(asset)}>
+                <Download />
                 Download
               </Button>
             </DialogFooter>
