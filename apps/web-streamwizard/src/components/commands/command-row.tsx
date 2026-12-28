@@ -1,10 +1,10 @@
 "use client";
 
-import { Button } from "@repo/ui";
+import { Badge, Button } from "@repo/ui";
 import { builtinOf } from "@repo/commands/builtins";
 import { answerOf, needsLink, type StartedWorkflow } from "@repo/commands/schema";
 import type { KnownValues } from "@repo/workflows/definition/saved-values";
-import { Link2 } from "lucide-react";
+import { Link2, MessageCircle, Zap } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { useMemo } from "react";
@@ -30,6 +30,17 @@ function Row({ title, text, details, children }: { title: ReactNode; text: React
       </div>
       {children && <div className="flex w-full items-center justify-end gap-2 sm:w-auto">{children}</div>}
     </li>
+  );
+}
+
+/** What a command is, with the icons of the choice in its window. */
+function TypeBadge({ isWorkflow }: { isWorkflow: boolean }) {
+  const Icon = isWorkflow ? Zap : MessageCircle;
+  return (
+    <Badge variant={isWorkflow ? "secondary" : "outline"} className="shrink-0">
+      <Icon aria-hidden />
+      {isWorkflow ? "Workflow" : "Message"}
+    </Badge>
   );
 }
 
@@ -86,6 +97,7 @@ export function CommandRow({ item, hasDiscord, values, onEdit }: CommandRowProps
       title={
         <>
           {name}
+          <TypeBadge isWorkflow={command.startsWorkflow} />
           {inDiscord && needsLink(command) && <Link2 className="text-muted-foreground size-4 shrink-0" role="img" aria-label="In Discord for people who connected Twitch" />}
         </>
       }
@@ -109,7 +121,12 @@ export function CommandRow({ item, hasDiscord, values, onEdit }: CommandRowProps
 export function WorkflowRow({ workflowId, workflowName, name, platform }: WorkflowCommand) {
   return (
     <Row
-      title={platform === "discord" ? `/${name}` : `!${name}`}
+      title={
+        <>
+          {platform === "discord" ? `/${name}` : `!${name}`}
+          <TypeBadge isWorkflow />
+        </>
+      }
       text={`Starts your workflow "${workflowName}"`}
       details={
         <div className="text-muted-foreground text-xs">
