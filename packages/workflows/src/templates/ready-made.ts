@@ -71,7 +71,7 @@ function changeCommands(): WorkflowDefinition {
       says: {
         done: "Added {{ steps.add.name }} | You can use it now",
         taken: `{{ steps.add.name }} is already there | Change it: ${cmd} edit {{ steps.add.name }} <new text>`,
-        refused: "That can't be a command | Name: one word with letters and numbers | Text: can't start with /",
+        refused: "That can't be a command | Command: one word with letters and numbers | Text: can't start with /",
       },
     },
     {
@@ -110,7 +110,7 @@ function changeCommands(): WorkflowDefinition {
         { id: word, type: `command.${word}`, config },
         ...Object.entries(says).map(([outcome, message]) => say(`${word}_${outcome}`, message)),
       ]),
-      say("help", `How to use: ${cmd} add !<name> <text> | ${cmd} edit !<name> <new text> | ${cmd} remove !<name>`),
+      say("help", `How to use: ${cmd} add !<command> <text> | ${cmd} edit !<command> <new text> | ${cmd} remove !<command>`),
     ],
     edges: [
       { from: "trigger", to: "choose", kind: "next" },
