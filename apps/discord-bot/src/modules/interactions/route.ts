@@ -3,7 +3,7 @@ import { reportError } from "@repo/sentry";
 import { getServerAccess, type ServerAccess } from "@/modules/servers/access";
 import { isContextMenuCommand } from "@/types/discord";
 import { NOT_HERE, tell, TRY_AGAIN } from "./answers";
-import { hasCommand, runCommand, runCommandOfWorkflow } from "./commands";
+import { hasCommand, runCommand, runCommandOfStreamer } from "./commands";
 import { handleComponent } from "./components";
 
 async function suggest(interaction: AutocompleteInteraction): Promise<void> {
@@ -40,9 +40,9 @@ export async function routeInteraction(interaction: Interaction): Promise<void> 
     return;
   }
   if (interaction.isChatInputCommand() || interaction.isContextMenuCommand()) {
-    // Our own commands come first, so a workflow never gets the place of one.
+    // Our own commands come first, so a streamer's command never gets the place of one.
     const isOurs = interaction.client.commands.has(interaction.commandName);
-    if (!isOurs && access?.kind === "active" && interaction.isChatInputCommand()) await runCommandOfWorkflow(interaction);
+    if (!isOurs && access?.kind === "active" && interaction.isChatInputCommand()) await runCommandOfStreamer(interaction);
     else if (access && !hasCommand(access, interaction.commandName)) await tell(interaction, NOT_HERE);
     else await runCommand(interaction, access);
     return;

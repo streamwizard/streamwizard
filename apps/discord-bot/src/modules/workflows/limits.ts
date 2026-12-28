@@ -25,11 +25,11 @@ function atMostPerMinute(max: number) {
 const perPerson = atMostPerMinute(20);
 const perServer = atMostPerMinute(300);
 
-/** Whether somebody may use one more command or button of a workflow. */
+/** Whether somebody may use one more command, or button of a workflow. */
 export const personMay = (guildId: string, userId: string): boolean => perPerson.allows(`${guildId}:${userId}`);
 
 /** Whether one more event of this kind may come from a server. Counted per kind, so a crowd that joins doesn't stop the buttons. */
-export const serverMay = (guildId: string, type: TriggerType): boolean => perServer.allows(`${guildId}:${type}`);
+export const serverMay = (guildId: string, type: TriggerType | "chat_command"): boolean => perServer.allows(`${guildId}:${type}`);
 
 /** For tests. */
 export function resetLimits(): void {

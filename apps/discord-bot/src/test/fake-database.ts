@@ -57,8 +57,12 @@ function filterOf(column: string, condition: string): Filter {
 
 const NOT_FILTERS = new Set(["select", "order", "limit", "offset", "on_conflict", "columns", "or"]);
 
-/** Rows of a server belong together, and a workflow's trigger names its workflow. */
-const belongsTo = (table: string, other: Row, row: Row): boolean => (table === "workflows" ? other.id === row.workflow_id : other.guild_id === row.guild_id);
+/** Rows of a server belong together, a workflow's trigger names its workflow, and a viewer in a server their link. */
+function belongsTo(table: string, other: Row, row: Row): boolean {
+  if (table === "workflows") return other.id === row.workflow_id;
+  if (table === "discord_viewer_links") return other.discord_user_id === row.discord_user_id;
+  return other.guild_id === row.guild_id;
+}
 
 function selectRows(source: Row[], query: URLSearchParams): Row[] {
   const embeds = [...(query.get("select") ?? "").matchAll(/(\w+)!inner\(/g)].map((match) => match[1]!);
