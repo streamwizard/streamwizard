@@ -56,6 +56,39 @@ const isYes = (field: string): Condition => ({ all: [{ field, op: "eq", value: t
 const LOOK_AT_STREAM: Step = { type: "twitch.stream_now", config: {} };
 const LOOK_AT_VIEWER: Step = { type: "twitch.lookup_viewer", config: { userId: "{{ event.user.id }}" } };
 
+/** `!cmd add !rules Be nice`: a path for each first word, which does it and says what happened. */
+function changeCommands(): WorkflowDefinition {
+  const name = "{{ event.secondWord }}";
+  const answer = "{{ event.afterSecondWord }}";
+  const ways = [
+    { word: "add", label: "Add", config: { name, answer } },
+    { word: "edit", label: "Edit", config: { name, answer } },
+    { word: "remove", label: "Remove", config: { name } },
+  ];
+  const typed = "!{{ event.command }}";
+  return {
+    schemaVersion: DEFINITION_SCHEMA_VERSION,
+    nodes: [
+      trigger,
+      {
+        id: "choose",
+        type: "flow.choose_path",
+        config: { paths: ways.map(({ word, label }, i) => ({ id: `p${i + 1}`, name: label, when: { all: [{ field: "event.firstWord", op: "eq", value: word }] } })) },
+      },
+      ...ways.flatMap(({ word, config }) => [{ id: word, type: `command.${word}`, config }, say(`${word}_tell`, `{{ steps.${word}.result }}`)]),
+      say("help", `Type ${typed} add !name what it says, ${typed} edit !name what it says, or ${typed} remove !name`),
+    ],
+    edges: [
+      { from: "trigger", to: "choose", kind: "next" },
+      ...ways.flatMap(({ word }, i): WorkflowDefinition["edges"] => [
+        { from: "choose", to: word, kind: `path:p${i + 1}` },
+        { from: word, to: `${word}_tell`, kind: "next" },
+      ]),
+      { from: "choose", to: "help", kind: "otherwise" },
+    ],
+  };
+}
+
 export const READY_MADE: Record<ReadyMadeId, ReadyMade> = {
   settitle: {
     slug: "settitle",
@@ -94,7 +127,7 @@ export const READY_MADE: Record<ReadyMadeId, ReadyMade> = {
     icon: "pencil",
     needsOverlayPlayer: false,
     command: { name: "cmd", ...FOR_MODS },
-    build: () => thenSay({ type: "command.edit", config: { text: "{{ event.text }}" } }, "{{ steps.first.result }}"),
+    build: changeCommands,
   },
   uptime: {
     slug: "uptime",

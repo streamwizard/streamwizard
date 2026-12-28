@@ -27,12 +27,19 @@ type Used = {
     }
 );
 
+/** "add !rules Be nice" is "add", "!rules" and "Be nice". */
+function wordsOf(text: string) {
+  const [, firstWord = "", secondWord = "", afterSecondWord = ""] = /^(\S*)\s*(\S*)\s*([\s\S]*)$/.exec(text) ?? [];
+  return { firstWord, secondWord, afterSecondWord };
+}
+
 const NAME_MAX = 100;
 const named = ({ id, name }: DiscordRef): DiscordRef => ({ id, name: cutText(name, NAME_MAX) });
 
 /** What a bot hands in when somebody used a command that starts a workflow, once it knows that they may. */
 export function commandUsed(use: Used): NeutralEventOf<"command.used"> {
   const inDiscord = use.platform === "discord";
+  const text = cutText(use.text.trim(), COMMAND_TEXT_MAX);
   return {
     type: "command.used",
     provider: use.platform,
@@ -44,7 +51,8 @@ export function commandUsed(use: Used): NeutralEventOf<"command.used"> {
       workflowId: use.workflowId,
       platform: use.platform,
       command: use.command,
-      text: cutText(use.text.trim(), COMMAND_TEXT_MAX),
+      text,
+      ...wordsOf(text),
       name: inDiscord ? cutText(use.member.name, NAME_MAX) : use.user.name,
       user: use.user,
       messageId: inDiscord ? null : use.useId,

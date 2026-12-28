@@ -11,7 +11,7 @@ One command for Twitch chat (`!socials`) and Discord (`!socials` and `/socials`)
 | `run` | Runs one: who may use it, linked account, cooldown, answer |
 | `slash` | Which commands get a `/` in Discord, and how that looks |
 | `who`, `twitch` | Who may use it, and what that asks Twitch (cached) |
-| `edit` | `add / edit / remove !name`, for the workflow step that does it (`command.edit`) |
+| `edit` | Adding, changing and removing a command from chat, for the workflow steps that do it (`command.add`, `command.edit`, `command.remove`) |
 
 ```ts
 const run = createCommandRunner({ twitch, channelValues, viewerValues });

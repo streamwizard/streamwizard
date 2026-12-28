@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { choosePath, type WorkflowPath } from "../conditions/paths";
 import { validateDefinition } from "../definition/validate";
 import { valueKey } from "../catalog/state";
 import { savedValuesUsed } from "../try-it-preview";
@@ -65,5 +66,15 @@ describe("ready-made commands", () => {
       expect({ id, slug, name: command.name, trigger: definition.nodes[0]?.type }).toEqual({ id, slug: id, name: id, trigger: "command.used" });
       expect({ id, issues: validateDefinition(definition, { maxSteps: 20 }).issues }).toEqual({ id, issues: [] });
     }
+  });
+
+  test("!cmd takes the path of its first word, and explains itself for any other", () => {
+    const { nodes, edges } = READY_MADE.cmd.build({ overlayItemId: null });
+    const { paths } = nodes.find((node) => node.type === "flow.choose_path")!.config as { paths: WorkflowPath[] };
+    const goesTo = (firstWord: string) => {
+      const { kind } = choosePath(paths, { event: { firstWord } });
+      return nodes.find((node) => node.id === edges.find((edge) => edge.from === "choose" && edge.kind === kind)?.to)?.type;
+    };
+    expect(["add", "Edit", "REMOVE", "rename", ""].map(goesTo)).toEqual(["command.add", "command.edit", "command.remove", "twitch.send_chat", "twitch.send_chat"]);
   });
 });

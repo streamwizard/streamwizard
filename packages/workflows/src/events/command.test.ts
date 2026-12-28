@@ -23,6 +23,19 @@ test("one event for both platforms, aimed at one workflow", () => {
   expect([onTwitch, inDiscord].map(describeEvent)).toEqual(["Alex used !hype on Twitch: let's go", "Mem used !hype in Discord: let's go"]);
 });
 
+test("the text also comes in parts, for a command that takes more than one thing", () => {
+  const parts = (text: string) => {
+    const { firstWord, secondWord, afterSecondWord } = commandUsed({ ...use, text, platform: "twitch", user }).data;
+    return [firstWord, secondWord, afterSecondWord];
+  };
+  expect(parts("  add  !rules   Be nice, please ")).toEqual(["add", "!rules", "Be nice, please"]);
+  expect(parts("remove !rules")).toEqual(["remove", "!rules", ""]);
+  expect(parts("")).toEqual(["", "", ""]);
+  // An event from before these were there.
+  const { firstWord: _, ...older } = onTwitch.data;
+  expect(NeutralEventSchema.parse({ ...onTwitch, data: older }).data).toMatchObject({ firstWord: "" });
+});
+
 test("a Twitch account and a Discord member are never mixed", () => {
   expect([eventPerson(onTwitch), eventMember(onTwitch)]).toEqual([user, null]);
   expect([eventPerson(inDiscord), eventMember(inDiscord)]).toEqual([null, place.member]);

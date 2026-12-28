@@ -257,6 +257,10 @@ export const CommandUsedEventSchema = envelope(
     /** The name they used, without the "!" or "/". */
     command: z.string().min(1).max(32),
     text: z.string().max(COMMAND_TEXT_MAX),
+    /** The text in parts, for one that takes more than one thing (`!cmd add !rules Be nice`). "" for what isn't there. */
+    firstWord: z.string().max(COMMAND_TEXT_MAX).default(""),
+    secondWord: z.string().max(COMMAND_TEXT_MAX).default(""),
+    afterSecondWord: z.string().max(COMMAND_TEXT_MAX).default(""),
     /** Who used it, as people see them there. */
     name: z.string().max(100),
     /** Their Twitch account. In Discord the one they connected, or null. */

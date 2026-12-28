@@ -22,7 +22,7 @@ export interface CommandServer {
 
 const hasTwitch = Boolean(env.TWITCH_CLIENT_ID && env.TWITCH_CLIENT_SECRET && env.TOKEN_ENCRYPTION_KEY);
 
-/** By account. A save in the dashboard drops them, and a change from chat ("Add, change or remove a command") is here within a minute. */
+/** By account. A save in the dashboard drops them, and a change from chat (`!cmd`) is here within a minute. */
 const byAccount = new TtlCache<Command[]>({ ttlMs: 60_000 });
 
 export const forgetCommands = (): void => byAccount.clear();
