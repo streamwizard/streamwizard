@@ -173,8 +173,7 @@ function Library({ library, listing }: { library: ReturnType<typeof useMediaLibr
             <Button variant="outline" className="h-11 md:h-9" onClick={() => actions.ask({ kind: "new-folder", parentId: folderId })}>
               <FolderPlus /> New folder
             </Button>
-            <UploadButton folder variant="outline" onPick={uploadHere} />
-            <UploadButton onPick={uploadHere} />
+            <UploadButton folders onPick={uploadHere} />
           </PageHeader>
 
           <MediaToolbar query={query} onQuery={setQuery} type={type} onType={setType} sort={sort} onSort={mediaSort.save}>
@@ -231,7 +230,7 @@ function Library({ library, listing }: { library: ReturnType<typeof useMediaLibr
                     hasFolders={folders.length > 0}
                     onReset={() => (searching ? setQuery("") : setType("all"))}
                   >
-                    <UploadButton variant="outline" onPick={uploadHere} />
+                    <UploadButton folders variant="outline" onPick={uploadHere} />
                   </MediaEmpty>
                 </div>
               )}
