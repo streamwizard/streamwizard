@@ -3,11 +3,11 @@
 import { Button, Label, Separator } from "@repo/ui";
 import { SlidersHorizontal } from "lucide-react";
 import { type ComponentProps, useId, useState } from "react";
+import { AliasesInput } from "@/components/shared/commands/aliases-input";
 import { CommandMenu } from "@/components/shared/commands/command-menu";
 import { CommandWindow } from "@/components/shared/commands/command-window";
 import { FieldError } from "@/components/shared/commands/field-error";
 import { NameField } from "@/components/shared/commands/name-field";
-import { OtherNamesInput } from "@/components/shared/commands/other-names-input";
 import { PermissionBanner } from "@/components/shared/commands/permission-banner";
 import { OptionPicker } from "@/components/shared/fields/option-picker";
 import type { CommandDraft } from "@/lib/commands/draft";
@@ -59,10 +59,11 @@ export function StartedByCommands() {
       <NameField id={`${id}-name`} value={draft.name} placeholder="hype" error={errors.name} autoFocus={false} onChange={(name) => change({ name })} />
       {edit.id === null && !draft.name && <p className="text-muted-foreground -mt-3 text-xs">What people type. Without one, nothing starts this workflow.</p>}
       <div className="space-y-1.5">
-        <Label htmlFor={`${id}-others`}>
-          Other names <span className="text-muted-foreground font-normal">(optional)</span>
+        <Label htmlFor={`${id}-aliases`}>
+          Aliases <span className="text-muted-foreground font-normal">(optional)</span>
         </Label>
-        <OtherNamesInput id={`${id}-others`} value={draft.otherNames} error={errors.otherNames} onChange={(otherNames) => change({ otherNames })} />
+        <p className="text-muted-foreground text-xs">Other words that do the same.</p>
+        <AliasesInput key={key} id={`${id}-aliases`} draft={draft} error={errors.aliases} onUpdate={update} />
       </div>
       <Line />
       <CommandWho saved={start} draft={draft} error={errors.platforms} onUpdate={update} />

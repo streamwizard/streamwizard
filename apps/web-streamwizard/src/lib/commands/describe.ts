@@ -60,12 +60,7 @@ export function cooldownText({ globalSeconds, userSeconds }: Cooldown): string {
   return globalSeconds > 0 ? secondsText(globalSeconds) : "None";
 }
 
-export const namesText = (otherNames: string): string =>
-  otherNames
-    .split(/[\s,]+/)
-    .filter(Boolean)
-    .map((name) => `!${typedName(name)}`)
-    .join(", ") || "None";
+export const aliasesText = (aliases: readonly string[]): string => aliases.map((name) => `!${name}`).join(", ") || "None";
 
 export function peopleText({ allowUsers, blockUsers }: Audience): string {
   const parts = [allowUsers.length > 0 && `${allowUsers.length} allowed`, blockUsers.length > 0 && `${blockUsers.length} blocked`];

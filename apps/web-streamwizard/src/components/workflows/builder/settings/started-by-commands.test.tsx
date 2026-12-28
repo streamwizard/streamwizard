@@ -45,11 +45,11 @@ function panel(commands: StartingCommand[]): string {
 describe("the command of a workflow", () => {
   test("a new one has its settings right there", () => {
     const html = panel([]);
-    for (const text of ["Command", "Other names", "Who can use it", "Everyone", "Cooldown", "All settings"]) expect(html).toContain(text);
+    for (const text of ["Command", "Aliases", "Who can use it", "Everyone", "Cooldown", "All settings"]) expect(html).toContain(text);
     expect(html).toContain("nothing starts this workflow");
   });
 
-  test("is there without a switch, and other names are the way to add more", () => {
+  test("is there without a switch, and aliases are the way to add more", () => {
     const html = panel([starting("hype")]);
     expect(html).toContain('value="hype"');
     expect(html).toContain("More for !hype");

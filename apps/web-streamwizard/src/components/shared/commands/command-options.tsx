@@ -10,17 +10,17 @@ import type { ReactNode } from "react";
 import { AudiencePeople } from "@/components/shared/fields/audience-people";
 import { CooldownField } from "@/components/shared/fields/cooldown-field";
 import { SharedChatSwitch } from "@/components/shared/fields/shared-chat-switch";
-import { cooldownText, countsText, namesText, peopleText, sharedChatText, typedName, WHEN_LABELS } from "@/lib/commands/describe";
+import { aliasesText, cooldownText, countsText, peopleText, sharedChatText, typedName, WHEN_LABELS } from "@/lib/commands/describe";
 import { answerWithCount, type CommandDraft, type DraftErrors } from "@/lib/commands/draft";
+import { AliasesInput } from "./aliases-input";
 import { CountsField } from "./counts-field";
 import { FieldError } from "./field-error";
-import { OtherNamesInput } from "./other-names-input";
 
-export type OptionName = "counts" | "cooldown" | "otherNames" | "when" | "people" | "sharedChat" | "description";
+export type OptionName = "counts" | "cooldown" | "aliases" | "when" | "people" | "sharedChat" | "description";
 
 /** The option to open when one of them is wrong. */
 export const optionWithError = (errors: DraftErrors): OptionName | undefined =>
-  (["counts", "otherNames", "description"] as const).find((name) => errors[name]);
+  (["counts", "aliases", "description"] as const).find((name) => errors[name]);
 
 type OptionProps = { name: OptionName; icon: LucideIcon; title: string; now: string; children: ReactNode };
 
@@ -77,11 +77,11 @@ export function CommandOptions({ id, draft, errors, values, hasDiscord, opened, 
           <Help>How long the bot waits before it answers again, so nobody can spam it.</Help>
           <CooldownField id={`${id}-cooldown`} value={draft.cooldown} onChange={(cooldown) => onChange({ cooldown })} />
         </Option>
-        <Option name="otherNames" icon={Tags} title="Other names" now={namesText(draft.otherNames)}>
-          <Label htmlFor={`${id}-others`} className="text-muted-foreground font-normal">
+        <Option name="aliases" icon={Tags} title="Aliases" now={aliasesText(draft.aliases)}>
+          <Label htmlFor={`${id}-aliases`} className="text-muted-foreground font-normal">
             These do the same as !{typed}.
           </Label>
-          <OtherNamesInput id={`${id}-others`} value={draft.otherNames} error={errors.otherNames} onChange={(otherNames) => onChange({ otherNames })} />
+          <AliasesInput id={`${id}-aliases`} draft={draft} error={errors.aliases} onUpdate={onUpdate} />
         </Option>
         <Option name="when" icon={Radio} title="When it works" now={WHEN_LABELS[draft.activeWhen]}>
           <RadioGroup aria-label="When it works" value={draft.activeWhen} onValueChange={(when) => onChange({ activeWhen: when as CommandSettings["activeWhen"] })} className="gap-0">

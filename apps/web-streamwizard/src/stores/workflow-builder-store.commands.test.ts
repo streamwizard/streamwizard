@@ -33,10 +33,10 @@ test("a saved new command is known by its id, and what was typed during the save
   const edit = newEdit(WORKFLOW);
   store().editCommand(NEW_COMMAND_KEY, edit, (now) => ({ ...now, name: "boom" }));
   const sent = store().commandEdits[NEW_COMMAND_KEY]!.draft;
-  store().editCommand(NEW_COMMAND_KEY, edit, (now) => ({ ...now, otherNames: "bam" }));
+  store().editCommand(NEW_COMMAND_KEY, edit, (now) => ({ ...now, aliases: ["bam"] }));
   store().commandSaved(NEW_COMMAND_KEY, "boom-id", sent);
   expect(store().openCommand).toBe("boom-id");
-  expect(unsavedCommands(store())).toMatchObject([["boom-id", { id: "boom-id", draft: { name: "boom", otherNames: "bam" } }]]);
+  expect(unsavedCommands(store())).toMatchObject([["boom-id", { id: "boom-id", draft: { name: "boom", aliases: ["bam"] } }]]);
 });
 
 test("undo skips what was saved, and goes on with the workflow", () => {

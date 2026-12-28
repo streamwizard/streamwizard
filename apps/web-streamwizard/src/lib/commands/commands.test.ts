@@ -1,22 +1,33 @@
 import { expect, test } from "bun:test";
 import { CommandSchema, defaultCommand } from "@repo/commands/schema";
-import { cooldownText, countsText, exampleOf, namesText, offeredValues, peopleText, secondsText, whoText } from "./describe";
+import { aliasesText, cooldownText, countsText, exampleOf, offeredValues, peopleText, secondsText, whoText } from "./describe";
 import { permissionsFor, roleNames, unseenIn } from "./permissions";
-import { answerWithCount, fromDraft, NEW_WORKFLOW, newDraft, toDraft, worksAsIs } from "./draft";
+import { addAlias, answerWithCount, fromDraft, NEW_WORKFLOW, newDraft, toDraft, worksAsIs } from "./draft";
 
 const command = (patch: object = {}) => CommandSchema.parse({ names: ["hi"], answer: "Hi", ...patch });
 
 test("what is typed becomes a command: names without !, and nobody ticked is only the streamer", () => {
-  const draft = { ...newDraft(), name: "!Socials", otherNames: "!links,  insta", answer: " Find me here " };
+  const draft = { ...newDraft(), name: "!Socials", aliases: ["links"], newAlias: "!Insta", answer: " Find me here " };
   const { command: made } = fromDraft({ ...draft, twitchWho: { ...draft.twitchWho, roles: [] } });
   expect(made).toMatchObject({ names: ["socials", "links", "insta"], answer: "Find me here", twitchWho: { roles: ["broadcaster"] }, enabled: true });
 });
 
 test("a problem shows at its own field", () => {
   expect(Object.keys(fromDraft(newDraft()).errors ?? {})).toEqual(["name", "answer"]);
-  const wrong = { ...newDraft(), name: "hi", otherNames: "two words!", answer: "/ban me", onTwitch: false, onDiscord: false };
-  expect(Object.keys(fromDraft(wrong).errors ?? {}).sort()).toEqual(["answer", "otherNames", "platforms"]);
-  expect(fromDraft({ ...newDraft(), name: "hi", otherNames: "hi", answer: "Hi" }).errors).toEqual({ otherNames: "You have the same name twice." });
+  const wrong = { ...newDraft(), name: "hi", newAlias: "words!", answer: "/ban me", onTwitch: false, onDiscord: false };
+  expect(Object.keys(fromDraft(wrong).errors ?? {}).sort()).toEqual(["aliases", "answer", "platforms"]);
+  expect(fromDraft({ ...newDraft(), name: "hi", newAlias: "hi", answer: "Hi" }).errors).toEqual({ aliases: "You have the same name twice." });
+});
+
+test("aliases are added one by one, and a wrong one stays in the box", () => {
+  const draft = { ...newDraft(), name: "death", aliases: ["deaths"] };
+  expect(addAlias({ ...draft, newAlias: " !Died " }).draft).toMatchObject({ aliases: ["deaths", "died"], newAlias: "" });
+  expect(addAlias({ ...draft, newAlias: "!died, rip" }).draft?.aliases).toEqual(["deaths", "died", "rip"]);
+  for (const newAlias of ["death", "Deaths"]) expect(addAlias({ ...draft, newAlias }).error).toBe("You have the same name twice.");
+  expect(addAlias({ ...draft, newAlias: "no!" }).error).toContain("one word");
+  expect(addAlias({ ...draft, aliases: Array.from({ length: 9 }, (_, i) => `a${i}`), newAlias: "more" }).error).toBe("A command can have 9 aliases.");
+  // The name isn't there yet: that is a problem of its own box.
+  expect(addAlias({ ...draft, name: "", newAlias: "died" }).error).toBeNull();
 });
 
 test("one that starts a workflow needs the workflow, not the words", () => {
@@ -64,13 +75,13 @@ test("the example fills in every value there is", () => {
 test("each option says in a few words how it is set", () => {
   const { counts, cooldown, twitchWho } = command();
   const values = { channel: [], viewer: [{ key: "points", label: "Coins", type: "number" as const }] };
-  expect([countsText(counts, values), cooldownText(cooldown), namesText(""), peopleText(twitchWho)]).toEqual(["Nothing", "5 seconds", "None", "Nobody"]);
+  expect([countsText(counts, values), cooldownText(cooldown), aliasesText([]), peopleText(twitchWho)]).toEqual(["Nothing", "5 seconds", "None", "Nobody"]);
   expect(countsText({ scope: "channel", key: "death_count", by: 1 }, values)).toBe("Death count +1");
   expect(countsText({ scope: "viewer", key: "points", by: -5 }, values)).toBe("Coins -5");
   expect(cooldownText({ globalSeconds: 1, userSeconds: 30 })).toBe("1 second, 30 seconds per viewer");
   expect(cooldownText({ globalSeconds: 0, userSeconds: 0 })).toBe("None");
   expect([secondsText(60), secondsText(90), secondsText(300), secondsText(7200)]).toEqual(["1 minute", "90 seconds", "5 minutes", "2 hours"]);
-  expect(namesText("!Links,  insta")).toBe("!links, !insta");
+  expect(aliasesText(["links", "insta"])).toBe("!links, !insta");
   expect(peopleText({ ...twitchWho, allowUsers: [{ id: "1", login: "a" }], blockUsers: [{ id: "2", login: "b" }] })).toBe("1 allowed, 1 blocked");
 });
 

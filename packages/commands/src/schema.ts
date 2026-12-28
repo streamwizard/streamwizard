@@ -62,7 +62,7 @@ export const CommandSchema = z
     names: z
       .array(CommandNameSchema)
       .min(1)
-      .max(COMMAND_LIMITS.names, `A command can have ${COMMAND_LIMITS.names} names.`)
+      .max(COMMAND_LIMITS.names, `A command can have ${COMMAND_LIMITS.names - 1} aliases.`)
       .refine((names) => new Set(names).size === names.length, "You have the same name twice."),
     builtin: z.enum(BUILTIN_IDS).nullable().default(null),
     /** Null: what a default command says by itself, and always for one that starts a workflow. */

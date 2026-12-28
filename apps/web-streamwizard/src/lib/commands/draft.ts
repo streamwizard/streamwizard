@@ -1,15 +1,16 @@
 import { builtinOf } from "@repo/commands/builtins";
-import { answerOf, CommandSchema, type CommandSettings, type StartedWorkflow } from "@repo/commands/schema";
+import { answerOf, CommandNameSchema, CommandSchema, type CommandSettings, type StartedWorkflow } from "@repo/commands/schema";
 import { templatePaths } from "@repo/workflows/variables/resolve";
+import { typedName } from "./describe";
 
-/** A command as it is in the window: names and answer as typed. */
-export type CommandDraft = Omit<CommandSettings, "names" | "answer"> & { name: string; otherNames: string; answer: string };
+/** A command as it is in the window: name and answer as typed. `newAlias` is what is in the box and not in the list yet. */
+export type CommandDraft = Omit<CommandSettings, "names" | "answer"> & { name: string; aliases: string[]; newAlias: string; answer: string };
 
 /** Picked in place of a workflow: one made along with the command, when it is saved. */
 export const NEW_WORKFLOW = "00000000-0000-0000-0000-000000000000";
 
 /** Where a problem shows. */
-export type DraftField = "name" | "otherNames" | "answer" | "workflowId" | "platforms" | "counts" | "description" | "form";
+export type DraftField = "name" | "aliases" | "answer" | "workflowId" | "platforms" | "counts" | "description" | "form";
 export type DraftErrors = Partial<Record<DraftField, string>>;
 
 const NEW_COMMAND: CommandSettings = CommandSchema.parse({ names: ["new"], answer: "new" });
@@ -19,10 +20,10 @@ export function newDraft(): CommandDraft {
 }
 
 export function toDraft(command: CommandSettings, workflow: StartedWorkflow | null = null): CommandDraft {
-  const [name = "", ...others] = command.names;
+  const [name = "", ...aliases] = command.names;
   // One that something else starts now can't stay picked.
   const workflowId = workflow?.state === "other_trigger" ? null : command.workflowId;
-  return { ...command, workflowId, name, otherNames: others.join(", "), answer: answerOf(command) };
+  return { ...command, workflowId, name, aliases, newAlias: "", answer: answerOf(command) };
 }
 
 /** Its own answer. Null when a default command says what it always says, and when it starts a workflow. */
@@ -34,17 +35,32 @@ function answerFrom({ builtin: id, answer, startsWorkflow }: CommandDraft): stri
 }
 
 function fieldOf([first, index]: PropertyKey[]): DraftField {
-  if (first === "names") return index === 0 ? "name" : "otherNames";
+  if (first === "names") return index === 0 ? "name" : "aliases";
   if (first === "onTwitch" || first === "onDiscord") return "platforms";
   return first === "answer" || first === "workflowId" || first === "counts" || first === "description" ? first : "form";
 }
 
+/** With what is still in the box in the list. More than one at once (pasted) is fine too. */
+export function withTypedAlias(draft: CommandDraft): CommandDraft {
+  const typed = draft.newAlias.split(/[\s,]+/).filter(Boolean).map(typedName);
+  return typed.length === 0 ? draft : { ...draft, aliases: [...draft.aliases, ...typed], newAlias: "" };
+}
+
+/** Puts what is in the box in the list, or says why it can't. */
+export function addAlias(draft: CommandDraft): { draft: CommandDraft; error: null } | { draft: null; error: string } {
+  const next = withTypedAlias(draft);
+  // The name has its own box, and its own message when it is wrong.
+  const name = CommandNameSchema.safeParse(next.name);
+  const { error } = CommandSchema.shape.names.safeParse([...(name.success ? [name.data] : []), ...next.aliases]);
+  return error ? { draft: null, error: error.issues[0]?.message ?? "Pick another name." } : { draft: next, error: null };
+}
+
 /** The command to save, or what is wrong with each field. */
 export function fromDraft(draft: CommandDraft): { command: CommandSettings; errors: null } | { command: null; errors: DraftErrors } {
-  const { name, otherNames, twitchWho, ...rest } = draft;
+  const { name, aliases, twitchWho, ...rest } = withTypedAlias(draft);
   const parsed = CommandSchema.safeParse({
     ...rest,
-    names: [name, ...otherNames.split(/[\s,]+/).filter(Boolean)],
+    names: [name, ...aliases],
     answer: answerFrom(draft),
     // One that starts a workflow is on when that is.
     enabled: draft.startsWorkflow || draft.enabled,

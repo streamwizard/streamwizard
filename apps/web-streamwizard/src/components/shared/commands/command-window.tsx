@@ -8,7 +8,7 @@ import { type FormEvent, useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { saveCommand } from "@/actions/commands/commands";
 import { useActionTransition } from "@/hooks/use-action-transition";
-import { type CommandDraft, type DraftErrors, fromDraft } from "@/lib/commands/draft";
+import { type CommandDraft, type DraftErrors, fromDraft, withTypedAlias } from "@/lib/commands/draft";
 import { browserTimeZone } from "@/lib/workflows/time-zone";
 import type { CommandsPageData } from "@/server/commands/load";
 import { AnswerField } from "./answer-field";
@@ -66,7 +66,7 @@ export function CommandWindow({ id: commandId, draft: start, bot, discord, value
       return;
     }
     if (onDone) {
-      onDone(draft);
+      onDone(withTypedAlias(draft));
       onClose();
       return;
     }
