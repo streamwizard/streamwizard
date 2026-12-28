@@ -128,7 +128,7 @@ test("a database that is away is reported once, and the next message tries again
   expect(await say("!hi")).toEqual(["Hi Alex"]);
 });
 
-test("one that starts a workflow hands it in once, and says something only when it has an answer", async () => {
+test("one that starts a workflow hands it in once, and says nothing itself", async () => {
   const workflow_id = "00000000-0000-4000-8000-000000000001";
   const hype = { names: ["hype"], answer: null, starts_workflow: true, workflow_id, workflow: { name: "Hype", enabled: true, triggerType: "command.used" } };
   rows = [row(hype)];
@@ -139,11 +139,10 @@ test("one that starts a workflow hands it in once, and says something only when 
   expect(used).toHaveLength(1);
 
   resetChatCommands();
-  rows = [row({ ...hype, answer: "Here we go" })];
-  expect(await say("!hype")).toEqual(["Here we go"]);
-  // Nothing started, so it doesn't say that it did.
+  // Nothing started, so it doesn't count as used.
   engineTakes = false;
   expect(await say("!hype")).toEqual([]);
+  expect(used).toHaveLength(1);
 
   resetChatCommands();
   rows = [row({ ...hype, workflow: { ...hype.workflow, enabled: false } })];
