@@ -179,6 +179,7 @@ export const twitchRedemption = defineTrigger({
   summary: (c) => (c.rewardId ? "When someone redeems this reward" : "When someone redeems any reward"),
 });
 
+/** From before commands had their own page (catalog/command). It isn't offered any more, but workflows that have it keep working. */
 export const twitchChatMessage = defineTrigger({
   type: "twitch.chat_message",
   kind: "trigger",
@@ -187,9 +188,10 @@ export const twitchChatMessage = defineTrigger({
   event: "stream.chat_message",
   label: "Someone sends a chat message",
   icon: "message-square",
-  help: "Runs on every message in your Twitch chat. For a command like !hype, pick \"Someone uses my command\".",
+  hidden: true,
+  help: "Runs on every message in your Twitch chat.",
   config: z.object({
-    /** From before commands had their own page (catalog/command). "!hype": the message's first word must match (any case). Empty or not set = every message. */
+    /** "!hype": the message's first word must match (any case). Empty or not set = every message. */
     command: z
       .string()
       .regex(/^(![A-Za-z0-9_]{1,30})?$/, "A command is ! and a word, like !hype.")

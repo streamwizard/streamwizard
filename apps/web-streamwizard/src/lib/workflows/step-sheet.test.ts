@@ -57,7 +57,7 @@ test("a step says when the plan or the trigger doesn't fit it", () => {
   const note = (type: string, trigger: string, allowedStepTypes: string[] | null = null, products: string[] = []) =>
     stepNote(getStep(type)!, definitionWithTrigger(trigger), { allowedStepTypes, products });
   for (const trigger of ["twitch.chat_message", "command.used"]) expect(note("twitch.delete_message", trigger)).toBeNull();
-  expect(note("twitch.delete_message", "twitch.raid")).toEqual({ text: 'Only works when "Someone uses my command" or "Someone sends a chat message" starts the workflow.', inPlan: true });
+  expect(note("twitch.delete_message", "twitch.raid")).toEqual({ text: 'Only works when "Someone uses my command" starts the workflow.', inPlan: true });
   expect(note("twitch.send_chat", "twitch.raid", ["twitch.raid"])).toEqual({ text: "Not part of your plan", inPlan: false });
   expect(note("obs.switch_scene", "twitch.raid")).toEqual({ text: "Comes with Cloud OBS", inPlan: false });
   expect(note("obs.switch_scene", "twitch.raid", null, ["cloud_obs"])).toBeNull();

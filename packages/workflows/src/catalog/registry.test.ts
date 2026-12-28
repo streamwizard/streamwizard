@@ -44,7 +44,10 @@ describe("step catalog", () => {
   test("one command trigger is offered, and the older ones keep working", () => {
     const offered = listSteps({ kind: "trigger" }).map((step) => step.type);
     expect(offered).toContain("command.used");
-    expect(offered).not.toContain("discord.command_used");
+    for (const older of ["twitch.chat_message", "discord.command_used"]) {
+      expect(offered).not.toContain(older);
+      expect(getStep(older)?.kind).toBe("trigger");
+    }
     const chat = getStep("twitch.chat_message")!;
     const shown = (config: Record<string, unknown>) => visibleFields(chat, config).map((field) => field.key);
     expect(shown({})).toEqual(["who", "cooldown"]);
