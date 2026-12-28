@@ -5,7 +5,8 @@ import { valueKey } from "@repo/workflows/catalog/state";
 import type { TemplateValue } from "@repo/workflows/templates/templates";
 import { ActionError } from "@/lib/action-error";
 import type { AuthContext } from "@/lib/auth";
-import { isFull, newValueError, VALUE_LIMITS } from "@/lib/values/new-value";
+import { isFull } from "@/lib/database-limit";
+import { newValueError, VALUE_LIMITS } from "@/lib/values/new-value";
 import { channelValues } from "@/lib/values/services";
 import { START_VALUES } from "@/lib/values/typed";
 

@@ -1,5 +1,3 @@
-import type { WorkflowVariable } from "@repo/workflows/definition/variables";
-
 /**
  * "@" in a value field, like a mention in Discord: the text from the "@" to
  * the caret is the query, and the values are ranked against it as it grows.
@@ -36,8 +34,8 @@ function score(text: string, query: string): number {
   return 200 - from;
 }
 
-/** The values matching the query, best first; all of them, in their usual order, for an empty query. */
-export function rankValues(variables: readonly WorkflowVariable[], query: string): WorkflowVariable[] {
+/** The values matching the query, best first; all of them, in their usual order, for an empty query. `source` is where a value comes from, which is a match too. */
+export function rankValues<T extends { label: string; source: string }>(variables: readonly T[], query: string): T[] {
   const q = query.trim().toLowerCase();
   if (!q) return [...variables];
   return variables

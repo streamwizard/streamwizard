@@ -16,8 +16,13 @@ const SUB_TIERS = [
   { value: "3", label: "Tier 3" },
 ];
 
+/** The ones most streamers know. */
+const MAIN_ROLES: readonly AudienceRole[] = ["everyone", "follower", "subscriber", "vip", "moderator"];
+
 type AudienceFieldProps = {
   id: string;
+  /** Only what most streamers need, for the command window. The rest shows once it is in use. */
+  simple?: boolean;
   value: unknown;
   onUpdate(change: (now: Audience) => Audience): void;
 };
@@ -99,15 +104,19 @@ function UserList({
 }
 
 /** "Who can use this?": roles, sub and follow age, and named viewers who are always or never allowed. */
-export function AudienceField({ id, value, onUpdate }: AudienceFieldProps) {
+export function AudienceField({ id, simple = false, value, onUpdate }: AudienceFieldProps) {
   const audience = readAudience(value);
   const update = (patch: Partial<Audience>) => onUpdate((now) => ({ ...now, ...patch }));
   const has = (role: AudienceRole) => audience.roles.includes(role);
+  // "You" isn't a box there: the streamer can always use their own commands.
+  const roles = simple ? AUDIENCE_ROLES.filter((role) => MAIN_ROLES.includes(role) || (has(role) && role !== "broadcaster")) : AUDIENCE_ROLES;
+  const nobody = !roles.some(has);
+  const [showsPeople, setShowsPeople] = useState(!simple || audience.allowUsers.length + audience.blockUsers.length > 0);
 
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-2">
-        {AUDIENCE_ROLES.map((role) => (
+        {roles.map((role) => (
           <div key={role} className="flex items-center gap-2">
             <Checkbox id={`${id}-${role}`} checked={has(role)} onCheckedChange={(on) => onUpdate((now) => ({ ...now, roles: toggleRole(now.roles, role, on === true) }))} />
             <Label htmlFor={`${id}-${role}`} className="text-sm font-normal" data-record="true">
@@ -116,7 +125,7 @@ export function AudienceField({ id, value, onUpdate }: AudienceFieldProps) {
           </div>
         ))}
       </div>
-      {audience.roles.length === 0 && <p className="text-xs text-red-600">Nobody is ticked yet. Tick who can use this.</p>}
+      {nobody && (simple ? <p className="text-sm">Only you can use it.</p> : <p className="text-xs text-red-600">Nobody is ticked yet. Tick who can use this.</p>)}
 
       {has("subscriber") && (
         <div className="grid grid-cols-2 gap-2">
@@ -154,23 +163,33 @@ export function AudienceField({ id, value, onUpdate }: AudienceFieldProps) {
         </div>
       )}
 
-      <UserList
-        label="Always allowed"
-        users={audience.allowUsers}
-        onUpdate={(change) => onUpdate((now) => ({ ...now, allowUsers: change(now.allowUsers) }))}
-      />
-      <UserList
-        label="Never allowed"
-        users={audience.blockUsers}
-        onUpdate={(change) => onUpdate((now) => ({ ...now, blockUsers: change(now.blockUsers) }))}
-      />
+      {showsPeople ? (
+        <>
+          <UserList
+            label="Always allowed"
+            users={audience.allowUsers}
+            onUpdate={(change) => onUpdate((now) => ({ ...now, allowUsers: change(now.allowUsers) }))}
+          />
+          <UserList
+            label="Never allowed"
+            users={audience.blockUsers}
+            onUpdate={(change) => onUpdate((now) => ({ ...now, blockUsers: change(now.blockUsers) }))}
+          />
+        </>
+      ) : (
+        <Button type="button" variant="ghost" size="sm" className="-ml-3 h-11 md:h-8" onClick={() => setShowsPeople(true)}>
+          Allow or block somebody by name
+        </Button>
+      )}
 
-      <div className="flex items-center justify-between gap-2">
-        <Label htmlFor={`${id}-shared`} className="text-sm font-normal">
-          Also react to viewers from other channels in a shared chat
-        </Label>
-        <Switch id={`${id}-shared`} checked={audience.allowSharedChat} onCheckedChange={(allowSharedChat) => update({ allowSharedChat })} />
-      </div>
+      {!simple && (
+        <div className="flex items-center justify-between gap-2">
+          <Label htmlFor={`${id}-shared`} className="text-sm font-normal">
+            Also react to viewers from other channels in a shared chat
+          </Label>
+          <Switch id={`${id}-shared`} checked={audience.allowSharedChat} onCheckedChange={(allowSharedChat) => update({ allowSharedChat })} />
+        </div>
+      )}
     </div>
   );
 }

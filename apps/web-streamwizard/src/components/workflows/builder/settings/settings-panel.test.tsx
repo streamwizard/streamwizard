@@ -3,8 +3,8 @@ import { definitionWithTrigger, insertStep } from "@repo/workflows/definition/ed
 import { Children, type ComponentProps, isValidElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
-import { AudienceField } from "./audience-field";
-import { readAudience } from "./audience-value";
+import { AudienceField } from "@/components/shared/fields/audience-field";
+import { readAudience } from "@/components/shared/fields/audience-value";
 import { FieldInput } from "./field-input";
 import { SettingsPanel } from "./settings-panel";
 

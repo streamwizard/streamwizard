@@ -4,7 +4,7 @@ import { Label } from "@repo/ui";
 import type { IfFails } from "@repo/workflows/definition/edit";
 import type { WorkflowNode } from "@repo/workflows/definition/schema";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
-import { OptionPicker } from "./option-picker";
+import { OptionPicker } from "@/components/shared/fields/option-picker";
 
 const CHOICES: { value: IfFails; label: string; help: string }[] = [
   { value: "stop", label: "Stop the workflow", help: "The steps after it don't run." },

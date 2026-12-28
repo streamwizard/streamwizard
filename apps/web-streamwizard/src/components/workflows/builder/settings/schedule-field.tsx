@@ -4,7 +4,7 @@ import { Input, Label, ToggleGroup, ToggleGroupItem } from "@repo/ui";
 import { describeSchedule, type Schedule, WEEKDAYS } from "@repo/workflows/schedule/schedule";
 import { useMemo } from "react";
 import { browserTimeZone } from "@/lib/workflows/time-zone";
-import { OptionPicker } from "./option-picker";
+import { OptionPicker } from "@/components/shared/fields/option-picker";
 import { readSchedule, timeZoneOptions } from "./schedule-value";
 
 type ScheduleFieldProps = {

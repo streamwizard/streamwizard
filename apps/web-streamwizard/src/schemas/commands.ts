@@ -1,0 +1,17 @@
+import { BUILTIN_IDS } from "@repo/commands/builtins";
+import { CommandSchema } from "@repo/commands/schema";
+import { guidSchema } from "@repo/schemas/ids";
+import { z } from "zod";
+
+/** The Commands page's inputs (actions/commands). What a command itself can be is in @repo/commands. */
+
+/** `id` null makes a new one, also for a default command that was never changed. */
+export const saveCommandSchema = z.object({ id: guidSchema.nullable(), command: CommandSchema });
+
+/** The switch: of a saved command, or of a default command that has nothing saved yet. */
+export const switchCommandSchema = z.union([
+  z.object({ id: guidSchema, enabled: z.boolean() }),
+  z.object({ builtin: z.enum(BUILTIN_IDS), enabled: z.literal(true) }),
+]);
+
+export const commandIdSchema = guidSchema;

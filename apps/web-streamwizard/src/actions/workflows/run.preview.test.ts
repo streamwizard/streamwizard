@@ -24,6 +24,8 @@ mock.module("@repo/supabase/queries/workflows/manage", () => ({
     return { definition: chat("the saved text") };
   },
 }));
+const realCommands = await import("@repo/supabase/queries/commands/chat-commands");
+mock.module("@repo/supabase/queries/commands/chat-commands", () => ({ ...realCommands, listChatCommands: async () => [] }));
 const realWorkflows = await import("@repo/supabase/queries/workflows/workflows");
 mock.module("@repo/supabase/queries/workflows/workflows", () => ({
   ...realWorkflows,

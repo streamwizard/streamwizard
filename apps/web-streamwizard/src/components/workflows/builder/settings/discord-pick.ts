@@ -1,5 +1,5 @@
 import type { DiscordServerChoices } from "@/lib/workflows/discord-choices";
-import type { PickerOption } from "./option-picker";
+import type { PickerOption } from "@/components/shared/fields/option-picker";
 
 /**
  * What the Discord channel, forum and role pickers list, and what they say about the

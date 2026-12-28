@@ -18,6 +18,7 @@ import type { AuthContext } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { track } from "@/lib/tracking/track";
 import { loadStepProducts, loadWorkflowLimits } from "@/lib/workflows/limits";
+import { commandWithNameOf } from "@/server/commands/names";
 import { checkDiscordPicks } from "@/server/workflows/discord-check";
 import { checkDiscordCommand, commandRefusal, refreshDiscordTriggers, savedTrigger } from "@/server/workflows/discord-commands";
 import { checkedInDiscord } from "@/server/workflows/discord-picks";
@@ -33,7 +34,7 @@ import { waitTopics } from "@repo/workflows/waits/waits";
 export type WorkflowCheck = {
   /** Plain-words problems, each tied to a node where it has one. Empty when it's ready to run. */
   issues: ValidationIssue[];
-  /** Fine to save, but not to have on: another workflow that is on has the same slash command. */
+  /** Fine to save, but not to have on: another workflow that is on, or a command of theirs, has the same name. */
   issuesWhileOn: ValidationIssue[];
   /** Nodes whose Twitch permission is missing ("Reconnect Twitch"). */
   missingScopeNodes: string[];
@@ -80,13 +81,17 @@ export async function checkWorkflow(ctx: AuthContext, rawDefinition: unknown, wo
   const missingScopeNodes = result.definition ? nodesMissingScopes(result.definition, granted) : [];
   // Without the bot's invite the definition check already says so, and there is no server to look in.
   const hasDiscord = products.includes("discord_bot");
-  const [discord, command] = await Promise.all([
+  const [discord, command, takenName] = await Promise.all([
     hasDiscord && result.definition ? checkDiscordPicks(ctx.user.id, result.definition) : { issues: [], unanswered: [] },
     hasDiscord && workflowId !== null ? checkDiscordCommand(ctx, workflowId, result.trigger) : null,
+    result.trigger ? commandWithNameOf(ctx, result.trigger) : null,
   ]);
   const check: WorkflowCheck = {
     issues: [...result.issues, ...discord.issues],
-    issuesWhileOn: command ? [command] : [],
+    issuesWhileOn: [
+      ...(command ? [command] : []),
+      ...(takenName && result.trigger ? [{ code: "invalid_config" as const, nodeId: result.trigger.nodeId, message: takenName }] : []),
+    ],
     missingScopeNodes,
     stepCount: result.stepCount,
     maxSteps: limits.max_steps_per_workflow,

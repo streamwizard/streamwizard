@@ -18,8 +18,8 @@ import { Check, ChevronsUpDown, Plus } from "lucide-react";
 import { useState } from "react";
 
 /**
- * The builder's one list look: the "@" value popup and every dropdown in the
- * settings panel draw their options with OptionItems, and the dropdowns open
+ * One list look for the workflow builder and the commands: the "@" value popup
+ * and every dropdown draw their options with OptionItems, and the dropdowns open
  * them with OptionPicker. Both are the shadcn Popover and Command.
  */
 

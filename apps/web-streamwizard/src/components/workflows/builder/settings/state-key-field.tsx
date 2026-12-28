@@ -7,7 +7,7 @@ import { useState } from "react";
 import { NewValueForm, type NewValueKind } from "@/components/shared/values/new-value-form";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { useBuilderOptions } from "../builder-options";
-import { OptionPicker, type PickerOption } from "./option-picker";
+import { OptionPicker, type PickerOption } from "@/components/shared/fields/option-picker";
 
 type SavedValueFieldProps = {
   id: string;

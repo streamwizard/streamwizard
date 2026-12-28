@@ -12,7 +12,7 @@ import { ChoiceList } from "./choice-list";
 import { asChoice, CHOICE_OPS, choicesForOp, pickedValues } from "./condition-choices";
 import { type ConditionGroups, fromGroups, toGroups, valuesToCheck } from "./condition-groups";
 import { listText, parseList } from "./condition-list";
-import { OptionPicker } from "./option-picker";
+import { OptionPicker } from "@/components/shared/fields/option-picker";
 import { parseValue, showValue } from "./condition-value";
 import { useBuilderOptions } from "../builder-options";
 
