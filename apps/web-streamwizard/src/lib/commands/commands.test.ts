@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { CommandSchema, defaultCommand } from "@repo/commands/schema";
-import { cooldownText, countsText, exampleOf, namesText, offeredValues, peopleText, whoText } from "./describe";
+import { cooldownText, countsText, exampleOf, namesText, offeredValues, peopleText, secondsText, whoText } from "./describe";
 import { permissionsFor, roleNames, unseenIn } from "./permissions";
 import { answerWithCount, fromDraft, NEW_WORKFLOW, newDraft, toDraft, worksAsIs } from "./draft";
 
@@ -69,6 +69,7 @@ test("each option says in a few words how it is set", () => {
   expect(countsText({ scope: "viewer", key: "points", by: -5 }, values)).toBe("Coins -5");
   expect(cooldownText({ globalSeconds: 1, userSeconds: 30 })).toBe("1 second, 30 seconds per viewer");
   expect(cooldownText({ globalSeconds: 0, userSeconds: 0 })).toBe("None");
+  expect([secondsText(60), secondsText(90), secondsText(300), secondsText(7200)]).toEqual(["1 minute", "90 seconds", "5 minutes", "2 hours"]);
   expect(namesText("!Links,  insta")).toBe("!links, !insta");
   expect(peopleText({ ...twitchWho, allowUsers: [{ id: "1", login: "a" }], blockUsers: [{ id: "2", login: "b" }] })).toBe("1 allowed, 1 blocked");
 });

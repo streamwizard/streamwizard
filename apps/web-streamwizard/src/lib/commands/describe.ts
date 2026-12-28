@@ -9,13 +9,13 @@ import { parseTemplate } from "@/components/shared/fields/template-segments";
 
 // What a command does, in words for the list and the window.
 
-function whoOnTwitch({ twitchWho: { roles } }: CommandSettings): string {
+export function whoOnTwitch({ twitchWho: { roles } }: Pick<CommandSettings, "twitchWho">): string {
   if (roles.includes("everyone")) return "Everyone";
   const others = roles.filter((role) => role !== "broadcaster");
   return others.length > 0 ? others.map((role) => AUDIENCE_ROLE_LABELS[role]).join(", ") : "Only you";
 }
 
-function whoInDiscord({ discordWho: { everyone, roleIds, twitchRoles } }: CommandSettings): string {
+export function whoInDiscord({ discordWho: { everyone, roleIds, twitchRoles } }: Pick<CommandSettings, "discordWho">): string {
   if (everyone) return "Everyone";
   const parts = twitchRoles.map((role) => AUDIENCE_ROLE_LABELS[role]);
   if (roleIds.length > 0) parts.push(roleIds.length === 1 ? "1 Discord role" : `${roleIds.length} Discord roles`);
@@ -48,7 +48,11 @@ export function countsText(counts: CommandSettings["counts"], values: KnownValue
   return `${label} ${counts.by < 0 ? "-" : "+"}${Math.abs(counts.by)}`;
 }
 
-const secondsText = (seconds: number): string => (seconds === 1 ? "1 second" : `${seconds} seconds`);
+/** "30 seconds", "5 minutes", "1 hour". */
+export function secondsText(seconds: number): string {
+  const [count, unit] = seconds > 0 && seconds % 3600 === 0 ? [seconds / 3600, "hour"] : seconds > 0 && seconds % 60 === 0 ? [seconds / 60, "minute"] : [seconds, "second"];
+  return `${count} ${unit}${count === 1 ? "" : "s"}`;
+}
 
 export function cooldownText({ globalSeconds, userSeconds }: Cooldown): string {
   // The longer one for everyone makes the one per viewer do nothing.

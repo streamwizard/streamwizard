@@ -17,7 +17,7 @@ import { getPageAuthContext } from "@/lib/auth";
 import { valueKind, viewerKind } from "@/lib/values/kind";
 import { toRunHistory } from "@/lib/workflows/history";
 import { loadStepProducts, loadWorkflowLimits } from "@/lib/workflows/limits";
-import { botState, loadOwnCommands } from "@/server/commands/load";
+import { botState, loadStartingCommands } from "@/server/commands/load";
 import { loadCommandUsage } from "@/server/workflows/discord-commands";
 import { loadDiscordOptions } from "@/server/workflows/discord-options";
 
@@ -49,7 +49,7 @@ export default async function EditWorkflowPage({ params }: { params: Promise<{ i
   const id = guidSchema.safeParse((await params).id);
   if (!id.success) notFound();
 
-  const [workflow, limits, products, link, elements, overlays, runs, channelValues, viewerValues, ownCommands] = await Promise.all([
+  const [workflow, limits, products, link, elements, overlays, runs, channelValues, viewerValues, startingCommands] = await Promise.all([
     getWorkflowForEdit(ctx.supabase, ctx.user.id, id.data),
     loadWorkflowLimits(ctx.user.id),
     loadStepProducts(ctx.user.id),
@@ -59,7 +59,7 @@ export default async function EditWorkflowPage({ params }: { params: Promise<{ i
     listWorkflowRuns(ctx.supabase, ctx.user.id, id.data, 50),
     getUserStates(ctx.supabase, ctx.user.id),
     selectViewerStateDefinitions(ctx.supabase, ctx.user.id),
-    loadOwnCommands(ctx),
+    loadStartingCommands(ctx, id.data),
   ]);
   if (!workflow) notFound();
   const scopes = link?.twitch_scopes ?? null;
@@ -81,7 +81,7 @@ export default async function EditWorkflowPage({ params }: { params: Promise<{ i
   const startedBy = {
     workflowId: workflow.id,
     isSaved: definition.nodes.some(({ type }) => type === commandUsed.type),
-    commands: ownCommands,
+    commands: startingCommands,
     bot: botState(products, discord),
     granted: scopes,
   };

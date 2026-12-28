@@ -4,7 +4,7 @@ import type { OverlayElement } from "@repo/supabase/queries/overlays/workflow-pl
 import type { KnownValues } from "@repo/workflows/definition/saved-values";
 import { createContext, useContext } from "react";
 import { type CommandUsage, type DiscordOptions, NO_DISCORD } from "@/lib/workflows/discord-choices";
-import type { CommandsPageData, OwnCommand } from "@/server/commands/load";
+import type { CommandsPageData, StartingCommand } from "@/server/commands/load";
 
 /** Channel data the settings fields pick from, loaded once by the editor page. */
 export type BuilderOptions = {
@@ -25,8 +25,7 @@ export type BuilderOptions = {
     workflowId: string;
     /** It is saved with the trigger for commands. */
     isSaved: boolean;
-    /** All the streamer made, also those that do something else. */
-    commands: OwnCommand[];
+    commands: StartingCommand[];
   };
   /** The streamer's saved values (channel and per viewer), for the value pickers and `state.` / `viewer.` chips. */
   values: KnownValues;

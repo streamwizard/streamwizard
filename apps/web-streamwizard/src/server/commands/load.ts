@@ -28,7 +28,7 @@ export type CommandItem = {
 };
 
 /** One the streamer made, for the builder of the workflow it starts. */
-export type OwnCommand = Pick<CommandItem, "command" | "workflow"> & { id: string };
+export type StartingCommand = Pick<CommandItem, "command" | "workflow"> & { id: string };
 
 export type CommandsPageData = {
   own: CommandItem[];
@@ -53,9 +53,9 @@ export function botState(products: readonly string[], discord: DiscordOptions): 
   return discord.servers?.length === 0 ? "add" : "ready";
 }
 
-export async function loadOwnCommands({ supabase, user }: AuthContext): Promise<OwnCommand[]> {
+export async function loadStartingCommands({ supabase, user }: AuthContext, workflowId: string): Promise<StartingCommand[]> {
   const commands = commandsFromRows(await listChatCommands(supabase, user.id));
-  return commands.filter(({ builtin }) => builtin === null).map(({ id, workflow, ...command }) => ({ id, command, workflow }));
+  return commands.filter((command) => command.workflowId === workflowId).map(({ id, workflow, ...command }) => ({ id, command, workflow }));
 }
 
 async function loadValues({ supabase, user }: AuthContext): Promise<KnownValues> {

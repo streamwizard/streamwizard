@@ -1,24 +1,19 @@
 "use client";
 
 import { Button, Switch } from "@repo/ui";
-import { KeyRound } from "lucide-react";
 import type { ReactNode } from "react";
-import { FaDiscord, FaTwitch } from "react-icons/fa";
 import { AudienceRoles } from "@/components/shared/fields/audience-roles";
 import type { CommandDraft } from "@/lib/commands/draft";
-import { roleNames, unseenIn } from "@/lib/commands/permissions";
+import { unseenIn } from "@/lib/commands/permissions";
 import { DISCORD_HOME } from "@/lib/discord/tabs";
 import type { CommandsPageData } from "@/server/commands/load";
 import { DiscordWho } from "./discord-who";
 import { FieldError } from "./field-error";
-
-// The colors of the platforms themselves.
-const TWITCH_ICON = <FaTwitch className="size-4 text-[#9146FF]" aria-hidden />;
-const DISCORD_ICON = <FaDiscord className="size-4 text-[#5865F2]" aria-hidden />;
+import { PlatformLabel } from "./platform-label";
+import { UnseenNote } from "./unseen-note";
 
 type PlatformProps = {
   name: "Twitch" | "Discord";
-  icon: ReactNode;
   on: boolean;
   /** Left out when it is the only place there is. */
   onSwitch?(on: boolean): void;
@@ -28,13 +23,12 @@ type PlatformProps = {
   children: ReactNode;
 };
 
-function Platform({ name, icon, on, onSwitch, nobody, children }: PlatformProps) {
+function Platform({ name, on, onSwitch, nobody, children }: PlatformProps) {
   return (
     <li className="space-y-3 p-4">
       <div className="flex items-center gap-3">
         <h4 className="flex flex-1 items-center gap-2 text-sm font-medium">
-          {icon}
-          {name}
+          <PlatformLabel name={name} />
         </h4>
         {!on && <span className="text-muted-foreground text-sm">Off</span>}
         {onSwitch && (
@@ -71,7 +65,6 @@ export function WhoSection({ draft, bot, discord, granted, hasDiscord, twitchOnl
       <ul className="divide-y rounded-lg border">
         <Platform
           name="Twitch"
-          icon={TWITCH_ICON}
           on={draft.onTwitch}
           onSwitch={hasDiscord || !draft.onTwitch ? (onTwitch) => onUpdate((now) => ({ ...now, onTwitch })) : undefined}
           nobody={twitchWho.roles.every((role) => role === "broadcaster")}
@@ -81,7 +74,6 @@ export function WhoSection({ draft, bot, discord, granted, hasDiscord, twitchOnl
         {hasDiscord && (
           <Platform
             name="Discord"
-            icon={DISCORD_ICON}
             on={draft.onDiscord}
             onSwitch={(onDiscord) => onUpdate((now) => ({ ...now, onDiscord }))}
             nobody={!discordWho.everyone && discordWho.roleIds.length + discordWho.twitchRoles.length === 0}
@@ -92,7 +84,7 @@ export function WhoSection({ draft, bot, discord, granted, hasDiscord, twitchOnl
         {bot === "add" && !twitchOnly && (
           <li className="flex items-center gap-3 p-4">
             <h4 className="flex flex-1 items-center gap-2 text-sm font-medium">
-              {DISCORD_ICON} Discord
+              <PlatformLabel name="Discord" />
             </h4>
             {/* In a new tab, so what they typed stays. */}
             <Button asChild variant="outline" size="sm" className="h-11 md:h-8">
@@ -103,12 +95,7 @@ export function WhoSection({ draft, bot, discord, granted, hasDiscord, twitchOnl
           </li>
         )}
       </ul>
-      {unseen.length > 0 && (
-        <p className="flex gap-2 text-sm">
-          <KeyRound className="text-muted-foreground mt-0.5 size-4 shrink-0" aria-hidden />
-          Twitch needs your OK before we can see who your {roleNames(unseen)} are. Save this first, then press Connect Twitch on the page.
-        </p>
-      )}
+      <UnseenNote roles={unseen} />
       <FieldError>{error}</FieldError>
     </section>
   );

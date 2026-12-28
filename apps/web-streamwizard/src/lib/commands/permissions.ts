@@ -8,7 +8,7 @@ import { scopeSetsFor } from "@repo/workflows/catalog/scopes";
 export type Allowed = { granted: readonly string[] | null; hasDiscord: boolean };
 
 type Who = Pick<CommandSettings, "onTwitch" | "onDiscord" | "twitchWho" | "discordWho">;
-type UnseenRole = ReturnType<typeof unseenRoles>[number];
+export type UnseenRole = ReturnType<typeof unseenRoles>[number];
 
 /** The picked roles Twitch doesn't tell us about yet, so the bot can't check them. */
 export function unseenIn({ onTwitch, onDiscord, twitchWho, discordWho }: Who, { granted, hasDiscord }: Allowed): UnseenRole[] {

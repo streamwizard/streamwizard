@@ -5,7 +5,7 @@ import type { AudienceRole } from "@repo/workflows/audience/schema";
 import { AUDIENCE_ROLE_LABELS } from "@repo/workflows/audience/schema";
 import { Award, Check, Crown, Gem, Heart, type LucideIcon, Palette, PenLine, ShieldCheck, Star, Sword, Users } from "lucide-react";
 
-const ICONS: Record<AudienceRole, LucideIcon> = {
+export const ROLE_ICONS: Record<AudienceRole, LucideIcon> = {
   everyone: Users,
   follower: Heart,
   subscriber: Star,
@@ -40,7 +40,7 @@ export function RoleChips<T extends AudienceRole>({ label, roles, picked, onTogg
       {roles.map((role) => {
         const on = picked.includes(role);
         // A check in place of the icon, so the chip keeps its width.
-        const Icon = on ? Check : ICONS[role];
+        const Icon = on ? Check : ROLE_ICONS[role];
         return (
           <Toggle key={role} variant="outline" pressed={on} onPressedChange={(next) => onToggle(role, next)} className={`${CHIP_CLASS} ${TOGGLE_CLASS}`}>
             <Icon aria-hidden />

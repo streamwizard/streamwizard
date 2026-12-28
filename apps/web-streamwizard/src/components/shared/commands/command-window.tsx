@@ -25,11 +25,13 @@ type CommandWindowProps = Pick<CommandsPageData, "bot" | "discord" | "values" | 
   draft: CommandDraft;
   /** In the editor of the workflow it starts: takes what was changed, and the editor saves it. Without it, the window saves by itself. */
   onDone?(draft: CommandDraft): void;
+  /** The option that is open from the start. */
+  openAt?: OptionName;
   onClose(): void;
 };
 
 /** Makes or changes one command. */
-export function CommandWindow({ id: commandId, draft: start, bot, discord, values: saved, granted, startable, onDone, onClose }: CommandWindowProps) {
+export function CommandWindow({ id: commandId, draft: start, bot, discord, values: saved, granted, startable, onDone, openAt, onClose }: CommandWindowProps) {
   const id = useId();
   const router = useRouter();
   const [draft, setDraft] = useState(start);
@@ -46,7 +48,7 @@ export function CommandWindow({ id: commandId, draft: start, bot, discord, value
   const hasDiscord = bot === "ready" && !builtin?.twitchOnly;
   const isNew = commandId === null && !builtin;
   const name = start.name ? `!${start.name}` : "New command";
-  const [option, setOption] = useState<OptionName | "">("");
+  const [option, setOption] = useState<OptionName | "">(openAt ?? "");
   const update = (next: (now: CommandDraft) => CommandDraft) => {
     setDraft(next);
     setErrors({});
