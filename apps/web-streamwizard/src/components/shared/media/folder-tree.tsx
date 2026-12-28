@@ -4,9 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useDraggable } from "@dnd-kit/core";
 import { ChevronRight, Folder, FolderOpen, FolderPlus, ImageIcon } from "lucide-react";
 import { IconButton, cn } from "@repo/ui";
-import { useMediaActions } from "@/components/media/media-actions";
-import { FolderMenu } from "@/components/media/media-menus";
-import { NewFolderRow } from "@/components/media/new-folder-row";
+import { NewFolderRow } from "@/components/shared/media/new-folder-row";
 import { useFolderDrop } from "@/hooks/media/use-folder-drop";
 import { folderPath, subfolders } from "@/lib/media/library";
 import type { AssetListing, MediaFolder } from "@/types/media";
@@ -16,8 +14,11 @@ const OPEN_AFTER_MS = 600;
 
 interface TreeProps {
   library: AssetListing;
-  /** The folder on the page. */
+  /** The folder that is open. */
   current: string | null;
+  onOpen: (folderId: string | null) => void;
+  /** What is at the end of a folder's row. `newInside` puts the field for a new folder in it. */
+  actionsOf: (folder: MediaFolder, newInside: () => void) => ReactNode;
 }
 
 interface FolderTreeProps extends TreeProps {
@@ -52,8 +53,8 @@ function FileCount({ library, folderId }: { library: AssetListing; folderId: str
   );
 }
 
-function FolderRow({ folder, library, current, opened, setOpened, onNewFolder, naming }: RowProps) {
-  const { openFolder } = useMediaActions();
+function FolderRow({ folder, opened, setOpened, onNewFolder, naming, ...tree }: RowProps) {
+  const { library, current, onOpen, actionsOf } = tree;
   const { attach, over, fileDrop } = useFolderDrop("tree", folder.id);
   const { setNodeRef, listeners, isDragging } = useDraggable({ id: `tree:${folder.id}`, data: { folderId: folder.id } });
   const below = subfolders(library.folders, folder.id);
@@ -96,7 +97,7 @@ function FolderRow({ folder, library, current, opened, setOpened, onNewFolder, n
           type="button"
           data-folder={folder.id}
           aria-current={current === folder.id ? "page" : undefined}
-          onClick={() => openFolder(folder.id)}
+          onClick={() => onOpen(folder.id)}
           className={NAME}
         >
           <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
@@ -105,7 +106,7 @@ function FolderRow({ folder, library, current, opened, setOpened, onNewFolder, n
           </span>
           <FileCount library={library} folderId={folder.id} />
         </button>
-        <FolderMenu folder={folder} onNewFolder={() => onNewFolder(folder.id)} />
+        {actionsOf(folder, () => onNewFolder(folder.id))}
       </div>
       {(newFolder || (open && below.length > 0)) && (
         <ul className="ml-3.5 border-l pl-1">
@@ -113,9 +114,8 @@ function FolderRow({ folder, library, current, opened, setOpened, onNewFolder, n
           {below.map((child) => (
             <FolderRow
               key={child.id}
+              {...tree}
               folder={child}
-              library={library}
-              current={current}
               opened={opened}
               setOpened={setOpened}
               onNewFolder={onNewFolder}
@@ -129,8 +129,8 @@ function FolderRow({ folder, library, current, opened, setOpened, onNewFolder, n
 }
 
 /** Every folder of the library, one under the other. */
-export function FolderTree({ library, current, onCreate }: FolderTreeProps) {
-  const { openFolder } = useMediaActions();
+export function FolderTree({ onCreate, ...tree }: FolderTreeProps) {
+  const { library, current, onOpen } = tree;
   const { attach, over, fileDrop } = useFolderDrop("tree", null);
   const [opened, setOpenedIds] = useState<ReadonlySet<string>>(new Set());
   const [namingIn, setNamingIn] = useState<{ parentId: string | null } | null>(null);
@@ -175,7 +175,7 @@ export function FolderTree({ library, current, onCreate }: FolderTreeProps) {
           type="button"
           data-folder=""
           aria-current={current === null ? "page" : undefined}
-          onClick={() => openFolder(null)}
+          onClick={() => onOpen(null)}
           className={cn(NAME, "pl-2")}
         >
           <ImageIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
@@ -191,9 +191,8 @@ export function FolderTree({ library, current, onCreate }: FolderTreeProps) {
         {subfolders(library.folders, null).map((folder) => (
           <FolderRow
             key={folder.id}
+            {...tree}
             folder={folder}
-            library={library}
-            current={current}
             opened={opened}
             setOpened={setOpened}
             onNewFolder={startNaming}

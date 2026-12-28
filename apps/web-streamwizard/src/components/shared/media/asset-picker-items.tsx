@@ -28,11 +28,12 @@ interface PickerFoldersProps {
   grid: boolean;
   detailsOf: (folder: MediaFolder) => string;
   onOpen: (folderId: string) => void;
+  className?: string;
 }
 
-export function PickerFolders({ folders, grid, detailsOf, onOpen }: PickerFoldersProps) {
+export function PickerFolders({ folders, grid, detailsOf, onOpen, className }: PickerFoldersProps) {
   return (
-    <ul aria-label="Folders" className={cn(grid && "mb-3 grid grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-3")}>
+    <ul aria-label="Folders" className={cn(grid && "mb-3 grid grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-3", className)}>
       {folders.map((folder) => (
         <li key={folder.id} className="flex min-w-0">
           <button type="button" onClick={() => onOpen(folder.id)} className={ROW}>

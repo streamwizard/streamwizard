@@ -23,9 +23,12 @@ export function AssetPickerDialog({ open, onOpenChange, title, onSelect, ...opti
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="h-[85svh] grid-rows-[auto_minmax(0,1fr)] sm:max-w-3xl"
+        className="h-[85svh] grid-rows-[auto_minmax(0,1fr)] sm:max-w-3xl lg:max-w-5xl"
         onOpenAutoFocus={remember}
         onCloseAutoFocus={giveBack}
+        onEscapeKeyDown={(event) => {
+          if (event.target instanceof Element && event.target.closest("[data-own-escape]")) event.preventDefault();
+        }}
       >
         <DialogHeader>
           <DialogTitle>{title ?? "Pick a file"}</DialogTitle>

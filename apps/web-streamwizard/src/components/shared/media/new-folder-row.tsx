@@ -45,6 +45,8 @@ export function NewFolderRow({ onSave, onClose }: NewFolderRowProps) {
         {saving ? <Spinner aria-hidden className="size-4 shrink-0" /> : <Folder aria-hidden className="size-4 shrink-0 text-muted-foreground" />}
         <Input
           autoFocus
+          // In a window, Escape is for this field first.
+          data-own-escape
           value={name}
           readOnly={saving}
           autoComplete="off"

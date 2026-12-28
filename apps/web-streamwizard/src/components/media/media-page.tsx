@@ -6,11 +6,12 @@ import { FolderPlus, LayoutGrid, List, PanelLeft, PanelTop, Upload } from "lucid
 import { toast } from "sonner";
 import { Button, IconButton, Spinner, cn } from "@repo/ui";
 import { FolderCards } from "@/components/media/folder-cards";
-import { FolderTree } from "@/components/media/folder-tree";
+import { FolderTree } from "@/components/shared/media/folder-tree";
 import { MediaActionsProvider, type MediaActions, type MediaDialog } from "@/components/media/media-actions";
 import { MediaDialogs } from "@/components/media/media-dialogs";
 import { MediaDrag } from "@/components/media/media-drag";
 import { MediaFiles } from "@/components/media/media-files";
+import { FolderMenu } from "@/components/media/media-menus";
 import { SelectionBar } from "@/components/media/selection-bar";
 import { FolderPath } from "@/components/shared/media/folder-path";
 import { StorageUse, UploadLine, UploadRules } from "@/components/shared/media/library-status";
@@ -198,7 +199,13 @@ function Library({ library, listing }: { library: ReturnType<typeof useMediaLibr
           <div className={cn("grid grid-cols-1 gap-6", hasTree && "lg:grid-cols-[16rem_minmax(0,1fr)]")}>
             {hasTree && (
               <div className="max-lg:hidden">
-                <FolderTree library={listing} current={folderId} onCreate={library.createFolder} />
+                <FolderTree
+                  library={listing}
+                  current={folderId}
+                  onOpen={actions.openFolder}
+                  onCreate={library.createFolder}
+                  actionsOf={(folder, newInside) => <FolderMenu folder={folder} onNewFolder={newInside} />}
+                />
               </div>
             )}
             <section
