@@ -1,9 +1,10 @@
 import { describe, expect, it } from "bun:test";
-import { filesFromEntries, partitionUploadable, type EntryLike } from "@/lib/media/media-upload";
+import { filesFromEntries, folderPaths, libraryFolderName, partitionUploadable, type EntryLike } from "@/lib/media/media-upload";
 
 // Plain objects rather than new File(): Bun's File appends ";charset=utf-8"
 // to text types, which no browser does for a picked .json file.
 const file = (name: string, type: string) => ({ name, type }) as File;
+const loose = (...files: File[]) => files.map((f) => ({ file: f, folders: [] as string[] }));
 
 const fileEntry = (f: File): EntryLike => ({
   isFile: true,
@@ -12,9 +13,10 @@ const fileEntry = (f: File): EntryLike => ({
 });
 
 /** A folder whose reader returns its children in batches, then an empty batch. */
-const dirEntry = (children: EntryLike[], batchSize = 2): EntryLike => ({
+const dirEntry = (name: string, children: EntryLike[], batchSize = 2): EntryLike => ({
   isFile: false,
   isDirectory: true,
+  name,
   createReader: () => {
     let offset = 0;
     return {
@@ -36,9 +38,14 @@ describe("partitionUploadable", () => {
     const pdf = file("readme.pdf", "application/pdf");
     const svg = file("icon.svg", "image/svg+xml");
 
-    const { uploadable, skipped } = partitionUploadable([png, dsStore, mp3, pdf, lottie, svg]);
-    expect(uploadable).toEqual([png, mp3, lottie]);
-    expect(skipped).toEqual([dsStore, pdf, svg]);
+    const { uploadable, skipped } = partitionUploadable(loose(png, dsStore, mp3, pdf, lottie, svg));
+    expect(uploadable).toEqual(loose(png, mp3, lottie));
+    expect(skipped).toEqual(loose(dsStore, pdf, svg));
+  });
+
+  it("skips what is in a hidden folder", () => {
+    const hidden = { file: file("logo.png", "image/png"), folders: ["Pack", ".cache"] };
+    expect(partitionUploadable([hidden])).toEqual({ uploadable: [], skipped: [hidden] });
   });
 });
 
@@ -46,14 +53,14 @@ describe("partitionUploadable with fonts", () => {
   it("keeps a font the browser couldn't type", () => {
     const font = file("Brand.woff2", "");
     const ttf = file("Brand.ttf", "");
-    const { uploadable, skipped } = partitionUploadable([font, ttf]);
-    expect(uploadable).toEqual([font]);
-    expect(skipped).toEqual([ttf]);
+    const { uploadable, skipped } = partitionUploadable(loose(font, ttf));
+    expect(uploadable).toEqual(loose(font));
+    expect(skipped).toEqual(loose(ttf));
   });
 });
 
 describe("filesFromEntries", () => {
-  it("walks nested folders, across every readEntries batch", async () => {
+  it("walks nested folders and keeps where each file was, across every readEntries batch", async () => {
     const a = file("a.png", "image/png");
     const b = file("b.png", "image/png");
     const c = file("c.png", "image/png");
@@ -62,12 +69,38 @@ describe("filesFromEntries", () => {
 
     const tree = [
       fileEntry(a),
-      dirEntry([fileEntry(b), fileEntry(c), dirEntry([fileEntry(d)]), fileEntry(e)], 2),
+      dirEntry("Alerts", [fileEntry(b), fileEntry(c), dirEntry("Raids", [fileEntry(d)]), fileEntry(e)], 2),
     ];
-    expect(await filesFromEntries(tree)).toEqual([a, b, c, d, e]);
+    expect(await filesFromEntries(tree)).toEqual([
+      { file: a, folders: [] },
+      { file: b, folders: ["Alerts"] },
+      { file: c, folders: ["Alerts"] },
+      { file: d, folders: ["Alerts", "Raids"] },
+      { file: e, folders: ["Alerts"] },
+    ]);
   });
 
   it("an empty folder gives no files", async () => {
-    expect(await filesFromEntries([dirEntry([])])).toEqual([]);
+    expect(await filesFromEntries([dirEntry("Empty", [])])).toEqual([]);
+  });
+});
+
+describe("folders of an upload", () => {
+  it("lists every folder once, and none for loose files", () => {
+    const a = file("a.png", "image/png");
+    const picked = [
+      { file: a, folders: [] },
+      { file: a, folders: ["Alerts"] },
+      { file: a, folders: ["Alerts", "Raids"] },
+      { file: a, folders: ["Alerts"] },
+    ];
+    expect(folderPaths(picked)).toEqual([["Alerts"], ["Alerts", "Raids"]]);
+  });
+
+  it("makes a name the library takes", () => {
+    expect(libraryFolderName("  Sub sounds ")).toBe("Sub sounds");
+    expect(libraryFolderName("a\u202Eb")).toBe("ab");
+    expect([...libraryFolderName("🎉".repeat(80))]).toHaveLength(64);
+    expect(libraryFolderName(" ")).toBe("Folder");
   });
 });

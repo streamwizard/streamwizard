@@ -7,6 +7,8 @@
  * localStorage and follows the user rather than the data.
  */
 
+import { storedChoice } from "@/lib/stored-choice";
+
 export interface ListableScene {
   name: string;
   created_at: string;
@@ -68,44 +70,8 @@ export function sortScenes<T extends ListableScene>(scenes: T[], key: OverlaySor
   });
 }
 
-/**
- * The saved sort is read through `useSyncExternalStore`, so the server and the
- * first client paint both see the default and the stored choice lands right
- * after hydration without a state-in-effect dance.
- */
-const listeners = new Set<() => void>();
+const storedSort = storedChoice(OVERLAY_SORT_STORAGE_KEY, isOverlaySortKey, DEFAULT_OVERLAY_SORT);
 
-/** Last value chosen this session, for a browser that refuses localStorage. */
-let sessionSort: OverlaySortKey | null = null;
-
-export function subscribeOverlaySort(listener: () => void): () => void {
-  listeners.add(listener);
-  // Another tab changing the sort shows up here as a storage event.
-  if (typeof window !== "undefined") window.addEventListener("storage", listener);
-  return () => {
-    listeners.delete(listener);
-    if (typeof window !== "undefined") window.removeEventListener("storage", listener);
-  };
-}
-
-export function readOverlaySort(): OverlaySortKey {
-  if (typeof window === "undefined") return DEFAULT_OVERLAY_SORT;
-  try {
-    const raw = window.localStorage.getItem(OVERLAY_SORT_STORAGE_KEY);
-    return isOverlaySortKey(raw) ? raw : DEFAULT_OVERLAY_SORT;
-  } catch {
-    return sessionSort ?? DEFAULT_OVERLAY_SORT;
-  }
-}
-
-export function saveOverlaySort(key: OverlaySortKey) {
-  sessionSort = key;
-  if (typeof window !== "undefined") {
-    try {
-      window.localStorage.setItem(OVERLAY_SORT_STORAGE_KEY, key);
-    } catch {
-      // Still sorted for this visit, just forgotten on the next one.
-    }
-  }
-  for (const listener of listeners) listener();
-}
+export const subscribeOverlaySort = storedSort.subscribe;
+export const readOverlaySort = storedSort.read;
+export const saveOverlaySort = storedSort.save;

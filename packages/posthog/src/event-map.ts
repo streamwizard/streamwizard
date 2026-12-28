@@ -252,6 +252,9 @@ export interface EventMap {
   // Media library.
   media_uploaded: { mime_type: string; size_kb: number };
   media_deleted: { mime_type: string; size_kb: number };
+  media_folder_created: { is_subfolder: boolean };
+  media_folder_deleted: NoProps;
+  media_moved: { files: number; folders: number };
 
   // Clips and VODs. `trigger` says what started a sync: the button, the
   // onboarding step, or a stream ending.

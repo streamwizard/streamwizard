@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, mock, setSystemTime, spyOn, tes
 import * as sentry from "@repo/sentry";
 import * as admin from "@repo/supabase/next/admin";
 import * as assetQueries from "@repo/supabase/queries/assets/assets";
+import * as folderQueries from "@repo/supabase/queries/assets/folders";
 import * as subscriptionQueries from "@repo/supabase/queries/subscriptions/subscriptions";
 import * as auth from "@/lib/auth";
 import * as storage from "@/lib/media/assets-storage";
@@ -41,6 +42,9 @@ const releaseRow = spyOn(assetQueries, "releaseUserAsset");
 const readyAssets = spyOn(assetQueries, "selectReadyAssets");
 const usage = spyOn(assetQueries, "selectStorageUsage");
 const reserve = spyOn(assetQueries, "reserveUserAsset");
+const listFolders = spyOn(folderQueries, "listAssetFolders");
+const moveToFolder = spyOn(folderQueries, "moveAssetsToFolder");
+const renameRow = spyOn(folderQueries, "renameAssetRow");
 const { env } = await import("@/lib/env");
 spyOn(admin, "createAdminClient").mockReturnValue({} as never);
 spyOn(storage, "getAssetsStorage").mockReturnValue({ headObject, deleteObject, presignPut: async () => "https://upload" } as never);
@@ -51,7 +55,7 @@ afterAll(() => {
   mock.restore();
 });
 
-const { confirmAssetUpload, createAssetUpload, deleteAsset, listAssets } = await import("./assets");
+const { confirmAssetUpload, createAssetUpload, deleteAsset, deleteAssets, listAssets, renameAsset } = await import("./assets");
 
 beforeEach(() => {
   setSystemTime(NOW);
@@ -65,6 +69,9 @@ beforeEach(() => {
   releaseRow.mockReset().mockResolvedValue({ error: null } as never);
   readyAssets.mockReset().mockResolvedValue({ data: [], error: null } as never);
   usage.mockReset().mockResolvedValue({ data: { used_bytes: 700 }, error: null } as never);
+  listFolders.mockReset().mockResolvedValue([]);
+  moveToFolder.mockReset().mockResolvedValue(undefined);
+  renameRow.mockReset().mockResolvedValue(true);
   headObject.mockReset().mockResolvedValue({ size: 700, contentType: "image/png" });
   deleteObject.mockReset().mockResolvedValue(undefined);
 });
@@ -97,6 +104,17 @@ describe("createAssetUpload", () => {
     const key = `assets/${USER}/staging/${data?.assetId}/clip.png`;
     expect(reserve.mock.calls[0]?.[1].key).toBe(key);
     expect(data?.url).toBe(`https://cdn.example.com/${key}`);
+    expect(moveToFolder).not.toHaveBeenCalled();
+  });
+
+  test("puts the file in its folder, and goes on without one when that fails", async () => {
+    const folderId = "f01d0000-0000-4000-8000-000000000001";
+    reserve.mockReset().mockResolvedValue({ data: true, error: null } as never);
+    moveToFolder.mockRejectedValue(new folderQueries.AssetFolderError("not_found"));
+    const { data, error } = await createAssetUpload({ fileName: "clip.png", mimeType: "image/png", sizeBytes: 700, folderId });
+    expect(error).toBeNull();
+    expect(moveToFolder.mock.calls[0]?.[1]).toEqual({ assetIds: [data?.assetId], userId: USER, folderId } as never);
+    expect(report).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -226,5 +244,41 @@ describe("deleteAsset", () => {
     selectAsset.mockResolvedValue({ data: null, error: null } as never);
     expect(await deleteAsset(ASSET)).toEqual({ data: null, error: "File not found." });
     expect(deleteRow).not.toHaveBeenCalled();
+  });
+});
+
+describe("deleteAssets", () => {
+  const OTHER = "a55e0000-0000-4000-8000-000000000032";
+
+  test("deletes every file once", async () => {
+    selectAsset.mockImplementation((async (_client: unknown, id: string) => ({
+      data: { ...pending, id, key: `assets/${USER}/${id}/clip.png`, status: "ready" },
+      error: null,
+    })) as never);
+    const { data, error } = await deleteAssets({ assetIds: [ASSET, OTHER, ASSET] });
+    expect(error).toBeNull();
+    expect(data?.files).toEqual([]);
+    expect(deleteObject).toHaveBeenCalledTimes(2);
+  });
+
+  test("says how many stayed, with the library as it is now", async () => {
+    selectAsset.mockResolvedValue({ data: null, error: null } as never);
+    const { data, error } = await deleteAssets({ assetIds: [ASSET, OTHER] });
+    expect(error).toBe("2 files weren't deleted. Try again?");
+    expect(data).not.toBeNull();
+  });
+});
+
+describe("renameAsset", () => {
+  test("keeps the extension of the file and leaves its address alone", async () => {
+    selectAsset.mockResolvedValue({ data: { ...pending, status: "ready" }, error: null } as never);
+    expect((await renameAsset({ assetId: ASSET, name: " My logo.gif " })).error).toBeNull();
+    expect(renameRow.mock.calls[0]?.[1]).toEqual({ id: ASSET, userId: USER, fileName: "My logo.gif.png" });
+  });
+
+  test("a file of another account is not found", async () => {
+    selectAsset.mockResolvedValue({ data: null, error: null } as never);
+    expect((await renameAsset({ assetId: ASSET, name: "Logo" })).error).toBe("File not found.");
+    expect(renameRow).not.toHaveBeenCalled();
   });
 });
