@@ -87,7 +87,7 @@ export function CommandRow({ item, hasDiscord, values, onEdit }: CommandRowProps
   const inDiscord = hasDiscord && command.onDiscord;
   const text = () => {
     // A ready-made one that lost what starts it says so, like any other.
-    if (readyMade && workflow?.state !== "other_trigger") return readyMade.description;
+    if (readyMade) return readyMade.description;
     if (command.startsWorkflow) return <StartsText workflow={workflow} workflowId={command.workflowId} />;
     return builtin && command.answer === null ? builtin.description : <ValueText text={answerOf(command)} labels={labels} />;
   };

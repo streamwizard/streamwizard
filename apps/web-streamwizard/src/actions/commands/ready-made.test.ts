@@ -5,7 +5,7 @@ import { READY_MADE_IDS } from "@repo/workflows/templates/ready-made";
 // Switching on a ready-made command that is a workflow makes both, or neither.
 
 const MADE = "9b2f0c2e-8b7d-4c3a-9e5f-1d2c3b4a5e6f";
-let existing: { id: string; triggerType: string | null } | null = null;
+let existing: string | null = null;
 let rows: Partial<ChatCommandRow>[] = [];
 let answer: { id: string } | "taken" = { id: "command" };
 let cantBeOn: string | null = null;
@@ -74,19 +74,13 @@ test("a name that is taken leaves nothing behind", async () => {
 });
 
 test("a workflow that is there already gets its command back, once", async () => {
-  existing = { id: MADE, triggerType: "command.used" };
+  existing = MADE;
   expect((await press("uptime")).success).toBe(true);
   expect(did).toEqual([COMMAND, ["on", MADE]]);
   did.length = 0;
   rows = [{ workflow_id: MADE }];
   expect((await press("uptime")).success).toBe(true);
   expect(did).toEqual([["on", MADE]]);
-});
-
-test("one that something else starts now is left alone", async () => {
-  existing = { id: MADE, triggerType: "twitch.raid" };
-  expect((await press("uptime")).error).toContain("Something else starts");
-  expect(did).toEqual([]);
 });
 
 test("only the ones we make", async () => {

@@ -4,7 +4,8 @@ import type { WorkflowOrigin } from "@repo/posthog/server";
 import { reportError } from "@repo/sentry";
 import { getTwitchLinkByUserId } from "@repo/supabase/queries/users/user";
 import { countWorkflows, getWorkflowForEdit } from "@repo/supabase/queries/workflows/manage";
-import { saveWorkflowVersion, WorkflowCommandError, WorkflowOnLimitError } from "@repo/supabase/queries/workflows/workflows";
+import { supabaseAdmin } from "@repo/supabase/next/admin";
+import { saveWorkflowVersion, WorkflowCommandError, WorkflowCountLimitError, WorkflowOnLimitError } from "@repo/supabase/queries/workflows/workflows";
 import { broadcastToUser } from "@repo/ws-client";
 import { nodesMissingScopes } from "@repo/workflows/catalog/scopes";
 import { usedStepTypes } from "@repo/workflows/definition/graph";
@@ -48,6 +49,8 @@ export type SavedWorkflow = WorkflowCheck & {
   version: number;
   /** Why it can't be on, in one sentence. Null when it can. */
   blocked: string | null;
+  /** It was ready-made and got more than it came with: what that means, in one sentence. */
+  becameOwn: string | null;
 };
 
 /**
@@ -161,7 +164,9 @@ export async function persistWorkflow(
   }
   const before = hasDiscord && existingId !== null ? await savedTrigger(ctx, existingId) : null;
 
-  const { workflowId, version, enabled } = await saveWorkflowVersion(ctx.supabase, {
+  // The database lets only the server make a ready-made one: it knows what is in it.
+  const { workflowId, version, enabled, becameOwn } = await saveWorkflowVersion(readyMade ? supabaseAdmin : ctx.supabase, {
+    ...(readyMade ? { userId: ctx.user.id } : {}),
     workflowId: existingId,
     name: input.name,
     enabled: blocked === null ? input.enabled : false,
@@ -178,6 +183,11 @@ export async function persistWorkflow(
     overlayItemIds: usedOverlayItems(result.definition),
     readyMade,
   }).catch(async (error) => {
+    // A new one is counted above, so this is a ready-made one that would become their own.
+    if (error instanceof WorkflowCountLimitError && existingId !== null) {
+      await track("workflow_limit_hit", { limit: "workflows" }, ctx.user);
+      throw new ActionError(`You added something, so this counts as your own workflow now. You already have ${limits.max_workflows} of ${limits.max_workflows}. Take out what you added, or delete another workflow.`);
+    }
     if (error instanceof WorkflowOnLimitError) throw await onLimitRefusal(ctx, limits.max_workflows);
     if (error instanceof WorkflowCommandError && existingId !== null) throw await commandRefusal(ctx, existingId, result.trigger);
     throw error;
@@ -207,7 +217,14 @@ export async function persistWorkflow(
     }
     if (check.stepCount > limits.max_steps_per_workflow) await track("workflow_limit_hit", { limit: "steps" }, ctx.user);
   }
-  return { ...check, workflowId, enabled, version, blocked };
+  return {
+    ...check,
+    workflowId,
+    enabled,
+    version,
+    blocked,
+    becameOwn: becameOwn ? `This is your own workflow now. It counts as one of your ${limits.max_workflows}.` : null,
+  };
 }
 
 /** What to throw when switching on one more than the plan allows, after a downgrade. */

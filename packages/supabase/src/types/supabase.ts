@@ -8128,6 +8128,7 @@ export type Database = {
           name: string
           off_reason: string | null
           ready_made: string | null
+          ready_made_steps: string[] | null
           template_id: string | null
           updated_at: string
           user_id: string
@@ -8140,6 +8141,7 @@ export type Database = {
           name: string
           off_reason?: string | null
           ready_made?: string | null
+          ready_made_steps?: string[] | null
           template_id?: string | null
           updated_at?: string
           user_id: string
@@ -8152,6 +8154,7 @@ export type Database = {
           name?: string
           off_reason?: string | null
           ready_made?: string | null
+          ready_made_steps?: string[] | null
           template_id?: string | null
           updated_at?: string
           user_id?: string
@@ -9780,6 +9783,7 @@ export type Database = {
           p_workflow_id: string
         }
         Returns: {
+          became_own: boolean
           enabled: boolean
           version: number
           workflow_id: string
@@ -9902,6 +9906,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      workflow_step_types: { Args: { p_definition: Json }; Returns: string[] }
     }
     Enums: {
       clip_sync_status: "completed" | "failed" | "syncing"

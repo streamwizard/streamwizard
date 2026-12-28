@@ -202,6 +202,7 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
     if ((wantEnabled ?? enabled) && !data.enabled && data.blocked !== null) {
       toast.warning(data.blocked, { description: "Saved, but it stays off until that's fixed." });
     }
+    if (data.becameOwn !== null) toast.info(data.becameOwn, { description: "You added something a ready-made workflow doesn't have." });
     // After the workflow: a command only starts one that is saved with the trigger for it.
     const commandsSaved = await saveCommands();
     router.refresh();

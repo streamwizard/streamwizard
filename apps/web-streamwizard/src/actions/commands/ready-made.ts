@@ -3,7 +3,6 @@
 import { reportError } from "@repo/sentry";
 import { listChatCommands } from "@repo/supabase/queries/commands/chat-commands";
 import { deleteWorkflow, getReadyMadeWorkflow } from "@repo/supabase/queries/workflows/manage";
-import { commandUsed } from "@repo/workflows/catalog/command";
 import { READY_MADE, type ReadyMade } from "@repo/workflows/templates/ready-made";
 import { revalidatePath } from "next/cache";
 import { setWorkflowEnabled } from "@/actions/workflows/manage";
@@ -31,12 +30,11 @@ async function make(ctx: AuthContext, template: ReadyMade, timeZone: string): Pr
 }
 
 /** The workflow that is there already, with its command again when that was deleted. */
-async function repair(ctx: AuthContext, workflow: { id: string; triggerType: string | null }, template: ReadyMade): Promise<string> {
-  if (workflow.triggerType !== commandUsed.type) throw new ActionError(`Something else starts "${template.name}" now. Delete that workflow, and switch this on again.`);
-  const hasCommand = (await listChatCommands(ctx.supabase, ctx.user.id)).some((command) => command.workflow_id === workflow.id);
-  const refusal = hasCommand ? null : await makeTemplateCommand(ctx, workflow.id, template.command);
+async function repair(ctx: AuthContext, workflowId: string, template: ReadyMade): Promise<string> {
+  const hasCommand = (await listChatCommands(ctx.supabase, ctx.user.id)).some((command) => command.workflow_id === workflowId);
+  const refusal = hasCommand ? null : await makeTemplateCommand(ctx, workflowId, template.command);
   if (refusal !== null) throw new ActionError(refusal);
-  return workflow.id;
+  return workflowId;
 }
 
 /**

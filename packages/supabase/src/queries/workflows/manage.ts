@@ -61,16 +61,16 @@ export async function countWorkflows(client: DBClient, userId: string): Promise<
   return count ?? 0;
 }
 
-/** The workflow of a ready-made command, and what starts it now. Null when it isn't made yet. */
-export async function getReadyMadeWorkflow(client: DBClient, userId: string, readyMade: string): Promise<{ id: string; triggerType: string | null } | null> {
+/** The id of the workflow of a ready-made command. Null when it isn't made yet. */
+export async function getReadyMadeWorkflow(client: DBClient, userId: string, readyMade: string): Promise<string | null> {
   const { data, error } = await client
     .from("workflows")
-    .select("id, workflow_triggers(trigger_type)")
+    .select("id")
     .eq("user_id", userId)
     .eq("ready_made", readyMade)
     .maybeSingle();
   if (error) throw new Error(`Couldn't load the workflow of a ready-made command: ${error.message}`);
-  return data && { id: data.id, triggerType: data.workflow_triggers?.trigger_type ?? null };
+  return data?.id ?? null;
 }
 
 /** Every workflow of the user with its live definition, by name. Raw jsonb: parse it with `readDefinition`. */

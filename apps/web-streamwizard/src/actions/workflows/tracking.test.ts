@@ -40,7 +40,7 @@ mock.module("@repo/supabase/queries/workflows/workflows", () => ({
   ...realWorkflows,
   saveWorkflowVersion: async (_client: unknown, input: { enabled: boolean | null }) => {
     if (refusal) throw refusal;
-    return { workflowId: WORKFLOW, version: 4, enabled: input.enabled ?? false };
+    return { workflowId: WORKFLOW, version: 4, enabled: input.enabled ?? false, becameOwn: false };
   },
 }));
 const realManage = await import("@repo/supabase/queries/workflows/manage");
