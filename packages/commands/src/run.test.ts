@@ -14,7 +14,7 @@ beforeEach(() => {
   clock = NOW;
   writes = [];
   values = { deaths: 3, points: 10 };
-  Object.assign(twitchSays, { away: false, calls: [], followedAt: {}, moderators: [], vips: [], subscribers: [], startedAt: null, title: "Evening stream" });
+  Object.assign(twitchSays, { away: false, calls: [], followedAt: {}, moderators: [], vips: [], editors: [], hidden: [], subscribers: [], startedAt: null, title: "Evening stream" });
   const gone = (key: string) => {
     if (!(key in values)) throw Object.assign(new Error("no definition"), { code: "P0002" });
   };
@@ -93,6 +93,21 @@ test("follow age and sub tier count in Discord too", async () => {
   expect([(await use(loyal, member("7"))).kind, (await use(loyal, member("8"))).kind]).toEqual(["answer", "not_allowed"]);
   const tier = (minSubTier: "1" | "3") => command({ discordWho: { everyone: false, twitchRoles: ["subscriber"], minSubTier }, cooldown });
   expect([(await use(tier("1"), member("7"))).kind, (await use(tier("3"), member("7"))).kind]).toEqual(["answer", "not_allowed"]);
+});
+
+test("editors have no badge, so they are looked up on both platforms", async () => {
+  twitchSays.editors = ["7"];
+  const editors = command({ twitchWho: { roles: ["editor"] }, discordWho: { everyone: false, twitchRoles: ["editor"] }, cooldown: { globalSeconds: 0, userSeconds: 0 } });
+  for (const person of [chatter, member]) expect([(await use(editors, person("7"))).kind, (await use(editors, person("8"))).kind]).toEqual(["answer", "not_allowed"]);
+  // The whole list, asked once.
+  expect(twitchSays.calls).toEqual(["editors"]);
+});
+
+test("a role we may not look up yet doesn't stop somebody with another one, and is never a no", async () => {
+  Object.assign(twitchSays, { hidden: ["moderator"], vips: ["7"] });
+  const some = command({ discordWho: { everyone: false, twitchRoles: ["moderator", "vip"] } });
+  expect((await use(some, member("7"))).kind).toBe("answer");
+  await expect(use(some, member("8"))).rejects.toThrow("503");
 });
 
 test("not linked: nothing counts and no cooldown starts", async () => {

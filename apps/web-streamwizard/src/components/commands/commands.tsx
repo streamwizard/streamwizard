@@ -9,6 +9,7 @@ import { DISCORD_HOME } from "@/lib/discord/tabs";
 import type { CommandItem, CommandsPageData } from "@/server/commands/load";
 import { BrokenRow, CommandRow, WorkflowRow } from "./command-row";
 import { CommandWindow } from "./command-window";
+import { PermissionBanner } from "./permission-banner";
 
 type Editing = { id: string | null; draft: CommandDraft };
 
@@ -61,6 +62,8 @@ export function Commands(props: CommandsPageData) {
         </Button>
       </div>
 
+      <PermissionBanner items={[...own, ...defaults]} allowed={{ granted: props.granted, hasDiscord: bot === "ready" }} />
+
       {tooMany > 0 && (
         <p className="text-sm">
           Your plan has {maxSlash} commands with a / in Discord. The {tooMany === 1 ? "one" : tooMany} that didn&apos;t fit still {tooMany === 1 ? "works" : "work"} with a !.
@@ -107,7 +110,7 @@ export function Commands(props: CommandsPageData) {
         <List>{defaults.map(rowOf)}</List>
       </section>
 
-      {editing && <CommandWindow {...editing} bot={bot} discord={props.discord} values={props.values} onClose={() => setEditing(null)} />}
+      {editing && <CommandWindow {...editing} bot={bot} discord={props.discord} values={props.values} granted={props.granted} onClose={() => setEditing(null)} />}
     </div>
   );
 }

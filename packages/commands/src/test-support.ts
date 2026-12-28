@@ -51,6 +51,9 @@ export const twitchSays = {
   followedAt: {} as Record<string, string>,
   moderators: [] as string[],
   vips: [] as string[],
+  editors: [] as string[],
+  /** Roles the streamer didn't let us look up yet. */
+  hidden: [] as string[],
   subscribers: [] as string[],
   startedAt: null as string | null,
   title: "Evening stream",
@@ -59,7 +62,7 @@ export const twitchSays = {
 
 const say = <T>(what: string, answer: () => T): Promise<T> => {
   twitchSays.calls.push(what);
-  return twitchSays.away ? Promise.reject(new Error("503")) : Promise.resolve(answer());
+  return twitchSays.away || twitchSays.hidden.includes(what) ? Promise.reject(new Error("503")) : Promise.resolve(answer());
 };
 const among = (ids: string[], list: string[]) => ids.filter((id) => list.includes(id)).map((user_id) => ({ user_id }));
 
@@ -72,6 +75,7 @@ export const fakeTwitch = {
   },
   streams: { getStreamWithAppToken: () => say("stream", () => (twitchSays.startedAt ? { started_at: twitchSays.startedAt } : undefined)) },
   channels: {
+    getEditorIds: () => say("editors", () => twitchSays.editors),
     getChannelInformation: () => say("channel", () => ({ broadcaster_name: "Streamer", title: twitchSays.title, game_name: twitchSays.game })),
     updateChannelInfo: (_id: string, { title }: { title?: string }) => say("update", () => void (twitchSays.title = title ?? twitchSays.title)),
   },

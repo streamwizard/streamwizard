@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { CommandSchema, defaultCommand } from "@repo/commands/schema";
 import { cooldownText, countsText, exampleOf, namesText, offeredValues, peopleText, whoText } from "./describe";
+import { permissionsFor, roleNames, unseenIn } from "./permissions";
 import { answerWithCount, fromDraft, newDraft, toDraft, worksAsIs } from "./draft";
 
 const command = (patch: object = {}) => CommandSchema.parse({ names: ["hi"], answer: "Hi", ...patch });
@@ -65,4 +66,18 @@ test("the number it counts goes at the end of the answer, once", () => {
   expect(answerWithCount({ ...draft, answer: "" })).toBe("{{ state.deaths }}");
   expect(answerWithCount({ ...draft, answer: "{{state.deaths}} deaths" })).toBeNull();
   expect(answerWithCount({ ...draft, counts: { scope: "viewer", key: "points", by: 1 } })).toBe("Deaths: {{ viewer.points }}");
+});
+
+test("which roles the streamer still has to allow us to see", () => {
+  const { twitchWho, discordWho, ...rest } = command();
+  const some = { ...rest, twitchWho: { ...twitchWho, roles: ["vip" as const] }, discordWho: { ...discordWho, everyone: false, twitchRoles: ["editor" as const, "moderator" as const, "follower" as const] } };
+  const none = { granted: null, hasDiscord: true };
+  expect(unseenIn(some, none)).toEqual(["moderator", "editor"]);
+  expect(roleNames(unseenIn(some, none))).toBe("moderators and editors");
+  expect(permissionsFor(unseenIn(some, none))).toEqual(["alert_mods", "role_editors"]);
+  // The permission of the "add or remove a mod" step shows them too.
+  expect(unseenIn(some, { granted: ["channel:manage:moderators", "channel:read:editors"], hasDiscord: true })).toEqual([]);
+  // In chat a VIP has a badge.
+  expect(unseenIn(some, { granted: null, hasDiscord: false })).toEqual([]);
+  expect(unseenIn({ ...some, onDiscord: false }, none)).toEqual([]);
 });

@@ -6,6 +6,7 @@ import { type NoSlash, slashCommands } from "@repo/commands/slash";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { listChatCommands } from "@repo/supabase/queries/commands/chat-commands";
 import { getDiscordLimitsForUser } from "@repo/supabase/queries/discord/servers/limits";
+import { getTwitchScopes } from "@repo/supabase/queries/twitch/scopes";
 import { getUserStates } from "@repo/supabase/queries/users/user-states";
 import { selectViewerStateDefinitions } from "@repo/supabase/queries/users/viewer-states";
 import type { KnownValues } from "@repo/workflows/definition/saved-values";
@@ -35,6 +36,8 @@ export type CommandsPageData = {
   discord: DiscordOptions;
   maxSlash: number;
   values: KnownValues;
+  /** What the streamer allowed at Twitch. Null when we don't know. */
+  granted: string[] | null;
 };
 
 async function loadValues({ supabase, user }: AuthContext): Promise<KnownValues> {
@@ -50,12 +53,13 @@ async function loadValues({ supabase, user }: AuthContext): Promise<KnownValues>
 
 export async function loadCommandsPage(ctx: AuthContext): Promise<CommandsPageData> {
   const products = await loadStepProducts(ctx.user.id);
-  const [rows, workflows, discord, limits, values] = await Promise.all([
+  const [rows, workflows, discord, limits, values, granted] = await Promise.all([
     listChatCommands(ctx.supabase, ctx.user.id),
     listWorkflowCommands(ctx),
     loadDiscordOptions(ctx.user.id, products),
     getDiscordLimitsForUser(supabaseAdmin, ctx.user.id),
     loadValues(ctx),
+    getTwitchScopes(ctx.supabase),
   ]);
 
   const commands: Command[] = [];
@@ -81,5 +85,6 @@ export async function loadCommandsPage(ctx: AuthContext): Promise<CommandsPageDa
     discord,
     maxSlash: limits.max_commands,
     values,
+    granted,
   };
 }

@@ -38,6 +38,8 @@ export function createTwitchFacts(twitch: (broadcasterId: string) => TwitchApi, 
   const tiers = new TtlCache<SubTier>(people);
   const vips = new TtlCache<boolean>(people);
   const moderators = new TtlCache<boolean>(people);
+  // The whole list of a channel at once.
+  const editors = new TtlCache<string[]>({ ttlMs: PEOPLE_MS, now });
   const accounts = new TtlCache<Date>(people);
   const streams = new TtlCache<Date>({ ttlMs: CHANNEL_MS, now });
   const channels = new TtlCache<ChannelFacts>({ ttlMs: CHANNEL_MS, now });
@@ -56,6 +58,7 @@ export function createTwitchFacts(twitch: (broadcasterId: string) => TwitchApi, 
       isVip: async (userId) => (await vips.fetch(key(userId), async () => (await api.moderation.getVipsAmong([userId])).length > 0)) === true,
       isModerator: async (userId) =>
         (await moderators.fetch(key(userId), async () => (await api.moderation.getModeratorsAmong([userId])).length > 0)) === true,
+      isEditor: async (userId) => (await editors.fetch(broadcasterId, () => api.channels.getEditorIds()))?.includes(userId) ?? false,
       accountMadeAt: (userId) =>
         accounts.fetch(userId, async () => {
           const user = await api.search.lookupUser(userId);

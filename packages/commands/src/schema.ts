@@ -15,7 +15,7 @@ export const CommandNameSchema = z
   .regex(/^[a-z0-9_]{1,30}$/, "A command is one word: letters, numbers and _. Like socials.");
 
 /** What the bot can look up about somebody in Discord who connected their Twitch account. */
-export const DISCORD_TWITCH_ROLES = ["follower", "subscriber", "vip", "moderator"] as const;
+export const DISCORD_TWITCH_ROLES = ["follower", "subscriber", "vip", "moderator", "editor"] as const;
 export type DiscordTwitchRole = (typeof DISCORD_TWITCH_ROLES)[number];
 
 /** Who can use it in Discord: everyone, or anybody with one of these. The streamer always can, also with nothing picked. */

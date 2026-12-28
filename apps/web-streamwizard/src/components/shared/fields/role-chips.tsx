@@ -3,7 +3,7 @@
 import { Toggle } from "@repo/ui";
 import type { AudienceRole } from "@repo/workflows/audience/schema";
 import { AUDIENCE_ROLE_LABELS } from "@repo/workflows/audience/schema";
-import { Award, Check, Crown, Gem, Heart, type LucideIcon, Palette, ShieldCheck, Star, Sword, Users } from "lucide-react";
+import { Award, Check, Crown, Gem, Heart, type LucideIcon, Palette, PenLine, ShieldCheck, Star, Sword, Users } from "lucide-react";
 
 const ICONS: Record<AudienceRole, LucideIcon> = {
   everyone: Users,
@@ -12,6 +12,7 @@ const ICONS: Record<AudienceRole, LucideIcon> = {
   vip: Gem,
   moderator: Sword,
   lead_moderator: ShieldCheck,
+  editor: PenLine,
   broadcaster: Crown,
   founder: Award,
   artist: Palette,

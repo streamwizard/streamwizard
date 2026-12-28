@@ -1,6 +1,6 @@
 "use client";
 
-import { missingScopesForStep, nodesMissingScopes, scopeSetsFor } from "@repo/workflows/catalog/scopes";
+import { missingScopesForNode, nodesMissingScopes, scopeSetsFor } from "@repo/workflows/catalog/scopes";
 import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
 import { validateDefinition } from "@repo/workflows/definition/validate";
 import type { WorkflowRunMessage } from "@repo/workflows/messages";
@@ -103,7 +103,7 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
   const missingScopeNodes = useMemo(() => new Set(nodesMissingScopes(current, grantedScopes)), [current, grantedScopes]);
   // Every permission the steps still need, for one trip to Twitch.
   const reconnect = useMemo(
-    () => scopeSetsFor(current.nodes.flatMap((node) => missingScopesForStep(node.type, grantedScopes))),
+    () => scopeSetsFor(current.nodes.flatMap((node) => missingScopesForNode(node, grantedScopes))),
     [current, grantedScopes],
   );
 

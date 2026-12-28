@@ -15,7 +15,7 @@ import { CommandOptions, type OptionName, optionWithError } from "./command-opti
 import { FieldError } from "./field-error";
 import { WhoSection } from "./who-section";
 
-type CommandWindowProps = Pick<CommandsPageData, "bot" | "discord" | "values"> & {
+type CommandWindowProps = Pick<CommandsPageData, "bot" | "discord" | "values" | "granted"> & {
   /** Null makes a new one. */
   id: string | null;
   draft: CommandDraft;
@@ -23,7 +23,7 @@ type CommandWindowProps = Pick<CommandsPageData, "bot" | "discord" | "values"> &
 };
 
 /** Makes or changes one command. */
-export function CommandWindow({ id: commandId, draft: start, bot, discord, values: saved, onClose }: CommandWindowProps) {
+export function CommandWindow({ id: commandId, draft: start, bot, discord, values: saved, granted, onClose }: CommandWindowProps) {
   const id = useId();
   const [draft, setDraft] = useState(start);
   const [errors, setErrors] = useState<DraftErrors>({});
@@ -109,7 +109,7 @@ export function CommandWindow({ id: commandId, draft: start, bot, discord, value
               </div>
               {!builtin?.fixedAnswer && <CommandExample draft={draft} hasDiscord={hasDiscord} />}
               <div className="space-y-6 md:px-6 md:pb-6">
-                <WhoSection draft={draft} bot={bot} discord={discord} hasDiscord={hasDiscord} twitchOnly={builtin?.twitchOnly === true} error={errors.platforms} onUpdate={update} />
+                <WhoSection draft={draft} granted={granted} bot={bot} discord={discord} hasDiscord={hasDiscord} twitchOnly={builtin?.twitchOnly === true} error={errors.platforms} onUpdate={update} />
                 <CommandOptions
                   id={id}
                   draft={draft}

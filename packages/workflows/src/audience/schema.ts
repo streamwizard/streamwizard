@@ -3,7 +3,7 @@ import { z } from "zod";
 /**
  * "Who can use this?" on the chat command / chat message trigger. Commands
  * use the same rule and the same check. The chat badges decide first, with a
- * Helix lookup only when a badge can't (follow age, exact sub tier).
+ * Helix lookup only when a badge can't (follow age, exact sub tier, editors).
  */
 
 export const AUDIENCE_ROLES = [
@@ -13,6 +13,7 @@ export const AUDIENCE_ROLES = [
   "vip",
   "moderator",
   "lead_moderator",
+  "editor",
   "broadcaster",
   "founder",
   "artist",
@@ -26,6 +27,7 @@ export const AUDIENCE_ROLE_LABELS: Record<AudienceRole, string> = {
   vip: "VIPs",
   moderator: "Moderators",
   lead_moderator: "Lead moderators",
+  editor: "Editors",
   broadcaster: "You (the broadcaster)",
   founder: "Founders",
   artist: "Artists",

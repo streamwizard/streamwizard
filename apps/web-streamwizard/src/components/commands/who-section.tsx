@@ -1,10 +1,12 @@
 "use client";
 
 import { Button, Switch } from "@repo/ui";
+import { KeyRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { FaDiscord, FaTwitch } from "react-icons/fa";
 import { AudienceRoles } from "@/components/shared/fields/audience-roles";
 import type { CommandDraft } from "@/lib/commands/draft";
+import { roleNames, unseenIn } from "@/lib/commands/permissions";
 import { DISCORD_HOME } from "@/lib/discord/tabs";
 import type { CommandsPageData } from "@/server/commands/load";
 import { DiscordWho } from "./discord-who";
@@ -49,7 +51,7 @@ function Platform({ name, icon, on, onSwitch, nobody, children }: PlatformProps)
   );
 }
 
-type WhoSectionProps = Pick<CommandsPageData, "bot" | "discord"> & {
+type WhoSectionProps = Pick<CommandsPageData, "bot" | "discord" | "granted"> & {
   draft: CommandDraft;
   /** The bot is in their server, and this command can work there. */
   hasDiscord: boolean;
@@ -59,8 +61,9 @@ type WhoSectionProps = Pick<CommandsPageData, "bot" | "discord"> & {
 };
 
 /** Where a command works, and for whom there. */
-export function WhoSection({ draft, bot, discord, hasDiscord, twitchOnly, error, onUpdate }: WhoSectionProps) {
+export function WhoSection({ draft, bot, discord, granted, hasDiscord, twitchOnly, error, onUpdate }: WhoSectionProps) {
   const { twitchWho, discordWho } = draft;
+  const unseen = unseenIn(draft, { granted, hasDiscord });
 
   return (
     <section className="space-y-3">
@@ -100,6 +103,12 @@ export function WhoSection({ draft, bot, discord, hasDiscord, twitchOnly, error,
           </li>
         )}
       </ul>
+      {unseen.length > 0 && (
+        <p className="flex gap-2 text-sm">
+          <KeyRound className="text-muted-foreground mt-0.5 size-4 shrink-0" aria-hidden />
+          Twitch needs your OK before we can see who your {roleNames(unseen)} are. Save this first, then press Connect Twitch on the page.
+        </p>
+      )}
       <FieldError>{error}</FieldError>
     </section>
   );

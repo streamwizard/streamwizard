@@ -110,6 +110,7 @@ function harness(opts: Opts = {}) {
         return null;
       },
       subTier: async () => null,
+      isEditor: async () => false,
     }),
     passCooldown: opts.limits?.passCooldown ?? (async () => opts.cooldownOpen ?? true),
     definition: async () => (opts.gone ? null : opts.invalid ? { ok: false, problem: opts.invalid } : { ok: true, definition: raidFlow }),

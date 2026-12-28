@@ -1,4 +1,4 @@
-import { checkAudience, hasFollowedLongEnough, hasSubTier } from "@repo/workflows/audience/check";
+import { anyMatches, checkAudience, hasFollowedLongEnough, hasSubTier } from "@repo/workflows/audience/check";
 import type { NeutralEventOf } from "@repo/workflows/events/types";
 import type { Command, DiscordTwitchRole, DiscordWho } from "./schema";
 import type { TwitchFacts } from "./twitch";
@@ -27,6 +27,7 @@ const ROLE_CHECKS: Record<DiscordTwitchRole, (twitch: TwitchFacts, userId: strin
   subscriber: async (twitch, userId, who) => hasSubTier(who, await twitch.subTier(userId)),
   vip: (twitch, userId) => twitch.isVip(userId),
   moderator: (twitch, userId) => twitch.isModerator(userId),
+  editor: (twitch, userId) => twitch.isEditor(userId),
 };
 
 async function mayUseInDiscord(
@@ -40,8 +41,7 @@ async function mayUseInDiscord(
   const account = await person.twitchAccount();
   if (!account) return who.twitchRoles.length > 0 ? "not_linked" : "no";
   if (account.id === broadcasterId) return "yes";
-  for (const role of who.twitchRoles) if (await ROLE_CHECKS[role](twitch, account.id, who, now)) return "yes";
-  return "no";
+  return (await anyMatches(who.twitchRoles, (role) => ROLE_CHECKS[role](twitch, account.id, who, now))) ? "yes" : "no";
 }
 
 /** Whether somebody may use a command. The streamer always may. Throws when Twitch has to say it and doesn't answer. */
