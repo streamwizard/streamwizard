@@ -1,4 +1,5 @@
 import { guidSchema } from "@repo/schemas/ids";
+import { listCommandsStarting } from "@repo/supabase/queries/commands/chat-commands";
 import { listObsOverlayNames } from "@repo/supabase/queries/overlays/overlays";
 import { listOverlayElements } from "@repo/supabase/queries/overlays/workflow-players";
 import { getTwitchLinkByUserId } from "@repo/supabase/queries/users/user";
@@ -47,7 +48,7 @@ export default async function EditWorkflowPage({ params }: { params: Promise<{ i
   const id = guidSchema.safeParse((await params).id);
   if (!id.success) notFound();
 
-  const [workflow, limits, products, link, elements, overlays, runs, channelValues, viewerValues] = await Promise.all([
+  const [workflow, limits, products, link, elements, overlays, runs, channelValues, viewerValues, startedByNames] = await Promise.all([
     getWorkflowForEdit(ctx.supabase, ctx.user.id, id.data),
     loadWorkflowLimits(ctx.user.id),
     loadStepProducts(ctx.user.id),
@@ -57,6 +58,7 @@ export default async function EditWorkflowPage({ params }: { params: Promise<{ i
     listWorkflowRuns(ctx.supabase, ctx.user.id, id.data, 50),
     getUserStates(ctx.supabase, ctx.user.id),
     selectViewerStateDefinitions(ctx.supabase, ctx.user.id),
+    listCommandsStarting(ctx.supabase, ctx.user.id, id.data),
   ]);
   if (!workflow) notFound();
   const scopes = link?.twitch_scopes ?? null;
@@ -85,7 +87,7 @@ export default async function EditWorkflowPage({ params }: { params: Promise<{ i
       version={workflow.version}
       grantedScopes={scopes}
       limits={{ maxSteps: limits.max_steps_per_workflow, ...plan }}
-      options={{ elements, overlays, rewards, plan, discord, commands, values }}
+      options={{ elements, overlays, rewards, plan, discord, commands, startedBy: { workflowId: workflow.id, names: startedByNames }, values }}
       history={<RunHistory runs={toRunHistory(runs)} retentionDays={limits.history_retention_days} />}
     />
   );

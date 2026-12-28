@@ -9,7 +9,7 @@ import { stateKeysUsed } from "@repo/workflows/variables/state-paths";
 import { readStateValues } from "@repo/workflows/variables/state-values";
 import { variablesUsed } from "@repo/workflows/definition/validate";
 import { testChanges } from "@repo/workflows/definition/value-update";
-import { eventPerson } from "@repo/workflows/events/person";
+import { eventChatMessage, eventPerson } from "@repo/workflows/events/person";
 import type { Json } from "@repo/supabase";
 import { branchesOf, END_STEP, findNode, nextNodeId } from "@repo/workflows/definition/graph";
 import type { CheckedDefinition } from "@/modules/definitions/checked";
@@ -416,9 +416,9 @@ export function createExecutor(deps: ExecutorDeps) {
             idempotencyKey: `${job.runId}:${job.seq - job.tries}`,
             test: job.test,
             chainDepth: job.chainDepth,
-            chatterId: job.event.type === "stream.chat_message" ? job.event.data.user.id : null,
+            chatterId: eventChatMessage(job.event)?.chatterId ?? null,
             person: eventPerson(job.event),
-            eventServerId: "server" in job.event.data ? job.event.data.server.id : null,
+            eventServerId: "server" in job.event.data ? (job.event.data.server?.id ?? null) : null,
           },
           services,
         }));

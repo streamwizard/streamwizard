@@ -1,5 +1,7 @@
 import type { ChatCommandRow, ChatCommandValues } from "@repo/supabase/queries/commands/chat-commands";
+import { guidSchema } from "@repo/schemas/ids";
 import { AudienceSchema, CooldownSchema } from "@repo/workflows/audience/schema";
+import { commandUsed } from "@repo/workflows/catalog/command";
 import { z } from "zod";
 import { BUILTIN_IDS, type BuiltinId, builtinOf } from "./builtins";
 import { unknownValues, valuesThatNeedTwitch } from "./values";
@@ -63,8 +65,12 @@ export const CommandSchema = z
       .max(COMMAND_LIMITS.names, `A command can have ${COMMAND_LIMITS.names} names.`)
       .refine((names) => new Set(names).size === names.length, "You have the same name twice."),
     builtin: z.enum(BUILTIN_IDS).nullable().default(null),
-    /** Null: what the default command says by itself. */
+    /** Null: what a default command says by itself, or nothing for one that starts a workflow. */
     answer: AnswerSchema.nullable(),
+    /** It starts a workflow. What it says comes next to that, and isn't needed. */
+    startsWorkflow: z.boolean().default(false),
+    /** Null until one is picked, and again when that one is deleted. */
+    workflowId: guidSchema.nullable().default(null),
     description: z.string().trim().max(COMMAND_LIMITS.description).default(""),
     enabled: z.boolean().default(true),
     onTwitch: z.boolean().default(true),
@@ -80,14 +86,27 @@ export const CommandSchema = z
     const builtin = builtinOf(command.builtin);
     if (!command.onTwitch && !command.onDiscord) problem("onTwitch", "Pick Twitch, Discord or both.");
     if (builtin?.twitchOnly && command.onDiscord) problem("onDiscord", "This one only works on Twitch.");
-    if (command.answer === null && !builtin?.answer && !builtin?.fixedAnswer) problem("answer", "Type what the bot says.");
+    if (command.startsWorkflow && builtin) problem("workflowId", "A ready-made command can't start a workflow. Make one of your own.");
+    if (command.startsWorkflow && command.enabled && !command.workflowId) problem("workflowId", "Pick the workflow it starts.");
+    if (!command.startsWorkflow && command.workflowId) problem("workflowId", "This command only gives an answer.");
+    if (command.answer === null && !command.startsWorkflow && !builtin?.answer && !builtin?.fixedAnswer) problem("answer", "Type what the bot says.");
     const [unknown] = unknownValues(command.answer ?? "", builtin?.values ?? []);
     if (unknown) problem("answer", `"${unknown}" isn't a value the bot knows here.`);
   });
 
 export type CommandInput = z.input<typeof CommandSchema>;
 export type CommandSettings = z.output<typeof CommandSchema>;
-export type Command = CommandSettings & { id: string };
+
+/** The workflow a command starts, as it is now. It does nothing while that is off, or starts with something else. */
+export type StartedWorkflow = { name: string; state: "on" | "off" | "other_trigger" };
+
+export type Command = CommandSettings & { id: string; workflow: StartedWorkflow | null };
+
+function startedWorkflow({ workflow }: ChatCommandRow): StartedWorkflow | null {
+  if (!workflow) return null;
+  if (workflow.triggerType !== commandUsed.type) return { name: workflow.name, state: "other_trigger" };
+  return { name: workflow.name, state: workflow.enabled ? "on" : "off" };
+}
 
 /** A saved command, or null when its settings don't fit any more: it does nothing then, rather than let the wrong people in. */
 export function commandFromRow(row: ChatCommandRow): Command | null {
@@ -96,7 +115,10 @@ export function commandFromRow(row: ChatCommandRow): Command | null {
     builtin: row.builtin,
     answer: row.answer,
     description: row.description,
-    enabled: row.enabled,
+    startsWorkflow: row.starts_workflow,
+    workflowId: row.workflow_id,
+    // Its workflow was deleted: it is off until they pick another.
+    enabled: row.enabled && !(row.starts_workflow && !row.workflow_id),
     onTwitch: row.on_twitch,
     onDiscord: row.on_discord,
     twitchWho: row.twitch_who,
@@ -105,7 +127,7 @@ export function commandFromRow(row: ChatCommandRow): Command | null {
     activeWhen: row.active_when,
     counts: row.counts,
   });
-  return parsed.success ? { ...parsed.data, id: row.id } : null;
+  return parsed.success ? { ...parsed.data, id: row.id, workflow: startedWorkflow(row) } : null;
 }
 
 export const commandsFromRows = (rows: readonly ChatCommandRow[]): Command[] => rows.flatMap((row) => commandFromRow(row) ?? []);
@@ -115,6 +137,8 @@ export function commandToRow(command: CommandSettings): ChatCommandValues {
     names: command.names,
     builtin: command.builtin,
     answer: command.answer,
+    starts_workflow: command.startsWorkflow,
+    workflow_id: command.workflowId,
     description: command.description,
     enabled: command.enabled,
     on_twitch: command.onTwitch,
@@ -135,6 +159,8 @@ export function defaultCommand(id: BuiltinId): CommandSettings {
     names: [builtin.name],
     builtin: id,
     answer: null,
+    startsWorkflow: false,
+    workflowId: null,
     description: "",
     enabled: false,
     onTwitch: true,

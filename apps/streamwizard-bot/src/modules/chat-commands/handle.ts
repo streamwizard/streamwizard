@@ -10,9 +10,11 @@ import { listChatCommands } from "@repo/supabase/queries/commands/chat-commands"
 import { resolveBroadcasterUserId } from "@repo/supabase/queries/users/broadcaster-user";
 import { TtlCache } from "@repo/ttl-cache";
 import { STREAMWIZARD_BOT_USER_ID, TwitchApi } from "@repo/twitch-api";
+import { commandUsed } from "@repo/workflows/events/command";
 import type { NeutralEventOf } from "@repo/workflows/events/types";
 import { recordChatCommand } from "@/functions/trackChatCommand";
 import { userStateService, viewerStateService } from "@/lib/user-state-service";
+import { workflowIntake } from "@/modules/workflows/live";
 
 /**
  * Commands change only when the streamer edits them, but every chat message
@@ -73,6 +75,7 @@ export async function handleChatCommand(message: ChannelChatMessageEvent, twitch
   const broadcasterId = message.broadcaster_user_id;
   let command: Command | null = null;
   let result: CommandResult;
+  let hasStarted = true;
   try {
     const userId = await resolveBroadcasterUserId(supabase, broadcasterId);
     if (!userId) return;
@@ -91,13 +94,30 @@ export async function handleChatCommand(message: ChannelChatMessageEvent, twitch
       text: typed.text,
       useId: message.message_id,
     });
+    if (result.kind === "answer" && result.start) {
+      const { workflowId, user } = result.start;
+      if (!user || !workflowIntake) return;
+      const event = commandUsed({
+        platform: "twitch",
+        workflowId,
+        user,
+        broadcasterId,
+        useId: message.message_id,
+        at: new Date(),
+        command: typed.name,
+        text: typed.text,
+      });
+      // It says why it couldn't by itself.
+      hasStarted = await workflowIntake.handIn(userId, event);
+    }
   } catch (error) {
     if (mayReport(errorFingerprint(error))) reportError(error, "chat-commands.run", { broadcasterId, command: command?.builtin ?? "custom" });
     return;
   }
-  if (result.kind !== "answer" || !result.text) return;
+  if (result.kind !== "answer" || !hasStarted || !(result.text || result.start)) return;
 
   recordChatCommand(broadcasterId, command.builtin ? "default" : "custom", `!${command.builtin ?? typed.name}`);
+  if (!result.text) return;
   await twitchApi.chat.sendMessage({ message: result.text, replyToMessageId: message.message_id });
 }
 

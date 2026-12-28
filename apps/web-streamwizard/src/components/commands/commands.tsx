@@ -13,6 +13,11 @@ import { PermissionBanner } from "./permission-banner";
 
 type Editing = { id: string | null; draft: CommandDraft };
 
+type CommandsProps = CommandsPageData & {
+  /** Opens the window for a new command that starts this workflow. */
+  startWith?: string;
+};
+
 function List({ children }: { children: ReactNode }) {
   return (
     <Card className="gap-0 overflow-hidden py-0">
@@ -22,12 +27,17 @@ function List({ children }: { children: ReactNode }) {
 }
 
 /** The Commands page: what the streamer made, the ready-made ones, and the window to change one. */
-export function Commands(props: CommandsPageData) {
+export function Commands({ startWith, ...props }: CommandsProps) {
   const { own, defaults, broken, workflows, bot, maxSlash } = props;
-  const [editing, setEditing] = useState<Editing | null>(null);
+  const [editing, setEditing] = useState<Editing | null>(startWith ? { id: null, draft: { ...newDraft(), startsWorkflow: true, workflowId: startWith } } : null);
   const isEmpty = own.length + broken.length + workflows.length === 0;
   const tooMany = [...own, ...defaults].filter(({ noSlash }) => noSlash === "full").length;
 
+  const close = () => {
+    setEditing(null);
+    // Loading the page again doesn't open the window again.
+    if (startWith) window.history.replaceState(null, "", window.location.pathname);
+  };
   const make = () => setEditing({ id: null, draft: newDraft() });
   const rowOf = (item: CommandItem) => (
     <CommandRow
@@ -35,7 +45,7 @@ export function Commands(props: CommandsPageData) {
       item={item}
       hasDiscord={bot === "ready"}
       values={props.values}
-      onEdit={(turnOn) => setEditing({ id: item.id, draft: { ...toDraft(item.command), enabled: turnOn || item.command.enabled } })}
+      onEdit={(turnOn) => setEditing({ id: item.id, draft: { ...toDraft(item.command, item.workflow), enabled: turnOn || item.command.enabled } })}
     />
   );
 
@@ -45,7 +55,7 @@ export function Commands(props: CommandsPageData) {
         <div className="space-y-1">
           <h1 className="text-2xl font-semibold tracking-tight">Commands</h1>
           <p className="text-muted-foreground text-sm">
-            {bot === "none" ? "Your viewers type !something, and the bot answers." : "Write a command once. It works in your Twitch chat and in your Discord."}
+            {bot === "none" ? "Your viewers type !something, and the bot answers or starts a workflow." : "Write a command once. It works in your Twitch chat and in your Discord."}
           </p>
           {bot === "add" && (
             <p className="text-sm">
@@ -110,7 +120,7 @@ export function Commands(props: CommandsPageData) {
         <List>{defaults.map(rowOf)}</List>
       </section>
 
-      {editing && <CommandWindow {...editing} bot={bot} discord={props.discord} values={props.values} granted={props.granted} onClose={() => setEditing(null)} />}
+      {editing && <CommandWindow {...editing} bot={bot} discord={props.discord} values={props.values} granted={props.granted} startable={props.startable} onClose={close} />}
     </div>
   );
 }

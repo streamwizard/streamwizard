@@ -184,3 +184,19 @@ test("the default commands that do something", async () => {
   expect(await does("setgame", "nothing")).toEqual(said("Twitch doesn't know that game."));
   expect(await does("cmd", "add !x y")).toEqual(said("edited: add !x y"));
 });
+
+const WORKFLOW = "00000000-0000-4000-8000-000000000001";
+
+test("one that starts a workflow says which, and with whose Twitch account", async () => {
+  const cooldown = { globalSeconds: 0, userSeconds: 0 };
+  const hype = command({ startsWorkflow: true, workflowId: WORKFLOW, answer: null, cooldown });
+  const user = { id: "7", login: "name7", name: "Name7" };
+  expect(await use(hype, chatter("7"))).toEqual({ kind: "answer", text: "", start: { workflowId: WORKFLOW, user } });
+  expect(await use(hype, member("7"))).toEqual({ kind: "answer", text: "", start: { workflowId: WORKFLOW, user } });
+  // Not connected is fine: the workflow runs without it.
+  expect(await use(hype, member())).toEqual({ kind: "answer", text: "", start: { workflowId: WORKFLOW, user: null } });
+  const both = command({ startsWorkflow: true, workflowId: WORKFLOW, answer: "Go {{ event.name }}", cooldown });
+  expect(await use(both, member())).toMatchObject({ text: "Go Member", start: { workflowId: WORKFLOW } });
+  const mods = command({ startsWorkflow: true, workflowId: WORKFLOW, answer: null, twitchWho: { roles: ["moderator"] } });
+  expect(await use(mods, chatter("7"))).toEqual({ kind: "not_allowed" });
+});

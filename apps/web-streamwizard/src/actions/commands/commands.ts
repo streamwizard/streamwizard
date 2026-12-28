@@ -1,11 +1,16 @@
 "use server";
 
 import { type CommandSettings, commandFromRow, CommandSchema, commandToRow, defaultCommand } from "@repo/commands/schema";
-import { type ChatCommandRow, deleteChatCommand, listChatCommands, saveChatCommand } from "@repo/supabase/queries/commands/chat-commands";
+import { type ChatCommandRow, deleteChatCommand, listChatCommands, listCommandWorkflows, saveChatCommand } from "@repo/supabase/queries/commands/chat-commands";
+import { deleteWorkflow } from "@repo/supabase/queries/workflows/manage";
+import { commandUsed } from "@repo/workflows/catalog/command";
 import { revalidatePath } from "next/cache";
+import { reportError } from "@repo/sentry";
 import { ActionError, toActionError, zodErrorMessage } from "@/lib/action-error";
 import { type AuthContext, tryAuthContext } from "@/lib/auth";
+import { NEW_WORKFLOW } from "@/lib/commands/draft";
 import { isFull } from "@/lib/database-limit";
+import { makeBlankWorkflow } from "@/lib/workflows/new-workflow";
 import { commandIdSchema, saveCommandSchema, switchCommandSchema } from "@/schemas/commands";
 import { workflowWithName } from "@/server/commands/names";
 import { refreshServersOf } from "@/server/discord/servers/refresh";
@@ -17,6 +22,7 @@ type Result = { success: boolean; error: string | null };
 const PATH = "/dashboard/commands";
 const SIGNED_OUT = "Your session ran out. Refresh the page and sign in again.";
 const GONE = "That command doesn't exist any more. Refresh the page.";
+const NO_WORKFLOW = "That workflow is gone, or something else starts it now. Pick another one.";
 const FULL = "You have 100 commands, the most you can have. Delete one to make another.";
 
 function changed(userId: string): Result {
@@ -42,13 +48,34 @@ async function save(ctx: AuthContext, id: string | null, command: CommandSetting
   if (saved === "taken") throw takenName(await listChatCommands(ctx.supabase, ctx.user.id), id, command);
 }
 
-export async function saveCommand(input: { id: string | null; command: unknown }): Promise<Result> {
+/** Saves a command together with the new workflow it starts, or neither. Gives the workflow's id. */
+async function saveWithNewWorkflow(ctx: AuthContext, id: string | null, command: CommandSettings, timeZone: string): Promise<string> {
+  const workflowId = await makeBlankWorkflow(ctx, commandUsed, `!${command.names[0]}`, timeZone);
+  try {
+    await save(ctx, id, { ...command, workflowId });
+  } catch (error) {
+    // Nobody has seen it, so it doesn't stay behind.
+    await deleteWorkflow(ctx.supabase, ctx.user.id, workflowId).catch((problem) => reportError(problem, "commands.drop-new-workflow", { userId: ctx.user.id }));
+    throw error;
+  }
+  revalidatePath("/dashboard/workflows");
+  return workflowId;
+}
+
+/** `madeWorkflowId`: the workflow that was made along with it, which has no steps yet. */
+export async function saveCommand(input: { id: string | null; command: unknown; timeZone: string }): Promise<Result & { madeWorkflowId?: string }> {
   const ctx = await tryAuthContext();
   if (!ctx) return { success: false, error: SIGNED_OUT };
   const parsed = saveCommandSchema.safeParse(input);
   if (!parsed.success) return { success: false, error: zodErrorMessage(parsed.error, "Check the command.") };
   try {
-    await save(ctx, parsed.data.id, parsed.data.command);
+    const { id, command, timeZone } = parsed.data;
+    if (command.workflowId === NEW_WORKFLOW) {
+      const madeWorkflowId = await saveWithNewWorkflow(ctx, id, command, timeZone);
+      return { ...changed(ctx.user.id), madeWorkflowId };
+    }
+    if (command.workflowId && !(await listCommandWorkflows(ctx.supabase, ctx.user.id)).some((workflow) => workflow.id === command.workflowId)) throw new ActionError(NO_WORKFLOW);
+    await save(ctx, id, command);
     return changed(ctx.user.id);
   } catch (error) {
     return { success: false, error: toActionError(error, "commands.save", "Couldn't save that command. Try again in a minute.") };
@@ -66,6 +93,7 @@ async function switched(ctx: AuthContext, input: { id: string; enabled: boolean 
   const row = (await listChatCommands(ctx.supabase, ctx.user.id)).find(({ id }) => id === input.id);
   const command = row && commandFromRow(row);
   if (!command) throw new ActionError(GONE);
+  if (input.enabled && command.startsWorkflow && !command.workflowId) throw new ActionError("Pick the workflow it starts first.");
   return { id: input.id, command: { ...command, enabled: input.enabled } };
 }
 

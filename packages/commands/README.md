@@ -22,4 +22,5 @@ if (result.kind === "answer") await send(result.text);
 
 - `run` throws when Twitch or the database doesn't answer. Say "try again later" then, never "no".
 - A command that needs to know who somebody is on Twitch gives `not_linked` for a Discord member who didn't connect their account. Nothing counts and no cooldown starts.
+- A command that starts a workflow gives an answer with `start`: the workflow, and the person's Twitch account when we know it. The bot hands that in with `commandUsed()` (`@repo/workflows/events/command`) before it says anything. `text` can be "" then.
 - The dashboard imports only `schema`, `builtins`, `values`, `match` and `slash`. The rest needs a service-role client.

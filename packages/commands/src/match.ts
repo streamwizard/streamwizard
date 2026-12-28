@@ -12,8 +12,9 @@ export function readCommand(message: string): { name: string; text: string } | n
 
 export type Platform = "twitch" | "discord";
 
+/** Whether it does something there. One that starts a workflow is off while that is off. */
 export const worksOn = (command: Command, platform: Platform): boolean =>
-  command.enabled && (platform === "twitch" ? command.onTwitch : command.onDiscord);
+  command.enabled && (!command.startsWorkflow || command.workflow?.state === "on") && (platform === "twitch" ? command.onTwitch : command.onDiscord);
 
 export const findCommand = (commands: readonly Command[], platform: Platform, name: string): Command | null =>
   commands.find((command) => worksOn(command, platform) && command.names.includes(name)) ?? null;

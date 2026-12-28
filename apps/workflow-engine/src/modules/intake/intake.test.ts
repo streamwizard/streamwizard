@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { STREAMWIZARD_BOT_USER_ID } from "@repo/twitch-api";
 import { cameraLost } from "@repo/workflows/catalog/camera";
+import { commandUsed } from "@repo/workflows/catalog/command";
 import { discordCommandUsed } from "@repo/workflows/catalog/discord-triggers";
 import { twitchAutoModHoldTrigger } from "@repo/workflows/catalog/twitch-automod";
 import { twitchChatMessage, twitchFollow, twitchRaid } from "@repo/workflows/catalog/twitch";
@@ -88,6 +89,8 @@ function harness(opts: Opts = {}) {
         ? [{ workflow_id: WF, trigger_type: "camera.lost", config: opts.cameraConfig ?? {}, version: 3 }]
         : type === "discord.command_used"
         ? [{ workflow_id: WF, trigger_type: type, config: { commandName: "vote", description: "Vote", cooldown: opts.commandCooldown ?? {} }, version: 3 }]
+        : type === "command.used"
+        ? [{ workflow_id: WF, trigger_type: type, config: {}, version: 3 }]
         : type === "stream.raid" || type === "stream.chat_message"
         ? [
             {
@@ -245,6 +248,16 @@ describe("intake", () => {
     expect((await deep.intake.handle(chatJob)).skipped).toEqual([{ workflowId: WF, reason: "chain_too_deep" }]);
     expect(deep.runs[0]?.finished).toEqual({ status: "skipped", error: "Skipped: this looked like a loop between chat bots." });
     expect(deep.queued).toEqual([]);
+  });
+
+  test("loop guard: a command on Twitch counts as the chat message it was typed in, one in Discord doesn't", async () => {
+    const used = commandUsed.sample as NeutralEventOf<"command.used">;
+    const job = (patch: Partial<typeof used.data> = {}) => ({ ...raidJob, event: { ...used, data: { ...used.data, workflowId: WF, ...patch } } });
+    expect((await harness({ own: true }).intake.handle(job())).ignored).toBe("own_message");
+    expect((await harness({ lastSendDepth: 3 }).intake.handle(job())).skipped).toEqual([{ workflowId: WF, reason: "chain_too_deep" }]);
+    const inDiscord = job({ platform: "discord", messageId: null, user: null });
+    expect((await harness({ own: true, lastSendDepth: 3 }).intake.handle(inDiscord)).started).toHaveLength(1);
+    expect((await harness().intake.handle(job({ workflowId: "another" }))).started).toEqual([]);
   });
 
   test("a revision the engine's check refuses never runs; the history says why", async () => {

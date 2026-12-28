@@ -31,6 +31,31 @@ test("it needs a platform and something to say", () => {
   expect(problem({ builtin: "lurk" })).toBe("This one only works on Twitch.");
 });
 
+const WORKFLOW = "00000000-0000-4000-8000-000000000001";
+
+test("one that starts a workflow needs no words, but does need the workflow to be on", () => {
+  const starts = { answer: null, startsWorkflow: true };
+  expect(problem({ ...starts, workflowId: WORKFLOW })).toBeUndefined();
+  expect(problem({ ...starts, workflowId: WORKFLOW, answer: "Hi" })).toBeUndefined();
+  expect(problem({ ...starts, enabled: true })).toBe("Pick the workflow it starts.");
+  expect(problem({ ...starts, enabled: false })).toBeUndefined();
+  expect(problem({ ...starts, workflowId: WORKFLOW, builtin: "uptime" })).toContain("ready-made");
+  expect(problem({ workflowId: WORKFLOW })).toBe("This command only gives an answer.");
+});
+
+test("it follows its workflow: off with it, and off when it is deleted", () => {
+  const settings = command({ answer: null, startsWorkflow: true, workflowId: WORKFLOW });
+  const row = { ...commandToRow(settings), id: settings.id, workflow: { name: "Hype", enabled: true, triggerType: "command.used" } } as ChatCommandRow;
+  const works = (patch: Partial<ChatCommandRow>) => {
+    const read = commandFromRow({ ...row, ...patch });
+    return [read?.workflow?.state, read && findCommand([read], "twitch", settings.names[0]!) !== null];
+  };
+  expect(works({})).toEqual(["on", true]);
+  expect(works({ workflow: { name: "Hype", enabled: false, triggerType: "command.used" } })).toEqual(["off", false]);
+  expect(works({ workflow: { name: "Hype", enabled: true, triggerType: "twitch.raid" } })).toEqual(["other_trigger", false]);
+  expect(works({ workflow: null, workflow_id: null })).toEqual([undefined, false]);
+});
+
 test("every default command is valid as it is, off, and has its own name", () => {
   const names = BUILTIN_IDS.map((id) => {
     const settings = defaultCommand(id);

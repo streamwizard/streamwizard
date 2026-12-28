@@ -4,6 +4,7 @@ import { discordButtonClicked, discordCommandUsed, discordMemberJoined, discordR
 import type { NeutralEvent, NeutralEventOf } from "@repo/workflows/events/types";
 import { triggerMatches, usageRules } from "./match";
 import { flowSchedule } from "@repo/workflows/catalog/schedule";
+import { commandUsed } from "@repo/workflows/catalog/command";
 
 const raid = twitchRaid.sample;
 const chat = (text: string) => ({ ...twitchChatMessage.sample, data: { ...twitchChatMessage.sample.data, text } }) as NeutralEvent;
@@ -34,6 +35,15 @@ describe("triggerMatches", () => {
     expect(triggerMatches(t, chat("anything"))).toBe(true);
     expect(triggerMatches(t, chat("!hype"))).toBe(true);
     expect(usageRules(t, chat("anything"))?.who?.roles).toEqual(["everyone"]);
+  });
+
+  test("a command starts only the workflow picked in it, whatever its filter lets through", () => {
+    const used = commandUsed.sample as NeutralEventOf<"command.used">;
+    const event = { ...used, data: { ...used.data, workflowId: "w1" } };
+    const trigger = (workflow_id: string, config = {}) => ({ workflow_id, trigger_type: "command.used", config });
+    expect([triggerMatches(trigger("w1"), event), triggerMatches(trigger("w2"), event)]).toEqual([true, false]);
+    expect(triggerMatches(trigger("w1", { filter: { field: "event.platform", op: "eq", value: "discord" } }), event)).toBe(false);
+    expect(usageRules(trigger("w1"), event)).toBeNull();
   });
 
   test("a reward id must match", () => {

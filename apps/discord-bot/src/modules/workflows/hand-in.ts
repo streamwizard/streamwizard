@@ -19,7 +19,7 @@ export function reportWorkflowError(error: unknown, what: string, guildId?: stri
 }
 
 /** Puts an event in the engine's queue. False when it didn't get there, which is reported: then nothing starts. */
-export async function handIn(server: WorkflowServer, event: NeutralEvent): Promise<boolean> {
+export async function handIn(server: Pick<WorkflowServer, "userId">, event: NeutralEvent): Promise<boolean> {
   if (!workflowIntake) return false;
   if (waiting.size >= MAX_WAITING) {
     reportWorkflowError(new Error(`The workflow engine's Redis is slow: ${MAX_WAITING} events are waiting for it`), "queue");

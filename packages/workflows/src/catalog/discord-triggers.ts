@@ -23,15 +23,15 @@ const ROLE = { id: "400000000000000004", name: "VIP" };
 
 const HEAD = { provider: "discord" as const, id: "sample", broadcasterId: "12345", occurredAt: "2026-12-22T20:00:00.000Z" };
 
-const MEMBER_OUTPUTS: readonly OutputDef[] = [
+export const MEMBER_OUTPUTS: readonly OutputDef[] = [
   { key: "member.name", label: "Member's name", type: "string" },
   { key: "member.id", label: "Member's Discord id", type: "string", discordPerson: "Member", hidden: true },
 ];
-const SERVER_OUTPUTS: readonly OutputDef[] = [
+export const SERVER_OUTPUTS: readonly OutputDef[] = [
   { key: "server.name", label: "Server name", type: "string", ownAccount: true },
   { key: "server.id", label: "Discord server id", type: "string", ownAccount: true, hidden: true },
 ];
-const channelOutputs = (channel: string): readonly OutputDef[] => [
+export const channelOutputs = (channel: string): readonly OutputDef[] => [
   { key: "channel.name", label: "Channel name", type: "string", ownAccount: true },
   { key: "channel.id", label: "Discord channel id", type: "string", discordChannel: channel, ownAccount: true, hidden: true },
 ];

@@ -1,12 +1,15 @@
 import { builtinOf } from "@repo/commands/builtins";
-import { answerOf, CommandSchema, type CommandSettings } from "@repo/commands/schema";
+import { answerOf, CommandSchema, type CommandSettings, type StartedWorkflow } from "@repo/commands/schema";
 import { templatePaths } from "@repo/workflows/variables/resolve";
 
 /** A command as it is in the window: names and answer as typed. */
 export type CommandDraft = Omit<CommandSettings, "names" | "answer"> & { name: string; otherNames: string; answer: string };
 
+/** Picked in place of a workflow: one made along with the command, when it is saved. */
+export const NEW_WORKFLOW = "00000000-0000-0000-0000-000000000000";
+
 /** Where a problem shows. */
-export type DraftField = "name" | "otherNames" | "answer" | "platforms" | "counts" | "description" | "form";
+export type DraftField = "name" | "otherNames" | "answer" | "workflowId" | "platforms" | "counts" | "description" | "form";
 export type DraftErrors = Partial<Record<DraftField, string>>;
 
 const NEW_COMMAND: CommandSettings = CommandSchema.parse({ names: ["new"], answer: "new" });
@@ -15,13 +18,16 @@ export function newDraft(): CommandDraft {
   return { ...toDraft(NEW_COMMAND), name: "", answer: "" };
 }
 
-export function toDraft(command: CommandSettings): CommandDraft {
+export function toDraft(command: CommandSettings, workflow: StartedWorkflow | null = null): CommandDraft {
   const [name = "", ...others] = command.names;
-  return { ...command, name, otherNames: others.join(", "), answer: answerOf(command) };
+  // One that something else starts now can't stay picked.
+  const workflowId = workflow?.state === "other_trigger" ? null : command.workflowId;
+  return { ...command, workflowId, name, otherNames: others.join(", "), answer: answerOf(command) };
 }
 
-/** Its own answer, or null when a default command says what it always says. */
-function answerFrom({ builtin: id, answer }: CommandDraft): string | null {
+/** Its own answer. Null when a default command says what it always says, and when a workflow does the work. */
+function answerFrom({ builtin: id, answer, startsWorkflow }: CommandDraft): string | null {
+  if (startsWorkflow && !answer.trim()) return null;
   const builtin = builtinOf(id);
   if (builtin?.fixedAnswer) return null;
   return builtin?.answer && answer.trim() === builtin.answer ? null : answer;
@@ -30,7 +36,7 @@ function answerFrom({ builtin: id, answer }: CommandDraft): string | null {
 function fieldOf([first, index]: PropertyKey[]): DraftField {
   if (first === "names") return index === 0 ? "name" : "otherNames";
   if (first === "onTwitch" || first === "onDiscord") return "platforms";
-  return first === "answer" || first === "counts" || first === "description" ? first : "form";
+  return first === "answer" || first === "workflowId" || first === "counts" || first === "description" ? first : "form";
 }
 
 /** The command to save, or what is wrong with each field. */
@@ -40,6 +46,8 @@ export function fromDraft(draft: CommandDraft): { command: CommandSettings; erro
     ...rest,
     names: [name, ...otherNames.split(/[\s,]+/).filter(Boolean)],
     answer: answerFrom(draft),
+    // Kept in the window, for somebody who switches back.
+    workflowId: draft.startsWorkflow ? draft.workflowId : null,
     // Nobody ticked is only the streamer.
     twitchWho: twitchWho.roles.length > 0 ? twitchWho : { ...twitchWho, roles: ["broadcaster"] },
   });

@@ -40,8 +40,8 @@ export function triggerMatches(trigger: StoredTrigger, event: NeutralEvent): boo
   const config = parseConfig(trigger, event);
   if (!config) return false;
 
-  // A schedule event is aimed at the one workflow whose schedule came due.
-  if (event.type === "schedule.time" && event.data.workflowId !== trigger.workflow_id) return false;
+  // Aimed at one workflow: the one whose schedule came due, or the one picked in the command.
+  if ((event.type === "schedule.time" || event.type === "command.used") && event.data.workflowId !== trigger.workflow_id) return false;
   if (config.command) {
     if (event.type !== "stream.chat_message") return false;
     const first = event.data.text.trim().split(/\s+/, 1)[0] ?? "";
@@ -52,7 +52,7 @@ export function triggerMatches(trigger: StoredTrigger, event: NeutralEvent): boo
   }
   if (config.commandName !== undefined && !(event.type === "discord.command_used" && event.data.command === config.commandName)) return false;
   if (config.buttonName !== undefined && !(event.type === "discord.button_clicked" && sameButton(event.data.button, config.buttonName))) return false;
-  if (config.serverId && !("server" in event.data && event.data.server.id === config.serverId)) return false;
+  if (config.serverId && !("server" in event.data && event.data.server?.id === config.serverId)) return false;
   if (config.roleId !== undefined && !("role" in event.data && event.data.role.id === config.roleId)) return false;
   if (event.type === "stream.subscribe" && event.data.isGift && !config.includeGifted) return false;
   if (config.filter && !evaluateCondition(config.filter, { event: event.data, ...globalScope() })) return false;

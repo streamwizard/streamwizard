@@ -514,9 +514,11 @@ export type Database = {
           names: string[]
           on_discord: boolean
           on_twitch: boolean
+          starts_workflow: boolean
           twitch_who: Json
           updated_at: string
           user_id: string
+          workflow_id: string | null
         }
         Insert: {
           active_when?: string
@@ -532,9 +534,11 @@ export type Database = {
           names: string[]
           on_discord?: boolean
           on_twitch?: boolean
+          starts_workflow?: boolean
           twitch_who?: Json
           updated_at?: string
           user_id: string
+          workflow_id?: string | null
         }
         Update: {
           active_when?: string
@@ -550,11 +554,21 @@ export type Database = {
           names?: string[]
           on_discord?: boolean
           on_twitch?: boolean
+          starts_workflow?: boolean
           twitch_who?: Json
           updated_at?: string
           user_id?: string
+          workflow_id?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "chat_commands_workflow_fkey"
+            columns: ["workflow_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "workflows"
+            referencedColumns: ["id", "user_id"]
+          },
+        ]
       }
       clip_folder_junction: {
         Row: {

@@ -6,7 +6,12 @@ import { z } from "zod";
 /** The Commands page's inputs (actions/commands). What a command itself can be is in @repo/commands. */
 
 /** `id` null makes a new one, also for a default command that was never changed. */
-export const saveCommandSchema = z.object({ id: guidSchema.nullable(), command: CommandSchema });
+export const saveCommandSchema = z.object({
+  id: guidSchema.nullable(),
+  command: CommandSchema,
+  /** The browser's, for a workflow made along with it. */
+  timeZone: z.string().max(64),
+});
 
 /** The switch: of a saved command, or of a default command that has nothing saved yet. */
 export const switchCommandSchema = z.union([

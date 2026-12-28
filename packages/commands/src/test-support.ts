@@ -10,6 +10,7 @@ let made = 0;
 export const command = (settings: Partial<CommandInput> = {}): Command => ({
   ...CommandSchema.parse({ names: [`command${++made}`], answer: "Hi", ...settings }),
   id: `id-${made}`,
+  workflow: settings.workflowId ? { name: "Hype", state: "on" } : null,
 });
 
 export const chatter = (id: string, badges: string[] = []): CommandPerson => ({
@@ -40,7 +41,7 @@ export const member = (twitchId: string | null = null, patch: Partial<Member> = 
   name: "Member",
   roleIds: [],
   isOwner: false,
-  twitchAccount: async () => (twitchId ? { id: twitchId, name: `Name${twitchId}` } : null),
+  twitchAccount: async () => (twitchId ? { id: twitchId, login: `name${twitchId}`, name: `Name${twitchId}` } : null),
   ...patch,
 });
 

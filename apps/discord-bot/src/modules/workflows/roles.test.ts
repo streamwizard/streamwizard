@@ -37,7 +37,7 @@ async function roles(id: string, roleIds: string[], patch: Row = {}): Promise<vo
   await fromDiscord("GUILD_MEMBER_UPDATE", bot.memberPayload(server, id, patch));
   await bot.settle();
 }
-const started = () => events().map((event) => ("member" in event.data ? `${event.type} ${event.data.member.id}` : event.type));
+const started = () => events().map((event) => ("member" in event.data ? `${event.type} ${event.data.member?.id}` : event.type));
 /** The bot was just started: discord.js knows nobody but itself. */
 const justStarted = () => guild().members.cache.clear();
 

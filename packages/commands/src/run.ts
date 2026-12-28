@@ -30,7 +30,12 @@ export type CommandUse = {
 };
 
 export type CommandResult =
-  | { kind: "answer"; text: string }
+  /**
+   * `text` is "" when it says nothing. `start` is there for a command that
+   * starts a workflow: the bot hands that in, with the person's Twitch
+   * account when we know it.
+   */
+  | { kind: "answer"; text: string; start?: { workflowId: string; user: TwitchAccount | null } }
   /** The other ones changed nothing: no cooldown started and nothing was counted. */
   | { kind: "not_allowed" }
   /** Somebody in Discord has to connect their Twitch account first. */
@@ -117,7 +122,8 @@ export function createCommandRunner(services: CommandServices) {
     if (may === "no") return { kind: "not_allowed" };
     if (may === "not_linked") return { kind: "not_linked" };
     const needsAccount = needsLinkFor(command).length > 0;
-    const account = needsAccount ? await twitchAccountOf(person) : null;
+    // A workflow gets the account when there is one, and runs without it too.
+    const account = needsAccount || command.workflowId ? await twitchAccountOf(person) : null;
     if (needsAccount && !account) return { kind: "not_linked" };
     if (command.activeWhen !== "always" && ((await twitch.liveSince()) !== null) !== (command.activeWhen === "live")) {
       return { kind: "not_now", when: command.activeWhen };
@@ -142,13 +148,14 @@ export function createCommandRunner(services: CommandServices) {
     const saved = await savedValues(userId, account, paths);
     const text = resolveTemplate(isEmpty ? whenEmpty.answer : template, { event, ...saved }, { maxLength: COMMAND_LIMITS.answer });
     // A value somebody typed can come first, and Twitch reads "/ban ..." as a command.
-    return { kind: "answer", text: text.replace(/^[/.\s]+/, "") };
+    const answer = { kind: "answer" as const, text: text.replace(/^[/.\s]+/, "") };
+    return command.workflowId ? { ...answer, start: { workflowId: command.workflowId, user: account } } : answer;
   };
 }
 
 async function twitchAccountOf(person: CommandPerson): Promise<TwitchAccount | null> {
   if (person.platform === "discord") return person.twitchAccount();
-  return { id: person.message.data.user.id, name: person.name };
+  return person.message.data.user;
 }
 
 /** The commands everybody can use, by the name people type. */

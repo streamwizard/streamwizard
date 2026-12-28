@@ -1,16 +1,15 @@
 import { type ChatInputCommandInteraction, type InteractionReplyOptions, type Message, type MessageCreateOptions, MessageFlags } from "discord.js";
 import { findCommand, readCommand } from "@repo/commands/match";
-import type { CommandResult } from "@repo/commands/run";
 import { reportError } from "@repo/sentry";
 import { createReportThrottle, errorFingerprint } from "@repo/sentry/throttle";
 import { TtlCache } from "@repo/ttl-cache";
-import { COMMAND_TEXT_OPTION } from "@repo/workflows/catalog/discord-command";
+import { COMMAND_TEXT_OPTION, DEFAULT_REPLY } from "@repo/workflows/catalog/discord-command";
 import { answer, tell, TRY_LATER } from "@/modules/interactions/answers";
 import { viewerLinkRow } from "@/modules/viewer-link/link-page";
 import { TOO_MANY } from "@/modules/workflows/commands";
 import { personMay, serverMay } from "@/modules/workflows/limits";
 import { commandServer, findSlashCommand } from "./lookup";
-import { runFor } from "./run";
+import { type DiscordCommandResult, runFor } from "./run";
 
 // A command of the streamer, used with "/" or typed as "!name" in a channel.
 // Nothing of what somebody types is saved.
@@ -23,7 +22,7 @@ type Said = Pick<MessageCreateOptions & InteractionReplyOptions, "content" | "co
 const CONNECT: Said = { content: "Connect your Twitch account to use this.", components: [viewerLinkRow()] };
 
 /** What somebody gets instead of an answer. */
-function refusal(result: Exclude<CommandResult, { kind: "answer" }>): Said {
+function refusal(result: Exclude<DiscordCommandResult, { kind: "answer" }>): Said {
   switch (result.kind) {
     case "not_linked":
       return CONNECT;
@@ -31,6 +30,8 @@ function refusal(result: Exclude<CommandResult, { kind: "answer" }>): Said {
       return { content: "You can't use this command." };
     case "cooling_down":
       return { content: "That was just used. Try again in a moment." };
+    case "not_started":
+      return { content: TRY_LATER };
     case "not_now":
       return { content: result.when === "live" ? "This only works while the stream is live." : "This only works while the stream is offline." };
   }
@@ -53,8 +54,21 @@ export async function runSlashCommand(interaction: ChatInputCommandInteraction):
   if (!serverMay(interaction.guildId, "chat_command")) return tell(interaction, TRY_LATER).then(() => true);
 
   const text = interaction.options.getString(COMMAND_TEXT_OPTION)?.trim() ?? "";
-  const work = runFor(found.server, found.command, interaction.member, text, interaction.id).then(
-    (result) => ({ said: result.kind === "answer" ? { content: result.text || "Done." } : refusal(result), isAnswer: result.kind === "answer" }),
+  const use = {
+    name: interaction.commandName,
+    text,
+    // An old thread isn't in the bot's memory, so it has no name here.
+    channel: { id: interaction.channelId, name: interaction.channel?.name ?? "" },
+    at: interaction.createdAt,
+    id: interaction.id,
+  };
+  const work = runFor(found.server, found.command, interaction.member, use).then(
+    (result) => {
+      if (result.kind !== "answer") return { said: refusal(result), isAnswer: false };
+      // Discord wants an answer. When only the workflow says something, this one is for who used it.
+      if (result.start && !result.text) return { said: { content: DEFAULT_REPLY }, isAnswer: false };
+      return { said: { content: result.text || "Done." }, isAnswer: true };
+    },
     (error: unknown) => {
       report(error, interaction.guildId);
       return { said: { content: TRY_LATER }, isAnswer: false };
@@ -97,19 +111,21 @@ export async function answerTypedCommand(message: Message): Promise<void> {
   const typed = readCommand(message.content);
   if (!typed) return;
 
-  let result: CommandResult;
+  let result: DiscordCommandResult;
   try {
     const server = await commandServer(message.guildId);
     const command = server && findCommand(server.commands, "discord", typed.name);
     if (!server || !command) return;
     if (!personMay(message.guildId, message.author.id) || !serverMay(message.guildId, "chat_command")) return;
-    result = await runFor(server, command, message.member, typed.text, message.id);
+    const channel = { id: message.channelId, name: message.channel.name };
+    result = await runFor(server, command, message.member, { ...typed, channel, at: message.createdAt, id: message.id });
   } catch (error) {
     report(error, message.guildId);
     if (mayTell("later", message)) await reply(message, { content: TRY_LATER });
     return;
   }
   if (result.kind === "answer" && result.text) await reply(message, { content: result.text });
+  if (result.kind === "not_started" && mayTell("later", message)) await reply(message, refusal(result));
   if (result.kind === "not_linked" && mayTell("connect", message)) await reply(message, CONNECT);
 }
 

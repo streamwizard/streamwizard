@@ -471,6 +471,7 @@
       "name": "@repo/commands",
       "version": "0.0.0",
       "dependencies": {
+        "@repo/schemas": "workspace:*",
         "@repo/supabase": "workspace:*",
         "@repo/ttl-cache": "workspace:*",
         "@repo/twitch-api": "workspace:*",

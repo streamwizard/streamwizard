@@ -3,19 +3,22 @@
 import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, InputGroup, InputGroupAddon, InputGroupInput, Label } from "@repo/ui";
 import { builtinOf } from "@repo/commands/builtins";
 import type { KnownValues } from "@repo/workflows/definition/saved-values";
+import { useRouter } from "next/navigation";
 import { type FormEvent, useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { saveCommand } from "@/actions/commands/commands";
 import { useActionTransition } from "@/hooks/use-action-transition";
 import { type CommandDraft, type DraftErrors, fromDraft } from "@/lib/commands/draft";
+import { browserTimeZone } from "@/lib/workflows/time-zone";
 import type { CommandsPageData } from "@/server/commands/load";
 import { AnswerField } from "./answer-field";
 import { CommandExample } from "./command-example";
 import { CommandOptions, type OptionName, optionWithError } from "./command-options";
 import { FieldError } from "./field-error";
 import { WhoSection } from "./who-section";
+import { WorkflowChoice } from "./workflow-choice";
 
-type CommandWindowProps = Pick<CommandsPageData, "bot" | "discord" | "values" | "granted"> & {
+type CommandWindowProps = Pick<CommandsPageData, "bot" | "discord" | "values" | "granted" | "startable"> & {
   /** Null makes a new one. */
   id: string | null;
   draft: CommandDraft;
@@ -23,8 +26,9 @@ type CommandWindowProps = Pick<CommandsPageData, "bot" | "discord" | "values" | 
 };
 
 /** Makes or changes one command. */
-export function CommandWindow({ id: commandId, draft: start, bot, discord, values: saved, granted, onClose }: CommandWindowProps) {
+export function CommandWindow({ id: commandId, draft: start, bot, discord, values: saved, granted, startable, onClose }: CommandWindowProps) {
   const id = useId();
+  const router = useRouter();
   const [draft, setDraft] = useState(start);
   const [errors, setErrors] = useState<DraftErrors>({});
   const [made, setMade] = useState<string[]>([]);
@@ -52,13 +56,19 @@ export function CommandWindow({ id: commandId, draft: start, bot, discord, value
     if (!command) {
       setErrors(found);
       setOption((now) => optionWithError(found) ?? now);
-      if (found.name || found.answer) document.getElementById(`${id}-${found.name ? "name" : "answer"}`)?.focus();
+      const wrong = ([["name", "name"], ["workflowId", "workflow"], ["answer", "answer"]] as const).find(([field]) => found[field]);
+      if (wrong) document.getElementById(`${id}-${wrong[1]}`)?.focus();
       return;
     }
     startTransition(async () => {
-      const { error } = await saveCommand({ id: commandId, command });
+      const { error, madeWorkflowId } = await saveCommand({ id: commandId, command, timeZone: browserTimeZone() });
       if (error) {
         setErrors({ form: error });
+        return;
+      }
+      if (madeWorkflowId) {
+        toast.success(`!${command.names[0]} is saved. Now pick what happens, and switch the workflow on.`);
+        router.push(`/dashboard/workflows/${madeWorkflowId}`);
         return;
       }
       toast.success(command.enabled ? `!${command.names[0]} is saved. Chat can use it within a minute.` : `!${command.names[0]} is saved. It's still off.`);
@@ -76,7 +86,7 @@ export function CommandWindow({ id: commandId, draft: start, bot, discord, value
       >
         <DialogHeader className="border-b p-4 text-left sm:px-6">
           <DialogTitle className="pr-6 leading-snug [overflow-wrap:anywhere]">{name}</DialogTitle>
-          <DialogDescription>{builtin ? builtin.description : "Somebody types it, the bot answers."}</DialogDescription>
+          <DialogDescription>{builtin ? builtin.description : draft.startsWorkflow ? "Somebody types it, your workflow starts." : "Somebody types it, the bot answers."}</DialogDescription>
         </DialogHeader>
         <form onSubmit={save} className="flex min-h-0 flex-1 flex-col">
           <div className="relative min-h-0 flex-1 overflow-y-auto p-4 md:p-0">
@@ -101,13 +111,14 @@ export function CommandWindow({ id: commandId, draft: start, bot, discord, value
                   </InputGroup>
                   <FieldError id={`${id}-name-error`}>{errors.name}</FieldError>
                 </div>
+                {!builtin && <WorkflowChoice id={id} draft={draft} startable={startable} error={errors.workflowId} onChange={change} />}
                 {builtin?.fixedAnswer ? (
                   <CmdHelp name={draft.name} />
                 ) : (
                   <AnswerField id={`${id}-answer`} draft={draft} values={values} warnAboutLink={hasDiscord && draft.onDiscord} error={errors.answer} onChange={(answer) => change({ answer })} />
                 )}
               </div>
-              {!builtin?.fixedAnswer && <CommandExample draft={draft} hasDiscord={hasDiscord} />}
+              {!builtin?.fixedAnswer && <CommandExample draft={draft} hasDiscord={hasDiscord} workflowName={startable.find((workflow) => workflow.id === draft.workflowId)?.name} />}
               <div className="space-y-6 md:px-6 md:pb-6">
                 <WhoSection draft={draft} granted={granted} bot={bot} discord={discord} hasDiscord={hasDiscord} twitchOnly={builtin?.twitchOnly === true} error={errors.platforms} onUpdate={update} />
                 <CommandOptions

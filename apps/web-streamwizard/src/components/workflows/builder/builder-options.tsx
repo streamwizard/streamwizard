@@ -19,6 +19,8 @@ export type BuilderOptions = {
   discord: DiscordOptions;
   /** The slash commands that are on. Null without the Discord bot, and when we couldn't look. */
   commands: CommandUsage | null;
+  /** The commands of the Commands page that start this workflow. */
+  startedBy: { workflowId: string; names: string[] };
   /** The streamer's saved values (channel and per viewer), for the value pickers and `state.` / `viewer.` chips. */
   values: KnownValues;
 };
@@ -30,6 +32,7 @@ const EMPTY: BuilderOptions = {
   plan: { allowedStepTypes: null, products: [] },
   discord: NO_DISCORD,
   commands: null,
+  startedBy: { workflowId: "", names: [] },
   values: { channel: [], viewer: [] },
 };
 

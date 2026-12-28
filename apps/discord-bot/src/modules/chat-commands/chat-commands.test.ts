@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { type CommandInput, CommandSchema, commandToRow, defaultCommand } from "@repo/commands/schema";
 import * as bot from "@/test/fake-bot";
 import { functions, outage, reads, rowsOf, type Row, writes } from "@/test/fake-database";
-import { accountOf, addServer, addWorkflow, command as slashOf, limitCommands, save } from "@/modules/workflows/test-support";
+import { accountOf, addServer, addWorkflow, channelOf, command as slashOf, events, limitCommands, queued, redis, save } from "@/modules/workflows/test-support";
 
 // The real bot, with Discord, Twitch and the database in memory.
 
@@ -37,6 +37,8 @@ let made = 0;
 
 beforeEach(() => {
   bot.resetBot();
+  queued.length = 0;
+  redis.is = "fine";
   resetLimits();
   resetTold();
   Object.assign(twitch, { moderators: [], follows: {}, isAway: false, takesMs: 0 });
@@ -196,6 +198,59 @@ describe("a command that needs a Twitch account", () => {
     expect((await use("followage"))[0]?.content).toBe(CONNECT);
     link();
     expect((await use("followage"))[0]?.content).toBe("user-2 doesn't follow Koala yet.");
+  });
+});
+
+describe("a command that starts a workflow", () => {
+  const starts = (settings: Partial<CommandInput> = {}, patch: Row = {}) => {
+    const workflowId = addWorkflow(server, "command.used", {}, { name: "Hype", ...patch });
+    add({ names: ["hype"], answer: null, startsWorkflow: true, workflowId, ...settings });
+    return workflowId;
+  };
+
+  test("with / and with !, once each, and it needs no answer or Twitch account", async () => {
+    const workflowId = starts();
+    await saved();
+    expect((await use("hype", "let's go"))[0]).toMatchObject({ content: "Got it.", flags: 64 });
+    expect(await type("!hype now")).toEqual([]);
+    const about = { workflowId, platform: "discord", command: "hype", name: "user-2", user: null, messageId: null };
+    expect(events()).toMatchObject([
+      { type: "command.used", provider: "discord", broadcasterId: channelOf(accountOf(server)), data: { ...about, text: "let's go", server: { id: server }, member: { id: bot.MEMBER_ID } } },
+      { data: { ...about, text: "now" } },
+    ]);
+  });
+
+  test("it can say something too, and knows who connected Twitch", async () => {
+    starts({ answer: "Here we go, {{ event.name }}" });
+    await saved();
+    link();
+    expect(await type("!hype")).toEqual(["Here we go, user-2"]);
+    expect(events()).toMatchObject([{ data: { user: { id: "4242", login: "koala_fan", name: "Koala_Fan" } } }]);
+  });
+
+  test("somebody who may not use it starts nothing", async () => {
+    starts({ discordWho: { everyone: false, roleIds: [bot.idsIn(server).memberRole] } });
+    await saved();
+    expect((await use("hype"))[0]?.content).toBe("You can't use this command.");
+    expect(queued).toEqual([]);
+  });
+
+  test("one whose workflow is off or gone isn't there", async () => {
+    starts({}, { enabled: false });
+    add({ names: ["gone"], answer: null, startsWorkflow: true, enabled: false });
+    await saved();
+    expect(await slashes()).toEqual([]);
+    expect(await type("!hype")).toEqual([]);
+    expect(queued).toEqual([]);
+  });
+
+  test("when the engine can't take it, it says try again instead of its answer", async () => {
+    starts({ answer: "Here we go" });
+    await saved();
+    redis.is = "away";
+    expect((await use("hype"))[0]).toMatchObject({ content: TRY_LATER, flags: 64 });
+    expect(await type("!hype")).toEqual([TRY_LATER]);
+    expect(await type("!hype")).toEqual([]);
   });
 });
 

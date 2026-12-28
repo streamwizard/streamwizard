@@ -1,10 +1,10 @@
 import { anyMatches, checkAudience, hasFollowedLongEnough, hasSubTier } from "@repo/workflows/audience/check";
-import type { NeutralEventOf } from "@repo/workflows/events/types";
+import type { NeutralEventOf, UserRef } from "@repo/workflows/events/types";
 import type { Command, DiscordTwitchRole, DiscordWho } from "./schema";
 import type { TwitchFacts } from "./twitch";
 
 /** A Twitch account: the person's own one, or the one they connected to Discord. */
-export type TwitchAccount = { id: string; name: string };
+export type TwitchAccount = UserRef;
 
 /** Somebody who uses a command, and what their platform says about them. */
 export type CommandPerson =

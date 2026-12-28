@@ -1,0 +1,53 @@
+import { cutText } from "../lib/text";
+import { COMMAND_TEXT_MAX, type DiscordRef, type NeutralEventOf, type UserRef } from "./types";
+
+type Used = {
+  /** The one workflow this command starts. */
+  workflowId: string;
+  /** The streamer's own Twitch channel. */
+  broadcasterId: string;
+  /** The chat message or the interaction it was used with: the same one twice starts one run. */
+  useId: string;
+  at: Date;
+  /** Without the "!" or "/". */
+  command: string;
+  text: string;
+} & (
+  | { platform: "twitch"; user: UserRef }
+  | {
+      platform: "discord";
+      /** The Twitch account they connected. */
+      user: UserRef | null;
+      member: DiscordRef;
+      channel: DiscordRef;
+      server: DiscordRef;
+    }
+);
+
+const NAME_MAX = 100;
+const named = ({ id, name }: DiscordRef): DiscordRef => ({ id, name: cutText(name, NAME_MAX) });
+
+/** What a bot hands in when somebody used a command that starts a workflow, once it knows that they may. */
+export function commandUsed(use: Used): NeutralEventOf<"command.used"> {
+  const inDiscord = use.platform === "discord";
+  return {
+    type: "command.used",
+    provider: use.platform,
+    // The chat message is an event of its own, with that id.
+    id: `command-${use.useId}`,
+    broadcasterId: use.broadcasterId,
+    occurredAt: use.at.toISOString(),
+    data: {
+      workflowId: use.workflowId,
+      platform: use.platform,
+      command: use.command,
+      text: cutText(use.text.trim(), COMMAND_TEXT_MAX),
+      name: inDiscord ? cutText(use.member.name, NAME_MAX) : use.user.name,
+      user: use.user,
+      messageId: inDiscord ? null : use.useId,
+      member: inDiscord ? named(use.member) : null,
+      channel: inDiscord ? named(use.channel) : null,
+      server: inDiscord ? named(use.server) : null,
+    },
+  };
+}

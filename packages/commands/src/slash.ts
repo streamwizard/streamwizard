@@ -42,7 +42,7 @@ export function toSlashCommand(command: Command): DiscordCommandBody {
     {
       commandName: name,
       description: command.description || builtin?.description || `The ${name} command`,
-      takesText: builtin?.takesText ?? (usesText ? "optional" : "no"),
+      takesText: builtin?.takesText ?? (usesText || command.startsWorkflow ? "optional" : "no"),
       textHint: builtin?.textHint ?? "",
     },
     TEXT_MAX,

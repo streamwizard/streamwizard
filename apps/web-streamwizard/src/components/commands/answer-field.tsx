@@ -38,9 +38,15 @@ export function AnswerField({ id, draft, values, warnAboutLink, error, onChange 
   return (
     <div className="space-y-1.5">
       <Label id={`${id}-label`} htmlFor={id}>
-        Answer
+        {draft.startsWorkflow ? (
+          <span>
+            The bot also says <span className="text-muted-foreground font-normal">(you can skip this)</span>
+          </span>
+        ) : (
+          "Answer"
+        )}
       </Label>
-      <TextWithValues id={id} value={draft.answer} placeholder="What the bot says" labels={labels} matchesFor={matchesFor} onChange={onChange} />
+      <TextWithValues id={id} value={draft.answer} placeholder={draft.startsWorkflow ? "Like: Here we go!" : "What the bot says"} labels={labels} matchesFor={matchesFor} onChange={onChange} />
       <FieldError>{error}</FieldError>
       {reasons.length > 0 && (
         <p className="flex gap-2 text-sm">

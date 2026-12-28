@@ -5,8 +5,6 @@ import { guidSchema } from "@repo/schemas/ids";
 import { deleteWorkflow as deleteWorkflowRow, getWorkflowForEdit, setWorkflowEnabled as setEnabledRow } from "@repo/supabase/queries/workflows/manage";
 import { WorkflowCommandError, WorkflowOnLimitError } from "@repo/supabase/queries/workflows/workflows";
 import { getStep } from "@repo/workflows/catalog/registry";
-import { definitionWithTrigger } from "@repo/workflows/definition/edit";
-import { startInTimeZone } from "@repo/workflows/definition/time-zone";
 import type { ValidatedTrigger } from "@repo/workflows/definition/validate";
 import { getTemplate } from "@repo/workflows/templates/templates";
 import { ActionError, toActionError } from "@/lib/action-error";
@@ -15,7 +13,7 @@ import { track } from "@/lib/tracking/track";
 import { makeTemplateValues } from "@/lib/values/make-value";
 import { loadWorkflowLimits } from "@/lib/workflows/limits";
 import { blockedReason, checkWorkflow, DISCORD_SILENT, notifyWorkflowChanged, onLimitRefusal, persistWorkflow } from "@/lib/workflows/persist";
-import { firstPlayerId, ownTimeZone, SIGNED_OUT } from "@/lib/workflows/new-workflow";
+import { firstPlayerId, makeBlankWorkflow, ownTimeZone, SIGNED_OUT } from "@/lib/workflows/new-workflow";
 import { clearLibraryCache } from "@/lib/workflows/library";
 import { setWorkflowEnabledSchema, templateSlugSchema } from "@/schemas/workflows";
 import { commandRefusal, refreshDiscordTriggers, savedTrigger } from "@/server/workflows/discord-commands";
@@ -111,18 +109,11 @@ export async function createBlankWorkflow(triggerType: string, timeZone: string)
   if (!ctx) return { data: null, error: SIGNED_OUT };
   const step = typeof triggerType === "string" && triggerType.length <= 80 ? getStep(triggerType) : undefined;
   if (step?.kind !== "trigger" || step.hidden) return { data: null, error: "Pick what starts this workflow." };
-  const zone = ownTimeZone(timeZone);
 
   try {
-    const saved = await persistWorkflow(ctx, {
-      target: { source: "blank" },
-      name: step.label,
-      definition: { ...startInTimeZone(definitionWithTrigger(step.type), "trigger", zone), timeZone: zone },
-      enabled: false,
-      expectedVersion: null,
-    });
+    const workflowId = await makeBlankWorkflow(ctx, step, step.label, timeZone);
     revalidatePath("/dashboard/workflows");
-    return { data: { workflowId: saved.workflowId }, error: null };
+    return { data: { workflowId }, error: null };
   } catch (error) {
     return { data: null, error: toActionError(error, "workflows.create-blank", "Couldn't make that workflow. Try again in a minute.") };
   }

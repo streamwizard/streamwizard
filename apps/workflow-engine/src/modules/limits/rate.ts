@@ -42,10 +42,11 @@ const CHAIN_WINDOW_SECONDS = 5;
  */
 export type RunBudget = "chat" | "discord" | "events";
 
-export function runBudget(eventType: NeutralEvent["type"]): RunBudget {
-  if (eventType.startsWith("discord.")) return "discord";
+export function runBudget(event: NeutralEvent): RunBudget {
+  if (event.type === "command.used") return event.data.platform === "discord" ? "discord" : "chat";
+  if (event.type.startsWith("discord.")) return "discord";
   // A message AutoMod holds was typed in chat too.
-  return eventType === "stream.chat_message" || eventType === "stream.automod_hold" ? "chat" : "events";
+  return event.type === "stream.chat_message" || event.type === "stream.automod_hold" ? "chat" : "events";
 }
 
 export function createRateLimits(store: CounterStore, now: () => number = Date.now) {

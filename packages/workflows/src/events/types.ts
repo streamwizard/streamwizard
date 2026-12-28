@@ -243,10 +243,36 @@ export const DiscordRoleLostEventSchema = envelope("discord.role_lost", z.object
 /** A member of the server linked their Twitch account: the one event that has both accounts. */
 export const DiscordAccountLinkedEventSchema = envelope("discord.account_linked", z.object({ ...inServer, user: UserRefSchema }));
 
+/**
+ * Someone used a command of the Commands page that starts a workflow, on
+ * either platform. The bot looked at who may use it and at its cooldown.
+ * Aimed at one workflow: the one picked in the command.
+ */
+export const CommandUsedEventSchema = envelope(
+  "command.used",
+  z.object({
+    workflowId: z.string(),
+    platform: z.enum(["twitch", "discord"]),
+    /** The name they used, without the "!" or "/". */
+    command: z.string().min(1).max(32),
+    text: z.string().max(COMMAND_TEXT_MAX),
+    /** Who used it, as people see them there. */
+    name: z.string().max(100),
+    /** Their Twitch account. In Discord the one they connected, or null. */
+    user: UserRefSchema.nullable(),
+    /** The chat message, or null in Discord. */
+    messageId: z.string().nullable(),
+    /** Null on Twitch, like the two below. */
+    member: DiscordRefSchema.nullable(),
+    channel: DiscordRefSchema.nullable(),
+    server: DiscordRefSchema.nullable(),
+  }),
+);
+
 /** The provider an event type comes from, for the trigger index (workflow_triggers.provider). */
 export function eventProvider(type: NeutralEventType): Provider {
   if (type.startsWith("discord.")) return "discord";
-  return type.startsWith("schedule.") || type.startsWith("camera.") ? "streamwizard" : "twitch";
+  return ["schedule.", "camera.", "command."].some((start) => type.startsWith(start)) ? "streamwizard" : "twitch";
 }
 
 /** A chat message's "!command" (first word, when it starts with "!") and the text after it. */
@@ -281,6 +307,7 @@ export const NeutralEventSchema = z.discriminatedUnion("type", [
   DiscordRoleGainedEventSchema,
   DiscordRoleLostEventSchema,
   DiscordAccountLinkedEventSchema,
+  CommandUsedEventSchema,
 ]);
 
 export type NeutralEvent = z.infer<typeof NeutralEventSchema>;

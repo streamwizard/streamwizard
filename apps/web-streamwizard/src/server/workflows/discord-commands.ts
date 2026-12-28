@@ -5,6 +5,7 @@ import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { getDiscordLimitsForUser } from "@repo/supabase/queries/discord/servers/limits";
 import { listWorkflows } from "@repo/supabase/queries/workflows/manage";
 import { getWorkflowTriggerForTest } from "@repo/supabase/queries/workflows/triggers";
+import { commandUsed } from "@repo/workflows/catalog/command";
 import { type AccountCommand, commandProblem } from "@repo/workflows/catalog/discord-command";
 import type { ValidatedTrigger, ValidationIssue } from "@repo/workflows/definition/validate";
 import { ActionError } from "@/lib/action-error";
@@ -79,13 +80,15 @@ export async function savedTrigger(ctx: AuthContext, workflowId: string): Promis
 
 /** The Discord server something has to happen in to start a workflow, "" for each of the streamer's, or null when nothing in Discord starts it. */
 function serverOf({ type, config }: StoredTrigger): string | null {
+  // A command of the Commands page is there in every server, for as long as its workflow is on.
+  if (type === commandUsed.type) return "";
   if (!type?.startsWith("discord.")) return null;
   const { serverId } = (config ?? {}) as Record<string, unknown>;
   return typeof serverId === "string" ? serverId : "";
 }
 
 /**
- * Tells the bot that a workflow was saved, switched or deleted that a slash
+ * Tells the bot that a workflow was saved, switched or deleted that a
  * command, a button, a new member or something else in Discord starts. Give the
  * trigger from before the change too: a new command name takes the old one away.
  * The change is saved already and the bot looks by itself every minute, so

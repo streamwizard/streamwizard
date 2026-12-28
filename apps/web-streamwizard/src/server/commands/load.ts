@@ -1,10 +1,10 @@
 import "server-only";
 
 import { BUILTIN_IDS } from "@repo/commands/builtins";
-import { type Command, commandFromRow, type CommandSettings, defaultCommand } from "@repo/commands/schema";
+import { type Command, commandFromRow, type CommandSettings, defaultCommand, type StartedWorkflow } from "@repo/commands/schema";
 import { type NoSlash, slashCommands } from "@repo/commands/slash";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
-import { listChatCommands } from "@repo/supabase/queries/commands/chat-commands";
+import { type CommandWorkflow, listChatCommands, listCommandWorkflows } from "@repo/supabase/queries/commands/chat-commands";
 import { getDiscordLimitsForUser } from "@repo/supabase/queries/discord/servers/limits";
 import { getTwitchScopes } from "@repo/supabase/queries/twitch/scopes";
 import { getUserStates } from "@repo/supabase/queries/users/user-states";
@@ -21,6 +21,8 @@ import { listWorkflowCommands, type WorkflowCommand } from "./names";
 export type CommandItem = {
   id: string | null;
   command: CommandSettings;
+  /** The workflow it starts. Null when it only answers, and when that one was deleted. */
+  workflow: StartedWorkflow | null;
   /** Why it has no "/" in Discord. Null when it has, or isn't there. */
   noSlash: NoSlash | null;
 };
@@ -31,6 +33,8 @@ export type CommandsPageData = {
   /** Saved, but its settings don't fit any more, so the bots skip it. */
   broken: { id: string; name: string }[];
   workflows: WorkflowCommand[];
+  /** The workflows a command can start. */
+  startable: CommandWorkflow[];
   /** "none": this account can't have the bot yet. "add": it isn't in a server yet. */
   bot: "none" | "add" | "ready";
   discord: DiscordOptions;
@@ -53,13 +57,14 @@ async function loadValues({ supabase, user }: AuthContext): Promise<KnownValues>
 
 export async function loadCommandsPage(ctx: AuthContext): Promise<CommandsPageData> {
   const products = await loadStepProducts(ctx.user.id);
-  const [rows, workflows, discord, limits, values, granted] = await Promise.all([
+  const [rows, workflows, discord, limits, values, granted, startable] = await Promise.all([
     listChatCommands(ctx.supabase, ctx.user.id),
     listWorkflowCommands(ctx),
     loadDiscordOptions(ctx.user.id, products),
     getDiscordLimitsForUser(supabaseAdmin, ctx.user.id),
     loadValues(ctx),
     getTwitchScopes(ctx.supabase),
+    listCommandWorkflows(ctx.supabase, ctx.user.id),
   ]);
 
   const commands: Command[] = [];
@@ -71,16 +76,17 @@ export async function loadCommandsPage(ctx: AuthContext): Promise<CommandsPageDa
   }
   const inDiscord = workflows.filter(({ platform }) => platform === "discord").map(({ name }) => name);
   const { without } = slashCommands(commands, { taken: new Set(inDiscord), room: Math.max(0, limits.max_commands - inDiscord.length) });
-  const itemOf = ({ id, ...command }: Command): CommandItem => ({ id, command, noSlash: without.get(id) ?? null });
+  const itemOf = ({ id, workflow, ...command }: Command): CommandItem => ({ id, command, workflow, noSlash: without.get(id) ?? null });
 
   return {
     own: commands.filter(({ builtin }) => builtin === null).map(itemOf),
     defaults: BUILTIN_IDS.filter((id) => !broken.some(({ builtin }) => builtin === id)).map((id) => {
       const saved = commands.find(({ builtin }) => builtin === id);
-      return saved ? itemOf(saved) : { id: null, command: defaultCommand(id), noSlash: null };
+      return saved ? itemOf(saved) : { id: null, command: defaultCommand(id), workflow: null, noSlash: null };
     }),
     broken: broken.map(({ id, names }) => ({ id, name: names[0] ?? "" })),
     workflows,
+    startable,
     bot: !products.includes("discord_bot") ? "none" : discord.servers?.length === 0 ? "add" : "ready",
     discord,
     maxSlash: limits.max_commands,

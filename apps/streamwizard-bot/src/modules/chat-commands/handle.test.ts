@@ -11,6 +11,8 @@ let isAway = false;
 const reported: string[] = [];
 const counted: unknown[][] = [];
 const used: unknown[][] = [];
+const started: unknown[] = [];
+let engineTakes = true;
 
 mock.module("@repo/supabase", () => ({ supabase: {} }));
 mock.module("@repo/supabase/queries/users/broadcaster-user", () => ({ resolveBroadcasterUserId: async (_client: unknown, id: string) => (id === CHANNEL ? "user" : null) }));
@@ -31,6 +33,8 @@ mock.module("@/lib/user-state-service", () => ({
   viewerStateService: {},
 }));
 
+mock.module("@/modules/workflows/live", () => ({ workflowIntake: { handIn: async (userId: string, event: unknown) => (started.push({ userId, event }), engineTakes) } }));
+
 const { handleChatCommand, resetChatCommands } = await import("./handle");
 
 const row = (patch: Partial<ChatCommandRow>): Partial<ChatCommandRow> => ({
@@ -46,6 +50,9 @@ const row = (patch: Partial<ChatCommandRow>): Partial<ChatCommandRow> => ({
   cooldown: { globalSeconds: 0, userSeconds: 0 },
   active_when: "always",
   counts: null,
+  starts_workflow: false,
+  workflow_id: null,
+  workflow: null,
   ...patch,
 });
 
@@ -64,7 +71,8 @@ beforeEach(() => {
   rows = [row({ names: ["hi", "hello"] })];
   reads = 0;
   isAway = false;
-  for (const list of [reported, counted, used]) list.length = 0;
+  engineTakes = true;
+  for (const list of [reported, counted, used, started]) list.length = 0;
 });
 
 test("answers a command by any of its names, as a reply", async () => {
@@ -118,4 +126,28 @@ test("a database that is away is reported once, and the next message tries again
   expect(reported).toEqual(["chat-commands.run"]);
   isAway = false;
   expect(await say("!hi")).toEqual(["Hi Alex"]);
+});
+
+test("one that starts a workflow hands it in once, and says something only when it has an answer", async () => {
+  const workflow_id = "00000000-0000-4000-8000-000000000001";
+  const hype = { names: ["hype"], answer: null, starts_workflow: true, workflow_id, workflow: { name: "Hype", enabled: true, triggerType: "command.used" } };
+  rows = [row(hype)];
+  expect(await say("!hype let's go", { message_id: "same" })).toEqual([]);
+  expect(await say("!hype let's go", { message_id: "same" })).toEqual([]);
+  const data = { workflowId: workflow_id, platform: "twitch", command: "hype", text: "let's go", name: "Alex", user: { id: "7", login: "alex", name: "Alex" }, messageId: "same", server: null };
+  expect(started).toMatchObject([{ userId: "user", event: { id: "command-same", type: "command.used", provider: "twitch", broadcasterId: CHANNEL, data } }]);
+  expect(used).toHaveLength(1);
+
+  resetChatCommands();
+  rows = [row({ ...hype, answer: "Here we go" })];
+  expect(await say("!hype")).toEqual(["Here we go"]);
+  // Nothing started, so it doesn't say that it did.
+  engineTakes = false;
+  expect(await say("!hype")).toEqual([]);
+
+  resetChatCommands();
+  rows = [row({ ...hype, workflow: { ...hype.workflow, enabled: false } })];
+  started.length = 0;
+  expect(await say("!hype")).toEqual([]);
+  expect(started).toEqual([]);
 });

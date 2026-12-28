@@ -9,7 +9,7 @@ import type { NeutralEvent, NeutralEventType } from "../events/types";
  * imports. What a step *does* lives in the engine's handler for the same type.
  */
 
-export type StepProvider = "twitch" | "overlay" | "obs" | "camera" | "discord" | "flow" | "state";
+export type StepProvider = "twitch" | "overlay" | "obs" | "camera" | "discord" | "flow" | "state" | "command";
 /**
  * The products a step can need, with the name the streamer knows them by. It
  * is read after "comes with" and "needs". Nobody can buy the Discord bot: an
@@ -140,6 +140,8 @@ export type OutputDef = {
   discordChannel?: string;
   /** The id of a Discord message the workflow sent itself, for "discord_message" fields. */
   discordMessage?: true;
+  /** Somebody's name that stands on its own, without an id next to it: a shared check doesn't say who it compares with. */
+  namesPerson?: true;
   /** Names something of the streamer's own account (their server, a channel, a role): a shared check doesn't say what it compares with. */
   ownAccount?: true;
   /**

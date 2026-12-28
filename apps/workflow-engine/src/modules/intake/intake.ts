@@ -6,7 +6,7 @@ import { nextNodeId } from "@repo/workflows/definition/graph";
 import type { RunCounts, SkippedRunReason } from "@/modules/counts/counts";
 import type { CheckedDefinition } from "@/modules/definitions/checked";
 import { type EventJob, eventJobId, MAX_CHAIN_DEPTH, type StepJob, stepJobId } from "@repo/workflows/queues";
-import { eventActor } from "@repo/workflows/events/person";
+import { eventActor, eventChatMessage } from "@repo/workflows/events/person";
 import type { NeutralEvent } from "@repo/workflows/events/types";
 import type { WorkflowRunMessage } from "@repo/workflows/messages";
 import type { ActiveWorkflowTrigger } from "@repo/supabase/queries/workflows/triggers";
@@ -95,7 +95,8 @@ const TOO_MANY: Record<RunBudget, (max: number) => string> = {
 
 /** A message our bot sent: said in chat, or held by AutoMod before it got there. */
 function isBotMessage(event: NeutralEvent): boolean {
-  return (event.type === "stream.chat_message" || event.type === "stream.automod_hold") && event.data.user.id === STREAMWIZARD_BOT_USER_ID;
+  const chatterId = event.type === "stream.automod_hold" ? event.data.user.id : eventChatMessage(event)?.chatterId;
+  return chatterId === STREAMWIZARD_BOT_USER_ID;
 }
 
 export function createIntake(deps: IntakeDeps) {
@@ -154,7 +155,8 @@ export function createIntake(deps: IntakeDeps) {
     // The bot's are known by who sent them: its message can get here before
     // the step that sent it has stored the id. The broadcaster also types, so
     // only the messages a step sent as them count as ours.
-    if (isBotMessage(event) || (event.type === "stream.chat_message" && (await deps.isOwnMessage(event.data.messageId)))) {
+    const message = eventChatMessage(event);
+    if (isBotMessage(event) || (message && (await deps.isOwnMessage(message.id)))) {
       return { ...result, ignored: "own_message" };
     }
 
@@ -168,11 +170,11 @@ export function createIntake(deps: IntakeDeps) {
     if (triggers.length === 0) return result;
 
     const depth =
-      event.type === "stream.chat_message" && !job.test
-        ? Math.min(10, await deps.chainDepthFor(event.broadcasterId, event.data.user.id, job.chainDepth))
+      message && !job.test
+        ? Math.min(10, await deps.chainDepthFor(event.broadcasterId, message.chatterId, job.chainDepth))
         : job.chainDepth;
     const maxPerMinute = await deps.maxRunsPerMinute(job.userId);
-    const budget = runBudget(event.type);
+    const budget = runBudget(event);
     const eventId = eventJobId(event);
 
     const late = now() - Date.parse(event.occurredAt) > MAX_EVENT_AGE_MS;

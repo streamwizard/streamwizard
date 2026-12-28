@@ -2,7 +2,7 @@
 
 import { Button, Switch } from "@repo/ui";
 import { builtinOf } from "@repo/commands/builtins";
-import { answerOf, needsLinkFor } from "@repo/commands/schema";
+import { answerOf, needsLinkFor, type StartedWorkflow } from "@repo/commands/schema";
 import type { KnownValues } from "@repo/workflows/definition/saved-values";
 import { Link2 } from "lucide-react";
 import Link from "next/link";
@@ -47,6 +47,19 @@ const NO_SLASH = {
   full: "In Discord only with !",
 } as const;
 
+/** What a command that starts a workflow does, or why it does nothing now. */
+function StartsText({ workflow, workflowId }: { workflow: StartedWorkflow | null; workflowId: string | null }) {
+  if (!workflow || !workflowId) return "The workflow it started is deleted. Pick another one.";
+  const link = (
+    <Link href={`/dashboard/workflows/${workflowId}`} className="hover:text-foreground underline underline-offset-4">
+      {workflow.name}
+    </Link>
+  );
+  if (workflow.state === "on") return <>Starts your workflow {link}</>;
+  if (workflow.state === "off") return <>Does nothing yet, because your workflow {link} is off</>;
+  return <>Something else starts your workflow {link} now. Pick another one.</>;
+}
+
 type CommandRowProps = {
   item: CommandItem;
   hasDiscord: boolean;
@@ -55,7 +68,7 @@ type CommandRowProps = {
   onEdit(turnOn: boolean): void;
 };
 
-export function CommandRow({ item: { id, command, noSlash }, hasDiscord, values, onEdit }: CommandRowProps) {
+export function CommandRow({ item: { id, command, workflow, noSlash }, hasDiscord, values, onEdit }: CommandRowProps) {
   const [on, setOn] = useOptimistic(command.enabled);
   const [, startTransition] = useActionTransition();
   const labels = useMemo(() => new Map(offeredValues(command.builtin, values).map(({ path, label }) => [path, label])), [command.builtin, values]);
@@ -65,7 +78,7 @@ export function CommandRow({ item: { id, command, noSlash }, hasDiscord, values,
   const reasons = inDiscord ? needsLinkFor(command) : [];
 
   const toggle = (next: boolean) => {
-    if (next && !worksAsIs(command)) return onEdit(true);
+    if (next && (!worksAsIs(command) || (command.startsWorkflow && workflow?.state === "other_trigger"))) return onEdit(true);
     startTransition(async () => {
       setOn(next);
       const input = id ? { id, enabled: next } : { builtin: command.builtin ?? "", enabled: true as const };
@@ -88,7 +101,7 @@ export function CommandRow({ item: { id, command, noSlash }, hasDiscord, values,
           {reasons.length > 0 && <Link2 className="text-muted-foreground size-4 shrink-0" role="img" aria-label="In Discord for people who connected Twitch" />}
         </>
       }
-      text={builtin && command.answer === null ? builtin.description : <ValueText text={answerOf(command)} labels={labels} />}
+      text={command.startsWorkflow ? <StartsText workflow={workflow} workflowId={command.workflowId} /> : builtin && command.answer === null ? builtin.description : <ValueText text={answerOf(command)} labels={labels} />}
       details={
         <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
           {hasDiscord && <Platforms twitch={command.onTwitch} discord={command.onDiscord} />}

@@ -47,6 +47,10 @@ export function describeEvent(event: NeutralEvent): string {
       return `${event.data.camera} came back after ${plural(event.data.awaySeconds, "second", "seconds")}`;
     case "camera.bitrate_low":
       return `${event.data.camera} dropped to ${event.data.kbps} kbps`;
+    case "command.used": {
+      const { name, command, text, platform } = event.data;
+      return `${name} used !${command} ${platform === "twitch" ? "on Twitch" : "in Discord"}${text ? `: ${text.slice(0, 80)}` : ""}`;
+    }
     case "discord.command_used":
       return `${event.data.member.name} used /${event.data.command}${event.data.text ? `: ${event.data.text.slice(0, 80)}` : ""}`;
     case "discord.button_clicked":

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { CommandSchema, defaultCommand } from "@repo/commands/schema";
 import { cooldownText, countsText, exampleOf, namesText, offeredValues, peopleText, whoText } from "./describe";
 import { permissionsFor, roleNames, unseenIn } from "./permissions";
-import { answerWithCount, fromDraft, newDraft, toDraft, worksAsIs } from "./draft";
+import { answerWithCount, fromDraft, NEW_WORKFLOW, newDraft, toDraft, worksAsIs } from "./draft";
 
 const command = (patch: object = {}) => CommandSchema.parse({ names: ["hi"], answer: "Hi", ...patch });
 
@@ -17,6 +17,18 @@ test("a problem shows at its own field", () => {
   const wrong = { ...newDraft(), name: "hi", otherNames: "two words!", answer: "/ban me", onTwitch: false, onDiscord: false };
   expect(Object.keys(fromDraft(wrong).errors ?? {}).sort()).toEqual(["answer", "otherNames", "platforms"]);
   expect(fromDraft({ ...newDraft(), name: "hi", otherNames: "hi", answer: "Hi" }).errors).toEqual({ otherNames: "You have the same name twice." });
+});
+
+test("one that starts a workflow needs the workflow, not the words", () => {
+  const draft = { ...newDraft(), name: "hype", startsWorkflow: true };
+  expect(fromDraft(draft).errors).toEqual({ workflowId: "Pick the workflow it starts." });
+  expect(fromDraft({ ...draft, workflowId: NEW_WORKFLOW }).command).toMatchObject({ answer: null, startsWorkflow: true, workflowId: NEW_WORKFLOW });
+  expect(fromDraft({ ...draft, workflowId: NEW_WORKFLOW, answer: "Go!" }).command?.answer).toBe("Go!");
+  // Switched back to an answer.
+  expect(fromDraft({ ...draft, workflowId: NEW_WORKFLOW, answer: "Hi", startsWorkflow: false }).command).toMatchObject({ workflowId: null, answer: "Hi" });
+  const saved = command({ answer: null, startsWorkflow: true, workflowId: NEW_WORKFLOW });
+  expect(toDraft(saved, { name: "Hype", state: "off" }).workflowId).toBe(NEW_WORKFLOW);
+  expect(toDraft(saved, { name: "Hype", state: "other_trigger" }).workflowId).toBeNull();
 });
 
 test("a default command keeps saying what it says, until its text changes", () => {
