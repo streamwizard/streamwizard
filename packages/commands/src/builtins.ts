@@ -7,7 +7,7 @@ import { EXTRA_VALUES } from "./values";
  * the same id. The id is also in the database, so it never changes.
  */
 
-export const ACTIONS = ["shoutout", "set_title", "set_game", "clip", "edit_commands"] as const;
+export const ACTIONS = ["shoutout", "set_title", "set_game", "edit_commands"] as const;
 export type CommandAction = (typeof ACTIONS)[number];
 
 type Builtin = {
@@ -21,11 +21,8 @@ type Builtin = {
   whenEmpty?: { path: string; answer: string };
   /** Who can use it until the streamer changes that. */
   who: "everyone" | "moderators";
-  /**
-   * Where it is on until the streamer changes that. Left out: on both. Not where
-   * people see it already (the title is next to the chat) or have a button for it.
-   */
-  startsOn?: "twitch" | "discord";
+  /** Also on in Discord until the streamer changes that. The other ones start in Twitch chat only. */
+  startsInDiscord?: true;
   /** It can't work in Discord at all. */
   twitchOnly?: true;
   action?: CommandAction;
@@ -42,15 +39,15 @@ export const BUILTINS = {
     name: "commands",
     description: "Shows which commands there are",
     answer: "You can use: {{ event.commands }}",
+    startsInDiscord: true,
     who: "everyone",
     values: [EXTRA_VALUES.commands],
   },
-  socials: { name: "socials", description: "Shows where else to follow the channel", answer: "", who: "everyone" },
+  socials: { name: "socials", description: "Shows where else to follow the channel", answer: "", startsInDiscord: true, who: "everyone" },
   settitle: {
     name: "settitle",
     description: "Changes the stream title",
     answer: "The title is now: {{ event.title }}",
-    startsOn: "twitch",
     who: "moderators",
     action: "set_title",
     takesText: "required",
@@ -60,7 +57,6 @@ export const BUILTINS = {
     name: "setgame",
     description: "Changes the game",
     answer: "The game is now {{ event.game }}.",
-    startsOn: "twitch",
     who: "moderators",
     action: "set_game",
     takesText: "required",
@@ -71,7 +67,6 @@ export const BUILTINS = {
     description: "Adds, changes or removes a command",
     answer: "",
     fixedAnswer: true,
-    startsOn: "twitch",
     who: "moderators",
     action: "edit_commands",
     takesText: "required",
@@ -82,17 +77,15 @@ export const BUILTINS = {
     description: "Shows how long you follow the channel",
     answer: "{{ event.name }} has followed {{ event.channel }} for {{ event.follow_time }}.",
     whenEmpty: { path: "event.follow_time", answer: "{{ event.name }} doesn't follow {{ event.channel }} yet." },
-    startsOn: "twitch",
     who: "everyone",
   },
   accountage: {
     name: "accountage",
     description: "Shows how old your Twitch account is",
     answer: "{{ event.name }} joined Twitch {{ event.account_age }} ago.",
-    startsOn: "twitch",
     who: "everyone",
   },
-  discord: { name: "discord", description: "Shows the link to the Discord server", answer: "", startsOn: "twitch", who: "everyone" },
+  discord: { name: "discord", description: "Shows the link to the Discord server", answer: "", who: "everyone" },
   lurk: {
     name: "lurk",
     description: "Tells chat you're watching quietly",
@@ -115,7 +108,6 @@ export const BUILTINS = {
     description: "Shows how long the stream is live",
     answer: "{{ event.channel }} has been live for {{ event.uptime }}.",
     whenEmpty: { path: "event.uptime", answer: "{{ event.channel }} isn't live right now." },
-    startsOn: "discord",
     who: "everyone",
   },
   title: {
@@ -123,7 +115,6 @@ export const BUILTINS = {
     description: "Shows the stream title",
     answer: "{{ event.title }}",
     whenEmpty: { path: "event.title", answer: "There's no title right now." },
-    startsOn: "discord",
     who: "everyone",
   },
   game: {
@@ -131,17 +122,7 @@ export const BUILTINS = {
     description: "Shows the game",
     answer: "{{ event.channel }} is playing {{ event.game }}.",
     whenEmpty: { path: "event.game", answer: "There's no game set right now." },
-    startsOn: "discord",
     who: "everyone",
-  },
-  clip: {
-    name: "clip",
-    description: "Makes a clip of the stream",
-    answer: "Clip made: {{ event.clip }}",
-    startsOn: "discord",
-    who: "moderators",
-    action: "clip",
-    values: [EXTRA_VALUES.clip],
   },
 } as const satisfies Record<string, Builtin>;
 

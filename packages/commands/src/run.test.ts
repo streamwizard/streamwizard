@@ -185,6 +185,5 @@ test("the default commands that do something", async () => {
   expect(await does("settitle", "x".repeat(141))).toEqual(said("A title can have 140 characters. This one has 141."));
   expect(await does("setgame", "just chat")).toEqual(said("The game is now Just Chatting."));
   expect(await does("setgame", "nothing")).toEqual(said("Twitch doesn't know that game."));
-  expect(await does("clip", "")).toEqual(said("You can only make a clip while the stream is live."));
   expect(await does("cmd", "add !x y")).toEqual(said("edited: add !x y"));
 });

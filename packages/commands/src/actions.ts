@@ -48,13 +48,5 @@ export const RUN_ACTION: Record<CommandAction, (input: ActionInput) => Promise<A
     return { values: { game: game.name } };
   },
 
-  async clip({ api, twitch }) {
-    if (!(await twitch.liveSince())) return { say: "You can only make a clip while the stream is live." };
-    const { data } = await api.clips.createClip();
-    const [clip] = data;
-    if (!clip) throw new Error("Twitch made no clip");
-    return { values: { clip: `https://clips.twitch.tv/${clip.id}` } };
-  },
-
   edit_commands: async ({ editCommands, userId, text }) => ({ say: await editCommands(userId, text) }),
 };

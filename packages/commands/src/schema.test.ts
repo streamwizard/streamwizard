@@ -18,8 +18,8 @@ test("an answer never becomes a Twitch command, and has only values the bot know
   expect(problem({ answer: "/ban {{ event.text }}" })).toContain("can't start with /");
   expect(problem({ answer: " .ban me" })).toContain("can't start with /");
   expect(problem({ answer: "{{ event.nope }}" })).toContain("event.nope");
-  expect(problem({ answer: "{{ event.clip }}" })).toContain("event.clip");
-  expect(problem({ answer: "{{ event.clip }}", builtin: "clip" })).toBeUndefined();
+  expect(problem({ answer: "{{ event.target }}" })).toContain("event.target");
+  expect(problem({ answer: "{{ event.target }}", builtin: "so", onDiscord: false })).toBeUndefined();
   expect(problem({ answer: "{{ state.deaths }} {{ viewer.points }} {{ global.random_number }}" })).toBeUndefined();
 });
 
@@ -44,12 +44,9 @@ test("every default command is valid as it is, off, and has its own name", () =>
   expect(new Set(names).size).toBe(names.length);
 });
 
-test("a default command starts where it is useful", () => {
-  const startsOn = (onTwitch: boolean, onDiscord: boolean) =>
-    BUILTIN_IDS.filter((id) => defaultCommand(id).onTwitch === onTwitch && defaultCommand(id).onDiscord === onDiscord);
-  expect(startsOn(true, true)).toEqual(["commands", "socials"]);
-  expect(startsOn(true, false)).toEqual(["settitle", "setgame", "cmd", "followage", "accountage", "discord", "lurk", "so"]);
-  expect(startsOn(false, true)).toEqual(["uptime", "title", "game", "clip"]);
+test("default commands start in Twitch chat, and only two also in Discord", () => {
+  expect(BUILTIN_IDS.filter((id) => !defaultCommand(id).onTwitch)).toEqual([]);
+  expect(BUILTIN_IDS.filter((id) => defaultCommand(id).onDiscord)).toEqual(["commands", "socials"]);
 });
 
 test("who has to connect Twitch follows from the values", () => {

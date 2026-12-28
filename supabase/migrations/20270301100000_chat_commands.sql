@@ -102,7 +102,8 @@ CREATE TRIGGER chat_commands_names
 -- ---------------------------------------------------------------------------
 -- What is switched on now keeps working. It was for Twitch only, so it stays
 -- there until the streamer says otherwise. Texts in the old ${...} form had no
--- page to make them on, and are left out.
+-- page to make them on, and are left out. So is !clip: it never made a clip,
+-- and a workflow can ("Create a clip").
 -- ---------------------------------------------------------------------------
 
 INSERT INTO public.chat_commands (user_id, names, builtin, answer, on_discord)
@@ -113,7 +114,7 @@ FROM public.commands c
 JOIN public.default_chat_commands d ON d.id = c.default_command_id
 JOIN public.integrations_twitch i ON i.twitch_user_id = c.channel_id
 WHERE c.enabled AND i.user_id IS NOT NULL
-  AND lower(d.command) IN ('!discord', '!commands', '!clip', '!uptime', '!followage');
+  AND lower(d.command) IN ('!discord', '!commands', '!uptime', '!followage');
 
 INSERT INTO public.chat_commands (user_id, names, answer, on_discord)
 SELECT DISTINCT ON (i.user_id, lower(ltrim(u.command, '!')))

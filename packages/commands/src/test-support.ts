@@ -84,5 +84,4 @@ export const fakeTwitch = {
     lookupUserByLogin: (login: string) => say("user", () => (login === "friend" ? { id: "5", login, display_name: "Friend" } : undefined)),
     searchCategories: (text: string) => say("search", () => (text === "nothing" ? [] : [{ id: "9", name: "Just Chatting" }])),
   },
-  clips: { createClip: () => say("clip", () => ({ data: [{ id: "Funny" }] })) },
 } as unknown as TwitchApi;

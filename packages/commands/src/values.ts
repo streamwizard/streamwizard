@@ -34,7 +34,6 @@ export const EXTRA_VALUES = {
   target: { path: "event.target", label: "The other streamer", sample: "OtherStreamer" },
   target_link: { path: "event.target_link", label: "Link to their channel", sample: "twitch.tv/otherstreamer" },
   target_game: { path: "event.target_game", label: "Their last game", sample: "Minecraft" },
-  clip: { path: "event.clip", label: "Link to the clip", sample: "clips.twitch.tv/FunnyClip" },
 } as const satisfies Record<string, CommandValue>;
 
 /** Paths in a text that no command knows, for the check on save. */
