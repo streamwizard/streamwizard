@@ -32,6 +32,7 @@ import { LostStepsDialog } from "./lost-steps-dialog";
 import { ChangedElsewhereDialog } from "./changed-elsewhere-dialog";
 import { listOverCanvas, useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { type BuilderOptions, BuilderOptionsContext } from "./builder-options";
+import { BuilderSaveContext } from "./builder-save";
 import { BuilderHeader } from "./builder-header";
 import { builderShortcut, hasOpenLayer, keyFocus } from "./builder-shortcuts";
 import { type BuilderStatus, BuilderStatusContext } from "./builder-status";
@@ -202,6 +203,13 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
 
   const onSave = () => startTransition(async () => void (await save(null)));
 
+  const saveThen = (next: () => void) =>
+    startTransition(async () => {
+      await save(null);
+      // Still unsaved edits: it was refused, and the streamer heard why.
+      if (!useWorkflowBuilderStore.getState().dirty) next();
+    });
+
   const loadNewer = () => {
     setChangedElsewhere(null);
     loadedId.current = null;
@@ -316,7 +324,9 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
             {/* One panel on the right: a step's settings, the run history, or else the step list. */}
             {selectedId ? (
               <div className={PANEL}>
-                <SettingsPanel />
+                <BuilderSaveContext.Provider value={{ busy, saveThen }}>
+                  <SettingsPanel />
+                </BuilderSaveContext.Provider>
               </div>
             ) : showHistory ? (
               <aside className={cn(PANEL, "overflow-y-auto p-4 md:w-[400px] md:border-l")}>

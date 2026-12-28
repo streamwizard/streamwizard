@@ -22,11 +22,13 @@ type CommandWindowProps = Pick<CommandsPageData, "bot" | "discord" | "values" | 
   /** Null makes a new one. */
   id: string | null;
   draft: CommandDraft;
+  /** Opened in the workflow it starts, so there is nothing to pick about that. */
+  isInWorkflow?: boolean;
   onClose(): void;
 };
 
 /** Makes or changes one command. */
-export function CommandWindow({ id: commandId, draft: start, bot, discord, values: saved, granted, startable, onClose }: CommandWindowProps) {
+export function CommandWindow({ id: commandId, draft: start, bot, discord, values: saved, granted, startable, isInWorkflow = false, onClose }: CommandWindowProps) {
   const id = useId();
   const router = useRouter();
   const [draft, setDraft] = useState(start);
@@ -71,7 +73,9 @@ export function CommandWindow({ id: commandId, draft: start, bot, discord, value
         router.push(`/dashboard/workflows/${madeWorkflowId}`);
         return;
       }
-      toast.success(command.enabled ? `!${command.names[0]} is saved. Chat can use it within a minute.` : `!${command.names[0]} is saved. It's still off.`);
+      const isWaiting = startable.some((workflow) => workflow.id === command.workflowId && !workflow.enabled);
+      const works = isWaiting ? "It works once the workflow is on." : "Chat can use it within a minute.";
+      toast.success(`!${command.names[0]} is saved. ${command.enabled ? works : "It's still off."}`);
       onClose();
     });
   };
@@ -111,7 +115,7 @@ export function CommandWindow({ id: commandId, draft: start, bot, discord, value
                   </InputGroup>
                   <FieldError id={`${id}-name-error`}>{errors.name}</FieldError>
                 </div>
-                {!builtin && <WorkflowChoice id={id} draft={draft} startable={startable} error={errors.workflowId} onChange={change} />}
+                {!builtin && !isInWorkflow && <WorkflowChoice id={id} draft={draft} startable={startable} error={errors.workflowId} onChange={change} />}
                 {builtin?.fixedAnswer ? (
                   <CmdHelp name={draft.name} />
                 ) : (

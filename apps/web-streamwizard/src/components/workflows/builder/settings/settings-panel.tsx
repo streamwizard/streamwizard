@@ -18,7 +18,7 @@ import { removeStepWithUndo } from "../remove-step";
 import { CommandUsageNote } from "./command-usage-note";
 import { FieldInput } from "./field-input";
 import { IfFailsField } from "./if-fails-field";
-import { StartedByNote } from "./started-by-note";
+import { StartedByCommands } from "./started-by-commands";
 import { TimeZoneField } from "./time-zone-field";
 
 /** The side panel for the selected step: its settings, what's wrong with it, and remove. */
@@ -157,7 +157,7 @@ export function SettingsPanel() {
             Optional. Shows on the card and in the @ value list.
           </p>
         </div>
-        {node.type === "command.used" && <StartedByNote />}
+        {node.type === "command.used" && <StartedByCommands />}
         {basic.map(renderField)}
         {isTrigger && !step?.fields.some((f) => f.input === "schedule") && <TimeZoneField id={`${node.id}-timezone`} />}
         {basic.length === 0 && advanced.length === 0 && !isTrigger && (

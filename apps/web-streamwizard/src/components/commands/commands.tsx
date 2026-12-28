@@ -4,19 +4,14 @@ import { Button, Card, Empty, EmptyContent, EmptyDescription, EmptyHeader, Empty
 import { MessageSquareText, Plus } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useState } from "react";
+import { CommandWindow } from "@/components/shared/commands/command-window";
+import { PermissionBanner } from "@/components/shared/commands/permission-banner";
 import { type CommandDraft, newDraft, toDraft } from "@/lib/commands/draft";
 import { DISCORD_HOME } from "@/lib/discord/tabs";
 import type { CommandItem, CommandsPageData } from "@/server/commands/load";
 import { BrokenRow, CommandRow, WorkflowRow } from "./command-row";
-import { CommandWindow } from "./command-window";
-import { PermissionBanner } from "./permission-banner";
 
 type Editing = { id: string | null; draft: CommandDraft };
-
-type CommandsProps = CommandsPageData & {
-  /** Opens the window for a new command that starts this workflow. */
-  startWith?: string;
-};
 
 function List({ children }: { children: ReactNode }) {
   return (
@@ -27,17 +22,12 @@ function List({ children }: { children: ReactNode }) {
 }
 
 /** The Commands page: what the streamer made, the ready-made ones, and the window to change one. */
-export function Commands({ startWith, ...props }: CommandsProps) {
+export function Commands(props: CommandsPageData) {
   const { own, defaults, broken, workflows, bot, maxSlash } = props;
-  const [editing, setEditing] = useState<Editing | null>(startWith ? { id: null, draft: { ...newDraft(), startsWorkflow: true, workflowId: startWith } } : null);
+  const [editing, setEditing] = useState<Editing | null>(null);
   const isEmpty = own.length + broken.length + workflows.length === 0;
   const tooMany = [...own, ...defaults].filter(({ noSlash }) => noSlash === "full").length;
 
-  const close = () => {
-    setEditing(null);
-    // Loading the page again doesn't open the window again.
-    if (startWith) window.history.replaceState(null, "", window.location.pathname);
-  };
   const make = () => setEditing({ id: null, draft: newDraft() });
   const rowOf = (item: CommandItem) => (
     <CommandRow
@@ -72,7 +62,7 @@ export function Commands({ startWith, ...props }: CommandsProps) {
         </Button>
       </div>
 
-      <PermissionBanner items={[...own, ...defaults]} allowed={{ granted: props.granted, hasDiscord: bot === "ready" }} />
+      <PermissionBanner items={[...own, ...defaults]} allowed={{ granted: props.granted, hasDiscord: bot === "ready" }} next="/dashboard/commands" />
 
       {tooMany > 0 && (
         <p className="text-sm">
@@ -120,7 +110,7 @@ export function Commands({ startWith, ...props }: CommandsProps) {
         <List>{defaults.map(rowOf)}</List>
       </section>
 
-      {editing && <CommandWindow {...editing} bot={bot} discord={props.discord} values={props.values} granted={props.granted} startable={props.startable} onClose={close} />}
+      {editing && <CommandWindow {...editing} bot={bot} discord={props.discord} values={props.values} granted={props.granted} startable={props.startable} onClose={() => setEditing(null)} />}
     </div>
   );
 }

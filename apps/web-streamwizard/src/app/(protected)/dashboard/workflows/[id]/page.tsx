@@ -1,5 +1,4 @@
 import { guidSchema } from "@repo/schemas/ids";
-import { listCommandsStarting } from "@repo/supabase/queries/commands/chat-commands";
 import { listObsOverlayNames } from "@repo/supabase/queries/overlays/overlays";
 import { listOverlayElements } from "@repo/supabase/queries/overlays/workflow-players";
 import { getTwitchLinkByUserId } from "@repo/supabase/queries/users/user";
@@ -8,6 +7,7 @@ import { selectViewerStateDefinitions } from "@repo/supabase/queries/users/viewe
 import { getWorkflowForEdit, listWorkflowRuns } from "@repo/supabase/queries/workflows/manage";
 import { describeError } from "@repo/sentry/safe-error";
 import { TwitchApi } from "@repo/twitch-api";
+import { commandUsed } from "@repo/workflows/catalog/command";
 import { readDefinition } from "@repo/workflows/definition/migrate";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -17,6 +17,7 @@ import { getPageAuthContext } from "@/lib/auth";
 import { valueKind, viewerKind } from "@/lib/values/kind";
 import { toRunHistory } from "@/lib/workflows/history";
 import { loadStepProducts, loadWorkflowLimits } from "@/lib/workflows/limits";
+import { botState, loadOwnCommands } from "@/server/commands/load";
 import { loadCommandUsage } from "@/server/workflows/discord-commands";
 import { loadDiscordOptions } from "@/server/workflows/discord-options";
 
@@ -48,7 +49,7 @@ export default async function EditWorkflowPage({ params }: { params: Promise<{ i
   const id = guidSchema.safeParse((await params).id);
   if (!id.success) notFound();
 
-  const [workflow, limits, products, link, elements, overlays, runs, channelValues, viewerValues, startedByNames] = await Promise.all([
+  const [workflow, limits, products, link, elements, overlays, runs, channelValues, viewerValues, ownCommands] = await Promise.all([
     getWorkflowForEdit(ctx.supabase, ctx.user.id, id.data),
     loadWorkflowLimits(ctx.user.id),
     loadStepProducts(ctx.user.id),
@@ -58,7 +59,7 @@ export default async function EditWorkflowPage({ params }: { params: Promise<{ i
     listWorkflowRuns(ctx.supabase, ctx.user.id, id.data, 50),
     getUserStates(ctx.supabase, ctx.user.id),
     selectViewerStateDefinitions(ctx.supabase, ctx.user.id),
-    listCommandsStarting(ctx.supabase, ctx.user.id, id.data),
+    loadOwnCommands(ctx),
   ]);
   if (!workflow) notFound();
   const scopes = link?.twitch_scopes ?? null;
@@ -76,18 +77,26 @@ export default async function EditWorkflowPage({ params }: { params: Promise<{ i
       .map(([key, value]) => ({ key, type: valueKind(value) })),
     viewer: viewerValues.map((v) => ({ key: v.key, label: v.label, type: viewerKind(v.value_type) })),
   };
+  const definition = workflow.definition ? readDefinition(workflow.definition) : EMPTY_DEFINITION;
+  const startedBy = {
+    workflowId: workflow.id,
+    isSaved: definition.nodes.some(({ type }) => type === commandUsed.type),
+    commands: ownCommands,
+    bot: botState(products, discord),
+    granted: scopes,
+  };
   const plan = { allowedStepTypes: limits.allowed_step_types, products };
 
   return (
     <WorkflowBuilder
       workflowId={workflow.id}
       name={workflow.name}
-      definition={workflow.definition ? readDefinition(workflow.definition) : EMPTY_DEFINITION}
+      definition={definition}
       enabled={workflow.enabled}
       version={workflow.version}
       grantedScopes={scopes}
       limits={{ maxSteps: limits.max_steps_per_workflow, ...plan }}
-      options={{ elements, overlays, rewards, plan, discord, commands, startedBy: { workflowId: workflow.id, names: startedByNames }, values }}
+      options={{ elements, overlays, rewards, plan, discord, commands, startedBy, values }}
       history={<RunHistory runs={toRunHistory(runs)} retentionDays={limits.history_retention_days} />}
     />
   );

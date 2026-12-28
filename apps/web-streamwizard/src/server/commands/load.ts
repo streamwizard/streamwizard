@@ -1,7 +1,7 @@
 import "server-only";
 
 import { BUILTIN_IDS } from "@repo/commands/builtins";
-import { type Command, commandFromRow, type CommandSettings, defaultCommand, type StartedWorkflow } from "@repo/commands/schema";
+import { type Command, commandFromRow, type CommandSettings, commandsFromRows, defaultCommand, type StartedWorkflow } from "@repo/commands/schema";
 import { type NoSlash, slashCommands } from "@repo/commands/slash";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { type CommandWorkflow, listChatCommands, listCommandWorkflows } from "@repo/supabase/queries/commands/chat-commands";
@@ -27,6 +27,9 @@ export type CommandItem = {
   noSlash: NoSlash | null;
 };
 
+/** One the streamer made, for the builder of the workflow it starts. */
+export type OwnCommand = Pick<CommandItem, "command" | "workflow"> & { id: string };
+
 export type CommandsPageData = {
   own: CommandItem[];
   defaults: CommandItem[];
@@ -43,6 +46,17 @@ export type CommandsPageData = {
   /** What the streamer allowed at Twitch. Null when we don't know. */
   granted: string[] | null;
 };
+
+/** Whether commands can work in the streamer's Discord. */
+export function botState(products: readonly string[], discord: DiscordOptions): CommandsPageData["bot"] {
+  if (!products.includes("discord_bot")) return "none";
+  return discord.servers?.length === 0 ? "add" : "ready";
+}
+
+export async function loadOwnCommands({ supabase, user }: AuthContext): Promise<OwnCommand[]> {
+  const commands = commandsFromRows(await listChatCommands(supabase, user.id));
+  return commands.filter(({ builtin }) => builtin === null).map(({ id, workflow, ...command }) => ({ id, command, workflow }));
+}
 
 async function loadValues({ supabase, user }: AuthContext): Promise<KnownValues> {
   const [channel, viewer] = await Promise.all([getUserStates(supabase, user.id), selectViewerStateDefinitions(supabase, user.id)]);
@@ -87,7 +101,7 @@ export async function loadCommandsPage(ctx: AuthContext): Promise<CommandsPageDa
     broken: broken.map(({ id, names }) => ({ id, name: names[0] ?? "" })),
     workflows,
     startable,
-    bot: !products.includes("discord_bot") ? "none" : discord.servers?.length === 0 ? "add" : "ready",
+    bot: botState(products, discord),
     discord,
     maxSlash: limits.max_commands,
     values,

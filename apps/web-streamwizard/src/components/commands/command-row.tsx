@@ -1,21 +1,21 @@
 "use client";
 
-import { Button, Switch } from "@repo/ui";
+import { Button } from "@repo/ui";
 import { builtinOf } from "@repo/commands/builtins";
 import { answerOf, needsLinkFor, type StartedWorkflow } from "@repo/commands/schema";
 import type { KnownValues } from "@repo/workflows/definition/saved-values";
 import { Link2 } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { useMemo, useOptimistic } from "react";
+import { useMemo } from "react";
 import { FaDiscord, FaTwitch } from "react-icons/fa";
 import { toast } from "sonner";
-import { deleteCommand, switchCommand } from "@/actions/commands/commands";
+import { deleteCommand } from "@/actions/commands/commands";
+import { CommandControls } from "@/components/shared/commands/command-controls";
 import { ValueText } from "@/components/shared/fields/value-pill";
 import { RowMenu } from "@/components/shared/row-menu";
 import { useActionTransition } from "@/hooks/use-action-transition";
 import { offeredValues, whoText } from "@/lib/commands/describe";
-import { worksAsIs } from "@/lib/commands/draft";
 import type { CommandItem } from "@/server/commands/load";
 import type { WorkflowCommand } from "@/server/commands/names";
 
@@ -68,30 +68,13 @@ type CommandRowProps = {
   onEdit(turnOn: boolean): void;
 };
 
-export function CommandRow({ item: { id, command, workflow, noSlash }, hasDiscord, values, onEdit }: CommandRowProps) {
-  const [on, setOn] = useOptimistic(command.enabled);
-  const [, startTransition] = useActionTransition();
+export function CommandRow({ item, hasDiscord, values, onEdit }: CommandRowProps) {
+  const { command, workflow, noSlash } = item;
   const labels = useMemo(() => new Map(offeredValues(command.builtin, values).map(({ path, label }) => [path, label])), [command.builtin, values]);
   const builtin = builtinOf(command.builtin);
   const name = `!${command.names[0]}`;
   const inDiscord = hasDiscord && command.onDiscord;
   const reasons = inDiscord ? needsLinkFor(command) : [];
-
-  const toggle = (next: boolean) => {
-    if (next && (!worksAsIs(command) || (command.startsWorkflow && workflow?.state === "other_trigger"))) return onEdit(true);
-    startTransition(async () => {
-      setOn(next);
-      const input = id ? { id, enabled: next } : { builtin: command.builtin ?? "", enabled: true as const };
-      const { error } = await switchCommand(input);
-      if (error) toast.error(error, { duration: 10_000 });
-    });
-  };
-  const remove = () =>
-    startTransition(async () => {
-      const { error } = await deleteCommand(id ?? "");
-      if (error) toast.error(error);
-      else toast.success(builtin ? `${name} is back to how it was` : `${name} deleted`);
-    });
 
   return (
     <Row
@@ -111,21 +94,7 @@ export function CommandRow({ item: { id, command, workflow, noSlash }, hasDiscor
         </div>
       }
     >
-      <span className="text-muted-foreground hidden w-7 text-right text-sm sm:block" aria-hidden>
-        {on ? "On" : "Off"}
-      </span>
-      <Switch checked={on} onCheckedChange={toggle} aria-label={`${name}, on or off`} className="relative mr-2 after:absolute after:-inset-x-1.5 after:-inset-y-3.5" />
-      <RowMenu
-        name={name}
-        onEdit={() => onEdit(false)}
-        remove={
-          id === null
-            ? undefined
-            : builtin
-              ? { label: "Start over", title: `Start over with ${name}?`, text: "It goes off, and what you changed is gone. You can't undo this.", onConfirm: remove }
-              : { label: "Delete", title: `Delete ${name}?`, text: "It stops working in chat. You can't undo this.", onConfirm: remove }
-        }
-      />
+      <CommandControls item={item} onEdit={onEdit} />
     </Row>
   );
 }

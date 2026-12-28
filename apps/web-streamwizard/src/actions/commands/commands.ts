@@ -25,6 +25,8 @@ const NO_WORKFLOW = "That workflow is gone, or something else starts it now. Pic
 function changed(userId: string): Result {
   refreshServersOf(userId, "commands.refresh-discord");
   revalidatePath(PATH);
+  // The builder shows the commands that start a workflow.
+  revalidatePath("/dashboard/workflows/[id]", "page");
   return { success: true, error: null };
 }
 

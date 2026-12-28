@@ -4,6 +4,7 @@ import type { OverlayElement } from "@repo/supabase/queries/overlays/workflow-pl
 import type { KnownValues } from "@repo/workflows/definition/saved-values";
 import { createContext, useContext } from "react";
 import { type CommandUsage, type DiscordOptions, NO_DISCORD } from "@/lib/workflows/discord-choices";
+import type { CommandsPageData, OwnCommand } from "@/server/commands/load";
 
 /** Channel data the settings fields pick from, loaded once by the editor page. */
 export type BuilderOptions = {
@@ -19,8 +20,14 @@ export type BuilderOptions = {
   discord: DiscordOptions;
   /** The slash commands that are on. Null without the Discord bot, and when we couldn't look. */
   commands: CommandUsage | null;
-  /** The commands of the Commands page that start this workflow. */
-  startedBy: { workflowId: string; names: string[] };
+  /** For the commands that start this workflow. */
+  startedBy: Pick<CommandsPageData, "bot" | "granted"> & {
+    workflowId: string;
+    /** It is saved with the trigger for commands. */
+    isSaved: boolean;
+    /** All the streamer made, also those that do something else. */
+    commands: OwnCommand[];
+  };
   /** The streamer's saved values (channel and per viewer), for the value pickers and `state.` / `viewer.` chips. */
   values: KnownValues;
 };
@@ -32,7 +39,7 @@ const EMPTY: BuilderOptions = {
   plan: { allowedStepTypes: null, products: [] },
   discord: NO_DISCORD,
   commands: null,
-  startedBy: { workflowId: "", names: [] },
+  startedBy: { workflowId: "", isSaved: false, commands: [], bot: "none", granted: null },
   values: { channel: [], viewer: [] },
 };
 

@@ -82,19 +82,6 @@ export async function listWorkflowCommandRows(client: DBClient, userId: string):
   return data.map((row) => ({ workflowId: row.workflow_id, name: row.workflows.name, triggerType: row.trigger_type, config: row.config }));
 }
 
-/** The names of the commands that start this workflow, oldest first. Also the ones that are off. */
-export async function listCommandsStarting(client: DBClient, userId: string, workflowId: string): Promise<string[]> {
-  const { data, error } = await client
-    .from("chat_commands")
-    .select("names")
-    .eq("user_id", userId)
-    .eq("workflow_id", workflowId)
-    .order("created_at")
-    .limit(100);
-  if (error) throw error;
-  return data.flatMap(({ names }) => names[0] ?? []);
-}
-
 /** A workflow a command can start: one with the trigger for it, on or off. */
 export type CommandWorkflow = { id: string; name: string; enabled: boolean };
 

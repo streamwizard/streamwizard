@@ -20,7 +20,7 @@ export const commandUsed = defineTrigger({
   event: "command.used",
   label: "Someone uses my command",
   icon: "message-square-text",
-  help: "Runs when someone uses a command from your Commands page, in Twitch chat or in your Discord.",
+  help: "Runs when someone uses your command, in Twitch chat or in your Discord.",
   config: z.object({ filter }),
   fields: [],
   outputs: [
