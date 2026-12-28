@@ -4,7 +4,7 @@ The Twitch bot. It listens to everything that happens on a channel, answers chat
 
 ## What it does
 
-- **Chat commands:** someone types `!uptime`, the bot answers. A command answers once every 5 seconds per channel, and a chat message gets one reply even when Twitch delivers it twice.
+- **Chat commands:** someone types `!uptime`, the bot answers. The streamer makes them on the Commands page, and they work the same in Discord ([`@repo/commands`](../../packages/commands)). A change works within a minute, and a chat message gets one reply even when Twitch delivers it twice.
 - **Events:** follows, subs, gifts, raids, cheers and more. It checks each one and saves what we need.
 - **Overlays:** it sends every event to [`ws-server`](../ws-server), which passes it on to the overlays.
 - **Roles for channel points:** somebody redeems a reward that gives a role in the streamer's Discord server. The bot saves that they should get it; [`rest-api`](../rest-api) puts the role on once they have linked their Discord account and are in the server.
@@ -16,7 +16,7 @@ The Twitch bot. It listens to everything that happens on a channel, answers chat
 |---|---|
 | `src/handlers` | Which event goes where. Start at `eventHandler.ts` |
 | `src/functions` | What happens for each event and command |
-| `src/modules` | New code, one folder per domain. `chat-commands` decides when a command answers |
+| `src/modules` | New code, one folder per domain. `chat-commands` answers the `!commands` |
 | `src/lib` | Settings, logs and the connection to Twitch |
 | `src/modules/workflows` | Handing events to the workflow engine |
 | `src/modules/reward-roles` | Channel point rewards that give a Discord role |
