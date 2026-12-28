@@ -4,7 +4,7 @@ import { Badge, Button } from "@repo/ui";
 import { builtinOf } from "@repo/commands/builtins";
 import { answerOf, needsLink, type StartedWorkflow } from "@repo/commands/schema";
 import type { KnownValues } from "@repo/workflows/definition/saved-values";
-import { Link2, MessageCircle, Zap } from "lucide-react";
+import { Link2, MessageCircle, Workflow } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { useMemo } from "react";
@@ -35,7 +35,7 @@ function Row({ title, text, details, children }: { title: ReactNode; text: React
 
 /** What a command is, with the icons of the choice in its window. */
 function TypeBadge({ isWorkflow }: { isWorkflow: boolean }) {
-  const Icon = isWorkflow ? Zap : MessageCircle;
+  const Icon = isWorkflow ? Workflow : MessageCircle;
   return (
     <Badge variant={isWorkflow ? "secondary" : "outline"} className="shrink-0">
       <Icon aria-hidden />

@@ -1,6 +1,6 @@
 import { Badge } from "@repo/ui";
 import { DEFAULT_REPLY } from "@repo/workflows/catalog/discord-command";
-import { Reply, Zap } from "lucide-react";
+import { Reply, Workflow } from "lucide-react";
 import type { ReactNode } from "react";
 import { FaDiscord, FaTwitch } from "react-icons/fa";
 import { StreamWizardLogo } from "@/components/shared/streamwizard-logo";
@@ -72,7 +72,7 @@ export function CommandExample({ draft, hasDiscord, workflowName }: CommandExamp
         )}
         {draft.startsWorkflow && (
           <p className="bg-background flex items-start gap-2 rounded-lg border p-3 text-sm [overflow-wrap:anywhere]">
-            <Zap className="text-muted-foreground mt-0.5 size-4 shrink-0" aria-hidden />
+            <Workflow className="text-muted-foreground mt-0.5 size-4 shrink-0" aria-hidden />
             {workflowName ? `Then "${workflowName}" starts` : "Then your workflow starts"}
           </p>
         )}

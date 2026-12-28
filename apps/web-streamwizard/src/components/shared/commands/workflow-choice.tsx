@@ -2,14 +2,14 @@
 
 import { Label, RadioGroup, RadioGroupItem } from "@repo/ui";
 import type { CommandWorkflow } from "@repo/supabase/queries/commands/chat-commands";
-import { MessageCircle, Zap } from "lucide-react";
+import { MessageCircle, Workflow } from "lucide-react";
 import { OptionPicker } from "@/components/shared/fields/option-picker";
 import { type CommandDraft, NEW_WORKFLOW } from "@/lib/commands/draft";
 import { FieldError } from "./field-error";
 
 const CHOICES = [
   { value: "answer", icon: MessageCircle, title: "Give an answer", text: "The bot says something." },
-  { value: "workflow", icon: Zap, title: "Start a workflow", text: "Play an alert, switch a scene and more." },
+  { value: "workflow", icon: Workflow, title: "Start a workflow", text: "Play an alert, switch a scene and more." },
 ] as const;
 
 type WorkflowChoiceProps = {
