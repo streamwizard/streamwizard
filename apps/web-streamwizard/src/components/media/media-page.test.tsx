@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { AssetPicker } from "@/components/shared/media/asset-picker-dialog";
+import { AssetPicker } from "@/components/shared/media/asset-picker";
 import type { AssetListing } from "@/types/media";
 import { MediaPage } from "./media-page";
 
@@ -57,4 +57,6 @@ test("a picker for one kind of file counts only those", () => {
   expect(html).toContain("logo.png");
   expect(html).toContain("Empty");
   expect(html).not.toContain("Type of file");
+  expect(html).toContain('accept="image/*"');
+  expect(html).toContain("Images, up to 10MB each.");
 });

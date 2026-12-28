@@ -4,10 +4,11 @@ import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ensureMediaFolders } from "@/actions/media/folders";
 import { requestOrFail } from "@/lib/actions/guard-request";
+import type { AssetKind } from "@/lib/media/asset-mime";
 import { countOf } from "@/lib/media/library";
 import { folderPaths, partitionUploadable, type PickedFile } from "@/lib/media/media-upload";
 import { uploadAsset } from "@/lib/media/upload-asset";
-import type { AssetListing } from "@/types/media";
+import type { AssetListing, UserAsset } from "@/types/media";
 
 export interface UploadProgress {
   name: string;
@@ -17,9 +18,17 @@ export interface UploadProgress {
   total: number;
 }
 
+/** For one file that is uploaded to be used somewhere, not only to be in the library. */
+interface SingleUpload {
+  /** The file as it should be stored. Throws the sentence to show when it can't be used. */
+  prepare?: (file: File) => Promise<File>;
+  onUploaded: (asset: UserAsset) => void;
+}
+
 interface Batch {
   files: PickedFile[];
   folderId: string | null;
+  single?: SingleUpload;
 }
 
 const listed = (folders: string[]) => folders.join("/");
@@ -49,8 +58,9 @@ function tellResult(uploaded: string[], failed: { name: string; reason: string }
 /**
  * Uploads files one after the other, each in its folder. What is picked while
  * an upload runs waits its turn. `onListing` gets the library after every file.
+ * With `kinds`, other files are left out.
  */
-export function useMediaUploads(onListing: (listing: AssetListing) => void) {
+export function useMediaUploads(onListing: (listing: AssetListing) => void, kinds?: AssetKind[]) {
   const [progress, setProgress] = useState<UploadProgress | null>(null);
   const queue = useRef<Batch[]>([]);
   const running = useRef(false);
@@ -71,9 +81,12 @@ export function useMediaUploads(onListing: (listing: AssetListing) => void) {
           const show = (percent: number) => setProgress({ name: file.name, percent, at, total: at + left + waiting() });
           show(0);
           try {
-            const { listing } = await uploadAsset(file, show, ids.get(listed(folders)) ?? batch.folderId);
+            const ready = (await batch.single?.prepare?.(file)) ?? file;
+            const { url, listing } = await uploadAsset(ready, show, ids.get(listed(folders)) ?? batch.folderId);
             onListing(listing);
             uploaded.push(file.name);
+            const asset = listing.files.find((one) => one.url === url);
+            if (asset) batch.single?.onUploaded(asset);
           } catch (error) {
             failed.push({ name: file.name, reason: (error as Error).message });
           }
@@ -88,17 +101,22 @@ export function useMediaUploads(onListing: (listing: AssetListing) => void) {
   }, [onListing]);
 
   const upload = useCallback(
-    (picked: PickedFile[], folderId: string | null) => {
-      const { uploadable, skipped } = partitionUploadable(picked);
+    (picked: PickedFile[], folderId: string | null, single?: SingleUpload) => {
+      const { uploadable, skipped } = partitionUploadable(picked, kinds);
       if (skipped.length > 0) {
         const one = skipped.length === 1;
-        toast.info(`Skipped ${countOf(skipped.length, "file")} that ${one ? "isn't" : "aren't"} an image, sound, video, font or Lottie JSON.`);
+        toast.info(
+          kinds
+            ? `Skipped ${countOf(skipped.length, "file")} that can't be used here.`
+            : `Skipped ${countOf(skipped.length, "file")} that ${one ? "isn't" : "aren't"} an image, sound, video, font or Lottie JSON.`,
+        );
       }
       if (uploadable.length === 0) return;
-      queue.current.push({ files: uploadable, folderId });
+      const loose = uploadable.length === 1 && uploadable[0]?.folders.length === 0;
+      queue.current.push({ files: uploadable, folderId, single: loose ? single : undefined });
       void run();
     },
-    [run],
+    [run, kinds],
   );
 
   return { progress, upload };
