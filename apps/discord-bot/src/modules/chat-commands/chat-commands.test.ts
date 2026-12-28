@@ -191,7 +191,7 @@ describe("a command that needs a Twitch account", () => {
   });
 
   test("a default command asks for it as well", async () => {
-    rowsOf("chat_commands").push({ ...commandToRow({ ...defaultCommand("followage"), enabled: true, cooldown: open }), id: "followage", user_id: accountOf(server) });
+    rowsOf("chat_commands").push({ ...commandToRow({ ...defaultCommand("followage"), enabled: true, onDiscord: true, cooldown: open }), id: "followage", user_id: accountOf(server) });
     await saved();
     expect((await use("followage"))[0]?.content).toBe(CONNECT);
     link();

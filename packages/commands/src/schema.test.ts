@@ -44,6 +44,14 @@ test("every default command is valid as it is, off, and has its own name", () =>
   expect(new Set(names).size).toBe(names.length);
 });
 
+test("a default command starts where it is useful", () => {
+  const startsOn = (onTwitch: boolean, onDiscord: boolean) =>
+    BUILTIN_IDS.filter((id) => defaultCommand(id).onTwitch === onTwitch && defaultCommand(id).onDiscord === onDiscord);
+  expect(startsOn(true, true)).toEqual(["commands", "socials", "settitle", "setgame", "cmd"]);
+  expect(startsOn(true, false)).toEqual(["followage", "accountage", "discord", "lurk", "so"]);
+  expect(startsOn(false, true)).toEqual(["uptime", "title", "game", "clip"]);
+});
+
 test("who has to connect Twitch follows from the values", () => {
   const needs = (settings: object) => needsLinkFor(command(settings));
   expect(needs({ answer: "{{ event.name }} {{ event.uptime }} {{ state.deaths }}" })).toEqual([]);

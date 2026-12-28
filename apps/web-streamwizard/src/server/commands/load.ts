@@ -73,15 +73,19 @@ export async function loadCommandsPage(ctx: AuthContext): Promise<CommandsPageDa
   const { without } = slashCommands(commands, { taken: new Set(inDiscord), room: Math.max(0, limits.max_commands - inDiscord.length) });
   const itemOf = ({ id, ...command }: Command): CommandItem => ({ id, command, noSlash: without.get(id) ?? null });
 
+  const bot = !products.includes("discord_bot") ? "none" : discord.servers?.length === 0 ? "add" : "ready";
+  const defaults = BUILTIN_IDS.filter((id) => !broken.some(({ builtin }) => builtin === id)).map((id): CommandItem => {
+    const saved = commands.find(({ builtin }) => builtin === id);
+    return saved ? itemOf(saved) : { id: null, command: defaultCommand(id), noSlash: null };
+  });
+
   return {
     own: commands.filter(({ builtin }) => builtin === null).map(itemOf),
-    defaults: BUILTIN_IDS.filter((id) => !broken.some(({ builtin }) => builtin === id)).map((id) => {
-      const saved = commands.find(({ builtin }) => builtin === id);
-      return saved ? itemOf(saved) : { id: null, command: defaultCommand(id), noSlash: null };
-    }),
+    // One for Discord would do nothing without the bot there.
+    defaults: defaults.filter(({ id, command }) => id !== null || command.onTwitch || bot === "ready"),
     broken: broken.map(({ id, names }) => ({ id, name: names[0] ?? "" })),
     workflows,
-    bot: !products.includes("discord_bot") ? "none" : discord.servers?.length === 0 ? "add" : "ready",
+    bot,
     discord,
     maxSlash: limits.max_commands,
     values,
