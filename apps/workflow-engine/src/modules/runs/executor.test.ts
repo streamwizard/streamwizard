@@ -46,6 +46,21 @@ describe("executor", () => {
     expect(ran).toBe(1);
   });
 
+  test("a step with its own ways out goes the way its handler says, and the first one in a test", async () => {
+    const adds = readDefinition({
+      schemaVersion: 1,
+      nodes: [
+        { id: "t", type: "command.used", config: {} },
+        { id: "act", type: "command.add", config: { name: "!a", answer: "hi" } },
+        ...["done", "taken", "refused"].map((id) => ({ id, type: "flow.end", config: {} })),
+      ],
+      edges: [{ from: "t", to: "act", kind: "next" }, ...["done", "taken", "refused"].map((id) => ({ from: "act", to: id, kind: `path:${id}` }))],
+    });
+    const h = harness({ definition: adds, actType: "command.add", result: async () => ({ ok: true, outputs: { name: "!a" }, way: "path:taken" }) });
+    expect(await h.executor.run(job("act", 2), false)).toMatchObject({ kind: "next", nodeId: "taken" });
+    expect(await h.executor.run({ ...job("act", 2), test: true }, false)).toMatchObject({ kind: "next", nodeId: "done" });
+  });
+
   test("time checks and texts go by the workflow's own timezone", async () => {
     // Thursday evening in UTC, Friday morning in Tokyo.
     setSystemTime(new Date("2026-12-17T20:00:00Z"));

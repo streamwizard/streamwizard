@@ -71,10 +71,12 @@ describe("ready-made commands", () => {
   test("!cmd takes the path of its first word, and explains itself for any other", () => {
     const { nodes, edges } = READY_MADE.cmd.build({ overlayItemId: null });
     const { paths } = nodes.find((node) => node.type === "flow.choose_path")!.config as { paths: WorkflowPath[] };
-    const goesTo = (firstWord: string) => {
-      const { kind } = choosePath(paths, { event: { firstWord } });
+    const goesTo = (text: string) => {
+      const [firstWord, secondWord = "", afterSecondWord = ""] = text.split(" ");
+      const { kind } = choosePath(paths, { event: { firstWord, secondWord, afterSecondWord } });
       return nodes.find((node) => node.id === edges.find((edge) => edge.from === "choose" && edge.kind === kind)?.to)?.type;
     };
-    expect(["add", "Edit", "REMOVE", "rename", ""].map(goesTo)).toEqual(["command.add", "command.edit", "command.remove", "twitch.send_chat", "twitch.send_chat"]);
+    expect(["add !a hi", "Edit !a hi", "REMOVE !a"].map(goesTo)).toEqual(["command.add", "command.edit", "command.remove"]);
+    for (const text of ["", "add", "add !a", "edit !a", "remove", "rename !a hi"]) expect({ text, to: goesTo(text) }).toEqual({ text, to: "twitch.send_chat" });
   });
 });

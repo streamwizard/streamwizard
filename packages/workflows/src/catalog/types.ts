@@ -186,8 +186,9 @@ type StepBase<C extends z.ZodType> = {
   /** The settings a new step starts with, when its branches depend on them ("Choose a path" starts with one path). */
   initialConfig?: Record<string, unknown>;
   /**
-   * The ways out of a step that branches by its settings, in canvas order. Reads
-   * the raw stored config, which may be half filled in. Without it: `next`, or
+   * The ways out of a step that branches by its settings or by how it went, in
+   * canvas order: for an action the one where it worked first, and its handler
+   * says which (`way`). Reads the raw stored config, which may be half filled in. Without it: `next`, or
    * Yes and No for a condition (graph.ts `branchesOf`).
    */
   branches?(config: Record<string, unknown>): readonly StepBranch[];

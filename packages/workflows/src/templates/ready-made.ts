@@ -56,16 +56,47 @@ const isYes = (field: string): Condition => ({ all: [{ field, op: "eq", value: t
 const LOOK_AT_STREAM: Step = { type: "twitch.stream_now", config: {} };
 const LOOK_AT_VIEWER: Step = { type: "twitch.lookup_viewer", config: { userId: "{{ event.user.id }}" } };
 
-/** `!cmd add !rules Be nice`: a path for each first word, which does it and says so, or says why it couldn't. */
+/** `!cmd add !rules Be nice`: a path for each first word. Every way it can go has its own text, so all the bot can say is there to read. */
 function changeCommands(): WorkflowDefinition {
+  const cmd = "!{{ event.command }}";
   const name = "{{ event.secondWord }}";
   const answer = "{{ event.afterSecondWord }}";
-  const ways = [
-    { word: "add", label: "Add", config: { name, answer }, done: `Added ${name}. You can use it within a minute.` },
-    { word: "edit", label: "Edit", config: { name, answer }, done: `Changed ${name}. Chat sees it within a minute.` },
-    { word: "remove", label: "Remove", config: { name }, done: `Removed ${name}. It stops within a minute.` },
+  const typed = (field: string): Condition => ({ field: `event.${field}`, op: "exists" });
+  const paths = [
+    {
+      word: "add",
+      label: "Add",
+      config: { name, answer },
+      needs: [typed("secondWord"), typed("afterSecondWord")],
+      says: {
+        done: "Added {{ steps.add.name }}. You can use it within a minute.",
+        taken: `{{ steps.add.name }} is already there. To change it: ${cmd} edit {{ steps.add.name }} new text`,
+        refused: "That can't be a command. Use one word with letters and numbers, and a text that doesn't start with /",
+      },
+    },
+    {
+      word: "edit",
+      label: "Edit",
+      config: { name, answer },
+      needs: [typed("secondWord"), typed("afterSecondWord")],
+      says: {
+        done: "Changed {{ steps.edit.name }}. Chat sees it within a minute.",
+        missing: `There's no {{ steps.edit.name }}. To make it: ${cmd} add {{ steps.edit.name }} your text`,
+        refused: "{{ steps.edit.name }} can't be changed from chat. Do it on the StreamWizard dashboard.",
+      },
+    },
+    {
+      word: "remove",
+      label: "Remove",
+      config: { name },
+      needs: [typed("secondWord")],
+      says: {
+        done: "Removed {{ steps.remove.name }}. It stops within a minute.",
+        missing: "There's no {{ steps.remove.name }}.",
+        refused: "{{ steps.remove.name }} can't be removed from chat. Do it on the StreamWizard dashboard.",
+      },
+    },
   ];
-  const typed = "!{{ event.command }}";
   return {
     schemaVersion: DEFINITION_SCHEMA_VERSION,
     nodes: [
@@ -73,23 +104,19 @@ function changeCommands(): WorkflowDefinition {
       {
         id: "choose",
         type: "flow.choose_path",
-        config: { paths: ways.map(({ word, label }, i) => ({ id: `p${i + 1}`, name: label, when: { all: [{ field: "event.firstWord", op: "eq", value: word }] } })) },
+        config: { paths: paths.map(({ word, label, needs }) => ({ id: word, name: label, when: { all: [{ field: "event.firstWord", op: "eq", value: word }, ...needs] } })) },
       },
-      ...ways.flatMap(({ word, config, done }) => [
+      ...paths.flatMap(({ word, config, says }) => [
         { id: word, type: `command.${word}`, config },
-        { id: `${word}_check`, type: "flow.condition", config: { when: isYes(`steps.${word}.done`) } },
-        say(`${word}_yes`, done),
-        say(`${word}_no`, `{{ steps.${word}.result }}`),
+        ...Object.entries(says).map(([outcome, message]) => say(`${word}_${outcome}`, message)),
       ]),
-      say("help", `Type ${typed} add !name what it says, ${typed} edit !name what it says, or ${typed} remove !name`),
+      say("help", `Type ${cmd} add !name your text, ${cmd} edit !name new text, or ${cmd} remove !name`),
     ],
     edges: [
       { from: "trigger", to: "choose", kind: "next" },
-      ...ways.flatMap(({ word }, i): WorkflowDefinition["edges"] => [
-        { from: "choose", to: word, kind: `path:p${i + 1}` },
-        { from: word, to: `${word}_check`, kind: "next" },
-        { from: `${word}_check`, to: `${word}_yes`, kind: "yes" },
-        { from: `${word}_check`, to: `${word}_no`, kind: "no" },
+      ...paths.flatMap(({ word, says }): WorkflowDefinition["edges"] => [
+        { from: "choose", to: word, kind: `path:${word}` },
+        ...Object.keys(says).map((outcome): WorkflowDefinition["edges"][number] => ({ from: word, to: `${word}_${outcome}`, kind: `path:${outcome}` })),
       ]),
       { from: "choose", to: "help", kind: "otherwise" },
     ],

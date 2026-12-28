@@ -23,35 +23,35 @@ beforeEach(async () => {
 });
 
 test("add, edit and remove a text command", async () => {
-  expect(await commands.add("user", "!Rules", "Be nice, please")).toEqual({ done: true, result: "Added !rules. Chat sees it within a minute." });
+  expect(await commands.add("user", "!Rules", "Be nice, please")).toEqual({ outcome: "done", name: "!rules", message: "Added !rules." });
   expect(rows[0]).toMatchObject({ names: ["rules"], answer: "Be nice, please", builtin: null, twitch_who: { roles: ["everyone"] } });
-  expect(await commands.add("user", "rules", "again")).toEqual({ done: false, result: "!rules is already there." });
-  expect(await commands.edit("user", "!rules", "Be kind")).toMatchObject({ done: true, result: expect.stringContaining("Changed !rules.") });
+  expect(await commands.add("user", "rules", "again")).toMatchObject({ outcome: "taken", name: "!rules" });
+  expect(await commands.edit("user", "!rules", "Be kind")).toEqual({ outcome: "done", name: "!rules", message: "Changed !rules." });
   expect(rows[0]?.answer).toBe("Be kind");
-  expect(await commands.remove("user", "!rules")).toMatchObject({ done: true, result: expect.stringContaining("Removed !rules.") });
+  expect(await commands.remove("user", "!rules")).toEqual({ outcome: "done", name: "!rules", message: "Removed !rules." });
   expect(rows).toEqual([]);
 });
 
 test("it leaves the rest alone, and says why", async () => {
   rows = [{ id: "d", names: ["socials"], builtin: "socials" }, { id: "w", names: ["boom"], builtin: null, starts_workflow: true }, { id: "t", names: ["hi"], builtin: null }] as ChatCommandRow[];
-  const refusals: [ReturnType<typeof commands.add>, string][] = [
-    [commands.edit("user", "!boom", "hi"), "!boom starts a workflow. Change it on the dashboard."],
-    [commands.remove("user", "!boom"), "!boom starts a workflow. Change it on the dashboard."],
-    [commands.edit("user", "!socials", "hi"), "ready-made command"],
-    [commands.remove("user", "!socials"), "ready-made command"],
-    [commands.edit("user", "!nope", "hi"), "There's no !nope."],
-    [commands.add("user", "!hype", "hi"), "A workflow already uses !hype."],
-    [commands.add("user", "!x", "/ban you"), "can't start with /"],
-    [commands.edit("user", "!hi", "/ban you"), "can't start with /"],
-    [commands.add("user", "!x", ""), "Type what the bot says."],
-    [commands.add("user", "", ""), "A command is one word"],
-    [commands.remove("user", ""), "A command is one word"],
+  const cases: [ReturnType<typeof commands.add>, string, string][] = [
+    [commands.edit("user", "!boom", "hi"), "refused", "!boom starts a workflow."],
+    [commands.remove("user", "!boom"), "refused", "!boom starts a workflow."],
+    [commands.edit("user", "!socials", "hi"), "refused", "ready-made command"],
+    [commands.remove("user", "!socials"), "refused", "ready-made command"],
+    [commands.edit("user", "!nope", "hi"), "missing", "There's no !nope."],
+    [commands.remove("user", "no-name"), "missing", "There's no command with that name."],
+    [commands.add("user", "!hype", "hi"), "taken", "A workflow already uses !hype."],
+    [commands.add("user", "!x", "/ban you"), "refused", "can't start with /"],
+    [commands.edit("user", "!hi", "/ban you"), "refused", "can't start with /"],
+    [commands.add("user", "!x", ""), "refused", "Type what the bot says."],
+    [commands.add("user", "no-name", "hi"), "refused", "A command is one word"],
   ];
-  for (const [answer, why] of refusals) expect(await answer).toEqual({ done: false, result: expect.stringContaining(why) });
+  for (const [result, outcome, why] of cases) expect(await result).toMatchObject({ outcome, message: expect.stringContaining(why) });
   expect(rows).toHaveLength(3);
 });
 
 test("no more than the database allows an account", async () => {
   rows = Array.from({ length: 100 }, (_, n) => ({ id: `${n}`, names: [`n${n}`], builtin: null }) as ChatCommandRow);
-  expect(await commands.add("user", "!more", "hi")).toMatchObject({ done: false, result: expect.stringContaining("100 commands") });
+  expect(await commands.add("user", "!more", "hi")).toMatchObject({ outcome: "refused", message: expect.stringContaining("100 commands") });
 });

@@ -6,6 +6,7 @@ import type { EditCommands } from "@repo/commands/edit";
 import type { ObsCommand, ObsCommandResult } from "@repo/obs-command";
 import type { TwitchApi } from "@repo/twitch-api";
 import type { ActionDef } from "@repo/workflows/catalog/types";
+import type { EdgeKind } from "@repo/workflows/definition/schema";
 import type { OutcomeNote } from "@repo/workflows/outcome-notes";
 import type { TemplateScope } from "@repo/workflows/variables/resolve";
 import type { DiscordServices } from "./discord/services";
@@ -14,7 +15,8 @@ import type { DiscordServices } from "./discord/services";
 export type StepOutputValues = Record<string, string | number | boolean | null>;
 
 export type StepResult =
-  | { ok: true; message?: string; outputs?: StepOutputValues }
+  /** `way`: the way out it takes, for a step with its own ones (`branches` in the catalog). */
+  | { ok: true; message?: string; outputs?: StepOutputValues; way?: EdgeKind }
   /** Rate limit or cooldown: the step runs again at this time. */
   | { retryAt: Date; reason: string }
   /** Not done, and that's fine: the run continues. The reason is shown in the history. */

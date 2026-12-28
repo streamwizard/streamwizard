@@ -10,8 +10,12 @@ import type { Database } from "@repo/supabase/types/supabase";
 import { workflowCommandName } from "./match";
 import { COMMAND_LIMITS, CommandNameSchema, CommandSchema, commandToRow } from "./schema";
 
-/** `result`: what to say about it in chat. */
-export type EditResult = { done: boolean; result: string };
+/**
+ * `refused`: it can't be a command, or it's a ready-made one or one that
+ * starts a workflow. `name` is "!rules", or what was typed when that is no
+ * name. `message` is for the history of the workflow.
+ */
+export type EditResult = { outcome: "done" | "taken" | "missing" | "refused"; name: string; message: string };
 
 /**
  * Adds, changes and removes commands from a workflow, for `!cmd` in chat. It
@@ -25,54 +29,49 @@ export type EditCommands = {
   remove(userId: string, name: string): Promise<EditResult>;
 };
 
-const no = (result: string): EditResult => ({ done: false, result });
-const yes = (result: string): EditResult => ({ done: true, result: `${result} Chat sees it within a minute.` });
-
-const nameProblem = (name: string) => CommandNameSchema.safeParse(name).error?.issues[0]?.message ?? null;
+const nameFrom = (typed: string) => CommandNameSchema.safeParse(typed).data ?? null;
 
 export function createEditCommands(client: SupabaseClient<Database>): EditCommands {
   /** The text command with this name, or why it stays as it is. */
   async function find(userId: string, typed: string): Promise<{ id: string; name: string } | EditResult> {
-    const problem = nameProblem(typed);
-    if (problem) return no(problem);
-    const name = CommandNameSchema.parse(typed);
-    const row = (await listChatCommands(client, userId)).find(({ names }) => names.includes(name));
-    if (!row) return no(`There's no !${name}.`);
-    if (row.builtin) return no(`!${name} is a ready-made command. Change it on the dashboard.`);
-    if (row.starts_workflow) return no(`!${name} starts a workflow. Change it on the dashboard.`);
+    const name = nameFrom(typed);
+    const row = name && (await listChatCommands(client, userId)).find(({ names }) => names.includes(name));
+    if (!row) return { outcome: "missing", name: name ? `!${name}` : typed, message: `There's no ${name ? `!${name}` : "command with that name"}.` };
+    const refused = (what: string): EditResult => ({ outcome: "refused", name: `!${name}`, message: `!${name} ${what}. Change it on the dashboard.` });
+    if (row.builtin) return refused("is a ready-made command");
+    if (row.starts_workflow) return refused("starts a workflow");
     return { id: row.id, name };
   }
 
   return {
     async add(userId, typed, answer) {
-      // Its own message first: without a name there is no text either.
-      const problem = nameProblem(typed);
-      if (problem) return no(problem);
       const parsed = CommandSchema.safeParse({ names: [typed], answer });
-      if (!parsed.success) return no(parsed.error.issues[0]?.message ?? "That can't be a command.");
-      const [name = ""] = parsed.data.names;
+      const name = nameFrom(typed);
+      if (!parsed.success || !name) return { outcome: "refused", name: name ? `!${name}` : typed, message: parsed.error?.issues[0]?.message ?? "That can't be a command." };
+      const result = (outcome: EditResult["outcome"], message: string): EditResult => ({ outcome, name: `!${name}`, message });
       const [rows, workflows] = await Promise.all([listChatCommands(client, userId), listWorkflowCommandRows(client, userId)]);
+      if (workflows.some((workflow) => workflowCommandName(workflow) === name)) return result("taken", `A workflow already uses !${name}.`);
       // The database's own limit isn't for a service.
-      if (rows.length >= COMMAND_LIMITS.commands) return no(`You have ${COMMAND_LIMITS.commands} commands, and that's the most there can be.`);
-      if (workflows.some((workflow) => workflowCommandName(workflow) === name)) return no(`A workflow already uses !${name}.`);
+      if (rows.length >= COMMAND_LIMITS.commands) return result("refused", `You have ${COMMAND_LIMITS.commands} commands, and that's the most there can be.`);
       const saved = await saveChatCommand(client, userId, null, commandToRow(parsed.data));
-      return saved === "taken" ? no(`!${name} is already there.`) : yes(`Added !${name}.`);
+      return saved === "taken" ? result("taken", `!${name} is already there.`) : result("done", `Added !${name}.`);
     },
 
     async edit(userId, typed, text) {
       const found = await find(userId, typed);
-      if ("done" in found) return found;
+      if ("outcome" in found) return found;
+      const name = `!${found.name}`;
       const parsed = CommandSchema.safeParse({ names: [found.name], answer: text });
-      if (!parsed.success) return no(parsed.error.issues[0]?.message ?? "It can't say that.");
+      if (!parsed.success) return { outcome: "refused", name, message: parsed.error.issues[0]?.message ?? "It can't say that." };
       const changed = await updateChatCommand(client, userId, found.id, { answer: parsed.data.answer });
-      return changed ? yes(`Changed !${found.name}.`) : no(`There's no !${found.name}.`);
+      return changed ? { outcome: "done", name, message: `Changed ${name}.` } : { outcome: "missing", name, message: `There's no ${name}.` };
     },
 
     async remove(userId, typed) {
       const found = await find(userId, typed);
-      if ("done" in found) return found;
+      if ("outcome" in found) return found;
       await deleteChatCommand(client, userId, found.id);
-      return yes(`Removed !${found.name}.`);
+      return { outcome: "done", name: `!${found.name}`, message: `Removed !${found.name}.` };
     },
   };
 }
