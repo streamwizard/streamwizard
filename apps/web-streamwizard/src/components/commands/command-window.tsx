@@ -36,7 +36,11 @@ export function CommandWindow({ id: commandId, draft: start, bot, discord, value
   const [errors, setErrors] = useState<DraftErrors>({});
   const [made, setMade] = useState<string[]>([]);
   const [pending, startTransition] = useActionTransition();
-  const values: KnownValues = useMemo(() => ({ ...saved, channel: [...saved.channel, ...made.map((key) => ({ key, type: "number" as const }))] }), [saved, made]);
+  // One made here comes in with the page's own list too, once that is loaded again.
+  const values: KnownValues = useMemo(() => {
+    const fresh = made.filter((name) => !saved.channel.some(({ key }) => key === name));
+    return { ...saved, channel: [...saved.channel, ...fresh.map((key) => ({ key, type: "number" as const }))] };
+  }, [saved, made]);
 
   const builtin = builtinOf(draft.builtin);
   const hasDiscord = bot === "ready" && !builtin?.twitchOnly;

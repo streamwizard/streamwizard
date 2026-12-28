@@ -2,7 +2,7 @@
 
 import { AUDIENCE_LIMITS, AUDIENCE_ROLE_LABELS, AUDIENCE_ROLES, type Audience, type AudienceRole } from "@repo/workflows/audience/schema";
 import { Badge, Button, Checkbox, Input, Label, Switch } from "@repo/ui";
-import { X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { useState } from "react";
 import { useActionTransition } from "@/hooks/use-action-transition";
 import { lookupTwitchViewer } from "@/actions/twitch/search";
@@ -178,6 +178,7 @@ export function AudienceField({ id, simple = false, value, onUpdate }: AudienceF
         </>
       ) : (
         <Button type="button" variant="ghost" size="sm" className="-ml-3 h-11 md:h-8" onClick={() => setShowsPeople(true)}>
+          <Plus aria-hidden />
           Allow or block somebody by name
         </Button>
       )}

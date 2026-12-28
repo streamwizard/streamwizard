@@ -36,7 +36,7 @@ export function CommandExtras({ id, draft, errors, values, hasDiscord, onChange,
       <CollapsibleTrigger asChild>
         <Button type="button" variant="ghost" className="-ml-3 h-11 md:h-9">
           <ChevronDown className={open ? "rotate-180" : ""} aria-hidden />
-          More: counting, cooldown, other names
+          More: counting, cooldown, names
         </Button>
       </CollapsibleTrigger>
       <CollapsibleContent className="space-y-6 pt-4">
