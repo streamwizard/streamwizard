@@ -1,6 +1,6 @@
 # The Discord bot in streamers' servers
 
-For the team that builds, runs and supports it. Streamers who are invited can put the StreamWizard bot in their own Discord server. It posts when they go live, shares clips and recaps, gives roles to viewers from Twitch, welcomes people, keeps numbers in channel names, copies the Twitch schedule, tracks invite links, and runs tickets and temporary voice channels. Their workflows can also use it: slash commands and buttons that start something, messages, threads, forum posts, events and roles.
+For the team that builds, runs and supports it. Streamers who are invited can put the StreamWizard bot in their own Discord server. It posts when they go live, shares clips and recaps, gives roles to viewers from Twitch, welcomes people, keeps numbers in channel names, copies the Twitch schedule, tracks invite links, and runs tickets and temporary voice channels. Their workflows can also use it: slash commands and buttons that start something, messages, threads, forum posts, events and roles. The commands on their Commands page work in Twitch chat, and in their server with `!` and `/`.
 
 It's free and invite only for now.
 
@@ -222,6 +222,9 @@ Look at the workflow's history first. A line there says why it was skipped.
 | "This command isn't switched on right now." | The workflow was switched off or deleted. The command goes away by itself |
 | "This button doesn't do anything right now." | No workflow that is on starts with a button of that name, and no run waits for it |
 | Their command isn't in Discord at all | More commands on than the plan allows (the oldest ones stay), or one of the problem codes above. When no streamer has theirs: the bot runs without `REDIS_URL` |
+| `!name` works and `/name` doesn't | Workflows get the plan's commands first, and names of the bot itself are taken. The Commands page says which of the two it is |
+| Nothing from the Commands page works in Discord, in any server | The bot runs without one of its three Twitch settings ([part 3](#3-settings-in-doppler)) |
+| "Connect your Twitch account to use this." | The command needs to know who they are on Twitch, for its answer or for who may use it. With `!` the bot says it once in ten minutes |
 | Nothing after somebody got a role | A role that a workflow, a Twitch role or a role button gave starts nothing on purpose. Neither does one that was given while the bot was offline |
 
 **Two answers that aren't a bug.** Discord doesn't show the bot channels it can't see, so a setting can say "Hidden or deleted" for a channel that is still there: give the bot View Channel. And a viewer only gets a Twitch role after they linked their account.
@@ -292,6 +295,7 @@ Open [discord.com/developers/applications](https://discord.com/developers/applic
 | App | Setting | What to fill in |
 |---|---|---|
 | discord-bot | `REDIS_URL` | The same value as in rest-api. Without it the bot works, but nothing in Discord starts a workflow |
+| discord-bot | `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET`, `TOKEN_ENCRYPTION_KEY` | The same values as in streamwizard-bot. Chat commands ask Twitch things as the streamer. Without all three the bot works, but the Commands page does nothing in Discord. `TOKEN_ENCRYPTION_KEY` opens the saved Twitch logins of every streamer, so only add it where the bot itself runs |
 | workflow-engine | `DISCORD_BOT_TOKEN` | The same value as in discord-bot. Without it the Discord steps in workflows fail |
 | web-streamwizard | `DISCORD_BOT_INTERNAL_URL` | The same value as in web-admin. Without it a change takes up to a minute, and the buttons that post a message or a ticket panel don't work |
 
@@ -442,7 +446,7 @@ None of this could be tried with the real Discord and Twitch before the release:
 
 ### 9. Later
 
-- [ ] Discord wants to review an app that uses these two intents once more than 10,000 different people can see it, over all its servers together. The owner of the app then gets 90 days to apply, and does it again every year. Write down now what we use them for: Server Members for welcome, roles and invites, Message Content for saving tickets.
+- [ ] Discord wants to review an app that uses these two intents once more than 10,000 different people can see it, over all its servers together. The owner of the app then gets 90 days to apply, and does it again every year. Write down now what we use them for: Server Members for welcome, roles and invites, Message Content for saving tickets and for the chat commands (`!name`) of the streamer. For those the bot only looks at the first word of a message, and saves nothing of it.
 
 ## Going back
 

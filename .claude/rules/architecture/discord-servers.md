@@ -37,6 +37,7 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
 
 - **"May start" and "must finish" are two questions.** Without a plan or access nothing new starts, but a live post still gets its end, a role still comes off and a ticket can still be closed.
 - **Removing the bot and deleting the data work in every state,** also without an invite. They only check that the server is theirs.
+- **Chat commands (`modules/chat-commands/`) run through `@repo/commands`,** like in Twitch chat. What a command does or who may use it is decided there, never in a bot. Whether somebody has to connect Twitch first comes from the command itself (`needsLinkFor`), so nothing extra is saved for it. With `!` the bot answers in public, so it only says "no" there when somebody can do something about it, and once in ten minutes. Every answer goes out with `allowedMentions: { parse: [] }`.
 - **Code for our own server stays apart.** Its tables, commands and jobs skip streamers' servers, and the jobs for streamers skip `DISCORD_GUILD_ID`.
 
 ## Couldn't ask is never no
