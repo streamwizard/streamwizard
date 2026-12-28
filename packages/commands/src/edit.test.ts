@@ -15,41 +15,42 @@ mock.module("@repo/supabase/queries/commands/chat-commands", () => ({
   deleteChatCommand: async (_client: unknown, _user: string, id: string) => void (rows = rows.filter((row) => row.id !== id)),
 }));
 
-let changed = 0;
 let edit: ReturnType<typeof Create>;
 beforeEach(async () => {
   rows = [];
-  changed = 0;
   const { createEditCommands } = await import("./edit");
-  edit = createEditCommands({} as Parameters<typeof createEditCommands>[0], () => void changed++);
+  edit = createEditCommands({} as Parameters<typeof createEditCommands>[0]);
 });
 
 test("add, edit and remove a text command", async () => {
-  expect(await edit("user", "add !Rules Be nice, please")).toBe("Added !rules.");
+  expect(await edit("user", "add !Rules Be nice, please")).toEqual({ done: true, result: "Added !rules. Chat sees it within a minute." });
   expect(rows[0]).toMatchObject({ names: ["rules"], answer: "Be nice, please", builtin: null, twitch_who: { roles: ["everyone"] } });
-  expect(await edit("user", "add rules again")).toBe("!rules is already there. Use !cmd edit to change it.");
-  expect(await edit("user", "edit !rules Be kind")).toBe("Changed !rules.");
+  expect(await edit("user", "add rules again")).toEqual({ done: false, result: "!rules is already there. Use edit to change it." });
+  expect(await edit("user", "edit !rules Be kind")).toMatchObject({ done: true, result: expect.stringContaining("Changed !rules.") });
   expect(rows[0]?.answer).toBe("Be kind");
-  expect(await edit("user", "remove !rules")).toBe("Removed !rules.");
+  expect(await edit("user", "remove !rules")).toMatchObject({ done: true, result: expect.stringContaining("Removed !rules.") });
   expect(rows).toEqual([]);
-  expect(changed).toBe(4);
 });
 
 test("it leaves the rest alone", async () => {
-  rows = [{ id: "d", names: ["uptime"], builtin: "uptime" }, { id: "w", names: ["boom"], builtin: null, starts_workflow: true }] as ChatCommandRow[];
-  expect(await edit("user", "edit !boom hi")).toBe("!boom starts a workflow. Change it on the dashboard.");
-  expect(await edit("user", "edit !uptime hi")).toContain("default command");
-  expect(await edit("user", "remove !uptime")).toContain("default command");
-  expect(await edit("user", "edit !nope hi")).toBe("There's no !nope.");
-  expect(await edit("user", "add !hype hi")).toBe("A workflow already uses !hype.");
-  expect(await edit("user", "add !x /ban you")).toContain("can't start with /");
-  expect(await edit("user", "add !x")).toBe("Type what the bot says.");
-  expect(await edit("user", "")).toContain("Type it like this");
-  expect(await edit("user", "rename !a b")).toContain("Type it like this");
+  rows = [{ id: "d", names: ["socials"], builtin: "socials" }, { id: "w", names: ["boom"], builtin: null, starts_workflow: true }] as ChatCommandRow[];
+  const refusals: [string, string][] = [
+    ["edit !boom hi", "!boom starts a workflow. Change it on the dashboard."],
+    ["remove !boom", "!boom starts a workflow. Change it on the dashboard."],
+    ["edit !socials hi", "ready-made command"],
+    ["remove !socials", "ready-made command"],
+    ["edit !nope hi", "There's no !nope."],
+    ["add !hype hi", "A workflow already uses !hype."],
+    ["add !x /ban you", "can't start with /"],
+    ["add !x", "Type what the bot says."],
+    ["", "Type add !name"],
+    ["rename !a b", "Type add !name"],
+  ];
+  for (const [typed, why] of refusals) expect(await edit("user", typed)).toEqual({ done: false, result: expect.stringContaining(why) });
   expect(rows).toHaveLength(2);
 });
 
 test("no more than the database allows an account", async () => {
   rows = Array.from({ length: 100 }, (_, n) => ({ id: `${n}`, names: [`n${n}`], builtin: null }) as ChatCommandRow);
-  expect(await edit("user", "add !more hi")).toContain("100 commands");
+  expect(await edit("user", "add !more hi")).toMatchObject({ done: false, result: expect.stringContaining("100 commands") });
 });

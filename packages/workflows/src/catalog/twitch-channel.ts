@@ -202,6 +202,10 @@ export const twitchChannelInfo = defineAction({
     { key: "branded", label: "Branded content", input: "select", options: KEEP_ON_OFF, advanced: true },
     ...CONTENT_LABELS.map((l) => ({ key: `label${l.id}`, label: `Label: ${l.label}`, input: "select" as const, options: KEEP_ON_OFF, advanced: true })),
   ],
+  outputs: [
+    { key: "title", label: "New title", type: "string" },
+    { key: "category", label: "New category", type: "string" },
+  ],
   requires: { scopes: ["channel:manage:broadcast"] },
   summary: (c) => (c.title && c.category ? "Change title and category" : c.title ? "Change the title" : c.category ? `Category: ${c.category}` : "Change stream info"),
 });

@@ -14,6 +14,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
+  Badge,
   Button,
   Card,
   Switch,
@@ -79,7 +80,10 @@ function WorkflowRow({ workflow, shareStatus }: { workflow: WorkflowListItem; sh
         <StepIcon name={trigger?.icon ?? ""} className="h-5 w-5" />
       </div>
       <Link href={`/dashboard/workflows/${workflow.id}`} className="min-w-0 flex-1">
-        <p className="truncate font-medium">{workflow.name}</p>
+        <p className="flex items-center gap-2 font-medium">
+          <span className="truncate">{workflow.name}</span>
+          {workflow.isReadyMade && <Badge variant="secondary" className="shrink-0">Ready-made command</Badge>}
+        </p>
         <p className="text-muted-foreground truncate text-sm">{workflow.triggerType ? stepSummary(workflow.triggerType, workflow.triggerConfig) : "Pick what starts it"}</p>
         <LastRun run={workflow.lastRun} />
         {shareStatus && <p className="text-muted-foreground text-xs">{SHARE_STATUS_TEXT[shareStatus]}</p>}
@@ -103,7 +107,8 @@ function WorkflowRow({ workflow, shareStatus }: { workflow: WorkflowListItem; sh
           <AlertDialogHeader>
             <AlertDialogTitle>Delete {workflow.name}?</AlertDialogTitle>
             <AlertDialogDescription>
-              It stops right away, and its history goes with it.{shareStatus && shareStatus !== "refused" && " It also leaves the library. Copies others made keep working."} This can't be undone.
+              It stops right away, and its history goes with it.{shareStatus && shareStatus !== "refused" && " It also leaves the library. Copies others made keep working."}
+              {workflow.isReadyMade && " Its command is off then, and you can switch it on again on the Commands page."} This can't be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

@@ -2,7 +2,7 @@
 
 import { Button } from "@repo/ui";
 import { builtinOf } from "@repo/commands/builtins";
-import { answerOf, needsLinkFor, type StartedWorkflow } from "@repo/commands/schema";
+import { answerOf, needsLink, type StartedWorkflow } from "@repo/commands/schema";
 import type { KnownValues } from "@repo/workflows/definition/saved-values";
 import { Link2 } from "lucide-react";
 import Link from "next/link";
@@ -69,22 +69,27 @@ type CommandRowProps = {
 };
 
 export function CommandRow({ item, hasDiscord, values, onEdit }: CommandRowProps) {
-  const { command, workflow, noSlash } = item;
+  const { command, workflow, noSlash, readyMade } = item;
   const labels = useMemo(() => new Map(offeredValues(command.builtin, values).map(({ path, label }) => [path, label])), [command.builtin, values]);
   const builtin = builtinOf(command.builtin);
   const name = `!${command.names[0]}`;
   const inDiscord = hasDiscord && command.onDiscord;
-  const reasons = inDiscord ? needsLinkFor(command) : [];
+  const text = () => {
+    // A ready-made one that lost what starts it says so, like any other.
+    if (readyMade && workflow?.state !== "other_trigger") return readyMade.description;
+    if (command.startsWorkflow) return <StartsText workflow={workflow} workflowId={command.workflowId} />;
+    return builtin && command.answer === null ? builtin.description : <ValueText text={answerOf(command)} labels={labels} />;
+  };
 
   return (
     <Row
       title={
         <>
           {name}
-          {reasons.length > 0 && <Link2 className="text-muted-foreground size-4 shrink-0" role="img" aria-label="In Discord for people who connected Twitch" />}
+          {inDiscord && needsLink(command) && <Link2 className="text-muted-foreground size-4 shrink-0" role="img" aria-label="In Discord for people who connected Twitch" />}
         </>
       }
-      text={command.startsWorkflow ? <StartsText workflow={workflow} workflowId={command.workflowId} /> : builtin && command.answer === null ? builtin.description : <ValueText text={answerOf(command)} labels={labels} />}
+      text={text()}
       details={
         <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
           {hasDiscord && <Platforms twitch={command.onTwitch} discord={command.onDiscord} />}

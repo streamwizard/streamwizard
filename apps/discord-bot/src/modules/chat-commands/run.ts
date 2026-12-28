@@ -1,40 +1,21 @@
 import type { GuildMember } from "discord.js";
-import { createEditCommands } from "@repo/commands/edit";
 import { type CommandResult, createCommandRunner } from "@repo/commands/run";
 import type { Command } from "@repo/commands/schema";
 import type { TwitchAccount } from "@repo/commands/who";
-import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
-import { listActiveServers } from "@repo/supabase/queries/discord/servers/servers";
 import { findLinkedViewer } from "@repo/supabase/queries/discord/servers/viewers";
 import { TwitchApi } from "@repo/twitch-api";
 import { createUserStateService } from "@repo/user-state";
 import { createViewerStateService } from "@repo/user-state/viewer";
 import { commandUsed } from "@repo/workflows/events/command";
 import type { DiscordRef } from "@repo/workflows/events/types";
-import { markCommandsDirty } from "@/modules/commands/schedule";
 import { handIn } from "@/modules/workflows/hand-in";
-import { type CommandServer, forgetCommands } from "./lookup";
-
-/** `!cmd` changed the list, so every server of this streamer has to show it. */
-async function showInServers(userId: string): Promise<void> {
-  try {
-    for (const { server } of await listActiveServers(supabase, { userId })) markCommandsDirty(server.guild_id);
-  } catch (error) {
-    // The hourly pass brings them up to date as well.
-    reportError(error, "discord-bot chat commands: show", { userId });
-  }
-}
+import type { CommandServer } from "./lookup";
 
 const run = createCommandRunner({
   twitch: (broadcasterId) => new TwitchApi(broadcasterId),
-  // Not pushed to open overlays: this bot has no way in to ws-server. They read the number again by themselves.
   channelValues: createUserStateService({ client: supabase }),
   viewerValues: createViewerStateService({ client: supabase }),
-  editCommands: createEditCommands(supabase, (userId) => {
-    forgetCommands();
-    void showInServers(userId);
-  }),
 });
 
 /** What somebody typed, or gave with a slash command. */
@@ -74,7 +55,6 @@ export async function runFor(server: CommandServer, command: Command, member: Gu
     },
     personId: member.id,
     text: use.text,
-    useId: use.id,
   });
   if (result.kind !== "answer" || !result.start) return result;
   const event = commandUsed({

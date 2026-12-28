@@ -3,11 +3,16 @@
 import { Button, Card, Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@repo/ui";
 import { MessageSquareText, Plus } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
+import { toast } from "sonner";
+import { makeReadyMade } from "@/actions/commands/ready-made";
 import { CommandWindow } from "@/components/shared/commands/command-window";
 import { PermissionBanner } from "@/components/shared/commands/permission-banner";
+import { useActionTransition } from "@/hooks/use-action-transition";
 import { type CommandDraft, newDraft, toDraft } from "@/lib/commands/draft";
 import { DISCORD_HOME } from "@/lib/discord/tabs";
+import { browserTimeZone } from "@/lib/workflows/time-zone";
 import type { CommandItem, CommandsPageData } from "@/server/commands/load";
 import { BrokenRow, CommandRow, WorkflowRow } from "./command-row";
 
@@ -24,18 +29,33 @@ function List({ children }: { children: ReactNode }) {
 /** The Commands page: what the streamer made, the ready-made ones, and the window to change one. */
 export function Commands(props: CommandsPageData) {
   const { own, defaults, broken, workflows, bot, maxSlash } = props;
+  const router = useRouter();
   const [editing, setEditing] = useState<Editing | null>(null);
+  const [, startTransition] = useActionTransition();
   const isEmpty = own.length + broken.length + workflows.length === 0;
   const tooMany = [...own, ...defaults].filter(({ noSlash }) => noSlash === "full").length;
+
+  /** What one of these does is in its workflow. One that was never on gets it now, switched off. */
+  const openReadyMade = ({ command, readyMade }: CommandItem) =>
+    startTransition(async () => {
+      const { error, workflowId } =
+        command.workflowId || !readyMade
+          ? { error: null, workflowId: command.workflowId }
+          : await makeReadyMade({ id: readyMade.id, enabled: false, timeZone: browserTimeZone() });
+      if (error) toast.error(error, { duration: 10_000 });
+      else router.push(`/dashboard/workflows/${workflowId}`);
+    });
 
   const make = () => setEditing({ id: null, draft: newDraft() });
   const rowOf = (item: CommandItem) => (
     <CommandRow
-      key={item.id ?? item.command.builtin}
+      key={item.readyMade?.id ?? item.command.builtin ?? item.id}
       item={item}
       hasDiscord={bot === "ready"}
       values={props.values}
-      onEdit={(turnOn) => setEditing({ id: item.id, draft: { ...toDraft(item.command, item.workflow), enabled: turnOn || item.command.enabled } })}
+      onEdit={(turnOn) =>
+        item.readyMade ? openReadyMade(item) : setEditing({ id: item.id, draft: { ...toDraft(item.command, item.workflow), enabled: turnOn || item.command.enabled } })
+      }
     />
   );
 
@@ -105,7 +125,7 @@ export function Commands(props: CommandsPageData) {
       <section className="space-y-3">
         <div className="space-y-1">
           <h2 className="text-lg font-semibold">Ready-made</h2>
-          <p className="text-muted-foreground text-sm">Switch on what you need. Does another bot answer it already? Leave it off here.</p>
+          <p className="text-muted-foreground text-sm">Switch on what you need, and edit it to change what it does. Does another bot answer it already? Leave it off here.</p>
         </div>
         <List>{defaults.map(rowOf)}</List>
       </section>

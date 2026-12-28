@@ -1,7 +1,7 @@
 "use client";
 
 import { Label } from "@repo/ui";
-import { needsLinkFor } from "@repo/commands/schema";
+import { needsLink } from "@repo/commands/schema";
 import type { KnownValues } from "@repo/workflows/definition/saved-values";
 import { Link2 } from "lucide-react";
 import { useCallback, useMemo } from "react";
@@ -34,7 +34,6 @@ export function AnswerField({ id, draft, values, warnAboutLink, error, onChange 
     },
     [offered],
   );
-  const reasons = warnAboutLink ? needsLinkFor(draft) : [];
   return (
     <div className="space-y-1.5">
       <Label id={`${id}-label`} htmlFor={id}>
@@ -42,10 +41,10 @@ export function AnswerField({ id, draft, values, warnAboutLink, error, onChange 
       </Label>
       <TextWithValues id={id} value={draft.answer} placeholder="What the bot says" labels={labels} matchesFor={matchesFor} onChange={onChange} />
       <FieldError>{error}</FieldError>
-      {reasons.length > 0 && (
+      {warnAboutLink && needsLink(draft) && (
         <p className="flex gap-2 text-sm">
           <Link2 className="text-muted-foreground mt-0.5 size-4 shrink-0" aria-hidden />
-          In Discord this works for people who connected Twitch, because you use {reasons.map((reason) => reason.charAt(0).toLowerCase() + reason.slice(1)).join(" and ")}. Others get a button to connect.
+          In Discord this works for people who connected Twitch, because you use a saved value of each viewer. Others get a button to connect.
         </p>
       )}
     </div>

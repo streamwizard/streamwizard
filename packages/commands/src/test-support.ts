@@ -10,7 +10,7 @@ let made = 0;
 export const command = (settings: Partial<CommandInput> = {}): Command => ({
   ...CommandSchema.parse({ names: [`command${++made}`], answer: "Hi", ...settings }),
   id: `id-${made}`,
-  workflow: settings.workflowId ? { name: "Hype", state: "on" } : null,
+  workflow: settings.workflowId ? { name: "Hype", state: "on", readyMade: null } : null,
 });
 
 export const chatter = (id: string, badges: string[] = []): CommandPerson => ({
@@ -57,8 +57,6 @@ export const twitchSays = {
   hidden: [] as string[],
   subscribers: [] as string[],
   startedAt: null as string | null,
-  title: "Evening stream",
-  game: "Minecraft",
 };
 
 const say = <T>(what: string, answer: () => T): Promise<T> => {
@@ -75,13 +73,5 @@ export const fakeTwitch = {
     getModeratorsAmong: (ids: string[]) => say("moderator", () => among(ids, twitchSays.moderators)),
   },
   streams: { getStreamWithAppToken: () => say("stream", () => (twitchSays.startedAt ? { started_at: twitchSays.startedAt } : undefined)) },
-  channels: {
-    getEditorIds: () => say("editors", () => twitchSays.editors),
-    getChannelInformation: () => say("channel", () => ({ broadcaster_name: "Streamer", title: twitchSays.title, game_name: twitchSays.game })),
-    updateChannelInfo: (_id: string, { title }: { title?: string }) => say("update", () => void (twitchSays.title = title ?? twitchSays.title)),
-  },
-  search: {
-    lookupUser: () => say("user", () => ({ created_at: "2024-01-01T00:00:00Z" })),
-    searchCategories: (text: string) => say("search", () => (text === "nothing" ? [] : [{ id: "9", name: "Just Chatting" }])),
-  },
+  channels: { getEditorIds: () => say("editors", () => twitchSays.editors) },
 } as unknown as TwitchApi;

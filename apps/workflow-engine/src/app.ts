@@ -1,3 +1,4 @@
+import { createEditCommands } from "@repo/commands/edit";
 import { Hono } from "hono";
 import { OVERLAY_LIVE_STATE_EVENT, type OverlayLiveOp, type OverlayLiveOpResult } from "@repo/schemas/overlay-live";
 import { WORKFLOW_OVERLAY_EVENT, type WorkflowOverlayCommand } from "@repo/schemas/workflow-overlay";
@@ -182,6 +183,7 @@ export function createApp() {
         change: changeElement,
       },
       state: createStateServices(supabase, env.WS_SERVER_URL),
+      editCommands: createEditCommands(supabase),
     },
   });
 

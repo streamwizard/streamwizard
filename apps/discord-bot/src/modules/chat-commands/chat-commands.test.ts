@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
-import { type CommandInput, CommandSchema, commandToRow, defaultCommand } from "@repo/commands/schema";
+import { type CommandInput, CommandSchema, commandToRow } from "@repo/commands/schema";
 import * as bot from "@/test/fake-bot";
-import { functions, outage, reads, rowsOf, type Row, writes } from "@/test/fake-database";
+import { functions, outage, reads, rowsOf, type Row } from "@/test/fake-database";
 import { accountOf, addServer, addWorkflow, channelOf, command as slashOf, events, limitCommands, queued, redis, save } from "@/modules/workflows/test-support";
 
 // The real bot, with Discord, Twitch and the database in memory.
 
 Object.assign(process.env, { TWITCH_CLIENT_ID: "test", TWITCH_CLIENT_SECRET: "test", TOKEN_ENCRYPTION_KEY: "test" });
 
-const twitch = { moderators: [] as string[], follows: {} as Record<string, string>, isAway: false, takesMs: 0 };
+const twitch = { moderators: [] as string[], isAway: false, takesMs: 0 };
 const ask = async <T>(answer: () => T): Promise<T> => {
   if (twitch.takesMs) await Bun.sleep(twitch.takesMs);
   if (twitch.isAway) throw new Error("Twitch is away");
@@ -16,8 +16,6 @@ const ask = async <T>(answer: () => T): Promise<T> => {
 };
 mock.module("@repo/twitch-api", () => ({
   TwitchApi: class {
-    channels = { getChannelInformation: () => ask(() => ({ broadcaster_name: "Koala", title: "Hi", game_name: "Chess" })) };
-    followers = { getFollowInfo: (id: string) => ask(() => (twitch.follows[id] ? { followed_at: twitch.follows[id] } : null)) };
     moderation = { getModeratorsAmong: (ids: string[]) => ask(() => ids.filter((id) => twitch.moderators.includes(id))) };
   },
 }));
@@ -41,7 +39,7 @@ beforeEach(() => {
   redis.is = "fine";
   resetLimits();
   resetTold();
-  Object.assign(twitch, { moderators: [], follows: {}, isAway: false, takesMs: 0 });
+  Object.assign(twitch, { moderators: [], isAway: false, takesMs: 0 });
   server = addServer();
   limitCommands(10);
 });
@@ -163,16 +161,14 @@ describe("who can use it", () => {
 });
 
 describe("a command that needs a Twitch account", () => {
-  const points = { answer: "{{ event.twitch_name }}: {{ viewer.points }}", counts: { scope: "viewer", key: "points", by: 1 } } as const;
+  const points = { answer: "{{ event.name }}: {{ viewer.points }}" };
 
-  test("not connected: a button to do that, and nothing counts", async () => {
+  test("not connected: a button to do that", async () => {
     add(points);
     await saved();
-    writes.length = 0;
     const [reply] = await use("hi");
     expect(reply).toMatchObject({ content: CONNECT, flags: 64 });
     expect(JSON.stringify(reply?.components)).toContain("https://streamwizard.test/discord/link");
-    expect(writes.filter((line) => line.includes("viewer_state"))).toEqual([]);
   });
 
   test("with ! it says so once, not every time", async () => {
@@ -182,22 +178,14 @@ describe("a command that needs a Twitch account", () => {
     expect(await type("!hi")).toEqual([]);
   });
 
-  test("connected: it counts for the Twitch account", async () => {
+  test("connected: it shows the value of the Twitch account", async () => {
     const asked: Row[] = [];
     functions.apply_viewer_state_op = (args) => (asked.push(args), { key: "points", viewer_id: args.p_viewer_id, viewer_name: null, value: 11, exists: true, updated_at: null });
     add(points);
     await saved();
     link();
-    expect((await use("hi"))[0]?.content).toBe("Koala_Fan: 11");
-    expect(asked[0]).toMatchObject({ p_op: "increment", p_viewer_id: "4242", p_viewer_name: "Koala_Fan" });
-  });
-
-  test("a default command asks for it as well", async () => {
-    rowsOf("chat_commands").push({ ...commandToRow({ ...defaultCommand("followage"), enabled: true, onDiscord: true, cooldown: open }), id: "followage", user_id: accountOf(server) });
-    await saved();
-    expect((await use("followage"))[0]?.content).toBe(CONNECT);
-    link();
-    expect((await use("followage"))[0]?.content).toBe("user-2 doesn't follow Koala yet.");
+    expect((await use("hi"))[0]?.content).toBe("user-2: 11");
+    expect(asked[0]).toMatchObject({ p_op: "get", p_viewer_id: "4242" });
   });
 });
 
@@ -267,14 +255,16 @@ describe("Twitch is away or slow", () => {
   });
 
   test("slow gets a sign of life first, and then the answer", async () => {
-    add({ answer: "{{ event.title }}" });
+    add({ discordWho: { everyone: false, twitchRoles: ["moderator"] } });
     await saved();
+    link();
+    twitch.moderators = ["4242"];
     twitch.takesMs = 2_300;
     bot.sent.length = 0;
     bot.useCommand(server, "hi");
     await Bun.sleep(2_600);
     await bot.settle();
     expect(bot.sent.map(({ body }) => (body as { type?: number }).type)).toEqual([5, undefined]);
-    expect((bot.sent[1]?.body as Body).content).toBe("Hi");
+    expect((bot.sent[1]?.body as Body).content).toBe("Hi user-2");
   });
 });

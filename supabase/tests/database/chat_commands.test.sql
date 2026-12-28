@@ -30,9 +30,9 @@ SELECT throws_ok($$INSERT INTO public.chat_commands (user_id, names, answer)
 SELECT throws_ok($$INSERT INTO public.chat_commands (user_id, names)
   VALUES ('c0330000-0000-4000-8000-0000000000a1', '{empty}')$$, '23514', NULL, 'one of their own says something');
 SELECT lives_ok($$INSERT INTO public.chat_commands (user_id, names, builtin)
-  VALUES ('c0330000-0000-4000-8000-0000000000a1', '{uptime}', 'uptime')$$, 'a default command brings its own text');
+  VALUES ('c0330000-0000-4000-8000-0000000000a1', '{lurk}', 'lurk')$$, 'a default command brings its own text');
 SELECT throws_ok($$INSERT INTO public.chat_commands (user_id, names, builtin)
-  VALUES ('c0330000-0000-4000-8000-0000000000a1', '{live}', 'uptime')$$, '23505', NULL, 'a default command is there once');
+  VALUES ('c0330000-0000-4000-8000-0000000000a1', '{live}', 'lurk')$$, '23505', NULL, 'a default command is there once');
 SELECT lives_ok($$UPDATE public.chat_commands SET names = '{socials}' WHERE 'links' = ANY (names)$$, 'a name can go');
 SELECT lives_ok($$INSERT INTO public.chat_commands (user_id, names, answer)
   VALUES ('c0330000-0000-4000-8000-0000000000a1', '{links}', 'Mine now')$$, 'and is free again');

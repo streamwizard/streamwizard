@@ -15,6 +15,8 @@ export type WorkflowListItem = {
   id: string;
   name: string;
   enabled: boolean;
+  /** Made for a ready-made command, so it doesn't count towards the plan's number of workflows. */
+  isReadyMade: boolean;
   /** It was switched off because the plan allows fewer. */
   offByPlan: boolean;
   updatedAt: string;
@@ -27,7 +29,7 @@ export type WorkflowListItem = {
 export async function listWorkflows(client: DBClient, userId: string): Promise<WorkflowListItem[]> {
   const { data, error } = await client
     .from("workflows")
-    .select("id, name, enabled, off_reason, updated_at, workflow_triggers(trigger_type, config), workflow_runs(status, started_at)")
+    .select("id, name, enabled, ready_made, off_reason, updated_at, workflow_triggers(trigger_type, config), workflow_runs(status, started_at)")
     .eq("user_id", userId)
     .eq("workflow_runs.is_test", false)
     .order("started_at", { referencedTable: "workflow_runs", ascending: false })
@@ -42,6 +44,7 @@ export async function listWorkflows(client: DBClient, userId: string): Promise<W
       id: row.id,
       name: row.name,
       enabled: row.enabled,
+      isReadyMade: row.ready_made !== null,
       offByPlan: row.off_reason === "plan_limit",
       updatedAt: row.updated_at,
       triggerType: trigger?.trigger_type ?? null,
@@ -51,10 +54,23 @@ export async function listWorkflows(client: DBClient, userId: string): Promise<W
   });
 }
 
+/** The ones that count towards the plan: without those of ready-made commands. */
 export async function countWorkflows(client: DBClient, userId: string): Promise<number> {
-  const { count, error } = await client.from("workflows").select("id", { count: "exact", head: true }).eq("user_id", userId);
+  const { count, error } = await client.from("workflows").select("id", { count: "exact", head: true }).eq("user_id", userId).is("ready_made", null);
   if (error) throw new Error(`Couldn't count workflows: ${error.message}`);
   return count ?? 0;
+}
+
+/** The workflow of a ready-made command, and what starts it now. Null when it isn't made yet. */
+export async function getReadyMadeWorkflow(client: DBClient, userId: string, readyMade: string): Promise<{ id: string; triggerType: string | null } | null> {
+  const { data, error } = await client
+    .from("workflows")
+    .select("id, workflow_triggers(trigger_type)")
+    .eq("user_id", userId)
+    .eq("ready_made", readyMade)
+    .maybeSingle();
+  if (error) throw new Error(`Couldn't load the workflow of a ready-made command: ${error.message}`);
+  return data && { id: data.id, triggerType: data.workflow_triggers?.trigger_type ?? null };
 }
 
 /** Every workflow of the user with its live definition, by name. Raw jsonb: parse it with `readDefinition`. */

@@ -9,8 +9,8 @@ type Tables = Database["public"]["Tables"];
  * holds settings as jsonb; read and make them with @repo/commands/schema.
  */
 export type ChatCommandRow = Tables["chat_commands"]["Row"] & {
-  /** The workflow it starts, and what that one starts with now. */
-  workflow: { name: string; enabled: boolean; triggerType: string | null } | null;
+  /** The workflow it starts, what that one starts with now, and which ready-made command it was made for. */
+  workflow: { name: string; enabled: boolean; triggerType: string | null; readyMade: string | null } | null;
 };
 export type ChatCommandValues = Omit<Tables["chat_commands"]["Insert"], "id" | "user_id" | "created_at" | "updated_at">;
 
@@ -18,18 +18,23 @@ export type ChatCommandValues = Omit<Tables["chat_commands"]["Insert"], "id" | "
 export async function listChatCommands(client: DBClient, userId: string): Promise<ChatCommandRow[]> {
   const { data, error } = await client
     .from("chat_commands")
-    .select("*, workflow:workflows(name, enabled, workflow_triggers(trigger_type))")
+    .select("*, workflow:workflows(name, enabled, ready_made, workflow_triggers(trigger_type))")
     .eq("user_id", userId)
     .order("created_at")
     .order("id");
   if (error) throw error;
   return data.map(({ workflow, ...row }) => ({
     ...row,
-    workflow: workflow && { name: workflow.name, enabled: workflow.enabled, triggerType: workflow.workflow_triggers?.trigger_type ?? null },
+    workflow: workflow && {
+      name: workflow.name,
+      enabled: workflow.enabled,
+      triggerType: workflow.workflow_triggers?.trigger_type ?? null,
+      readyMade: workflow.ready_made,
+    },
   }));
 }
 
-/** "taken": another command of this account has one of the names, or it is a default command that is there already. */
+/** "taken": another command of this account has one of the names, or it is a ready-made command that is there already. */
 export type SavedChatCommand = { id: string } | "taken" | "gone";
 
 /** Makes a command, or changes the one with this id. Throws when the account has its maximum. */

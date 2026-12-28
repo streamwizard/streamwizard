@@ -505,7 +505,6 @@ export type Database = {
           answer: string | null
           builtin: string | null
           cooldown: Json
-          counts: Json | null
           created_at: string
           description: string
           discord_who: Json
@@ -525,7 +524,6 @@ export type Database = {
           answer?: string | null
           builtin?: string | null
           cooldown?: Json
-          counts?: Json | null
           created_at?: string
           description?: string
           discord_who?: Json
@@ -545,7 +543,6 @@ export type Database = {
           answer?: string | null
           builtin?: string | null
           cooldown?: Json
-          counts?: Json | null
           created_at?: string
           description?: string
           discord_who?: Json
@@ -8130,6 +8127,7 @@ export type Database = {
           id: string
           name: string
           off_reason: string | null
+          ready_made: string | null
           template_id: string | null
           updated_at: string
           user_id: string
@@ -8141,6 +8139,7 @@ export type Database = {
           id?: string
           name: string
           off_reason?: string | null
+          ready_made?: string | null
           template_id?: string | null
           updated_at?: string
           user_id: string
@@ -8152,6 +8151,7 @@ export type Database = {
           id?: string
           name?: string
           off_reason?: string | null
+          ready_made?: string | null
           template_id?: string | null
           updated_at?: string
           user_id?: string
@@ -9772,6 +9772,7 @@ export type Database = {
           p_name: string
           p_overlay_items?: string[]
           p_provider: string
+          p_ready_made?: string
           p_schema_version: number
           p_trigger_config: Json
           p_trigger_type: string

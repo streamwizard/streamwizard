@@ -142,10 +142,12 @@ export async function persistWorkflow(
 ): Promise<SavedWorkflow> {
   const existingId = "workflowId" in input.target ? input.target.workflowId : null;
   const { result, check, limits, hasDiscord, unanswered } = await checkWorkflow(ctx, input.definition, existingId);
+  // One of these comes on top of what the plan allows, and the account has each of them once.
+  const readyMade = "source" in input.target && input.target.source === "ready_made" ? input.target.template : undefined;
   let count = 0;
   if (existingId === null) {
     count = await countWorkflows(ctx.supabase, ctx.user.id);
-    if (count >= limits.max_workflows) {
+    if (!readyMade && count >= limits.max_workflows) {
       await track("workflow_limit_hit", { limit: "workflows" }, ctx.user);
       throw new ActionError(`You have ${count} of ${limits.max_workflows} workflows. Delete one to make room for a new one.`);
     }
@@ -174,6 +176,7 @@ export async function persistWorkflow(
     },
     listensTo: waitTopics(result.definition),
     overlayItemIds: usedOverlayItems(result.definition),
+    readyMade,
   }).catch(async (error) => {
     if (error instanceof WorkflowOnLimitError) throw await onLimitRefusal(ctx, limits.max_workflows);
     if (error instanceof WorkflowCommandError && existingId !== null) throw await commandRefusal(ctx, existingId, result.trigger);
@@ -184,7 +187,7 @@ export async function persistWorkflow(
 
   const trigger = result.trigger.type;
   if ("source" in input.target) {
-    await track("workflow_created", { workflow_id: workflowId, trigger, workflow_count: count + 1, workflow_limit: limits.max_workflows, ...input.target }, ctx.user);
+    await track("workflow_created", { workflow_id: workflowId, trigger, workflow_count: readyMade ? count : count + 1, workflow_limit: limits.max_workflows, ...input.target }, ctx.user);
   } else {
     await track(
       "workflow_saved",

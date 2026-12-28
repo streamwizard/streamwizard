@@ -2,12 +2,15 @@ import type { ChatCommandRow, ChatCommandValues } from "@repo/supabase/queries/c
 import { guidSchema } from "@repo/schemas/ids";
 import { AudienceSchema, CooldownSchema } from "@repo/workflows/audience/schema";
 import { commandUsed } from "@repo/workflows/catalog/command";
+import { READY_MADE_IDS, type ReadyMadeId } from "@repo/workflows/templates/ready-made";
+import { templatePaths } from "@repo/workflows/variables/resolve";
+import { stateKeyOf } from "@repo/workflows/variables/state-paths";
 import { z } from "zod";
 import { BUILTIN_IDS, type BuiltinId, builtinOf } from "./builtins";
-import { unknownValues, valuesThatNeedTwitch } from "./values";
+import { unknownValues } from "./values";
 
 /** The database has the same limits (migration chat_commands). */
-export const COMMAND_LIMITS = { commands: 100, names: 10, answer: 500, description: 100, roles: 50, countBy: 1000 } as const;
+export const COMMAND_LIMITS = { commands: 100, names: 10, answer: 500, description: 100, roles: 50 } as const;
 
 /** Without the "!" or "/" people type in front of it. */
 export const CommandNameSchema = z
@@ -31,19 +34,6 @@ export const DiscordWhoSchema = z.object({
   minFollowDays: AudienceSchema.shape.minFollowDays,
 });
 export type DiscordWho = z.infer<typeof DiscordWhoSchema>;
-
-/** The saved value a command adds to each time. */
-export const CountsSchema = z.object({
-  /** One value for the channel (deaths), or one for each viewer (points). */
-  scope: z.enum(["channel", "viewer"]),
-  key: z.string().regex(/^[a-z0-9_]{1,64}$/),
-  by: z
-    .number()
-    .int()
-    .min(-COMMAND_LIMITS.countBy)
-    .max(COMMAND_LIMITS.countBy)
-    .refine((by) => by !== 0, "Pick a number that isn't 0."),
-});
 
 /** Long enough that a chat repeating a command gets one answer. */
 export const DEFAULT_COOLDOWN = { globalSeconds: 5, userSeconds: 0 };
@@ -80,7 +70,6 @@ export const CommandSchema = z
     discordWho: DiscordWhoSchema.default(DiscordWhoSchema.parse({})),
     cooldown: CooldownSchema.default(DEFAULT_COOLDOWN),
     activeWhen: z.enum(["always", "live", "offline"]).default("always"),
-    counts: CountsSchema.nullable().default(null),
   })
   .superRefine((command, ctx) => {
     const problem = (path: string, message: string) => ctx.addIssue({ code: "custom", path: [path], message });
@@ -91,7 +80,7 @@ export const CommandSchema = z
     if (command.startsWorkflow && command.enabled && !command.workflowId) problem("workflowId", "Pick the workflow it starts.");
     if (command.startsWorkflow && command.answer !== null) problem("answer", "One that starts a workflow gives no answer. Let the workflow say it.");
     if (!command.startsWorkflow && command.workflowId) problem("workflowId", "This command only gives an answer.");
-    if (command.answer === null && !command.startsWorkflow && !builtin?.answer && !builtin?.fixedAnswer) problem("answer", "Type what the bot says.");
+    if (command.answer === null && !command.startsWorkflow && !builtin?.answer) problem("answer", "Type what the bot says.");
     const [unknown] = unknownValues(command.answer ?? "", builtin?.values ?? []);
     if (unknown) problem("answer", `"${unknown}" isn't a value the bot knows here.`);
   });
@@ -100,14 +89,21 @@ export type CommandInput = z.input<typeof CommandSchema>;
 export type CommandSettings = z.output<typeof CommandSchema>;
 
 /** The workflow a command starts, as it is now. It does nothing while that is off, or starts with something else. */
-export type StartedWorkflow = { name: string; state: "on" | "off" | "other_trigger" };
+export type StartedWorkflow = {
+  name: string;
+  state: "on" | "off" | "other_trigger";
+  /** Which ready-made command it was made for. Null for one of the streamer's own. */
+  readyMade: ReadyMadeId | null;
+};
 
 export type Command = CommandSettings & { id: string; workflow: StartedWorkflow | null };
 
 function startedWorkflow({ workflow }: ChatCommandRow): StartedWorkflow | null {
   if (!workflow) return null;
-  if (workflow.triggerType !== commandUsed.type) return { name: workflow.name, state: "other_trigger" };
-  return { name: workflow.name, state: workflow.enabled ? "on" : "off" };
+  const { name } = workflow;
+  const readyMade = READY_MADE_IDS.find((id) => id === workflow.readyMade) ?? null;
+  if (workflow.triggerType !== commandUsed.type) return { name, readyMade, state: "other_trigger" };
+  return { name, readyMade, state: workflow.enabled ? "on" : "off" };
 }
 
 /** A saved command, or null when its settings don't fit any more: it does nothing then, rather than let the wrong people in. */
@@ -128,7 +124,6 @@ export function commandFromRow(row: ChatCommandRow): Command | null {
     discordWho: row.discord_who,
     cooldown: Object.keys(row.cooldown as object).length > 0 ? row.cooldown : undefined,
     activeWhen: row.active_when,
-    counts: row.counts,
   });
   return parsed.success ? { ...parsed.data, id: row.id, workflow } : null;
 }
@@ -150,7 +145,6 @@ export function commandToRow(command: CommandSettings): ChatCommandValues {
     discord_who: command.discordWho,
     cooldown: command.cooldown,
     active_when: command.activeWhen,
-    counts: command.counts,
   };
 }
 
@@ -176,24 +170,16 @@ export function defaultCommand(id: BuiltinId): CommandSettings {
     enabled: false,
     onTwitch: true,
     onDiscord: builtin.startsInDiscord ?? false,
-    ...whoFor(builtin.who === "everyone" ? "everyone" : "moderator"),
+    ...whoFor("everyone"),
     cooldown: DEFAULT_COOLDOWN,
     activeWhen: "always",
-    counts: null,
   };
 }
 
-type Answers = Pick<CommandSettings, "builtin" | "answer" | "counts">;
+type Answers = Pick<CommandSettings, "builtin" | "answer">;
 
-/** What a command says, before the values are filled in. "" for one that picks its own words. */
-export const answerOf = (command: Pick<Answers, "builtin" | "answer">): string => command.answer ?? builtinOf(command.builtin)?.answer ?? "";
+/** What a command says, before the values are filled in. "" for one that starts a workflow. */
+export const answerOf = (command: Answers): string => command.answer ?? builtinOf(command.builtin)?.answer ?? "";
 
-/**
- * Why somebody in Discord has to connect their Twitch account to use this:
- * the names of what the bot can't know without it. Empty when nobody has to.
- * Worked out from the command each time, so it can't get out of date.
- */
-export function needsLinkFor(command: Answers): string[] {
-  const reasons = valuesThatNeedTwitch(answerOf(command));
-  return command.counts?.scope === "viewer" && !reasons.includes("a saved value per viewer") ? [...reasons, "a saved value per viewer"] : reasons;
-}
+/** Whether somebody in Discord has to connect their Twitch account to use this: a saved value per viewer belongs to that account. */
+export const needsLink = (command: Answers): boolean => templatePaths(answerOf(command)).some((path) => stateKeyOf(path)?.root === "viewer");

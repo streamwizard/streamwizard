@@ -30,19 +30,22 @@ export async function saveCheckedCommand(ctx: AuthContext, id: string | null, co
   return saved.id;
 }
 
+/** The command of a template as it starts: in Twitch chat only. Off while it has no workflow. */
+export const templateCommand = ({ name, who, cooldown }: TemplateCommand, workflowId: string | null): CommandSettings =>
+  CommandSchema.parse({ names: [name], answer: null, startsWorkflow: true, workflowId, enabled: workflowId !== null, onDiscord: false, ...whoFor(who), cooldown });
+
 /**
  * Makes the command that starts a workflow made from a template. One that is
  * left over from a deleted workflow gets this one, with its own settings.
  * Gives why it couldn't: the workflow is there either way, and the builder
  * offers to make one.
  */
-export async function makeTemplateCommand(ctx: AuthContext, workflowId: string, { name, who, cooldown }: TemplateCommand): Promise<string | null> {
+export async function makeTemplateCommand(ctx: AuthContext, workflowId: string, template: TemplateCommand): Promise<string | null> {
+  const { name } = template;
   try {
     const commands = commandsFromRows(await listChatCommands(ctx.supabase, ctx.user.id));
     const leftOver = commands.find((command) => command.names.includes(name) && command.startsWorkflow && !command.workflowId);
-    const command = leftOver
-      ? { ...leftOver, workflowId, enabled: true }
-      : CommandSchema.parse({ names: [name], answer: null, startsWorkflow: true, workflowId, onDiscord: false, ...whoFor(who), cooldown });
+    const command = leftOver ? { ...leftOver, workflowId, enabled: true } : templateCommand(template, workflowId);
     await saveCheckedCommand(ctx, leftOver?.id ?? null, command);
     return null;
   } catch (error) {

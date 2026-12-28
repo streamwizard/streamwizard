@@ -2,9 +2,8 @@
 
 import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@repo/ui";
 import { builtinOf } from "@repo/commands/builtins";
-import type { KnownValues } from "@repo/workflows/definition/saved-values";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useId, useMemo, useState } from "react";
+import { type FormEvent, useId, useState } from "react";
 import { toast } from "sonner";
 import { saveCommand } from "@/actions/commands/commands";
 import { useActionTransition } from "@/hooks/use-action-transition";
@@ -31,18 +30,12 @@ type CommandWindowProps = Pick<CommandsPageData, "bot" | "discord" | "values" | 
 };
 
 /** Makes or changes one command. */
-export function CommandWindow({ id: commandId, draft: start, bot, discord, values: saved, granted, startable, onDone, openAt, onClose }: CommandWindowProps) {
+export function CommandWindow({ id: commandId, draft: start, bot, discord, values, granted, startable, onDone, openAt, onClose }: CommandWindowProps) {
   const id = useId();
   const router = useRouter();
   const [draft, setDraft] = useState(start);
   const [errors, setErrors] = useState<DraftErrors>({});
-  const [made, setMade] = useState<string[]>([]);
   const [pending, startTransition] = useActionTransition();
-  // One made here comes in with the page's own list too, once that is loaded again.
-  const values: KnownValues = useMemo(() => {
-    const fresh = made.filter((name) => !saved.channel.some(({ key }) => key === name));
-    return { ...saved, channel: [...saved.channel, ...fresh.map((key) => ({ key, type: "number" as const }))] };
-  }, [saved, made]);
 
   const builtin = builtinOf(draft.builtin);
   const hasDiscord = bot === "ready" && !builtin?.twitchOnly;
@@ -92,7 +85,7 @@ export function CommandWindow({ id: commandId, draft: start, bot, discord, value
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         // Only the middle scrolls, so the name and the save button stay in view.
-        className={`flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-clip p-0 ${builtin?.fixedAnswer ? "sm:max-w-xl" : "sm:max-w-4xl"}`}
+        className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-clip p-0 sm:max-w-4xl"
         // A click beside the window doesn't throw away what was typed.
         onInteractOutside={(event) => draft !== start && event.preventDefault()}
       >
@@ -102,29 +95,26 @@ export function CommandWindow({ id: commandId, draft: start, bot, discord, value
         </DialogHeader>
         <form onSubmit={save} className="flex min-h-0 flex-1 flex-col">
           <div className="relative min-h-0 flex-1 overflow-y-auto p-4 md:p-0">
-            <div className={`grid grid-cols-1 gap-6 ${builtin?.fixedAnswer ? "" : "md:grid-cols-[minmax(0,1fr)_19rem] md:grid-rows-[auto_1fr] md:gap-x-0"}`}>
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,1fr)_19rem] md:grid-rows-[auto_1fr] md:gap-x-0">
               <div className="space-y-6 md:px-6 md:pt-6">
                 <NameField id={`${id}-name`} value={draft.name} placeholder={draft.startsWorkflow ? "hype" : "socials"} error={errors.name} autoFocus={isNew} onChange={(name) => change({ name })} />
                 {!builtin && !onDone && <WorkflowChoice id={id} draft={draft} startable={startable} error={errors.workflowId} onChange={change} />}
-                {builtin?.fixedAnswer && <CmdHelp name={draft.name} />}
-                {!builtin?.fixedAnswer && !draft.startsWorkflow && (
+                {!draft.startsWorkflow && (
                   <AnswerField id={`${id}-answer`} draft={draft} values={values} warnAboutLink={hasDiscord && draft.onDiscord} error={errors.answer} onChange={(answer) => change({ answer })} />
                 )}
               </div>
-              {!builtin?.fixedAnswer && <CommandExample draft={draft} hasDiscord={hasDiscord} workflowName={startable.find((workflow) => workflow.id === draft.workflowId)?.name} />}
+              <CommandExample draft={draft} hasDiscord={hasDiscord} workflowName={startable.find((workflow) => workflow.id === draft.workflowId)?.name} />
               <div className="space-y-6 md:px-6 md:pb-6">
                 <WhoSection draft={draft} granted={granted} bot={bot} discord={discord} hasDiscord={hasDiscord} twitchOnly={builtin?.twitchOnly === true} error={errors.platforms} onUpdate={update} />
                 <CommandOptions
                   id={id}
                   draft={draft}
                   errors={errors}
-                  values={values}
                   hasDiscord={hasDiscord}
                   opened={option}
                   onOpen={setOption}
                   onChange={change}
                   onUpdate={update}
-                  onNewValue={(key) => setMade((keys) => [...keys, key])}
                 />
               </div>
             </div>
@@ -143,18 +133,5 @@ export function CommandWindow({ id: commandId, draft: start, bot, discord, value
         </form>
       </DialogContent>
     </Dialog>
-  );
-}
-
-/** What !cmd takes, because the bot picks its words itself. */
-function CmdHelp({ name }: { name: string }) {
-  const command = `!${name.replace(/^[!/]+/, "") || "cmd"}`;
-  return (
-    <div className="space-y-1 text-sm">
-      <p>Your moderators type this in chat:</p>
-      <p className="text-muted-foreground">{command} add !name what it says</p>
-      <p className="text-muted-foreground">{command} edit !name what it says</p>
-      <p className="text-muted-foreground">{command} remove !name</p>
-    </div>
   );
 }

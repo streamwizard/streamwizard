@@ -28,8 +28,10 @@ export const twitchLookupViewer = defineAction({
   fields: [{ key: "userId", label: "Who", input: "user" }],
   outputs: [
     { key: "name", label: "Their name", type: "string" },
+    { key: "accountAge", label: "Account age", type: "string" },
     { key: "accountAgeDays", label: "Account age (days)", type: "number" },
     { key: "follows", label: "Follows you", type: "boolean" },
+    { key: "followTime", label: "Following for", type: "string" },
     { key: "followDays", label: "Following for (days)", type: "number" },
     { key: "subTier", label: "Sub tier", type: "string", options: TIER_OPTIONS },
     { key: "isSubscriber", label: "Subscribed", type: "boolean" },

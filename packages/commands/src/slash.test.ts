@@ -20,8 +20,5 @@ test("it takes text only when the command does something with it", () => {
   expect(toSlashCommand(command({ names: ["hi"] }))).toEqual({ type: 1, name: "hi", description: "The hi command", options: [] });
   expect(toSlashCommand(command({ names: ["hug"], answer: "{{ event.name }} hugs {{ event.text }}" })).options).toMatchObject([{ name: "text", required: false }]);
   expect(toSlashCommand(command({ names: ["hype"], answer: null, startsWorkflow: true, workflowId: "00000000-0000-4000-8000-000000000001" })).options).toMatchObject([{ name: "text", required: false }]);
-  expect(toSlashCommand(command({ names: ["title"], builtin: "settitle", answer: null }))).toMatchObject({
-    description: "Changes the stream title",
-    options: [{ name: "text", description: "The new title", required: true, max_length: 500 }],
-  });
+  expect(toSlashCommand(command({ builtin: "commands", answer: null })).description).toBe("Shows which commands there are");
 });

@@ -75,7 +75,7 @@ export function StartedByCommands() {
         <Button type="button" variant="outline" className="h-11 flex-1 md:h-9" onClick={() => setAllSettings({})}>
           <SlidersHorizontal aria-hidden /> All settings
         </Button>
-        {edit.id !== null && <CommandMenu item={{ id: edit.id, command: { names: [start.name], builtin: start.builtin, startsWorkflow: true } }} onDeleted={() => dropCommand(key)} />}
+        {edit.id !== null && <CommandMenu item={{ id: edit.id, command: { names: [start.name], builtin: start.builtin, startsWorkflow: true, workflowId } }} onDeleted={() => dropCommand(key)} />}
       </div>
       <Line />
       {allSettings && (

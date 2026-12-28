@@ -49,7 +49,7 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
 | `@repo/client-address` | `clientAddress(headers, peer)`: the address a request came from, behind our proxy and Cloudflare. For rate limits and lockouts; Next apps use `nextClientAddress(headers)`. Never read `CF-Connecting-IP` or `X-Forwarded-For` yourself. |
 | `@repo/work-loop` | `startWorkLoop`: a background loop that waits between passes, can be woken early and stops quickly. |
 | `@repo/workflows` | Workflow step catalog, definition schema and validator, neutral events, conditions, variables, queue contracts ([workflows.md](workflows.md)). |
-| `@repo/commands` | Chat commands for Twitch and Discord together: the settings, the default ones, the values in an answer, who may use one, and running it (an answer or a workflow). Both bots and the Commands page use it. |
+| `@repo/commands` | Chat commands for Twitch and Discord together: the settings, the ready-made ones that say a text, the values in an answer, who may use one, and running it (an answer or a workflow). Both bots and the Commands page use it. |
 | `@repo/user-state` | Per-user widget state service. |
 | `@repo/ws-client` | Server-to-server ws-server clients: HTTP calls into its internal endpoints (broadcast, socket revoke, ingest sessions), signed with `@repo/service-token`, and `ServiceSocket` (`/service-socket`) for reconnecting service sockets. Not a browser WebSocket client. |
 | `@repo/typescript-config` | Shared tsconfig bases. |

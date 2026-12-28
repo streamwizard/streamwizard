@@ -20,7 +20,7 @@ afterEach(() => void Object.assign(initial, { definition: noDefinition, selected
 const starting = (name: string): StartingCommand => ({
   id: name,
   command: CommandSchema.parse({ names: [name], answer: null, startsWorkflow: true, workflowId: THIS }),
-  workflow: { name: "Some workflow", state: "on" },
+  workflow: { name: "Some workflow", state: "on", readyMade: null },
 });
 
 function panel(commands: StartingCommand[]): string {

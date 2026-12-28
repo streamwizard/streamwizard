@@ -361,6 +361,7 @@
       "name": "@repo/workflow-engine",
       "version": "0.0.0",
       "dependencies": {
+        "@repo/commands": "workspace:*",
         "@repo/discord-api": "workspace:*",
         "@repo/discord-message": "workspace:*",
         "@repo/metrics": "workspace:*",

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { MEMBER_OUTPUTS, channelOutputs, SERVER_OUTPUTS } from "./discord-triggers";
 import { filter, SAMPLE_HEAD, SAMPLE_USER, userOutputs } from "./twitch";
-import { defineTrigger, type OutputDef, type StepDef } from "./types";
+import { defineAction, defineTrigger, type OutputDef, type StepDef } from "./types";
 
 /**
  * "Someone uses my command": a command of the Commands page (@repo/commands)
@@ -61,4 +61,23 @@ export const commandUsed = defineTrigger({
   summary: () => "When my command is used",
 });
 
-export const COMMAND_STEPS: readonly StepDef[] = [commandUsed];
+/** `!cmd add !name text`: a mod changes the list from chat. What it may touch is in @repo/commands (edit.ts). */
+export const commandEdit = defineAction({
+  type: "command.edit",
+  kind: "action",
+  provider: "command",
+  label: "Add, change or remove a command",
+  icon: "pencil",
+  help: "Lets your mods do it from chat. They type add !name what it says, edit !name what it says, or remove !name. It only touches commands that say a text.",
+  config: z.object({ text: z.string().trim().min(1).max(500) }),
+  fields: [{ key: "text", label: "What they typed", input: "template", placeholder: "Pick the text after the command" }],
+  outputs: [
+    { key: "result", label: "What happened", type: "string" },
+    { key: "done", label: "It worked", type: "boolean" },
+  ],
+  skippedInTest: "Your commands aren't changed in a test run.",
+  summary: () => "Add, change or remove a command",
+});
+
+export const COMMAND_TRIGGERS: readonly StepDef[] = [commandUsed];
+export const COMMAND_ACTIONS: readonly StepDef[] = [commandEdit];

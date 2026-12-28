@@ -6,44 +6,26 @@ import type { CommandPerson } from "./who";
 
 const NOW = Date.parse("2027-01-01T00:00:00Z");
 let clock = NOW;
-let writes: unknown[][] = [];
 let values: Record<string, unknown> = {};
 let run: ReturnType<typeof createCommandRunner>;
 
 beforeEach(() => {
   clock = NOW;
-  writes = [];
   values = { deaths: 3, points: 10 };
-  Object.assign(twitchSays, { away: false, calls: [], followedAt: {}, moderators: [], vips: [], editors: [], hidden: [], subscribers: [], startedAt: null, title: "Evening stream" });
+  Object.assign(twitchSays, { away: false, calls: [], followedAt: {}, moderators: [], vips: [], editors: [], hidden: [], subscribers: [], startedAt: null });
   const gone = (key: string) => {
     if (!(key in values)) throw Object.assign(new Error("no definition"), { code: "P0002" });
   };
   run = createCommandRunner({
     twitch: () => fakeTwitch,
-    channelValues: {
-      get: async (_user, key) => values[key] ?? null,
-      increment: async (_user, key, by = 1, options) => {
-        writes.push(["channel", key, by, options?.opId]);
-        values[key] = Number(values[key] ?? 0) + by;
-        return { key, value: values[key], updatedAt: "" };
-      },
-    },
-    viewerValues: {
-      get: async (_user, key) => (gone(key), { value: values[key], exists: true }),
-      increment: async (_user, key, viewer, by, options) => {
-        gone(key);
-        writes.push([viewer.id, key, by, options?.opId]);
-        values[key] = Number(values[key]) + by;
-        return { value: values[key], exists: true };
-      },
-    },
-    editCommands: async (_user, text) => `edited: ${text}`,
+    channelValues: { get: async (_user, key) => values[key] ?? null },
+    viewerValues: { get: async (_user, key) => (gone(key), { value: values[key], exists: true }) },
     now: () => clock,
   });
 });
 
 const use = (used: Command, person: CommandPerson, patch: Partial<CommandUse> = {}) =>
-  run({ command: used, all: [used], userId: "user", broadcasterId: STREAMER, person, personId: "me", text: "", useId: "m1", ...patch });
+  run({ command: used, all: [used], userId: "user", broadcasterId: STREAMER, person, personId: "me", text: "", ...patch });
 const said = (text: string) => ({ kind: "answer" as const, text });
 
 test("the same command answers on both platforms, each with its own name", async () => {
@@ -110,17 +92,21 @@ test("a role we may not look up yet doesn't stop somebody with another one, and 
   await expect(use(some, member("8"))).rejects.toThrow("503");
 });
 
-test("not linked: nothing counts and no cooldown starts", async () => {
-  const points = command({ answer: "{{ viewer.points }}", counts: { scope: "viewer", key: "points", by: 5 } });
+test("not linked: no answer, and no cooldown starts", async () => {
+  const points = command({ answer: "{{ viewer.points }}" });
   expect(await use(points, member())).toEqual({ kind: "not_linked" });
-  expect(writes).toEqual([]);
-  expect(await use(points, member("7"))).toEqual(said("15"));
-  expect(writes).toEqual([["7", "points", 5, "command:m1"]]);
+  expect(await use(points, member("7"))).toEqual(said("10"));
 });
 
-test("counting shows the new number, and a value that is gone leaves a gap", async () => {
-  expect(await use(command({ answer: "Deaths: {{ state.deaths }}", counts: { scope: "channel", key: "deaths", by: 1 } }), chatter("7"))).toEqual(said("Deaths: 4"));
-  expect(await use(command({ answer: 'You have {{ viewer.old | "no" }} points', counts: { scope: "viewer", key: "old", by: 1 } }), chatter("7"))).toEqual(said("You have no points"));
+test("a saved value that is gone leaves a gap", async () => {
+  expect(await use(command({ answer: "Deaths: {{ state.deaths }}" }), chatter("7"))).toEqual(said("Deaths: 3"));
+  expect(await use(command({ answer: 'You have {{ viewer.old | "no" }} points' }), chatter("7"))).toEqual(said("You have no points"));
+});
+
+test("Twitch away is an error, never a no", async () => {
+  twitchSays.away = true;
+  await expect(use(command({ discordWho: { everyone: false, twitchRoles: ["vip"] } }), member("7"))).rejects.toThrow("503");
+  await expect(use(command({ activeWhen: "live" }), chatter("7"))).rejects.toThrow("503");
 });
 
 test("the cooldown is for everyone and per person", async () => {
@@ -132,26 +118,9 @@ test("the cooldown is for everyone and per person", async () => {
   expect((await use(both, chatter("8"), { personId: "other" })).kind).toBe("answer");
 });
 
-test("Twitch away is an error, never a no, and the next try works", async () => {
-  const followage = command({ builtin: "followage", answer: null });
-  twitchSays.away = true;
-  await expect(use(followage, member("7"))).rejects.toThrow("503");
-  const vips = command({ discordWho: { everyone: false, twitchRoles: ["vip"] } });
-  await expect(use(vips, member("7"))).rejects.toThrow("503");
-  twitchSays.away = false;
-  twitchSays.followedAt = { "7": "2026-01-01T00:00:00Z" };
-  expect(await use(followage, member("7"))).toEqual(said("Member has followed Streamer for 1 year."));
-});
-
-test("a default command says something else when there is nothing to show", async () => {
-  expect(await use(command({ builtin: "followage", answer: null }), chatter("7"))).toEqual(said("Name7 doesn't follow Streamer yet."));
-  expect(await use(command({ builtin: "uptime", answer: null }), chatter("7"))).toEqual(said("Streamer isn't live right now."));
-});
-
 test("only while live", async () => {
-  const live = command({ activeWhen: "live", counts: { scope: "channel", key: "deaths", by: 1 } });
+  const live = command({ activeWhen: "live" });
   expect(await use(live, chatter("7"))).toEqual({ kind: "not_now", when: "live" });
-  expect(writes).toEqual([]);
   twitchSays.startedAt = "2026-12-31T22:00:00Z";
   clock += 60_000;
   expect((await use(live, chatter("7"))).kind).toBe("answer");
@@ -171,18 +140,6 @@ test("!commands lists what everybody can use on that platform", async () => {
   ];
   expect(await use(list, chatter("7"), { all })).toEqual(said("You can use: !a !twitch"));
   expect(await use(list, member(), { all })).toEqual(said("You can use: !a !mods"));
-});
-
-test("the default commands that do something", async () => {
-  const mod = chatter("7", ["moderator"]);
-  const does = (builtin: Command["builtin"], text: string) =>
-    use(command({ builtin, answer: null, twitchWho: { roles: ["moderator"] }, cooldown: { globalSeconds: 0, userSeconds: 0 } }), mod, { text });
-  expect(await does("settitle", "New title")).toEqual(said("The title is now: New title"));
-  expect(await does("title", "")).toEqual(said("New title"));
-  expect(await does("settitle", "x".repeat(141))).toEqual(said("A title can have 140 characters. This one has 141."));
-  expect(await does("setgame", "just chat")).toEqual(said("The game is now Just Chatting."));
-  expect(await does("setgame", "nothing")).toEqual(said("Twitch doesn't know that game."));
-  expect(await does("cmd", "add !x y")).toEqual(said("edited: add !x y"));
 });
 
 const WORKFLOW = "00000000-0000-4000-8000-000000000001";

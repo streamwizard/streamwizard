@@ -12,6 +12,7 @@
     "check-types": "tsc --noEmit"
   },
   "dependencies": {
+    "@repo/commands": "workspace:*",
     "@repo/discord-api": "workspace:*",
     "@repo/discord-message": "workspace:*",
     "@repo/metrics": "workspace:*",

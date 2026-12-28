@@ -58,7 +58,7 @@ describe("title and category step", () => {
     });
     const result = await channelInfoHandler.run({ config: { title: "Building", category: "minecraft" }, scope, ctx, services });
     expect(updates).toEqual([{ title: "Building", game_id: "2" }]);
-    expect(result).toMatchObject({ ok: true });
+    expect(result).toMatchObject({ ok: true, outputs: { title: "Building", category: "Minecraft" } });
   });
 
   test("an unknown category alone is a skip that names it", async () => {

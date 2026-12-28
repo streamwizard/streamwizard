@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { validateDefinition } from "../definition/validate";
 import { valueKey } from "../catalog/state";
 import { savedValuesUsed } from "../try-it-preview";
+import { READY_MADE, READY_MADE_IDS } from "./ready-made";
 import { getTemplate, WORKFLOW_TEMPLATES } from "./templates";
 
 const PLAYER = "0f6b7a52-3c1d-4e8f-9a2b-6c5d4e3f2a1b";
@@ -52,6 +53,17 @@ describe("workflow templates", () => {
       const flagged = result.issues.map((i) => def.nodes.find((n) => n.id === i.nodeId)?.type);
       expect(result.ok).toBe(!template.needsOverlayPlayer);
       for (const type of flagged) expect(type?.startsWith("overlay.")).toBe(true);
+    }
+  });
+});
+
+describe("ready-made commands", () => {
+  test("each one is valid as it is, and starts with its command", () => {
+    for (const id of READY_MADE_IDS) {
+      const { slug, command, build } = READY_MADE[id];
+      const definition = build({ overlayItemId: null });
+      expect({ id, slug, name: command.name, trigger: definition.nodes[0]?.type }).toEqual({ id, slug: id, name: id, trigger: "command.used" });
+      expect({ id, issues: validateDefinition(definition, { maxSteps: 20 }).issues }).toEqual({ id, issues: [] });
     }
   });
 });

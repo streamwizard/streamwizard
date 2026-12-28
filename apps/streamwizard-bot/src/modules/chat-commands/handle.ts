@@ -1,4 +1,3 @@
-import { createEditCommands } from "@repo/commands/edit";
 import { findCommand, readCommand } from "@repo/commands/match";
 import { type CommandResult, createCommandRunner } from "@repo/commands/run";
 import { type Command, commandsFromRows } from "@repo/commands/schema";
@@ -40,7 +39,6 @@ const run = createCommandRunner({
   twitch: (broadcasterId) => new TwitchApi(broadcasterId),
   channelValues: userStateService,
   viewerValues: viewerStateService,
-  editCommands: createEditCommands(supabase, (userId) => commands.delete(userId)),
 });
 
 function toChatEvent(message: ChannelChatMessageEvent, command: string, args: string): NeutralEventOf<"stream.chat_message"> {
@@ -92,7 +90,6 @@ export async function handleChatCommand(message: ChannelChatMessageEvent, twitch
       person: { platform: "twitch", name: message.chatter_user_name, message: toChatEvent(message, typed.name, typed.text) },
       personId: message.chatter_user_id,
       text: typed.text,
-      useId: message.message_id,
     });
     if (result.kind === "answer" && result.start) {
       const { workflowId, user, cooldown } = result.start;

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { guidSchema } from "@repo/schemas/ids";
 import { deleteWorkflow as deleteWorkflowRow, getWorkflowForEdit, setWorkflowEnabled as setEnabledRow } from "@repo/supabase/queries/workflows/manage";
+import { deleteChatCommand, listChatCommands } from "@repo/supabase/queries/commands/chat-commands";
 import { WorkflowCommandError, WorkflowOnLimitError } from "@repo/supabase/queries/workflows/workflows";
 import { getStep } from "@repo/workflows/catalog/registry";
 import type { ValidatedTrigger } from "@repo/workflows/definition/validate";
@@ -63,8 +64,11 @@ export async function deleteWorkflow(workflowId: string): Promise<{ success: boo
 
   try {
     const trigger = await savedTrigger(ctx, parsed.data);
+    const commands = (await listChatCommands(ctx.supabase, ctx.user.id)).filter((command) => command.workflow_id === parsed.data && command.workflow?.readyMade);
     const found = await deleteWorkflowRow(ctx.supabase, ctx.user.id, parsed.data);
     if (!found) throw new ActionError("That workflow doesn't exist.");
+    // A ready-made command is back to how it started: off, with nothing left of it.
+    await Promise.all(commands.map(({ id }) => deleteChatCommand(ctx.supabase, ctx.user.id, id)));
     await notifyWorkflowChanged(ctx.user.id, parsed.data);
     refreshDiscordTriggers(ctx.user.id, [trigger]);
     await track("workflow_deleted", { workflow_id: parsed.data }, ctx.user);

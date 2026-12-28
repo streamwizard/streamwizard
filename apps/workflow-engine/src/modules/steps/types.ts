@@ -2,6 +2,7 @@ import type { ValueSettings } from "@repo/workflows/definition/value-update";
 import type { z } from "zod";
 import type { OverlayLiveOp, OverlayLiveOpResult } from "@repo/schemas/overlay-live";
 import type { WorkflowOverlayCommand } from "@repo/schemas/workflow-overlay";
+import type { EditCommands } from "@repo/commands/edit";
 import type { ObsCommand, ObsCommandResult } from "@repo/obs-command";
 import type { TwitchApi } from "@repo/twitch-api";
 import type { ActionDef } from "@repo/workflows/catalog/types";
@@ -67,6 +68,8 @@ export type StepServices = {
     change(userId: string, itemId: string, change: OverlayLiveOp, changeId: string): Promise<OverlayLiveOpResult["outcome"]>;
   };
   state: StateServices;
+  /** What somebody typed after `!cmd`, done to the streamer's own commands (@repo/commands). */
+  editCommands: EditCommands;
 };
 
 /** Why the database refused a state write: shown to the streamer, never retried. */

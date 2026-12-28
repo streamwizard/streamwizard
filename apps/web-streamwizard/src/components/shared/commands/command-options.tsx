@@ -1,26 +1,24 @@
 "use client";
 
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger, Button, Input, Label, RadioGroup, RadioGroupItem } from "@repo/ui";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger, Input, Label, RadioGroup, RadioGroupItem } from "@repo/ui";
 import { builtinOf } from "@repo/commands/builtins";
 import { COMMAND_LIMITS, type CommandSettings } from "@repo/commands/schema";
 import type { Audience } from "@repo/workflows/audience/schema";
-import type { KnownValues } from "@repo/workflows/definition/saved-values";
-import { Hash, type LucideIcon, MessagesSquare, Plus, Radio, Tags, TextCursorInput, Timer, UserCheck } from "lucide-react";
+import { type LucideIcon, MessagesSquare, Radio, Tags, TextCursorInput, Timer, UserCheck } from "lucide-react";
 import type { ReactNode } from "react";
 import { AudiencePeople } from "@/components/shared/fields/audience-people";
 import { CooldownField } from "@/components/shared/fields/cooldown-field";
 import { SharedChatSwitch } from "@/components/shared/fields/shared-chat-switch";
-import { aliasesText, cooldownText, countsText, peopleText, sharedChatText, typedName, WHEN_LABELS } from "@/lib/commands/describe";
-import { answerWithCount, type CommandDraft, type DraftErrors } from "@/lib/commands/draft";
+import { aliasesText, cooldownText, peopleText, sharedChatText, typedName, WHEN_LABELS } from "@/lib/commands/describe";
+import type { CommandDraft, DraftErrors } from "@/lib/commands/draft";
 import { AliasesInput } from "./aliases-input";
-import { CountsField } from "./counts-field";
 import { FieldError } from "./field-error";
 
-export type OptionName = "counts" | "cooldown" | "aliases" | "when" | "people" | "sharedChat" | "description";
+export type OptionName = "cooldown" | "aliases" | "when" | "people" | "sharedChat" | "description";
 
 /** The option to open when one of them is wrong. */
 export const optionWithError = (errors: DraftErrors): OptionName | undefined =>
-  (["counts", "aliases", "description"] as const).find((name) => errors[name]);
+  (["aliases", "description"] as const).find((name) => errors[name]);
 
 type OptionProps = { name: OptionName; icon: LucideIcon; title: string; now: string; children: ReactNode };
 
@@ -43,19 +41,16 @@ type CommandOptionsProps = {
   id: string;
   draft: CommandDraft;
   errors: DraftErrors;
-  values: KnownValues;
   hasDiscord: boolean;
   opened: OptionName | "";
   onOpen(name: OptionName | ""): void;
   onChange(patch: Partial<CommandDraft>): void;
   onUpdate(change: (now: CommandDraft) => CommandDraft): void;
-  onNewValue(key: string): void;
 };
 
 /** What most commands do fine without. Each row says how it is now, so nobody has to open it to know. */
-export function CommandOptions({ id, draft, errors, values, hasDiscord, opened, onOpen, onChange, onUpdate, onNewValue }: CommandOptionsProps) {
+export function CommandOptions({ id, draft, errors, hasDiscord, opened, onOpen, onChange, onUpdate }: CommandOptionsProps) {
   const typed = typedName(draft.name) || "command";
-  const withCount = answerWithCount(draft);
   const updateTwitchWho = (change: (now: Audience) => Audience) => onUpdate((now) => ({ ...now, twitchWho: change(now.twitchWho) }));
   return (
     <section className="space-y-3">
@@ -63,16 +58,6 @@ export function CommandOptions({ id, draft, errors, values, hasDiscord, opened, 
         More options <span className="text-muted-foreground font-normal">(you can skip these)</span>
       </h3>
       <Accordion type="single" collapsible value={opened} onValueChange={(name) => onOpen(name as OptionName | "")} className="rounded-lg border">
-        <Option name="counts" icon={Hash} title="Count something" now={countsText(draft.counts, values)}>
-          <Help>A number goes up each time somebody uses this, like a death counter.</Help>
-          <CountsField id={`${id}-counts`} value={draft.counts} values={values} onChange={(counts) => onChange({ counts })} onNewValue={onNewValue} />
-          {withCount !== null && (
-            <Button type="button" variant="outline" size="sm" className="h-11 md:h-8" onClick={() => onChange({ answer: withCount })}>
-              <Plus aria-hidden /> Put the number in the answer
-            </Button>
-          )}
-          <FieldError>{errors.counts}</FieldError>
-        </Option>
         <Option name="cooldown" icon={Timer} title="Cooldown" now={cooldownText(draft.cooldown)}>
           <Help>How long the bot waits before it answers again, so nobody can spam it.</Help>
           <CooldownField id={`${id}-cooldown`} value={draft.cooldown} onChange={(cooldown) => onChange({ cooldown })} />

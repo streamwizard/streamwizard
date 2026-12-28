@@ -4,11 +4,11 @@ import { readPath } from "@repo/workflows/lib/path";
 import { resolveTemplate, type TemplateScope, UnknownVariableError } from "@repo/workflows/variables/resolve";
 import { StepError } from "../types";
 
-/** Resolves a step's text, tagging "Try it" runs so viewers know it's a test. */
-export function stepText(template: string, scope: TemplateScope, test: boolean, maxLength = 500): string {
+/** Resolves a step's text, tagging "Try it" runs so viewers know it's a test. `maxValueLength`: for a step that needs all of what somebody typed. */
+export function stepText(template: string, scope: TemplateScope, test: boolean, maxLength = 500, maxValueLength?: number): string {
   let text: string;
   try {
-    text = resolveTemplate(template, scope, { maxLength: test ? maxLength - TEST_CHAT_TAG.length : maxLength });
+    text = resolveTemplate(template, scope, { maxLength: test ? maxLength - TEST_CHAT_TAG.length : maxLength, maxValueLength });
   } catch (error) {
     if (error instanceof UnknownVariableError) {
       throw new StepError("A value used in this step isn't available for this event.", false, { cause: error });

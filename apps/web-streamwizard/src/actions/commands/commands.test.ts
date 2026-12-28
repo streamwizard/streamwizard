@@ -144,8 +144,8 @@ describe("a name that starts a workflow", () => {
 
 describe("the switch", () => {
   test("puts on a default command that has nothing saved yet", async () => {
-    expect((await switchCommand({ builtin: "uptime", enabled: true })).success).toBe(true);
-    expect(saved).toEqual([{ id: null, values: commandToRow({ ...defaultCommand("uptime"), enabled: true }) }]);
+    expect((await switchCommand({ builtin: "lurk", enabled: true })).success).toBe(true);
+    expect(saved).toEqual([{ id: null, values: commandToRow({ ...defaultCommand("lurk"), enabled: true }) }]);
   });
 
   test("one without a text asks for it", async () => {

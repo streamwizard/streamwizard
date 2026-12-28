@@ -42,12 +42,6 @@ export const WHEN_LABELS: Record<CommandSettings["activeWhen"], string> = {
   offline: "Only while you're offline",
 };
 
-export function countsText(counts: CommandSettings["counts"], values: KnownValues): string {
-  if (!counts) return "Nothing";
-  const label = (counts.scope === "viewer" && values.viewer.find(({ key }) => key === counts.key)?.label) || valueName(counts.key);
-  return `${label} ${counts.by < 0 ? "-" : "+"}${Math.abs(counts.by)}`;
-}
-
 /** "30 seconds", "5 minutes", "1 hour". */
 export function secondsText(seconds: number): string {
   const [count, unit] = seconds > 0 && seconds % 3600 === 0 ? [seconds / 3600, "hour"] : seconds > 0 && seconds % 60 === 0 ? [seconds / 60, "minute"] : [seconds, "second"];
@@ -75,7 +69,7 @@ export type OfferedValue = { path: string; label: string; source: string };
 /** What an answer can have: what the bot knows, what this default command knows on top, and the saved values. */
 export function offeredValues(builtin: CommandSettings["builtin"], values: KnownValues): OfferedValue[] {
   const own = (builtinOf(builtin)?.values ?? []).map(({ path, label }) => ({ path, label, source: "This command" }));
-  const always = COMMAND_VALUES.map(({ path, label, needsTwitchAccount }) => ({ path, label, source: needsTwitchAccount ? "About who uses it, on Twitch" : "Always" }));
+  const always = COMMAND_VALUES.map(({ path, label }) => ({ path, label, source: "Always" }));
   const channel = values.channel.map(({ key }) => ({ path: `state.${key}`, label: valueName(key), source: "Your saved values" }));
   const viewer = values.viewer.map(({ key, label }) => ({ path: `viewer.${key}`, label: label || valueName(key), source: "Saved values of who uses it" }));
   return [...own, ...always, ...channel, ...viewer];

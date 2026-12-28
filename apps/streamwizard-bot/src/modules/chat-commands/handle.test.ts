@@ -9,7 +9,6 @@ let rows: Partial<ChatCommandRow>[] = [];
 let reads = 0;
 let isAway = false;
 const reported: string[] = [];
-const counted: unknown[][] = [];
 const used: unknown[][] = [];
 const started: unknown[] = [];
 let engineTakes = true;
@@ -29,7 +28,7 @@ mock.module("@repo/sentry", () => ({ reportError: (_error: unknown, context: str
 mock.module("@repo/twitch-api", () => ({ TwitchApi: class {}, STREAMWIZARD_BOT_USER_ID: BOT }));
 mock.module("@/functions/trackChatCommand", () => ({ recordChatCommand: (...args: unknown[]) => void used.push(args) }));
 mock.module("@/lib/user-state-service", () => ({
-  userStateService: { get: async () => counted.length, increment: async (...args: unknown[]) => void counted.push(args) },
+  userStateService: { get: async () => 3 },
   viewerStateService: {},
 }));
 
@@ -49,7 +48,6 @@ const row = (patch: Partial<ChatCommandRow>): Partial<ChatCommandRow> => ({
   discord_who: {},
   cooldown: { globalSeconds: 0, userSeconds: 0 },
   active_when: "always",
-  counts: null,
   starts_workflow: false,
   workflow_id: null,
   workflow: null,
@@ -72,7 +70,7 @@ beforeEach(() => {
   reads = 0;
   isAway = false;
   engineTakes = true;
-  for (const list of [reported, counted, used, started]) list.length = 0;
+  for (const list of [reported, used, started]) list.length = 0;
 });
 
 test("answers a command by any of its names, as a reply", async () => {
@@ -112,11 +110,10 @@ test("one that is off, only for Discord, or for somebody else stays quiet", asyn
   expect(await say("!mods", { badges: [{ set_id: "moderator", id: "1", info: "" }] })).toEqual(["Hi Alex"]);
 });
 
-test("a message that comes in twice gets one answer and counts once", async () => {
-  rows = [row({ names: ["death"], answer: "Deaths: {{ state.deaths }}", counts: { scope: "channel", key: "deaths", by: 1 } })];
-  expect(await say("!death", { message_id: "same" })).toEqual(["Deaths: 1"]);
+test("a message that comes in twice gets one answer", async () => {
+  rows = [row({ names: ["death"], answer: "Deaths: {{ state.deaths }}" })];
+  expect(await say("!death", { message_id: "same" })).toEqual(["Deaths: 3"]);
   expect(await say("!death", { message_id: "same" })).toEqual([]);
-  expect(counted).toEqual([["user", "deaths", 1, { opId: "command:same" }]]);
 });
 
 test("a database that is away is reported once, and the next message tries again", async () => {
@@ -130,7 +127,7 @@ test("a database that is away is reported once, and the next message tries again
 
 test("one that starts a workflow hands it in once, and says nothing itself", async () => {
   const workflow_id = "00000000-0000-4000-8000-000000000001";
-  const hype = { names: ["hype"], answer: null, starts_workflow: true, workflow_id, workflow: { name: "Hype", enabled: true, triggerType: "command.used" } };
+  const hype = { names: ["hype"], answer: null, starts_workflow: true, workflow_id, workflow: { name: "Hype", enabled: true, triggerType: "command.used", readyMade: null } };
   rows = [row(hype)];
   expect(await say("!hype let's go", { message_id: "same" })).toEqual([]);
   expect(await say("!hype let's go", { message_id: "same" })).toEqual([]);

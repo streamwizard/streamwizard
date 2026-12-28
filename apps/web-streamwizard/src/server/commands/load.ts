@@ -10,14 +10,16 @@ import { getTwitchScopes } from "@repo/supabase/queries/twitch/scopes";
 import { getUserStates } from "@repo/supabase/queries/users/user-states";
 import { selectViewerStateDefinitions } from "@repo/supabase/queries/users/viewer-states";
 import type { KnownValues } from "@repo/workflows/definition/saved-values";
+import { READY_MADE, READY_MADE_IDS, type ReadyMadeId } from "@repo/workflows/templates/ready-made";
 import type { AuthContext } from "@/lib/auth";
 import { valueKind, viewerKind } from "@/lib/values/kind";
 import type { DiscordOptions } from "@/lib/workflows/discord-choices";
 import { loadStepProducts } from "@/lib/workflows/limits";
 import { loadDiscordOptions } from "@/server/workflows/discord-options";
 import { listWorkflowCommands, type WorkflowCommand } from "./names";
+import { templateCommand } from "./save";
 
-/** A command in the list. `id` null: a default command nobody changed. */
+/** A command in the list. `id` null: a ready-made command nobody changed or switched on. */
 export type CommandItem = {
   id: string | null;
   command: CommandSettings;
@@ -25,6 +27,8 @@ export type CommandItem = {
   workflow: StartedWorkflow | null;
   /** Why it has no "/" in Discord. Null when it has, or isn't there. */
   noSlash: NoSlash | null;
+  /** For a ready-made one that is a workflow: which, and what it does in one line. */
+  readyMade: { id: ReadyMadeId; description: string } | null;
 };
 
 /** One the streamer made, for the builder of the workflow it starts. */
@@ -90,14 +94,24 @@ export async function loadCommandsPage(ctx: AuthContext): Promise<CommandsPageDa
   }
   const inDiscord = workflows.filter(({ platform }) => platform === "discord").map(({ name }) => name);
   const { without } = slashCommands(commands, { taken: new Set(inDiscord), room: Math.max(0, limits.max_commands - inDiscord.length) });
-  const itemOf = ({ id, workflow, ...command }: Command): CommandItem => ({ id, command, workflow, noSlash: without.get(id) ?? null });
+  const itemOf = ({ id, workflow, ...command }: Command): CommandItem => ({ id, command, workflow, noSlash: without.get(id) ?? null, readyMade: null });
+  const readyMade = READY_MADE_IDS.filter((id) => !broken.some(({ workflow }) => workflow?.readyMade === id)).map((id): CommandItem => {
+    const { command, description } = READY_MADE[id];
+    const saved = commands.find(({ workflow }) => workflow?.readyMade === id);
+    const item = saved ? itemOf(saved) : { id: null, command: templateCommand(command, null), workflow: null, noSlash: null };
+    return { ...item, readyMade: { id, description } };
+  });
+  const isReadyMade = new Set(readyMade.map(({ id }) => id));
 
   return {
-    own: commands.filter(({ builtin }) => builtin === null).map(itemOf),
-    defaults: BUILTIN_IDS.filter((id) => !broken.some(({ builtin }) => builtin === id)).map((id) => {
-      const saved = commands.find(({ builtin }) => builtin === id);
-      return saved ? itemOf(saved) : { id: null, command: defaultCommand(id), workflow: null, noSlash: null };
-    }),
+    own: commands.filter(({ id, builtin }) => builtin === null && !isReadyMade.has(id)).map(itemOf),
+    defaults: [
+      ...BUILTIN_IDS.filter((id) => !broken.some(({ builtin }) => builtin === id)).map((id): CommandItem => {
+        const saved = commands.find(({ builtin }) => builtin === id);
+        return saved ? itemOf(saved) : { id: null, command: defaultCommand(id), workflow: null, noSlash: null, readyMade: null };
+      }),
+      ...readyMade,
+    ],
     broken: broken.map(({ id, names }) => ({ id, name: names[0] ?? "" })),
     workflows,
     startable,

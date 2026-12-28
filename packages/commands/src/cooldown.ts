@@ -12,14 +12,13 @@ export function createCooldowns(now?: () => number) {
       { key: id, seconds: cooldown.globalSeconds },
       { key: `${id}:${personId}`, seconds: cooldown.userSeconds },
     ].filter(({ seconds }) => seconds > 0);
-  const isQuiet = (command: Command, personId: string): boolean => keysOf(command, personId).some(({ key }) => quiet.get(key));
 
   return {
-    isQuiet,
     /** True when the command may answer now, and then its cooldown starts. */
     take(command: Command, personId: string): boolean {
-      if (isQuiet(command, personId)) return false;
-      for (const { key, seconds } of keysOf(command, personId)) quiet.set(key, true, { ttlMs: seconds * 1000 });
+      const keys = keysOf(command, personId);
+      if (keys.some(({ key }) => quiet.get(key))) return false;
+      for (const { key, seconds } of keys) quiet.set(key, true, { ttlMs: seconds * 1000 });
       return true;
     },
   };

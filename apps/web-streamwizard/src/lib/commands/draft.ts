@@ -1,6 +1,5 @@
 import { builtinOf } from "@repo/commands/builtins";
 import { answerOf, CommandNameSchema, CommandSchema, type CommandSettings, type StartedWorkflow } from "@repo/commands/schema";
-import { templatePaths } from "@repo/workflows/variables/resolve";
 import { typedName } from "./describe";
 
 /** A command as it is in the window: name and answer as typed. `newAlias` is what is in the box and not in the list yet. */
@@ -10,7 +9,7 @@ export type CommandDraft = Omit<CommandSettings, "names" | "answer"> & { name: s
 export const NEW_WORKFLOW = "00000000-0000-0000-0000-000000000000";
 
 /** Where a problem shows. */
-export type DraftField = "name" | "aliases" | "answer" | "workflowId" | "platforms" | "counts" | "description" | "form";
+export type DraftField = "name" | "aliases" | "answer" | "workflowId" | "platforms" | "description" | "form";
 export type DraftErrors = Partial<Record<DraftField, string>>;
 
 const NEW_COMMAND: CommandSettings = CommandSchema.parse({ names: ["new"], answer: "new" });
@@ -30,14 +29,13 @@ export function toDraft(command: CommandSettings, workflow: StartedWorkflow | nu
 function answerFrom({ builtin: id, answer, startsWorkflow }: CommandDraft): string | null {
   if (startsWorkflow) return null;
   const builtin = builtinOf(id);
-  if (builtin?.fixedAnswer) return null;
   return builtin?.answer && answer.trim() === builtin.answer ? null : answer;
 }
 
 function fieldOf([first, index]: PropertyKey[]): DraftField {
   if (first === "names") return index === 0 ? "name" : "aliases";
   if (first === "onTwitch" || first === "onDiscord") return "platforms";
-  return first === "answer" || first === "workflowId" || first === "counts" || first === "description" ? first : "form";
+  return first === "answer" || first === "workflowId" || first === "description" ? first : "form";
 }
 
 /** With what is still in the box in the list. More than one at once (pasted) is fine too. */
@@ -73,13 +71,6 @@ export function fromDraft(draft: CommandDraft): { command: CommandSettings; erro
   const errors: DraftErrors = {};
   for (const { path, message } of parsed.error.issues) errors[fieldOf(path)] ??= message;
   return { command: null, errors };
-}
-
-/** The answer with the number it counts at the end. Null when it doesn't count, says the number already, or gives no answer. */
-export function answerWithCount({ builtin, answer, counts, startsWorkflow }: CommandDraft): string | null {
-  if (!counts || startsWorkflow || builtinOf(builtin)?.fixedAnswer) return null;
-  const path = `${counts.scope === "viewer" ? "viewer" : "state"}.${counts.key}`;
-  return templatePaths(answer).includes(path) ? null : `${answer.trimEnd()} {{ ${path} }}`.trimStart();
 }
 
 /** Whether a default command works as it is, or first needs the streamer's own text (!socials). */

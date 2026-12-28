@@ -73,6 +73,8 @@ export async function saveWorkflowVersion(
     listensTo: string[];
     /** The overlay items its steps use, so the overlay editor can warn before one is deleted. */
     overlayItemIds: string[];
+    /** The ready-made command a new workflow is for. It doesn't count towards the plan's number of workflows. */
+    readyMade?: string;
   },
 ): Promise<{ workflowId: string; version: number; enabled: boolean }> {
   const { data, error } = await client
@@ -92,6 +94,7 @@ export async function saveWorkflowVersion(
       p_overlay_items: input.overlayItemIds,
       ...(input.expectedVersion === null ? {} : { p_expected_version: input.expectedVersion }),
       ...(input.userId ? { p_user_id: input.userId } : {}),
+      ...(input.readyMade ? { p_ready_made: input.readyMade } : {}),
     })
     .single();
   if (error) throw workflowWriteError(error, "Couldn't save workflow");
