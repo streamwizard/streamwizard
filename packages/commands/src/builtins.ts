@@ -7,7 +7,7 @@ import { EXTRA_VALUES } from "./values";
  * the same id. The id is also in the database, so it never changes.
  */
 
-export const ACTIONS = ["shoutout", "set_title", "set_game", "edit_commands"] as const;
+export const ACTIONS = ["set_title", "set_game", "edit_commands"] as const;
 export type CommandAction = (typeof ACTIONS)[number];
 
 type Builtin = {
@@ -92,16 +92,6 @@ export const BUILTINS = {
     answer: "{{ event.name }} is lurking. Enjoy the stream!",
     who: "everyone",
     twitchOnly: true,
-  },
-  so: {
-    name: "so",
-    description: "Sends people to another streamer",
-    answer: 'Go check out {{ event.target }} at {{ event.target_link }}! They last played {{ event.target_game | "something fun" }}.',
-    who: "moderators",
-    twitchOnly: true,
-    action: "shoutout",
-    takesText: "required",
-    values: [EXTRA_VALUES.target, EXTRA_VALUES.target_link, EXTRA_VALUES.target_game],
   },
   uptime: {
     name: "uptime",

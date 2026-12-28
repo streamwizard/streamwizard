@@ -81,7 +81,6 @@ export const fakeTwitch = {
   },
   search: {
     lookupUser: () => say("user", () => ({ created_at: "2024-01-01T00:00:00Z" })),
-    lookupUserByLogin: (login: string) => say("user", () => (login === "friend" ? { id: "5", login, display_name: "Friend" } : undefined)),
     searchCategories: (text: string) => say("search", () => (text === "nothing" ? [] : [{ id: "9", name: "Just Chatting" }])),
   },
 } as unknown as TwitchApi;

@@ -41,7 +41,7 @@ test("who can use it, once when it is the same on both", () => {
 
 test("the example fills in every value there is", () => {
   const values = { channel: [{ key: "deaths", type: "number" as const }], viewer: [{ key: "points", label: "Points", type: "number" as const }] };
-  for (const id of ["so", "commands", null] as const) {
+  for (const id of ["commands", null] as const) {
     for (const { path } of offeredValues(id, values)) expect([path, exampleOf(`{{ ${path} }}`, id)]).not.toEqual([path, ""]);
   }
   expect(exampleOf("{{ event.name }} died {{ state.deaths }} times", null)).toBe("Alex died 12 times");

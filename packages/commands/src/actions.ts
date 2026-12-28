@@ -21,15 +21,6 @@ export type ActionResult = { values: Record<string, string> } | { say: string };
 
 /** What a default command does before it answers. Throws when Twitch or the database doesn't answer. */
 export const RUN_ACTION: Record<CommandAction, (input: ActionInput) => Promise<ActionResult>> = {
-  async shoutout({ api, text }) {
-    const login = text.split(/\s+/)[0]?.replace(/^@/, "").toLowerCase() ?? "";
-    if (!/^[a-z0-9_]{1,25}$/.test(login)) return { say: "Who is it for? Type their Twitch name after the command." };
-    const user = await api.search.lookupUserByLogin(login);
-    if (!user) return { say: `There's no ${login} on Twitch.` };
-    const channel = await api.channels.getChannelInformation(user.id);
-    return { values: { target: user.display_name, target_link: `twitch.tv/${user.login}`, target_game: channel?.game_name ?? "" } };
-  },
-
   async set_title({ api, twitch, broadcasterId, text }) {
     if (!text) return { say: "Type the new title after the command." };
     if (text.length > TITLE_MAX) return { say: `A title can have ${TITLE_MAX} characters. This one has ${text.length}.` };

@@ -18,8 +18,8 @@ test("an answer never becomes a Twitch command, and has only values the bot know
   expect(problem({ answer: "/ban {{ event.text }}" })).toContain("can't start with /");
   expect(problem({ answer: " .ban me" })).toContain("can't start with /");
   expect(problem({ answer: "{{ event.nope }}" })).toContain("event.nope");
-  expect(problem({ answer: "{{ event.target }}" })).toContain("event.target");
-  expect(problem({ answer: "{{ event.target }}", builtin: "so", onDiscord: false })).toBeUndefined();
+  expect(problem({ answer: "{{ event.commands }}" })).toContain("event.commands");
+  expect(problem({ answer: "{{ event.commands }}", builtin: "commands" })).toBeUndefined();
   expect(problem({ answer: "{{ state.deaths }} {{ viewer.points }} {{ global.random_number }}" })).toBeUndefined();
 });
 

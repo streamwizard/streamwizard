@@ -176,10 +176,7 @@ test("!commands lists what everybody can use on that platform", async () => {
 test("the default commands that do something", async () => {
   const mod = chatter("7", ["moderator"]);
   const does = (builtin: Command["builtin"], text: string) =>
-    use(command({ builtin, answer: null, onDiscord: builtin !== "so", twitchWho: { roles: ["moderator"] }, cooldown: { globalSeconds: 0, userSeconds: 0 } }), mod, { text });
-  expect(await does("so", "@Friend")).toEqual(said("Go check out Friend at twitch.tv/friend! They last played Minecraft."));
-  expect(await does("so", "nobody")).toEqual(said("There's no nobody on Twitch."));
-  expect(await does("so", "")).toEqual(said("Who is it for? Type their Twitch name after the command."));
+    use(command({ builtin, answer: null, twitchWho: { roles: ["moderator"] }, cooldown: { globalSeconds: 0, userSeconds: 0 } }), mod, { text });
   expect(await does("settitle", "New title")).toEqual(said("The title is now: New title"));
   expect(await does("title", "")).toEqual(said("New title"));
   expect(await does("settitle", "x".repeat(141))).toEqual(said("A title can have 140 characters. This one has 141."));
