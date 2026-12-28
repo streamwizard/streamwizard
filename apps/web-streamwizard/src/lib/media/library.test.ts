@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { MediaFolder, UserAsset } from "@/types/media";
 import {
   afterMove,
+  ALL_MEDIA,
   canMove,
   fileExtension,
   folderContents,
@@ -59,6 +60,12 @@ describe("what a folder shows", () => {
     expect(ids(visibleFiles(library, view({ type: "audio", folderId: "intro" })))).toEqual([]);
     expect(ids(visibleFiles(library, view({ type: "more" })))).toEqual(["brand"]);
     expect(visibleFolders(library.folders, view({ type: "audio" }))).toEqual([]);
+  });
+
+  test("all media shows every file, and no folders", () => {
+    expect(ids(visibleFiles(library, view({ folderId: ALL_MEDIA, sort: "name" })))).toEqual(["brand", "horn", "ding", "logo"]);
+    expect(ids(visibleFiles(library, view({ folderId: ALL_MEDIA, type: "more" })))).toEqual(["brand"]);
+    expect(visibleFolders(library.folders, view({ folderId: ALL_MEDIA }))).toEqual([]);
   });
 
   test("sorts by date, name and size", () => {

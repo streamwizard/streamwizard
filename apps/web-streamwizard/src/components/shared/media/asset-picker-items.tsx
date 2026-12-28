@@ -1,11 +1,11 @@
 "use client";
 
-import { Folder } from "lucide-react";
+import { Folder, Images, type LucideIcon } from "lucide-react";
 import { Spinner, cn } from "@repo/ui";
 import { MediaThumb } from "@/components/shared/media/media-thumb";
 import { SoundPreviewButton } from "@/components/shared/media/sound-preview-button";
 import { formatBytes } from "@/lib/format";
-import { KIND_LABELS } from "@/lib/media/library";
+import { ALL_MEDIA, countOf, KIND_LABELS } from "@/lib/media/library";
 import type { MediaFolder, UserAsset } from "@/types/media";
 
 const PRESSABLE = "cursor-pointer rounded-md text-left outline-none transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50";
@@ -22,8 +22,23 @@ function ItemText({ name, details }: { name: string; details: string }) {
   );
 }
 
+function PlaceRow({ Icon, name, details, onOpen }: { Icon: LucideIcon; name: string; details: string; onOpen: () => void }) {
+  return (
+    <li className="flex min-w-0">
+      <button type="button" onClick={onOpen} className={ROW}>
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+          <Icon aria-hidden className="size-5" />
+        </span>
+        <ItemText name={name} details={details} />
+      </button>
+    </li>
+  );
+}
+
 interface PickerFoldersProps {
   folders: MediaFolder[];
+  /** How many files there are in total, to offer them all together first. */
+  total?: number;
   /** Next to each other instead of under each other. */
   grid: boolean;
   detailsOf: (folder: MediaFolder) => string;
@@ -31,18 +46,12 @@ interface PickerFoldersProps {
   className?: string;
 }
 
-export function PickerFolders({ folders, grid, detailsOf, onOpen, className }: PickerFoldersProps) {
+export function PickerFolders({ folders, total, grid, detailsOf, onOpen, className }: PickerFoldersProps) {
   return (
     <ul aria-label="Folders" className={cn(grid && "mb-3 grid grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-3", className)}>
+      {total !== undefined && <PlaceRow Icon={Images} name="All media" details={countOf(total, "file")} onOpen={() => onOpen(ALL_MEDIA)} />}
       {folders.map((folder) => (
-        <li key={folder.id} className="flex min-w-0">
-          <button type="button" onClick={() => onOpen(folder.id)} className={ROW}>
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-              <Folder aria-hidden className="size-5" />
-            </span>
-            <ItemText name={folder.name} details={detailsOf(folder)} />
-          </button>
-        </li>
+        <PlaceRow key={folder.id} Icon={Folder} name={folder.name} details={detailsOf(folder)} onOpen={() => onOpen(folder.id)} />
       ))}
     </ul>
   );

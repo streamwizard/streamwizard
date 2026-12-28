@@ -11,6 +11,14 @@ export interface MediaMove {
   folderIds: string[];
 }
 
+/** The open place that is no folder: every file, whatever folder it is in. Folder ids are UUIDs. */
+export const ALL_MEDIA = "all";
+/** What the top level is called. Its id is null. */
+export const TOP_FOLDER = "Main folder";
+
+/** The folder something new goes in. */
+export const folderForNew = (place: string | null): string | null => (place === ALL_MEDIA ? null : place);
+
 export type MediaType = "all" | "image" | "audio" | "video" | "more";
 
 export const MEDIA_TYPES: ReadonlyArray<{ key: MediaType; label: string; kinds: AssetKind[] }> = [
@@ -126,6 +134,7 @@ function compareFiles(sort: MediaSort): (a: UserAsset, b: UserAsset) => number {
 }
 
 export interface MediaView {
+  /** A folder, null for the top level, or `ALL_MEDIA`. */
   folderId: string | null;
   query: string;
   type: MediaType;
@@ -135,18 +144,19 @@ export interface MediaView {
 /**
  * The files to show. A search looks through the whole library, a type through
  * this folder and everything below it, and without either it is only what is
- * right in this folder.
+ * right in this folder. In `ALL_MEDIA` it is always everything.
  */
 export function visibleFiles(library: Library, view: MediaView): UserAsset[] {
   const needle = view.query.trim().toLowerCase();
   const kinds = kindsOf(view.type);
-  const below = view.folderId ? folderAndBelow(library.folders, view.folderId) : null;
+  const everywhere = view.folderId === ALL_MEDIA;
+  const below = view.folderId && !everywhere ? folderAndBelow(library.folders, view.folderId) : null;
   return library.files
     .filter((file) => {
       if (!kinds.includes(file.kind)) return false;
       if (needle) return file.file_name.toLowerCase().includes(needle);
       if (view.type !== "all") return !below || (file.folder_id !== null && below.has(file.folder_id));
-      return file.folder_id === view.folderId;
+      return everywhere || file.folder_id === view.folderId;
     })
     .sort(compareFiles(view.sort));
 }

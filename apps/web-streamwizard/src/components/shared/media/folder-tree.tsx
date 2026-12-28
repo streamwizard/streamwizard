@@ -2,11 +2,11 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useDraggable } from "@dnd-kit/core";
-import { ChevronRight, Folder, FolderOpen, FolderPlus, ImageIcon } from "lucide-react";
+import { ChevronRight, Folder, FolderOpen, FolderPlus, Images } from "lucide-react";
 import { IconButton, cn } from "@repo/ui";
 import { NewFolderRow } from "@/components/shared/media/new-folder-row";
 import { useFolderDrop } from "@/hooks/media/use-folder-drop";
-import { folderPath, subfolders } from "@/lib/media/library";
+import { ALL_MEDIA, folderPath, subfolders, TOP_FOLDER } from "@/lib/media/library";
 import type { AssetListing, MediaFolder } from "@/types/media";
 
 /** How long something has to hang over a closed folder before it opens. */
@@ -14,7 +14,7 @@ const OPEN_AFTER_MS = 600;
 
 interface TreeProps {
   library: AssetListing;
-  /** The folder that is open. */
+  /** The folder that is open, or `ALL_MEDIA`. */
   current: string | null;
   onOpen: (folderId: string | null) => void;
   /** What is at the end of a folder's row. `newInside` puts the field for a new folder in it. */
@@ -42,8 +42,9 @@ function rowLook(current: boolean, over: boolean): string {
   return cn(ROW, current ? "bg-accent font-medium text-accent-foreground" : "hover:bg-accent/50", over && "bg-accent ring-2 ring-ring");
 }
 
-function FileCount({ library, folderId }: { library: AssetListing; folderId: string | null }) {
-  const count = library.files.filter((file) => file.folder_id === folderId).length;
+const filesIn = (library: AssetListing, folderId: string | null) => library.files.filter((file) => file.folder_id === folderId).length;
+
+function FileCount({ count }: { count: number }) {
   if (count === 0) return null;
   return (
     <span className="ml-auto shrink-0 pl-2 text-xs font-normal text-muted-foreground tabular-nums">
@@ -104,7 +105,7 @@ function FolderRow({ folder, opened, setOpened, onNewFolder, naming, ...tree }: 
           <span className="truncate" title={folder.name}>
             {folder.name}
           </span>
-          <FileCount library={library} folderId={folder.id} />
+          <FileCount count={filesIn(library, folder.id)} />
         </button>
         {actionsOf(folder, () => onNewFolder(folder.id))}
       </div>
@@ -128,7 +129,7 @@ function FolderRow({ folder, opened, setOpened, onNewFolder, naming, ...tree }: 
   );
 }
 
-/** Every folder of the library, one under the other. */
+/** All files together, and then every folder of the library, one under the other. */
 export function FolderTree({ onCreate, ...tree }: FolderTreeProps) {
   const { library, current, onOpen } = tree;
   const { attach, over, fileDrop } = useFolderDrop("tree", null);
@@ -168,8 +169,22 @@ export function FolderTree({ onCreate, ...tree }: FolderTreeProps) {
       />
     );
 
+  const TopIcon = current === null ? FolderOpen : Folder;
   return (
     <nav ref={nav} aria-label="Folders" className="space-y-0.5">
+      <div className={rowLook(current === ALL_MEDIA, false)}>
+        <button
+          type="button"
+          aria-current={current === ALL_MEDIA ? "page" : undefined}
+          onClick={() => onOpen(ALL_MEDIA)}
+          // As wide as the names with a button behind them, so the counts line up.
+          className={cn(NAME, "mr-8 pl-2")}
+        >
+          <Images aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+          All media
+          <FileCount count={library.files.length} />
+        </button>
+      </div>
       <div ref={attach} {...fileDrop} className={rowLook(current === null, over)}>
         <button
           type="button"
@@ -178,11 +193,11 @@ export function FolderTree({ onCreate, ...tree }: FolderTreeProps) {
           onClick={() => onOpen(null)}
           className={cn(NAME, "pl-2")}
         >
-          <ImageIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-          Media
-          <FileCount library={library} folderId={null} />
+          <TopIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+          {TOP_FOLDER}
+          <FileCount count={filesIn(library, null)} />
         </button>
-        <IconButton variant="ghost" label="New folder in Media" className="shrink-0" onClick={() => startNaming(null)}>
+        <IconButton variant="ghost" label={`New folder in ${TOP_FOLDER}`} className="shrink-0" onClick={() => startNaming(null)}>
           <FolderPlus />
         </IconButton>
       </div>

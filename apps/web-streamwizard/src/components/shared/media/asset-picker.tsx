@@ -16,7 +16,7 @@ import { FolderDropContext, hasFiles } from "@/hooks/media/use-folder-drop";
 import { useMediaUploads } from "@/hooks/media/use-media-uploads";
 import { requestOrFail } from "@/lib/actions/guard-request";
 import type { AssetKind } from "@/lib/media/asset-mime";
-import { folderContents, folderPathName, visibleFiles, visibleFolders, type MediaSort, type MediaType } from "@/lib/media/library";
+import { ALL_MEDIA, folderContents, folderForNew, folderPathName, visibleFiles, visibleFolders, type MediaSort, type MediaType } from "@/lib/media/library";
 import { filesFromDrop, type PickedFile } from "@/lib/media/media-upload";
 import type { AssetListing, UserAsset } from "@/types/media";
 
@@ -74,7 +74,7 @@ export function AssetPicker({ listing, onListing, onSelect, kindFilter, prepare,
 
   // Only what can be picked here, so a folder's count is what you find in it.
   const library = { ...listing, files: listing.files.filter((file) => !kindFilter || kindFilter.includes(file.kind)) };
-  const folderId = listing.folders.some((folder) => folder.id === openFolder) ? openFolder : null;
+  const folderId = openFolder === ALL_MEDIA || listing.folders.some((folder) => folder.id === openFolder) ? openFolder : null;
   const view = { folderId, query, type, sort };
   const files = visibleFiles(library, view);
   const folders = visibleFolders(library.folders, view);
@@ -90,11 +90,11 @@ export function AssetPicker({ listing, onListing, onSelect, kindFilter, prepare,
   }, []);
 
   const placeOf = (parentId: string | null) => {
-    const place = searching || type !== "all" ? folderPathName(library.folders, parentId) : "";
+    const place = searching || type !== "all" || folderId === ALL_MEDIA ? folderPathName(library.folders, parentId) : "";
     return place && ` in ${place}`;
   };
 
-  const add = (picked: PickedFile[], target = folderId) => {
+  const add = (picked: PickedFile[], target = folderForNew(folderId)) => {
     setProblem(null);
     upload(picked, target, { prepare, onUploaded: pick });
   };
@@ -129,7 +129,7 @@ export function AssetPicker({ listing, onListing, onSelect, kindFilter, prepare,
       onDrop={(event) => {
         if (!hasFiles(event) || event.isDefaultPrevented()) return;
         event.preventDefault();
-        dropFiles(event.dataTransfer, folderId);
+        dropFiles(event.dataTransfer, folderForNew(folderId));
       }}
     >
       <MediaToolbar
@@ -150,12 +150,14 @@ export function AssetPicker({ listing, onListing, onSelect, kindFilter, prepare,
               current={folderId}
               onOpen={goTo}
               onCreate={createFolder}
-              // Only at the open folder, or every row has the same button.
+              // Only at the open folder, or every row has the same button. The rest keep its room, so the counts line up.
               actionsOf={(folder, newInside) =>
-                folder.id === folderId && (
+                folder.id === folderId ? (
                   <IconButton variant="ghost" label={`New folder in ${folder.name}`} className="shrink-0" onClick={newInside}>
                     <FolderPlus />
                   </IconButton>
+                ) : (
+                  <span className="w-8 shrink-0" />
                 )
               }
             />
@@ -165,7 +167,7 @@ export function AssetPicker({ listing, onListing, onSelect, kindFilter, prepare,
               {searching ? (
                 <h3 className="flex h-11 items-center text-sm font-medium md:h-8">Results from all folders</h3>
               ) : (
-                <FolderPath folders={library.folders} folderId={folderId} onOpen={goTo} />
+                <FolderPath folders={library.folders} folderId={folderId} onOpen={goTo} besideTree="md:hidden" />
               )}
               <StorageUse listing={listing} />
             </div>
@@ -179,6 +181,7 @@ export function AssetPicker({ listing, onListing, onSelect, kindFilter, prepare,
               {folders.length > 0 && (
                 <PickerFolders
                   folders={folders}
+                  total={folderId === null && !searching ? library.files.length : undefined}
                   grid={grid}
                   detailsOf={(folder) => folderContents(library, folder.id) + placeOf(folder.parent_folder_id)}
                   onOpen={goTo}

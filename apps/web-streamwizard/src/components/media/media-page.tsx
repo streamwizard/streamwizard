@@ -25,7 +25,7 @@ import { usePageFileDrop } from "@/hooks/media/use-page-file-drop";
 import { useReturnFocus } from "@/hooks/media/use-return-focus";
 import { useActionTransition } from "@/hooks/use-action-transition";
 import { downloadMedia } from "@/lib/media/download-media";
-import { folderPathName, visibleFiles, visibleFolders, type MediaMove, type MediaType } from "@/lib/media/library";
+import { ALL_MEDIA, folderForNew, folderPathName, TOP_FOLDER, visibleFiles, visibleFolders, type MediaMove, type MediaType } from "@/lib/media/library";
 import { mediaDisplay, mediaLayout, mediaSort } from "@/lib/media/library-preferences";
 import { filesFromDrop, type PickedFile } from "@/lib/media/media-upload";
 import type { AssetListing, UserAsset } from "@/types/media";
@@ -90,7 +90,8 @@ function Library({ library, listing }: { library: ReturnType<typeof useMediaLibr
   const sort = useSyncExternalStore(mediaSort.subscribe, mediaSort.read, () => "newest" as const);
   const asked = useSearchParams()?.get(FOLDER_PARAM) ?? null;
   // An old link to a folder that is gone shows the top level.
-  const folderId = listing.folders.some((folder) => folder.id === asked) ? asked : null;
+  const folderId = asked === ALL_MEDIA || listing.folders.some((folder) => folder.id === asked) ? asked : null;
+  const newGoesTo = folderForNew(folderId);
 
   const [query, setQuery] = useState("");
   const [type, setType] = useState<MediaType>("all");
@@ -109,7 +110,7 @@ function Library({ library, listing }: { library: ReturnType<typeof useMediaLibr
   const selected = new Set(selectedFiles.map((file) => file.id));
 
   const placeOf = (file: UserAsset) =>
-    (searching || type !== "all") && file.folder_id !== folderId ? folderPathName(listing.folders, file.folder_id) : "";
+    (searching || type !== "all" || folderId === ALL_MEDIA) && file.folder_id !== folderId ? folderPathName(listing.folders, file.folder_id) : "";
 
   const actions: MediaActions = {
     openFolder: (id) => {
@@ -147,10 +148,10 @@ function Library({ library, listing }: { library: ReturnType<typeof useMediaLibr
     setPicked(new Set());
     const error = await library.move(what, targetId);
     if (error) toast.error(error);
-    else toast.success(`Moved ${name} to ${folderPathName(listing.folders, targetId) || "Media"}`);
+    else toast.success(`Moved ${name} to ${folderPathName(listing.folders, targetId) || TOP_FOLDER}`);
   };
 
-  const uploadHere = (incoming: PickedFile[]) => upload(incoming, folderId);
+  const uploadHere = (incoming: PickedFile[]) => upload(incoming, newGoesTo);
   const dropFiles = (dataTransfer: DataTransfer, target: string | null) => {
     // The browser empties the drop once the event is over, so this starts right away.
     void filesFromDrop(dataTransfer).then(
@@ -158,7 +159,7 @@ function Library({ library, listing }: { library: ReturnType<typeof useMediaLibr
       () => toast.error("Your browser couldn't read that. Try the upload button."),
     );
   };
-  const filesOver = usePageFileDrop((dataTransfer) => dropFiles(dataTransfer, folderId));
+  const filesOver = usePageFileDrop((dataTransfer) => dropFiles(dataTransfer, newGoesTo));
 
   const hasTree = layout === "sidebar";
   const nothingYet = listing.files.length === 0 && listing.folders.length === 0;
@@ -171,7 +172,7 @@ function Library({ library, listing }: { library: ReturnType<typeof useMediaLibr
       <MediaDrag library={listing} selected={selected} onMove={move} onFiles={dropFiles}>
         <div className="space-y-6">
           <PageHeader>
-            <Button variant="outline" className="h-11 md:h-9" onClick={() => actions.ask({ kind: "new-folder", parentId: folderId })}>
+            <Button variant="outline" className="h-11 md:h-9" onClick={() => actions.ask({ kind: "new-folder", parentId: newGoesTo })}>
               <FolderPlus /> New folder
             </Button>
             <UploadButton folders onPick={uploadHere} />
@@ -216,7 +217,7 @@ function Library({ library, listing }: { library: ReturnType<typeof useMediaLibr
                 {searching ? (
                   <h2 className="flex h-11 items-center text-sm font-medium md:h-8">Results from all folders</h2>
                 ) : (
-                  <FolderPath folders={listing.folders} folderId={folderId} onOpen={actions.openFolder} />
+                  <FolderPath folders={listing.folders} folderId={folderId} onOpen={actions.openFolder} besideTree={hasTree ? "lg:hidden" : undefined} />
                 )}
                 {filesOver ? (
                   <p className="flex items-center gap-2 text-sm font-medium">
@@ -227,7 +228,7 @@ function Library({ library, listing }: { library: ReturnType<typeof useMediaLibr
                 )}
               </div>
               {progress && <UploadLine progress={progress} />}
-              <FolderCards folders={folders} library={listing} showPlace={searching} className={cardsClass} />
+              <FolderCards folders={folders} library={listing} found={searching} withAll={folderId === null && !searching} className={cardsClass} />
               {files.length > 0 && <MediaFiles files={files} display={display} selected={selected} placeOf={placeOf} />}
               {nothingToShow && !progress && (
                 <div className={folders.length > 0 ? "max-lg:hidden" : undefined}>
