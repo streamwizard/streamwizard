@@ -7319,10 +7319,43 @@ export type Database = {
         }
         Relationships: []
       }
+      user_asset_folders: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+          parent_folder_id: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          name: string
+          parent_folder_id?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
+          parent_folder_id?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_asset_folders_parent_folder_id_user_id_fkey"
+            columns: ["parent_folder_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "user_asset_folders"
+            referencedColumns: ["id", "user_id"]
+          },
+        ]
+      }
       user_assets: {
         Row: {
           created_at: string
           file_name: string
+          folder_id: string | null
           id: string
           key: string
           kind: string
@@ -7334,6 +7367,7 @@ export type Database = {
         Insert: {
           created_at?: string
           file_name: string
+          folder_id?: string | null
           id?: string
           key: string
           kind: string
@@ -7345,6 +7379,7 @@ export type Database = {
         Update: {
           created_at?: string
           file_name?: string
+          folder_id?: string | null
           id?: string
           key?: string
           kind?: string
@@ -7353,7 +7388,15 @@ export type Database = {
           status?: string
           user_id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "user_assets_folder_id_user_id_fkey"
+            columns: ["folder_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "user_asset_folders"
+            referencedColumns: ["id", "user_id"]
+          },
+        ]
       }
       user_preferences: {
         Row: {
@@ -9004,6 +9047,10 @@ export type Database = {
         Returns: boolean
       }
       delete_own_reader_comment: { Args: { p_id: string }; Returns: boolean }
+      delete_user_asset_folder: {
+        Args: { p_folder_id: string; p_user_id: string }
+        Returns: boolean
+      }
       delete_user_data: {
         Args: {
           p_actor_user_id?: string
