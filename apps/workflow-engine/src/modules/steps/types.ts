@@ -4,6 +4,7 @@ import type { OverlayLiveOp, OverlayLiveOpResult } from "@repo/schemas/overlay-l
 import type { WorkflowOverlayCommand } from "@repo/schemas/workflow-overlay";
 import type { EditCommands } from "@repo/commands/edit";
 import type { ObsCommand, ObsCommandResult } from "@repo/obs-command";
+import type { Quote, QuoteValues } from "@repo/supabase/queries/quotes/quotes";
 import type { TwitchApi } from "@repo/twitch-api";
 import type { DiscordAnswerTo } from "@repo/workflows/command-answer";
 import type { ActionDef } from "@repo/workflows/catalog/types";
@@ -86,6 +87,14 @@ export type StepServices = {
   state: StateServices;
   /** What somebody typed after `!cmd`, done to the streamer's own commands (@repo/commands). */
   editCommands: EditCommands;
+  /** The streamer's quotes. `key` makes a quote land once when the step is retried. */
+  quotes: {
+    get(userId: string, number: number): Promise<Quote | null>;
+    /** With `search` in its text, or any of them when it's empty. */
+    random(userId: string, search: string): Promise<Quote | null>;
+    add(userId: string, values: QuoteValues, key: string): Promise<Quote | "full">;
+    remove(userId: string, number: number): Promise<boolean>;
+  };
 };
 
 /** Why the database refused a state write: shown to the streamer, never retried. */

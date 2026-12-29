@@ -40,6 +40,8 @@ describe("resolveTemplate", () => {
     expect(resolveTemplate("{{ event.text }}", scope)).toBe("line1 line2");
     const long = { event: { name: "x".repeat(300) } };
     expect(resolveTemplate("{{ event.name }}", long)).toHaveLength(200);
+    // A quote an earlier step looked up stays whole.
+    expect(resolveTemplate("{{ steps.first.text }}", { event: {}, steps: { first: { text: "x".repeat(450) } } })).toHaveLength(400);
     expect(resolveTemplate("{{ event.name }}{{ event.name }}{{ event.name }}", long, { maxLength: 500 })).toHaveLength(500);
   });
 

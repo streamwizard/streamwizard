@@ -13,8 +13,8 @@ export type TemplateOptions = { overlayItemId: string | null };
 
 export type TemplateValue = { scope: "channel" | "viewer"; name: string; kind: "number" | "text" | "boolean" };
 
-/** The command that starts it, made on the Commands page. For Twitch chat: the streamer can switch Discord on there. */
-export type TemplateCommand = { name: string; who: "everyone" | "moderator"; cooldown: Cooldown };
+/** The command that starts it, made on the Commands page. Without `onDiscord` it is for Twitch chat only, until the streamer switches Discord on there. */
+export type TemplateCommand = { name: string; who: "everyone" | "moderator"; cooldown: Cooldown; onDiscord?: boolean };
 
 export type WorkflowTemplate = {
   slug: string;

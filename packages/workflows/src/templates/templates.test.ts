@@ -3,6 +3,7 @@ import { choosePath, type WorkflowPath } from "../conditions/paths";
 import { validateDefinition } from "../definition/validate";
 import { valueKey } from "../catalog/state";
 import { savedValuesUsed } from "../try-it-preview";
+import { resolveTemplate } from "../variables/resolve";
 import { READY_MADE, READY_MADE_IDS } from "./ready-made";
 import { getTemplate, WORKFLOW_TEMPLATES } from "./templates";
 
@@ -66,6 +67,15 @@ describe("ready-made commands", () => {
       expect({ id, slug, name: command.name, trigger: definition.nodes[0]?.type }).toEqual({ id, slug: id, name: id, trigger: "command.used" });
       expect({ id, issues: validateDefinition(definition, { maxSteps: 20 }).issues }).toEqual({ id, issues: [] });
     }
+  });
+
+  test("!quote says all of it, with the game only when there is one", () => {
+    const { nodes } = READY_MADE.quote.build({ overlayItemId: null });
+    const { message } = nodes.find((node) => node.id === "done")!.config as { message: string };
+    const say = (gameAndDate: string) => resolveTemplate(message, { event: {}, steps: { first: { number: 12, text: "I'm not lost", gameAndDate } } });
+    expect(say("Minecraft | 29 Dec 2026")).toBe(`#12: "I'm not lost" | Minecraft | 29 Dec 2026`);
+    expect(say("29 Dec 2026")).toBe(`#12: "I'm not lost" | 29 Dec 2026`);
+    expect(READY_MADE_IDS.filter((id) => READY_MADE[id].command.onDiscord)).toEqual(["quote"]);
   });
 
   test("!cmd takes the path of its first word, and explains itself for any other", () => {

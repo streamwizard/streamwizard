@@ -44,6 +44,7 @@ import { createMaintenanceWorker, scheduleMaintenance } from "@/modules/maintena
 import { runScheduleTick } from "@/modules/schedules/tick";
 import { claimTimeout, keepWaitingJob, resumeWaitingRuns, type WaitDeps } from "@/modules/waits/waits";
 import { consumeWorkflowWait, createWorkflowWait, listOpenWorkflowWaits } from "@repo/supabase/queries/workflows/waits";
+import { addQuote, deleteQuote, getQuote, getRandomQuote } from "@repo/supabase/queries/quotes/quotes";
 import { createExecutor } from "@/modules/runs/executor";
 import { createStepsWorker } from "@/modules/runs/worker";
 import { createCheckedDefinitions } from "@/modules/definitions/checked";
@@ -190,6 +191,12 @@ export function createApp() {
       editCommands: createEditCommands(supabase, (userId) => {
         pushCommandsChanged(userId, {}).catch((error) => reportError(error, "commands.notify-changed", { userId }));
       }),
+      quotes: {
+        get: (userId, number) => getQuote(supabase, userId, number),
+        random: (userId, search) => getRandomQuote(supabase, userId, search),
+        add: (userId, values, key) => addQuote(supabase, userId, values, Bun.randomUUIDv5(`quote:${key}`, RUN_ID_NAMESPACE)),
+        remove: (userId, number) => deleteQuote(supabase, userId, { number }),
+      },
     },
   });
 

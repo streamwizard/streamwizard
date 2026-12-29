@@ -1,8 +1,9 @@
 import { z } from "zod";
-import { pathEdgeKind, type WorkflowDefinition } from "../definition/schema";
+import type { WorkflowDefinition } from "../definition/schema";
 import { MEMBER_OUTPUTS, channelOutputs, SERVER_OUTPUTS } from "./discord-triggers";
 import { filter, SAMPLE_HEAD, SAMPLE_USER, userOutputs } from "./twitch";
-import { defineAction, defineTrigger, type OutputDef, type StepBranch, type StepDef } from "./types";
+import { defineAction, defineTrigger, type OutputDef, type StepDef } from "./types";
+import { ways } from "./ways";
 
 /**
  * "Someone uses my command": a command of the Commands page (@repo/commands)
@@ -101,12 +102,6 @@ const edits = {
   outputs: [{ key: "name", label: "Command", type: "string" }],
   skippedInTest: "Your commands aren't changed in a test run.",
 } as const;
-
-/** By outcome (`EditResult`): the first is the one where it worked. */
-const ways = (labels: Record<string, string>) => {
-  const list: readonly StepBranch[] = Object.entries(labels).map(([outcome, label]) => ({ kind: pathEdgeKind(outcome), label }));
-  return () => list;
-};
 
 export const commandAdd = defineAction({
   ...edits,

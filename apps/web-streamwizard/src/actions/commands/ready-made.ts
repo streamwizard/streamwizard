@@ -51,7 +51,7 @@ export async function makeReadyMade(input: { id: string; enabled: boolean; timeZ
     const template = READY_MADE[parsed.data.id];
     const existing = await getReadyMadeWorkflow(ctx.supabase, ctx.user.id, template.slug);
     const workflowId = existing ? await repair(ctx, existing, template) : await make(ctx, template, parsed.data.timeZone);
-    revalidatePath("/dashboard/commands");
+    revalidatePath("/dashboard/commands", "layout");
     revalidatePath("/dashboard/workflows");
     return { ...(parsed.data.enabled ? await setWorkflowEnabled(workflowId, true) : { success: true, error: null }), workflowId };
   } catch (error) {

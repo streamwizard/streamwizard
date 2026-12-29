@@ -1,3 +1,4 @@
+import { QUOTE_LIMITS } from "@repo/schemas/quotes";
 import { cutText } from "../lib/text";
 
 /**
@@ -18,7 +19,7 @@ export const GLOBAL_VARIABLES = ["random_number", "date", "time", "weekday"] as 
 export type GlobalVariable = (typeof GLOBAL_VARIABLES)[number];
 
 export type ResolveOptions = {
-  /** Cap for one inserted value. Default 200. */
+  /** Cap for one inserted value. Default 200, and 400 for one of an earlier step: a quote is that long. */
   maxValueLength?: number;
   /** Cap for the whole result (Twitch chat allows 500). Default 500. */
   maxLength?: number;
@@ -160,9 +161,9 @@ const EMPTY_BEFORE_PUNCTUATION = /[ \t]*\u0000[ \t\u0000]*(?=[,.!?]+(?:\s|$))/g;
  * UnknownVariableError for a path the scope doesn't have.
  */
 export function resolveTemplate(template: string, scope: TemplateScope, options: ResolveOptions = {}): string {
-  const maxValueLength = options.maxValueLength ?? 200;
   const maxLength = options.maxLength ?? 500;
   const out = template.replaceAll(EMPTY, "").replace(TOKEN, (_match, path: string, fallback: string | undefined) => {
+    const maxValueLength = options.maxValueLength ?? (path.startsWith("steps.") ? QUOTE_LIMITS.text : 200);
     const text = toText(lookup(path, scope, options), path, maxValueLength, options.plainBooleans);
     return text || (fallback ?? "").trim() || EMPTY;
   });

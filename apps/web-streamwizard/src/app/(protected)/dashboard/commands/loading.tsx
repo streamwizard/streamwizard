@@ -2,7 +2,7 @@ import { Skeleton } from "@repo/ui/components/ui/skeleton";
 
 export default function Loading() {
   return (
-    <div className="mx-auto w-full max-w-7xl space-y-8" role="status" aria-label="Loading your commands">
+    <div className="space-y-8" role="status" aria-label="Loading your commands">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-2">
           <Skeleton className="h-8 w-40" />

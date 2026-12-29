@@ -30,9 +30,9 @@ export async function saveCheckedCommand(ctx: AuthContext, id: string | null, co
   return saved.id;
 }
 
-/** The command of a template as it starts: in Twitch chat only. Off while it has no workflow. */
-export const templateCommand = ({ name, who, cooldown }: TemplateCommand, workflowId: string | null): CommandSettings =>
-  CommandSchema.parse({ names: [name], answer: null, startsWorkflow: true, workflowId, enabled: workflowId !== null, onDiscord: false, ...whoFor(who), cooldown });
+/** The command of a template as it starts. Off while it has no workflow. */
+export const templateCommand = ({ name, who, cooldown, onDiscord = false }: TemplateCommand, workflowId: string | null): CommandSettings =>
+  CommandSchema.parse({ names: [name], answer: null, startsWorkflow: true, workflowId, enabled: workflowId !== null, onDiscord, ...whoFor(who), cooldown });
 
 /**
  * Makes the command that starts a workflow made from a template. One that is

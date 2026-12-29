@@ -24,7 +24,8 @@ const NO_WORKFLOW = "That workflow is gone, or something else starts it now. Pic
 
 async function changed(userId: string): Promise<Result> {
   await notifyCommandsChanged(userId);
-  revalidatePath(PATH);
+  // With the Quotes tab, which has switches too.
+  revalidatePath(PATH, "layout");
   // The builder shows the commands that start a workflow.
   revalidatePath("/dashboard/workflows/[id]", "page");
   return { success: true, error: null };
