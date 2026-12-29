@@ -50,6 +50,14 @@ describe("events from a Discord server", () => {
     expect(long.data.text.length).toBe(COMMAND_TEXT_MAX);
   });
 
+  test("what the bot knew about the member goes along, and an event from before that is still valid", () => {
+    const member = { ...e.member, roles: [{ id: role.id, name: "x".repeat(300) }], joinedAt: "2026-01-01T00:00:00.000Z", accountCreatedAt: "2020-01-01T00:00:00.000Z", isBoosting: true };
+    const event = memberJoined({ ...e, member });
+    expect(NeutralEventSchema.parse(event)).toEqual(event);
+    expect(event.data.member).toEqual({ ...member, roles: [{ id: role.id, name: "x".repeat(100) }] });
+    expect(NeutralEventSchema.parse(memberJoined(e)).data).toEqual({ server: e.server, member: e.member });
+  });
+
   test("a member is never taken for a Twitch viewer; linking their accounts is the one event with both", () => {
     for (const event of EVENTS) {
       expect(eventMember(event)).toEqual(e.member);

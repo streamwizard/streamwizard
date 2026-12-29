@@ -1,14 +1,15 @@
-import type { APIGuildMember, Guild } from "discord.js";
+import type { Guild } from "discord.js";
 import { supabase } from "@repo/supabase";
 import { findOwnRoleChanges } from "@repo/supabase/queries/discord/servers/role-marks";
 import { roleChanged } from "@repo/workflows/events/discord";
+import type { DiscordMember } from "@repo/workflows/events/types";
 import { atMost } from "@/lib/at-most";
 import { memberPages } from "@/modules/members/member-list";
 import { getServerAccess, readServerAccess } from "@/modules/servers/access";
 import { handIn, inBackground, reportWorkflowError } from "./hand-in";
 import { serverMay } from "./limits";
 import { freshTriggers, knownTriggers, triggersIn, type LiveTriggers } from "./live-triggers";
-import { nameOf } from "./names";
+import { sentMember } from "./member-facts";
 import { RoleHolders, type RoleChange } from "./role-holders";
 import { workflowServer, type WorkflowServer } from "./server";
 
@@ -80,7 +81,7 @@ export const serversToWatchAgain = (): string[] => [...tryAgainAt].filter(([, at
 export const rolesNow = (guildId: string, memberId: string, roleIds: readonly string[]): void => watched.get(guildId)?.set(memberId, roleIds);
 
 /** `member` as Discord sends it after any change to them. `late`: it happened while the connection was gone. */
-export function memberChanged(guildId: string, member: Pick<APIGuildMember, "user" | "roles" | "nick">, late: boolean): void {
+export function memberChanged(guildId: string, member: Parameters<typeof sentMember>[1], late: boolean): void {
   const changes = watched.get(guildId)?.update(member.user.id, member.roles) ?? [];
   if (changes.length === 0 || member.user.bot) return;
   const at = new Date();
@@ -89,11 +90,11 @@ export function memberChanged(guildId: string, member: Pick<APIGuildMember, "use
     if (!server) return;
     const triggers = await knownTriggers();
     const wanted = changes.filter((change) => workflowsFor(server, triggers, change) && serverMay(guildId, changeOf[change.change]));
-    if (wanted.length > 0) await handInChanges(server, { id: member.user.id, name: nameOf(member) }, wanted, at, late);
+    if (wanted.length > 0) await handInChanges(server, sentMember(server.guild, member), wanted, at, late);
   });
 }
 
-async function handInChanges(server: WorkflowServer, member: { id: string; name: string }, changes: readonly RoleChange[], at: Date, late: boolean): Promise<void> {
+async function handInChanges(server: WorkflowServer, member: DiscordMember, changes: readonly RoleChange[], at: Date, late: boolean): Promise<void> {
   const { guild, broadcasterId } = server;
   // What we changed ourselves never starts a workflow: it could be the change a
   // workflow made. A failed read throws, and then nothing starts either.

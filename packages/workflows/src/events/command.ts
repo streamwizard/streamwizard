@@ -1,6 +1,7 @@
 import type { Cooldown } from "../audience/schema";
 import { cutText } from "../lib/text";
-import { COMMAND_TEXT_MAX, type DiscordRef, type NeutralEventOf, type UserRef } from "./types";
+import { memberRef, named } from "./discord-refs";
+import { COMMAND_TEXT_MAX, type DiscordMember, type DiscordRef, type NeutralEventOf, type UserRef } from "./types";
 
 type Used = {
   /** The one workflow this command starts. */
@@ -21,7 +22,7 @@ type Used = {
       platform: "discord";
       /** The Twitch account they connected. */
       user: UserRef | null;
-      member: DiscordRef;
+      member: DiscordMember;
       channel: DiscordRef;
       server: DiscordRef;
     }
@@ -32,9 +33,6 @@ function wordsOf(text: string) {
   const [, firstWord = "", secondWord = "", afterSecondWord = ""] = /^(\S*)\s*(\S*)\s*([\s\S]*)$/.exec(text) ?? [];
   return { firstWord, secondWord, afterSecondWord };
 }
-
-const NAME_MAX = 100;
-const named = ({ id, name }: DiscordRef): DiscordRef => ({ id, name: cutText(name, NAME_MAX) });
 
 /** What a bot hands in when somebody used a command that starts a workflow, once it knows that they may. */
 export function commandUsed(use: Used): NeutralEventOf<"command.used"> {
@@ -53,10 +51,10 @@ export function commandUsed(use: Used): NeutralEventOf<"command.used"> {
       command: use.command,
       text,
       ...wordsOf(text),
-      name: inDiscord ? cutText(use.member.name, NAME_MAX) : use.user.name,
+      name: inDiscord ? memberRef(use.member).name : use.user.name,
       user: use.user,
       messageId: inDiscord ? null : use.useId,
-      member: inDiscord ? named(use.member) : null,
+      member: inDiscord ? memberRef(use.member) : null,
       channel: inDiscord ? named(use.channel) : null,
       server: inDiscord ? named(use.server) : null,
       cooldown: use.cooldown,

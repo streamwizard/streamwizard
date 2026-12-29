@@ -9,6 +9,7 @@ import { createUserStateService } from "@repo/user-state";
 import { createViewerStateService } from "@repo/user-state/viewer";
 import { commandUsed } from "@repo/workflows/events/command";
 import type { DiscordRef, NeutralEventOf } from "@repo/workflows/events/types";
+import { knownMember } from "@/modules/workflows/member-facts";
 import type { CommandServer } from "./lookup";
 
 const run = createCommandRunner({
@@ -64,7 +65,7 @@ export async function runFor(server: CommandServer, command: Command, member: Gu
     at: use.at,
     command: use.name,
     text: use.text,
-    member: { id: member.id, name: member.displayName },
+    member: knownMember(member),
     channel: use.channel,
     server: { id: member.guild.id, name: member.guild.name },
   });

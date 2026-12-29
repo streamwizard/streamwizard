@@ -15,7 +15,7 @@ import { getServerAccess, readServerAccess } from "@/modules/servers/access";
 import { handIn, inBackground, reportWorkflowError } from "./hand-in";
 import { serverMay } from "./limits";
 import { knownTriggers, triggersIn } from "./live-triggers";
-import { nameOf } from "./names";
+import { knownMember, sentMember } from "./member-facts";
 import { memberChanged, rolesNow } from "./role-watch";
 import { workflowServer } from "./server";
 
@@ -31,7 +31,7 @@ function somebodyJoined(data: GatewayGuildMemberAddDispatchData): void {
     const server = workflowServer(guildId, await readServerAccess(guildId));
     if (!server || triggersIn(server, await knownTriggers(), JOINED).length === 0 || !serverMay(guildId, JOINED)) return;
     const { guild, broadcasterId } = server;
-    await handIn(server, memberJoined({ broadcasterId, server: { id: guildId, name: guild.name }, member: { id: user.id, name: nameOf(data) }, at: new Date(joinedAt) }));
+    await handIn(server, memberJoined({ broadcasterId, server: { id: guildId, name: guild.name }, member: sentMember(guild, data), at: new Date(joinedAt) }));
   });
 }
 
@@ -72,7 +72,7 @@ export async function somebodyLinked(guild: Guild, discordUserId: string): Promi
     accountLinked({
       broadcasterId: server.broadcasterId,
       server: { id: guild.id, name: guild.name },
-      member: { id: member.id, name: member.displayName },
+      member: knownMember(member),
       user: { id: link.twitch_user_id, login: link.twitch_login, name: link.twitch_display_name },
       at: new Date(link.linked_at),
     }),

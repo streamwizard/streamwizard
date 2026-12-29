@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { GuildMemberFlags, Status } from "discord.js";
 import * as bot from "@/test/fake-bot";
 import { outage, reads, rowsOf, type Row } from "@/test/fake-database";
-import { accountOf, addServer, addWorkflow, channelOf, events, fromDiscord, person, queued, redis, save } from "./test-support";
+import { accountOf, addServer, addWorkflow, channelOf, events, factsOf, fromDiscord, person, queued, redis, save } from "./test-support";
 
 const client = await bot.startBot();
 const { membersFeature } = await import("@/modules/members/feature");
@@ -48,7 +48,7 @@ describe("somebody joins", () => {
             id,
             broadcasterId: channelOf(userId),
             occurredAt: "2027-03-01T18:00:00.123Z",
-            data: { server: { id: server, name: `Server ${server.slice(-1)}` }, member: { id: bot.NEWCOMER_ID, name: "Newcomer" } },
+            data: { server: { id: server, name: `Server ${server.slice(-1)}` }, member: { id: bot.NEWCOMER_ID, name: "Newcomer", ...factsOf(bot.NEWCOMER_ID), joinedAt: "2027-03-01T18:00:00.123Z" } },
           },
         },
       },
@@ -134,7 +134,7 @@ describe("somebody links their accounts", () => {
         id: `linked-${server}-${bot.OTHER_ID}-4242-${Date.parse("2027-03-01T18:00:00.000Z")}`,
         broadcasterId: channelOf(accountOf(server)),
         occurredAt: "2027-03-01T18:00:00.000Z",
-        data: { server: { id: server, name: `Server ${server.slice(-1)}` }, member: { id: bot.OTHER_ID, name: "user-3" }, user: { id: "4242", login: "koala_live", name: "Koala_Live" } },
+        data: { server: { id: server, name: `Server ${server.slice(-1)}` }, member: { id: bot.OTHER_ID, name: "user-3", ...factsOf(bot.OTHER_ID), isBoosting: false }, user: { id: "4242", login: "koala_live", name: "Koala_Live" } },
       },
     ]);
   });
