@@ -15,7 +15,7 @@ import { CommandMenu } from "@/components/shared/commands/command-menu";
 import { ValueText } from "@/components/shared/fields/value-pill";
 import { RowMenu } from "@/components/shared/row-menu";
 import { useActionTransition } from "@/hooks/use-action-transition";
-import { offeredValues, whoText } from "@/lib/commands/describe";
+import { offeredValues, shownName, whoText } from "@/lib/commands/describe";
 import type { CommandItem } from "@/server/commands/load";
 import type { WorkflowCommand } from "@/server/commands/names";
 import { CommandSwitch } from "./command-switch";
@@ -54,9 +54,9 @@ function Platforms({ twitch, discord }: { twitch: boolean; discord: boolean }) {
 }
 
 const NO_SLASH = {
-  reserved: "In Discord only with !, because the bot has its own command with this name",
-  workflow: "In Discord only with !, because a workflow has the / with this name",
-  full: "In Discord only with !",
+  reserved: "Not in Discord: the bot has its own command with this name",
+  workflow: "Not in Discord: a workflow there has this name",
+  full: "Not in Discord: your plan is full",
 } as const;
 
 /** What a command that starts a workflow does, or why it can't. */
@@ -83,7 +83,7 @@ export function CommandRow({ item, hasDiscord, values, onEdit }: CommandRowProps
   const { command, workflow, noSlash, readyMade } = item;
   const labels = useMemo(() => new Map(offeredValues(command.builtin, values).map(({ path, label }) => [path, label])), [command.builtin, values]);
   const builtin = builtinOf(command.builtin);
-  const name = `!${command.names[0]}`;
+  const name = shownName(command);
   const inDiscord = hasDiscord && command.onDiscord;
   const text = () => {
     // A ready-made one that lost what starts it says so, like any other.

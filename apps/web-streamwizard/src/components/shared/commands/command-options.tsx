@@ -64,7 +64,7 @@ export function CommandOptions({ id, draft, errors, hasDiscord, opened, onOpen, 
         </Option>
         <Option name="aliases" icon={Tags} title="Aliases" now={aliasesText(draft.aliases)}>
           <Label htmlFor={`${id}-aliases`} className="text-muted-foreground font-normal">
-            These do the same as !{typed}.
+            These do the same as !{typed}{hasDiscord && ", in Twitch chat only"}.
           </Label>
           <AliasesInput id={`${id}-aliases`} draft={draft} error={errors.aliases} onUpdate={onUpdate} />
         </Option>

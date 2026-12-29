@@ -86,7 +86,7 @@ export function Commands(props: CommandsPageData) {
 
       {tooMany > 0 && (
         <p className="text-sm">
-          Your plan has {maxSlash} commands with a / in Discord. The {tooMany === 1 ? "one" : tooMany} that didn&apos;t fit still {tooMany === 1 ? "works" : "work"} with a !.
+          Your plan has room for {maxSlash} commands in Discord. {tooMany} {tooMany === 1 ? "doesn't" : "don't"} fit, so {tooMany === 1 ? "it doesn't" : "they don't"} work there.
         </p>
       )}
 

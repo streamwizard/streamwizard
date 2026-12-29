@@ -5,7 +5,6 @@ import { recordMessage } from "@/lib/activity/activity-tracker";
 import { archiveNewMessage } from "@/lib/tickets/transcript/archive";
 import { TICKET_IDS } from "../lib/tickets/ids";
 import { findDmTicketGuild } from "@/lib/tickets/open/open";
-import { answerTypedCommand } from "@/modules/chat-commands/answer";
 import { isOwnServer } from "@/modules/servers/access";
 import type { BotEvent } from "../types/discord";
 import type { Message } from "discord.js";
@@ -47,6 +46,5 @@ export default {
     }
     void archiveNewMessage(message);
     if (await isOwnServer(message.guildId)) void recordMessage(message);
-    else await answerTypedCommand(message);
   },
 } satisfies BotEvent<typeof Events.MessageCreate>;

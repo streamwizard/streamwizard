@@ -1,23 +1,21 @@
-import { type ChatInputCommandInteraction, type InteractionReplyOptions, type Message, type MessageCreateOptions, MessageFlags } from "discord.js";
-import { findCommand, readCommand } from "@repo/commands/match";
+import { type ChatInputCommandInteraction, type InteractionReplyOptions, MessageFlags } from "discord.js";
 import { reportError } from "@repo/sentry";
 import { createReportThrottle, errorFingerprint } from "@repo/sentry/throttle";
-import { TtlCache } from "@repo/ttl-cache";
 import { COMMAND_TEXT_OPTION, DEFAULT_REPLY } from "@repo/workflows/catalog/discord-command";
 import { answer, tell, TRY_LATER } from "@/modules/interactions/answers";
 import { viewerLinkRow } from "@/modules/viewer-link/link-page";
 import { TOO_MANY } from "@/modules/workflows/commands";
 import { personMay, serverMay } from "@/modules/workflows/limits";
-import { commandServer, findSlashCommand } from "./lookup";
+import { findSlashCommand } from "./lookup";
 import { type DiscordCommandResult, runFor } from "./run";
 
-// A command of the streamer, used with "/" or typed as "!name" in a channel.
-// Nothing of what somebody types is saved.
+// A command of the streamer, used with "/". A "!name" in a channel is for Twitch
+// chat only. Nothing of what somebody types is saved.
 
 /** Discord waits three seconds for a first answer. */
 const ANSWER_WITHIN_MS = 2_000;
 
-type Said = Pick<MessageCreateOptions & InteractionReplyOptions, "content" | "components">;
+type Said = Pick<InteractionReplyOptions, "content" | "components">;
 
 const CONNECT: Said = { content: "Connect your Twitch account to use this.", components: [viewerLinkRow()] };
 
@@ -86,48 +84,3 @@ export async function runSlashCommand(interaction: ChatInputCommandInteraction):
   await interaction.editReply({ ...said, allowedMentions: noPings });
   return true;
 }
-
-/** Everyone sees what the bot says to a "!command", so it tells somebody once in a while that something didn't work. */
-const told = new TtlCache<true>({ ttlMs: 10 * 60_000, maxEntries: 20_000 });
-function mayTell(what: "connect" | "later", { guildId, author }: Message<true>): boolean {
-  const key = `${what}:${guildId}:${author.id}`;
-  if (told.get(key)) return false;
-  told.set(key, true);
-  return true;
-}
-
-async function reply(message: Message<true>, said: Said): Promise<void> {
-  try {
-    await message.reply({ ...said, allowedMentions: { ...noPings, repliedUser: false } });
-  } catch (error) {
-    // Most often a channel the bot may read but not write in.
-    report(error, message.guildId);
-  }
-}
-
-/** Answers "!name" in a channel of a streamer's server. Whoever may not use it, or is too soon, gets no answer. Never throws. */
-export async function answerTypedCommand(message: Message): Promise<void> {
-  if (!message.inGuild() || message.author.bot || message.webhookId || !message.member) return;
-  const typed = readCommand(message.content);
-  if (!typed) return;
-
-  let result: DiscordCommandResult;
-  try {
-    const server = await commandServer(message.guildId);
-    const command = server && findCommand(server.commands, "discord", typed.name);
-    if (!server || !command) return;
-    if (!personMay(message.guildId, message.author.id) || !serverMay(message.guildId, "chat_command")) return;
-    const channel = { id: message.channelId, name: message.channel.name };
-    result = await runFor(server, command, message.member, { ...typed, channel, at: message.createdAt, id: message.id });
-  } catch (error) {
-    report(error, message.guildId);
-    if (mayTell("later", message)) await reply(message, { content: TRY_LATER });
-    return;
-  }
-  if (result.kind === "answer" && result.text) await reply(message, { content: result.text });
-  if (result.kind === "not_started" && mayTell("later", message)) await reply(message, refusal(result));
-  if (result.kind === "not_linked" && mayTell("connect", message)) await reply(message, CONNECT);
-}
-
-/** For tests. */
-export const resetTold = (): void => told.clear();

@@ -1,13 +1,13 @@
 # @repo/commands
 
-One command for Twitch chat (`!socials`) and Discord (`!socials` and `/socials`). Both bots and the dashboard use this, so they can't disagree on what a command does or who may use it.
+One command for Twitch chat (`!socials`) and Discord (`/socials`). Both bots and the dashboard use this, so they can't disagree on what a command does or who may use it.
 
 | File | What |
 |---|---|
 | `schema` | A command's settings, the row in `chat_commands` and back, `needsLink()` |
 | `builtins` | The ready-made commands that say a text. One that does or looks up something is a workflow (`@repo/workflows/templates/ready-made`) |
 | `values` | The values an answer can have |
-| `match` | Reading `!name text`, finding the command |
+| `match` | Reading `!name text` in Twitch chat, finding the command |
 | `run` | Runs one: who may use it, linked account, cooldown, answer |
 | `slash` | Which commands get a `/` in Discord, and how that looks |
 | `who`, `twitch` | Who may use it, and what that asks Twitch (cached) |

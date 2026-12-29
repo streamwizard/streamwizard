@@ -31,6 +31,9 @@ export function whoText(command: CommandSettings, hasDiscord: boolean): string {
   return twitch === discord ? twitch : `Twitch: ${twitch}. Discord: ${discord}`;
 }
 
+/** How people type a command. The "!" is for Twitch chat; Discord has only the "/". */
+export const shownName = ({ names, onTwitch }: Pick<CommandSettings, "names" | "onTwitch">): string => `${onTwitch ? "!" : "/"}${names[0]}`;
+
 /** A name as it is being typed, the way chat will use it. */
 export const typedName = (name: string): string => name.trim().replace(/^[!/]+\s*/, "").toLowerCase();
 

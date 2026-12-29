@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { CommandSchema, defaultCommand, whoFor } from "@repo/commands/schema";
-import { aliasesText, cooldownText, exampleOf, offeredValues, peopleText, secondsText, whoText } from "./describe";
+import { aliasesText, cooldownText, exampleOf, offeredValues, peopleText, secondsText, shownName, whoText } from "./describe";
 import { permissionsFor, roleNames, unseenIn } from "./permissions";
 import { addAlias, fromDraft, NEW_WORKFLOW, newDraft, toDraft, worksAsIs } from "./draft";
 
@@ -93,4 +93,9 @@ test("which roles the streamer still has to allow us to see", () => {
   // In chat a VIP has a badge.
   expect(unseenIn(some, { granted: null, hasDiscord: false })).toEqual([]);
   expect(unseenIn({ ...some, onDiscord: false }, none)).toEqual([]);
+});
+
+test("a command only for Discord has a /, because ! is for Twitch chat", () => {
+  const names = ["hi", "hey"];
+  expect([true, false].map((onTwitch) => shownName({ names, onTwitch }))).toEqual(["!hi", "/hi"]);
 });

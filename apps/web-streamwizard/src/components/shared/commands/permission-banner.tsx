@@ -1,6 +1,7 @@
 import { Alert, AlertDescription, AlertTitle } from "@repo/ui";
 import { KeyRound } from "lucide-react";
 import { TwitchConnectButton } from "@/components/shared/twitch/twitch-scope-banner";
+import { shownName } from "@/lib/commands/describe";
 import { type Allowed, permissionsFor, roleNames, unseenIn } from "@/lib/commands/permissions";
 import type { CommandItem } from "@/server/commands/load";
 
@@ -16,7 +17,7 @@ export function PermissionBanner({ items, allowed, next }: PermissionBannerProps
   const waiting = items.filter(({ command }) => (command.enabled || command.startsWorkflow) && unseenIn(command, allowed).length > 0);
   if (waiting.length === 0) return null;
   const roles = [...new Set(waiting.flatMap(({ command }) => unseenIn(command, allowed)))];
-  const names = waiting.map(({ command }) => `!${command.names[0]}`);
+  const names = waiting.map(({ command }) => shownName(command));
   return (
     <Alert>
       <KeyRound aria-hidden />

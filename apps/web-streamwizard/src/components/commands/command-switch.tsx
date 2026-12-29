@@ -8,6 +8,7 @@ import { switchCommand } from "@/actions/commands/commands";
 import { makeReadyMade } from "@/actions/commands/ready-made";
 import { setWorkflowEnabled } from "@/actions/workflows/manage";
 import { useActionTransition } from "@/hooks/use-action-transition";
+import { shownName } from "@/lib/commands/describe";
 import { worksAsIs } from "@/lib/commands/draft";
 import { browserTimeZone } from "@/lib/workflows/time-zone";
 import type { CommandItem } from "@/server/commands/load";
@@ -23,7 +24,7 @@ export function CommandSwitch({ item: { id, command, workflow, readyMade }, onIn
   const router = useRouter();
   const [on, setOn] = useOptimistic(command.enabled);
   const [, startTransition] = useActionTransition();
-  const name = `!${command.names[0]}`;
+  const name = shownName(command);
   const { workflowId } = command;
 
   const showError = (error: string, workflowId: string | undefined) => {

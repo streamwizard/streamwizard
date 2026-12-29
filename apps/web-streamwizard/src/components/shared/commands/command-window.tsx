@@ -7,6 +7,7 @@ import { type FormEvent, useId, useState } from "react";
 import { toast } from "sonner";
 import { saveCommand } from "@/actions/commands/commands";
 import { useActionTransition } from "@/hooks/use-action-transition";
+import { shownName } from "@/lib/commands/describe";
 import { type CommandDraft, type DraftErrors, fromDraft, withTypedAlias } from "@/lib/commands/draft";
 import { browserTimeZone } from "@/lib/workflows/time-zone";
 import type { CommandsPageData } from "@/server/commands/load";
@@ -40,7 +41,7 @@ export function CommandWindow({ id: commandId, draft: start, bot, discord, value
   const builtin = builtinOf(draft.builtin);
   const hasDiscord = bot === "ready" && !builtin?.twitchOnly;
   const isNew = commandId === null && !builtin;
-  const name = start.name ? `!${start.name}` : "New command";
+  const name = start.name ? shownName({ names: [start.name], onTwitch: start.onTwitch }) : "New command";
   const [option, setOption] = useState<OptionName | "">(openAt ?? "");
   const update = (next: (now: CommandDraft) => CommandDraft) => {
     setDraft(next);
@@ -70,13 +71,13 @@ export function CommandWindow({ id: commandId, draft: start, bot, discord, value
         return;
       }
       if (madeWorkflowId) {
-        toast.success(`!${command.names[0]} is saved. Now pick what happens, and switch the workflow on.`);
+        toast.success(`${shownName(command)} is saved. Now pick what happens, and switch the workflow on.`);
         router.push(`/dashboard/workflows/${madeWorkflowId}`);
         return;
       }
       const isWaiting = startable.some((workflow) => workflow.id === command.workflowId && !workflow.enabled);
       const works = isWaiting ? "It works once the workflow is on." : "Chat can use it now.";
-      toast.success(`!${command.names[0]} is saved. ${command.enabled ? works : "It's still off."}`);
+      toast.success(`${shownName(command)} is saved. ${command.enabled ? works : "It's still off."}`);
       onClose();
     });
   };
@@ -97,7 +98,7 @@ export function CommandWindow({ id: commandId, draft: start, bot, discord, value
           <div className="relative min-h-0 flex-1 overflow-y-auto p-4 md:p-0">
             <div className="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,1fr)_19rem] md:grid-rows-[auto_1fr] md:gap-x-0">
               <div className="space-y-6 md:px-6 md:pt-6">
-                <NameField id={`${id}-name`} value={draft.name} placeholder={draft.startsWorkflow ? "hype" : "socials"} error={errors.name} autoFocus={isNew} onChange={(name) => change({ name })} />
+                <NameField id={`${id}-name`} mark={draft.onTwitch ? "!" : "/"} value={draft.name} placeholder={draft.startsWorkflow ? "hype" : "socials"} error={errors.name} autoFocus={isNew} onChange={(name) => change({ name })} />
                 {!builtin && !onDone && <WorkflowChoice id={id} draft={draft} startable={startable} error={errors.workflowId} onChange={change} />}
                 {!draft.startsWorkflow && (
                   <AnswerField id={`${id}-answer`} draft={draft} values={values} warnAboutLink={hasDiscord && draft.onDiscord} error={errors.answer} onChange={(answer) => change({ answer })} />
