@@ -71,6 +71,15 @@ export async function publishToFollowers(channelId: string, messageId: string): 
   }
 }
 
+/** Pins a message in its channel. One that is pinned already counts as done, so this is safe to repeat. */
+export async function pinDiscordMessage(channelId: string, messageId: string, reason?: string): Promise<void> {
+  await discordRequest<void>(route`/channels/${channelId}/messages/pins/${messageId}`, {
+    method: "PUT",
+    reason,
+    failed: `Couldn't pin message ${messageId} in channel ${channelId}`,
+  });
+}
+
 /**
  * Ends a poll the bot posted before its time is up. One that was over already
  * counts as done, so this is safe to repeat.

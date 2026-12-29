@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   endDiscordPoll,
+  pinDiscordMessage,
   publishToFollowers,
   deleteDiscordChannelMessage,
   DiscordButtonStyle,
@@ -129,6 +130,18 @@ describe("publishing to the servers that follow the channel", () => {
   test("throws for anything else", async () => {
     discord.refuse(403, DiscordErrorCode.MissingPermissions);
     expect(await publishToFollowers("4", "5").catch((e: unknown) => e)).toMatchObject({ kind: "not_allowed" });
+  });
+});
+
+describe("pinning a message", () => {
+  test("asks Discord for that one, and says what it was when it's gone or the channel is full", async () => {
+    discord.answer(204);
+    await pinDiscordMessage("4", "5", "Why");
+    expect(discord.last()).toMatchObject({ method: "PUT", path: "/channels/4/messages/pins/5" });
+    discord.refuse(404, DiscordErrorCode.UnknownMessage);
+    expect(String(await pinDiscordMessage("4", "5").catch((e: unknown) => e))).toContain("Discord message 5 in channel 4 no longer exists");
+    discord.refuse(400, DiscordErrorCode.MaxPins);
+    expect(await pinDiscordMessage("4", "5").catch((e: unknown) => e)).toMatchObject({ kind: "refused", code: DiscordErrorCode.MaxPins });
   });
 });
 

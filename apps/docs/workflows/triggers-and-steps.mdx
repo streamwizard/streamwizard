@@ -55,6 +55,11 @@ A later step can use what a look-up finds. Type **@** in its text.
 steps like **Send a Discord message**, **Give a Discord role** and **Add a
 Discord event**.
 
+**Pin a Discord message** pins a message or poll that the same workflow sent.
+Discord allows a limited number of pinned messages in a channel. When it's full,
+the step is skipped and the run history says so. The bot needs **Pin Messages**
+in the channel. It has that as administrator.
+
 **Start a Discord poll** posts a poll in a channel, with 2 to 10 answers. Each
 answer can have an emoji. The poll runs from 1 hour to 32 days, and Discord
 counts the votes. To stop it earlier, add **End the Discord poll now** later in

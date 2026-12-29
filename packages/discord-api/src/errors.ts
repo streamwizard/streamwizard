@@ -25,6 +25,8 @@ export const DiscordErrorCode = {
   UnknownUser: 10013,
   UnknownBan: 10026,
   UnknownScheduledEvent: 10070,
+  /** The channel has as many pinned messages as Discord allows. */
+  MaxPins: 30003,
   MaxGuildChannels: 30013,
   MaxInvites: 30016,
   /** 200 new commands a day in one server. */

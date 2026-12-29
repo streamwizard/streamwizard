@@ -57,7 +57,7 @@ export {
 } from "./channels/threads";
 export { canViewChannel } from "./roles/channel-view";
 export { readServerRoles, type ServerRoles } from "./roles/server-roles";
-export { deleteDiscordChannelMessage, editDiscordChannelMessage, endDiscordPoll, publishToFollowers, sendDiscordChannelMessage } from "./messages/channel";
+export { deleteDiscordChannelMessage, editDiscordChannelMessage, endDiscordPoll, pinDiscordMessage, publishToFollowers, sendDiscordChannelMessage } from "./messages/channel";
 export {
   DiscordButtonStyle,
   DiscordComponentType,

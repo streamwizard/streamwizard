@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
-import { discordDeleteMessage, discordEditMessage, discordSendMessage } from "@repo/workflows/catalog/discord-messages";
+import { discordDeleteMessage, discordEditMessage, discordPinMessage, discordSendMessage } from "@repo/workflows/catalog/discord-messages";
 import { ctx, servicesWith } from "../twitch/test-kit";
 import type { StepContext, StepServices } from "../types";
-import { deleteDiscordMessageHandler, editMessageHandler, sendMessageHandler } from "./messages";
+import { deleteDiscordMessageHandler, editMessageHandler, pinMessageHandler, sendMessageHandler } from "./messages";
 import { CHAT, discordServices, fakeDiscord, FORUM, MINE, NEWS, THEIR_CHAT, THEIRS, VIEWER, VIP } from "./test-kit";
 
 const discord = fakeDiscord();
@@ -15,6 +15,8 @@ const edit = (services: StepServices, config: object, over: Partial<StepContext>
   editMessageHandler.run({ config: discordEditMessage.config.parse({ messageId: "{{ steps.sent.messageId }}", text: "New", ...config }), scope, ctx: { ...ctx, ...over }, services });
 const remove = (services: StepServices, over: Partial<StepContext> = {}) =>
   deleteDiscordMessageHandler.run({ config: discordDeleteMessage.config.parse({ messageId: "{{ steps.sent.messageId }}" }), scope, ctx: { ...ctx, ...over }, services });
+const pin = (services: StepServices, over: Partial<StepContext> = {}) =>
+  pinMessageHandler.run({ config: discordPinMessage.config.parse({ messageId: "{{ steps.sent.messageId }}" }), scope, ctx: { ...ctx, ...over }, services });
 
 describe("Send a Discord message", () => {
   test("posts it, pings nobody and remembers it as this workflow's", async () => {
@@ -172,5 +174,43 @@ describe("Edit and delete a Discord message", () => {
     expect(discord.state.messages).toEqual([]);
     expect(rows.messages).toEqual([]);
     expect(await remove(services)).toEqual({ skip: expect.any(String) });
+  });
+});
+
+describe("Pin a Discord message", () => {
+  const FIRST = "900000000000000001";
+  const NOTHING = { skip: "There's no message of this workflow to change: it was deleted, or it was never sent." };
+
+  test("pins the message of this workflow, and once more after a lost answer is fine", async () => {
+    const { services } = discordServices();
+    await send(services, {});
+    discord.loseNextAnswer();
+    await expect(pin(services)).rejects.toMatchObject({ retryable: true });
+    expect(await pin(services)).toEqual({ ok: true, message: "Pinned the message" });
+    expect(discord.changes.at(-1)).toMatchObject({ method: "PUT", path: `/channels/${CHAT}/messages/pins/${FIRST}`, reason: expect.any(String) });
+    expect(discord.state.pinned).toEqual([FIRST]);
+  });
+
+  test("never one of another workflow or in a server that isn't theirs any more, and one that is deleted is skipped", async () => {
+    const { services, rows } = discordServices();
+    await send(services, {});
+    expect(await pin(services, { workflowId: "another" })).toEqual(NOTHING);
+    rows.servers[ctx.userId] = [THEIRS];
+    await expect(pin(services)).rejects.toMatchObject({ retryable: false });
+    expect(discord.state.pinned).toEqual([]);
+    rows.servers[ctx.userId] = [MINE];
+    discord.state.messages = [];
+    expect(await pin(services)).toEqual(NOTHING);
+    expect(rows.messages).toEqual([]);
+  });
+
+  test("a channel full of pins is a skip that says so, and a missing permission is named", async () => {
+    const { services, rows } = discordServices();
+    await send(services, {});
+    discord.refuseNext(400, 30003);
+    expect(await pin(services)).toEqual({ skip: "That channel has as many pinned messages as Discord allows. Unpin one in Discord first." });
+    expect(rows.messages).toHaveLength(1);
+    discord.refuseNext(403, 50013);
+    await expect(pin(services)).rejects.toMatchObject({ retryable: false, userMessage: expect.stringContaining("Pin Messages") });
   });
 });

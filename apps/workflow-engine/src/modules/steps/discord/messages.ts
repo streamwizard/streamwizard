@@ -5,13 +5,15 @@ import {
   DiscordChannelType,
   DiscordErrorCode,
   DiscordForbiddenError,
+  DiscordRefusedError,
   DiscordUnknownChannelError,
   DiscordUnknownMessageError,
   editDiscordChannelMessage,
+  pinDiscordMessage,
   publishToFollowers,
   sendDiscordChannelMessage,
 } from "@repo/discord-api";
-import { discordDeleteMessage, discordEditMessage, discordSendMessage } from "@repo/workflows/catalog/discord-messages";
+import { discordDeleteMessage, discordEditMessage, discordPinMessage, discordSendMessage } from "@repo/workflows/catalog/discord-messages";
 import { reportError } from "@repo/sentry";
 import { stepText } from "../twitch/text";
 import { StepError, type StepResult } from "../types";
@@ -29,6 +31,8 @@ const CHECK_MESSAGE = "Check its embed, pictures and buttons.";
 
 /** One answer for a message that is gone and for one this workflow didn't send. */
 const NO_MESSAGE: StepResult = { skip: "There's no message of this workflow to change: it was deleted, or it was never sent." };
+
+const CLOSED_THREAD = "Discord closed the post or thread that message is in, because it was quiet for a while. Write something in it, and it opens again.";
 
 /** Why nothing can be posted in this channel, for the kinds that hold no messages of their own. */
 export function assertHoldsMessages({ type }: DiscordChannel): void {
@@ -80,7 +84,7 @@ export const editMessageHandler = defineDiscordHandler(
     what: "editing the message",
     needs: "View Channel and Send Messages in that channel",
     check: CHECK_MESSAGE,
-    refusals: { [DiscordErrorCode.ThreadIsArchived]: "Discord closed the post or thread that message is in, because it was quiet for a while. Write something in it, and it opens again." },
+    refusals: { [DiscordErrorCode.ThreadIsArchived]: CLOSED_THREAD },
   },
   async ({ config, scope, ctx, discord }) => {
     const own = await ownMessage(discord, ctx, stepText(config.messageId, scope, false, 50));
@@ -116,5 +120,29 @@ export const deleteDiscordMessageHandler = defineDiscordHandler(
     }
     await discord.forgetMessage(own);
     return { ok: true, message: isPost ? "Deleted the forum post" : "Deleted the message" };
+  },
+);
+
+export const pinMessageHandler = defineDiscordHandler(
+  discordPinMessage,
+  {
+    what: "pinning the message",
+    needs: "View Channel, Read Message History and Pin Messages in that channel",
+    refusals: { [DiscordErrorCode.ThreadIsArchived]: CLOSED_THREAD },
+  },
+  async ({ config, scope, ctx, discord }) => {
+    const own = await ownMessage(discord, ctx, stepText(config.messageId, scope, false, 50));
+    if (!own) return NO_MESSAGE;
+    try {
+      await pinDiscordMessage(own.channelId, own.messageId, AUDIT_LOG_REASON);
+    } catch (error) {
+      if (error instanceof DiscordRefusedError && error.code === DiscordErrorCode.MaxPins) {
+        return { skip: "That channel has as many pinned messages as Discord allows. Unpin one in Discord first." };
+      }
+      if (!isGone(error)) throw error;
+      await discord.forgetMessage(own);
+      return NO_MESSAGE;
+    }
+    return { ok: true, message: "Pinned the message" };
   },
 );

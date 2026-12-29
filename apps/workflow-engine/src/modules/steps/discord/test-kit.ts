@@ -103,6 +103,8 @@ function world() {
     events: [] as Event[],
     /** The messages whose poll is over. */
     endedPolls: [] as string[],
+    /** The messages that are pinned. */
+    pinned: [] as string[],
     /** The messages that went to the servers that follow their channel. */
     published: [] as string[],
     /** Discord publishes nothing more in this hour. */
@@ -152,7 +154,13 @@ export function fakeDiscord() {
         state.messages.push(sent);
         return Response.json({ id: sent.id });
       }
-      const message = state.messages.find((m) => m.channel === id && m.id === partId);
+      const isPin = part === "messages" && partId === "pins";
+      const message = state.messages.find((m) => m.channel === id && m.id === (isPin ? deeper : partId));
+      if (isPin && method === "PUT") {
+        if (!message) return gone(10008);
+        state.pinned = [...new Set([...state.pinned, message.id])];
+        return new Response(null, { status: 204 });
+      }
       if (part === "polls") {
         if (!message) return gone(10008);
         if (state.endedPolls.includes(partId)) return refuse(400, 520001);
