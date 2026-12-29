@@ -1,4 +1,4 @@
--- Folders of the media library (20270228120000): users manage their own, a
+-- Folders of the media library (20270305100000): users manage their own, a
 -- folder is never its own ancestor, and deleting one moves its content up.
 -- Run: supabase test db --local
 BEGIN;
