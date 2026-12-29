@@ -139,7 +139,7 @@ test("!commands lists what everybody can use on that platform", async () => {
     command({ names: ["mods"], twitchWho: { roles: ["moderator"] } }),
   ];
   expect(await use(list, chatter("7"), { all })).toEqual(said("You can use: !a !twitch"));
-  expect(await use(list, member(), { all })).toEqual(said("You can use: !a !mods"));
+  expect(await use(list, member(), { all })).toEqual(said("You can use: /a /mods"));
 });
 
 const WORKFLOW = "00000000-0000-4000-8000-000000000001";

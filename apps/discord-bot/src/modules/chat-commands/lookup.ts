@@ -34,7 +34,7 @@ async function activeServer(guildId: string): Promise<DiscordServerState | null>
 }
 
 /** A server with its commands, or null when there can't be any. Throws when that can't be read. */
-export async function commandServer(guildId: string): Promise<CommandServer | null> {
+async function commandServer(guildId: string): Promise<CommandServer | null> {
   const active = await activeServer(guildId);
   if (!active || active.broadcasterId === null) return null;
   const userId = active.server.user_id;
@@ -54,9 +54,9 @@ async function withSlash(guildId: string): Promise<{ server: CommandServer; show
 export const slashCommandsOf = async (guildId: string): Promise<RESTPostAPIApplicationCommandsJSONBody[]> =>
   ((await withSlash(guildId))?.shown ?? []).map(toSlashCommand);
 
-/** The command behind a slash command, or null when a workflow or nobody has that name. */
+/** The command behind a slash command, and the server with only the commands that have one. Null when a workflow or nobody has that name. */
 export async function findSlashCommand(guildId: string, name: string): Promise<{ server: CommandServer; command: Command } | null> {
   const found = await withSlash(guildId);
   const command = found?.shown.find(({ names }) => names[0] === name);
-  return found && command ? { server: found.server, command } : null;
+  return found && command ? { server: { ...found.server, commands: found.shown }, command } : null;
 }

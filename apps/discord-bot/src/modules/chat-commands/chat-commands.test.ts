@@ -26,7 +26,6 @@ const { TRY_AGAIN, TRY_LATER } = await import("@/modules/interactions/answers");
 const { getServerAccess } = await import("@/modules/servers/access");
 const { startWorkflows } = await import("@/modules/workflows/jobs");
 const { resetLimits } = await import("@/modules/workflows/limits");
-const { resetTold } = await import("./answer");
 startWorkflows(client);
 
 const CONNECT = "Connect your Twitch account to use this.";
@@ -38,7 +37,6 @@ beforeEach(() => {
   queued.length = 0;
   redis.is = "fine";
   resetLimits();
-  resetTold();
   Object.assign(twitch, { moderators: [], isAway: false, takesMs: 0 });
   server = addServer();
   limitCommands(10);
@@ -62,39 +60,36 @@ const link = (discordId = bot.MEMBER_ID, twitchId = "4242") => {
 };
 
 type Body = { content?: string; components?: unknown[]; flags?: number; allowed_mentions?: Row };
-/** What the bot wrote in a channel. */
-const said = (): Body[] => bot.sent.filter(({ method, path }) => method === "POST" && path.startsWith("/channels/")).map(({ body }) => body as Body);
 /** Each first answer to a slash command. */
 const replies = (): Body[] => bot.sent.filter(({ path }) => path.startsWith("/interactions/")).map(({ body }) => (body as { data?: Body }).data ?? {});
-async function type(content: string, patch: Row = {}): Promise<(string | undefined)[]> {
+async function use(name: string, text?: string, patch: Row = {}): Promise<Body[]> {
   bot.sent.length = 0;
-  bot.gateway("MESSAGE_CREATE", bot.messagePayload(server, content, patch));
-  await bot.settle();
-  return said().map((body) => body.content);
-}
-async function use(name: string, text?: string): Promise<Body[]> {
-  bot.sent.length = 0;
-  bot.useCommand(server, name, text === undefined ? [] : [{ name: "text", type: 3, value: text }]);
+  bot.useCommand(server, name, text === undefined ? [] : [{ name: "text", type: 3, value: text }], patch);
   await bot.settle();
   return replies();
 }
 
-describe("one command, two ways", () => {
-  test("/hi and !hi give the same answer, and nobody is pinged", async () => {
+describe("a command", () => {
+  test("gives its answer, and nobody is pinged", async () => {
     add({ answer: "Hi {{ event.name }}, @everyone {{ event.text }}" });
     await saved();
-    expect(await type("!hi you")).toEqual(["Hi user-2, @everyone you"]);
-    expect(said()[0]?.allowed_mentions).toEqual({ parse: [], replied_user: false });
     const [reply] = await use("hi", "you");
     expect(reply).toMatchObject({ content: "Hi user-2, @everyone you", allowed_mentions: { parse: [] } });
     expect(reply?.flags ?? 0).toBe(0);
   });
 
-  test("another name works with ! only", async () => {
+  test("only its first name is there", async () => {
     add({ names: ["socials", "links"] });
     await saved();
     expect(await slashes()).toEqual(["socials"]);
-    expect(await type("!links")).toEqual(["Hi user-2"]);
+  });
+
+  test("/commands lists the ones that have a /", async () => {
+    limitCommands(2);
+    add({ names: ["commands"], builtin: "commands", answer: null });
+    for (const name of ["a", "full"]) add({ names: [name] });
+    await saved();
+    expect((await use("commands"))[0]?.content).toBe("You can use: /commands /a");
   });
 
   test("what is off, for Twitch only, or of another streamer isn't there", async () => {
@@ -103,16 +98,16 @@ describe("one command, two ways", () => {
     add({ names: ["theirs"] }, addServer());
     await saved();
     expect(await slashes()).toEqual([]);
-    for (const name of ["off", "twitch", "theirs"]) expect(await type(`!${name}`)).toEqual([]);
   });
 
-  test("a bot, a webhook and a normal message get nothing, and a normal message asks nothing", async () => {
+  test('"!hi" in a channel is a normal message, and asks nothing', async () => {
     add({});
     await saved();
-    expect(await type("!hi", { webhook_id: "1" })).toEqual([]);
-    expect(await type("!hi", { author: { id: bot.BOT_ID, username: "bot", discriminator: "0", avatar: null, bot: true } })).toEqual([]);
+    bot.sent.length = 0;
     reads.length = 0;
-    expect(await type("hi there")).toEqual([]);
+    bot.gateway("MESSAGE_CREATE", bot.messagePayload(server, "!hi"));
+    await bot.settle();
+    expect(bot.sent).toEqual([]);
     expect(reads).not.toContain("chat_commands");
   });
 });
@@ -126,7 +121,6 @@ describe("slash commands next to workflows", () => {
     expect(await slashes()).toEqual(["vote", "a", "b"]);
     expect((await use("vote"))[0]?.content).toBe("Voted");
     expect((await use("a"))[0]?.content).toBe("I am a");
-    expect(await type("!c")).toEqual(["I am c"]);
   });
 
   test("a database that is away keeps the commands, and says try again", async () => {
@@ -142,10 +136,9 @@ describe("who can use it", () => {
   test("one of the Discord roles", async () => {
     add({ discordWho: { everyone: false, roleIds: [bot.idsIn(server).memberRole] } });
     await saved();
-    expect(await type("!hi")).toEqual([]);
     expect((await use("hi"))[0]).toMatchObject({ content: "You can't use this command.", flags: 64 });
     const withRole = { member: bot.memberPayload(server, bot.MEMBER_ID, { roles: [bot.idsIn(server).memberRole] }) };
-    expect(await type("!hi", withRole)).toEqual(["Hi user-2"]);
+    expect((await use("hi", undefined, withRole))[0]?.content).toBe("Hi user-2");
   });
 
   test("a Twitch moderator, through the connected account", async () => {
@@ -156,7 +149,7 @@ describe("who can use it", () => {
     expect((await use("hi"))[0]?.content).toBe("You can't use this command.");
     link(bot.OTHER_ID, "777");
     twitch.moderators = ["777"];
-    expect(await type("!hi", { author: { id: bot.OTHER_ID, username: "other", discriminator: "0", avatar: null }, member: bot.memberPayload(server, bot.OTHER_ID) })).toEqual(["Hi user-3"]);
+    expect((await use("hi", undefined, { member: bot.memberPayload(server, bot.OTHER_ID) }))[0]?.content).toBe("Hi user-3");
   });
 });
 
@@ -169,13 +162,6 @@ describe("a command that needs a Twitch account", () => {
     const [reply] = await use("hi");
     expect(reply).toMatchObject({ content: CONNECT, flags: 64 });
     expect(JSON.stringify(reply?.components)).toContain("https://streamwizard.test/discord/link");
-  });
-
-  test("with ! it says so once, not every time", async () => {
-    add(points);
-    await saved();
-    expect(await type("!hi")).toEqual([CONNECT]);
-    expect(await type("!hi")).toEqual([]);
   });
 
   test("connected: it shows the value of the Twitch account", async () => {
@@ -196,15 +182,13 @@ describe("a command that starts a workflow", () => {
     return workflowId;
   };
 
-  test("with / and with !, once each, and it needs no Twitch account", async () => {
+  test("starts it once, and needs no Twitch account", async () => {
     const workflowId = starts();
     await saved();
     expect((await use("hype", "let's go"))[0]).toMatchObject({ content: "Got it.", flags: 64 });
-    expect(await type("!hype now")).toEqual([]);
     const about = { workflowId, platform: "discord", command: "hype", name: "user-2", user: null, messageId: null };
     expect(events()).toMatchObject([
       { type: "command.used", provider: "discord", broadcasterId: channelOf(accountOf(server)), data: { ...about, text: "let's go", server: { id: server }, member: { id: bot.MEMBER_ID } } },
-      { data: { ...about, text: "now" } },
     ]);
   });
 
@@ -212,7 +196,7 @@ describe("a command that starts a workflow", () => {
     starts();
     await saved();
     link();
-    expect(await type("!hype")).toEqual([]);
+    await use("hype");
     expect(events()).toMatchObject([{ data: { user: { id: "4242", login: "koala_fan", name: "Koala_Fan" } } }]);
   });
 
@@ -228,7 +212,6 @@ describe("a command that starts a workflow", () => {
     add({ names: ["gone"], answer: null, startsWorkflow: true, enabled: false });
     await saved();
     expect(await slashes()).toEqual([]);
-    expect(await type("!hype")).toEqual([]);
     expect(queued).toEqual([]);
   });
 
@@ -237,8 +220,6 @@ describe("a command that starts a workflow", () => {
     await saved();
     redis.is = "away";
     expect((await use("hype"))[0]).toMatchObject({ content: TRY_LATER, flags: 64 });
-    expect(await type("!hype")).toEqual([TRY_LATER]);
-    expect(await type("!hype")).toEqual([]);
   });
 });
 
@@ -249,8 +230,7 @@ describe("Twitch is away or slow", () => {
     link();
     twitch.isAway = true;
     expect((await use("hi"))[0]).toMatchObject({ content: TRY_LATER, flags: 64 });
-    expect(await type("!hi")).toEqual([TRY_LATER]);
-    expect(await type("!hi")).toEqual([]);
+    expect((await use("hi"))[0]).toMatchObject({ content: TRY_LATER, flags: 64 });
     expect(bot.reported).toHaveLength(1);
   });
 

@@ -56,13 +56,13 @@ export function StartedByCommands() {
         </div>
       )}
       <FieldError>{errors.form}</FieldError>
-      <NameField id={`${id}-name`} value={draft.name} placeholder="hype" error={errors.name} autoFocus={false} onChange={(name) => change({ name })} />
+      <NameField id={`${id}-name`} mark={draft.onTwitch ? "!" : "/"} value={draft.name} placeholder="hype" error={errors.name} autoFocus={false} onChange={(name) => change({ name })} />
       {edit.id === null && !draft.name && <p className="text-muted-foreground -mt-3 text-xs">What people type. Without one, nothing starts this workflow.</p>}
       <div className="space-y-1.5">
         <Label htmlFor={`${id}-aliases`}>
           Aliases <span className="text-muted-foreground font-normal">(optional)</span>
         </Label>
-        <p className="text-muted-foreground text-xs">Other words that do the same.</p>
+        <p className="text-muted-foreground text-xs">Other words that do the same{bot === "ready" && ", in Twitch chat only"}.</p>
         <AliasesInput key={key} id={`${id}-aliases`} draft={draft} error={errors.aliases} onUpdate={update} />
       </div>
       <Line />
@@ -75,7 +75,7 @@ export function StartedByCommands() {
         <Button type="button" variant="outline" className="h-11 flex-1 md:h-9" onClick={() => setAllSettings({})}>
           <SlidersHorizontal aria-hidden /> All settings
         </Button>
-        {edit.id !== null && <CommandMenu item={{ id: edit.id, command: { names: [start.name], builtin: start.builtin, startsWorkflow: true, workflowId } }} onDeleted={() => dropCommand(key)} />}
+        {edit.id !== null && <CommandMenu item={{ id: edit.id, command: { names: [start.name], onTwitch: start.onTwitch, builtin: start.builtin, startsWorkflow: true, workflowId } }} onDeleted={() => dropCommand(key)} />}
       </div>
       <Line />
       {allSettings && (

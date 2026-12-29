@@ -5,10 +5,11 @@ import { deleteCommand } from "@/actions/commands/commands";
 import { deleteWorkflow } from "@/actions/workflows/manage";
 import { RowMenu } from "@/components/shared/row-menu";
 import { useActionTransition } from "@/hooks/use-action-transition";
+import { shownName } from "@/lib/commands/describe";
 import type { CommandItem } from "@/server/commands/load";
 
 type CommandMenuProps = {
-  item: { id: string | null; command: Pick<CommandItem["command"], "names" | "builtin" | "startsWorkflow" | "workflowId">; readyMade?: CommandItem["readyMade"] };
+  item: { id: string | null; command: Pick<CommandItem["command"], "names" | "onTwitch" | "builtin" | "startsWorkflow" | "workflowId">; readyMade?: CommandItem["readyMade"] };
   /** Left out where the settings are on screen already. */
   onEdit?(): void;
   onDeleted?(): void;
@@ -17,7 +18,7 @@ type CommandMenuProps = {
 /** Edit and delete, at the end of a command's row. */
 export function CommandMenu({ item: { id, command, readyMade }, onEdit, onDeleted }: CommandMenuProps) {
   const [, startTransition] = useActionTransition();
-  const name = `!${command.names[0]}`;
+  const name = shownName(command);
   const startsOver = command.builtin !== null || Boolean(readyMade);
   const onConfirm = () =>
     startTransition(async () => {

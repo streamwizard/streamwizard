@@ -15,7 +15,7 @@ export type SlashRoom = {
   room: number;
 };
 
-/** Why a command has no "/" in Discord. It still works with "!". */
+/** Why a command has no "/", so it doesn't work in Discord. */
 export type NoSlash = "reserved" | "workflow" | "full";
 
 /** Which commands get a slash command, by their first name, and why the other ones don't. The bot and the dashboard both ask this. */

@@ -108,12 +108,12 @@ async function twitchAccountOf(person: CommandPerson): Promise<TwitchAccount | n
   return person.message.data.user;
 }
 
-/** The commands everybody can use, by the name people type. */
+/** The commands everybody can use, the way people type them there. */
 function listFor(all: readonly Command[], platform: Platform): string {
   return all
     .filter((command) => worksOn(command, platform))
     .filter(({ twitchWho, discordWho }) => (platform === "twitch" ? twitchWho.roles.includes("everyone") : discordWho.everyone))
-    .map(({ names }) => `!${names[0]}`)
+    .map(({ names }) => `${platform === "twitch" ? "!" : "/"}${names[0]}`)
     .join(" ");
 }
 
