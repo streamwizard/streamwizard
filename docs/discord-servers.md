@@ -84,6 +84,8 @@ Settings stay until the streamer changes them. The rest has a period, and [secti
 | A role we took off again | 7 days |
 | A role that waits for somebody | 30 days for a reward nobody claimed, the days set in the workflow, or 180 days after somebody left the server |
 | Which link somebody came in through | As long as the server is with us. When they leave, we empty their Discord id |
+| How busy a server is: totals only, no member ids | 90 days per hour, 24 months per day, channel, emoji and stream |
+| How active each member is, where the streamer counts that | 90 days, or until they leave, say no with `/privacy delete`, or the streamer turns it off |
 | A viewer's linked Twitch and Discord account | Until they unlink or delete their account |
 
 What deletes everything about a server:
@@ -96,6 +98,30 @@ What deletes everything about a server:
 
 The job `discord-clean-up` in rest-api does this once a day. A server that staff turned off stays on the list of turned-off servers after all of that.
 
+## How busy a server is
+
+The page of a server shows its busiest channels and hours, who comes and goes, how people talk, what stands out, and what a stream does to it. It's off until the streamer presses **Start counting**.
+
+- **The bot adds up, the database keeps.** The bot counts in memory (`src/modules/analytics/`). What somebody writes and who joins is saved within 5 seconds. Once a minute it saves for every server, also when nothing happened, so an hour in which the bot was off isn't shown as a quiet one, and it adds the time in voice. `add_discord_activity()` turns that into totals per hour, day, channel and stream, and looks up if the streamer was live.
+- **Nobody is in the totals.** They never have a member's id or a word of what was written. The emoji come from reactions only, never from a message.
+- **Which channels count:** the ones every member can see, through `@everyone` or the role people get when they join. A private channel only counts when the streamer ticks it under **What counts**. Tickets and private threads never count. A thread counts under its channel, and a voice channel the bot made under its lobby.
+- **Time in voice** counts for people who are in a channel with at least one other person, and aren't muted, deafened or in the AFK channel. Bots never count.
+- **A day** ends at midnight in the time zone of the server, which starts as the one of the streamer's browser. The 7, 30 and 90 days have today in them, but only whole days are compared with the ones before, because today isn't over.
+- **The first day is full.** When the counting starts, the bot reads the messages of the 30 days before, once per server, in the channels that count (`history.ts` in `src/modules/analytics/`). Only totals are saved. `discord_analytics_history` says how far it is: each channel is saved when it is done, so a restart goes on with the next one, and what fails is tried again after a minute. Reactions count on the day of their message. Channels where the bot misses View Channel or Read Message History are skipped.
+- **What Discord doesn't keep starts at the start:** time in voice, who joined or left, and everything per member. Those days have `read_seconds` instead of `counted_seconds`, so the page says "since 5 Mar" and never shows a zero nobody counted.
+- **Today is live.** After every save the bot tells the open dashboard through ws-server (`streamwizard.discord_activity`), and the page reads today's totals again, at most every 5 seconds. Without that connection the page is right again when somebody comes back to its tab.
+- **When the database is away,** what was counted waits in the bot and is saved later, up to an hour back.
+
+### Counting per member
+
+The list of most active members needs a count per member. It has a switch of its own (`analytics_members_enabled`), which is off until the streamer turns it on.
+
+- **The members are told first.** Turning it on asks for a channel. The bot posts what is counted and how to say no, and only then the switch goes on.
+- **What is saved:** per member and per day the number of messages, reactions given and seconds in voice, in `discord_daily_activity`, the table our own server also uses. Never the channel, the hour or the text. Names and pictures aren't saved: the page asks the bot for them.
+- **Commands:** members get `/rank` (their own numbers, only they see the answer) and `/privacy`. `/leaderboard` only comes when the streamer allows it (`analytics_leaderboard_enabled`).
+- **Saying no:** `/privacy delete` erases somebody's numbers in that server and remembers that they don't want to be counted. The database checks that at every save.
+- **What goes when:** after 90 days, when somebody leaves (also when that happened while the bot was away), and everything at once when the switch goes off or the counting stops. The totals stay.
+
 ## How the parts talk
 
 Work between apps goes through the database: one app saves a row, another picks it up within seconds or minutes. So nothing is lost when an app is down for a moment. The bot is called directly only for what somebody is waiting for.
@@ -104,7 +130,7 @@ Work between apps goes through the database: one app saves a row, another picks 
 |---|---|
 | **web-streamwizard** `/dashboard/discord`, `/discord/link` | Adding the bot, all settings, removing the bot. The second one is where viewers connect their Twitch account, and undo it |
 | **web-admin** `/discord/servers` | Invites, every server with its problems, turning one off |
-| **discord-bot** `src/modules/` | What needs a live connection: buttons, commands, welcome, tickets, voice, timed messages, counting invites, noticing that it was added or kicked |
+| **discord-bot** `src/modules/` | What needs a live connection: buttons, commands, welcome, tickets, voice, timed messages, counting invites, adding up how busy a server is, noticing that it was added or kicked |
 | **rest-api** `src/modules/discord-servers/` | What runs on a clock or starts at Twitch: the jobs below |
 | **workflow-engine** `src/modules/steps/discord/` | Discord steps in workflows |
 | **Database** | Who may start something (`active_discord_servers`), limits, periods |
@@ -167,7 +193,7 @@ They're in `discord_server_problems`, with the feature they belong to. A problem
 | `folder_gone` | The clip folder of the rule is gone. Pick another one |
 | `clip_sync_off` | Automatic clip sync is off, so new clips only show up after a sync by hand. Turn it on in the settings |
 
-**Roles** (live role, Twitch roles, join role, buttons)
+**Roles** (live role, Twitch roles, join role, buttons and dropdowns)
 
 | Code | What to do |
 |---|---|
@@ -235,7 +261,7 @@ Look at the workflow's history first. A line there says why it was skipped.
 | `!name` does nothing in Discord | That is on purpose: `!` is for Twitch chat, Discord has `/` |
 | Nothing from the Commands page works in Discord, in any server | The bot runs without one of its three Twitch settings ([part 3](#3-settings-in-infisical)) |
 | "Connect your Twitch account to use this." | The command needs to know who they are on Twitch, for its answer or for who may use it. |
-| Nothing after somebody got a role | A role that a workflow, a Twitch role or a role button gave starts nothing on purpose. Neither does one that was given while the bot was offline |
+| Nothing after somebody got a role | A role that a workflow, a Twitch role, a role button or a role dropdown gave starts nothing on purpose. Neither does one that was given while the bot was offline |
 
 **Two answers that aren't a bug.** Discord doesn't show the bot channels it can't see, so a setting can say "Hidden or deleted" for a channel that is still there: give the bot View Channel. And a viewer only gets a Twitch role after they linked their account.
 
@@ -419,7 +445,7 @@ None of this could be tried with the real Discord and Twitch before the release:
 | 21 | **New member → Join message** and **Role for new members**: pick a channel and a role and save both. Start from one of the **Templates** with a banner, and add every variable to the text. Let the second account leave and join again | One welcome with their name, member number and profile picture on the banner, every variable filled in, a ping for that person only, and the role |
 | 22 | **New member → Rules**: pick **Make a new channel** and press **Post in Discord**. Under **Role for new members**, pick **After they agree to the rules** and save. Let the second account leave and join again | The rules are not in the list under **Messages**. They have a button **I agree**. The second account has no role until it presses it, and a second press changes nothing |
 | 23 | Under **Rules**, choose **Take out of Discord** | The question says that new members get their role right away. **Role for new members** says so too |
-| 24 | **Messages**: make a message with a banner with another font and size, your own picture on the right (from your Media) with space between, a 3D or hard shadow and a color of its own for both lines, the shadow, the border and the line around a picture, one with your own background colors and a smaller second line, a tall card, a text block with an author, a picture in all four places and two rows of two texts under each other, your own pictures on two other banners (upload one, take the other from your Media), and a button that gives a role. Press **Post in Discord** | It looks like the preview. Pressing the button gives the role |
+| 24 | **Messages**: make a message with a banner with another font and size, your own picture on the right (from your Media) with space between, a 3D or hard shadow and a color of its own for both lines, the shadow, the border and the line around a picture, one with your own background colors and a smaller second line, a tall card, a text block with an author, a picture in all four places and two rows of two texts under each other, your own pictures on two other banners (upload one, take the other from your Media), a button that gives a role, and a role dropdown with two roles. Press **Post in Discord** | It looks like the preview. Pressing the button gives the role. Picking both roles in the dropdown gives both, and picking one of them after that takes the other off |
 | 25 | Change the message and press **Update in Discord**. Then choose **Take out of Discord** | First there is a new message at the bottom of the channel, without "(edited)", and the old one is gone. Then it's gone from Discord, and still a draft on the page |
 | 26 | Give a message a time a few minutes from now | It's posted at that time, once |
 

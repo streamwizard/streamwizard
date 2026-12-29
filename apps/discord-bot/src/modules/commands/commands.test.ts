@@ -79,6 +79,13 @@ describe("when the bot starts", () => {
     expect(names.filter((name) => ["setup", "link", "rank", "ticket-admin"].includes(name))).toEqual([]);
   });
 
+  test("/rank in a streamer's server is about whoever asks", async () => {
+    await start({ analytics_members_enabled: true });
+    const options = (guildId: string) => commandsIn.get(guildId)!.find(({ name }) => name === "rank")!.options as { name: string }[];
+    expect(options(streamer).map(({ name }) => name)).toEqual(["timeframe"]);
+    expect(namesIn(streamer)).not.toContain("leaderboard");
+  });
+
   test("a server that is nobody's, or whose plan ended, loses what is left there", async () => {
     bot.inServer(nobodys);
     for (const id of [nobodys, streamer]) commandsIn.set(id, [{ id: "55", type: 1, name: "ping", description: "Pong" }]);

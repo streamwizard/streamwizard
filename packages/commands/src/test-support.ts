@@ -10,7 +10,7 @@ let made = 0;
 export const command = (settings: Partial<CommandInput> = {}): Command => ({
   ...CommandSchema.parse({ names: [`command${++made}`], answer: "Hi", ...settings }),
   id: `id-${made}`,
-  workflow: settings.workflowId ? { name: "Hype", state: "on", readyMade: null } : null,
+  workflow: settings.workflowId ? { name: "Hype", state: "on", readyMade: null, answers: false } : null,
 });
 
 export const chatter = (id: string, badges: string[] = []): CommandPerson => ({

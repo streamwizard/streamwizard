@@ -104,7 +104,7 @@ export function CommandWindow({ id: commandId, draft: start, bot, discord, value
                   <AnswerField id={`${id}-answer`} draft={draft} values={values} warnAboutLink={hasDiscord && draft.onDiscord} error={errors.answer} onChange={(answer) => change({ answer })} />
                 )}
               </div>
-              <CommandExample draft={draft} hasDiscord={hasDiscord} workflowName={startable.find((workflow) => workflow.id === draft.workflowId)?.name} />
+              <CommandExample draft={draft} hasDiscord={hasDiscord} workflow={startable.find((workflow) => workflow.id === draft.workflowId)} />
               <div className="space-y-6 md:px-6 md:pb-6">
                 <WhoSection draft={draft} granted={granted} bot={bot} discord={discord} hasDiscord={hasDiscord} twitchOnly={builtin?.twitchOnly === true} error={errors.platforms} onUpdate={update} />
                 <CommandOptions

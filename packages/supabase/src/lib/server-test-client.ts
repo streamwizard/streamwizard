@@ -192,6 +192,7 @@ export function createServerTestClient(tables: Partial<Record<TableName, TestRow
         where((row) => values.every((value) => (row[column] as unknown[]).includes(value))),
       gt: (column: string, value: unknown) => compareWith(column, value, (difference) => difference > 0),
       gte: (column: string, value: unknown) => compareWith(column, value, (difference) => difference >= 0),
+      lte: (column: string, value: unknown) => compareWith(column, value, (difference) => difference <= 0),
       lt: (column: string, value: unknown) => compareWith(column, value, (difference) => difference < 0),
       // Only "<column>.is.null", "<column>.lt.<timestamp>" and "<column>.gt.<timestamp>".
       or: (terms: string) =>

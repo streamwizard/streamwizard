@@ -1,11 +1,10 @@
 import "server-only";
 
 import { revalidatePath } from "next/cache";
-import { parseBuiltMessage } from "@repo/discord-message";
+import { parseBuiltMessage, pickableRoles } from "@repo/discord-message";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { type DiscordBuiltMessage, getBuiltMessage } from "@repo/supabase/queries/discord/built-messages";
 import { ActionError } from "@/lib/action-error";
-import { roleButtons } from "@/lib/discord/messages/design";
 import { discordServerPath } from "@/lib/discord/pages";
 import { discordBot } from "@/server/discord/servers/bot";
 
@@ -23,7 +22,7 @@ export function revalidateMessages(guildId: string): void {
   revalidatePath(discordServerPath(guildId), "layout");
 }
 
-/** The bot keeps which role buttons there are, and looks if it can give their roles. Without this it does both a little later. */
+/** The bot keeps which roles people can pick, and looks if it can give their roles. Without this it does both a little later. */
 export async function tellAboutRoles(guildId: string, ...designs: unknown[]): Promise<void> {
-  if (designs.some((design) => roleButtons(parseBuiltMessage(design)).length > 0)) await discordBot.refreshServer(guildId);
+  if (designs.some((design) => pickableRoles(parseBuiltMessage(design)).length > 0)) await discordBot.refreshServer(guildId);
 }

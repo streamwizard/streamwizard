@@ -1,6 +1,7 @@
 "use server";
 
 import type { z } from "zod";
+import { createMessage, parseBuiltMessage } from "@repo/discord-message";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { createBuiltMessage, deleteBuiltMessage, getBuiltMessage, saveBuiltMessageDraft } from "@repo/supabase/queries/discord/built-messages";
 import { deleteMessageSchedule, listMessageSchedules } from "@repo/supabase/queries/discord/servers/message-schedules";
@@ -37,7 +38,10 @@ export async function duplicateDiscordMessage(input: z.input<typeof oneMessageSc
     { schema: oneMessageSchema, tag: "discord.messages.duplicate", failed: "Couldn't copy that message. Try again in a minute." },
     async (_active, { guildId, id }) => {
       const row = await getMessage(guildId, id);
-      const copy = await createBuiltMessage(supabaseAdmin, guildId, { name: copyName(row.name), draft: row.draft });
+      const design = parseBuiltMessage(row.draft);
+      // Its parts get ids of their own: the bot finds a button or a dropdown somebody used by its id.
+      const draft = design ? createMessage(design.elements, design.themeId) : row.draft;
+      const copy = await createBuiltMessage(supabaseAdmin, guildId, { name: copyName(row.name), draft });
       revalidateMessages(guildId);
       return { id: copy };
     },

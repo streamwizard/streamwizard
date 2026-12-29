@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { type BuiltMessage, createMessage } from "@repo/discord-message";
-import { copyName, MESSAGE_NAME_MAX, messageIssues, messageStatus, messageVariables, roleButtons } from "./design";
+import { copyName, MESSAGE_NAME_MAX, messageIssues, messageStatus, messageVariables } from "./design";
 import { MESSAGE_PARTS, STARTING_POINTS, startMessage } from "./starting-points";
 
 const codes = (message: BuiltMessage) => [...new Set(messageIssues(message).map(({ code }) => code))];
@@ -34,14 +34,6 @@ test("a message can use what the bot fills in, and nothing else", () => {
   expect(codes(say(known.join(" ")))).toEqual([]);
   expect(codes(say("[member.name]"))).toEqual(["unknown_variable"]);
   expect(codes(createMessage([]))).toEqual(["no_elements"]);
-});
-
-test("role buttons without a role yet aren't counted", () => {
-  const button = (roleId: string) => ({ kind: "role" as const, label: " Events ", roleId, style: "primary" as const });
-  expect(roleButtons(createMessage([{ type: "buttons", buttons: [button(""), button("500000000000000031")] }]))).toEqual([
-    { label: "Events", roleId: "500000000000000031" },
-  ]);
-  expect(roleButtons(null)).toEqual([]);
 });
 
 test("the status compares what is saved with what is in Discord", () => {

@@ -94,16 +94,18 @@ export type StartedWorkflow = {
   state: "on" | "off" | "other_trigger";
   /** Which ready-made command it was made for. Null for one of the streamer's own. */
   readyMade: ReadyMadeId | null;
+  /** It has a step that answers the command. */
+  answers: boolean;
 };
 
 export type Command = CommandSettings & { id: string; workflow: StartedWorkflow | null };
 
 function startedWorkflow({ workflow }: ChatCommandRow): StartedWorkflow | null {
   if (!workflow) return null;
-  const { name } = workflow;
+  const { name, answers } = workflow;
   const readyMade = READY_MADE_IDS.find((id) => id === workflow.readyMade) ?? null;
-  if (workflow.triggerType !== commandUsed.type) return { name, readyMade, state: "other_trigger" };
-  return { name, readyMade, state: workflow.enabled ? "on" : "off" };
+  if (workflow.triggerType !== commandUsed.type) return { name, readyMade, answers, state: "other_trigger" };
+  return { name, readyMade, answers, state: workflow.enabled ? "on" : "off" };
 }
 
 /** A saved command, or null when its settings don't fit any more: it does nothing then, rather than let the wrong people in. */

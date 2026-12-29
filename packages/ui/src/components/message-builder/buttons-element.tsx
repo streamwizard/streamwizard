@@ -9,6 +9,7 @@ import { ButtonForm } from "./button-form";
 import { newButton } from "./button-kinds";
 import { STYLE_COLOR } from "./discord-styles";
 import { EDIT_ONLY } from "./element-shell";
+import { OnlyOneSwitch } from "./only-one-switch";
 import { RichTextView } from "./rich-text-view";
 import type { ButtonChoices } from "./types";
 
@@ -56,7 +57,7 @@ export function ButtonsElement({ row, variables, choices, disabled, onEdit, onCh
               {button.kind === "link" && <ExternalLink className="size-3.5 shrink-0" />}
             </button>
           </PopoverTrigger>
-          <PopoverContent align="start" className="w-80 p-3">
+          <PopoverContent align="start" className="w-80 space-y-3 p-3">
             <ButtonForm
               button={button}
               choices={choices}
@@ -67,6 +68,7 @@ export function ButtonsElement({ row, variables, choices, disabled, onEdit, onCh
                 onChange({ buttons: row.buttons.filter((b) => b.id !== button.id) });
               }}
             />
+            <OnlyOneSwitch row={row} onChange={onChange} />
           </PopoverContent>
         </Popover>
       ))}

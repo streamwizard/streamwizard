@@ -1,15 +1,10 @@
-import { beforeAll, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
+import { beforeAll, describe, expect, setSystemTime, test } from "bun:test";
 import {
-  BOT_ID,
   gateway,
   idsIn,
-  inServer,
   MEMBER_ID,
-  memberPayload,
   membersWith,
-  messagePayload,
   reported,
-  resetBot,
   rolePayload,
   sent,
   servers,
@@ -17,16 +12,15 @@ import {
   startQuietBot,
 } from "@/test/fake-bot";
 import { outage, reads, rowsOf } from "@/test/fake-database";
-import { messageAnswers, refusal, resetMessages } from "@/test/fake-messages";
+import { messageAnswers, refusal } from "@/test/fake-messages";
 import { createMessage, defaultTicketPanel, roleButtonCustomId, type BuiltMessage } from "@repo/discord-message";
-import { ChannelType, ComponentType, InteractionType, type ButtonInteraction, type Client } from "discord.js";
+import type { ButtonInteraction, Client } from "discord.js";
 
+const { answers, press: pressBy, problems, resetServers, roleChanges, saveDesign } = await import("./test-support");
 const { handleRoleButton, isRoleButton } = await import("./press");
 const { checkRoleButtons } = await import("./check-buttons");
 const { forgetServerButtons } = await import("./designs");
-const { forgetTakenRoles } = await import("@/modules/roles/open-role");
 const { resetPresses } = await import("./press-limits");
-const { forgetKnownProblems } = await import("@/modules/welcome/problems");
 
 const SERVER = "10000000000000006";
 const OTHER_SERVER = "10000000000000007";
@@ -42,61 +36,11 @@ function design(roleId: string): { message: BuiltMessage; buttonId: string; cust
   const buttonId = element.type === "buttons" ? element.buttons[0]!.id : "";
   return { message, buttonId, customId: roleButtonCustomId(buttonId, roleId) };
 }
-const saveDesign = (guildId: string, published: BuiltMessage | null, draft: BuiltMessage | null = published) =>
-  rowsOf("discord_built_messages").push({
-    id: `design-${rowsOf("discord_built_messages").length}`,
-    guild_id: guildId,
-    draft,
-    published,
-    channel_id: ids.general,
-    message_ids: [],
-  });
-
-/** The last answer to somebody, and every one of them. */
-const answers = () =>
-  sent
-    .filter(
-      ({ method, path }) => (method === "PATCH" && path.startsWith("/webhooks/")) || path.startsWith("/interactions/"),
-    )
-    .flatMap(({ body }) => {
-      const { content, data } = body as { content?: string; data?: { content?: string } };
-      return content ?? data?.content ?? [];
-    });
-const roleChanges = () => sent.filter(({ path }) => path.includes("/roles/")).map(({ method }) => method);
-const problems = () => rowsOf("discord_server_problems").map((row) => `${row.feature}:${row.code}:${row.subject_id}`);
-
 let client: Client<true>;
 let liveRoleId: string | null = LIVE_ROLE;
 
-let nextPress = 0;
-
-/** Somebody presses a button, with the roles they have in Discord at that moment. */
-function pressBy(userId: string, customId: string, guildId = SERVER): void {
-  const { author, ...message } = messagePayload(guildId);
-  delete message.member;
-  gateway("INTERACTION_CREATE", {
-    id: `6400000000000${10000 + nextPress}`,
-    application_id: BOT_ID,
-    type: InteractionType.MessageComponent,
-    data: { custom_id: customId, component_type: ComponentType.Button },
-    token: `token-${nextPress++}`,
-    version: 1,
-    locale: "en-US",
-    guild_locale: "en-US",
-    app_permissions: "0",
-    entitlements: [],
-    authorizing_integration_owners: {},
-    attachment_size_limit: 1,
-    guild_id: guildId,
-    channel_id: message.channel_id,
-    channel: { id: message.channel_id, type: ChannelType.GuildText },
-    member: { ...memberPayload(guildId, userId), permissions: "0" },
-    message: { ...message, author: { ...(author as object), id: BOT_ID, bot: true } },
-  });
-}
-
 async function press(customId: string, guildId = SERVER): Promise<void> {
-  pressBy(MEMBER_ID, customId, guildId);
+  pressBy(MEMBER_ID, guildId, { custom_id: customId });
   await settle();
 }
 
@@ -104,21 +48,7 @@ beforeAll(async () => {
   client = await startQuietBot();
   client.on("interactionCreate", (interaction) => void handleRoleButton(interaction as ButtonInteraction, liveRoleId));
 });
-beforeEach(async () => {
-  await settle();
-  setSystemTime();
-  resetBot();
-  resetMessages();
-  resetPresses();
-  for (const id of [SERVER, OTHER_SERVER]) {
-    forgetServerButtons(id);
-    forgetTakenRoles(id);
-    forgetKnownProblems(id);
-    inServer(id);
-  }
-  await settle();
-  sent.length = 0;
-});
+resetServers(SERVER, OTHER_SERVER);
 
 describe("a press", () => {
   test("gives the role, and the next one takes it off", async () => {
@@ -195,6 +125,70 @@ describe("a press", () => {
   });
 });
 
+describe("a row where somebody can have only one", () => {
+  const OTHER_ROLE = `${SERVER}55`;
+  const has = () => servers.get(SERVER)!.members.get(MEMBER_ID);
+
+  /** Two buttons in one row, posted, and the custom id of each. */
+  function rowOfTwo(onlyOne = true): string[] {
+    servers.get(SERVER)!.roles.set(OTHER_ROLE, 0n);
+    gateway("GUILD_ROLE_CREATE", { guild_id: SERVER, role: rolePayload(OTHER_ROLE, 0n) });
+    const button = (roleId: string) => ({ kind: "role" as const, label: "Color", roleId, style: "primary" as const });
+    const message = createMessage([
+      { type: "buttons", onlyOne, buttons: [button(ids.memberRole), button(OTHER_ROLE)] },
+    ]);
+    saveDesign(SERVER, message);
+    const element = message.elements[0]!;
+    return element.type === "buttons"
+      ? element.buttons.map(({ id }, i) => roleButtonCustomId(id, [ids.memberRole, OTHER_ROLE][i]!))
+      : [];
+  }
+
+  test("gives the new role first, then takes the old one off", async () => {
+    const [first, second] = rowOfTwo();
+    await press(first!);
+    await press(second!);
+    expect(roleChanges()).toEqual(["PUT", "PUT", "DELETE"]);
+    expect(has()).toEqual([OTHER_ROLE]);
+    expect(answers().at(-1)).toBe(
+      `You have the <@&${OTHER_ROLE}> role now. Press the button again to take it off.\nOff: <@&${ids.memberRole}>.`,
+    );
+  });
+
+  test("two buttons right after each other end with the last one", async () => {
+    const [first, second] = rowOfTwo();
+    pressBy(MEMBER_ID, SERVER, { custom_id: first! });
+    pressBy(MEMBER_ID, SERVER, { custom_id: second! });
+    await settle();
+    expect(has()).toEqual([OTHER_ROLE]);
+  });
+
+  test("a row without it leaves the others alone", async () => {
+    const [first, second] = rowOfTwo(false);
+    await press(first!);
+    await press(second!);
+    expect(roleChanges()).toEqual(["PUT", "PUT"]);
+  });
+
+  test("keeps the old role when the new one can't be given", async () => {
+    const [first, second] = rowOfTwo();
+    await press(first!);
+    messageAnswers.with = (method) => (method === "PUT" ? refusal(403, 50013) : null);
+    await press(second!);
+    expect(has()).toEqual([ids.memberRole]);
+  });
+
+  test("says so when the old role stays on", async () => {
+    const [first, second] = rowOfTwo();
+    await press(first!);
+    messageAnswers.with = (method) => (method === "DELETE" ? refusal(403, 50013) : null);
+    await press(second!);
+    expect(has()).toEqual([ids.memberRole, OTHER_ROLE]);
+    expect(answers().at(-1)).toContain(`couldn't take the <@&${ids.memberRole}> role off`);
+    expect(answers().at(-1)).not.toContain("Off:");
+  });
+});
+
 describe("a role that can't be given", () => {
   test.each([
     ["can manage the server by now", ids.managerRole, "role_too_powerful"],
@@ -266,8 +260,8 @@ describe("many presses", () => {
   test("a double click changes the role once", async () => {
     const { message, customId } = design(ids.memberRole);
     saveDesign(SERVER, message);
-    pressBy(MEMBER_ID, customId);
-    pressBy(MEMBER_ID, customId);
+    pressBy(MEMBER_ID, SERVER, { custom_id: customId });
+    pressBy(MEMBER_ID, SERVER, { custom_id: customId });
     await settle();
     await press(customId);
     expect(roleChanges()).toEqual(["PUT"]);
@@ -280,7 +274,7 @@ describe("many presses", () => {
     const people = Array.from({ length: 200 }, (_, i) => `7100000000000${String(1000 + i)}`);
     for (const id of people) servers.get(SERVER)!.members.set(id, []);
     reads.length = 0;
-    for (const id of people) pressBy(id, customId);
+    for (const id of people) pressBy(id, SERVER, { custom_id: customId });
     await settle();
     // Discord waits 3 seconds for the first answer, so those don't stand in line behind the role changes.
     expect(sent.filter(({ path }) => path.startsWith("/interactions/"))).toHaveLength(200);

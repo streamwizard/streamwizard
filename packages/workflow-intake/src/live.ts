@@ -3,6 +3,7 @@ import { createReportThrottle, errorFingerprint } from "@repo/sentry/throttle";
 import { reportBroadcasterError } from "@repo/supabase/queries/users/broadcaster-error";
 import { resolveBroadcasterUserId } from "@repo/supabase/queries/users/broadcaster-user";
 import { listActiveWorkflowEventTypes } from "@repo/supabase/queries/workflows/triggers";
+import { DISCORD_ANSWER_TTL_SECONDS, type DiscordAnswerTo, discordAnswerKey, firstAnswerKey } from "@repo/workflows/command-answer";
 import type { NeutralEvent } from "@repo/workflows/events/types";
 import { EVENT_JOB_OPTIONS, QUEUES } from "@repo/workflows/queues";
 import { SENT_CHAT_TTL_SECONDS } from "@repo/workflows/sent-chat";
@@ -28,6 +29,9 @@ export type LiveWorkflowIntakeOptions = {
   /** Tag for Sentry and logs: "bot", "rest-api". */
   source: string;
 };
+
+/** SET NX in one go, which BullMQ's own `set` can't do. */
+const TAKE_FIRST_ANSWER = { numberOfKeys: 1, lua: `return redis.call("SET", KEYS[1], "bot", "EX", ARGV[1], "NX") and 1 or 0` };
 
 /** Whose event failed. A report names them by user id, so a Twitch id is looked up first. */
 type Streamer = { userId: string } | { broadcasterId: string };
@@ -89,13 +93,25 @@ export function createLiveWorkflowIntake(options: LiveWorkflowIntakeOptions) {
     /**
      * The same for a caller that keeps the live workflows itself (discord-bot),
      * so one that was just switched on doesn't wait for the cache here. False
-     * when the queue didn't take it: then nothing starts.
+     * when the queue didn't take it: then nothing starts. `answerTo`: where the
+     * workflow can answer a slash command, kept for as long as Discord takes one.
      */
-    handIn: (userId: string, event: NeutralEvent): Promise<boolean> =>
+    handIn: (userId: string, event: NeutralEvent, answerTo?: DiscordAnswerTo): Promise<boolean> =>
       guarded(event.type, { userId }, async () => {
         if (!connected) throw new Error("The workflow engine's Redis can't be reached");
+        if (answerTo) {
+          const redis = await queue.getBackend().client;
+          await redis.set(discordAnswerKey(event.id), JSON.stringify(answerTo), { EX: DISCORD_ANSWER_TTL_SECONDS });
+        }
         await intake.queueKnown(userId, event);
         return true;
+      }),
+    /** For the Discord bot, when a workflow takes long to answer: true when it hasn't yet. From then on its answer is a new message. */
+    takeFirstAnswer: (userId: string, eventId: string): Promise<boolean> =>
+      guarded("command_answer", { userId }, async () => {
+        const redis = await queue.getBackend().client;
+        redis.defineCommand("takeFirstAnswer", TAKE_FIRST_ANSWER);
+        return (await redis.runCommand("takeFirstAnswer", [firstAnswerKey(eventId), DISCORD_ANSWER_TTL_SECONDS])) === 1;
       }),
     close: () => queue.close(),
   };

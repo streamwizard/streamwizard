@@ -159,6 +159,31 @@ export const buttonsElementSchema = z.object({
   id: idSchema,
   type: z.literal("buttons"),
   buttons: z.array(messageButtonSchema).max(25),
+  /** Of the roles its buttons give, somebody keeps only the one they pressed last. */
+  onlyOne: z.boolean().optional(),
+});
+
+/** One line in a role dropdown. */
+export const menuRoleSchema = z.object({
+  id: idSchema,
+  /** Empty until one is picked. */
+  roleId: z.string().max(32),
+  label: text(400),
+  /** A small text under the label. */
+  description: text(400),
+  /** A standard emoji, or one of the server as <:name:id>. Empty is none. */
+  emoji: text(64),
+});
+
+/** A dropdown members pick their own roles from. It takes the place of a row of buttons. */
+export const roleMenuElementSchema = z.object({
+  id: idSchema,
+  type: z.literal("roles"),
+  /** What it says while nothing is picked. */
+  placeholder: text(600),
+  /** Picking another role takes the one before it off. */
+  onlyOne: z.boolean(),
+  roles: z.array(menuRoleSchema).max(50),
 });
 
 export const foldoutItemSchema = z.object({
@@ -184,6 +209,7 @@ export const messageElementSchema = z.discriminatedUnion("type", [
   embedElementSchema,
   buttonsElementSchema,
   foldoutElementSchema,
+  roleMenuElementSchema,
 ]);
 
 export const builtMessageSchema = z.object({
@@ -200,6 +226,8 @@ export type MessagePicture = z.infer<typeof messagePictureSchema>;
 export type EmbedElement = z.infer<typeof embedElementSchema>;
 export type MessageButton = z.infer<typeof messageButtonSchema>;
 export type ButtonsElement = z.infer<typeof buttonsElementSchema>;
+export type MenuRole = z.infer<typeof menuRoleSchema>;
+export type RoleMenuElement = z.infer<typeof roleMenuElementSchema>;
 export type FoldoutItem = z.infer<typeof foldoutItemSchema>;
 export type FoldoutElement = z.infer<typeof foldoutElementSchema>;
 export type MessageElement = z.infer<typeof messageElementSchema>;
@@ -210,10 +238,12 @@ export type BannerDraft = Omit<BannerElement, "id">;
 export type EmbedDraft = Omit<EmbedElement, "id" | "fields"> & { fields: Omit<EmbedField, "id">[] };
 type WithoutId<T> = T extends unknown ? Omit<T, "id"> : never;
 export type ButtonDraft = WithoutId<MessageButton>;
-export type ButtonsDraft = { type: "buttons"; buttons: ButtonDraft[] };
+export type ButtonsDraft = Omit<ButtonsElement, "id" | "buttons"> & { buttons: ButtonDraft[] };
+export type MenuRoleDraft = Omit<MenuRole, "id">;
+export type RoleMenuDraft = Omit<RoleMenuElement, "id" | "roles"> & { roles: MenuRoleDraft[] };
 export type FoldoutItemDraft = Omit<FoldoutItem, "id">;
 export type FoldoutDraft = { type: "foldout"; items: FoldoutItemDraft[] };
-export type ElementDraft = BannerDraft | EmbedDraft | ButtonsDraft | FoldoutDraft;
+export type ElementDraft = BannerDraft | EmbedDraft | ButtonsDraft | FoldoutDraft | RoleMenuDraft;
 
 /** Parses stored JSON. `null` when it isn't a message this version understands. */
 export function parseBuiltMessage(value: unknown): BuiltMessage | null {

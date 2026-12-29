@@ -4,11 +4,12 @@ The shared half of the Discord message builder: what a designed message looks li
 
 | File | What it holds |
 |---|---|
-| `buttons.ts` | `BUTTON_ACTIONS`: the fixed list of things an action button can do. The bot answers each one in `src/lib/built-buttons.ts`; a new action is a row here plus its handler. Also the custom ids and their parsers: `built:<action>:<button id>`, `built:role:<button id>:<role id>`, `wf:<button id>:<name>` |
-| `schema.ts` | `BuiltMessage` (banners, embeds, fold-outs, button rows) as zod schemas and types. `parseBuiltMessage` for stored JSON |
+| `buttons.ts` | `BUTTON_ACTIONS`: the fixed list of things an action button can do. The bot answers each one in `src/lib/built-buttons.ts`; a new action is a row here plus its handler. Also the custom ids and their parsers: `built:<action>:<button id>`, `built:role:<button id>:<role id>`, `wf:<button id>:<name>`, and `roles:<dropdown id>` for a role dropdown |
+| `pickable-roles.ts` | `pickableRoles`: every role members can take themselves in a message, from its buttons and dropdowns, and which ones come off for it |
+| `schema.ts` | `BuiltMessage` (banners, embeds, fold-outs, button rows, role dropdowns) as zod schemas and types. `parseBuiltMessage` for stored JSON |
 | `variables.ts` | Placeholders: `[server.name]`, and the short `{title}` where a feature has a variable with a short name. `tokenize`, `replaceVariables`, `resolveMessage`, the variable lists |
 | `limits.ts` | Discord's limits and `validateMessage`, plus banner image checks (`validateBannerImage`, `sniffBannerImageType`, `MAX_BANNER_PIXELS`) |
-| `plan.ts` | `planDiscordMessages`: a banner is its own Discord message, embeds that follow each other share one, a fold-out is its own (kind `components`, Discord's new style), a button row goes under the embeds or fold-out before it (or stands alone) |
+| `plan.ts` | `planDiscordMessages`: a banner is its own Discord message, embeds that follow each other share one, a fold-out is its own (kind `components`, Discord's new style), a button row or role dropdown goes under the embeds or fold-out before it (or stands alone) |
 | `components.ts` | The new message style: its flag, `silentPayload`, and counting components and text the way Discord does |
 | `model.ts` | Pure edits: add, insert, remove, move, update, `applyTheme` |
 | `fields.ts` | The rows of small texts in an embed, which Discord calls fields: every change to them (a row of one, two or three, moving, dragging), and what goes to Discord (`apiFields`) |

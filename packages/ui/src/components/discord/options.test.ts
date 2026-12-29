@@ -27,7 +27,7 @@ const channels = [
 ];
 
 test("a channel's kind", () => {
-  expect([TEXT, NEWS, VOICE, STAGE, CATEGORY, FORUM].map(channelKind)).toEqual(["text", "announcement", "voice", "voice", "category", null]);
+  expect([TEXT, NEWS, VOICE, STAGE, CATEGORY, FORUM].map(channelKind)).toEqual(["text", "announcement", "voice", "voice", "category", "forum"]);
 });
 
 describe("channel options", () => {

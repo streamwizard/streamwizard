@@ -5,7 +5,7 @@ import type { BannerDraft, BuiltMessage, ButtonDraft, ButtonsDraft, ElementDraft
 // the presets that make sense for it; the text is only a first draft the
 // admin then edits. Wording follows docs/tone_of_voice.md.
 
-export type PresetSkeleton = "banner" | "embed" | "list" | "columns" | "buttons" | "foldout";
+export type PresetSkeleton = "banner" | "embed" | "list" | "columns" | "buttons" | "menu" | "foldout";
 
 export interface ElementPreset {
   id: string;

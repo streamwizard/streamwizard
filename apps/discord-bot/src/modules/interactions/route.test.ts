@@ -55,7 +55,7 @@ test("every command is with one feature, and every name a feature has is a comma
   expect(named.filter((name, index) => named.indexOf(name) !== index)).toEqual([]);
 });
 
-const OWN_ONLY = ["clips", "leaderboard", "link", "privacy", "rank", "recap", "serverstats", "setup", "status", "tag", "test-welcome", "ticket-admin"];
+const OWN_ONLY = ["clips", "link", "recap", "serverstats", "setup", "status", "tag", "test-welcome", "ticket-admin"];
 
 test("the commands only our own server has", () => {
   const named = new Set(FEATURES.flatMap(({ commands = [], finishingCommands = [] }) => [...commands, ...finishingCommands]));
@@ -174,6 +174,22 @@ describe("a streamer's server", () => {
   test.each(OWN_ONLY)("doesn't have /%s", async (name) => {
     setUp(STREAMER, all);
     expect(await answerTo(() => bot.useCommand(STREAMER, name))).toBe(NOT_HERE);
+  });
+
+  test.each([
+    ["rank", "analytics_members_enabled"],
+    ["privacy", "analytics_members_enabled"],
+    ["leaderboard", "analytics_leaderboard_enabled"],
+  ])("has /%s only with %s", async (name, column) => {
+    setUp(STREAMER, off);
+    expect(await answerTo(() => bot.useCommand(STREAMER, name))).toBe(NOT_HERE);
+    setUp(STREAMER, { switches: { ...OFF, [column]: true } });
+    bot.forgetTraces();
+    // It says that it is busy first, so there can be two answers.
+    bot.useCommand(STREAMER, name, name === "privacy" ? [{ name: "info", type: 1, options: [] }] : []);
+    await bot.settle();
+    expect(bot.answers().length).toBeGreaterThan(0);
+    expect(bot.answers()).not.toContain(NOT_HERE);
   });
 
   test.each([

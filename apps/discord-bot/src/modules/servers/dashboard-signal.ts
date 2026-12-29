@@ -1,5 +1,5 @@
 import type { GuildChannel, Role } from "discord.js";
-import { DISCORD_SERVER_CHANGED_EVENT, type DiscordServerChanged } from "@repo/schemas/discord-live";
+import { type DISCORD_ACTIVITY_EVENT, DISCORD_SERVER_CHANGED_EVENT, type DiscordServerChanged } from "@repo/schemas/discord-live";
 import { reportError } from "@repo/sentry";
 import { createReportThrottle } from "@repo/sentry/throttle";
 import { broadcastToUser } from "@repo/ws-client";
@@ -23,11 +23,13 @@ const TOO_YOUNG_MS = 1_100;
 const waiting = new Map<string, { lastChange: number }>();
 const mayReport = createReportThrottle({ intervalMs: 10 * 60_000 });
 
-async function tell(guildId: string): Promise<void> {
+/** Sends one message to whoever has this server. Never throws: what can't be sent is reported once in a while. */
+export async function tellDashboard(guildId: string, event: typeof DISCORD_SERVER_CHANGED_EVENT | typeof DISCORD_ACTIVITY_EVENT): Promise<void> {
+  if (!env.WS_SERVER_URL) return;
   const access = await readServerAccess(guildId);
   if (access?.kind !== "active") return;
   const payload: DiscordServerChanged = { guild_id: guildId };
-  const result = await broadcastToUser(access.server.server.user_id, DISCORD_SERVER_CHANGED_EVENT, payload, { wsServerUrl: env.WS_SERVER_URL });
+  const result = await broadcastToUser(access.server.server.user_id, event, payload, { wsServerUrl: env.WS_SERVER_URL });
   if (result.ok || result.reason === "unconfigured" || !mayReport(result.reason)) return;
   const error = result.reason === "status" ? new Error(`ws-server answered ${result.status}`) : result.error;
   reportError(error, "discord-bot servers: tell dashboard", { guildId });
@@ -39,7 +41,7 @@ function wait(guildId: string): void {
   setTimeout(() => {
     waiting.delete(guildId);
     if (Date.now() - state.lastChange < TOO_YOUNG_MS) wait(guildId);
-    void tell(guildId);
+    void tellDashboard(guildId, DISCORD_SERVER_CHANGED_EVENT);
   }, SETTLE_MS).unref();
 }
 

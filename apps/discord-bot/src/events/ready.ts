@@ -7,6 +7,8 @@ import { reconcileOpenTickets } from "@/lib/tickets/transcript/reconcile";
 import { startTicketSweeper } from "@/lib/tickets/automation/sweeper";
 import { reconcileTempChannels } from "../lib/voice/lifecycle";
 import { reportError } from "@repo/sentry";
+import { startHistory } from "@/modules/analytics/history";
+import { startAnalytics } from "@/modules/analytics/jobs";
 import { startCommandSync } from "@/modules/commands/sync";
 import { startInviteChecks } from "@/modules/invites/checks";
 import { startMessageSchedules } from "@/modules/message-schedules/jobs";
@@ -50,6 +52,10 @@ export default {
 
     // Send the timed messages of streamers' servers.
     startMessageSchedules(client);
+
+    // Add up how busy the servers are that want to know.
+    startAnalytics(client);
+    startHistory(client);
 
     // Fill whatever the ticket archive missed while the bot was down, and
     // close tickets whose channel is gone. Off the ready path: it walks

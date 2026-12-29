@@ -1,21 +1,22 @@
 "use client";
 
 import { Suspense } from "react";
+import { pickableRoles } from "@repo/discord-message";
 import { ProblemList } from "@/components/discord/parts/problem-list";
 import { useServerOptions } from "@/components/discord/parts/server-options";
-import { ROLE_FROM_TWITCH, roleButtons } from "@/lib/discord/messages/design";
+import { pickableRoleProblem, ROLE_FROM_TWITCH } from "@/lib/discord/messages/design";
 import { DesignBuilder, type DesignBuilderProps } from "./design-builder";
 
 interface DesignFieldProps extends Omit<DesignBuilderProps, "buttonChoices" | "presets" | "maxElements"> {
   /** The button names their workflows listen to. */
   workflowButtons: readonly string[];
-  /** Roles the bot gives for something on Twitch, which a button can't. */
+  /** Roles the bot gives for something on Twitch, which people can't pick themselves. */
   twitchRoleIds: readonly string[];
 }
 
 function WithRoles({ workflowButtons, twitchRoleIds, ...builder }: DesignFieldProps) {
   const answer = useServerOptions();
-  const used = roleButtons(builder.value);
+  const used = pickableRoles(builder.value);
 
   const roles =
     answer.status === "ready"
@@ -30,10 +31,11 @@ function WithRoles({ workflowButtons, twitchRoleIds, ...builder }: DesignFieldPr
       ? used.length > 0
         ? [answer.text]
         : []
-      : used.flatMap(({ label, roleId }) => {
+      : used.flatMap((picked) => {
+          const { roleId } = picked;
           const role = answer.roles.find(({ value }) => value === roleId);
           const problem = twitchRoleIds.includes(roleId) ? ROLE_FROM_TWITCH : role ? role.notGiven : "Its role was deleted in Discord. Pick another one.";
-          return problem ? [`The button "${label}": ${problem}`] : [];
+          return problem ? [pickableRoleProblem(picked, problem)] : [];
         });
 
   return (
@@ -44,7 +46,7 @@ function WithRoles({ workflowButtons, twitchRoleIds, ...builder }: DesignFieldPr
   );
 }
 
-/** The message as Discord shows it, changed by clicking on it. Waits for the server's roles, which its buttons can give. */
+/** The message as Discord shows it, changed by clicking on it. Waits for the server's roles, which it can give. */
 export function DesignField(props: DesignFieldProps) {
   return (
     <div className="space-y-3">

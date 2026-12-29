@@ -9,16 +9,21 @@ type Tables = Database["public"]["Tables"];
  * holds settings as jsonb; read and make them with @repo/commands/schema.
  */
 export type ChatCommandRow = Tables["chat_commands"]["Row"] & {
-  /** The workflow it starts, what that one starts with now, and which ready-made command it was made for. */
-  workflow: { name: string; enabled: boolean; triggerType: string | null; readyMade: string | null } | null;
+  /** The workflow it starts, what that one starts with now, which ready-made command it was made for, and whether it has a step that answers the command. */
+  workflow: { name: string; enabled: boolean; triggerType: string | null; readyMade: string | null; answers: boolean } | null;
 };
 export type ChatCommandValues = Omit<Tables["chat_commands"]["Insert"], "id" | "user_id" | "created_at" | "updated_at">;
+
+/** The current steps of a workflow, only when "Answer the command" is one of them: a filter on what is embedded leaves the rest empty. */
+const ANSWERING = "answering:workflow_revisions!workflows_current_revision_fkey(version)";
+const HAS_ANSWER = { nodes: [{ type: "command.answer" }] };
 
 /** Oldest first: with more slash commands than the plan allows, the oldest ones count. */
 export async function listChatCommands(client: DBClient, userId: string): Promise<ChatCommandRow[]> {
   const { data, error } = await client
     .from("chat_commands")
-    .select("*, workflow:workflows(name, enabled, ready_made, workflow_triggers(trigger_type))")
+    .select(`*, workflow:workflows(name, enabled, ready_made, workflow_triggers(trigger_type), ${ANSWERING})`)
+    .contains("workflow.answering.definition", HAS_ANSWER)
     .eq("user_id", userId)
     .order("created_at")
     .order("id");
@@ -30,6 +35,7 @@ export async function listChatCommands(client: DBClient, userId: string): Promis
       enabled: workflow.enabled,
       triggerType: workflow.workflow_triggers?.trigger_type ?? null,
       readyMade: workflow.ready_made,
+      answers: workflow.answering !== null,
     },
   }));
 }
@@ -87,17 +93,18 @@ export async function listWorkflowCommandRows(client: DBClient, userId: string):
   return data.map((row) => ({ workflowId: row.workflow_id, name: row.workflows.name, triggerType: row.trigger_type, config: row.config }));
 }
 
-/** A workflow a command can start: one with the trigger for it, on or off. */
-export type CommandWorkflow = { id: string; name: string; enabled: boolean };
+/** A workflow a command can start: one with the trigger for it, on or off. `answers`: it has a step that answers the command. */
+export type CommandWorkflow = { id: string; name: string; enabled: boolean; answers: boolean };
 
 export async function listCommandWorkflows(client: DBClient, userId: string): Promise<CommandWorkflow[]> {
   const { data, error } = await client
     .from("workflows")
-    .select("id, name, enabled, workflow_triggers!inner()")
+    .select(`id, name, enabled, workflow_triggers!inner(), ${ANSWERING}`)
+    .contains("answering.definition", HAS_ANSWER)
     .eq("user_id", userId)
     .eq("workflow_triggers.event_type", "command.used")
     .order("name")
     .limit(200);
   if (error) throw error;
-  return data.map(({ id, name, enabled }) => ({ id, name, enabled }));
+  return data.map(({ id, name, enabled, answering }) => ({ id, name, enabled, answers: answering !== null }));
 }

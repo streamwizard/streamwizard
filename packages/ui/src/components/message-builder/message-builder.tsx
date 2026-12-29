@@ -34,6 +34,7 @@ import { MessagePart } from "./message-part";
 import { ButtonsPanel, type PickedButton } from "./panels/buttons-panel";
 import { EmbedPanel } from "./panels/embed-panel";
 import { FoldoutPanel } from "./panels/foldout-panel";
+import { RoleMenuPanel } from "./panels/role-menu-panel";
 import { SideColumn } from "./panels/side-column";
 import { PresetMenu } from "./preset-menu";
 import { ResetButton } from "./reset-button";
@@ -65,11 +66,13 @@ const EditHint = ({ boxes }: { boxes: boolean }) => (
 
 /** Links and every action, what a builder offers when the app doesn't say. */
 const DEFAULT_CHOICES: ButtonChoices = {};
+/** Settings under a part, where there is no column next to the message for them. */
+const PANEL_UNDER_PART = "mt-3 rounded-lg max-sm:-ml-12 max-sm:-mr-8 border bg-popover p-3 @4xl/builder:hidden";
 const NO_PICTURES: readonly PictureChoice[] = [];
 
 /**
- * Visual editor for a Discord message made of banners, embeds, fold-outs and
- * buttons. Feature agnostic: it takes a message and reports every edit through
+ * Visual editor for a Discord message made of banners, embeds, fold-outs,
+ * buttons and role dropdowns. Feature agnostic: it takes a message and reports every edit through
  * onChange. What it shows is what @repo/discord-message's planDiscordMessages
  * has the bot send.
  */
@@ -196,7 +199,7 @@ export function MessageBuilder({
     onEdit: () => setOpen({ id: element.id, tab: "text", focus: (open?.focus ?? 0) + 1 }),
     panel:
       element.type === "banner" && element.id === open?.id && !preview
-        ? bannerPanel(element, { onDone: () => setOpen(null), className: "mt-3 rounded-lg max-sm:-ml-12 max-sm:-mr-8 border bg-popover p-3 @4xl/builder:hidden" })
+        ? bannerPanel(element, { onDone: () => setOpen(null), className: PANEL_UNDER_PART })
         : null,
   });
 
@@ -208,7 +211,7 @@ export function MessageBuilder({
     return true;
   };
 
-  const panelOf = (element: MessageElement) => {
+  const panelOf = (element: MessageElement, className?: string) => {
     const shared = { place: placeOf(value, element), disabled, onChange: (patch: Parameters<typeof updateElement>[2]) => onChange(updateElement(value, element.id, patch)) };
     switch (element.type) {
       case "banner":
@@ -217,6 +220,8 @@ export function MessageBuilder({
         return <EmbedPanel key={element.id} {...shared} embed={element} pictures={pictures} fieldId={fieldId} onPickField={setFieldId} onUploadImage={onUploadImage} onPickImage={onPickImage} />;
       case "buttons":
         return <ButtonsPanel key={element.id} {...shared} row={element} choices={buttonChoices} picked={pickedButton} onPick={pickButton} />;
+      case "roles":
+        return <RoleMenuPanel key={element.id} {...shared} menu={element} roles={buttonChoices.roles ?? []} className={className} />;
       case "foldout":
         return <FoldoutPanel key={element.id} {...shared} foldout={element} />;
     }
@@ -323,6 +328,7 @@ export function MessageBuilder({
                               buttonChoices={buttonChoices}
                               bannerEditing={bannerEditing(element)}
                               onEditButton={editButton}
+                              menuPanel={element.type === "roles" && element.id === selectedId && !preview && panelOf(element, PANEL_UNDER_PART)}
                               fieldId={fieldId}
                               onPickField={setFieldId}
                               onUploadImage={onUploadImage}

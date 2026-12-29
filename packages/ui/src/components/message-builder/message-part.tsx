@@ -5,6 +5,7 @@ import { BannerElement, type BannerEditing } from "./banner-element";
 import { ButtonsElement } from "./buttons-element";
 import { EmbedElement } from "./embed-element";
 import { FoldoutElement } from "./foldout-element";
+import { RoleMenuElement } from "./role-menu-element";
 import type { BuilderTheme, ButtonChoices, PickImage, PictureChoice } from "./types";
 
 interface MessagePartProps {
@@ -19,6 +20,8 @@ interface MessagePartProps {
   bannerEditing?: BannerEditing;
   /** Opens the settings of a button next to the message, see ButtonsElement. */
   onEditButton?: (buttonId: string) => boolean;
+  /** The settings of a role dropdown, for where there is no room next to the message. */
+  menuPanel?: React.ReactNode;
   /** The field of a text block that somebody clicked. */
   fieldId?: string | null;
   onPickField?: (id: string | null) => void;
@@ -33,7 +36,7 @@ const nothing = () => {};
 const NOT_EDITING: BannerEditing = { onEdit: () => {}, panel: null };
 
 /** One part of a message as Discord shows it, with what is needed to change it. */
-export function MessagePart({ element, message, theme, variables, pictures, buttonChoices, bannerEditing = NOT_EDITING, onEditButton, fieldId = null, onPickField = nothing, onUploadImage, onPickImage, disabled, onChange }: MessagePartProps) {
+export function MessagePart({ element, message, theme, variables, pictures, buttonChoices, bannerEditing = NOT_EDITING, onEditButton, menuPanel, fieldId = null, onPickField = nothing, onUploadImage, onPickImage, disabled, onChange }: MessagePartProps) {
   const shared = { variables, disabled, onChange: (patch: Parameters<typeof updateElement>[2]) => onChange(updateElement(message, element.id, patch)) };
   switch (element.type) {
     case "banner":
@@ -50,6 +53,8 @@ export function MessagePart({ element, message, theme, variables, pictures, butt
       );
     case "buttons":
       return <ButtonsElement {...shared} row={element} choices={buttonChoices} onEdit={onEditButton} />;
+    case "roles":
+      return <RoleMenuElement menu={element} variables={variables} panel={menuPanel} />;
     case "foldout":
       return <FoldoutElement {...shared} foldout={element} />;
     case "embed":

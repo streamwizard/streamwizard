@@ -3,6 +3,7 @@ import {
   DEFAULT_MAX_ELEMENTS,
   type MessageIssue,
   parseBuiltMessage,
+  type PickableRole,
   type ValidateOptions,
   validateMessage,
   type VariableDefinition,
@@ -35,20 +36,11 @@ export function messageIssues(message: BuiltMessage): MessageIssue[] {
   return validateMessage(message, VALIDATE_OPTIONS);
 }
 
-export interface RoleButton {
-  label: string;
-  roleId: string;
-}
+export const ROLE_FROM_TWITCH = "The bot gives that role for something on Twitch, so people can't pick it themselves. Pick another one.";
 
-/** The buttons that give a role. One without a role yet isn't among them. */
-export const roleButtons = (message: BuiltMessage | null): RoleButton[] =>
-  (message?.elements ?? []).flatMap((element) =>
-    element.type === "buttons"
-      ? element.buttons.flatMap((button) => (button.kind === "role" && button.roleId ? [{ label: button.label.trim(), roleId: button.roleId }] : []))
-      : [],
-  );
-
-export const ROLE_FROM_TWITCH = "The bot gives that role for something on Twitch, so a button can't. Pick another one.";
+/** What is wrong with a role members can pick, with where in the message it is. */
+export const pickableRoleProblem = ({ from, label }: PickableRole, problem: string): string =>
+  from === "button" ? `The button "${label || "without a text"}": ${problem}` : `"${label || "A role without a name"}" in the dropdown: ${problem}`;
 
 /** The names on the buttons that start a workflow. */
 export const workflowButtonNames = (message: BuiltMessage | null): string[] =>

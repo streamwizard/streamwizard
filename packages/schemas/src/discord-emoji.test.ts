@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { discordEmojiSchema, emojiForDisplay } from "./discord-emoji";
+import { discordEmojiSchema, emojiForDisplay, toDiscordEmoji } from "./discord-emoji";
 
 test("an emoji is one emoji: Discord refuses a message over anything else", () => {
   for (const emoji of ["🎫", "☁️", "🇳🇱", "👍🏽", "👨‍👩‍👧", "🏴󠁧󠁢󠁳󠁣󠁴󠁿", "1️⃣", "❓", "<:wave:500000000000000001>", "<a:wave:500000000000000001>"]) {
@@ -20,4 +20,10 @@ test("a server's emoji shows as its name", () => {
   expect(emojiForDisplay("🎫")).toBe("🎫");
   expect(emojiForDisplay("")).toBeNull();
   expect(emojiForDisplay(null)).toBeNull();
+});
+
+test("Discord's API gets the name, and for a server's emoji its id too", () => {
+  expect(toDiscordEmoji("🎫")).toEqual({ name: "🎫" });
+  expect(toDiscordEmoji("<:wave:500000000000000001>")).toEqual({ id: "500000000000000001", name: "wave" });
+  expect(toDiscordEmoji("<a:wave:500000000000000001>")).toEqual({ id: "500000000000000001", name: "wave", animated: true });
 });

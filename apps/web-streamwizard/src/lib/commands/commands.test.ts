@@ -40,8 +40,8 @@ test("one that starts a workflow needs the workflow, not the words", () => {
   // Switched back to an answer.
   expect(fromDraft({ ...draft, workflowId: NEW_WORKFLOW, answer: "Hi", startsWorkflow: false }).command).toMatchObject({ workflowId: null, answer: "Hi" });
   const saved = command({ answer: null, startsWorkflow: true, workflowId: NEW_WORKFLOW });
-  expect(toDraft(saved, { name: "Hype", state: "off", readyMade: null }).workflowId).toBe(NEW_WORKFLOW);
-  expect(toDraft(saved, { name: "Hype", state: "other_trigger", readyMade: null }).workflowId).toBeNull();
+  expect(toDraft(saved, { name: "Hype", state: "off", readyMade: null, answers: false }).workflowId).toBe(NEW_WORKFLOW);
+  expect(toDraft(saved, { name: "Hype", state: "other_trigger", readyMade: null, answers: false }).workflowId).toBeNull();
 });
 
 test("a default command keeps saying what it says, until its text changes", () => {

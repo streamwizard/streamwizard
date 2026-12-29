@@ -120,7 +120,9 @@ describe("making a message", () => {
   test("copies what is saved, as a draft that went nowhere", async () => {
     get.mockResolvedValue(row({ message_ids: ["9"], published: RULES, channel_id: CHANNEL }));
     expect(await duplicateDiscordMessage(one)).toEqual({ success: true, id: "new-id" });
-    expect(create.mock.calls[0]!.slice(1)).toEqual([GUILD, { name: "Copy of Rules", draft: RULES }]);
+    const copy = create.mock.calls[0]![2];
+    expect(copy).toMatchObject({ name: "Copy of Rules", draft: { themeId: RULES.themeId, elements: [{ type: "embed", description: "Be kind." }] } });
+    expect((copy.draft as BuiltMessage).elements[0]!.id).not.toBe(RULES.elements[0]!.id);
   });
 });
 
@@ -162,6 +164,24 @@ describe("saving a message", () => {
     // It was there already, so the text around it can still change.
     get.mockResolvedValue(row({ draft: ROLES }));
     expect(await saving(ROLES)).toEqual({ success: true, refused: null });
+  });
+
+  test("checks every new role in a dropdown the same way", async () => {
+    const line = (roleId: string, label: string) => ({ roleId, label, description: "", emoji: "" });
+    const menu = (...roles: ReturnType<typeof line>[]) => createMessage([text("Pick."), { type: "roles", placeholder: "", onlyOne: true, roles }]);
+    const both = menu(line(ROLE, "Events"), line(OTHER_CHANNEL, "Games"));
+    expect(await saving(both)).toEqual({ success: true, refused: null });
+    expect(checkRole.mock.calls.map(([, roleId]) => roleId)).toEqual([ROLE, OTHER_CHANNEL]);
+    expect(refresh).toHaveBeenCalledTimes(1);
+
+    checkRole.mockClear();
+    checkRole.mockRejectedValue(new ActionError("The bot can't give that role."));
+    get.mockResolvedValue(row({ draft: menu(line(ROLE, "Events")) }));
+    expect(refusedText(await saving(both))).toBe('message: "Games" in the dropdown: The bot can\'t give that role.');
+    expect(checkRole).toHaveBeenCalledTimes(1);
+    get.mockResolvedValue(row({ draft: both }));
+    expect(refusedText(await postDiscordMessage(one))).toContain('"Events" in the dropdown');
+    expect(publish).not.toHaveBeenCalled();
   });
 
   test("a button never gives a role that comes from Twitch", async () => {

@@ -15,7 +15,8 @@ const counted = new TtlCache<{ presses: number }>({ ttlMs: WINDOW_MS, maxEntries
 export interface Press {
   guildId: string;
   userId: string;
-  roleId: string;
+  /** What a double click is on. Null for a choice in a dropdown: a second one right after it is a change of mind. */
+  roleId: string | null;
 }
 
 /**
@@ -24,15 +25,16 @@ export interface Press {
  * function you get when the press is over.
  */
 export function startPress({ guildId, userId, roleId }: Press): "double" | "too_many" | (() => void) {
-  const key = `${guildId}:${userId}:${roleId}`;
-  if (working.has(key) || justDone.get(key)) return "double";
-
   const person = `${guildId}:${userId}`;
+  const key = roleId && `${person}:${roleId}`;
+  if (key && (working.has(key) || justDone.get(key))) return "double";
+
   const window = counted.get(person) ?? { presses: 0 };
   if (window.presses >= MAX_IN_WINDOW) return "too_many";
   if (window.presses === 0) counted.set(person, window);
   window.presses++;
 
+  if (!key) return () => {};
   working.add(key);
   return () => {
     working.delete(key);

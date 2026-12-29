@@ -32,6 +32,9 @@ const inChannel = z.object({ channelId: snowflakeSchema });
 /** Where it is in Discord now, first message first. */
 const posted = done.extend({ channelId: snowflakeSchema, messageIds: z.array(snowflakeSchema).min(1).max(50) });
 
+/** Discord gives this many members in one answer. */
+export const MEMBER_NAMES_MAX = 100;
+
 export const SERVER_ROUTES = {
   /** Something about the server was saved: forget what is cached about it, and bring its commands up to date. */
   refresh: {
@@ -59,6 +62,12 @@ export const SERVER_ROUTES = {
   },
   /** Posts the saved welcome message in the welcome channel, as if the person who added the bot just joined. */
   testWelcome: { path: "/welcome-test", body: nothing, answer: inChannel.extend(done.shape) },
+  /** What members are called there, and their picture. Who isn't in the server is left out. */
+  memberNames: {
+    path: "/member-names",
+    body: z.object({ userIds: z.array(snowflakeSchema).min(1).max(MEMBER_NAMES_MAX) }),
+    answer: z.object({ members: z.array(z.object({ id: snowflakeSchema, name: z.string(), avatarUrl: z.url() })) }),
+  },
   /** Posts the saved design of a discord_ticket_panels row, or changes what is already posted. */
   publishTicketPanel: { path: "/ticket-panels/:id/publish", body: inChannel, answer: posted },
   /** Takes the panel out of Discord. The row stays, without a channel. Also done when it was already gone. */

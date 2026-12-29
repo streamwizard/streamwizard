@@ -24,7 +24,7 @@ export type BuilderTheme = ThemeDefinition & Lockable & { imageUrl: string };
 export interface ButtonChoices {
   /** Which of BUTTON_ACTIONS. All of them when left out, none with []. */
   actions?: readonly ButtonActionKey[];
-  /** Roles a press gives, or takes off again. Pass only the ones the bot may give. */
+  /** Roles a button or a dropdown can give. Pass only the ones the bot may give. */
   roles?: readonly { id: string; name: string }[];
   /** Names of buttons that workflows here start on. */
   workflows?: readonly string[];

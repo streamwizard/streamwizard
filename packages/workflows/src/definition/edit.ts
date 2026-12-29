@@ -84,6 +84,18 @@ export function insertStep(
   return { definition: { ...def, nodes, edges }, nodeId: node.id };
 }
 
+/** The "+" under the last step, or null when the workflow splits: then there is more than one end. */
+export function lastSlot(def: WorkflowDefinition): InsertPoint | null {
+  let node = def.nodes.find(({ type }) => getStep(type)?.kind === "trigger");
+  while (node && !isBranching(node) && node.type !== END_STEP) {
+    const { id } = node;
+    const edge = def.edges.find(({ from, kind }) => from === id && kind === "next");
+    if (!edge) return { from: id, kind: "next" };
+    node = def.nodes.find((other) => other.id === edge.to);
+  }
+  return null;
+}
+
 function descendants(def: WorkflowDefinition, id: string): Set<string> {
   const seen = new Set([id]);
   const queue = [id];

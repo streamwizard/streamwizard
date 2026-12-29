@@ -59,6 +59,32 @@ const OWN_SERVER_TABLES: ExportSpec[] = [
     owner: "server",
     orderBy: ["guild_id", "code", "crowd_at"],
   },
+  // Totals of the server, without anybody's id.
+  { key: "discord_analytics_days", table: "discord_analytics_days", column: "guild_id", owner: "server", orderBy: ["guild_id", "day"] },
+  { key: "discord_analytics_hours", table: "discord_analytics_hours", column: "guild_id", owner: "server", orderBy: ["guild_id", "hour_at"] },
+  {
+    key: "discord_analytics_channel_days",
+    table: "discord_analytics_channel_days",
+    column: "guild_id",
+    owner: "server",
+    orderBy: ["guild_id", "day", "channel_id"],
+  },
+  { key: "discord_analytics_history", table: "discord_analytics_history", column: "guild_id", owner: "server", orderBy: ["guild_id"] },
+  { key: "discord_analytics_emoji_days", table: "discord_analytics_emoji_days", column: "guild_id", owner: "server", orderBy: ["guild_id", "day", "emoji"] },
+  {
+    key: "discord_analytics_streams",
+    table: "discord_analytics_streams",
+    column: "guild_id",
+    owner: "server",
+    orderBy: ["guild_id", "stream_id"],
+  },
+  {
+    key: "discord_analytics_channels",
+    table: "discord_analytics_channels",
+    column: "guild_id",
+    owner: "server",
+    orderBy: ["guild_id", "channel_id"],
+  },
   {
     key: "discord_workflow_messages",
     table: "discord_workflow_messages",
@@ -162,7 +188,7 @@ export const DISCORD_EXPORT_TABLES: ExportSpec[] = [
   { key: "discord_live_posts", table: "discord_live_posts", column: "user_id", owner: "user" },
   { key: "discord_live_roles", table: "discord_live_roles", column: "user_id", owner: "user" },
 
-  // Activity in our Discord community (keyed by Discord id)
+  // Activity in Discord servers: our own, and streamers' who count per member (keyed by Discord id)
   { key: "discord_activity_opt_outs", table: "discord_activity_opt_outs", column: "user_id", owner: "discord" },
   { key: "discord_daily_activity", table: "discord_daily_activity", column: "user_id", owner: "discord" },
   { key: "discord_voice_sessions", table: "discord_voice_sessions", column: "user_id", owner: "discord" },
