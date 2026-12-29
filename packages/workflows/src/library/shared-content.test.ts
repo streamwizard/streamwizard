@@ -229,8 +229,9 @@ describe("copyShared", () => {
       const copy = validateDefinition(copyShared(content, own), LIMITS);
       const open = new Set(content.leftOut.map((item) => item.nodeId));
       expect(copy.trigger).not.toBeNull();
-      for (const issue of copy.issues.filter((i) => !(template.needsMedia && i.code === "invalid_config"))) expect(open.has(issue.nodeId ?? "")).toBe(true);
-      if (!template.needsMedia) expect({ ...copy.definition, timeZone: undefined }).toEqual({ ...original, timeZone: undefined });
+      const asksForMore = template.needsMedia || template.needsDiscordChannel;
+      for (const issue of copy.issues.filter((i) => !(asksForMore && i.code === "invalid_config"))) expect(open.has(issue.nodeId ?? "")).toBe(true);
+      if (!asksForMore) expect({ ...copy.definition, timeZone: undefined }).toEqual({ ...original, timeZone: undefined });
     }
   });
 
