@@ -31,7 +31,8 @@ Part of the StreamWizard rulebook; this page has no `paths:` list, so Claude Cod
 
 ## Jira
 
-- Tickets live in the `SW` project, and in `SWIRL` for StreamWizard Live (`crates/`, `mobile/`, `plugins/`). Security work goes under the Security epic, others under their feature epic.
-- **Put the Jira key in the branch name and PR title** so they link.
+- **Jira is for maintainers.** Outside contributors never need a ticket: they can link a GitHub issue. A maintainer who wants to track a contributor's PR makes the ticket and adds its key to the PR title before merging.
+- All tickets live in the `SW` project, StreamWizard Live included (`crates/`, `mobile/`, `plugins/`). `SWIRL` is closed: a `SWIRL-123` in the code or docs is an old ticket. Security work goes under the Security epic, others under their feature epic.
+- **Maintainers put the Jira key in the branch name and PR title** so they link; Jira doesn't see a PR without one. `ticket-check.yml` comments on a maintainer's PR when it's missing. No ticket for a PR: write "no ticket" in its description.
 - **Move the ticket to Done after the PR merges**, not when it opens. Leave a comment with the PR link and anything left over (manual deploy step, follow-up ticket).
 - Follow-ups found while working get their own ticket instead of growing the current PR.
