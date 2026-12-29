@@ -6,7 +6,7 @@ import { listWorkflowDefinitions } from "@repo/supabase/queries/workflows/manage
 import { type ChannelValueItem, ChannelValues } from "@/components/values/channel-values";
 import { HowItWorks } from "@/components/values/how-it-works";
 import { NewValueDialog } from "@/components/values/new-value-dialog";
-import { RefreshOnReturn } from "@/components/values/refresh-on-return";
+import { RefreshOnReturn } from "@/components/shared/refresh-on-return";
 import { ValueStarters } from "@/components/values/value-starters";
 import { type ViewerKeyItem, ViewerValues } from "@/components/values/viewer-values";
 import { getPageAuthContext } from "@/lib/auth";

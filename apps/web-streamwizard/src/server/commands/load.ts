@@ -4,7 +4,7 @@ import { BUILTIN_IDS } from "@repo/commands/builtins";
 import { type Command, commandFromRow, type CommandSettings, commandsFromRows, defaultCommand, type StartedWorkflow } from "@repo/commands/schema";
 import { type NoSlash, slashCommands } from "@repo/commands/slash";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
-import { type CommandWorkflow, listChatCommands, listCommandWorkflows } from "@repo/supabase/queries/commands/chat-commands";
+import { type ChatCommandRow, type CommandWorkflow, listChatCommands, listCommandWorkflows } from "@repo/supabase/queries/commands/chat-commands";
 import { getDiscordLimitsForUser } from "@repo/supabase/queries/discord/servers/limits";
 import { getTwitchScopes } from "@repo/supabase/queries/twitch/scopes";
 import { getUserStates } from "@repo/supabase/queries/users/user-states";
@@ -73,6 +73,38 @@ async function loadValues({ supabase, user }: AuthContext): Promise<KnownValues>
   };
 }
 
+/** The saved commands, and the rows whose settings don't fit any more. */
+function readRows(rows: readonly ChatCommandRow[]): { commands: Command[]; broken: ChatCommandRow[] } {
+  const commands: Command[] = [];
+  const broken: ChatCommandRow[] = [];
+  for (const row of rows) {
+    const command = commandFromRow(row);
+    if (command) commands.push(command);
+    else broken.push(row);
+  }
+  return { commands, broken };
+}
+
+/** The ready-made commands that are a workflow, as they are saved or as they start. Without a broken one. */
+function readyMadeItems(ids: readonly ReadyMadeId[], commands: readonly Command[], broken: readonly ChatCommandRow[], noSlash: ReadonlyMap<string, NoSlash> = new Map()): CommandItem[] {
+  return ids
+    .filter((id) => !broken.some(({ workflow }) => workflow?.readyMade === id))
+    .map((id) => {
+      const { command: template, description } = READY_MADE[id];
+      const readyMade = { id, description };
+      const saved = commands.find(({ workflow }) => workflow?.readyMade === id);
+      if (!saved) return { id: null, command: templateCommand(template, null), workflow: null, noSlash: null, readyMade };
+      const { id: commandId, workflow, ...command } = saved;
+      return { id: commandId, command, workflow, noSlash: noSlash.get(commandId) ?? null, readyMade };
+    });
+}
+
+/** These ready-made commands, for their switches on another page. */
+export async function loadReadyMade({ supabase, user }: AuthContext, ids: readonly ReadyMadeId[]): Promise<CommandItem[]> {
+  const { commands, broken } = readRows(await listChatCommands(supabase, user.id));
+  return readyMadeItems(ids, commands, broken);
+}
+
 export async function loadCommandsPage(ctx: AuthContext): Promise<CommandsPageData> {
   const products = await loadStepProducts(ctx.user.id);
   const [rows, workflows, discord, limits, values, granted, startable] = await Promise.all([
@@ -85,22 +117,11 @@ export async function loadCommandsPage(ctx: AuthContext): Promise<CommandsPageDa
     listCommandWorkflows(ctx.supabase, ctx.user.id),
   ]);
 
-  const commands: Command[] = [];
-  const broken: typeof rows = [];
-  for (const row of rows) {
-    const command = commandFromRow(row);
-    if (command) commands.push(command);
-    else broken.push(row);
-  }
+  const { commands, broken } = readRows(rows);
   const inDiscord = workflows.filter(({ platform }) => platform === "discord").map(({ name }) => name);
   const { without } = slashCommands(commands, { taken: new Set(inDiscord), room: Math.max(0, limits.max_commands - inDiscord.length) });
   const itemOf = ({ id, workflow, ...command }: Command): CommandItem => ({ id, command, workflow, noSlash: without.get(id) ?? null, readyMade: null });
-  const readyMade = READY_MADE_IDS.filter((id) => !broken.some(({ workflow }) => workflow?.readyMade === id)).map((id): CommandItem => {
-    const { command, description } = READY_MADE[id];
-    const saved = commands.find(({ workflow }) => workflow?.readyMade === id);
-    const item = saved ? itemOf(saved) : { id: null, command: templateCommand(command, null), workflow: null, noSlash: null };
-    return { ...item, readyMade: { id, description } };
-  });
+  const readyMade = readyMadeItems(READY_MADE_IDS, commands, broken, without);
   const isReadyMade = new Set(readyMade.map(({ id }) => id));
 
   return {

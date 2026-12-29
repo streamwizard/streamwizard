@@ -18,7 +18,7 @@ import { useActionTransition } from "@/hooks/use-action-transition";
 import { offeredValues, shownName, whoText } from "@/lib/commands/describe";
 import type { CommandItem } from "@/server/commands/load";
 import type { WorkflowCommand } from "@/server/commands/names";
-import { CommandSwitch } from "./command-switch";
+import { CommandSwitch } from "@/components/shared/commands/command-switch";
 
 function Row({ title, text, details, children }: { title: ReactNode; text: ReactNode; details?: ReactNode; children?: ReactNode }) {
   return (

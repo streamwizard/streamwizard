@@ -20,6 +20,7 @@ const AREAS: Record<string, ActionArea> = {
   workflows: "workflows",
   values: "workflows",
   commands: "workflows",
+  quotes: "workflows",
   "ingest-keys": "irl",
   "ingest-output-keys": "irl",
   "auto-switcher": "irl",

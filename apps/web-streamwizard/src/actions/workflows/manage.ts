@@ -49,7 +49,7 @@ export async function setWorkflowEnabled(workflowId: string, enabled: boolean): 
     await track("workflow_enabled_toggled", { workflow_id: parsed.data.workflowId, enabled: parsed.data.enabled }, ctx.user);
     revalidatePath("/dashboard/workflows");
     // Its commands go on and off with it.
-    revalidatePath("/dashboard/commands");
+    revalidatePath("/dashboard/commands", "layout");
     return { success: true, error: null };
   } catch (error) {
     return { success: false, error: toActionError(error, "workflows.set-enabled", "Couldn't switch that workflow. Try again in a minute.") };
@@ -75,7 +75,7 @@ export async function deleteWorkflow(workflowId: string): Promise<{ success: boo
     // A shared workflow leaves the library with it.
     clearLibraryCache();
     revalidatePath("/dashboard/workflows");
-    revalidatePath("/dashboard/commands");
+    revalidatePath("/dashboard/commands", "layout");
     return { success: true, error: null };
   } catch (error) {
     return { success: false, error: toActionError(error, "workflows.delete", "Couldn't delete that workflow. Try again in a minute.") };
@@ -106,7 +106,7 @@ export async function createWorkflowFromTemplate(slug: string, timeZone: string)
       expectedVersion: null,
     });
     const noCommand = template.command ? await makeTemplateCommand(ctx, saved.workflowId, template.command) : null;
-    if (template.command) revalidatePath("/dashboard/commands");
+    if (template.command) revalidatePath("/dashboard/commands", "layout");
     revalidatePath("/dashboard/workflows");
     return { data: { workflowId: saved.workflowId, noCommand }, error: null };
   } catch (error) {

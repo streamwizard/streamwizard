@@ -1,3 +1,4 @@
+import { QUOTE_LIMITS } from "@repo/schemas/quotes";
 import type { Condition } from "../conditions/evaluate";
 import { DEFINITION_SCHEMA_VERSION, type WorkflowDefinition, type WorkflowNode } from "../definition/schema";
 import type { TemplateCommand, WorkflowTemplate } from "./templates";
@@ -9,7 +10,7 @@ import type { TemplateCommand, WorkflowTemplate } from "./templates";
  * number of workflows. That is why the database knows these ids too
  * (workflows.ready_made): a new one here needs a migration.
  */
-export const READY_MADE_IDS = ["settitle", "setgame", "cmd", "uptime", "title", "game", "followage", "accountage"] as const;
+export const READY_MADE_IDS = ["settitle", "setgame", "cmd", "uptime", "title", "game", "followage", "accountage", "quote", "addquote", "removequote"] as const;
 export type ReadyMadeId = (typeof READY_MADE_IDS)[number];
 
 /** `slug`: its id, and what people type. `description` is the line on the Commands page. */
@@ -46,6 +47,19 @@ function thenSayEither(first: Step, when: Condition, yes: string, no: string): W
       { from: "first", to: "check", kind: "next" },
       { from: "check", to: "yes", kind: "yes" },
       { from: "check", to: "no", kind: "no" },
+    ],
+  };
+}
+
+/** Does one step that has a way out for each outcome, and says the text of the one it takes. */
+function thenSayOutcome(first: Step, says: Record<string, string>): WorkflowDefinition {
+  const outcomes = Object.keys(says);
+  return {
+    schemaVersion: DEFINITION_SCHEMA_VERSION,
+    nodes: [trigger, { id: "first", ...first }, ...outcomes.map((outcome) => say(outcome, says[outcome]!))],
+    edges: [
+      { from: "trigger", to: "first", kind: "next" },
+      ...outcomes.map((outcome): WorkflowDefinition["edges"][number] => ({ from: "first", to: outcome, kind: `path:${outcome}` })),
     ],
   };
 }
@@ -214,5 +228,54 @@ export const READY_MADE: Record<ReadyMadeId, ReadyMade> = {
     needsOverlayPlayer: false,
     command: { name: "accountage", ...FOR_CHAT },
     build: () => thenSay(LOOK_AT_VIEWER, "{{ event.name }} joined Twitch {{ steps.first.accountAge }} ago."),
+  },
+  quote: {
+    slug: "quote",
+    name: "Show a quote",
+    description: "Shows a random quote, or the one they ask for",
+    icon: "quote",
+    needsOverlayPlayer: false,
+    command: { name: "quote", ...FOR_CHAT, onDiscord: true },
+    build: () =>
+      thenSayOutcome(
+        { type: "quote.get", config: { find: "{{ event.text }}" } },
+        {
+          done: '#{{ steps.first.number }}: "{{ steps.first.text }}" | {{ steps.first.gameAndDate }}',
+          missing: "No quote found | Add one: !addquote <text>",
+        },
+      ),
+  },
+  addquote: {
+    slug: "addquote",
+    name: "Save a quote",
+    description: "Lets your mods save a quote",
+    icon: "quote",
+    needsOverlayPlayer: false,
+    command: { name: "addquote", ...FOR_MODS },
+    build: () =>
+      thenSayOutcome(
+        { type: "quote.save", config: { text: "{{ event.text }}" } },
+        {
+          done: "Saved as quote #{{ steps.first.number }}",
+          refused: `The quote isn't saved | How to use: !addquote <text> | At most ${QUOTE_LIMITS.text} characters`,
+          full: "There's no room for more quotes | Remove one first: !removequote <number>",
+        },
+      ),
+  },
+  removequote: {
+    slug: "removequote",
+    name: "Remove a quote",
+    description: "Lets your mods remove a quote",
+    icon: "quote",
+    needsOverlayPlayer: false,
+    command: { name: "removequote", ...FOR_MODS },
+    build: () =>
+      thenSayOutcome(
+        { type: "quote.remove", config: { number: "{{ event.firstWord }}" } },
+        {
+          done: "Removed quote #{{ steps.first.number }}",
+          missing: "There's no quote with that number | How to use: !removequote <number>",
+        },
+      ),
   },
 };

@@ -36,7 +36,7 @@ SELECT t.name FROM user_tables t
 WHERE t.takes_inserts
   AND NOT EXISTS (SELECT 1 FROM pg_trigger g JOIN pg_proc f ON f.oid = g.tgfoid
     WHERE g.tgrelid = t.oid AND g.tgenabled = 'O' AND g.tgtype & 7 = 7 -- before insert, for each row
-      AND f.proname IN ('enforce_owner_row_cap', 'enforce_user_state_key_cap', 'enforce_workflow_count_cap'))
+      AND f.proname IN ('enforce_owner_row_cap', 'enforce_user_state_key_cap', 'enforce_workflow_count_cap', 'number_quote'))
   AND NOT EXISTS (SELECT 1 FROM pg_index i
     JOIN pg_constraint k ON k.conrelid = i.indrelid AND k.contype = 'f' AND k.conkey = ARRAY[i.indkey[0]]
     WHERE i.indrelid = t.oid AND i.indisunique AND i.indnkeyatts = 1 AND i.indpred IS NULL

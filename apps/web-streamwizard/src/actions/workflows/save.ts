@@ -24,7 +24,7 @@ export async function saveWorkflow(input: SaveWorkflowInput): Promise<{ data: Sa
     const data = await persistWorkflow(ctx, { target: { workflowId }, ...changes });
     revalidatePath("/dashboard/workflows");
     // Its commands show its name, and whether it is on.
-    revalidatePath("/dashboard/commands");
+    revalidatePath("/dashboard/commands", "layout");
     return { data, error: null };
   } catch (error) {
     if (error instanceof WorkflowChangedError) return { data: null, error: "This workflow was changed somewhere else.", changedElsewhere: true };
