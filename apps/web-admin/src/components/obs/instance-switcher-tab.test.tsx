@@ -1,4 +1,5 @@
 import { afterAll, afterEach, expect, mock, spyOn, test } from "bun:test";
+import type { IngestStreamKey } from "@repo/supabase/queries/ingest/ingest";
 import type { AutoSwitcherConfigRow } from "@repo/supabase/queries/irl/auto-switcher";
 import { installDom } from "@/lib/test-dom";
 
@@ -44,4 +45,14 @@ test("a release that got no answer says so, and can be pressed again", async () 
   await dom.click("Release");
   expect(told).toHaveBeenCalledTimes(1);
   expect(dom.button("Release").disabled).toBe(false);
+});
+
+test("the camera is one of the streamer's stream keys, and starts at the saved one", async () => {
+  const keys = ["Front", "Back"].map((label, index) => ({ id: `k${index}`, label, stream_key_prefix: "a3f9c2e1" })) as IngestStreamKey[];
+  const saved = { enabled: true, pinned_stream_key_id: "k1", pinned_stream_key_label: "Back" } as AutoSwitcherConfigRow;
+  await dom.render(tab({ data: saved, error: null }, { data: keys, error: null }));
+  await dom.click([...document.querySelectorAll("button")].find((one) => one.textContent?.startsWith("More options"))!.textContent!);
+  const field = [...document.querySelectorAll("label")].find((one) => one.textContent === "Only watch one camera")!.parentElement!;
+  expect(field.querySelector('[role="combobox"]')?.textContent).toBe("Back");
+  expect([...field.querySelectorAll("option")].map((one) => one.textContent)).toEqual(["Your most recent stream", "Front", "Back"]);
 });
