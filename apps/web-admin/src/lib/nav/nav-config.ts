@@ -1,4 +1,5 @@
 import {
+  Activity,
   AppWindow,
   ArrowLeftRight,
   Bell,
@@ -175,6 +176,7 @@ export const navGroups: NavGroup[] = [
           { href: "/alerts/notifications", label: "Notifications" },
         ],
       },
+      { href: "/status", label: "Status", icon: Activity, controls: ["refresh"] },
       { href: "/http", label: "API", icon: Globe, controls: RANGE_REFRESH },
       { href: "/twitch", label: "Twitch API", icon: ArrowLeftRight, controls: RANGE_REFRESH },
       { href: "/eventsub", label: "EventSub", icon: Zap, controls: RANGE_REFRESH },

@@ -32,6 +32,7 @@ export * from "./queries/obs-queries";
 export * from "./queries/obs-output-queries";
 export * from "./queries/live-diagnostics-queries";
 export * from "./queries/alert-queries";
+export * from "./queries/probe-queries";
 export * from "./queries/eventsub-queries";
 export * from "./queries/twitch-queries";
 export * from "./queries/supabase-platform-queries";
