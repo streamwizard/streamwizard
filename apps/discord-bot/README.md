@@ -39,7 +39,7 @@ The StreamWizard Discord bot. In our own server it handles support tickets, voic
 - `src/modules/welcome/`: greeting new members, the join role and the button to agree to the rules.
 - `src/modules/invites/`: counts who joins through which invite link, and whether they stay. The listeners are in `src/events/invites/`.
 - `src/modules/messages/` and `src/modules/message-schedules/`: the messages a streamer designs, and sending them at set times.
-- `src/modules/role-buttons/`: buttons on those messages that give a role.
+- `src/modules/role-buttons/`: buttons and dropdowns on those messages that give a role. What one person picks is done in order, so their last choice wins.
 - `src/modules/ticket-panels/`: posts, updates and removes the ticket panels of a streamer's server.
 - `src/modules/viewer-link/`: the message with the button where a viewer connects their Twitch account.
 - `src/modules/roles/change-role.ts`: `changeRole`, the only way to give or take a role in a streamer's server. It checks the role, marks the change as the bot's own and then makes it.

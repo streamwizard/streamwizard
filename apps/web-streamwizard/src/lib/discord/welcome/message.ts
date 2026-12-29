@@ -67,7 +67,7 @@ const WELCOME_CARD: ElementPreset = {
 export const WELCOME_PRESETS: ElementPreset[] = [
   WELCOME_CARD,
   THEIR_NAME,
-  ...MESSAGE_PARTS.filter(({ id }) => id !== "roles").map((preset) =>
+  ...MESSAGE_PARTS.filter(({ id }) => id !== "roles" && id !== "role-menu").map((preset) =>
     preset.id === "buttons" ? { ...preset, label: "Link buttons", description: "Buttons that open a web address." } : preset,
   ),
 ];

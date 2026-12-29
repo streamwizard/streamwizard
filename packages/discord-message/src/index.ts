@@ -3,6 +3,7 @@ export * from "./schema";
 export * from "./variables";
 export * from "./uploads";
 export * from "./limits";
+export * from "./pickable-roles";
 export * from "./image-size";
 export * from "./components";
 export * from "./themes";

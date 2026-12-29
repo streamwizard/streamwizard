@@ -1,11 +1,11 @@
 ---
 title: "Give roles and welcome new members"
-description: "Welcome messages, rules, a live role, Twitch sub and VIP roles, channel point roles and role buttons in your Discord server."
+description: "Welcome messages, rules, a live role, Twitch sub and VIP roles, channel point roles, and roles members pick themselves in your Discord server."
 ---
 
 The bot can greet new members, post your rules and give roles: for joining, for
-following or subscribing on Twitch, for redeeming channel points, or at the press
-of a button.
+following or subscribing on Twitch, for redeeming channel points, or because
+they pick one themselves.
 
 ## Before you start
 
@@ -94,10 +94,34 @@ the days up. A viewer who hasn't connected yet has 30 days to do so.
 This needs Twitch roles to be on, and Affiliate or Partner. Selecting **Remove**
 takes the role from everybody who got it this way. Their points don't come back.
 
-## Role buttons
+## Let members pick their own roles
 
-To let members pick roles themselves, make a [message](/discord-bot/posts) with
-**Pick your roles**. One press gives the role, a second press takes it off.
+Make a [message](/discord-bot/posts) and add role buttons or a role dropdown. You
+can put both in one message.
+
+### Role buttons
+
+Good for a few roles. One press gives the role, a second press takes it off.
+
+### Role dropdown
+
+Good for a longer list, up to 25 roles. Add **Role dropdown** to your message.
+Then fill in the text people see when nothing is picked, like "Pick your games".
+Each role gets a name, and a short text and an emoji if you like.
+
+Members pick everything they want at once: what they don't pick comes off. The bot
+tells them which roles they have now, and only they can see that. The list always
+looks empty when they open it, because Discord shows everybody the same one.
+
+### Only one role
+
+Sometimes people should have one role of a group, like a color:
+
+1. Make a role for each color in Discord.
+2. Add them to a dropdown and pick **Only one**, or put them in one row of role
+   buttons and switch on **Only one of these roles**.
+3. Post the message. Somebody who has Red and picks Blue gets Blue, and Red comes
+   off.
 
 ## If it doesn't work
 
@@ -114,6 +138,10 @@ To let members pick roles themselves, make a [message](/discord-bot/posts) with
     The bot can't give roles that another app manages, roles that can manage your
     server, roles used for staff or bot commands, or a role already given for
     Twitch.
+  </Accordion>
+  <Accordion title="A button or dropdown says it's out of date">
+    The message in Discord is older than the one on your dashboard. Open it under
+    **Messages** and select **Update in Discord**.
   </Accordion>
 </AccordionGroup>
 

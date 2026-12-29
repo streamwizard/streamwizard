@@ -6,8 +6,9 @@ import { WELCOME_MAX_ELEMENTS } from "@/lib/discord/welcome/message";
 import { discordServerSchema } from "@/schemas/discord";
 import { streamerMessageSchema } from "@/schemas/discord/messages";
 
-/** The other buttons do something the bot doesn't do for a welcome. */
-const isOffered = (element: MessageElement): boolean => element.type !== "buttons" || element.buttons.every((button) => button.kind === "link");
+/** The other buttons and a role dropdown do something the bot doesn't do for a welcome. */
+const isOffered = (element: MessageElement): boolean =>
+  element.type !== "roles" && (element.type !== "buttons" || element.buttons.every((button) => button.kind === "link"));
 
 export const discordWelcomeSchema = discordServerSchema
   .extend({
@@ -15,7 +16,7 @@ export const discordWelcomeSchema = discordServerSchema
     channelId: snowflakeSchema.nullable(),
     message: builtMessageSchema
       .refine(({ elements }) => elements.length <= WELCOME_MAX_ELEMENTS, `A join message can have ${WELCOME_MAX_ELEMENTS} parts at most.`)
-      .refine(({ elements }) => elements.every(isOffered), "A button on a join message can only open a link. Take the others out."),
+      .refine(({ elements }) => elements.every(isOffered), "A join message can only have buttons that open a link. Take the others out."),
   })
   .strict();
 

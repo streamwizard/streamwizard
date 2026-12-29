@@ -1,12 +1,12 @@
 import "server-only";
 
-import { type BuiltMessage, type MessageElement, parseBuiltMessage } from "@repo/discord-message";
+import { type BuiltMessage, type MessageElement, parseBuiltMessage, type PickableRole, pickableRoles } from "@repo/discord-message";
 import type { DiscordBuiltMessage } from "@repo/supabase/queries/discord/built-messages";
 import type { DiscordServer } from "@repo/supabase/queries/discord/servers/servers";
 import { sameButton } from "@repo/workflows/catalog/discord-fields";
 import { ActionError } from "@/lib/action-error";
 import type { AuthContext } from "@/lib/auth";
-import { messageIssues, ROLE_FROM_TWITCH, type RoleButton, roleButtons, workflowButtonNames } from "@/lib/discord/messages/design";
+import { messageIssues, pickableRoleProblem, ROLE_FROM_TWITCH, workflowButtonNames } from "@/lib/discord/messages/design";
 import type { MessageField, Refusal } from "@/lib/discord/messages/refusal";
 import { streamerMessageSchema } from "@/schemas/discord/messages";
 import { checkPostChannel, checkRoleToGive } from "@/server/discord/servers/checked-ids";
@@ -39,15 +39,15 @@ export const refuseChannel = (server: DiscordServer, channelId: string, message:
 const NOT_OUR_PICTURE: Refusal = { field: "message", text: NOT_THEIR_PICTURE };
 
 /** The role rule, for each role once, and never a role that says something about somebody on Twitch. */
-async function refuseRoles({ server, settings }: ActiveServer, buttons: RoleButton[]): Promise<Refusal | null> {
-  if (buttons.length === 0) return null;
+async function refuseRoles({ server, settings }: ActiveServer, roles: PickableRole[]): Promise<Refusal | null> {
+  if (roles.length === 0) return null;
   const fromTwitch = await listTwitchRoleIds(settings);
-  for (const [roleId, { label }] of new Map(buttons.map((button) => [button.roleId, button]))) {
+  for (const [roleId, role] of new Map(roles.map((role) => [role.roleId, role]))) {
     const refused = await refusedIn("message", async () => {
       if (fromTwitch.includes(roleId)) throw new ActionError(ROLE_FROM_TWITCH);
       await checkRoleToGive(server, roleId);
     });
-    if (refused) return { ...refused, text: `The button "${label || "without a text"}": ${refused.text}` };
+    if (refused) return { ...refused, text: pickableRoleProblem(role, refused.text) };
   }
   return null;
 }
@@ -61,7 +61,7 @@ interface SaveCheck {
 
 /**
  * Whether a message may be kept. It may be half finished, but it only holds
- * variables the bot fills in and buttons it may act on. A button that was
+ * variables the bot fills in, and buttons and roles it may act on. A role that was
  * already there isn't asked about again: a role that was deleted since doesn't
  * keep the text from being saved.
  */
@@ -71,8 +71,8 @@ export async function refuseDraft({ active, auth, message, saved }: SaveCheck): 
   if (!hasOnlyOwnPictures(message, active.server)) return NOT_OUR_PICTURE;
 
   const before = parseBuiltMessage(saved.draft);
-  const knownRoles = new Set(roleButtons(before).map(({ roleId }) => roleId));
-  const refused = await refuseRoles(active, roleButtons(message).filter(({ roleId }) => !knownRoles.has(roleId)));
+  const knownRoles = new Set(pickableRoles(before).map(({ roleId }) => roleId));
+  const refused = await refuseRoles(active, pickableRoles(message).filter(({ roleId }) => !knownRoles.has(roleId)));
   if (refused) return refused;
 
   const knownNames = workflowButtonNames(before);
@@ -90,5 +90,5 @@ export async function refusePosting(active: ActiveServer, { draft }: DiscordBuil
   const [issue] = messageIssues(parsed.data);
   if (issue) return { field: "message", text: issue.message };
   if (!hasOnlyOwnPictures(parsed.data, active.server)) return NOT_OUR_PICTURE;
-  return refuseRoles(active, roleButtons(parsed.data));
+  return refuseRoles(active, pickableRoles(parsed.data));
 }

@@ -6,6 +6,7 @@ import { Button } from "../../ui/button";
 import { Choice, Note, Panel } from "./panel-parts";
 import { ButtonForm } from "../button-form";
 import { newButton } from "../button-kinds";
+import { OnlyOneSwitch } from "../only-one-switch";
 import type { ButtonChoices } from "../types";
 
 /** The button somebody clicked. `focus` goes up with each click, and the cursor then goes in its label. */
@@ -21,7 +22,7 @@ interface ButtonsPanelProps {
   picked: PickedButton | null;
   onPick: (id: string) => void;
   disabled?: boolean;
-  onChange: (patch: Pick<ButtonsElement, "buttons">) => void;
+  onChange: (patch: Partial<Pick<ButtonsElement, "buttons" | "onlyOne">>) => void;
 }
 
 /** What the buttons in a row say and do, one at a time. */
@@ -51,6 +52,7 @@ export function ButtonsPanel({ row, place, choices, picked, onPick, disabled, on
           onRemove={() => onChange({ buttons: buttons.filter(({ id }) => id !== button.id) })}
         />
       )}
+      <OnlyOneSwitch row={row} onChange={onChange} />
       <div className="border-t pt-3">
         {buttons.length < DISCORD_LIMITS.buttonsPerRow ? (
           <Button

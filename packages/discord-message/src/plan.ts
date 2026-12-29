@@ -1,16 +1,18 @@
+import { toDiscordEmoji } from "@repo/schemas/discord-emoji";
 import type { DiscordActionRow, DiscordButton, DiscordCollapsible, DiscordMessageComponent } from "@repo/discord-api";
 import { DISCORD_LIMITS, embedCharacterCount } from "./limits";
-import { API_BUTTON_STYLE, buttonCustomId, roleButtonCustomId, workflowButtonCustomId } from "./buttons";
+import { API_BUTTON_STYLE, buttonCustomId, roleButtonCustomId, roleMenuCustomId, workflowButtonCustomId } from "./buttons";
 import { countComponents } from "./components";
 import { apiFields } from "./fields";
-import type { BannerElement, BuiltMessage, ButtonsElement, EmbedElement, FoldoutElement, MessageButton, MessagePicture, PictureKey } from "./schema";
+import type { BannerElement, BuiltMessage, ButtonsElement, EmbedElement, FoldoutElement, MessageButton, MessagePicture, PictureKey, RoleMenuElement } from "./schema";
 import { bannerAltText, bannerWords, resolveBannerSource, type BannerSource, type BannerWords } from "./themes";
 
 // How a built message becomes Discord messages. A banner is a message of its
 // own (an image attachment shows full width, an embed image doesn't); embeds
 // that follow each other share one message until Discord's per-message limits
 // say otherwise. A fold-out is a message of its own too: it needs Discord's
-// new message style, which takes no embeds. A row of buttons goes under the
+// new message style, which takes no embeds. A row of buttons, or a dropdown,
+// which takes the room of one, goes under the
 // embeds or the fold-out right before it, in the same message; with neither
 // before it, it is a message of its own. Messages from one bot posted back to
 // back group under a single header, so the channel shows one stack, in order.
@@ -38,7 +40,7 @@ const addressOf = (picture: MessagePicture | undefined, pictures: PictureUrls): 
 
 export type PlannedMessage =
   | { kind: "banner"; elementId: string; source: BannerSource; altText: string; words: BannerWords | null; portraitUrl?: string }
-  /** `embeds` is empty for buttons that stand alone. */
+  /** `embeds` is empty for buttons and dropdowns that stand alone. */
   | { kind: "embeds"; elementIds: string[]; embeds: ApiEmbed[]; components: DiscordActionRow[] }
   /** Has to be sent with COMPONENTS_V2_FLAG, and without embeds. */
   | { kind: "components"; elementIds: string[]; components: DiscordMessageComponent[] };
@@ -55,6 +57,26 @@ const toApiButton = (button: MessageButton): DiscordButton =>
     : { type: 2, style: API_BUTTON_STYLE[button.style], label: button.label, custom_id: customIdOf(button) };
 
 export const toApiActionRow = (row: ButtonsElement): DiscordActionRow => ({ type: 1, components: row.buttons.map(toApiButton) });
+
+/** The same for everybody: Discord can't show who has which role. So nothing is picked in it, and picking nothing is allowed. */
+const toApiRoleMenu = (menu: RoleMenuElement): DiscordActionRow => ({
+  type: 1,
+  components: [
+    {
+      type: 3,
+      custom_id: roleMenuCustomId(menu.id),
+      ...(menu.placeholder.trim() && { placeholder: menu.placeholder }),
+      min_values: 0,
+      max_values: menu.onlyOne ? 1 : menu.roles.length,
+      options: menu.roles.map(({ roleId, label, description, emoji }) => ({
+        value: roleId,
+        label,
+        ...(description.trim() && { description }),
+        ...(emoji.trim() && { emoji: toDiscordEmoji(emoji.trim()) }),
+      })),
+    },
+  ],
+});
 
 export const toApiFoldout = (foldout: FoldoutElement): DiscordCollapsible => ({
   type: 24,
@@ -86,7 +108,7 @@ export function toApiEmbed(embed: EmbedElement, pictures: PictureUrls = {}): Api
   };
 }
 
-/** Whether a row of buttons still fits in a message, going by its style's limit. */
+/** Whether a row still fits in a message, going by its style's limit. */
 function hasRoomForRow(planned: Exclude<PlannedMessage, { kind: "banner" }>, row: DiscordActionRow): boolean {
   if (planned.kind === "embeds") return planned.components.length < DISCORD_LIMITS.buttonRowsPerMessage;
   return countComponents([...planned.components, row]) <= DISCORD_LIMITS.componentsPerMessage;
@@ -125,11 +147,11 @@ export function planDiscordMessages(message: BuiltMessage, pictures?: PictureUrl
       planned.push({ kind: "components", elementIds: [element.id], components: [toApiFoldout(element)] });
       continue;
     }
-    if (element.type === "buttons") {
+    if (element.type === "buttons" || element.type === "roles") {
       flush();
       // After the flush the last message is the one the element before this belongs to.
       const above = planned.at(-1);
-      const row = toApiActionRow(element);
+      const row = element.type === "buttons" ? toApiActionRow(element) : toApiRoleMenu(element);
       if (above && above.kind !== "banner" && hasRoomForRow(above, row)) {
         above.elementIds.push(element.id);
         above.components.push(row);

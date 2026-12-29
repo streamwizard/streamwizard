@@ -193,7 +193,7 @@ They're in `discord_server_problems`, with the feature they belong to. A problem
 | `folder_gone` | The clip folder of the rule is gone. Pick another one |
 | `clip_sync_off` | Automatic clip sync is off, so new clips only show up after a sync by hand. Turn it on in the settings |
 
-**Roles** (live role, Twitch roles, join role, buttons)
+**Roles** (live role, Twitch roles, join role, buttons and dropdowns)
 
 | Code | What to do |
 |---|---|
@@ -261,7 +261,7 @@ Look at the workflow's history first. A line there says why it was skipped.
 | `!name` does nothing in Discord | That is on purpose: `!` is for Twitch chat, Discord has `/` |
 | Nothing from the Commands page works in Discord, in any server | The bot runs without one of its three Twitch settings ([part 3](#3-settings-in-doppler)) |
 | "Connect your Twitch account to use this." | The command needs to know who they are on Twitch, for its answer or for who may use it. |
-| Nothing after somebody got a role | A role that a workflow, a Twitch role or a role button gave starts nothing on purpose. Neither does one that was given while the bot was offline |
+| Nothing after somebody got a role | A role that a workflow, a Twitch role, a role button or a role dropdown gave starts nothing on purpose. Neither does one that was given while the bot was offline |
 
 **Two answers that aren't a bug.** Discord doesn't show the bot channels it can't see, so a setting can say "Hidden or deleted" for a channel that is still there: give the bot View Channel. And a viewer only gets a Twitch role after they linked their account.
 
@@ -441,7 +441,7 @@ None of this could be tried with the real Discord and Twitch before the release:
 | 21 | **New member → Join message** and **Role for new members**: pick a channel and a role and save both. Start from one of the **Templates** with a banner, and add every variable to the text. Let the second account leave and join again | One welcome with their name, member number and profile picture on the banner, every variable filled in, a ping for that person only, and the role |
 | 22 | **New member → Rules**: pick **Make a new channel** and press **Post in Discord**. Under **Role for new members**, pick **After they agree to the rules** and save. Let the second account leave and join again | The rules are not in the list under **Messages**. They have a button **I agree**. The second account has no role until it presses it, and a second press changes nothing |
 | 23 | Under **Rules**, choose **Take out of Discord** | The question says that new members get their role right away. **Role for new members** says so too |
-| 24 | **Messages**: make a message with a banner with another font and size, your own picture on the right (from your Media) with space between, a 3D or hard shadow and a color of its own for both lines, the shadow, the border and the line around a picture, one with your own background colors and a smaller second line, a tall card, a text block with an author, a picture in all four places and two rows of two texts under each other, your own pictures on two other banners (upload one, take the other from your Media), and a button that gives a role. Press **Post in Discord** | It looks like the preview. Pressing the button gives the role |
+| 24 | **Messages**: make a message with a banner with another font and size, your own picture on the right (from your Media) with space between, a 3D or hard shadow and a color of its own for both lines, the shadow, the border and the line around a picture, one with your own background colors and a smaller second line, a tall card, a text block with an author, a picture in all four places and two rows of two texts under each other, your own pictures on two other banners (upload one, take the other from your Media), a button that gives a role, and a role dropdown with two roles. Press **Post in Discord** | It looks like the preview. Pressing the button gives the role. Picking both roles in the dropdown gives both, and picking one of them after that takes the other off |
 | 25 | Change the message and press **Update in Discord**. Then choose **Take out of Discord** | First there is a new message at the bottom of the channel, without "(edited)", and the old one is gone. Then it's gone from Discord, and still a draft on the page |
 | 26 | Give a message a time a few minutes from now | It's posted at that time, once |
 

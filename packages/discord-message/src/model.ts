@@ -9,6 +9,8 @@ import {
   type EmbedField,
   type FoldoutItem,
   type FoldoutItemDraft,
+  type MenuRole,
+  type MenuRoleDraft,
   type MessageButton,
   type MessageElement,
 } from "./schema";
@@ -27,9 +29,14 @@ const BLANK_ITEM: FoldoutItemDraft = { label: "", description: "", text: "", exp
 
 export const createFoldoutItem = (draft: FoldoutItemDraft = BLANK_ITEM): FoldoutItem => ({ ...draft, id: newId() });
 
+const BLANK_ROLE: MenuRoleDraft = { roleId: "", label: "", description: "", emoji: "" };
+
+export const createMenuRole = (draft: MenuRoleDraft = BLANK_ROLE): MenuRole => ({ ...draft, id: newId() });
+
 export function createElement(draft: ElementDraft): MessageElement {
   if (draft.type === "banner") return { ...draft, id: newId() };
   if (draft.type === "buttons") return { ...draft, id: newId(), buttons: draft.buttons.map(createButton) };
+  if (draft.type === "roles") return { ...draft, id: newId(), roles: draft.roles.map((role) => createMenuRole(role)) };
   if (draft.type === "foldout") return { ...draft, id: newId(), items: draft.items.map((item) => createFoldoutItem(item)) };
   return { ...draft, id: newId(), fields: draft.fields.map((field) => ({ ...field, id: newId() })) };
 }

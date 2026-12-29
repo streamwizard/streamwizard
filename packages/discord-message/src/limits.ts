@@ -1,6 +1,16 @@
-import { isButtonActionKey, parseRoleButtonId, parseWorkflowButtonId, roleButtonCustomId, workflowButtonCustomId } from "./buttons";
+import { discordEmojiSchema } from "@repo/schemas/discord-emoji";
+import { isSnowflake } from "@repo/schemas/ids";
+import {
+  isButtonActionKey,
+  parseRoleButtonId,
+  parseRoleMenuId,
+  parseWorkflowButtonId,
+  roleButtonCustomId,
+  roleMenuCustomId,
+  workflowButtonCustomId,
+} from "./buttons";
 import { apiFields } from "./fields";
-import type { BuiltMessage, ButtonsElement, EmbedElement, FoldoutElement, MessageButton } from "./schema";
+import type { BuiltMessage, ButtonsElement, EmbedElement, FoldoutElement, MessageButton, RoleMenuElement } from "./schema";
 import { bannerAltText, isKnownTheme } from "./themes";
 import { elementTexts, findUnknownVariables, placeholderFor } from "./variables";
 
@@ -23,6 +33,10 @@ export const DISCORD_LIMITS = {
   buttonRowsPerMessage: 5,
   buttonLabel: 80,
   buttonUrl: 512,
+  menuRoles: 25,
+  menuPlaceholder: 150,
+  menuLabel: 100,
+  menuDescription: 100,
   foldoutItems: 10,
   foldoutLabel: 100,
   foldoutDescription: 100,
@@ -67,6 +81,9 @@ export type IssueCode =
   | "buttons_empty"
   | "too_many_buttons"
   | "button_incomplete"
+  | "roles_empty"
+  | "too_many_roles"
+  | "role_incomplete"
   | "foldout_empty"
   | "too_many_items"
   | "item_incomplete"
@@ -226,6 +243,48 @@ function validateButtons(row: ButtonsElement): MessageIssue[] {
   return issues;
 }
 
+/** What a line in a role dropdown still misses, or has wrong. */
+function problemsOfMenuRole({ roleId, label, emoji }: RoleMenuElement["roles"][number]): string[] {
+  const name = label.trim() ? `"${label.trim()}"` : "A role in the dropdown";
+  return [
+    ...(label.trim() ? [] : ["Every role in a dropdown needs a name."]),
+    ...(isSnowflake(roleId) ? [] : [`${name} needs a role. Pick one.`]),
+    ...(discordEmojiSchema.safeParse(emoji).success ? [] : [`${name} has an emoji Discord doesn't know. Use one emoji, or leave it empty.`]),
+  ];
+}
+
+function validateRoleMenu(menu: RoleMenuElement): MessageIssue[] {
+  const { id: elementId, roles } = menu;
+  const issues: MessageIssue[] = [];
+  if (roles.length === 0) {
+    issues.push({ code: "roles_empty", elementId, message: "This dropdown has no roles. Add one or remove the dropdown." });
+  }
+  if (roles.length > DISCORD_LIMITS.menuRoles) {
+    issues.push({
+      code: "too_many_roles",
+      elementId,
+      message: `This dropdown has ${roles.length} roles. Discord allows ${DISCORD_LIMITS.menuRoles}. Add a second dropdown for the rest.`,
+    });
+  }
+  // A choice only brings back the custom id and the roles, so what counts is that both read back.
+  if (!parseRoleMenuId(roleMenuCustomId(elementId))) {
+    issues.push({ code: "role_incomplete", elementId, message: "This dropdown can't be used. Delete it and add a new one." });
+  }
+  const picked = roles.map(({ roleId }) => roleId).filter(Boolean);
+  if (new Set(picked).size < picked.length) {
+    issues.push({ code: "role_incomplete", elementId, message: "A role is in this dropdown twice. Discord only takes it once, so remove one." });
+  }
+  issues.push(...tooLong(elementId, "The text in the dropdown", menu.placeholder, DISCORD_LIMITS.menuPlaceholder));
+  for (const role of roles) {
+    issues.push(
+      ...problemsOfMenuRole(role).map((message) => ({ code: "role_incomplete" as const, elementId, message })),
+      ...tooLong(elementId, "A name in the dropdown", role.label, DISCORD_LIMITS.menuLabel),
+      ...tooLong(elementId, "A short text in the dropdown", role.description, DISCORD_LIMITS.menuDescription),
+    );
+  }
+  return issues;
+}
+
 /** Everything wrong with the message. Empty means it can be sent. */
 export function validateMessage(message: BuiltMessage, options: ValidateOptions = {}): MessageIssue[] {
   const maxElements = options.maxElements ?? DEFAULT_MAX_ELEMENTS;
@@ -253,6 +312,8 @@ export function validateMessage(message: BuiltMessage, options: ValidateOptions 
       issues.push(...tooLong(element.id, "Banner text", bannerAltText(element), DISCORD_LIMITS.bannerText));
     } else if (element.type === "buttons") {
       issues.push(...validateButtons(element));
+    } else if (element.type === "roles") {
+      issues.push(...validateRoleMenu(element));
     } else if (element.type === "foldout") {
       issues.push(...validateFoldout(element));
     } else {

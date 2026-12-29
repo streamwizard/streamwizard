@@ -104,5 +104,6 @@ describe("what a welcome message may hold", () => {
     const ticket: ButtonDraft = { kind: "action", label: "Ticket", action: "ticket_bug", style: "primary" };
     expect(passes(message({ type: "buttons", buttons: [rules] }))).toBe(true);
     expect(passes(message({ type: "buttons", buttons: [rules, ticket] }))).toBe(false);
+    expect(passes(message({ type: "roles", placeholder: "", onlyOne: false, roles: [] }))).toBe(false);
   });
 });
