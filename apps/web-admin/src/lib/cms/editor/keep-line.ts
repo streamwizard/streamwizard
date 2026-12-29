@@ -1,10 +1,12 @@
+import { SECTION_TITLE } from "./dom-marks";
+
 // Changes the layout around the text without moving the text: the line someone
 // is on stays at the same height on the screen, also when the lines above it
 // wrap in another way.
 
 /** The header and the toolbar stay at the top of the screen: the text starts below them. The same 7rem as in globals.css. */
 const TEXT_TOP = 112;
-const BLOCKS = ".ProseMirror > *, [data-outline-section]";
+const BLOCKS = `.ProseMirror > *, ${SECTION_TITLE}`;
 
 const onScreen = (top: number) => top >= TEXT_TOP && top < window.innerHeight;
 

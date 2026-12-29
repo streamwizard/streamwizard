@@ -13,7 +13,7 @@ const dom = await installDom();
 const { editor, open, press, focused } = await testEditor(dom);
 const { useEditorWorkspace } = await import("./editor-workspace");
 const { WorkspaceToolbar } = await import("./rich-text-editor");
-const overview = await import("./draft-overview");
+const overview = await import("./overview-context");
 const { PostComments } = await import("./post-comments");
 
 let stored: CmsCommentView[] = [];

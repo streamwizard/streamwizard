@@ -10,7 +10,7 @@ import { isShortcut } from "@/lib/cms/shortcuts";
 import type { CommentQuote } from "@/schemas/cms-comments";
 import { showQuote } from "./blocks/quote-mark";
 import { focusEditor } from "./checks/show-in-text";
-import { useOverview } from "./draft-overview";
+import { useOverview } from "./overview-context";
 import { useEditorWorkspace } from "./editor-workspace";
 
 type PostCommentsProps = Omit<

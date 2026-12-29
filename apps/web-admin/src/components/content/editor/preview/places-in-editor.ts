@@ -2,13 +2,13 @@ import type { Doc } from "@repo/cms";
 import { placesIn, startOf } from "@repo/cms/publish/post-place";
 import type { PostPlace } from "@repo/schemas/cms-preview-messages";
 import { placeOfSelection } from "@/lib/cms/editor/check-place";
+import { checkField, SECTION_TITLE } from "@/lib/cms/editor/dom-marks";
 import type { EditorHandle } from "../editor-workspace";
 
 // The places the preview and the editor both have, read from what is on
 // screen: that is newer than the last save.
 
 const FIELDS = ["title", "summary", "coverAssetId"] as const;
-const SECTION_TITLE = "[data-outline-section]";
 
 const sectionTitles = () => [...document.querySelectorAll<HTMLInputElement>(SECTION_TITLE)];
 const sectionPlace = (title: HTMLInputElement, section: number): PostPlace => ({
@@ -34,6 +34,6 @@ export function placeOfCursor(editors: readonly EditorHandle[]): PostPlace | nul
   if (text) return placeOfSelection(text.editor.state.selection, text.section);
   const section = sectionTitles().findIndex((title) => title === at);
   if (section !== -1) return sectionPlace(sectionTitles()[section]!, section);
-  const field = FIELDS.find((name) => at.closest(`[data-check-field="${name}"]`));
+  const field = FIELDS.find((name) => at.closest(checkField(name)));
   return field ? { kind: "field", field } : null;
 }

@@ -5,6 +5,7 @@ import { Check, ChevronRight, CircleAlert } from "lucide-react";
 import { CONTENT_TYPES } from "@repo/cms";
 import { Badge, Card, CardContent, Tabs, TabsContent, TabsList, TabsTrigger } from "@repo/ui";
 import type { ContentType, DraftDetails } from "@/lib/cms/draft";
+import { CHECK_FIELD } from "@/lib/cms/editor/dom-marks";
 import type { CmsMediaItem } from "@/lib/cms/media/media-items";
 import type { PostStats } from "@/lib/cms/post-stats";
 import type { SlugUse } from "@repo/cms/publish/slug-use";
@@ -14,7 +15,7 @@ import { ImagePickerDialog } from "../../image-picker-dialog";
 import { useCheckJump, useSidebarTab } from "../checks/check-jumps";
 import type { PickerOption } from "../chip-picker";
 import type { ContentEditorProps, EditorImage } from "../content-editor";
-import { useOverview } from "../draft-overview";
+import { useOverview } from "../overview-context";
 import { EditorOutline } from "../editor-outline";
 import { useLocked } from "../lockable";
 import { PerformanceTab } from "../performance-tab";
@@ -100,7 +101,7 @@ export const EditorSidebar = memo(function EditorSidebar({
 
   const openTab = (next: string) => {
     // A field that goes with its tab wouldn't notice that it was left.
-    document.querySelector<HTMLElement>("[data-check-field] :focus")?.blur();
+    document.querySelector<HTMLElement>(`${CHECK_FIELD} :focus`)?.blur();
     setTab(next);
   };
 

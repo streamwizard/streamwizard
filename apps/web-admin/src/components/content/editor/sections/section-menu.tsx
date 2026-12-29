@@ -20,6 +20,7 @@ import {
 } from "@repo/ui";
 import { ConfirmButton } from "@/components/content/confirm-button";
 import type { DraftSection } from "@/lib/cms/draft";
+import { SECTION_MENU_MARK } from "@/lib/cms/editor/dom-marks";
 import { useLocked } from "../lockable";
 import { copySection } from "./copy-section";
 
@@ -73,7 +74,7 @@ export function SectionMenu({
             size="icon"
             className="size-11 md:size-8"
             aria-label={`Actions for section ${number}`}
-            data-section-menu
+            {...SECTION_MENU_MARK}
           >
             <MoreHorizontal />
           </Button>

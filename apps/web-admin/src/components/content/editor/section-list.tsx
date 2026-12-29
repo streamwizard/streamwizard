@@ -7,12 +7,13 @@ import { SortableList, type SortableMove } from "@repo/ui/components/sortable-li
 import { cn } from "@/lib/utils";
 import { useSectionActions, type SectionActions } from "@/hooks/use-section-actions";
 import { changeSection, LIMITS, type DraftSection } from "@/lib/cms/draft";
+import { ADD_SECTION_MARK, checkFieldMark, SECTION_TITLE_MARK, sectionMark } from "@/lib/cms/editor/dom-marks";
 import { moveSection } from "@/lib/cms/editor/sections";
 import { END } from "@/lib/cms/revisions/live-marks";
 import { FieldError, fieldState } from "../form-field";
 import { useSectionChecks } from "./checks/field-checks";
 import { TooLong } from "./counter";
-import { useOverview, useWordCounts } from "./draft-overview";
+import { useOverview, useWordCounts } from "./overview-context";
 import { EditButton, Input } from "./lockable";
 import { SectionMarks } from "./live-marks/section-marks";
 import { TextMarks } from "./live-marks/text-marks";
@@ -75,7 +76,7 @@ const SectionCard = memo(function SectionCard({
   const { id } = section;
   const changeBody = useCallback((body: DraftSection["body"]) => onChange(id, { body }), [onChange, id]);
   return (
-    <div className="relative space-y-3 pt-3" data-section-id={id} data-folded={folded || undefined}>
+    <div className="relative space-y-3 pt-3" {...sectionMark(id, folded)}>
       <SectionMarks of={id} folded={folded} />
       <div className="flex items-center gap-2">
         <Button
@@ -97,7 +98,7 @@ const SectionCard = memo(function SectionCard({
           {...fieldState(`${uid}-title`, section.title.length > LIMITS.sectionTitle || titleError !== null)}
           placeholder="Section title (an H2 on the page)"
           aria-label={`Section ${index + 1} title`}
-          data-outline-section
+          {...SECTION_TITLE_MARK}
           className="h-11 scroll-mt-4 text-lg font-semibold md:text-lg"
           onChange={(event) => onChange(id, { title: event.target.value })}
           onBlur={() => onLeaveTitle(id)}
@@ -211,14 +212,14 @@ export const SectionList = memo(function SectionList({ sections, onChange, folde
       >
         {card}
       </SortableList>
-      <div data-check-field="sections" className="relative">
+      <div {...checkFieldMark("sections")} className="relative">
         <SectionMarks of={END} />
         <EditButton
           type="button"
           variant="outline"
           className="h-11 md:h-9"
           disabled={full}
-          data-add-section
+          {...ADD_SECTION_MARK}
           onClick={actions.addLast}
         >
           <Plus aria-hidden />

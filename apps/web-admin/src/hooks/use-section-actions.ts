@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, type RefObject } from "react";
 import { toast } from "sonner";
 import type { DraftSection } from "@/lib/cms/draft";
+import { ADD_SECTION, sectionMenuOf, sectionTitleOf } from "@/lib/cms/editor/dom-marks";
 import {
   copyOfSection,
   insertSection,
@@ -63,11 +64,10 @@ export function useSectionActions(
   }, [readOnly]);
 
   return useMemo(() => {
-    const menuOf = (id: string) => `[data-section-id="${id}"] [data-section-menu]`;
     const indexOf = (id: string) => latest.current.sections.findIndex((section) => section.id === id);
 
     const add = (index: number, section = newSection()) => {
-      focusOn.current = `[data-section-id="${section.id}"] [data-outline-section]`;
+      focusOn.current = sectionTitleOf(section.id);
       onChange((current) => insertSection(current, index, section));
     };
 
@@ -75,7 +75,7 @@ export function useSectionActions(
       const { sections } = latest.current;
       const index = indexOf(id);
       const neighbour = sections[index + 1] ?? sections[index - 1];
-      focusOn.current = neighbour ? menuOf(neighbour.id) : "[data-add-section]";
+      focusOn.current = neighbour ? sectionMenuOf(neighbour.id) : ADD_SECTION;
       onChange((current) => current.filter((other) => other.id !== id));
       const removed = removedSection(sections, index, [...undos.current.values()]);
       const undo = toast(`Section ${index + 1} deleted.`, {
@@ -86,7 +86,7 @@ export function useSectionActions(
           onClick: () => {
             // Sonner gives focus back when it leaves the toast. Now, or it takes it from the section later.
             if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-            focusOn.current = menuOf(id);
+            focusOn.current = sectionMenuOf(id);
             undos.current.delete(undo);
             onChange((current) => putBack(current, removed));
           },

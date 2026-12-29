@@ -1,4 +1,5 @@
 import { flushSync } from "react-dom";
+import { foldedSectionAround } from "@/lib/cms/editor/dom-marks";
 
 /** Scrolls to something in the editor, and first opens the guide section it is folded away in. */
 export function showPlace(
@@ -6,7 +7,7 @@ export function showPlace(
   unfold?: (sectionId: string) => void,
   blockFor: (size: DOMRect) => ScrollLogicalPosition = () => "start",
 ): void {
-  const folded = target.closest<HTMLElement>("[data-folded]")?.dataset.sectionId;
+  const folded = foldedSectionAround(target);
   // It can't be scrolled to or focused before it is back on screen.
   if (folded && unfold) flushSync(() => unfold(folded));
   const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
