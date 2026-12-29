@@ -28,6 +28,12 @@ export type WorkflowTemplate = {
   build(options: TemplateOptions): WorkflowDefinition;
 };
 
+/** What a list of templates shows. `build` is a function, which a server component can't pass to a client one: the page breaks. */
+export type TemplateCard = Pick<WorkflowTemplate, "slug" | "name" | "description" | "icon" | "needsDiscordChannel"> & { build?: never };
+
+export const templateCards = (templates: readonly WorkflowTemplate[]): TemplateCard[] =>
+  templates.map(({ slug, name, description, icon, needsDiscordChannel }) => ({ slug, name, description, icon, needsDiscordChannel }));
+
 /** The setting of a step that plays in the Workflow player. */
 export function player(options: TemplateOptions): Record<string, string> {
   return options.overlayItemId ? { overlayItemId: options.overlayItemId } : {};

@@ -1,4 +1,5 @@
 import { DISCORD_TEMPLATES } from "@repo/workflows/templates/discord-templates";
+import { templateCards } from "@repo/workflows/templates/template";
 import { STREAM_TEMPLATES } from "@repo/workflows/templates/templates";
 import Link from "next/link";
 import { TemplateLists } from "@/components/shared/workflows/template-lists";
@@ -35,7 +36,7 @@ export function RecipeList({ look, bot }: { look: "card" | "row"; bot: BotState 
   return (
     <TemplateLists
       look={look}
-      groups={[{ templates: STREAM_TEMPLATES }, { templates: DISCORD_TEMPLATES, head: <DiscordHead bot={bot} />, off: bot !== "ready" }]}
+      groups={[{ templates: templateCards(STREAM_TEMPLATES) }, { templates: templateCards(DISCORD_TEMPLATES), head: <DiscordHead bot={bot} />, off: bot !== "ready" }]}
     />
   );
 }
