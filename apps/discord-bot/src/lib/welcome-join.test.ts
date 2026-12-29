@@ -1,6 +1,8 @@
 import { afterAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import type { GuildMember } from "discord.js";
 
+// Not next to the event: the bot loads every file in src/events as one.
+
 // Read when the bot's settings are loaded. Nothing here goes anywhere.
 Object.assign(process.env, {
   NODE_ENV: "development",
@@ -14,7 +16,7 @@ Object.assign(process.env, {
 const sentry = await import("@repo/sentry");
 const analytics = await import("@repo/posthog/server");
 const access = await import("@/modules/servers/access");
-const lifecycle = await import("../lib/voice/lifecycle");
+const lifecycle = await import("./voice/lifecycle");
 const discord = await import("@repo/supabase/queries/discord/discord");
 const identity = await import("@repo/supabase/queries/users/identity");
 
@@ -29,7 +31,7 @@ spyOn(console, "log").mockImplementation(() => {});
 spyOn(console, "warn").mockImplementation(() => {});
 afterAll(() => mock.restore());
 
-const { default: guildMemberAdd } = await import("./guildMemberAdd");
+const { default: guildMemberAdd } = await import("../events/guildMemberAdd");
 
 const VERIFIED = "900000000000000001";
 const addRole = mock(async (_role: string) => {});
