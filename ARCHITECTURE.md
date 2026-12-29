@@ -97,6 +97,7 @@ Each app has a `README.md` with app-specific detail. `bun run dev:main` starts w
 - Types: `bun run check-types` at the root covers every workspace but web-streamwizard. There, run `bunx tsc --noEmit` in `apps/web-streamwizard`.
 - Tests: `bun run test` in the app or package, on the Bun version in `packageManager`. A plain `bun test` leaves out `--isolate`, and so does an older Bun without saying so: fakes from one file then leak into the next, and good tests fail. Tests sit next to the code as `*.test.ts`.
 - Duplicates: `bun run check:dupes` at the root (under a minute).
+- File length: `.github/scripts/file-length.sh origin/staging`, on what you committed.
 - Lint, imports and dead code: no tool checks these for the whole repo yet (see repo hygiene).
 - Rust: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `scripts/dev/file-sizes.sh`.
 - Android: `./gradlew :app:testDebugUnitTest :app:lintDebug` in `mobile/android`.

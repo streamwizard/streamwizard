@@ -55,6 +55,22 @@ jobs:
       - name: Duplicated code
         run: bun run check:dupes
 
+  # Not after a merge: two pull requests that each fit can go over the limit
+  # together, and nobody can still split the file there.
+  file-length:
+    name: File length
+    if: inputs.base == ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Files over 400 lines
+        env:
+          BASE: origin/${{ github.base_ref }}
+        run: .github/scripts/file-length.sh "$BASE"
+
   # A Next.js build uses every core it gets, so each of these has its own runner.
   # After a merge, build-check-staging.yml builds the images.
   build:

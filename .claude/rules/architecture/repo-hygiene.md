@@ -42,7 +42,6 @@ Not checked by CI: Biome, dependency-cruiser and knip (not set up), and the pre-
   - `import type` for type-only imports ([types.md](types.md))
   - no unused variables or imports
   - no bare `TODO`/`FIXME` (see below)
-  - a file size warning above 400 lines
 - **dependency-cruiser** checks the import rules ([packages.md](packages.md), [web-apps.md](web-apps.md)):
   - no `../` imports that leave the current folder in apps
   - web app features never import other features
@@ -71,8 +70,9 @@ Not checked by CI: Biome, dependency-cruiser and knip (not set up), and the pre-
 ## File size
 
 - **Split files over about 400 lines** by responsibility (a state machine's transitions, its timers, its reporting). Long files hide duplication and are hard to review.
+- **CI checks it for TypeScript** in `apps/` and `packages/` (`pr-check.yml`, `.github/scripts/file-length.sh origin/staging`): a pull request may not add a file over 400 lines, take one over it, or make a longer one grow. To add to a long file, first move a part out.
 - Rust and Kotlin have their own limits, checked by `scripts/dev/file-sizes.sh` ([rust.md](../native/rust.md), [kotlin.md](../native/kotlin.md)).
-- Generated files, schema lists and test fixtures are exempt.
+- Tests, test fixtures and generated files are exempt. A file that is one long list, such as a schema, says so in its first lines: `// file-length-ok: <reason>`.
 
 ## Generated files
 
