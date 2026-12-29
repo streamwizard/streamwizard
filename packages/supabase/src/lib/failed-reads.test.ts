@@ -1,6 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../types/supabase";
+import { deleteAssetFolder, listAssetFolders, moveAssetsToFolder, renameAssetRow, updateAssetFolder } from "../queries/assets/folders";
+import { listAssetUses } from "../queries/assets/uses";
 import { isUserAdmin } from "../queries/auth/roles";
 import { getClipSync } from "../queries/clips/sync";
 import {
@@ -235,6 +237,13 @@ const QUERIES: [run: (client: Client) => Promise<unknown>, empty: Answer, nothin
   [(c) => getUserAssetQuotaMb(c, ID), NO_ROWS, null],
   [(c) => ingestKeyBelongsToUser(c, ID, ID), NO_ROW, false],
   [(c) => overlayItemBelongsToScene(c, ID, ID), NO_ROW, false],
+  // The media library's folders
+  [(c) => listAssetFolders(c, ID), NO_ROWS, []],
+  [(c) => updateAssetFolder(c, { id: ID, userId: ID, change: { name: "Alerts" } }), NO_ROWS, false],
+  [(c) => deleteAssetFolder(c, { id: ID, userId: ID }), found(false), false],
+  [(c) => listAssetUses(c, { userId: ID, assetIds: [ID] }), NO_ROWS, []],
+  [(c) => moveAssetsToFolder(c, { assetIds: [ID], userId: ID, folderId: null }), NO_ROWS, undefined],
+  [(c) => renameAssetRow(c, { id: ID, userId: ID, fileName: "clip.png" }), NO_ROWS, false],
   // The Twitch account
   [(c) => getTwitchScopes(c), NO_ROW, null],
   [(c) => getTwitchScopesByBroadcasterId(c, "1001"), NO_ROW, null],

@@ -211,8 +211,9 @@ export const EXPORT_TABLES: ExportSpec[] = [
     table: "user_assets",
     column: "user_id",
     owner: "user",
-    columns: "id, file_name, kind, mime_type, size_bytes, status, created_at",
+    columns: "id, file_name, kind, mime_type, size_bytes, status, created_at, folder_id",
   },
+  { key: "media_library_folders", table: "user_asset_folders", column: "user_id", owner: "user" },
   { key: "storage_usage", table: "user_storage_usage", column: "user_id", owner: "user" },
 
   // Clips, VODs and stream data

@@ -5,7 +5,17 @@ import { Play, Square } from "lucide-react";
 import { Button, cn } from "@repo/ui";
 
 /** Plays the chosen sound once, so a file name is never the only clue. */
-export function SoundPreviewButton({ url, volume = 1, className }: { url: string; volume?: number; className?: string }) {
+export function SoundPreviewButton({
+  url,
+  volume = 1,
+  variant = "outline",
+  className,
+}: {
+  url: string;
+  volume?: number;
+  variant?: "outline" | "ghost";
+  className?: string;
+}) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState(false);
 
@@ -32,7 +42,7 @@ export function SoundPreviewButton({ url, volume = 1, className }: { url: string
     <Button
       type="button"
       size="icon"
-      variant="outline"
+      variant={variant}
       className={cn("size-10 shrink-0", className)}
       aria-label={playing ? "Stop the preview" : "Play the sound"}
       onClick={toggle}

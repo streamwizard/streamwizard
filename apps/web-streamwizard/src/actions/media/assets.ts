@@ -2,11 +2,11 @@
 
 import { guidSchema } from "@repo/schemas/ids";
 import { reportError } from "@repo/sentry";
-import { ActionError, reportActionError, toActionError } from "@/lib/action-error";
+import { ActionError, reportActionError, toActionError, zodErrorMessage } from "@/lib/action-error";
 import type { R2Storage } from "@repo/storage";
 import { assetKey, isAssetKeyOf } from "@repo/storage/asset-key";
+import { getQuotaBytes, loadAssetListing, requireAssetUrl } from "@/lib/media/asset-listing";
 import { getAssetsStorage } from "@/lib/media/assets-storage";
-import { getUserAssetQuotaMb } from "@repo/supabase/queries/subscriptions/subscriptions";
 import { createAdminClient } from "@repo/supabase/next/admin";
 import { revalidatePath } from "next/cache";
 
@@ -15,18 +15,17 @@ import {
   deleteUserAsset,
   releaseUserAsset,
   reserveUserAsset,
-  selectReadyAssets,
-  selectStorageUsage,
   selectUserAsset,
 } from "@repo/supabase/queries/assets/assets";
+import { moveAssetsToFolder, renameAssetRow } from "@repo/supabase/queries/assets/folders";
 
-import { kindFromMime, type AssetKind } from "@/lib/media/asset-mime";
-import type { AssetListing } from "@/types/media";
+import { kindFromMime } from "@/lib/media/asset-mime";
+import { fileExtension } from "@/lib/media/library";
+import type { MediaResult } from "@/types/media";
 import { tryAuthContext, type AuthContext } from "@/lib/auth";
 import { track } from "@/lib/tracking/track";
 import { env } from "@/lib/env";
-import { orNull } from "@/lib/or-null";
-import { createAssetUploadSchema, MAX_ASSET_FILE_BYTES } from "@/schemas/assets";
+import { createAssetUploadSchema, deleteAssetsSchema, MAX_ASSET_FILE_BYTES, renameAssetSchema } from "@/schemas/assets";
 
 // Media library: streamer-uploaded overlay assets (alert images/sounds/videos)
 // stored in Cloudflare R2. Upload flow is presign -> browser PUT -> confirm:
@@ -41,9 +40,6 @@ import { createAssetUploadSchema, MAX_ASSET_FILE_BYTES } from "@/schemas/assets"
 // write here uses the service-role client, scoped by user_id. rest-api's asset
 // reconciler cleans up abandoned uploads and orphaned objects every hour.
 
-// Every account gets 100MB for now, paid plans included. A plan can still raise
-// it via plans.limits->storage->asset_quota_mb.
-const DEFAULT_QUOTA_MB = 100;
 const PENDING_RESERVATION_MS = 60 * 60 * 1000;
 const PRESIGN_EXPIRY_SECONDS = 300;
 /** After this no upload link still brings in a file: 5 minutes, plus room for slow uploads and clock skew. */
@@ -79,62 +75,23 @@ function getR2(): R2Storage {
   return r2;
 }
 
-function assetUrl(key: string): string {
-  if (!env.NEXT_PUBLIC_ASSET_CDN_URL) throw new ActionError("Media storage is not configured on this environment.");
-  return `${env.NEXT_PUBLIC_ASSET_CDN_URL.replace(/\/$/, "")}/${key}`;
-}
-
 function sanitizeFileName(name: string): string {
   const cleaned = name.replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^[-.]+|[-.]+$/g, "");
   return cleaned.slice(0, 128) || "file";
 }
 
-async function getQuotaBytes(supabase: AuthContext["supabase"], userId: string): Promise<number> {
-  const planQuotaMb = await getUserAssetQuotaMb(supabase, userId);
-  return (planQuotaMb ?? DEFAULT_QUOTA_MB) * 1024 * 1024;
-}
-
-/** Only for showing: an upload is checked against the quota in Postgres. No row yet means nothing is stored. */
-async function getUsedBytes(supabase: AuthContext["supabase"], userId: string): Promise<number> {
-  const { data: usage, error } = await selectStorageUsage(supabase, userId);
-  if (error) throw error;
-  return usage?.used_bytes ?? 0;
-}
-
-export async function listAssets(): Promise<{ data: AssetListing | null; error: string | null }> {
+export async function listAssets(): Promise<MediaResult> {
   const ctx = await tryAuthContext();
   if (!ctx) return { data: null, error: "Unauthorized" };
-  const { supabase, user } = ctx;
+  return loadAssetListing(ctx);
+}
 
-  const { data, error } = await selectReadyAssets(supabase, user.id);
-  if (error) {
-    reportActionError(error, "actions/assets");
-    return { data: null, error: "Failed to load your media." };
-  }
-
+/** Puts a new upload in its folder. The upload matters more, so without the folder it goes to the top level. */
+async function fileUpload(assetId: string, userId: string, folderId: string): Promise<void> {
   try {
-    const [used_bytes, quota_bytes] = await Promise.all([
-      orNull(getUsedBytes(supabase, user.id), "assets.storage-usage", { userId: user.id }),
-      getQuotaBytes(supabase, user.id),
-    ]);
-    return {
-      data: {
-        files: (data ?? []).map((row) => ({
-          id: row.id,
-          file_name: row.file_name,
-          mime_type: row.mime_type,
-          size_bytes: row.size_bytes,
-          kind: row.kind as AssetKind,
-          url: assetUrl(row.key),
-          created_at: row.created_at,
-        })),
-        used_bytes,
-        quota_bytes,
-      },
-      error: null,
-    };
+    await moveAssetsToFolder(createAdminClient(), { assetIds: [assetId], userId, folderId });
   } catch (err) {
-    return { data: null, error: toActionError(err, "actions/assets", "Failed to load your media.") };
+    reportError(err, "actions/assets: file an upload", { assetId });
   }
 }
 
@@ -142,10 +99,12 @@ export async function createAssetUpload(input: {
   fileName: string;
   mimeType: string;
   sizeBytes: number;
+  /** The folder it shows up in. Without one, or when it is gone, the top level. */
+  folderId?: string | null;
 }): Promise<{ data: { assetId: string; uploadUrl: string; url: string } | null; error: string | null }> {
   const ctx = await tryAuthContext();
   if (!ctx) return { data: null, error: "Unauthorized" };
-  const { supabase, user } = ctx;
+  const { user } = ctx;
 
   const parsed = createAssetUploadSchema.safeParse(input);
   if (!parsed.success) return { data: null, error: parsed.error.issues[0]?.message ?? "Can't read that file." };
@@ -156,7 +115,7 @@ export async function createAssetUpload(input: {
 
   try {
     const r2 = getR2();
-    const quota = await getQuotaBytes(supabase, user.id);
+    const quota = await getQuotaBytes(ctx);
 
     const fileName = sanitizeFileName(upload.fileName);
     const assetId = crypto.randomUUID();
@@ -183,16 +142,16 @@ export async function createAssetUpload(input: {
       return { data: null, error: `${NO_ROOM} Did you just delete a new upload? Its room comes back within 15 minutes.` };
     }
 
+    if (upload.folderId) await fileUpload(assetId, user.id, upload.folderId);
+
     const uploadUrl = await r2.presignPut(key, upload.mimeType, upload.sizeBytes, PRESIGN_EXPIRY_SECONDS);
-    return { data: { assetId, uploadUrl, url: assetUrl(key) }, error: null };
+    return { data: { assetId, uploadUrl, url: requireAssetUrl(key) }, error: null };
   } catch (err) {
     return { data: null, error: toActionError(err, "actions/assets", "Failed to start the upload.") };
   }
 }
 
-export async function confirmAssetUpload(
-  assetId: string,
-): Promise<{ data: AssetListing | null; error: string | null }> {
+export async function confirmAssetUpload(assetId: string): Promise<MediaResult> {
   const ctx = await tryAuthContext();
   if (!ctx) return { data: null, error: "Unauthorized" };
   const { supabase, user } = ctx;
@@ -223,7 +182,7 @@ export async function confirmAssetUpload(
       const { data: outcome, error: confirmError } = await confirmUserAsset(admin, {
         id: asset.id,
         userId: user.id,
-        quotaBytes: await getQuotaBytes(supabase, user.id),
+        quotaBytes: await getQuotaBytes(ctx),
         reservationCutoff: reservationCutoff(),
       });
       if (confirmError) {
@@ -239,30 +198,25 @@ export async function confirmAssetUpload(
       await track("media_uploaded", { mime_type: asset.mime_type, size_kb: Math.round(head.size / 1024) }, user);
     }
     revalidatePath("/dashboard/media");
-    return listAssets();
+    return loadAssetListing(ctx);
   } catch (err) {
     reportActionError(err, "actions/assets");
     return { data: null, error: "Failed to finish the upload." };
   }
 }
 
-export async function deleteAsset(assetId: string): Promise<{ data: AssetListing | null; error: string | null }> {
-  const ctx = await tryAuthContext();
-  if (!ctx) return { data: null, error: "Unauthorized" };
-  const { supabase, user } = ctx;
-  const parsedId = guidSchema.safeParse(assetId);
-  if (!parsedId.success) return { data: null, error: "File not found." };
-
-  const { data: asset } = await selectUserAsset(supabase, parsedId.data, user.id);
+/** Deletes one finished upload. Gives the sentence to show when it didn't, else null. */
+async function removeAsset({ supabase, user }: AuthContext, assetId: string): Promise<string | null> {
+  const { data: asset } = await selectUserAsset(supabase, assetId, user.id);
   // Only finished uploads are deleted here; the library lists nothing else. An
   // upload still on its way keeps its row, and with it its reserved room, until
   // it is confirmed or the hourly clean-up removes it.
-  if (!asset || asset.status !== "ready") return { data: null, error: "File not found." };
+  if (!asset || asset.status !== "ready") return "File not found.";
   // Rows written before the RLS lockdown could carry a rewritten key; only
   // ever delete objects under this user's own prefix.
   if (!isAssetKeyOf(asset.key, user.id, asset.id)) {
     reportActionError(new Error("Asset key outside the owner's prefix"), "actions/assets", { assetId: asset.id });
-    return { data: null, error: "Failed to delete the file." };
+    return "Failed to delete the file.";
   }
 
   try {
@@ -271,16 +225,70 @@ export async function deleteAsset(assetId: string): Promise<{ data: AssetListing
     const { error: deleteError } = await dropAssetRow(asset, user.id);
     if (deleteError) {
       reportActionError(deleteError, "actions/assets");
-      return { data: null, error: "Failed to delete the file." };
+      return "Failed to delete the file.";
     }
     await getR2()
       .deleteObject(asset.key)
       .catch((err) => reportError(err, "actions/assets: delete object", { assetId: asset.id }));
     await track("media_deleted", { mime_type: asset.mime_type, size_kb: Math.round(asset.size_bytes / 1024) }, user);
-    revalidatePath("/dashboard/media");
-    return listAssets();
+    return null;
   } catch (err) {
     reportActionError(err, "actions/assets");
-    return { data: null, error: "Failed to delete the file." };
+    return "Failed to delete the file.";
+  }
+}
+
+export async function deleteAsset(assetId: string): Promise<MediaResult> {
+  const ctx = await tryAuthContext();
+  if (!ctx) return { data: null, error: "Unauthorized" };
+  const parsedId = guidSchema.safeParse(assetId);
+  if (!parsedId.success) return { data: null, error: "File not found." };
+
+  const error = await removeAsset(ctx, parsedId.data);
+  if (error) return { data: null, error };
+  revalidatePath("/dashboard/media");
+  return loadAssetListing(ctx);
+}
+
+const DELETES_AT_ONCE = 10;
+
+/** Deletes several files. The ones that fail stay, and `error` says how many. */
+export async function deleteAssets(input: { assetIds: string[] }): Promise<MediaResult> {
+  const ctx = await tryAuthContext();
+  if (!ctx) return { data: null, error: "Unauthorized" };
+  const parsed = deleteAssetsSchema.safeParse(input);
+  if (!parsed.success) return { data: null, error: "Can't tell which files to delete. Reload and try again." };
+
+  const ids = [...new Set(parsed.data.assetIds)];
+  let failed = 0;
+  for (let i = 0; i < ids.length; i += DELETES_AT_ONCE) {
+    const errors = await Promise.all(ids.slice(i, i + DELETES_AT_ONCE).map((id) => removeAsset(ctx, id)));
+    failed += errors.filter(Boolean).length;
+  }
+  revalidatePath("/dashboard/media");
+  const listing = await loadAssetListing(ctx);
+  if (failed === 0) return listing;
+  return { data: listing.data, error: failed === 1 ? "One file wasn't deleted. Try again?" : `${failed} files weren't deleted. Try again?` };
+}
+
+/** Changes the name a file is shown under. Its address stays the same, so nothing that uses it breaks. */
+export async function renameAsset(input: { assetId: string; name: string }): Promise<MediaResult> {
+  const ctx = await tryAuthContext();
+  if (!ctx) return { data: null, error: "Unauthorized" };
+  const parsed = renameAssetSchema.safeParse(input);
+  if (!parsed.success) return { data: null, error: zodErrorMessage(parsed.error, "Can't use that name.") };
+  const { assetId, name } = parsed.data;
+
+  try {
+    const { data: asset, error } = await selectUserAsset(ctx.supabase, assetId, ctx.user.id);
+    if (error) throw error;
+    if (!asset) return { data: null, error: "File not found." };
+    const fileName = name + fileExtension(asset.key);
+    const renamed = await renameAssetRow(createAdminClient(), { id: assetId, userId: ctx.user.id, fileName });
+    if (!renamed) return { data: null, error: "File not found." };
+    revalidatePath("/dashboard/media");
+    return await loadAssetListing(ctx);
+  } catch (err) {
+    return { data: null, error: toActionError(err, "actions/assets", "Couldn't rename the file. Try again?") };
   }
 }

@@ -75,6 +75,19 @@ export class R2Storage {
   }
 
   /**
+   * Presigned GET URL that saves the object as `fileName` instead of showing
+   * it. The browser needs no CORS for it: it just follows the link.
+   */
+  async presignDownload(key: string, fileName: string, expiresInSeconds = 300): Promise<string> {
+    const command = new GetObjectCommand({
+      Bucket: this.bucket,
+      Key: key,
+      ResponseContentDisposition: attachment(fileName),
+    });
+    return getSignedUrl(this.client, command, { expiresIn: expiresInSeconds });
+  }
+
+  /**
    * Server-side upload of a small object. `cacheControl` is what the CDN and
    * browsers get with it: leave it out for a key that can be written again.
    */
@@ -160,6 +173,13 @@ export class R2Storage {
     for (const obj of objects) await this.deleteObject(obj.key);
     return objects.length;
   }
+}
+
+/** Any file name in a header: a plain one for old browsers, and the exact one encoded. */
+function attachment(fileName: string): string {
+  const plain = fileName.replace(/[^A-Za-z0-9._-]/g, "_");
+  const exact = encodeURIComponent(fileName).replace(/['()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `attachment; filename="${plain}"; filename*=UTF-8''${exact}`;
 }
 
 function isNotFound(err: unknown): boolean {
