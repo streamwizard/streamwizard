@@ -1,6 +1,7 @@
 import { authorPath } from "@repo/cms";
 import { atAddress } from "./list-address";
-import { authorPerson, type PublicAuthor, type PublicTaxonomy } from "./published";
+import { authorPerson } from "./article-schema";
+import type { PublicAuthor, PublicTaxonomy } from "./published";
 
 // Pure: what /authors/<slug> says about an author.
 

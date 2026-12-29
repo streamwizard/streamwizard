@@ -11,14 +11,8 @@ import type { DraftAsset, DraftRow } from "./draft-row";
 import { imageResolver } from "./images";
 import { loadLive, loadPreview, loadSharing } from "./preview";
 import * as site from "./public";
-import {
-  articleMeta,
-  socialUpload,
-  toCard,
-  type PublicTaxonomy,
-  type PublishedCardRow,
-  type PublishedRow,
-} from "./published";
+import { articleMeta, socialUpload } from "./article-schema";
+import { toCard, type PublicTaxonomy, type PublishedCardRow, type PublishedRow } from "./published";
 
 // The same post as a draft (what the preview reads) and as the row cms_publish
 // makes of it (what the live page reads) has to give the same page.

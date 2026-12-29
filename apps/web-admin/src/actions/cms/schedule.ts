@@ -12,7 +12,7 @@ import {
 } from "@repo/supabase/queries/cms/schedule";
 import { logPlatformEvent } from "@repo/supabase/queries/platform/events";
 import { logged } from "@/lib/admin-log/logged";
-import { CmsError, parseCmsInput, requireCmsAdmin, toCmsActionError, type CmsActionResult } from "@/lib/cms/action";
+import { CmsError, parseCmsInput, readDone, requireCmsAdmin, toCmsActionError, type CmsActionResult } from "@/lib/cms/action";
 import {
   assertPublishable,
   eventBase,
@@ -28,6 +28,11 @@ import { cmsIdSchema } from "@/schemas/cms";
 // live post. The rest-api scheduler does it at its time, on this admin's behalf.
 
 const scheduleSchema = moveSchema.extend({ publishAt: z.iso.datetime({ offset: true, error: "Pick a date and time." }) });
+
+/** What cms_unschedule returns. */
+const unscheduledSchema = z.object({ lock_version: z.number() });
+/** What cms_schedule and cms_move_planned_update return. */
+const scheduledSchema = unscheduledSchema.extend({ publish_at: z.string() });
 
 /** What the two actions that pick a time share: the post, when it goes live, and whether it may. */
 async function readSchedule(rawId: string, rawLockVersion: number, rawPublishAt: string) {
@@ -47,7 +52,7 @@ async function readSchedule(rawId: string, rawLockVersion: number, rawPublishAt:
 type Schedule = Awaited<ReturnType<typeof readSchedule>>;
 
 async function scheduled({ actor, id, row, update }: Schedule, data: unknown): Promise<PublishResult> {
-  const result = data as { lock_version: number; publish_at: string };
+  const result = readDone(scheduledSchema, data);
   await logPlatformEvent(
     supabaseAdmin,
     {
@@ -125,7 +130,7 @@ export async function unscheduleContentAction(rawId: string, rawLockVersion: num
       unscheduleCmsContent(supabaseAdmin, id, actor, lockVersion),
     );
     if (error) throwDbError(error);
-    const result = data as { lock_version: number };
+    const result = readDone(unscheduledSchema, data);
 
     await logPlatformEvent(
       supabaseAdmin,

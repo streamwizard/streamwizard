@@ -1,7 +1,7 @@
 import { describe, expect, it, mock } from "bun:test";
 import type { CmsRevalidation } from "@repo/supabase/queries/cms/schedule";
 import type { EmitPlatformEventInput } from "@repo/supabase/queries/platform/events";
-import type { CmsSchedulerDeps, DueResult, RevalidateRequest } from "@/jobs/cms-scheduler";
+import type { CmsSchedulerDeps, DueResult, RevalidateRequest } from "@/modules/cms/scheduler";
 
 // Same process-wide mock shape as the other rest-api tests.
 const reported: string[] = [];
@@ -21,7 +21,7 @@ mock.module("@repo/supabase/queries/platform/events", () => ({
   logPlatformEvent: async () => {},
 }));
 
-const { createCmsScheduler, retryDelayMs } = await import("@/jobs/cms-scheduler");
+const { createCmsScheduler, retryDelayMs } = await import("@/modules/cms/scheduler");
 
 const POST = "11111111-1111-4111-8111-111111111111";
 const ADMIN = "22222222-2222-4222-8222-222222222222";

@@ -8,14 +8,8 @@ import { buildArticle } from "@/lib/cms/article";
 import { challengeSchema } from "@/lib/cms/challenge-schema";
 import { cmsImageUrl, imageResolver } from "@/lib/cms/images";
 import { getCurrentSlug, getPublicTaxonomy, getPublishedPost } from "@/lib/cms/public";
-import {
-  articleBreadcrumbSchema,
-  articleMeta,
-  articleSchema,
-  primaryCategoryId,
-  type PublicTaxonomy,
-  type PublishedRow,
-} from "@/lib/cms/published";
+import { articleBreadcrumbSchema, articleMeta, articleSchema } from "@/lib/cms/article-schema";
+import { primaryCategoryId, type PublicTaxonomy, type PublishedRow } from "@/lib/cms/published";
 import { absoluteUrl } from "@/lib/seo/seo";
 import { ContentArticle } from "./content-article";
 import { ContentTracker } from "./content-tracker";

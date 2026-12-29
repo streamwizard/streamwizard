@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { EditorRow } from "@repo/cms/draft/draft-row";
-import { getCmsContentForEditor, getCmsRevision } from "@repo/supabase/queries/cms/content";
+import { getCmsContentForEditor } from "@repo/supabase/queries/cms/content";
+import { getCmsRevision } from "@repo/supabase/queries/cms/revisions";
 import type { DuePost } from "@/modules/cms/due-posts";
 
 /**

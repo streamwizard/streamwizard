@@ -4,10 +4,10 @@ import { z } from "zod";
 import { parseFootprint, pathsForChange, tagsForChange, transition, type ContentStatus } from "@repo/cms";
 import { contentType } from "@repo/cms/draft/draft-row";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
-import { publishCmsContent, unarchiveCmsContent, unpublishCmsContent } from "@repo/supabase/queries/cms/content";
+import { publishCmsContent, unarchiveCmsContent, unpublishCmsContent } from "@repo/supabase/queries/cms/publishing";
 import { logPlatformEvent } from "@repo/supabase/queries/platform/events";
 import { logged } from "@/lib/admin-log/logged";
-import { CmsError, parseCmsInput, requireCmsAdmin, toCmsActionError } from "@/lib/cms/action";
+import { CmsError, parseCmsInput, readDone, requireCmsAdmin, toCmsActionError } from "@/lib/cms/action";
 import {
   assertPublishable,
   eventBase,
@@ -29,6 +29,10 @@ import { env } from "@/lib/env";
 // schedule.ts.
 
 const publishSchema = moveSchema.extend({ minorEdit: z.boolean() });
+/** What cms_unpublish returns. `before` is a footprint, for parseFootprint. */
+const offSiteSchema = z.object({ before: z.unknown(), lock_version: z.number(), refresh_id: z.number().nullish() });
+/** What cms_publish returns. */
+const publishedSchema = offSiteSchema.extend({ after: z.unknown(), first_publish: z.boolean() });
 const unpublishSchema = moveSchema.extend({ to: z.enum(["draft", "archived"], "Pick draft or archive.") });
 
 /**
@@ -60,13 +64,7 @@ export async function publishContentAction(
       publishCmsContent(supabaseAdmin, id, actor, lockVersion, update && minorEdit),
     );
     if (error) throwDbError(error);
-    const result = data as {
-      before?: unknown;
-      after?: unknown;
-      lock_version: number;
-      first_publish: boolean;
-      refresh_id?: number | null;
-    };
+    const result = readDone(publishedSchema, data);
 
     // Immediate, not stale-while-revalidate: the next visit is usually the
     // admin's own "View on site", and it has to show what they just pushed.
@@ -112,7 +110,7 @@ export async function unpublishContentAction(
       unpublishCmsContent(supabaseAdmin, id, actor, lockVersion, to),
     );
     if (error) throwDbError(error);
-    const result = data as { before?: unknown; lock_version: number; refresh_id?: number | null };
+    const result = readDone(offSiteSchema, data);
 
     const before = parseFootprint(result.before);
     await revalidateCms(tagsForChange(before, null), "immediate", {

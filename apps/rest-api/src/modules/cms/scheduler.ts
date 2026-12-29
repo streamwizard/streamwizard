@@ -7,6 +7,7 @@ import {
   type ContentType,
 } from "@repo/cms";
 import { checkRow } from "@repo/cms/publish/check-row";
+import { refreshSite } from "@repo/cms/publish/refresh-site";
 import { trackCmsEvent, trackJobRun, type CmsEvent } from "@repo/metrics";
 import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
@@ -28,7 +29,7 @@ import {
   type EmitPlatformEventInput,
 } from "@repo/supabase/queries/platform/events";
 import { env } from "@/env";
-import type { ClaimedPost } from "@/jobs/cms-due-results";
+import type { ClaimedPost } from "@/modules/cms/due-results";
 import { createIntervalJob } from "@/lib/interval-job";
 import { publishDuePost, type DuePost } from "@/modules/cms/due-posts";
 import { loadDueVersion } from "@/modules/cms/due-version";
@@ -54,7 +55,6 @@ const RETRY_LEASE_SECONDS = 120;
 const RETRY_GIVE_UP_MS = 60 * 60 * 1000;
 /** A refresh that keeps failing this often is worth a look: the site may be down. */
 const RETRY_REPORT_ATTEMPT = 3;
-const REVALIDATE_TIMEOUT_MS = 5_000;
 
 export interface DueResult {
   content_id: string;
@@ -296,16 +296,11 @@ export function createCmsScheduler(deps: CmsSchedulerDeps) {
   return { ...job, tick: job.run };
 }
 
-async function postRevalidate(request: RevalidateRequest): Promise<boolean> {
-  if (!env.NEXT_PUBLIC_BASE_URL || !env.CMS_REVALIDATE_SECRET) return true;
+/** True when the site confirmed the refresh, or when there is no site to tell. A failed one is tried again. */
+async function revalidate(request: RevalidateRequest): Promise<boolean> {
   try {
-    const response = await fetch(new URL("/api/revalidate", env.NEXT_PUBLIC_BASE_URL), {
-      method: "POST",
-      headers: { authorization: `Bearer ${env.CMS_REVALIDATE_SECRET}`, "content-type": "application/json" },
-      body: JSON.stringify(request),
-      signal: AbortSignal.timeout(REVALIDATE_TIMEOUT_MS),
-    });
-    return response.ok;
+    await refreshSite({ url: env.NEXT_PUBLIC_BASE_URL, secret: env.CMS_REVALIDATE_SECRET }, request);
+    return true;
   } catch {
     return false;
   }
@@ -340,7 +335,7 @@ export const cmsScheduler = createCmsScheduler({
     if (error) throw error;
     return data?.publish_at ?? null;
   },
-  revalidate: postRevalidate,
+  revalidate,
   queue: async (request) => {
     const { error } = await queueCmsRevalidation(supabase, {
       tags: request.tags,

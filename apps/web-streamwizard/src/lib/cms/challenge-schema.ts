@@ -1,7 +1,8 @@
 import { CONTENT_TYPES } from "@repo/cms";
 import type { ChallengeRelease } from "@/lib/minecraft/releases";
 import { LOADER_LABELS, type ChallengeView } from "./challenge";
-import { articleMeta, shareImage, type PublishedRow } from "./published";
+import { articleMeta, shareImage } from "./article-schema";
+import type { PublishedRow } from "./published";
 
 // Pure: a challenge page as a SoftwareApplication. The version and download
 // link only appear once a release exists; before that the page is still the

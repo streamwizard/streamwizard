@@ -2,7 +2,7 @@
 
 import type { ReadOnlyReason } from "@repo/cms/edit-lock";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
-import { keepBothCmsDrafts } from "@repo/supabase/queries/cms/content";
+import { keepBothCmsDrafts } from "@repo/supabase/queries/cms/revisions";
 import { ActionError } from "@/lib/actions/action-error";
 import { logged } from "@/lib/admin-log/logged";
 import { lockedBy, parseCmsInput, requireCmsAdmin, throwContentError, toCmsActionError, type CmsActionResult } from "@/lib/cms/action";

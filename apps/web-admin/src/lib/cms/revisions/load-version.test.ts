@@ -31,9 +31,10 @@ const VERSION = {
 
 let row: typeof ROW | null = ROW;
 let version: typeof VERSION | null = VERSION;
-const queries = await import("@repo/supabase/queries/cms/content");
+const contentQueries = await import("@repo/supabase/queries/cms/content");
+const queries = await import("@repo/supabase/queries/cms/revisions");
 const answer = (data: () => unknown) => (async () => ({ data: data(), error: null })) as never;
-spyOn(queries, "getCmsContentForEditor").mockImplementation(answer(() => row));
+spyOn(contentQueries, "getCmsContentForEditor").mockImplementation(answer(() => row));
 const published = spyOn(queries, "getCmsPublishedRevision").mockImplementation(answer(() => version));
 const byId = spyOn(queries, "getCmsRevision").mockImplementation(answer(() => version));
 

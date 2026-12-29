@@ -1,8 +1,8 @@
 import { isContentType, type ScheduleFailureCode } from "@repo/cms";
 import { rowHasFutureBody, type EditorRow } from "@repo/cms/draft/draft-row";
 import { blockingProblems, type ReadinessItem } from "@repo/cms/publish/readiness";
-import { settledPost, type ClaimedPost } from "@/jobs/cms-due-results";
-import type { DueResult } from "@/jobs/cms-scheduler";
+import { settledPost, type ClaimedPost } from "@/modules/cms/due-results";
+import type { DueResult } from "@/modules/cms/scheduler";
 
 /**
  * A scheduled post whose time has come: the publish checks run once more on

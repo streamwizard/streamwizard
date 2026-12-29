@@ -8,21 +8,14 @@ import { reportError } from "@repo/sentry";
 import type { Json } from "@repo/supabase/types/supabase";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { logPlatformEvent } from "@repo/supabase/queries/platform/events";
-import {
-  getCmsContentSummary,
-  insertCmsContent,
-  restoreCmsRevision,
-  saveCmsDraft,
-  selectCmsAuthorForUser,
-  selectCmsRevisionSettings,
-  selectCmsSettings,
-  trashCmsContent,
-  untrashCmsContent,
-} from "@repo/supabase/queries/cms/content";
+import { getCmsContentSummary, insertCmsContent, saveCmsDraft, selectCmsAuthorForUser } from "@repo/supabase/queries/cms/content";
+import { trashCmsContent, untrashCmsContent } from "@repo/supabase/queries/cms/publishing";
+import { restoreCmsRevision, selectCmsRevisionSettings, selectCmsSettings } from "@repo/supabase/queries/cms/revisions";
 import { logged } from "@/lib/admin-log/logged";
 import {
   CmsError,
   parseCmsInput,
+  readDone,
   requireCmsAdmin,
   throwContentError,
   toCmsActionError,
@@ -76,6 +69,8 @@ const restoreSchema = revisionSchema.extend({
   lockVersion: lockVersionSchema,
   settings: z.array(z.enum(RESTORE_SETTINGS)).max(RESTORE_SETTINGS.length),
 });
+/** What cms_trash returns. `before` is a footprint, for parseFootprint: null when it wasn't on the site. */
+const trashedSchema = z.object({ before: z.unknown(), refresh_id: z.number().nullish() });
 const trashSchema = z.object({ id: idSchema, lockVersion: lockVersionSchema.nullable() });
 
 interface CreateContentResult extends CmsActionResult {
@@ -256,11 +251,11 @@ export async function trashContentAction(rawId: string, rawLockVersion: number |
       if (failure.kind === "not_found") return { error: null };
       throw error;
     }
-    const trashed = data as { before?: unknown; refresh_id?: number | null } | null;
-    const before = parseFootprint(trashed?.before);
+    const trashed = readDone(trashedSchema, data);
+    const before = parseFootprint(trashed.before);
     await revalidateCms(tagsForChange(before, null), "immediate", {
       indexNow: pathsForChange(before, null),
-      queuedId: trashed?.refresh_id,
+      queuedId: trashed.refresh_id,
     });
     if (summary && type) {
       await logPlatformEvent(

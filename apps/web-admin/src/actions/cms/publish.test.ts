@@ -159,3 +159,19 @@ describe("search engines", () => {
     expect(sent.map((request) => request.indexNow)).toEqual(paths === null ? [] : [paths && [...paths]]);
   });
 });
+
+describe("an answer of the database this version can't read", () => {
+  const live = { ...row, status: "published", body: { type: "doc", content: [] }, published: { slug: "hello" } };
+  const moves = [
+    ["publish", live, () => publishContentAction(POST, 4)],
+    ["unpublish", live, () => unpublishContentAction(POST, 4, "draft")],
+    ["schedule", { ...live, status: "draft", published: null }, () => scheduleContentAction(POST, 4, inAnHour())],
+    ["trash", live, () => trashContentAction(POST, 4)],
+  ] as const;
+
+  test.each(moves)("%s never says that nothing changed", async (_name, stored, move) => {
+    tables.cms_content = [stored];
+    answer = { lock_version: "5", refresh_id: "12" };
+    expect((await move()).error).toBe("It's done, but this page is out of date now. Reload it to go on.");
+  });
+});

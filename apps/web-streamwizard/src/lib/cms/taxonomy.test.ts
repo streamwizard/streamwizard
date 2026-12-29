@@ -16,7 +16,8 @@ const serviceClient = createClient(process.env.SUPABASE_URL, SERVICE_KEY);
 mock.module("@repo/supabase/next/admin", () => ({ ...realAdmin, supabaseAdmin: serviceClient }));
 
 const { loadPublicTaxonomy } = await import("./taxonomy");
-const { articleSchema, toArticle, toCard } = await import("./published");
+const { toArticle, toCard } = await import("./published");
+const { articleSchema } = await import("./article-schema");
 
 const LIVE = "33333333-3333-4333-8333-333333333331";
 const DELETED = "33333333-3333-4333-8333-333333333332";

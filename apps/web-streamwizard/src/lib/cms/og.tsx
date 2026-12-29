@@ -7,7 +7,8 @@ import { findAuthor } from "./author-page";
 import { findCategory } from "./category-page";
 import { getPublicTaxonomy, getPublishedPost } from "./public";
 import { LOADER_LABELS, toChallengeSummary } from "./challenge";
-import { DIFFICULTY_LABELS, socialUpload, type PublishedRow } from "./published";
+import { socialUpload } from "./article-schema";
+import { DIFFICULTY_LABELS, type PublishedRow } from "./published";
 import { shortDescription } from "./post-list";
 import { splitTitle } from "./split-title";
 
