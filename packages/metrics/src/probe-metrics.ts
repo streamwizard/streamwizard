@@ -9,6 +9,8 @@ export interface ProbeSample {
   ok: boolean;
   /** The HTTP status, when there was an answer over HTTP. */
   statusCode?: number;
+  /** The commit the service runs, when it says so. */
+  commit?: string;
   latencyMs: number;
 }
 
@@ -16,9 +18,11 @@ export interface ProbeSample {
  * One point per check. `ok` is 1 or 0, so the mean over a day is the uptime of
  * that day. No error text: it can hold an address.
  */
-export function probeResultPoint({ id, ok, statusCode, latencyMs }: ProbeSample): Point {
+export function probeResultPoint({ id, ok, statusCode, commit, latencyMs }: ProbeSample): Point {
   const point = new Point("probe_result").tag("probe", id).intField("ok", ok ? 1 : 0).floatField("latency_ms", latencyMs);
-  return statusCode === undefined ? point : point.intField("status", statusCode);
+  if (statusCode !== undefined) point.intField("status", statusCode);
+  if (commit !== undefined) point.stringField("commit", commit);
+  return point;
 }
 
 /** The bucket is named because alert-worker has none of its own (it doesn't call initMetrics). */

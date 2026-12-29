@@ -1,4 +1,4 @@
-import { UPTIME_PERIODS, queryProbeLatest, queryProbeUptime, type ProbeUptime, type UptimePeriod } from "@repo/metrics";
+import { UPTIME_PERIODS, queryProbeCommits, queryProbeLastUp, queryProbeLatest, queryProbeUptime, type ProbeLatest, type ProbeUptime, type UptimePeriod } from "@repo/metrics";
 import { softReader } from "@/lib/soft-reader";
 import { serviceName, stateOf, type ServiceState, type ServiceStatus, type StatusAnswer } from "./status-model";
 
@@ -9,10 +9,14 @@ const ORDER: Record<ServiceState, number> = { down: 0, unknown: 1, up: 2 };
 export async function readServiceStatus(now = Date.now()): Promise<StatusAnswer> {
   const { soft, failed } = softReader("status");
   const periods = Object.keys(UPTIME_PERIODS) as UptimePeriod[];
-  const [latest, ...uptimes] = await Promise.all([
+  const [latest, commits, ...uptimes] = await Promise.all([
     soft("latest checks", () => queryProbeLatest(), null),
+    soft("commits", () => queryProbeCommits(), {} as Record<string, string>),
     ...periods.map((period) => soft(`uptime ${period}`, () => queryProbeUptime(period, now), {} as Record<string, ProbeUptime>)),
   ]);
+
+  const isUp = (service: ProbeLatest) => stateOf(service.ok, service.checkedAt, now) === "up";
+  const lastUp = latest === null || latest.every(isUp) ? {} : await soft("last up", () => queryProbeLastUp(), {} as Record<string, string>);
 
   const services = latest?.map(({ probe, ok, latencyMs, checkedAt }): ServiceStatus => ({
     id: probe,
@@ -20,6 +24,8 @@ export async function readServiceStatus(now = Date.now()): Promise<StatusAnswer>
     state: stateOf(ok, checkedAt, now),
     latencyMs,
     checkedAt,
+    lastUpAt: ok ? checkedAt : (lastUp[probe] ?? null),
+    commit: commits[probe] ?? null,
     uptime: Object.fromEntries(periods.map((period, i) => [period, uptimes[i]![probe] ?? null])) as ServiceStatus["uptime"],
   }));
   return {
