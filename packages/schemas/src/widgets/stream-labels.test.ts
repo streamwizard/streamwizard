@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import {
   LABEL_CATALOG,
+  LABEL_PERIOD_LABELS,
   applyLabelEvent,
   buildDemoLabelSnapshot,
   buildSessionLabels,
@@ -26,6 +27,10 @@ function live(): LabelSnapshot {
 function run(events: [string, Record<string, unknown>][], start = live()) {
   return events.reduce((snap, [type, event]) => applyLabelEvent(snap, type, event, { at: NOW }), start);
 }
+
+it("a range that can miss older events says how far back it goes", () => {
+  expect(LABEL_PERIOD_LABELS).toMatchObject({ year: expect.stringContaining("180 days"), all: "Last 180 days" });
+});
 
 describe("applyLabelEvent", () => {
   it("moves latest, recent, the feed, the session count and the Helix total for a follow", () => {

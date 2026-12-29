@@ -24,17 +24,18 @@ import { defineAction, type FieldDef, type OutputDef, type StepDef } from "./typ
  * pings nobody.
  */
 
-const COMMON = { kind: "action", provider: "discord", requires: { product: "discord_bot" } } as const;
+/** What every step in this server has. */
+export const DISCORD_BOT_STEP = { kind: "action", provider: "discord", requires: { product: "discord_bot" } } as const;
 
-const MESSAGE_OUTPUTS: readonly OutputDef[] = [
+export const MESSAGE_OUTPUTS: readonly OutputDef[] = [
   { key: "messageId", label: "Discord message id", type: "string", discordMessage: true, hidden: true },
   { key: "url", label: "Link to the message", type: "string" },
 ];
 
-const PING_FIELD: FieldDef = { key: "ping", label: "Who gets a ping", input: "discord_ping", help: "The ping goes above the message. A test pings nobody." };
+export const PING_FIELD: FieldDef = { key: "ping", label: "Who gets a ping", input: "discord_ping", help: "The ping goes above the message. A test pings nobody." };
 
 export const discordSendMessage = defineAction({
-  ...COMMON,
+  ...DISCORD_BOT_STEP,
   type: "discord.send_message",
   category: "Chat",
   label: "Send a Discord message",
@@ -55,7 +56,7 @@ export const discordSendMessage = defineAction({
 
 /** A step of its own: a post is a title and a message in one, and only a forum takes it. */
 export const discordCreateForumPost = defineAction({
-  ...COMMON,
+  ...DISCORD_BOT_STEP,
   type: "discord.create_forum_post",
   category: "Chat",
   label: "Make a Discord forum post",
@@ -90,7 +91,7 @@ export const discordCreateForumPost = defineAction({
 });
 
 export const discordEditMessage = defineAction({
-  ...COMMON,
+  ...DISCORD_BOT_STEP,
   type: "discord.edit_message",
   category: "Chat",
   label: "Edit a Discord message",
@@ -104,7 +105,7 @@ export const discordEditMessage = defineAction({
 });
 
 export const discordDeleteMessage = defineAction({
-  ...COMMON,
+  ...DISCORD_BOT_STEP,
   type: "discord.delete_message",
   category: "Chat",
   label: "Delete a Discord message",
@@ -119,7 +120,7 @@ export const discordDeleteMessage = defineAction({
 const missing = (path: string) => ({ code: "custom" as const, path: [path], message: "Required" });
 
 export const discordCreateThread = defineAction({
-  ...COMMON,
+  ...DISCORD_BOT_STEP,
   type: "discord.create_thread",
   category: "Chat",
   label: "Start a Discord thread",
@@ -163,7 +164,7 @@ export const discordCreateThread = defineAction({
 export const EVENT_MINUTES = { min: 15, max: 1440 } as const;
 
 export const discordCreateEvent = defineAction({
-  ...COMMON,
+  ...DISCORD_BOT_STEP,
   type: "discord.create_event",
   skippedInTest: "No event is made in your Discord server in a test run.",
   category: "Schedule",

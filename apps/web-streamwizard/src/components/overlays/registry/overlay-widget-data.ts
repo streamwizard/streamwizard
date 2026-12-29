@@ -73,6 +73,10 @@ import {
   createPredictionWidgetRootItems,
 } from "../widgets/prediction/prediction-widget-definition";
 import {
+  QUEUE_WIDGET_DEFAULT_SIZE,
+  createQueueWidgetRootItems,
+} from "../widgets/queue/queue-widget-definition";
+import {
   AD_WIDGET_DEFAULT_SIZE,
   createAdWidgetRootItems,
 } from "../widgets/ads/ad-widget-definition";
@@ -253,6 +257,18 @@ export const OVERLAY_WIDGET_DATA = {
     },
     defaultSize: { ...PREDICTION_WIDGET_DEFAULT_SIZE },
     createRootItems: createPredictionWidgetRootItems,
+  },
+  queue_widget: {
+    type: "queue_widget",
+    layerScope: "root",
+    showInLibrary: true,
+    category: "alerts",
+    library: {
+      title: "Queue",
+      description: "Who plays with you now, who is next and how many wait. Hides itself while your queue is closed and empty.",
+    },
+    defaultSize: { ...QUEUE_WIDGET_DEFAULT_SIZE },
+    createRootItems: createQueueWidgetRootItems,
   },
   ad_widget: {
     type: "ad_widget",

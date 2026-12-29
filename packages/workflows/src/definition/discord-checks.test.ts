@@ -36,6 +36,17 @@ describe("which value goes in which Discord setting", () => {
     expect(problems(def)).toEqual([]);
   });
 
+  test("only a Discord poll can be ended, and a poll can't be changed, but it can be deleted or get a thread", () => {
+    const poll: WorkflowNode = { id: "p", type: "discord.create_poll", config: { channelId: ID, question: "Which game?", answers: [{ text: "Hades" }, { text: "Celeste" }] } };
+    const end = (messageId: string): WorkflowNode => ({ id: "x", type: "discord.end_poll", config: { messageId } });
+    const mine = "{{ steps.p.messageId }}";
+    const thread = { id: "th", type: "discord.create_thread", config: { under: "message", messageId: mine, name: "Talk" } };
+    expect(problems(line(COMMAND, poll, thread, end(mine), { id: "d", type: "discord.delete_message", config: { messageId: mine } }))).toEqual([]);
+    expect(problems(line(COMMAND, send("p"), end(mine)))).toEqual([["x", "wrong_value", "messageId"]]);
+    expect(problems(line(COMMAND, poll, { id: "e", type: "discord.edit_message", config: { messageId: mine, text: "Closed" } }))).toEqual([["e", "wrong_value", "messageId"]]);
+    expect(messages(line(COMMAND, { id: "x", type: "discord.end_poll", config: {} }))).toEqual(['"End the Discord poll now": Pick something for "Poll".']);
+  });
+
   test("a forum post gives a message to change and a thread to post in", () => {
     const def = line(
       RAID,

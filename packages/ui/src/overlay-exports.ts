@@ -352,6 +352,23 @@ export { PollWidgetRenderer } from "./components/overlay/widgets/poll/PollWidget
 export type { PollWidgetRendererProps } from "./components/overlay/widgets/poll/PollWidgetRenderer";
 export { pollWidgetBaseDefinition, POLL_WIDGET_DEFAULT_SIZE } from "./components/overlay/widgets/poll/poll-widget-definition";
 export {
+  QUEUE_WIDGET_TYPE,
+  QUEUE_WIDGET_PRESETS,
+  QUEUE_WIDGET_PRESET_LABELS,
+  QUEUE_WIDGET_PRESET_SIZES,
+  QUEUE_WIDGET_LIMITS,
+  createDefaultQueueWidgetConfig,
+  normalizeQueueWidgetConfig,
+  type QueueWidgetPreset,
+  type QueueWidgetItemConfig,
+} from "./components/overlay/widgets/queue/queue-widget-config";
+export { QUEUE_LIVE } from "./components/overlay/widgets/queue/queue-live";
+export { buildQueueView } from "./components/overlay/widgets/queue/queue-view";
+export { QueueWidgetRenderer } from "./components/overlay/widgets/queue/QueueWidgetRenderer";
+export { queueWidgetBaseDefinition, QUEUE_WIDGET_DEFAULT_SIZE } from "./components/overlay/widgets/queue/queue-widget-definition";
+export type { WidgetTextConfig } from "./components/overlay/widgets/goal/presets/shared";
+export { useLiveWidgetState } from "./components/overlay/hooks/use-live-widget-state";
+export {
   PREDICTION_WIDGET_TYPE,
   PREDICTION_MAX_OUTCOMES,
   PREDICTION_DEFAULT_OUTCOME_COLORS,

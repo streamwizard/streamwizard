@@ -21,6 +21,8 @@ export interface ProbeResult {
   ok: boolean;
   /** What the service says about its own connection; undefined when it doesn't say. */
   ready?: boolean;
+  /** The commit the service says it was built from. */
+  commit?: string;
   statusCode?: number;
   error?: string;
   latencyMs: number;

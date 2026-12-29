@@ -3,6 +3,7 @@ import type { ChatWidgetItemConfig } from "../widgets/chat/chat-widget-config";
 import type { GoalWidgetItemConfig } from "../widgets/goal/goal-widget-config";
 import type { PollWidgetItemConfig } from "../widgets/poll/poll-widget-config";
 import type { PredictionWidgetItemConfig } from "../widgets/prediction/prediction-widget-config";
+import type { QueueWidgetItemConfig } from "../widgets/queue/queue-widget-config";
 import type { AdWidgetItemConfig } from "../widgets/ads/ad-widget-config";
 import type { UptimeWidgetItemConfig } from "../widgets/uptime/uptime-widget-config";
 import type { WorkflowPlayerWidgetItemConfig } from "../widgets/workflow-player/workflow-player-config";
@@ -41,6 +42,7 @@ export type OverlayItemConfig =
   | GoalWidgetItemConfig
   | PollWidgetItemConfig
   | PredictionWidgetItemConfig
+  | QueueWidgetItemConfig
   | AdWidgetItemConfig
   | UptimeWidgetItemConfig
   | WorkflowPlayerWidgetItemConfig

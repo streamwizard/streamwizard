@@ -29,6 +29,7 @@ import {
   LABEL_ENTRY_KINDS,
   LABEL_GROUP_TITLES,
   LABEL_PERIODS,
+  LABEL_HISTORY_DAYS,
   LABEL_PERIOD_LABELS,
   getLabelDefinition,
   type LabelDefinition,
@@ -179,7 +180,7 @@ export function LabelWidgetSettings({ item, updateItem }: OverlayInspectorAppend
                 </Label>
                 <InspectorHint label="About the time range">
                   Only counts what happened in this range. Days, weeks and months follow UTC, weeks start on Monday.
-                  All time starts when StreamWizard started tracking your channel.
+                  StreamWizard keeps {LABEL_HISTORY_DAYS} days of events, so no range goes back further than that.
                 </InspectorHint>
               </div>
               <Select value={cfg.period} onValueChange={(v) => patchConfig({ period: v as LabelPeriod })}>

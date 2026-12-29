@@ -29,6 +29,8 @@ export const BOT_PERMISSIONS = {
   SendMessagesInThreads: { label: "Send Messages in Threads", neededFor: [], usedFor: ["alerts", "clips", "recap", "messages", "commands"] },
   CreatePublicThreads: { label: "Create Public Threads", neededFor: [], usedFor: ["messages", "commands"] },
   // Only for deleting a thread or forum post a workflow made, and for a forum tag that only moderators can use.
+  // For the poll step of workflows, which says so itself when it misses it.
+  SendPolls: { label: "Create Polls", neededFor: [] },
   ManageThreads: { label: "Manage Threads", neededFor: [], usedFor: ["commands"] },
   // Only for a ping of @everyone or @here, or of a role that members can't mention themselves.
   MentionEveryone: { label: "Mention @everyone, @here, and All Roles", neededFor: [], usedFor: ["alerts", "clips", "recap", "messages", "tickets"] },

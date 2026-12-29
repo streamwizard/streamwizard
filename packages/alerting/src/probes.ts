@@ -49,14 +49,14 @@ export function publicTargets(alertEnv: Env): ProbeTarget[] {
       return [
         { id: "site", url: "https://streamwizard.org/api/health" },
         { id: "overlay", url: "https://overlay.streamwizard.org/api/health" },
-        { id: "web-admin", url: "https://admin.streamwizard.org/api/health" },
+        { id: "web-admin", url: alertConfig.webAdminHealthUrl ?? "https://admin.streamwizard.org/api/health" },
         ...serviceTargets,
       ];
     case "staging":
       return [
         { id: "site", url: "https://staging.streamwizard.org/api/health" },
         ...optionalTarget("overlay", overlay && `${stripSlash(overlay)}/api/health`),
-        { id: "web-admin", url: "https://admin-staging.streamwizard.org/api/health" },
+        { id: "web-admin", url: alertConfig.webAdminHealthUrl ?? "https://admin-staging.streamwizard.org/api/health" },
         ...serviceTargets,
       ];
     case "dev":

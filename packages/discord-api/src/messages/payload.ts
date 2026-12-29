@@ -1,4 +1,4 @@
-import type { DiscordActionRow, DiscordMessageComponent } from "./components";
+import type { DiscordActionRow, DiscordButtonEmoji, DiscordMessageComponent } from "./components";
 
 // Minimal shapes for the Discord message-create REST schema — just enough for
 // what we send, without pulling in discord.js (this package is REST-only, no
@@ -52,8 +52,21 @@ interface DiscordComponentsMessage {
 /** What a message says, for an edit or the first message of a forum post. */
 export type DiscordMessageBody = DiscordClassicMessage | DiscordComponentsMessage;
 
+/** A poll in a new message. Discord counts the votes and ends it by itself; nobody can change it afterwards. */
+export interface DiscordPollInput {
+  /** Up to 300 characters. */
+  question: { text: string };
+  /** 1 to 10, each up to 55 characters. */
+  answers: { poll_media: { text: string; emoji?: DiscordButtonEmoji } }[];
+  /** In hours, up to 768 (32 days). */
+  duration: number;
+  allow_multiselect: boolean;
+}
+
 /** A new message. */
 export type DiscordMessagePayload = DiscordMessageBody & {
+  /** Needs Create Polls in the channel. */
+  poll?: DiscordPollInput;
   /** Marks this very message, up to 25 characters (see discordNonce). */
   nonce?: string;
   /** With a nonce: when the bot sent a message with the same one in the last few minutes, Discord gives that one back and posts nothing. */

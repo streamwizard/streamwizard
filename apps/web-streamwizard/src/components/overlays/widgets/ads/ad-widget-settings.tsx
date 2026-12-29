@@ -11,8 +11,6 @@ import {
   cn,
   Input,
   Label,
-  ToggleGroup,
-  ToggleGroupItem,
 } from "@repo/ui";
 import {
   AD_RESET_BROWSER_EVENT,
@@ -39,11 +37,11 @@ import { InspectorHint } from "@/components/overlays/editor/inspector/inspector-
 import { InspectorReveal, InspectorSection } from "@/components/shared/inspector-section";
 import { SliderField } from "@/components/overlays/inspector-fields/slider-field";
 import { SwitchField } from "@/components/overlays/inspector-fields/switch-field";
-import { presetGeometry } from "@/components/overlays/inspector-fields/preset-geometry";
 import { TwitchConnectButton } from "@/components/shared/twitch/twitch-scope-banner";
 import type { OverlayInspectorAppendProps } from "@/components/overlays/registry/overlay-widget-registry.types";
 import { ColorField } from "@/components/overlays/inspector-fields/color-field";
 import { OptionSelect } from "@/components/overlays/inspector-fields/option-select";
+import { DesignPicker } from "@/components/overlays/widgets/shared/design-picker";
 import { twitchAccount, useTwitchAsset, type TwitchAccountBody } from "@/components/overlays/widgets/shared/use-twitch-widget-feed";
 
 /** Ads Manager, where the ad schedule is set. Without a login, the dashboard home. */
@@ -162,12 +160,6 @@ export function AdWidgetSettings({ item, updateItem }: OverlayInspectorAppendPro
     updateItem(item.id, { config: { ...cfg, ...updates } });
   }
 
-  function pickPreset(preset: AdWidgetPreset) {
-    if (preset === cfg.preset) return;
-    // One update, so undo takes the look and the resize back together.
-    updateItem(item.id, { config: { ...cfg, preset }, ...presetGeometry(item, AD_WIDGET_PRESET_SIZES[preset]) });
-  }
-
   function sendAdComing() {
     if (!sceneId) return;
     // Twitch has no event for an upcoming ad, so this preview stays on this canvas.
@@ -282,27 +274,16 @@ export function AdWidgetSettings({ item, updateItem }: OverlayInspectorAppendPro
       </div>
 
       <InspectorSection title="Design" defaultOpen>
-        <ToggleGroup
-          type="single"
+        <DesignPicker
+          item={item}
+          updateItem={updateItem}
           value={cfg.preset}
-          onValueChange={(v) => v && pickPreset(v as AdWidgetPreset)}
-          spacing={2}
-          aria-label="Design"
-          className="grid w-full grid-cols-3"
-        >
-          {AD_WIDGET_PRESETS.map((preset) => (
-            <ToggleGroupItem
-              key={preset}
-              value={preset}
-              className="h-auto w-full flex-col items-stretch gap-1.5 border border-input p-1.5 text-xs font-normal data-[state=on]:border-primary data-[state=on]:bg-primary/10 data-[state=on]:text-foreground"
-            >
-              <div className="flex h-9 items-center justify-center">
-                <PresetSketch preset={preset} />
-              </div>
-              <span className="text-center">{AD_WIDGET_PRESET_LABELS[preset]}</span>
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
+          design={(preset) => ({ ...cfg, preset })}
+          presets={AD_WIDGET_PRESETS}
+          labels={AD_WIDGET_PRESET_LABELS}
+          sizes={AD_WIDGET_PRESET_SIZES}
+          Sketch={PresetSketch}
+        />
       </InspectorSection>
 
       <InspectorSection title="When" defaultOpen>

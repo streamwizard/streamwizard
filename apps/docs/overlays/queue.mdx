@@ -1,0 +1,91 @@
+---
+title: "Show your viewer queue on stream"
+description: "Who plays with you now, who is next and how many viewers wait, live on your overlay."
+---
+
+The queue widget shows your viewer queue on stream: who plays with you now, who
+is next and how many wait. When somebody joins, leaves or gets picked, the
+widget changes on its own. While your queue is closed and empty, viewers don't
+see it at all.
+
+## Before you start
+
+- You have an overlay. If not, [create one](/overlays/quickstart).
+- You run your queue in StreamWizard, under **Commands → Queue**.
+
+## Add it
+
+<Steps>
+  <Step title="Add the widget">
+    In the overlay editor, open **Widgets → Alerts & chat** and add **Queue**.
+  </Step>
+  <Step title="Pick a look">
+    Choose one under **Design**, then drag the widget where you want it.
+  </Step>
+  <Step title="Save">
+    Press **Ctrl+S** or select **Save**.
+  </Step>
+  <Step title="Open your queue">
+    Select **Go to your queue** in the widget settings and open the queue
+    there. The widget shows up on stream.
+  </Step>
+</Steps>
+
+While your queue is closed and empty, the editor shows a few made-up names, so
+you can still see what you're designing. Viewers never see those.
+
+## Designs
+
+Switching resizes the box to fit.
+
+| Design | What it looks like | Good for |
+|---|---|---|
+| **List** | Who plays now, with who is next below it | The all-rounder |
+| **Side by side** | Who plays now on the left, who is next on the right | A wide spot under your game |
+| **Strip** | Everything on one line | Top or bottom of the screen |
+
+## Settings
+
+- **Show**: **Who plays now**, **Who is next**, **How many wait** and **How to
+  join**. **How many names** sets how many of the next viewers you see, from 1
+  to 10.
+- **Words**: every word on the widget, so you can write it in your own
+  language.
+- **Colors**: the accent, the text and the background, how see-through the
+  background is, and the corner radius.
+- **Text**: font, size and a shadow that keeps it readable over bright games.
+- **Motion**: how the widget comes in and goes away.
+
+**How to join** shows the command viewers type in your chat, `!join` unless you
+gave it another name. It only shows while the queue is open and that command is
+on.
+
+The widget shows names only. The in-game names viewers give you stay on your
+**Queue** page.
+
+## If it doesn't work
+
+<AccordionGroup>
+  <Accordion title="The widget is empty on stream">
+    Your queue is closed and nobody is in it. Open it under **Commands →
+    Queue**.
+  </Accordion>
+  <Accordion title="I don't see how to join">
+    Check that **How to join** is on in the widget settings, that the queue is
+    open, and that the command to join is on for Twitch under **Commands**.
+  </Accordion>
+  <Accordion title="Names are cut off">
+    Make the widget wider, or lower **How many names**.
+  </Accordion>
+</AccordionGroup>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Using the overlay editor" href="/overlays/editor">
+    Arrange, align and lock what you've added.
+  </Card>
+  <Card title="Put your chat on stream" href="/overlays/chat">
+    Your Twitch chat, with badges and emotes.
+  </Card>
+</CardGroup>
