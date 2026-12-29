@@ -720,9 +720,14 @@ bash "$REPO_DIR/instance-firewall.sh" install
 chown -R "$SERVICE_USER:$SERVICE_USER" "$REPO_DIR"
 
 # :latest is the production build. An install from another ref runs the staging
-# build, so its compose file and image belong together.
+# build, so its compose file and images belong together. Both blank on
+# production: docker-compose.yml and the manager fall back to :latest.
 IMAGE_TAG=""
-[ "$REF" = "production" ] || IMAGE_TAG="edge"
+OBS_INSTANCE_IMAGE=""
+if [ "$REF" != "production" ]; then
+  IMAGE_TAG="edge"
+  OBS_INSTANCE_IMAGE="ghcr.io/streamwizard/obs-cloud-container:edge"
+fi
 
 ENV_FILE="$REPO_DIR/.env"
 if [ -n "$REST_API_URL" ] && [ -n "$TOKEN" ]; then
@@ -824,9 +829,9 @@ print(json.dumps({
     fi
   fi
 
-  python3 - "$ENV_FILE" "$CLAIM_RESPONSE" "$GPU_BUS_ID" "$TAILSCALE_IP" "$IMAGE_TAG" <<'PY'
+  python3 - "$ENV_FILE" "$CLAIM_RESPONSE" "$GPU_BUS_ID" "$TAILSCALE_IP" "$IMAGE_TAG" "$OBS_INSTANCE_IMAGE" <<'PY'
 import json, sys
-env_path, raw, gpu_bus_id_computed, tailscale_ip, image_tag = sys.argv[1:6]
+env_path, raw, gpu_bus_id_computed, tailscale_ip, image_tag, obs_instance_image = sys.argv[1:7]
 data = json.loads(raw)
 with open(env_path, "w") as f:
     f.write(f"NODE_ID={data['node_id']}\n")
@@ -870,6 +875,8 @@ with open(env_path, "w") as f:
     # :latest. Set this to pin the node to a specific build (e.g. sha-abc1234)
     # without editing docker-compose.yml.
     f.write(f"OBS_IMAGE_TAG={image_tag}\n")
+    # The image of the instances and gpu-xserver, blank for :latest too.
+    f.write(f"OBS_INSTANCE_IMAGE={obs_instance_image}\n")
 PY
   log "Linked. Node ID written to $ENV_FILE."
 
@@ -899,6 +906,7 @@ else
     curl_with_backoff -fsSL -o "$ENV_FILE" "$RAW_BASE/$REF/$APP_PATH/.env.example" \
       || die "Failed to fetch .env.example from ref '$REF'. Check the --ref value and your network connection."
     sed -i "s/^OBS_IMAGE_TAG=.*/OBS_IMAGE_TAG=$IMAGE_TAG/" "$ENV_FILE"
+    sed -i "s|^OBS_INSTANCE_IMAGE=.*|OBS_INSTANCE_IMAGE=$OBS_INSTANCE_IMAGE|" "$ENV_FILE"
     if [ -n "$TAILSCALE_IP" ]; then
       sed -i "s/^TAILSCALE_IP=.*/TAILSCALE_IP=$TAILSCALE_IP/" "$ENV_FILE"
     fi
@@ -911,8 +919,11 @@ chown "$SERVICE_USER:$SERVICE_USER" "$ENV_FILE"
 chmod 600 "$ENV_FILE"
 
 step "Container images"
+# From .env, not from --ref: an earlier install may have set another one.
+NODE_OBS_IMAGE="$(sed -n 's/^OBS_INSTANCE_IMAGE=//p' "$ENV_FILE")"
+NODE_OBS_IMAGE="${NODE_OBS_IMAGE:-ghcr.io/streamwizard/obs-cloud-container:latest}"
 run_pull "Pulling the OBS container image (multi-GB, can take a while)" \
-  sudo -u "$SERVICE_USER" docker pull ghcr.io/streamwizard/obs-cloud-container:latest \
+  sudo -u "$SERVICE_USER" docker pull "$NODE_OBS_IMAGE" \
   || warn "Pre-pull of the OBS image failed; it will be pulled on first instance creation instead."
 
 # docker-compose.yml hard-fails on a blank TAILSCALE_IP (the `:?` guard on

@@ -97,22 +97,23 @@ again, make it blank, or `edge` on a staging node.
 `gpu-xserver`, the X server they all render through. `OBS_IMAGE_TAG` does not
 apply to it:
 
-- Instances use `OBS_INSTANCE_IMAGE`, by default
-  `ghcr.io/streamwizard/obs-cloud-container:latest`, also on a staging node.
-  The manager pulls it every time it creates or starts an instance, so
-  instances get a new release without anyone updating the node. To hold them
-  on one build, or to test the staging one, set `OBS_INSTANCE_IMAGE` in `.env`
-  to the full image name with a `sha-` tag or `:edge`, then recreate the `api`
-  container.
-- `gpu-xserver` always uses `:latest` (`docker-compose.yml`) and keeps its
-  image until compose recreates it.
+- Both use `OBS_INSTANCE_IMAGE`. Blank is
+  `ghcr.io/streamwizard/obs-cloud-container:latest` (production);
+  `--ref=staging` installs `:edge`. To hold a node on one build, set it in
+  `.env` to the full image name with a `sha-` tag, then recreate the `api`
+  container. A staging node from before December 2026 has no such line yet: add
+  `OBS_INSTANCE_IMAGE=ghcr.io/streamwizard/obs-cloud-container:edge`.
+- The manager pulls it every time it creates or starts an instance, so
+  instances get a new release without anyone updating the node.
+- `gpu-xserver` keeps its image until compose recreates it.
 
 > **Recreating `gpu-xserver` stops every stream on the node.** OBS crashes in
 > every running instance when its X server goes away. A `docker compose up -d`
 > without a service name recreates `gpu-xserver` as soon as the node has a
-> newer `:latest`, and starting an instance is enough to download one. The
-> manager restarts the crashed instances only when it saw both the X server
-> and the instances stop, and the same command can restart the manager too.
+> newer build of its image or `OBS_INSTANCE_IMAGE` changed, and starting an
+> instance is enough to download a newer build. The manager restarts the
+> crashed instances only when it saw both the X server and the instances stop,
+> and the same command can restart the manager too.
 
 So update the whole stack only when no instance on the node is running:
 
@@ -295,7 +296,7 @@ The server listens on `PORT` (default `3000`) and logs the port on startup.
 | `TAILSCALE_IP` | Read by `docker-compose.yml`, not the app: the address the API port is bound to, next to loopback |
 | `PORT` | Port the API listens on (default `3000`) |
 | `OBS_IMAGE_TAG` | Read by `docker-compose.yml`, not the app. The tag of the manager image: blank is `:latest`, `sha-<short>` pins one build. It does not change the OBS image |
-| `OBS_INSTANCE_IMAGE` | Full name of the image instances run (default `ghcr.io/streamwizard/obs-cloud-container:latest`), pulled every time an instance is created or started |
+| `OBS_INSTANCE_IMAGE` | Full name of the image instances and `gpu-xserver` run (default `ghcr.io/streamwizard/obs-cloud-container:latest`), pulled every time an instance is created or started |
 | `OBS_INSTANCE_PIDS_LIMIT` | Most processes and threads one instance may have at a time (Docker's `PidsLimit`), a whole number above 0. Applies to containers created after the manager starts with it set. Default: not set, which leaves Docker's default of no limit |
 | `OBS_SETTINGS_LIMIT_MB` | Room for one instance's settings folder (OBS and browser storage), on top of its media quota (default `2048`). See [Disk space](#disk-space) |
 | `OBS_DISK_RESERVE_MB` | Free space the node keeps. Below it, instances over their limit are stopped (default `10240`) |
