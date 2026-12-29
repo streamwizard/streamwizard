@@ -16,6 +16,8 @@ export interface LiveFeedSpec<TBody, TFetched, TState, TFrame> {
   /** Folds fetched data into an empty state. */
   seed: (empty: TState, fetched: TFetched) => TState;
   applyFrame: (prev: TState, frame: TFrame, now: number) => TState;
+  /** Frames that only say something changed, without the new data: it is read again. */
+  readAgainOn?: (frame: TFrame) => boolean;
   /**
    * What a read leaves of the state before it, for things Twitch no longer
    * lists but the widget still shows, like a poll whose result is up. Without
@@ -48,6 +50,9 @@ interface LiveFeedSnapshot<TState> {
  */
 const RECONNECT_SPREAD_MS = 5_000;
 
+/** `readAgainOn` reads at most this often, so a busy chat stays well inside the route's rate limit. */
+export const READ_AGAIN_GAP_MS = 3_000;
+
 /**
  * A Twitch-backed widget's real data: read once (retried until it works), then
  * kept current by the scene's socket frames.
@@ -64,6 +69,10 @@ export class LiveFeed<TBody, TFetched, TState, TFrame> {
   private framesDuringRead: { frame: TFrame; at: number }[] = [];
   private checkTimer: ReturnType<typeof setTimeout> | undefined;
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+  private againTimer: ReturnType<typeof setTimeout> | undefined;
+  private lastReadAt = 0;
+  /** Something changed while a read was running, which may have missed it. */
+  private changedDuringRead = false;
   private disconnected = false;
   private startOver = false;
 
@@ -89,6 +98,8 @@ export class LiveFeed<TBody, TFetched, TState, TFrame> {
       this.reading = false;
       clearTimeout(this.checkTimer);
       clearTimeout(this.reconnectTimer);
+      clearTimeout(this.againTimer);
+      this.againTimer = undefined;
     };
   }
 
@@ -108,6 +119,10 @@ export class LiveFeed<TBody, TFetched, TState, TFrame> {
       this.reconnectTimer = setTimeout(() => this.read(), Math.random() * RECONNECT_SPREAD_MS);
     }
     if (connection) return;
+    if (this.spec.readAgainOn?.(frame)) {
+      this.readAgain();
+      return;
+    }
 
     const now = Date.now();
     const next = this.spec.applyFrame(this.snapshot.state, frame, now);
@@ -116,9 +131,20 @@ export class LiveFeed<TBody, TFetched, TState, TFrame> {
     this.set(next, this.snapshot.status);
   }
 
+  /** One read for everything that changes before it starts. A read that is running, or being retried, is left alone. */
+  private readAgain() {
+    if (this.reading) {
+      this.changedDuringRead = true;
+      return;
+    }
+    this.againTimer ??= setTimeout(() => this.read(), Math.max(0, this.lastReadAt + READ_AGAIN_GAP_MS - Date.now()));
+  }
+
   private read() {
     const { isEditor, token } = this.source;
     if (!isEditor && !token) return;
+    clearTimeout(this.againTimer);
+    this.againTimer = undefined;
     const { resource } = this.spec;
     const url = isEditor ? `/api/twitch/assets/${resource}` : `/api/twitch/${resource}`;
     const init: RequestInit | undefined = isEditor ? undefined : { headers: { Authorization: `Bearer ${token}` } };
@@ -128,6 +154,8 @@ export class LiveFeed<TBody, TFetched, TState, TFrame> {
     this.cancelRead = loadWithRetry(
       async () => {
         this.framesDuringRead = [];
+        this.changedDuringRead = false;
+        this.lastReadAt = Date.now();
         return (await (await fetchOk(url, init)).json()) as TBody & { missing_scope?: boolean };
       },
       {
@@ -135,6 +163,7 @@ export class LiveFeed<TBody, TFetched, TState, TFrame> {
         onLoaded: (body) => {
           this.reading = false;
           this.onRead(body);
+          if (this.changedDuringRead) this.readAgain();
         },
         onFailed: () => {
           const { status } = this.snapshot;

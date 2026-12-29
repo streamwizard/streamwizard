@@ -25,6 +25,7 @@ const FOLDERS: Partial<Record<OverlayItemType, string>> = {
   bits_goal_widget: "goal",
   poll_widget: "poll",
   prediction_widget: "prediction",
+  queue_widget: "queue",
   ad_widget: "ads",
   uptime_widget: "uptime",
   credits_widget: "credits",
