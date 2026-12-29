@@ -49,7 +49,7 @@ beforeEach(() => {
 
 /** A streamer's server with these switches on, and the bot starts. */
 async function start(switches: Record<string, boolean> = {}, row: object = {}): Promise<void> {
-  linkServer(streamer, { ...row }, { voice_enabled: false, ...switches });
+  linkServer(streamer, { ...row }, { voice_enabled: false, clips_enabled: false, ...switches });
   bot.inServer(streamer);
   startCommandSync(client);
   await bot.settle();
@@ -69,7 +69,8 @@ describe("when the bot starts", () => {
     bot.inServer(OWN_SERVER);
     startCommandSync(client);
     await bot.settle();
-    expect(namesIn(OWN_SERVER)).toEqual([...client.commands.keys()].sort());
+    // All but /clip, which is about the channel of a streamer.
+    expect(namesIn(OWN_SERVER)).toEqual([...client.commands.keys()].filter((name) => name !== "clip").sort());
     expect(changes()).toEqual(["PUT"]);
   });
 

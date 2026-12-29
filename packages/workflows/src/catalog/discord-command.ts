@@ -23,6 +23,7 @@ export const defaultReply = (commandName: string): string => `On it! /${commandN
  */
 export const RESERVED_COMMAND_NAMES: readonly string[] = [
   "clear",
+  "clip",
   "clips",
   "leaderboard",
   "link",
