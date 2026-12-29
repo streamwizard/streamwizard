@@ -240,7 +240,7 @@ export interface PickRandomOverlayClipParams {
   p_min_view_count: number;
   p_start: string | null;
   p_end: string | null;
-  /** Clips the overlay played recently; ranked last rather than excluded. */
+  /** Clips the overlay played recently. They come last rather than never, in this order. */
   p_exclude_twitch_ids: string[];
 }
 

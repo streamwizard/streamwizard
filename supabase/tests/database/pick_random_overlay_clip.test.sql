@@ -1,9 +1,10 @@
 -- pick_random_overlay_clip: one random clip for the clips overlay, chosen from
--- the rows its filters allow and read through an index (20270222100100).
+-- the rows its filters allow and read through an index. Clips that just played
+-- come last, in the order they are given (20270312103000).
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(13);
+SELECT plan(15);
 
 -- A has 3 clips, B has 500.
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
@@ -41,6 +42,10 @@ SELECT is(pg_temp.pick_a(views => 100), 'PickA3', 'only clips with enough views'
 SELECT is(pg_temp.pick_a(from_time => '2026-01-15', to_time => '2026-02-15'), 'PickA2', 'only clips from the chosen period');
 SELECT is(pg_temp.pick_a(played => '{PickA1,PickA3}'), 'PickA2', 'a clip that was not played recently comes first');
 SELECT matches(pg_temp.pick_a(played => '{PickA1,PickA2,PickA3}'), '^PickA[123]$', 'and played clips come back once all were played');
+SELECT is(pg_temp.pick_a(played => '{PickA3,PickA1,PickA2}'), 'PickA3', 'in the order they are given, so the one that just played is the last to come back');
+SELECT is(
+  (SELECT count(*)::integer FROM generate_series(1, 50) WHERE pg_temp.pick_a(games => '{game-2}', played => '{PickA3,PickA2}') = 'PickA2'),
+  0, 'with two clips the same one never plays twice in a row');
 SELECT is(pg_temp.pick_a(games => '{none}'), NULL, 'no pick when nothing matches');
 SELECT is(
   (SELECT twitch_clip_id FROM public.pick_random_overlay_clip(NULL, NULL, '{PickB7}', '{}', '{}', false, 0, NULL, NULL, '{}')),
