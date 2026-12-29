@@ -2,12 +2,14 @@ import { Sentry } from "./sentry";
 process.on("uncaughtException", (err) => { reportFatal(err, "discord-bot"); });
 process.on("unhandledRejection", (reason) => { Sentry.captureException(reason); });
 
+import { closeMetrics } from "@repo/metrics";
 import { configureTracking, flushTracking } from "@repo/posthog/server";
 import { flushSentry, reportError, reportFatal } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
 import { isAnalyticsOptedOut } from "@repo/supabase/queries/users/analytics-opt-outs";
 import { client } from "./lib/discord-client";
 import { env } from "./lib/env";
+import { startGatewayMetrics } from "./lib/gateway-metrics";
 import { loadCommands } from "./handlers/commandHandler";
 import { loadEvents } from "./handlers/eventHandler";
 import { startInternalServer } from "./http/server";
@@ -27,15 +29,18 @@ async function main() {
   await loadCommands(client);
   await loadEvents(client);
   const stopInternalServer = startInternalServer(client);
+  // From before the login, so a bot that can't get in shows too.
+  const stopGatewayMetrics = startGatewayMetrics(client);
 
   // Flush buffered activity counts and close open voice sessions before exit so
   // we don't lose in-flight data on deploys/restarts.
   const shutdown = async () => {
     await stopJobs(stopInternalServer());
+    stopGatewayMetrics();
     await client.destroy();
     // After that nothing new comes in, and what just happened still starts its workflows.
     await stopWorkflows();
-    await flushTracking();
+    await Promise.all([flushTracking(), closeMetrics()]);
     await flushSentry();
     process.exit(0);
   };

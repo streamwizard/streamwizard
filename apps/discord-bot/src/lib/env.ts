@@ -76,6 +76,12 @@ const schema = z.object({
   // ticket embeds mention the channel instead.
   WEB_ADMIN_URL: z.string().url().optional(),
 
+  // InfluxDB (@repo/metrics reads them): the connection to Discord and how the
+  // commands do. Without all three nothing is written.
+  INFLUXDB_URL: z.url().optional(),
+  INFLUXDB_TOKEN: z.string().min(1).optional(),
+  INFLUXDB_ORG: z.string().min(1).optional(),
+
   // Sentry
   SENTRY_DSN: z.string().url().optional(),
   SENTRY_RELEASE: z.string().optional(),
