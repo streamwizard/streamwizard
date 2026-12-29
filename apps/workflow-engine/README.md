@@ -18,7 +18,9 @@ overlay steps ──► ws-server /internal/broadcast ──► the Workflow pla
                                                     or another element (`workflow.overlay_state`, stored in `overlay_item_live_states` first)
 workflow-maintenance worker ──► daily retention purge, hourly orphaned-run cleanup and plan limits,
                                 every minute the "On a schedule" workflows that are due,
-                                and the timers that get their turn ──► chat-timers queue ──► the message in Twitch chat
+                                the timers that get their turn ──► chat-timers queue ──► the message in Twitch chat,
+                                and the viewer queues of streams that are over
+next ones taken from the viewer queue (a step, or the Queue tab) ──► queue-turns queue ──► "It's your turn" in Twitch chat, and the `queue.turn` trigger
 ```
 
 - **Runs are pinned to a version.** The run row stores the workflow version
@@ -96,13 +98,14 @@ src/
     schedules/       the once-a-minute tick for "On a schedule" workflows
     state/           saved channel and viewer values (`@repo/user-state`)
     runs/            step executor and its worker
-    steps/           one handler per catalog action (command/, discord/, flow/, obs/, overlay/, state/, timer/, twitch/)
+    steps/           one handler per catalog action (command/, discord/, flow/, obs/, overlay/, queue/, quote/, state/, timer/, twitch/)
     waits/           what a run waits for, and moving it on when it happens
     definitions/     cached revisions and active triggers
     counts/          run and step totals for PostHog
     limits/          plan limits, per-minute run cap, loop guard
     maintenance/     retention, orphaned-run and plan-limit jobs
     timers/          messages the bot says by itself while a channel is live
+    queue/           telling chat and workflows whose turn it is in the viewer queue
     health/          GET /health
   scripts/           send-test-event.ts
 ```

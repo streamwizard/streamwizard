@@ -99,3 +99,8 @@ test("a command only for Discord has a /, because ! is for Twitch chat", () => {
   const names = ["hi", "hey"];
   expect([true, false].map((onTwitch) => shownName({ names, onTwitch }))).toEqual(["!hi", "/hi"]);
 });
+
+test("a command the bot does by itself keeps no text", () => {
+  expect(fromDraft({ ...toDraft(defaultCommand("join")), name: "meedoen" }).command).toMatchObject({ builtin: "join", names: ["meedoen"], answer: null });
+  expect(worksAsIs(defaultCommand("join"))).toBe(true);
+});

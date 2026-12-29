@@ -1,10 +1,7 @@
 "use client";
 
 import { DISCORD_SERVER_CHANGED_EVENT, discordServerChangedSchema } from "@repo/schemas/discord-live";
-import { useEffect, useRef } from "react";
-import { connectStatusSocket } from "@/hooks/obs/status-socket";
-import { userChannel } from "@/hooks/obs/user-channel";
-import { watchChanges } from "./watch-changes";
+import { useLiveChanges } from "@/hooks/use-live-changes";
 
 /** The server a message of the bot is about, or null when it is another kind of message. */
 export function serverInMessage(data: string, event: string): string | null {
@@ -29,32 +26,9 @@ export function useDiscordChanges(guildId: string | undefined | null, ask: () =>
 
 /** The same for another message of the bot that only says which server it is about. */
 export function useServerMessages(event: string, guildId: string | undefined | null, ask: () => Promise<void>): void {
-  const latest = useRef(ask);
-  useEffect(() => {
-    latest.current = ask;
-  }, [ask]);
-
-  useEffect(() => {
-    if (guildId === null) return;
-    const watch = watchChanges({ ask: () => latest.current(), isVisible: () => document.visibilityState === "visible" });
-    const closeSocket = connectStatusSocket({
-      ...userChannel(event),
-      onConnected: watch.connected,
-      onMessage: (data) => {
-        const changed = serverInMessage(data, event);
-        if (changed !== null && (guildId === undefined || changed === guildId)) watch.changed();
-      },
-    });
-    const onVisibility = () => (document.visibilityState === "visible" ? watch.back() : watch.left());
-    window.addEventListener("blur", watch.left);
-    window.addEventListener("focus", watch.back);
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => {
-      closeSocket();
-      watch.stop();
-      window.removeEventListener("blur", watch.left);
-      window.removeEventListener("focus", watch.back);
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
-  }, [event, guildId]);
+  const isMine = (data: string) => {
+    const changed = serverInMessage(data, event);
+    return changed !== null && (guildId === undefined || changed === guildId);
+  };
+  useLiveChanges(guildId === null ? null : event, isMine, ask);
 }

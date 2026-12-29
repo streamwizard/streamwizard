@@ -13,6 +13,7 @@ import { commandUsed } from "@repo/workflows/events/command";
 import type { NeutralEventOf } from "@repo/workflows/events/types";
 import { recordChatCommand } from "@/functions/trackChatCommand";
 import { userStateService, viewerStateService } from "@/lib/user-state-service";
+import { queueDesk } from "@/modules/queue/queue";
 import { workflowIntake } from "@/modules/workflows/live";
 
 /**
@@ -61,6 +62,9 @@ function toChatEvent(message: ChannelChatMessageEvent, command: string, args: st
   };
 }
 
+/** What people type to get in the queue: the streamer can give it another name. */
+const joinName = (all: readonly Command[]): string => `!${all.find(({ builtin }) => builtin === "join")?.names[0] ?? "join"}`;
+
 /**
  * Answers a "!command" in chat. Whoever may not use it, or is too soon, gets
  * no answer: chat would be full of them. In a shared chat every channel gets
@@ -108,11 +112,27 @@ export async function handleChatCommand(message: ChannelChatMessageEvent, twitch
       // It says why it couldn't by itself.
       hasStarted = await workflowIntake.handIn(userId, event);
     }
+    if (result.kind === "answer" && result.does) {
+      await queueDesk.use(
+        result.does,
+        {
+          userId,
+          broadcasterId,
+          viewer: { id: message.chatter_user_id, name: message.chatter_user_name },
+          // Founders have their own badge in place of the one for subscribers.
+          isSubscriber: message.badges.some(({ set_id }) => set_id === "subscriber" || set_id === "founder"),
+          text: typed.text,
+          messageId: message.message_id,
+          twitchApi,
+        },
+        joinName(all),
+      );
+    }
   } catch (error) {
     if (mayReport(errorFingerprint(error))) reportError(error, "chat-commands.run", { broadcasterId, command: command?.builtin ?? "custom" });
     return;
   }
-  if (result.kind !== "answer" || !hasStarted || !(result.text || result.start)) return;
+  if (result.kind !== "answer" || !hasStarted || !(result.text || result.start || result.does)) return;
 
   recordChatCommand(broadcasterId, command.builtin ? "default" : "custom", `!${command.builtin ?? typed.name}`);
   if (!result.text) return;

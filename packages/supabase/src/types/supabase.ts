@@ -8147,6 +8147,110 @@ export type Database = {
         }
         Relationships: []
       }
+      viewer_queue_entries: {
+        Row: {
+          created_at: string
+          game_name: string | null
+          games_played: number
+          id: string
+          is_subscriber: boolean
+          joined_at: string | null
+          moved_up_at: string | null
+          name: string
+          playing_round: number | null
+          twitch_user_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          game_name?: string | null
+          games_played?: number
+          id?: string
+          is_subscriber?: boolean
+          joined_at?: string | null
+          moved_up_at?: string | null
+          name: string
+          playing_round?: number | null
+          twitch_user_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          game_name?: string | null
+          games_played?: number
+          id?: string
+          is_subscriber?: boolean
+          joined_at?: string | null
+          moved_up_at?: string | null
+          name?: string
+          playing_round?: number | null
+          twitch_user_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "viewer_queue_entries_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "viewer_queues"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      viewer_queues: {
+        Row: {
+          announced_round: number
+          ask_game_name: boolean
+          created_at: string
+          is_open: boolean
+          max_waiting: number
+          new_first: boolean
+          opened_at: string | null
+          players_per_game: number
+          round: number
+          round_at: string | null
+          round_key: string | null
+          subs_first: boolean
+          turn_text: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          announced_round?: number
+          ask_game_name?: boolean
+          created_at?: string
+          is_open?: boolean
+          max_waiting?: number
+          new_first?: boolean
+          opened_at?: string | null
+          players_per_game?: number
+          round?: number
+          round_at?: string | null
+          round_key?: string | null
+          subs_first?: boolean
+          turn_text?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          announced_round?: number
+          ask_game_name?: boolean
+          created_at?: string
+          is_open?: boolean
+          max_waiting?: number
+          new_first?: boolean
+          opened_at?: string | null
+          players_per_game?: number
+          round?: number
+          round_at?: string | null
+          round_key?: string | null
+          subs_first?: boolean
+          turn_text?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       viewer_state_definitions: {
         Row: {
           allow_negative: boolean
@@ -8956,6 +9060,7 @@ export type Database = {
         }
       }
       clear_stale_inactivity_warnings: { Args: never; Returns: number }
+      close_left_viewer_queues: { Args: never; Returns: string[] }
       close_stale_ingest_sessions: {
         Args: { p_batch?: number }
         Returns: number
@@ -10029,7 +10134,24 @@ export type Database = {
         }
         Returns: boolean
       }
+      join_viewer_queue: {
+        Args: {
+          p_game_name: string
+          p_is_subscriber: boolean
+          p_name: string
+          p_twitch_user_id: string
+          p_user_id: string
+        }
+        Returns: {
+          outcome: string
+          place: number
+        }[]
+      }
       jwt_broadcaster_id: { Args: never; Returns: string }
+      leave_viewer_queue: {
+        Args: { p_twitch_user_id: string; p_user_id: string }
+        Returns: boolean
+      }
       link_discord_integration:
         | { Args: { p_discord_user_id: string }; Returns: undefined }
         | {
@@ -10414,6 +10536,18 @@ export type Database = {
           returned_channel_id: string
         }[]
       }
+      take_next_in_queue: {
+        Args: {
+          p_after_round?: number
+          p_count?: number
+          p_key?: string
+          p_user_id: string
+        }
+        Returns: {
+          game_name: string
+          name: string
+        }[]
+      }
       take_plan_changes: {
         Args: { p_limit?: number }
         Returns: {
@@ -10478,6 +10612,17 @@ export type Database = {
         }[]
       }
       user_owns_channel: { Args: { channel_id: string }; Returns: boolean }
+      waiting_in_queue: {
+        Args: { p_user_id: string }
+        Returns: {
+          game_name: string
+          games_played: number
+          id: string
+          name: string
+          place: number
+          twitch_user_id: string
+        }[]
+      }
       workflow_limits_for_user: {
         Args: { p_user_id: string }
         Returns: {

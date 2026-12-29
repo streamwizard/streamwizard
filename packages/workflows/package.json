@@ -70,6 +70,10 @@
       "types": "./src/library/*.ts",
       "default": "./src/library/*.ts"
     },
+    "./lib/names": {
+      "types": "./src/lib/names.ts",
+      "default": "./src/lib/names.ts"
+    },
     "./lib/path": {
       "types": "./src/lib/path.ts",
       "default": "./src/lib/path.ts"

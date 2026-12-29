@@ -1,5 +1,6 @@
 import { createEditCommands } from "@repo/commands/edit";
-import { COMMANDS_CHANGED } from "@repo/commands/messages";
+import { COMMANDS_CHANGED, QUEUE_CHANGED } from "@repo/commands/messages";
+import { openViewerQueue } from "@repo/commands/queue";
 import { Hono } from "hono";
 import { OVERLAY_LIVE_STATE_EVENT, type OverlayLiveOp, type OverlayLiveOpResult } from "@repo/schemas/overlay-live";
 import { WORKFLOW_OVERLAY_EVENT, type WorkflowOverlayCommand } from "@repo/schemas/workflow-overlay";
@@ -14,6 +15,7 @@ import { getIngestSessionRoute, getLastIngestStatsAt } from "@repo/supabase/quer
 import { getWorkflowPlayerSceneId } from "@repo/supabase/queries/overlays/workflow-players";
 import { usersWithActiveSubscription } from "@repo/supabase/queries/subscriptions/subscriptions";
 import { claimTimerPost, listRunningTimers, noteOnTimer, switchChatTimer } from "@repo/supabase/queries/commands/chat-timers";
+import { closeLeftQueues, emptyQueue, getViewerQueue, listPlayers, listTurnsToTell, listWaiting, markTurnTold, setQueueOpen, takeNext } from "@repo/supabase/queries/commands/viewer-queue";
 import { getLiveStreamOfUser, isBroadcasterLive } from "@repo/supabase/queries/stream/live-status";
 import { getTwitchLinkByUserId } from "@repo/supabase/queries/users/user";
 import { purgeUserStateOpLog } from "@repo/supabase/queries/users/user-states";
@@ -25,7 +27,7 @@ import { TwitchApi } from "@repo/twitch-api";
 import { TtlCache } from "@repo/ttl-cache";
 import { broadcastToUser, pushToUser } from "@repo/ws-client";
 import { WORKFLOW_MESSAGE_TYPES, type WorkflowRunMessage } from "@repo/workflows/messages";
-import { type EventJob, RUN_ID_NAMESPACE } from "@repo/workflows/queues";
+import { type EventJob, QUEUES, RUN_ID_NAMESPACE } from "@repo/workflows/queues";
 import { env } from "@/lib/env";
 import { createQueues } from "@/lib/queues";
 import { bullConnection, createCommandClient } from "@/lib/redis";
@@ -43,6 +45,8 @@ import { createPlanLimits } from "@/modules/limits/plan-limits";
 import { createRateLimits } from "@/modules/limits/rate";
 import { createMaintenanceWorker, scheduleMaintenance } from "@/modules/maintenance/jobs";
 import { runScheduleTick } from "@/modules/schedules/tick";
+import { createPostWorker } from "@/lib/post-worker";
+import { queueTurns, type TellDeps, tellTurn, TurnJobSchema } from "@/modules/queue/turns";
 import { timerJobId } from "@/modules/timers/post";
 import { runTimerTick } from "@/modules/timers/tick";
 import { createTimersWorker } from "@/modules/timers/worker";
@@ -75,7 +79,17 @@ export function createApp() {
   const counts = createRunCounts();
   const twitch = (broadcasterId: string) => new TwitchApi(broadcasterId);
   const ws = { wsServerUrl: env.WS_SERVER_URL };
-  const pushCommandsChanged = pushToUser(COMMANDS_CHANGED, ws);
+  // Best effort: the bot reads commands again within a minute by itself, and the Queue tab when the streamer comes back to it.
+  const tellOf = (type: string, tag: string) => {
+    const push = pushToUser(type, ws);
+    return (userId: string): void => void push(userId, {}).catch((error) => reportError(error, tag, { userId }));
+  };
+  const commandsChanged = tellOf(COMMANDS_CHANGED, "commands.notify-changed");
+  const queueChanged = tellOf(QUEUE_CHANGED, "queue.notify-changed");
+  const turns = {
+    toTell: (since: Date, userId?: string) => listTurnsToTell(supabase, since, userId),
+    add: async (job: object, jobId: string) => void (await queues.queueTurns.add("tell", job, { jobId })),
+  };
   const allowOverlayReport = createReportThrottle({ intervalMs: 60 * 60_000 });
 
   // Token scopes change only when the streamer reconnects Twitch.
@@ -171,10 +185,7 @@ export function createApp() {
       change: changeElement,
     },
     state: createStateServices(supabase, env.WS_SERVER_URL),
-    // Best effort: the bot reads them again within a minute by itself.
-    editCommands: createEditCommands(supabase, (userId) => {
-      pushCommandsChanged(userId, {}).catch((error) => reportError(error, "commands.notify-changed", { userId }));
-    }),
+    editCommands: createEditCommands(supabase, commandsChanged),
     quotes: {
       get: (userId, number) => getQuote(supabase, userId, number),
       random: (userId, search) => getRandomQuote(supabase, userId, search),
@@ -182,6 +193,27 @@ export function createApp() {
       remove: (userId, number) => deleteQuote(supabase, userId, { number }),
     },
     switchTimer: (userId, name, on) => switchChatTimer(supabase, userId, { name }, on),
+    queue: {
+      setOpen: async (userId, open) => {
+        const changed = await (open ? openViewerQueue(supabase, userId, commandsChanged) : setQueueOpen(supabase, userId, false));
+        if (changed) queueChanged(userId);
+        return changed;
+      },
+      next: async (userId, count, key, chainDepth) => {
+        const taken = await takeNext(supabase, userId, { count, key });
+        if (taken.length > 0) {
+          queueChanged(userId);
+          await queueTurns(turns, userId, chainDepth);
+        }
+        return taken;
+      },
+      empty: async (userId) => {
+        const count = await emptyQueue(supabase, userId);
+        if (count > 0) queueChanged(userId);
+        return count;
+      },
+      waiting: async (userId) => (await listWaiting(supabase, userId)).length,
+    },
   };
 
   const executor = createExecutor({
@@ -210,9 +242,10 @@ export function createApp() {
   const queueEvent = async (job: EventJob, jobId: string) => void (await queues.events.add("event", job, { jobId }));
 
   const channels = new TtlCache<string>({ ttlMs: 60_000, maxEntries: 5000 });
+  const channelId = (userId: string) => channels.fetch(userId, async () => (await getTwitchLinkByUserId(supabase, userId))?.twitch_user_id ?? null);
   const camera = createCameraService(redis, {
     triggers: (userId, eventType) => cache.triggers(userId, eventType),
-    channelId: (userId) => channels.fetch(userId, async () => (await getTwitchLinkByUserId(supabase, userId))?.twitch_user_id ?? null),
+    channelId,
     queue: queueEvent,
     sessionEndedAt: createSessionEndLookup({
       endedAt: async (sessionId) => (await getIngestSessionRoute(supabase, sessionId))?.ended_at ?? null,
@@ -223,9 +256,20 @@ export function createApp() {
   const control = createControl({
     queueEvent,
     camera: camera.handle,
+    tellTurn: (userId) => queueTurns(turns, userId),
     forget: (userId, workflowId) => cache.forget(userId, workflowId),
   });
   const controlSocket = env.WS_SERVER_URL ? createControlSocket(env.WS_SERVER_URL, () => serviceAuthHeader("consumer"), control) : null;
+
+  const tellDeps: TellDeps = {
+    queue: (userId) => getViewerQueue(supabase, userId),
+    players: (userId, round) => listPlayers(supabase, userId, round),
+    waiting: services.queue.waiting,
+    channelId,
+    queueEvent,
+    told: (turn) => markTurnTold(supabase, turn),
+    services,
+  };
 
   const workers = [
     createIntakeWorker(intake, connection, env.WORKER_CONCURRENCY),
@@ -253,6 +297,10 @@ export function createApp() {
             waitsFor: (timerId, messages) => noteOnTimer(supabase, timerId, { messages_missing: messages }),
             queue: async (turn) => void (await queues.timers.add("post", turn, { jobId: timerJobId(turn) })),
           }),
+        queueTick: async () => {
+          for (const userId of await closeLeftQueues(supabase)) queueChanged(userId);
+          await queueTurns(turns);
+        },
       },
       connection,
     ),
@@ -263,6 +311,16 @@ export function createApp() {
         note: (timerId, note) => noteOnTimer(supabase, timerId, note),
         grantedScopes,
         services,
+      },
+      connection,
+    ),
+    createPostWorker(
+      {
+        queue: QUEUES.queueTurns,
+        name: "queue-turns",
+        schema: TurnJobSchema,
+        post: (job, lastAttempt) => tellTurn(tellDeps, job, lastAttempt),
+        about: ({ userId }) => ({ userId }),
       },
       connection,
     ),

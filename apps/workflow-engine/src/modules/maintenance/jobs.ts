@@ -16,7 +16,9 @@ import { QUEUES } from "@repo/workflows/queues";
  *   counts as lost after 26 hours without a new step;
  * - plan limits (hourly): switch off workflows over their owner's plan limit;
  * - schedule (every minute): start the "On a schedule" workflows due now;
- * - timers (every minute): give the streamers' chat timers their turn.
+ * - timers (every minute): give the streamers' chat timers their turn;
+ * - viewer queues (every minute): close and empty the ones of streams that are over, and
+ *   tell chat whose turn it is when that got lost.
  */
 
 const RETENTION_BATCH = 5000;
@@ -33,6 +35,7 @@ type MaintenanceDeps = {
   scheduleTick(planned: Date): Promise<void>;
   /** Gives the timers of the live channels their turn (timers/tick). */
   timerTick(): Promise<void>;
+  queueTick(): Promise<void>;
 };
 
 export async function runRetention(deps: Pick<MaintenanceDeps, "purgeExpiredRuns">): Promise<number> {
@@ -56,6 +59,7 @@ export async function scheduleMaintenance(queue: Pick<Queue, "add" | "upsertJobS
   await queue.upsertJobScheduler("workflow-plan-limits", { pattern: "23 * * * *" }, { name: "plan-limits" });
   await queue.upsertJobScheduler("workflow-schedule-tick", { pattern: "* * * * *" }, { name: "schedule" });
   await queue.upsertJobScheduler("workflow-timer-tick", { pattern: "* * * * *" }, { name: "timers" });
+  await queue.upsertJobScheduler("workflow-queue-tick", { pattern: "* * * * *" }, { name: "viewer-queues" });
   await queue.add("schedule", {});
 }
 
@@ -87,6 +91,8 @@ export function createMaintenanceWorker(deps: MaintenanceDeps, connection: Conne
           await deps.scheduleTick(plannedTime(job));
         } else if (job.name === "timers") {
           await deps.timerTick();
+        } else if (job.name === "viewer-queues") {
+          await deps.queueTick();
         } else if (job.name === "orphans") {
           const failed = await deps.failOrphanedRuns();
           if (failed > 0) console.warn(`[maintenance] marked ${failed} orphaned run(s) as failed`);

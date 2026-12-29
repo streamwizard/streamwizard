@@ -1,11 +1,11 @@
 "use client";
 
-import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@repo/ui";
 import { builtinOf } from "@repo/commands/builtins";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useId, useState } from "react";
 import { toast } from "sonner";
 import { saveCommand } from "@/actions/commands/commands";
+import { FormWindow } from "@/components/shared/form-window";
 import { useActionTransition } from "@/hooks/use-action-transition";
 import { shownName } from "@/lib/commands/describe";
 import { type CommandDraft, type DraftErrors, fromDraft, withTypedAlias } from "@/lib/commands/draft";
@@ -14,7 +14,6 @@ import type { CommandsPageData } from "@/server/commands/load";
 import { AnswerField } from "./answer-field";
 import { CommandExample } from "./command-example";
 import { CommandOptions, type OptionName, optionWithError } from "./command-options";
-import { FieldError } from "./field-error";
 import { NameField } from "./name-field";
 import { WhoSection } from "./who-section";
 import { WorkflowChoice } from "./workflow-choice";
@@ -82,57 +81,49 @@ export function CommandWindow({ id: commandId, draft: start, bot, discord, value
     });
   };
 
+  const description = builtin
+    ? builtin.description
+    : draft.startsWorkflow
+      ? `Somebody types it, your workflow starts.${start.answer && " It no longer gives its answer."}`
+      : "Somebody types it, the bot answers.";
+  // One the bot does by itself says how it went.
+  const hasText = !draft.startsWorkflow && !builtin?.does;
+
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent
-        // Only the middle scrolls, so the name and the save button stay in view.
-        className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-clip p-0 sm:max-w-4xl"
-        // A click beside the window doesn't throw away what was typed.
-        onInteractOutside={(event) => draft !== start && event.preventDefault()}
-      >
-        <DialogHeader className="border-b p-4 text-left sm:px-6">
-          <DialogTitle className="pr-6 leading-snug [overflow-wrap:anywhere]">{name}</DialogTitle>
-          <DialogDescription>{builtin ? builtin.description : draft.startsWorkflow ? `Somebody types it, your workflow starts.${start.answer && " It no longer gives its answer."}` : "Somebody types it, the bot answers."}</DialogDescription>
-        </DialogHeader>
-        <form onSubmit={save} className="flex min-h-0 flex-1 flex-col">
-          <div className="relative min-h-0 flex-1 overflow-y-auto p-4 md:p-0">
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,1fr)_19rem] md:grid-rows-[auto_1fr] md:gap-x-0">
-              <div className="space-y-6 md:px-6 md:pt-6">
-                <NameField id={`${id}-name`} mark={draft.onTwitch ? "!" : "/"} value={draft.name} placeholder={draft.startsWorkflow ? "hype" : "socials"} error={errors.name} autoFocus={isNew} onChange={(name) => change({ name })} />
-                {!builtin && !onDone && <WorkflowChoice id={id} draft={draft} startable={startable} error={errors.workflowId} onChange={change} />}
-                {!draft.startsWorkflow && (
-                  <AnswerField id={`${id}-answer`} draft={draft} values={values} warnAboutLink={hasDiscord && draft.onDiscord} error={errors.answer} onChange={(answer) => change({ answer })} />
-                )}
-              </div>
-              <CommandExample draft={draft} hasDiscord={hasDiscord} workflow={startable.find((workflow) => workflow.id === draft.workflowId)} />
-              <div className="space-y-6 md:px-6 md:pb-6">
-                <WhoSection draft={draft} granted={granted} bot={bot} discord={discord} hasDiscord={hasDiscord} twitchOnly={builtin?.twitchOnly === true} error={errors.platforms} onUpdate={update} />
-                <CommandOptions
-                  id={id}
-                  draft={draft}
-                  errors={errors}
-                  hasDiscord={hasDiscord}
-                  opened={option}
-                  onOpen={setOption}
-                  onChange={change}
-                  onUpdate={update}
-                />
-              </div>
-            </div>
-          </div>
-          <div className="space-y-3 border-t p-4 sm:px-6">
-            <FieldError>{errors.form}</FieldError>
-            <DialogFooter className="flex-row justify-end">
-              <Button type="button" variant="ghost" className="h-11 md:h-9" onClick={onClose}>
-                Cancel
-              </Button>
-              <Button type="submit" className="h-11 md:h-9" disabled={pending}>
-                {pending ? "Saving…" : onDone ? "Done" : isNew ? "Make command" : "Save"}
-              </Button>
-            </DialogFooter>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <FormWindow
+      title={name}
+      description={description}
+      isChanged={draft !== start}
+      error={errors.form}
+      submitLabel={onDone ? "Done" : isNew ? "Make command" : "Save"}
+      pending={pending}
+      onSubmit={save}
+      onClose={onClose}
+      className="sm:max-w-4xl"
+    >
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,1fr)_19rem] md:grid-rows-[auto_1fr] md:gap-x-0">
+        <div className="space-y-6 md:px-6 md:pt-6">
+          <NameField id={`${id}-name`} mark={draft.onTwitch ? "!" : "/"} value={draft.name} placeholder={draft.startsWorkflow ? "hype" : "socials"} error={errors.name} autoFocus={isNew} onChange={(name) => change({ name })} />
+          {!builtin && !onDone && <WorkflowChoice id={id} draft={draft} startable={startable} error={errors.workflowId} onChange={change} />}
+          {hasText && (
+            <AnswerField id={`${id}-answer`} draft={draft} values={values} warnAboutLink={hasDiscord && draft.onDiscord} error={errors.answer} onChange={(answer) => change({ answer })} />
+          )}
+        </div>
+        <CommandExample draft={draft} hasDiscord={hasDiscord} workflow={startable.find((workflow) => workflow.id === draft.workflowId)} />
+        <div className="space-y-6 md:px-6 md:pb-6">
+          <WhoSection draft={draft} granted={granted} bot={bot} discord={discord} hasDiscord={hasDiscord} twitchOnly={builtin?.twitchOnly === true} error={errors.platforms} onUpdate={update} />
+          <CommandOptions
+            id={id}
+            draft={draft}
+            errors={errors}
+            hasDiscord={hasDiscord}
+            opened={option}
+            onOpen={setOption}
+            onChange={change}
+            onUpdate={update}
+          />
+        </div>
+      </div>
+    </FormWindow>
   );
 }

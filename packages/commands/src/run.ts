@@ -4,6 +4,7 @@ import type { ViewerStateService } from "@repo/user-state/viewer";
 import type { Cooldown } from "@repo/workflows/audience/schema";
 import { resolveTemplate, templatePaths } from "@repo/workflows/variables/resolve";
 import { stateKeysUsed } from "@repo/workflows/variables/state-paths";
+import { type BuiltinAction, builtinOf } from "./builtins";
 import { createCooldowns } from "./cooldown";
 import { type Platform, worksOn } from "./match";
 import { answerOf, COMMAND_LIMITS, type Command, needsLink } from "./schema";
@@ -28,9 +29,10 @@ export type CommandResult =
   /**
    * `start` is there for a command that starts a workflow, and `text` is ""
    * then: the bot hands that in, with the person's Twitch
-   * account when we know it and the cooldown that just started.
+   * account when we know it and the cooldown that just started. `does` is
+   * something the bot does by itself, and `text` is "" then too.
    */
-  | { kind: "answer"; text: string; start?: { workflowId: string; user: TwitchAccount | null; cooldown: Cooldown & { commandId: string } } }
+  | { kind: "answer"; text: string; does?: BuiltinAction; start?: { workflowId: string; user: TwitchAccount | null; cooldown: Cooldown & { commandId: string } } }
   /** The other ones changed nothing: no cooldown started. */
   | { kind: "not_allowed" }
   /** Somebody in Discord has to connect their Twitch account first. */
@@ -93,6 +95,9 @@ export function createCommandRunner(services: CommandServices) {
     if (command.workflowId) {
       return { kind: "answer", text: "", start: { workflowId: command.workflowId, user: account, cooldown: { ...command.cooldown, commandId: command.id } } };
     }
+
+    const does = builtinOf(command.builtin)?.does;
+    if (does) return { kind: "answer", text: "", does };
 
     const template = answerOf(command);
     const paths = templatePaths(template);

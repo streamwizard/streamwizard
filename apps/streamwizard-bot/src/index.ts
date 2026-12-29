@@ -16,6 +16,7 @@ import { createEventSubLogGroup } from "./lib/eventsub-log-group";
 import { createEventSubTelemetry, createShardHeartbeat } from "./lib/eventsub-telemetry";
 import { overlayWsClient } from "./overlay-ws-client";
 import { createCommandChangesFeed } from "./modules/chat-commands/changes-feed";
+import { queueDesk } from "./modules/queue/queue";
 import { timerChat } from "./modules/timers/chat-counter";
 import { workflowIntake } from "./modules/workflows/live";
 import { isMetricsEnabled, initMetrics, BUCKETS } from "@repo/metrics";
@@ -92,6 +93,7 @@ async function main() {
 
     const shutdown = async () => {
       healthServer.stop();
+      await queueDesk.flush();
       overlayWsClient.disconnect();
       commandChanges?.disconnect();
       await shards.stop();

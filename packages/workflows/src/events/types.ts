@@ -276,10 +276,23 @@ export const CommandUsedEventSchema = envelope(
   }),
 );
 
+/** The next ones were taken from the viewer queue. The names are ready to read: "Anna, Ben and Chris". */
+export const QueueTurnEventSchema = envelope(
+  "queue.turn",
+  z.object({
+    names: z.string().max(200),
+    mentions: z.string().max(200),
+    gameNames: z.string().max(200),
+    count: z.number().int().min(1),
+    /** How many wait after them. */
+    waiting: z.number().int().min(0),
+  }),
+);
+
 /** The provider an event type comes from, for the trigger index (workflow_triggers.provider). */
 export function eventProvider(type: NeutralEventType): Provider {
   if (type.startsWith("discord.")) return "discord";
-  return ["schedule.", "camera.", "command."].some((start) => type.startsWith(start)) ? "streamwizard" : "twitch";
+  return ["schedule.", "camera.", "command.", "queue."].some((start) => type.startsWith(start)) ? "streamwizard" : "twitch";
 }
 
 /** A chat message's "!command" (first word, when it starts with "!") and the text after it. */
@@ -315,6 +328,7 @@ export const NeutralEventSchema = z.discriminatedUnion("type", [
   DiscordRoleLostEventSchema,
   DiscordAccountLinkedEventSchema,
   CommandUsedEventSchema,
+  QueueTurnEventSchema,
 ]);
 
 export type NeutralEvent = z.infer<typeof NeutralEventSchema>;

@@ -36,6 +36,7 @@ import { timeoutHandler } from "./twitch/timeout";
 import { channelGetHandler, channelRemoveHandler, channelUpdateHandler } from "./state/channel";
 import { viewerGetHandler, viewerRemoveHandler, viewerTopHandler, viewerUpdateHandler } from "./state/viewer";
 import { timerSwitchHandler } from "./timer/timer";
+import { queueEmptyHandler, queueNextHandler, queueOpenHandler } from "./queue/queue";
 import { quoteGetHandler, quoteRemoveHandler, quoteSaveHandler } from "./quote/quote";
 import type { BoundHandler } from "./types";
 
@@ -73,6 +74,9 @@ const HANDLERS: readonly BoundHandler[] = [
   quoteSaveHandler,
   quoteRemoveHandler,
   timerSwitchHandler,
+  queueOpenHandler,
+  queueNextHandler,
+  queueEmptyHandler,
   chatModeHandler,
   shieldModeHandler,
   deleteMessageHandler,

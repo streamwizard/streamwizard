@@ -139,6 +139,9 @@ export type StreamWizardEventType =
   // viewer_states mutation from a workflow step → user room, one message per
   // changed viewer value, so leaderboard widgets update without polling
   | "streamwizard.viewer_state"
+  // the viewer queue changed (bot via its socket; engine and web via
+  // /internal/broadcast) → user room, so the Queue tab reads it again. Signal only.
+  | "streamwizard.viewer_queue"
   // discord-bot: something happened in a support ticket (message, claim,
   // close) → /internal/broadcast → each admin's room, so the web-admin ticket
   // pages refetch. Signal only, never message content.

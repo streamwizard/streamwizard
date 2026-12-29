@@ -1,6 +1,7 @@
 "use client";
 
-import { Card } from "@repo/ui";
+import { Card, cn } from "@repo/ui";
+import { builtinOf } from "@repo/commands/builtins";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { shownName } from "@/lib/commands/describe";
@@ -13,12 +14,12 @@ export function CommandCards({ commands, label }: { commands: CommandItem[]; lab
   if (commands.length === 0) return null;
   return (
     <Card className="py-0">
-      <ul className="divide-y md:flex md:divide-x md:divide-y-0" aria-label={label}>
+      <ul className={cn("divide-y", commands.length <= 3 && "md:flex md:divide-x md:divide-y-0")} aria-label={label}>
         {commands.map((item) => (
-          <li key={item.readyMade?.id} className="flex flex-1 items-center gap-3 p-4">
+          <li key={item.readyMade?.id ?? item.command.builtin} className="flex flex-1 items-center gap-3 p-4">
             <div className="min-w-0 flex-1">
               <h2 className="text-sm font-medium [overflow-wrap:anywhere]">{shownName(item.command)}</h2>
-              <p className="text-muted-foreground text-sm">{item.readyMade?.description}</p>
+              <p className="text-muted-foreground text-sm">{item.readyMade?.description ?? builtinOf(item.command.builtin)?.description}</p>
               {/* The workflow is made when the command is first switched on. */}
               {item.command.workflowId && (
                 <Link

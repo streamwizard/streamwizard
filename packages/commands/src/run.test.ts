@@ -155,3 +155,9 @@ test("one that starts a workflow says which, and with whose Twitch account", asy
   const mods = command({ startsWorkflow: true, workflowId: WORKFLOW, answer: null, twitchWho: { roles: ["moderator"] } });
   expect(await use(mods, chatter("7"))).toEqual({ kind: "not_allowed" });
 });
+
+test("one of the viewer queue is for the bot to do, once we know that they may", async () => {
+  const join = command({ builtin: "join", answer: null, onDiscord: false, twitchWho: { roles: ["subscriber"] }, cooldown: { globalSeconds: 0, userSeconds: 0 } });
+  expect(await use(join, chatter("7", ["subscriber"]), { text: "AnnaPlays" })).toEqual({ kind: "answer", text: "", does: "queue.join" });
+  expect((await use(join, chatter("7"))).kind).toBe("not_allowed");
+});

@@ -1,7 +1,7 @@
-// When to ask for a server's channels and roles again. Kept apart from the hook
+// When to read what is on a page again, like a server's channels and roles. Kept apart from the hook
 // so it can be tested without a browser.
 
-/** A server where channels come and go all the time asks Discord no more often than this. */
+/** Where something changes all the time, like the channels of a server, it is read no more often than this. */
 export const MIN_GAP_MS = 5_000;
 
 export interface WatchDeps {

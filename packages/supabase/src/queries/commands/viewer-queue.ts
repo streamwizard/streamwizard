@@ -1,0 +1,151 @@
+import { QUEUE_DEFAULTS } from "@repo/schemas/viewer-queue";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "../../types/supabase";
+
+type DBClient = SupabaseClient<Database>;
+type Row = Database["public"]["Tables"]["viewer_queues"]["Row"];
+
+const SETTINGS = "players_per_game, max_waiting, ask_game_name, new_first, subs_first, turn_text";
+
+export type QueueSettings = Pick<Row, "players_per_game" | "max_waiting" | "ask_game_name" | "new_first" | "subs_first" | "turn_text">;
+/** `round`: whoever was taken in it is playing now. */
+export type ViewerQueue = QueueSettings & Pick<Row, "is_open" | "round">;
+
+/** How it starts for an account that never opened one. */
+const UNUSED: ViewerQueue = { ...QUEUE_DEFAULTS, is_open: false, round: 0 };
+
+export async function getViewerQueue(client: DBClient, userId: string): Promise<ViewerQueue> {
+  const { data, error } = await client.from("viewer_queues").select(`${SETTINGS}, is_open, round`).eq("user_id", userId).maybeSingle();
+  if (error) throw error;
+  return data ?? UNUSED;
+}
+
+export async function saveQueueSettings(client: DBClient, userId: string, settings: QueueSettings): Promise<void> {
+  const { error } = await client.from("viewer_queues").upsert({ ...settings, user_id: userId });
+  if (error) throw error;
+}
+
+/** Opens or closes it. False when it was like that already. */
+export async function setQueueOpen(client: DBClient, userId: string, isOpen: boolean): Promise<boolean> {
+  const { data, error } = await client.from("viewer_queues").update({ is_open: isOpen }).eq("user_id", userId).neq("is_open", isOpen).select("user_id");
+  if (error) throw error;
+  if (data.length > 0 || !isOpen) return data.length > 0;
+  const made = await client.from("viewer_queues").upsert({ user_id: userId, is_open: true }, { onConflict: "user_id", ignoreDuplicates: true }).select("user_id");
+  if (made.error) throw made.error;
+  return made.data.length > 0;
+}
+
+/** Somebody who waits. `place` 1 plays first. */
+export type WaitingViewer = { twitch_user_id: string; name: string; game_name: string | null; games_played: number; place: number };
+
+/** Who waits, in the order they play. */
+export async function listWaiting(client: DBClient, userId: string): Promise<WaitingViewer[]> {
+  const { data, error } = await client.rpc("waiting_in_queue", { p_user_id: userId });
+  if (error) throw error;
+  return data;
+}
+
+export type Player = { name: string; game_name: string | null };
+
+/** Who was taken in this round and is still there: with the queue's own round, who plays now. */
+export async function listPlayers(client: DBClient, userId: string, round: number): Promise<(Player & { twitch_user_id: string })[]> {
+  const { data, error } = await client
+    .from("viewer_queue_entries")
+    .select("twitch_user_id, name, game_name")
+    .eq("user_id", userId)
+    .eq("playing_round", round)
+    .order("name")
+    .order("id");
+  if (error) throw error;
+  return data;
+}
+
+// The rest needs the service role: the database lets nobody else change who is in it.
+
+const OUTCOMES = ["joined", "already", "closed", "full", "needs_name"] as const;
+/** `place` is there for "joined" and "already". */
+export type JoinedQueue = { outcome: (typeof OUTCOMES)[number]; place: number | null };
+
+export async function joinQueue(
+  client: DBClient,
+  userId: string,
+  viewer: { twitchUserId: string; name: string; gameName: string | null; isSubscriber: boolean },
+): Promise<JoinedQueue> {
+  const { data, error } = await client
+    .rpc("join_viewer_queue", {
+      p_user_id: userId,
+      p_twitch_user_id: viewer.twitchUserId,
+      p_name: viewer.name,
+      // The generated type leaves out that it can be empty.
+      p_game_name: viewer.gameName as string,
+      p_is_subscriber: viewer.isSubscriber,
+    })
+    .single();
+  if (error) throw error;
+  const outcome = OUTCOMES.find((one) => one === data.outcome);
+  if (!outcome) throw new Error(`join_viewer_queue gave "${data.outcome}"`);
+  return { outcome, place: data.place };
+}
+
+/** Takes somebody out, also when they are playing. False when they weren't in it. */
+export async function leaveQueue(client: DBClient, userId: string, twitchUserId: string): Promise<boolean> {
+  const { data, error } = await client.rpc("leave_viewer_queue", { p_user_id: userId, p_twitch_user_id: twitchUserId });
+  if (error) throw error;
+  return data;
+}
+
+/** Puts somebody who waits first. False when they don't. */
+export async function moveToTop(client: DBClient, userId: string, twitchUserId: string): Promise<boolean> {
+  const { data, error } = await client
+    .from("viewer_queue_entries")
+    .update({ moved_up_at: new Date().toISOString() })
+    .eq("user_id", userId)
+    .eq("twitch_user_id", twitchUserId)
+    .not("joined_at", "is", null)
+    .select("id");
+  if (error) throw error;
+  return data.length > 0;
+}
+
+/**
+ * Takes the next ones to play, and gives them. Nobody when nobody waits.
+ * `count`: without it, how many the streamer set. `key`: the same one again
+ * gives the same people. `afterRound`: only when that is still the round.
+ */
+export async function takeNext(client: DBClient, userId: string, { count, key, afterRound }: { count?: number; key?: string; afterRound?: number } = {}): Promise<Player[]> {
+  const { data, error } = await client.rpc("take_next_in_queue", { p_user_id: userId, p_count: count, p_key: key, p_after_round: afterRound });
+  if (error) throw error;
+  return data;
+}
+
+/** Takes everybody out, and forgets who played. Gives how many there were. */
+export async function emptyQueue(client: DBClient, userId: string): Promise<number> {
+  const { error, count } = await client.from("viewer_queue_entries").delete({ count: "exact" }).eq("user_id", userId);
+  if (error) throw error;
+  return count ?? 0;
+}
+
+// For the engine --------------------------------------------------------------
+
+/** A round chat has to hear about. */
+export type QueueTurn = { userId: string; round: number };
+
+/** Rounds of the last minutes that chat didn't hear about yet, of one account or of all. */
+export async function listTurnsToTell(client: DBClient, since: Date, userId?: string): Promise<QueueTurn[]> {
+  const recent = client.from("viewer_queues").select("user_id, round, announced_round").gte("round_at", since.toISOString()).limit(1000);
+  const { data, error } = await (userId === undefined ? recent : recent.eq("user_id", userId));
+  if (error) throw error;
+  return data.filter((row) => row.announced_round < row.round).map((row) => ({ userId: row.user_id, round: row.round }));
+}
+
+export async function markTurnTold(client: DBClient, { userId, round }: QueueTurn): Promise<void> {
+  const { error } = await client.from("viewer_queues").update({ announced_round: round }).eq("user_id", userId).lt("announced_round", round);
+  if (error) throw error;
+}
+
+/** Closes and empties the queues of streams that are over. Gives whose they were. */
+export async function closeLeftQueues(client: DBClient): Promise<string[]> {
+  const { data, error } = await client.rpc("close_left_viewer_queues");
+  if (error) throw error;
+  return data;
+}
