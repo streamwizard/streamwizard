@@ -216,6 +216,19 @@ describe("ClipRotation", () => {
     expect(r.requests.at(-1)?.excluded).toContain("a");
   });
 
+  test("the clip on screen is the last one a random draw may come back to", async () => {
+    broken.add("c.mp4");
+    const r = rotate([clip("a"), clip("b"), clip("a"), clip("c"), clip("b")], { random: true, crossfadeMs: 0 });
+    await settle();
+    await r.end();
+    expect(r.requests[2]?.excluded).toEqual(["a", "b"]);
+    await r.end();
+    expect(r.requests[3]?.excluded).toEqual(["b", "a"]);
+    // "c" doesn't load. It is newer than "a", but "a" is what the viewers see.
+    await advance(2_000);
+    expect(r.requests[4]?.excluded).toEqual(["b", "c", "a"]);
+  });
+
   test("stops for good", async () => {
     const r = rotate([new Error("offline")]);
     await settle();
