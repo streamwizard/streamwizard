@@ -12,7 +12,7 @@ failures=0
 mkdir "$tmp/bin"
 cat >"$tmp/bin/gh" <<'GH'
 #!/usr/bin/env bash
-[ "$2" = "repos/o/r/actions/workflows/staging-check.yml/runs?branch=staging&status=success&per_page=1" ] || exit 64
+[ "$2" = "repos/o/r/actions/workflows/a-check.yml/runs?branch=staging&status=success&per_page=1" ] || exit 64
 [ "$GREEN" != "gh fails" ] && echo "$GREEN"
 GH
 chmod +x "$tmp/bin/gh"
@@ -26,7 +26,7 @@ git checkout -q --detach "$first" && elsewhere="$(commit elsewhere)" && git chec
 
 check() { # <case> <commit of the last green run> <wanted>
   local out
-  out="$(GREEN=$2 "$script" 2>&1)" || out=failed
+  out="$(GREEN=$2 "$script" a-check.yml 2>&1)" || out=failed
   if [ "$out" = "$3" ]; then
     echo "ok   $1"
   else

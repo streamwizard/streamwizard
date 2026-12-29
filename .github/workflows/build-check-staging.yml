@@ -1,38 +1,70 @@
 name: Build Check (Staging)
 
+# Builds the images of the apps on staging that changed since the last green run
+# (changed-apps.sh), the way Dokploy builds them for production. An app that didn't
+# change isn't built. A newer push replaces a running check, and its own check
+# covers what this one didn't get to (staging-check-base.sh). Nothing waits for it.
+#
+# "Re-run all jobs" builds every app, such as after a change in Doppler.
 on:
   push:
     branches:
       - staging
 
+permissions:
+  contents: read
+
+concurrency:
+  group: build-check-staging
+  cancel-in-progress: true
+
 jobs:
+  changes:
+    name: Which apps changed
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      apps: ${{ steps.apps.outputs.apps }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Compare with the last green run
+        id: apps
+        run: |
+          base="$(.github/scripts/staging-check-base.sh build-check-staging.yml)"
+          echo "Since $base"
+          # shellcheck disable=SC2086 # one name per word
+          apps="$(.github/scripts/changed-apps.sh "$base" HEAD $APPS)"
+          echo "apps=$apps" | tee -a "$GITHUB_OUTPUT"
+        env:
+          APPS: rest-api streamwizard-bot ws-server web-streamwizard web-overlay web-admin
+          ALL: ${{ github.run_attempt > 1 }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+
   build:
+    name: Build ${{ matrix.app }}
+    needs: changes
+    if: needs.changes.outputs.apps != '[]'
     runs-on: ubuntu-latest
     environment: staging
     strategy:
       fail-fast: true
       matrix:
-        app:
-          - name: rest-api
-            dockerfile: apps/rest-api/Dockerfile
-          - name: streamwizard-bot
-            dockerfile: apps/streamwizard-bot/Dockerfile
-          - name: ws-server
-            dockerfile: apps/ws-server/Dockerfile
-          - name: web-streamwizard
-            dockerfile: apps/web-streamwizard/Dockerfile
-          - name: web-overlay
-            dockerfile: apps/web-overlay/Dockerfile
-          - name: web-admin
-            dockerfile: apps/web-admin/Dockerfile
+        app: ${{ fromJSON(needs.changes.outputs.apps) }}
 
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Build ${{ matrix.app.name }}
+      - name: Build ${{ matrix.app }}
         run: |
-          docker build -t app --build-arg DOPPLER_TOKEN=${{ secrets.DOPPLER_TOKEN }} -f ${{ matrix.app.dockerfile }} .
+          docker build -t app --build-arg DOPPLER_TOKEN=${{ secrets.DOPPLER_TOKEN }} -f apps/${{ matrix.app }}/Dockerfile .
 
       - name: Starts without Doppler
         run: scripts/docker/doppler-fallback.test.sh app
