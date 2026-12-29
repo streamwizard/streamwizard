@@ -34,7 +34,7 @@ check "another Bun in one stage of a service" 'ERROR apps/ws-server/Dockerfile: 
 check "another Bun on an OBS node" 'ERROR apps/obs-instance-manager/Dockerfile: uses Bun 9.9.9' apps/obs-instance-manager/Dockerfile 's/^(FROM oven.bun:)[0-9.]+$/\19.9.9/'
 check "another Bun in a shared Dockerfile" 'ERROR infra/docker/web.Dockerfile: uses Bun 9.9.9' infra/docker/web.Dockerfile 's/^(FROM oven.bun:)[0-9.]+( AS runner)/\19.9.9\2/'
 check "another Bun in a workflow" 'ERROR .github/workflows/pr-check.yml: uses Bun 9.9.9' .github/workflows/pr-check.yml 's/(bun-version: )"[0-9.]+"/\1"9.9.9"/'
-check "a workflow without a Bun version" 'ERROR .github/workflows/cms-e2e.yml: a setup-bun step has no bun-version' .github/workflows/cms-e2e.yml '/bun-version:/d'
+check "a workflow without a Bun version" 'ERROR .github/workflows/package-audit.yml: a setup-bun step has no bun-version' .github/workflows/package-audit.yml '/bun-version:/d'
 check "a repair in one service only" 'ERROR apps/discord-bot/Dockerfile: differs' apps/discord-bot/Dockerfile 's/--retry 3/--retry 5/'
 check "a repair in one web app only" 'ERROR apps/web-admin/Dockerfile: differs' apps/web-admin/Dockerfile 's/^USER bun$/USER root/'
 check "a health check that isn't there" 'ERROR apps/alert-worker/Dockerfile: differs' apps/alert-worker/Dockerfile '/^HEALTHCHECK/d'

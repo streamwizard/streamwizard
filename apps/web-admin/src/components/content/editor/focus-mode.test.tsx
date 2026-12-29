@@ -7,7 +7,7 @@ import { installDom } from "@/lib/test-dom";
 import type { ContentEditorProps } from "./content-editor";
 
 // Focus mode in the whole editor: what goes, what stays, and what turns it off.
-// Where the text is on the screen needs a real browser (e2e/focus-mode.e2e.ts).
+// Where the text is on the screen needs a real browser, so it isn't tested here.
 
 const dom = await installDom();
 const navigation = { ...(await import("next/navigation")) };
