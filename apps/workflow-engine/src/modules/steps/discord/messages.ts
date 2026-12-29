@@ -20,7 +20,7 @@ import { pingFor } from "./pings";
 import { ownChannel, ownMessage } from "./servers";
 import { AUDIT_LOG_REASON } from "./services";
 
-const messageUrl = (serverId: string, channelId: string, messageId: string) => `https://discord.com/channels/${serverId}/${channelId}/${messageId}`;
+export const messageUrl = (serverId: string, channelId: string, messageId: string) => `https://discord.com/channels/${serverId}/${channelId}/${messageId}`;
 
 /** What Discord mostly refuses a message for. */
 const CHECK_MESSAGE = "Check its embed, pictures and buttons.";
@@ -29,7 +29,7 @@ const CHECK_MESSAGE = "Check its embed, pictures and buttons.";
 const NO_MESSAGE: StepResult = { skip: "There's no message of this workflow to change: it was deleted, or it was never sent." };
 
 /** Why nothing can be posted in this channel, for the kinds that hold no messages of their own. */
-function assertHoldsMessages({ type }: DiscordChannel): void {
+export function assertHoldsMessages({ type }: DiscordChannel): void {
   if (type === DiscordChannelType.GuildForum) {
     throw new StepError('That\'s a forum, where every message is a post with a title. Use the step "Make a Discord forum post", or pick a text channel.', false);
   }
@@ -64,7 +64,7 @@ export const sendMessageHandler = defineDiscordHandler(
   },
 );
 
-const isGone = (error: unknown) => error instanceof DiscordUnknownMessageError || error instanceof DiscordUnknownChannelError;
+export const isGone = (error: unknown) => error instanceof DiscordUnknownMessageError || error instanceof DiscordUnknownChannelError;
 
 export const editMessageHandler = defineDiscordHandler(
   discordEditMessage,

@@ -66,20 +66,26 @@ export function DiscordUserField({ id, value, placeholder, onChange }: ValueFiel
   );
 }
 
-/** A message this workflow sent before this step. */
-export function DiscordMessageField({ id, value, onChange }: ValueFieldProps) {
-  const messages = useWorkflowValues("discordMessage");
+const SENT_BEFORE = {
+  discord_message: { marker: "discordMessage", pick: "Pick a message", none: "There's no message to pick yet. Put a step that sends one before this step." },
+  discord_poll: { marker: "discordPoll", pick: "Pick a poll", none: 'There\'s no Discord poll to pick yet. Put the step "Start a Discord poll" before this step.' },
+} as const;
+
+/** A message or poll this workflow sent before this step. */
+export function DiscordMessageField({ id, kind, value, onChange }: ValueFieldProps & { kind: keyof typeof SENT_BEFORE }) {
+  const { marker, pick, none } = SENT_BEFORE[kind];
+  const messages = useWorkflowValues(marker);
   const stored = asOption(value);
   return (
     <div className="space-y-2">
       <OptionPicker
         id={id}
         value={stored}
-        placeholder={stored ? LOST_VALUE : "Pick a message"}
+        placeholder={stored ? LOST_VALUE : pick}
         options={messages.map((message) => ({ ...message, label: message.detail ?? message.label, detail: undefined }))}
         onChange={onChange}
       />
-      {messages.length === 0 && <Notice>There's no message to pick yet. Put a step that sends one before this step.</Notice>}
+      {messages.length === 0 && <Notice>{none}</Notice>}
     </div>
   );
 }

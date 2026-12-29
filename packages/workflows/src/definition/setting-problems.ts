@@ -23,7 +23,7 @@ function limitProblem(issue: Issue, label: string): string | null {
   return null;
 }
 
-const DISCORD_PICKS: ReadonlySet<FieldInput> = new Set(["discord_server", "discord_channel", "discord_forum", "discord_tags", "discord_role", "discord_user", "discord_message"]);
+const DISCORD_PICKS: ReadonlySet<FieldInput> = new Set(["discord_server", "discord_channel", "discord_forum", "discord_tags", "discord_role", "discord_user", "discord_message", "discord_poll"]);
 
 /** Settings picked from a list, so an empty one says "Pick something" and not "Fill in". */
 function isPicked(field: FieldDef): boolean {
