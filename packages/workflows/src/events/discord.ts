@@ -1,6 +1,6 @@
 import { cutText } from "../lib/text";
 import { memberRef, named } from "./discord-refs";
-import { COMMAND_TEXT_MAX, type DiscordMember, type DiscordRef, type NeutralEventOf, type UserRef } from "./types";
+import { COMMAND_TEXT_MAX, POLL_TEXT_MAX, type DiscordMember, type DiscordRef, type NeutralEventOf, type UserRef } from "./types";
 
 /**
  * What the bot hands in for a streamer's Discord server. The ids are fixed by
@@ -8,7 +8,8 @@ import { COMMAND_TEXT_MAX, type DiscordMember, type DiscordRef, type NeutralEven
  * Discord sending it again) starts one run.
  *
  * Never hand in what a bot did, ours included, or a role change we made
- * ourselves (discord_role_marks): that is how a workflow would start itself.
+ * ourselves (discord_role_marks): that is how a workflow would start itself. A
+ * poll of a bot that ended is fine: it takes an hour, and people voted in it.
  */
 
 type Happened = {
@@ -20,7 +21,7 @@ type Happened = {
   at: Date;
 };
 
-function head({ broadcasterId, at }: Happened, ...id: string[]) {
+function head({ broadcasterId, at }: Pick<Happened, "broadcasterId" | "at">, ...id: string[]) {
   return { provider: "discord" as const, id: id.join("-"), broadcasterId, occurredAt: at.toISOString() };
 }
 
@@ -96,5 +97,41 @@ export function accountLinked(e: Happened & { user: UserRef }): NeutralEventOf<"
     ...head(e, "linked", e.server.id, e.member.id, e.user.id, String(e.at.getTime())),
     type: "discord.account_linked",
     data: { server: named(e.server), member: memberRef(e.member), user: e.user },
+  };
+}
+
+/** What a poll came to. `answers` in the order of the poll. */
+export interface PollCount {
+  question: string;
+  answers: readonly { text: string; votes: number }[];
+}
+
+/** What a workflow hears about how a poll ended. */
+export type PollResult = Pick<NeutralEventOf<"discord.poll_ended">["data"], "question" | "winner" | "winnerVotes" | "totalVotes" | "isTie">;
+
+/** The winner of a poll: at a tie the first of the answers with the most votes, and nobody when there are no votes. */
+export function pollResult({ question, answers }: PollCount): PollResult {
+  const winnerVotes = Math.max(0, ...answers.map(({ votes }) => votes));
+  const best = winnerVotes > 0 ? answers.filter(({ votes }) => votes === winnerVotes) : [];
+  return { question, winner: best[0]?.text ?? "", winnerVotes, totalVotes: answers.reduce((sum, { votes }) => sum + votes, 0), isTie: best.length > 1 };
+}
+
+/** One event for a poll, whoever hands it in and when: a poll ends once. `at` is when Discord posted the result. */
+export function pollEnded(e: Omit<Happened, "member"> & { channel: DiscordRef; messageId: string; result: PollResult }): NeutralEventOf<"discord.poll_ended"> {
+  const { question, winner, winnerVotes, totalVotes, isTie } = e.result;
+  return {
+    ...head(e, "poll", e.messageId),
+    type: "discord.poll_ended",
+    data: {
+      server: named(e.server),
+      channel: named(e.channel),
+      messageId: e.messageId,
+      question: cutText(question, POLL_TEXT_MAX),
+      winner: cutText(winner, POLL_TEXT_MAX),
+      winnerVotes,
+      winnerPercent: totalVotes > 0 ? Math.min(100, Math.round((winnerVotes / totalVotes) * 100)) : 0,
+      totalVotes,
+      isTie,
+    },
   };
 }

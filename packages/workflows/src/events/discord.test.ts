@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { eventJobId } from "../queues";
 import { eventActor, eventMember, eventPerson } from "./person";
-import { accountLinked, buttonClicked, commandUsed, memberJoined, memberLeft, roleChanged, rulesAgreed, serverBoosted } from "./discord";
-import { COMMAND_TEXT_MAX, eventProvider, type NeutralEvent, NeutralEventSchema } from "./types";
+import { accountLinked, buttonClicked, commandUsed, memberJoined, memberLeft, pollEnded, pollResult, roleChanged, rulesAgreed, serverBoosted } from "./discord";
+import { COMMAND_TEXT_MAX, eventProvider, POLL_TEXT_MAX, type NeutralEvent, NeutralEventSchema } from "./types";
 
 const at = new Date("2026-12-24T20:00:30.000Z");
 const e = { broadcasterId: "12345", server: { id: "100000000000000001", name: "Server" }, member: { id: "200000000000000002", name: "Mem" }, at };
@@ -77,5 +77,29 @@ describe("events from a Discord server", () => {
       expect(eventActor(event)).toEqual(e.member);
       expect(eventPerson(event)).toEqual(event.type === "discord.account_linked" ? user : null);
     }
+  });
+
+  describe("a poll that ended", () => {
+    const count = (...votes: number[]) => pollResult({ question: "Next game?", answers: votes.map((n, i) => ({ text: `Answer ${i + 1}`, votes: n })) });
+    const ended = (result = count(1, 3), when = at) => pollEnded({ broadcasterId: e.broadcasterId, server: e.server, at: when, channel, messageId: "500000000000000005", result });
+
+    test("has the winner with their share, and nobody's name", () => {
+      const event = ended();
+      expect(NeutralEventSchema.parse(event)).toEqual(event);
+      expect(event.data).toEqual({ server: e.server, channel, messageId: "500000000000000005", question: "Next game?", winner: "Answer 2", winnerVotes: 3, winnerPercent: 75, totalVotes: 4, isTie: false });
+      expect([eventMember(event), eventActor(event), eventPerson(event)]).toEqual([null, null, null]);
+    });
+
+    test("a tie is the first of the answers that tied; no votes is nobody, and no tie", () => {
+      expect(count(1, 4, 4)).toMatchObject({ winner: "Answer 2", isTie: true, totalVotes: 9 });
+      expect(ended(count(0, 0)).data).toMatchObject({ winner: "", winnerVotes: 0, winnerPercent: 0, totalVotes: 0, isTie: false });
+    });
+
+    test("is one event for each poll, and long texts are cut", () => {
+      expect(eventJobId(ended())).toBe(eventJobId(ended(count(2, 3), later(3600).at)));
+      const long = ended(pollResult({ question: "x".repeat(900), answers: [{ text: "y".repeat(900), votes: 1 }] }));
+      expect(NeutralEventSchema.safeParse(long).success).toBe(true);
+      expect(long.data.question.length).toBe(POLL_TEXT_MAX);
+    });
   });
 });

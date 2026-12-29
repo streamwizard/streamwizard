@@ -84,6 +84,8 @@ type DiscordEvent = Extract<NeutralEvent, { type: `discord.${string}` }>;
 
 /** A Discord sample as the trigger's own settings ask for it: its command, button or role, done by the streamer. */
 function discordTryIt(event: DiscordEvent, config: Record<string, unknown>, me: StreamerInDiscord | undefined, user: UserRef, now: Date): DiscordEvent {
+  // Nobody did this one, so it has no member.
+  if (event.type === "discord.poll_ended") return { ...event, data: { ...event.data, ...(me && { server: me.server }), ...(me?.channel && { channel: me.channel }) } };
   const chosen = (key: string, sample: string) => (typeof config[key] === "string" && config[key] ? config[key] : sample);
   const member = { ...event.data.member, ...me?.member, joinedAt: daysAgo(TEST_DAYS.inServer, now), accountCreatedAt: daysAgo(TEST_DAYS.account, now) };
   const place = { member, ...(me && { server: me.server }) };
@@ -149,6 +151,7 @@ export function tryItEvent(
     case "discord.role_gained":
     case "discord.role_lost":
     case "discord.account_linked":
+    case "discord.poll_ended":
       return discordTryIt({ ...sample, ...head }, triggerConfig, discord, streamer, now);
     default:
       return "user" in sample.data && sample.data.user
