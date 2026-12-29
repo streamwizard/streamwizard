@@ -187,7 +187,7 @@ export const shoutoutCommand: WorkflowTemplate = {
       },
       // Last: when it's too soon for another one, this step waits a few minutes.
       { id: "shoutout", type: "twitch.shoutout", config: { userId: "{{ steps.who.id }}" } },
-      { id: "help", type: "command.answer", config: { message: "I can't find that channel | How to use: !so <name> | Example: !so twitch" } },
+      { id: "help", type: "command.answer", config: { message: "I can't find that channel | How to use: !so @name | Example: !so @twitch" } },
     ],
     edges: [
       { from: "trigger", to: "who", kind: "next" },

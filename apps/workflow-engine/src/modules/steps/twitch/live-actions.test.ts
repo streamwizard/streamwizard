@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createClipHandler } from "./clip";
-import { lookupViewerHandler } from "./lookup-viewer";
+import { lookupViewerByNameHandler, lookupViewerHandler } from "./lookup-viewer";
 import { cancelRaidHandler, startRaidHandler } from "./raid";
 import { BROADCASTER, ctx, httpError, scope, servicesWith } from "./test-kit";
 
@@ -87,6 +87,26 @@ describe("look up a viewer", () => {
     });
     const result = await lookupViewerHandler.run({ config: { userId: "67890" }, scope, ctx, services });
     expect(result).toMatchObject({ ok: true, outputs: { name: "SampleViewer", lastGame: "" } });
+  });
+
+  test("by name: with or without @, any capitals, and only the first word", async () => {
+    const asked: string[] = [];
+    const services = servicesWith({
+      search: {
+        lookupUserByLogin: async (login: string) => (asked.push(login), login === "sampleviewer" ? { id: "67890" } : undefined),
+        lookupUser: async () => ({ id: "67890", login: "sampleviewer", display_name: "SampleViewer", created_at: new Date().toISOString() }),
+      },
+      followers: { getFollowInfo: async () => null },
+      subscriptions: { getViewerSubscriptionTier: async () => null },
+      channels: { getChannelInformation: async () => undefined },
+    });
+    const lookUp = (text: string) => lookupViewerByNameHandler.run({ config: { name: "{{ event.text }}" }, scope: { event: { text }, steps: {} }, ctx, services });
+    for (const text of ["@SampleViewer", "sampleviewer", "@SampleViewer go follow!"]) {
+      expect(await lookUp(text)).toMatchObject({ ok: true, outputs: { name: "SampleViewer" } });
+    }
+    expect(asked).toEqual(["sampleviewer", "sampleviewer", "sampleviewer"]);
+    expect(await lookUp("@nobody_here")).toEqual({ skip: "There's no Twitch account called nobody_here." });
+    expect(await lookUp("")).toEqual({ skip: "There was no Twitch name to look up." });
   });
 
   test("a follow check that fails is tried again, not read as no", async () => {
