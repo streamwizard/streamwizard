@@ -31,7 +31,6 @@ mock.module("@/clients/streamwizard-api/instances", () => ({
     return { id: "inst-1", user_id: "user-1", status: "running", container_name: "obs-x" };
   },
   listUserInstances: unused,
-  listNodeInstances: unused,
   getInstanceById: unused,
   insertInstance: unused,
   updateInstance: unused,

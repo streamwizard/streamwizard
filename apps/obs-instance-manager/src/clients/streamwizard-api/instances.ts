@@ -1,17 +1,8 @@
 // obs_instances rows, read and written through rest-api.
 import type { Instance } from "@/types";
-// Import cycle with services/cache/instance-cache (it reads listNodeInstances from
-// this module) — harmless: both sides only call across the boundary at
-// runtime, never during module evaluation.
 import { invalidateNodeInstances } from "@/services/cache/instance-cache";
 import { forgetInstanceSecrets } from "@/services/cache/instance-secrets-cache";
 import { StreamwizardApi, isUuid, nullOn404, pathSegment } from "./client";
-
-/** Every instance hosted on this node. */
-export async function listNodeInstances(): Promise<Instance[]> {
-  const res = await StreamwizardApi.get<Instance[]>("/api/obs-nodes/instances");
-  return res.data;
-}
 
 export async function countActiveInstances(): Promise<number> {
   const res = await StreamwizardApi.get<{ count: number }>("/api/obs-nodes/instances/active-count");

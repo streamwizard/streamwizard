@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { SERVICE_NAMES } from "./index";
+import { SERVICE_NAMES } from "./policy";
 
 // A service's public key set as the receiving app reads it from env
 // (WS_SERVICE_JWKS, REST_API_SERVICE_JWKS, DISCORD_BOT_SERVICE_JWKS):

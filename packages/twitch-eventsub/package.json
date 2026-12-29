@@ -15,6 +15,10 @@
       "types": "./src/receiving-broadcaster.ts",
       "default": "./src/receiving-broadcaster.ts"
     },
+    "./shard-manager": {
+      "types": "./src/shard-manager.ts",
+      "default": "./src/shard-manager.ts"
+    },
     "./subscriptions": {
       "types": "./src/subscriptions.ts",
       "default": "./src/subscriptions.ts"

@@ -29,7 +29,7 @@ let listCalls = 0;
 let nextList: Instance[] = [makeInstance("a")];
 let failWith: Error | null = null;
 
-mock.module("@/clients/streamwizard-api/instances", () => ({
+mock.module("@/clients/streamwizard-api/instance-list", () => ({
   listNodeInstances: async () => {
     listCalls++;
     if (failWith) throw failWith;

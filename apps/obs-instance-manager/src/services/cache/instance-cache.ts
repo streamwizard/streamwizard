@@ -1,4 +1,4 @@
-import { listNodeInstances } from "@/clients/streamwizard-api/instances";
+import { listNodeInstances } from "@/clients/streamwizard-api/instance-list";
 import { log } from "@/utils/logger";
 import type { Instance } from "@/types";
 

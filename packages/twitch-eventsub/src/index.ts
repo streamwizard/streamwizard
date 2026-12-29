@@ -696,8 +696,6 @@ export class TwitchEventSubReceiver {
 
 }
 
-export { ConduitShardManager, parseShardIds, type ConduitShardManagerOptions } from "./shard-manager";
-
 export { WebSocketCloseCode } from "./reasons";
 
 // Re-export types from @repo/types/eventsub for convenience
