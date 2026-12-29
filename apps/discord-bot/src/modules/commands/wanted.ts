@@ -13,10 +13,9 @@ import { workflowCommands } from "./workflow-commands";
  * needs to find it any more.
  */
 function showsCommand(access: ServerAccess, name: string): boolean {
-  if (access.kind === "own") return true;
-  return FEATURES.some(
-    (feature) => [...(feature.commands ?? []), ...(feature.finishingCommands ?? [])].includes(name) && worksIn(feature, access),
-  );
+  const features = FEATURES.filter((feature) => [...(feature.commands ?? []), ...(feature.finishingCommands ?? [])].includes(name));
+  if (features.length === 0) return access.kind === "own";
+  return features.some((feature) => worksIn(feature, access));
 }
 
 /** Every command a server should have now. None for a server that is nobody's, and only /privacy for one whose plan ended. */

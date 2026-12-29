@@ -145,6 +145,21 @@ export const discordMemberLeft = defineTrigger({
   summary: () => "When someone leaves my Discord",
 });
 
+export const discordRulesAgreed = defineTrigger({
+  ...COMMON,
+  type: "discord.rules_agreed",
+  category: "Community",
+  event: "discord.rules_agreed",
+  label: "Someone agrees to the rules",
+  icon: "clipboard-check",
+  help: "Runs the first time someone agrees to the rules of your Discord server, with the button under your rules or on Discord's own rules screen. Agreeing again doesn't count.",
+  config: z.object({ serverId: DiscordServerSchema, filter }),
+  fields: [SERVER_FIELD],
+  outputs: [...MEMBER_OUTPUTS, ...SERVER_OUTPUTS],
+  sample: { ...HEAD, type: "discord.rules_agreed", data: { server: SERVER, member: MEMBER } },
+  summary: () => "When someone agrees to the rules",
+});
+
 export const discordServerBoosted = defineTrigger({
   ...COMMON,
   type: "discord.server_boosted",
@@ -208,4 +223,4 @@ export const discordAccountLinked = defineTrigger({
   summary: () => "When someone connects Twitch and Discord",
 });
 
-export const DISCORD_TRIGGERS: readonly StepDef[] = [discordCommandUsed, discordButtonClicked, discordMemberJoined, discordMemberLeft, discordServerBoosted, discordRoleGained, discordRoleLost, discordAccountLinked];
+export const DISCORD_TRIGGERS: readonly StepDef[] = [discordCommandUsed, discordButtonClicked, discordMemberJoined, discordMemberLeft, discordRulesAgreed, discordServerBoosted, discordRoleGained, discordRoleLost, discordAccountLinked];

@@ -6,6 +6,7 @@ import { Button, Label } from "@repo/ui";
 import { AssetPickerDialog } from "@/components/shared/media/asset-picker-dialog";
 import { SoundPreviewButton } from "@/components/shared/media/sound-preview-button";
 import type { AssetKind } from "@/lib/media/asset-mime";
+import { fileNameOf } from "@/lib/media/file-name";
 
 export interface MediaCardFieldProps {
   label: string;
@@ -44,7 +45,7 @@ export function MediaCardField({
   onChange,
 }: MediaCardFieldProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
-  const fileName = value ? decodeURIComponent(value.split("/").pop() ?? value) : "";
+  const fileName = fileNameOf(value);
   const isSound = kinds.length === 1 && kinds[0] === "audio";
   const isVideo = mediaKind ? mediaKind === "video" : VIDEO_EXTENSION.test(value);
   const what = label.toLowerCase();

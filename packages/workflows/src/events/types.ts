@@ -258,6 +258,8 @@ export const DiscordButtonEventSchema = envelope(
 
 export const DiscordMemberJoinedEventSchema = envelope("discord.member_joined", z.object(inServer));
 export const DiscordMemberLeftEventSchema = envelope("discord.member_left", z.object(inServer));
+/** Someone accepted the server's rules: with the bot's button or on Discord's own rules screen. */
+export const DiscordRulesAgreedEventSchema = envelope("discord.rules_agreed", z.object(inServer));
 export const DiscordServerBoostedEventSchema = envelope("discord.server_boosted", z.object(inServer));
 export const DiscordRoleGainedEventSchema = envelope("discord.role_gained", z.object({ ...inServer, role: DiscordRefSchema }));
 export const DiscordRoleLostEventSchema = envelope("discord.role_lost", z.object({ ...inServer, role: DiscordRefSchema }));
@@ -346,6 +348,7 @@ export const NeutralEventSchema = z.discriminatedUnion("type", [
   DiscordButtonEventSchema,
   DiscordMemberJoinedEventSchema,
   DiscordMemberLeftEventSchema,
+  DiscordRulesAgreedEventSchema,
   DiscordServerBoostedEventSchema,
   DiscordRoleGainedEventSchema,
   DiscordRoleLostEventSchema,

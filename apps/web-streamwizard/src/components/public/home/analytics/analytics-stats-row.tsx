@@ -12,14 +12,10 @@ import { useDemoTracking } from "@/components/public/analytics/use-demo-tracking
  * The dashboard's stat row plus the switch that puts the whole analytics page
  * away.
  *
- * "Show stream stats" is a real preference (user_preferences.show_stream_stats):
- * onboarding asks for it and Settings keeps it. The switch here is the same
+ * "Show stream stats" is a real preference (user_preferences.show_stream_stats),
+ * in Settings. The switch here is the same
  * control with the same label, wired to the demo instead of the database, so a
  * visitor can see what turning it off does before they ever sign in.
- *
- * Note for whoever reads this next: the full behaviour this demo shows (page
- * hidden, Clips as the home page) is SW-196 and is not in the product yet —
- * today the preference only drops the stat row. Keep the two in step.
  */
 export function AnalyticsStatsRow({ children }: { children: ReactNode }) {
   const [showStats, setShowStats] = useState(true);

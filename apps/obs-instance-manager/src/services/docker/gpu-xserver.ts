@@ -20,7 +20,7 @@ export async function waitForGpuXserver(): Promise<void> {
     const { State } = await docker.getContainer(GPU_XSERVER_CONTAINER_NAME).inspect();
     waitMs = State.Running ? Date.parse(State.StartedAt) + GPU_XSERVER_READY_MS - Date.now() : GPU_XSERVER_READY_MS;
   } catch (err: any) {
-    if (err?.statusCode !== 404) log("warn", "gpu-xserver inspect failed", { error: err?.message ?? String(err) });
+    if (err?.statusCode !== 404) log("error", "gpu-xserver inspect failed", { error: err?.message ?? String(err) });
     return;
   }
   if (waitMs <= 0) return;

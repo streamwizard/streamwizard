@@ -82,6 +82,8 @@
         "@influxdata/influxdb-client": "^1.35.0",
         "@repo/node-token": "workspace:*",
         "@repo/obs-node-contract": "workspace:*",
+        "@repo/sentry": "workspace:*",
+        "@sentry/bun": "^10.78.2",
         "@smithy/node-http-handler": "~4.9.10",
         "axios": "^1.22.0",
         "dockerode": "^5.0.0",

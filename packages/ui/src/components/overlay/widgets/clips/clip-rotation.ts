@@ -78,6 +78,7 @@ export class ClipRotation<TCursor> {
   private failures = 0;
   private activeSlot = 0;
   private recentlyPlayed = new Map<string, number>();
+  private lastShownId: string | null = null;
   private view: ClipRotationView = { status: "waiting", activeSlot: 0, clip: null };
   private timers = new Set<ReturnType<typeof setTimeout>>();
   private stallTimer: ReturnType<typeof setTimeout> | undefined;
@@ -108,6 +109,7 @@ export class ClipRotation<TCursor> {
       if (this.stopped) return;
 
       const over = this.show(slot, clip);
+      this.lastShownId = clip.clipId;
       // Counts from the start too, so the next draw doesn't pick it again.
       this.recentlyPlayed.set(clip.clipId, Date.now());
       next = this.fill((slot + 1) % CLIP_SLOT_COUNT);
@@ -200,13 +202,15 @@ export class ClipRotation<TCursor> {
     return false;
   }
 
+  /** The clip on screen, or the last one that was, comes last: it is the last to come back when every clip has played. */
   private excludedClipIds(): string[] {
     if (!this.options.settings().random) return [];
     const now = Date.now();
     for (const [clipId, playedAt] of this.recentlyPlayed) {
       if (now - playedAt > RECENTLY_PLAYED_MS) this.recentlyPlayed.delete(clipId);
     }
-    return [...this.recentlyPlayed.keys()];
+    const ids = [...this.recentlyPlayed.keys()].filter((clipId) => clipId !== this.lastShownId);
+    return this.lastShownId === null ? ids : [...ids, this.lastShownId];
   }
 
   private setView(view: ClipRotationView) {

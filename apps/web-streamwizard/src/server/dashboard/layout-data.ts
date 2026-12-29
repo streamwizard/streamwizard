@@ -10,7 +10,7 @@ type ClipFolder = Database["public"]["Tables"]["clip_folders"]["Row"];
 /** What the dashboard layout reads. Passed in, so the loader runs without a DB in tests. */
 interface DashboardLayoutDeps extends DiscordStatusDeps {
   getUser: () => Promise<User>;
-  getPreferences: () => Promise<{ onboarding_completed: boolean | null } | null>;
+  getPreferences: () => Promise<{ onboarding_completed: boolean | null; show_stream_stats?: boolean | null } | null>;
   hasCloudObsAccess: () => Promise<boolean>;
   hasDiscordBotAccess: () => Promise<boolean>;
   /** Their Discord servers, also those the bot has left. */
@@ -28,6 +28,8 @@ export interface DashboardLayoutData {
   onboardingCompleted: boolean;
   discordStatus: DiscordStatus;
   hasCloudObsAccess: boolean;
+  /** Off hides the analytics page: its link here, and the page itself sends them to their clips. */
+  showsStreamStats: boolean;
   /** Invited, or no longer invited with the bot still in a server of theirs: only there can they remove it. */
   showsDiscordBot: boolean;
   /** Their Discord servers, also those that stopped: the sidebar names the one on the screen. */
@@ -72,6 +74,7 @@ export async function loadDashboardLayoutData(deps: DashboardLayoutDeps): Promis
     onboardingCompleted,
     discordStatus,
     hasCloudObsAccess: cloudObsAccess ?? false,
+    showsStreamStats: prefs?.show_stream_stats ?? true,
     showsDiscordBot: discordBotAccess || !!discordServers?.some(({ state }) => state !== "removed"),
     discordServers: (discordServers ?? []).map(({ state, server }) => ({
       guildId: server.guild_id,

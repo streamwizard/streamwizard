@@ -39,6 +39,7 @@ The StreamWizard Discord bot. In our own server it handles support tickets, voic
 - `src/modules/queue/`: the viewer queue in Discord. `/join`, `/leave` and the two buttons (`use.ts`), the message that shows who is next (`card.ts`), and telling people it's their turn (`turns.ts`). Every 5 seconds `jobs.ts` asks the database which cards are old and who wasn't told.
 - `src/modules/messages/placed-message.ts`: a message with buttons that a server has at most once, posted and moved from the dashboard. The link message and the queue use it.
 - `src/modules/workflows/`: hands what happens in a streamer's server to [`workflow-engine`](../workflow-engine): a slash command of a workflow, a press on a workflow button, somebody who joins, gets or loses a role, or links their Twitch account. Only what a live workflow or a waiting run listens for, and never what a bot did or a role we changed ourselves. Off unless `REDIS_URL` (the engine's Redis) is set; the bot says so once when it starts. Nobody in Discord waits for that Redis: they get their answer first.
+- `src/modules/clips/`: `/clip`, which finds a clip of the streamer by its title and posts it. New clips are posted by rest-api.
 - `src/modules/welcome/`: greeting new members, the join role and the button to agree to the rules.
 - `src/modules/invites/`: counts who joins through which invite link, and whether they stay. The listeners are in `src/events/invites/`.
 - `src/modules/messages/` and `src/modules/message-schedules/`: the messages a streamer designs, and sending them at set times.

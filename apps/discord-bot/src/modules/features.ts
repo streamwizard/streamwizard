@@ -2,6 +2,7 @@ import { ticketsFeature } from "@/lib/tickets/feature";
 import { voiceFeature } from "@/lib/voice/feature";
 import { analyticsFeature, leaderboardFeature, memberNumbersFeature } from "@/modules/analytics/feature";
 import { chatCommandsFeature } from "@/modules/chat-commands/feature";
+import { clipsFeature } from "@/modules/clips/feature";
 import { commandsFeature } from "@/modules/commands/feature";
 import { invitesFeature } from "@/modules/invites/feature";
 import { membersFeature, twitchRolesFeature } from "@/modules/members/feature";
@@ -35,6 +36,7 @@ export const FEATURES: readonly BotFeature[] = [
   viewerLinkFeature,
   membersFeature,
   twitchRolesFeature,
+  clipsFeature,
   workflowsFeature,
   chatCommandsFeature,
   queueFeature,

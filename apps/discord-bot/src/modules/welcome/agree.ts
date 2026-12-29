@@ -3,6 +3,7 @@ import type { DiscordServerSettings } from "@repo/supabase/queries/discord/serve
 import type { ExtraActionRow } from "@/lib/built-message";
 import { answerPress, PRESS_FAILED } from "@/modules/role-buttons/answer-press";
 import { changeRole } from "@/modules/roles/change-role";
+import { agreedToRules } from "@/modules/workflows/members";
 import { setJoinRoleProblem, type JoinRoleSettings } from "./join-role";
 
 // The button under the rules of a streamer's server. Whoever presses it gets
@@ -47,9 +48,10 @@ export function agreeRows(messageId: string, settings: RulesSettings | null): Ex
 export async function handleAgree(interaction: ButtonInteraction, settings: JoinRoleSettings): Promise<void> {
   const { join_role_enabled: isOn, join_role_id: roleId, live_role_id: liveRoleId } = settings;
   await answerPress(interaction, roleId ?? AGREE_BUTTON_ID, async ({ guild, member }) => {
-    if (!isOn) return ANSWERS.no_role;
     // Discord sends the member along with the press, so these are their roles at that moment.
-    if (roleId && member.roles.cache.has(roleId)) return ANSWERS.has_role;
+    if (isOn && roleId && member.roles.cache.has(roleId)) return ANSWERS.has_role;
+    agreedToRules(member);
+    if (!isOn) return ANSWERS.no_role;
     const outcome = roleId ? await changeRole(member, roleId, "give", { reason: "Agreed to the rules", liveRoleId }) : "no_role_chosen";
     if (outcome === "left") return PRESS_FAILED;
     await setJoinRoleProblem(guild.id, outcome === "done" ? null : outcome);

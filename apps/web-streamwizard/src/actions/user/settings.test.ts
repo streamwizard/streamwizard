@@ -6,7 +6,8 @@ mock.module("@repo/supabase/queries/users/user", () => ({ ...realUser, updateUse
 
 const realCache = { ...(await import("next/cache")) };
 const revalidateTag = mock((_tag: string, _options: unknown) => {});
-mock.module("next/cache", () => ({ ...realCache, revalidateTag }));
+const revalidatePath = mock((_path: string, _type?: string) => {});
+mock.module("next/cache", () => ({ ...realCache, revalidateTag, revalidatePath }));
 
 const auth = spyOn(await import("@/lib/auth"), "tryAuthContext");
 spyOn(await import("@/lib/tracking/track"), "track").mockImplementation(async () => {});
@@ -21,6 +22,7 @@ beforeEach(() => {
   auth.mockResolvedValue(signedIn);
   store.mockClear();
   revalidateTag.mockClear();
+  revalidatePath.mockClear();
   reported.mockClear();
 });
 afterAll(() => {
@@ -60,4 +62,12 @@ test("switching clips off takes them off the public pages right away", async () 
 test("other saves leave the public pages' clips alone", async () => {
   await updateUserPreferences({ memes_enabled: true, show_clips_publicly: true });
   expect(revalidateTag).not.toHaveBeenCalled();
+});
+
+test("the switch for stream stats shows in the menu without a reload", async () => {
+  await updateUserPreferences({ show_stream_stats: true });
+  expect(revalidatePath.mock.calls).toEqual([["/dashboard", "layout"]]);
+  revalidatePath.mockClear();
+  await updateUserPreferences({ memes_enabled: true });
+  expect(revalidatePath).not.toHaveBeenCalled();
 });

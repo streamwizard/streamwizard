@@ -32,6 +32,8 @@ interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
   folders: Database["public"]["Tables"]["clip_folders"]["Row"][];
   folderClipCounts: Record<string, number>;
   hasCloudObsAccess?: boolean;
+  /** Their "Show stream stats" switch: off takes the analytics page away. */
+  showsStreamStats?: boolean;
   showsDiscordBot?: boolean;
   /** Their Discord servers, also those that stopped. */
   discordServers?: SidebarServer[];
@@ -42,6 +44,7 @@ export function AppSidebar({
   folders,
   folderClipCounts,
   hasCloudObsAccess = false,
+  showsStreamStats = true,
   showsDiscordBot = false,
   discordServers = [],
   ...props
@@ -68,21 +71,23 @@ export function AppSidebar({
       </SidebarHeader>
       {/* The scroll bar has its own place in the padding on the right, so nothing moves when a menu makes it appear. */}
       <SidebarContent className="scrollbar-slim md:[scrollbar-gutter:stable] md:[&>[data-sidebar=group]]:pr-0.5">
-        <SidebarGroup>
-          <SidebarGroupLabel data-record="true">Overview</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              <SidebarMenuItem>
-                <SidebarMenuButton asChild isActive={pathname === "/dashboard"}>
-                  <Link data-record="true" href="/dashboard" onClick={closeMobile}>
-                    <BarChart2 className="mr-2 h-4 w-4" />
-                    Stream Analytics
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
+        {showsStreamStats && (
+          <SidebarGroup>
+            <SidebarGroupLabel data-record="true">Overview</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                <SidebarMenuItem>
+                  <SidebarMenuButton asChild isActive={pathname === "/dashboard"}>
+                    <Link data-record="true" href="/dashboard" onClick={closeMobile}>
+                      <BarChart2 className="mr-2 h-4 w-4" />
+                      Stream Analytics
+                    </Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        )}
 
         <SidebarGroup>
           <SidebarGroupLabel data-record="true">Clips</SidebarGroupLabel>

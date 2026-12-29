@@ -59,6 +59,8 @@ export function describeEvent(event: NeutralEvent): string {
       return `${event.data.member.name} joined ${event.data.server.name}`;
     case "discord.member_left":
       return `${event.data.member.name} left ${event.data.server.name}`;
+    case "discord.rules_agreed":
+      return `${event.data.member.name} agreed to the rules of ${event.data.server.name}`;
     case "discord.server_boosted":
       return `${event.data.member.name} boosted ${event.data.server.name}`;
     case "discord.role_gained":
