@@ -17,6 +17,13 @@ export interface ClipsWidgetRendererProps<TCursor> {
   fetchNextClip: (cursor: TCursor | null, excludeClipIds: string[]) => Promise<NextClipResult<TCursor>>;
   /** Composite config including display field visibility, layout, and playback settings. */
   config: ClipsWidgetConfig;
+  /** What only the overlay editor's preview needs. */
+  editor?: {
+    paused: boolean;
+    /** Each new value tries to play again, after the browser blocked it. */
+    resumeTick: number;
+    onAutoplayBlocked: () => void;
+  };
 }
 
 const DEFAULT_FIELD_LAYOUT = { x: 0, y: 88, w: 100, h: 12, fontSize: 16 };
@@ -38,7 +45,7 @@ const EMPTY_STATE_STYLE: CSSProperties = {
  * one being fetched (see ClipRotation). While there is no clip to play the
  * widget is transparent, so a failed load never covers the stream.
  */
-export function ClipsWidgetRenderer<TCursor>({ fetchNextClip, config }: ClipsWidgetRendererProps<TCursor>) {
+export function ClipsWidgetRenderer<TCursor>({ fetchNextClip, config, editor }: ClipsWidgetRendererProps<TCursor>) {
   const clipCrossfadeMs = useMemo(() => {
     if (config.clipTransition !== "crossfade") return 0;
     return Math.min(3000, Math.max(200, config.clipTransitionMs));
@@ -64,6 +71,8 @@ export function ClipsWidgetRenderer<TCursor>({ fetchNextClip, config }: ClipsWid
   const rotationRef = useRef<ClipRotation<TCursor> | null>(null);
   // Read by the rotation, which must not start over on every config edit.
   const settingsRef = useRef({ random: false, crossfadeMs: 0 });
+  const editorRef = useRef(editor);
+  editorRef.current = editor;
   settingsRef.current = { random: config.sort === "random", crossfadeMs: clipCrossfadeMs };
 
   useEffect(() => {
@@ -75,10 +84,17 @@ export function ClipsWidgetRenderer<TCursor>({ fetchNextClip, config }: ClipsWid
         if (next.status === "playing") reportOverlayActivity("clip_played");
       },
       settings: () => settingsRef.current,
+      onAutoplayBlocked: () => editorRef.current?.onAutoplayBlocked(),
     });
+    rotation.setPaused(editorRef.current?.paused ?? false);
     rotationRef.current = rotation;
     return rotation.start();
   }, [fetchNextClip]);
+
+  const paused = editor?.paused;
+  useEffect(() => {
+    if (paused !== undefined) rotationRef.current?.setPaused(paused);
+  }, [paused, editor?.resumeTick]);
 
   useEffect(() => {
     for (const el of videoRefs.current) {

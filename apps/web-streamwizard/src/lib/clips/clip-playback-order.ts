@@ -1,7 +1,6 @@
 /*
- * The clips widget's play order. Lived inside use-clip-playlist.ts until the
- * public overlays page wanted the same rotation behaviour; the two have to
- * stay identical, so there is one of it.
+ * The play order of the clips demo on the public overlays page. The widget
+ * itself asks the server for one clip at a time (ClipRotation in packages/ui).
  *
  * `rng` is injectable for the one caller that renders on the server: an
  * unseeded shuffle would produce a different first order on the server and the

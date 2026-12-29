@@ -4,7 +4,7 @@ import type {
   ClipDisplayFieldLayout,
   DisplayFieldKey,
 } from "@repo/ui/components/overlay/types/clips";
-import { getClipNestedFieldLabel } from "./registry";
+import { DISPLAY_FIELD_LABELS } from "./registry";
 import { DisplayFieldLayoutControls } from "./shared/display-field-layout-controls";
 
 export interface ClipDisplayFieldInspectorProps {
@@ -22,7 +22,7 @@ export function ClipDisplayFieldInspector({
   onUpdateLayout,
   onResetLayout,
 }: ClipDisplayFieldInspectorProps) {
-  const label = getClipNestedFieldLabel(field);
+  const label = DISPLAY_FIELD_LABELS[field];
 
   return (
     <div className="space-y-5">

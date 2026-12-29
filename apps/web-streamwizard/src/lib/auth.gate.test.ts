@@ -3,6 +3,7 @@ import path from "node:path";
 import { Axios } from "axios";
 import { redirect } from "next/navigation";
 import { NextRequest } from "next/server";
+import { DEFAULT_CLIPS_WIDGET_CONFIG } from "@repo/ui/components/overlay/types/clips";
 
 // Every server action and route handler checks the session itself, before it
 // does anything else. These tests find the files on disk and call each one
@@ -41,6 +42,8 @@ const WORDLESS: Record<string, { answer: unknown; input: unknown[] }> = {
   showDiscordServerNow: { answer: undefined, input: ["90000000000000002"] },
   readDiscordChoicesNow: { answer: null, input: [] },
   readQueueNow: { answer: null, input: [] },
+  // The player in the overlay editor asks again by itself.
+  getNextPreviewClip: { answer: { status: "failed", cursor: null }, input: [DEFAULT_CLIPS_WIDGET_CONFIG, null, []] },
 };
 
 const PUBLIC_ROUTES = [
