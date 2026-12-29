@@ -1,6 +1,8 @@
 import "server-only";
 
+import { DiscordApi } from "@repo/discord-api";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
+import { reportError } from "@repo/sentry";
 import { listActiveServers } from "@repo/supabase/queries/discord/servers/servers";
 import { channelKind } from "@repo/ui/components/discord/channel-kind";
 import type { FieldInput, TriggerDef } from "@repo/workflows/catalog/types";
@@ -16,6 +18,8 @@ interface TestSettings {
   config: Record<string, unknown>;
   /** The channel the streamer picked for the test. "" when no step needs one. */
   channelId: string;
+  /** The workflow uses the member's roles, so the test needs the real ones. */
+  needsRoles?: boolean;
 }
 
 interface TestPlace extends StreamerInDiscord {
@@ -32,11 +36,26 @@ function findIn(lists: ServerLists, { roleId, channelId }: { roleId: string; cha
 }
 
 /**
+ * The roles the streamer has themselves, so a check on one goes the way it would
+ * for them. A test of a role somebody gets or loses starts right after that.
+ */
+async function rolesInTest(member: TestPlace["member"], serverId: string, lists: ServerLists, type: string, roleId: string): Promise<TestPlace["member"]> {
+  const held = await new DiscordApi({ guildId: serverId }).members.getRoleIds(member.id).catch((error: unknown) => {
+    reportError(error, "workflows.test_roles", { serverId });
+    throw new ActionError(SILENT);
+  });
+  const ids = new Set(held ?? []);
+  if (type === "discord.role_gained") ids.add(roleId);
+  if (type === "discord.role_lost") ids.delete(roleId);
+  return { ...member, roles: lists.roles.filter(({ id }) => ids.has(id)).map(({ id, name }) => ({ id, name })) };
+}
+
+/**
  * Where a test happens: one of the streamer's own servers, with the Discord
  * account that added the bot there as the member. That account is theirs and is
  * always in the server, so a role a test gives goes to them and nobody else.
  */
-async function testPlace(userId: string, name: string, trigger: TriggerDef, { config, channelId }: TestSettings): Promise<TestPlace> {
+async function testPlace(userId: string, name: string, trigger: TriggerDef, { config, channelId, needsRoles = false }: TestSettings): Promise<TestPlace> {
   const setting = (input: FieldInput): string => {
     const field = trigger.fields.find((candidate) => candidate.input === input);
     const value = field && config[field.key];
@@ -56,14 +75,18 @@ async function testPlace(userId: string, name: string, trigger: TriggerDef, { co
   });
   const first = allowed[0];
   if (!first) throw new ActionError("The server this workflow starts in isn't on your account any more. Pick another one first.");
-  if (!roleId && !channelId) return place(first, { channel: null, roleName: null });
+  if (!roleId && !channelId && !needsRoles) return place(first, { channel: null, roleName: null });
 
   const looks = await Promise.all(allowed.map(async (server) => ({ server, look: await lookAtServer(userId, server.id) })));
   for (const { server, look } of looks) {
     const found = look.status === "ready" ? findIn(look.lists, { roleId, channelId }) : null;
-    if (found) return place(server, found);
+    if (!found || look.status !== "ready") continue;
+    const there = place(server, found);
+    return needsRoles ? { ...there, member: await rolesInTest(there.member, server.id, look.lists, trigger.type, roleId) } : there;
   }
   if (looks.some(({ look }) => look.status === "not_answering")) throw new ActionError(SILENT);
+  const stopped = looks.find(({ look }) => look.status === "stopped")?.look;
+  if (!channelId && !roleId && stopped?.status === "stopped") throw new ActionError(stopped.text);
   throw new ActionError(
     channelId ? "The bot can't find that channel where this workflow starts. Pick another one for the test." : "The bot can't find the role this workflow starts with. Pick another one first.",
   );

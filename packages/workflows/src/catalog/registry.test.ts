@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { NEUTRAL_EVENT_TYPES, NeutralEventSchema } from "../events/types";
+import { eventValues } from "../events/member-values";
 import { resolveTemplate } from "../variables/resolve";
 import { getStep, listSteps, missingProduct, triggersForEvent } from "./registry";
 import { visibleFields } from "./types";
@@ -26,7 +27,7 @@ describe("step catalog", () => {
       const sample = NeutralEventSchema.parse(trigger.sample);
       expect(sample.type).toBe(trigger.event);
       for (const output of trigger.outputs) {
-        expect(() => resolveTemplate(`{{ event.${output.key} }}`, { event: sample.data })).not.toThrow();
+        expect(() => resolveTemplate(`{{ event.${output.key} }}`, { event: eventValues(sample) })).not.toThrow();
       }
     }
   });

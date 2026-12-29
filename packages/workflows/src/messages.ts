@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { OutcomeNoteSchema } from "./outcome-notes";
-import { type DiscordRef, type NeutralEvent, NeutralEventSchema, splitChatCommand, type UserRef } from "./events/types";
+import { daysAgo } from "./events/member-values";
+import { type DiscordMember, type DiscordRef, type NeutralEvent, NeutralEventSchema, splitChatCommand, type UserRef } from "./events/types";
 
 /**
  * Messages that travel through ws-server between the dashboard and the
@@ -70,18 +71,22 @@ export function dashboardEventId(source: WorkflowTestMessage["source"]): string 
 /** The streamer in their own Discord server, for a test of a workflow that starts there. */
 export type StreamerInDiscord = {
   server: DiscordRef;
-  /** Their own Discord account. */
-  member: DiscordRef;
+  /** Their own Discord account, with their roles when the workflow asks for them. */
+  member: DiscordMember;
   /** A channel the bot can post in, for a workflow that answers in the channel of the command. Null leaves the sample's, which isn't there. */
   channel: DiscordRef | null;
 };
 
+/** How long the member of a test is in the server, and has a Discord account. */
+const TEST_DAYS = { inServer: 30, account: 365 };
+
 type DiscordEvent = Extract<NeutralEvent, { type: `discord.${string}` }>;
 
 /** A Discord sample as the trigger's own settings ask for it: its command, button or role, done by the streamer. */
-function discordTryIt(event: DiscordEvent, config: Record<string, unknown>, me: StreamerInDiscord | undefined, user: UserRef): DiscordEvent {
+function discordTryIt(event: DiscordEvent, config: Record<string, unknown>, me: StreamerInDiscord | undefined, user: UserRef, now: Date): DiscordEvent {
   const chosen = (key: string, sample: string) => (typeof config[key] === "string" && config[key] ? config[key] : sample);
-  const place = me ? { server: me.server, member: me.member } : {};
+  const member = { ...event.data.member, ...me?.member, joinedAt: daysAgo(TEST_DAYS.inServer, now), accountCreatedAt: daysAgo(TEST_DAYS.account, now) };
+  const place = { member, ...(me && { server: me.server }) };
   const channel = me?.channel ? { channel: me.channel } : {};
   switch (event.type) {
     case "discord.command_used": {
@@ -138,7 +143,7 @@ export function tryItEvent(
     case "discord.role_gained":
     case "discord.role_lost":
     case "discord.account_linked":
-      return discordTryIt({ ...sample, ...head }, triggerConfig, discord, streamer);
+      return discordTryIt({ ...sample, ...head }, triggerConfig, discord, streamer, now);
     default:
       return "user" in sample.data && sample.data.user
         ? ({ ...sample, ...head, data: { ...sample.data, user: streamer } } as NeutralEvent)

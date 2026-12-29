@@ -36,6 +36,7 @@ save them, and by the services that hand in events. Pure TypeScript: no database
 | `@repo/workflows/events/command` | The `NeutralEvent` of a used command |
 | `@repo/workflows/schedule/schedule` | The settings of "On a schedule" and whether one is due, in the streamer's timezone |
 | `@repo/workflows/events/discord` | Builds the `NeutralEvent`s of a streamer's Discord server, each with its fixed id |
+| `@repo/workflows/events/member-values` | `eventValues`: what a text or a check reads as `event.`, with the days a Discord member is there and a null for what the bot didn't know |
 | `@repo/workflows/events/person` | Who did it: `eventPerson` (Twitch), `eventMember` (Discord), `eventActor` (on the event's own platform) |
 | `@repo/workflows/waits/waits` | "Wait for something": `waitMatchFor` (what a waiting run matches on), `waitMatches`, `waitValues` |
 | `@repo/workflows/conditions/evaluate` | `ConditionSchema`, `evaluateCondition` |

@@ -198,7 +198,7 @@ describe("a workflow for a Discord server", () => {
   });
 
   test("a check on the maker's server, channel, role or a member loses what it compares with", () => {
-    const fields = ["event.server.name", "event.role.id", "event.member.name"];
+    const fields = ["event.server.name", "event.role.id", "event.member.name", "event.member.roles"];
     const def = oneStep("flow.condition", { when: { all: fields.map((field) => ({ field, op: "eq", value: "PRIVATE" })) } }, "discord.role_gained", { roleId: ID });
     const content = makeShared(def);
     expect(JSON.stringify(content)).not.toContain("PRIVATE");
