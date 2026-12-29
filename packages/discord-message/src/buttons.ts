@@ -53,6 +53,7 @@ export const API_BUTTON_STYLE = { primary: 1, secondary: 2, success: 3, danger: 
 //   built:<action>:<button id>
 //   built:role:<button id>:<role id>
 //   wf:<button id>:<name>
+//   roles:<dropdown id>
 //
 // The button id keeps two buttons that do the same apart, which Discord
 // insists on in one message. A button id is at most 64 characters (schema.ts),
@@ -60,6 +61,7 @@ export const API_BUTTON_STYLE = { primary: 1, secondary: 2, success: 3, danger: 
 const BUILT_PREFIX = "built";
 const ROLE_ACTION = "role";
 const WORKFLOW_PREFIX = "wf";
+const ROLE_MENU_PREFIX = "roles";
 
 export const CUSTOM_ID_MAX = 100;
 
@@ -87,6 +89,14 @@ export function parseRoleButtonId(customId: string): { buttonId: string; roleId:
   const [prefix, action, buttonId, roleId, ...rest] = customId.split(":");
   if (prefix !== BUILT_PREFIX || action !== ROLE_ACTION || rest.length > 0) return null;
   return isButtonId(buttonId) && isSnowflake(roleId) ? { buttonId, roleId } : null;
+}
+
+export const roleMenuCustomId = (menuId: string): string => `${ROLE_MENU_PREFIX}:${menuId}`;
+
+/** The role dropdown somebody picked from. Null when it isn't one. */
+export function parseRoleMenuId(customId: string): { menuId: string } | null {
+  const [prefix, menuId, ...rest] = customId.split(":");
+  return prefix === ROLE_MENU_PREFIX && rest.length === 0 && isButtonId(menuId) ? { menuId } : null;
 }
 
 export const workflowButtonCustomId = (buttonId: string, name: string): string => `${WORKFLOW_PREFIX}:${buttonId}:${name}`;

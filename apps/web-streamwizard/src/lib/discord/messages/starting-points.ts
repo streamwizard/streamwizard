@@ -152,6 +152,18 @@ const TEXT_AND_BUTTONS: ElementPreset[] = [
     draft: { type: "buttons", buttons: [role("Stream alerts"), role("Events")] },
   },
   {
+    id: "role-menu",
+    label: "Role dropdown",
+    description: "A list to pick roles from, up to 25.",
+    skeleton: "menu",
+    draft: {
+      type: "roles",
+      placeholder: "Pick your roles",
+      onlyOne: false,
+      roles: ["Stream alerts", "Events"].map((label) => ({ roleId: "", label, description: "", emoji: "" })),
+    },
+  },
+  {
     id: "columns",
     label: "Two columns",
     description: "Short texts next to each other.",

@@ -5,6 +5,7 @@
 export const DiscordComponentType = {
   ActionRow: 1,
   Button: 2,
+  StringSelect: 3,
   Section: 9,
   TextDisplay: 10,
   Thumbnail: 11,
@@ -60,10 +61,35 @@ export interface DiscordActionButton {
 
 export type DiscordButton = DiscordLinkButton | DiscordActionButton;
 
-/** Up to 5 buttons next to each other. */
+/** One line in a dropdown. */
+export interface DiscordSelectOption {
+  /** Up to 100 characters. */
+  label: string;
+  /** What a choice sends back: up to 100 characters, and different for every option. */
+  value: string;
+  /** Under the label, up to 100 characters. */
+  description?: string;
+  emoji?: DiscordButtonEmoji;
+}
+
+/** A dropdown the bot answers. */
+export interface DiscordSelectMenu {
+  type: ComponentType["StringSelect"];
+  /** 1 to 100 characters, and different for every part of the message. */
+  custom_id: string;
+  /** 1 to 25. */
+  options: DiscordSelectOption[];
+  /** While nothing is picked, up to 150 characters. */
+  placeholder?: string;
+  /** How many can be picked: 0 to 25, and up to the number of options. Both are 1 when left out. */
+  min_values?: number;
+  max_values?: number;
+}
+
+/** Up to 5 buttons next to each other, or one dropdown. */
 export interface DiscordActionRow {
   type: ComponentType["ActionRow"];
-  components: DiscordButton[];
+  components: DiscordButton[] | [DiscordSelectMenu];
 }
 
 /** Text with Markdown. Mentions in it ping by `allowed_mentions`, as in a normal message. */

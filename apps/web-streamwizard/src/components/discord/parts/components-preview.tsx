@@ -50,9 +50,8 @@ function Part({ component, roleNames }: { component: DiscordMessageComponent; ro
     case 1:
       return (
         <div className="flex flex-wrap gap-2">
-          {component.components.map((button, index) => (
-            <PreviewButton key={index} button={button} />
-          ))}
+          {/* None of the posts shown here has a dropdown. */}
+          {component.components.map((part, index) => part.type !== 3 && <PreviewButton key={index} button={part} />)}
         </div>
       );
     case 9:

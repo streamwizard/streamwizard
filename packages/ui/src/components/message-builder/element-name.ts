@@ -4,6 +4,7 @@ import type { BuiltMessage, MessageElement } from "@repo/discord-message";
 export const elementName = (element: MessageElement): string => {
   if (element.type === "banner") return `${element.text || "Blank"} banner`;
   if (element.type === "buttons") return "button row";
+  if (element.type === "roles") return "role dropdown";
   if (element.type === "foldout") return `${element.items[0]?.label || "Untitled"} fold-out`;
   return `${element.title || "Untitled"} embed`;
 };

@@ -100,6 +100,7 @@ export function replaceVariables(text: string, values: VariableValues): string {
 export function elementTexts(element: MessageElement): string[] {
   if (element.type === "banner") return [element.text, element.subtitle ?? ""];
   if (element.type === "buttons") return element.buttons.map((button) => button.label);
+  if (element.type === "roles") return [element.placeholder, ...element.roles.flatMap((role) => [role.label, role.description])];
   if (element.type === "foldout") return element.items.flatMap((item) => [item.label, item.description, item.text]);
   return [element.author?.name ?? "", element.title, element.description, element.footer, ...element.fields.flatMap((f) => [f.name, f.value])];
 }
@@ -128,6 +129,13 @@ function mapElementTexts(element: MessageElement, map: TextMap): MessageElement 
   const plain = (text: string) => map(text, "plain", element);
   if (element.type === "banner") return { ...element, text: plain(element.text), ...(element.subtitle !== undefined && { subtitle: plain(element.subtitle) }) };
   if (element.type === "buttons") return { ...element, buttons: element.buttons.map((button) => ({ ...button, label: plain(button.label) })) };
+  if (element.type === "roles") {
+    return {
+      ...element,
+      placeholder: plain(element.placeholder),
+      roles: element.roles.map((role) => ({ ...role, label: plain(role.label), description: plain(role.description) })),
+    };
+  }
   if (element.type === "foldout") {
     return {
       ...element,

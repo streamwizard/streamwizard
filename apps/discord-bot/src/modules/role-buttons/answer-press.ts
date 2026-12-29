@@ -1,11 +1,31 @@
-import { DiscordAPIError, MessageFlags, RESTJSONErrorCodes, type ButtonInteraction } from "discord.js";
+import {
+  DiscordAPIError,
+  MessageFlags,
+  RESTJSONErrorCodes,
+  type ButtonInteraction,
+  type StringSelectMenuInteraction,
+} from "discord.js";
 import { reportError } from "@repo/sentry";
-import { startPress } from "./press-limits";
+import { startPress, type Press } from "./press-limits";
 
-// What every press on a button about a role has in common. The answer is only
-// for whoever pressed it.
+// What every press on a button about a role, and every choice in a role
+// dropdown, has in common. The answer is only for whoever did it.
+
+type RoleInteraction = ButtonInteraction | StringSelectMenuInteraction;
+/** The same interaction, in a server the bot knows. */
+type Cached<T extends RoleInteraction> = T extends ButtonInteraction
+  ? ButtonInteraction<"cached">
+  : StringSelectMenuInteraction<"cached">;
 
 export const PRESS_FAILED = "That didn't work. Look at your roles, then try again in a minute.";
+
+const inWords = new Intl.ListFormat("en");
+export const mentions = (roleIds: readonly string[]): string =>
+  inWords.format(roleIds.map((roleId) => `<@&${roleId}>`));
+
+/** The line about the roles that made room for another one, if any did. */
+export const cameOff = (roleIds: readonly string[]): string[] =>
+  roleIds.length > 0 ? [`Off: ${mentions(roleIds)}.`] : [];
 
 const NOT_NOW = {
   double: "One press is enough. Wait a few seconds if you want to change it again.",
@@ -21,7 +41,7 @@ const isCode = (error: unknown, ...codes: number[]) =>
  * answer only. Also false when it came too late for an answer. Either way the
  * role is left alone.
  */
-async function claim(interaction: ButtonInteraction): Promise<boolean> {
+async function claim(interaction: RoleInteraction): Promise<boolean> {
   try {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     return true;
@@ -33,10 +53,10 @@ async function claim(interaction: ButtonInteraction): Promise<boolean> {
 }
 
 /** Does the work of one press and answers with the sentence it gives, unless this person is pressing too much. */
-export async function answerPress(
-  interaction: ButtonInteraction,
-  roleId: string,
-  work: (press: ButtonInteraction<"cached">) => Promise<string>,
+export async function answerPress<T extends RoleInteraction>(
+  interaction: T,
+  roleId: Press["roleId"],
+  work: (press: Cached<T>) => Promise<string>,
 ): Promise<void> {
   // The bot lost sight of the server for a moment, as in an outage at Discord.
   if (!interaction.inCachedGuild()) {
@@ -53,7 +73,7 @@ export async function answerPress(
 
   try {
     if (!(await claim(interaction))) return;
-    const answer = await work(interaction).catch((error: unknown) => {
+    const answer = await work(interaction as Cached<T>).catch((error: unknown) => {
       reportError(error, "discord-bot role-buttons: press", { guildId });
       return PRESS_FAILED;
     });

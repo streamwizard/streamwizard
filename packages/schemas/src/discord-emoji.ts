@@ -23,3 +23,9 @@ export const discordEmojiSchema = z
 
 /** An emoji of a server can't be drawn outside Discord, so its name stands in for it. */
 export const emojiForDisplay = (emoji: string | null): string | null => emoji?.replace(/^<a?:(\w+):\d+>$/, ":$1:") || null;
+
+/** The emoji the way Discord's API takes it. */
+export function toDiscordEmoji(emoji: string): { id?: string; name: string; animated?: boolean } {
+  const [, animated, name, id] = /^<(a?):(\w+):(\d+)>$/.exec(emoji) ?? [];
+  return name && id ? { id, name, ...(animated && { animated: true }) } : { name: emoji };
+}

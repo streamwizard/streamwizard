@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight, Plus } from "lucide-react";
+import { ChevronDown, ChevronRight, Plus } from "lucide-react";
 import type { PresetSkeleton, VariableDefinition } from "@repo/discord-message";
 import { Badge } from "../ui/badge";
 import { cn } from "../../lib/utils";
@@ -27,6 +27,16 @@ function Skeleton({ kind }: { kind: PresetSkeleton }) {
         </div>
         <div className="flex h-4 w-1/3 items-center justify-center rounded bg-[#4e5058]">
           <div className={cn(bar, "w-1/2 text-white/70")} />
+        </div>
+      </div>
+    );
+  }
+  if (kind === "menu") {
+    return (
+      <div className="flex h-10 items-center rounded-md bg-muted px-2 text-muted-foreground">
+        <div className="flex h-5 w-full items-center justify-between rounded border px-1.5">
+          <div className={cn(bar, "w-1/2")} />
+          <ChevronDown className="size-2.5" />
         </div>
       </div>
     );
