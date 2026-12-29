@@ -66,6 +66,8 @@ function marked(field: FieldDef): unknown {
       return [{ id: "p1", name: `${mark}-a`, weight: 1 }, { id: "p2", name: `${mark}-b`, weight: 1 }];
     case "choices":
       return [`${mark}-1`, `${mark}-2`];
+    case "discord_answers":
+      return [{ text: `${mark}-1`, emoji: "🔥" }, { text: `${mark}-2`, emoji: `<:PRIVATE:${DISCORD_ID}>` }];
     case "schedule":
       return { days: [1], time: "20:00", timeZone: "PRIVATE/Zone" };
     case "discord_buttons":

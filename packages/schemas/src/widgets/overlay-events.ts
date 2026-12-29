@@ -67,6 +67,7 @@ export const OVERLAY_WIDGET_EVENTS: Readonly<Record<string, readonly string[]>> 
     "channel.prediction.lock",
     "channel.prediction.end",
   ],
+  queue_widget: ["streamwizard.viewer_queue"],
   ad_widget: ["channel.ad_break.begin"],
   uptime_widget: USER_STATE_EVENTS,
   credits_widget: USER_STATE_EVENTS,

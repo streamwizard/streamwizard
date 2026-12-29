@@ -46,6 +46,12 @@ export const alertConfig = {
   get streamwizardBotHealthUrl() {
     return optional("STREAMWIZARD_BOT_HEALTH_URL");
   },
+  /** Full /api/health URL of web-admin over the internal network. Its public
+   * address is only open to the team's own network, which alert-worker may not
+   * be on. Without this, probes.ts asks the public address. */
+  get webAdminHealthUrl() {
+    return optional("WEB_ADMIN_HEALTH_URL");
+  },
   /** Base URL of the self-hosted NetBird server. When set, its dashboard, MCP
    * endpoint, STUN port and certificate are probed (rule mesh.down). */
   get netbirdUrl() {

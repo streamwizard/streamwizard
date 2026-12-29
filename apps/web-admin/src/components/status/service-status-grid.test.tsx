@@ -5,6 +5,8 @@ import type { ProbeLatest } from "@repo/metrics";
 const metrics = await import("@repo/metrics");
 const latest = spyOn(metrics, "queryProbeLatest");
 const uptime = spyOn(metrics, "queryProbeUptime");
+const commits = spyOn(metrics, "queryProbeCommits");
+const lastUp = spyOn(metrics, "queryProbeLastUp");
 spyOn(console, "warn").mockImplementation(() => {});
 const { readServiceStatus } = await import("@/lib/status/service-status");
 const { serviceName, uptimeText } = await import("@/lib/status/status-model");
@@ -12,6 +14,7 @@ const { ServiceStatusGrid } = await import("./service-status-grid");
 afterAll(() => mock.restore());
 
 const NOW = Date.parse("2027-01-10T12:30:00Z");
+const COMMIT = "0123456789abcdef0123456789abcdef01234567";
 const check = (probe: string, ok: boolean, minutesAgo = 0): ProbeLatest => ({
   probe,
   ok,
@@ -23,6 +26,9 @@ const page = async () => renderToStaticMarkup(<ServiceStatusGrid initial={await 
 beforeEach(() => {
   latest.mockResolvedValue([check("site", true), check("rest-api", false), check("obs-node:box-1", true, 60)]);
   uptime.mockResolvedValue({ site: { share: 0.99996, parts: [1, 0.5, null] } });
+  commits.mockResolvedValue({ site: COMMIT });
+  lastUp.mockResolvedValue({ "rest-api": "2027-01-10T09:30:00Z" });
+  lastUp.mockClear();
 });
 
 test("a service that is down comes first, and one that isn't checked anymore is never up", async () => {
@@ -35,6 +41,27 @@ test("shows the state, the answer time and the uptime of every service", async (
   const html = await page();
   for (const text of ["Website", "42 ms", "99.99%", "Down", "box-1 (OBS)", "Unknown"]) expect(html).toContain(text);
   expect(html).not.toContain(">100%<");
+});
+
+test("shows the version of a service that says it, and since when one that is down isn't up", async () => {
+  const { services } = await readServiceStatus(NOW);
+  expect(services!.map(({ id, commit, lastUpAt }) => [id, commit, lastUpAt])).toEqual([
+    ["rest-api", null, "2027-01-10T09:30:00Z"],
+    ["obs-node:box-1", null, "2027-01-10T11:30:00.000Z"],
+    ["site", COMMIT, "2027-01-10T12:30:00.000Z"],
+  ]);
+  const html = await page();
+  expect(html).toContain(">0123456<");
+  expect(html.match(/Version/g)).toHaveLength(1);
+  expect(html.match(/Last up/g)).toHaveLength(2);
+  lastUp.mockResolvedValue({});
+  expect(await page()).toContain("Not up in the last 30 days");
+});
+
+test("doesn't read 30 days of checks when everything is up", async () => {
+  latest.mockResolvedValue([check("site", true)]);
+  await readServiceStatus(NOW);
+  expect(lastUp).not.toHaveBeenCalled();
 });
 
 test("without uptime a service has a dash, not 0% or 100%", async () => {

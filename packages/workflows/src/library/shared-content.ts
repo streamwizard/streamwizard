@@ -1,5 +1,7 @@
+import { toDiscordEmoji } from "@repo/schemas/discord-emoji";
 import { z } from "zod";
 import { type DiscordButton, readPing } from "../catalog/discord-fields";
+import type { DiscordPollAnswer } from "../catalog/discord-polls";
 import { getStep, productsFor } from "../catalog/registry";
 import { type FieldDef, type FieldInput, isFieldShown, type StepProduct } from "../catalog/types";
 import type { Audience } from "../audience/schema";
@@ -51,6 +53,8 @@ const HOW_TO_SHARE: Record<FieldInput, "share" | "leave_out" | "clean"> = {
   discord_channel: "clean",
   discord_user: "clean",
   discord_message: "clean",
+  discord_poll: "clean",
+  discord_answers: "clean",
   discord_ping: "clean",
   discord_server: "leave_out",
   discord_role: "leave_out",
@@ -151,9 +155,16 @@ function clean(field: FieldDef, value: unknown, hidden: ReadonlySet<string>): Cl
     case "discord_buttons":
       // An id is never shown, so nobody would see what the maker's says.
       return { value: (value as DiscordButton[]).map((button, i) => ({ ...button, id: `b${i + 1}` })), changed: false };
+    case "discord_answers": {
+      // An emoji of a server is the maker's own.
+      const answers = value as DiscordPollAnswer[];
+      const isOwn = (emoji: string) => toDiscordEmoji(emoji).id !== undefined;
+      return { value: answers.map((answer) => (isOwn(answer.emoji) ? { ...answer, emoji: "" } : answer)), changed: answers.some(({ emoji }) => isOwn(emoji)) };
+    }
     case "discord_channel":
     case "discord_user":
     case "discord_message":
+    case "discord_poll":
       // A value of the workflow works for anyone. An id is the maker's own.
       return onlyValuePath(String(value)) === null ? { changed: true } : { value, changed: false };
     case "discord_ping": {

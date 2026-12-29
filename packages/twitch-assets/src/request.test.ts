@@ -24,6 +24,10 @@ mock.module("@repo/supabase/queries/stream/credits", () => ({
   selectStreamPeakViewers: async () => null,
 }));
 
+let account: { data: { user_id: string } | null; error: Error | null };
+mock.module("@repo/supabase/queries/users/user", () => ({ getTwitchIntegrationByBroadcasterId: async () => account }));
+mock.module("@repo/supabase/queries/commands/viewer-queue", () => ({ getOverlayQueue: async (_client: unknown, userId: string) => ({ open: true, playing: [userId] }) }));
+
 const { answerSharedResource, isSharedResource } = await import("./request");
 
 const ask = (resource: string, query = "", options?: Parameters<typeof answerSharedResource>[3]) => {
@@ -87,5 +91,19 @@ describe("credits", () => {
     expect(await ask("credits", "stream=9")).toMatchObject({ cacheControl: "no-store" });
     pick = { stream_id: "10", is_live: false, started_at: null };
     expect(await ask("credits", "stream=10")).toMatchObject({ cacheControl: "private, max-age=300" });
+  });
+});
+
+describe("queue", () => {
+  test("is the queue of the broadcaster's own account, never cached", async () => {
+    account = { data: { user_id: "user-77" }, error: null };
+    expect(await ask("queue")).toEqual({ data: { open: true, playing: ["user-77"] }, cacheControl: "no-store" } as never);
+  });
+
+  test("is empty without an account, and an error when that can't be read", async () => {
+    account = { data: null, error: null };
+    expect(await ask("queue")).toMatchObject({ data: { open: false, playing: [], waiting: 0 } });
+    account = { data: null, error: new Error("down") };
+    expect(ask("queue")).rejects.toThrow("down");
   });
 });

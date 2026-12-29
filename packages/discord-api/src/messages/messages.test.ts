@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  endDiscordPoll,
   deleteDiscordChannelMessage,
   DiscordButtonStyle,
   DiscordComponentType,
@@ -103,5 +104,17 @@ describe("a direct message", () => {
     const error = await sendDiscordDirectMessage("2", { content: "hi" }).catch((e: unknown) => e);
     expect(error).toMatchObject({ kind: "not_allowed", code: DiscordErrorCode.CannotMessageUser });
     expect(String(error)).toContain("Couldn't send DM to 2: 403");
+  });
+});
+
+describe("ending a poll", () => {
+  test("asks Discord for that one, and a poll that was over already counts as ended", async () => {
+    discord.answer(200, { id: "5" });
+    await endDiscordPoll("4", "5");
+    expect(discord.last()).toMatchObject({ method: "POST", path: "/channels/4/polls/5/expire" });
+    discord.refuse(400, DiscordErrorCode.PollExpired);
+    await endDiscordPoll("4", "5");
+    discord.refuse(404, DiscordErrorCode.UnknownMessage);
+    expect(await endDiscordPoll("4", "5").catch((e: unknown) => e)).toMatchObject({ code: DiscordErrorCode.UnknownMessage });
   });
 });

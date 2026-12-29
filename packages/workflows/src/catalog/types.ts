@@ -50,6 +50,8 @@ export type FieldInput =
   | "discord_role" // a role of their servers, stored as its id
   | "discord_user" // a member of their server: an output with `discordPerson` as "{{ event.member.id }}", or a Discord account's id
   | "discord_message" // a message this workflow sent: an output with `discordMessage` as "{{ steps.n2.messageId }}"
+  | "discord_poll" // a Discord poll this workflow started: an output with `discordPoll`
+  | "discord_answers" // the answers of a Discord poll, each with an emoji (catalog/discord-polls.ts); FieldDef min/max is the count
   | "discord_ping" // who a Discord message pings (catalog/discord-fields.ts `readPing`)
   | "discord_buttons" // the buttons under a Discord message (catalog/discord-fields.ts)
   | "schedule" // "On a schedule": days, time and timezone in one value (schedule/schedule.ts)
@@ -145,6 +147,8 @@ export type OutputDef = {
   discordChannel?: string;
   /** The id of a Discord message the workflow sent itself, for "discord_message" fields. */
   discordMessage?: true;
+  /** Set next to `discordMessage` when that message is a poll, for "discord_poll" fields. */
+  discordPoll?: true;
   /** Somebody's name that stands on its own, without an id next to it: a shared check doesn't say who it compares with. */
   namesPerson?: true;
   /** Names something of the streamer's own account (their server, a channel, a role): a shared check doesn't say what it compares with. */

@@ -101,6 +101,8 @@ function world() {
     /** Threads by id, with the message they started at. */
     threads: [] as { id: string; parent: string; name: string; at: string | null; body: Record<string, unknown> }[],
     events: [] as Event[],
+    /** The messages whose poll is over. */
+    endedPolls: [] as string[],
   };
 }
 
@@ -147,6 +149,12 @@ export function fakeDiscord() {
         return Response.json({ id: sent.id });
       }
       const message = state.messages.find((m) => m.channel === id && m.id === partId);
+      if (part === "polls") {
+        if (!message) return gone(10008);
+        if (state.endedPolls.includes(partId)) return refuse(400, 520001);
+        state.endedPolls.push(partId);
+        return Response.json({ id: partId });
+      }
       if (!message) return gone(10008);
       if (deeper === "threads") {
         if (state.threads.some((t) => t.at === partId)) return refuse(400, 160004);
