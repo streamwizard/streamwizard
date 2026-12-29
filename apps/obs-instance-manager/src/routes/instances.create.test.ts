@@ -1,4 +1,5 @@
 import { test, expect, mock, beforeEach } from "bun:test";
+import { AxiosError, AxiosHeaders } from "axios";
 import { Hono } from "hono";
 
 // Import-time env requirements of the transitive module graph.
@@ -26,6 +27,13 @@ let secretsError: Error | null = null;
 let pullError: Error | null = null;
 let onPull: (() => void) | null = null;
 let failUpdates = false;
+let insertRefusal: number | null = null;
+
+/** What axios throws when rest-api answers with this status. */
+function refusal(status: number) {
+  const config = { headers: new AxiosHeaders() };
+  return new AxiosError(`Request failed with status code ${status}`, undefined, config, null, { status, statusText: "", headers: {}, config, data: {} });
+}
 
 class StreamKeyNotGrantedError extends Error {
   readonly code = "stream_key_not_granted";
@@ -44,6 +52,7 @@ mock.module("@/clients/streamwizard-api/instances", () => ({
   countActiveInstances: async () => 0,
   getInstanceByIdAdmin: async () => null,
   insertInstance: async (row: Record<string, unknown>, nodeToken: string | null) => {
+    if (insertRefusal) throw refusal(insertRefusal);
     calls.insert.push(row);
     calls.insertToken.push(nodeToken);
     return row;
@@ -175,6 +184,7 @@ beforeEach(() => {
   pullError = null;
   onPull = null;
   failUpdates = false;
+  insertRefusal = null;
   testUser++;
 });
 
@@ -254,4 +264,18 @@ test("the row can't be updated after the boot: the container is removed again", 
   expect(res.status).toBe(500);
   expect(calls.removed).toEqual(["container-1"]);
   expect(calls.lifecycle).toEqual(["starting", "error"]);
+});
+
+test("the plan has no instance left: 409 that says so, and nothing is provisioned", async () => {
+  insertRefusal = 409;
+  const res = await makeApp().request(createRequest());
+  expect(res.status).toBe(409);
+  expect(await res.json()).toEqual({ error: "You already have every Cloud OBS container your plan allows. Start the one you have, or delete it first." });
+  expect(calls.createContainer).toBe(0);
+  expect(calls.lifecycle).toEqual([]);
+});
+
+test("rest-api refuses the row for another reason: still a 500", async () => {
+  insertRefusal = 503;
+  expect((await makeApp().request(createRequest())).status).toBe(500);
 });
