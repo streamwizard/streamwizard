@@ -88,6 +88,13 @@ BEGIN
     VALUES (v_id, right(g, 9), 'Viewer', 'Hello', now());
 
   -- The tables that belong to a discord_servers row.
+  INSERT INTO public.discord_analytics_channels (guild_id, channel_id, counted) VALUES (g, '1', true);
+  INSERT INTO public.discord_analytics_hours (guild_id, hour_at) VALUES (g, now());
+  INSERT INTO public.discord_analytics_days (guild_id, day) VALUES (g, '2026-01-01');
+  INSERT INTO public.discord_analytics_emoji_days (guild_id, day, emoji) VALUES (g, '2027-01-01', '👍');
+  INSERT INTO public.discord_analytics_history (guild_id, from_at, until_at) VALUES (g, now(), now());
+  INSERT INTO public.discord_analytics_channel_days (guild_id, day, channel_id) VALUES (g, '2026-01-01', '1');
+  INSERT INTO public.discord_analytics_streams (guild_id, stream_id, started_at, ended_at) VALUES (g, '1', now(), now());
   INSERT INTO public.discord_server_problems (guild_id, feature, code) VALUES (g, 'alerts', 'missing_access');
   INSERT INTO public.discord_alert_targets (guild_id, broadcaster_id, broadcaster_login, broadcaster_name, channel_id)
     VALUES (g, '1', 'a', 'A', '1') RETURNING id INTO v_id;

@@ -22,6 +22,9 @@ export const DISCORD_SERVER_SWITCHES = [
   "stats",
   "voice",
   "invites",
+  "analytics",
+  "analytics_members",
+  "analytics_leaderboard",
 ] as const;
 export type DiscordServerSwitch = (typeof DISCORD_SERVER_SWITCHES)[number];
 /** Tickets have their switch in the ticket settings. */
