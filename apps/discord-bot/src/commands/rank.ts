@@ -3,6 +3,8 @@ import { supabase } from "@repo/supabase";
 import { getUserRank, getUserTotals } from "@repo/supabase/queries/discord/activity";
 import type { Command } from "../types/discord";
 import { formatDuration, formatNumber, resolveTimeframe, TIMEFRAME_CHOICES, type Timeframe } from "@/lib/activity/activity-format";
+import { ownRankCommand, showOwnRank } from "@/modules/analytics/member-commands";
+import { getServerAccess } from "@/modules/servers/access";
 
 export default {
   data: new SlashCommandBuilder()
@@ -13,10 +15,15 @@ export default {
     .addStringOption((opt) =>
       opt.setName("timeframe").setDescription("Time window (defaults to last 30 days)").addChoices(...TIMEFRAME_CHOICES)
     ),
+  dataForStreamers: ownRankCommand,
   async execute(interaction) {
     if (!interaction.guildId) {
       await interaction.reply({ content: "This command only works in a server.", flags: MessageFlags.Ephemeral });
       return;
+    }
+    if (interaction.inCachedGuild()) {
+      const access = await getServerAccess(interaction.guildId);
+      if (access.kind === "active") return showOwnRank(interaction, access);
     }
 
     const target = interaction.options.getUser("user") ?? interaction.user;

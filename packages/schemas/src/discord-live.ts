@@ -11,3 +11,10 @@ export const DISCORD_SERVER_CHANGED_EVENT = "streamwizard.discord_server_changed
 
 export const discordServerChangedSchema = z.object({ guild_id: snowflakeSchema });
 export type DiscordServerChanged = z.infer<typeof discordServerChangedSchema>;
+
+/**
+ * The bot saved something that happened in a streamer's Discord server: messages,
+ * joins, time in voice. Same payload and the same room. It says nothing about
+ * what: the dashboard reads today's totals again.
+ */
+export const DISCORD_ACTIVITY_EVENT = "streamwizard.discord_activity";

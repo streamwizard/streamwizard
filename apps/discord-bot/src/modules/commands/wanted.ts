@@ -3,7 +3,7 @@ import { FEATURES } from "@/modules/features";
 import { slashCommandsOf } from "@/modules/chat-commands/lookup";
 import type { ServerAccess } from "@/modules/servers/access";
 import { worksIn } from "@/modules/servers/feature";
-import type { AnyCommand } from "@/types/discord";
+import { type AnyCommand, isContextMenuCommand } from "@/types/discord";
 import { plainCommand, type PlainCommand } from "./plain-command";
 import { workflowCommands } from "./workflow-commands";
 
@@ -23,9 +23,10 @@ function showsCommand(access: ServerAccess, name: string): boolean {
 export async function wantedCommands(client: Client, guildId: string, access: ServerAccess): Promise<PlainCommand[]> {
   const ours = [...client.commands.values()];
   const wanted = new Map<string, PlainCommand>();
-  for (const { data } of ours) {
-    if (!showsCommand(access, data.name)) continue;
-    const command = plainCommand(data.toJSON());
+  for (const ourCommand of ours) {
+    if (!showsCommand(access, ourCommand.data.name)) continue;
+    const forStreamers = access.kind !== "own" && !isContextMenuCommand(ourCommand) ? ourCommand.dataForStreamers : undefined;
+    const command = plainCommand((forStreamers ?? ourCommand.data).toJSON());
     wanted.set(command.key, command);
   }
   if (access.kind !== "active") return [...wanted.values()];
