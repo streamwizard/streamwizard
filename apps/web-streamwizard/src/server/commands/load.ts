@@ -1,0 +1,124 @@
+import "server-only";
+
+import { BUILTIN_IDS } from "@repo/commands/builtins";
+import { type Command, commandFromRow, type CommandSettings, commandsFromRows, defaultCommand, type StartedWorkflow } from "@repo/commands/schema";
+import { type NoSlash, slashCommands } from "@repo/commands/slash";
+import { supabaseAdmin } from "@repo/supabase/next/admin";
+import { type CommandWorkflow, listChatCommands, listCommandWorkflows } from "@repo/supabase/queries/commands/chat-commands";
+import { getDiscordLimitsForUser } from "@repo/supabase/queries/discord/servers/limits";
+import { getTwitchScopes } from "@repo/supabase/queries/twitch/scopes";
+import { getUserStates } from "@repo/supabase/queries/users/user-states";
+import { selectViewerStateDefinitions } from "@repo/supabase/queries/users/viewer-states";
+import type { KnownValues } from "@repo/workflows/definition/saved-values";
+import { READY_MADE, READY_MADE_IDS, type ReadyMadeId } from "@repo/workflows/templates/ready-made";
+import type { AuthContext } from "@/lib/auth";
+import { valueKind, viewerKind } from "@/lib/values/kind";
+import type { DiscordOptions } from "@/lib/workflows/discord-choices";
+import { loadStepProducts } from "@/lib/workflows/limits";
+import { loadDiscordOptions } from "@/server/workflows/discord-options";
+import { listWorkflowCommands, type WorkflowCommand } from "./names";
+import { templateCommand } from "./save";
+
+/** A command in the list. `id` null: a ready-made command nobody changed or switched on. */
+export type CommandItem = {
+  id: string | null;
+  command: CommandSettings;
+  /** The workflow it starts. Null when it only answers, and when that one was deleted. */
+  workflow: StartedWorkflow | null;
+  /** Why it has no "/" in Discord. Null when it has, or isn't there. */
+  noSlash: NoSlash | null;
+  /** For a ready-made one that is a workflow: which, and what it does in one line. */
+  readyMade: { id: ReadyMadeId; description: string } | null;
+};
+
+/** One the streamer made, for the builder of the workflow it starts. */
+export type StartingCommand = Pick<CommandItem, "command" | "workflow"> & { id: string };
+
+export type CommandsPageData = {
+  own: CommandItem[];
+  defaults: CommandItem[];
+  /** Saved, but its settings don't fit any more, so the bots skip it. */
+  broken: { id: string; name: string }[];
+  workflows: WorkflowCommand[];
+  /** The workflows a command can start. */
+  startable: CommandWorkflow[];
+  /** "none": this account can't have the bot yet. "add": it isn't in a server yet. */
+  bot: "none" | "add" | "ready";
+  discord: DiscordOptions;
+  maxSlash: number;
+  values: KnownValues;
+  /** What the streamer allowed at Twitch. Null when we don't know. */
+  granted: string[] | null;
+};
+
+/** Whether commands can work in the streamer's Discord. */
+export function botState(products: readonly string[], discord: DiscordOptions): CommandsPageData["bot"] {
+  if (!products.includes("discord_bot")) return "none";
+  return discord.servers?.length === 0 ? "add" : "ready";
+}
+
+export async function loadStartingCommands({ supabase, user }: AuthContext, workflowId: string): Promise<StartingCommand[]> {
+  const commands = commandsFromRows(await listChatCommands(supabase, user.id));
+  return commands.filter((command) => command.workflowId === workflowId).map(({ id, workflow, ...command }) => ({ id, command, workflow }));
+}
+
+async function loadValues({ supabase, user }: AuthContext): Promise<KnownValues> {
+  const [channel, viewer] = await Promise.all([getUserStates(supabase, user.id), selectViewerStateDefinitions(supabase, user.id)]);
+  return {
+    // sys.* is the server's own, and a widget's object means nothing in a chat message.
+    channel: Object.entries(channel)
+      .filter(([key, value]) => !key.startsWith("sys.") && (value === null || typeof value !== "object"))
+      .map(([key, value]) => ({ key, type: valueKind(value) })),
+    viewer: viewer.map(({ key, label, value_type }) => ({ key, label, type: viewerKind(value_type) })),
+  };
+}
+
+export async function loadCommandsPage(ctx: AuthContext): Promise<CommandsPageData> {
+  const products = await loadStepProducts(ctx.user.id);
+  const [rows, workflows, discord, limits, values, granted, startable] = await Promise.all([
+    listChatCommands(ctx.supabase, ctx.user.id),
+    listWorkflowCommands(ctx),
+    loadDiscordOptions(ctx.user.id, products),
+    getDiscordLimitsForUser(supabaseAdmin, ctx.user.id),
+    loadValues(ctx),
+    getTwitchScopes(ctx.supabase),
+    listCommandWorkflows(ctx.supabase, ctx.user.id),
+  ]);
+
+  const commands: Command[] = [];
+  const broken: typeof rows = [];
+  for (const row of rows) {
+    const command = commandFromRow(row);
+    if (command) commands.push(command);
+    else broken.push(row);
+  }
+  const inDiscord = workflows.filter(({ platform }) => platform === "discord").map(({ name }) => name);
+  const { without } = slashCommands(commands, { taken: new Set(inDiscord), room: Math.max(0, limits.max_commands - inDiscord.length) });
+  const itemOf = ({ id, workflow, ...command }: Command): CommandItem => ({ id, command, workflow, noSlash: without.get(id) ?? null, readyMade: null });
+  const readyMade = READY_MADE_IDS.filter((id) => !broken.some(({ workflow }) => workflow?.readyMade === id)).map((id): CommandItem => {
+    const { command, description } = READY_MADE[id];
+    const saved = commands.find(({ workflow }) => workflow?.readyMade === id);
+    const item = saved ? itemOf(saved) : { id: null, command: templateCommand(command, null), workflow: null, noSlash: null };
+    return { ...item, readyMade: { id, description } };
+  });
+  const isReadyMade = new Set(readyMade.map(({ id }) => id));
+
+  return {
+    own: commands.filter(({ id, builtin }) => builtin === null && !isReadyMade.has(id)).map(itemOf),
+    defaults: [
+      ...BUILTIN_IDS.filter((id) => !broken.some(({ builtin }) => builtin === id)).map((id): CommandItem => {
+        const saved = commands.find(({ builtin }) => builtin === id);
+        return saved ? itemOf(saved) : { id: null, command: defaultCommand(id), workflow: null, noSlash: null, readyMade: null };
+      }),
+      ...readyMade,
+    ],
+    broken: broken.map(({ id, names }) => ({ id, name: names[0] ?? "" })),
+    workflows,
+    startable,
+    bot: botState(products, discord),
+    discord,
+    maxSlash: limits.max_commands,
+    values,
+    granted,
+  };
+}

@@ -6,13 +6,13 @@ import { nextNodeId } from "@repo/workflows/definition/graph";
 import type { RunCounts, SkippedRunReason } from "@/modules/counts/counts";
 import type { CheckedDefinition } from "@/modules/definitions/checked";
 import { type EventJob, eventJobId, MAX_CHAIN_DEPTH, type StepJob, stepJobId } from "@repo/workflows/queues";
-import { eventActor } from "@repo/workflows/events/person";
+import { eventActor, eventChatMessage } from "@repo/workflows/events/person";
 import type { NeutralEvent } from "@repo/workflows/events/types";
 import type { WorkflowRunMessage } from "@repo/workflows/messages";
 import type { ActiveWorkflowTrigger } from "@repo/supabase/queries/workflows/triggers";
 import type { Json } from "@repo/supabase";
 import { type RunBudget, runBudget } from "@/modules/limits/rate";
-import { onlyWhileLive, triggerMatches, usageRules } from "./match";
+import { commandCooldown, onlyWhileLive, triggerMatches, usageRules } from "./match";
 
 /**
  * Turns one neutral event into runs: finds the streamer's switched-on
@@ -50,8 +50,8 @@ type IntakeDeps = {
   /** The revision, validated against the owner's plan (definitions/checked), or null when it's gone. */
   definition(workflowId: string, version: number, userId: string): Promise<CheckedDefinition | null>;
   audienceLookups(broadcasterId: string): AudienceLookups;
-  /** False while the cooldown runs, except for the event that started it (a retry). */
-  passCooldown(workflowId: string, chatterId: string | null, cooldown: Cooldown, eventId: string): Promise<boolean>;
+  /** False while the cooldown runs, except for the event that started it (a retry). `ofWhat` is what the cooldown belongs to: a workflow, or one command of it. */
+  passCooldown(ofWhat: string, chatterId: string | null, cooldown: Cooldown, eventId: string): Promise<boolean>;
   /** Whether the user has a paid product now ("cloud_obs"). */
   hasProduct(userId: string, product: string): Promise<boolean>;
   /** Whether a Twitch channel is live now. */
@@ -95,7 +95,8 @@ const TOO_MANY: Record<RunBudget, (max: number) => string> = {
 
 /** A message our bot sent: said in chat, or held by AutoMod before it got there. */
 function isBotMessage(event: NeutralEvent): boolean {
-  return (event.type === "stream.chat_message" || event.type === "stream.automod_hold") && event.data.user.id === STREAMWIZARD_BOT_USER_ID;
+  const chatterId = event.type === "stream.automod_hold" ? event.data.user.id : eventChatMessage(event)?.chatterId;
+  return chatterId === STREAMWIZARD_BOT_USER_ID;
 }
 
 export function createIntake(deps: IntakeDeps) {
@@ -120,15 +121,19 @@ export function createIntake(deps: IntakeDeps) {
     return job.workflowId ? all.filter((t) => t.workflow_id === job.workflowId) : all;
   }
 
-  /** "Who can use this?" in chat, and the cooldown of chat, a slash command or a button. */
+  /** "Who can use this?" in chat, and the cooldown of chat, a command or a button. */
   async function mayUse({ event }: EventJob, trigger: ActiveWorkflowTrigger): Promise<boolean> {
+    const actorId = eventActor(event)?.id ?? null;
+    const used = commandCooldown(event, now());
+    // Two commands can start one workflow, each with its own cooldown.
+    if (used) return deps.passCooldown(`${trigger.workflow_id}:${used.commandId}`, actorId, used.cooldown, eventJobId(event));
     const rules = usageRules(trigger, event);
     if (!rules) return true;
     if (rules.who && event.type === "stream.chat_message") {
       const decision = await checkAudience(rules.who, event, deps.audienceLookups(event.broadcasterId));
       if (!decision.allowed) return false;
     }
-    return deps.passCooldown(trigger.workflow_id, eventActor(event)?.id ?? null, rules.cooldown, eventJobId(event));
+    return deps.passCooldown(trigger.workflow_id, actorId, rules.cooldown, eventJobId(event));
   }
 
   /** What the trigger needs besides the event itself: its paid product, being live, and who may use it how often. Not checked for a test run. */
@@ -154,7 +159,8 @@ export function createIntake(deps: IntakeDeps) {
     // The bot's are known by who sent them: its message can get here before
     // the step that sent it has stored the id. The broadcaster also types, so
     // only the messages a step sent as them count as ours.
-    if (isBotMessage(event) || (event.type === "stream.chat_message" && (await deps.isOwnMessage(event.data.messageId)))) {
+    const message = eventChatMessage(event);
+    if (isBotMessage(event) || (message && (await deps.isOwnMessage(message.id)))) {
       return { ...result, ignored: "own_message" };
     }
 
@@ -168,11 +174,11 @@ export function createIntake(deps: IntakeDeps) {
     if (triggers.length === 0) return result;
 
     const depth =
-      event.type === "stream.chat_message" && !job.test
-        ? Math.min(10, await deps.chainDepthFor(event.broadcasterId, event.data.user.id, job.chainDepth))
+      message && !job.test
+        ? Math.min(10, await deps.chainDepthFor(event.broadcasterId, message.chatterId, job.chainDepth))
         : job.chainDepth;
     const maxPerMinute = await deps.maxRunsPerMinute(job.userId);
-    const budget = runBudget(event.type);
+    const budget = runBudget(event);
     const eventId = eventJobId(event);
 
     const late = now() - Date.parse(event.occurredAt) > MAX_EVENT_AGE_MS;

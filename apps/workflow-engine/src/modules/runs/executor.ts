@@ -9,9 +9,9 @@ import { stateKeysUsed } from "@repo/workflows/variables/state-paths";
 import { readStateValues } from "@repo/workflows/variables/state-values";
 import { variablesUsed } from "@repo/workflows/definition/validate";
 import { testChanges } from "@repo/workflows/definition/value-update";
-import { eventPerson } from "@repo/workflows/events/person";
+import { eventChatMessage, eventPerson } from "@repo/workflows/events/person";
 import type { Json } from "@repo/supabase";
-import { branchesOf, END_STEP, findNode, nextNodeId } from "@repo/workflows/definition/graph";
+import { branchesOf, END_STEP, findNode, nextNodeId, workedWay } from "@repo/workflows/definition/graph";
 import type { CheckedDefinition } from "@/modules/definitions/checked";
 import { type EdgeKind, isEdgeKind, type WorkflowNode } from "@repo/workflows/definition/schema";
 import { workflowTimeZone } from "@repo/workflows/definition/time-zone";
@@ -392,7 +392,7 @@ export function createExecutor(deps: ExecutorDeps) {
     // Not the other way: a test leaves it out, it didn't go wrong.
     if (job.test && step.kind === "action" && step.skippedInTest) {
       await log("skipped", step.skippedInTest);
-      return advance(job, nextNodeId(definition, node.id, "next"), withEmptyOutputs(job.outputs, node, step));
+      return advance(job, nextNodeId(definition, node.id, workedWay(node)), withEmptyOutputs(job.outputs, node, step));
     }
 
     // A retry after the handler already ran (the bookkeeping below failed) reuses its result.
@@ -416,9 +416,9 @@ export function createExecutor(deps: ExecutorDeps) {
             idempotencyKey: `${job.runId}:${job.seq - job.tries}`,
             test: job.test,
             chainDepth: job.chainDepth,
-            chatterId: job.event.type === "stream.chat_message" ? job.event.data.user.id : null,
+            chatterId: eventChatMessage(job.event)?.chatterId ?? null,
             person: eventPerson(job.event),
-            eventServerId: "server" in job.event.data ? job.event.data.server.id : null,
+            eventServerId: "server" in job.event.data ? (job.event.data.server?.id ?? null) : null,
           },
           services,
         }));
@@ -447,7 +447,7 @@ export function createExecutor(deps: ExecutorDeps) {
     }
     await log("ok", result.message ?? step.label, undefined, result.outputs);
     const outputs = result.outputs ? { ...job.outputs, [node.id]: result.outputs } : job.outputs;
-    return advance(job, nextNodeId(definition, node.id, "next"), outputs);
+    return advance(job, nextNodeId(definition, node.id, result.way ?? "next"), outputs);
   }
 
   /** Ends the run of a job that won't be tried again. */

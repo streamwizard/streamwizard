@@ -1,5 +1,6 @@
 import type { ChatInputCommandInteraction, RESTPostAPIApplicationCommandsJSONBody } from "discord.js";
 import { MessageFlags } from "discord.js";
+import type { SlashRoom } from "@repo/commands/slash";
 import { COMMAND_TEXT_OPTION, commandReply, toDiscordCommand } from "@repo/workflows/catalog/discord-command";
 import { commandUsed } from "@repo/workflows/events/discord";
 import { COMMAND_TEXT_MAX } from "@repo/workflows/events/types";
@@ -18,7 +19,7 @@ type CommandTrigger = TriggerOf<typeof COMMAND>;
 
 /** The command was in Discord's list a moment ago, but its workflow was switched off, or is over the limit of the plan. */
 export const NOT_ON = "This command isn't switched on right now.";
-const TOO_MANY = "That's a lot at once. Try again in a minute.";
+export const TOO_MANY = "That's a lot at once. Try again in a minute.";
 
 /**
  * A server's commands by name. Two workflows can get one name when both are
@@ -39,6 +40,15 @@ export async function discordCommandsOf(guildId: string): Promise<RESTPostAPIApp
   const server = workflowServer(guildId, await getServerAccess(guildId));
   if (!server) return [];
   return [...commandsIn(server, await freshTriggers()).values()].map(({ config }) => toDiscordCommand(config, COMMAND_TEXT_MAX));
+}
+
+/** What the slash commands of workflows leave for the streamer's other ones, in this server. Throws when they can't be read. */
+export async function roomBesideWorkflows(guildId: string, maxCommands: number): Promise<SlashRoom> {
+  const server = workflowServer(guildId, await getServerAccess(guildId));
+  if (!server) return { taken: new Set(), room: maxCommands };
+  const triggers = await freshTriggers();
+  const used = (triggers.get(server.userId) ?? []).filter(({ type }) => type === COMMAND).length;
+  return { taken: new Set(commandsIn(server, triggers).keys()), room: Math.max(0, maxCommands - used) };
 }
 
 /** Somebody used a slash command that isn't one of our own. They get their answer first, whatever happens to the workflow. */

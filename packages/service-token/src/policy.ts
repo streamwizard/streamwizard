@@ -79,7 +79,8 @@ export const SERVICE_POLICY = {
   // Both auto switchers sign with this name: the old TypeScript switcher and its
   // successor, the only one that calls rest-api.
   "obs-auto-switcher": ["consumer", "bot", "auto-switcher"],
-  "streamwizard-bot": ["bot"],
+  // The consumer feed says that a streamer's commands changed.
+  "streamwizard-bot": ["bot", "consumer"],
   // Overlay commands and run progress into a user's room; the consumer feed
   // carries the dashboard's "Try it" and "workflow changed" messages.
   "workflow-engine": ["broadcast", "consumer"],

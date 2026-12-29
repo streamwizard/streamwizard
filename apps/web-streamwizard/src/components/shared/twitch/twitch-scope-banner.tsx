@@ -24,6 +24,10 @@ export const TWITCH_SCOPE_COPY: Record<TwitchScopeFeature, { title: string; body
     title: "The new mod alert needs one more Twitch permission",
     body: "Twitch only tells StreamWizard who your mods are with your say-so. It is read only: StreamWizard never adds or removes a mod.",
   },
+  role_editors: {
+    title: "Editors need one more Twitch permission",
+    body: "Twitch only tells StreamWizard who your editors are with your say-so. It is read only: StreamWizard never adds or removes an editor.",
+  },
   workflow_polls: {
     title: "Polls need one more Twitch permission",
     body: "A workflow can only start a poll on your channel with your say-so. StreamWizard only starts the polls your workflows set up.",

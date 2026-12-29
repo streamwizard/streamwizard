@@ -1,7 +1,7 @@
 import { getStep } from "@repo/workflows/catalog/registry";
 import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
 import { GLOBAL_CATEGORY_LABELS, listVariables, type WorkflowVariable } from "@repo/workflows/definition/variables";
-import { joinTemplate, parseTemplate } from "@/components/workflows/builder/settings/template-segments";
+import { joinTemplate, parseTemplate } from "@/components/shared/fields/template-segments";
 import { stepSummary } from "@/components/workflows/step-summary";
 
 /**

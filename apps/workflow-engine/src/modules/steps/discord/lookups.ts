@@ -27,7 +27,7 @@ export const lookupTwitchHandler = defineDiscordHandler(discordLookupTwitch, LOO
   const discordUserId = stepMemberId(config.memberId, scope);
   if (!discordUserId) return NOBODY;
   const viewer = await discord.linkedViewer(ctx.userId, { discordUserId });
-  if (!viewer) return notLinked({ id: "", name: "", accountAgeDays: 0, follows: false, followDays: 0, subTier: "", isSubscriber: false });
+  if (!viewer) return notLinked({ id: "", name: "", accountAge: "", accountAgeDays: 0, follows: false, followTime: "", followDays: 0, subTier: "", isSubscriber: false });
   const facts = await lookUpViewer(viewer.twitch_user_id, ctx.broadcasterId, services);
   return "ok" in facts ? { ...facts, outputs: { ...facts.outputs, linked: true } } : facts;
 });

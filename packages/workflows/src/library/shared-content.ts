@@ -78,7 +78,7 @@ function namesSomeone(field: FieldDef, value: unknown): boolean {
 function privatePaths(def: WorkflowDefinition): Set<string> {
   const paths = new Set<string>();
   for (const variable of listVariables(def)) {
-    if (variable.ownAccount) paths.add(variable.path);
+    if (variable.ownAccount || variable.namesPerson) paths.add(variable.path);
     if (!variable.person && !variable.discordPerson) continue;
     const prefix = variable.path.replace(/id$/, "");
     for (const key of ["id", "name", "login"]) paths.add(`${prefix}${key}`);

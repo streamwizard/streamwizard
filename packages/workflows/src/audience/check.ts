@@ -15,6 +15,8 @@ export type AudienceLookups = {
   followedAt(userId: string): Promise<Date | null>;
   /** The chatter's sub tier, or null when they aren't subscribed. */
   subTier(userId: string): Promise<SubTier | null>;
+  /** Whether they are an editor of the channel. Editors have no badge in chat. */
+  isEditor(userId: string): Promise<boolean>;
 };
 
 export type AudienceDecision = { allowed: true } | { allowed: false; reason: string };
@@ -40,6 +42,13 @@ function badgeFacts(badges: ChatEvent["data"]["badges"]): BadgeFacts {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** A tier Twitch named is the one the rule asks for, or higher. Null: not subscribed. */
+export const hasSubTier = (rule: Pick<Audience, "minSubTier">, tier: SubTier | null): boolean => tier !== null && Number(tier) >= Number(rule.minSubTier);
+
+/** Null: doesn't follow. */
+export const hasFollowedLongEnough = (rule: Pick<Audience, "minFollowDays">, followedAt: Date | null, now: number): boolean =>
+  followedAt !== null && now - followedAt.getTime() >= rule.minFollowDays * DAY_MS;
+
 async function roleMatches(
   role: Audience["roles"][number],
   rule: Audience,
@@ -58,6 +67,8 @@ async function roleMatches(
       return facts.sets.has("moderator") || facts.sets.has("lead_moderator");
     case "lead_moderator":
       return facts.sets.has("lead_moderator");
+    case "editor":
+      return lookups.isEditor(userId);
     case "vip":
       return facts.sets.has("vip");
     case "founder":
@@ -69,15 +80,28 @@ async function roleMatches(
       if (!facts.sets.has("subscriber") && !facts.sets.has("founder")) return false;
       if (facts.subMonths < rule.minSubMonths) return false;
       if (rule.minSubTier === "1") return true;
-      const tier = facts.badgeTier ?? (await lookups.subTier(userId));
-      return tier !== null && Number(tier) >= Number(rule.minSubTier);
+      return hasSubTier(rule, facts.badgeTier ?? (await lookups.subTier(userId)));
     }
-    case "follower": {
-      const followedAt = await lookups.followedAt(userId);
-      if (!followedAt) return false;
-      return now - followedAt.getTime() >= rule.minFollowDays * DAY_MS;
+    case "follower":
+      return hasFollowedLongEnough(rule, await lookups.followedAt(userId), now);
+  }
+}
+
+/**
+ * Whether one of the checks says yes. One that fails, like a role we may not
+ * look up yet, only counts when no other says yes: a failure is never a no.
+ */
+export async function anyMatches<T>(items: readonly T[], matches: (item: T) => Promise<boolean>): Promise<boolean> {
+  let failed: { error: unknown } | null = null;
+  for (const item of items) {
+    try {
+      if (await matches(item)) return true;
+    } catch (error) {
+      failed ??= { error };
     }
   }
+  if (failed) throw failed.error;
+  return false;
 }
 
 // Cheap badge checks first, Helix-backed ones last.
@@ -91,6 +115,7 @@ const ROLE_ORDER: Record<Audience["roles"][number], number> = {
   artist: 6,
   subscriber: 7,
   follower: 8,
+  editor: 9,
 };
 
 export async function checkAudience(
@@ -107,8 +132,6 @@ export async function checkAudience(
 
   const facts = badgeFacts(event.data.badges);
   const roles = [...rule.roles].sort((a, b) => ROLE_ORDER[a] - ROLE_ORDER[b]);
-  for (const role of roles) {
-    if (await roleMatches(role, rule, event, facts, lookups, now)) return { allowed: true };
-  }
+  if (await anyMatches(roles, (role) => roleMatches(role, rule, event, facts, lookups, now))) return { allowed: true };
   return { allowed: false, reason: "This person isn't in the group allowed to use it." };
 }

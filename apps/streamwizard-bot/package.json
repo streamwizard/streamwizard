@@ -11,6 +11,7 @@
     "test": "bun test --isolate"
   },
   "dependencies": {
+    "@repo/commands": "workspace:*",
     "@repo/logger": "workspace:*",
     "@repo/metrics": "workspace:*",
     "@repo/posthog": "workspace:*",
@@ -29,7 +30,6 @@
     "@repo/ws-client": "workspace:*",
     "@sentry/bun": "^10.78.2",
     "bullmq": "^6.7.15",
-    "date-fns": "^4.1.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

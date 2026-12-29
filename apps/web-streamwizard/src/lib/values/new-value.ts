@@ -3,6 +3,7 @@ import "server-only";
 import { newValueSchema } from "@/schemas/values";
 import { zodErrorMessage } from "@/lib/action-error";
 import { tryAuthContext } from "@/lib/auth";
+import { isFull } from "@/lib/database-limit";
 
 export const SIGNED_OUT = "Your session ran out. Refresh the page and sign in again.";
 
@@ -13,12 +14,6 @@ export type NewValueResult = { key: string | null; existed?: boolean; error: str
 
 /** How many a streamer can have; the database holds them to it. */
 export const VALUE_LIMITS = { channel: 200, viewer: 20 } as const;
-
-/** The database refused a new value because the list is full (enforce_*_state_key_cap). */
-export function isFull(error: unknown): boolean {
-  const { code, message } = (error ?? {}) as { code?: string; message?: string };
-  return code === "23514" && message?.includes("limit") === true;
-}
 
 /** Why a value couldn't be made. */
 export function newValueError(error: unknown, limit: number): string {

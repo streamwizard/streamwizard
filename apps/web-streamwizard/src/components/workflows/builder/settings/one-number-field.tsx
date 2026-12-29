@@ -8,8 +8,8 @@ import { groupedValueOptions } from "@/lib/workflows/value-groups";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { useBuilderOptions } from "../builder-options";
 import { stepNumber, typedNumber } from "./number-step";
-import { OptionPicker } from "./option-picker";
-import { singleValuePath, valueToken } from "./template-segments";
+import { OptionPicker } from "@/components/shared/fields/option-picker";
+import { singleValuePath, valueToken } from "@/components/shared/fields/template-segments";
 
 type OneNumberFieldProps = {
   id: string;

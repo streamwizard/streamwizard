@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { STREAMWIZARD_BOT_USER_ID } from "@repo/twitch-api";
 import { cameraLost } from "@repo/workflows/catalog/camera";
+import { commandUsed } from "@repo/workflows/catalog/command";
 import { discordCommandUsed } from "@repo/workflows/catalog/discord-triggers";
 import { twitchAutoModHoldTrigger } from "@repo/workflows/catalog/twitch-automod";
 import { twitchChatMessage, twitchFollow, twitchRaid } from "@repo/workflows/catalog/twitch";
@@ -88,6 +89,8 @@ function harness(opts: Opts = {}) {
         ? [{ workflow_id: WF, trigger_type: "camera.lost", config: opts.cameraConfig ?? {}, version: 3 }]
         : type === "discord.command_used"
         ? [{ workflow_id: WF, trigger_type: type, config: { commandName: "vote", description: "Vote", cooldown: opts.commandCooldown ?? {} }, version: 3 }]
+        : type === "command.used"
+        ? [{ workflow_id: WF, trigger_type: type, config: {}, version: 3 }]
         : type === "stream.raid" || type === "stream.chat_message"
         ? [
             {
@@ -110,6 +113,7 @@ function harness(opts: Opts = {}) {
         return null;
       },
       subTier: async () => null,
+      isEditor: async () => false,
     }),
     passCooldown: opts.limits?.passCooldown ?? (async () => opts.cooldownOpen ?? true),
     definition: async () => (opts.gone ? null : opts.invalid ? { ok: false, problem: opts.invalid } : { ok: true, definition: raidFlow }),
@@ -214,6 +218,17 @@ describe("intake", () => {
     expect([await use("c1", "200000000000000003"), await use("c2", "200000000000000003"), await use("c3", "200000000000000004")]).toEqual([1, 0, 1]);
   });
 
+  test("a command's long cooldown holds after the bot forgot it, for that command and that person", async () => {
+    const h = harness({ limits: createRateLimits(memoryStore()), maxPerMinute: 30 });
+    const sample = commandUsed.sample as NeutralEventOf<"command.used">;
+    const use = async (id: string, userId: string, commandId = "a") => {
+      const cooldown = { commandId, globalSeconds: 0, userSeconds: 43_200 };
+      const data = { ...sample.data, workflowId: WF, user: { ...sample.data.user!, id: userId }, messageId: id, cooldown };
+      return (await h.intake.handle({ ...raidJob, event: { ...sample, id, data } })).started.length;
+    };
+    expect([await use("c1", "7"), await use("c2", "7"), await use("c3", "8"), await use("c4", "7", "b")]).toEqual([1, 0, 1, 1]);
+  });
+
   test("loop guard: our own chat messages are ignored", async () => {
     const own = harness({ own: true });
     expect((await own.intake.handle({ ...raidJob, event: twitchChatMessage.sample })).ignored).toBe("own_message");
@@ -244,6 +259,16 @@ describe("intake", () => {
     expect((await deep.intake.handle(chatJob)).skipped).toEqual([{ workflowId: WF, reason: "chain_too_deep" }]);
     expect(deep.runs[0]?.finished).toEqual({ status: "skipped", error: "Skipped: this looked like a loop between chat bots." });
     expect(deep.queued).toEqual([]);
+  });
+
+  test("loop guard: a command on Twitch counts as the chat message it was typed in, one in Discord doesn't", async () => {
+    const used = commandUsed.sample as NeutralEventOf<"command.used">;
+    const job = (patch: Partial<typeof used.data> = {}) => ({ ...raidJob, event: { ...used, data: { ...used.data, workflowId: WF, ...patch } } });
+    expect((await harness({ own: true }).intake.handle(job())).ignored).toBe("own_message");
+    expect((await harness({ lastSendDepth: 3 }).intake.handle(job())).skipped).toEqual([{ workflowId: WF, reason: "chain_too_deep" }]);
+    const inDiscord = job({ platform: "discord", messageId: null, user: null });
+    expect((await harness({ own: true, lastSendDepth: 3 }).intake.handle(inDiscord)).started).toHaveLength(1);
+    expect((await harness().intake.handle(job({ workflowId: "another" }))).started).toEqual([]);
   });
 
   test("a revision the engine's check refuses never runs; the history says why", async () => {

@@ -1,4 +1,5 @@
 import { reportError } from "@repo/sentry";
+import type { ServiceName } from "@repo/service-token";
 import type { ServerWebSocket } from "bun";
 import type { ConnectionData } from "@/types/connections";
 
@@ -30,6 +31,8 @@ export function broadcastToConsumers(userId: string, type: string, payload: unkn
 /** A deploy or a lost connection leaves the old socket open this long at most. */
 const OVERLAP_MS = 3 * 60_000;
 const reportedServices = new Set<string>();
+/** The Twitch bot can run in several copies, split by shard. Each only reads along. */
+const MAY_RUN_TWICE = new Set<string>(["streamwizard-bot"] satisfies ServiceName[]);
 
 /**
  * Reports a service that is connected twice: two auto switchers would both
@@ -41,6 +44,7 @@ export function reportDoubleConsumers(now = Date.now()): void {
   for (const { data } of consumers) {
     if (data.dryRun || now - data.connectedAt < OVERLAP_MS) continue;
     const source = data.source ?? "unknown";
+    if (MAY_RUN_TWICE.has(source)) continue;
     counts.set(source, (counts.get(source) ?? 0) + 1);
   }
   for (const source of reportedServices) {

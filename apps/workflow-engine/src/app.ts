@@ -1,3 +1,5 @@
+import { createEditCommands } from "@repo/commands/edit";
+import { COMMANDS_CHANGED } from "@repo/commands/messages";
 import { Hono } from "hono";
 import { OVERLAY_LIVE_STATE_EVENT, type OverlayLiveOp, type OverlayLiveOpResult } from "@repo/schemas/overlay-live";
 import { WORKFLOW_OVERLAY_EVENT, type WorkflowOverlayCommand } from "@repo/schemas/workflow-overlay";
@@ -20,7 +22,7 @@ import { pruneWorkflowRevisions, switchOffWorkflowsOverLimit } from "@repo/supab
 import { failOrphanedWorkflowRuns, finishWorkflowRun, hasNoWorkflowRunSteps, logWorkflowRunStep, purgeExpiredWorkflowRuns, startWorkflowRun } from "@repo/supabase/queries/workflows/runs";
 import { TwitchApi } from "@repo/twitch-api";
 import { TtlCache } from "@repo/ttl-cache";
-import { broadcastToUser } from "@repo/ws-client";
+import { broadcastToUser, pushToUser } from "@repo/ws-client";
 import { WORKFLOW_MESSAGE_TYPES, type WorkflowRunMessage } from "@repo/workflows/messages";
 import { type EventJob, RUN_ID_NAMESPACE } from "@repo/workflows/queues";
 import { env } from "@/lib/env";
@@ -68,6 +70,7 @@ export function createApp() {
   const counts = createRunCounts();
   const twitch = (broadcasterId: string) => new TwitchApi(broadcasterId);
   const ws = { wsServerUrl: env.WS_SERVER_URL };
+  const pushCommandsChanged = pushToUser(COMMANDS_CHANGED, ws);
   const allowOverlayReport = createReportThrottle({ intervalMs: 60 * 60_000 });
 
   // Token scopes change only when the streamer reconnects Twitch.
@@ -182,6 +185,10 @@ export function createApp() {
         change: changeElement,
       },
       state: createStateServices(supabase, env.WS_SERVER_URL),
+      // Best effort: the bot reads them again within a minute by itself.
+      editCommands: createEditCommands(supabase, (userId) => {
+        pushCommandsChanged(userId, {}).catch((error) => reportError(error, "commands.notify-changed", { userId }));
+      }),
     },
   });
 

@@ -53,5 +53,10 @@ export function servicesWith(twitch: Record<string, unknown>): StepServices {
     obs: async () => [],
     overlay: { playerScene: async () => "scene", send: async () => "delivered", change: async () => "ok" },
     state: fakeState().state,
+    editCommands: {
+      add: async (_user, name) => ({ outcome: "done", name, message: "" }),
+      edit: async (_user, name) => ({ outcome: "done", name, message: "" }),
+      remove: async (_user, name) => ({ outcome: "done", name, message: "" }),
+    },
   };
 }

@@ -1,24 +1,8 @@
 "use client";
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-  IconButton,
-} from "@repo/ui";
-import { EllipsisVertical, Pencil, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
+import { RowMenu } from "@/components/shared/row-menu";
 import type { UsedIn } from "@/lib/values/used-in";
 import { RESET_TEXT, type ResetPolicy } from "./reset-select";
 
@@ -53,7 +37,6 @@ type ValueRowProps = {
 
 /** One saved value in a list: its name, what happens to it, the value, and a menu. */
 export function ValueRow({ name, resetPolicy, usedIn, deleteText, onEdit, onDelete, control, children }: ValueRowProps) {
-  const [confirming, setConfirming] = useState(false);
   const reset = RESET_TEXT[resetPolicy];
 
   return (
@@ -68,39 +51,10 @@ export function ValueRow({ name, resetPolicy, usedIn, deleteText, onEdit, onDele
         </div>
         <div className="flex w-full min-w-0 items-center justify-between gap-2 sm:w-auto sm:max-w-full">
           {control}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <IconButton label={`More for ${name}`} variant="ghost">
-                <EllipsisVertical />
-              </IconButton>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem className="min-h-11 md:min-h-0" onSelect={onEdit}>
-                <Pencil aria-hidden />
-                Edit
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" className="min-h-11 md:min-h-0" onSelect={() => setConfirming(true)}>
-                <Trash2 aria-hidden />
-                Delete
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <RowMenu name={name} onEdit={onEdit} remove={{ label: "Delete", title: `Delete ${name}?`, text: `${deleteText} You can't undo this.`, onConfirm: onDelete }} />
         </div>
       </div>
       {children}
-      <AlertDialog open={confirming} onOpenChange={setConfirming}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete {name}?</AlertDialogTitle>
-            <AlertDialogDescription>{deleteText} You can&apos;t undo this.</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Keep it</AlertDialogCancel>
-            <AlertDialogAction onClick={onDelete}>Delete</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </li>
   );
 }

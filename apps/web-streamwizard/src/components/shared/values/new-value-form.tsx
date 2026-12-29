@@ -21,6 +21,8 @@ type NewValueFormProps = {
   /** One value for the whole channel, or one for each viewer. */
   scope: "channel" | "viewer";
   autoFocus?: boolean;
+  /** For something that counts: a text or a yes or no doesn't fit there. */
+  onlyNumbers?: boolean;
   /** `kind` is undefined when there already was a value with this name, which keeps its own. */
   onCreated?(key: string, kind?: NewValueKind): void;
   onCancel?(): void;
@@ -31,7 +33,7 @@ type NewValueFormProps = {
  * from the name on the server, so nobody has to know its rules. Not a <form>:
  * it also sits inside the builder's settings.
  */
-export function NewValueForm({ id, scope, autoFocus, onCreated, onCancel }: NewValueFormProps) {
+export function NewValueForm({ id, scope, autoFocus, onlyNumbers = false, onCreated, onCancel }: NewValueFormProps) {
   const [name, setName] = useState("");
   const [kind, setKind] = useState<NewValueKind>("number");
   const [allowNegative, setAllowNegative] = useState(false);
@@ -72,25 +74,27 @@ export function NewValueForm({ id, scope, autoFocus, onCreated, onCancel }: NewV
           }}
         />
       </div>
-      <div className="space-y-1.5">
-        <Label id={`${id}-kind`}>What does it hold?</Label>
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          className="w-full"
-          aria-labelledby={`${id}-kind`}
-          value={kind}
-          // Pressing the chosen one again gives "", and one is always chosen.
-          onValueChange={(next) => next && setKind(next as NewValueKind)}
-        >
-          {KINDS.map((option) => (
-            <ToggleGroupItem key={option.value} value={option.value} className="h-11 flex-1 md:h-9">
-              {option.label}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-        <p className="text-muted-foreground text-sm">{chosen.help}</p>
-      </div>
+      {!onlyNumbers && (
+        <div className="space-y-1.5">
+          <Label id={`${id}-kind`}>What does it hold?</Label>
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            className="w-full"
+            aria-labelledby={`${id}-kind`}
+            value={kind}
+            // Pressing the chosen one again gives "", and one is always chosen.
+            onValueChange={(next) => next && setKind(next as NewValueKind)}
+          >
+            {KINDS.map((option) => (
+              <ToggleGroupItem key={option.value} value={option.value} className="h-11 flex-1 md:h-9">
+                {option.label}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+          <p className="text-muted-foreground text-sm">{chosen.help}</p>
+        </div>
+      )}
       {kind === "number" && <BelowZeroSwitch id={`${id}-below-zero`} checked={allowNegative} onChange={setAllowNegative} />}
       <div className="flex justify-end gap-2">
         {onCancel && (

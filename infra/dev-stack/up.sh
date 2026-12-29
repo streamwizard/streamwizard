@@ -156,6 +156,9 @@ grep -E '^(SUPABASE_URL|SUPABASE_SECRET_KEY)=' "$here/.secrets/dev_rest_api.env"
 # The token of the Discord bot, for the workflow steps in a streamer's Discord server.
 grep -E '^DISCORD_BOT_TOKEN=' "$here/.secrets/dev_discord_bot.env" > "$here/.secrets/workflow_engine_discord.env" \
   || die "no DISCORD_BOT_TOKEN in dev_discord_bot"
+# What the Discord bot needs to ask Twitch something for a chat command.
+grep -E '^(TWITCH_CLIENT_ID|TWITCH_CLIENT_SECRET|TOKEN_ENCRYPTION_KEY)=' "$here/.secrets/dev_streamwizard_bot.env" > "$here/.secrets/discord_bot_twitch.env" \
+  || die "no TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET in dev_streamwizard_bot"
 
 # The keys the services know each other by.
 bun "$repo/packages/service-token/scripts/dev-stack-keys.ts" "$here/.secrets" || die "making the service keys failed"

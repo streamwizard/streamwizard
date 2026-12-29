@@ -5,7 +5,7 @@ import type { Update } from "./catalog/state";
 import { type FieldDef, isFieldShown, type TriggerDef } from "./catalog/types";
 import { type Condition, conditionFields, evaluateCondition } from "./conditions/evaluate";
 import type { WorkflowPath } from "./conditions/paths";
-import { branchesOf, findNode, isBranching, nextNodeId } from "./definition/graph";
+import { branchesOf, findNode, isBranching, nextNodeId, workedWay } from "./definition/graph";
 import { type EdgeKind, pathEdgeKind, type WorkflowDefinition, type WorkflowNode } from "./definition/schema";
 import { plainSettingText } from "./definition/setting-text";
 import { workflowTimeZone } from "./definition/time-zone";
@@ -288,9 +288,13 @@ export function previewTryIt(definition: WorkflowDefinition, trigger: TriggerDef
       const skipped = step.skippedInTest;
       actions.push({ ...base, details, ...(skipped ? { skipped } : {}), asksFirst: !skipped && step.askBeforeTest === true });
     }
-    follow(nextNodeId(definition, node.id, "next"), when, scope);
+    const worked = workedWay(node);
+    follow(nextNodeId(definition, node.id, worked), when, scope);
     // A step a test leaves out counts as if it worked.
-    if (failed && !(acts && step.skippedInTest)) follow(nextNodeId(definition, node.id, failed.kind), [...when, `${base.step}: ${failed.label}`], before);
+    if (acts && step.skippedInTest) return;
+    for (const way of branchesOf(node)) {
+      if (way.kind !== worked) follow(nextNodeId(definition, node.id, way.kind), [...when, `${base.step}: ${way.label}`], copyScope(before));
+    }
   }
 
   const triggerNode = definition.nodes.find((node) => node.type === trigger.type);

@@ -39,6 +39,13 @@ describe("previewTryIt", () => {
     expect(previewTryIt(def, twitchRaid, raid).map((a) => a.step)).toEqual(["Thank small raid"]);
   });
 
+  test("a step with its own ways out counts as if it worked, when a test leaves it out", () => {
+    const add = insertStep(definitionWithTrigger("twitch.raid"), { from: "trigger", kind: "next" }, "command.add", { name: "!a", answer: "hi" });
+    let def = add.definition;
+    for (const outcome of ["done", "taken", "refused"] as const) def = insertStep(def, { from: add.nodeId, kind: `path:${outcome}` }, "twitch.send_chat", { message: outcome, sendAs: "bot" }).definition;
+    expect(previewTryIt(def, twitchRaid, raid).flatMap((action) => action.details.map(({ value }) => value))).toEqual(["!a", "hi", "[test] done", expect.any(String)]);
+  });
+
   test("a check on a saved value goes the way the test will go", () => {
     let def = definitionWithTrigger("twitch.raid");
     const check = insertStep(def, { from: "trigger", kind: "next" }, "flow.condition", {

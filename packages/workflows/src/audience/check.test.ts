@@ -28,6 +28,10 @@ function lookups(over: Partial<AudienceLookups> = {}): AudienceLookups & { calls
       calls.push(`tier:${id}`);
       return over.subTier ? over.subTier(id) : null;
     },
+    isEditor: async (id) => {
+      calls.push(`editor:${id}`);
+      return over.isEditor ? over.isEditor(id) : false;
+    },
   };
 }
 

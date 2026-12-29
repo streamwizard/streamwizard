@@ -145,10 +145,12 @@ export type ActionErrorCode =
 // provider, `expired` when the end date passed.
 export type PlanChangeReason = "granted" | "purchased" | "expired" | "revoked" | "canceled";
 
-// Where a new workflow came from. `template` is one of our own slugs.
+// Where a new workflow came from. `template` is one of our own slugs. A
+// "ready_made" one came with a command that was switched on.
 export type WorkflowOrigin =
   | { source: "blank" }
   | { source: "template"; template: string }
+  | { source: "ready_made"; template: string }
   | { source: "library"; shared_workflow_id: string };
 
 export interface EventMap {
@@ -208,7 +210,7 @@ export interface EventMap {
   workflow_created: {
     workflow_id: string;
     trigger: string;
-    /** How many workflows the account has now, this one included, and how many its plan allows. */
+    /** How many workflows the account has now, this one included, and how many its plan allows. Ready-made ones don't count. */
     workflow_count: number;
     workflow_limit: number;
   } & WorkflowOrigin;

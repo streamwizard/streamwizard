@@ -473,6 +473,100 @@ export type Database = {
           },
         ]
       }
+      chat_command_names: {
+        Row: {
+          command_id: string
+          name: string
+          user_id: string
+        }
+        Insert: {
+          command_id: string
+          name: string
+          user_id: string
+        }
+        Update: {
+          command_id?: string
+          name?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_command_names_command_id_fkey"
+            columns: ["command_id"]
+            isOneToOne: false
+            referencedRelation: "chat_commands"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      chat_commands: {
+        Row: {
+          active_when: string
+          answer: string | null
+          builtin: string | null
+          cooldown: Json
+          created_at: string
+          description: string
+          discord_who: Json
+          enabled: boolean
+          id: string
+          names: string[]
+          on_discord: boolean
+          on_twitch: boolean
+          starts_workflow: boolean
+          twitch_who: Json
+          updated_at: string
+          user_id: string
+          workflow_id: string | null
+        }
+        Insert: {
+          active_when?: string
+          answer?: string | null
+          builtin?: string | null
+          cooldown?: Json
+          created_at?: string
+          description?: string
+          discord_who?: Json
+          enabled?: boolean
+          id?: string
+          names: string[]
+          on_discord?: boolean
+          on_twitch?: boolean
+          starts_workflow?: boolean
+          twitch_who?: Json
+          updated_at?: string
+          user_id: string
+          workflow_id?: string | null
+        }
+        Update: {
+          active_when?: string
+          answer?: string | null
+          builtin?: string | null
+          cooldown?: Json
+          created_at?: string
+          description?: string
+          discord_who?: Json
+          enabled?: boolean
+          id?: string
+          names?: string[]
+          on_discord?: boolean
+          on_twitch?: boolean
+          starts_workflow?: boolean
+          twitch_who?: Json
+          updated_at?: string
+          user_id?: string
+          workflow_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_commands_workflow_fkey"
+            columns: ["workflow_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "workflows"
+            referencedColumns: ["id", "user_id"]
+          },
+        ]
+      }
       clip_folder_junction: {
         Row: {
           clip_id: string
@@ -8033,6 +8127,8 @@ export type Database = {
           id: string
           name: string
           off_reason: string | null
+          ready_made: string | null
+          ready_made_steps: string[] | null
           template_id: string | null
           updated_at: string
           user_id: string
@@ -8044,6 +8140,8 @@ export type Database = {
           id?: string
           name: string
           off_reason?: string | null
+          ready_made?: string | null
+          ready_made_steps?: string[] | null
           template_id?: string | null
           updated_at?: string
           user_id: string
@@ -8055,6 +8153,8 @@ export type Database = {
           id?: string
           name?: string
           off_reason?: string | null
+          ready_made?: string | null
+          ready_made_steps?: string[] | null
           template_id?: string | null
           updated_at?: string
           user_id?: string
@@ -9675,6 +9775,7 @@ export type Database = {
           p_name: string
           p_overlay_items?: string[]
           p_provider: string
+          p_ready_made?: string
           p_schema_version: number
           p_trigger_config: Json
           p_trigger_type: string
@@ -9682,6 +9783,7 @@ export type Database = {
           p_workflow_id: string
         }
         Returns: {
+          became_own: boolean
           enabled: boolean
           version: number
           workflow_id: string
@@ -9804,6 +9906,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      workflow_step_types: { Args: { p_definition: Json }; Returns: string[] }
     }
     Enums: {
       clip_sync_status: "completed" | "failed" | "syncing"

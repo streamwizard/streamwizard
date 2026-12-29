@@ -18,6 +18,7 @@ import { removeStepWithUndo } from "../remove-step";
 import { CommandUsageNote } from "./command-usage-note";
 import { FieldInput } from "./field-input";
 import { IfFailsField } from "./if-fails-field";
+import { StartedByCommands } from "./started-by-commands";
 import { TimeZoneField } from "./time-zone-field";
 
 /** The side panel for the selected step: its settings, what's wrong with it, and remove. */
@@ -105,6 +106,27 @@ export function SettingsPanel() {
   // A problem with one setting stands under that setting, the others on top.
   const stepIssues = issues.filter((issue) => !fields.some((f) => f.key === issue.field));
 
+  const nameField = (
+    <div className="space-y-1.5">
+      <Label htmlFor={`${node.id}-name`} data-record="true">
+        Name
+      </Label>
+      <Input
+        id={`${node.id}-name`}
+        value={node.label ?? ""}
+        maxLength={STEP_LABEL_MAX}
+        placeholder={step?.label ?? "Name this step"}
+        onChange={(e) => rename(node.id, e.target.value)}
+      />
+      <p className="text-muted-foreground text-xs" data-record="true">
+        Optional. Shows on the card and in the @ value list.
+      </p>
+    </div>
+  );
+  const timeZoneField = isTrigger && !step?.fields.some((f) => f.input === "schedule") && <TimeZoneField id={`${node.id}-timezone`} />;
+  // Its command is what matters: the rest is under More options.
+  const isCommand = node.type === "command.used";
+
   return (
     // One panel per step: text typed for one step and a Twitch answer still on its way never reach the next.
     <aside key={node.id} className="bg-card flex h-full w-full flex-col border-l md:w-[360px]">
@@ -141,32 +163,21 @@ export function SettingsPanel() {
             ))}
           </ul>
         )}
-        <div className="space-y-1.5">
-          <Label htmlFor={`${node.id}-name`} data-record="true">
-            Name
-          </Label>
-          <Input
-            id={`${node.id}-name`}
-            value={node.label ?? ""}
-            maxLength={STEP_LABEL_MAX}
-            placeholder={step?.label ?? "Name this step"}
-            onChange={(e) => rename(node.id, e.target.value)}
-          />
-          <p className="text-muted-foreground text-xs" data-record="true">
-            Optional. Shows on the card and in the @ value list.
-          </p>
-        </div>
+        {isCommand && <StartedByCommands />}
+        {!isCommand && nameField}
         {basic.map(renderField)}
-        {isTrigger && !step?.fields.some((f) => f.input === "schedule") && <TimeZoneField id={`${node.id}-timezone`} />}
+        {!isCommand && timeZoneField}
         {basic.length === 0 && advanced.length === 0 && !isTrigger && (
           <p className="text-muted-foreground text-sm">This step has nothing to set.</p>
         )}
-        {(advanced.length > 0 || mayFail) && (
+        {(advanced.length > 0 || mayFail || isCommand) && (
           <Collapsible defaultOpen={advancedIssue || node.ifFails !== undefined}>
             <CollapsibleTrigger className="text-muted-foreground flex items-center gap-1 text-sm">
               <ChevronDown className="h-4 w-4" /> More options
             </CollapsibleTrigger>
             <CollapsibleContent className="mt-4 space-y-5">
+              {isCommand && nameField}
+              {isCommand && timeZoneField}
               {advanced.map(renderField)}
               {mayFail && <IfFailsField node={node} />}
             </CollapsibleContent>

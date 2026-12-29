@@ -13,7 +13,7 @@ import { stepSummary, triggerWhenText } from "@/components/workflows/step-summar
 import { useBuilderOptions } from "../builder-options";
 import { useBuilderStatus } from "../builder-status";
 import { removeStepWithUndo } from "../remove-step";
-import { ValueText } from "../settings/value-pill";
+import { ValueText } from "@/components/shared/fields/value-pill";
 import type { FlowNode } from "./layout";
 import { MOVE_DRAG_TYPE } from "./use-step-drop";
 import { StepOutcomeBubble, StepOutcomeMark } from "./step-outcome";

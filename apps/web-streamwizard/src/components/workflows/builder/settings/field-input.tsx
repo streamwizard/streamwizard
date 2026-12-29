@@ -11,11 +11,11 @@ import { getTwitchChannel } from "@/actions/workflows/twitch-lookup";
 import { requestOrFail } from "@/lib/actions/guard-request";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { useBuilderOptions } from "../builder-options";
-import { AudienceField } from "./audience-field";
-import { readAudience } from "./audience-value";
+import { AudienceField } from "@/components/shared/fields/audience-field";
+import { readAudience } from "@/components/shared/fields/audience-value";
 import { ChoicesField } from "./choices-field";
 import { ConditionField } from "./condition-field";
-import { CooldownField } from "./cooldown-field";
+import { CooldownField } from "@/components/shared/fields/cooldown-field";
 import { DiscordButtonsField } from "./discord-buttons-field";
 import { DiscordEmbedField } from "./discord-embed-field";
 import { DiscordChannelField, DiscordListField, DiscordServerField } from "./discord-pickers";
@@ -24,7 +24,7 @@ import { DiscordMessageField, DiscordPingField, DiscordUserField } from "./disco
 import { MediaLinkField } from "./media-link-field";
 import { DurationField } from "./duration-field";
 import { OneNumberField } from "./one-number-field";
-import { OptionPicker } from "./option-picker";
+import { OptionPicker } from "@/components/shared/fields/option-picker";
 import { OverlayElementField } from "./overlay-element-field";
 import { PathsField } from "./paths-field";
 import { RewardPicker } from "./reward-picker";
@@ -33,7 +33,7 @@ import { ScheduleField } from "./schedule-field";
 import { SavedValueField } from "./state-key-field";
 import { TemplateField } from "./template-field";
 import { TwitchLookupHint } from "./twitch-lookup-hint";
-import { singleValuePath, valueToken } from "./template-segments";
+import { singleValuePath, valueToken } from "@/components/shared/fields/template-segments";
 import { foundAccount, isTakenBack, type TypedAccount } from "./typed-account";
 
 type FieldInputProps = {
@@ -267,7 +267,7 @@ export function FieldInput({ id, field, value, hasIssue = false, onChange, onUpd
     case "condition":
       return <ConditionField value={value} onChange={(next: Condition) => onChange(next)} />;
     case "audience":
-      return <AudienceField id={id} value={value} onUpdate={(change) => onUpdate((now) => change(readAudience(now)))} />;
+      return <AudienceField value={value} onUpdate={(change) => onUpdate((now) => change(readAudience(now)))} />;
     case "cooldown":
       return <CooldownField id={id} value={value} onChange={onChange} />;
     case "overlay_player":

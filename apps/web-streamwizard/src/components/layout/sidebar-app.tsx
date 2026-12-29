@@ -15,7 +15,7 @@ import {
 import { discordInviteLink, docsLink } from "@/lib/constant";
 import type { Database } from "@repo/supabase/types/supabase";
 import { User } from "@supabase/supabase-js";
-import { BarChart2, BookOpen, Cloud, FileVideoCamera, FolderOpen, Hash, Layers, Radio, Workflow } from "lucide-react";
+import { BarChart2, BookOpen, Cloud, FileVideoCamera, FolderOpen, Hash, Layers, MessageSquareText, Radio, Workflow } from "lucide-react";
 import { StreamWizardLogo } from "@/components/shared/streamwizard-logo";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -23,7 +23,6 @@ import { FaDiscord } from "react-icons/fa";
 import { Separator } from "@repo/ui";
 import { DashboardUserNav } from "./dashboard-user-nav";
 import SidebarClips from "./sidebar-clips";
-import SidebarCommands from "./sidebar-commands";
 import { useCloseMobileSidebar } from "./use-close-mobile-sidebar";
 
 interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
@@ -155,6 +154,14 @@ export function AppSidebar({
           <SidebarGroupContent>
             <SidebarMenu>
               <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={pathname.startsWith("/dashboard/commands")}>
+                  <Link data-record="true" href="/dashboard/commands" onClick={closeMobile}>
+                    <MessageSquareText className="mr-2 h-4 w-4" />
+                    Commands
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
                 <SidebarMenuButton asChild isActive={pathname.startsWith("/dashboard/workflows") && !pathname.startsWith("/dashboard/workflows/values")}>
                   <Link data-record="true" href="/dashboard/workflows" onClick={closeMobile}>
                     <Workflow className="mr-2 h-4 w-4" />
@@ -190,13 +197,6 @@ export function AppSidebar({
             </SidebarGroupContent>
           </SidebarGroup>
         )}
-        <SidebarGroup>
-          <SidebarGroupLabel data-record="true">Commands</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarCommands />
-          </SidebarGroupContent>
-        </SidebarGroup>
-
       </SidebarContent>
       <SidebarFooter>
         <SidebarFooter>

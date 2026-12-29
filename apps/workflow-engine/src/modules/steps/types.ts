@@ -2,9 +2,11 @@ import type { ValueSettings } from "@repo/workflows/definition/value-update";
 import type { z } from "zod";
 import type { OverlayLiveOp, OverlayLiveOpResult } from "@repo/schemas/overlay-live";
 import type { WorkflowOverlayCommand } from "@repo/schemas/workflow-overlay";
+import type { EditCommands } from "@repo/commands/edit";
 import type { ObsCommand, ObsCommandResult } from "@repo/obs-command";
 import type { TwitchApi } from "@repo/twitch-api";
 import type { ActionDef } from "@repo/workflows/catalog/types";
+import type { EdgeKind } from "@repo/workflows/definition/schema";
 import type { OutcomeNote } from "@repo/workflows/outcome-notes";
 import type { TemplateScope } from "@repo/workflows/variables/resolve";
 import type { DiscordServices } from "./discord/services";
@@ -13,7 +15,8 @@ import type { DiscordServices } from "./discord/services";
 export type StepOutputValues = Record<string, string | number | boolean | null>;
 
 export type StepResult =
-  | { ok: true; message?: string; outputs?: StepOutputValues }
+  /** `way`: the way out it takes, for a step with its own ones (`branches` in the catalog). */
+  | { ok: true; message?: string; outputs?: StepOutputValues; way?: EdgeKind }
   /** Rate limit or cooldown: the step runs again at this time. */
   | { retryAt: Date; reason: string }
   /** Not done, and that's fine: the run continues. The reason is shown in the history. */
@@ -67,6 +70,8 @@ export type StepServices = {
     change(userId: string, itemId: string, change: OverlayLiveOp, changeId: string): Promise<OverlayLiveOpResult["outcome"]>;
   };
   state: StateServices;
+  /** What somebody typed after `!cmd`, done to the streamer's own commands (@repo/commands). */
+  editCommands: EditCommands;
 };
 
 /** Why the database refused a state write: shown to the streamer, never retried. */

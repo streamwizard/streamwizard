@@ -3,8 +3,8 @@ import { definitionWithTrigger, insertStep } from "@repo/workflows/definition/ed
 import { Children, type ComponentProps, isValidElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
-import { AudienceField } from "./audience-field";
-import { readAudience } from "./audience-value";
+import { AudienceField } from "@/components/shared/fields/audience-field";
+import { readAudience } from "@/components/shared/fields/audience-value";
 import { FieldInput } from "./field-input";
 import { SettingsPanel } from "./settings-panel";
 
@@ -50,7 +50,7 @@ test("each step gets its own settings boxes, so typed text and a late Twitch ans
 
 /** Opens the settings of a chat command, and gives its boxes as they were drawn at that moment. */
 function openCommand() {
-  const command = definitionWithTrigger("twitch.chat_message");
+  const command = definitionWithTrigger("twitch.chat_message", { command: "!hype" });
   useWorkflowBuilderStore.getState().load("Command", command);
   const boxes = drawn<ComponentProps<typeof FieldInput>>(drawPanel({ definition: command, selectedId: "trigger" }), FieldInput);
   return {

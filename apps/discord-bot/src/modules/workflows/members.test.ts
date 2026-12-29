@@ -148,7 +148,7 @@ describe("somebody links their accounts", () => {
     link(bot.OTHER_ID);
     await expect(membersFeature.viewerLinked!(bot.OTHER_ID)).rejects.toThrow("in 1 servers");
     await bot.settle();
-    expect(events().map(({ data }) => "server" in data && data.server.id)).toEqual([server]);
+    expect(events().map(({ data }) => "server" in data && data.server?.id)).toEqual([server]);
   });
 
   test("without such a workflow nothing more is looked up", async () => {

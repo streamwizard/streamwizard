@@ -45,7 +45,8 @@ describe("service tokens", () => {
       ["obs-auto-switcher", "bot", true],
       ["obs-auto-switcher", "broadcast", false],
       ["streamwizard-bot", "bot", true],
-      ["streamwizard-bot", "consumer", false],
+      ["streamwizard-bot", "consumer", true],
+      ["streamwizard-bot", "broadcast", false],
     ];
     for (const [svc, scope, allowed] of cases) {
       const res = await auth.authorize(await bearer(svc, scope), scope);

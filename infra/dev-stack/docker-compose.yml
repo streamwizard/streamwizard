@@ -177,7 +177,7 @@ services:
       dockerfile: apps/discord-bot/Dockerfile
     image: ${COMPOSE_PROJECT_NAME}/discord-bot
     depends_on: [net, workflow-redis]
-    env_file: [.secrets/dev_discord_bot.env, .secrets/discord_bot_keys.env]
+    env_file: [.secrets/dev_discord_bot.env, .secrets/discord_bot_twitch.env, .secrets/discord_bot_keys.env]
     environment:
       <<: *influx
       REDIS_URL: redis://workflow-redis:6379

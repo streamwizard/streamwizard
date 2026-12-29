@@ -21,7 +21,7 @@ INSERT INTO public.workflow_plan_limits (id, plan_id, max_workflows, max_steps_p
 -- What each save sends, short.
 CREATE FUNCTION pg_temp.save(p_id uuid, p_on boolean, p_expected integer DEFAULT NULL, p_items text[] DEFAULT '{}')
 RETURNS TABLE (workflow_id uuid, version integer, enabled boolean) LANGUAGE sql AS $$
-  SELECT * FROM public.save_workflow_version(p_id, 'Test', p_on, '{"schemaVersion":1}', 1, 'twitch', 'stream.raid', 'twitch.raid', '{}',
+  SELECT workflow_id, version, enabled FROM public.save_workflow_version(p_id, 'Test', p_on, '{"schemaVersion":1}', 1, 'twitch', 'stream.raid', 'twitch.raid', '{}',
     p_overlay_items => p_items, p_expected_version => p_expected)
 $$;
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA pg_temp TO authenticated, service_role;

@@ -21,7 +21,8 @@ export default async function WorkflowsPage() {
     listShareStates(ctx.supabase, ctx.user.id),
   ]);
   const sharing: Record<string, ShareStatus | null> = Object.fromEntries([...shares].map(([id, state]) => [id, shareStatus(state)]));
-  const atLimit = workflows.length >= limits.max_workflows;
+  const count = workflows.filter(({ isReadyMade }) => !isReadyMade).length;
+  const atLimit = count >= limits.max_workflows;
 
   return (
     <div className="w-full max-w-3xl space-y-8">
@@ -43,7 +44,8 @@ export default async function WorkflowsPage() {
           <div className="flex items-baseline justify-between">
             <h2 className="font-medium">Your workflows</h2>
             <span className="text-muted-foreground text-sm">
-              {workflows.length} of {limits.max_workflows}
+              {count} of {limits.max_workflows}
+              {count < workflows.length && ", without your ready-made commands"}
             </span>
           </div>
           <WorkflowList workflows={workflows} sharing={sharing} />
