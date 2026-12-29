@@ -1,15 +1,15 @@
-import { type ChatInputCommandInteraction, type InteractionReplyOptions, MessageFlags } from "discord.js";
-import { reportError } from "@repo/sentry";
-import { createReportThrottle, errorFingerprint } from "@repo/sentry/throttle";
+import { type ChatInputCommandInteraction, MessageFlags } from "discord.js";
+import { builtinOf } from "@repo/commands/builtins";
 import { COMMAND_TEXT_OPTION, defaultReply } from "@repo/workflows/catalog/discord-command";
 import type { NeutralEventOf } from "@repo/workflows/events/types";
 import { answer, tell, TRY_LATER } from "@/modules/interactions/answers";
-import { viewerLinkRow } from "@/modules/viewer-link/link-page";
+import { useQueue } from "@/modules/queue/use";
 import { TOO_MANY } from "@/modules/workflows/commands";
 import { handIn, inBackground, keepOpenFor, takeFirstAnswer } from "@/modules/workflows/hand-in";
 import { personMay, serverMay } from "@/modules/workflows/limits";
 import { type CommandServer, findSlashCommand } from "./lookup";
-import { type DiscordCommandResult, runFor } from "./run";
+import { refusal, reportCommandError, type Said } from "./refusals";
+import { runFor } from "./run";
 
 // A command of the streamer, used with "/". A "!name" in a channel is for Twitch
 // chat only. Nothing of what somebody types is saved.
@@ -18,30 +18,6 @@ import { type DiscordCommandResult, runFor } from "./run";
 const ANSWER_WITHIN_MS = 2_000;
 /** How long people see "thinking…" while a workflow works on its answer. */
 const THINKING_MS = 5_000;
-
-type Said = Pick<InteractionReplyOptions, "content" | "components">;
-
-const CONNECT: Said = { content: "Connect your Twitch account to use this.", components: [viewerLinkRow()] };
-
-/** What somebody gets instead of an answer. */
-function refusal(result: Exclude<DiscordCommandResult, { kind: "answer" | "starts" }>): Said {
-  switch (result.kind) {
-    case "not_linked":
-      return CONNECT;
-    case "not_allowed":
-      return { content: "You can't use this command." };
-    case "cooling_down":
-      return { content: "That was just used. Try again in a moment." };
-    case "not_now":
-      return { content: result.when === "live" ? "This only works while the stream is live." : "This only works while the stream is offline." };
-  }
-}
-
-// Twitch or the database being away goes wrong for every command at once.
-const mayReport = createReportThrottle({ intervalMs: 10 * 60_000 });
-function report(error: unknown, guildId: string): void {
-  if (mayReport(errorFingerprint(error))) reportError(error, "discord-bot chat commands: run", { guildId });
-}
 
 const noPings = { parse: [] };
 
@@ -83,6 +59,9 @@ export async function runSlashCommand(interaction: ChatInputCommandInteraction):
   if (!personMay(interaction.guildId, interaction.user.id)) return tell(interaction, TOO_MANY).then(() => true);
   if (!serverMay(interaction.guildId, "chat_command")) return tell(interaction, TRY_LATER).then(() => true);
 
+  const does = builtinOf(found.command.builtin)?.does;
+  if (does) return useQueue(interaction, found, does).then(() => true);
+
   const text = interaction.options.getString(COMMAND_TEXT_OPTION)?.trim() ?? "";
   const use = {
     name: interaction.commandName,
@@ -99,7 +78,7 @@ export async function runSlashCommand(interaction: ChatInputCommandInteraction):
       return { said: { content: defaultReply(interaction.commandName) }, isAnswer: result.answers, starts: result };
     },
     (error: unknown): Outcome => {
-      report(error, interaction.guildId);
+      reportCommandError(error, interaction.guildId);
       return { said: { content: TRY_LATER }, isAnswer: false };
     },
   );

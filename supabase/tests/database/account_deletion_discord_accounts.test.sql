@@ -87,6 +87,8 @@ INSERT INTO public.discord_server_viewers (guild_id, discord_user_id) SELECT '98
 INSERT INTO public.discord_role_grants (guild_id, discord_user_id, role_id, source, source_key, state, already_had)
   SELECT '981000000000000011', id, '1', 'workflow', 'two-test:' || state || n, state, false FROM people, unnest(ARRAY['active', 'done']) state;
 INSERT INTO public.discord_role_marks (guild_id, discord_user_id, role_id) SELECT '981000000000000011', id, '1' FROM people;
+INSERT INTO public.viewer_queues (user_id) SELECT user_id FROM public.discord_servers WHERE guild_id = '981000000000000011';
+INSERT INTO public.viewer_queue_entries (user_id, discord_user_id, guild_id, name) SELECT user_id, id, guild_id, 'In the queue' FROM people, public.discord_servers WHERE guild_id = '981000000000000011';
 INSERT INTO public.discord_invite_links (guild_id, code, inviter_discord_user_id) SELECT '981000000000000011', 'two-' || n, id FROM people;
 INSERT INTO public.discord_invite_joins (guild_id, code, discord_user_id) SELECT '981000000000000011', 'two-3', id FROM people;
 

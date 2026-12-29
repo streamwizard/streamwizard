@@ -1,5 +1,5 @@
 import type { listPlayers, QueueTurn, ViewerQueue } from "@repo/supabase/queries/commands/viewer-queue";
-import { queueTurnEvent, turnTexts } from "@repo/workflows/events/queue";
+import { queueTurnEvent, toPlayers, turnTexts } from "@repo/workflows/events/queue";
 import { type EventJob, eventJobId } from "@repo/workflows/queues";
 import { z } from "zod";
 import type { PostOutcome } from "@/lib/post-worker";
@@ -54,7 +54,7 @@ export async function tellTurn(deps: TellDeps, { userId, round, chainDepth }: Tu
   const [queue, found, waiting, broadcasterId] = await Promise.all([deps.queue(userId), deps.players(userId, round), deps.waiting(userId), deps.channelId(userId)]);
   // The next ones were taken already, or all of these left.
   if (queue.round !== round || found.length === 0 || broadcasterId === null) return { kind: "not_now" };
-  const players = found.map(({ name, game_name }) => ({ name, gameName: game_name }));
+  const players = toPlayers(found);
 
   const event = queueTurnEvent({ userId, broadcasterId, round, at: new Date(), players, waiting });
   await deps.queueEvent({ event, userId, chainDepth, test: false }, eventJobId(event));

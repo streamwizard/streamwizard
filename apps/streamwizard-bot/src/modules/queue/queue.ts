@@ -75,7 +75,7 @@ export function createQueueDesk({ collectMs = COLLECT_MS, pushMs = PUSH_MS, push
         collect(user, { name: viewer.name, did: "join", result }, join);
         if (result.outcome === "joined" || result.outcome === "already") changed(userId);
       } else if (action === "queue.leave") {
-        if (!(await leaveQueue(supabase, userId, viewer.id))) return;
+        if (!(await leaveQueue(supabase, userId, { twitchUserId: viewer.id }))) return;
         collect(user, { name: viewer.name, did: "leave" }, join);
         changed(userId);
       } else {

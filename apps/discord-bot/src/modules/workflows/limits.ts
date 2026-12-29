@@ -29,7 +29,7 @@ const perServer = atMostPerMinute(300);
 export const personMay = (guildId: string, userId: string): boolean => perPerson.allows(`${guildId}:${userId}`);
 
 /** Whether one more event of this kind may come from a server. Counted per kind, so a crowd that joins doesn't stop the buttons. */
-export const serverMay = (guildId: string, type: TriggerType | "chat_command"): boolean => perServer.allows(`${guildId}:${type}`);
+export const serverMay = (guildId: string, type: TriggerType | "chat_command" | "queue"): boolean => perServer.allows(`${guildId}:${type}`);
 
 /** For tests. */
 export function resetLimits(): void {

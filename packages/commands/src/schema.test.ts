@@ -77,9 +77,9 @@ test("one the bot does by itself has no text, and everybody can join right after
   expect(["join", "leave", "queue"].map((id) => defaultCommand(id as "join").cooldown.globalSeconds)).toEqual([0, 0, 5]);
 });
 
-test("default commands start in Twitch chat, and only two also in Discord", () => {
+test("default commands start in Twitch chat, and only some also in Discord", () => {
   expect(BUILTIN_IDS.filter((id) => !defaultCommand(id).onTwitch)).toEqual([]);
-  expect(BUILTIN_IDS.filter((id) => defaultCommand(id).onDiscord)).toEqual(["commands", "socials"]);
+  expect(BUILTIN_IDS.filter((id) => defaultCommand(id).onDiscord)).toEqual(["commands", "socials", "join", "leave"]);
 });
 
 test("a saved value per viewer needs a connected Twitch account", () => {

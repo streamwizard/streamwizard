@@ -56,8 +56,8 @@ export async function readQueueNow(): Promise<QueuePageData | null> {
 }
 
 /** Somebody who is in it. Throws when the id can't be one. */
-function viewerOf(twitchUserId: string): string {
-  const parsed = queueViewerSchema.safeParse(twitchUserId);
+function viewerOf(entryId: string): string {
+  const parsed = queueViewerSchema.safeParse(entryId);
   if (!parsed.success) throw new ActionError("They're not in the queue any more.");
   return parsed.data;
 }
@@ -78,15 +78,15 @@ export async function nextInQueue(round: number): Promise<Result> {
   });
 }
 
-export async function moveUpInQueue(twitchUserId: string): Promise<Result> {
+export async function moveUpInQueue(entryId: string): Promise<Result> {
   return change("queue.move", "Couldn't move them. Try again in a minute.", async ({ user }) => {
-    await moveToTop(supabaseAdmin, user.id, viewerOf(twitchUserId));
+    await moveToTop(supabaseAdmin, user.id, viewerOf(entryId));
   });
 }
 
-export async function takeOutOfQueue(twitchUserId: string): Promise<Result> {
+export async function takeOutOfQueue(entryId: string): Promise<Result> {
   return change("queue.take-out", "Couldn't take them out. Try again in a minute.", async ({ user }) => {
-    await leaveQueue(supabaseAdmin, user.id, viewerOf(twitchUserId));
+    await leaveQueue(supabaseAdmin, user.id, { entryId: viewerOf(entryId) });
   });
 }
 

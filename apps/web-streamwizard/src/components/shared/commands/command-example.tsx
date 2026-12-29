@@ -22,6 +22,11 @@ const QUEUE_ANSWERS: Record<string, string> = {
   "queue.leave": "@Alex left the queue",
   "queue.show": "Next: Anna, Ben, Chris and Dan | 14 people wait",
 };
+/** In Discord only the person who joins or leaves sees the answer. */
+const QUEUE_ANSWERS_IN_DISCORD: Record<string, string> = {
+  "queue.join": "You're in, number 5. You get a message when it's your turn.",
+  "queue.leave": "You're out of the queue.",
+};
 
 /** What chat sees, with made-up people and numbers. */
 export function CommandExample({ draft, hasDiscord, workflow }: CommandExampleProps) {
@@ -32,6 +37,7 @@ export function CommandExample({ draft, hasDiscord, workflow }: CommandExamplePr
   // What a workflow says is in the workflow.
   const isQuiet = draft.startsWorkflow && !workflow?.answers;
   const answer = (!draft.startsWorkflow && (QUEUE_ANSWERS[does ?? ""] ?? exampleOf(draft.answer, draft.builtin))) || <span className="text-muted-foreground">Your answer</span>;
+  const onlyForThem = isQuiet ? defaultReply(name) : QUEUE_ANSWERS_IN_DISCORD[does ?? ""];
   return (
     <ExampleSection>
         {draft.onTwitch && (
@@ -64,8 +70,8 @@ export function CommandExample({ draft, hasDiscord, workflow }: CommandExamplePr
                 <p className="flex items-center gap-1.5 font-medium">
                   StreamWizard <Badge variant="secondary">App</Badge>
                 </p>
-                <p>{isQuiet ? defaultReply(name) : answer}</p>
-                {isQuiet && <p className="text-muted-foreground text-xs">Only Alex can see this</p>}
+                <p>{onlyForThem ?? answer}</p>
+                {onlyForThem && <p className="text-muted-foreground text-xs">Only Alex can see this</p>}
               </div>
             </div>
           </ChatExample>

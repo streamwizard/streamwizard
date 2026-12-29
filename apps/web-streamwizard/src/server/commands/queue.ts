@@ -1,14 +1,14 @@
 import "server-only";
 
 import { QUEUE_COMMANDS } from "@repo/commands/queue";
-import { getViewerQueue, listPlayers, listWaiting, type Player, type ViewerQueue, type WaitingViewer } from "@repo/supabase/queries/commands/viewer-queue";
+import { getViewerQueue, listPlayers, listWaiting, type ViewerQueue, type WaitingViewer } from "@repo/supabase/queries/commands/viewer-queue";
 import type { AuthContext } from "@/lib/auth";
 import { type CommandItem, loadReadyMade } from "./load";
 
 export type QueuePageData = {
   queue: ViewerQueue;
   waiting: WaitingViewer[];
-  playing: (Player & { twitch_user_id: string })[];
+  playing: Awaited<ReturnType<typeof listPlayers>>;
   /** What chat types for the queue, for their switches. */
   commands: CommandItem[];
 };

@@ -37,8 +37,9 @@ export const BUILTINS = {
   socials: { name: "socials", description: "Shows where else to follow the channel", answer: "", startsInDiscord: true },
   discord: { name: "discord", description: "Shows the link to the Discord server", answer: "" },
   lurk: { name: "lurk", description: "Tells chat you're watching quietly", answer: "{{ event.name }} is lurking. Enjoy the stream!", twitchOnly: true },
-  join: { name: "join", description: "Puts them in your queue", answer: "", does: "queue.join", noCooldown: true, twitchOnly: true },
-  leave: { name: "leave", description: "Takes them out of your queue", answer: "", does: "queue.leave", noCooldown: true, twitchOnly: true },
+  join: { name: "join", description: "Get in the queue to play along", answer: "", does: "queue.join", noCooldown: true, startsInDiscord: true },
+  leave: { name: "leave", description: "Get out of the queue", answer: "", does: "queue.leave", noCooldown: true, startsInDiscord: true },
+  // In Discord the message with the Join button shows it.
   queue: { name: "queue", description: "Shows who is next, and how many wait", answer: "", does: "queue.show", twitchOnly: true },
 } as const satisfies Record<string, Builtin>;
 

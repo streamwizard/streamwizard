@@ -4,6 +4,7 @@ import { Alert, AlertDescription, AlertTitle, Badge, Button, Card, cn, Empty, Em
 import type { WaitingViewer } from "@repo/supabase/queries/commands/viewer-queue";
 import { ArrowUpToLine, CircleAlert, Settings, Users, X } from "lucide-react";
 import { type ReactNode, useOptimistic, useState } from "react";
+import { FaDiscord } from "react-icons/fa";
 import { toast } from "sonner";
 import { emptyWholeQueue, moveUpInQueue, nextInQueue, openQueue, takeOutOfQueue } from "@/actions/commands/queue";
 import { CommandCards } from "@/components/shared/commands/command-cards";
@@ -13,11 +14,14 @@ import { useLiveQueue } from "@/hooks/use-live-queue";
 import { shownName } from "@/lib/commands/describe";
 import { changeWaiting, waitsText } from "@/lib/commands/queue";
 import type { QueuePageData } from "@/server/commands/queue";
+import type { QueueDiscord } from "@/server/commands/queue-discord";
+import { QueueInDiscord } from "./queue-discord";
 import { QueueSettingsWindow } from "./queue-settings";
 
-function Person({ name, gameName }: { name: string; gameName: string | null }) {
+function Person({ name, gameName, inDiscord }: { name: string; gameName: string | null; inDiscord: boolean }) {
   return (
     <span className="min-w-0 [overflow-wrap:anywhere]">
+      {inDiscord && <FaDiscord className="mr-1.5 inline size-3.5 text-[#5865F2]" title="Joined in Discord" role="img" />}
       <span className="text-sm font-medium">{name}</span>
       {gameName && <span className="text-muted-foreground ml-2 text-sm">{gameName}</span>}
     </span>
@@ -37,12 +41,12 @@ function Section({ title, count, children }: { title: string; count: number; chi
 }
 
 function WaitingRow({ viewer, onMove, onTakeOut }: { viewer: WaitingViewer; onMove(): void; onTakeOut(): void }) {
-  const { name, game_name, games_played, place } = viewer;
+  const { name, game_name, games_played, place, discord_user_id } = viewer;
   return (
     <li className="flex items-center gap-3 px-4 py-2">
       <span className="text-muted-foreground w-7 shrink-0 text-sm tabular-nums">{place}</span>
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
-        <Person name={name} gameName={game_name} />
+        <Person name={name} gameName={game_name} inDiscord={discord_user_id !== null} />
         {games_played > 0 && <Badge variant="outline">Played before</Badge>}
       </div>
       <IconButton variant="ghost" label={`Move ${name} to the top`} onClick={onMove} className={cn(place === 1 && "invisible")}>
@@ -56,7 +60,7 @@ function WaitingRow({ viewer, onMove, onTakeOut }: { viewer: WaitingViewer; onMo
 }
 
 /** The Queue tab: who wants to play along, and who is up. */
-export function Queue({ fromPage }: { fromPage: QueuePageData }) {
+export function Queue({ fromPage, inDiscord }: { fromPage: QueuePageData; inDiscord: QueueDiscord }) {
   const { queue, waiting, playing, commands } = useLiveQueue(fromPage);
   const [isEditing, setIsEditing] = useState(false);
   const [list, changeList] = useOptimistic(waiting, changeWaiting);
@@ -66,7 +70,8 @@ export function Queue({ fromPage }: { fromPage: QueuePageData }) {
   const join = commands.find(({ command }) => command.builtin === "join");
   const joinName = join ? shownName(join.command) : "!join";
   const isOpen = queue.is_open;
-  const canJoin = join?.command.enabled === true;
+  const isInDiscord = Object.keys(inDiscord.cards).length > 0;
+  const canJoin = join?.command.enabled === true || isInDiscord;
   const isUnused = waiting.length === 0 && playing.length === 0;
 
   const run = async (work: Promise<{ error: string | null }>) => {
@@ -85,7 +90,7 @@ export function Queue({ fromPage }: { fromPage: QueuePageData }) {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
           <h1 className="text-2xl font-semibold tracking-tight">Queue</h1>
-          <p className="text-muted-foreground text-sm">Viewers type {joinName} in your Twitch chat to play with you.</p>
+          <p className="text-muted-foreground text-sm">Viewers type {joinName} in your Twitch chat{isInDiscord && ", or press Join in your Discord,"} to play with you.</p>
         </div>
         <div className="flex items-center gap-1">
           <Button variant="outline" className="h-11 md:h-9" onClick={() => setIsEditing(true)}>
@@ -136,8 +141,8 @@ export function Queue({ fromPage }: { fromPage: QueuePageData }) {
         <Section title="Playing now" count={playing.length}>
           <ul className="divide-y" aria-label="Playing now">
             {playing.map((player) => (
-              <li key={player.twitch_user_id} className="flex min-h-11 items-center px-4 py-2">
-                <Person name={player.name} gameName={player.game_name} />
+              <li key={player.id} className="flex min-h-11 items-center px-4 py-2">
+                <Person name={player.name} gameName={player.game_name} inDiscord={player.discord_user_id !== null} />
               </li>
             ))}
           </ul>
@@ -158,15 +163,17 @@ export function Queue({ fromPage }: { fromPage: QueuePageData }) {
         ) : (
           <ol className="divide-y" aria-label="Waiting">
             {list.map((viewer) => (
-              <WaitingRow key={viewer.twitch_user_id} viewer={viewer} onMove={() => changeOne(viewer.twitch_user_id, "top")} onTakeOut={() => changeOne(viewer.twitch_user_id, "out")} />
+              <WaitingRow key={viewer.id} viewer={viewer} onMove={() => changeOne(viewer.id, "top")} onTakeOut={() => changeOne(viewer.id, "out")} />
             ))}
           </ol>
         )}
       </Section>
 
+      <QueueInDiscord {...inDiscord} />
+
       <CommandCards commands={commands} label="Commands for the queue" />
 
-      {isEditing && <QueueSettingsWindow settings={queue} join={join} onClose={() => setIsEditing(false)} />}
+      {isEditing && <QueueSettingsWindow settings={queue} join={join} hasDiscord={inDiscord.bot === "ready"} onClose={() => setIsEditing(false)} />}
     </div>
   );
 }

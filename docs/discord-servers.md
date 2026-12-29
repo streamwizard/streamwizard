@@ -87,6 +87,7 @@ Settings stay until the streamer changes them. The rest has a period, and [secti
 | How busy a server is: totals only, no member ids | 90 days per hour, 24 months per day, channel, emoji and stream |
 | How active each member is, where the streamer counts that | 90 days, or until they leave, say no with `/privacy delete`, or the streamer turns it off |
 | A viewer's linked Twitch and Discord account | Until they unlink or delete their account |
+| Somebody's place in the queue to play along | Until the queue is over: 30 minutes after the stream, a day without one, or when the streamer empties it |
 
 What deletes everything about a server:
 
@@ -140,7 +141,7 @@ Work between apps goes through the database: one app saves a row, another picks 
 |---|---|
 | **web-streamwizard** `/dashboard/discord`, `/discord/link` | Adding the bot, all settings, removing the bot. The second one is where viewers connect their Twitch account, and undo it |
 | **web-admin** `/discord/servers` | Invites, every server with its problems, turning one off |
-| **discord-bot** `src/modules/` | What needs a live connection: buttons, commands, welcome, tickets, voice, timed messages, counting invites, adding up how busy a server is, noticing that it was added or kicked |
+| **discord-bot** `src/modules/` | What needs a live connection: buttons, commands, welcome, tickets, voice, timed messages, counting invites, adding up how busy a server is, the queue to play along, noticing that it was added or kicked |
 | **rest-api** `src/modules/discord-servers/` | What runs on a clock or starts at Twitch: the jobs below |
 | **workflow-engine** `src/modules/steps/discord/` | Discord steps in workflows |
 | **Database** | Who may start something (`active_discord_servers`), limits, periods |
@@ -271,6 +272,8 @@ Look at the workflow's history first. A line there says why it was skipped.
 | `!name` does nothing in Discord | That is on purpose: `!` is for Twitch chat, Discord has `/` |
 | Nothing from the Commands page works in Discord, in any server | The bot runs without one of its three Twitch settings ([part 3](#3-settings-in-infisical)) |
 | "Connect your Twitch account to use this." | The command needs to know who they are on Twitch, for its answer or for who may use it. |
+| The message with the Join button is behind | It changes at most every 10 seconds. After the bot lost a permission in that channel it looks again within 5 minutes. Somebody deleted it: post it again on the Queue tab |
+| Nobody got "It's your turn" in Discord | Only who joined in Discord gets it. Do they take no private messages from this server? Then the bot says it in the channel of the message with the Join button, and without that message nowhere |
 | Nothing after somebody got a role | A role that a workflow, a Twitch role, a role button or a role dropdown gave starts nothing on purpose. Neither does one that was given while the bot was offline |
 
 **Two answers that aren't a bug.** Discord doesn't show the bot channels it can't see, so a setting can say "Hidden or deleted" for a channel that is still there: give the bot View Channel. And a viewer only gets a Twitch role after they linked their account.

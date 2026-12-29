@@ -15,7 +15,7 @@ test("opens and closes it, and says so when it already was", async () => {
 
 test("takes as many as they type, or as the streamer set", async () => {
   const asked: unknown[] = [];
-  const next: StepServices["queue"]["next"] = async (_user, count, key, depth) => (asked.push([count, key, depth]), [{ name: "Anna", game_name: "AnnaPlays" }, { name: "Ben", game_name: null }]);
+  const next: StepServices["queue"]["next"] = async (_user, count, key, depth) => (asked.push([count, key, depth]), [{ name: "Anna", game_name: "AnnaPlays", twitch_user_id: "1" }, { name: "Ben", game_name: null, twitch_user_id: "2" }]);
   for (const typed of ["2", "", "please", "999", "0"]) await run(queueNextHandler, { count: "{{ event.firstWord }}" }, { next }, typed);
   expect(asked).toEqual([2, undefined, undefined, 50, 1].map((count) => [count, "x", 1]));
   expect(await run(queueNextHandler, { count: "" }, { next })).toMatchObject({ way: "path:done", outputs: { names: "Anna and Ben", mentions: "@Anna and @Ben", gameNames: "AnnaPlays and Ben", count: 2, waiting: 10 } });

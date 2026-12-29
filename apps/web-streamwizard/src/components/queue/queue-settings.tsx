@@ -21,11 +21,13 @@ type QueueSettingsWindowProps = {
   settings: QueueSettings;
   /** `!join`: who can join is a setting of that command. */
   join: CommandItem | undefined;
+  /** Our bot is in their Discord server. */
+  hasDiscord: boolean;
   onClose(): void;
 };
 
 /** How the queue works. Mounted while it is open, so it starts fresh. */
-export function QueueSettingsWindow({ settings, join, onClose }: QueueSettingsWindowProps) {
+export function QueueSettingsWindow({ settings, join, hasDiscord, onClose }: QueueSettingsWindowProps) {
   const id = useId();
   const [start] = useState(() => queueDraft(settings));
   const [draft, setDraft] = useState(start);
@@ -95,12 +97,12 @@ export function QueueSettingsWindow({ settings, join, onClose }: QueueSettingsWi
           <SwitchField
             id={`${id}-ask_game_name`}
             label="Ask their name in the game"
-            help={`They type it after the command: ${joinName} AnnaPlays. You see it in the list.`}
+            help={`They type it after the command: ${joinName} AnnaPlays. You see it in the list.${hasDiscord ? " In Discord the bot asks for it." : ""}`}
             checked={draft.ask_game_name}
             onChange={(ask_game_name) => change({ ask_game_name })}
           />
           <SwitchField id={`${id}-new_first`} label="New people first" help="Who already played goes behind who didn't." checked={draft.new_first} onChange={(new_first) => change({ new_first })} />
-          <SwitchField id={`${id}-subs_first`} label="Subscribers first" help="They go before everybody else." checked={draft.subs_first} onChange={(subs_first) => change({ subs_first })} />
+          <SwitchField id={`${id}-subs_first`} label="Subscribers first" help={hasDiscord ? "They go before everybody else. In Discord that needs a connected Twitch account." : "They go before everybody else."} checked={draft.subs_first} onChange={(subs_first) => change({ subs_first })} />
           {join && (
             <p className="text-muted-foreground text-sm">
               Who can join: {whoText(join.command, false)}. You change that at {joinName} on the{" "}
@@ -115,10 +117,11 @@ export function QueueSettingsWindow({ settings, join, onClose }: QueueSettingsWi
         <div className="space-y-3">
           <div className="space-y-1.5">
             <Label id={`${id}-turn_text-label`} htmlFor={`${id}-turn_text`}>
-              When it&apos;s their turn, the bot says
+              When it&apos;s their turn, the bot says{hasDiscord && " in Twitch chat"}
             </Label>
             <ChatText id={`${id}-turn_text`} value={draft.turn_text} placeholder="Nothing" offered={offeredInTurn} onChange={(turn_text) => change({ turn_text })} />
             <FieldError>{errors.turn_text}</FieldError>
+            {hasDiscord && <p className="text-muted-foreground text-sm">Who joined in Discord also gets a private message.</p>}
           </div>
           {said.trim() !== "" && (
             <TwitchChatExample>
