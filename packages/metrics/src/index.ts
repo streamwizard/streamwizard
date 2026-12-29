@@ -19,6 +19,7 @@ export { trackWorkflowJob, type WorkflowJobOutcome } from "./workflow-metrics";
 export { trackBackupPoll, type BackupPollMetrics } from "./backup-metrics";
 export { JOB_ACTIVE_REPORT_MS, trackJobActive, trackJobRun } from "./job-metrics";
 export { trackIngestNodeHealth, trackIngestStream, type IngestNodeHealthPoint, type IngestStreamSample } from "./ingest-metrics";
+export { trackProbeResult, type ProbeSample } from "./probe-metrics";
 export { trackCmsEvent, type CmsEvent } from "./cms-metrics";
 export { trackLiveApiError, type LiveApiAction, type LiveApiError } from "./live-api-metrics";
 

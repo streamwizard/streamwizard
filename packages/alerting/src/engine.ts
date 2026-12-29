@@ -12,7 +12,7 @@ import {
 import { alertConfig } from "./config";
 import { shouldReportError } from "./error-reports";
 import { homeEnv } from "./home-env";
-import { queryLatestObsNodeFields, queryLatestHostSystemFields, queryNodesReportingHealth } from "@repo/metrics";
+import { queryLatestObsNodeFields, queryLatestHostSystemFields, queryNodesReportingHealth, trackProbeResult } from "@repo/metrics";
 import { buildRules } from "./rules";
 import { appEntityLabel } from "./rules/apps";
 import { proxmoxGuestName } from "./rules/proxmox";
@@ -433,6 +433,9 @@ async function evaluateEnv(
   // target (see runEvaluationPass); injected here so probe rules see it
   // exactly as if runProbes had produced it. The id must stay "supabase".
   probeResults.set(tick.supabaseProbe.id, tick.supabaseProbe);
+  // Kept for uptime over the last weeks. Batched and never throws, so it can't
+  // hold up or break the pass.
+  for (const result of probeResults.values()) trackProbeResult(result);
   const ctx: EnvContext = { env: alertEnv, now, supabase: supabaseAdmin, registry, probeResults };
 
   // Rules this pass can't answer: their alerts keep the state they had. Who
