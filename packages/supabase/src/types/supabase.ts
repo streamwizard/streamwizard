@@ -2767,8 +2767,8 @@ export type Database = {
           id: string
           min_views: number
           post_from: string
-          send_to_followers: boolean
           scope: string
+          send_to_followers: boolean
           text: string
           updated_at: string
         }
@@ -2781,8 +2781,8 @@ export type Database = {
           id?: string
           min_views?: number
           post_from?: string
-          send_to_followers?: boolean
           scope?: string
+          send_to_followers?: boolean
           text?: string
           updated_at?: string
         }
@@ -2795,8 +2795,8 @@ export type Database = {
           id?: string
           min_views?: number
           post_from?: string
-          send_to_followers?: boolean
           scope?: string
+          send_to_followers?: boolean
           text?: string
           updated_at?: string
         }
