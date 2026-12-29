@@ -1,9 +1,10 @@
+import type { EventSubSubscription } from "@repo/twitch-api";
 import type { EventSubSubscriptionType } from "@repo/types/eventsub";
 
 /**
  * The EventSub subscriptions StreamWizard creates: for every connected channel
- * (web-streamwizard, on login) and for the app itself (rest-api). web-admin's
- * /eventsub page reads the same lists to show which types should exist and how
+ * (web-streamwizard on login, and rest-api for the ones that got lost) and for
+ * the app itself (rest-api). web-admin's /eventsub page reads the same lists to show which types should exist and how
  * each arrives.
  */
 export type EventSubSubscriptionConfig = {
@@ -315,6 +316,27 @@ export function buildNeededEventSubscriptions(options: {
     }),
   );
   return [...webhooks, ...conduit];
+}
+
+/** Twitch delivers it, or will once it has checked the webhook. */
+export const isLiveSubscription = ({ status }: Pick<EventSubSubscription, "status">): boolean =>
+  status === "enabled" || status === "webhook_callback_verification_pending";
+
+/** Whether a subscription on Twitch, dead or alive, is the one a channel should have. */
+export function isSameSubscription(current: EventSubSubscription, needed: NeededEventSubscription): boolean {
+  if (current.type !== needed.type || current.version !== needed.version) return false;
+  if (current.transport.method !== needed.transport.method) return false;
+  return needed.transport.method === "webhook"
+    ? current.transport.callback === needed.transport.callback
+    : current.transport.conduit_id === needed.transport.conduit_id;
+}
+
+/** What a channel should have and Twitch has no live subscription for. */
+export function missingEventSubscriptions(
+  current: readonly EventSubSubscription[],
+  needed: readonly NeededEventSubscription[],
+): NeededEventSubscription[] {
+  return needed.filter((want) => !current.some((sub) => isLiveSubscription(sub) && isSameSubscription(sub, want)));
 }
 
 /** rest-api's EventSub webhook route, from its base URL. */

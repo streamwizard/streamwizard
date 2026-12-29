@@ -1,5 +1,5 @@
 import { TwitchApi } from "@repo/twitch-api";
-import { APP_SUBSCRIPTIONS, eventSubWebhookCallback } from "@repo/twitch-eventsub/subscriptions";
+import { APP_SUBSCRIPTIONS, eventSubWebhookCallback, isLiveSubscription } from "@repo/twitch-eventsub/subscriptions";
 import { env } from "@/env";
 import { createIntervalJob } from "@/lib/interval-job";
 import { getWebhookSecret } from "@/modules/eventsub/message";
@@ -11,9 +11,6 @@ import { getWebhookSecret } from "@/modules/eventsub/message";
 const CHECK_INTERVAL_MS = 60 * 60 * 1000;
 const FIRST_CHECK_DELAY_MS = 30 * 1000;
 
-/** Twitch is delivering, or still has to call the webhook to check it. */
-const ALIVE = new Set(["enabled", "webhook_callback_verification_pending"]);
-
 /** Creates the app subscriptions that don't exist for `callback`, and returns their types. A dead one is replaced. */
 export async function ensureAppSubscriptions(callback: string): Promise<string[]> {
   const { eventsub } = new TwitchApi();
@@ -22,7 +19,7 @@ export async function ensureAppSubscriptions(callback: string): Promise<string[]
     const { data } = await eventsub.getSubscriptionsPage({ type });
     // Another environment on the same Twitch app has its own callback.
     const ours = data.filter((sub) => sub.transport.callback === callback);
-    if (ours.some((sub) => ALIVE.has(sub.status))) continue;
+    if (ours.some(isLiveSubscription)) continue;
     for (const dead of ours) await eventsub.deleteSubscription(dead.id, "");
     await eventsub.createSubscription(
       {

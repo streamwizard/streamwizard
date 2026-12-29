@@ -106,6 +106,9 @@ export const envSchema = z.object({
   TWITCH_CLIENT_ID: z.string().min(1),
   TWITCH_CLIENT_SECRET: z.string().min(1),
   TWITCH_WEBHOOK_SECRET: z.string().min(1),
+  // The conduit streamwizard-bot reads. With it, missing EventSub subscriptions
+  // of a channel are created again (modules/eventsub/channel-subscriptions.ts).
+  TWITCH_CONDUIT_ID: z.string().min(1).optional(),
 
   // Public URL returned to nodes during /claim so they know where to send requests
   STREAMWIZARD_API_URL: z.string().url(),

@@ -1,14 +1,11 @@
 import type { EventSubSubscription } from "@repo/twitch-api";
-import type { NeededEventSubscription } from "@repo/twitch-eventsub/subscriptions";
+import { isLiveSubscription, isSameSubscription, type NeededEventSubscription } from "@repo/twitch-eventsub/subscriptions";
 import { isHttpClientError } from "@repo/sentry/safe-error";
 
 // Pure. One channel's EventSub subscriptions on Twitch set against the list
 // web-streamwizard creates at login (buildNeededEventSubscriptions). Same
 // match rule as check-event-subscriptions there, so "missing" here is what a
 // login would create.
-
-/** Statuses that still deliver, or will once Twitch verifies the callback. */
-const LIVE_STATUSES = new Set<string>(["enabled", "webhook_callback_verification_pending"]);
 
 export type UserSubscriptionState =
   /** Expected, and Twitch has a live one. */
@@ -42,14 +39,6 @@ export interface UserSubscriptionDiff {
 
 const STATE_ORDER: Record<UserSubscriptionState, number> = { missing: 0, failed: 1, extra: 2, ok: 3 };
 
-function matches(current: EventSubSubscription, needed: NeededEventSubscription): boolean {
-  if (current.type !== needed.type || current.version !== needed.version) return false;
-  if (current.transport.method !== needed.transport.method) return false;
-  return needed.transport.method === "webhook"
-    ? current.transport.callback === needed.transport.callback
-    : current.transport.conduit_id === needed.transport.conduit_id;
-}
-
 export function diffUserSubscriptions(
   current: readonly EventSubSubscription[],
   needed: readonly NeededEventSubscription[],
@@ -59,7 +48,7 @@ export function diffUserSubscriptions(
   const claimed = new Set<string>();
 
   for (const want of needed) {
-    const live = current.find((sub) => !claimed.has(sub.id) && LIVE_STATUSES.has(sub.status) && matches(sub, want));
+    const live = current.find((sub) => !claimed.has(sub.id) && isLiveSubscription(sub) && isSameSubscription(sub, want));
     if (live) claimed.add(live.id);
     else missing.push(want);
     rows.push({
@@ -76,7 +65,7 @@ export function diffUserSubscriptions(
   const failedIds: string[] = [];
   for (const sub of current) {
     if (claimed.has(sub.id)) continue;
-    const dead = !LIVE_STATUSES.has(sub.status);
+    const dead = !isLiveSubscription(sub);
     if (dead) failedIds.push(sub.id);
     rows.push({
       type: sub.type,

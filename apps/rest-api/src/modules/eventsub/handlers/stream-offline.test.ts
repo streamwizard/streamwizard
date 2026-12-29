@@ -262,4 +262,16 @@ describe("handleStreamOffline", () => {
     expect(wentOfflineSince("b-race", new Date("2026-09-20T12:01:00.000Z"))).toBe(false);
     return running;
   });
+
+  it("hands what nobody waits for to the background work, so a shutdown does", async () => {
+    const { backgroundWork } = await import("@/lib/background-work");
+    const run = spyOn(backgroundWork, "run");
+    await handleStreamOffline(event(), context, noWait);
+    expect(run.mock.calls.map(([name]) => name)).toEqual([
+      "eventsub.stream-offline.discord-live",
+      "eventsub.stream-offline.discord-live-role",
+      "eventsub.stream-offline.workflows",
+    ]);
+    run.mockRestore();
+  });
 });
