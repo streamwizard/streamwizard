@@ -35,7 +35,7 @@ export const BOT_PERMISSIONS = {
   // Only for a ping of @everyone or @here, or of a role that members can't mention themselves.
   MentionEveryone: { label: "Mention @everyone, @here, and All Roles", neededFor: [], usedFor: ["alerts", "clips", "recap", "messages", "tickets"] },
   ManageMessages: { label: "Manage Messages", neededFor: [], usedFor: ["tickets", "commands"] },
-  PinMessages: { label: "Pin Messages", neededFor: [], usedFor: ["tickets", "voice"] },
+  PinMessages: { label: "Pin Messages", neededFor: [], usedFor: ["tickets", "voice", "commands"] },
   ManageRoles: { label: "Manage Roles", neededFor: ["live_role", "twitch_roles", "join_role", "tickets", "voice"], usedFor: ["messages", "commands"] },
   // The invite tracker hears about new and deleted links only in channels it may manage. The others can make a channel to post in.
   ManageChannels: { label: "Manage Channels", neededFor: ["stats", "tickets", "voice"], usedFor: ["invites", "alerts", "clips", "recap", "welcome", "leave", "boost"] },

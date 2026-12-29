@@ -131,6 +131,18 @@ export const discordDeleteMessage = defineAction({
   summary: () => "Delete a Discord message",
 });
 
+export const discordPinMessage = defineAction({
+  ...DISCORD_BOT_STEP,
+  type: "discord.pin_message",
+  category: "Chat",
+  label: "Pin a Discord message",
+  icon: "pin",
+  help: "Pin a message this workflow sent earlier. Discord shows a line about it in the channel.",
+  config: z.object({ messageId: DiscordValueSchema }),
+  fields: [{ key: "messageId", label: "Message", input: "discord_message", help: "A message from an earlier step." }],
+  summary: () => "Pin a Discord message",
+});
+
 /** Why a setting that only counts with another one is missing. `settingProblems` turns it into "Pick something for …". */
 const missing = (path: string) => ({ code: "custom" as const, path: [path], message: "Required" });
 
@@ -215,6 +227,7 @@ export const DISCORD_MESSAGE_STEPS: readonly StepDef[] = [
   discordSendMessage,
   discordEditMessage,
   discordDeleteMessage,
+  discordPinMessage,
   discordCreateThread,
   discordCreateForumPost,
   discordCreateEvent,

@@ -16,6 +16,8 @@ const SEGMENTS = {
   guilds: "guildId",
   channels: "channelId",
   messages: "messageId",
+  // Comes after "messages" in a path, and then this one has the id.
+  pins: "messageId",
   // A poll goes by the id of its message.
   polls: "messageId",
   members: "userId",

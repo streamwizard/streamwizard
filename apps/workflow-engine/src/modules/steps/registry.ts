@@ -14,7 +14,7 @@ import { createEventHandler } from "./discord/events";
 import { createForumPostHandler } from "./discord/forum";
 import { lookupMemberHandler, lookupTwitchHandler } from "./discord/lookups";
 import { createPollHandler, endPollHandler as endDiscordPollHandler } from "./discord/polls";
-import { deleteDiscordMessageHandler, editMessageHandler, sendMessageHandler } from "./discord/messages";
+import { deleteDiscordMessageHandler, editMessageHandler, pinMessageHandler, sendMessageHandler } from "./discord/messages";
 import { giveRoleHandler, removeRoleHandler } from "./discord/roles";
 import { createThreadHandler } from "./discord/threads";
 import { webhookPostHandler } from "./discord/webhook-post";
@@ -131,6 +131,7 @@ const HANDLERS: readonly BoundHandler[] = [
   sendMessageHandler,
   editMessageHandler,
   deleteDiscordMessageHandler,
+  pinMessageHandler,
   createThreadHandler,
   createForumPostHandler,
   createEventHandler,
