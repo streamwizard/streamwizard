@@ -4,11 +4,10 @@ import { Label } from "@repo/ui";
 import { needsLink } from "@repo/commands/schema";
 import type { KnownValues } from "@repo/workflows/definition/saved-values";
 import { Link2 } from "lucide-react";
-import { useCallback, useMemo } from "react";
-import { TextWithValues } from "@/components/shared/fields/text-with-values";
-import { rankValues } from "@/components/shared/fields/value-mention";
+import { useMemo } from "react";
 import { offeredValues } from "@/lib/commands/describe";
 import type { CommandDraft } from "@/lib/commands/draft";
+import { ChatText } from "./chat-text";
 import { FieldError } from "./field-error";
 
 type AnswerFieldProps = {
@@ -24,22 +23,12 @@ type AnswerFieldProps = {
 /** What the bot says, with values in it. */
 export function AnswerField({ id, draft, values, warnAboutLink, error, onChange }: AnswerFieldProps) {
   const offered = useMemo(() => offeredValues(draft.builtin, values), [draft.builtin, values]);
-  const labels = useMemo(() => new Map(offered.map(({ path, label }) => [path, label])), [offered]);
-  const matchesFor = useCallback(
-    (query: string) => {
-      const best = rankValues(offered, query);
-      // Grouped, with the group of the best match first.
-      const sources = [...new Set(best.map(({ source }) => source))];
-      return sources.flatMap((source) => best.filter((value) => value.source === source).map(({ path, label }) => ({ value: path, label, group: source })));
-    },
-    [offered],
-  );
   return (
     <div className="space-y-1.5">
       <Label id={`${id}-label`} htmlFor={id}>
         Answer
       </Label>
-      <TextWithValues id={id} value={draft.answer} placeholder="What the bot says" labels={labels} matchesFor={matchesFor} onChange={onChange} />
+      <ChatText id={id} value={draft.answer} placeholder="What the bot says" offered={offered} onChange={onChange} />
       <FieldError>{error}</FieldError>
       {warnAboutLink && needsLink(draft) && (
         <p className="flex gap-2 text-sm">

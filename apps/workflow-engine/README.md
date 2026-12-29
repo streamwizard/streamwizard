@@ -17,7 +17,8 @@ Discord steps ──► Discord's REST API, with our bot's token; a role is aske
 overlay steps ──► ws-server /internal/broadcast ──► the Workflow player in the streamer's overlay (`workflow.overlay`),
                                                     or another element (`workflow.overlay_state`, stored in `overlay_item_live_states` first)
 workflow-maintenance worker ──► daily retention purge, hourly orphaned-run cleanup and plan limits,
-                                every minute the "On a schedule" workflows that are due
+                                every minute the "On a schedule" workflows that are due,
+                                and the timers that get their turn ──► chat-timers queue ──► the message in Twitch chat
 ```
 
 - **Runs are pinned to a version.** The run row stores the workflow version
@@ -95,12 +96,13 @@ src/
     schedules/       the once-a-minute tick for "On a schedule" workflows
     state/           saved channel and viewer values (`@repo/user-state`)
     runs/            step executor and its worker
-    steps/           one handler per catalog action (command/, discord/, flow/, obs/, overlay/, state/, twitch/)
+    steps/           one handler per catalog action (command/, discord/, flow/, obs/, overlay/, state/, timer/, twitch/)
     waits/           what a run waits for, and moving it on when it happens
     definitions/     cached revisions and active triggers
     counts/          run and step totals for PostHog
     limits/          plan limits, per-minute run cap, loop guard
     maintenance/     retention, orphaned-run and plan-limit jobs
+    timers/          messages the bot says by itself while a channel is live
     health/          GET /health
   scripts/           send-test-event.ts
 ```

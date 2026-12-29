@@ -14,6 +14,8 @@ export const QUEUES = {
   steps: "workflow-steps",
   /** Repeatable housekeeping (retention, orphan check). */
   maintenance: "workflow-maintenance",
+  /** Messages of the streamers' timers, at a fixed pace. */
+  timers: "chat-timers",
 } as const;
 
 /** A run started by a message within seconds of our own send counts one level deeper; deeper than this is skipped. */

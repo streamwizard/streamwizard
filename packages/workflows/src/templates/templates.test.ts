@@ -78,15 +78,27 @@ describe("ready-made commands", () => {
     expect(READY_MADE_IDS.filter((id) => READY_MADE[id].command.onDiscord)).toEqual(["quote"]);
   });
 
-  test("!cmd takes the path of its first word, and explains itself for any other", () => {
-    const { nodes, edges } = READY_MADE.cmd.build({ overlayItemId: null });
+  /** The step a command of several words goes to. */
+  const goesTo = (id: "cmd" | "timer", text: string) => {
+    const { nodes, edges } = READY_MADE[id].build({ overlayItemId: null });
     const { paths } = nodes.find((node) => node.type === "flow.choose_path")!.config as { paths: WorkflowPath[] };
-    const goesTo = (text: string) => {
-      const [firstWord, secondWord = "", afterSecondWord = ""] = text.split(" ");
-      const { kind } = choosePath(paths, { event: { firstWord, secondWord, afterSecondWord } });
-      return nodes.find((node) => node.id === edges.find((edge) => edge.from === "choose" && edge.kind === kind)?.to)?.type;
-    };
-    expect(["add !a hi", "Edit !a hi", "REMOVE !a"].map(goesTo)).toEqual(["command.add", "command.edit", "command.remove"]);
-    for (const text of ["", "add", "add !a", "edit !a", "remove", "rename !a hi"]) expect({ text, to: goesTo(text) }).toEqual({ text, to: "command.answer" });
+    const [firstWord, secondWord = "", afterSecondWord = ""] = text.split(" ");
+    const { kind } = choosePath(paths, { event: { firstWord, secondWord, afterSecondWord } });
+    return nodes.find((node) => node.id === edges.find((edge) => edge.from === "choose" && edge.kind === kind)?.to);
+  };
+
+  test("!cmd takes the path of its first word, and explains itself for any other", () => {
+    expect(["add !a hi", "Edit !a hi", "REMOVE !a"].map((text) => goesTo("cmd", text)?.type)).toEqual(["command.add", "command.edit", "command.remove"]);
+    for (const text of ["", "add", "add !a", "edit !a", "remove", "rename !a hi"]) expect({ text, to: goesTo("cmd", text)?.type }).toEqual({ text, to: "command.answer" });
+  });
+
+  test("!timer switches the one they name, also with a name of more words", () => {
+    expect(goesTo("timer", "on Discord")).toMatchObject({ type: "timer.switch", config: { to: "on" } });
+    const { config } = goesTo("timer", "OFF Discord link")!;
+    expect(config).toMatchObject({ to: "off" });
+    const event = { secondWord: "Discord", afterSecondWord: "link" };
+    expect(resolveTemplate((config as { name: string }).name, { event })).toBe("Discord link");
+    expect(resolveTemplate((config as { name: string }).name, { event: { ...event, afterSecondWord: "" } })).toBe("Discord");
+    for (const text of ["", "on", "off", "Discord"]) expect({ text, to: goesTo("timer", text)?.type }).toEqual({ text, to: "command.answer" });
   });
 });

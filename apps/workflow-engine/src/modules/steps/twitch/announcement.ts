@@ -1,10 +1,14 @@
 import { twitchAnnouncement } from "@repo/workflows/catalog/twitch";
-import { defineHandler } from "../types";
+import type { z } from "zod";
+import { defineHandler, type StepInput, type StepResult } from "../types";
 import { helixStatus, twitchFailure } from "./errors";
 import { sendAtMostOnce } from "./once";
 import { stepText } from "./text";
 
-export const announcementHandler = defineHandler(twitchAnnouncement, async ({ config, scope, ctx, services }) => {
+export const announcementHandler = defineHandler(twitchAnnouncement, ({ config, ...input }) => announce(input, config));
+
+/** Fills in a text and highlights it in the streamer's chat. */
+export async function announce({ scope, ctx, services }: Omit<StepInput<unknown>, "config">, config: z.infer<typeof twitchAnnouncement.config>): Promise<StepResult> {
   const message = stepText(config.message, scope, ctx.test);
   if (message === "" || message === "[test] ") return { skip: "The message was empty." };
   try {
@@ -15,4 +19,4 @@ export const announcementHandler = defineHandler(twitchAnnouncement, async ({ co
     return twitchFailure(error, "Announcement");
   }
   return { ok: true, message: "Sent an announcement" };
-});
+}

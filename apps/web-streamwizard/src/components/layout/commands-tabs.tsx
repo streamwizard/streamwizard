@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 
 const TABS = [
   { href: "/dashboard/commands", label: "Commands" },
+  { href: "/dashboard/commands/timers", label: "Timers" },
   { href: "/dashboard/commands/quotes", label: "Quotes" },
 ];
 
@@ -13,7 +14,7 @@ const TABS = [
 export function CommandsTabs() {
   const pathname = usePathname();
   return (
-    <nav aria-label="Commands and quotes" className="flex gap-6 border-b">
+    <nav aria-label="Commands, timers and quotes" className="flex gap-6 border-b">
       {TABS.map(({ href, label }) => {
         const isOpen = pathname === href;
         return (

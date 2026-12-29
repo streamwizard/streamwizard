@@ -567,6 +567,60 @@ export type Database = {
           },
         ]
       }
+      chat_timers: {
+        Row: {
+          created_at: string
+          enabled: boolean
+          enabled_at: string
+          every_minutes: number
+          highlight: boolean
+          id: string
+          last_posted_at: string | null
+          messages: string[]
+          messages_missing: number | null
+          min_chat_messages: number
+          name: string
+          posts: number
+          problem: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          enabled?: boolean
+          enabled_at?: string
+          every_minutes?: number
+          highlight?: boolean
+          id?: string
+          last_posted_at?: string | null
+          messages: string[]
+          messages_missing?: number | null
+          min_chat_messages?: number
+          name: string
+          posts?: number
+          problem?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          enabled?: boolean
+          enabled_at?: string
+          every_minutes?: number
+          highlight?: boolean
+          id?: string
+          last_posted_at?: string | null
+          messages?: string[]
+          messages_missing?: number | null
+          min_chat_messages?: number
+          name?: string
+          posts?: number
+          problem?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       clip_folder_junction: {
         Row: {
           clip_id: string
@@ -10245,6 +10299,21 @@ export type Database = {
       revoke_user_role: {
         Args: { p_actor: string; p_role_id: string }
         Returns: undefined
+      }
+      running_chat_timers: {
+        Args: never
+        Returns: {
+          broadcaster_id: string
+          enabled_at: string
+          every_minutes: number
+          id: string
+          last_posted_at: string
+          messages_missing: number
+          min_chat_messages: number
+          posts: number
+          stream_started_at: string
+          user_id: string
+        }[]
       }
       save_discord_invite_crowd: {
         Args: { p_guild_id: string; p_joined_at: string[]; p_links: Json }
