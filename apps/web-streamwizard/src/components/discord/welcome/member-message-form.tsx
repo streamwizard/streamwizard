@@ -21,7 +21,7 @@ const LINKS_ONLY = { actions: [] };
 export interface MemberMessageKind {
   /** What a channel made for it is called at first. */
   channelName: string;
-  feature: "welcome" | "leave";
+  feature: "welcome" | "leave" | "boost";
   save: typeof saveDiscordWelcome;
   test: typeof testDiscordWelcome;
   /** After saving, when it is on. */

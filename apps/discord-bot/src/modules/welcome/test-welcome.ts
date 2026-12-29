@@ -6,7 +6,7 @@ import { BuiltMessageError } from "@/lib/built-message";
 import { findBotMember, findMember } from "@/lib/find-member";
 import { createOneAtATime } from "@/lib/one-at-a-time";
 import { postAboutMember } from "./greeting";
-import { findPostSetup, leavePost, welcomePost, type MemberPost } from "./member-post";
+import { boostPost, findPostSetup, leavePost, welcomePost, type MemberPost } from "./member-post";
 import { POST_PROBLEMS, problemsOver } from "./problems";
 
 const inWords = new Intl.ListFormat("en");
@@ -15,7 +15,7 @@ const alone = createOneAtATime();
 const CHANNEL_GONE = "That channel is gone, or it isn't a text channel. Pick another one and save it.";
 
 /** What the dashboard calls it. */
-const NAMES = { welcome: "join message", leave: "leave message" } as const;
+const NAMES = { welcome: "join message", leave: "leave message", boost: "boost message" } as const;
 
 type PostOf = (settings: DiscordServerSettings) => MemberPost;
 type Test = (guild: Guild, memberId: string | null) => Promise<{ channelId: string }>;
@@ -29,6 +29,9 @@ export const testWelcome: Test = (guild, memberId) => test(guild, memberId, welc
 
 /** The same for the leave message, as if this member just left. */
 export const testLeave: Test = (guild, memberId) => test(guild, memberId, leavePost);
+
+/** And for the boost message, as if this member just boosted. */
+export const testBoost: Test = (guild, memberId) => test(guild, memberId, boostPost);
 
 async function test(guild: Guild, memberId: string | null, postOf: PostOf): Promise<{ channelId: string }> {
   const result = await alone(guild.id, () => run(guild, memberId, postOf));

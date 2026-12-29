@@ -3640,6 +3640,9 @@ export type Database = {
           analytics_leaderboard_enabled: boolean
           analytics_members_enabled: boolean
           analytics_time_zone: string
+          boost_channel_id: string | null
+          boost_enabled: boolean
+          boost_message: Json | null
           clips_enabled: boolean
           created_at: string
           guild_id: string
@@ -3674,6 +3677,9 @@ export type Database = {
           analytics_leaderboard_enabled?: boolean
           analytics_members_enabled?: boolean
           analytics_time_zone?: string
+          boost_channel_id?: string | null
+          boost_enabled?: boolean
+          boost_message?: Json | null
           clips_enabled?: boolean
           created_at?: string
           guild_id: string
@@ -3708,6 +3714,9 @@ export type Database = {
           analytics_leaderboard_enabled?: boolean
           analytics_members_enabled?: boolean
           analytics_time_zone?: string
+          boost_channel_id?: string | null
+          boost_enabled?: boolean
+          boost_message?: Json | null
           clips_enabled?: boolean
           created_at?: string
           guild_id?: string

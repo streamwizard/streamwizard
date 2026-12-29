@@ -36,12 +36,13 @@ interface PostOptions {
  * The channel as publishBuiltMessage sees it, with what is special about a
  * message about one member:
  *
- * - Whoever joined is pinged once, by the first message that names them. Discord
+ * - Whoever joined or boosts is pinged once, by the first message that names them. Discord
  *   notifies nobody for a name inside an embed, and shows it as a number to
  *   whoever doesn't know the member yet, so that message also gets their name
  *   on a line of its own.
  * - Whoever left is never pinged.
- * - Every message has a nonce made of the time they joined. During a deploy two
+ * - Every message has a nonce made of the time they joined. Of a boost it
+ *   is the same each time: Discord only looks a few minutes back. During a deploy two
  *   copies of the bot hear about the same join or leave, and Discord gives the
  *   second one the message that is already there.
  */
@@ -52,7 +53,7 @@ function memberChannel(
 ): BuiltMessageChannel {
   const mention = `<@${member.id}>`;
   // A test isn't about a real one, and every one of them is a new message.
-  const moment = isTest ? randomUUID() : String(member.joinedTimestamp);
+  const moment = isTest ? randomUUID() : feature === "boost" ? "" : String(member.joinedTimestamp);
   let named = false;
   let sent = 0;
   return {
@@ -60,7 +61,7 @@ function memberChannel(
     messages: channel.messages,
     send(payload) {
       const first =
-        feature === "welcome" && !named && JSON.stringify("embeds" in payload ? payload.embeds : payload.components).includes(mention);
+        feature !== "leave" && !named && JSON.stringify("embeds" in payload ? payload.embeds : payload.components).includes(mention);
       named ||= first;
       return channel.send({
         ...payload,
@@ -94,6 +95,8 @@ export async function postAboutMember(
     accountCreated: member.user.createdTimestamp,
     serverName: member.guild.name,
     memberCount: member.guild.memberCount,
+    // Right after the first boost it can still say none.
+    boostCount: Math.max(1, member.guild.premiumSubscriptionCount ?? 0),
   });
   try {
     await publishBuiltMessage({

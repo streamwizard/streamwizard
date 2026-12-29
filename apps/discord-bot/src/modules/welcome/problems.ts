@@ -6,7 +6,7 @@ import { TtlCache } from "@repo/ttl-cache";
 /** What a problem is about. */
 export interface ProblemPlace {
   guildId: string;
-  feature: "welcome" | "leave" | "join_role" | "messages";
+  feature: "welcome" | "leave" | "boost" | "join_role" | "messages";
   /** The role of a button. Left out: the whole feature. */
   subjectId?: string;
 }
@@ -48,7 +48,7 @@ export const ROLE_PROBLEMS = [
   "role_from_twitch",
 ] as const satisfies readonly Problem[];
 
-/** What can be wrong with posting the join message or the leave message. */
+/** What can be wrong with posting the join, leave or boost message. */
 export const POST_PROBLEMS = [
   "no_message",
   "no_channel",

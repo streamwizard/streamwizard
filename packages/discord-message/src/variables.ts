@@ -66,6 +66,16 @@ export const LEAVE_VARIABLES: VariableDefinition[] = [
   { key: "member_count", label: "Member count", sample: "1,204" },
 ];
 
+/** For a streamer's boost message, about the member who just boosted. */
+export const BOOST_VARIABLES: VariableDefinition[] = [
+  { key: "user", label: "Who boosted (mention)", sample: "@Wumpus", plainSample: "Wumpus" },
+  { key: "name", label: "Name (no ping)", sample: "Wumpus" },
+  { key: "username", label: "Username", sample: "wumpus_plays" },
+  { key: "boost_count", label: "Number of boosts", sample: "14" },
+  { key: "server", label: "Server name", sample: "Wumpus Wizards" },
+  { key: "member_count", label: "Member count", sample: "1,204" },
+];
+
 export type VariableValues = Record<string, string>;
 
 const DOTTED = /\[([a-z][a-z0-9_]*(?:\.[a-z0-9_]+)+)\](?!\()/g;

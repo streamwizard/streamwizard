@@ -95,6 +95,14 @@ export const DISCORD_FEATURES: readonly DiscordFeature[] = [
     whenEmpty: "No role is picked yet. Pick one and save.",
   },
   {
+    key: "boost",
+    label: "Boost message",
+    description: "Posts your message each time somebody boosts your server.",
+    page: "boost",
+    missing: ({ boost_channel_id, boost_message }) =>
+      boost_channel_id && boost_message ? null : "No channel is picked yet. Pick one and save.",
+  },
+  {
     key: "tickets",
     label: "Tickets",
     description: "People press a button and get a private channel with your team.",
