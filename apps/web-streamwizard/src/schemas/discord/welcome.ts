@@ -6,19 +6,24 @@ import { WELCOME_MAX_ELEMENTS } from "@/lib/discord/welcome/message";
 import { discordServerSchema } from "@/schemas/discord";
 import { streamerMessageSchema } from "@/schemas/discord/messages";
 
-/** The other buttons and a role dropdown do something the bot doesn't do for a welcome. */
+/** The other buttons and a role dropdown do something the bot doesn't do for these messages. */
 const isOffered = (element: MessageElement): boolean =>
   element.type !== "roles" && (element.type !== "buttons" || element.buttons.every((button) => button.kind === "link"));
 
-export const discordWelcomeSchema = discordServerSchema
-  .extend({
-    /** Null: none picked, which only works while it is off. */
-    channelId: snowflakeSchema.nullable(),
-    message: builtMessageSchema
-      .refine(({ elements }) => elements.length <= WELCOME_MAX_ELEMENTS, `A join message can have ${WELCOME_MAX_ELEMENTS} parts at most.`)
-      .refine(({ elements }) => elements.every(isOffered), "A join message can only have buttons that open a link. Take the others out."),
-  })
-  .strict();
+/** A message the bot posts about one member: when they join, or when they leave. */
+const memberMessageSchema = (name: string) =>
+  discordServerSchema
+    .extend({
+      /** Null: none picked, which only works while it is off. */
+      channelId: snowflakeSchema.nullable(),
+      message: builtMessageSchema
+        .refine(({ elements }) => elements.length <= WELCOME_MAX_ELEMENTS, `A ${name} can have ${WELCOME_MAX_ELEMENTS} parts at most.`)
+        .refine(({ elements }) => elements.every(isOffered), `A ${name} can only have buttons that open a link. Take the others out.`),
+    })
+    .strict();
+
+export const discordWelcomeSchema = memberMessageSchema("join message");
+export const discordLeaveSchema = memberMessageSchema("leave message");
 
 export const discordJoinRoleSchema = discordServerSchema
   .extend({
@@ -37,5 +42,6 @@ export const startRulesSchema = discordServerSchema.extend({ channelId: snowflak
 /** Null: the message stays, and isn't the rules any more. */
 export const pickRulesSchema = discordServerSchema.extend({ messageId: guidSchema.nullable() }).strict();
 
-export type DiscordWelcomeForm = Omit<z.input<typeof discordWelcomeSchema>, "guildId">;
+/** The form of the join message, and of the leave message. */
+export type DiscordMemberMessageForm = Omit<z.input<typeof discordWelcomeSchema>, "guildId">;
 export type DiscordJoinRoleForm = Omit<z.input<typeof discordJoinRoleSchema>, "guildId">;

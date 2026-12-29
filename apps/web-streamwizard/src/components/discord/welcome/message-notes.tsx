@@ -7,7 +7,7 @@ import type { BuiltMessage } from "@repo/discord-message";
 import { ProblemList } from "@/components/discord/parts/problem-list";
 import { longNameIssues, nameGoesAbove, pingsNewMember, withPing } from "@/lib/discord/welcome/message";
 
-interface MessageNotesProps {
+export interface MessageNotesProps {
   message: BuiltMessage;
   serverName: string;
   onChange(message: BuiltMessage): void;

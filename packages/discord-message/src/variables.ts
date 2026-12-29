@@ -57,6 +57,15 @@ export const WELCOME_VARIABLES: VariableDefinition[] = [
   { key: "member_number", label: "Member number", sample: "1,204th" },
 ];
 
+/** For a streamer's leave message, about the member who just left. No mention: nobody is pinged for leaving. */
+export const LEAVE_VARIABLES: VariableDefinition[] = [
+  { key: "name", label: "Their name (no ping)", sample: "Wumpus" },
+  { key: "username", label: "Username", sample: "wumpus_plays" },
+  { key: "account_created", label: "Account made on", sample: "13 May 2019" },
+  { key: "server", label: "Server name", sample: "Wumpus Wizards" },
+  { key: "member_count", label: "Member count", sample: "1,204" },
+];
+
 export type VariableValues = Record<string, string>;
 
 const DOTTED = /\[([a-z][a-z0-9_]*(?:\.[a-z0-9_]+)+)\](?!\()/g;

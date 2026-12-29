@@ -3647,6 +3647,9 @@ export type Database = {
           join_role_after_rules: boolean
           join_role_enabled: boolean
           join_role_id: string | null
+          leave_channel_id: string | null
+          leave_enabled: boolean
+          leave_message: Json | null
           link_channel_id: string | null
           link_message_id: string | null
           live_role_enabled: boolean
@@ -3678,6 +3681,9 @@ export type Database = {
           join_role_after_rules?: boolean
           join_role_enabled?: boolean
           join_role_id?: string | null
+          leave_channel_id?: string | null
+          leave_enabled?: boolean
+          leave_message?: Json | null
           link_channel_id?: string | null
           link_message_id?: string | null
           live_role_enabled?: boolean
@@ -3709,6 +3715,9 @@ export type Database = {
           join_role_after_rules?: boolean
           join_role_enabled?: boolean
           join_role_id?: string | null
+          leave_channel_id?: string | null
+          leave_enabled?: boolean
+          leave_message?: Json | null
           link_channel_id?: string | null
           link_message_id?: string | null
           live_role_enabled?: boolean

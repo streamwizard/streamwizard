@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { GuildMember } from "discord.js";
+import type { GuildMember, PartialGuildMember } from "discord.js";
 import { discordNonce } from "@repo/discord-api/nonce";
 import type { BuiltMessage } from "@repo/discord-message";
 import { resolveWelcome } from "@repo/discord-message/welcome";
@@ -12,6 +12,7 @@ import {
 import type { MessageChannel } from "@/lib/channel-checks";
 import { mediaBaseOf, PICTURE, serverPictures } from "@/modules/messages/message-facts";
 import { getServerAccess } from "@/modules/servers/access";
+import type { MemberPostFeature } from "./member-post";
 import { postProblem, type POST_PERMISSIONS } from "./post-place";
 
 /** What the bot needs in the channel for this message. */
@@ -26,20 +27,31 @@ export function neededFor(message: BuiltMessage): (keyof typeof POST_PERMISSIONS
   ];
 }
 
+interface PostOptions {
+  feature: MemberPostFeature;
+  isTest?: boolean;
+}
+
 /**
- * The channel as publishBuiltMessage sees it, with what is special about a welcome:
+ * The channel as publishBuiltMessage sees it, with what is special about a
+ * message about one member:
  *
- * - The member is pinged once, by the first message that names them. Discord
+ * - Whoever joined is pinged once, by the first message that names them. Discord
  *   notifies nobody for a name inside an embed, and shows it as a number to
  *   whoever doesn't know the member yet, so that message also gets their name
  *   on a line of its own.
- * - Every message has a nonce made of this join. During a deploy two copies of
- *   the bot hear about the same join, and Discord gives the second one the
- *   message that is already there.
+ * - Whoever left is never pinged.
+ * - Every message has a nonce made of the time they joined. During a deploy two
+ *   copies of the bot hear about the same join or leave, and Discord gives the
+ *   second one the message that is already there.
  */
-function welcomeChannel(channel: MessageChannel, member: GuildMember, isTest: boolean): BuiltMessageChannel {
+function memberChannel(
+  channel: MessageChannel,
+  member: GuildMember | PartialGuildMember,
+  { feature, isTest }: Required<PostOptions>,
+): BuiltMessageChannel {
   const mention = `<@${member.id}>`;
-  // A test isn't about a join, and every one of them is a new message.
+  // A test isn't about a real one, and every one of them is a new message.
   const moment = isTest ? randomUUID() : String(member.joinedTimestamp);
   let named = false;
   let sent = 0;
@@ -48,13 +60,13 @@ function welcomeChannel(channel: MessageChannel, member: GuildMember, isTest: bo
     messages: channel.messages,
     send(payload) {
       const first =
-        !named && JSON.stringify("embeds" in payload ? payload.embeds : payload.components).includes(mention);
+        feature === "welcome" && !named && JSON.stringify("embeds" in payload ? payload.embeds : payload.components).includes(mention);
       named ||= first;
       return channel.send({
         ...payload,
         ...(first && "embeds" in payload && { content: mention }),
         allowedMentions: { parse: [], users: first && !isTest ? [member.id] : [] },
-        nonce: discordNonce("welcome", member.guild.id, member.id, moment, String(sent++)),
+        nonce: discordNonce(feature, member.guild.id, member.id, moment, String(sent++)),
         enforceNonce: true,
       });
     },
@@ -62,17 +74,17 @@ function welcomeChannel(channel: MessageChannel, member: GuildMember, isTest: bo
 }
 
 /**
- * Posts the welcome message for one member. Gives null when it is there, or
+ * Posts the message about one member. Gives null when it is there, or
  * what the streamer has to put right. Throws when Discord gave no usable
  * answer. A test looks the same but notifies nobody, and can be sent again. When
  * something in the message is wrong, a test throws that BuiltMessageError:
  * somebody is waiting to hear what it is.
  */
-export async function postWelcome(
+export async function postAboutMember(
   channel: MessageChannel,
-  member: GuildMember,
+  member: GuildMember | PartialGuildMember,
   message: BuiltMessage,
-  { isTest = false }: { isTest?: boolean } = {},
+  { feature, isTest = false }: PostOptions,
 ): Promise<"channel_gone" | "missing_permission" | "message_refused" | null> {
   const access = await getServerAccess(member.guild.id);
   const filled = resolveWelcome(message, {
@@ -85,7 +97,7 @@ export async function postWelcome(
   });
   try {
     await publishBuiltMessage({
-      channel: welcomeChannel(channel, member, isTest),
+      channel: memberChannel(channel, member, { feature, isTest }),
       message: filled,
       values: {},
       pictures: { ...serverPictures(member.guild), member: member.displayAvatarURL(PICTURE) },

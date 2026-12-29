@@ -45,6 +45,14 @@ export const DISCORD_FEATURES: readonly DiscordFeature[] = [
     missing: ({ join_role_id }) => (join_role_id ? null : "No role is picked yet. Pick one and save."),
   },
   {
+    key: "leave",
+    label: "Leave message",
+    description: "Posts your message each time somebody leaves.",
+    page: "welcome/leave",
+    missing: ({ leave_channel_id, leave_message }) =>
+      leave_channel_id && leave_message ? null : "No channel is picked yet. Pick one and save.",
+  },
+  {
     key: "schedule",
     label: "Stream schedule",
     description: "Puts your Twitch schedule in your server's events.",
