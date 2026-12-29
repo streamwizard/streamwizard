@@ -286,7 +286,8 @@ export const EXPORT_TABLES: ExportSpec[] = [
     table: "ingest_output_keys",
     column: "user_id",
     owner: "user",
-    columns: "id, key_id, label, is_active, created_at, last_used_at",
+    // Named after its ingest key (key_id), which is in the export too.
+    columns: "id, key_id, is_active, created_at, last_used_at",
     orderBy: ["id"],
   },
   {

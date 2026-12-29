@@ -48,6 +48,9 @@ async function database(input: RequestInfo | URL, init?: RequestInit): Promise<R
     rows = [{ id: crypto.randomUUID(), ...body }];
     tables[table]!.push(rows[0]!);
   }
+  // An output key comes with the name of its ingest key.
+  if (table === "ingest_output_keys")
+    rows = rows.map((row) => ({ ...row, ingest_stream_keys: { label: rowOf("ingest_stream_keys", String(row.key_id))?.label } }));
   if (!new Headers(init?.headers).get("accept")?.includes("pgrst.object")) return Response.json(rows);
   return rows[0] ? Response.json(rows[0]) : Response.json({ code: "PGRST116", message: "no rows" }, { status: 406 });
 }
@@ -77,7 +80,6 @@ const outputKey = (id: string, userId: string, keyId: string, secret: string): R
   id,
   user_id: userId,
   key_id: keyId,
-  label: "OBS",
   output_key: secret,
 });
 const rowOf = (table: string, id: string) => tables[table]!.find((row) => row.id === id);
@@ -164,17 +166,20 @@ describe("ingest keys", () => {
 
 describe("output keys", () => {
   test("the list holds the caller's own keys, also when asked for another user's", async () => {
-    expect((await output.listOutputKeys()).data?.map((key) => key.output_key)).toEqual(["my secret"]);
+    expect((await output.listOutputKeys()).data?.map((key) => [key.label, key.output_key])).toEqual([["Camera", "my secret"]]);
     expect((await output.listOutputKeys(OTHER_KEY)).data).toEqual([]);
     expectOnlyMe(2);
   });
 
   test("a new one only goes with an ingest key of the caller", async () => {
-    expect(await output.createOutputKey(OTHER_KEY, "OBS")).toEqual({ data: null, error: "Stream key not found" });
+    expect(await output.createOutputKey(OTHER_KEY)).toEqual({ data: null, error: "Stream key not found" });
     expect(tables.ingest_output_keys).toHaveLength(2);
 
-    const { data } = await output.createOutputKey(MY_KEY, "Second OBS");
-    expect(rowOf("ingest_output_keys", data!.id)).toMatchObject({ user_id: ME, key_id: MY_KEY, label: "Second OBS" });
+    const { data } = await output.createOutputKey(MY_KEY);
+    expect(rowOf("ingest_output_keys", data!.id)).toMatchObject({ user_id: ME, key_id: MY_KEY });
+    expect(rowOf("ingest_output_keys", data!.id)).not.toHaveProperty("label");
+    expect(data).toMatchObject({ label: "Camera" });
+    expect(data).not.toHaveProperty("ingest_stream_keys");
     // Shown to its owner, stored encrypted.
     expect(rowOf("ingest_output_keys", data!.id)?.output_key).toBeNull();
     expect(data!.output_key).toHaveLength(64);
@@ -203,7 +208,7 @@ describe("output keys", () => {
   test("making or replacing one needs a plan, seeing and removing doesn't", async () => {
     hasPlan.mockResolvedValue(false);
     const refused = { data: null, error: ingestAccess.INGEST_PLAN_REQUIRED };
-    expect(await output.createOutputKey(MY_KEY, "OBS")).toEqual(refused);
+    expect(await output.createOutputKey(MY_KEY)).toEqual(refused);
     expect(await output.rotateOutputKey(MY_OUTPUT)).toEqual(refused);
     expect(requests).toEqual([]);
 
@@ -213,7 +218,7 @@ describe("output keys", () => {
 
   test("a value that isn't an id never reaches the database", async () => {
     const id = `${MY_KEY}&user_id=eq.${OTHER}`;
-    expect((await output.createOutputKey(id, "OBS")).error).toBe("Stream key not found");
+    expect((await output.createOutputKey(id)).error).toBe("Stream key not found");
     expect((await output.listOutputKeys(id)).error).toBe("Stream key not found");
     expect((await output.rotateOutputKey(id)).error).toBe("Key not found");
     expect((await output.deleteOutputKey(id)).error).toBe("Key not found");

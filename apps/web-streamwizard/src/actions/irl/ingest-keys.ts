@@ -93,7 +93,6 @@ export async function createIngestKey(label: string): Promise<{ data: RevealedIn
     user_id: user.id,
     key_id: data.id,
     outputKey: randomHexKey(),
-    label: "OBS output",
   });
   if (outputError) {
     // Without its output key OBS can't show the feed, and a key left behind

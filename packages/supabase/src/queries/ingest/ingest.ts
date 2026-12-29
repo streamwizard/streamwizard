@@ -20,16 +20,20 @@ export type IngestStreamKey = Pick<
   "id" | "user_id" | "label" | "is_active" | "created_at" | "last_used_at" | "stream_key_prefix"
 >;
 
-/** The columns of `ingest_output_keys` read to build an `IngestOutputKey`. */
+/** What is read of `ingest_output_keys` to build an `IngestOutputKey`, with the name of its ingest key. */
 const INGEST_OUTPUT_KEY_COLUMNS =
-  "id, user_id, key_id, label, is_active, created_at, last_used_at, output_key, output_key_ciphertext, output_key_iv, output_key_tag" as const;
+  "id, user_id, key_id, is_active, created_at, last_used_at, output_key, output_key_ciphertext, output_key_iv, output_key_tag, ingest_stream_keys!inner(label)" as const;
 
 /** An output key, decrypted. Server-side only: the owner's dashboard gets it
  *  to build the OBS pull URL, the ingest node to accept the pull. */
 export type IngestOutputKey = Pick<
   OutputKeyRow,
-  "id" | "user_id" | "key_id" | "label" | "is_active" | "created_at" | "last_used_at"
-> & { output_key: string };
+  "id" | "user_id" | "key_id" | "is_active" | "created_at" | "last_used_at"
+> & {
+  output_key: string;
+  /** A feed is named after its ingest key. */
+  label: string;
+};
 
 /** A just-created or rotated ingest key with its plaintext. Returned to the
  *  owner once; afterwards only `stream_key_prefix` is readable. */
@@ -65,16 +69,18 @@ export function readOutputKeySecret(row: StoredOutputKey): string {
   throw new Error("Output key row has no key");
 }
 
-function toOutputKey(row: OutputKeyRow): IngestOutputKey {
-  const { output_key_ciphertext: _c, output_key_iv: _i, output_key_tag: _t, output_key: _p, ...rest } = row;
-  return { ...rest, output_key: readOutputKeySecret(row) };
+type NamedOutputKeyRow = Omit<OutputKeyRow, "label"> & { ingest_stream_keys: Pick<StreamKeyRow, "label"> };
+
+function toOutputKey(row: NamedOutputKeyRow): IngestOutputKey {
+  const { output_key_ciphertext: _c, output_key_iv: _i, output_key_tag: _t, output_key: _p, ingest_stream_keys, ...rest } = row;
+  return { ...rest, label: ingest_stream_keys.label, output_key: readOutputKeySecret(row) };
 }
 
 /** Maps a `{ data, error }` result's row(s) to `IngestOutputKey`. */
-function mapOutputKeys<R extends { data: OutputKeyRow[] | null; error: unknown }>(result: R) {
+function mapOutputKeys<R extends { data: NamedOutputKeyRow[] | null; error: unknown }>(result: R) {
   return { ...result, data: result.data ? result.data.map(toOutputKey) : null };
 }
-function mapOutputKey<R extends { data: OutputKeyRow | null; error: unknown }>(result: R) {
+function mapOutputKey<R extends { data: NamedOutputKeyRow | null; error: unknown }>(result: R) {
   return { ...result, data: result.data ? toOutputKey(result.data) : null };
 }
 
@@ -430,11 +436,11 @@ export const ingestKeyBelongsToUser = async (client: DBClient, keyId: string, us
 export const insertOutputKey = withMetrics(
   "ingest_output_keys",
   "insert",
-  async (client: DBClient, values: { user_id: string; key_id: string; outputKey: string; label: string }) =>
+  async (client: DBClient, values: { user_id: string; key_id: string; outputKey: string }) =>
     mapOutputKey(
       await client
         .from("ingest_output_keys")
-        .insert({ user_id: values.user_id, key_id: values.key_id, label: values.label, ...storedOutputKey(values.outputKey) })
+        .insert({ user_id: values.user_id, key_id: values.key_id, ...storedOutputKey(values.outputKey) })
         .select(INGEST_OUTPUT_KEY_COLUMNS)
         .single(),
     ),
