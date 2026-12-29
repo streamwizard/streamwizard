@@ -6,6 +6,7 @@ import { getVideos, deleteVideos } from "@/actions/twitch/vods";
 import { useActionTransition } from "@/hooks/use-action-transition";
 import { guardRequest } from "@/lib/actions/guard-request";
 import { VodsTable } from "./vods-table";
+import { nextPage, previousPage, type VodsPage } from "./vods-paging";
 import { VodsTableSkeleton } from "./vods-table-skeleton";
 import { DeleteConfirmDialog } from "./delete-confirm-dialog";
 import { Button } from "@repo/ui";
@@ -14,6 +15,7 @@ import { Trash2, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 const VIDEOS_NOT_LOADED = "Couldn't load your videos. Check your connection, then try again.";
+const NO_MORE_VODS = "That's all of them. No more VODs after this page.";
 
 interface VodsPageClientProps {
   initialVideos: TwitchVideo[];
@@ -27,9 +29,8 @@ export function VodsPageClient({ initialVideos, initialCursor }: VodsPageClientP
   const router = useRouter();
 
   // Video data state
-  const [videos, setVideos] = useState<TwitchVideo[]>(initialVideos);
-  const [cursor, setCursor] = useState<string | undefined>(initialCursor);
-  const [cursorHistory, setCursorHistory] = useState<string[]>([]);
+  const [page, setPage] = useState<VodsPage>({ videos: initialVideos, cursor: initialCursor, cursorHistory: [] });
+  const { videos, cursor, cursorHistory } = page;
 
   // Selection state
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -56,9 +57,7 @@ export function VodsPageClient({ initialVideos, initialCursor }: VodsPageClientP
       const result = await guardRequest(() => getVideos(), VIDEOS_NOT_LOADED);
       if (!result) return;
       if (result.success && result.videos) {
-        setVideos(result.videos);
-        setCursor(result.cursor);
-        setCursorHistory([]);
+        setPage({ videos: result.videos, cursor: result.cursor, cursorHistory: [] });
         setSelectedIds(new Set());
         toast.success("Videos refreshed");
       } else {
@@ -76,10 +75,9 @@ export function VodsPageClient({ initialVideos, initialCursor }: VodsPageClientP
     startTransition(async () => {
       const result = await getVideos(cursor);
       if (result.success && result.videos) {
-        setCursorHistory([...cursorHistory, cursor]);
-        setVideos(result.videos);
-        setCursor(result.cursor);
-        setSelectedIds(new Set());
+        setPage(nextPage(page, cursor, { videos: result.videos, cursor: result.cursor }));
+        if (result.videos.length === 0) toast.info(NO_MORE_VODS);
+        else setSelectedIds(new Set());
       } else {
         toast.error(result.error || "Failed to load next page");
       }
@@ -90,16 +88,11 @@ export function VodsPageClient({ initialVideos, initialCursor }: VodsPageClientP
   const handlePrevPage = () => {
     if (cursorHistory.length === 0) return;
 
-    const newHistory = [...cursorHistory];
-    const prevCursor = newHistory.pop();
-
     startTransition(async () => {
-      // For first page, don't pass cursor
-      const result = await getVideos(newHistory.length > 0 ? newHistory[newHistory.length - 1] : undefined);
+      // The cursor before the last one; the first page has none
+      const result = await getVideos(cursorHistory.at(-2));
       if (result.success && result.videos) {
-        setCursorHistory(newHistory);
-        setVideos(result.videos);
-        setCursor(result.cursor);
+        setPage(previousPage(page, { videos: result.videos, cursor: result.cursor }));
         setSelectedIds(new Set());
       } else {
         toast.error(result.error || "Failed to load previous page");
