@@ -1,8 +1,8 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { type CommandInput, CommandSchema, commandToRow } from "@repo/commands/schema";
 import * as bot from "@/test/fake-bot";
 import { functions, outage, reads, rowsOf, type Row } from "@/test/fake-database";
-import { accountOf, addServer, addWorkflow, answersTo, channelOf, command as slashOf, events, limitCommands, queued, redis, save } from "@/modules/workflows/test-support";
+import { accountOf, addServer, addWorkflow, answered, answersTo, channelOf, command as slashOf, events, limitCommands, queued, redis, save } from "@/modules/workflows/test-support";
 
 // The real bot, with Discord, Twitch and the database in memory.
 
@@ -28,6 +28,12 @@ const { startWorkflows } = await import("@/modules/workflows/jobs");
 const { resetLimits } = await import("@/modules/workflows/limits");
 startWorkflows(client);
 
+/** The bot waits this long for a workflow's answer. Here until a test says so. */
+const THINKING_MS = 5_000;
+const thinking: (() => void)[] = [];
+const sleep = Bun.sleep;
+spyOn(Bun, "sleep").mockImplementation((ms) => (ms === THINKING_MS ? new Promise((resolve) => thinking.push(resolve)) : sleep(ms as number)));
+
 const CONNECT = "Connect your Twitch account to use this.";
 let server: string;
 let made = 0;
@@ -35,6 +41,8 @@ let made = 0;
 beforeEach(() => {
   bot.resetBot();
   queued.length = 0;
+  thinking.length = 0;
+  answered.clear();
   redis.is = "fine";
   resetLimits();
   Object.assign(twitch, { moderators: [], isAway: false, takesMs: 0 });
@@ -226,14 +234,39 @@ describe("a command that starts a workflow", () => {
   test("one that answers by itself: everybody sees that, and the engine knows where to", async () => {
     starts({}, { answers: true });
     await saved();
+    // "thinking…", for everybody.
     const [reply] = await use("hype");
-    expect(reply?.content).toBe("On it! /hype is running.");
+    expect(bot.sent).toMatchObject([{ body: { type: 5 } }]);
     expect(reply?.flags ?? 0).toBe(0);
     const [event] = events();
     const token = decodeURIComponent(bot.sent[0]!.path.split("/")[3]!);
     expect(answersTo.get(event!.id)).toEqual({ applicationId: expect.any(String), token });
     // The event is kept with the run, so it can't have the token.
     expect(JSON.stringify(event)).not.toContain(token);
+  });
+
+  test("no answer after a while: the bot says it's running, unless the answer just came", async () => {
+    starts({}, { answers: true });
+    await saved();
+    const waitForIt = async () => {
+      thinking.splice(0).forEach((done) => done());
+      await bot.settle();
+      return bot.sent.slice(1);
+    };
+    await use("hype");
+    expect(await waitForIt()).toMatchObject([{ method: "PATCH", path: expect.stringMatching(/original$/), body: { content: "On it! /hype is running." } }]);
+    await use("hype");
+    answered.add(events()[1]!.id);
+    expect(await waitForIt()).toEqual([]);
+  });
+
+  test("the engine can't take one that answers: no endless thinking", async () => {
+    starts({}, { answers: true });
+    await saved();
+    redis.is = "away";
+    await use("hype");
+    expect(bot.sent.slice(1)).toMatchObject([{ method: "PATCH", body: { content: TRY_LATER } }]);
+    expect(thinking).toEqual([]);
   });
 
   test("nothing starts when Discord didn't take the first answer in time", async () => {

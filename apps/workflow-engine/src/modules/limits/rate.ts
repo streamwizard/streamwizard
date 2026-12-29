@@ -1,6 +1,6 @@
 import type { Cooldown } from "@repo/workflows/audience/schema";
 import type { NeutralEvent } from "@repo/workflows/events/types";
-import { DISCORD_ANSWER_TTL_SECONDS, DiscordAnswerSchema, type DiscordAnswerTo, discordAnswerKey } from "@repo/workflows/command-answer";
+import { DISCORD_ANSWER_TTL_SECONDS, DiscordAnswerSchema, type DiscordAnswerTo, discordAnswerKey, firstAnswerKey } from "@repo/workflows/command-answer";
 import { sentChatKey } from "@repo/workflows/sent-chat";
 
 /**
@@ -118,9 +118,9 @@ export function createRateLimits(store: CounterStore, now: () => number = Date.n
       return kept === null ? null : DiscordAnswerSchema.parse(JSON.parse(kept));
     },
 
-    /** Whether this step gives the first answer to a command: the same step passes again on a retry. */
+    /** Whether this step gives the first answer to a command: the same step passes again on a retry. The Discord bot takes it when that lasts too long. */
     async isFirstAnswer(eventId: string, step: string): Promise<boolean> {
-      const key = `${discordAnswerKey(eventId)}:first`;
+      const key = firstAnswerKey(eventId);
       return (await claim(key, DISCORD_ANSWER_TTL_SECONDS, step)) || (await store.get(key)) === step;
     },
 

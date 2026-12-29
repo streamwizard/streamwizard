@@ -14,6 +14,8 @@ import { linkServer } from "@/test/fill-server";
 export const queued: { job: EventJob; jobId: string }[] = [];
 /** Where each event's workflow can answer, by the event's id. */
 export const answersTo = new Map<string, DiscordAnswerTo | undefined>();
+/** The events whose first answer is taken: by the bot itself, or by a test that plays the engine. */
+export const answered = new Set<string>();
 export const events = (): NeutralEvent[] => queued.map(({ job }) => job.event);
 
 /** "stuck" takes an event and doesn't say so until giveUp(). */
@@ -35,6 +37,11 @@ mock.module("@repo/workflow-intake/live", () => ({
       answersTo.set(event.id, answerTo);
       await intake.queueKnown(userId, event);
       return true;
+    },
+    async takeFirstAnswer(_userId: string, eventId: string): Promise<boolean> {
+      const isFree = !answered.has(eventId);
+      answered.add(eventId);
+      return isFree;
     },
     close: async () => {},
   }),

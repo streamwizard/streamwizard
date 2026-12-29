@@ -15,3 +15,10 @@ export const DISCORD_ANSWER_TTL_SECONDS = 14 * 60;
 
 /** `eventId`: the "command.used" event it was used with. */
 export const discordAnswerKey = (eventId: string): string => `wf:answer:${eventId}`;
+
+/**
+ * Who says the first thing after "thinking…": the step that answers, or the bot
+ * when that takes long. Taken once, with SET NX. That text goes in the place of
+ * "thinking…", and everything after it is a new message.
+ */
+export const firstAnswerKey = (eventId: string): string => `${discordAnswerKey(eventId)}:first`;

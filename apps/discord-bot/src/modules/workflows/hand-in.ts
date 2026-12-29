@@ -35,6 +35,10 @@ export async function handIn(server: Pick<WorkflowServer, "userId">, event: Neut
   }
 }
 
+/** Whether a workflow still has to answer a command. After a yes the bot says something itself, and the workflow's answer comes under it. */
+export const takeFirstAnswer = async (server: Pick<WorkflowServer, "userId">, eventId: string): Promise<boolean> =>
+  (await workflowIntake?.takeFirstAnswer(server.userId, eventId)) ?? false;
+
 /** Keeps the queue open until this is done, when the bot stops. */
 export function keepOpenFor(work: Promise<void>): Promise<void> {
   busy.add(work);

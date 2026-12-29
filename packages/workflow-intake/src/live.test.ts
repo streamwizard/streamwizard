@@ -10,6 +10,7 @@ const USER = "11111111-0000-4000-8000-000000000061";
 const TWITCH_ID = "404040404";
 const queueDown = new Error("queue is down");
 const add = mock();
+const runCommand = mock(async (..._args: unknown[]) => 1);
 const set = mock(async (..._args: unknown[]) => "OK");
 /** Resolves once Redis was reached for the first time. */
 let ready: Promise<unknown>;
@@ -21,7 +22,7 @@ mock.module("bullmq", () => ({
     add = add;
     waitUntilReady = () => ready;
     close = async () => {};
-    getBackend = () => ({ client: Promise.resolve({ set }) });
+    getBackend = () => ({ client: Promise.resolve({ set, defineCommand: () => {}, runCommand }) });
   },
 }));
 const report = spyOn(sentry, "reportError");
@@ -133,4 +134,15 @@ test("where a command can be answered is in Redis before its event is, for as lo
   expect(order).toEqual(["answer", "event"]);
   expect(set.mock.calls.at(-1)).toEqual([`wf:answer:${joined.id}`, JSON.stringify(to), { EX: 840 }]);
   expect(JSON.stringify(add.mock.calls)).not.toContain("secret");
+});
+
+test("the first answer to a command is taken once, and never while Redis is away", async () => {
+  const intake = createIntake();
+  expect(await intake.takeFirstAnswer(USER, "e1")).toBe(true);
+  expect(runCommand.mock.calls.at(-1)).toEqual(["takeFirstAnswer", ["wf:answer:e1:first", 840]]);
+  runCommand.mockResolvedValueOnce(0);
+  expect(await intake.takeFirstAnswer(USER, "e1")).toBe(false);
+  runCommand.mockRejectedValueOnce(new Error("away"));
+  expect(await intake.takeFirstAnswer(USER, "e1")).toBe(false);
+  expect(report).toHaveBeenCalledTimes(1);
 });

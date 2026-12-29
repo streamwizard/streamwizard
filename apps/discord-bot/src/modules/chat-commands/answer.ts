@@ -6,7 +6,7 @@ import type { NeutralEventOf } from "@repo/workflows/events/types";
 import { answer, tell, TRY_LATER } from "@/modules/interactions/answers";
 import { viewerLinkRow } from "@/modules/viewer-link/link-page";
 import { TOO_MANY } from "@/modules/workflows/commands";
-import { handIn, keepOpenFor } from "@/modules/workflows/hand-in";
+import { handIn, inBackground, keepOpenFor, takeFirstAnswer } from "@/modules/workflows/hand-in";
 import { personMay, serverMay } from "@/modules/workflows/limits";
 import { type CommandServer, findSlashCommand } from "./lookup";
 import { type DiscordCommandResult, runFor } from "./run";
@@ -16,6 +16,8 @@ import { type DiscordCommandResult, runFor } from "./run";
 
 /** Discord waits three seconds for a first answer. */
 const ANSWER_WITHIN_MS = 2_000;
+/** How long people see "thinking…" while a workflow works on its answer. */
+const THINKING_MS = 5_000;
 
 type Said = Pick<InteractionReplyOptions, "content" | "components">;
 
@@ -43,17 +45,34 @@ function report(error: unknown, guildId: string): void {
 
 const noPings = { parse: [] };
 
-type Outcome = { said: Said; isAnswer: boolean; event?: NeutralEventOf<"command.used"> };
+/** What stands under "used /name" now. The other copy of the bot may have put it there, so not editReply(): that wants its own reply. */
+const replaceReply = (interaction: ChatInputCommandInteraction, said: Said) => interaction.webhook.editMessage("@original", { ...said, allowedMentions: noPings });
 
-/** Starts the workflow, if there is one. After the first answer, because the workflow's own one goes in its place. */
-async function start(interaction: ChatInputCommandInteraction, server: CommandServer, { event }: Outcome): Promise<void> {
-  if (!event) return;
+type Started = { event: NeutralEventOf<"command.used">; answers: boolean };
+type Outcome = { said: Said; isAnswer: boolean; starts?: Started };
+
+/**
+ * Starts the workflow, if there is one. After the first reply, because the
+ * workflow's answer goes in its place. One that answers gets "thinking…" as
+ * that reply: a text would say "(edited)" once the answer is there. No answer
+ * yet after a while, for any reason, then the bot says that it's running.
+ */
+async function start(interaction: ChatInputCommandInteraction, server: CommandServer, { said, starts }: Outcome): Promise<void> {
+  if (!starts) return;
   const { applicationId, token } = interaction;
+  const { event, answers } = starts;
+  let isTaken = false;
   await keepOpenFor(
-    handIn(server, event, { applicationId, token }).then(async (isTaken) => {
-      if (!isTaken) await interaction.editReply({ content: TRY_LATER });
+    handIn(server, event, { applicationId, token }).then(async (taken) => {
+      isTaken = taken;
+      if (!taken) await replaceReply(interaction, { content: TRY_LATER });
     }),
   );
+  if (!isTaken || !answers) return;
+  await Bun.sleep(THINKING_MS);
+  inBackground("answer a slow command", server.guildId, async () => {
+    if (await takeFirstAnswer(server, event.id)) await replaceReply(interaction, said);
+  });
 }
 
 /** Somebody used a slash command. False when it isn't one of these. Throws when that can't be read. */
@@ -77,8 +96,7 @@ export async function runSlashCommand(interaction: ChatInputCommandInteraction):
     (result): Outcome => {
       if (result.kind === "answer") return { said: { content: result.text || "Done." }, isAnswer: true };
       if (result.kind !== "starts") return { said: refusal(result), isAnswer: false };
-      // Discord wants an answer at once. The workflow's own one takes its place, so then everybody may see it.
-      return { said: { content: defaultReply(interaction.commandName) }, isAnswer: result.answers, event: result.event };
+      return { said: { content: defaultReply(interaction.commandName) }, isAnswer: result.answers, starts: result };
     },
     (error: unknown): Outcome => {
       report(error, interaction.guildId);
@@ -88,14 +106,16 @@ export async function runSlashCommand(interaction: ChatInputCommandInteraction):
   const inTime = await Promise.race([work, Bun.sleep(ANSWER_WITHIN_MS).then(() => null)]);
   if (inTime) {
     const flags = inTime.isAnswer ? undefined : MessageFlags.Ephemeral;
-    const answered = await answer(() => interaction.reply({ ...inTime.said, flags, allowedMentions: noPings }));
+    const answered = await answer(() =>
+      inTime.starts?.answers ? interaction.deferReply() : interaction.reply({ ...inTime.said, flags, allowedMentions: noPings }),
+    );
     if (answered !== "too_late") await start(interaction, found.server, inTime);
     return true;
   }
   // Twitch takes its time. Whether everyone sees the answer has to be said now, and most answers are for everyone.
   if ((await answer(() => interaction.deferReply())) !== "yes") return true;
   const late = await work;
-  await interaction.editReply({ ...late.said, allowedMentions: noPings });
+  if (!late.starts?.answers) await interaction.editReply({ ...late.said, allowedMentions: noPings });
   await start(interaction, found.server, late);
   return true;
 }
