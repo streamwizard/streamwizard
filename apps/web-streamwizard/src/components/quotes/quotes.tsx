@@ -4,6 +4,7 @@ import { Button, Card, Empty, EmptyContent, EmptyDescription, EmptyHeader, Empty
 import { quoteDay } from "@repo/schemas/quotes";
 import type { Quote } from "@repo/supabase/queries/quotes/quotes";
 import { Plus, Quote as QuoteIcon, SearchX } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -31,6 +32,16 @@ function QuoteCommands({ commands }: { commands: CommandItem[] }) {
             <div className="min-w-0 flex-1">
               <h2 className="text-sm font-medium [overflow-wrap:anywhere]">{shownName(item.command)}</h2>
               <p className="text-muted-foreground text-sm">{item.readyMade?.description}</p>
+              {/* The workflow is made when the command is first switched on. */}
+              {item.command.workflowId && (
+                <Link
+                  href={`/dashboard/workflows/${item.command.workflowId}`}
+                  aria-label={`Open workflow of ${shownName(item.command)}`}
+                  className="text-muted-foreground hover:text-foreground relative mt-1 inline-block text-xs underline underline-offset-4 after:absolute after:-inset-x-2 after:-inset-y-3.5"
+                >
+                  Open workflow
+                </Link>
+              )}
             </div>
             <CommandSwitch item={item} onIncomplete={() => router.push(`/dashboard/workflows/${item.command.workflowId}`)} />
           </li>
