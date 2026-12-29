@@ -37,6 +37,7 @@
         "@repo/discord-api": "workspace:*",
         "@repo/discord-bot-client": "workspace:*",
         "@repo/discord-message": "workspace:*",
+        "@repo/metrics": "workspace:*",
         "@repo/posthog": "workspace:*",
         "@repo/schemas": "workspace:*",
         "@repo/sentry": "workspace:*",

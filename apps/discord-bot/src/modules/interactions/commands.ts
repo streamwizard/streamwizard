@@ -1,5 +1,6 @@
 import type { ChatInputCommandInteraction, ContextMenuCommandInteraction } from "discord.js";
 import { MessageFlags } from "discord.js";
+import { trackDiscordCommand } from "@repo/metrics";
 import { reportError } from "@repo/sentry";
 import { trackCommand } from "@/lib/command-tracking";
 import { canRunCommand } from "@/lib/permissions";
@@ -68,7 +69,10 @@ export async function runCommand(interaction: CommandInteraction, access: Server
   }
 
   // Our own analytics are about our own server and DMs, not about who does what in a streamer's server.
+  const started = performance.now();
   const track = (ok: boolean) => {
+    // Totals of every server together: the name of the command and how it went.
+    trackDiscordCommand({ command: interaction.commandName, ok, durationMs: performance.now() - started });
     if (access === null || access.kind === "own") void trackCommand(interaction, ok);
   };
   try {
@@ -82,11 +86,18 @@ export async function runCommand(interaction: CommandInteraction, access: Server
   }
 }
 
+/** Every command a streamer made counts as this one: their names are theirs, and there is no end to them. */
+const STREAMER_COMMAND = "streamer-command";
+
 /** Runs a slash command of the streamer: one they made for chat, or one a workflow of theirs added. */
 export async function runCommandOfStreamer(interaction: ChatInputCommandInteraction): Promise<void> {
+  const started = performance.now();
+  const track = (ok: boolean) => trackDiscordCommand({ command: STREAMER_COMMAND, ok, durationMs: performance.now() - started });
   try {
     if (!(await runSlashCommand(interaction))) await runWorkflowCommand(interaction);
+    track(true);
   } catch (error) {
+    track(false);
     reportError(error, "discord-bot commands: streamer", { guildId: interaction.guildId });
     await tell(interaction, TRY_AGAIN);
   }
