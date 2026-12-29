@@ -384,13 +384,9 @@ openssl rand -base64 32
 
 Then set it in **one** of these places:
 
-1. **Doppler** (preferred), in that app's config, for an app with a
-   `DOPPLER_TOKEN`. The Dockerfile runs both the build and the server under
-   `doppler run`, so this covers both.
-2. **Dokploy build secret** (Environment tab, build-time secrets, *not* build
-   arguments) with the id `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`, for an app whose
-   Doppler config doesn't have it, or that gets its settings from Infisical
-   (`${{vault.<provider>.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY}}`). By hand it is:
+1. **Dokploy build secret** (Environment tab, build-time secrets, *not* build
+   arguments) with the id `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`, from Infisical:
+   `${{vault.<provider>.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY}}`. By hand it is:
 
    ```bash
    docker build --secret id=NEXT_SERVER_ACTIONS_ENCRYPTION_KEY,env=NEXT_SERVER_ACTIONS_ENCRYPTION_KEY -f apps/web-admin/Dockerfile .
@@ -398,6 +394,10 @@ Then set it in **one** of these places:
 
    Next writes the key into the server files of the build, so the server doesn't
    need it at runtime.
+
+2. **Doppler**, in that app's config, for an app that still has a `DOPPLER_TOKEN`.
+   The Dockerfile runs both the build and the server under `doppler run`, so this
+   covers both.
 
 If both are set, Doppler's value wins, at build and at runtime.
 

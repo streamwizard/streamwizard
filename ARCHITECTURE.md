@@ -90,7 +90,7 @@ This file is the shared rulebook. Every change, whoever or whatever makes it, sh
 | `infra/obs-cloud-container` | The cloud OBS image the instance manager starts: headless OBS, GPU rendering, Selkies viewer. Its `plugin/` is GPL-2.0-or-later. | Docker, Bash, C++ |
 | `plugins/obs` | OBS source that shows a phone's feed. GPL-2.0-or-later. | C, CMake, Rust |
 
-Each app has a `README.md` with app-specific detail. `bun run dev:main` starts web-streamwizard, ws-server, web-admin, streamwizard-bot and web-overlay. App `dev` scripts run under Doppler (`doppler run --config dev_<app>`).
+Each app has a `README.md` with app-specific detail. `bun run dev:main` starts web-streamwizard, ws-server, web-admin, streamwizard-bot and web-overlay. App `dev` scripts get their settings from Infisical (`infisical run --env dev --path /<app>`).
 
 ## Checking your work
 

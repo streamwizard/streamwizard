@@ -49,7 +49,7 @@ Each ciphertext names the key it was written with: `<keyId>:<base64>`. A ciphert
 
 1. Generate a key (`openssl rand -hex 32`) and add it to `TOKEN_ENCRYPTION_KEYS` as `<id>:<hex>` (for example `2027a:...`) in every app that decrypts: rest-api, web-streamwizard, web-admin, web-overlay, streamwizard-bot, discord-bot, workflow-engine. Deploy. Nothing changes yet.
 2. Set `TOKEN_ENCRYPTION_KEY_ID=<id>` in the same apps and deploy. New writes use the new key; old rows still decrypt with the old one. Twitch tokens move over on their own at the next refresh.
-3. Run `bun run reencrypt-secrets` in `apps/rest-api` with its Doppler config (a dry run; add `--apply` to write). It re-encrypts every column in `queries/secrets/encrypted-columns.ts` and prints how many rows sit on each key id.
+3. Run `bun run reencrypt-secrets` in `apps/rest-api` with the settings of that environment (a dry run; add `--apply` to write). It re-encrypts every column in `queries/secrets/encrypted-columns.ts` and prints how many rows sit on each key id.
 4. When the report shows no rows on the old id, remove the old key. (Retiring `TOKEN_ENCRYPTION_KEY` itself also needs the apps' env schemas to stop requiring it.)
 
 A new encrypted column goes in `ENCRYPTED_COLUMNS` so rotation reaches it.

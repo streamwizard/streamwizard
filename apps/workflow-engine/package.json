@@ -4,10 +4,10 @@
   "license": "MIT",
   "private": true,
   "scripts": {
-    "dev": "doppler run --config dev_workflow_engine -- bun --preload ./src/sentry.ts --hot src/index.ts",
+    "dev": "infisical run --env dev --path /workflow-engine -- bun --preload ./src/sentry.ts --hot src/index.ts",
     "start": "bun --preload ./src/sentry.ts src/index.ts",
     "health": "curl -fsS -o /dev/null \"http://127.0.0.1:${PORT:-8040}/health\"",
-    "send-test-event": "doppler run --config dev_workflow_engine -- bun src/scripts/send-test-event.ts",
+    "send-test-event": "infisical run --env dev --path /workflow-engine -- bun src/scripts/send-test-event.ts",
     "test": "bun test --isolate",
     "check-types": "tsc --noEmit"
   },

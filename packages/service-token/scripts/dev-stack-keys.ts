@@ -3,19 +3,19 @@
 //   bun packages/service-token/scripts/dev-stack-keys.ts <secrets-dir>
 //
 // The workflow engine, the auto switcher and the Discord bot get a key of their own
-// here: the engine has no Doppler config, the switcher needs nothing else from its
-// own, and the bot's has no key yet.
+// here: the engine runs on the Twitch bot's settings, the switcher needs nothing
+// else from its own, and the bot's have no key yet.
 // The keys are made once and kept between starts.
 //
 // Then every service that checks tokens gets one and the same list: the public
-// half of every key in use. The lists in Doppler can miss an app that started
+// half of every key in use. The lists in Infisical can miss an app that started
 // calling another one since. What a key may do doesn't come from the list but from
 // SERVICE_POLICY, so a longer list allows nothing extra.
 //
-// Written into <secrets-dir>, for the compose file to load after the Doppler ones:
+// Written into <secrets-dir>, for the compose file to load after the ones from Infisical:
 //   workflow_engine.env, switcher.env, discord_bot_signing.env    WS_SERVICE_SIGNING_JWK
 //   ws_server_keys.env, rest_api_keys.env, discord_bot_keys.env   the list
-// Local only: these keys never leave this PC and are no Doppler values.
+// Local only: these keys never leave this PC and are not in Infisical.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { calculateJwkThumbprint, exportJWK, generateKeyPair, importJWK, type JWK } from "jose";
@@ -33,7 +33,7 @@ const LOCAL_SIGNERS = [
   { svc: "obs-auto-switcher", envFile: "switcher.env" },
   { svc: "discord-bot", envFile: "discord_bot_signing.env" },
 ];
-const DOPPLER_SIGNERS = ["dev_rest_api", "dev_web_streamwizard", "dev_web_admin", "dev_web_overlay", "dev_streamwizard_bot"];
+const APP_SIGNERS = ["dev_rest_api", "dev_web_streamwizard", "dev_web_admin", "dev_web_overlay", "dev_streamwizard_bot"];
 const KEY_LISTS = [
   { name: "WS_SERVICE_JWKS", envFile: "ws_server_keys.env" },
   { name: "REST_API_SERVICE_JWKS", envFile: "rest_api_keys.env" },
@@ -52,8 +52,8 @@ async function localKey(svc: string): Promise<ServiceJwk> {
   return JSON.parse(readFileSync(join(dir!, file), "utf8")) as ServiceJwk;
 }
 
-/** The signing key in an env file that Doppler wrote, or null when that app has none. */
-function dopplerKey(config: string): ServiceJwk | null {
+/** The signing key in an env file that up.sh wrote, or null when that app has none. */
+function appKey(config: string): ServiceJwk | null {
   const line = readFileSync(join(dir!, `${config}.env`), "utf8")
     .split("\n")
     .find((l) => l.startsWith("WS_SERVICE_SIGNING_JWK="));
@@ -73,8 +73,8 @@ for (const { svc, envFile } of LOCAL_SIGNERS) {
   await trust(key);
   write(envFile, `WS_SERVICE_SIGNING_JWK=${JSON.stringify(key)}\n`);
 }
-for (const config of DOPPLER_SIGNERS) {
-  const key = dopplerKey(config);
+for (const config of APP_SIGNERS) {
+  const key = appKey(config);
   if (key) await trust(key);
   else console.warn(`[dev-stack] ${config} has no WS_SERVICE_SIGNING_JWK, so that app can't call the others`);
 }

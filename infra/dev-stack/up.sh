@@ -13,7 +13,7 @@
 #     up.sh logs -f rest-api
 #     up.sh run --rm send-test-event --user <uuid> --broadcaster <twitch id>
 #
-# Needs Docker, the Supabase CLI, bun, jq and `doppler login`. It starts Supabase when
+# Needs Docker, the Supabase CLI, bun, jq and `infisical login`. It starts Supabase when
 # that isn't up, and adds new migrations to the local database.
 #
 # Local Supabase on other ports: SUPABASE_PORT, SUPABASE_DB_PORT (default 54321/54322) and
@@ -63,7 +63,7 @@ project="${COMPOSE_PROJECT_NAME:-sw-dev}"
 db_container="${SUPABASE_DB_CONTAINER:-supabase_db_streamwizard}"
 sql() { docker exec -i "$db_container" psql -U postgres -v ON_ERROR_STOP=1 -tAq "$@"; }
 
-for tool in docker supabase doppler bun jq; do
+for tool in docker supabase infisical bun jq; do
   command -v "$tool" >/dev/null || die "$tool is not installed"
 done
 if [ -n "$obs" ] && ! command -v nvidia-smi >/dev/null; then die "--obs needs an NVIDIA GPU (no nvidia-smi here)"; fi
@@ -140,15 +140,14 @@ fi
 
 # --- Settings ---
 
-# Doppler dev configs, the same `bun run dev` uses. Git-ignored, owner-only.
-# Written to a temp file first: a failed download never leaves an empty .env.
+# The dev settings in Infisical, the same `bun run dev` uses. Git-ignored, owner-only.
 umask 077
 mkdir -p "$here/.secrets"
 chmod 700 "$here/.secrets"
-for c in dev_rest_api dev_ws_server dev_streamwizard_bot dev_web_streamwizard dev_web_overlay dev_web_admin dev_discord_bot; do
-  doppler secrets download --no-file --format docker --project streamwizard --config "$c" \
-    > "$here/.secrets/$c.env.tmp" || die "doppler download of $c failed"
-  mv "$here/.secrets/$c.env.tmp" "$here/.secrets/$c.env"
+# shellcheck source=infra/dev-stack/settings.sh
+source "$here/settings.sh"
+for app in rest-api ws-server streamwizard-bot web-streamwizard web-overlay web-admin discord-bot; do
+  save_env_file "$app" "$here/.secrets/dev_${app//-/_}.env"
 done
 # Only the database for the alert worker, so it can't send anything.
 grep -E '^(SUPABASE_URL|SUPABASE_SECRET_KEY)=' "$here/.secrets/dev_rest_api.env" > "$here/.secrets/alert_worker.env" \
@@ -178,12 +177,10 @@ docker network inspect obs-net >/dev/null 2>&1 || docker network create obs-net 
 
 if [ -z "$hot" ]; then
   # What `next build` needs: the app's Dockerfile, a little changed, and its
-  # settings in one file (both explained in next-dockerfile.sh).
+  # settings in one file (next-dockerfile.sh and settings.sh).
   for app in web-streamwizard web-overlay web-admin; do
     "$here/next-dockerfile.sh" "$repo/apps/$app/Dockerfile" > "$here/.secrets/$app.Dockerfile"
-    rm -f "$here/.secrets/$app.doppler"
-    doppler secrets download "$here/.secrets/$app.doppler" --no-fallback --passphrase local \
-      --project streamwizard --config "dev_${app//-/_}" > /dev/null || die "doppler download for $app failed"
+    save_build_settings "$app" "$here/.secrets/$app.settings"
   done
   images="rest-api ws-server streamwizard-bot discord-bot alert-worker workflow-engine ingest switcher web web-overlay web-admin"
 else

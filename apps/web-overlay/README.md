@@ -28,6 +28,6 @@ Copy `.env.example` here as `.env` and fill in the keys ([how](../../CONTRIBUTIN
 bunx next dev --port 3001 --experimental-https
 ```
 
-Open [https://localhost:3001](https://localhost:3001). It uses HTTPS, so your browser warns you about the certificate the first time. The start page is empty: open the link of an overlay. On the team, with Doppler: `bun dev --filter=@repo/web-overlay` in the main folder.
+Open [https://localhost:3001](https://localhost:3001). It uses HTTPS, so your browser warns you about the certificate the first time. The start page is empty: open the link of an overlay. On the team, with Infisical: `bun dev --filter=@repo/web-overlay` in the main folder.
 
 To open it from another device, like a second PC with OBS, set `DEV_ALLOWED_ORIGINS` to the addresses you use, with commas in between. Next.js blocks all others.

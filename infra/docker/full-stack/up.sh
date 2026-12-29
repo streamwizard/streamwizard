@@ -6,7 +6,7 @@
 #   infra/docker/full-stack/up.sh down       stop and remove it, tunnel and node B too (volumes stay)
 #   infra/docker/full-stack/up.sh <args>     any other `docker compose` command
 #
-# Needs: `supabase start` in this repository, `doppler login`,
+# Needs: `supabase start` in this repository, `infisical login`,
 # separate obs-instance-manager and obs-cloud-container checkouts next to this
 # repository (not apps/obs-instance-manager and infra/obs-cloud-container in it),
 # ../obs-instance-manager/.env.local (its scripts/local/register-node.sh; add
@@ -119,19 +119,17 @@ done
 [ -n "$(compose ps -q --status running net 2>/dev/null)" ] && busy=""
 [ -z "$busy" ] || die "host ports in use:$busy (stop that, or set the *_PORT vars)"
 
-# Doppler dev configs, the same `bun run dev` uses. Git-ignored, owner-only.
-# Written to a temp file first: a failed download never leaves an empty .env.
+# The dev settings in Infisical, the same `bun run dev` uses. Git-ignored, owner-only.
 umask 077
 mkdir -p "$here/.secrets"
 chmod 700 "$here/.secrets"
-for c in dev_rest_api dev_ws_server dev_streamwizard_bot dev_web_streamwizard dev_web_overlay dev_web_admin; do
-  doppler secrets download --no-file --format docker --project streamwizard --config "$c" \
-    > "$here/.secrets/$c.env.tmp" || die "doppler download of $c failed"
-  chmod 600 "$here/.secrets/$c.env.tmp"
-  mv "$here/.secrets/$c.env.tmp" "$here/.secrets/$c.env"
+# shellcheck source=infra/dev-stack/settings.sh
+source "$worktree/infra/dev-stack/settings.sh"
+for app in rest-api ws-server streamwizard-bot web-streamwizard web-overlay web-admin; do
+  save_env_file "$app" "$here/.secrets/dev_${app//-/_}.env"
 done
-# The alert-worker gets only the local Supabase from the rest-api config: no
-# Doppler config of its own, so no Discord, Telegram or Healthchecks secret.
+# The alert-worker gets only the local Supabase from the rest-api settings, not
+# its own, so no Discord, Telegram or Healthchecks secret.
 grep -E '^(SUPABASE_URL|SUPABASE_SECRET_KEY)=' "$here/.secrets/dev_rest_api.env" \
   > "$here/.secrets/alert_worker.env.tmp" || true
 [ "$(wc -l < "$here/.secrets/alert_worker.env.tmp")" -eq 2 ] \
@@ -140,22 +138,21 @@ mv "$here/.secrets/alert_worker.env.tmp" "$here/.secrets/alert_worker.env"
 # The switcher gets only obs-auto-switcher's signing key (its service
 # tokens for ws-server and rest-api): no Supabase, Twitch or node key.
 # Never printed: grep writes the one line to the owner-only file. Without
-# the config or the key the stack starts without the switcher (profile
+# the folder or the key the stack starts without the switcher (profile
 # `switcher` stays off); other sessions use this script too.
 rm -f "$here/.secrets/switcher.env"
-if doppler secrets download --no-file --format docker --project streamwizard --config dev_obs_auto_switcher \
-     > "$here/.secrets/obs_auto_switcher.env.tmp" 2>/dev/null \
-   && grep -E '^WS_SERVICE_SIGNING_JWK=.' "$here/.secrets/obs_auto_switcher.env.tmp" \
+if (save_env_file obs-auto-switcher "$here/.secrets/obs_auto_switcher.env") 2>/dev/null \
+   && grep -E '^WS_SERVICE_SIGNING_JWK=.' "$here/.secrets/obs_auto_switcher.env" \
      > "$here/.secrets/switcher.env.tmp"; then
   mv "$here/.secrets/switcher.env.tmp" "$here/.secrets/switcher.env"
   export COMPOSE_PROFILES="${COMPOSE_PROFILES:+$COMPOSE_PROFILES,}switcher"
 else
-  echo "full-stack: warning: no WS_SERVICE_SIGNING_JWK from Doppler dev_obs_auto_switcher; starting without the switcher" >&2
+  echo "full-stack: warning: no WS_SERVICE_SIGNING_JWK for obs-auto-switcher in Infisical; starting without the switcher" >&2
 fi
-rm -f "$here/.secrets/obs_auto_switcher.env.tmp" "$here/.secrets/switcher.env.tmp"
+rm -f "$here/.secrets/"{obs_auto_switcher.env,obs_auto_switcher.env.tmp,switcher.env.tmp}
 
-# One Dockerfile for the three Next apps, a little changed: next-dockerfile.sh.
-"$here/next-dockerfile.sh" "$SW_APP_DIR/infra/docker/web.Dockerfile" > "$here/.secrets/web.Dockerfile"
+# One Dockerfile for the three Next apps, a little changed.
+"$worktree/infra/dev-stack/next-dockerfile.sh" "$SW_APP_DIR/infra/docker/web.Dockerfile" > "$here/.secrets/web.Dockerfile"
 
 docker network inspect obs-net >/dev/null 2>&1 || docker network create obs-net >/dev/null
 
@@ -194,16 +191,10 @@ install_obs_plugin() {
 if [ "${1:-}" = "--no-build" ]; then
   compose up -d --no-build
 else
-  # `next build` reads its env through Doppler: a read-only service token
-  # that expires after an hour, passed as a build secret.
-  token() {
-    doppler configs tokens create --project streamwizard --config "$1" \
-      --max-age 1h --plain "swl-full-stack-$(date +%s)"
-  }
-  WEB_DOPPLER_TOKEN="$(token dev_web_streamwizard)"
-  OVERLAY_DOPPLER_TOKEN="$(token dev_web_overlay)"
-  ADMIN_DOPPLER_TOKEN="$(token dev_web_admin)"
-  export WEB_DOPPLER_TOKEN OVERLAY_DOPPLER_TOKEN ADMIN_DOPPLER_TOKEN
+  # The settings for `next build`, passed as a build secret.
+  for app in web-streamwizard web-overlay web-admin; do
+    save_build_settings "$app" "$here/.secrets/$app.settings"
+  done
   img="$(oim_var OBS_INSTANCE_IMAGE)"
   # Always (cached): a changed local/entrypoint.sh must reach new instances.
   compose --profile build build cloud-obs-image \

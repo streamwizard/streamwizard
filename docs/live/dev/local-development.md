@@ -69,7 +69,7 @@ How to run the phone app, the ingest and OBS together on one PC (written for Win
 `infra/docker/full-stack/up.sh` builds and starts the whole stack from the local
 checkouts (web app, web overlay, web-admin, rest-api, ws-server, bot,
 alert-worker, Rust ingest, auto switcher, OBS instance manager, cadvisor,
-InfluxDB, Loki and Alloy) with the Doppler dev configs, on the dev ports.
+InfluxDB, Loki and Alloy) with the dev settings from Infisical, on the dev ports.
 The switcher starts only when `up.sh` finds its signing key.
 Supabase stays `supabase start`. `up.sh down` stops it. Header of `up.sh`
 and `infra/docker/full-stack/docker-compose.yml` have the details.
@@ -125,7 +125,7 @@ fresh checkout of this repo:
   Without it Twitch login in the app ends on `localhost:3000` ("site can't be
   reached").
 - `supabase stop && supabase start` (data stays). The `sb_` keys do not
-  change, so Doppler, the stack and the Android build need nothing.
+  change, so Infisical, the stack and the Android build need nothing.
 - `tunnel.sh` checks the secret only when it starts: run it again after any
   `supabase start`.
 

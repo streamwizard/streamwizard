@@ -5,10 +5,10 @@
 # container logs (SWIRL-498). Supabase stays the local
 # `supabase start` stack (already Docker).
 #
-# Start it with infra/docker/full-stack/up.sh, not by hand: it fetches the Doppler
-# dev configs into .secrets/, makes the build tokens and checks the ports.
+# Start it with infra/docker/full-stack/up.sh, not by hand: it fetches the dev
+# settings from Infisical into .secrets/ and checks the ports.
 #
-# Same env as `bun run dev`: the Doppler dev configs point every service at
+# Same env as `bun run dev`: the dev settings point every service at
 # localhost (127.0.0.1:54321, localhost:8080, ws://localhost:8000, ...). So
 # the five apps share one network namespace (service `net`): inside it,
 # localhost:8080 IS the rest-api container, and `net` forwards
@@ -21,12 +21,12 @@ x-app: &app
   network_mode: "service:net"
   depends_on: [net]
   restart: unless-stopped
-  # The images run `doppler run --` by default; here the env comes from
-  # .secrets/<config>.env (downloaded by up.sh) instead.
+  # The images start with a check for a Doppler token, for production. Here the
+  # settings come from .secrets/dev_<app>.env (up.sh).
   entrypoint: []
 
 # The stack's own InfluxDB (service influxdb). A fixed local-only dev token:
-# it never leaves this PC and is no Doppler value.
+# it never leaves this PC and is not in Infisical.
 x-influx: &influx
   INFLUXDB_URL: http://influxdb:8086
   INFLUXDB_TOKEN: swl-full-stack-local-dev-influx-token
@@ -77,7 +77,7 @@ services:
       # The stack's Rust ingest takes budgets up to 10 s, so auto-grow
       # (latency_max_ms, SWIRL-393) can reach 10 s; the rest-api default is 5000.
       LIVE_MAX_LATENCY_MS: "10000"
-      # The local influxdb, not Doppler's dev Influx.
+      # The local influxdb, not the dev one from Infisical.
       <<: *influx
     command: ["bun", "run", "start"]
 
@@ -114,10 +114,10 @@ services:
       dockerfile: ${FULL_STACK_DIR}/.secrets/web.Dockerfile
       args:
         APP: web-streamwizard
-      # Short-lived read-only Doppler service token (up.sh) for `next build`.
+      # The settings for `next build` (up.sh).
       secrets:
-        - source: doppler_web
-          target: doppler_token
+        - source: settings_web
+          target: settings
     image: swl-full/web-streamwizard
     env_file: .secrets/dev_web_streamwizard.env
     environment:
@@ -134,10 +134,10 @@ services:
       dockerfile: ${FULL_STACK_DIR}/.secrets/web.Dockerfile
       args:
         APP: web-overlay
-      # Short-lived read-only Doppler service token (up.sh) for `next build`.
+      # The settings for `next build` (up.sh).
       secrets:
-        - source: doppler_overlay
-          target: doppler_token
+        - source: settings_overlay
+          target: settings
     image: swl-full/web-overlay
     env_file: .secrets/dev_web_overlay.env
     environment:
@@ -146,8 +146,8 @@ services:
     command: ["bun", "server.js"]
 
   # The admin app (SWIRL-505). Supabase, rest-api and ws-server resolve like
-  # for `web` (Doppler config, shared network namespace); Influx and Loki are
-  # the stack's own, never the hosted ones in the Doppler config.
+  # for `web` (dev settings, shared network namespace); Influx and Loki are
+  # the stack's own, never the hosted ones in those settings.
   web-admin:
     container_name: web-admin
     <<: *app
@@ -157,10 +157,10 @@ services:
       dockerfile: ${FULL_STACK_DIR}/.secrets/web.Dockerfile
       args:
         APP: web-admin
-      # Short-lived read-only Doppler service token (up.sh) for `next build`.
+      # The settings for `next build` (up.sh).
       secrets:
-        - source: doppler_admin
-          target: doppler_token
+        - source: settings_admin
+          target: settings
     image: swl-full/web-admin
     env_file: .secrets/dev_web_admin.env
     environment:
@@ -427,12 +427,12 @@ services:
     image: obs-cloud-container-local:selkies
 
 secrets:
-  doppler_web:
-    environment: WEB_DOPPLER_TOKEN
-  doppler_overlay:
-    environment: OVERLAY_DOPPLER_TOKEN
-  doppler_admin:
-    environment: ADMIN_DOPPLER_TOKEN
+  settings_web:
+    file: .secrets/web-streamwizard.settings
+  settings_overlay:
+    file: .secrets/web-overlay.settings
+  settings_admin:
+    file: .secrets/web-admin.settings
 
 networks:
   obs-net:

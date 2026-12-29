@@ -113,7 +113,7 @@ Each app reads the `.env` in its own folder, so copy the file there first.
 The API, the bots and the admin app need more keys than these. Ask in Discord if you want to work on one of them.
 
 > [!NOTE]
-> `bun dev`, `bun dev:main` and the `dev` script of most apps get their keys from [Doppler](https://www.doppler.com), which only the StreamWizard team can use. Use the commands above instead.
+> `bun dev`, `bun dev:main` and the `dev` script of most apps get their keys from our [Infisical](https://infisical.com), which only the StreamWizard team can use. Use the commands above instead.
 
 ## Find your way around
 

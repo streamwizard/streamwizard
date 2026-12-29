@@ -30,12 +30,12 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
    - List every variable in the package README.
    - No `process.env` anywhere else in the package.
 3. **Packages that run in the browser** (`@repo/ui`, client parts of `@repo/posthog`) never read the environment; values come in as props or options.
-4. **One name per variable across the repo,** the same as in the settings store (Infisical or Doppler). Two fallbacks are allowed and no others: (a) server code shared by Next apps and Bun services may read `X` and fall back to its derived `NEXT_PUBLIC_X` (or the reverse); (b) each app's Sentry DSN is `SENTRY_DSN_<APP>`, falling back to `SENTRY_DSN`. Each `NEXT_PUBLIC_X` derived in `next.config.ts` must be derived the same way in `env.ts`.
+4. **One name per variable across the repo,** the same as in Infisical. Two fallbacks are allowed and no others: (a) server code shared by Next apps and Bun services may read `X` and fall back to its derived `NEXT_PUBLIC_X` (or the reverse); (b) each app's Sentry DSN is `SENTRY_DSN_<APP>`, falling back to `SENTRY_DSN`. Each `NEXT_PUBLIC_X` derived in `next.config.ts` must be derived the same way in `env.ts`.
 
 ## Adding a variable
 
 1. Add it to the schema of every app (and package `env.ts`) that reads it.
-2. Add it to the settings of each environment that app runs in (dev, staging, production), in Infisical or Doppler ([dokploy-deploy.md](../../../docs/dokploy-deploy.md#settings-from-infisical)). Ask before writing to either.
+2. Add it to the settings of each environment that app runs in (dev, staging, production), in Infisical ([dokploy-deploy.md](../../../docs/dokploy-deploy.md#settings-from-infisical)). Ask before writing there.
 3. Mention it in the app or package README, and in the PR description (name only, never the value).
 
 Never commit values or `.env` files. Web-app tests run with `SKIP_ENV_VALIDATION=1`.

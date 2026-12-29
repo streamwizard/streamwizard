@@ -1,6 +1,6 @@
 # web-admin: internal admin dashboard
 
-`apps/web-admin` (port 3003, `dev:admin`, Doppler config `dev_web_admin`) is the internal ops app. Since the admin-page migration it carries **all** product-admin tooling; `apps/web-streamwizard` has no admin routes left.
+`apps/web-admin` (port 3003, `dev:admin`, folder `/web-admin` in Infisical) is the internal ops app. Since the admin-page migration it carries **all** product-admin tooling; `apps/web-streamwizard` has no admin routes left.
 
 ## Access model
 
@@ -195,7 +195,7 @@ A link to one of our posts also stores the post's id (`postId`), next to its add
 
 An id that a save filled in isn't an edit. It gives no *Unpublished changes*, no marks in the margin, no conflict and no line in the history (`withoutNewPostIds` in `@repo/cms`, `cms_same_version` in the database). The same address with the id of another post is one.
 
-## Environment (Doppler, per config)
+## Environment
 
 `apps/web-admin/src/lib/env.ts` has every variable, with a note on each.
 

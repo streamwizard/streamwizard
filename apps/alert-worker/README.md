@@ -12,7 +12,7 @@ Copy `.env.example` here as `.env`, fill in Supabase and InfluxDB, then:
 bun --hot src/index.ts
 ```
 
-It answers on [localhost:8020/health](http://localhost:8020/health). On the team, with Doppler: `bun run dev`.
+It answers on [localhost:8020/health](http://localhost:8020/health). On the team, with Infisical: `bun run dev`.
 
 ## Settings
 

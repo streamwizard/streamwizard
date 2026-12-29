@@ -8,7 +8,7 @@ Two ways to start, from the main folder of the repo:
 | `bun run stack:build` | Builds the apps first and runs them like on the server. |
 | `bun run stack:down` | Stops everything. Your data stays. |
 
-You need Docker, the Supabase CLI, `bun`, `jq` and `doppler login`. The script starts the
+You need Docker, the Supabase CLI, `bun`, `jq` and `infisical login`. The script starts the
 database if it is off, adds new migrations and ends with a list of what works.
 
 ## What you get
@@ -56,7 +56,7 @@ The top of [`up.sh`](./up.sh) has the rest, such as other ports.
 
 ## Good to know
 
-- It uses the Doppler dev settings, so the bots are the real dev bots, and files go to the
+- It uses the dev settings in Infisical, so the bots are the real dev bots, and files go to the
   shared dev storage.
 - The alert worker saves alerts in your local database and sends nothing.
 - Stop `bun run dev` first: it uses the same ports.
