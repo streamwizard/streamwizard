@@ -86,6 +86,7 @@
               "workflows/overview",
               "workflows/triggers-and-steps",
               "workflows/chat-commands",
+              "workflows/viewer-queue",
               "workflows/saved-values",
               "workflows/history"
             ]

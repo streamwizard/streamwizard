@@ -1,0 +1,141 @@
+---
+title: "Play with your viewers: run a queue"
+description: "Viewers type !join in your Twitch chat or press Join in Discord. You take the next group with one button, also on your phone."
+---
+
+The viewer queue keeps a list of who wants to play with you. Viewers join from
+your Twitch chat or your Discord server, and you take the next group with one
+button. The bot tells them it's their turn.
+
+## Before you start
+
+- You're signed in to StreamWizard with Twitch.
+- For Discord, the [Discord bot](/discord-bot/overview) is in your server. You
+  can run the queue without it.
+
+## Run your queue
+
+<Steps>
+  <Step title="Go to your queue">
+    Select **Automation → Commands**, then the **Queue** tab. It also works in
+    the browser on your phone.
+  </Step>
+  <Step title="Set the group size">
+    Select **Settings** and fill in **People per game**: how many viewers play
+    with you at once. Select **Save**.
+  </Step>
+  <Step title="Open it">
+    Select **Open the queue**. The first time, this also switches on **!join**,
+    **!leave** and **!queue**. Tell your chat to type **!join**.
+  </Step>
+  <Step title="Take the next group">
+    Select **Next 4**. The number is your group size. They move to **Playing
+    now**, and the bot says in chat whose turn it is.
+  </Step>
+  <Step title="Close it">
+    Select **Close** when you want no new people. Who waits keeps their place,
+    so you can finish the list.
+  </Step>
+</Steps>
+
+In the list under **Waiting**, the arrow moves somebody to the top and the cross
+takes them out. **Empty the queue** is in the menu next to **Settings**. It
+takes everybody out and forgets who played before.
+
+If you forget to close it, StreamWizard closes and empties the queue about half
+an hour after your stream ends.
+
+## Example: a game for five
+
+You play a game with teams of five, so four viewers can join you. **People per
+game** is 4.
+
+1. You open the queue. Six viewers type **!join**: Anna, Ben, Chris, Dan, Eva
+   and Finn.
+2. You select **Next 4**. The bot says in chat: "It's your turn: @Anna, @Ben,
+   @Chris and @Dan. Get ready!"
+3. While you play, Anna types **!join** again, and Gina joins for the first
+   time.
+4. **New people first** is on, so Gina goes ahead of Anna. The list is Eva, Finn,
+   Gina, Anna.
+5. The game ends. You select **Next 4** again, and those four are up.
+
+## What viewers type
+
+| Command | What it does | Where |
+|---|---|---|
+| **!join** | Gets them in the queue. Typing it again keeps their place | Twitch chat, and **/join** in Discord |
+| **!leave** | Gets them out of the queue | Twitch chat, and **/leave** in Discord |
+| **!queue** | Shows who is next and how many wait | Twitch chat |
+
+When many people join at once, the bot answers them together in one message.
+
+You can change the names and who may use them on the **Commands** tab. Only want
+subscribers to play along? Change **Who can use it** on **!join**.
+
+## Let your mods run it
+
+Two [ready-made commands](/workflows/chat-commands#ready-made-commands) let your
+mods run the queue from chat while you play. They are off until you switch them
+on.
+
+| Command | What it does |
+|---|---|
+| **!next** | Takes the next group. **!next 2** takes two people |
+| **!setqueue open** | Opens the queue |
+| **!setqueue close** | Closes it. Who waits keeps their place |
+| **!setqueue empty** | Takes everybody out |
+
+## Put it in your Discord
+
+On the **Queue** tab, under **Discord**, pick a channel and select **Post it**.
+The bot posts a message with a **Join** and a **Leave** button and keeps it up to
+date with who plays now and who is next.
+
+Who joined in Discord gets a private message when it's their turn. If they don't
+take private messages, the bot mentions them in that channel instead.
+
+## Settings
+
+| Setting | What it does | At the start |
+|---|---|---|
+| **People per game** | How many go at once when you select **Next**, from 1 to 50 | 4 |
+| **Room in the queue** | How many can wait, from 1 to 500. When it's full, nobody else can join | 50 |
+| **Ask their name in the game** | They type it after the command, like `!join AnnaPlays`. In Discord the bot asks for it | Off |
+| **New people first** | Who already played goes behind who didn't | On |
+| **Subscribers first** | They go before everybody else. In Discord that needs a connected Twitch account | Off |
+| **When it's their turn, the bot says** | The message in Twitch chat. Type **@** to add who is up, their names in the game or how many still wait. Leave it empty to say nothing | "It's your turn: … Get ready!" |
+
+## If it doesn't work
+
+<AccordionGroup>
+  <Accordion title="It says: Nobody can join">
+    The command to join is off, and the message with the Join button isn't in
+    your Discord. Switch **!join** on, further down on the **Queue** tab.
+  </Accordion>
+  <Accordion title="The bot says the queue is closed">
+    Select **Open the queue** on the **Queue** tab, or have a mod type
+    **!setqueue open**.
+  </Accordion>
+  <Accordion title="A viewer can't get in">
+    Check who may use **!join** on the **Commands** tab. The queue can also be
+    full: raise **Room in the queue**. If you ask for their name in the game,
+    they have to type it after the command.
+  </Accordion>
+  <Accordion title="The order isn't who came first">
+    **New people first** puts who already played behind who didn't, and
+    **Subscribers first** puts subscribers in front. Switch them off in
+    **Settings** for first come, first served.
+  </Accordion>
+</AccordionGroup>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Show your queue on stream" icon="users" href="/overlays/queue">
+    Who plays now and who is next, live on your overlay.
+  </Card>
+  <Card title="Chat commands" icon="terminal" href="/workflows/chat-commands">
+    Make your own, and choose who may use them.
+  </Card>
+</CardGroup>
