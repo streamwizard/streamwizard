@@ -65,6 +65,7 @@ mock.module("./probes", () => ({
     ]);
   },
   checkSslExpiry: async () => [],
+  checkDomainExpiry: async () => [],
   SSL_HOSTNAMES: [],
 }));
 

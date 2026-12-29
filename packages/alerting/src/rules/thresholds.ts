@@ -38,6 +38,9 @@ export const DISK_CRIT_PCT = 95;
 export const DISCORD_DISCONNECTED_MIN = 2;
 export const SSL_WARN_DAYS = 14;
 export const SSL_CRIT_DAYS = 3;
+/** A domain name is renewed by hand or by card, so it needs more time than a certificate. */
+export const DOMAIN_WARN_DAYS = 30;
+export const DOMAIN_CRIT_DAYS = 7;
 export const SUPABASE_DB_CPU_WARN_PCT = 80;
 export const SUPABASE_DB_CPU_CRIT_PCT = 95;
 export const SUPABASE_DB_CONN_WARN_PCT = 80;
