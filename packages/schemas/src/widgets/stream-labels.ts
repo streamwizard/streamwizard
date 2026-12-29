@@ -111,7 +111,8 @@ export interface LabelHelixTotals {
 /**
  * The time filter on labels that have one. "stream" is the current stream (or
  * the last one while offline); the rest are calendar periods in UTC, and "all"
- * is everything since StreamWizard started tracking the channel.
+ * is everything that is kept. Events are deleted after LABEL_HISTORY_DAYS, so
+ * "all" and "year" never count further back than that.
  */
 export const LABEL_PERIODS = ["stream", "day", "week", "month", "year", "all"] as const;
 export type LabelPeriod = (typeof LABEL_PERIODS)[number];
@@ -119,13 +120,16 @@ export type LabelPeriod = (typeof LABEL_PERIODS)[number];
 export type LabelCalendarPeriod = Exclude<LabelPeriod, "stream">;
 export const LABEL_CALENDAR_PERIODS = ["day", "week", "month", "year", "all"] as const satisfies readonly LabelCalendarPeriod[];
 
+/** How long stream_events are kept (the migration 20261222152000_stream_events_180_days). */
+export const LABEL_HISTORY_DAYS = 180;
+
 export const LABEL_PERIOD_LABELS: Record<LabelPeriod, string> = {
   stream: "This stream",
   day: "Today",
   week: "This week",
   month: "This month",
-  year: "This year",
-  all: "All time",
+  year: `This year (last ${LABEL_HISTORY_DAYS} days at most)`,
+  all: `Last ${LABEL_HISTORY_DAYS} days`,
 };
 
 export interface LabelSnapshot {
