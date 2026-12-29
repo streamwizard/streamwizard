@@ -6,6 +6,7 @@ import { getSubscriptionLimits } from "@/clients/streamwizard-api/subscriptions"
 import { broadcastLifecycle } from "@/clients/streamwizard-api/events";
 import { refreshNode } from "@/services/cache/node-cache";
 import { bringUpInstance } from "@/services/instances/bring-up";
+import { requireRoom } from "@/services/instances/node-capacity";
 import { requireStreamKey } from "@/services/instances/twitch";
 import { getInstanceSecrets } from "@/services/cache/instance-secrets-cache";
 import { withInstanceLock } from "@/utils/instance-lock";
@@ -13,7 +14,7 @@ import { log } from "@/utils/logger";
 import type { Instance } from "@/types";
 
 // A request the node refuses before anything is provisioned (bad
-// subscription, node at capacity). Carries the HTTP status for the route.
+// subscription, plan limit reached). Carries the HTTP status for the route.
 export class CreateInstanceError extends Error {
   constructor(
     message: string,
@@ -45,7 +46,7 @@ export interface CreateInstanceInput {
   nodeToken: string | null;
 }
 
-// Throws CreateInstanceError (refused up front), StreamKeyNotGrantedError
+// Throws CreateInstanceError or NodeCapacityError (refused up front), StreamKeyNotGrantedError
 // (user hasn't connected Twitch; the row is removed again) or
 // InstanceProvisionError (container bring-up failed).
 export async function createInstance(userId: string, input: CreateInstanceInput): Promise<Instance> {
@@ -65,19 +66,7 @@ export async function createInstance(userId: string, input: CreateInstanceInput)
     throw new CreateInstanceError("Subscription not found or inactive", 400);
   }
 
-  const activeCount = await countActiveInstances();
-  if (activeCount >= node.max_instances) {
-    throw new CreateInstanceError("Node has reached max_instances capacity", 409);
-  }
-
-  // Consumer NVIDIA drivers cap concurrent NVENC sessions (8 as of the 500+
-  // driver series) independent of VRAM headroom -- Quadro/RTX-A cards have no
-  // such cap, which is why this is a per-node config value (null = unlimited)
-  // rather than a hardcoded constant. One instance == one NVENC session in
-  // this architecture, so activeCount (already computed above) is exact.
-  if (node.max_encoder_sessions !== null && activeCount >= node.max_encoder_sessions) {
-    throw new CreateInstanceError("Node has reached max_encoder_sessions capacity", 409);
-  }
+  requireRoom(node, await countActiveInstances());
 
   // No VRAM ledger check here: plan vram_mb allocations are far more
   // conservative than real usage (~4 GB booked vs ~300 MB measured per
