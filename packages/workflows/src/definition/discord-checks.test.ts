@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { discordLookupMember } from "../catalog/discord-members";
 import type { WorkflowNode } from "./schema";
 import { validateDefinition } from "./validate";
 import { listVariables, variablesBefore } from "./variables";
@@ -56,6 +57,9 @@ describe("which value goes in which Discord setting", () => {
 
   test("a lookup gives the account on the other platform, which then fits", () => {
     const toTwitch = line(COMMAND, { id: "l", type: "discord.lookup_twitch", config: { memberId: "{{ event.member.id }}" } }, { id: "s", type: "twitch.shoutout", config: { userId: "{{ steps.l.id }}" } });
+    // From before a Discord member could be picked too: it still asks for the Twitch viewer.
+    expect(discordLookupMember.config.parse({ userId: "{{ event.from.id }}" })).toMatchObject({ personFrom: "twitch" });
+    expect(discordLookupMember.config.safeParse({ personFrom: "discord", userId: "1" }).success).toBe(false);
     const toDiscord = line(RAID, { id: "l", type: "discord.lookup_member", config: { userId: "{{ event.from.id }}" } }, role({ memberId: "{{ steps.l.id }}" }));
     expect(problems(toTwitch)).toEqual([]);
     expect(problems(toDiscord)).toEqual([]);

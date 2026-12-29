@@ -47,6 +47,7 @@ save them, and by the services that hand in events. Pure TypeScript: no database
 | `@repo/workflows/run-detail`, `/outcome-notes` | What a step's log row keeps, and the longer explanations of a skipped or failed step |
 | `@repo/workflows/command-answer` | The Redis key and shape of where a slash command can be answered, which the Discord bot keeps and the engine reads |
 | `@repo/workflows/sent-chat` | The Redis key for chat our own accounts sent, so a retry doesn't send it twice |
+| `@repo/workflows/step-outputs` | What one value of a step can be, in a job and in the history |
 | `@repo/workflows/queues` | Queue names, job schemas and deterministic job ids shared by the producers and the engine |
 
 ## Rules

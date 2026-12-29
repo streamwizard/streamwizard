@@ -37,3 +37,8 @@ export function isSnowflake(value: unknown): value is string {
 export function isTwitchClipId(value: unknown): value is string {
   return typeof value === "string" && TWITCH_CLIP_ID_PATTERN.test(value);
 }
+
+/** When Discord made this id: for an account, when it was made. */
+export function snowflakeDate(id: string): Date {
+  return new Date(Number(BigInt(id) >> BigInt(22)) + 1_420_070_400_000);
+}

@@ -38,6 +38,10 @@
       "types": "./src/command-answer.ts",
       "default": "./src/command-answer.ts"
     },
+    "./step-outputs": {
+      "types": "./src/step-outputs.ts",
+      "default": "./src/step-outputs.ts"
+    },
     "./queues": {
       "types": "./src/queues.ts",
       "default": "./src/queues.ts"
