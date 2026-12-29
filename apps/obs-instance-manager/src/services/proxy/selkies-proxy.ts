@@ -113,7 +113,7 @@ const websocketRelay = upgradeWebSocket((c) => {
   let upstream: WebSocket | null = null;
   let queued: (string | ArrayBufferLike)[] = [];
   let dropped = 0;
-  let counted = false;
+  let endSocket: (() => void) | null = null;
 
   return {
     onOpen(_event, ws) {
@@ -121,8 +121,10 @@ const websocketRelay = upgradeWebSocket((c) => {
         ws.close(4401, "Invalid session");
         return;
       }
-      ctx.sessions.socketOpened(ctx.session);
-      counted = true;
+      // A normal close: the client tries again, gets a 401 and asks the panel
+      // for a new ticket, which only somebody who still has access gets.
+      endSocket = () => ws.close(1000, "Viewer session ended");
+      ctx.sessions.socketOpened(ctx.session, endSocket);
       // Never pass the client's subprotocols on: they carry its token.
       const target = `ws://${instanceTarget(ctx.session.containerName, SELKIES_PORT_INTERNAL)}${rest}${searchWithout(url, "token")}`;
       debug("ws", `${id}:selkies client connected, dialing ${target}`);
@@ -160,7 +162,7 @@ const websocketRelay = upgradeWebSocket((c) => {
     },
     onClose() {
       debug("ws", `${id}:selkies client disconnected`);
-      if (ctx && counted) ctx.sessions.socketClosed(ctx.session);
+      if (ctx && endSocket) ctx.sessions.socketClosed(ctx.session, endSocket);
       upstream?.close();
     },
   };

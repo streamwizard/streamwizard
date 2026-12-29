@@ -12,11 +12,12 @@ import type { Ticket } from "@/services/auth/ws-tickets";
 // Selkies reconnect gets back in; after that the token is dead and the user
 // reopens the viewer from the panel. There is no cookie, and the proxy checks
 // instance ownership again on every WebSocket connect, so revoked access ends
-// with the socket, as it did with noVNC.
+// with the socket, as it did with noVNC. A socket ends at SESSION_MAX_MS at
+// the latest.
 
 export const RECONNECT_GRACE_MS = 2 * 60_000;
-// Hard cap, so a viewer left open for days still has to come back through
-// the panel eventually.
+// Hard cap, open sockets included, so a viewer left open for days still has to
+// come back through the panel eventually.
 export const SESSION_MAX_MS = 12 * 60 * 60_000;
 const SWEEP_INTERVAL_MS = 60_000;
 
@@ -24,7 +25,8 @@ export interface ViewerSession {
   ticket: Ticket;
   containerName: string;
   createdAt: number;
-  openSockets: number;
+  /** Closes each open socket of this session. */
+  openSockets: Set<() => void>;
   /** When the last socket closed (or the session started, before any socket). */
   idleSince: number;
 }
@@ -41,7 +43,7 @@ export class ViewerSessions {
   /** Opens a session for a ticket the caller has just spent and authorized. */
   start(token: string, ticket: Ticket, containerName: string): ViewerSession {
     const at = this.now();
-    const session: ViewerSession = { ticket, containerName, createdAt: at, openSockets: 0, idleSince: at };
+    const session: ViewerSession = { ticket, containerName, createdAt: at, openSockets: new Set(), idleSince: at };
     this.sessions.set(token, session);
     return session;
   }
@@ -51,29 +53,32 @@ export class ViewerSessions {
     const session = this.sessions.get(token);
     if (!session) return null;
     if (!this.isLive(session)) {
-      this.sessions.delete(token);
+      this.end(token);
       return null;
     }
     return session.ticket.instanceId === instanceId ? session : null;
   }
 
-  /** Ends a session at once, e.g. when the ownership re-check fails. */
+  /** Ends a session and its open sockets at once, e.g. when the ownership re-check fails. */
   end(token: string): void {
+    const session = this.sessions.get(token);
     this.sessions.delete(token);
+    for (const close of session?.openSockets ?? []) close();
   }
 
-  socketOpened(session: ViewerSession): void {
-    session.openSockets++;
+  /** `close` is called when the session ends while the socket is open. */
+  socketOpened(session: ViewerSession, close: () => void): void {
+    session.openSockets.add(close);
   }
 
-  socketClosed(session: ViewerSession): void {
-    session.openSockets = Math.max(0, session.openSockets - 1);
-    if (session.openSockets === 0) session.idleSince = this.now();
+  /** `close`: the same function socketOpened got. */
+  socketClosed(session: ViewerSession, close: () => void): void {
+    if (session.openSockets.delete(close) && session.openSockets.size === 0) session.idleSince = this.now();
   }
 
   sweep(): void {
     for (const [token, session] of this.sessions) {
-      if (!this.isLive(session)) this.sessions.delete(token);
+      if (!this.isLive(session)) this.end(token);
     }
   }
 
@@ -88,6 +93,6 @@ export class ViewerSessions {
   private isLive(session: ViewerSession): boolean {
     const at = this.now();
     if (at - session.createdAt > SESSION_MAX_MS) return false;
-    return session.openSockets > 0 || at - session.idleSince <= RECONNECT_GRACE_MS;
+    return session.openSockets.size > 0 || at - session.idleSince <= RECONNECT_GRACE_MS;
   }
 }
