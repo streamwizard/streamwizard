@@ -63,8 +63,7 @@ export async function startWorker(): Promise<void> {
     loop = startWorkLoop({
       intervalMs: env.TICK_SECONDS * 1000,
       pass: async () => {
-        await tick();
-        healthServer.markPassFinished();
+        healthServer.markPassFinished(await tick());
       },
       onError: (error) => reportError(error, "alert-worker: loop"),
     });

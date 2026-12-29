@@ -167,6 +167,7 @@ services:
       DISCORD_BOT_INTERNAL_URL: http://localhost:3010
       # The standalone server says NODE_ENV=production, which would read as prod.
       ALERT_ENV: dev
+      ALERT_WORKER_HEALTH_URL: http://localhost:8020/health
     command: ["bun", "apps/web-admin/server.js"]
 
   # Signs in to Discord with the dev bot.

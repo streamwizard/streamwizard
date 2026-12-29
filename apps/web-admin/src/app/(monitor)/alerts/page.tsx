@@ -3,6 +3,7 @@ import { getAlertStates } from "@repo/supabase/queries/alerts/alerts";
 import { Badge } from "@repo/ui/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@repo/ui/components/ui/card";
 import { CloseAlertButton } from "@/components/alerts/close-alert-button";
+import { LastCheckCard } from "@/components/alerts/last-check-card";
 import { SilenceMenu } from "@/components/alerts/silence-menu";
 import { DataList } from "@/components/shared/data-list";
 import { PageHeader } from "@/components/shared/page/page-header";
@@ -10,6 +11,7 @@ import { StatCard } from "@/components/shared/stat-card";
 import { StatGrid } from "@/components/shared/stat-grid";
 import { StatusIndicator, type IndicatorStatus } from "@/components/shared/status-indicator";
 import { homeEnv } from "@/lib/home-env";
+import { getAlertWorkerStatus } from "@/lib/monitor/alert-worker";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +30,7 @@ function formatSince(iso: string | null): string {
 
 export default async function AlertsPage() {
   const env = homeEnv();
-  const states = await getAlertStates(supabaseAdmin, env);
+  const [states, worker] = await Promise.all([getAlertStates(supabaseAdmin, env), getAlertWorkerStatus()]);
   const now = Date.now();
 
   const firing = states
@@ -41,9 +43,9 @@ export default async function AlertsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Active alerts" description={`Alert state for ${env} · evaluated every minute`} />
+      <PageHeader title="Active alerts" description={`Alert state for ${env} · checked by alert-worker`} />
 
-      <StatGrid cols={3}>
+      <StatGrid cols={4}>
         <StatCard
           title="Firing"
           value={firing.length}
@@ -52,6 +54,7 @@ export default async function AlertsPage() {
         />
         <StatCard title="Critical" value={critCount} description="Firing at crit severity" />
         <StatCard title="Silenced" value={silencedCount} description="Firing but muted" />
+        <LastCheckCard status={worker} />
       </StatGrid>
 
       <Card>
