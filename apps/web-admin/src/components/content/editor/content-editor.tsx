@@ -1,21 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
-import { ListCollapse, PanelRight } from "lucide-react";
+import { ListCollapse } from "lucide-react";
 import { toast } from "sonner";
-import { CONTENT_TYPES, contentPath } from "@repo/cms";
+import { CONTENT_TYPES } from "@repo/cms";
 import type { FocusPoint } from "@repo/cms/focus-point";
 import { Button } from "@repo/ui";
 import { createTagAction } from "@/actions/cms/taxonomy";
 import { SignInBanner } from "@/components/shared/sign-in-banner";
 import { useDeviceSwitch } from "@/hooks/use-device-switch";
-import { useDiscardChanges } from "@/hooks/use-discard-changes";
 import { useDiscarded } from "@/hooks/use-discarded";
 import type { ReplaceDraft } from "@/hooks/use-draft-replacement";
 import { useHeldDraft } from "@/hooks/use-held-draft";
 import { useContentDraftRecovery } from "@/hooks/use-content-draft-recovery";
-import { useDuplicateContent } from "@/hooks/use-duplicate-content";
 import { useEditLock } from "@/hooks/use-edit-lock";
 import { useEdits } from "@/hooks/use-edits";
 import { useFocusMode } from "@/hooks/use-focus-mode";
@@ -49,30 +46,19 @@ import { optionNames, withNewTags } from "@/lib/cms/editor/option-names";
 import { cn } from "@/lib/utils";
 import type { TheirVersion } from "@/types/cms";
 import { EditLockBanner } from "../edit-lock-banner";
-import { BarStatus } from "./bar/bar-status";
-import { CommentsButton } from "./bar/comments-button";
-import { BarExtra, EditorBar } from "./bar/editor-bar";
-import { FocusButton } from "./bar/focus-button";
-import { MoreMenu } from "./bar/more-menu";
-import { OthersHere } from "./bar/others-here";
+import { EditorHeader } from "./bar/editor-header";
 import { BodyField } from "./body-field";
 import type { PickerOption } from "./chip-picker";
 import { ConflictBanner } from "./conflict-banner";
-import { DraftOverview, ReadingTime } from "./draft-overview";
+import { DraftOverview } from "./draft-overview";
 import { Lockable } from "./lockable";
 import { FindReplaceDialog } from "@/components/content/editor/dialogs/find-replace-dialog";
-import { PreviewMenu } from "@/components/content/editor/preview/preview-menu";
 import { PreviewPane } from "@/components/content/editor/preview/preview-pane";
 import { PageLinks } from "./page-links";
 import { PostComments } from "./post-comments";
-import { ProposedChanges } from "./proposals/proposed-changes";
 import type { PublishDialogs } from "./publish-dialogs";
-import { PublishControls } from "./publish-controls";
 import { RestoreDraftDialog } from "@/components/content/editor/dialogs/restore-draft-dialog";
-import { TrashDialog } from "@/components/content/editor/dialogs/trash-dialog";
-import { DiscardDialog } from "../discard-dialog";
 import { isReadableDraft, readablePart } from "@/components/content/editor/blocks/readable";
-import { ReviewMenu } from "./review-menu";
 import { WorkspaceToolbar } from "./rich-text-editor";
 import { ScheduleBanner } from "./schedule-banner";
 import { SectionList } from "./section-list";
@@ -80,8 +66,6 @@ import { TitleFields } from "./title-fields";
 import { EditorSidebar } from "./sidebar/editor-sidebar";
 import { SideColumn, type Side } from "./sidebar/side-column";
 import { BroughtBack } from "./brought-back";
-import { PostStatus } from "./post-status";
-import { UnpublishedChanges } from "./unpublished-changes";
 import type { PlannedUpdate } from "@/lib/cms/publish/planned-update";
 import { useActionTransition } from "@/hooks/use-action-transition";
 import { guardRequest } from "@/lib/actions/guard-request";
@@ -162,13 +146,10 @@ export interface ContentEditorProps {
  */
 export function ContentEditor(props: ContentEditorProps) {
   const { id, type, status, publishedSlug, publishedAt, planned, inTrash, options, beside, setBeside, focused } = props;
-  const router = useRouter();
   const [draft, setText, newestDraft] = useNewestState<ContentDraft>(props.initial);
   const [images, setImages] = useState(props.images);
   const [tagOptions, setTagOptions] = useState(options.tags);
   const [pending, start] = useActionTransition();
-  const [duplicating, duplicate] = useDuplicateContent(id);
-  const [trashOpen, setTrashOpen] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
   const [folded, setFolded] = useState<string[]>([]);
   // Which of the two shows while the preview is open.
@@ -248,13 +229,11 @@ export function ContentEditor(props: ContentEditorProps) {
   });
   const { conflict, flush, flushThen } = saving;
   const lock = lockWith(conflict);
-  const discard = useDiscardChanges(id, saving.move, props.replaceDraft);
   useDiscarded(id, saving.move, props.replaceDraft);
   const editedSince = (moment: string | null) =>
     [props.draftSavedAt, saving.savedAt].some((at) => hasUnpublishedChanges(at, moment));
   const unpublishedChanges = editedSince(publishedAt);
   const laterChanges = planned !== null && editedSince(planned.plannedAt);
-  const goesLiveAt = status === "scheduled" ? props.publishAt : null;
 
   const slugUse = useSlugUse(id, type, draft.slug);
   const details = useSameValue(draftDetails(draft));
@@ -284,20 +263,6 @@ export function ContentEditor(props: ContentEditorProps) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-
-  const trash = (unsavedToo = false) =>
-    start(async () => {
-      const result = await saving.trash(unsavedToo);
-      if (!result) {
-        // Someone who throws a post away may not care about its last edits, but it's theirs to say.
-        return void toast.error("Couldn't save your last changes, so it's not in the trash yet.", {
-          action: { label: "Trash it anyway", onClick: () => trash(true) },
-        });
-      }
-      if (result.error) return void toast.error(result.error);
-      toast.success(publishedSlug ? "Moved to the trash and taken off the site." : "Moved to the trash.");
-      router.push("/content");
-    });
 
   const rememberImage = useCallback(
     (asset: CmsMediaItem) =>
@@ -379,99 +344,27 @@ export function ContentEditor(props: ContentEditorProps) {
         />
         <PageCrumb label={draft.title.trim() || "Untitled"} href={`/content/${id}`} />
         <h1 className="sr-only">{draft.title.trim() || labels.untitled}</h1>
-        <EditorBar focused={focused}>
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted-foreground">
-            <BarExtra from="md">
-              <PostStatus status={status} goesLiveAt={props.scheduleNotice ? null : goesLiveAt} />
-            </BarExtra>
-            <BarExtra from="xl">
-              {unpublishedChanges && <UnpublishedChanges contentId={id} flush={async () => readOnly || flush()} />}
-            </BarExtra>
-            <BarExtra>
-              <ProposedChanges
-                proposals={props.proposals}
-                saving={saving}
-                replaceDraft={props.replaceDraft}
-                goesLiveAt={goesLiveAt}
-                disabled={pending || conflict}
-                readOnly={readOnly}
-              />
-              <span className="tabular-nums">
-                {labels.name} · <ReadingTime />
-              </span>
-            </BarExtra>
-            <BarStatus status={saving.status} conflict={conflict} focused={focused} lock={lock} refused={saving.refused} />
-            <OthersHere focused={focused} />
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <BarExtra>
-              <ReviewMenu
-                contentId={id}
-                review={props.review}
-                draft={draft}
-                flushThen={flushThen}
-                start={start}
-                disabled={readOnly}
-              />
-            </BarExtra>
-            <BarExtra from="xl">
-              <CommentsButton open={openComments} onClick={() => setCommentsOpen(true)} />
-              <PreviewMenu contentId={id} live={status === "published"} flush={flush} readOnly={readOnly} canShare={!inTrash} />
-            </BarExtra>
-            <Button
-              variant={previewShows ? "secondary" : "ghost"}
-              size="icon"
-              className="hidden xl:inline-flex"
-              aria-pressed={previewShows}
-              aria-label="Preview next to the editor"
-              title="Preview next to the editor"
-              onClick={() => (previewShows ? setBeside(false) : showSide("preview"))}
-            >
-              <PanelRight />
-            </Button>
-            <PublishControls
-              dialogs={publishDialogs}
-              contentId={id}
-              status={status}
-              path={contentPath(type, draft.slug)}
-              livePath={publishedSlug && contentPath(type, publishedSlug)}
-              addressNote={slugUse?.kind === "moved" ? slugNote(slugUse) : null}
-              liveUrl={props.liveUrl}
-              publishAt={props.publishAt}
-              planned={planned !== null}
-              changes={planned ? laterChanges : unpublishedChanges}
-              move={saving.move}
-              disabled={pending || conflict || readOnly}
-            />
-            <BarExtra from="md">
-              <MoreMenu
-                contentId={id}
-                busy={pending}
-                conflict={conflict}
-                readOnly={readOnly}
-                inTrash={inTrash}
-                duplicating={duplicating}
-                marks={live && marksOn}
-                onMarks={setMarksOn}
-                onSaveVersion={saveVersion}
-                onFind={openFind}
-                onDuplicate={() => duplicate(flushThen)}
-                onDiscard={unpublishedChanges ? () => discard.setOpen(true) : undefined}
-                onTrash={() => setTrashOpen(true)}
-              />
-            </BarExtra>
-            <FocusButton focused={focused} onChange={setFocus} />
-            <DiscardDialog {...discard} planned={planned !== null} />
-            <TrashDialog
-              contentId={id}
-              open={trashOpen && !inTrash}
-              onOpenChange={setTrashOpen}
-              live={publishedSlug !== null}
-              planned={planned !== null}
-              onConfirm={() => trash()}
-            />
-          </div>
-        </EditorBar>
+        <EditorHeader
+          post={props}
+          draft={draft}
+          saving={saving}
+          lock={lock}
+          readOnly={readOnly}
+          pending={pending}
+          start={start}
+          changes={{ unpublished: unpublishedChanges, sincePlanned: laterChanges }}
+          movedSlugNote={slugUse?.kind === "moved" ? slugNote(slugUse) : null}
+          publishDialogs={publishDialogs}
+          openComments={openComments}
+          onComments={() => setCommentsOpen(true)}
+          previewShows={previewShows}
+          onPreview={(show) => (show ? showSide("preview") : setBeside(false))}
+          onFocus={setFocus}
+          marks={live && marksOn}
+          onMarks={setMarksOn}
+          onSaveVersion={saveVersion}
+          onFind={openFind}
+        />
 
         {lock?.readOnly && (
           <EditLockBanner contentId={id} reason={lock.reason} held={recovery.open || saving.held} />
