@@ -58,6 +58,8 @@ describe("probeHttp", () => {
     expect(await probeHttp(bot, 1000)).toMatchObject({ ok: true, ready: false });
     stubFetch(() => Response.json({ ok: true, ready: true }));
     expect(await probeHttp(bot, 1000)).toMatchObject({ ok: true, ready: true });
+    stubFetch(() => Response.json({ ready: false, checks: { database: false, "rest-api": true } }));
+    expect(await probeHttp(bot, 1000)).toMatchObject({ ok: true, ready: false, unreachable: ["database"] });
     stubFetch(() => new Response("OK"));
     expect(await probeHttp(bot, 1000)).toMatchObject({ ok: true, ready: undefined });
   });

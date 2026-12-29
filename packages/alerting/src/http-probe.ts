@@ -19,14 +19,16 @@ export interface ProbeTarget {
 }
 
 /** What a health answer says about the service: nothing when it isn't JSON, or can't be read. */
-async function readAnswer(res: Response): Promise<Pick<ProbeResult, "ready" | "commit">> {
+async function readAnswer(res: Response): Promise<Pick<ProbeResult, "ready" | "unreachable" | "commit">> {
   if (!res.headers.get("content-type")?.includes("json")) return {};
   const body: unknown = await res.json().catch(() => null);
   if (typeof body !== "object" || body === null) return {};
   const ready = "ready" in body && typeof body.ready === "boolean" ? body.ready : undefined;
+  const checks: object = "checks" in body && typeof body.checks === "object" && body.checks !== null ? body.checks : {};
+  const unreachable = Object.entries(checks).flatMap(([service, answered]) => (answered === false ? [service] : []));
   // "unknown" for an app that wasn't built as an image.
   const commit = "commit" in body && typeof body.commit === "string" && /^[0-9a-f]{40}$/.test(body.commit) ? body.commit : undefined;
-  return { ready, commit };
+  return { ready, unreachable, commit };
 }
 
 export async function probeHttp(target: ProbeTarget, timeoutMs: number): Promise<ProbeResult> {
@@ -43,8 +45,8 @@ export async function probeHttp(target: ProbeTarget, timeoutMs: number): Promise
       : target.okBelowStatus
         ? res.status < target.okBelowStatus
         : res.ok;
-    const { ready, commit } = ok ? await readAnswer(res) : {};
-    return { id: target.id, ok, ready: target.saysReady ? ready : undefined, commit, statusCode: res.status, latencyMs: performance.now() - started };
+    const { ready, unreachable, commit } = ok ? await readAnswer(res) : {};
+    return { id: target.id, ok, ...(target.saysReady && { ready, unreachable }), commit, statusCode: res.status, latencyMs: performance.now() - started };
   } catch (err) {
     return {
       id: target.id,

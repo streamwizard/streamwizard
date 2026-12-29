@@ -35,19 +35,23 @@ describe("publicTargets", () => {
     setEnv({});
     expect(publicTargets("prod")).toEqual([
       { id: "site", url: "https://streamwizard.org/api/health" },
+      { id: "site:ready", url: "https://streamwizard.org/api/health/ready", saysReady: true },
       { id: "overlay", url: "https://overlay.streamwizard.org/api/health" },
       { id: "web-admin", url: "https://admin.streamwizard.org/api/health" },
+      { id: "web-admin:ready", url: "https://admin.streamwizard.org/api/health/ready", saysReady: true },
     ]);
   });
 
   test("staging probes site and web-admin, and the overlay once its URL is set", () => {
     setEnv({});
-    expect(ids("staging")).toEqual(["site", "web-admin"]);
+    expect(ids("staging")).toEqual(["site", "site:ready", "web-admin", "web-admin:ready"]);
     setEnv({ OVERLAY_URL: "https://overlay-staging.example.org/" });
     expect(publicTargets("staging")).toEqual([
       { id: "site", url: "https://staging.streamwizard.org/api/health" },
+      { id: "site:ready", url: "https://staging.streamwizard.org/api/health/ready", saysReady: true },
       { id: "overlay", url: "https://overlay-staging.example.org/api/health" },
       { id: "web-admin", url: "https://admin-staging.streamwizard.org/api/health" },
+      { id: "web-admin:ready", url: "https://admin-staging.streamwizard.org/api/health/ready", saysReady: true },
     ]);
   });
 
@@ -55,6 +59,7 @@ describe("publicTargets", () => {
     setEnv({ WEB_ADMIN_HEALTH_URL: "http://web-admin:3000/api/health" });
     for (const env of ["prod", "staging"] as const) {
       expect(publicTargets(env).filter((t) => t.id === "web-admin")).toEqual([{ id: "web-admin", url: "http://web-admin:3000/api/health" }]);
+      expect(publicTargets(env).find((t) => t.id === "web-admin:ready")?.url).toBe("http://web-admin:3000/api/health/ready");
     }
     setEnv({ WEB_ADMIN_HEALTH_URL: "" });
     expect(publicTargets("staging").find((t) => t.id === "web-admin")?.url).toBe("https://admin-staging.streamwizard.org/api/health");

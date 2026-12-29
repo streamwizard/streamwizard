@@ -21,6 +21,8 @@ export interface ProbeResult {
   ok: boolean;
   /** What the service says about its own connection; undefined when it doesn't say. */
   ready?: boolean;
+  /** The services it says it can't reach. */
+  unreachable?: string[];
   /** The commit the service says it was built from. */
   commit?: string;
   statusCode?: number;
