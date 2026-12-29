@@ -29,7 +29,7 @@ type OwnerValue = string | string[];
  * hand the user a truncated export presented as complete. Callers report the
  * throw and surface it as a retryable error.
  */
-async function fetchAllPages(
+export async function readExportRows(
   client: AnyClient,
   spec: ExportSpec,
   ownerValue: OwnerValue,
@@ -121,7 +121,7 @@ export async function exportUserData(
   const discordUserIds = await listDiscordAccountsOfUser(client, owner.userId).catch((error: unknown) => {
     throw new Error("data export: Discord accounts lookup failed", { cause: error });
   });
-  const servers = (await fetchAllPages(client, OWN_DISCORD_SERVERS, owner.userId)) as { guild_id: string }[];
+  const servers = (await readExportRows(client, OWN_DISCORD_SERVERS, owner.userId)) as { guild_id: string }[];
   const guildIds = servers.map((server) => server.guild_id);
 
   const ownerValues: Record<OwnerKind, OwnerValue | null> = {
@@ -137,7 +137,7 @@ export async function exportUserData(
     .select("name, email, avatar_url, created_at")
     .eq("id", owner.userId)
     .single();
-  const tablesPromise = Promise.all(specs.map((spec) => fetchAllPages(client, spec, ownerValues[spec.owner]!)));
+  const tablesPromise = Promise.all(specs.map((spec) => readExportRows(client, spec, ownerValues[spec.owner]!)));
 
   const [profile, signIn, tables] = await Promise.all([
     profilePromise,

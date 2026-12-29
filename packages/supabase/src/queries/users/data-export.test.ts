@@ -1,81 +1,14 @@
 import { describe, expect, it } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { replayMigrations } from "../../lib/replay-migrations";
 import { EXPORT_EXCLUSIONS, EXPORT_TABLES, TABLES_WITHOUT_USER_DATA } from "./data-export-tables";
 
 // Guard for "Download my data" (GDPR Art. 15 and 20): every table must be
 // exported, named as left out, or named as holding nothing about users.
-// The table list comes from replaying supabase/migrations (create, rename,
-// add column, drop), so it needs no database and catches a new table in the
-// PR that adds it.
+// The table list comes from replaying supabase/migrations.
 
-const MIGRATIONS_DIR = join(import.meta.dir, "../../../../../supabase/migrations");
 const OWNER_COLUMNS = ["user_id", "broadcaster_id"];
 /** Names a column gets when it points at a person, or at a row of theirs. */
 const PERSON_COLUMN = /(^|_)(user_id|broadcaster_id|discord_id|scene_id|workflow_id|ticket_id|email|remote_ip)$/;
-
-const ident = String.raw`(?:"?public"?\.)?"?(\w+)"?`;
-const createRe = new RegExp(String.raw`^CREATE TABLE(?: IF NOT EXISTS)?\s+${ident}\s*\(([\s\S]*)\)$`, "i");
-const dropRe = /^DROP TABLE(?: IF EXISTS)?\s+([\s\S]+)$/i;
-const alterRe = new RegExp(String.raw`^ALTER TABLE(?: IF EXISTS)?(?: ONLY)?\s+${ident}\s+([\s\S]+)$`, "i");
-
-/** Public tables and their columns after every migration has run. */
-function replayMigrations(): Map<string, Set<string>> {
-  const tables = new Map<string, Set<string>>();
-  const files = readdirSync(MIGRATIONS_DIR)
-    .filter((f) => f.endsWith(".sql"))
-    .sort();
-
-  for (const file of files) {
-    const sql = readFileSync(join(MIGRATIONS_DIR, file), "utf8")
-      .replace(/--[^\n]*/g, "")
-      .replace(/\$\$[\s\S]*?\$\$/g, ""); // function bodies
-    for (const raw of sql.split(";")) {
-      const stmt = raw.trim();
-      if (/^CREATE TABLE/i.test(stmt) && /\bauth\./i.test(stmt.split("(")[0] ?? "")) continue;
-
-      const create = createRe.exec(stmt);
-      if (create) {
-        const columns = new Set<string>();
-        for (const line of create[2]!.split("\n")) {
-          const col = /^\s*"?(\w+)"?\s+["\w]/.exec(line)?.[1];
-          if (col && !/^(CONSTRAINT|PRIMARY|UNIQUE|FOREIGN|CHECK|EXCLUDE)$/i.test(col)) columns.add(col);
-        }
-        tables.set(create[1]!, columns);
-        continue;
-      }
-
-      const drop = dropRe.exec(stmt);
-      if (drop) {
-        for (const name of drop[1]!.split(",")) {
-          tables.delete(name.replace(/"/g, "").replace(/CASCADE|RESTRICT|public\./gi, "").trim());
-        }
-        continue;
-      }
-
-      const alter = alterRe.exec(stmt);
-      if (alter) {
-        const [, table, rest] = alter;
-        const rename = /^RENAME TO\s+"?(\w+)"?/i.exec(rest!);
-        if (rename && tables.has(table!)) {
-          tables.set(rename[1]!, tables.get(table!)!);
-          tables.delete(table!);
-          continue;
-        }
-        const columns = tables.get(table!);
-        if (!columns) continue;
-        for (const m of rest!.matchAll(/ADD COLUMN(?: IF NOT EXISTS)?\s+"?(\w+)"?/gi)) columns.add(m[1]!);
-        for (const m of rest!.matchAll(/DROP COLUMN(?: IF EXISTS)?\s+"?(\w+)"?/gi)) columns.delete(m[1]!);
-        const renameCol = /RENAME COLUMN\s+"?(\w+)"?\s+TO\s+"?(\w+)"?/i.exec(rest!);
-        if (renameCol) {
-          columns.delete(renameCol[1]!);
-          columns.add(renameCol[2]!);
-        }
-      }
-    }
-  }
-  return tables;
-}
 
 const tables = replayMigrations();
 /** Tables whose rows come along inside another table's, such as a run's steps. */
@@ -115,7 +48,7 @@ describe("data export coverage", () => {
 
   it("only calls a table free of user data when no column points at a user", () => {
     const pointing = withoutUserData.flatMap((name) =>
-      [...(tables.get(name) ?? [])].filter((column) => PERSON_COLUMN.test(column)).map((column) => `${name}.${column}`),
+      [...(tables.get(name)?.keys() ?? [])].filter((column) => PERSON_COLUMN.test(column)).map((column) => `${name}.${column}`),
     );
     expect(pointing).toEqual([]);
   });
@@ -146,7 +79,7 @@ describe("data export coverage", () => {
   it("holds every column of a ticket, with the form or with the rest", () => {
     const selected = EXPORT_TABLES.filter((spec) => spec.table === "discord_tickets").flatMap((spec) => spec.columns!.split(", "));
     // A new column goes with the form when the person the ticket was opened for wrote it.
-    expect([...tables.get("discord_tickets")!].filter((column) => !selected.includes(column))).toEqual([]);
+    expect([...tables.get("discord_tickets")!.keys()].filter((column) => !selected.includes(column))).toEqual([]);
   });
 
   it("gives every list in the file its own name", () => {
@@ -157,7 +90,7 @@ describe("data export coverage", () => {
   it("names nobody else in what it holds of the user's Discord servers", () => {
     const people = /(user_id|_by|_by_discord_id|inviter\w*)$/;
     const named = EXPORT_TABLES.filter((spec) => spec.owner === "server").flatMap((spec) => {
-      const selected = spec.columns ? spec.columns.split(",").map((c) => c.trim()) : [...(tables.get(spec.table) ?? [])];
+      const selected = spec.columns ? spec.columns.split(",").map((c) => c.trim()) : [...(tables.get(spec.table)?.keys() ?? [])];
       return selected.filter((column) => people.test(column)).map((column) => `${spec.table}.${column}`);
     });
     expect(named).toEqual([]);
@@ -166,7 +99,7 @@ describe("data export coverage", () => {
   it("never selects a secret column", () => {
     const secret = /ciphertext|_iv$|_tag$|password|(^|_)stream_key$|(^|_)output_key$|token(?!_expires)/;
     for (const spec of EXPORT_TABLES) {
-      const columns = tables.get(spec.table) ?? new Set<string>();
+      const columns = tables.get(spec.table)?.keys() ?? [];
       const selected = spec.columns ? spec.columns.split(",").map((c) => c.trim()) : [...columns];
       expect({ table: spec.table, secrets: selected.filter((c) => secret.test(c)) }).toEqual({
         table: spec.table,
