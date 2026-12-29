@@ -41,6 +41,7 @@ What happens when handling an event fails:
 - `stream.online`, `stream.offline` and `channel.update` run after the answer to Twitch, so Twitch never repeats them. The viewer-count poller ends a stream itself when `stream.offline` never came or couldn't read or clear the live row: after three rounds without the stream on Twitch (10 to 15 minutes), or as soon as Twitch lists another stream.
 - `user.authorization.revoke` (a user disconnected us on Twitch) deletes nothing. It asks Twitch whether the login is really gone and records the disconnect; `src/modules/accounts/twitch-disconnects.ts` emails the user and deletes the account 7 days later, unless they sign in again. See `docs/compliance-workflows.md`, 1.4.
 - The subscriptions about the app itself, not one channel (`APP_SUBSCRIPTIONS` in `@repo/twitch-eventsub`), are created here at start and checked every hour: `src/modules/eventsub/app-subscriptions.ts`.
+- The subscriptions of each channel are created when the streamer signs in. Every 6 hours `src/modules/eventsub/channel-subscriptions.ts` creates the ones Twitch no longer has. It skips banned accounts and channels that disconnected us, and it is off without `TWITCH_CONDUIT_ID`.
 - When Twitch revokes a subscription because our webhook failed too often, `src/modules/eventsub/revoked-subscription.ts` creates it again, with retries for about an hour.
 
 ## Layout

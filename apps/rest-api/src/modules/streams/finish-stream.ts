@@ -3,6 +3,7 @@ import { supabase } from "@repo/supabase";
 import { getVodVideoIdByStreamId, setVodVideoId } from "@repo/supabase/queries/stream/vods";
 import { getUserPreferencesByUserId } from "@repo/supabase/queries/users/user";
 import type { TwitchApi } from "@repo/twitch-api";
+import { backgroundWork } from "@/lib/background-work";
 import { setStreamUserState } from "@/lib/user-state";
 import { endGoLive } from "@/modules/discord-live/posts";
 import { revokeLiveRole } from "@/modules/discord-live/role";
@@ -29,14 +30,14 @@ export interface EndedStream {
  */
 export async function finishStream({ broadcasterId, userId, streamId, endedAt }: EndedStream, twitchApi: TwitchApi): Promise<void> {
   // Flip the go-live post in Discord to "ended" and take the live role away.
-  // Both key on this broadcaster's rows, never throw, and nothing below
-  // waits on them.
-  void endGoLive(broadcasterId, endedAt.toISOString());
-  void revokeLiveRole(broadcasterId);
+  // Both key on this broadcaster's rows and nothing below waits on them, but
+  // a shutdown does.
+  backgroundWork.run("eventsub.stream-offline.discord-live", endGoLive(broadcasterId, endedAt.toISOString()), { userId });
+  backgroundWork.run("eventsub.stream-offline.discord-live-role", revokeLiveRole(broadcasterId), { userId });
   // The same in the Discord servers of streamers.
   discordServersOnStreamEnd({ broadcasterId, userId, streamId, endedAt });
-  // The streamer's "I go offline" workflows. Never throws, nothing waits on it.
-  void streamWentOffline(userId, broadcasterId, streamId, endedAt);
+  // The streamer's "I go offline" workflows. Only a shutdown waits on it.
+  backgroundWork.run("eventsub.stream-offline.workflows", streamWentOffline(userId, broadcasterId, streamId, endedAt), { userId });
 
   await setStreamUserState(userId, null, endedAt);
 

@@ -68,6 +68,7 @@ describe("the background jobs at the start", () => {
       "[twitch-disconnects] off: needs POSTHOG_MESSAGING_API_KEY",
       "[analytics-retention] off: needs POSTHOG_DELETE_API_KEY",
       "[app-subscriptions] off: needs STREAMWIZARD_API_URL=https://...",
+      "[channel-subscriptions] off: needs STREAMWIZARD_API_URL=https://..., TWITCH_CONDUIT_ID",
       "[social-stats] off: needs YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET, YOUTUBE_REFRESH_TOKEN",
     ]);
     expect(log).toContain("[plan-changes] active");
@@ -78,7 +79,7 @@ describe("the background jobs at the start", () => {
     const { jobs } = (await (await ask(SECRET)).json()) as { jobs: { name: string; on: boolean; needs: string[] }[] };
     expect(jobs).toContainEqual({ name: "analytics-retention", on: false, needs: ["POSTHOG_DELETE_API_KEY"] });
     expect(jobs).toContainEqual({ name: "plan-changes", on: true, needs: [] });
-    expect(jobs.filter((job) => !job.on)).toHaveLength(27);
+    expect(jobs.filter((job) => !job.on)).toHaveLength(28);
     expect((await ask("something else")).status).toBe(401);
   });
 });

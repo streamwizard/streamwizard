@@ -64,10 +64,11 @@ beforeEach(() => {
   lastSignIn = new Date(Date.now() - 60 * 60_000);
 });
 
-function notification() {
+function notification(type = "notification") {
+  const status = type === "revocation" ? "version_removed" : "enabled";
   const body = JSON.stringify({
-    subscription: { id: "sub-1", type: "user.authorization.revoke", version: "1", status: "enabled", condition: {} },
-    event: { user_id: "123" },
+    subscription: { id: "sub-1", type: "user.authorization.revoke", version: "1", status, condition: {} },
+    ...(type === "notification" ? { event: { user_id: "123" } } : {}),
   });
   const id = randomUUID();
   const timestamp = new Date().toISOString();
@@ -78,7 +79,7 @@ function notification() {
       "Twitch-Eventsub-Message-Id": id,
       "Twitch-Eventsub-Message-Timestamp": timestamp,
       "Twitch-Eventsub-Message-Signature": `sha256=${createHmac("sha256", SECRET).update(id + timestamp + body).digest("hex")}`,
-      "Twitch-Eventsub-Message-Type": "notification",
+      "Twitch-Eventsub-Message-Type": type,
     },
   };
 }
@@ -123,5 +124,19 @@ describe("EventSub webhook", () => {
     expect((await app.request("/", message)).status).toBe(204);
     expect((await app.request("/", message)).status).toBe(204);
     expect(handled).toBe(1);
+  });
+
+  it("answers a revocation right away, and a shutdown waits for the clean-up", async () => {
+    const { backgroundWork } = await import("@/lib/background-work");
+    const cleanUp = Promise.withResolvers<void>();
+    const replace = spyOn(await import("@/modules/eventsub/revoked-subscription"), "replaceRevokedSubscription");
+    replace.mockImplementation(() => cleanUp.promise);
+
+    expect((await app.request("/", notification("revocation"))).status).toBe(204);
+    const context = "eventsub.replace-revoked-subscription";
+    expect(backgroundWork.running()).toEqual([expect.objectContaining({ context, subscriptionId: "sub-1" })]);
+    cleanUp.resolve();
+    await Bun.sleep(0);
+    expect(backgroundWork.running()).toEqual([]);
   });
 });

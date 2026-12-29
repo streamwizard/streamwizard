@@ -6,6 +6,7 @@ import {
 } from "@/modules/eventsub/message";
 import type { EventSubVerificationPayload, EventSubNotificationPayload, EventSubRevocationPayload } from "@repo/types/eventsub";
 import { trackEventSubReceived, trackEventSubRevocation } from "@repo/metrics";
+import { backgroundWork } from "@/lib/background-work";
 import handleEventsub from "@/modules/eventsub/dispatch";
 import { replaceRevokedSubscription } from "@/modules/eventsub/revoked-subscription";
 
@@ -107,8 +108,11 @@ function handleRevocation(c: Context, notification: EventSubRevocationPayload) {
     status: subscription.status,
   });
 
-  // Never throws, and nothing waits on it: Twitch gets its 204 right away.
-  void replaceRevokedSubscription(subscription);
+  // Twitch gets its 204 right away.
+  backgroundWork.run("eventsub.replace-revoked-subscription", replaceRevokedSubscription(subscription), {
+    subscriptionId: subscription.id,
+    subscriptionType: subscription.type,
+  });
 
   trackEventSubRevocation("rest-api", subscription.type, "webhook");
 

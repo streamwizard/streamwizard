@@ -16,6 +16,7 @@ import { createShutdown } from "@/lib/shutdown";
 import { twitchDisconnects } from "@/modules/accounts/twitch-disconnects";
 import { analyticsRetention } from "@/modules/analytics-retention/jobs";
 import { appSubscriptions } from "@/modules/eventsub/app-subscriptions";
+import { channelSubscriptions } from "@/modules/eventsub/channel-subscriptions";
 import { resumePendingOnline } from "@/modules/eventsub/resume-online";
 import { liveStreamWatcher } from "@/modules/streams/live-stream-watcher";
 import { twitchTokenValidator } from "@/jobs/twitch-token-validator";
@@ -147,6 +148,9 @@ const jobs = [
   // The EventSub subscriptions about the app itself, such as the one that
   // reports those disconnects. Needs an HTTPS address.
   onlyWith(appSubscriptions, "app-subscriptions", ["STREAMWIZARD_API_URL"]),
+  // The EventSub subscriptions of every channel: what is missing on Twitch is
+  // created again. Every 6 hours.
+  onlyWith(channelSubscriptions, "channel-subscriptions", ["STREAMWIZARD_API_URL", "TWITCH_CONDUIT_ID"]),
   // StreamWizard's own social channel stats, every 6 h.
   onlyWith(socialStatsSync, "social-stats", ["YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET", "YOUTUBE_REFRESH_TOKEN"]),
 ];

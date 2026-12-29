@@ -99,9 +99,9 @@ export const handleStreamOnline = async (
   // During a deploy the old and the new process can both be waiting. One of them goes on.
   if (kept && !(await takeOnline(event))) return;
 
-  // The streamer's "I go live" workflows. Never throws, nothing waits on it.
+  // The streamer's "I go live" workflows. Only a shutdown waits on it.
   // First, so a failure in our own bookkeeping below can't stop them.
-  void streamWentLive(userId, stream);
+  backgroundWork.run("eventsub.stream-online.workflows", streamWentLive(userId, stream), { userId });
 
   // vods is the per-stream row every other table hangs off, so it goes first.
   await retry(

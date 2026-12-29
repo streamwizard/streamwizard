@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
+import { fetchAllPages } from "../../lib/fetch-all-pages";
 
 type DBClient = SupabaseClient<Database>;
 
@@ -32,6 +33,20 @@ export async function setTwitchScopesByBroadcasterId(client: DBClient, twitchUse
     .from("integrations_twitch")
     .update({ twitch_scopes: scopes, scopes_synced_at: new Date().toISOString() })
     .eq("twitch_user_id", twitchUserId);
+}
+
+/** Every channel that is still connected (Twitch hasn't refused its login), with what its token may do. */
+export async function listConnectedTwitchChannels(
+  client: DBClient,
+): Promise<{ user_id: string; twitch_user_id: string; twitch_scopes: string[] | null }[]> {
+  return fetchAllPages((from, to) =>
+    client
+      .from("integrations_twitch")
+      .select("user_id, twitch_user_id, twitch_scopes")
+      .is("login_refused_at", null)
+      .order("user_id")
+      .range(from, to),
+  );
 }
 
 /** Every integration holding a token, for the hourly validation sweep. */
