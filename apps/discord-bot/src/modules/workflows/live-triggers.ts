@@ -20,6 +20,7 @@ const TriggerSchema = z.discriminatedUnion("type", [
   z.object({ ...base, type: z.literal("discord.role_gained"), config: catalog.discordRoleGained.config }),
   z.object({ ...base, type: z.literal("discord.role_lost"), config: catalog.discordRoleLost.config }),
   z.object({ ...base, type: z.literal("discord.account_linked"), config: catalog.discordAccountLinked.config }),
+  z.object({ ...base, type: z.literal("discord.poll_ended"), config: catalog.discordPollEnded.config }),
 ]);
 export type LiveTrigger = z.output<typeof TriggerSchema>;
 export type TriggerType = LiveTrigger["type"];

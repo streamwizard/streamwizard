@@ -7,6 +7,7 @@ import { closeQueue, reportWorkflowError } from "./hand-in";
 import { workflowIntake } from "./intake";
 import { forgetTriggers, freshTriggers, type LiveTrigger, type LiveTriggers } from "./live-triggers";
 import { listenToMembers } from "./members";
+import { findEndedPolls } from "./polls";
 import { serversToWatchAgain, watchRoles } from "./role-watch";
 
 // Reads the live workflows every minute, and after every save in the
@@ -56,10 +57,26 @@ async function getServersReady(client: Client<true>, triggers: LiveTriggers): Pr
   for (const account of changed) if (!failed.has(account)) ready.set(account, wanted.get(account) ?? "");
 }
 
+let hasLookedBack = false;
+
+/** Polls that ended while the bot was away. Once, after a start: from then on Discord tells. */
+async function lookBack(client: Client<true>, triggers: LiveTriggers): Promise<void> {
+  const accounts = new Set([...triggers].filter(([, own]) => own.some(({ type }) => type === "discord.poll_ended")).map(([userId]) => userId));
+  if (accounts.size > 0) {
+    for (const { server } of await listActiveServers(supabase)) {
+      const guild = accounts.has(server.user_id) ? client.guilds.cache.get(server.guild_id) : undefined;
+      if (guild) findEndedPolls(guild);
+    }
+  }
+  hasLookedBack = true;
+}
+
 /** One round. */
 export async function checkWorkflows(client: Client<true>): Promise<void> {
   forgetTriggers();
-  await getServersReady(client, await freshTriggers());
+  const triggers = await freshTriggers();
+  await getServersReady(client, triggers);
+  if (!hasLookedBack) await lookBack(client, triggers);
   for (const guildId of serversToWatchAgain()) await watchRolesIn(client, guildId);
 }
 

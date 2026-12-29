@@ -200,6 +200,9 @@ export const CameraBitrateLowEventSchema = envelope("camera.bitrate_low", z.obje
 /** Longest text a command takes along. Every value of an event has to fit in the run's row. */
 export const COMMAND_TEXT_MAX = 1000;
 
+/** A question or an answer of a Discord poll. Discord allows 300 characters. */
+export const POLL_TEXT_MAX = 300;
+
 /** A server, channel, role or member in Discord. `name` is the one people see there (a member's nickname). */
 export const DiscordRefSchema = z.object({ id: snowflakeSchema, name: z.string().max(100) });
 export type DiscordRef = z.infer<typeof DiscordRefSchema>;
@@ -267,6 +270,26 @@ export const DiscordRoleLostEventSchema = envelope("discord.role_lost", z.object
 
 /** A member of the server linked their Twitch account: the one event that has both accounts. */
 export const DiscordAccountLinkedEventSchema = envelope("discord.account_linked", z.object({ ...inServer, user: UserRefSchema }));
+
+/** A poll in the server is over: only the totals, never who voted for what. It has no member: nobody did this. */
+export const DiscordPollEndedEventSchema = envelope(
+  "discord.poll_ended",
+  z.object({
+    server: DiscordRefSchema,
+    channel: DiscordRefSchema,
+    /** The message with the poll. */
+    messageId: snowflakeSchema,
+    question: z.string().max(POLL_TEXT_MAX),
+    /** The answer with the most votes; at a tie the first of them. "" when nobody voted. */
+    winner: z.string().max(POLL_TEXT_MAX),
+    winnerVotes: z.number().int().min(0),
+    /** Of all votes, rounded. */
+    winnerPercent: z.number().int().min(0).max(100),
+    totalVotes: z.number().int().min(0),
+    /** More than one answer has the most votes. False when nobody voted. */
+    isTie: z.boolean(),
+  }),
+);
 
 /**
  * Someone used a command of the Commands page that starts a workflow, on
@@ -368,6 +391,7 @@ export const NeutralEventSchema = z.discriminatedUnion("type", [
   DiscordRoleGainedEventSchema,
   DiscordRoleLostEventSchema,
   DiscordAccountLinkedEventSchema,
+  DiscordPollEndedEventSchema,
   CommandUsedEventSchema,
   QueueTurnEventSchema,
   ButtonPressedEventSchema,

@@ -7,7 +7,8 @@ import { defineTrigger, type FieldDef, type OutputDef, type StepDef } from "./ty
 
 /**
  * What happens in the streamer's own Discord server. The bot hands these in
- * (events/discord.ts). Nothing a bot does starts a workflow, ours included.
+ * (events/discord.ts). Nothing a bot does starts a workflow, ours
+ * included. A poll of a bot that ended does: people voted in it.
  *
  * There is no "Who can use this?": that is about Twitch roles, and Discord has
  * its own place for who may use a command (Server settings › Integrations).
@@ -223,4 +224,32 @@ export const discordAccountLinked = defineTrigger({
   summary: () => "When someone connects Twitch and Discord",
 });
 
-export const DISCORD_TRIGGERS: readonly StepDef[] = [discordCommandUsed, discordButtonClicked, discordMemberJoined, discordMemberLeft, discordRulesAgreed, discordServerBoosted, discordRoleGained, discordRoleLost, discordAccountLinked];
+export const discordPollEnded = defineTrigger({
+  ...COMMON,
+  type: "discord.poll_ended",
+  category: "Community",
+  event: "discord.poll_ended",
+  label: "A poll ends",
+  icon: "chart-no-axes-column",
+  help: "Runs when a poll in your Discord server ends, whoever started it. You get the winner and the number of votes, never who voted for what. At a tie the winner is the first of the answers that tied.",
+  config: z.object({ serverId: DiscordServerSchema, filter }),
+  fields: [SERVER_FIELD],
+  outputs: [
+    { key: "winner", label: "Winner", type: "string" },
+    { key: "winnerVotes", label: "Votes for the winner", type: "number" },
+    { key: "winnerPercent", label: "Winner's share (%)", type: "number" },
+    { key: "totalVotes", label: "Votes in total", type: "number" },
+    { key: "isTie", label: "It's a tie", type: "boolean" },
+    { key: "question", label: "Question", type: "string" },
+    ...channelOutputs("Channel of the poll"),
+    ...SERVER_OUTPUTS,
+  ],
+  sample: {
+    ...HEAD,
+    type: "discord.poll_ended",
+    data: { server: SERVER, channel: CHANNEL, messageId: "500000000000000005", question: "Which game is next?", winner: "Mario Kart", winnerVotes: 12, winnerPercent: 60, totalVotes: 20, isTie: false },
+  },
+  summary: () => "When a poll ends in my Discord",
+});
+
+export const DISCORD_TRIGGERS: readonly StepDef[] = [discordCommandUsed, discordButtonClicked, discordMemberJoined, discordMemberLeft, discordRulesAgreed, discordServerBoosted, discordRoleGained, discordRoleLost, discordAccountLinked, discordPollEnded];

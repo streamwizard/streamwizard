@@ -18,7 +18,7 @@ the Discord bot, which is invite only, except **Post to Discord**. **Camera** an
 | **Phone buttons** | **I press a button**, a button in the StreamWizard Live app that only you can press |
 | **Commands** | **Someone uses my command**. See [chat commands](/workflows/chat-commands) |
 | **Twitch** | **Someone raids me**, **Someone follows me**, **Someone subscribes**, **Someone cheers bits**, **A hype train starts**, **I go live**, **Someone redeems a reward**, **AutoMod holds a message** |
-| **Discord** | **Someone joins my Discord**, **Someone agrees to the rules**, **Someone boosts my server**, **Someone gets a role**, **Someone presses a button** |
+| **Discord** | **Someone joins my Discord**, **Someone agrees to the rules**, **Someone boosts my server**, **Someone gets a role**, **Someone presses a button**, **A poll ends** |
 | **Camera** | **Camera connected**, **Connection lost**, **Connection back**, **Bitrate low** |
 
 ## What it can do
@@ -59,6 +59,13 @@ Discord event**.
 answer can have an emoji. The poll runs from 1 hour to 32 days, and Discord
 counts the votes. To stop it earlier, add **End the Discord poll now** later in
 the same workflow. **Start a poll** is something else: that one runs on Twitch.
+
+**A poll ends** starts a workflow when a poll in your server is over, whoever
+started it. It has the winner, the votes for the winner and in total, and the
+winner's share. At a tie the winner is the first of the answers that tied, and
+**It's a tie** is yes: check it with **Only if**. You never see who voted for what.
+If the bot was offline when the poll ended, the workflow starts once it's back, up
+to 12 hours later.
 
 A poll can't be changed once it's posted, so **Edit a Discord message** doesn't
 work on it. The bot needs **Create Polls** in the channel. It has that as
