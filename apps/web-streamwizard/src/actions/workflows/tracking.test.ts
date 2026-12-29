@@ -105,6 +105,11 @@ test("a new workflow says where it came from, what starts it and how many the ac
   ]);
 });
 
+test("a template takes only a Discord id as its channel", async () => {
+  expect(await manage.createWorkflowFromTemplate("discord-thank-raiders", "UTC", { channelId: "#general" })).toEqual({ data: null, error: "Pick a Discord channel from the list." });
+  expect(events).toEqual([]);
+});
+
 test("one workflow too many counts as reaching the limit, not as made", async () => {
   count = 3;
   await manage.createBlankWorkflow("twitch.raid", "UTC");

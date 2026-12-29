@@ -11,7 +11,6 @@ import {
   type DiscordServerChoices,
   type DiscordServerRef,
   type ForumChoice,
-  NO_DISCORD,
   ROLE_REFUSALS,
   type RoleChoice,
 } from "@/lib/workflows/discord-choices";
@@ -63,6 +62,17 @@ async function choicesOf(userId: string, server: DiscordServerRef, live: boolean
   return { ...server, channels: channelChoices(look.lists), forums: forumChoices(look.lists), roles: roleChoices(server.id, look.lists), problem: null };
 }
 
+/** The streamer's Discord servers, from our own database only. Null when that couldn't be read. */
+export async function loadDiscordServers(userId: string, products: readonly string[]): Promise<DiscordOptions["servers"]> {
+  if (!products.includes("discord_bot")) return [];
+  try {
+    return (await listActiveServers(supabaseAdmin, { userId })).map(({ server }) => ({ id: server.guild_id, name: server.name }));
+  } catch (error) {
+    reportError(error, "workflows.discord-servers", { userId });
+    return null;
+  }
+}
+
 /**
  * The streamer's Discord servers for the builder. The names come from our own
  * database. The channels and roles are a promise, so a slow Discord never holds
@@ -70,13 +80,6 @@ async function choicesOf(userId: string, server: DiscordServerRef, live: boolean
  * what changed in Discord a moment ago.
  */
 export async function loadDiscordOptions(userId: string, products: readonly string[], { live = false } = {}): Promise<DiscordOptions> {
-  if (!products.includes("discord_bot")) return NO_DISCORD;
-  let servers: DiscordServerRef[];
-  try {
-    servers = (await listActiveServers(supabaseAdmin, { userId })).map(({ server }) => ({ id: server.guild_id, name: server.name }));
-  } catch (error) {
-    reportError(error, "workflows.discord-servers", { userId });
-    return { servers: null, choices: NO_DISCORD.choices };
-  }
-  return { servers, choices: Promise.all(servers.map((server) => choicesOf(userId, server, live))) };
+  const servers = await loadDiscordServers(userId, products);
+  return { servers, choices: Promise.all((servers ?? []).map((server) => choicesOf(userId, server, live))) };
 }

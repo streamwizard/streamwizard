@@ -52,7 +52,7 @@ export type CommandsPageData = {
 };
 
 /** Whether commands can work in the streamer's Discord. */
-export function botState(products: readonly string[], discord: DiscordOptions): CommandsPageData["bot"] {
+export function botState(products: readonly string[], discord: Pick<DiscordOptions, "servers">): CommandsPageData["bot"] {
   if (!products.includes("discord_bot")) return "none";
   return discord.servers?.length === 0 ? "add" : "ready";
 }

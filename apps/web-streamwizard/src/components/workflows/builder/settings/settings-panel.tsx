@@ -11,7 +11,7 @@ import { STEP_LABEL_MAX } from "@repo/workflows/definition/schema";
 import { fieldNote } from "@/lib/workflows/field-note";
 import { ArrowDown, ArrowLeft, ArrowUp, ChevronDown, Info, Trash2 } from "lucide-react";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
-import { StepIcon } from "../../step-icon";
+import { StepIcon } from "@/components/shared/workflows/step-icon";
 import { useBuilderOptions } from "../builder-options";
 import { useBuilderStatus } from "../builder-status";
 import { removeStepWithUndo } from "../remove-step";

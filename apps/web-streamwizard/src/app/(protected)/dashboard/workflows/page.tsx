@@ -5,17 +5,25 @@ import { Button } from "@repo/ui/components/ui/button";
 import { listWorkflows } from "@repo/supabase/queries/workflows/manage";
 import { listShareStates } from "@repo/supabase/queries/workflows/shared";
 import { getPageAuthContext } from "@/lib/auth";
-import { loadWorkflowLimits } from "@/lib/workflows/limits";
+import { loadStepProducts, loadWorkflowLimits } from "@/lib/workflows/limits";
 import { type ShareStatus, shareStatus } from "@/lib/workflows/share-status";
 import { LibraryDialog } from "@/components/workflows/library/library-dialog";
 import { RecipeList } from "@/components/workflows/list/recipe-list";
 import { WorkflowList } from "@/components/workflows/list/workflow-list";
 import { cn } from "@/lib/utils";
 import { sharedSlugSchema } from "@/schemas/workflows";
+import { botState } from "@/server/commands/load";
+import { loadDiscordServers } from "@/server/workflows/discord-options";
 
 export const metadata: Metadata = { title: "Workflows" };
 
 type WorkflowsPageProps = { searchParams: Promise<{ library?: string | string[] }> };
+
+/** Whether the Discord templates can be used. Doesn't ask Discord. */
+async function loadBotState(userId: string) {
+  const products = await loadStepProducts(userId);
+  return botState(products, { servers: await loadDiscordServers(userId, products) });
+}
 
 export default async function WorkflowsPage({ searchParams }: WorkflowsPageProps) {
   const { library } = await searchParams;
@@ -23,10 +31,11 @@ export default async function WorkflowsPage({ searchParams }: WorkflowsPageProps
   const libraryStartsOn = library === undefined ? null : (sharedSlugSchema.safeParse(library).data ?? "");
   const ctx = await getPageAuthContext();
 
-  const [workflows, limits, shares] = await Promise.all([
+  const [workflows, limits, shares, bot] = await Promise.all([
     listWorkflows(ctx.supabase, ctx.user.id),
     loadWorkflowLimits(ctx.user.id),
     listShareStates(ctx.supabase, ctx.user.id),
+    loadBotState(ctx.user.id),
   ]);
   const sharing: Record<string, ShareStatus | null> = Object.fromEntries([...shares].map(([id, state]) => [id, shareStatus(state)]));
   const count = workflows.filter(({ isReadyMade }) => !isReadyMade).length;
@@ -80,7 +89,7 @@ export default async function WorkflowsPage({ searchParams }: WorkflowsPageProps
           {!atLimit && (
             <section className="space-y-3">
               <h2 className="text-lg font-semibold">Add a ready-made one</h2>
-              <RecipeList look="row" />
+              <RecipeList look="row" bot={bot} />
             </section>
           )}
         </div>
@@ -90,7 +99,7 @@ export default async function WorkflowsPage({ searchParams }: WorkflowsPageProps
             <h2 className="text-lg font-semibold">Pick your first one</h2>
             <p className="text-muted-foreground text-sm">It opens so you can check it. Nothing happens on stream until you switch it on.</p>
           </div>
-          <RecipeList look="card" />
+          <RecipeList look="card" bot={bot} />
         </section>
       )}
     </div>

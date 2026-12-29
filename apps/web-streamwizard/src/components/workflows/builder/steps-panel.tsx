@@ -7,7 +7,7 @@ import { GripVertical, Search, TriangleAlert, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { filterSteps, groupSteps, hasStep, slotLabel, stepNote } from "@/lib/workflows/step-sheet";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
-import { StepIcon } from "../step-icon";
+import { StepIcon } from "@/components/shared/workflows/step-icon";
 import { useBuilderOptions } from "./builder-options";
 import { STEP_DRAG_TYPE } from "./canvas/use-step-drop";
 import { DiscordServerHint } from "./discord-server-hint";

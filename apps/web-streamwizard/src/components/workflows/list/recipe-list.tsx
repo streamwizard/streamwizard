@@ -1,34 +1,41 @@
-"use client";
+import { DISCORD_TEMPLATES } from "@repo/workflows/templates/discord-templates";
+import { STREAM_TEMPLATES } from "@repo/workflows/templates/templates";
+import Link from "next/link";
+import { TemplateLists } from "@/components/shared/workflows/template-lists";
+import { DISCORD_HOME } from "@/lib/discord/pages";
+import type { CommandsPageData } from "@/server/commands/load";
 
-import { WORKFLOW_TEMPLATES } from "@repo/workflows/templates/templates";
-import { createWorkflowFromTemplate } from "@/actions/workflows/manage";
-import { CreateButton } from "@/components/workflows/list/create-button";
-import { useCreateWorkflow } from "@/hooks/workflows/use-create-workflow";
-import { browserTimeZone } from "@/lib/workflows/time-zone";
+/** "add": it may use the Discord bot but has no server with it. "none": no invite for the bot yet. */
+type BotState = CommandsPageData["bot"];
 
-/**
- * Ready-made workflows. A click makes one and opens it in the builder.
- * Cards for a streamer who has none yet: then picking one is what the page
- * is for. Otherwise quiet rows next to the streamer's own workflows.
- */
-export function RecipeList({ look }: { look: "card" | "row" }) {
-  const { creating, create } = useCreateWorkflow();
-
+function DiscordHead({ bot }: { bot: BotState }) {
   return (
-    <ul className={look === "card" ? "grid gap-4 sm:grid-cols-2 xl:grid-cols-3" : "-mx-3 grid sm:grid-cols-2 xl:grid-cols-1"}>
-      {WORKFLOW_TEMPLATES.map((template) => (
-        <li key={template.slug}>
-          <CreateButton
-            icon={template.icon}
-            title={template.name}
-            text={template.description}
-            look={look}
-            busy={creating === template.slug}
-            disabled={creating !== null}
-            onClick={() => create(template.slug, () => createWorkflowFromTemplate(template.slug, browserTimeZone()))}
-          />
-        </li>
-      ))}
-    </ul>
+    <div className="space-y-1">
+      <h3 className="font-medium">Discord</h3>
+      {bot !== "ready" && (
+        <p className="text-muted-foreground text-sm" data-record="true">
+          {bot === "none" ? (
+            "These need the Discord bot, which is invite only for now."
+          ) : (
+            <>
+              <Link href={DISCORD_HOME} className="text-foreground underline underline-offset-4">
+                Add the bot first
+              </Link>
+              , then you can use these.
+            </>
+          )}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** The template gallery. Cards for a streamer who has no workflow yet, otherwise quiet rows next to their own. */
+export function RecipeList({ look, bot }: { look: "card" | "row"; bot: BotState }) {
+  return (
+    <TemplateLists
+      look={look}
+      groups={[{ templates: STREAM_TEMPLATES }, { templates: DISCORD_TEMPLATES, head: <DiscordHead bot={bot} />, off: bot !== "ready" }]}
+    />
   );
 }
