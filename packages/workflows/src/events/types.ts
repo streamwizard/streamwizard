@@ -257,6 +257,8 @@ export const DiscordButtonEventSchema = envelope(
 );
 
 export const DiscordMemberJoinedEventSchema = envelope("discord.member_joined", z.object(inServer));
+export const DiscordMemberLeftEventSchema = envelope("discord.member_left", z.object(inServer));
+export const DiscordServerBoostedEventSchema = envelope("discord.server_boosted", z.object(inServer));
 export const DiscordRoleGainedEventSchema = envelope("discord.role_gained", z.object({ ...inServer, role: DiscordRefSchema }));
 export const DiscordRoleLostEventSchema = envelope("discord.role_lost", z.object({ ...inServer, role: DiscordRefSchema }));
 
@@ -330,6 +332,8 @@ export const NeutralEventSchema = z.discriminatedUnion("type", [
   DiscordCommandEventSchema,
   DiscordButtonEventSchema,
   DiscordMemberJoinedEventSchema,
+  DiscordMemberLeftEventSchema,
+  DiscordServerBoostedEventSchema,
   DiscordRoleGainedEventSchema,
   DiscordRoleLostEventSchema,
   DiscordAccountLinkedEventSchema,

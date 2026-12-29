@@ -102,6 +102,8 @@ function discordTryIt(event: DiscordEvent, config: Record<string, unknown>, me: 
     case "discord.account_linked":
       return { ...event, data: { ...event.data, ...place, user } };
     case "discord.member_joined":
+    case "discord.member_left":
+    case "discord.server_boosted":
       return { ...event, data: { ...event.data, ...place } };
   }
 }
@@ -140,6 +142,8 @@ export function tryItEvent(
     case "discord.command_used":
     case "discord.button_clicked":
     case "discord.member_joined":
+    case "discord.member_left":
+    case "discord.server_boosted":
     case "discord.role_gained":
     case "discord.role_lost":
     case "discord.account_linked":

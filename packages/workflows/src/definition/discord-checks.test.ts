@@ -54,6 +54,14 @@ describe("which value goes in which Discord setting", () => {
     expect(problems(line(RAID, send("m", { ping: "{{ event.from.id }}" })))).toEqual([["m", "wrong_value", "ping"]]);
   });
 
+  test("a role for somebody who just left can't work, for somebody else it can", () => {
+    const left = { type: "discord.member_left", config: {} };
+    expect(problems(line(left, role({ memberId: "{{ event.member.id }}" })))).toEqual([["r", "wrong_value", "memberId"]]);
+    expect(problems(line(left, role({ memberId: ID })))).toEqual([]);
+    expect(problems(line(left, send("m", { text: "Bye {{ event.member.name }}" })))).toEqual([]);
+    expect(problems(line({ type: "discord.server_boosted", config: {} }, role({ memberId: "{{ event.member.id }}" })))).toEqual([]);
+  });
+
   test("a lookup gives the account on the other platform, which then fits", () => {
     const toTwitch = line(COMMAND, { id: "l", type: "discord.lookup_twitch", config: { memberId: "{{ event.member.id }}" } }, { id: "s", type: "twitch.shoutout", config: { userId: "{{ steps.l.id }}" } });
     const toDiscord = line(RAID, { id: "l", type: "discord.lookup_member", config: { userId: "{{ event.from.id }}" } }, role({ memberId: "{{ steps.l.id }}" }));

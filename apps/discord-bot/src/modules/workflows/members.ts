@@ -7,20 +7,25 @@ import {
   type GatewayGuildMemberRemoveDispatchData,
   type GatewayGuildMemberUpdateDispatchData,
   type Guild,
+  type GuildMember,
 } from "discord.js";
 import { supabase } from "@repo/supabase";
 import { getViewerLink } from "@repo/supabase/queries/discord/servers/viewers";
-import { accountLinked, memberJoined } from "@repo/workflows/events/discord";
+import { accountLinked, memberJoined, memberLeft, serverBoosted } from "@repo/workflows/events/discord";
 import { getServerAccess, readServerAccess } from "@/modules/servers/access";
 import { handIn, inBackground, reportWorkflowError } from "./hand-in";
 import { serverMay } from "./limits";
 import { knownTriggers, triggersIn } from "./live-triggers";
-import { knownMember, sentMember } from "./member-facts";
+import { goneMember, knownMember, sentMember } from "./member-facts";
 import { memberChanged, rolesNow } from "./role-watch";
 import { workflowServer } from "./server";
 
 const JOINED = "discord.member_joined";
+const LEFT = "discord.member_left";
+const BOOSTED = "discord.server_boosted";
 const LINKED = "discord.account_linked";
+/** A boost from before this isn't news: Discord sends somebody who boosts for months with every change to them. Room for a break in the connection. */
+const NEW_BOOST_MS = 30 * 60_000;
 
 function somebodyJoined(data: GatewayGuildMemberAddDispatchData): void {
   const { guild_id: guildId, user, joined_at: joinedAt } = data;
@@ -32,6 +37,32 @@ function somebodyJoined(data: GatewayGuildMemberAddDispatchData): void {
     if (!server || triggersIn(server, await knownTriggers(), JOINED).length === 0 || !serverMay(guildId, JOINED)) return;
     const { guild, broadcasterId } = server;
     await handIn(server, memberJoined({ broadcasterId, server: { id: guildId, name: guild.name }, member: sentMember(guild, data), at: new Date(joinedAt) }));
+  });
+}
+
+/** `known`: what discord.js still had of them. Discord itself only sends who it was. */
+function somebodyLeft({ guild_id: guildId, user }: GatewayGuildMemberRemoveDispatchData, known: GuildMember | undefined): void {
+  rolesNow(guildId, user.id, []);
+  if (user.bot || known?.flags.has(GuildMemberFlags.IsGuest)) return;
+  const at = new Date();
+  inBackground("leave", guildId, async () => {
+    const server = workflowServer(guildId, await readServerAccess(guildId));
+    if (!server || triggersIn(server, await knownTriggers(), LEFT).length === 0 || !serverMay(guildId, LEFT)) return;
+    const { guild, broadcasterId } = server;
+    await handIn(server, memberLeft({ broadcasterId, server: { id: guildId, name: guild.name }, member: known ? knownMember(known) : goneMember(user), at }));
+  });
+}
+
+/** `known`: them from before this change, when discord.js has them. After a restart only the date tells whether a boost is new. */
+function maybeBoosted(data: GatewayGuildMemberUpdateDispatchData, known: GuildMember | undefined): void {
+  const { guild_id: guildId, user, premium_since: since } = data;
+  const at = new Date(since ?? Number.NaN);
+  if (user.bot || !(Date.now() - at.getTime() < NEW_BOOST_MS) || known?.premiumSinceTimestamp === at.getTime()) return;
+  inBackground("boost", guildId, async () => {
+    const server = workflowServer(guildId, await readServerAccess(guildId));
+    if (!server || triggersIn(server, await knownTriggers(), BOOSTED).length === 0 || !serverMay(guildId, BOOSTED)) return;
+    const { guild, broadcasterId } = server;
+    await handIn(server, serverBoosted({ broadcasterId, server: { id: guildId, name: guild.name }, member: sentMember(guild, data), at }));
   });
 }
 
@@ -52,11 +83,15 @@ export function listenToMembers(client: Client<true>): void {
       }
     });
 
+  // discord.js gets the event after us, so this is from before it.
+  const known = (data: GatewayGuildMemberRemoveDispatchData) => client.guilds.cache.get(data.guild_id)?.members.cache.get(data.user.id);
+
   on(GatewayDispatchEvents.GuildMemberAdd, somebodyJoined);
-  on(GatewayDispatchEvents.GuildMemberRemove, (data: GatewayGuildMemberRemoveDispatchData) => rolesNow(data.guild_id, data.user.id, []));
-  on(GatewayDispatchEvents.GuildMemberUpdate, (data: GatewayGuildMemberUpdateDispatchData, shardId) =>
-    memberChanged(data.guild_id, data, client.ws.shards.get(shardId)?.status !== Status.Ready),
-  );
+  on(GatewayDispatchEvents.GuildMemberRemove, (data: GatewayGuildMemberRemoveDispatchData) => somebodyLeft(data, known(data)));
+  on(GatewayDispatchEvents.GuildMemberUpdate, (data: GatewayGuildMemberUpdateDispatchData, shardId) => {
+    maybeBoosted(data, known(data));
+    memberChanged(data.guild_id, data, client.ws.shards.get(shardId)?.status !== Status.Ready);
+  });
 }
 
 /** Somebody in this server just linked their Twitch account. */

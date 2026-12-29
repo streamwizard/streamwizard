@@ -130,6 +130,36 @@ export const discordMemberJoined = defineTrigger({
   summary: () => "When someone joins my Discord",
 });
 
+export const discordMemberLeft = defineTrigger({
+  ...COMMON,
+  type: "discord.member_left",
+  category: "Community",
+  event: "discord.member_left",
+  label: "Someone leaves my Discord",
+  icon: "user-x",
+  help: "Runs when someone leaves your Discord server, or is kicked or banned. Bots don't count. They are gone by then, so the steps after it can't give them a role.",
+  config: z.object({ serverId: DiscordServerSchema, filter }),
+  fields: [SERVER_FIELD],
+  outputs: [...MEMBER_OUTPUTS, ...SERVER_OUTPUTS],
+  sample: { ...HEAD, type: "discord.member_left", data: { server: SERVER, member: MEMBER } },
+  summary: () => "When someone leaves my Discord",
+});
+
+export const discordServerBoosted = defineTrigger({
+  ...COMMON,
+  type: "discord.server_boosted",
+  category: "Community",
+  event: "discord.server_boosted",
+  label: "Someone boosts my server",
+  icon: "gem",
+  help: "Runs when someone starts boosting your Discord server. A second boost of someone who boosts already doesn't count: Discord doesn't tell us about it.",
+  config: z.object({ serverId: DiscordServerSchema, filter }),
+  fields: [SERVER_FIELD],
+  outputs: [...MEMBER_OUTPUTS, ...SERVER_OUTPUTS],
+  sample: { ...HEAD, type: "discord.server_boosted", data: { server: SERVER, member: { ...MEMBER, isBoosting: true } } },
+  summary: () => "When someone boosts my server",
+});
+
 const roleConfig = z.object({ roleId: DiscordRoleSchema, filter });
 const ROLE_FIELDS: readonly FieldDef[] = [{ key: "roleId", label: "Role", input: "discord_role" }];
 
@@ -178,4 +208,4 @@ export const discordAccountLinked = defineTrigger({
   summary: () => "When someone connects Twitch and Discord",
 });
 
-export const DISCORD_TRIGGERS: readonly StepDef[] = [discordCommandUsed, discordButtonClicked, discordMemberJoined, discordRoleGained, discordRoleLost, discordAccountLinked];
+export const DISCORD_TRIGGERS: readonly StepDef[] = [discordCommandUsed, discordButtonClicked, discordMemberJoined, discordMemberLeft, discordServerBoosted, discordRoleGained, discordRoleLost, discordAccountLinked];
