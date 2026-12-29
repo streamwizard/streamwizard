@@ -54,6 +54,32 @@ A later step can use what a look-up finds. Type **@** in its text.
 steps like **Send a Discord message**, **Give a Discord role** and **Add a
 Discord event**.
 
+A workflow that starts in your Discord knows the member's roles, how long they
+are in your server, how old their account is and whether they boost. That is how
+it was when the workflow started. **Look up someone in Discord** asks again.
+
+For example, to remind new members who didn't pick a role after a day:
+
+<Steps>
+  <Step title="Start when someone joins">
+    Pick **Someone joins my Discord**.
+  </Step>
+  <Step title="Wait a day">
+    Add **Wait** and set it to 24 hours.
+  </Step>
+  <Step title="Look them up again">
+    Add **Look up someone in Discord**. Under **Who**, pick **Member**. When they
+    left your server, this step is skipped.
+  </Step>
+  <Step title="Check their roles">
+    Add **Only if**. Pick **Roles** from **Look up someone in Discord**, then
+    **doesn't have the role** and the role they should pick.
+  </Step>
+  <Step title="Send the reminder">
+    Under **Yes**, add **Send a Discord message**.
+  </Step>
+</Steps>
+
 <Warning>
 A webhook URL works like a password. Anyone who has it can post in that channel,
 so never show it on stream.

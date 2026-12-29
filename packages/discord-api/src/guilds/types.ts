@@ -115,6 +115,8 @@ export interface DiscordMember {
   /** The ids of their roles, without @everyone. */
   roles: string[];
   joined_at: string | null;
+  /** Since when they boost the server. Null: they don't. */
+  premium_since?: string | null;
   /** They still have to accept the server's rules. */
   pending?: boolean;
   /** Timed out until then. Null, missing or in the past: not timed out. */
