@@ -1,4 +1,5 @@
 import { commit } from "@repo/sentry/commit";
+import { withHttpMetrics } from "@/middleware/http-metrics";
 import { broadcastRoutes } from "@/modules/broadcast/routes";
 import { handleUpgrade } from "@/modules/connections/upgrade";
 import { websocketHandlers } from "@/modules/connections/socket";
@@ -20,10 +21,8 @@ function handleHttpRoute(req: Request, pathname: string): Promise<Response> | Re
 }
 
 /** Bun.serve `fetch`: HTTP routes first, then the /ws upgrade. */
-export async function fetch(req: Request, server: BunServer): Promise<Response | undefined> {
-  const route = handleHttpRoute(req, new URL(req.url).pathname);
-  if (route) return route;
-  return handleUpgrade(req, server);
+export function fetch(req: Request, server: BunServer): Promise<Response | undefined> {
+  return withHttpMetrics(req, async () => handleHttpRoute(req, new URL(req.url).pathname) ?? handleUpgrade(req, server));
 }
 
 export const websocket = websocketHandlers;

@@ -38,7 +38,7 @@ export default async function HttpDashboard() {
     <div className="space-y-6">
       <PageHeader
         title="API"
-        description="Requests, latency and errors for rest-api. The stat cards cover the last 24 hours and load once. The chart and routes follow the header range and refresh. Below them: the jobs it runs by itself."
+        description="Requests, latency and errors for rest-api and ws-server. The stat cards cover the last 24 hours and load once. The chart and routes follow the header range and refresh. Below them: the jobs rest-api runs by itself."
       />
 
       {[requests, routeStats, counts].includes(null) && <MetricsUnavailable />}
