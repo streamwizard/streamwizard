@@ -20,6 +20,8 @@ const restarted: string[] = [];
 let keyRefused = false;
 let planActive = true;
 let planLookupFails = false;
+let active: number | null = 0;
+let maxEncoders: number | null = null;
 const stoppedInstance = { id: "i-1", user_id: "user-1", status: "stopped", container_id: null };
 
 class StreamKeyNotGrantedError extends Error {
@@ -37,7 +39,10 @@ mock.module("@/middleware/auth", () => ({
   },
 }));
 mock.module("@/clients/streamwizard-api/instances", () => ({
-  countActiveInstances: async () => 0,
+  countActiveInstances: async () => {
+    if (active === null) throw new Error("rest-api down");
+    return active;
+  },
   getInstanceByIdAdmin: async () => null,
   insertInstance: async (row: Record<string, unknown>) => {
     calls.insert.push(row);
@@ -67,7 +72,7 @@ mock.module("@/clients/streamwizard-api/subscriptions", () => ({
   }),
 }));
 mock.module("@/services/cache/node-cache", () => ({
-  refreshNode: async () => ({ id: "node-1", max_instances: 10, max_encoder_sessions: null }),
+  refreshNode: async () => ({ id: "node-1", max_instances: 10, max_encoder_sessions: maxEncoders }),
   getCachedNode: async () => ({ id: "node-1", max_instances: 10, max_encoder_sessions: null }),
 }));
 mock.module("@/services/instances/twitch", () => ({
@@ -130,6 +135,8 @@ beforeEach(() => {
   restarted.length = 0;
   planActive = true;
   planLookupFails = false;
+  active = 0;
+  maxEncoders = null;
 });
 
 test("starts the instance when the plan is active", async () => {
@@ -157,4 +164,23 @@ test("someone else's instance is still a 404, before any plan lookup", async () 
   planLookupFails = true;
   const res = await start("i-other");
   expect(res.status).toBe(404);
+});
+
+test("refuses with 409 when others filled the node while it was stopped", async () => {
+  active = 9;
+  expect((await start()).status).toBe(200);
+  active = 10;
+  const full = await start();
+  expect(full.status).toBe(409);
+  expect(await full.json()).toEqual({ error: "This Cloud OBS server is full right now. Try again later." });
+
+  [active, maxEncoders] = [8, 8];
+  expect((await start()).status).toBe(409);
+  expect(restarted).toEqual(["i-1"]);
+});
+
+test("refuses with 503 when the node's room can't be checked", async () => {
+  active = null;
+  expect((await start()).status).toBe(503);
+  expect(restarted).toEqual([]);
 });

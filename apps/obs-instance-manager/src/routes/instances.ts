@@ -15,7 +15,8 @@ import { createInstance, CreateInstanceError, InstanceProvisionError } from "@/s
 import { stopInstance } from "@/services/instances/stop-instance";
 import { destroyInstance } from "@/services/instances/destroy-instance";
 import { withDockerStatus } from "@/services/instances/instance-status";
-import { restartInstance } from "@/services/instances/instance-lifecycle";
+import { NodeCapacityError } from "@/services/instances/node-capacity";
+import { startInstance } from "@/services/instances/start-instance";
 import { StreamKeyNotGrantedError } from "@/services/instances/twitch";
 import { isInstanceLocked } from "@/utils/instance-lock";
 import { KeyedRateLimiter } from "@/utils/rate-limit";
@@ -112,7 +113,7 @@ instances.post(
       });
       return c.json(created, 201);
     } catch (err) {
-      if (err instanceof CreateInstanceError) return c.json({ error: err.message }, err.status);
+      if (err instanceof CreateInstanceError || err instanceof NodeCapacityError) return c.json({ error: err.message }, err.status);
       if (err instanceof StreamKeyNotGrantedError) return c.json({ error: err.message, code: err.code }, 409);
       if (err instanceof InstanceProvisionError) return c.json({ error: err.message }, 500);
       throw err;
@@ -143,9 +144,10 @@ instances.post("/:id/start", requireScope("instances:control"), async (c) => {
   if (isInstanceLocked(id)) return c.json({ error: "Instance operation already in progress" }, 409);
 
   try {
-    const updated = await restartInstance(instance);
+    const updated = await startInstance(instance);
     return c.json(updated);
   } catch (err) {
+    if (err instanceof NodeCapacityError) return c.json({ error: err.message }, err.status);
     if (err instanceof StreamKeyNotGrantedError) return c.json({ error: err.message, code: err.code }, 409);
     return c.json({ error: (err as Error).message }, 500);
   }

@@ -13,7 +13,8 @@ import { mintInstanceTicket } from "@/services/auth/instance-ticket";
 import { selkiesProxy } from "@/services/proxy/selkies-proxy";
 import { metricsStreamHandler } from "@/services/metrics/metrics-stream";
 import { proxyRoute } from "@/services/proxy/ws-proxy";
-import { restartInstance } from "@/services/instances/instance-lifecycle";
+import { NodeCapacityError } from "@/services/instances/node-capacity";
+import { startInstance } from "@/services/instances/start-instance";
 import { stopInstance } from "@/services/instances/stop-instance";
 import { destroyInstance } from "@/services/instances/destroy-instance";
 import { StreamKeyNotGrantedError } from "@/services/instances/twitch";
@@ -86,9 +87,10 @@ admin.post("/instances/:id/start", requireScope("admin:instances"), async (c) =>
   if (isInstanceLocked(id)) return c.json({ error: "Instance operation already in progress" }, 409);
 
   try {
-    const updated = await restartInstance(instance);
+    const updated = await startInstance(instance);
     return c.json(updated);
   } catch (err) {
+    if (err instanceof NodeCapacityError) return c.json({ error: err.message }, err.status);
     if (err instanceof StreamKeyNotGrantedError) return c.json({ error: err.message, code: err.code }, 409);
     return c.json({ error: (err as Error).message }, 500);
   }
