@@ -25,7 +25,7 @@ export async function saveDiscordClipRule(
   return discordServerAction(
     input,
     { schema: clipRuleSchema, tag: "discord.clip-rule", failed: "Couldn't save that. Try again in a minute." },
-    async ({ server, settings }, { guildId, ruleId, channelId, scope, folderId, minViews, text }) => {
+    async ({ server, settings }, { guildId, ruleId, channelId, scope, folderId, minViews, text, sendToFollowers }) => {
       const rules = await listClipRules(supabaseAdmin, guildId);
       const current = rules.find((rule) => rule.id === ruleId);
       if (ruleId && !current) throw new ActionError(RULE_GONE);
@@ -42,7 +42,14 @@ export async function saveDiscordClipRule(
       const switchedOn = rules.length === 0 && !settings.clips_enabled;
       if (switchedOn) await saveDiscordSettings(settings, { clips_enabled: true });
 
-      const wanted = { channel_id: channelId, scope, folder_id: scope === "folder" ? folderId : null, min_views: minViews, text };
+      const wanted = {
+        channel_id: channelId,
+        scope,
+        folder_id: scope === "folder" ? folderId : null,
+        min_views: minViews,
+        text,
+        send_to_followers: sendToFollowers,
+      };
       const saved = current
         ? await updateClipRule(supabaseAdmin, guildId, current.id, wanted)
         : await createClipRule(supabaseAdmin, guildId, wanted);

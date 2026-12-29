@@ -69,7 +69,7 @@ export const findAlert = (post: DiscordAlertPost) => findClaimedPost(claimed(pos
 export async function sendAlert(post: DiscordAlertPost, target: DiscordAlertTarget, stream: LiveStream): Promise<PostOutcome> {
   const isNew = Date.now() - stream.startedAt.getTime() < PING_FOR_MS;
   const [content, ping] = await Promise.all([alertContent(target, stream), isNew ? pingFor(target) : null]);
-  return sendClaimedPost(claimed(post), buildLiveAlert(content, ping), rowOf(post));
+  return sendClaimedPost({ ...claimed(post), sendToFollowers: target.send_to_followers }, buildLiveAlert(content, ping), rowOf(post));
 }
 
 /**

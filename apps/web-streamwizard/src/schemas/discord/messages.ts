@@ -34,6 +34,8 @@ export const saveMessageSchema = oneOfServerSchema.extend({
     .max(MESSAGE_NAME_MAX, `A name holds up to ${MESSAGE_NAME_MAX} characters.`),
   /** Null: no channel picked yet. */
   channelId: snowflakeSchema.nullable(),
+  /** Only counts in an announcement channel. */
+  sendToFollowers: z.boolean(),
   message: streamerMessageSchema,
 });
 

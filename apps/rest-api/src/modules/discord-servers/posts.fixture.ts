@@ -53,13 +53,22 @@ export function fakeChannels() {
   const messages: SentMessage[] = [];
   const answers = new Map<string, Answer>();
   const requests: string[] = [];
+  const published: string[] = [];
   const rules = {
     /** Without this Discord shows the bot nothing of what was said before. */
     canReadHistory: true,
+    /** Discord publishes nothing more in this hour. */
+    hourIsFull: false,
   };
 
   const fetch = async (url: string, init: RequestInit = {}): Promise<Response> => {
     const [, channelId, what = ""] = PATH.exec(url) ?? [];
+    const [, crossposted] = /^messages\/(\w+)\/crosspost$/.exec(what) ?? [];
+    if (crossposted) {
+      if (rules.hourIsFull) return Response.json({ message: "slow down", retry_after: 1800 }, { status: 429 });
+      published.push(crossposted);
+      return Response.json({ id: crossposted });
+    }
     const isPost = init.method === "POST" && what === "messages";
     if (!channelId || !(isPost || what === "messages" || what.startsWith("permissions/"))) {
       throw new Error(`Not a request about a post: ${init.method} ${url}`);
@@ -83,6 +92,8 @@ export function fakeChannels() {
   return {
     fetch: fetch as typeof globalThis.fetch,
     messages,
+    /** The messages that went to the servers that follow their channel. */
+    published,
     rules,
     /** The channel of every request, also the refused ones. "look <channel>" for one that only reads. */
     requests,

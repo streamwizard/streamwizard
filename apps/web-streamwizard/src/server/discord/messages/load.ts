@@ -25,7 +25,7 @@ export async function loadMessageList({ server, settings, limits }: DiscordServe
 
 export interface MessagePageData {
   summary: MessageSummary;
-  saved: { name: string; channelId: string | null; message: BuiltMessage };
+  saved: { name: string; channelId: string | null; sendToFollowers: boolean; message: BuiltMessage };
   /** Where it is in Discord. Null when it isn't there. */
   posted: { channelId: string; url: string } | null;
   times: MessageTime[];
@@ -49,7 +49,7 @@ export async function loadMessagePage({ server, settings, limits }: DiscordServe
   const [firstMessage] = row.message_ids;
   return {
     summary: summaryOf(row, times, settings),
-    saved: { name: row.name, channelId: row.draft_channel_id, message: parseBuiltMessage(row.draft) ?? createMessage([]) },
+    saved: { name: row.name, channelId: row.draft_channel_id, sendToFollowers: row.send_to_followers, message: parseBuiltMessage(row.draft) ?? createMessage([]) },
     posted: row.channel_id && firstMessage ? { channelId: row.channel_id, url: `https://discord.com/channels/${guildId}/${row.channel_id}/${firstMessage}` } : null,
     times,
     timesUsage: { used: schedules.length, allowed: limits.max_message_schedules },

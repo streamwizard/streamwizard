@@ -79,6 +79,36 @@ describe("publishing", () => {
     expect(textsIn(general)).toEqual(["New"]);
   });
 
+  describe("to the servers that follow the channel", () => {
+    const published = () => bot.sent.filter(({ path }) => path.endsWith("/crosspost")).map(({ path }) => path);
+
+    test("goes the first time only, with every message of the design", async () => {
+      save(designOfTwo("First", "Second"), { send_to_followers: true });
+      await publish();
+      const first = postsIn(general).map(({ id }) => `/channels/${general}/messages/${id}/crosspost`);
+      expect(first).toHaveLength(2);
+      expect(published()).toEqual(first);
+
+      save(design(embed("e", "New")));
+      expect(await publish()).toMatchObject({ ok: true });
+      expect(published()).toEqual(first);
+    });
+
+    test("doesn't go when it is off", async () => {
+      save(design(embed("e", "Hi")), { send_to_followers: false });
+      await publish();
+      expect(published()).toEqual([]);
+    });
+
+    test("is no error when Discord doesn't do it", async () => {
+      messageAnswers.with = (_, path) => (path.endsWith("/crosspost") ? Response.json({ retry_after: 1800, message: "slow down" }, { status: 429 }) : null);
+      save(design(embed("e", "Hi")), { send_to_followers: true });
+      expect(await publish()).toMatchObject({ ok: true });
+      expect(textsIn(general)).toEqual(["Hi"]);
+      expect(bot.reported).toEqual([]);
+    });
+  });
+
   test("in another channel takes the old one away", async () => {
     save(design(embed("e", "Hi")));
     await publish();

@@ -25,7 +25,13 @@ import { countSend } from "@/server/discord/servers/send-limit";
 const ALERT_GONE = "This alert was removed in the meantime. Reload the page to see what's left.";
 const SAVE_FAILED = "Couldn't save that. Try again in a minute.";
 
-const toRow = ({ channelId, text, ping, onEnd }: AlertSettings) => ({ channel_id: channelId, text, ping, on_end: onEnd });
+const toRow = ({ channelId, text, ping, onEnd, sendToFollowers }: AlertSettings) => ({
+  channel_id: channelId,
+  text,
+  ping,
+  on_end: onEnd,
+  send_to_followers: sendToFollowers,
+});
 
 async function findAlert(guildId: string, alertId: string): Promise<DiscordAlertTarget> {
   const found = await getAlertTarget(supabaseAdmin, guildId, alertId);

@@ -21,6 +21,8 @@ export const clipRuleSchema = discordServerSchema
     folderId: guidSchema.nullable(),
     minViews: z.int(VIEWS).min(0, VIEWS).max(CLIP_MIN_VIEWS_MAX, VIEWS),
     text: postTextSchema,
+    /** Only counts in an announcement channel. */
+    sendToFollowers: z.boolean(),
   })
   .strict()
   .refine(({ scope, folderId }) => scope !== "folder" || folderId !== null, "Pick the folder the clips come from.");

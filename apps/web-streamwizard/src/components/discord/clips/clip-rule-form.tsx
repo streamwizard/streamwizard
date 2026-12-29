@@ -9,6 +9,7 @@ import { Picker } from "@repo/ui/components/discord/pickers";
 import { SettingRow } from "@repo/ui/components/discord/setting-row";
 import { saveDiscordClipRule } from "@/actions/discord/clips";
 import { ChannelPicker } from "@/components/discord/parts/channel-picker";
+import { FollowersSwitch } from "@/components/discord/parts/followers-switch";
 import { PickerNote } from "@/components/discord/parts/list-picker";
 import { ProblemList } from "@/components/discord/parts/problem-list";
 import { SettingsFormFrame } from "@/components/discord/parts/settings-form-frame";
@@ -63,6 +64,14 @@ export function ClipRuleForm({ guildId, rule, folders, channel, enabled, isOnly,
           <SettingRow htmlFor={id("channel")} label="Channel" hint="Where the bot posts them.">
             <ChannelPicker id={id("channel")} value={draft.channelId} disabled={pending} create={{ guildId, name: "clips", feature: "clips" }} onChange={(channelId) => change({ channelId })} />
           </SettingRow>
+          <FollowersSwitch
+            id={id("followers")}
+            channelId={draft.channelId}
+            checked={draft.sendToFollowers}
+            disabled={pending}
+            hint="They get every clip of this rule."
+            onChange={(sendToFollowers) => change({ sendToFollowers })}
+          />
 
           <div className="space-y-2">
             <Label id={id("scope")}>Which clips</Label>

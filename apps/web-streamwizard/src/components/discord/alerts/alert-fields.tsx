@@ -6,6 +6,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger, Label, RadioGroup,
 import { STREAM_VARIABLES } from "@repo/discord-message";
 import type { AlertOnEnd } from "@repo/supabase/queries/discord/servers/alerts";
 import { ChannelPicker } from "@/components/discord/parts/channel-picker";
+import { FollowersSwitch } from "@/components/discord/parts/followers-switch";
 import type { SettingsForm } from "@/components/discord/parts/use-settings-form";
 import { VariableText } from "@/components/discord/parts/variable-text";
 import { type AlertChannel, type AlertDraft, hasMoreOptions } from "@/lib/discord/alerts/alert";
@@ -35,6 +36,14 @@ export function AlertFields({ guildId, channel, form: { draft, change, pending }
       <div className="space-y-2">
         <Label htmlFor={`${id}-channel`}>Discord channel</Label>
         <ChannelPicker id={`${id}-channel`} value={draft.channelId} disabled={pending} create={{ guildId, name: "live", feature: "alerts" }} onChange={(channelId) => change({ channelId })} />
+        <FollowersSwitch
+          id={`${id}-followers`}
+          channelId={draft.channelId}
+          checked={draft.sendToFollowers}
+          disabled={pending}
+          hint="They get the alert when the stream starts."
+          onChange={(sendToFollowers) => change({ sendToFollowers })}
+        />
       </div>
 
       <Collapsible defaultOpen={hasMoreOptions(draft)}>

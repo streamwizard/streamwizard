@@ -61,7 +61,7 @@ export async function saveDiscordMessage(input: z.input<typeof saveMessageSchema
   return discordServerAction(
     input,
     { schema: saveMessageSchema, tag: "discord.messages.save", failed: "Couldn't save your message. Try again in a minute." },
-    async (active, { guildId, id, name, channelId, message }, auth) => {
+    async (active, { guildId, id, name, channelId, sendToFollowers, message }, auth) => {
       const saved = await getMessage(guildId, id);
       const refused = await refuseDraft({ active, auth, message, saved });
       if (refused) return { refused };
@@ -80,6 +80,7 @@ export async function saveDiscordMessage(input: z.input<typeof saveMessageSchema
         draft: message,
         draft_channel_id: channelId,
         draft_create_channel: false,
+        send_to_followers: sendToFollowers,
       });
       if (!isSaved) throw new ActionError(MESSAGE_GONE);
       await tellAboutRoles(guildId, message, saved.draft);

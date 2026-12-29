@@ -1,4 +1,5 @@
 import type { Guild } from "discord.js";
+import { publishToFollowers } from "@repo/discord-api";
 import { parseBuiltMessage } from "@repo/discord-message";
 import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
@@ -62,7 +63,18 @@ async function publish({ guild, id, channelId, userId }: PublishInput): Promise<
     return refuse("other", `The message is in #${channel.name}, but saving that here failed. Delete it in Discord before you post it again, or it's there twice.`);
   }
   forgetServerButtons(guild.id);
+  // Only the first time: the servers that follow the channel keep what they got, so an update would be there twice.
+  if (row.send_to_followers && row.published === null && isWhole) await publishAll(guild.id, channel.id, messageIds);
   return refused ?? { ok: true, channelId: channel.id, messageIds };
+}
+
+/** Best effort: the message is posted, whatever comes of this. */
+async function publishAll(guildId: string, channelId: string, messageIds: string[]): Promise<void> {
+  try {
+    for (const messageId of messageIds) await publishToFollowers(channelId, messageId);
+  } catch (error) {
+    reportError(error, "discord-bot messages: publish to followers", { guildId });
+  }
 }
 
 /** Also `ok` when somebody already deleted the message or the row. */

@@ -24,7 +24,7 @@ test("in words", () => {
 });
 
 test("a channel that isn't in Discord's list any more is said to be lost", () => {
-  const server = { channels: [{ id: "1", name: "#general", category: "Text" }], problem: null };
+  const server = { channels: [{ id: "1", name: "#general", category: "Text", isAnnouncement: false }], problem: null };
   expect(cardPlace(server, "1")).toEqual({ options: [{ value: "1", label: "#general", group: "Text" }], isLost: false });
   expect([cardPlace(server, "2").isLost, cardPlace(server, "").isLost]).toEqual([true, false]);
 });

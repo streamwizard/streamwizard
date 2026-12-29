@@ -22,7 +22,7 @@ type Clip = Database["public"]["Tables"]["clips"]["Row"];
 
 export type ClipRuleInput = Pick<
   Database["public"]["Tables"]["discord_clip_rules"]["Insert"],
-  "enabled" | "channel_id" | "folder_id" | "min_views" | "text"
+  "enabled" | "channel_id" | "folder_id" | "min_views" | "text" | "send_to_followers"
 > & { scope?: ClipRuleScope };
 /** Scope 'folder' without a folder (it was deleted) posts nothing. */
 export type ClipRuleScope = "all" | "folder";

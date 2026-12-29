@@ -152,6 +152,15 @@ export function DiscordListField(props: ListFieldProps) {
   );
 }
 
+/** Shows a setting only while the picked channel is an announcement channel: other channels have no followers. */
+export function ForAnnouncementChannel({ channelId, children }: { channelId: unknown; children: ReactNode }) {
+  return (
+    <Suspense fallback={null}>
+      <WithLists>{(servers) => servers.some(({ channels }) => channels.some(({ id, isAnnouncement }) => isAnnouncement && id === channelId)) && children}</WithLists>
+    </Suspense>
+  );
+}
+
 /** A channel, or the channel or thread a value of this workflow is about. */
 export function DiscordChannelField(props: DiscordFieldProps) {
   return <DiscordListField {...props} kind="channel" extra={useWorkflowValues("discordChannel")} />;

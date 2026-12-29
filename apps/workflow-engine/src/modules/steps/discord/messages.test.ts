@@ -56,6 +56,24 @@ describe("Send a Discord message", () => {
     expect(await send(services, { channelId: "{{ steps.none.messageId }}" })).toEqual({ skip: "There was no Discord channel to post in." });
   });
 
+  test("goes to the servers that follow an announcement channel, only when that is on and never in a test", async () => {
+    const { services } = discordServices();
+    const next = (n: number, over: Partial<StepContext> = {}) => ({ idempotencyKey: `run:${n}`, ...over });
+    await send(services, { channelId: NEWS }, next(1));
+    await send(services, { channelId: CHAT, sendToFollowers: true }, next(2));
+    await send(services, { channelId: NEWS, sendToFollowers: true }, next(3, { test: true }));
+    expect(discord.state.published).toEqual([]);
+    expect(await send(services, { channelId: NEWS, sendToFollowers: true }, next(4))).toMatchObject({ ok: true });
+    expect(discord.state.published).toEqual(["900000000000000004"]);
+  });
+
+  test("a full hour doesn't fail the step or post it again", async () => {
+    const { services } = discordServices();
+    discord.state.hourIsFull = true;
+    expect(await send(services, { channelId: NEWS, sendToFollowers: true })).toMatchObject({ ok: true, message: "Posted in #channel-02" });
+    expect([discord.state.messages.length, discord.state.published]).toEqual([1, []]);
+  });
+
   test("nothing is posted in another streamer's server or a forum", async () => {
     const { services, rows } = discordServices({ servers: { [ctx.userId]: [MINE], other: [THEIRS] } });
     for (const channelId of [THEIR_CHAT, FORUM]) await expect(send(services, { channelId })).rejects.toMatchObject({ retryable: false });

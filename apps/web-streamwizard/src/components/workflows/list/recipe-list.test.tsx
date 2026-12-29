@@ -39,7 +39,7 @@ test("without the bot the Discord templates stay visible, and say what is missin
 const server = (id: string, channelId: string): DiscordServerChoices => ({
   id,
   name: `Server ${id}`,
-  channels: [{ id: channelId, name: "#general", category: null }],
+  channels: [{ id: channelId, name: "#general", category: null, isAnnouncement: false }],
   forums: [],
   roles: [],
   problem: null,

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   endDiscordPoll,
+  publishToFollowers,
   deleteDiscordChannelMessage,
   DiscordButtonStyle,
   DiscordComponentType,
@@ -104,6 +105,30 @@ describe("a direct message", () => {
     const error = await sendDiscordDirectMessage("2", { content: "hi" }).catch((e: unknown) => e);
     expect(error).toMatchObject({ kind: "not_allowed", code: DiscordErrorCode.CannotMessageUser });
     expect(String(error)).toContain("Couldn't send DM to 2: 403");
+  });
+});
+
+describe("publishing to the servers that follow the channel", () => {
+  test("asks Discord for that message, and one that was published already counts as done", async () => {
+    discord.answer(200, { id: "5" });
+    expect(await publishToFollowers("4", "5")).toBe(true);
+    expect(discord.last()).toMatchObject({ method: "POST", path: "/channels/4/messages/5/crosspost" });
+    discord.refuse(400, DiscordErrorCode.AlreadyPublished);
+    expect(await publishToFollowers("4", "5")).toBe(true);
+  });
+
+  test("isn't an error when the hour is full, the channel has no followers or the message is gone", async () => {
+    discord.answer(429, { retry_after: 1800, message: "You are being rate limited." });
+    expect(await publishToFollowers("4", "5")).toBe(false);
+    discord.refuse(400, DiscordErrorCode.WrongChannelType);
+    expect(await publishToFollowers("4", "5")).toBe(false);
+    discord.refuse(404, DiscordErrorCode.UnknownMessage);
+    expect(await publishToFollowers("4", "5")).toBe(false);
+  });
+
+  test("throws for anything else", async () => {
+    discord.refuse(403, DiscordErrorCode.MissingPermissions);
+    expect(await publishToFollowers("4", "5").catch((e: unknown) => e)).toMatchObject({ kind: "not_allowed" });
   });
 });
 

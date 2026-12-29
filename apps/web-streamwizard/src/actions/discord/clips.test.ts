@@ -66,7 +66,7 @@ const nothingSaved = () => {
   for (const write of [create, update, remove, save, clear]) expect(write).not.toHaveBeenCalled();
 };
 
-const wanted = { guildId: GUILD, channelId: CHANNEL, scope: "all" as const, folderId: null, minViews: 0, text: "New clip!" };
+const wanted = { guildId: GUILD, channelId: CHANNEL, scope: "all" as const, folderId: null, minViews: 0, text: "New clip!", sendToFollowers: true };
 
 beforeEach(() => {
   for (const spy of spies) spy.mockReset();
@@ -102,7 +102,7 @@ describe("saveDiscordClipRule", () => {
     expect(await saveDiscordClipRule(wanted)).toEqual({ success: true, ruleId: RULE, switchedOn: true });
     expect(create.mock.calls[0]!.slice(1)).toEqual([
       GUILD,
-      { channel_id: CHANNEL, scope: "all", folder_id: null, min_views: 0, text: "New clip!" },
+      { channel_id: CHANNEL, scope: "all", folder_id: null, min_views: 0, text: "New clip!", send_to_followers: true },
     ]);
     expect(save.mock.calls.map((args) => args.slice(1))).toEqual([[GUILD, { clips_enabled: true }]]);
   });

@@ -6,8 +6,8 @@ const home: DiscordServerChoices = {
   id: "1",
   name: "Home",
   channels: [
-    { id: "10", name: "#general", category: "Chat" },
-    { id: "11", name: "#clips", category: "Stream" },
+    { id: "10", name: "#general", category: "Chat", isAnnouncement: false },
+    { id: "11", name: "#clips", category: "Stream", isAnnouncement: false },
   ],
   forums: [{ id: "30", name: "ideas", category: "Chat", tags: [], needsTag: false }],
   roles: [
@@ -16,7 +16,7 @@ const home: DiscordServerChoices = {
   ],
   problem: null,
 };
-const second: DiscordServerChoices = { ...home, id: "2", name: "Second", channels: [{ id: "12", name: "#general", category: "Chat" }], forums: [], roles: [] };
+const second: DiscordServerChoices = { ...home, id: "2", name: "Second", channels: [{ id: "12", name: "#general", category: "Chat", isAnnouncement: false }], forums: [], roles: [] };
 const silent: DiscordServerChoices = { id: "3", name: "Silent", channels: [], forums: [], roles: [], problem: "Discord didn't answer." };
 
 const channels = (servers: DiscordServerChoices[]): DiscordPickInput => ({ kind: "channel", servers });

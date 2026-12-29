@@ -7,12 +7,12 @@ const CHANNEL = "500000000000000031";
 const RULE = "4a1f0c2e-8b7d-4c3a-9e5f-1d2c3b4a5e6f";
 const FOLDER = "5b2f0c2e-8b7d-4c3a-9e5f-1d2c3b4a5e6f";
 
-const saved: ClipRuleDraft = { channelId: CHANNEL, scope: "folder", folderId: FOLDER, minViews: "10", text: "Look!" };
+const saved: ClipRuleDraft = { channelId: CHANNEL, scope: "folder", folderId: FOLDER, minViews: "10", text: "Look!", sendToFollowers: true };
 const firstIssue = (draft: ClipRuleDraft) => clipRuleSchema.safeParse(ruleInput(GUILD, null, draft)).error?.issues[0]?.message;
 
 describe("the form of a clip rule", () => {
   test("a saved rule comes back as what the action takes", () => {
-    const draft = draftOfRule({ channel_id: CHANNEL, scope: "folder", folder_id: FOLDER, min_views: 10, text: "Look!" } as never);
+    const draft = draftOfRule({ channel_id: CHANNEL, scope: "folder", folder_id: FOLDER, min_views: 10, text: "Look!", send_to_followers: true } as never);
     expect(draft).toEqual(saved);
     expect(clipRuleSchema.parse(ruleInput(GUILD, RULE, draft))).toEqual({
       guildId: GUILD,
@@ -22,6 +22,7 @@ describe("the form of a clip rule", () => {
       folderId: FOLDER,
       minViews: 10,
       text: "Look!",
+      sendToFollowers: true,
     });
   });
 

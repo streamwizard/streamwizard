@@ -81,7 +81,7 @@ export function setUpEvening() {
     at: (time: number) => void setSystemTime(minute(time)),
     follow: (guildId: string, values: Partial<DiscordAlertTarget> = {}): DiscordAlertTarget => {
       const target: DiscordAlertTarget = {
-        ...{ id: `target-${guildId}`, guild_id: guildId, channel_id: `c${guildId}`, is_own: false, enabled: true },
+        ...{ id: `target-${guildId}`, guild_id: guildId, channel_id: `c${guildId}`, is_own: false, enabled: true, send_to_followers: false },
         ...{ broadcaster_id: "ann", broadcaster_login: "ann", broadcaster_name: "Ann", avatar_url: null },
         ...{ text: "{streamer} is live!", ping: "everyone", on_end: "update", post_from: minute(-60).toISOString() },
         ...{ created_at: minute(-60).toISOString(), updated_at: minute(-60).toISOString(), ...values },

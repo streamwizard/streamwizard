@@ -16,7 +16,7 @@ const CHANNEL = "100000000000000101";
 const home: DiscordServerChoices = {
   id: "100000000000009001",
   name: "Home",
-  channels: [{ id: CHANNEL, name: "#general", category: null }],
+  channels: [{ id: CHANNEL, name: "#general", category: null, isAnnouncement: false }],
   forums: [],
   roles: [],
   problem: null,
@@ -69,6 +69,14 @@ describe("the server", () => {
 describe("a channel", () => {
   test("shows by its name", () => {
     expect(panel(post(CHANNEL), discord(home))).toContain("#general");
+  });
+
+  test("only asks about the servers that follow it when it's an announcement channel", () => {
+    const NEWS = "100000000000000102";
+    const server = { ...home, channels: [...home.channels, { id: NEWS, name: "#news", category: null, isAnnouncement: true }] };
+    expect(panel(post(CHANNEL), discord(server))).not.toContain("servers that follow this channel");
+    expect(panel(post(NEWS), discord(server))).toContain("Also send to servers that follow this channel");
+    expect(panel(post(NEWS), { servers: [home], choices: new Promise(() => {}) })).not.toContain("servers that follow this channel");
   });
 
   test("that's gone stays set and says so", () => {

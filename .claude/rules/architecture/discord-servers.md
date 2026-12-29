@@ -57,6 +57,7 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
 - **Save, then tell the bot.** In web-streamwizard `saveDiscordSettings` does both. The bot forgets what it knew, or reads it again within a minute.
 - **What the dashboard shows from Discord is live.** The bot calls `serverChanged(guildId)` (`modules/servers/dashboard-signal.ts`) for a change the dashboard shows. `<LiveServer>` in the layout of a server then has the page drawn again with fresh lists, and the workflow builder does the same with `useLiveChoices`. So a page needs nothing of its own, and typed text has to survive that: use `useSettingsForm`. The message only names the server; what an account may see is checked when it asks.
 - **Updating a message or a ticket panel posts a new one and then deletes the old one** (`postDesign`), so Discord never writes "(edited)" under it. When the new one doesn't get through whole, the old one stays as it was.
+- **Publishing to followers comes last and never fails a post:** `publishToFollowers()` once, after the row says it was sent, and never at an update
 - **A retry never posts twice:** claim the row first, and send with `discordNonce`. Discord only remembers a nonce for a few minutes, so after 3 minutes rest-api first looks for the post in its channel (`find-message.ts`).
 - **Jobs in rest-api share one pace:** `takeTurn` (`discord-pace.ts`), or `inTurn` for `eachApart`, before a request to Discord. Giving and taking roles has its own pace per server.
 

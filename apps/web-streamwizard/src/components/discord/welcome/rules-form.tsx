@@ -44,7 +44,7 @@ export function RulesForm({ guildId, summary, saved, posted, others, serverName,
     id: summary?.id ?? null,
     status,
     saved,
-    save: (draft) => (summary ? saveDiscordMessage({ guildId, id: summary.id, name: summary.name, ...draft }) : startDiscordRules({ guildId, ...draft })),
+    save: (draft) => (summary ? saveDiscordMessage({ guildId, id: summary.id, name: summary.name, sendToFollowers: false, ...draft }) : startDiscordRules({ guildId, ...draft })),
   });
   const { draft, dirty, pending, change, refused } = form;
 
