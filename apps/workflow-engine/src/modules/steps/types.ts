@@ -11,11 +11,12 @@ import type { ActionDef } from "@repo/workflows/catalog/types";
 import type { EdgeKind } from "@repo/workflows/definition/schema";
 import type { eventAnswerTo } from "@repo/workflows/events/person";
 import type { OutcomeNote } from "@repo/workflows/outcome-notes";
+import type { StepOutputValue } from "@repo/workflows/step-outputs";
 import type { TemplateScope } from "@repo/workflows/variables/resolve";
 import type { DiscordServices } from "./discord/services";
 
 /** What a handler may produce for later steps (see StepOutputsSchema). */
-export type StepOutputValues = Record<string, string | number | boolean | null>;
+export type StepOutputValues = Record<string, StepOutputValue>;
 
 export type StepResult =
   /** `way`: the way out it takes, for a step with its own ones (`branches` in the catalog). */
@@ -95,6 +96,8 @@ export type StepServices = {
     add(userId: string, values: QuoteValues, key: string): Promise<Quote | "full">;
     remove(userId: string, number: number): Promise<boolean>;
   };
+  /** Switches the streamer's timer with this name on or off. Its name as they wrote it, or null when there is none. */
+  switchTimer(userId: string, name: string, on: boolean): Promise<string | null>;
 };
 
 /** Why the database refused a state write: shown to the streamer, never retried. */

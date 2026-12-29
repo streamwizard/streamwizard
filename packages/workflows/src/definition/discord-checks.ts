@@ -1,6 +1,8 @@
 import type { StepDef } from "../catalog/types";
 import { isFieldShown } from "../catalog/types";
 import { readPing } from "../catalog/discord-fields";
+import { discordGiveRole, discordRemoveRole } from "../catalog/discord-members";
+import { discordMemberLeft } from "../catalog/discord-triggers";
 import { templatePaths } from "../variables/resolve";
 import { BUTTON_EVENT, hasButton, type WaitSettings } from "../waits/waits";
 import type { WorkflowDefinition, WorkflowNode } from "./schema";
@@ -43,6 +45,15 @@ function wrongValues(step: StepDef, config: Record<string, unknown>, variables: 
   });
 }
 
+const ROLE_STEPS: ReadonlySet<string> = new Set([discordGiveRole.type, discordRemoveRole.type]);
+
+/** A role for the person whose leaving started the workflow. */
+function roleForSomebodyGone({ type, config }: WorkflowNode, def: WorkflowDefinition): SettingProblem[] {
+  if (!ROLE_STEPS.has(type) || config.personFrom === "twitch" || !def.nodes.some((node) => node.type === discordMemberLeft.type)) return [];
+  if (typeof config.memberId !== "string" || !templatePaths(config.memberId).includes("event.member.id")) return [];
+  return [{ field: "memberId", message: "They left your server, so they can't get or lose a role there. Pick someone else, or remove this step." }];
+}
+
 /** A "Wait for" step that can never end well: a button that no message before it has. */
 function endlessWait(node: WorkflowNode, def: WorkflowDefinition): SettingProblem[] {
   const { event, button } = node.config as WaitSettings;
@@ -64,5 +75,5 @@ export function discordProblems(
   node: WorkflowNode,
   { step, def, variables }: { step: StepDef; def: WorkflowDefinition; variables: ReadonlyMap<string, WorkflowVariable> },
 ): SettingProblem[] {
-  return [...wrongValues(step, node.config, variables), ...(node.type === "flow.wait_for" ? endlessWait(node, def) : [])];
+  return [...wrongValues(step, node.config, variables), ...roleForSomebodyGone(node, def), ...(node.type === "flow.wait_for" ? endlessWait(node, def) : [])];
 }

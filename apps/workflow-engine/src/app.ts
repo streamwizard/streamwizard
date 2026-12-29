@@ -13,7 +13,8 @@ import { findLinkedViewer } from "@repo/supabase/queries/discord/servers/viewers
 import { getIngestSessionRoute, getLastIngestStatsAt } from "@repo/supabase/queries/ingest/ingest";
 import { getWorkflowPlayerSceneId } from "@repo/supabase/queries/overlays/workflow-players";
 import { usersWithActiveSubscription } from "@repo/supabase/queries/subscriptions/subscriptions";
-import { isBroadcasterLive } from "@repo/supabase/queries/stream/live-status";
+import { claimTimerPost, listRunningTimers, noteOnTimer, switchChatTimer } from "@repo/supabase/queries/commands/chat-timers";
+import { getLiveStreamOfUser, isBroadcasterLive } from "@repo/supabase/queries/stream/live-status";
 import { getTwitchLinkByUserId } from "@repo/supabase/queries/users/user";
 import { purgeUserStateOpLog } from "@repo/supabase/queries/users/user-states";
 import { purgeStaleViewerStates } from "@repo/supabase/queries/users/viewer-states";
@@ -42,6 +43,9 @@ import { createPlanLimits } from "@/modules/limits/plan-limits";
 import { createRateLimits } from "@/modules/limits/rate";
 import { createMaintenanceWorker, scheduleMaintenance } from "@/modules/maintenance/jobs";
 import { runScheduleTick } from "@/modules/schedules/tick";
+import { timerJobId } from "@/modules/timers/post";
+import { runTimerTick } from "@/modules/timers/tick";
+import { createTimersWorker } from "@/modules/timers/worker";
 import { claimTimeout, keepWaitingJob, resumeWaitingRuns, type WaitDeps } from "@/modules/waits/waits";
 import { consumeWorkflowWait, createWorkflowWait, listOpenWorkflowWaits } from "@repo/supabase/queries/workflows/waits";
 import { addQuote, deleteQuote, getQuote, getRandomQuote } from "@repo/supabase/queries/quotes/quotes";
@@ -51,7 +55,7 @@ import { createCheckedDefinitions } from "@/modules/definitions/checked";
 import { createStepResults } from "@/modules/runs/step-results";
 import { createDiscordServices } from "@/modules/steps/discord/services";
 import { getHandler } from "@/modules/steps/registry";
-import type { OverlayDelivery } from "@/modules/steps/types";
+import type { OverlayDelivery, StepServices } from "@/modules/steps/types";
 import { createStateServices } from "@/modules/state/services";
 import { answerDiscordCommand, executeDiscordWebhook } from "@repo/discord-api";
 
@@ -151,6 +155,35 @@ export function createApp() {
     return result.outcome;
   }
 
+  const services: StepServices = {
+    twitch,
+    rememberSentMessage: rate.rememberSentMessage,
+    findSentChat: rate.findSentChat,
+    lostAnswers: rate.lostAnswers,
+    discordWebhook: executeDiscordWebhook,
+    discordAnswer: { find: rate.findDiscordAnswer, isFirst: rate.isFirstAnswer, send: answerDiscordCommand },
+    discord: env.DISCORD_BOT_TOKEN ? createDiscordServices(supabase, env.DISCORD_BOT_TOKEN) : null,
+    // Above the node's own 5 s, so it has answered (or given up) before we do.
+    obs: (userId, commands) => sendObsCommands(userId, commands, { deadlineMs: 10_000 }),
+    overlay: {
+      playerScene: (userId, itemId) => getWorkflowPlayerSceneId(supabase, userId, itemId),
+      send: sendToOverlay,
+      change: changeElement,
+    },
+    state: createStateServices(supabase, env.WS_SERVER_URL),
+    // Best effort: the bot reads them again within a minute by itself.
+    editCommands: createEditCommands(supabase, (userId) => {
+      pushCommandsChanged(userId, {}).catch((error) => reportError(error, "commands.notify-changed", { userId }));
+    }),
+    quotes: {
+      get: (userId, number) => getQuote(supabase, userId, number),
+      random: (userId, search) => getRandomQuote(supabase, userId, search),
+      add: (userId, values, key) => addQuote(supabase, userId, values, Bun.randomUUIDv5(`quote:${key}`, RUN_ID_NAMESPACE)),
+      remove: (userId, number) => deleteQuote(supabase, userId, { number }),
+    },
+    switchTimer: (userId, name, on) => switchChatTimer(supabase, userId, { name }, on),
+  };
+
   const executor = createExecutor({
     workflow: (id) => cache.workflow(id),
     definition: checkedDefinition,
@@ -171,33 +204,7 @@ export function createApp() {
     hasProduct,
     notify,
     counts,
-    services: {
-      twitch,
-      rememberSentMessage: rate.rememberSentMessage,
-      findSentChat: rate.findSentChat,
-      lostAnswers: rate.lostAnswers,
-      discordWebhook: executeDiscordWebhook,
-      discordAnswer: { find: rate.findDiscordAnswer, isFirst: rate.isFirstAnswer, send: answerDiscordCommand },
-      discord: env.DISCORD_BOT_TOKEN ? createDiscordServices(supabase, env.DISCORD_BOT_TOKEN) : null,
-      // Above the node's own 5 s, so it has answered (or given up) before we do.
-      obs: (userId, commands) => sendObsCommands(userId, commands, { deadlineMs: 10_000 }),
-      overlay: {
-        playerScene: (userId, itemId) => getWorkflowPlayerSceneId(supabase, userId, itemId),
-        send: sendToOverlay,
-        change: changeElement,
-      },
-      state: createStateServices(supabase, env.WS_SERVER_URL),
-      // Best effort: the bot reads them again within a minute by itself.
-      editCommands: createEditCommands(supabase, (userId) => {
-        pushCommandsChanged(userId, {}).catch((error) => reportError(error, "commands.notify-changed", { userId }));
-      }),
-      quotes: {
-        get: (userId, number) => getQuote(supabase, userId, number),
-        random: (userId, search) => getRandomQuote(supabase, userId, search),
-        add: (userId, values, key) => addQuote(supabase, userId, values, Bun.randomUUIDv5(`quote:${key}`, RUN_ID_NAMESPACE)),
-        remove: (userId, number) => deleteQuote(supabase, userId, { number }),
-      },
-    },
+    services,
   });
 
   const queueEvent = async (job: EventJob, jobId: string) => void (await queues.events.add("event", job, { jobId }));
@@ -239,6 +246,23 @@ export function createApp() {
             },
             planned,
           ),
+        timerTick: () =>
+          runTimerTick({
+            running: () => listRunningTimers(supabase),
+            store: redis,
+            waitsFor: (timerId, messages) => noteOnTimer(supabase, timerId, { messages_missing: messages }),
+            queue: async (turn) => void (await queues.timers.add("post", turn, { jobId: timerJobId(turn) })),
+          }),
+      },
+      connection,
+    ),
+    createTimersWorker(
+      {
+        live: (userId) => getLiveStreamOfUser(supabase, userId),
+        claim: (turn) => claimTimerPost(supabase, turn),
+        note: (timerId, note) => noteOnTimer(supabase, timerId, note),
+        grantedScopes,
+        services,
       },
       connection,
     ),
@@ -267,7 +291,7 @@ export function createApp() {
     // close() waits for the jobs in progress to finish.
     await Promise.all(workers.map((w) => w.close()));
     await counts.flush(true);
-    await Promise.all([queues.events.close(), queues.steps.close(), queues.maintenance.close()]);
+    await Promise.all(Object.values(queues).map((queue) => queue.close()));
     redis.close();
   }
 

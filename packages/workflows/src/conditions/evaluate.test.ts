@@ -104,3 +104,34 @@ describe("yes or no", () => {
     expect(check("state.open", "neq", "maybe", { state: { open: false } })).toBe(true);
   });
 });
+
+describe("the roles of a Discord member", () => {
+  const MOD = "900000000000000001";
+  // The same number once it is rounded, and another role.
+  const NEXT = "900000000000000002";
+  const check = (op: "contains" | "not_contains", value: string | undefined, roles: unknown) => evaluateCondition({ field: "event.member.roles", op, value }, { event: { member: { roles } } });
+  const mod = [{ id: MOD, name: "Moderator" }];
+
+  test("a check finds a role by its id, never by part of it or by its name", () => {
+    expect(check("contains", MOD, mod)).toBe(true);
+    expect(check("not_contains", MOD, mod)).toBe(false);
+    for (const other of [NEXT, "9000", "Moderator"]) {
+      expect(check("contains", other, mod)).toBe(false);
+      expect(check("not_contains", other, mod)).toBe(true);
+    }
+  });
+
+  test("someone without roles doesn't have it", () => {
+    expect(check("contains", MOD, [])).toBe(false);
+    expect(check("not_contains", MOD, [])).toBe(true);
+  });
+
+  test("roles the bot didn't know, or no role picked, is never a yes", () => {
+    for (const op of ["contains", "not_contains"] as const) {
+      expect(check(op, MOD, null)).toBe(false);
+      expect(check(op, MOD, undefined)).toBe(false);
+      expect(check(op, undefined, mod)).toBe(false);
+      expect(check(op, "", mod)).toBe(false);
+    }
+  });
+});

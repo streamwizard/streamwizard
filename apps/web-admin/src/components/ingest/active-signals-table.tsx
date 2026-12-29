@@ -3,23 +3,24 @@
 import Link from "next/link";
 import { Radio } from "lucide-react";
 import { Badge, Card, CardContent, CardHeader, CardTitle } from "@repo/ui";
-import type { ActiveIngestSignal } from "@repo/metrics";
 import { DataList, type DataColumn } from "@/components/shared/data-list";
 import { LocalTime } from "@/components/shared/local-time";
 import { usePoll } from "@/hooks/use-poll";
 import { cn } from "@/lib/utils";
 import { useIngestLive } from "@/providers/ingest-live-context";
 import type { LiveStreamEntry } from "@/lib/monitor/ingest-live-ws";
+import type { LocatedIngestSignal } from "@/lib/nodes/active-signals";
 import { isGuid } from "@repo/schemas/ids";
 import { ingestProtocolName } from "@repo/schemas/ingest-protocol";
 
 interface Props {
   /** Null when they couldn't be read. */
-  initialData: ActiveIngestSignal[] | null;
+  initialData: LocatedIngestSignal[] | null;
   /** Registry names by node id, so the Node column is not a uuid. */
   nodeNames: Record<string, string>;
+  /** Only the streams on this node. */
+  onlyNodeId?: string;
 }
-
 
 /**
  * The one set of loss thresholds for ingest streams: amber from 0.5%, red from
@@ -42,7 +43,7 @@ export interface IngestStreamRow {
   /** Owner id. Only InfluxDB has it; the socket sends a masked room id. */
   userId: string | null;
   maskedRoomId: string | null;
-  /** Only the socket says which box the stream landed on. */
+  /** The box the stream landed on, null when neither source says. */
   nodeId: string | null;
   kbps: number | undefined;
   rttMs: number | undefined;
@@ -61,10 +62,10 @@ export interface IngestStreamRow {
  * two tables. Socket numbers win when both have a row: they are a second old,
  * the polled ones up to a refresh interval.
  */
-export function mergeIngestStreams(live: LiveStreamEntry[], polled: ActiveIngestSignal[]): IngestStreamRow[] {
+export function mergeIngestStreams(live: LiveStreamEntry[], polled: LocatedIngestSignal[]): IngestStreamRow[] {
   const byStreamKey = new Map(polled.map((signal) => [signal.streamKeyId, signal]));
   const bySession = new Map(polled.map((signal) => [signal.sessionId, signal]));
-  const matched = new Set<ActiveIngestSignal>();
+  const matched = new Set<LocatedIngestSignal>();
 
   const rows: IngestStreamRow[] = live.map(({ stats, roomId }) => {
     const signal = (stats.stream_key_id ? byStreamKey.get(stats.stream_key_id) : undefined) ?? bySession.get(stats.session_id);
@@ -75,7 +76,7 @@ export function mergeIngestStreams(live: LiveStreamEntry[], polled: ActiveIngest
       protocol: stats.protocol,
       userId: signal?.userId ?? null,
       maskedRoomId: roomId,
-      nodeId: stats.node_id ?? null,
+      nodeId: stats.node_id ?? signal?.nodeId ?? null,
       kbps: stats.kbps ?? signal?.kbps,
       rttMs: stats.rtt_ms ?? signal?.rttMs,
       lossPct: stats.loss_pct ?? signal?.lossPct,
@@ -94,7 +95,7 @@ export function mergeIngestStreams(live: LiveStreamEntry[], polled: ActiveIngest
       protocol: signal.protocol,
       userId: signal.userId,
       maskedRoomId: null,
-      nodeId: null,
+      nodeId: signal.nodeId,
       kbps: signal.kbps,
       rttMs: signal.rttMs,
       lossPct: signal.lossPct,
@@ -198,14 +199,17 @@ export function IngestStreamList({ rows, nodeNames }: { rows: IngestStreamRow[];
 // One row per incoming signal: a user with two cameras (two stream keys) shows
 // up as two rows. Fed by the monitor socket where it has the stream, and by
 // the polled InfluxDB snapshot for everything else.
-export function ActiveSignalsTable({ initialData, nodeNames }: Props) {
+export function ActiveSignalsTable({ initialData, nodeNames, onlyNodeId }: Props) {
   const { streams } = useIngestLive();
-  const { data: raw } = usePoll<{ activeSignals?: ActiveIngestSignal[] | null }>("/api/metrics/ingest", {
+  const { data: raw } = usePoll<{ activeSignals?: LocatedIngestSignal[] | null }>("/api/metrics/ingest", {
     fallbackData: { activeSignals: initialData },
   });
 
   const { activeSignals = initialData } = raw ?? {};
-  const rows = mergeIngestStreams(streams, activeSignals ?? []);
+  const all = mergeIngestStreams(streams, activeSignals ?? []);
+  const rows = onlyNodeId === undefined ? all : all.filter((row) => row.nodeId === onlyNodeId);
+  // On the page of one node a stream without a node could be one of its own.
+  const unplaced = onlyNodeId === undefined ? 0 : all.filter((row) => row.nodeId === null).length;
   const unread = activeSignals === null && rows.length === 0;
 
   return (
@@ -225,6 +229,11 @@ export function ActiveSignalsTable({ initialData, nodeNames }: Props) {
           </p>
         ) : (
           <IngestStreamList rows={rows} nodeNames={nodeNames} />
+        )}
+        {unplaced > 0 && (
+          <p className="px-4 pt-3 text-sm text-amber-600 sm:px-0 dark:text-amber-400">
+            {unplaced === 1 ? "1 more stream is" : `${unplaced} more streams are`} live, but we couldn&apos;t tell on which node.
+          </p>
         )}
       </CardContent>
     </Card>

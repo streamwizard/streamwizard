@@ -6,7 +6,7 @@ import { formatSeconds } from "../catalog/flow";
 import { getStep } from "../catalog/registry";
 import { type FieldDef, isFieldShown, type StepDef } from "../catalog/types";
 import type { Condition, ConditionLeaf } from "../conditions/evaluate";
-import { OP_LABELS, TIME_OP_LABELS } from "../conditions/labels";
+import { opLabel } from "../conditions/labels";
 import { pathShares } from "../conditions/random-split";
 import { branchesOf, END_STEP, findNode, nextNodeId } from "../definition/graph";
 import type { WorkflowDefinition, WorkflowNode } from "../definition/schema";
@@ -50,8 +50,7 @@ function withNames(text: string, names: Names): string {
 
 function checkText(leaf: ConditionLeaf, names: Names): string {
   const variable = names.get(leaf.field);
-  const op = (variable?.format === "time" ? TIME_OP_LABELS[leaf.op] : undefined) ?? OP_LABELS[leaf.op];
-  const subject = `${variable?.label ?? "A value"} ${op}`;
+  const subject = `${variable?.label ?? "A value"} ${opLabel(leaf.op, variable)}`;
   if (leaf.op === "exists" || leaf.op === "not_exists") return subject;
   if (leaf.value === undefined) return `${subject} (your choice)`;
   const values = (Array.isArray(leaf.value) ? leaf.value : [leaf.value]).map((value) => {

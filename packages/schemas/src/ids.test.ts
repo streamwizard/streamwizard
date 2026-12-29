@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { isGuid, isSnowflake, isTwitchClipId, isUuid, twitchClipIdSchema } from "./ids";
+import { isGuid, isSnowflake, isTwitchClipId, isUuid, snowflakeDate, twitchClipIdSchema } from "./ids";
 
 describe("ids", () => {
   test("isGuid accepts any 8-4-4-4-12 hex id, including seed-style ids", () => {
@@ -13,6 +13,10 @@ describe("ids", () => {
   test("isUuid only accepts RFC UUIDs", () => {
     expect(isUuid("3f2504e0-4f89-41d3-9a0c-0305e82c3301")).toBe(true);
     expect(isUuid("aaaaaaaa-0000-0000-0000-000000000001")).toBe(false);
+  });
+
+  test("snowflakeDate reads when a Discord id was made (the example in Discord's own docs)", () => {
+    expect(snowflakeDate("175928847299117063").toISOString()).toBe("2016-04-30T11:18:25.796Z");
   });
 
   test("isSnowflake accepts 17-20 digit Discord ids only", () => {

@@ -141,6 +141,14 @@ function textOp(actual: unknown, expected: unknown, test: (a: string, b: string)
   return test(asText(actual), asText(expected));
 }
 
+/**
+ * Whether a list (a member's roles) has this one, by its id. Compared as the
+ * text it is: two Discord ids can be the same number once they are rounded.
+ */
+function listHas(list: readonly unknown[], expected: ConditionLeaf["value"]): boolean {
+  return list.some((item) => (item && typeof item === "object" && "id" in item ? item.id : item) === expected);
+}
+
 function evaluateLeaf(leaf: ConditionLeaf, scope: unknown): boolean {
   const found = readPath(scope, leaf.field);
   // A saved yes or no that isn't there (deleted, or not made yet) is a No, as for Flip.
@@ -148,7 +156,7 @@ function evaluateLeaf(leaf: ConditionLeaf, scope: unknown): boolean {
   const missing = actual === undefined || actual === null;
   // A viewer who wrote nothing gives "", and a text of only spaces shows as
   // nothing (a template trims it and uses its fallback). 0 and false are values.
-  const empty = missing || (typeof actual === "string" && actual.trim() === "");
+  const empty = missing || (typeof actual === "string" && actual.trim() === "") || (Array.isArray(actual) && actual.length === 0);
   if (leaf.op === "exists") return !empty;
   if (leaf.op === "not_exists") return empty;
   // A missing value never matches, not even "neq": a condition on data the
@@ -156,6 +164,10 @@ function evaluateLeaf(leaf: ConditionLeaf, scope: unknown): boolean {
   if (missing) return false;
 
   const v = leaf.value;
+  if (Array.isArray(actual)) {
+    if (v === undefined || v === "") return false;
+    return leaf.op === "contains" ? listHas(actual, v) : leaf.op === "not_contains" && !listHas(actual, v);
+  }
   switch (leaf.op) {
     case "eq":
       return v !== undefined && !Array.isArray(v) && equals(actual, v);

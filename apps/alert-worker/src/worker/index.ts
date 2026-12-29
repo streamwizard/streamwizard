@@ -3,6 +3,7 @@ import { flushSentry, reportError, reportFatal } from "@repo/sentry";
 import { env } from "@/lib/env";
 import { runEvaluationPass } from "@repo/alerting/engine";
 import { homeEnv } from "@repo/alerting/home-env";
+import { closeMetrics } from "@repo/metrics";
 import { startWorkLoop, type WorkLoop } from "@repo/work-loop";
 import { pingHealthchecks, reportCheckIn } from "@/worker/monitoring";
 import { startHealthServer } from "@/worker/health-server";
@@ -54,6 +55,7 @@ export async function startWorker(): Promise<void> {
 
   if (once) {
     const ok = await tick();
+    await closeMetrics();
     await Sentry.flush(2_000).catch(() => {});
     process.exit(ok ? 0 : 1);
   }
@@ -70,6 +72,8 @@ export async function startWorker(): Promise<void> {
     await loop.done;
   }
   healthServer.stop();
+  // The results of the last checks are still waiting to be sent.
+  await closeMetrics();
   console.log("[alert-worker] stopped");
   // A failed final pass would otherwise never reach Sentry.
   await flushSentry();

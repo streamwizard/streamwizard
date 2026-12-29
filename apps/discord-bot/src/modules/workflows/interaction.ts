@@ -1,17 +1,18 @@
 import type { ButtonInteraction, ChatInputCommandInteraction } from "discord.js";
 import { atMost } from "@/lib/at-most";
 import { tell } from "@/modules/interactions/answers";
+import { knownMember } from "./member-facts";
 import type { WorkflowServer } from "./server";
 
 type WorkflowInteraction = ButtonInteraction<"cached"> | ChatInputCommandInteraction<"cached">;
 
 /** What every event from a command or a button has: who did it, where and when. */
 export function happenedIn({ guild, broadcasterId }: WorkflowServer, interaction: WorkflowInteraction) {
-  const { id, user, member, channelId, channel, createdAt } = interaction;
+  const { id, member, channelId, channel, createdAt } = interaction;
   return {
     broadcasterId,
     server: { id: guild.id, name: guild.name },
-    member: { id: user.id, name: member.displayName },
+    member: knownMember(member),
     // An old thread isn't in the bot's memory, so it has no name here.
     channel: { id: channelId ?? "", name: channel?.name ?? "" },
     interactionId: id,

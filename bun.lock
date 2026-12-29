@@ -15,6 +15,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@repo/alerting": "workspace:*",
+        "@repo/metrics": "workspace:*",
         "@repo/schemas": "workspace:*",
         "@repo/sentry": "workspace:*",
         "@repo/work-loop": "workspace:*",

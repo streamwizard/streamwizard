@@ -1,12 +1,12 @@
 "use client";
 
-import { Switch } from "@repo/ui";
 import { useRouter } from "next/navigation";
 import { useOptimistic } from "react";
 import { toast } from "sonner";
 import { switchCommand } from "@/actions/commands/commands";
 import { makeReadyMade } from "@/actions/commands/ready-made";
 import { setWorkflowEnabled } from "@/actions/workflows/manage";
+import { OnOffSwitch } from "@/components/shared/on-off-switch";
 import { useActionTransition } from "@/hooks/use-action-transition";
 import { shownName } from "@/lib/commands/describe";
 import { worksAsIs } from "@/lib/commands/draft";
@@ -54,11 +54,6 @@ export function CommandSwitch({ item: { id, command, workflow, readyMade }, onIn
   };
 
   return (
-    <>
-      <span className="text-muted-foreground hidden w-7 text-right text-sm sm:block" aria-hidden>
-        {on ? "On" : "Off"}
-      </span>
-      <Switch checked={on} onCheckedChange={toggle} aria-label={`${name}, on or off`} className="relative mr-2 after:absolute after:-inset-x-1.5 after:-inset-y-3.5" />
-    </>
+    <OnOffSwitch name={name} on={on} onToggle={toggle} />
   );
 }

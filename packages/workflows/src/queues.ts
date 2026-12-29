@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { type NeutralEvent, NeutralEventSchema } from "./events/types";
+import { StepOutputValueSchema } from "./step-outputs";
 
 /**
  * BullMQ queue names and job payloads, shared by the producers (the
@@ -14,6 +15,8 @@ export const QUEUES = {
   steps: "workflow-steps",
   /** Repeatable housekeeping (retention, orphan check). */
   maintenance: "workflow-maintenance",
+  /** Messages of the streamers' timers, at a fixed pace. */
+  timers: "chat-timers",
 } as const;
 
 /** A run started by a message within seconds of our own send counts one level deeper; deeper than this is skipped. */
@@ -37,7 +40,7 @@ export type EventJob = z.infer<typeof EventJobSchema>;
 
 /** Values earlier steps produced, keyed by node id. Kept small: they travel in every step job. */
 export const StepOutputsSchema = z
-  .record(z.string().max(40), z.record(z.string().max(60), z.union([z.string().max(1000), z.number(), z.boolean(), z.null()])))
+  .record(z.string().max(40), z.record(z.string().max(60), StepOutputValueSchema))
   .refine((outputs) => Object.keys(outputs).length <= 100);
 export type StepOutputs = z.infer<typeof StepOutputsSchema>;
 

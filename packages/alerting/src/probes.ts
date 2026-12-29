@@ -2,7 +2,8 @@ import { connect as tlsConnect } from "node:tls";
 import { alertConfig } from "./config";
 import { probeHttp, type ProbeTarget } from "./http-probe";
 import { SSL_WARN_DAYS } from "./rules/thresholds";
-import { createSslExpiryCheck, daysUntil } from "./ssl-expiry";
+import { DOMAIN_NAMES, readDomainExpiry } from "./domain-registration";
+import { createExpiryCheck, daysUntil } from "./expiry";
 import { probeStun } from "./stun";
 import type { Env, ProbeResult, Registry } from "./types";
 
@@ -153,7 +154,7 @@ export async function runProbes(
   return new Map(results.map((r) => [r.id, r]));
 }
 
-// --- SSL expiry (hourly, prod hostnames only) ---
+// --- Expiry of certificates (hourly) and domain names (daily) ---
 
 /** When the TLS certificate of a host ends, in ms. */
 function readCertificateExpiry(hostname: string): Promise<number> {
@@ -175,6 +176,24 @@ function readCertificateExpiry(hostname: string): Promise<number> {
   });
 }
 
-export const SSL_HOSTNAMES = ["streamwizard.org", "staging.streamwizard.org", "overlay.streamwizard.org"];
+/** Every public hostname that people or our own apps open over HTTPS. The repo is public:
+ *  only names that are in it already. */
+export const SSL_HOSTNAMES = [
+  "streamwizard.org",
+  "admin.streamwizard.org",
+  "cdn.streamwizard.org",
+  "discord.streamwizard.org",
+  "docs.streamwizard.org",
+  "overlay.streamwizard.org",
+  "ws.streamwizard.org",
+  "staging.streamwizard.org",
+  "admin-staging.streamwizard.org",
+];
 
-export const checkSslExpiry = createSslExpiryCheck({ hostnames: SSL_HOSTNAMES, readExpiry: readCertificateExpiry });
+export const checkSslExpiry = createExpiryCheck({ hostnames: SSL_HOSTNAMES, readExpiry: readCertificateExpiry });
+
+export const checkDomainExpiry = createExpiryCheck({
+  hostnames: DOMAIN_NAMES,
+  readExpiry: (domain) => readDomainExpiry(domain, PROBE_TIMEOUT_MS),
+  refreshMs: 24 * 60 * 60_000,
+});

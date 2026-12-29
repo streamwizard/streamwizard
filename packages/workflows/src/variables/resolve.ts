@@ -111,6 +111,11 @@ function isPlainList(value: unknown): value is (string | number)[] {
   return Array.isArray(value) && value.every((v) => typeof v === "string" || typeof v === "number");
 }
 
+/** Things of Discord, each with its id: a member's roles. */
+function isNamedList(value: unknown): value is { name: string }[] {
+  return Array.isArray(value) && value.every((v) => typeof v === "object" && v !== null && typeof v.name === "string");
+}
+
 /** Plain text: no control characters or line breaks from a viewer-supplied value. */
 function toText(value: unknown, path: string, maxValueLength: number, plainBooleans = false): string {
   let text: string;
@@ -118,6 +123,7 @@ function toText(value: unknown, path: string, maxValueLength: number, plainBoole
   else if (typeof value === "boolean" && !plainBooleans) text = value ? "Yes" : "No";
   else if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") text = String(value);
   else if (isPlainList(value)) text = value.join(", ");
+  else if (isNamedList(value)) text = value.map(({ name }) => name).join(", ");
   else throw new UnknownVariableError(path);
   // biome-ignore lint/suspicious/noControlCharactersInRegex: stripping control characters is the point.
   return cutText(text.replace(/[\u0000-\u001f\u007f]+/g, " ").trim(), maxValueLength);

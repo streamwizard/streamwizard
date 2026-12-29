@@ -26,6 +26,7 @@ mock.module("@repo/twitch-api", () => ({ TwitchApi: class {} }));
 mock.module("../../functions/broadcastOverlayEvent", () => ({ broadcastOverlayEvent: async () => {} }));
 mock.module("../../functions/recordStreamLabels", () => ({ recordStreamLabels: async () => {} }));
 mock.module("../chat-commands/handle", () => ({ handleChatCommand: async () => {} }));
+mock.module("../timers/chat-counter", () => ({ timerChat: { count: () => {} } }));
 
 const grantQueries = await import("@repo/supabase/queries/discord/servers/role-grants");
 const ruleQueries = await import("@repo/supabase/queries/discord/servers/role-rules");

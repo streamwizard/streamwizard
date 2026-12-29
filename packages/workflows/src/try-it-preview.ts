@@ -3,6 +3,7 @@ import type { DiscordButton } from "./catalog/discord-fields";
 import { getStep } from "./catalog/registry";
 import type { Update } from "./catalog/state";
 import { type FieldDef, isFieldShown, type TriggerDef } from "./catalog/types";
+import { eventValues } from "./events/member-values";
 import { type Condition, conditionFields, evaluateCondition } from "./conditions/evaluate";
 import type { WorkflowPath } from "./conditions/paths";
 import { branchesOf, findNode, isBranching, nextNodeId, workedWay } from "./definition/graph";
@@ -298,7 +299,7 @@ export function previewTryIt(definition: WorkflowDefinition, trigger: TriggerDef
   }
 
   const triggerNode = definition.nodes.find((node) => node.type === trigger.type);
-  const start: SavedScope = { event: event.data, steps: {}, timeZone, state: { ...saved.state }, viewer: { ...saved.viewer }, open: new Set() };
+  const start: SavedScope = { event: eventValues(event), steps: {}, timeZone, state: { ...saved.state }, viewer: { ...saved.viewer }, open: new Set() };
   if (triggerNode) follow(nextNodeId(definition, triggerNode.id, "next"), [], start);
   return actions;
 }

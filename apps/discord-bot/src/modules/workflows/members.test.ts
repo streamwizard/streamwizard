@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { GuildMemberFlags, Status } from "discord.js";
 import * as bot from "@/test/fake-bot";
 import { outage, reads, rowsOf, type Row } from "@/test/fake-database";
-import { accountOf, addServer, addWorkflow, channelOf, events, fromDiscord, person, queued, redis, save } from "./test-support";
+import { accountOf, addServer, addWorkflow, channelOf, events, factsOf, fromDiscord, person, queued, redis, save } from "./test-support";
 
 const client = await bot.startBot();
 const { membersFeature } = await import("@/modules/members/feature");
@@ -11,6 +11,8 @@ const { resetLimits } = await import("./limits");
 startWorkflows(client);
 
 const JOINED = "discord.member_joined";
+const LEFT = "discord.member_left";
+const BOOSTED = "discord.server_boosted";
 const LINKED = "discord.account_linked";
 let server: string;
 
@@ -48,7 +50,7 @@ describe("somebody joins", () => {
             id,
             broadcasterId: channelOf(userId),
             occurredAt: "2027-03-01T18:00:00.123Z",
-            data: { server: { id: server, name: `Server ${server.slice(-1)}` }, member: { id: bot.NEWCOMER_ID, name: "Newcomer" } },
+            data: { server: { id: server, name: `Server ${server.slice(-1)}` }, member: { id: bot.NEWCOMER_ID, name: "Newcomer", ...factsOf(bot.NEWCOMER_ID), joinedAt: "2027-03-01T18:00:00.123Z" } },
           },
         },
       },
@@ -112,6 +114,81 @@ describe("somebody joins", () => {
   });
 });
 
+describe("somebody leaves", () => {
+  const leaves = (id: string, patch: Row = {}) => fromDiscord("GUILD_MEMBER_REMOVE", { guild_id: server, user: { ...(bot.memberPayload(server, id).user as Row), ...patch } });
+
+  beforeEach(async () => {
+    addWorkflow(server, LEFT, { serverId: "" });
+    await save(server);
+  });
+
+  test("starts the workflows of that server, with what the bot knew about them", async () => {
+    await leaves(bot.OTHER_ID);
+    await bot.settle();
+    expect(events()).toMatchObject([
+      { type: LEFT, id: expect.stringContaining(`left-${server}-${bot.OTHER_ID}-`), data: { server: { id: server }, member: { id: bot.OTHER_ID, name: "user-3", ...factsOf(bot.OTHER_ID), isBoosting: false } } },
+    ]);
+  });
+
+  test("somebody the bot never came across has no roles in it, and not an empty list", async () => {
+    client.guilds.cache.get(server)!.members.cache.delete(bot.OTHER_ID);
+    await leaves(bot.OTHER_ID);
+    await bot.settle();
+    expect(events().map(({ data }) => "member" in data && data.member)).toEqual([{ id: bot.OTHER_ID, name: "user-3", accountCreatedAt: String(factsOf(bot.OTHER_ID).accountCreatedAt) }]);
+  });
+
+  test("not when it is a bot", async () => {
+    await leaves(bot.OTHER_ID, { bot: true });
+    await bot.settle();
+    expect(queued).toEqual([]);
+  });
+});
+
+describe("somebody boosts", () => {
+  const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+  const changes = (patch: Row, id = bot.OTHER_ID) => fromDiscord("GUILD_MEMBER_UPDATE", bot.memberPayload(server, id, patch));
+  const forget = () => client.guilds.cache.get(server)!.members.cache.delete(bot.OTHER_ID);
+
+  beforeEach(async () => {
+    addWorkflow(server, BOOSTED, { serverId: "" });
+    await save(server);
+  });
+
+  test("starts the workflows of that server once, whatever else changes about them", async () => {
+    const since = minutesAgo(0);
+    await changes({ premium_since: since });
+    await changes({ premium_since: since, nick: "Booster" });
+    // As after a restart: Discord sends them again and the bot doesn't know them.
+    forget();
+    await changes({ premium_since: since, nick: "Again" });
+    await bot.settle();
+    expect(events()).toMatchObject([{ type: BOOSTED, id: `boosted-${server}-${bot.OTHER_ID}-${Date.parse(since)}`, occurredAt: since, data: { member: { id: bot.OTHER_ID, isBoosting: true } } }]);
+  });
+
+  test("somebody who boosted already isn't new, also when the bot just started", async () => {
+    forget();
+    await changes({ premium_since: minutesAgo(60 * 24 * 90), nick: "Loyal" });
+    await bot.settle();
+    expect(queued).toEqual([]);
+  });
+
+  test("a boost from before the workflow was switched on isn't news to a bot that knew about it", async () => {
+    const since = minutesAgo(5);
+    client.guilds.cache.get(server)!.members.cache.get(bot.OTHER_ID)!.premiumSinceTimestamp = Date.parse(since);
+    await changes({ premium_since: since, nick: "Booster" });
+    await bot.settle();
+    expect(queued).toEqual([]);
+  });
+
+  test("not when they stop, change something else, or are a bot", async () => {
+    await changes({ premium_since: null });
+    await changes({ nick: "Other" });
+    await changes({ premium_since: minutesAgo(0), user: { id: bot.OTHER_ID, username: "helper", discriminator: "0", bot: true } });
+    await bot.settle();
+    expect(queued).toEqual([]);
+  });
+});
+
 describe("somebody links their accounts", () => {
   const link = (id: string) =>
     rowsOf("discord_viewer_links").push({ discord_user_id: id, twitch_user_id: "4242", twitch_login: "koala_live", twitch_display_name: "Koala_Live", linked_at: "2027-03-01T18:00:00.000Z" });
@@ -134,7 +211,7 @@ describe("somebody links their accounts", () => {
         id: `linked-${server}-${bot.OTHER_ID}-4242-${Date.parse("2027-03-01T18:00:00.000Z")}`,
         broadcasterId: channelOf(accountOf(server)),
         occurredAt: "2027-03-01T18:00:00.000Z",
-        data: { server: { id: server, name: `Server ${server.slice(-1)}` }, member: { id: bot.OTHER_ID, name: "user-3" }, user: { id: "4242", login: "koala_live", name: "Koala_Live" } },
+        data: { server: { id: server, name: `Server ${server.slice(-1)}` }, member: { id: bot.OTHER_ID, name: "user-3", ...factsOf(bot.OTHER_ID), isBoosting: false }, user: { id: "4242", login: "koala_live", name: "Koala_Live" } },
       },
     ]);
   });

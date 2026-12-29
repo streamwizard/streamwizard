@@ -64,6 +64,8 @@ export const MEASUREMENT_BUCKETS = {
   job_active: [BUCKETS.restApi],
   // What went wrong in the CMS, from rest-api and web-admin (see cms-metrics.ts).
   cms_event: [BUCKETS.restApi],
+  // One point per health check of alert-worker (see probe-metrics.ts).
+  probe_result: [BUCKETS.restApi],
   // Every failed call of the StreamWizard Live app per user (see live-api-metrics.ts).
   live_api_error: [BUCKETS.restApi],
   ws_connection: [BUCKETS.wsServer],

@@ -146,3 +146,17 @@ test("the first answer to a command is taken once, and never while Redis is away
   expect(await intake.takeFirstAnswer(USER, "e1")).toBe(false);
   expect(report).toHaveBeenCalledTimes(1);
 });
+
+test("chat is counted for timers per channel, and a Redis that is away stops nothing", async () => {
+  runCommand.mockClear();
+  const intake = createIntake();
+  await settle();
+  await intake.countTimerChat(new Map([[TWITCH_ID, 3], ["505050505", 1]]));
+  expect(runCommand.mock.calls).toEqual([
+    ["addTimerChat", [`timers:chat:${TWITCH_ID}`, 3]],
+    ["addTimerChat", ["timers:chat:505050505", 1]],
+  ]);
+  runCommand.mockRejectedValueOnce(new Error("away"));
+  await intake.countTimerChat(new Map([[TWITCH_ID, 1]]));
+  expect(report).toHaveBeenCalledTimes(1);
+});

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { defaultReply, RESERVED_COMMAND_NAMES } from "@repo/workflows/catalog/discord-command";
 import * as bot from "@/test/fake-bot";
 import { outage, rowsOf } from "@/test/fake-database";
-import { accountOf, addServer, addWorkflow, channelOf, command, events, limitCommands, person, queued, redis, save } from "./test-support";
+import { accountOf, addServer, addWorkflow, channelOf, command, events, factsOf, limitCommands, person, queued, redis, save } from "./test-support";
 
 const client = await bot.startBot();
 const { plainCommand } = await import("@/modules/commands/plain-command");
@@ -142,7 +142,7 @@ describe("somebody uses a command", () => {
             occurredAt: new Date(Number((1320000000000000001n >> 22n) + 1420070400000n)).toISOString(),
             data: {
               server: { id: server, name: `Server ${server.slice(-1)}` },
-              member: { id: bot.MEMBER_ID, name: "user-2" },
+              member: { id: bot.MEMBER_ID, name: "user-2", ...factsOf(bot.MEMBER_ID), isBoosting: false },
               channel: { id: bot.idsIn(server).general, name: "channel-01" },
               command: "vote",
               text: "Mario Kart",

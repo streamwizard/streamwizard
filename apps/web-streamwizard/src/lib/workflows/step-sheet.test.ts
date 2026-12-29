@@ -9,7 +9,7 @@ const chat = { message: "hi", sendAs: "bot" };
 describe("groupSteps and filterSteps", () => {
   test("one group per provider, Logic first and the rest in catalog order", () => {
     const groups = groupSteps(actions).map((group) => group.label);
-    expect(groups).toEqual(["Logic", "Twitch", "Discord", "StreamWizard", "Cloud OBS", "Saved values", "Commands", "Quotes"]);
+    expect(groups).toEqual(["Logic", "Twitch", "Discord", "StreamWizard", "Cloud OBS", "Saved values", "Commands", "Quotes", "Timers"]);
     // What starts a workflow has no logic in it, only the schedule.
     expect(groupSteps(listSteps({ kind: "trigger" })).map((group) => group.label)[0]).toBe("Time");
   });
@@ -34,7 +34,7 @@ describe("groupSteps and filterSteps", () => {
       ["Look up", ["discord.lookup_member", "discord.lookup_twitch"]],
     ]);
     expect(discord(listSteps({ kind: "trigger" }))?.flatMap(([, types]) => types)).toContain("discord.button_clicked");
-    expect(filterSteps(actions, "discord role").map((s) => s.type)).toEqual(["discord.give_role", "discord.remove_role"]);
+    expect(filterSteps(actions, "discord role").map((s) => s.type)).toEqual(["discord.give_role", "discord.remove_role", "discord.lookup_member"]);
   });
 
   test("every word must match the name, description or group", () => {

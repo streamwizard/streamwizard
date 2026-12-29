@@ -9,7 +9,7 @@ import type { NeutralEvent, NeutralEventType } from "../events/types";
  * imports. What a step *does* lives in the engine's handler for the same type.
  */
 
-export type StepProvider = "twitch" | "overlay" | "obs" | "camera" | "discord" | "flow" | "state" | "command" | "quote";
+export type StepProvider = "twitch" | "overlay" | "obs" | "camera" | "discord" | "flow" | "state" | "command" | "quote" | "timer";
 /**
  * The products a step can need, with the name the streamer knows them by. It
  * is read after "comes with" and "needs". Nobody can buy the Discord bot: an
@@ -159,8 +159,12 @@ export type OutputDef = {
   typed?: boolean;
   /** A fixed set of values ("1", "2", "3" for a tier): pickers show a dropdown instead of a text box. */
   options?: readonly { value: string; label: string }[];
-  /** A text that is a time of day ("20:00"): checks can ask whether it's before or after another. */
-  format?: "time";
+  /**
+   * "time": a time of day ("20:00"), so checks ask whether it's before or after another.
+   * "roles": the roles of a Discord member. A text shows their names, and a check asks
+   * whether one is in there, by its id.
+   */
+  format?: "time" | "roles";
   /** Only given while a setting has one of these values. The same key can be there twice, once per kind of value ("Wait for something"). */
   showWhen?: ShowWhen;
 };

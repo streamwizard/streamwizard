@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, setSystemTime, spyOn, test } f
 import { GuildMemberRoleManager, Status, type Guild } from "discord.js";
 import * as bot from "@/test/fake-bot";
 import { outage, reads, rowsOf, type Row } from "@/test/fake-database";
-import { accountOf, addServer, addWorkflow, channelOf, events, fromDiscord, giveUp, person, queued, redis, save } from "./test-support";
+import { accountOf, addServer, addWorkflow, channelOf, events, factsOf, fromDiscord, giveUp, person, queued, redis, save } from "./test-support";
 
 const client = await bot.startBot();
 const { default: available } = await import("@/events/workflows/guildAvailable");
@@ -59,7 +59,7 @@ describe("somebody gets or loses a role", () => {
       id: `role-${change}-${server}-${id}-${role}-${minute}`,
       broadcasterId: channelOf(userId),
       occurredAt: "2027-03-01T18:00:30.000Z",
-      data: { server: { id: server, name: `Server ${server.slice(-1)}` }, member: { id, name }, role: { id: role, name: "role-12" } },
+      data: { server: { id: server, name: `Server ${server.slice(-1)}` }, member: { id, name, ...factsOf(id), roles: change === "gained" ? [{ id: role, name: "role-12" }] : [] }, role: { id: role, name: "role-12" } },
     });
     expect(events()).toEqual([event(GAINED, "gained", OTHER_ID, "user-3"), event(LOST, "lost", MEMBER_ID, "Koala")] as never);
     expect(queued[0]?.job.userId).toBe(userId);

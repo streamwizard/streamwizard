@@ -22,4 +22,4 @@ Without these settings, writing is switched off and the app runs as normal. Buck
 
 ## Who uses it
 
-Our servers write. `web-admin` and `@repo/alerting` read.
+Our servers write. `web-admin` and `@repo/alerting` read. `@repo/alerting` also writes the result of each health check (`probe_result`).
