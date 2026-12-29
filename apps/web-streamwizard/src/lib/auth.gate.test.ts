@@ -44,8 +44,9 @@ const WORDLESS: Record<string, { answer: unknown; input: unknown[] }> = {
 };
 
 const PUBLIC_ROUTES = [
-  // The same answer for every visitor: the health probe, generated files, Google's fonts.
+  // The same answer for every visitor: the health probes, generated files, Google's fonts.
   "app/api/health/route.ts",
+  "app/api/health/ready/route.ts",
   "app/.well-known/security.txt/route.ts",
   "app/llms.txt/route.ts",
   // Android asks for it to know which app may open the sign-in link.

@@ -205,7 +205,7 @@ An id that a save filled in isn't an edit. It gives no *Unpublished changes*, no
 |---|---|---|
 | `INFLUXDB_URL/TOKEN/ORG` | yes | metrics source, and where `cms_event` is written (failed saves and conflicts in the CMS, counts only), so the token needs write access to the `rest-api` bucket (org per env, buckets fixed in `packages/metrics/src/buckets.ts`; the `webserver` bucket behind `/apps` exists in the prod org only) |
 | `SUPABASE_URL`, `SUPABASE_PUBLIC_KEY`, `SUPABASE_SECRET_KEY` | yes | auth + service-role |
-| `STREAMWIZARD_API_URL` | yes | embedded in node install commands (`/obs`, `/ingest`) |
+| `STREAMWIZARD_API_URL` | yes | embedded in node install commands (`/obs`, `/ingest`), and asked for its health by `/api/health/ready` |
 | `TOKEN_ENCRYPTION_KEY` | yes | encrypt/decrypt OBS WS passwords: **must be byte-identical to web-streamwizard's** |
 | `NODE_TOKEN_SIGNING_JWK` | for Cloud OBS | web-admin's own private key for node tokens (see `packages/node-token/README.md`); its public half goes in rest-api's `NODE_TOKEN_PUBLIC_JWKS`. The app starts without it, but every OBS node call that needs a token fails with "Couldn't authorize this request.": start, stop, remove, OBS desktop and live metrics |
 | `WS_SERVER_URL`, `WS_SERVICE_SIGNING_JWK` | the key in production only | ~1s auto-switcher config pushes (without them the engine reads the change within 5 minutes), socket revokes, and the live monitor on `/ws/live`, `/ws/rooms`, `/ws/topology` and `/ingest` (web-admin signs a 60-second `monitor` token per dial; ws-server needs this app's public key in `SERVICE_PUBLIC_KEYS` or `WS_SERVICE_JWKS`) |

@@ -25,7 +25,7 @@ All three use the Next.js App Router (Next 16, which differs from older docs: re
 - **Shared backend endpoints go in `apps/rest-api`, not in a Next app:** webhooks (Twitch EventSub, Proxmox, ...), anything another service, a node or a third party calls, and any endpoint more than one app uses. If you're unsure where an endpoint belongs, it belongs in rest-api.
 - **A Next app keeps a route handler (`src/app/.../route.ts`) only when it belongs to that app itself:**
   - its own sign-in callbacks (OAuth / Supabase auth callback, Discord account link)
-  - its own `/api/health` probe (which names the running commit, see [backend-services.md](backend-services.md))
+  - its own `/api/health` probe (which names the running commit, see [backend-services.md](backend-services.md)). It checks nothing else: Docker restarts the app on it. Whether the app reaches the database and rest-api is on `/api/health/ready` (`@repo/supabase/next/ready`), for the alert rule `probe.app_not_ready`
   - endpoints its own pages poll or read in parallel (web-admin metrics panels, overlay widget state in web-overlay)
   - streaming responses, uploads and downloads for its own UI
   - fire-and-forget writes that must not queue behind other actions (the `/api/activity` analytics relay)
@@ -62,7 +62,7 @@ All three use the Next.js App Router (Next 16, which differs from older docs: re
 
 Separate, access-controlled ops console with its own proxy, actions and API routes. Keep admin-only privileges out of streamer-facing apps.
 
-- `src/proxy.ts` denies every page to anyone who isn't a strong-session admin (pages redirect with `?next=`, server actions get a plain-text 401, 403 or 503), but lets `/api/*` through. **Every route handler starts with `const { session } = await getAdminSession(); if (!session) return 401`**; only `/api/health` and `/auth/callback` are open.
+- `src/proxy.ts` denies every page to anyone who isn't a strong-session admin (pages redirect with `?next=`, server actions get a plain-text 401, 403 or 503), but lets `/api/*` through. **Every route handler starts with `const { session } = await getAdminSession(); if (!session) return 401`**; only `/api/health`, `/api/health/ready` and `/auth/callback` are open.
 - Route handlers here are SWR polling endpoints for the dashboards (`/api/metrics/*`, `/api/backups*`, `/api/nav-counts`) and uploads (`/api/discord/banner-upload`). Mutations are server actions in `src/actions/`.
 - **Poll with `usePoll`** (`src/hooks/use-poll.ts`, or `useMetricsPoll` in the chart kit for the header's range), and refresh a server-rendered page with `<AutoRefresh renderedAt={new Date().toISOString()} complete={...} />`: they keep the last numbers after a failed request and put "Not up to date" in the header. Never write "live" next to numbers without one of them. A metrics route whose read fails answers with `metricsDown()` (503), or with `incomplete: true` when only some of its sources failed, never with an empty answer; `metrics-routes.test.ts` checks every route under `/api/metrics`.
 - **An average of averages is weighted** by how many measurements each one covers (`meanByTime` in the chart kit, `weightedMean` in `src/lib/weighted-mean.ts`), so a query that returns a mean returns its count too.

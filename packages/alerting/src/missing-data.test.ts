@@ -449,6 +449,13 @@ const CASES: Case[] = [
     outOnPurpose: { "it isn't probed": {} },
   },
   {
+    rule: "probe.app_not_ready",
+    entity: "site",
+    missing: { "the app doesn't answer": { probes: { "site:ready": false } }, "its answer doesn't say": { probes: { "site:ready": true } } },
+    good: { probes: { "site:ready": "ready" } },
+    outOnPurpose: { "it isn't probed": {} },
+  },
+  {
     rule: "probe.ssl_expiry",
     entity: "a.example",
     missing: { "no certificate was read yet": {}, "only another one was read": { certs: [{ hostname: "b.example", daysRemaining: 80 }] } },

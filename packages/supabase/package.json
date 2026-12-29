@@ -27,6 +27,10 @@
       "types": "./src/next/proxy.ts",
       "default": "./src/next/proxy.ts"
     },
+    "./next/ready": {
+      "types": "./src/next/ready.ts",
+      "default": "./src/next/ready.ts"
+    },
     "./next/sign-out": {
       "types": "./src/next/sign-out.ts",
       "default": "./src/next/sign-out.ts"

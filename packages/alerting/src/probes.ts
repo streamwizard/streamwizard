@@ -30,6 +30,16 @@ const optionalTarget = (id: string, url: string | undefined, options: Partial<Pr
 
 export const DISCORD_BOT_PROBE = "discord-bot";
 
+/** Asks a web app itself, on another address than its health: does it reach what it needs? */
+const READY_SUFFIX = ":ready";
+export const isReadyProbe = (probeId: string): boolean => probeId.endsWith(READY_SUFFIX);
+export const appOfReadyProbe = (probeId: string): string => probeId.slice(0, -READY_SUFFIX.length);
+
+const appTargets = (id: string, healthUrl: string): ProbeTarget[] => [
+  { id, url: healthUrl },
+  { id: `${id}${READY_SUFFIX}`, url: `${stripSlash(healthUrl)}/ready`, saysReady: true },
+];
+
 /** Every HTTP probe target for one env, before the registry's fleet nodes.
  * The web apps are probed on their /api/health routes, which answer without
  * a session, rather than on a rendered page. */
@@ -47,16 +57,16 @@ export function publicTargets(alertEnv: Env): ProbeTarget[] {
   switch (alertEnv) {
     case "prod":
       return [
-        { id: "site", url: "https://streamwizard.org/api/health" },
+        ...appTargets("site", "https://streamwizard.org/api/health"),
         { id: "overlay", url: "https://overlay.streamwizard.org/api/health" },
-        { id: "web-admin", url: alertConfig.webAdminHealthUrl ?? "https://admin.streamwizard.org/api/health" },
+        ...appTargets("web-admin", alertConfig.webAdminHealthUrl ?? "https://admin.streamwizard.org/api/health"),
         ...serviceTargets,
       ];
     case "staging":
       return [
-        { id: "site", url: "https://staging.streamwizard.org/api/health" },
+        ...appTargets("site", "https://staging.streamwizard.org/api/health"),
         ...optionalTarget("overlay", overlay && `${stripSlash(overlay)}/api/health`),
-        { id: "web-admin", url: alertConfig.webAdminHealthUrl ?? "https://admin-staging.streamwizard.org/api/health" },
+        ...appTargets("web-admin", alertConfig.webAdminHealthUrl ?? "https://admin-staging.streamwizard.org/api/health"),
         ...serviceTargets,
       ];
     case "dev":

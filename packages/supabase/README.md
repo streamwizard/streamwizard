@@ -23,6 +23,7 @@ Every entry point is listed in `exports` in `package.json`; anything else is pri
 
 - `@repo/supabase`: the service-role `supabase` client and the `Database` / `Json` types.
 - `@repo/supabase/next/server`, `/next/client`, `/next/admin`, `/next/proxy`: clients for the Next apps.
+- `@repo/supabase/next/ready`: the answer of `/api/health/ready`: whether a Next app reaches the database and rest-api.
 - `@repo/supabase/next/sign-out`: signs the browser out, also when Supabase Auth doesn't answer.
 - `@repo/supabase/anon`, `/request-client`: the anon client and a per-request client.
 - `@repo/supabase/auth/session-strength`: the admin session-strength check.

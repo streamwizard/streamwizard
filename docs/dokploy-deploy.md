@@ -143,6 +143,12 @@ curl https://streamwizard.org/api/health   # {"ok":true,"commit":"1664447f…"}
 The build reads it from the checkout (`scripts/docker/source-commit.sh`), so
 Dokploy needs no setting for it. `"unknown"` means the build got no git data.
 
+The site and the admin app also have `/api/health/ready`. It says whether the
+app reaches the database and rest-api:
+`{"ready":false,"checks":{"database":false,"rest-api":true}}`. The alert
+`probe.app_not_ready` reads it. Don't use it as a Docker healthcheck: a restart
+doesn't bring a database back.
+
 After each push to `production`, the workflow **Check Deploy** waits up to an
 hour until the apps answer with the new commit. It turns red and names the app
 when one keeps running an older version: look at that app's last build here in

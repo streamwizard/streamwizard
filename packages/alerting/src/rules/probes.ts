@@ -2,7 +2,7 @@ import type { AlertRule, RuleOverrides } from "../types";
 import { alertConfig } from "../config";
 import { DOMAIN_NAMES } from "../domain-registration";
 import type { Expiry } from "../expiry";
-import { checkDomainExpiry, checkSslExpiry, DISCORD_BOT_PROBE, SSL_HOSTNAMES } from "../probes";
+import { appOfReadyProbe, checkDomainExpiry, checkSslExpiry, DISCORD_BOT_PROBE, isReadyProbe, SSL_HOSTNAMES } from "../probes";
 import type { Breach } from "../types";
 import {
   DISCORD_DISCONNECTED_MIN,
@@ -78,7 +78,7 @@ export function probeRules(overrides: RuleOverrides): AlertRule[] {
         id: "probe.fail",
         title: "Black-box probe failing",
         forTicks: 2,
-        match: (id) => !id.startsWith("obs-node:") && !id.startsWith("ingest-node:") && !id.startsWith("mesh:"),
+        match: (id) => !id.startsWith("obs-node:") && !id.startsWith("ingest-node:") && !id.startsWith("mesh:") && !isReadyProbe(id),
         severity: (_id, alertEnv) => (alertEnv === "prod" ? "crit" : "warn"),
       },
       overrides,
@@ -109,6 +109,29 @@ export function probeRules(overrides: RuleOverrides): AlertRule[] {
         async withoutData(ctx, openEntityIds) {
           const bot = ctx.probeResults.get(DISCORD_BOT_PROBE);
           return bot && bot.ready === undefined ? [...openEntityIds] : [];
+        },
+      },
+      overrides,
+    ),
+    // A web app can run while it reaches nothing. An app that doesn't answer
+    // at all is probe.fail's, and so is a service that is down for everybody.
+    // That is why this one only warns.
+    customRule(
+      {
+        id: "probe.app_not_ready",
+        title: "Web app can't reach a service",
+        forTicks: 2,
+        envs: ["prod", "staging"],
+        async evaluate(ctx) {
+          return [...ctx.probeResults.values()].flatMap(({ id, ready, unreachable = [] }): Breach[] => {
+            if (!isReadyProbe(id) || ready !== false) return [];
+            const app = appOfReadyProbe(id);
+            return [{ entityId: app, severity: "warn", message: `${app} runs, but can't reach ${unreachable.join(" and ") || "what it needs"}` }];
+          });
+        },
+        async withoutData(ctx, openEntityIds) {
+          const silent = [...ctx.probeResults.values()].filter(({ id, ready }) => isReadyProbe(id) && ready === undefined);
+          return openEntityIds.filter((app) => silent.some(({ id }) => appOfReadyProbe(id) === app));
         },
       },
       overrides,
