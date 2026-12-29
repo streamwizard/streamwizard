@@ -63,9 +63,9 @@ export interface TickSummary {
 // Env resolution lives in ./home-env — web-admin re-exports it for the
 // layout badge, so the UI can never disagree with what the engine evaluates.
 
-/** Services expected to write http_request continuously. ws-server and the
- * web apps don't run metricsMiddleware — their liveness comes from probes. */
-const EXPECTED_HTTP_SERVICES = ["rest-api"];
+/** Services that write http_request. The web apps and ingest-control don't:
+ * whether they are up comes from the probes alone. */
+const EXPECTED_HTTP_SERVICES = ["rest-api", "ws-server"];
 
 // ── Tick snapshot ────────────────────────────────────────────────────────────
 // Everything the pass needs arrives in one RPC payload (lock + registry +
