@@ -171,6 +171,13 @@ describe("parseTickSnapshot", () => {
     expect(() => parseTickSnapshot({})).toThrow();
   });
 
+  it("has the speed of an ingest node, also from a database that doesn't have it yet", () => {
+    const node = { id: "n", name: "ingest-1", status: "linked", maintenance: false, created_at: "2026-08-01T00:00:00+00:00" };
+    const parsed = parseTickSnapshot(makeSnapshot({ ingest_nodes: [{ ...node, nic_capacity_mbps: 10_000 }, node] }));
+    if (parsed === "not-locked") throw new Error("unexpected");
+    expect(registryFromSnapshot(parsed).ingestNodes.map((n) => n.nicCapacityMbps)).toEqual([10_000, null]);
+  });
+
   it("maps registry and overrides field-for-field", () => {
     const parsed = parseTickSnapshot(
       makeSnapshot({

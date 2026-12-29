@@ -95,7 +95,7 @@ function mediaLinks(step: StepDef, config: Record<string, unknown>): string[] {
 }
 
 /** The inputs whose text can hold values (@), besides the ones that hold a value inside something bigger. */
-const VALUE_INPUTS: ReadonlySet<FieldInput> = new Set(["template", "user", "discord_user", "discord_channel", "discord_message", "discord_ping"]);
+const VALUE_INPUTS: ReadonlySet<FieldInput> = new Set(["template", "user", "discord_user", "discord_channel", "discord_message", "discord_poll", "discord_ping"]);
 
 /** Every condition a step's settings hold: "Only if", each path of "Choose a path", and a trigger's own filter (not a panel field). */
 function conditionsIn(step: StepDef, config: Record<string, unknown>): Condition[] {

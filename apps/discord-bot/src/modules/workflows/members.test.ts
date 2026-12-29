@@ -5,6 +5,7 @@ import { outage, reads, rowsOf, type Row } from "@/test/fake-database";
 import { accountOf, addServer, addWorkflow, channelOf, events, factsOf, fromDiscord, person, queued, redis, save } from "./test-support";
 
 const client = await bot.startBot();
+const { resetPresses } = await import("@/modules/role-buttons/press-limits");
 const { membersFeature } = await import("@/modules/members/feature");
 const { startWorkflows } = await import("./jobs");
 const { resetLimits } = await import("./limits");
@@ -12,6 +13,7 @@ startWorkflows(client);
 
 const JOINED = "discord.member_joined";
 const LEFT = "discord.member_left";
+const AGREED = "discord.rules_agreed";
 const BOOSTED = "discord.server_boosted";
 const LINKED = "discord.account_linked";
 let server: string;
@@ -185,6 +187,58 @@ describe("somebody boosts", () => {
     await changes({ nick: "Other" });
     await changes({ premium_since: minutesAgo(0), user: { id: bot.OTHER_ID, username: "helper", discriminator: "0", bot: true } });
     await bot.settle();
+    expect(queued).toEqual([]);
+  });
+});
+
+describe("somebody agrees to the rules", () => {
+  async function press(): Promise<void> {
+    // Without the member of the message, which would give the bot itself other roles.
+    const { member: _member, ...message } = bot.messagePayload(server);
+    bot.pressButton(server, "rules:agree", { message: { ...message, author: { ...(message.author as object), id: bot.BOT_ID, bot: true } } });
+    await bot.settle();
+    resetPresses();
+  }
+  async function acceptsOnScreen(id: string): Promise<void> {
+    // The day fake-bot has everybody join, as in a press.
+    const { joined_at } = bot.memberPayload(server, id);
+    await joins(id, { joined_at, pending: true });
+    await fromDiscord("GUILD_MEMBER_UPDATE", bot.memberPayload(server, id, { pending: false }));
+    await bot.settle();
+  }
+
+  beforeEach(async () => {
+    resetPresses();
+    addWorkflow(server, AGREED, { serverId: server });
+    await save(server);
+  });
+
+  test("with the button under the rules, and a second press starts nothing", async () => {
+    await press();
+    await press();
+    expect(events()).toMatchObject([{ type: AGREED, data: { server: { id: server }, member: { id: bot.MEMBER_ID } } }]);
+  });
+
+  test("on Discord's own screen, and not before that", async () => {
+    await joins(bot.NEWCOMER_ID, { pending: true });
+    await bot.settle();
+    expect(queued).toEqual([]);
+    await acceptsOnScreen(bot.NEWCOMER_ID);
+    expect(events()).toMatchObject([
+      { type: AGREED, id: `rules-${server}-${bot.NEWCOMER_ID}-${Date.parse("2026-01-01T00:00:00.000Z")}`, data: { member: { id: bot.NEWCOMER_ID } } },
+    ]);
+  });
+
+  test("with both is one event", async () => {
+    await acceptsOnScreen(bot.MEMBER_ID);
+    await press();
+    expect(events()).toHaveLength(1);
+  });
+
+  test("nothing starts in a server without such a workflow, or for another change to a member", async () => {
+    await fromDiscord("GUILD_MEMBER_UPDATE", bot.memberPayload(server, bot.OTHER_ID, { nick: "Other" }));
+    server = addServer();
+    await press();
     expect(queued).toEqual([]);
   });
 });

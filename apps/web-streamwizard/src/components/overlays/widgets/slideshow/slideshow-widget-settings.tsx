@@ -19,6 +19,7 @@ import {
 } from "@repo/ui/overlay";
 import type { OverlayInspectorAppendProps } from "../../registry/overlay-widget-registry.types";
 import { readMediaSize } from "../media/read-media-size";
+import { fileNameOf } from "@/lib/media/file-name";
 
 const TRANSITION_OPTIONS: readonly SegmentedOption<SlideshowWidgetTransition>[] = [
   { value: "fade", label: "Fade" },
@@ -31,10 +32,6 @@ const FIT_OPTIONS: readonly SegmentedOption<MediaWidgetFit>[] = [
   { value: "cover", label: "Fill" },
   { value: "fill", label: "Stretch" },
 ];
-
-function fileName(url: string): string {
-  return decodeURIComponent(url.split("/").pop() ?? url);
-}
 
 export function SlideshowWidgetSettings({ item, updateItem }: OverlayInspectorAppendProps) {
   const cfg = useMemo(() => normalizeSlideshowWidgetConfig(item.config), [item.config]);
@@ -84,7 +81,7 @@ export function SlideshowWidgetSettings({ item, updateItem }: OverlayInspectorAp
           {cfg.images.length > 0 ? (
             <ol className="space-y-1.5">
               {cfg.images.map((url, index) => {
-                const name = fileName(url);
+                const name = fileNameOf(url);
                 return (
                   // The same file can be in the list twice, so the URL alone is not a key.
                   <li key={`${index}-${url}`} className="flex items-center gap-2 rounded-lg border bg-card p-1.5">

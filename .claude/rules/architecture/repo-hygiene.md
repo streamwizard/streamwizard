@@ -77,7 +77,7 @@ Not checked by CI: Biome, dependency-cruiser and knip (not set up), duplicates (
 ## Generated files
 
 - **Mark generated files in `.gitattributes`** with `linguist-generated=true` (for example `packages/supabase/src/types/supabase.ts`), so PR diffs collapse them.
-- **Never hand-edit a generated file that CI generates again and compares:** `packages/supabase/src/types/supabase.ts` is the output of `bun run gen-types`, nothing else ([database.md](database.md)). Any other generated file: no hand edit without a comment at the edit saying why, and regenerate it when possible.
+- **Never hand-edit a generated file that CI generates again and compares:** `packages/supabase/src/types/supabase.ts` is the output of `bun run gen-types` and `supabase/current-functions.sql` of `bun run gen-functions`, nothing else ([database.md](database.md)). Any other generated file: no hand edit without a comment at the edit saying why, and regenerate it when possible.
 
 ## Pre-commit and CI
 

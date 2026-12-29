@@ -65,12 +65,27 @@ jobs:
       # The committed types are what `bun run gen-types` writes from this
       # database, with nothing added or left out by hand.
       - name: Generate types from the fresh database
+        id: types
         run: supabase gen types typescript --local --schema public > "$RUNNER_TEMP/supabase.ts"
 
       - name: Compare with the committed types
         run: |
           if ! diff -u packages/supabase/src/types/supabase.ts "$RUNNER_TEMP/supabase.ts"; then
             echo "::error file=packages/supabase/src/types/supabase.ts::The generated types don't match the migrations. Run 'bun run gen-types' on a local database that has this branch's migrations, or commit the file from the supabase-types artifact of this run."
+            exit 1
+          fi
+
+      # Both files are compared, also when the types differ: a branch without a
+      # local database then gets the two right files from one run.
+      - name: Write the functions of the fresh database
+        if: ${{ !cancelled() && steps.types.outcome == 'success' }}
+        run: bash .github/scripts/sql-functions.sh > "$RUNNER_TEMP/current-functions.sql"
+
+      - name: Compare with the committed functions
+        if: ${{ !cancelled() && steps.types.outcome == 'success' }}
+        run: |
+          if ! diff -u supabase/current-functions.sql "$RUNNER_TEMP/current-functions.sql"; then
+            echo "::error file=supabase/current-functions.sql::The committed functions don't match the migrations. Run 'bun run gen-functions' on a local database that has this branch's migrations, or commit the file from the sql-functions artifact of this run."
             exit 1
           fi
 
@@ -81,6 +96,15 @@ jobs:
         with:
           name: supabase-types
           path: ${{ runner.temp }}/supabase.ts
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Keep the generated functions
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sql-functions
+          path: ${{ runner.temp }}/current-functions.sql
           if-no-files-found: ignore
           retention-days: 7
 

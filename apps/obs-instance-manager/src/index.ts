@@ -1,3 +1,4 @@
+import { reportError, reportFatal } from "@repo/sentry";
 import { websocket } from "hono/bun";
 import app from "@/app";
 import { registerShutdownHandlers } from "@/shutdown";
@@ -15,6 +16,9 @@ import { startPlanSweep } from "@/services/instances/plan-sweep";
 import { HTTP_IDLE_TIMEOUT_SECONDS, OBS_MEDIA_MAX_FILE_BYTES } from "@/utils/constants";
 import { NODE_ID } from "@/utils/node";
 import { log } from "@/utils/logger";
+
+process.on("uncaughtException", (error) => reportFatal(error, "obs-instance-manager.uncaught-exception"));
+process.on("unhandledRejection", (reason) => reportError(reason, "obs-instance-manager.unhandled-rejection"));
 
 const port = Number(process.env.PORT) || 3000;
 

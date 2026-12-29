@@ -16,6 +16,8 @@ const SEGMENTS = {
   guilds: "guildId",
   channels: "channelId",
   messages: "messageId",
+  // A poll goes by the id of its message.
+  polls: "messageId",
   members: "userId",
   member: "userId",
   roles: "roleId",

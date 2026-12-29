@@ -119,7 +119,7 @@ export async function loadOverview(): Promise<OverviewData> {
     const rows = stats.liveStreamers
       .map((streamer) => ({
         broadcasterId: streamer.broadcaster_id,
-        name: streamer.broadcaster_name ?? "Unknown channel",
+        name: streamer.name ?? "Unknown channel",
         title: streamer.title,
         category: streamer.category_name,
         liveFor: formatLiveFor(streamer.stream_started_at, now),

@@ -25,6 +25,8 @@ export type WorkflowVariable = {
   discordChannel?: string;
   /** The id of a Discord message this workflow sent, for "discord_message" fields. */
   discordMessage?: true;
+  /** That message is a poll, for "discord_poll" fields. */
+  discordPoll?: true;
   /** Somebody's name on its own (OutputDef.namesPerson). */
   namesPerson?: true;
   /** Names something of the streamer's own account (OutputDef.ownAccount). */
@@ -85,6 +87,7 @@ export function listVariables(def: WorkflowDefinition, values?: KnownValues): Wo
         ...(output.discordPerson ? { discordPerson: output.discordPerson } : {}),
         ...(output.discordChannel ? { discordChannel: output.discordChannel } : {}),
         ...(output.discordMessage ? { discordMessage: output.discordMessage } : {}),
+        ...(output.discordPoll ? { discordPoll: output.discordPoll } : {}),
         ...(output.namesPerson ? { namesPerson: output.namesPerson } : {}),
         ...(output.ownAccount ? { ownAccount: output.ownAccount } : {}),
         ...(output.picture ? { picture: output.picture } : {}),

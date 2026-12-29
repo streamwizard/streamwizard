@@ -196,7 +196,15 @@ export function createDiscordBotClient({ baseUrl, authorization }: DiscordBotCli
     placeLinkPanel: (guildId: string, body: { channelId: string | null }) =>
       askServer(SERVER_ROUTES.linkPanel, guildId, body, { timeoutMs: SHORT_TIMEOUT_MS }),
 
+    /** `null` takes the message with the Join button of the viewer queue away. */
+    placeQueueCard: (guildId: string, body: { channelId: string | null }) =>
+      askServer(SERVER_ROUTES.queueCard, guildId, body, { timeoutMs: SHORT_TIMEOUT_MS }),
+
     testWelcome: (guildId: string) => askServer(SERVER_ROUTES.testWelcome, guildId, {}, { timeoutMs: PUBLISH_TIMEOUT_MS }),
+
+    testLeave: (guildId: string) => askServer(SERVER_ROUTES.testLeave, guildId, {}, { timeoutMs: PUBLISH_TIMEOUT_MS }),
+
+    testBoost: (guildId: string) => askServer(SERVER_ROUTES.testBoost, guildId, {}, { timeoutMs: PUBLISH_TIMEOUT_MS }),
 
     /** For a list on a page: a page that is waiting is worth less than a list without names. */
     readMemberNames: (guildId: string, userIds: string[]) =>

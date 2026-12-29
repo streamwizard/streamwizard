@@ -390,7 +390,14 @@ async function serveNextClip(
 
   // A place in another sort order means nothing after the streamer changed it.
   let from = cursor?.sort === c.sort ? cursor : null;
-  const skipped = [...excludeTwitchClipIds, ...[...deadClips.keys()].filter(isKnownDeadClip)];
+  // The random draw comes back to these in this order: what played before in any
+  // order, then the clip that just played, and a clip without a download last.
+  const played = excludeTwitchClipIds
+    .slice(0, -1)
+    .map((id) => ({ id, place: Math.random() }))
+    .sort((a, b) => a.place - b.place)
+    .map(({ id }) => id);
+  const skipped = [...played, ...excludeTwitchClipIds.slice(-1), ...[...deadClips.keys()].filter(isKnownDeadClip)];
   let attempts = 0;
 
   // Twitch refuses a download URL for clips it has deleted. Step past those,

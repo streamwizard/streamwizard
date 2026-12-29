@@ -48,7 +48,8 @@
                   "overlays/chat",
                   "overlays/emote-wall",
                   "overlays/emote-combo",
-                  "overlays/hype-train"
+                  "overlays/hype-train",
+                  "overlays/queue"
                 ]
               },
               {
@@ -98,6 +99,7 @@
               "discord-bot/tickets",
               "discord-bot/voice",
               "discord-bot/stats-and-invites",
+              "discord-bot/workflows",
               "discord-bot/troubleshooting"
             ]
           },

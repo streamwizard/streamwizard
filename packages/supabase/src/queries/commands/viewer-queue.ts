@@ -1,4 +1,4 @@
-import { QUEUE_DEFAULTS } from "@repo/schemas/viewer-queue";
+import { OVERLAY_QUEUE_NEXT, type OverlayQueue, QUEUE_DEFAULTS } from "@repo/schemas/viewer-queue";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
 
@@ -35,8 +35,16 @@ export async function setQueueOpen(client: DBClient, userId: string, isOpen: boo
   return made.data.length > 0;
 }
 
-/** Somebody who waits. `place` 1 plays first. */
-export type WaitingViewer = { twitch_user_id: string; name: string; game_name: string | null; games_played: number; place: number };
+/** Somebody who waits. `place` 1 plays first. An account is there when they used it to join, or connected both. */
+export type WaitingViewer = {
+  id: string;
+  twitch_user_id: string | null;
+  discord_user_id: string | null;
+  name: string;
+  game_name: string | null;
+  games_played: number;
+  place: number;
+};
 
 /** Who waits, in the order they play. */
 export async function listWaiting(client: DBClient, userId: string): Promise<WaitingViewer[]> {
@@ -45,13 +53,14 @@ export async function listWaiting(client: DBClient, userId: string): Promise<Wai
   return data;
 }
 
-export type Player = { name: string; game_name: string | null };
+/** Without a Twitch account they joined in Discord. */
+export type Player = { name: string; game_name: string | null; twitch_user_id: string | null };
 
 /** Who was taken in this round and is still there: with the queue's own round, who plays now. */
-export async function listPlayers(client: DBClient, userId: string, round: number): Promise<(Player & { twitch_user_id: string })[]> {
+export async function listPlayers(client: DBClient, userId: string, round: number): Promise<(Player & { id: string; discord_user_id: string | null })[]> {
   const { data, error } = await client
     .from("viewer_queue_entries")
-    .select("twitch_user_id, name, game_name")
+    .select("id, twitch_user_id, discord_user_id, name, game_name")
     .eq("user_id", userId)
     .eq("playing_round", round)
     .order("name")
@@ -60,25 +69,59 @@ export async function listPlayers(client: DBClient, userId: string, round: numbe
   return data;
 }
 
+/** What viewers type in Twitch chat to join, or null when that command is off there. */
+async function getJoinCommand(client: DBClient, userId: string): Promise<string | null> {
+  const { data, error } = await client
+    .from("chat_commands")
+    .select("names")
+    .eq("user_id", userId)
+    .eq("builtin", "join")
+    .eq("enabled", true)
+    .eq("on_twitch", true)
+    .maybeSingle();
+  if (error) throw error;
+  return data?.names[0] ? `!${data.names[0]}` : null;
+}
+
+/** The queue for an overlay: names and numbers, nothing else about anybody. */
+export async function getOverlayQueue(client: DBClient, userId: string): Promise<OverlayQueue> {
+  const [queue, waiting, join] = await Promise.all([getViewerQueue(client, userId), listWaiting(client, userId), getJoinCommand(client, userId)]);
+  const playing = queue.round === 0 ? [] : await listPlayers(client, userId, queue.round);
+  return {
+    open: queue.is_open,
+    playing: playing.map(({ name }) => name),
+    next: waiting.slice(0, OVERLAY_QUEUE_NEXT).map(({ name }) => name),
+    waiting: waiting.length,
+    join,
+  };
+}
+
 // The rest needs the service role: the database lets nobody else change who is in it.
 
 const OUTCOMES = ["joined", "already", "closed", "full", "needs_name"] as const;
 /** `place` is there for "joined" and "already". */
 export type JoinedQueue = { outcome: (typeof OUTCOMES)[number]; place: number | null };
 
-export async function joinQueue(
-  client: DBClient,
-  userId: string,
-  viewer: { twitchUserId: string; name: string; gameName: string | null; isSubscriber: boolean },
-): Promise<JoinedQueue> {
+/** The account somebody uses. With their other one connected they are the same person. */
+export type QueueAccount = { twitchUserId: string } | { discordUserId: string };
+
+/** `isSubscriber`: null when nobody knows. `guildId`: the server they are in. */
+type JoiningViewer = { name: string; gameName: string | null; isSubscriber: boolean | null } & (
+  | { twitchUserId: string }
+  | { discordUserId: string; guildId: string }
+);
+
+export async function joinQueue(client: DBClient, userId: string, viewer: JoiningViewer): Promise<JoinedQueue> {
+  const inDiscord = "discordUserId" in viewer;
   const { data, error } = await client
     .rpc("join_viewer_queue", {
       p_user_id: userId,
-      p_twitch_user_id: viewer.twitchUserId,
+      // The generated type leaves out what can be empty.
+      p_twitch_user_id: (inDiscord ? null : viewer.twitchUserId) as string,
       p_name: viewer.name,
-      // The generated type leaves out that it can be empty.
       p_game_name: viewer.gameName as string,
-      p_is_subscriber: viewer.isSubscriber,
+      p_is_subscriber: viewer.isSubscriber as boolean,
+      ...(inDiscord && { p_discord_user_id: viewer.discordUserId, p_guild_id: viewer.guildId }),
     })
     .single();
   if (error) throw error;
@@ -87,20 +130,23 @@ export async function joinQueue(
   return { outcome, place: data.place };
 }
 
-/** Takes somebody out, also when they are playing. False when they weren't in it. */
-export async function leaveQueue(client: DBClient, userId: string, twitchUserId: string): Promise<boolean> {
-  const { data, error } = await client.rpc("leave_viewer_queue", { p_user_id: userId, p_twitch_user_id: twitchUserId });
+/** Takes somebody out, also when they are playing. False when they weren't in it. `entryId`: of a WaitingViewer or a player. */
+export async function leaveQueue(client: DBClient, userId: string, who: QueueAccount | { entryId: string }): Promise<boolean> {
+  const { data, error } = await client.rpc("leave_viewer_queue", {
+    p_user_id: userId,
+    ...("entryId" in who ? { p_entry_id: who.entryId } : "discordUserId" in who ? { p_discord_user_id: who.discordUserId } : { p_twitch_user_id: who.twitchUserId }),
+  });
   if (error) throw error;
   return data;
 }
 
 /** Puts somebody who waits first. False when they don't. */
-export async function moveToTop(client: DBClient, userId: string, twitchUserId: string): Promise<boolean> {
+export async function moveToTop(client: DBClient, userId: string, entryId: string): Promise<boolean> {
   const { data, error } = await client
     .from("viewer_queue_entries")
     .update({ moved_up_at: new Date().toISOString() })
     .eq("user_id", userId)
-    .eq("twitch_user_id", twitchUserId)
+    .eq("id", entryId)
     .not("joined_at", "is", null)
     .select("id");
   if (error) throw error;

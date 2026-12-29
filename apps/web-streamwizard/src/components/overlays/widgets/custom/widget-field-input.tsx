@@ -25,6 +25,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@repo/ui";
+import { fileNameOf } from "@/lib/media/file-name";
 
 /**
  * Renders a whole field schema, turning `type: "group"` entries into
@@ -253,7 +254,7 @@ function AssetField({
   onChange: (v: string) => void;
 }) {
   const [pickerOpen, setPickerOpen] = useState(false);
-  const fileName = value ? decodeURIComponent(value.split("/").pop() ?? value) : null;
+  const fileName = value ? fileNameOf(value) : null;
 
   return (
     <div className="space-y-1.5">

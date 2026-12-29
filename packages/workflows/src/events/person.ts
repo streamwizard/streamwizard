@@ -34,6 +34,7 @@ export function eventMember(event: NeutralEvent): { id: string; name: string } |
     case "discord.button_clicked":
     case "discord.member_joined":
     case "discord.member_left":
+    case "discord.rules_agreed":
     case "discord.server_boosted":
     case "discord.role_gained":
     case "discord.role_lost":

@@ -27,7 +27,7 @@ export default async function layout({
   const supabase = await createClient();
   // getSessionUser and the preferences row are cached per request, so the
   // (protected) layout above and this one share the same two reads.
-  const { user, folders, folderClipCounts, clipCount, onboardingCompleted, discordStatus, hasCloudObsAccess, showsDiscordBot, discordServers } =
+  const { user, folders, folderClipCounts, clipCount, onboardingCompleted, discordStatus, hasCloudObsAccess, showsStreamStats, showsDiscordBot, discordServers } =
     await loadDashboardLayoutData({
       getUser: getSessionUser,
       getPreferences: getSessionPreferencesRow,
@@ -59,6 +59,7 @@ export default async function layout({
               folders={folders}
               folderClipCounts={folderClipCounts}
               hasCloudObsAccess={hasCloudObsAccess}
+              showsStreamStats={showsStreamStats}
               showsDiscordBot={showsDiscordBot}
               discordServers={discordServers}
               variant="inset"

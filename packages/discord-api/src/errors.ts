@@ -41,6 +41,8 @@ export const DiscordErrorCode = {
   ThreadIsArchived: 50083,
   ThreadAlreadyExists: 160004,
   EventIsOver: 180000,
+  PollExpired: 520001,
+  NoPollsInChannel: 520002,
 } as const;
 
 /** Something that Discord doesn't know (any more). The classes below say what it was. */

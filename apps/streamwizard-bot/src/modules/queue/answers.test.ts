@@ -30,13 +30,13 @@ test("sixty people at once fit in a chat message", () => {
   expect(say(...many, ...already, joins("x", "closed")).length).toBeLessThanOrEqual(500);
 });
 
-const waiting: WaitingViewer[] = ["Anna", "Ben", "Chris"].map((name, index) => ({ twitch_user_id: name, name, game_name: null, games_played: 0, place: index + 1 }));
+const waiting: WaitingViewer[] = ["Anna", "Ben", "Chris"].map((name, index) => ({ id: name, twitch_user_id: name, discord_user_id: null, name, game_name: null, games_played: 0, place: index + 1 }));
 const asks = (change: Partial<Parameters<typeof queueAnswer>[0]>) => queueAnswer({ isOpen: true, perGame: 2, waiting, playing: [], askerId: "Zoe", join: "!join", ...change });
 
 test("!queue says who is next, and what the asker wants to know", () => {
   expect(asks({})).toBe("Next: Anna and Ben | 3 people wait | Type !join to play along");
   expect(asks({ askerId: "Chris" })).toBe("You're number 3 | Next: Anna and Ben | 3 people wait");
-  expect(asks({ waiting: [], playing: [{ name: "Dan", game_name: null }] })).toBe("Playing now: Dan | Nobody waits | Type !join to play along");
+  expect(asks({ waiting: [], playing: [{ name: "Dan", game_name: null, twitch_user_id: null }] })).toBe("Playing now: Dan | Nobody waits | Type !join to play along");
   expect(asks({ waiting: [], isOpen: false })).toBe("The queue is closed");
   expect(asks({ waiting: [] })).toBe("Nobody waits | Type !join to play along");
 });

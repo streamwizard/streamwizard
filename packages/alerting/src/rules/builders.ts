@@ -284,10 +284,13 @@ export function obsNodeNumber(pick: (fields: Record<string, number>) => number |
 
 const isWatchedIngestNode = (ctx: EnvContext, id: string) => ctx.registry.ingestNodes.some((n) => n.id === id && isExpectedNode(n));
 
-/** One number per ingest host, for a threshold rule. */
-export function ingestHostNumber(pick: (fields: Record<string, number>) => number | null | undefined): NodeSamples {
+/** One number per ingest host, for a threshold rule. `pick` also gets the node's own row, when it has one. */
+export function ingestHostNumber(pick: (fields: Record<string, number>, node?: RegistryNode) => number | null | undefined): NodeSamples {
   return {
-    fetch: async (ctx) => (await ingestHosts(ctx)).map((host) => ({ entityId: host.nodeId, value: pick(host.fields) })),
+    fetch: async (ctx) => {
+      const nodes = new Map(ctx.registry.ingestNodes.map((node) => [node.id, node]));
+      return (await ingestHosts(ctx)).map((host) => ({ entityId: host.nodeId, value: pick(host.fields, nodes.get(host.nodeId)) }));
+    },
     watched: isWatchedIngestNode,
   };
 }

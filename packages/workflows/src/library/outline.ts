@@ -3,6 +3,7 @@ import { valueName } from "../catalog/state";
 import { AUDIENCE_ROLE_LABELS, type Audience, type Cooldown } from "../audience/schema";
 import type { DiscordEmbedConfig } from "../catalog/discord";
 import { type DiscordButton, readPing } from "../catalog/discord-fields";
+import { type DiscordPollAnswer, pollAnswerText } from "../catalog/discord-polls";
 import { formatSeconds } from "../catalog/flow";
 import { getStep } from "../catalog/registry";
 import { type FieldDef, isFieldShown, type StepDef } from "../catalog/types";
@@ -162,11 +163,14 @@ function settingText(field: FieldDef, raw: unknown, names: Names): string | null
     case "discord_user":
     case "discord_channel":
     case "discord_message":
+    case "discord_poll":
       return pickedText(String(raw), names);
     case "discord_ping":
       return pingText(String(raw), names);
     case "discord_buttons":
       return (raw as DiscordButton[]).map((button) => `${withNames(button.label, names)} (button name: ${button.name})`).join("\n") || null;
+    case "discord_answers":
+      return (raw as DiscordPollAnswer[]).map(pollAnswerText).join("\n");
     // The maker's own things, never in a shared workflow.
     case "reward":
     case "image":

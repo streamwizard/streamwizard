@@ -34,7 +34,7 @@ async function activeServer(guildId: string): Promise<DiscordServerState | null>
 }
 
 /** A server with its commands, or null when there can't be any. Throws when that can't be read. */
-async function commandServer(guildId: string): Promise<CommandServer | null> {
+export async function commandServer(guildId: string): Promise<CommandServer | null> {
   const active = await activeServer(guildId);
   if (!active || active.broadcasterId === null) return null;
   const userId = active.server.user_id;

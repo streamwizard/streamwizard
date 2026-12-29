@@ -35,6 +35,7 @@ const FOLDER_ID = "77777777-7777-4777-8777-777777777777";
 const bigItemId = (n: number) => `12121212-1212-4212-8212-${String(n).padStart(12, "0")}`;
 let itemLookups: string[] = [];
 
+let excluded: string[] = [];
 let clipQueries: { userId: string | null }[];
 let clipFilters: { folderClips: string[] | null; games: string[]; creators: string[] } | null;
 let clipId: string;
@@ -99,8 +100,9 @@ mock.module("@repo/supabase/queries/clips/clips", () => ({
   getClipFolderJunctions: async () => ({ data: [{ clip_id: "FolderClip" }], error: null }),
   pickRandomOverlayClip: async (
     _client: unknown,
-    args: { p_user_id: string | null; p_clip_twitch_ids: string[] | null; p_game_ids: string[]; p_creator_ids: string[] },
+    args: { p_user_id: string | null; p_clip_twitch_ids: string[] | null; p_game_ids: string[]; p_creator_ids: string[]; p_exclude_twitch_ids: string[] },
   ) => {
+    excluded = args.p_exclude_twitch_ids;
     clipQueries.push({ userId: args.p_user_id });
     clipFilters = { folderClips: args.p_clip_twitch_ids, games: args.p_game_ids, creators: args.p_creator_ids };
     return {
@@ -206,6 +208,14 @@ describe("getNextOverlayClip", () => {
     expect(downloadCalls).toBe(1);
     expect(await getNextOverlayClip(token, ITEM_ID, null, [])).toMatchObject({ clip: null, reason: "failed" });
     expect(downloadCalls).toBe(1);
+  });
+
+  test("the clip that just played is the last to come back, and one without a download comes after it", async () => {
+    download = async () => ({ data: [] });
+    await getNextOverlayClip(token, ITEM_ID, null, ["PlayedOne", "PlayedTwo", "JustPlayed"]);
+    expect(excluded.slice(0, 2).sort()).toEqual(["PlayedOne", "PlayedTwo"]);
+    expect(excluded[2]).toBe("JustPlayed");
+    expect(excluded.indexOf(clipId)).toBeGreaterThan(2);
   });
 
   test("a malformed cursor or exclude list starts the rotation over instead of failing", async () => {

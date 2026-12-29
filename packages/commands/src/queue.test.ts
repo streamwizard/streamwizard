@@ -26,7 +26,7 @@ beforeEach(() => {
 
 test("the first time, what chat needs to join goes on with it", async () => {
   expect(await open()).toBe(true);
-  expect(saved).toMatchObject(["join", "leave", "queue"].map((name) => ({ id: null, names: [name], builtin: name, enabled: true, on_discord: false })));
+  expect(saved).toMatchObject(["join", "leave", "queue"].map((name) => ({ id: null, names: [name], builtin: name, enabled: true, on_discord: name !== "queue" })));
   expect(told).toBe(1);
   isOpen = true;
   expect(await open()).toBe(false);

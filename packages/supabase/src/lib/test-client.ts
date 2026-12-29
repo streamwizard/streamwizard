@@ -92,6 +92,8 @@ export function createTestClient(tables: Partial<Record<TableName, TestRow[]>>):
       // Timestamps only: null is never later than anything, as in SQL.
       gt: (column: string, value: string) =>
         where((row) => typeof row[column] === "string" && Date.parse(row[column]) > Date.parse(value)),
+      gte: (column: string, value: string) =>
+        where((row) => typeof row[column] === "string" && Date.parse(row[column]) >= Date.parse(value)),
       lt: (column: string, value: string) =>
         where((row) => typeof row[column] === "string" && Date.parse(row[column]) < Date.parse(value)),
       maybeSingle: async () => ({ data: run().data[0] ?? null, error: null }),

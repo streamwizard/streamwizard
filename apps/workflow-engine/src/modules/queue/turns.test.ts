@@ -5,8 +5,8 @@ import { queueTurns, type TellDeps, tellTurn, type TurnJob } from "./turns";
 
 const job: TurnJob = { userId: ctx.userId, round: 3, chainDepth: 1 };
 const PLAYERS = [
-  { twitch_user_id: "1", name: "Anna", game_name: "AnnaPlays" },
-  { twitch_user_id: "2", name: "Ben", game_name: null },
+  { id: "1", twitch_user_id: "1", discord_user_id: null, name: "Anna", game_name: "AnnaPlays" },
+  { id: "2", twitch_user_id: "2", discord_user_id: null, name: "Ben", game_name: null },
 ];
 const sent = async (): Promise<unknown> => ({ data: [{ message_id: "m1", is_sent: true, drop_reason: null }] });
 
@@ -40,6 +40,12 @@ describe("telling chat whose turn it is", () => {
     expect(told).toEqual([{ userId: ctx.userId, round: 3 }]);
   });
 
+  test("without an @ for who joined in Discord and isn't on Twitch", async () => {
+    const { tell, said } = setup({ text: "{{ event.names }}", players: async () => [PLAYERS[0]!, { id: "3", twitch_user_id: null, discord_user_id: "7", name: "Cleo", game_name: null }] });
+    await tell();
+    expect(said).toMatchObject([{ message: "@Anna and Cleo" }]);
+  });
+
   test("without a text only the workflows hear it", async () => {
     const { tell, said, events, told } = setup({ text: "" });
     await tell();
@@ -69,7 +75,7 @@ describe("telling chat whose turn it is", () => {
   });
 
   test("a name somebody typed is only ever text", async () => {
-    const { tell, said } = setup({ text: "{{ event.gameNames }}", players: async () => [{ twitch_user_id: "1", name: "Anna", game_name: "{{ event.nope }}" }] });
+    const { tell, said } = setup({ text: "{{ event.gameNames }}", players: async () => [{ id: "1", twitch_user_id: "1", discord_user_id: null, name: "Anna", game_name: "{{ event.nope }}" }] });
     expect(await tell()).toEqual({ kind: "posted" });
     expect(said).toMatchObject([{ message: "{{ event.nope }}" }]);
   });

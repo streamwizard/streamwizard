@@ -45,6 +45,18 @@ function UptimeBar({ label, uptime }: { label: string; uptime: ProbeUptime | nul
   );
 }
 
+/** The commit a service runs. Services that were released together show the same one. */
+function ServiceVersion({ commit }: { commit: string }) {
+  return (
+    <p className="text-xs text-muted-foreground">
+      Version{" "}
+      <a href={`https://github.com/streamwizard/streamwizard/commit/${commit}`} target="_blank" rel="noreferrer" className="font-mono underline-offset-2 hover:underline">
+        {commit.slice(0, 7)}
+      </a>
+    </p>
+  );
+}
+
 function ServiceCard({ service }: { service: ServiceStatus }) {
   const { status, label } = STATES[service.state];
   return (
@@ -63,7 +75,14 @@ function ServiceCard({ service }: { service: ServiceStatus }) {
           {/* An old answer time says nothing about now. */}
           {service.state !== "unknown" && <>{Math.round(service.latencyMs)} ms · </>}
           Last check <RelativeTime iso={service.checkedAt} />
+          {service.state !== "up" && (
+            <>
+              {" · "}
+              {service.lastUpAt ? <>Last up <RelativeTime iso={service.lastUpAt} /></> : "Not up in the last 30 days"}
+            </>
+          )}
         </p>
+        {service.commit && <ServiceVersion commit={service.commit} />}
       </CardContent>
     </Card>
   );

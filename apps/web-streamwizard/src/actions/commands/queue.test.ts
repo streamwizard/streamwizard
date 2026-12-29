@@ -42,6 +42,7 @@ const realSentry = await import("@repo/sentry");
 mock.module("@repo/sentry", () => ({ ...realSentry, reportError: () => {} }));
 
 const { emptyWholeQueue, moveUpInQueue, nextInQueue, openQueue, readQueueNow, saveQueue, takeOutOfQueue } = await import("./queue");
+const ANNA = "00000000-0000-4000-8000-000000000001";
 const CHANGED = "streamwizard.viewer_queue user-1";
 
 beforeEach(() => {
@@ -49,13 +50,13 @@ beforeEach(() => {
 });
 
 test("settings and open or closed go as the streamer, who is in it goes with the service role", async () => {
-  for (const { error } of [await openQueue(true), await openQueue(false), await saveQueue(QUEUE_DEFAULTS), await moveUpInQueue("7"), await takeOutOfQueue("7"), await emptyWholeQueue()]) expect(error).toBeNull();
+  for (const { error } of [await openQueue(true), await openQueue(false), await saveQueue(QUEUE_DEFAULTS), await moveUpInQueue(ANNA), await takeOutOfQueue(ANNA), await emptyWholeQueue()]) expect(error).toBeNull();
   expect(calls).toEqual([
     ["open", "theirs", "user-1"],
     ["setOpen", "theirs", "user-1", false],
     ["save", "theirs", "user-1", QUEUE_DEFAULTS],
-    ["top", "admin", "user-1", "7"],
-    ["out", "admin", "user-1", "7"],
+    ["top", "admin", "user-1", ANNA],
+    ["out", "admin", "user-1", { entryId: ANNA }],
     ["empty", "admin", "user-1"],
   ]);
   expect(told).toEqual(Array(6).fill(CHANGED));

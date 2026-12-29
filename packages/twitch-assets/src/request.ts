@@ -1,6 +1,7 @@
 import { resolveBadges, resolveCheermotes, resolveUsers } from "./assets";
 import { liveCredits } from "./credits";
 import { liveLabels } from "./labels";
+import { liveQueue } from "./queue";
 import { liveAdSchedule, liveGoals, livePoll, livePrediction, liveStream } from "./live";
 import { isThirdPartyProvider, resolveChannelEmotes, resolveThirdPartyEmotes } from "./third-party-emotes";
 
@@ -32,6 +33,7 @@ const SHARED_RESOURCES = [
   "ads",
   "credits",
   "labels",
+  "queue",
 ] as const;
 export type SharedResource = (typeof SHARED_RESOURCES)[number];
 
@@ -114,5 +116,8 @@ export async function answerSharedResource(
 
     case "labels":
       return live(await liveLabels(broadcasterId));
+
+    case "queue":
+      return live(await liveQueue(broadcasterId));
   }
 }

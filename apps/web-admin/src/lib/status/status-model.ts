@@ -13,6 +13,10 @@ export interface ServiceStatus {
   state: ServiceState;
   latencyMs: number;
   checkedAt: string;
+  /** When it last answered well. Null when that was more than 30 days ago, or couldn't be read. */
+  lastUpAt: string | null;
+  /** The commit it runs, for a service that says so. */
+  commit: string | null;
   /** Null for a period that couldn't be read or had no checks. */
   uptime: Record<UptimePeriod, ProbeUptime | null>;
 }

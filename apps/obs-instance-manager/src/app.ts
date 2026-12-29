@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { reportError } from "@repo/sentry";
 import { corsMiddleware } from "@/middleware/cors";
 import { bodyLimit } from "@/middleware/body-limit";
 import { requestLogger } from "@/middleware/request-logger";
@@ -22,5 +23,11 @@ app.route("/instances", files);
 app.route("/metrics", metrics);
 app.route("/admin", admin);
 app.route("/obs", obs);
+
+app.onError((err, c) => {
+  if ("getResponse" in err) return err.getResponse();
+  reportError(err, "http.request", { method: c.req.method, route: c.req.routePath });
+  return c.text("Internal Server Error", 500);
+});
 
 export default app;

@@ -392,10 +392,10 @@ export const useCommand = (guildId: string | null, name: string, options: Json[]
   gateway("INTERACTION_CREATE", interactionPayload(guildId, InteractionType.ApplicationCommand, { id: "1", name, type: ApplicationCommandType.ChatInput, options }, patch));
 
 /** Discord asks for suggestions while somebody types a command. */
-export const typeCommand = (guildId: string | null, name: string, option: string): void =>
+export const typeCommand = (guildId: string | null, name: string, option: string, value = ""): void =>
   gateway(
     "INTERACTION_CREATE",
-    interactionPayload(guildId, InteractionType.ApplicationCommandAutocomplete, { id: "1", name, type: ApplicationCommandType.ChatInput, options: [{ name: option, type: 3, value: "", focused: true }] }),
+    interactionPayload(guildId, InteractionType.ApplicationCommandAutocomplete, { id: "1", name, type: ApplicationCommandType.ChatInput, options: [{ name: option, type: 3, value, focused: true }] }),
   );
 
 /** Somebody picks an entry of the right-click menu on a message. */
@@ -411,9 +411,11 @@ export const useMessageMenu = (guildId: string, name: string): void => {
 export const pressButton = (guildId: string | null, customId: string, patch: Json = {}): void =>
   gateway("INTERACTION_CREATE", interactionPayload(guildId, InteractionType.MessageComponent, { custom_id: customId, component_type: ComponentType.Button }, { message: messagePayload(guildId, "", { author: user(BOT_ID) }), ...patch }));
 
-/** Somebody sends in a form. */
-export const submitForm = (guildId: string | null, customId: string): void =>
-  gateway("INTERACTION_CREATE", interactionPayload(guildId, InteractionType.ModalSubmit, { custom_id: customId, components: [] }));
+/** Somebody sends in a form. `typed`: text fields by their id. */
+export const submitForm = (guildId: string | null, customId: string, typed: Record<string, string> = {}): void => {
+  const components = Object.entries(typed).map(([custom_id, value], id) => ({ type: ComponentType.Label, id, component: { type: ComponentType.TextInput, id, custom_id, value } }));
+  gateway("INTERACTION_CREATE", interactionPayload(guildId, InteractionType.ModalSubmit, { custom_id: customId, components }));
+};
 
 export const voicePayload = (guildId: string, userId: string, channelId: string | null): Json => ({
   guild_id: guildId,

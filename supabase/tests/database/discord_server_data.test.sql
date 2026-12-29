@@ -118,6 +118,9 @@ BEGIN
   INSERT INTO public.discord_invite_crowds (guild_id, code, crowd_at, people) VALUES (g, 'abc', now(), 2);
   INSERT INTO public.discord_workflow_messages (guild_id, channel_id, message_id, workflow_id, user_id)
     VALUES (g, right(g, 9), '1', '5d100000-0000-4000-8000-0000000000f1', '5d100000-0000-4000-8000-0000000000a1');
+  INSERT INTO public.discord_queue_cards (guild_id, channel_id, message_id) VALUES (g, '1', '1');
+  INSERT INTO public.viewer_queues (user_id) VALUES ('5d100000-0000-4000-8000-0000000000a1') ON CONFLICT DO NOTHING;
+  INSERT INTO public.viewer_queue_entries (user_id, discord_user_id, guild_id, name) VALUES ('5d100000-0000-4000-8000-0000000000a1', right(g, 9), g, 'x');
   INSERT INTO public.discord_blocked_servers (guild_id, reason) VALUES (g, 'Test');
 END $$;
 

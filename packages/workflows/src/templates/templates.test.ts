@@ -1,13 +1,24 @@
 import { describe, expect, test } from "bun:test";
 import { choosePath, type WorkflowPath } from "../conditions/paths";
-import { validateDefinition } from "../definition/validate";
+import { getStep } from "../catalog/registry";
 import { valueKey } from "../catalog/state";
+import type { WorkflowDefinition } from "../definition/schema";
+import { validateDefinition } from "../definition/validate";
+import { eventValues } from "../events/member-values";
+import { readPath } from "../lib/path";
+import { tryItEvent } from "../messages";
 import { savedValuesUsed } from "../try-it-preview";
 import { resolveTemplate } from "../variables/resolve";
 import { READY_MADE, READY_MADE_IDS } from "./ready-made";
-import { getTemplate, WORKFLOW_TEMPLATES } from "./templates";
+import { withDiscord } from "./template";
+import { getTemplate, WORKFLOW_TEMPLATES, type WorkflowTemplate } from "./templates";
 
 const PLAYER = "0f6b7a52-3c1d-4e8f-9a2b-6c5d4e3f2a1b";
+const CHANNEL = "300000000000000003";
+const ME = { id: "111", login: "streamer", name: "Streamer", discord: { server: { id: "111111111111111111", name: "Mine" }, member: { id: "222222222222222222", name: "Me" }, channel: { id: CHANNEL, name: "bots" } } };
+
+/** A template once the streamer has a player and picked their Discord channel. */
+const filledIn = (template: WorkflowTemplate): WorkflowDefinition => withDiscord(template.build({ overlayItemId: PLAYER }), { channelId: CHANNEL });
 
 describe("workflow templates", () => {
   test("slugs are unique", () => {
@@ -15,9 +26,9 @@ describe("workflow templates", () => {
     expect(getTemplate("thank-raiders")?.name).toBe("Thank raiders");
   });
 
-  test("every template is valid once it has a player", () => {
+  test("every template is valid once it has a player and a Discord channel", () => {
     for (const template of WORKFLOW_TEMPLATES.filter((t) => !t.needsMedia)) {
-      const result = validateDefinition(template.build({ overlayItemId: PLAYER }), { maxSteps: 20 });
+      const result = validateDefinition(filledIn(template), { maxSteps: 20 });
       expect({ slug: template.slug, issues: result.issues }).toEqual({ slug: template.slug, issues: [] });
     }
   });
@@ -42,14 +53,52 @@ describe("workflow templates", () => {
   });
 
   test("a template with a file to pick says so on that step", () => {
-    const template = getTemplate("channel-point-sound");
-    const result = validateDefinition(template!.build({ overlayItemId: PLAYER }), { maxSteps: 20 });
-    expect(result.issues.map((i) => i.nodeId)).toEqual(["sound"]);
-    expect(result.issues[0]?.message).toContain("Pick a sound.");
+    const withFile = WORKFLOW_TEMPLATES.filter((t) => t.needsMedia);
+    expect(withFile.map((t) => t.slug)).toEqual(["channel-point-sound", "discord-sound-button"]);
+    for (const template of withFile) {
+      const result = validateDefinition(template.build({ overlayItemId: PLAYER }), { maxSteps: 20 });
+      expect(result.issues.map((i) => i.nodeId)).toEqual(["sound"]);
+      expect(result.issues[0]?.message).toContain("Pick a sound.");
+    }
+  });
+
+  test("a template that posts in Discord asks for a channel in each of those steps, and holds no Discord ids itself", () => {
+    for (const template of WORKFLOW_TEMPLATES) {
+      const definition = template.build({ overlayItemId: PLAYER });
+      const posts = definition.nodes.filter((node) => node.type === "discord.send_message").map((node) => node.id);
+      expect({ slug: template.slug, posts: posts.length > 0 }).toEqual({ slug: template.slug, posts: template.needsDiscordChannel === true });
+      expect(JSON.stringify(definition)).not.toMatch(/\d{17}/);
+      if (template.needsMedia) continue;
+      expect(validateDefinition(definition, { maxSteps: 20 }).issues.map((i) => i.nodeId)).toEqual(posts);
+    }
+  });
+
+  test("the server the streamer picked is where a Discord template starts, and nothing else changes without a pick", () => {
+    const SERVER = "300000000000000001";
+    for (const template of WORKFLOW_TEMPLATES) {
+      const definition = template.build({ overlayItemId: PLAYER });
+      expect(withDiscord(definition, {})).toEqual(definition);
+      const startsInDiscord = getStep(definition.nodes[0]!.type)!.provider === "discord";
+      const { nodes } = withDiscord(definition, { serverId: SERVER });
+      const holding = nodes.filter((node) => node.config.serverId === SERVER).map((node) => node.id);
+      expect({ slug: template.slug, holding }).toEqual({ slug: template.slug, holding: startsInDiscord ? ["trigger"] : [] });
+    }
+  });
+
+  test('"Try it" gives every value of the event a template uses', () => {
+    for (const template of WORKFLOW_TEMPLATES) {
+      const { nodes } = template.build({ overlayItemId: PLAYER });
+      const trigger = getStep(nodes[0]!.type);
+      if (trigger?.kind !== "trigger") throw new Error(`${template.slug} has no trigger`);
+      const event = eventValues(tryItEvent(trigger.sample, nodes[0]!.config, ME));
+      const used = [...JSON.stringify(nodes).matchAll(/\bevent\.([A-Za-z.]+)/g)].map(([, path]) => path!);
+      const missing = used.filter((path) => (readPath(event, path) ?? "") === "");
+      expect({ slug: template.slug, missing }).toEqual({ slug: template.slug, missing: [] });
+    }
   });
 
   test("without a player, only the overlay steps need a setting", () => {
-    for (const template of WORKFLOW_TEMPLATES) {
+    for (const template of WORKFLOW_TEMPLATES.filter((t) => !t.needsDiscordChannel)) {
       const def = template.build({ overlayItemId: null });
       const result = validateDefinition(def, { maxSteps: 20 });
       const flagged = result.issues.map((i) => def.nodes.find((n) => n.id === i.nodeId)?.type);

@@ -7,6 +7,7 @@ import {
   listIngestNodeRegistryRows,
   listIngestNodes,
   lookupIngestNodeByApiKeyHash,
+  updateIngestNodeCapacity,
   updateIngestNodeSelfReport,
 } from "./nodes";
 
@@ -85,6 +86,14 @@ test("listIngestNodes: says which build a node runs, and works without the colum
   expect(await listIngestNodes(without.client)).toEqual({ data: [row], error: null } as never);
   expect(without.requests[1]!.params.select).not.toContain("ingest_version");
   expect(await listIngestNodes(failing)).toEqual({ data: null, error: "boom" });
+});
+
+test("updateIngestNodeCapacity: gives the saved speed back, so the form can show it again", async () => {
+  const fields = { name: "ingest-1", max_concurrent_sessions: null, nic_capacity_mbps: 10_000, public_hostname: null };
+  const { client, requests } = createAnsweringClient([{ data: { id: "node-1", ...fields } }]);
+  expect(await updateIngestNodeCapacity(client, "node-1", fields)).toMatchObject({ data: { nic_capacity_mbps: 10_000 }, error: null });
+  expect(requests[0]).toMatchObject({ method: "PATCH", body: fields });
+  expect(requests[0]!.params.select!.split(",").map((column) => column.trim())).toContain("nic_capacity_mbps");
 });
 
 test("updateIngestNodeSelfReport: writes only what the node reported, on its own row", async () => {

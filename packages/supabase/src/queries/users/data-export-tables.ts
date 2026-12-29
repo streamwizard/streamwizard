@@ -247,7 +247,15 @@ export const EXPORT_TABLES: ExportSpec[] = [
   { key: "quotes", table: "quotes", column: "user_id", owner: "user", orderBy: ["number"] },
   { key: "chat_timers", table: "chat_timers", column: "user_id", owner: "user", orderBy: ["created_at", "id"] },
   { key: "viewer_queues", table: "viewer_queues", column: "user_id", owner: "user", orderBy: ["user_id"] },
-  { key: "viewer_queue_entries", table: "viewer_queue_entries", column: "user_id", owner: "user", orderBy: ["created_at", "id"] },
+  {
+    key: "viewer_queue_entries",
+    table: "viewer_queue_entries",
+    column: "user_id",
+    owner: "user",
+    // Without the Discord account of who is in it.
+    columns: "id, twitch_user_id, name, game_name, is_subscriber, joined_at, moved_up_at, playing_round, games_played, created_at",
+    orderBy: ["created_at", "id"],
+  },
   { key: "vods", table: "vods", column: "broadcaster_id", owner: "broadcaster", orderBy: ["created_at", "id"] },
   { key: "stream_events", table: "stream_events", column: "broadcaster_id", owner: "broadcaster", orderBy: ["created_at", "id"] },
   { key: "stream_viewer_counts", table: "stream_viewer_counts", column: "broadcaster_id", owner: "broadcaster", orderBy: ["recorded_at", "id"] },

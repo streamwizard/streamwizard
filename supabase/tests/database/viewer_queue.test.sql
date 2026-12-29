@@ -1,9 +1,10 @@
 -- The viewer queue (20270312100000): who gets in, in which order they play,
--- and that nobody but the owner sees who is in it.
+-- and that nobody but the owner sees who is in it. And in Discord
+-- (20270313100000): one person on two platforms, the card and the turns.
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(45);
+SELECT plan(73);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('c0390000-0000-4000-8000-0000000000a1', 'queue-a@test.local', '{"provider":"email"}', '{}'),
@@ -97,6 +98,81 @@ UPDATE public.broadcaster_live_status SET stream_ended_at = now() - interval '31
 SET LOCAL ROLE service_role;
 SELECT is((SELECT count(*) FROM public.close_left_viewer_queues() u WHERE u = 'c0390000-0000-4000-8000-0000000000a1'), 1::bigint, 'half an hour after the stream it is over');
 SELECT is((SELECT count(*) FROM public.viewer_queue_entries WHERE user_id = 'c0390000-0000-4000-8000-0000000000a1'), 0::bigint, 'and nobody is kept');
+
+-- In Discord ------------------------------------------------------------------------------
+
+RESET ROLE;
+INSERT INTO public.discord_servers (guild_id, user_id, name, added_by_discord_user_id)
+  VALUES ('939000000000000011', 'c0390000-0000-4000-8000-0000000000a1', 'Server', '9');
+CREATE FUNCTION pg_temp.from_discord(p_id text, p_name text, p_game_name text DEFAULT NULL, p_sub boolean DEFAULT NULL) RETURNS text LANGUAGE sql AS
+  $$SELECT outcome || coalesce(' ' || place, '') FROM public.join_viewer_queue('c0390000-0000-4000-8000-0000000000a1', NULL, p_name, p_game_name, p_sub, p_id, '939000000000000011')$$;
+CREATE FUNCTION pg_temp.link(p_discord text, p_twitch text) RETURNS void LANGUAGE sql AS
+  $$INSERT INTO public.discord_viewer_links (discord_user_id, twitch_user_id, twitch_login, twitch_display_name) VALUES (p_discord, lower(p_twitch), lower(p_twitch), p_twitch)$$;
+CREATE FUNCTION pg_temp.cards() RETURNS bigint LANGUAGE sql AS
+  $$SELECT count(*) FROM public.claim_discord_queue_cards() c WHERE c.user_id = 'c0390000-0000-4000-8000-0000000000a1'$$;
+CREATE FUNCTION pg_temp.turns() RETURNS text LANGUAGE sql AS
+  $$SELECT coalesce(string_agg(t.discord_user_id, ' ' ORDER BY t.discord_user_id), '') FROM public.claim_discord_queue_turns() t WHERE t.user_id = 'c0390000-0000-4000-8000-0000000000a1'$$;
+CREATE FUNCTION pg_temp.starts_over() RETURNS void LANGUAGE sql AS $$
+  DELETE FROM public.viewer_queue_entries WHERE user_id = 'c0390000-0000-4000-8000-0000000000a1';
+  UPDATE public.viewer_queues SET is_open = true, ask_game_name = false, new_first = false, subs_first = false, max_waiting = 50, players_per_game = 1
+  WHERE user_id = 'c0390000-0000-4000-8000-0000000000a1' $$;
+SELECT pg_temp.starts_over();
+
+SELECT throws_ok($$INSERT INTO public.viewer_queue_entries (user_id, name) VALUES ('c0390000-0000-4000-8000-0000000000a1', 'x')$$, '23514', NULL, 'an entry is of somebody');
+SELECT is(pg_temp.from_discord('1', 'Gus'), 'joined 1', 'somebody joins in Discord');
+SELECT is(pg_temp.from_discord('1', 'Gus'), 'already 1', 'once');
+SELECT is(pg_temp.joins('Hal'), 'joined 2', 'next to who joins on Twitch');
+SELECT is((SELECT twitch_user_id FROM public.viewer_queue_entries WHERE name = 'Gus'), NULL, 'without a Twitch account');
+
+-- Hal joined on Twitch second, and in Discord third.
+SELECT pg_temp.from_discord('3', 'Ivy');
+SELECT is(pg_temp.from_discord('2', 'hal_discord'), 'joined 4', 'an account nobody connected is somebody else');
+SELECT pg_temp.link('2', 'Hal');
+SELECT is(pg_temp.from_discord('2', 'hal_discord'), 'already 2', 'connected, they are one person with their first place');
+SELECT is(pg_temp.waiting(), 'Gus Hal Ivy', 'with their Twitch name');
+SELECT is((SELECT discord_user_id || ' ' || twitch_user_id FROM public.viewer_queue_entries WHERE name = 'Hal'), '2 hal', 'and both accounts');
+
+-- The other way around: Discord was first.
+SELECT pg_temp.joins('Jan');
+SELECT is(pg_temp.joins('Gus_TV'), 'joined 5', 'on Twitch later than in Discord');
+SELECT pg_temp.link('1', 'Gus_TV');
+SELECT is(pg_temp.next(1), 'Gus_TV', 'who connects in between plays at their first place');
+SELECT is(pg_temp.waiting(), 'Hal Ivy Jan', 'and doesn''t wait a second time');
+SELECT is(public.leave_viewer_queue('c0390000-0000-4000-8000-0000000000a1', p_discord_user_id => '2'), true, 'they leave in Discord');
+SELECT is(pg_temp.waiting(), 'Ivy Jan', 'and are out on Twitch too');
+SELECT pg_temp.link('4', 'Jan');
+SELECT is(pg_temp.from_discord('4', 'jan_discord'), 'already 2', 'joined on Twitch, then a press in Discord');
+SELECT is(public.leave_viewer_queue('c0390000-0000-4000-8000-0000000000a1', p_entry_id => (SELECT id FROM public.viewer_queue_entries WHERE name = 'Ivy')), true, 'the streamer takes somebody out');
+SELECT is(pg_temp.waiting(), 'Jan', 'by their entry');
+
+-- Whose turn it is, for who joined in Discord.
+SELECT is(pg_temp.turns(), '1', 'whose turn it is hears it');
+SELECT is(pg_temp.turns(), '', 'once');
+SELECT pg_temp.joins('Kim');
+SELECT pg_temp.next(2);
+SELECT is(pg_temp.turns(), '4', 'who only used Twitch isn''t looked up in Discord');
+SELECT pg_temp.from_discord('4', 'jan_discord');
+SELECT pg_temp.next(1);
+UPDATE public.viewer_queues SET round_at = now() - interval '10 minutes' WHERE user_id = 'c0390000-0000-4000-8000-0000000000a1';
+SELECT is(pg_temp.turns(), '', 'and nobody ten minutes later');
+
+-- The card.
+SELECT is(pg_temp.cards(), 0::bigint, 'without a card nothing is drawn');
+INSERT INTO public.discord_queue_cards (guild_id, channel_id, message_id, shows)
+  SELECT '939000000000000011', '1', '2', updated_at - interval '1 second' FROM public.viewer_queues WHERE user_id = 'c0390000-0000-4000-8000-0000000000a1';
+SELECT is(pg_temp.cards(), 1::bigint, 'a card that shows an old queue is drawn');
+SELECT is(pg_temp.cards(), 0::bigint, 'not again right away');
+UPDATE public.discord_queue_cards c SET draw_after = now(), shows = q.updated_at FROM public.viewer_queues q WHERE q.user_id = 'c0390000-0000-4000-8000-0000000000a1';
+SELECT is(pg_temp.cards(), 0::bigint, 'nor when nothing changed');
+UPDATE public.discord_queue_cards SET shows = shows - interval '1 second';
+UPDATE public.discord_servers SET removed_at = now() WHERE guild_id = '939000000000000011';
+SELECT is(pg_temp.cards(), 0::bigint, 'nor in a server the bot is out of');
+
+SET LOCAL ROLE authenticated;
+SELECT throws_ok('SELECT * FROM public.discord_queue_cards', '42501', NULL, 'the card is the bot''s own');
+SELECT throws_ok('SELECT * FROM public.claim_discord_queue_turns()', '42501', NULL, 'and so are the turns');
+RESET ROLE;
+SELECT pg_temp.starts_over();
 
 SELECT * FROM finish();
 ROLLBACK;

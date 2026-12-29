@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Card } from "@repo/ui";
 import { MessageRow } from "@/components/discord/messages/message-row";
 import { StartingPoints } from "@/components/discord/messages/starting-points";
+import { DoMore } from "@/components/discord/parts/do-more";
 import { ServerOptionsProvider } from "@/components/discord/parts/server-options";
 import { isFull, UsageHeading } from "@/components/discord/parts/usage-heading";
 import { discordServerPath, RULES_PAGE } from "@/lib/discord/pages";
@@ -58,6 +59,7 @@ export default async function MessagesPage({ params }: { params: Promise<{ guild
             <StartingPoints guildId={guildId} />
           </section>
         )}
+        <DoMore guildId={guildId} page="messages" />
       </div>
     </ServerOptionsProvider>
   );

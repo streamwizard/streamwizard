@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { autoUpdate, computePosition, flip, hide, offset, shift, type Placement } from "@floating-ui/dom";
+import { autoUpdate, computePosition, flip, hide, offset, shift, type Placement, type ReferenceElement } from "@floating-ui/dom";
 import type { Editor } from "@tiptap/react";
 import { Kbd, Toolbar, useIsMac } from "@repo/ui";
 import { focusText } from "@/components/content/editor/toolbar/focus-text";
@@ -83,6 +83,27 @@ export const escapeToText = (editor: Editor) => (event: React.KeyboardEvent<HTML
   focusText(editor);
 };
 
+/** Where a bar goes: beside its thing, on the screen and below the formatting toolbar. Hidden once that thing is out of sight. */
+export function placeBar(reference: ReferenceElement, bar: HTMLElement, placement: Placement) {
+  const room = {
+    // Measured from the screen alone, as toolbarBottom() is. The page sits in a
+    // box that clips sideways, and counted from there the toolbar's bottom ends
+    // up far below the toolbar: a link on the first line looked out of sight.
+    boundary: [],
+    padding: { top: toolbarBottom(), bottom: EDGE, left: EDGE, right: EDGE },
+  };
+  return computePosition(reference, bar, {
+    placement,
+    middleware: [
+      offset(GAP),
+      flip({ ...room, fallbackAxisSideDirection: "none" }),
+      // Down as well as sideways: a table taller than the screen keeps its bar.
+      shift({ ...room, crossAxis: true }),
+      hide(room),
+    ],
+  });
+}
+
 export function FloatingBar({
   editor,
   label,
@@ -113,17 +134,7 @@ export function FloatingBar({
     };
     const place = () => {
       if (editor.isDestroyed) return;
-      const padding = { top: toolbarBottom(), bottom: EDGE, left: EDGE, right: EDGE };
-      void computePosition(reference, element, {
-        placement,
-        middleware: [
-          offset(GAP),
-          flip({ padding, fallbackAxisSideDirection: "none" }),
-          // Down as well as sideways: a table taller than the screen keeps its bar.
-          shift({ padding, crossAxis: true }),
-          hide({ padding }),
-        ],
-      }).then(({ x, y, middlewareData }) => {
+      void placeBar(reference, element, placement).then(({ x, y, middlewareData }) => {
         element.style.left = `${x}px`;
         element.style.top = `${y}px`;
         element.style.visibility = middlewareData.hide?.referenceHidden ? "hidden" : "visible";

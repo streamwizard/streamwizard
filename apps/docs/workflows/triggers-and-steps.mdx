@@ -18,7 +18,7 @@ the Discord bot, which is invite only, except **Post to Discord**. **Camera** an
 | **Phone buttons** | **I press a button**, a button in the StreamWizard Live app that only you can press |
 | **Commands** | **Someone uses my command**. See [chat commands](/workflows/chat-commands) |
 | **Twitch** | **Someone raids me**, **Someone follows me**, **Someone subscribes**, **Someone cheers bits**, **A hype train starts**, **I go live**, **Someone redeems a reward**, **AutoMod holds a message** |
-| **Discord** | **Someone joins my Discord**, **Someone boosts my server**, **Someone gets a role**, **Someone presses a button** |
+| **Discord** | **Someone joins my Discord**, **Someone agrees to the rules**, **Someone boosts my server**, **Someone gets a role**, **Someone presses a button** |
 | **Camera** | **Camera connected**, **Connection lost**, **Connection back**, **Bitrate low** |
 
 ## What it can do
@@ -54,6 +54,15 @@ A later step can use what a look-up finds. Type **@** in its text.
 **Server settings → Integrations → Webhooks**. With the Discord bot you also get
 steps like **Send a Discord message**, **Give a Discord role** and **Add a
 Discord event**.
+
+**Start a Discord poll** posts a poll in a channel, with 2 to 10 answers. Each
+answer can have an emoji. The poll runs from 1 hour to 32 days, and Discord
+counts the votes. To stop it earlier, add **End the Discord poll now** later in
+the same workflow. **Start a poll** is something else: that one runs on Twitch.
+
+A poll can't be changed once it's posted, so **Edit a Discord message** doesn't
+work on it. The bot needs **Create Polls** in the channel. It has that as
+administrator.
 
 A workflow that starts in your Discord knows the member's roles, how long they
 are in your server, how old their account is and whether they boost. That is how

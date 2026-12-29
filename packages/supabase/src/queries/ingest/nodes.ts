@@ -14,9 +14,17 @@ type IngestNodeSecretColumn =
   | "control_secret_tag";
 
 /** Read only where needed (ready_at: getActiveIngestNodeHosts and the fleet
- *  overview; the StreamWizard Live ones: ./regions and listIngestNodes), so
+ *  overview; the StreamWizard Live ones: ./regions and listIngestNodes;
+ *  nic_capacity_mbps: the admin page), so
  *  every other read works on a database without the column. */
-type IngestNodeNewerColumn = "ready_at" | "region_id" | "live_port" | "plugin_host" | "plugin_port" | "ingest_version";
+type IngestNodeNewerColumn =
+  | "ready_at"
+  | "region_id"
+  | "live_port"
+  | "plugin_host"
+  | "plugin_port"
+  | "ingest_version"
+  | "nic_capacity_mbps";
 
 /**
  * An ingest node as admin pages and the node itself see it: no claim hash, no
@@ -28,6 +36,8 @@ export type IngestNode = Omit<IngestNodeRow, IngestNodeSecretColumn | IngestNode
 export type ListedIngestNode = IngestNode & {
   /** The build its ingest reported last, null before the first report. Undefined on a database without the column. */
   ingest_version?: string | null;
+  /** The speed of its network card, null when nobody set it. Undefined on a database without the column. */
+  nic_capacity_mbps?: number | null;
 };
 
 /**
@@ -49,6 +59,8 @@ export type IngestNodeRegistryRow = Pick<IngestNodeRow, "id" | "name" | "status"
 export interface IngestNodeCapacity {
   name: string;
   max_concurrent_sessions: number | null;
+  /** Speed of its network card, for the alert on a full line. null: counted as 1000. */
+  nic_capacity_mbps: number | null;
   /** Admin-set public FQDN encoders connect to (e.g. ingest-01.streamwizard.org).
    * null when ops hasn't pointed a domain at this box yet. */
   public_hostname: string | null;
@@ -62,9 +74,9 @@ export interface IngestNodeClaimFields {
 export async function listIngestNodes(client: DBClient): Promise<{ data: ListedIngestNode[] | null; error: string | null }> {
   const withVersion = await client
     .from("ingest_nodes")
-    .select(`${INGEST_NODE_COLUMNS}, ingest_version`)
+    .select(`${INGEST_NODE_COLUMNS}, ingest_version, nic_capacity_mbps`)
     .order("created_at", { ascending: false });
-  // undefined_column: a database without ingest_version yet.
+  // undefined_column: a database without one of the newer columns yet.
   if (withVersion.error?.code !== "42703") return { data: withVersion.data, error: withVersion.error?.message ?? null };
   const { data, error } = await client
     .from("ingest_nodes")
@@ -157,14 +169,17 @@ function describeIngestNodeError(error: { code?: string; message: string } | nul
   return "Couldn't save the node. Try again?";
 }
 
+/** What the admin page set comes back with the row, so the form shows it again. */
+const SAVED_NODE_COLUMNS = `${INGEST_NODE_COLUMNS}, ingest_version, nic_capacity_mbps` as const;
+
 export async function createIngestNode(
   client: DBClient,
   fields: IngestNodeCapacity & IngestNodeClaimFields,
-): Promise<{ data: IngestNode | null; error: string | null }> {
+): Promise<{ data: ListedIngestNode | null; error: string | null }> {
   const { data, error } = await client
     .from("ingest_nodes")
     .insert({ ...fields, status: "pending" })
-    .select(INGEST_NODE_COLUMNS)
+    .select(SAVED_NODE_COLUMNS)
     .single();
   return { data, error: describeIngestNodeError(error) };
 }
@@ -173,8 +188,8 @@ export async function updateIngestNodeCapacity(
   client: DBClient,
   id: string,
   fields: IngestNodeCapacity,
-): Promise<{ data: IngestNode | null; error: string | null }> {
-  const { data, error } = await client.from("ingest_nodes").update(fields).eq("id", id).select(INGEST_NODE_COLUMNS).single();
+): Promise<{ data: ListedIngestNode | null; error: string | null }> {
+  const { data, error } = await client.from("ingest_nodes").update(fields).eq("id", id).select(SAVED_NODE_COLUMNS).single();
   return { data, error: describeIngestNodeError(error) };
 }
 

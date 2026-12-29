@@ -69,6 +69,8 @@ function marked(field: FieldDef): unknown {
       return [`${mark}-1`, `${mark}-2`];
     case "button_look":
       return DEFAULT_BUTTON_LOOK;
+    case "discord_answers":
+      return [{ text: `${mark}-1`, emoji: "🔥" }, { text: `${mark}-2`, emoji: `<:PRIVATE:${DISCORD_ID}>` }];
     case "schedule":
       return { days: [1], time: "20:00", timeZone: "PRIVATE/Zone" };
     case "discord_buttons":
@@ -232,8 +234,9 @@ describe("copyShared", () => {
       const copy = validateDefinition(copyShared(content, own), LIMITS);
       const open = new Set(content.leftOut.map((item) => item.nodeId));
       expect(copy.trigger).not.toBeNull();
-      for (const issue of copy.issues.filter((i) => !(template.needsMedia && i.code === "invalid_config"))) expect(open.has(issue.nodeId ?? "")).toBe(true);
-      if (!template.needsMedia) expect({ ...copy.definition, timeZone: undefined }).toEqual({ ...original, timeZone: undefined });
+      const asksForMore = template.needsMedia || template.needsDiscordChannel;
+      for (const issue of copy.issues.filter((i) => !(asksForMore && i.code === "invalid_config"))) expect(open.has(issue.nodeId ?? "")).toBe(true);
+      if (!asksForMore) expect({ ...copy.definition, timeZone: undefined }).toEqual({ ...original, timeZone: undefined });
     }
   });
 

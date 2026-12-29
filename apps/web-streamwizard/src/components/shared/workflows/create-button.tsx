@@ -1,5 +1,5 @@
 import { cn, Spinner } from "@repo/ui";
-import { StepTile } from "@/components/workflows/step-tile";
+import { StepTile } from "@/components/shared/workflows/step-tile";
 
 type CreateButtonProps = {
   icon: string;

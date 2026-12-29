@@ -11,7 +11,7 @@ mock.module("@repo/sentry", () => ({ reportError: (_error: unknown, context: str
 mock.module("@/overlay-ws-client", () => ({ overlayWsClient: { send: () => {} } }));
 mock.module("@repo/supabase/queries/commands/viewer-queue", () => ({
   joinQueue: async (_client: unknown, _user: string, viewer: Record<string, unknown>) => (joined.push(viewer), { outcome, place: joined.length }),
-  leaveQueue: async (_client: unknown, _user: string, id: string) => id === "Anna",
+  leaveQueue: async (_client: unknown, _user: string, { twitchUserId }: { twitchUserId: string }) => twitchUserId === "Anna",
   listWaiting: async () => {
     if (isAway) throw new Error("database away");
     return joined.map((viewer, index) => ({ twitch_user_id: viewer.twitchUserId, name: viewer.name, place: index + 1 }));

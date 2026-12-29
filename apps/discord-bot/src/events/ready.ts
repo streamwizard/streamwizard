@@ -13,6 +13,7 @@ import { startCommandSync } from "@/modules/commands/sync";
 import { startInviteChecks } from "@/modules/invites/checks";
 import { startMessageSchedules } from "@/modules/message-schedules/jobs";
 import { startLeaverChecks } from "@/modules/privacy/leavers";
+import { startQueueRounds } from "@/modules/queue/jobs";
 import { startServerChecks } from "@/modules/servers/lifecycle/server-checks";
 import type { BotEvent } from "../types/discord";
 
@@ -53,6 +54,9 @@ export default {
 
     // Send the timed messages of streamers' servers.
     startMessageSchedules(client);
+
+    // The viewer queues of streamers: their cards, and who is up.
+    startQueueRounds(client);
 
     // Add up how busy the servers are that want to know.
     startAnalytics(client);

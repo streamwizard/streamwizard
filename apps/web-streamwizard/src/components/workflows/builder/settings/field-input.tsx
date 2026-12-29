@@ -1,6 +1,7 @@
 "use client";
 
 import { DISCORD_BUTTONS_MAX, FORUM_TAGS_MAX } from "@repo/workflows/catalog/discord-fields";
+import { DISCORD_POLL_LIMITS } from "@repo/workflows/catalog/discord-polls";
 import { type FieldDef, type FieldOption, STEP_PRODUCTS } from "@repo/workflows/catalog/types";
 import type { Condition } from "@repo/workflows/conditions/evaluate";
 import type { ValueKind } from "@repo/workflows/definition/saved-values";
@@ -17,6 +18,7 @@ import { ButtonLookField } from "./button-look-field";
 import { ChoicesField } from "./choices-field";
 import { ConditionField } from "./condition-field";
 import { CooldownField } from "@/components/shared/fields/cooldown-field";
+import { DiscordAnswersField } from "./discord-answers-field";
 import { DiscordButtonsField } from "./discord-buttons-field";
 import { DiscordEmbedField } from "./discord-embed-field";
 import { DiscordChannelField, DiscordListField, DiscordServerField } from "./discord-pickers";
@@ -254,7 +256,10 @@ export function FieldInput({ id, field, value, hasIssue = false, onChange, onUpd
     case "discord_user":
       return <DiscordUserField key={id} id={id} value={asText(value)} placeholder={field.placeholder} onChange={onChange} />;
     case "discord_message":
-      return <DiscordMessageField id={id} value={asText(value)} onChange={onChange} />;
+    case "discord_poll":
+      return <DiscordMessageField id={id} kind={field.input} value={asText(value)} onChange={onChange} />;
+    case "discord_answers":
+      return <DiscordAnswersField id={id} value={value} min={field.min ?? DISCORD_POLL_LIMITS.minAnswers} max={field.max ?? DISCORD_POLL_LIMITS.maxAnswers} onChange={onChange} />;
     case "discord_ping":
       return <DiscordPingField id={id} value={asText(value)} hasIssue={hasIssue} onChange={onChange} />;
     case "discord_buttons":

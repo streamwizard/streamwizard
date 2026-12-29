@@ -23,7 +23,7 @@ export async function getContainerExit(containerId: string): Promise<ContainerEx
     return State.Running ? null : { exitCode: State.ExitCode, diedAt: Date.parse(State.FinishedAt) };
   } catch (err: any) {
     if (err?.statusCode === 404) return { exitCode: UNKNOWN_EXIT_CODE, diedAt: Date.now() };
-    log("warn", "container inspect failed", { containerId, error: err?.message ?? String(err) });
+    log("error", "container inspect failed", { containerId, error: err?.message ?? String(err) });
     return null;
   }
 }

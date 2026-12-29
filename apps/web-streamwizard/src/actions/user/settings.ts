@@ -1,7 +1,7 @@
 "use server";
 import { updateUserPreferences as _updateUserPreferences } from "@repo/supabase/queries/users/user";
 import { userPreferencesSchema } from "@/schemas/user-preferences";
-import { revalidateTag } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { z } from "zod";
 import { reportActionError, toActionError } from "@/lib/action-error";
 import { tryAuthContext } from "@/lib/auth";
@@ -23,6 +23,8 @@ export async function updateUserPreferences(formData: UserPreferences) {
     await _updateUserPreferences(ctx.supabase, ctx.user.id, parsed.data);
     // Off takes their clips away right away. On may wait for the hourly refresh.
     if (parsed.data.show_clips_publicly === false) revalidateTag(SHOWCASE_CLIPS_TAG, { expire: 0 });
+    // The sidebar and the page they land on go by it.
+    if (parsed.data.show_stream_stats !== undefined) revalidatePath("/dashboard", "layout");
     await track("preferences_saved", parsed.data, ctx.user);
     return { success: true, error: null };
   } catch (error) {

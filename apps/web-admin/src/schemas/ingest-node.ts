@@ -23,6 +23,8 @@ export const ingestNodeCapacitySchema = z.object({
       "Lowercase letters, numbers, and hyphens only -- can't start or end with a hyphen (this becomes the node's hostname)",
     ),
   max_concurrent_sessions: z.number().int().min(1, "Must be at least 1").nullable(),
+  // Up to 1 Tbps: more is a typing mistake.
+  nic_capacity_mbps: z.number().int().min(1, "Network speed must be at least 1 Mbps").max(1_000_000, "Network speed can be at most 1,000,000 Mbps").nullable(),
   public_hostname: z.preprocess(
     (v) => (typeof v === "string" ? (v.trim() === "" ? null : v.trim().toLowerCase()) : v),
     z

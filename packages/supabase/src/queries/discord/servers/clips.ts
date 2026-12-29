@@ -253,6 +253,45 @@ export async function listClipsShortOfViews(client: DBClient, active: ActiveClip
   return clips.filter((clip) => !hasEnoughViews(clip, active.rule)).map((clip) => clip.twitch_clip_id);
 }
 
+/** Enough to pick from in a list, and Discord shows no more. */
+const CLIPS_FOUND = 25;
+/** What counts as the best clips of a channel, to take a random one from. */
+const BEST_CLIPS = 50;
+
+/** The clips of an account with this text in the title, most viewed first. Without text its most viewed clips. */
+export async function searchClips(client: DBClient, userId: string, text: string): Promise<ClipToPost[]> {
+  let query = client.from("clips").select(CLIP_COLUMNS).eq("user_id", userId);
+  if (text) query = query.ilike("title", `%${text.replace(/[%_\\]/g, "\\$&")}%`);
+  const { data, error } = await query.order("view_count", { ascending: false, nullsFirst: false }).order("id").limit(CLIPS_FOUND);
+  if (error) throw error;
+  return data;
+}
+
+/** One of an account's best clips, by chance. Null when it has none. */
+export async function pickBestClip(client: DBClient, userId: string): Promise<ClipToPost | null> {
+  const { data, error } = await client
+    .from("clips")
+    .select(CLIP_COLUMNS)
+    .eq("user_id", userId)
+    .order("view_count", { ascending: false, nullsFirst: false })
+    .order("id")
+    .limit(BEST_CLIPS);
+  if (error) throw error;
+  return data[Math.floor(Math.random() * data.length)] ?? null;
+}
+
+/** A clip somebody picked, only when it is of this account. */
+export async function getClipOf(client: DBClient, userId: string, twitchClipId: string): Promise<ClipToPost | null> {
+  const { data, error } = await client
+    .from("clips")
+    .select(CLIP_COLUMNS)
+    .eq("user_id", userId)
+    .eq("twitch_clip_id", twitchClipId)
+    .maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
 /** One clip, for a post that is sent again. Null when we no longer have it. */
 export async function getClipToPost(client: DBClient, twitchClipId: string): Promise<ClipToPost | null> {
   const { data, error } = await client

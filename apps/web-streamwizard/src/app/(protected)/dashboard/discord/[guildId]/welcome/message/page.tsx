@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Card } from "@repo/ui/components/ui/card";
+import { DoMore } from "@/components/discord/parts/do-more";
 import { FeatureHead } from "@/components/discord/parts/feature-head";
 import { PartPage } from "@/components/discord/parts/part-page";
 import { WelcomeForm } from "@/components/discord/welcome/welcome-form";
@@ -32,6 +33,7 @@ export default async function WelcomeMessagePage({ params }: { params: Promise<{
           uploads={pictureUploadsEnabled()}
         />
       </Card>
+      <DoMore guildId={server.guild_id} page="welcome" />
     </PartPage>
   );
 }

@@ -12,6 +12,7 @@ const ROUND_ONE = ["user", "prefs", "access", "discordAccess"];
 function setup(
   overrides: {
     onboardingCompleted?: boolean;
+    showStreamStats?: boolean;
     discordUserId?: string | null;
     roleIds?: string[] | null;
     discordBotAccess?: boolean;
@@ -32,7 +33,7 @@ function setup(
 
   const deps = {
     getUser: gated("user", USER),
-    getPreferences: gated("prefs", { onboarding_completed: overrides.onboardingCompleted ?? true }),
+    getPreferences: gated("prefs", { onboarding_completed: overrides.onboardingCompleted ?? true, show_stream_stats: overrides.showStreamStats }),
     hasCloudObsAccess: gated("access", true),
     hasDiscordBotAccess: gated("discordAccess", overrides.discordBotAccess ?? true),
     listDiscordServers: gated("discordServers", (overrides.discordServers ?? []).map((state, index) => ({ state, server: { guild_id: `g${index}`, name: `Server ${index}`, icon_hash: null } })) as never),
@@ -78,6 +79,7 @@ describe("loadDashboardLayoutData", () => {
       folderClipCounts: { f1: 3 },
       clipCount: 7,
       onboardingCompleted: true,
+      showsStreamStats: true,
       discordStatus: "not_linked",
       hasCloudObsAccess: true,
       showsDiscordBot: true,
@@ -198,4 +200,15 @@ describe("loadDashboardLayoutData", () => {
     // No preferences row means onboarding hasn't been finished.
     expect(result.onboardingCompleted).toBe(false);
   });
+});
+
+it.each([
+  [undefined, true],
+  [true, true],
+  [false, false],
+])("with the stream stats switch at %p the analytics link shows: %p", async (showStreamStats, shows) => {
+  const { deps, release } = setup({ showStreamStats });
+  const result = loadDashboardLayoutData(deps);
+  await releaseUpToDiscord(release);
+  expect((await result).showsStreamStats).toBe(shows);
 });

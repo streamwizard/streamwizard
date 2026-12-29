@@ -13,6 +13,7 @@ import { shoutoutHandler } from "./twitch/shoutout";
 import { createEventHandler } from "./discord/events";
 import { createForumPostHandler } from "./discord/forum";
 import { lookupMemberHandler, lookupTwitchHandler } from "./discord/lookups";
+import { createPollHandler, endPollHandler as endDiscordPollHandler } from "./discord/polls";
 import { deleteDiscordMessageHandler, editMessageHandler, sendMessageHandler } from "./discord/messages";
 import { giveRoleHandler, removeRoleHandler } from "./discord/roles";
 import { createThreadHandler } from "./discord/threads";
@@ -133,6 +134,8 @@ const HANDLERS: readonly BoundHandler[] = [
   createThreadHandler,
   createForumPostHandler,
   createEventHandler,
+  createPollHandler,
+  endDiscordPollHandler,
   giveRoleHandler,
   removeRoleHandler,
   lookupMemberHandler,

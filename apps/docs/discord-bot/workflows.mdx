@@ -1,0 +1,69 @@
+---
+title: "Discord and workflows"
+description: "Use StreamWizard workflows to react to your Discord on stream, or to your stream in Discord."
+---
+
+A workflow connects your Discord and your stream. Something starts it, like a
+new member or a raid, and then its steps run. You don't have to build one from
+scratch: there are ready-made ones.
+
+## Before you start
+
+- The [bot is in your server](/discord-bot/overview).
+- For a workflow that shows or plays something on stream, you have an
+  [overlay in OBS](/overlays/quickstart).
+
+## Start from a Discord page
+
+<Steps>
+  <Step title="Open a page of your server">
+    Open **New member → Join message** or **Messages**.
+  </Step>
+  <Step title="Pick a workflow">
+    Under **Do more with this**, select the one you want. It is made for the
+    server you have open.
+  </Step>
+  <Step title="Pick a channel">
+    If it posts in Discord, choose the **Channel** and select **Make workflow**.
+    Not sure yet? Select **Pick it later**.
+  </Step>
+  <Step title="Check it and switch it on">
+    The workflow opens. Change the texts, select **Try it**, then flip the switch
+    to **On**. It does nothing until you do.
+  </Step>
+</Steps>
+
+You find the same ones, and more, under **Discord** on the
+[Workflows page](/workflows/overview#ready-made-workflows).
+
+## Examples
+
+| You want | Pick |
+| --- | --- |
+| A different welcome each time | **Welcomes that aren't always the same** |
+| New members in your overlay | **New Discord members on stream** |
+| A nudge for who still has no role | **Help new members pick a role** |
+| A raid you can read back later | **Thank raiders in Discord** |
+| Members who play a sound on stream | **Sound button in Discord** |
+| A booster thanked on stream | **Boost alert on stream** |
+| A hello for who connects Twitch | **Say hi to connected viewers** |
+
+**Sound button in Discord** needs a button. Add one to a
+[message of your own](/discord-bot/posts#your-own-messages), let it start a
+workflow and name it `sound`.
+
+<Note>
+**Welcomes that aren't always the same** posts next to your join message. Switch
+the join message off if you don't want two.
+</Note>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Make a workflow" icon="workflow" href="/workflows/overview">
+    How to build, test and switch one on.
+  </Card>
+  <Card title="Triggers and steps" icon="list" href="/workflows/triggers-and-steps">
+    Everything that can start a workflow, and what it can do.
+  </Card>
+</CardGroup>

@@ -26,6 +26,11 @@ interface BotRoute {
   answer: z.ZodType;
 }
 
+/** For a message a server has once: `null` takes it away. */
+const inChannelOrNot = {
+  body: z.object({ channelId: snowflakeSchema.nullable() }),
+  answer: z.object({ ok: z.literal(true), channelId: snowflakeSchema.nullable(), messageId: snowflakeSchema.nullable() }),
+};
 const nothing = z.object({});
 const done = z.object({ ok: z.literal(true) });
 const inChannel = z.object({ channelId: snowflakeSchema });
@@ -55,13 +60,15 @@ export const SERVER_ROUTES = {
   /** Takes the message out of Discord and deletes the row. Also done when it was already gone. */
   deleteMessage: { path: "/messages/:id/delete", body: nothing, answer: done },
   /** Posts or moves the "connect your Twitch account" message; `null` takes it away. */
-  linkPanel: {
-    path: "/link-panel",
-    body: z.object({ channelId: snowflakeSchema.nullable() }),
-    answer: done.extend({ channelId: snowflakeSchema.nullable(), messageId: snowflakeSchema.nullable() }),
-  },
+  linkPanel: { path: "/link-panel", ...inChannelOrNot },
+  /** Posts or moves the message with the Join button of the viewer queue; `null` takes it away. */
+  queueCard: { path: "/queue-card", ...inChannelOrNot },
   /** Posts the saved welcome message in the welcome channel, as if the person who added the bot just joined. */
   testWelcome: { path: "/welcome-test", body: nothing, answer: inChannel.extend(done.shape) },
+  /** Posts the saved leave message in its channel, as if the person who added the bot just left. */
+  testLeave: { path: "/leave-test", body: nothing, answer: inChannel.extend(done.shape) },
+  /** Posts the saved boost message in its channel, as if the person who added the bot just boosted. */
+  testBoost: { path: "/boost-test", body: nothing, answer: inChannel.extend(done.shape) },
   /** What members are called there, and their picture. Who isn't in the server is left out. */
   memberNames: {
     path: "/member-names",

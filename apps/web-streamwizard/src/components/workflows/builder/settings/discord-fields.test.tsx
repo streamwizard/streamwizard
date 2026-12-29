@@ -209,3 +209,21 @@ describe("a photo of the stream in an embed", () => {
     expect(panel({ definition: { ...definition, nodes: definition.nodes.map((one) => (one.id === nodeId ? picked : one)) }, nodeId }, discord(home))).toContain("The photo from &quot;Take a photo of my stream&quot;");
   });
 });
+
+describe("a Discord poll", () => {
+  const poll = (config: Record<string, unknown> = {}) => insertStep(definitionWithTrigger("twitch.raid"), START, "discord.create_poll", { channelId: CHANNEL, ...config });
+
+  test("has a text and an emoji for each answer, and says when an emoji isn't one", () => {
+    const html = panel(poll({ answers: [{ text: "Hades", emoji: "🔥" }, { text: "Celeste", emoji: "fire" }] }), discord(home));
+    expect(html).toContain('value="Hades"');
+    expect(html).toContain('value="🔥"');
+    expect(html.match(/Use one emoji, or leave it empty\./g)).toHaveLength(1);
+    expect(html).toContain("2 to 10 answers, up to 55 characters each.");
+  });
+
+  test("can be picked to end it, and a normal message can't", () => {
+    const after = ({ definition, nodeId }: Drawn) => insertStep(definition, { from: nodeId, kind: "next" }, "discord.end_poll", { messageId: `{{ steps.${nodeId}.messageId }}` });
+    expect(panel(after(poll()), discord(home))).toContain("Start a Discord poll");
+    expect(panel(after(post(CHANNEL)), discord(home))).toContain("no Discord poll to pick yet");
+  });
+});

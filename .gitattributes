@@ -1,2 +1,3 @@
 # Generated files: GitHub collapses their diffs in pull requests.
 packages/supabase/src/types/supabase.ts linguist-generated=true
+supabase/current-functions.sql linguist-generated=true
