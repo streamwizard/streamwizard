@@ -1,6 +1,6 @@
 import { afterAll, expect, mock, spyOn, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { ActiveIngestSignal } from "@repo/metrics";
+import type { LocatedIngestSignal } from "@/lib/nodes/active-signals";
 
 const query = spyOn(await import("@repo/metrics"), "queryActiveIngestSignals");
 spyOn(console, "warn").mockImplementation(() => {});
@@ -10,13 +10,13 @@ const { readActiveSignals } = await import("@/lib/nodes/active-signals");
 
 afterAll(() => mock.restore());
 
-const fleet = (activeSignals: ActiveIngestSignal[] | null) =>
+const fleet = (activeSignals: LocatedIngestSignal[] | null) =>
   renderToStaticMarkup(<IngestFleetOverview initial={{ ingestNodes: [], activeSignals }} initialReporting={1} initialRegistered={1} facts={[]} />);
 const nodes = (reporting: number | null, registered: number | null) =>
   renderToStaticMarkup(
     <IngestFleetOverview initial={{ ingestNodes: [], activeSignals: [] }} initialReporting={reporting} initialRegistered={registered} facts={[]} />,
   );
-const streams = (activeSignals: ActiveIngestSignal[] | null) =>
+const streams = (activeSignals: LocatedIngestSignal[] | null) =>
   renderToStaticMarkup(<ActiveSignalsTable initialData={activeSignals} nodeNames={{}} />);
 
 test("nobody live reads as zero", async () => {
