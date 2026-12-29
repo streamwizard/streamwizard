@@ -11,7 +11,6 @@ import {
 } from "discord.js";
 import { readServerAccess } from "@/modules/servers/access";
 import { activity } from "./counter";
-import { hasMemberNumbers, memberIsGone } from "./departed";
 import { reportAnalyticsError } from "./report";
 import { countsAsMessage, EMOJI_MAX, traitsOf } from "./traits";
 import { countedUnder, countsHere, countsPeople } from "./where";
@@ -55,7 +54,6 @@ export async function countReaction({ message, emoji }: MessageReaction | Partia
 export async function countMember({ guild, user, flags, joinedTimestamp }: GuildMember | PartialGuildMember, what: "joins" | "leaves"): Promise<void> {
   if (user.bot || flags.has(GuildMemberFlags.IsGuest)) return;
   const access = await readServerAccess(guild.id);
-  if (what === "leaves" && hasMemberNumbers(access)) memberIsGone(guild.id, user.id);
   if (!countsHere(access)) return;
   activity.addNumber(guild.id, what);
   // Only known of who the bot saw coming in.

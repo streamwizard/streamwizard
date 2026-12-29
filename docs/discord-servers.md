@@ -118,9 +118,19 @@ The list of most active members needs a count per member. It has a switch of its
 
 - **The members are told first.** Turning it on asks for a channel. The bot posts what is counted and how to say no, and only then the switch goes on.
 - **What is saved:** per member and per day the number of messages, reactions given and seconds in voice, in `discord_daily_activity`, the table our own server also uses. Never the channel, the hour or the text. Names and pictures aren't saved: the page asks the bot for them.
-- **Commands:** members get `/rank` (their own numbers, only they see the answer) and `/privacy`. `/leaderboard` only comes when the streamer allows it (`analytics_leaderboard_enabled`).
+- **Commands:** members get `/rank` (their own numbers, only they see the answer). `/leaderboard` only comes when the streamer allows it (`analytics_leaderboard_enabled`).
 - **Saying no:** `/privacy delete` erases somebody's numbers in that server and remembers that they don't want to be counted. The database checks that at every save.
 - **What goes when:** after 90 days, when somebody leaves (also when that happened while the bot was away), and everything at once when the switch goes off or the counting stops. The totals stay.
+
+## What members can do with their own data
+
+Most members have no StreamWizard account. So `/privacy` is in every server with the bot, also where nothing is counted, and it stays when a plan ends: what was saved is still there for a while then.
+
+- **`/privacy info`** shows what we keep about them in that server, if their activity is counted, and where to report a problem with the bot. That goes to us, not to the streamer.
+- **`/privacy download`** gives the same as a file, without anybody else's name or message.
+- **`/privacy delete`** and **`/privacy resume`** stop the counting and start it again. Deleting takes their activity. Tickets and roles stay.
+
+`MEMBER_DATA` in `packages/supabase/src/queries/discord/member-data.ts` says for each table what it is, if `/privacy delete` deletes it and what happens when somebody leaves. **A new feature that saves a member's Discord id adds a line there.** The tests fail until it does, and until `delete_discord_member_activity()` and `forget_departed_discord_members()` delete what the list promises.
 
 ## How the parts talk
 

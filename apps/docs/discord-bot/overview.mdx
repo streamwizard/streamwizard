@@ -55,8 +55,23 @@ dashboard shows how many you have used.
 | **Voice channels** | [Channels your members make themselves](/discord-bot/voice) |
 | **Statistics** and **Invites** | [Numbers in channel names and invite tracking](/discord-bot/stats-and-invites) |
 
-Your server also gets the slash commands `/clear`, `/permissions` and `/ping`,
-plus your chat commands and workflow commands.
+Your server also gets the slash commands `/clear`, `/permissions`, `/ping` and
+`/privacy`, plus your chat commands and workflow commands.
+
+## What your members can do with their own data
+
+Every member can use `/privacy` in your server. They don't need a StreamWizard
+account for it, and only they see the answer.
+
+| Command | What it does |
+| --- | --- |
+| `/privacy info` | Shows what the bot keeps about them in your server |
+| `/privacy download` | Gives them the same as a file |
+| `/privacy delete` | Deletes how active they were and stops counting them |
+| `/privacy resume` | Counts them again |
+
+Tickets and roles stay when a member uses `/privacy delete`. You can't switch
+this command off or limit it to a role.
 
 ## Permissions
 

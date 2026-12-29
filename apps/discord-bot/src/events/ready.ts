@@ -12,6 +12,7 @@ import { startAnalytics } from "@/modules/analytics/jobs";
 import { startCommandSync } from "@/modules/commands/sync";
 import { startInviteChecks } from "@/modules/invites/checks";
 import { startMessageSchedules } from "@/modules/message-schedules/jobs";
+import { startLeaverChecks } from "@/modules/privacy/leavers";
 import { startServerChecks } from "@/modules/servers/lifecycle/server-checks";
 import type { BotEvent } from "../types/discord";
 
@@ -56,6 +57,9 @@ export default {
     // Add up how busy the servers are that want to know.
     startAnalytics(client);
     startHistory(client);
+
+    // Forget who left our own server while the bot was away.
+    startLeaverChecks(client);
 
     // Fill whatever the ticket archive missed while the bot was down, and
     // close tickets whose channel is gone. Off the ready path: it walks

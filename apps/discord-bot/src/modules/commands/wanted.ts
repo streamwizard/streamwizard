@@ -19,7 +19,7 @@ function showsCommand(access: ServerAccess, name: string): boolean {
   );
 }
 
-/** Every command a server should have now. Empty for a server that is nobody's or whose plan has ended. */
+/** Every command a server should have now. None for a server that is nobody's, and only /privacy for one whose plan ended. */
 export async function wantedCommands(client: Client, guildId: string, access: ServerAccess): Promise<PlainCommand[]> {
   const ours = [...client.commands.values()];
   const wanted = new Map<string, PlainCommand>();

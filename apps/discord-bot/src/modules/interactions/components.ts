@@ -30,6 +30,6 @@ export async function handleComponent(interaction: ComponentInteraction, access:
     }
   }
 
-  // In our own server and in a DM a command can be waiting for this one itself, like /privacy.
+  // In our own server and in a DM a command can be waiting for this one itself.
   if (access && access.kind !== "own") await tell(interaction, NOT_HERE);
 }

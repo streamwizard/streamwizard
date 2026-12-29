@@ -26,6 +26,8 @@ export interface BotFeature {
   inOwnServer: boolean;
   /** For a streamer's server: the switch that has to be on, "always" for something every server has, or "never". */
   inStreamerServers: DiscordServerFeature | "always" | "never";
+  /** With "always": also after the plan ended, for as long as the bot is still there. */
+  alsoWhenEnded?: true;
 
   /** Names of commands in src/commands, slash commands and right-click entries alike. A command nobody names works in our own server only. */
   commands?: readonly string[];
@@ -59,5 +61,6 @@ export function worksIn(feature: BotFeature, access: ServerAccess, finishes = fa
   if (access.kind === "own") return inOwnServer;
   if (inStreamerServers === "never") return false;
   if (finishes) return mayFinish(access);
-  return inStreamerServers === "always" ? access.kind === "active" : mayStart(access, inStreamerServers);
+  if (inStreamerServers !== "always") return mayStart(access, inStreamerServers);
+  return access.kind === "active" || (access.kind === "ended" && feature.alsoWhenEnded === true);
 }

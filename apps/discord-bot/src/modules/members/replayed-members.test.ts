@@ -140,7 +140,7 @@ it("tells everybody once with a whole connection", async () => {
   expect(roleGivenTo()).toEqual([bot.NEWCOMER_ID]);
 });
 
-it("does nothing in our own server or in one that is nobody's", async () => {
+it("only erases what we counted in our own server, and does nothing in one that is nobody's", async () => {
   const nobodys = "10000000000000006";
   for (const id of [bot.OWN_SERVER, nobodys]) bot.inServer(id);
   bot.forgetTraces();
@@ -150,5 +150,5 @@ it("does nothing in our own server or in one that is nobody's", async () => {
       leaves(id, bot.NEWCOMER_ID);
     }
   });
-  expect(bot.trace(SERVER)).toEqual([]);
+  expect(bot.trace(SERVER)).toEqual(["database call delete_discord_member_activity"]);
 });

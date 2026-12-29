@@ -11,6 +11,7 @@ import {
 } from "discord.js";
 import { inviteTracker } from "@/modules/invites/live-tracker";
 import * as invites from "@/modules/invites/missed-leaves";
+import { forgetLeaver } from "@/modules/privacy/leavers";
 import { welcomeAfterRules, welcomeNewMember } from "@/modules/welcome/new-members";
 import * as viewers from "./linked-viewers";
 
@@ -20,8 +21,8 @@ import * as viewers from "./linked-viewers";
 // member without their role, and an invite link with one use too many, which
 // the next person would get. So those are told from here.
 //
-// Our own server never heard of them either, and that stays as it is: none of
-// what is called here does anything there.
+// Our own server never heard of them either, and that stays as it is. Only what
+// we counted about somebody who left goes there too.
 
 const run = (guild: Guild, ...work: Promise<void>[]): void => {
   for (const one of work) one.catch((error: unknown) => reportError(error, "discord-bot: replayed members", { guildId: guild.id }));
@@ -50,7 +51,7 @@ export function tellReplayedMembers(client: Client<true>): void {
 
   client.ws.on(GatewayDispatchEvents.GuildMemberRemove, (data: GatewayGuildMemberRemoveDispatchData, shardId) => {
     const guild = silent(data.guild_id, shardId);
-    if (guild) run(guild, invites.memberLeft(guild, data.user.id), viewers.memberLeft(guild, data.user.id));
+    if (guild) run(guild, invites.memberLeft(guild, data.user.id), viewers.memberLeft(guild, data.user.id), forgetLeaver(guild.id, data.user.id));
   });
 
   client.ws.on(GatewayDispatchEvents.GuildMemberUpdate, (data: GatewayGuildMemberUpdateDispatchData, shardId) => {

@@ -18,7 +18,7 @@ export const memberNumbersFeature: BotFeature = {
   name: "member numbers",
   inOwnServer: true,
   inStreamerServers: "analytics_members",
-  commands: ["privacy", "rank"],
+  commands: ["rank"],
 };
 
 /** The most active members, for everybody in the server. */

@@ -2,7 +2,7 @@ import { EmbedBuilder, InteractionContextType, MessageFlags, SlashCommandBuilder
 import { supabase } from "@repo/supabase";
 import { getUserDailyRows, getUserRank, getUserTotals } from "@repo/supabase/queries/discord/activity";
 import type { Command } from "../types/discord";
-import { formatDuration, formatNumber, yearRange } from "@/lib/activity/activity-format";
+import { formatDuration, formatNumber, oldestKeptDay, yearRange } from "@/lib/activity/activity-format";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
@@ -13,7 +13,7 @@ export default {
     .setContexts(InteractionContextType.Guild)
     .addUserOption((opt) => opt.setName("user").setDescription("Whose recap to show (defaults to you)"))
     .addIntegerOption((opt) =>
-      opt.setName("year").setDescription("Which year (defaults to this one)").setMinValue(2020).setMaxValue(2100)
+      opt.setName("year").setDescription("This year or last year (defaults to this one)").setMinValue(2020).setMaxValue(2100)
     ),
   async execute(interaction) {
     if (!interaction.guildId) {
@@ -24,6 +24,11 @@ export default {
     const target = interaction.options.getUser("user") ?? interaction.user;
     const year = interaction.options.getInteger("year") ?? new Date().getUTCFullYear();
     const { from, to } = yearRange(year);
+    const oldest = oldestKeptDay();
+    if (to < oldest) {
+      await interaction.reply({ content: `There's no recap for ${year} anymore: we delete activity after 13 months.`, flags: MessageFlags.Ephemeral });
+      return;
+    }
 
     await interaction.deferReply();
 
@@ -71,6 +76,7 @@ export default {
         { name: "📈 Busiest month", value: topMonth, inline: true }
       )
       .setTimestamp();
+    if (from < oldest) embed.setFooter({ text: `Counts from ${oldest}: we delete activity after 13 months.` });
 
     await interaction.editReply({ embeds: [embed] });
   },

@@ -27,7 +27,7 @@ describe.each([["normal", text(normal)], ["Gen-Z", text(genz)]])("the %s privacy
   });
 });
 
-describe.each([["normal", normal], ["Gen-Z", genz]])("the Discord bot in the %s privacy policy", (_name, version) => {
+describe.each([["normal", normal], ["Gen-Z", genz]])("the Discord bot in the %s privacy policy", (name, version) => {
   test("names what we save about members of a streamer's server, per feature", () => {
     const section = under(version, "discord servers of streamers");
     const kinds: Record<string, (string | RegExp)[]> = {
@@ -83,6 +83,11 @@ describe.each([["normal", normal], ["Gen-Z", genz]])("the Discord bot in the %s 
     }
   });
 
+  test("says what our own server counts, who sees it and how to stop it", () => {
+    const section = under(version, name === "normal" ? "your activity in our discord server" : "how active u are in our discord");
+    for (const part of ["discord id", "/leaderboard", "/privacy delete", "after 13 months"]) expect(section).toContain(part);
+  });
+
   test("says what connecting Twitch and Discord saves, who sees it and how to undo it", () => {
     const section = under(version, "connecting twitch and discord as a viewer");
     for (const part of [
@@ -117,6 +122,8 @@ describe.each([["normal", normal], ["Gen-Z", genz]])("the Discord bot in the %s 
     ["servers that another account takes over", /or another account adds our bot to that server/],
     ["servers of streamers who may no longer use it", /leaves their server about 14 days later.*turns it off in a server, it leaves right away/],
     ["blocked servers", /don't allow our bot in: the id of the server, the reason/],
+    ["activity in our own server", /in our own discord( server)?: 13 months, or until (you|u) leave or use \/privacy delete/],
+    ["who doesn't want to be counted", /don't want to be counted in a server: until (you|u) change that/],
     ["workflow runs", /workflow run history: (kept for the number of days|stays for as many days)/],
   ])("names how long we keep %s", (_what, period) => {
     expect(under(version, "5. ")).toMatch(period);
@@ -130,12 +137,15 @@ describe.each([["normal", normal], ["Gen-Z", genz]])("the Discord bot in the %s 
     const section = under(version, "6. ");
     expect(section).toMatch(/no streamwizard account\?/);
     expect(section).toMatch(/email us with (your|ur) discord id/);
+    expect(section).toMatch(/in a server with our bot, \/privacy shows what we keep about (you|u) there/);
+    for (const part of ["stop the counting", "download what we have"]) expect(section).toContain(part);
   });
 
   test("has a legal basis for the bot and the connection", () => {
     const section = under(version, "3. why we");
     expect(section).toMatch(/for the streamer who added it (performance of a contract|contract performance)/);
-    expect(section).toMatch(/tickets, roles, invite links, voice channels and workflows legitimate interest/);
+    expect(section).toMatch(/tickets, roles, invite links, voice channels, workflows and activity numbers legitimate interest/);
+    expect(section).toMatch(/counting how active (members|ppl) are in our own discord( server)? legitimate interest/);
     expect(section).toMatch(/what (you|u) are in a streamer's channel consent/);
   });
 });
