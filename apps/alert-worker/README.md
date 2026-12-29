@@ -2,7 +2,7 @@
 
 Checks every few seconds if StreamWizard is healthy, and sends us a message when it isn't.
 
-The rules themselves are in [`@repo/alerting`](../../packages/alerting). This app only runs them on a timer. When a rule fires, it saves the alert in the database and sends it to Discord, Telegram or both.
+The rules themselves are in [`@repo/alerting`](../../packages/alerting). This app only runs them on a timer. When a rule fires, it saves the alert in the database and sends it to Discord, Telegram or both. The result of every health check goes to InfluxDB (`probe_result`: up or not, status and time it took).
 
 ## Run it
 

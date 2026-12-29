@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, mock, setSystemTime, spyOn } from "bun:test";
+import type { ProbeSample } from "@repo/metrics";
 import type { Env, ProbeResult, Registry } from "./types";
 
 // Point every backing service at a closed local port so any code path that
@@ -73,9 +74,12 @@ let lastReports: { tagValue: string; lastSeen: string }[] = [];
 // What InfluxDB knows of the ingest nodes and their streams.
 let healthReporters: () => Promise<string[]> = async () => [];
 let streamActivity: { sessionId: string; kbps: number }[] = [];
+/** The results of the health checks, as they went to InfluxDB. */
+let savedResults: ProbeSample[] = [];
 const realMetrics = await import("@repo/metrics");
 mock.module("@repo/metrics", () => ({
   ...realMetrics,
+  trackProbeResult: (sample: ProbeSample) => void savedResults.push(sample),
   queryLastWriteByTag: async () => lastReports,
   queryNodesReportingHealth: () => healthReporters(),
   queryIngestStreamActivity: async () => streamActivity,
@@ -248,6 +252,26 @@ describe("runEvaluationPass", () => {
 
     // Fires on the second failed pass, then stays open without firing again.
     expect(fired).toEqual([0, 1, 0]);
+  });
+
+  it("keeps the result of every health check, also of the database while it is down", async () => {
+    snapshotResult = () => makeSnapshot();
+    savedResults = [];
+    await runEvaluationPass();
+    expect(savedResults.map(({ id, ok }) => [id, ok])).toEqual([
+      ["obs-node:obs-node-1", true],
+      ["supabase", true],
+    ]);
+
+    nodesDown = true;
+    snapshotResult = outage;
+    savedResults = [];
+    await runEvaluationPass();
+    // The nodes are still known from the last good snapshot.
+    expect(savedResults.map(({ id, ok }) => [id, ok])).toEqual([
+      ["obs-node:obs-node-1", false],
+      ["supabase", false],
+    ]);
   });
 
   it("skips the pass when another worker holds the lock", async () => {

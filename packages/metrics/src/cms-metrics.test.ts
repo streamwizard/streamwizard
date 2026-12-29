@@ -14,6 +14,7 @@ mock.module("@influxdata/influxdb-client", () => ({
 const { trackCmsEvent } = await import("./cms-metrics");
 const { trackJobRun } = await import("./job-metrics");
 const { trackIngestNodeHealth, trackIngestStream } = await import("./ingest-metrics");
+const { trackProbeResult } = await import("./probe-metrics");
 const { trackLiveApiError } = await import("./live-api-metrics");
 
 const VARIABLES = ["INFLUXDB_URL", "INFLUXDB_TOKEN", "INFLUXDB_ORG"] as const;
@@ -41,6 +42,16 @@ test("a failed call of the phone app is one point with codes only, in rest-api's
   expect(written).toHaveLength(1);
   expect(written[0]!.bucket).toBe("rest-api");
   expect(written[0]!.line).toMatch(/^live_api_error,action=create,reason=no_access,status=403,user_id=user-1 count=1i( \d+)?$/);
+});
+
+test("a health check is one point with its status and time, also from an app with no bucket", () => {
+  written.length = 0;
+  trackProbeResult({ id: "rest-api", ok: true, statusCode: 200, latencyMs: 41.5 });
+  // Nothing answered, so there is no status.
+  trackProbeResult({ id: "obs-node:box 1", ok: false, latencyMs: 10_000 });
+  expect(written.map(({ bucket }) => bucket)).toEqual(["rest-api", "rest-api"]);
+  expect(written[0]!.line).toMatch(/^probe_result,probe=rest-api latency_ms=41.5,ok=1i,status=200i( \d+)?$/);
+  expect(written[1]!.line).toMatch(/^probe_result,probe=obs-node:box\\ 1 latency_ms=10000,ok=0i( \d+)?$/);
 });
 
 test("an app that never called initMetrics still writes none of its other metrics", () => {
