@@ -13,7 +13,6 @@ import {
   selectOutputKeys,
 } from "@repo/supabase/queries/ingest/ingest";
 import { tryAuthContext } from "@/lib/auth";
-import { ingestKeyLabelSchema } from "@/schemas/ingest";
 import { canCreateIngestKeys, INGEST_PLAN_REQUIRED } from "@/lib/obs/ingest-access";
 import { planRefusal } from "@/lib/plan-refusal";
 import { track } from "@/lib/tracking/track";
@@ -30,15 +29,12 @@ const CREATE_FAILED = "Couldn't create the output key. Try again?";
 
 export async function createOutputKey(
   keyId: string,
-  label: string,
 ): Promise<{ data: IngestOutputKey | null; error: string | null }> {
   const ctx = await tryAuthContext();
   if (!ctx) return { data: null, error: "Unauthorized" };
   const { user } = ctx;
   const parsedKeyId = guidSchema.safeParse(keyId);
   if (!parsedKeyId.success) return { data: null, error: "Stream key not found" };
-  const parsedLabel = ingestKeyLabelSchema.safeParse(label);
-  if (!parsedLabel.success) return { data: null, error: parsedLabel.error.issues[0]?.message ?? "Invalid name" };
   const refusal = await planRefusal(() => canCreateIngestKeys(ctx.supabase), INGEST_PLAN_REQUIRED);
   if (refusal) return { data: null, error: refusal };
 
@@ -56,7 +52,6 @@ export async function createOutputKey(
     user_id: user.id,
     key_id: parsedKeyId.data,
     outputKey: randomHexKey(),
-    label: parsedLabel.data || "My OBS Output Key",
   });
 
   if (error) {
