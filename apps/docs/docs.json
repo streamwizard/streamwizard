@@ -48,7 +48,8 @@
                   "overlays/chat",
                   "overlays/emote-wall",
                   "overlays/emote-combo",
-                  "overlays/hype-train"
+                  "overlays/hype-train",
+                  "overlays/queue"
                 ]
               },
               {

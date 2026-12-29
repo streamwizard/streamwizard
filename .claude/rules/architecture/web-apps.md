@@ -77,7 +77,7 @@ Separate, access-controlled ops console with its own proxy, actions and API rout
 An overlay stays open in OBS for hours with nobody there to refresh it:
 
 - **Every load retries by itself** through `loadWithRetry` and `fetchOk` (`packages/ui/src/lib/load-with-retry.ts`): capped backoff with jitter, and a longer wait after a 429. Don't write another retry loop. A loop with its own schedule takes its waits from `retryDelayMs`.
-- **State kept up to date by WebSocket events goes through `useLiveWidgetState`,** which reads again after a reconnect and lets a state end when its end event was missed.
+- **State kept up to date by WebSocket events goes through `useLiveWidgetState`,** which reads again after a reconnect and lets a state end when its end event was missed. When the event only says that something changed (`streamwizard.viewer_queue`), the spec's `readAgainOn` makes it read again, at most once every 3 seconds.
 - **A failed load shows nothing.** No error text and no background: the overlay sits on top of the stream. Details go to the console, and to Sentry from the server. Server actions say whether asking again can help, so "nothing there" and "failed" never look the same.
 - **A message is only for a person.** An overlay that was deleted, reset or switched off shows nothing in OBS or a streaming app, and explains itself in a normal browser: `isPersonsBrowser` (`src/lib/overlay-client.ts`) decides, and says no when it can't tell.
 

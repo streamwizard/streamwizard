@@ -10,3 +10,18 @@ export const QUEUE_DEFAULTS = {
   subs_first: false,
   turn_text: "It's your turn: {{ event.names }}. Get ready!",
 };
+
+/** What an overlay shows of a queue. An overlay link can end up anywhere, so there are only names and numbers in it. */
+export type OverlayQueue = {
+  open: boolean;
+  /** Who plays now. */
+  playing: string[];
+  /** Who plays after them, the first one first: no more than `OVERLAY_QUEUE_NEXT`. */
+  next: string[];
+  /** How many wait, with the ones in `next`. */
+  waiting: number;
+  /** What viewers type in Twitch chat to join. Null when that command is off there. */
+  join: string | null;
+};
+
+export const OVERLAY_QUEUE_NEXT = 10;

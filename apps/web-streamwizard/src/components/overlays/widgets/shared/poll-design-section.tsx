@@ -1,6 +1,6 @@
 "use client";
 
-import { cn, ToggleGroup, ToggleGroupItem } from "@repo/ui";
+import { cn } from "@repo/ui";
 import {
   POLL_WIDGET_PRESET_LABELS,
   POLL_WIDGET_PRESET_SIZES,
@@ -8,11 +8,10 @@ import {
   type PollWidgetItemConfig,
   type PollWidgetPreset,
 } from "@repo/ui/overlay";
-import { presetGeometry } from "@/components/overlays/inspector-fields/preset-geometry";
 import type { OverlayInspectorAppendProps } from "@/components/overlays/registry/overlay-widget-registry.types";
+import { DesignPicker } from "@/components/overlays/widgets/shared/design-picker";
 import { InspectorSection } from "@/components/shared/inspector-section";
 
-/** A tiny drawing of each design, so the grid reads before the labels do. */
 function PresetSketch({ preset }: { preset: PollWidgetPreset }) {
   const fills = ["bg-primary/80", "bg-primary/55", "bg-primary/35"];
   const track = "bg-muted-foreground/25";
@@ -78,35 +77,18 @@ type PollDesignSectionProps = Pick<OverlayInspectorAppendProps, "item" | "update
 
 /** The design picker of the poll and prediction widgets, which draw with the same designs. */
 export function PollDesignSection({ item, updateItem, cfg }: PollDesignSectionProps) {
-  function pickPreset(preset: PollWidgetPreset) {
-    if (preset === cfg.preset) return;
-    // One update, so undo takes the look and the resize back together.
-    updateItem(item.id, { config: { ...cfg, preset }, ...presetGeometry(item, POLL_WIDGET_PRESET_SIZES[preset]) });
-  }
-
   return (
     <InspectorSection title="Design" defaultOpen>
-      <ToggleGroup
-        type="single"
+      <DesignPicker
+        item={item}
+        updateItem={updateItem}
         value={cfg.preset}
-        onValueChange={(v) => v && pickPreset(v as PollWidgetPreset)}
-        spacing={2}
-        aria-label="Design"
-        className="grid w-full grid-cols-3"
-      >
-        {POLL_WIDGET_PRESETS.map((preset) => (
-          <ToggleGroupItem
-            key={preset}
-            value={preset}
-            className="h-auto w-full flex-col items-stretch gap-1.5 border border-input p-1.5 text-xs font-normal data-[state=on]:border-primary data-[state=on]:bg-primary/10 data-[state=on]:text-foreground"
-          >
-            <div className="flex h-9 items-center justify-center">
-              <PresetSketch preset={preset} />
-            </div>
-            <span className="text-center">{POLL_WIDGET_PRESET_LABELS[preset]}</span>
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
+        design={(preset) => ({ ...cfg, preset })}
+        presets={POLL_WIDGET_PRESETS}
+        labels={POLL_WIDGET_PRESET_LABELS}
+        sizes={POLL_WIDGET_PRESET_SIZES}
+        Sketch={PresetSketch}
+      />
     </InspectorSection>
   );
 }

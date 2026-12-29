@@ -51,6 +51,7 @@ import {
   POLL_WIDGET_LIMITS,
   POLL_WIDGET_PRESETS,
 } from "./components/overlay/widgets/poll/poll-widget-config";
+import { QUEUE_WIDGET_LIMITS, QUEUE_WIDGET_PRESETS } from "./components/overlay/widgets/queue/queue-widget-config";
 import {
   AD_WIDGET_ANIMATIONS_IN,
   AD_WIDGET_ANIMATIONS_OUT,
@@ -617,6 +618,33 @@ export const adWidgetItemConfigSchema = z.object({
   animationOut: z.enum(AD_WIDGET_ANIMATIONS_OUT).default("fade"),
 });
 
+const queueLabelSchema = z.string().max(QUEUE_WIDGET_LIMITS.label);
+
+/** Persisted JSON on `queue_widget` rows. Defaults mirror createDefaultQueueWidgetConfig. */
+export const queueWidgetItemConfigSchema = z.object({
+  preset: z.enum(QUEUE_WIDGET_PRESETS).default("list"),
+  showPlaying: z.boolean().default(true),
+  showNext: z.boolean().default(true),
+  nextCount: z.number().int().min(QUEUE_WIDGET_LIMITS.nextCount.min).max(QUEUE_WIDGET_LIMITS.nextCount.max).default(4),
+  showWaiting: z.boolean().default(true),
+  showJoin: z.boolean().default(true),
+  playingLabel: queueLabelSchema.default("Playing now"),
+  nextLabel: queueLabelSchema.default("Next up"),
+  waitingLabel: queueLabelSchema.default("waiting"),
+  joinLabel: queueLabelSchema.default("to play"),
+  accentColor: hexColorSchema.default("#9e7aff"),
+  textColor: hexColorSchema.default("#ffffff"),
+  backgroundColor: hexColorSchema.default("#0b0b12"),
+  backgroundOpacity: z.number().min(0).max(1).default(0.75),
+  radius: z.number().min(QUEUE_WIDGET_LIMITS.radius.min).max(QUEUE_WIDGET_LIMITS.radius.max).default(14),
+  fontFamily: pollWidgetItemConfigSchema.shape.fontFamily,
+  fontSize: z.number().min(QUEUE_WIDGET_LIMITS.fontSize.min).max(QUEUE_WIDGET_LIMITS.fontSize.max).default(22),
+  fontWeight: pollWidgetItemConfigSchema.shape.fontWeight,
+  textShadow: z.boolean().default(true),
+  animationIn: z.enum(GOAL_WIDGET_ANIMATIONS_IN).default("fade"),
+  animationOut: z.enum(GOAL_WIDGET_ANIMATIONS_OUT).default("fade"),
+});
+
 /** Persisted JSON on `uptime_widget` rows. Defaults mirror createDefaultUptimeWidgetConfig. */
 export const uptimeWidgetItemConfigSchema = z.object({
   label: z.string().max(UPTIME_WIDGET_LIMITS.label).default("Live for"),
@@ -1067,6 +1095,7 @@ export const overlayItemConfigSchema = z.union([
   goalWidgetItemConfigSchema,
   pollWidgetItemConfigSchema,
   predictionWidgetItemConfigSchema,
+  queueWidgetItemConfigSchema,
   adWidgetItemConfigSchema,
   uptimeWidgetItemConfigSchema,
   workflowPlayerWidgetItemConfigSchema,
@@ -1186,6 +1215,7 @@ export const overlayItemSchema = z.discriminatedUnion("type", [
   z.object({ id: z.string().uuid().optional(), scene_id: z.string().uuid(), type: z.literal("bits_goal_widget"), ...overlayItemBoxFields, z_index: z.number().int(), rotation: z.number().min(-360).max(360), opacity: z.number().min(0).max(1), is_visible: z.boolean(), is_locked: z.boolean(), label: z.string().min(1).max(100), config: goalWidgetItemConfigSchema }),
   z.object({ id: z.string().uuid().optional(), scene_id: z.string().uuid(), type: z.literal("poll_widget"), ...overlayItemBoxFields, z_index: z.number().int(), rotation: z.number().min(-360).max(360), opacity: z.number().min(0).max(1), is_visible: z.boolean(), is_locked: z.boolean(), label: z.string().min(1).max(100), config: pollWidgetItemConfigSchema }),
   z.object({ id: z.string().uuid().optional(), scene_id: z.string().uuid(), type: z.literal("prediction_widget"), ...overlayItemBoxFields, z_index: z.number().int(), rotation: z.number().min(-360).max(360), opacity: z.number().min(0).max(1), is_visible: z.boolean(), is_locked: z.boolean(), label: z.string().min(1).max(100), config: predictionWidgetItemConfigSchema }),
+  z.object({ id: z.string().uuid().optional(), scene_id: z.string().uuid(), type: z.literal("queue_widget"), ...overlayItemBoxFields, z_index: z.number().int(), rotation: z.number().min(-360).max(360), opacity: z.number().min(0).max(1), is_visible: z.boolean(), is_locked: z.boolean(), label: z.string().min(1).max(100), config: queueWidgetItemConfigSchema }),
   z.object({ id: z.string().uuid().optional(), scene_id: z.string().uuid(), type: z.literal("ad_widget"), ...overlayItemBoxFields, z_index: z.number().int(), rotation: z.number().min(-360).max(360), opacity: z.number().min(0).max(1), is_visible: z.boolean(), is_locked: z.boolean(), label: z.string().min(1).max(100), config: adWidgetItemConfigSchema }),
   z.object({ id: z.string().uuid().optional(), scene_id: z.string().uuid(), type: z.literal("uptime_widget"), ...overlayItemBoxFields, z_index: z.number().int(), rotation: z.number().min(-360).max(360), opacity: z.number().min(0).max(1), is_visible: z.boolean(), is_locked: z.boolean(), label: z.string().min(1).max(100), config: uptimeWidgetItemConfigSchema }),
   z.object({ id: z.string().uuid().optional(), scene_id: z.string().uuid(), type: z.literal("workflow_player_widget"), ...overlayItemBoxFields, z_index: z.number().int(), rotation: z.number().min(-360).max(360), opacity: z.number().min(0).max(1), is_visible: z.boolean(), is_locked: z.boolean(), label: z.string().min(1).max(100), config: workflowPlayerWidgetItemConfigSchema }),

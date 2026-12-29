@@ -10,12 +10,11 @@ import {
   type PollWidgetItemConfig,
 } from "@repo/ui/overlay";
 import { ColorField } from "@/components/overlays/inspector-fields/color-field";
-import { FontWeightSelect } from "@/components/overlays/inspector-fields/font-weight-select";
-import { GoogleFontSelect } from "@/components/overlays/inspector-fields/google-font-select";
 import { OptionSelect } from "@/components/overlays/inspector-fields/option-select";
 import { SegmentedField } from "@/components/overlays/inspector-fields/segmented-field";
 import { SliderField } from "@/components/overlays/inspector-fields/slider-field";
 import { SwitchField } from "@/components/overlays/inspector-fields/switch-field";
+import { TextLookFields } from "@/components/overlays/widgets/shared/text-look-fields";
 import { InspectorReveal, InspectorSection } from "@/components/shared/inspector-section";
 
 const CELEBRATION_LABELS: Record<PollWidgetCelebration, string> = {
@@ -146,35 +145,7 @@ export function PollLookSections({ idPrefix, cfg, patchConfig, labels }: PollLoo
       </InspectorSection>
 
       <InspectorSection title="Text">
-        <div className="space-y-4">
-          <GoogleFontSelect
-            id={`${idPrefix}-font-family`}
-            value={cfg.fontFamily}
-            onValueChange={(fontFamily) => patchConfig({ fontFamily })}
-          />
-          <FontWeightSelect
-            id={`${idPrefix}-font-weight`}
-            triggerClassName="w-full"
-            value={cfg.fontWeight}
-            onValueChange={(fontWeight) => patchConfig({ fontWeight })}
-          />
-          <SliderField
-            id={`${idPrefix}-font-size`}
-            label="Font size"
-            unit="px"
-            value={cfg.fontSize}
-            min={POLL_WIDGET_LIMITS.fontSize.min}
-            max={POLL_WIDGET_LIMITS.fontSize.max}
-            onChange={(fontSize) => patchConfig({ fontSize })}
-          />
-          <SwitchField
-            id={`${idPrefix}-text-shadow`}
-            label="Text shadow"
-            hint="Keeps the text readable over bright game footage."
-            checked={cfg.textShadow}
-            onCheckedChange={(textShadow) => patchConfig({ textShadow })}
-          />
-        </div>
+        <TextLookFields idPrefix={idPrefix} cfg={cfg} size={POLL_WIDGET_LIMITS.fontSize} onChange={patchConfig} />
       </InspectorSection>
 
       <InspectorSection title="Motion">
