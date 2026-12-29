@@ -1,4 +1,4 @@
-import { DiscordErrorCode } from "../errors";
+import { DiscordErrorCode, DiscordRefusedError } from "../errors";
 import { discordRequest, nullOn } from "../lib/request";
 import { route } from "../lib/route";
 import type { DiscordMessageBody, DiscordMessagePayload } from "./payload";
@@ -43,4 +43,19 @@ export async function deleteDiscordChannelMessage(channelId: string, messageId: 
     reason,
     failed: `Couldn't delete message ${messageId} in channel ${channelId}`,
   }).catch(nullOn(DiscordErrorCode.UnknownMessage));
+}
+
+/**
+ * Ends a poll the bot posted before its time is up. One that was over already
+ * counts as done, so this is safe to repeat.
+ */
+export async function endDiscordPoll(channelId: string, messageId: string): Promise<void> {
+  try {
+    await discordRequest<unknown>(route`/channels/${channelId}/polls/${messageId}/expire`, {
+      method: "POST",
+      failed: `Couldn't end poll ${messageId} in channel ${channelId}`,
+    });
+  } catch (error) {
+    if (!(error instanceof DiscordRefusedError && error.code === DiscordErrorCode.PollExpired)) throw error;
+  }
 }

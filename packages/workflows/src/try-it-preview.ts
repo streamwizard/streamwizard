@@ -1,5 +1,6 @@
 import { maskDiscordWebhookUrl } from "@repo/schemas/discord-webhook";
 import type { DiscordButton } from "./catalog/discord-fields";
+import { type DiscordPollAnswer, pollAnswerText } from "./catalog/discord-polls";
 import { getStep } from "./catalog/registry";
 import type { Update } from "./catalog/state";
 import { type FieldDef, isFieldShown, type TriggerDef } from "./catalog/types";
@@ -87,6 +88,10 @@ function fieldText(field: FieldDef, raw: unknown, scope: TemplateScope, event: N
     }
     case "discord_message":
       return "The message from an earlier step";
+    case "discord_poll":
+      return "The poll from an earlier step";
+    case "discord_answers":
+      return Array.isArray(raw) ? (raw as DiscordPollAnswer[]).map(pollAnswerText).join(", ") : null;
     case "discord_role":
       return "A role in your Discord server";
     case "discord_server":

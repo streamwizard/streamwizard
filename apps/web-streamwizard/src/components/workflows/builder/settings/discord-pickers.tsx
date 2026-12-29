@@ -12,7 +12,7 @@ import { OptionPicker, type PickerOption } from "@/components/shared/fields/opti
 import { singleValuePath, valueToken } from "@/components/shared/fields/template-segments";
 
 /** The marker on an output that says which Discord field its value fits. */
-type ValueMarker = "discordChannel" | "discordPerson" | "discordMessage";
+type ValueMarker = "discordChannel" | "discordPerson" | "discordMessage" | "discordPoll";
 
 interface DiscordFieldProps {
   id: string;
