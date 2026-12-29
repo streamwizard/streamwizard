@@ -1,19 +1,16 @@
-import { type ConditionLeaf, type ConditionOp, isFinishedCheck } from "@repo/workflows/conditions/evaluate";
-import { OP_LABELS, TIME_OP_LABELS } from "@repo/workflows/conditions/labels";
+import { type ConditionLeaf, isFinishedCheck } from "@repo/workflows/conditions/evaluate";
+import { opLabel } from "@repo/workflows/conditions/labels";
 import type { WorkflowVariable } from "@repo/workflows/definition/variables";
 import { asChoice, pickedValues, YES_NO } from "./condition-choices";
 import { toGroups } from "./condition-groups";
 import { showValue } from "./condition-value";
 import { type TemplateSegment, valueToken } from "@/components/shared/fields/template-segments";
 
-/** How a way to compare reads for a value: a time of day is before or after. */
-export function opLabel(op: ConditionOp, variable: WorkflowVariable | undefined): string {
-  return (variable?.format === "time" ? TIME_OP_LABELS[op] : undefined) ?? OP_LABELS[op];
-}
-
 /** What a check compares with, as the panel shows it, or "…" while that isn't filled in. */
 function comparedWith(leaf: ConditionLeaf, variable: WorkflowVariable | undefined): string {
   if (!isFinishedCheck(leaf, variable?.options)) return "…";
+  // The card doesn't have the names of the roles, and nobody knows them by their id.
+  if (variable?.format === "roles") return "you picked";
   const choices = variable?.type === "boolean" ? YES_NO : variable?.options;
   if (!choices) return showValue(leaf.value);
   return pickedValues(leaf.value, choices)

@@ -203,13 +203,32 @@ export const COMMAND_TEXT_MAX = 1000;
 export const DiscordRefSchema = z.object({ id: snowflakeSchema, name: z.string().max(100) });
 export type DiscordRef = z.infer<typeof DiscordRefSchema>;
 
+/** The most roles a Discord server can have, so nobody has more. */
+export const MEMBER_ROLES_MAX = 250;
+
+/**
+ * Who did it, and what the bot knew about them at that moment. A fact that
+ * isn't there is one the bot didn't know: an event from before it was sent
+ * along, or a member Discord told only half of. That never means "no".
+ */
+export const DiscordMemberSchema = DiscordRefSchema.extend({
+  /** Without the role everybody has. */
+  roles: z.array(DiscordRefSchema).max(MEMBER_ROLES_MAX).optional(),
+  /** When they came into this server. */
+  joinedAt: z.string().min(1).optional(),
+  /** When they made their Discord account. */
+  accountCreatedAt: z.string().min(1).optional(),
+  isBoosting: z.boolean().optional(),
+});
+export type DiscordMember = z.infer<typeof DiscordMemberSchema>;
+
 /**
  * What happens in a streamer's Discord server. `broadcasterId` stays the
  * streamer's own Twitch channel, so the Twitch steps of a workflow work after
  * a Discord trigger. The member is `member` and never `user`: `user` is a
  * Twitch account everywhere, and these ids mean nothing on Twitch.
  */
-const inServer = { server: DiscordRefSchema, member: DiscordRefSchema };
+const inServer = { server: DiscordRefSchema, member: DiscordMemberSchema };
 
 /** Someone used a slash command that a workflow added. */
 export const DiscordCommandEventSchema = envelope(
@@ -238,6 +257,8 @@ export const DiscordButtonEventSchema = envelope(
 );
 
 export const DiscordMemberJoinedEventSchema = envelope("discord.member_joined", z.object(inServer));
+export const DiscordMemberLeftEventSchema = envelope("discord.member_left", z.object(inServer));
+export const DiscordServerBoostedEventSchema = envelope("discord.server_boosted", z.object(inServer));
 export const DiscordRoleGainedEventSchema = envelope("discord.role_gained", z.object({ ...inServer, role: DiscordRefSchema }));
 export const DiscordRoleLostEventSchema = envelope("discord.role_lost", z.object({ ...inServer, role: DiscordRefSchema }));
 
@@ -268,7 +289,7 @@ export const CommandUsedEventSchema = envelope(
     /** The chat message, or null in Discord. */
     messageId: z.string().nullable(),
     /** Null on Twitch, like the two below. */
-    member: DiscordRefSchema.nullable(),
+    member: DiscordMemberSchema.nullable(),
     channel: DiscordRefSchema.nullable(),
     server: DiscordRefSchema.nullable(),
     /** The cooldown the bot just started, so the engine still knows it after the bot restarts. */
@@ -324,6 +345,8 @@ export const NeutralEventSchema = z.discriminatedUnion("type", [
   DiscordCommandEventSchema,
   DiscordButtonEventSchema,
   DiscordMemberJoinedEventSchema,
+  DiscordMemberLeftEventSchema,
+  DiscordServerBoostedEventSchema,
   DiscordRoleGainedEventSchema,
   DiscordRoleLostEventSchema,
   DiscordAccountLinkedEventSchema,

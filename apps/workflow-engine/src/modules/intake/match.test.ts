@@ -96,6 +96,9 @@ describe("Discord triggers", () => {
     expect(triggerMatches({ trigger_type: "discord.role_lost", config: { roleId: role } }, discordRoleGained.sample)).toBe(false);
     expect(triggerMatches({ trigger_type: "discord.member_joined", config: {} }, discordMemberJoined.sample)).toBe(true);
     expect(triggerMatches({ trigger_type: "discord.member_joined", config: { serverId: other } }, discordMemberJoined.sample)).toBe(false);
+    const daysOld = (value: number) => ({ filter: { field: "event.member.accountDays", op: "gte" as const, value } });
+    expect(triggerMatches({ trigger_type: "discord.member_joined", config: daysOld(1) }, discordMemberJoined.sample)).toBe(true);
+    expect(triggerMatches({ trigger_type: "discord.member_joined", config: daysOld(100_000) }, discordMemberJoined.sample)).toBe(false);
   });
 
   test("a command has a cooldown and no audience", () => {

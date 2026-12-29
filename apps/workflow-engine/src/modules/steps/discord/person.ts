@@ -1,6 +1,7 @@
-import { DiscordApi, type DiscordMember } from "@repo/discord-api";
+import { DiscordApi, type DiscordMember, DiscordUnavailableError } from "@repo/discord-api";
 import type { LinkedViewer } from "@repo/supabase/queries/discord/servers/viewers";
-import { isSnowflake } from "@repo/schemas/ids";
+import { isSnowflake, snowflakeDate } from "@repo/schemas/ids";
+import { memberValues } from "@repo/workflows/events/member-values";
 import type { TemplateScope } from "@repo/workflows/variables/resolve";
 import { stepPersonId, stepText } from "../twitch/text";
 import type { StepContext } from "../types";
@@ -42,3 +43,20 @@ export const memberOf = (serverId: string, discordUserId: string): Promise<Disco
 
 /** The name people see in that server. */
 export const memberName = ({ nick, user }: DiscordMember): string => nick ?? user.global_name ?? user.username;
+
+/** What an event from Discord says about its member, asked from Discord now. */
+export async function memberFacts(serverId: string, member: DiscordMember) {
+  // Without this an answer with half of it would read as somebody without roles.
+  if (!Array.isArray(member.roles)) throw new DiscordUnavailableError("Discord member lookup failed: a member without roles", 200);
+  const roles = await new DiscordApi({ guildId: serverId }).guilds.listRoles();
+  const { user, joined_at, premium_since } = member;
+  const { roles: held, daysInServer, accountDays, isBoosting } = memberValues({
+    id: user.id,
+    name: memberName(member),
+    roles: roles.filter(({ id }) => id !== serverId && member.roles.includes(id)).map(({ id, name }) => ({ id, name })),
+    ...(joined_at && { joinedAt: joined_at }),
+    accountCreatedAt: snowflakeDate(user.id).toISOString(),
+    ...(premium_since !== undefined && { isBoosting: premium_since !== null }),
+  });
+  return { roles: held, daysInServer, accountDays, isBoosting };
+}

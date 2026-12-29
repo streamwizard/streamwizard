@@ -102,6 +102,24 @@ describe("a channel", () => {
   });
 });
 
+describe("a check on someone's roles", () => {
+  const VIP = "100000000000000201";
+  const withRole = { ...home, roles: [{ id: VIP, name: "VIP" }] } as DiscordServerChoices;
+  const onlyIf = (value: string) => insertStep(definitionWithTrigger("discord.member_joined"), START, "flow.condition", { when: { all: [{ field: "event.member.roles", op: "contains", value }] } });
+
+  test("is picked by name, in words that are about a role", () => {
+    const html = panel(onlyIf(VIP), discord(withRole));
+    expect(html).toContain("has the role");
+    expect(html).toContain("VIP");
+    expect(html).not.toContain(VIP);
+    expect(panel(onlyIf(""), discord(withRole))).toContain("Pick a role");
+  });
+
+  test("a deleted role stays set and says so", () => {
+    expect(panel(onlyIf("100000000000000299"), discord(withRole))).toContain("Deleted role");
+  });
+});
+
 describe("a forum post", () => {
   const FORUM = "100000000000000301";
   const LIVE = { id: "400000000000000001", name: "Live", moderated: false };

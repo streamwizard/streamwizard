@@ -46,6 +46,7 @@ The StreamWizard Discord bot. In our own server it handles support tickets, voic
 - `src/modules/roles/change-role.ts`: `changeRole`, the only way to give or take a role in a streamer's server. It checks the role, marks the change as the bot's own and then makes it.
 - `src/modules/interactions/`: where every command, button, menu and form comes in. What doesn't work in a server gets the same short line for every reason, and nothing is saved.
 - Our own server is the one in `DISCORD_GUILD_ID`. Without it, on a developer's computer, every server that no streamer added counts as our own.
+- `src/lib/gateway-metrics.ts`: writes every 30 seconds to InfluxDB if the bot is connected to Discord, in how many servers it is and how fast Discord answers. `modules/interactions/commands.ts` adds every command that ran. Off unless `INFLUXDB_URL`, `INFLUXDB_TOKEN` and `INFLUXDB_ORG` are set.
 - `src/lib/permissions.ts`: per-command role allowlists, checked in `modules/interactions/commands.ts` before any command runs.
 - `src/http/`: internal Hono API that web-admin and web-streamwizard call after a save (see below). `server.ts` starts it, `app.ts` wires middleware and routers, `middleware/` holds the service token and guild checks, `routes/` has one router per feature.
 - `src/scripts/deploy-commands.ts`: registers the commands that also work in a direct message.

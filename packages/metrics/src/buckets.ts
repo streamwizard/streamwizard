@@ -55,12 +55,17 @@ export const MEASUREMENT_BUCKETS = {
   eventsub_revocation: [BUCKETS.restApi, BUCKETS.bot],
   eventsub_connection: [BUCKETS.bot],
   eventsub_shard: [BUCKETS.bot],
+  // The Discord bot, which writes next to the Twitch bot (see discord-metrics.ts).
+  discord_gateway: [BUCKETS.bot],
+  discord_command: [BUCKETS.bot],
   // One point per finished run of a background job, tagged with its name.
   job_run: [BUCKETS.restApi],
   // One point per job that is switched on, every few minutes.
   job_active: [BUCKETS.restApi],
   // What went wrong in the CMS, from rest-api and web-admin (see cms-metrics.ts).
   cms_event: [BUCKETS.restApi],
+  // One point per health check of alert-worker (see probe-metrics.ts).
+  probe_result: [BUCKETS.restApi],
   // Every failed call of the StreamWizard Live app per user (see live-api-metrics.ts).
   live_api_error: [BUCKETS.restApi],
   ws_connection: [BUCKETS.wsServer],

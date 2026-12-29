@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { eventJobId } from "../queues";
 import { eventActor, eventMember, eventPerson } from "./person";
-import { accountLinked, buttonClicked, commandUsed, memberJoined, roleChanged } from "./discord";
+import { accountLinked, buttonClicked, commandUsed, memberJoined, memberLeft, roleChanged, serverBoosted } from "./discord";
 import { COMMAND_TEXT_MAX, eventProvider, type NeutralEvent, NeutralEventSchema } from "./types";
 
 const at = new Date("2026-12-24T20:00:30.000Z");
@@ -16,6 +16,8 @@ const EVENTS: NeutralEvent[] = [
   commandUsed({ ...e, interactionId: "900000000000000001", channel, command: "vote", text: "Tetris" }),
   buttonClicked({ ...e, interactionId: "900000000000000002", channel, messageId: "500000000000000005", button: "join" }),
   memberJoined(e),
+  memberLeft(e),
+  serverBoosted(e),
   roleChanged({ ...e, role, change: "gained" }),
   roleChanged({ ...e, role, change: "lost" }),
   accountLinked({ ...e, user }),
@@ -34,6 +36,10 @@ describe("events from a Discord server", () => {
   test("the same thing handed in twice has the same id, happening again a new one", () => {
     expect(memberJoined({ ...e }).id).toBe(memberJoined(e).id);
     expect(memberJoined(later(5)).id).not.toBe(memberJoined(e).id);
+    expect(serverBoosted(later(5)).id).not.toBe(serverBoosted(e).id);
+    // Two bots hear somebody leave a moment apart.
+    expect(memberLeft(later(5)).id).toBe(memberLeft(e).id);
+    expect(memberLeft(later(60)).id).not.toBe(memberLeft(e).id);
     expect(accountLinked({ ...later(5), user }).id).not.toBe(accountLinked({ ...e, user }).id);
   });
 
@@ -48,6 +54,14 @@ describe("events from a Discord server", () => {
     const long = commandUsed({ ...e, server: { ...e.server, name: "x".repeat(300) }, interactionId: "900000000000000001", channel, command: "vote", text: ` ${"y".repeat(5000)}` });
     expect(NeutralEventSchema.safeParse(long).success).toBe(true);
     expect(long.data.text.length).toBe(COMMAND_TEXT_MAX);
+  });
+
+  test("what the bot knew about the member goes along, and an event from before that is still valid", () => {
+    const member = { ...e.member, roles: [{ id: role.id, name: "x".repeat(300) }], joinedAt: "2026-01-01T00:00:00.000Z", accountCreatedAt: "2020-01-01T00:00:00.000Z", isBoosting: true };
+    const event = memberJoined({ ...e, member });
+    expect(NeutralEventSchema.parse(event)).toEqual(event);
+    expect(event.data.member).toEqual({ ...member, roles: [{ id: role.id, name: "x".repeat(100) }] });
+    expect(NeutralEventSchema.parse(memberJoined(e)).data).toEqual({ server: e.server, member: e.member });
   });
 
   test("a member is never taken for a Twitch viewer; linking their accounts is the one event with both", () => {

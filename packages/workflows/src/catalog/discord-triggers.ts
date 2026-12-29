@@ -17,16 +17,32 @@ const COMMON = { kind: "trigger", provider: "discord", requires: { product: "dis
 
 /** Snowflakes that belong to nothing: a test puts the streamer's own server and account in their place (tryItEvent). */
 const SERVER = { id: "100000000000000001", name: "My server" };
-const MEMBER = { id: "200000000000000002", name: "SampleMember" };
 const CHANNEL = { id: "300000000000000003", name: "general" };
 const ROLE = { id: "400000000000000004", name: "VIP" };
+/** A test moves both dates, so the days stay the same (tryItEvent). */
+const MEMBER = {
+  id: "200000000000000002",
+  name: "SampleMember",
+  roles: [ROLE],
+  joinedAt: "2026-11-22T20:00:00.000Z",
+  accountCreatedAt: "2025-12-22T20:00:00.000Z",
+  isBoosting: false,
+};
 
 const HEAD = { provider: "discord" as const, id: "sample", broadcasterId: "12345", occurredAt: "2026-12-22T20:00:00.000Z" };
 
-export const MEMBER_OUTPUTS: readonly OutputDef[] = [
+/** What the bot knew about them when it happened (events/member-values.ts). */
+export const MEMBER_FACT_OUTPUTS: readonly OutputDef[] = [
+  { key: "member.roles", label: "Roles", type: "string", format: "roles", ownAccount: true },
+  { key: "member.daysInServer", label: "Has been here for (days)", type: "number" },
+  { key: "member.accountDays", label: "Account is (days) old", type: "number" },
+  { key: "member.isBoosting", label: "Is boosting", type: "boolean" },
+];
+export const MEMBER_REF_OUTPUTS: readonly OutputDef[] = [
   { key: "member.name", label: "Member's name", type: "string" },
   { key: "member.id", label: "Member's Discord id", type: "string", discordPerson: "Member", hidden: true },
 ];
+const MEMBER_OUTPUTS = [...MEMBER_REF_OUTPUTS, ...MEMBER_FACT_OUTPUTS];
 export const SERVER_OUTPUTS: readonly OutputDef[] = [
   { key: "server.name", label: "Server name", type: "string", ownAccount: true },
   { key: "server.id", label: "Discord server id", type: "string", ownAccount: true, hidden: true },
@@ -114,6 +130,36 @@ export const discordMemberJoined = defineTrigger({
   summary: () => "When someone joins my Discord",
 });
 
+export const discordMemberLeft = defineTrigger({
+  ...COMMON,
+  type: "discord.member_left",
+  category: "Community",
+  event: "discord.member_left",
+  label: "Someone leaves my Discord",
+  icon: "user-x",
+  help: "Runs when someone leaves your Discord server, or is kicked or banned. Bots don't count. They are gone by then, so the steps after it can't give them a role.",
+  config: z.object({ serverId: DiscordServerSchema, filter }),
+  fields: [SERVER_FIELD],
+  outputs: [...MEMBER_OUTPUTS, ...SERVER_OUTPUTS],
+  sample: { ...HEAD, type: "discord.member_left", data: { server: SERVER, member: MEMBER } },
+  summary: () => "When someone leaves my Discord",
+});
+
+export const discordServerBoosted = defineTrigger({
+  ...COMMON,
+  type: "discord.server_boosted",
+  category: "Community",
+  event: "discord.server_boosted",
+  label: "Someone boosts my server",
+  icon: "gem",
+  help: "Runs when someone starts boosting your Discord server. A second boost of someone who boosts already doesn't count: Discord doesn't tell us about it.",
+  config: z.object({ serverId: DiscordServerSchema, filter }),
+  fields: [SERVER_FIELD],
+  outputs: [...MEMBER_OUTPUTS, ...SERVER_OUTPUTS],
+  sample: { ...HEAD, type: "discord.server_boosted", data: { server: SERVER, member: { ...MEMBER, isBoosting: true } } },
+  summary: () => "When someone boosts my server",
+});
+
 const roleConfig = z.object({ roleId: DiscordRoleSchema, filter });
 const ROLE_FIELDS: readonly FieldDef[] = [{ key: "roleId", label: "Role", input: "discord_role" }];
 
@@ -162,4 +208,4 @@ export const discordAccountLinked = defineTrigger({
   summary: () => "When someone connects Twitch and Discord",
 });
 
-export const DISCORD_TRIGGERS: readonly StepDef[] = [discordCommandUsed, discordButtonClicked, discordMemberJoined, discordRoleGained, discordRoleLost, discordAccountLinked];
+export const DISCORD_TRIGGERS: readonly StepDef[] = [discordCommandUsed, discordButtonClicked, discordMemberJoined, discordMemberLeft, discordServerBoosted, discordRoleGained, discordRoleLost, discordAccountLinked];

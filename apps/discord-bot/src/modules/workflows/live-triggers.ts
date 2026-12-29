@@ -14,6 +14,8 @@ const TriggerSchema = z.discriminatedUnion("type", [
   z.object({ ...base, type: z.literal("discord.command_used"), config: catalog.discordCommandUsed.config }),
   z.object({ ...base, type: z.literal("discord.button_clicked"), config: catalog.discordButtonClicked.config }),
   z.object({ ...base, type: z.literal("discord.member_joined"), config: catalog.discordMemberJoined.config }),
+  z.object({ ...base, type: z.literal("discord.member_left"), config: catalog.discordMemberLeft.config }),
+  z.object({ ...base, type: z.literal("discord.server_boosted"), config: catalog.discordServerBoosted.config }),
   z.object({ ...base, type: z.literal("discord.role_gained"), config: catalog.discordRoleGained.config }),
   z.object({ ...base, type: z.literal("discord.role_lost"), config: catalog.discordRoleLost.config }),
   z.object({ ...base, type: z.literal("discord.account_linked"), config: catalog.discordAccountLinked.config }),

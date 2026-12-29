@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { discordMemberJoined } from "@repo/workflows/catalog/discord-triggers";
 import { twitchRaid } from "@repo/workflows/catalog/twitch";
 import { definitionWithTrigger, insertStep } from "@repo/workflows/definition/edit";
 import { listVariables } from "@repo/workflows/definition/variables";
@@ -46,4 +47,16 @@ test("the trigger's runs show the event's values, hidden ones left out", () => {
     { label: "Raider's name", value: "Bot" },
     { label: "Viewer count", value: "7" },
   ]);
+});
+
+test("a Discord member's roles are listed by name, with the days as they were when it ran", () => {
+  const { sample } = discordMemberJoined;
+  const member = { id: "200000000000000001", name: "Mia", roles: [{ id: "400000000000000001", name: "VIP" }, { id: "400000000000000002", name: "Mod" }], joinedAt: "2026-12-10T20:00:00.000Z" };
+  const runs = toStepRuns(
+    [{ id: "r1", is_test: false, status: "succeeded", started_at: "2026-12-17T20:00:00.000Z", trigger_event: { ...sample, data: { ...sample.data, member } } }],
+    { nodeId: "trigger", trigger: discordMemberJoined },
+    listVariables(definitionWithTrigger("discord.member_joined")),
+  );
+  const values = Object.fromEntries((runs[0]?.lines[0]?.values ?? []).map(({ label, value }) => [label, value]));
+  expect(values).toMatchObject({ Roles: "VIP, Mod", "Has been here for (days)": "7", "Is boosting": "(empty)" });
 });

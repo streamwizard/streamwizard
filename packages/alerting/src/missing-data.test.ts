@@ -14,6 +14,7 @@ const ago = (minutes: number) => new Date(NOW.getTime() - minutes * 60_000).toIS
 type Answers = Record<string, unknown>;
 let answers: Answers = {};
 let certificates: { hostname: string; daysRemaining: number }[] = [];
+let domains: typeof certificates = [];
 const EMPTY: Answers = { queryServerSnapshot: null, queryServerOomKills: 0 };
 const answer = (name: string) => async () => answers[name] ?? EMPTY[name] ?? [];
 
@@ -38,7 +39,7 @@ const QUERIES = [
 ];
 mock.module("@repo/metrics", () => ({ ...realMetrics, ...Object.fromEntries(QUERIES.map((name) => [name, answer(name)])) }));
 const realProbes = await import("./probes");
-mock.module("./probes", () => ({ ...realProbes, SSL_HOSTNAMES: ["a.example", "b.example"], checkSslExpiry: async () => certificates }));
+mock.module("./probes", () => ({ ...realProbes, SSL_HOSTNAMES: ["a.example", "b.example"], checkSslExpiry: async () => certificates, checkDomainExpiry: async () => domains }));
 
 const { buildRules } = await import("./rules");
 const { computeTransitions } = await import("./state");
@@ -63,6 +64,7 @@ const node = (over: Partial<RegistryNode> = {}): RegistryNode => ({
 interface World {
   metrics?: Answers;
   certs?: typeof certificates;
+  domains?: typeof certificates;
   obsNodes?: RegistryNode[];
   ingestNodes?: RegistryNode[];
   vmSettings?: ProxmoxVmAlertSetting[];
@@ -73,6 +75,7 @@ interface World {
 function contextOf(world: World): EnvContext {
   answers = world.metrics ?? {};
   certificates = world.certs ?? [];
+  domains = world.domains ?? [];
   resetBackupRuleCache();
   const events = { select: () => events, eq: () => events, gte: () => events, order: () => events, limit: async () => ({ data: [], error: null }) };
   return {
@@ -451,6 +454,12 @@ const CASES: Case[] = [
     missing: { "no certificate was read yet": {}, "only another one was read": { certs: [{ hostname: "b.example", daysRemaining: 80 }] } },
     good: { certs: [{ hostname: "a.example", daysRemaining: 80 }] },
   },
+  {
+    rule: "probe.domain_expiry",
+    entity: "streamwizard.org",
+    missing: { "the registry didn't answer yet": {} },
+    good: { domains: [{ hostname: "streamwizard.org", daysRemaining: 300 }] },
+  },
 ];
 
 beforeEach(() => {
@@ -514,4 +523,14 @@ test("every rule says what missing data means", () => {
     .filter((rule) => !rule.withoutData)
     .map((rule) => rule.id);
   expect(silentAboutIt.sort()).toEqual(NO_DATA_IS_NORMAL);
+});
+
+test.each([
+  [31, undefined],
+  [29, "warn"],
+  [6, "crit"],
+] as const)("a domain name with %d days left: %p", async (daysRemaining, severity) => {
+  const rule = buildRules().find((r) => r.id === "probe.domain_expiry")!;
+  const breaches = await rule.evaluate(contextOf({ domains: [{ hostname: "streamwizard.org", daysRemaining }] }));
+  expect(breaches[0]?.severity).toBe(severity);
 });

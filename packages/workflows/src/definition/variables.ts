@@ -1,6 +1,6 @@
 import { getStep } from "../catalog/registry";
 import { valueName } from "../catalog/state";
-import { type FieldDef, outputsOf } from "../catalog/types";
+import { type FieldDef, type OutputDef, outputsOf } from "../catalog/types";
 import { WEEKDAY_OPTIONS } from "../schedule/schedule";
 import { GLOBAL_VARIABLES } from "../variables/resolve";
 import { channelValuesIn, type KnownValues, savedValueKind } from "./saved-values";
@@ -35,8 +35,8 @@ export type WorkflowVariable = {
   typed?: boolean;
   /** A fixed set of values (OutputDef.options): pickers offer a dropdown. */
   options?: readonly { value: string; label: string }[];
-  /** A time of day (OutputDef.format): checks offer before and after. */
-  format?: "time";
+  /** A time of day, or a member's roles (OutputDef.format): checks have their own words for it. */
+  format?: OutputDef["format"];
 };
 
 const GLOBAL_LABELS: Record<(typeof GLOBAL_VARIABLES)[number], string> = {

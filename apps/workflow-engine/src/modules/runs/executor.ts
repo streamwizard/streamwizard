@@ -9,6 +9,7 @@ import { stateKeysUsed } from "@repo/workflows/variables/state-paths";
 import { readStateValues } from "@repo/workflows/variables/state-values";
 import { variablesUsed } from "@repo/workflows/definition/validate";
 import { testChanges } from "@repo/workflows/definition/value-update";
+import { eventValues } from "@repo/workflows/events/member-values";
 import { eventAnswerTo, eventChatMessage, eventPerson } from "@repo/workflows/events/person";
 import type { Json } from "@repo/supabase";
 import { branchesOf, END_STEP, findNode, nextNodeId, workedWay } from "@repo/workflows/definition/graph";
@@ -247,7 +248,7 @@ export function createExecutor(deps: ExecutorDeps) {
       });
     };
     const timeZone = workflowTimeZone(definition);
-    const eventScope: TemplateScope = { event: job.event.data, steps: job.outputs, timeZone };
+    const eventScope: TemplateScope = { event: eventValues(job.event), steps: job.outputs, timeZone };
 
     const otherWay = branchesOf(node).some((branch) => branch.kind === "failed");
     /** On without this one's values, the other way when it has one: the steps that need them are skipped. */

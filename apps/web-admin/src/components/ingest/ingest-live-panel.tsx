@@ -2,7 +2,6 @@
 
 import { ArrowDownToLine, ArrowUpFromLine, Radio, Server } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@repo/ui";
-import type { ActiveIngestSignal } from "@repo/metrics";
 import { ActiveSignalsTable } from "@/components/ingest/active-signals-table";
 import { DataList, type DataColumn } from "@/components/shared/data-list";
 import { StatCard } from "@/components/shared/stat-card";
@@ -11,6 +10,7 @@ import { cn, formatBandwidth } from "@/lib/utils";
 import { useBandwidthUnit } from "@/providers/bandwidth-unit-context";
 import { useIngestLive } from "@/providers/ingest-live-context";
 import type { LiveStatus } from "@/lib/monitor/ingest-live-ws";
+import type { LocatedIngestSignal } from "@/lib/nodes/active-signals";
 import type { IngestNodeLive } from "@repo/types/monitor";
 
 // The Live tab of the ingest page: fleet and per-node NIC bandwidth plus
@@ -45,7 +45,7 @@ const NUMBER = "text-right tabular-nums";
 
 interface Props {
   /** Latest polled signals, so the streams list has rows before the socket speaks. Null when they couldn't be read. */
-  initialSignals: ActiveIngestSignal[] | null;
+  initialSignals: LocatedIngestSignal[] | null;
   /** Registry names by node id. */
   nodeNames: Record<string, string>;
 }

@@ -22,7 +22,7 @@ import type { DiscordServices, StreamerServer } from "./services";
  */
 
 /** The servers the streamer's workflows may do things in now. At least one: without any the step ends here. */
-async function ownServers(discord: Pick<DiscordServices, "servers">, userId: string): Promise<StreamerServer[]> {
+export async function ownServers(discord: Pick<DiscordServices, "servers">, userId: string): Promise<StreamerServer[]> {
   const servers = await discord.servers(userId);
   if (servers.length === 0) {
     throw new StepError("The StreamWizard bot isn't active in a Discord server of yours. Check it on your Discord page.", false);

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { ActiveIngestSignal } from "@repo/metrics";
+import type { LocatedIngestSignal } from "@/lib/nodes/active-signals";
 import { ActiveSignalsTable } from "./active-signals-table";
 import { IngestFleetOverview, type IngestNodeFacts } from "./ingest-node-table";
 
@@ -38,7 +38,7 @@ test("the node list shows which version each node runs, blank when it doesn't sa
 });
 
 test("the stream list names our own protocol, not its short code", () => {
-  const signal = (protocol: string): ActiveIngestSignal => ({
+  const signal = (protocol: string): LocatedIngestSignal => ({
     streamKeyId: protocol,
     sessionId: protocol,
     label: protocol,
@@ -46,6 +46,7 @@ test("the stream list names our own protocol, not its short code", () => {
     userId: "4e440000-0000-4000-8000-000000000061",
     kbps: 4000,
     lastSeen: "2027-01-01T00:00:00Z",
+    nodeId: null,
   });
   const html = renderToStaticMarkup(<ActiveSignalsTable initialData={[signal("swl"), signal("srtla")]} nodeNames={{}} />);
   expect(column(html, "Protocol")).toEqual(["StreamWizard Live", "SRTLA"]);

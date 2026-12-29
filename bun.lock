@@ -15,6 +15,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@repo/alerting": "workspace:*",
+        "@repo/metrics": "workspace:*",
         "@repo/schemas": "workspace:*",
         "@repo/sentry": "workspace:*",
         "@repo/work-loop": "workspace:*",
@@ -36,6 +37,7 @@
         "@repo/discord-api": "workspace:*",
         "@repo/discord-bot-client": "workspace:*",
         "@repo/discord-message": "workspace:*",
+        "@repo/metrics": "workspace:*",
         "@repo/posthog": "workspace:*",
         "@repo/schemas": "workspace:*",
         "@repo/sentry": "workspace:*",

@@ -1,6 +1,7 @@
 import type { StepRunRow } from "@repo/supabase/queries/workflows/manage";
 import type { TriggerDef } from "@repo/workflows/catalog/types";
 import type { WorkflowVariable } from "@repo/workflows/definition/variables";
+import { eventValues } from "@repo/workflows/events/member-values";
 import { NeutralEventSchema } from "@repo/workflows/events/types";
 import { readPath } from "@repo/workflows/lib/path";
 import type { OutcomeNote } from "@repo/workflows/outcome-notes";
@@ -15,6 +16,7 @@ export type StepRunLine = { outcome: string; message: string | null; at: string;
 export type StepRunEntry = { runId: string; isTest: boolean; startedAt: string; status: string; lines: StepRunLine[] };
 
 function shown(value: unknown): string {
+  if (Array.isArray(value)) return shown(value.map((item: { name: string }) => item.name).join(", "));
   if (value === null || value === undefined || value === "") return "(empty)";
   if (typeof value === "boolean") return value ? "Yes" : "No";
   return String(value);
@@ -38,7 +40,7 @@ export function toStepRuns(rows: StepRunRow[], step: { nodeId: string; trigger?:
     const base = { runId: row.id, isTest: row.is_test, startedAt: row.started_at, status: row.status };
     if (step.trigger) {
       const event = NeutralEventSchema.safeParse(row.trigger_event);
-      const data = event.success ? (event.data.data as Record<string, unknown>) : {};
+      const data = event.success ? eventValues(event.data, new Date(row.started_at)) : {};
       const flat = Object.fromEntries(step.trigger.outputs.map((o) => [o.key, readPath(data, o.key)]));
       return { ...base, lines: [{ outcome: "ok", message: "Started the run", at: row.started_at, values: values(flat, Object.keys(flat)) }] };
     }

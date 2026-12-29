@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { DiscordIdOrValueSchema, DiscordRoleSchema } from "./discord-fields";
+import { MEMBER_FACT_OUTPUTS } from "./discord-triggers";
 import { twitchLookupViewer } from "./twitch-viewer";
 import { defineAction, type FieldDef, type OutputDef, type StepDef } from "./types";
 
@@ -101,16 +102,19 @@ export const discordLookupMember = defineAction({
   ...COMMON,
   type: "discord.lookup_member",
   category: "Look up",
-  label: "Find a viewer in Discord",
+  label: "Look up someone in Discord",
   icon: "user-search",
-  help: "Find the Discord account of a Twitch viewer. Works when they connected the two and are in your Discord server. Changes nothing.",
-  config: z.object({
-    /** Template that resolves to a Twitch user id. */
-    userId: z.string().trim().min(1).max(200),
-  }),
-  fields: [{ key: "userId", label: "Who", input: "user" }],
-  outputs: [LINKED, { key: "name", label: "Their Discord name", type: "string" }, { key: "id", label: "Their Discord id", type: "string", discordPerson: "Looked-up member", hidden: true }],
-  summary: () => "Find a viewer in Discord",
+  help: "Get someone's roles, how long they are in your Discord server and whether they boost it, as it is at that moment. Changes nothing.",
+  // It only looked up Twitch viewers before, so a step without the choice still does.
+  config: z.object({ ...personShape, personFrom: personShape.personFrom.unwrap().default("twitch") }).superRefine(needsPerson),
+  fields: PERSON_FIELDS,
+  initialConfig: { personFrom: "discord" },
+  outputs: [
+    { ...LINKED, showWhen: { key: "personFrom", in: ["twitch"] } },
+    { key: "name", label: "Their Discord name", type: "string" }, { key: "id", label: "Their Discord id", type: "string", discordPerson: "Looked-up member", hidden: true },
+    ...MEMBER_FACT_OUTPUTS.map((output) => ({ ...output, key: output.key.replace("member.", "") })),
+  ],
+  summary: () => "Look up someone in Discord",
 });
 
 export const discordLookupTwitch = defineAction({

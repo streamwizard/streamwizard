@@ -89,6 +89,10 @@ function world() {
         (c) => [c.id, c],
       ),
     ) as Record<string, ReturnType<typeof channel> & Partial<ReturnType<typeof forum>>>,
+    /** What Discord adds about a member, by their id. */
+    memberDetails: {} as Record<string, Record<string, unknown>>,
+    /** Every question gets a server error. */
+    silent: false,
     /** What the bot may do in a channel, where a test says so. */
     channelPermissions: "0",
     /** What a member may do in a channel, by their id. */
@@ -171,7 +175,7 @@ export function fakeDiscord() {
         server.members[partId] = method === "PUT" ? [...held, deeperId] : held.filter((r) => r !== deeperId);
         return new Response(null, { status: 204 });
       }
-      return Response.json({ roles: held, nick: null, user: { id: partId, username: `user${partId.slice(-1)}`, global_name: `User ${partId.slice(-1)}` } });
+      return Response.json({ roles: held, nick: null, user: { id: partId, username: `user${partId.slice(-1)}`, global_name: `User ${partId.slice(-1)}` }, ...state.memberDetails[partId] });
     }
     throw new Error(`The fake Discord has no answer for ${method} ${path}`);
   }
@@ -186,6 +190,7 @@ export function fakeDiscord() {
       const method = init.method ?? "GET";
       const path = pathname.replace("/api/v10", "");
       const body = init.body === undefined ? {} : (JSON.parse(String(init.body)) as Record<string, unknown>);
+      if (state.silent) return refuse(503, 0);
       if (method === "GET") return answer(method, path, body);
       const trouble = state.troubles.shift();
       if (trouble) return trouble();

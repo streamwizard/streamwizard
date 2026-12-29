@@ -196,7 +196,7 @@ describe("a command that starts a workflow", () => {
     expect((await use("hype", "let's go"))[0]).toMatchObject({ content: "On it! /hype is running.", flags: 64 });
     const about = { workflowId, platform: "discord", command: "hype", name: "user-2", user: null, messageId: null };
     expect(events()).toMatchObject([
-      { type: "command.used", provider: "discord", broadcasterId: channelOf(accountOf(server)), data: { ...about, text: "let's go", server: { id: server }, member: { id: bot.MEMBER_ID } } },
+      { type: "command.used", provider: "discord", broadcasterId: channelOf(accountOf(server)), data: { ...about, text: "let's go", server: { id: server }, member: { id: bot.MEMBER_ID, roles: [], isBoosting: false } } },
     ]);
   });
 

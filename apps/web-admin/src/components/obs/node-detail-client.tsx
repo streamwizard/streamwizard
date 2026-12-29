@@ -18,7 +18,6 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-  Progress,
 } from "@repo/ui";
 import type { ContainerMetrics } from "@repo/obs-node-contract/metrics";
 import type { ObsNode, ObsNodeInstanceOwner } from "@repo/supabase/queries/obs-nodes/nodes";
@@ -30,6 +29,7 @@ import { HostMetricsCharts } from "@/components/obs/metrics-charts";
 import { openViewerWindow } from "@repo/obs-web";
 import { RemoveInstanceDialog } from "@/components/obs/remove-instance-dialog";
 import { DataList, type DataColumn } from "@/components/shared/data-list";
+import { Fact, UsageBar, share } from "@/components/shared/nodes/node-facts";
 import { PageHeader } from "@/components/shared/page/page-header";
 import { formatMb } from "@/lib/format";
 
@@ -59,29 +59,6 @@ function instanceStatusVariant(status: string): BadgeVariant {
   if (status === "creating") return "secondary";
   if (status === "error") return "destructive";
   return "outline";
-}
-
-function UsageBar({ label, value, pct }: { label: string; value: string; pct: number }) {
-  return (
-    <div className="space-y-1">
-      <div className="flex justify-between gap-3 text-xs text-muted-foreground">
-        <span>{label}</span>
-        <span className="tabular-nums">{value}</span>
-      </div>
-      <Progress value={Math.min(100, Math.max(0, pct))} />
-    </div>
-  );
-}
-
-const share = (used: number, total: number) => (total > 0 ? (used / total) * 100 : 0);
-
-function Fact({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="min-w-0">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="font-medium break-words">{children}</dd>
-    </div>
-  );
 }
 
 interface NodeInstanceListProps {

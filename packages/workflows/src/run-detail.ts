@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { OutcomeNoteSchema } from "./outcome-notes";
+import { StepOutputValueSchema } from "./step-outputs";
 
 /**
  * What a step's log row keeps beside its message (`workflow_run_steps.detail`):
@@ -7,10 +8,8 @@ import { OutcomeNoteSchema } from "./outcome-notes";
  * back through the schema, never trusted as stored.
  */
 
-const OutputValue = z.union([z.string().max(1000), z.number(), z.boolean(), z.null()]);
-
 export const StepRunDetailSchema = z.object({
-  outputs: z.record(z.string().max(60), OutputValue).optional(),
+  outputs: z.record(z.string().max(60), StepOutputValueSchema).optional(),
   note: OutcomeNoteSchema.optional(),
 });
 export type StepRunDetail = z.infer<typeof StepRunDetailSchema>;

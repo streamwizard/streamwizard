@@ -1,9 +1,10 @@
 import { Hono, type Context } from "hono";
-import { Status, type Client } from "discord.js";
+import type { Client } from "discord.js";
 import { SERVERS_PATH, VIEWERS_PATH } from "@repo/discord-bot-client/contract";
 import type { ServiceAuth } from "@repo/service-token";
 import { reportError } from "@repo/sentry";
 import { commit } from "@repo/sentry/commit";
+import { isConnected } from "@/lib/gateway-metrics";
 import { serviceTokenAuth } from "./middleware/service-auth";
 import { resolveOwnGuild } from "./middleware/guild";
 import { announcementRoutes } from "./routes/announcements";
@@ -38,12 +39,6 @@ export interface InternalAuthConfig {
   auth: ServiceAuth;
   /** DISCORD_BOT_INTERNAL_SECRET, accepted for our own server until web-admin has moved over (SW-494). */
   legacySecret?: string;
-}
-
-/** isReady() only says that the bot was connected once; a connection that
- * drops later only shows on its shard. */
-function isConnected(client: Client): boolean {
-  return client.isReady() && client.ws.shards.every((shard) => shard.status === Status.Ready);
 }
 
 export function createInternalApp(client: Client, { auth, legacySecret }: InternalAuthConfig) {
