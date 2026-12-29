@@ -58,14 +58,14 @@ Not checked by CI: Biome, dependency-cruiser and knip (not set up), duplicates (
 
 ## What lives in the repo
 
-- **`docs/` holds lasting documentation only:** guides, brand and tone, runbooks. Plans, task prompts, research notes, audit results and one-off HTML go to Confluence or Jira, never the repo.
-- **New files in `docs/` are git-ignored** (`/docs/` in `.gitignore`), so local notes there never get committed by accident; tracked docs stay tracked. A new lasting doc is added on purpose with `git add -f`, and only when it says nothing a public repo shouldn't (the auth walkthrough stays in Confluence, see [auth-and-security.md](auth-and-security.md)).
+- **`docs/` holds lasting documentation only:** guides, brand and tone, runbooks. Plans, task prompts, research notes, audit results and one-off HTML go to Pogress, never the repo.
+- **New files in `docs/` are git-ignored** (`/docs/` in `.gitignore`), so local notes there never get committed by accident; tracked docs stay tracked. A new lasting doc is added on purpose with `git add -f`, and only when it says nothing a public repo shouldn't (the auth walkthrough stays in Pogress, see [auth-and-security.md](auth-and-security.md)).
 - **No scratch files anywhere in the tree:** `CLEANUP.md`, `ISSUES.md`, `notes.md`, test output, screenshots that no doc uses.
 - **The repo root stays small:** config files (`bunfig.toml` included), `.env.example`, `README.md`, `CONTRIBUTING.md`, `ARCHITECTURE.md`, `CHANGELOG.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `LICENSE`, the Cargo files (`Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `rustfmt.toml`, `deny.toml`), and the `apps/`, `packages/`, `crates/`, `mobile/`, `plugins/`, `supabase/`, `infra/`, `tools/`, `scripts/` and `docs/` folders. New root files need a reason.
 
 ## TODOs
 
-- **Every `TODO` or `FIXME` names a Jira ticket:** `// TODO(SW-123): drop the legacy path after OIM #52 ships`. No ticket, no TODO: either do it now or create the ticket.
+- **Every `TODO` or `FIXME` names a ticket:** `// TODO(SW-123): drop the legacy path after OIM #52 ships`. No ticket, no TODO: either do it now or create the ticket.
 - When the ticket closes, its TODOs go too.
 
 ## File size
@@ -103,6 +103,6 @@ Not checked by CI: Biome, dependency-cruiser and knip (not set up), duplicates (
 
 ## Regular audits
 
-- **The whole repo is audited against this rulebook once a month**, with the audit prompt in `~/streamwizard-audits/rulebook-audit-prompt.md`, scheduled as a recurring task. Findings become Jira tickets; rule fixes go into this folder.
+- **The whole repo is audited against this rulebook once a month**, with the audit prompt in `~/streamwizard-audits/rulebook-audit-prompt.md`, scheduled as a recurring task. Findings become tickets in Pogress; rule fixes go into this folder.
 
 **Current state:** `packages/eslint-config` is gone; the three Next apps still lint with their own `eslint.config.mjs` (`eslint-config-next`), and the Bun services and packages have no linter. Biome replaces all of it. `.gitattributes` marks the generated database types. Setting up the missing tools is its own piece of work, with baselines for what's already there.
