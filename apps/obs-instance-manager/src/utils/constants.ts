@@ -25,6 +25,12 @@ export const DISK_MEASURE_INTERVAL_MS = 5 * 60 * 1000;
 // An upload whose next bytes take longer than this is dropped.
 export const MEDIA_UPLOAD_STALL_MS = 60 * 1000;
 
+// Storage (clients/s3-timeouts.ts). Idle: nothing moved for this long, in either
+// direction. It has to outlast a copy of a large file inside storage, and the
+// last bytes of an upload, which the system may still be sending.
+export const S3_CONNECT_TIMEOUT_MS = 10 * 1000;
+export const S3_IDLE_TIMEOUT_MS = 60 * 1000;
+
 // Bun.serve limits (index.ts). Idle: a connection with no traffic for this many
 // seconds is closed, also while the route works on the answer, so it must
 // outlast a slow rest-api call (15 s). Bun's defaults are 10 s and 128 MB.
