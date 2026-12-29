@@ -15,9 +15,10 @@ const linked = (guildIds: string[]): LinkedViewer => ({ discord_user_id: VIEWER,
 const servers = { [ctx.userId]: [MINE, MINE_TOO], other: [THEIRS] };
 
 const twitch = {
-  search: { lookupUser: async (id: string) => ({ id, display_name: "Raider", created_at: new Date(Date.now() - 100 * 86_400_000).toISOString() }) },
+  search: { lookupUser: async (id: string) => ({ id, login: "raider", display_name: "Raider", created_at: new Date(Date.now() - 100 * 86_400_000).toISOString() }) },
   followers: { getFollowInfo: async () => ({ followed_at: new Date(Date.now() - 10 * 86_400_000).toISOString() }) },
   subscriptions: { getViewerSubscriptionTier: async () => "2000" },
+  channels: { getChannelInformation: async () => ({ game_name: "Minecraft" }) },
 };
 
 const inDiscord = (services: StepServices, userId = "{{ event.from.id }}") => lookupMemberHandler.run({ config: discordLookupMember.config.parse({ userId }), scope, ctx, services });
@@ -37,7 +38,7 @@ describe("who somebody is on the other platform", () => {
     expect(await onTwitch(services)).toEqual({
       ok: true,
       message: "Looked up Raider",
-      outputs: { linked: true, id: RAIDER, name: "Raider", accountAge: "3 months, 10 days", accountAgeDays: 100, follows: true, followTime: "10 days", followDays: 10, subTier: "2", isSubscriber: true },
+      outputs: { linked: true, id: RAIDER, name: "Raider", accountAge: "3 months, 10 days", accountAgeDays: 100, follows: true, followTime: "10 days", followDays: 10, subTier: "2", isSubscriber: true, lastGame: "Minecraft", channelLink: "https://twitch.tv/raider" },
     });
   });
 

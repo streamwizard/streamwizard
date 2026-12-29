@@ -97,6 +97,18 @@ describe("workflow templates", () => {
     }
   });
 
+  test("!so tells chat who they are, and explains itself when there's nobody with that name", () => {
+    const { nodes, edges } = getTemplate("shoutout-command")!.build({ overlayItemId: PLAYER });
+    const say = (id: string, who: Record<string, unknown>) => resolveTemplate((nodes.find((node) => node.id === id)!.config as { message: string }).message, { event: {}, steps: { who } });
+    const link = "https://twitch.tv/pia";
+    expect(say("tell", { name: "Pia", lastGame: "Minecraft", channelLink: link })).toBe(`Go check out Pia! | Last seen playing: Minecraft | ${link}`);
+    expect(say("tell", { name: "Pia", lastGame: "", channelLink: link })).toBe(`Go check out Pia! | Last seen playing: nothing yet | ${link}`);
+    expect(edges.filter((edge) => edge.from === "found").map(({ to, kind }) => ({ to, kind }))).toEqual([
+      { to: "tell", kind: "yes" },
+      { to: "help", kind: "no" },
+    ]);
+  });
+
   test("without a player, only the overlay steps need a setting", () => {
     for (const template of WORKFLOW_TEMPLATES.filter((t) => !t.needsDiscordChannel)) {
       const def = template.build({ overlayItemId: null });

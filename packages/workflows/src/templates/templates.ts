@@ -162,6 +162,44 @@ export const hypeCommand: WorkflowTemplate = {
   }),
 };
 
+export const shoutoutCommand: WorkflowTemplate = {
+  slug: "shoutout-command",
+  name: "Shoutout command",
+  description: "You or a mod types !so and a name. The bot tells chat who they are and what they last played, and one of their clips plays on stream.",
+  icon: "hand-heart",
+  needsOverlayPlayer: true,
+  command: { name: "so", who: "moderator", cooldown: { globalSeconds: 0, userSeconds: 0 } },
+  build: (o) => ({
+    schemaVersion: DEFINITION_SCHEMA_VERSION,
+    nodes: [
+      { id: "trigger", type: "command.used", config: {} },
+      { id: "who", type: "twitch.lookup_viewer_name", config: { name: "{{ event.text }}" } },
+      { id: "found", type: "flow.condition", config: { when: { field: "steps.who.name", op: "exists" } } },
+      {
+        id: "tell",
+        type: "command.answer",
+        config: { message: 'Go check out {{ steps.who.name }}! | Last seen playing: {{ steps.who.lastGame | "nothing yet" }} | {{ steps.who.channelLink }}' },
+      },
+      {
+        id: "clip",
+        type: "overlay.play_clip",
+        config: { ...player(o), channelId: "{{ steps.who.id }}", caption: "Go check out {{ steps.who.name }}!" },
+      },
+      // Last: when it's too soon for another one, this step waits a few minutes.
+      { id: "shoutout", type: "twitch.shoutout", config: { userId: "{{ steps.who.id }}" } },
+      { id: "help", type: "command.answer", config: { message: "I can't find that channel | How to use: !so <name> | Example: !so twitch" } },
+    ],
+    edges: [
+      { from: "trigger", to: "who", kind: "next" },
+      { from: "who", to: "found", kind: "next" },
+      { from: "found", to: "tell", kind: "yes" },
+      { from: "found", to: "help", kind: "no" },
+      { from: "tell", to: "clip", kind: "next" },
+      { from: "clip", to: "shoutout", kind: "next" },
+    ],
+  }),
+};
+
 export const deathCounter: WorkflowTemplate = {
   slug: "death-counter",
   name: "Death counter",
@@ -218,6 +256,7 @@ export const STREAM_TEMPLATES: readonly WorkflowTemplate[] = [
   channelPointClip,
   channelPointSound,
   hypeCommand,
+  shoutoutCommand,
   deathCounter,
   checkIn,
 ];
