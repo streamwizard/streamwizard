@@ -37,6 +37,8 @@ export interface RegistryNode {
   createdAt: string;
   apiUrl?: string | null;
   tailscaleIp?: string | null;
+  /** Speed of an ingest node's network card. Null when nobody set it. */
+  nicCapacityMbps?: number | null;
 }
 
 export interface LiveIngestSession {

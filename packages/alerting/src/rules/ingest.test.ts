@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import type { AlertState } from "@repo/supabase/queries/alerts/alerts";
 import type { AlertRule, EnvContext, Registry, RuleOverrides } from "../types";
 
@@ -30,6 +30,7 @@ const { computeTransitions } = await import("../state");
 const NODE = "11111111-1111-4111-8111-111111111111";
 const NOW = new Date("2026-12-02T03:00:00Z");
 let maintenance = false;
+let nicCapacityMbps: number | null = null;
 /** A pass of the engine: the rules of one pass get the same context. */
 const pass = (now = NOW) =>
   ({
@@ -37,7 +38,7 @@ const pass = (now = NOW) =>
     now,
     supabase: {},
     registry: {
-      ingestNodes: [{ id: NODE, name: "ingest-1", status: "linked", maintenance, createdAt: "" }],
+      ingestNodes: [{ id: NODE, name: "ingest-1", status: "linked", maintenance, nicCapacityMbps, createdAt: "" }],
       liveIngestSessions: [],
     } as Partial<Registry>,
     probeResults: new Map(),
@@ -176,6 +177,23 @@ describe("the clocks of a node's phones", () => {
 
   test("a node that goes silent in the first seconds of a stream: quiet", async () => {
     expect(await play("ingest.clock_drift", [{ at: 10, ppm: 954 }], 900)).toEqual([]);
+  });
+});
+
+describe("a node's bandwidth", () => {
+  afterEach(() => void (nicCapacityMbps = null));
+  // 900 Mbps in and out together.
+  const busy = () => host({ rx_bytes_per_sec: "62500000", tx_bytes_per_sec: "50000000" });
+
+  test("counts with the speed that was set for the node, else with 1000 Mbps", async () => {
+    busy();
+    expect(await verdict("ingest.bandwidth")).toBe("warn");
+    nicCapacityMbps = 10_000;
+    busy();
+    expect(await verdict("ingest.bandwidth")).toBe("quiet");
+    nicCapacityMbps = 100;
+    host({ rx_bytes_per_sec: "11000000", tx_bytes_per_sec: "0" });
+    expect((await rule("ingest.bandwidth").evaluate(pass()))[0]).toMatchObject({ value: 88, message: expect.stringContaining("88.0% of its network speed") });
   });
 });
 
