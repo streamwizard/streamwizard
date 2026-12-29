@@ -5,12 +5,15 @@ import {
   type DiscordClipRule,
   deleteClipRule,
   failClipPost,
+  getClipOf,
   listActiveClipRules,
   listClipsShortOfViews,
   listClipsToPost,
   listPostedClips,
   markClipPosted,
   openClipPost,
+  pickBestClip,
+  searchClips,
   takeBackClipPost,
   updateClipRule,
 } from "./clips";
@@ -229,5 +232,35 @@ describe("posts", () => {
       ["a", "m-a", "First"],
     ]);
     expect(ids(await listPostedClips(client, "one", 1))).toEqual(["b"]);
+  });
+});
+
+describe("finding a clip to share", () => {
+  const { client } = createServerTestClient({
+    clips: [
+      clip("few", OLD, { title: "A fall", view_count: 1 }),
+      clip("many", OLD, { title: "The FALL", view_count: 90 }),
+      clip("percent", OLD, { title: "100% done", view_count: 50 }),
+      clip("bens", OLD, { title: "Fall of Ben", view_count: 999, user_id: "ben" }),
+    ],
+  });
+
+  it("searches the titles of one account, most viewed first", async () => {
+    expect(ids(await searchClips(client, "ann", "fall"))).toEqual(["many", "few"]);
+    expect(ids(await searchClips(client, "ann", "0%"))).toEqual(["percent"]);
+    expect(ids(await searchClips(client, "ann", "a%l"))).toEqual([]);
+    expect(ids(await searchClips(client, "ann", ""))).toEqual(["many", "percent", "few"]);
+  });
+
+  it("takes a random one of that account, and none when there are none", async () => {
+    const picked = new Set<string>();
+    for (let i = 0; i < 100; i++) picked.add((await pickBestClip(client, "ann"))!.twitch_clip_id);
+    expect([...picked].sort()).toEqual(["few", "many", "percent"]);
+    expect(await pickBestClip(client, "nobody")).toBeNull();
+  });
+
+  it("gives a clip by its id only to its own account", async () => {
+    expect((await getClipOf(client, "ann", "few"))?.title).toBe("A fall");
+    expect(await getClipOf(client, "ann", "bens")).toBeNull();
   });
 });

@@ -392,10 +392,10 @@ export const useCommand = (guildId: string | null, name: string, options: Json[]
   gateway("INTERACTION_CREATE", interactionPayload(guildId, InteractionType.ApplicationCommand, { id: "1", name, type: ApplicationCommandType.ChatInput, options }, patch));
 
 /** Discord asks for suggestions while somebody types a command. */
-export const typeCommand = (guildId: string | null, name: string, option: string): void =>
+export const typeCommand = (guildId: string | null, name: string, option: string, value = ""): void =>
   gateway(
     "INTERACTION_CREATE",
-    interactionPayload(guildId, InteractionType.ApplicationCommandAutocomplete, { id: "1", name, type: ApplicationCommandType.ChatInput, options: [{ name: option, type: 3, value: "", focused: true }] }),
+    interactionPayload(guildId, InteractionType.ApplicationCommandAutocomplete, { id: "1", name, type: ApplicationCommandType.ChatInput, options: [{ name: option, type: 3, value, focused: true }] }),
   );
 
 /** Somebody picks an entry of the right-click menu on a message. */

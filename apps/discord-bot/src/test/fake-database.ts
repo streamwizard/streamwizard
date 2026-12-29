@@ -39,6 +39,7 @@ const OPERATORS: Record<string, (actual: unknown, wanted: string) => boolean> = 
   gt: (actual, wanted) => actual != null && String(actual) > wanted,
   gte: (actual, wanted) => actual != null && String(actual) >= wanted,
   lt: (actual, wanted) => actual != null && String(actual) < wanted,
+  ilike: (actual, wanted) => actual != null && String(actual).toLowerCase().includes(wanted.replace(/^%|%$/g, "").replace(/\\(.)/g, "$1").toLowerCase()),
   lte: (actual, wanted) => actual != null && String(actual) <= wanted,
 };
 

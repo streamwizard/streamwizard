@@ -184,6 +184,13 @@ export function createServerTestClient(tables: Partial<Record<TableName, TestRow
       },
       eq: (column: string, value: unknown) => where((row) => read(row, column) === value),
       neq: (column: string, value: unknown) => where((row) => read(row, column) !== value),
+      // Only a text anywhere in the column: `%text%`, with \ before a % or _ of the text itself.
+      ilike: (column: string, pattern: string) => {
+        const [, text] = /^%((?:[^%_\\]|\\.)*)%$/s.exec(pattern) ?? [];
+        if (text === undefined) throw new Error(`ilike() pattern not supported: ${pattern}`);
+        const wanted = text.replace(/\\(.)/gs, "$1").toLowerCase();
+        return where((row) => String(read(row, column) ?? "").toLowerCase().includes(wanted));
+      },
       match: (values: TestRow) => where((row) => Object.entries(values).every(([column, value]) => row[column] === value)),
       is: (column: string, value: null) => where((row) => (read(row, column) ?? null) === value),
       not: (column: string, _operator: "is", value: null) => where((row) => (read(row, column) ?? null) !== value),
