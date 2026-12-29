@@ -12,7 +12,8 @@ const DESCRIPTION_MAX = 100;
 
 /** The option that takes the text someone types with the command. */
 export const COMMAND_TEXT_OPTION = "text";
-export const DEFAULT_REPLY = "Got it.";
+/** What the bot says at once, when nobody wrote a text for it. It can't say "done": the workflow only starts now. */
+export const defaultReply = (commandName: string): string => `On it! /${commandName} is running.`;
 
 /**
  * The bot's own slash commands. A workflow can't take one of these names, in
@@ -84,8 +85,8 @@ export const commandShape = {
 type CommandSettings = { commandName: string; description: string; takesText: "no" | "optional" | "required"; textHint: string };
 
 /** What the bot says back at once, seen only by who used the command. */
-export function commandReply(config: { reply: string }): string {
-  return config.reply || DEFAULT_REPLY;
+export function commandReply(config: { commandName: string; reply: string }): string {
+  return config.reply || defaultReply(config.commandName);
 }
 
 export type DiscordCommandBody = {

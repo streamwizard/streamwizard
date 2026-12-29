@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { DEFAULT_REPLY, RESERVED_COMMAND_NAMES } from "@repo/workflows/catalog/discord-command";
+import { defaultReply, RESERVED_COMMAND_NAMES } from "@repo/workflows/catalog/discord-command";
 import * as bot from "@/test/fake-bot";
 import { outage, rowsOf } from "@/test/fake-database";
 import { accountOf, addServer, addWorkflow, channelOf, command, events, limitCommands, person, queued, redis, save } from "./test-support";
@@ -16,6 +16,7 @@ const { resetLimits } = await import("./limits");
 startWorkflows(client);
 
 const COMMAND = "discord.command_used";
+const ON_IT = defaultReply("vote");
 let server: string;
 
 beforeEach(() => {
@@ -157,7 +158,7 @@ describe("somebody uses a command", () => {
     addWorkflow(server, COMMAND, command("vote"));
     await saved();
     await use("vote");
-    expect(bot.answers()).toEqual([DEFAULT_REPLY]);
+    expect(bot.answers()).toEqual([ON_IT]);
   });
 
   test("a workflow that was just switched off says so, and nothing starts", async () => {
@@ -185,7 +186,7 @@ describe("somebody uses a command", () => {
     await names();
     outage.of = (name) => name === "workflow_triggers";
     await use("vote");
-    expect(bot.answers()).toEqual([DEFAULT_REPLY]);
+    expect(bot.answers()).toEqual([ON_IT]);
     expect(queued).toHaveLength(1);
   });
 
@@ -195,7 +196,7 @@ describe("somebody uses a command", () => {
     for (let i = 0; i < 25; i++) bot.useCommand(server, "vote");
     await bot.settle();
     expect(queued).toHaveLength(20);
-    expect(bot.answers().filter((answer) => answer === DEFAULT_REPLY)).toHaveLength(20);
+    expect(bot.answers().filter((answer) => answer === ON_IT)).toHaveLength(20);
     expect(bot.answers().filter((answer) => answer.startsWith("That's a lot"))).toHaveLength(5);
   });
 });
@@ -210,7 +211,7 @@ describe("when the queue doesn't take it", () => {
     redis.is = "away";
     await use("vote");
     expect(bot.sent.map(({ method, body }) => [method, (body as { data?: { content: string }; content?: string }).data?.content ?? (body as { content?: string }).content])).toEqual([
-      ["POST", DEFAULT_REPLY],
+      ["POST", ON_IT],
       ["POST", TRY_LATER],
     ]);
   });
@@ -219,7 +220,7 @@ describe("when the queue doesn't take it", () => {
     redis.is = "stuck";
     await use("vote");
     await use("vote", undefined, { member: { ...bot.memberPayload(server, bot.OTHER_ID), permissions: "0" } });
-    expect(bot.answers()).toEqual([DEFAULT_REPLY, DEFAULT_REPLY]);
+    expect(bot.answers()).toEqual([ON_IT, ON_IT]);
   });
 
   test("a crowd gets its answers, and the queue a part of it", async () => {
@@ -228,7 +229,7 @@ describe("when the queue doesn't take it", () => {
       bot.useCommand(server, "vote", [], { member: { ...bot.memberPayload(server, person(i)), permissions: "0" } });
     }
     await bot.settle();
-    expect(bot.answers().filter((answer) => answer === DEFAULT_REPLY)).toHaveLength(300);
+    expect(bot.answers().filter((answer) => answer === ON_IT)).toHaveLength(300);
     expect(bot.answers().filter((answer) => answer === TRY_LATER)).toHaveLength(700);
     expect(events()).toHaveLength(300);
     // One answer each: a second message counts for how much the whole bot may send.
@@ -269,7 +270,7 @@ test("an error says to try again and is reported", async () => {
   let asked = 0;
   bot.discordAnswers.with = (_method, path) => (path.startsWith("/interactions/") && ++asked === 1 ? Response.json({ code: 0, message: "broken" }, { status: 400 }) : null);
   await use("vote");
-  expect(bot.answers()).toEqual([DEFAULT_REPLY, TRY_AGAIN]);
+  expect(bot.answers()).toEqual([ON_IT, TRY_AGAIN]);
   expect(queued).toEqual([]);
   expect(bot.reported.map(({ area }) => area)).toEqual(["discord-bot commands: streamer"]);
 });

@@ -77,6 +77,6 @@ describe("ready-made commands", () => {
       return nodes.find((node) => node.id === edges.find((edge) => edge.from === "choose" && edge.kind === kind)?.to)?.type;
     };
     expect(["add !a hi", "Edit !a hi", "REMOVE !a"].map(goesTo)).toEqual(["command.add", "command.edit", "command.remove"]);
-    for (const text of ["", "add", "add !a", "edit !a", "remove", "rename !a hi"]) expect({ text, to: goesTo(text) }).toEqual({ text, to: "twitch.send_chat" });
+    for (const text of ["", "add", "add !a", "edit !a", "remove", "rename !a hi"]) expect({ text, to: goesTo(text) }).toEqual({ text, to: "command.answer" });
   });
 });

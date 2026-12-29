@@ -1,0 +1,112 @@
+---
+title: "What can start a workflow and what it can do"
+description: "The triggers and steps in StreamWizard workflows, from raids and chat commands to polls, overlays and Discord."
+---
+
+Every workflow has one trigger, which starts it, and then steps. The editor
+groups them like the headings below. Use the search box to find one.
+
+You only see what your account can use. The **Discord** steps and triggers need
+the Discord bot, which is invite only, except **Post to Discord**. **Camera** and
+**Cloud OBS** need [Cloud OBS](/irl/cloud-obs).
+
+## What can start it
+
+| Group | Examples |
+|-------|----------|
+| **Time** | **On a schedule**, on the days and time you pick, in your timezone |
+| **Commands** | **Someone uses my command**. See [chat commands](/workflows/chat-commands) |
+| **Twitch** | **Someone raids me**, **Someone follows me**, **Someone subscribes**, **Someone cheers bits**, **A hype train starts**, **I go live**, **Someone redeems a reward**, **AutoMod holds a message** |
+| **Discord** | **Someone joins my Discord**, **Someone gets a role**, **Someone presses a button** |
+| **Camera** | **Camera connected**, **Connection lost**, **Connection back**, **Bitrate low** |
+
+## What it can do
+
+### Logic
+
+Steps that decide what happens next.
+
+- **Only if**: go on one way for yes and another for no.
+- **Choose a path** and **Random split**: several ways to go.
+- **Wait**: pause, up to 24 hours.
+- **Wait for something**: go on when a follow, cheer, chat message or other event
+  happens, or when the time runs out.
+- **End**: stop here.
+
+### Twitch
+
+| Part | Examples |
+|------|----------|
+| Chat | **Send chat message**, **Send announcement**, **Give a shoutout**, **Whisper a viewer** |
+| Stream | **Create a clip**, **Add stream marker**, **Change stream info**, **Start a raid** |
+| Moderation | **Time out a viewer**, **Ban or unban a viewer**, **Change a chat mode**, **Shield mode** |
+| Polls and predictions | **Start a poll**, **Start a prediction** |
+| Rewards | **Turn a reward on or off**, **Create a reward**, **Complete or refund the redemption** |
+| Ads and schedule | **Run an ad**, **Snooze the next ad**, **Add a stream to my schedule** |
+| Look up | **Look up a viewer**, **Pick a random chatter**, **Look up my stream** |
+
+A later step can use what a look-up finds. Type **@** in its text.
+
+### Discord
+
+**Post to Discord** posts through a webhook you make in your own server, under
+**Server settings → Integrations → Webhooks**. With the Discord bot you also get
+steps like **Send a Discord message**, **Give a Discord role** and **Add a
+Discord event**.
+
+<Warning>
+A webhook URL works like a password. Anyone who has it can post in that channel,
+so never show it on stream.
+</Warning>
+
+### StreamWizard
+
+These show things in your overlay.
+
+- **Play a clip in my overlay**, **Play a video in my overlay**, **Play a sound
+  in my overlay** and **Show text or an image in my overlay** use a **Workflow
+  player** widget.
+- **Show or hide an element**, **Change a text** and **Control a timer** change
+  things already in your overlay. A change stays until something changes it again.
+
+### Cloud OBS
+
+**Switch scene** and **Show or hide a source**. Type the names exactly as they
+are in Cloud OBS.
+
+### Saved values
+
+**Update a value**, **Get a value**, **Get the top viewers** and more. See
+[saved values](/workflows/saved-values).
+
+### Commands
+
+**Add a command**, **Change a command** and **Remove a command**.
+
+## When a step fails
+
+Select a step, open **More options** and set **If this step fails**:
+
+- **Stop the workflow**: the default. The steps after it don't run.
+- **Go on with the next step**
+- **Go another way**: add steps under **It didn't work**.
+
+## What some steps need
+
+- Stream markers need you to be live with VODs on. Clips need you to be live.
+- Polls and predictions need Twitch Affiliate or Partner.
+- StreamWizard can only change, complete or refund rewards that it made. Make one
+  with **New reward**.
+- Some steps need one more Twitch permission. The editor shows **Reconnect
+  Twitch** when they do.
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Make your first workflow" icon="play" href="/workflows/overview">
+    Build, test and switch one on.
+  </Card>
+  <Card title="Workflow history" icon="clock" href="/workflows/history">
+    See what ran and why something didn't.
+  </Card>
+</CardGroup>

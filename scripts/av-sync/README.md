@@ -70,8 +70,8 @@ of an OBS recording). Usage is in the file header.
 ## SRT sender into the plugin (SWIRL-165)
 
 `windows-av-sync-test.sh --srt-sender` streams the coded sync video from
-ffmpeg over SRT (MPEG-TS, ffmpeg's muxer defaults) into the plugin test
-stack's SRT input and records the plugin source (left, track 1) next to an
+ffmpeg over SRT (MPEG-TS, ffmpeg's muxer defaults) into an SRT input on
+127.0.0.1 and records the plugin source (left, track 1) next to an
 SRT Media Source (right, track 2) of the same feed. Besides `analyze.py` it
 runs `freezes.py` and `glass-to-glass.py` (plugin half - Media Source half)
 on the halves and prints one summary (`av-sync-srt-report.py`).
@@ -93,8 +93,15 @@ SWL_SYNC_SRT_VIDEO_HOLE=40+10 scripts/obs-plugin/windows-av-sync-test.sh --srt-s
 SWL_SRT_INPUT_PUBLISH_IP=<PC LAN IP> scripts/obs-plugin/windows-av-sync-test.sh --srt-app
 ```
 
-The stack's SRT input is off unless `SWL_PLUGIN_TEST_SRT_INPUT=1`; the
-harness sets it. Senders are authorized at the local rest-api stand-in
+Where the SRT input runs depends on `SWL_SYNC_SRT_INGEST`:
+
+- `wsl` (default for `--srt-sender`): an ingest process of the script in WSL,
+  on ports 7150-7190. No Docker and no Supabase.
+- `docker` (by setting it, and always for `--srt-app`, because a phone cannot
+  reach a UDP port in WSL): the plugin test stack. Its SRT input is off unless
+  `SWL_PLUGIN_TEST_SRT_INPUT=1`; the harness sets it.
+
+In both modes senders are authorized at the local rest-api stand-in
 (`scripts/obs-plugin/control-standin.py`); its node key and the stream key are
 generated per run into `infra/docker/plugin-test/.secrets/` (0600) and never
 printed. Options are listed in the script header.
@@ -125,6 +132,10 @@ variable of `windows-av-sync-test.sh` passes through (`BUILD_DIR`,
 `~/.cache/swl-av-sync/scenarios/<time>/<scenario>/` (recording, `test.log`,
 `events.log`, `obs.log`, `windows.json`, `windows/<half>-pairs.csv` in
 recording time, `result.json`, `check.txt`) and `summary.txt`.
+
+With `--rig` (or `--rig-id <id>`) the same scenarios run in a test rig:
+`run-scenarios.sh` then calls `rig-av-sync-test.sh`, the fake phone version of
+the Windows test with a headless OBS inside the rig. It needs no locks.
 
 The pieces:
 

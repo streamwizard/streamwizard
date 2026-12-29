@@ -67,6 +67,12 @@ export function eventText(event: NeutralEvent): string {
   }
 }
 
+/** Where the answer to a command goes: Twitch chat, or that one use of a slash command. Null for an event that isn't a command. */
+export function eventAnswerTo(event: NeutralEvent): { platform: "twitch" } | { platform: "discord"; eventId: string } | null {
+  if (event.type !== "command.used") return null;
+  return event.data.platform === "discord" ? { platform: "discord", eventId: event.id } : { platform: "twitch" };
+}
+
 /** The message in Twitch chat behind an event, typed as itself or as a command. What the streamer's own steps say in chat comes back as one. */
 export function eventChatMessage(event: NeutralEvent): { id: string; chatterId: string } | null {
   if (event.type === "stream.chat_message") return { id: event.data.messageId, chatterId: event.data.user.id };

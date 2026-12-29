@@ -1,0 +1,143 @@
+---
+title: "Make your first workflow"
+description: "Let StreamWizard thank a raider, celebrate a cheer or answer a chat command by itself."
+---
+
+A workflow is a list of things StreamWizard does when something happens. One
+thing starts it, like a raid or a chat command, and then its steps run in order.
+You find them under **Automation → Workflows** in your dashboard.
+
+## Before you start
+
+- You're signed in to StreamWizard with Twitch.
+- For steps that show or play something on stream, you have an
+  [overlay in OBS](/overlays/quickstart).
+
+## Make a workflow
+
+The fastest way is a ready-made one. On an empty page, look under
+**Pick your first one**. Later, use **Add a ready-made one**.
+
+<Steps>
+  <Step title="Open Workflows">
+    Select **Automation → Workflows** in the menu.
+  </Step>
+  <Step title="Pick a start">
+    Select a ready-made one, like **Thank raiders**. To start from nothing,
+    select **New workflow** and choose under **What should start it?**
+  </Step>
+  <Step title="Add steps">
+    Select a **+** on the canvas, then pick a step from the list on the right.
+    You can also drag a step onto a **+**.
+  </Step>
+  <Step title="Fill in each step">
+    Select a step to change its settings. In a text, type **@** to add a value,
+    like the viewer's name.
+  </Step>
+  <Step title="Save">
+    Give the workflow a name at the top, then select **Save**.
+  </Step>
+  <Step title="Try it">
+    Select **Try it**, check the sample values and select **Run**.
+
+    <Warning>
+    A test really does things. Chat messages are sent and tagged **[test]**, and
+    a step like a ban or an ad really happens.
+    </Warning>
+  </Step>
+  <Step title="Switch it on">
+    Flip the switch at the top to **On**. A new workflow starts off.
+  </Step>
+</Steps>
+
+## Test it safely
+
+**Try it** runs your workflow now, with you as the viewer. You can change the
+sample values first, for example to type another Twitch name. It also works
+while the workflow is off.
+
+If you have unsaved changes, or a step does something to a viewer or your
+channel, StreamWizard asks before it runs. In a test, nobody gets a ping in
+Discord, your saved values and commands stay as they are, and a few steps are
+left out, like a shoutout or clearing chat.
+
+## Ready-made workflows
+
+| Name | What it does |
+|------|--------------|
+| **Thank raiders** | Thanks them in chat, gives a shoutout and plays their clip |
+| **Welcome new subs** | Says welcome in chat for a sub or resub |
+| **Celebrate big cheers** | An announcement and an overlay moment for 500 Bits or more |
+| **Channel point clip** | Makes a clip when someone redeems a reward |
+| **Channel point sound** | Plays a sound you pick from your media |
+| **Hype command** | Answers **!hype** |
+| **Death counter** | Mods type **!death** and the count goes up |
+| **Viewer check-in** | Viewers type **!checkin** to count their visits |
+
+Check each one before you switch it on. Some need something from you, like a
+sound, or a **Workflow player** to show things in.
+
+## Show things on stream
+
+Steps like **Play a clip in my overlay** need a **Workflow player** widget. It
+stays empty until a workflow sends it something. In the step, under **Where
+should it play?**, pick your player or select **New Workflow player**. You can
+also add the widget in the [overlay editor](/overlays/editor).
+
+## Use a workflow another streamer made
+
+Select **Workflow library**, pick one to see what it does, then select **Use this
+workflow**. You get your own copy, switched off. Pick your own channels, rewards
+and overlays in it before you switch it on.
+
+## Share your workflow
+
+<Steps>
+  <Step title="Open the menu">
+    On the Workflows page, open the menu of your workflow and select **Share**.
+  </Step>
+  <Step title="Describe it">
+    Fill in **Name** and **What does it do?** Switch **Show my Twitch name** on
+    if you want credit.
+  </Step>
+  <Step title="Send it">
+    Select **Send for review**. StreamWizard looks at every workflow before it
+    appears in the library.
+  </Step>
+</Steps>
+
+<Warning>
+Everyone can read everything you share, your texts included. Read them before you
+send it. Account things like your channels, rewards and overlays are left out.
+</Warning>
+
+To remove it, open **Share** again and select **Take it out of the library**.
+Copies that others made keep working.
+
+## If it doesn't work
+
+<AccordionGroup>
+  <Accordion title="The workflow won't switch on">
+    A step isn't finished, or needs a Twitch permission. Fill in the steps marked
+    in red. If you see **Reconnect Twitch**, select it and approve.
+  </Accordion>
+  <Accordion title="I can't make a new workflow">
+    Your list is full. Delete one to make room, or see
+    [limits](/workflows/history#limits).
+  </Accordion>
+  <Accordion title="It's on, but nothing happens">
+    Open **History** in the workflow. It shows what ran and why something was
+    skipped. See [workflow history](/workflows/history).
+  </Accordion>
+</AccordionGroup>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Triggers and steps" icon="list" href="/workflows/triggers-and-steps">
+    Everything that can start a workflow, and what it can do.
+  </Card>
+  <Card title="Saved values" icon="hash" href="/workflows/saved-values">
+    Keep a death counter or points per viewer.
+  </Card>
+</CardGroup>

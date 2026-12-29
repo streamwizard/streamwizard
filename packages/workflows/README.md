@@ -13,6 +13,8 @@ save them, and by the services that hand in events. Pure TypeScript: no database
 | `@repo/workflows/catalog/registry` | `getStep`, `listSteps`, `triggersForEvent`: every trigger, condition and action |
 | `@repo/workflows/catalog/types` | `TriggerDef`, `ConditionDef`, `ActionDef`, field and output definitions |
 | `@repo/workflows/catalog/twitch`, `/catalog/flow`, `/catalog/overlay` | The Twitch triggers and actions; the flow steps ("Only if", "Choose a path", wait, end, no-op); the Workflow player actions |
+| `@repo/workflows/catalog/obs`, `/catalog/camera`, `/catalog/state` | The Cloud OBS actions; the camera triggers (connected, lost, back, low bitrate); the saved channel and viewer values |
+| `@repo/workflows/catalog/command`, `/catalog/schedule` | The "Someone uses my command" trigger, with "Answer the command" and the steps that change commands; the "On a schedule" trigger |
 | `@repo/workflows/catalog/discord` | "Post to Discord" through the streamer's own webhook, and the embed schema the bot's messages share |
 | `@repo/workflows/catalog/discord-triggers`, `/discord-messages`, `/discord-members` | The steps that use our bot in the streamer's Discord server |
 | `@repo/workflows/catalog/discord-command` | A workflow's slash command: name rules and reserved names, the body the bot registers (`toDiscordCommand`), `commandProblem` for the limit and doubles |
@@ -31,6 +33,8 @@ save them, and by the services that hand in events. Pure TypeScript: no database
 | `@repo/workflows/events/types` | The provider-neutral event envelope (`NeutralEvent`) |
 | `@repo/workflows/events/describe` | `describeEvent`: one plain-words line per event, for run history |
 | `@repo/workflows/events/twitch` | `mapTwitchEvent`: EventSub notification → `NeutralEvent` |
+| `@repo/workflows/events/command` | The `NeutralEvent` of a used command |
+| `@repo/workflows/schedule/schedule` | The settings of "On a schedule" and whether one is due, in the streamer's timezone |
 | `@repo/workflows/events/discord` | Builds the `NeutralEvent`s of a streamer's Discord server, each with its fixed id |
 | `@repo/workflows/events/person` | Who did it: `eventPerson` (Twitch), `eventMember` (Discord), `eventActor` (on the event's own platform) |
 | `@repo/workflows/waits/waits` | "Wait for something": `waitMatchFor` (what a waiting run matches on), `waitMatches`, `waitValues` |
@@ -38,6 +42,10 @@ save them, and by the services that hand in events. Pure TypeScript: no database
 | `@repo/workflows/conditions/paths` | "Choose a path": `PathsSchema`, `choosePath` (first match from the top, else Otherwise), `MAX_PATHS` |
 | `@repo/workflows/variables/resolve` | `{{ event.user.name }}` templates: `resolveTemplate`, `templatePaths` |
 | `@repo/workflows/library/shared-content`, `/library/outline` | A workflow for the public library: `makeShared` takes the maker's own things out, `copyShared` makes someone's own copy, `outlineOf` puts every step in plain words |
+| `@repo/workflows/try-it`, `/try-it-preview` | The fields of "Try it", and what a test will really do |
+| `@repo/workflows/run-detail`, `/outcome-notes` | What a step's log row keeps, and the longer explanations of a skipped or failed step |
+| `@repo/workflows/command-answer` | The Redis key and shape of where a slash command can be answered, which the Discord bot keeps and the engine reads |
+| `@repo/workflows/sent-chat` | The Redis key for chat our own accounts sent, so a retry doesn't send it twice |
 | `@repo/workflows/queues` | Queue names, job schemas and deterministic job ids shared by the producers and the engine |
 
 ## Rules

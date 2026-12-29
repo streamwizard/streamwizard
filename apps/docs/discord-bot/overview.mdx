@@ -1,0 +1,108 @@
+---
+title: "Add the Discord bot to your server"
+description: "Put the StreamWizard bot in your own Discord server for go-live alerts, roles, welcome messages, tickets and voice channels. Invite only."
+---
+
+The StreamWizard Discord bot can run in your own Discord server: go-live alerts,
+clip posts, Twitch roles, welcome messages, tickets and voice channels. You set
+it all up on the **Discord bot** page of your dashboard.
+
+<Note>
+The Discord bot is free and invite only. Without an invite there's nothing to set
+up, and you won't see **Discord bot** in the sidebar.
+</Note>
+
+This page is about your own server. For StreamWizard's community server, see
+[our Discord](/discord).
+
+## Before you start
+
+- Your account has an invite for the Discord bot. We add it for you, and you
+  don't get a message when we do.
+- You have the **Manage Server** permission in the Discord server.
+- [Twitch is connected](/account/integrations) to your StreamWizard account, for
+  the features that use your channel.
+
+## Add the bot
+
+<Steps>
+  <Step title="Open the Discord bot page">
+    Open **Discord bot** in the sidebar.
+  </Step>
+  <Step title="Add it to a server">
+    Select **Add to server** and pick your server at Discord.
+  </Step>
+  <Step title="Approve the permissions">
+    The bot asks to be an administrator, so everything works right away.
+  </Step>
+  <Step title="Set up a feature">
+    Select your server, then **Set up** on the feature you want. Each feature has
+    its own on/off switch. A change can take up to a minute to reach Discord.
+  </Step>
+</Steps>
+
+Your plan sets how many servers, alerts, rules and panels you can have. The
+dashboard shows how many you have used.
+
+## What the bot can do
+
+| In the sidebar | What it does |
+| --- | --- |
+| **New member** | [Join message, rules and a role for new members](/discord-bot/roles-and-welcome) |
+| **Twitch** | [Stream schedule, go-live alerts, clips and stream recap](/discord-bot/posts), [live role and Twitch roles](/discord-bot/roles-and-welcome) |
+| **Messages** | [Messages you write yourself](/discord-bot/posts) |
+| **Tickets** | [Private channels between a member and your team](/discord-bot/tickets) |
+| **Voice channels** | [Channels your members make themselves](/discord-bot/voice) |
+| **Statistics** and **Invites** | [Numbers in channel names and invite tracking](/discord-bot/stats-and-invites) |
+
+Your server also gets the slash commands `/clear`, `/permissions` and `/ping`,
+plus your chat commands and workflow commands.
+
+## Permissions
+
+The bot asks to be **Administrator**. It also asks for these by name, so it keeps
+working if you turn Administrator off:
+
+- View Channels, Read Message History, Manage Messages, Pin Messages
+- Send Messages, Send Messages in Threads, Embed Links, Attach Files
+- Create Public Threads, Manage Threads, Mention @everyone, @here, and All Roles
+- Manage Roles, Manage Channels, Manage Server
+- Connect, Move Members, Create Invite, Create Events
+
+Two things to know:
+
+- The bot can only give a role that sits **below** its own role. Drag the bot's
+  role higher in your Discord server settings if needed.
+- Without Administrator, the bot may not see your private channels, so they are
+  missing from the lists. Select **Make it administrator** on your server's page,
+  or let the bot into those channels in Discord.
+
+## Remove the bot or delete your data
+
+Open **Danger zone** for your server.
+
+| Button | What happens |
+| --- | --- |
+| **Remove the bot** | The bot takes back the roles it gave and leaves. We keep your settings for 30 days, in case you add it again. |
+| **Delete everything** | Everything we saved about the server is deleted: settings, messages, tickets with their files, invite records and the list of viewers who connected there. |
+
+<Warning>
+**Delete everything** can't be undone. What the bot posted stays in Discord. Your
+workflows stay, and so does each viewer's own Twitch connection.
+</Warning>
+
+The same 30 days apply if somebody kicks the bot out of your server. If your
+invite ends, or the person who added the bot loses **Manage Server**, nothing new
+starts and the bot leaves after 14 days. If you delete your StreamWizard account,
+the data is deleted right away.
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Alerts and posts" href="/discord-bot/posts">
+    Tell your server when you go live.
+  </Card>
+  <Card title="Fix a problem" href="/discord-bot/troubleshooting">
+    When the bot stays quiet.
+  </Card>
+</CardGroup>

@@ -1,3 +1,4 @@
+import { commandAnswerHandler } from "./command/answer";
 import { commandAddHandler, commandEditHandler, commandRemoveHandler } from "./command/edit";
 import { noopHandler } from "./flow/noop";
 import { playClipHandler } from "./overlay/play-clip";
@@ -62,6 +63,7 @@ const HANDLERS: readonly BoundHandler[] = [
   startRaidHandler,
   cancelRaidHandler,
   lookupViewerHandler,
+  commandAnswerHandler,
   commandAddHandler,
   commandEditHandler,
   commandRemoveHandler,

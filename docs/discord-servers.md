@@ -326,6 +326,8 @@ Open [discord.com/developers/applications](https://discord.com/developers/applic
 
 ### 3. Settings in Doppler
 
+The signing key can also stay in Infisical KMS. Where this list asks for a `WS_SERVICE_SIGNING_JWK`, you then set the KMS settings instead, and the public key goes in `SERVICE_PUBLIC_KEYS` of the apps that check it. How: [The key in Infisical KMS](../packages/service-token/README.md#the-key-in-infisical-kms).
+
 **New. Add these:**
 
 | App | Setting | What to fill in |

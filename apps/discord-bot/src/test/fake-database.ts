@@ -55,7 +55,8 @@ function filterOf(column: string, condition: string): Filter {
   return (row) => holds(read(row), rest.join("."));
 }
 
-const NOT_FILTERS = new Set(["select", "order", "limit", "offset", "on_conflict", "columns", "or"]);
+// The last one is about what is embedded, so it leaves no row out: withTrigger answers it.
+const NOT_FILTERS = new Set(["select", "order", "limit", "offset", "on_conflict", "columns", "or", "workflow.answering.definition"]);
 
 /** Rows of a server belong together, a workflow's trigger names its workflow, and a viewer in a server their link. */
 function belongsTo(table: string, other: Row, row: Row): boolean {
@@ -64,9 +65,9 @@ function belongsTo(table: string, other: Row, row: Row): boolean {
   return other.guild_id === row.guild_id;
 }
 
-/** A workflow with what starts it, or null when there is none. */
+/** A workflow with what starts it and whether it answers a command (`answers` in its row), or null when there is none. */
 const withTrigger = (workflow: Row | undefined): Row | null =>
-  workflow ? { ...workflow, workflow_triggers: rowsOf("workflow_triggers").find((trigger) => trigger.workflow_id === workflow.id) ?? null } : null;
+  workflow ? { ...workflow, workflow_triggers: rowsOf("workflow_triggers").find((trigger) => trigger.workflow_id === workflow.id) ?? null, answering: workflow.answers ? { version: 1 } : null } : null;
 
 function selectRows(source: Row[], query: URLSearchParams): Row[] {
   const embeds = [...(query.get("select") ?? "").matchAll(/(\w+)!inner\(/g)].map((match) => match[1]!);

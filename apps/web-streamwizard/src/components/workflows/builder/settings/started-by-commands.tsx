@@ -1,6 +1,7 @@
 "use client";
 
 import { Button, Label, Separator } from "@repo/ui";
+import { answersCommand } from "@repo/workflows/catalog/command";
 import { SlidersHorizontal } from "lucide-react";
 import { type ComponentProps, useId, useState } from "react";
 import { AliasesInput } from "@/components/shared/commands/aliases-input";
@@ -10,11 +11,13 @@ import { FieldError } from "@/components/shared/commands/field-error";
 import { NameField } from "@/components/shared/commands/name-field";
 import { PermissionBanner } from "@/components/shared/commands/permission-banner";
 import { OptionPicker } from "@/components/shared/fields/option-picker";
+import { typedName } from "@/lib/commands/describe";
 import type { CommandDraft } from "@/lib/commands/draft";
 import { NEW_COMMAND_KEY, newEdit, savedEdit } from "@/lib/workflows/command-edits";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { useBuilderOptions } from "../builder-options";
 import { useBuilderStatus } from "../builder-status";
+import { AddAnswer } from "./add-answer";
 import { CommandCooldown } from "./command-cooldown";
 import { CommandWho } from "./command-who";
 
@@ -28,6 +31,7 @@ export function StartedByCommands() {
   const { workflowId, bot, granted } = startedBy;
   const { enabled } = useBuilderStatus();
   const workflowName = useWorkflowBuilderStore((s) => s.name);
+  const answers = useWorkflowBuilderStore((s) => answersCommand(s.definition));
   const edits = useWorkflowBuilderStore((s) => s.commandEdits);
   const openCommand = useWorkflowBuilderStore((s) => s.openCommand);
   const errorsByCommand = useWorkflowBuilderStore((s) => s.commandErrors);
@@ -67,6 +71,7 @@ export function StartedByCommands() {
       </div>
       <Line />
       <CommandWho saved={start} draft={draft} error={errors.platforms} onUpdate={update} />
+      {bot === "ready" && draft.onDiscord && !answers && <AddAnswer commandName={typedName(draft.name) || "command"} />}
       <PermissionBanner items={startedBy.commands} allowed={{ granted, hasDiscord: bot === "ready" }} next={`/dashboard/workflows/${workflowId}`} />
       <Line />
       <CommandCooldown value={draft.cooldown} onChange={(cooldown) => change({ cooldown })} onOther={() => setAllSettings({ at: "cooldown" })} />
@@ -86,7 +91,7 @@ export function StartedByCommands() {
           discord={discord}
           values={values}
           granted={granted}
-          startable={[{ id: workflowId, name: workflowName, enabled }]}
+          startable={[{ id: workflowId, name: workflowName, enabled, answers }]}
           openAt={allSettings.at}
           onDone={(next) => update(() => next)}
           onClose={() => setAllSettings(null)}

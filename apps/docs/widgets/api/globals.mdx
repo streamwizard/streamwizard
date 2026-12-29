@@ -11,11 +11,12 @@ description: "Everything injected into your widget's sandbox: globals, lifecycle
 | `StreamWizard.fieldData` | The same values as `fieldData`. Handy if you declared a `fieldData` of your own. |
 | `StreamWizard.state` | `get()` / `set()` persistence for this one placed widget, see [state](/widgets/state). In the editor, writes stay in the editor. |
 | `StreamWizard.userState` | `get(key)` / `getAll()` / `set(key, value)` / `increment(key, amount?)` / `delete(key)` / `subscribe(key, cb)` / `onChange(cb)` channel-wide state, also written by the server, pushed live to open overlays. See [state](/widgets/state). |
-| `StreamWizard.session` | `{ subscriberToken, overlayItemId }` once the widget runs on an overlay or the overlay editor canvas; `null` in the widget code editor. `subscriberToken` is this widget's own token: it works for the state and Twitch helpers of this one placed widget, and for nothing else. |
+| `StreamWizard.session` | `{ subscriberToken, overlayItemId }` once the widget runs on an overlay or the overlay editor canvas; `null` until `onWidgetLoad`. In the widget code editor there is no token. `subscriberToken` is this widget's own token: it works for the state and Twitch helpers of this one placed widget, and for nothing else. |
 | `StreamWizard.stateUrl` | Raw state endpoint. Prefer `StreamWizard.state`. `null` in the editor, so testing can't write to it. |
 | `StreamWizard.userStateUrl` | Raw channel-state endpoint. Prefer `StreamWizard.userState`. `null` in the editor, for the same reason. |
+| `StreamWizard.twitch` | Pictures, names and live counts from Twitch and the emote services, see [Twitch lookups](#twitch-lookups). |
 | `gsap` | GSAP 3.12 animation library. |
-| `TextPlugin` | GSAP text animation; call `gsap.registerPlugin(TextPlugin)` first. |
+| `TextPlugin` | GSAP text animation, already registered with `gsap`. |
 
 `onWidgetLoad` and `onFieldsUpdate` also hand you the values as
 `e.detail.fieldData`. Read `fieldData` again after an update rather than
@@ -33,7 +34,8 @@ Fires once when the widget mounts.
 addEventListener('onWidgetLoad', (e) => {
   const { fieldData, channel, session } = e.detail;
   // channel.user_id: the broadcaster's Twitch user ID
-  // session: { subscriberToken, overlayItemId } or undefined in the preview
+  // session: { subscriberToken, overlayItemId }. subscriberToken is undefined
+  // in the widget code editor
 });
 ```
 
@@ -71,14 +73,74 @@ addEventListener('onFieldsUpdate', (e) => {
 
 Reserved. Nothing emits it today; don't build on it.
 
+## Twitch lookups
+
+Events give your widget ids, not pictures. `StreamWizard.twitch` looks them up
+for your own channel.
+
+It works on an overlay and on the overlay editor canvas. In the widget code
+editor every method that goes to the network throws. It also needs the session,
+so call it from `onWidgetLoad` or later, not on your script's first line.
+
+| Call | Returns |
+| --- | --- |
+| `ready()` | Fetches badges and cheermotes, resolves to `{ badges, cheermotes }`, and switches on `badgeUrl` and `cheermoteUrl`. |
+| `badges()` | `set_id` to `version` to `{ url_1x, url_2x, url_4x, title, description }`. Your channel's badges replace global ones in the same set. |
+| `cheermotes()` | Lowercased prefix to `{ prefix, tiers }`. Tiers run from high to low, each `{ min_bits, id, color, images }`. |
+| `thirdPartyEmotes(provider)` | `provider` is `'7tv'`, `'bttv'` or `'ffz'`. Emote code to `{ id, name, provider, url_1x, url_2x, url_4x }`, channel and global emotes together. |
+| `users(ids)` | Up to 100 numeric user ids. Id to `{ id, login, display_name, profile_image_url }`, or `undefined` for one it can't find. |
+| `user(id)` | One of those, or `undefined`. |
+| `game(id)` | `{ id, name, box_art_url }` or `null`. `box_art_url` has `{width}` and `{height}` to fill in. |
+| `followerTotal()` | Your follower count, a number. |
+| `subTotal()` | Your subscriber count, a number. |
+| `stream()` | `{ is_live, viewer_count, game_id, game_name, title, started_at, thumbnail_url }`. Offline, `is_live` is `false`, `viewer_count` is 0 and the rest is `null`. |
+
+These two are not async and make no request. They return `undefined` until
+`ready()` has resolved, or when there's no match:
+
+| Call | Returns |
+| --- | --- |
+| `badgeUrl(badge, scale)` | An image URL for a `badges[]` entry. `scale` is `'1x'`, `'2x'` (default) or `'4x'`. |
+| `cheermoteUrl(cheermote, options)` | An image URL for a message fragment's `cheermote`. Options: `theme` (`'dark'` default, or `'light'`), `format` (`'animated'` default, or `'static'`), `scale` (`'1'`, `'1.5'`, `'2'`, `'3'` or `'4'`, default `'4'`). |
+
+```js
+addEventListener('onWidgetLoad', async () => {
+  try {
+    await StreamWizard.twitch.ready();
+    document.getElementById('followers').textContent =
+      await StreamWizard.twitch.followerTotal();
+  } catch (err) {
+    console.log(err.message);
+  }
+});
+```
+
+### Caching, limits and failures
+
+- Badges, cheermotes, emotes and games are fetched once per widget load. A
+  failed lookup isn't kept, so the next call tries again.
+- Users are remembered per id. An id that isn't found is asked again after 30
+  seconds at the earliest.
+- Follower count, subscriber count and stream are never cached. Fetch them at
+  load, adjust from events, and fetch again every minute or so.
+- A widget gets 60 requests a minute. User lookups also have limits shared by
+  your whole channel.
+- A failed request rejects with an error whose `status` is the HTTP status:
+  `400` for a bad id or provider, `401` or `403` for the token, `429` for too
+  many requests, `502` when the lookup behind it failed. Always `catch`.
+- After `users()` fails, new user lookups fail with the same error for 30
+  seconds, or 60 after a `429`.
+- If an emote service is down, you can get an incomplete or older set rather
+  than an error.
+
 ## Bundled libraries
 
 - **Tailwind CSS** via CDN: use utility classes directly in your HTML.
 - **GSAP 3.12.5 + TextPlugin**: timelines, easings, text animation.
 
 No other external scripts load, and the sandbox blocks adding your own script
-tags from other origins. `fetch()` works against the StreamWizard state API,
-your media library files, and the weather/geocoding APIs used by IRL widgets.
+tags from other origins. See
+[what a widget can load](/widgets/overview#what-a-widget-can-load).
 
 ## The editor knows all of this
 

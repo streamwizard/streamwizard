@@ -1,8 +1,9 @@
 # ffi
 
 The OBS plugin's Rust core: a C ABI (for the OBS plugin, and iOS later;
-versions, logging and the plugin client) on top of `crates/feed-client`
-and `crates/protocol`.
+versions, logging, the plugin client, the plugin session exchange and the
+feed list) on top of `crates/feed-client`, `crates/plugin-auth` and
+`crates/protocol`.
 
 This crate is linked into the plugin, so it contains only what the plugin
 needs (SWIRL-153): no `crates/sender`, no `jni`. The phone side (the JNI
@@ -48,6 +49,8 @@ swirl_client *c = swirl_client_start(&cfg);   /* NULL on error (see the log) */
 swirl_subscription subs[] = {{0, key_a}, {1, key_b}};
 int rc = swirl_client_set_subscriptions(c, subs, 2);  /* SWIRL_OK or SWIRL_ERR_* */
 
+swirl_client_request_keyframe(c, 0);                  /* e.g. after a decoder error */
+
 swirl_client_stats st;
 swirl_client_get_stats(c, &st);
 swirl_client_stop(c);            /* joins, frees; no callback after it */
@@ -65,7 +68,7 @@ swirl_client_stop(c);            /* joins, frees; no callback after it */
   time since capture, once the clocks are in sync.
 - **Secret:** one-shot. Never start a second client with the same secret
   (the transmit counter would restart and reuse nonces); get a new session
-  per plugin start. Enforced (SWIRL-130): both start functions return NULL
+  per plugin start. Enforced (SWIRL-130): the start functions return NULL
   for a session id or secret that an earlier client of this process used,
   stopped or failed (`src/used_credentials.rs` keeps the id and a SHA-256
   fingerprint, never the secret). `swirl_dev_connection_check(path)` tells
@@ -93,13 +96,31 @@ swirl_client_stop(c);            /* joins, frees; no callback after it */
   `session_id` and `secret` from a dev connection file
   (`{"ingest": "HOST:PORT", "session_id": "<16 hex>", "secret": "<base64url>"}`,
   written by `scripts/obs-plugin/plugin-test-stack.sh session`; local
-  development only). The OBS shim uses this.
+  development only). The OBS shim uses this only when its dev connection file
+  exists, else `swirl_client_start_from_session`.
 - `tests/c/client_test.c` (run by `tests/c/run.sh`) starts a client
   against a closed local port, checks the validation and stats, and stops
   it; then makes a client from a dev file fail and checks `on_failure`
   and that its credentials are refused afterwards; then (SWIRL-172) that
   a client nobody answers reports `SWIRL_CONN_LOST` once, about 5 s after
   its start, and keeps probing.
+
+### Plugin session and feed list
+
+For the cloud plugin, the core gets the credentials itself
+(`crates/plugin-auth`): it trades the plugin token for a plugin session at
+the rest-api and starts the client from it. The session secret and the token
+never cross into C. The rules (worker thread, retry times, states) are in
+`swirl_core.h`.
+
+- `swirl_auth_start`: reads the settings and starts the worker thread.
+- `swirl_auth_get_status`: lock-free, safe to call every frame.
+- `swirl_auth_request`: asks for a new session, returns at once.
+- `swirl_client_start_from_session(base)`: starts a client from the ready
+  session, with the callbacks of `base`.
+- `swirl_auth_stop`: at module unload, ends the session and the worker.
+- `swirl_feeds_request`, `swirl_feeds_get_status`, `swirl_feeds_list`: the
+  account's feeds, for the feed picker of the source.
 
 The staticlib is `libffi.a`, the same name as the system libffi: link it by
 full path, never `-lffi` (see `plugins/obs/README.md`). On Linux it

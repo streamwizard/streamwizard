@@ -457,5 +457,3 @@
   10 Mbit/s). When it is full, the message is dropped and counted
   (`srt_messages_dropped`) and the caller waits for the next keyframe
   again, so it never decodes a broken GOP. Sends block at most 500 ms.
-- Output keys are read at session start; a re-check that changes them
-  does not re-route yet.

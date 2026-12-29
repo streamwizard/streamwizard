@@ -42,13 +42,13 @@ Monetization is deliberately out of scope until the pipeline works.
 | Component | Role | Status |
 |---|---|---|
 | Android app | Camera mode + control mode | new (this repo) |
-| iOS app | Control mode first, camera mode later | new (this repo) |
+| iOS app | Control mode first, camera mode later | later, not in this repo yet |
 | Web/PWA control | Control mode for moderators and tablets | dropped (SWIRL-60) |
 | `protocol` crate | Wire protocol shared by phone and server | new (this repo) |
-| Rust ingest server | Replaces `ingest-media` (Python/libsrt) | new (this repo) |
+| Rust ingest server | Replaces `ingest-media` (Python/libsrt, removed, SWIRL-427) | new (this repo) |
 | OBS plugin | StreamWizard source + stats, talks the protocol to ingest | new (this repo); has absorbed `streamwizard-obs-stats-plugin` (SWIRL-30: same events, settings and requests; docs in `plugins/obs/STATS-*.md`) |
 | Auto scene switcher | Moves cloud OBS between live, low-bitrate and offline scenes from the ingest's stats | `crates/switcher` (this repo, §17); it replaces the old TypeScript switcher (SWIRL-490) |
-| ingest-control | Authorizes keys, records sessions/metrics for ingest-media | existing; the Rust ingest does not use it (SWIRL-421: rest-api and a ws-server socket directly) |
+| ingest-control | Authorizes keys, records sessions/metrics for ingest-media | removed (SWIRL-421/427); the Rust ingest uses rest-api and a ws-server socket directly |
 | rest-api, ws-server | Auth, stream keys, events, remote control | existing |
 | Cloud OBS + obs-instance-manager | Production, overlays, output to platform | existing; image gets the plugin preinstalled |
 
@@ -92,7 +92,7 @@ per topic. Read this index, then open the file your task needs.
 - `docs/live/architecture/07-10-console-overlays-extras.md`: §7 Phone as production console; §7.1 Commands; §7.2 Privacy button; §7.3 OBS output preview; §8 Local overlays and alerts; §8.1 Latency-compensated alerts; §8.2 Audio rule; §9 Second phone as extra link; §10 Multi-cam (dropped)
 - `docs/live/architecture/11-obs-plugin-transport.md`: §11 OBS plugin; §11.1 Connection model; §11.2 Transport
 - `docs/live/architecture/11-obs-plugin-sources.md`: §11.3 Source features
-- `docs/live/architecture/11-obs-plugin-implementation.md`: §11.4 Implementation; §11.5 Interim fix in the current stack
+- `docs/live/architecture/11-obs-plugin-implementation.md`: §11.4 Implementation
 - `docs/live/architecture/12-13-layout-roadmap.md`: §12 Repository layout; §13 Roadmap
 - `docs/live/architecture/14-decisions.md`: §14 Decisions
 - `docs/live/architecture/15-open-questions.md`: §15 Open questions

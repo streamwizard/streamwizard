@@ -5,8 +5,10 @@ import type { WorkflowOverlayCommand } from "@repo/schemas/workflow-overlay";
 import type { EditCommands } from "@repo/commands/edit";
 import type { ObsCommand, ObsCommandResult } from "@repo/obs-command";
 import type { TwitchApi } from "@repo/twitch-api";
+import type { DiscordAnswerTo } from "@repo/workflows/command-answer";
 import type { ActionDef } from "@repo/workflows/catalog/types";
 import type { EdgeKind } from "@repo/workflows/definition/schema";
+import type { eventAnswerTo } from "@repo/workflows/events/person";
 import type { OutcomeNote } from "@repo/workflows/outcome-notes";
 import type { TemplateScope } from "@repo/workflows/variables/resolve";
 import type { DiscordServices } from "./discord/services";
@@ -44,6 +46,8 @@ export type StepContext = {
   person: { id: string; name: string } | null;
   /** The Discord server the event that started the run came from. It says where the step is about, never that it's the streamer's: discord/servers.ts decides that. */
   eventServerId: string | null;
+  /** Where "Answer the command" says it, when a command started the run (`eventAnswerTo`). */
+  answerTo: ReturnType<typeof eventAnswerTo>;
 };
 
 /** What happened to an overlay command. */
@@ -59,6 +63,14 @@ export type StepServices = {
   lostAnswers: { get(key: string): Promise<number | null>; save(key: string, sentAt: number): Promise<void>; forget(key: string): Promise<void> };
   /** Posts through a Discord webhook (@repo/discord-api); throws its rate-limit and gone errors. */
   discordWebhook(webhook: { id: string; token: string }, message: { content: string; username?: string }): Promise<{ id: string }>;
+  /** Answers a slash command. "first" takes the place of what the bot said at once, "more" comes under it. */
+  discordAnswer: {
+    /** Null when it is too late to answer, or the bot didn't say where to. */
+    find(eventId: string): Promise<DiscordAnswerTo | null>;
+    /** Whether this step (by its idempotency key) gives the first answer: true on each try of the step that was first. */
+    isFirst(eventId: string, step: string): Promise<boolean>;
+    send(to: DiscordAnswerTo, content: string, which: "first" | "more"): Promise<void>;
+  };
   /** Our bot in the streamer's own Discord servers. Null when this engine has no bot token. */
   discord: DiscordServices | null;
   /** Runs requests on the streamer's own running Cloud OBS (@repo/obs-command); throws ObsNotRunningError when it isn't running. */

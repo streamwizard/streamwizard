@@ -21,4 +21,4 @@ It reads no settings itself. The app passes in the database client and the funct
 
 ## Who uses it
 
-`rest-api`, `streamwizard-bot`, `web-overlay`, `web-streamwizard` and `workflow-engine`.
+`rest-api`, `streamwizard-bot`, `discord-bot`, `web-overlay`, `web-streamwizard`, `workflow-engine` and `@repo/commands`.

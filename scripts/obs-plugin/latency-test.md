@@ -142,8 +142,9 @@ plugin test stack: phone budget `SWL_LATENCY_MS` 2000, plugin budget
 age when it anchored the presentation clock beyond the budgets: callback
 wake-up and transport), then the drift below. Within a run the value rises 0.5 ms per 10 s:
 the WSL2 clock (fake phone, ingest) runs 49 ppm faster than the Windows
-QPC (OBS, core; measured +2.94 ms in 60 s) and the presentation clock is
-one fixed offset, so pictures are really shown that much later over time.
+QPC (OBS, core; measured +2.94 ms in 60 s) and the presentation clock was
+(then) one fixed offset, so pictures were really shown that much later over
+time.
 
 ## Error sources
 

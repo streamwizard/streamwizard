@@ -1,0 +1,146 @@
+---
+title: "Post alerts, clips and messages"
+description: "Go-live alerts, stream recaps, clip posts, your Twitch schedule and your own messages in your Discord server."
+---
+
+The bot can post in your Discord server when you go live, after a stream and when
+there's a new clip. It can also put your Twitch schedule in your server's events
+and post messages you write yourself.
+
+## Before you start
+
+- The [bot is in your server](/discord-bot/overview).
+- [Twitch is connected](/account/integrations) to your account.
+- The bot can see and post in the channel you want to use.
+
+## Go-live alerts
+
+<Steps>
+  <Step title="Open the page">
+    Open your server, then **Twitch → Go-live alerts**.
+  </Step>
+  <Step title="Pick a channel">
+    Choose it under **Discord channel** on your own channel's alert.
+  </Step>
+  <Step title="Change the text and ping">
+    Open **More options** to set **Text above the alert**, **Who gets a ping** and
+    **When the stream is over**.
+  </Step>
+  <Step title="Save and test">
+    Save, switch the alert on and select **Send a test**. A test pings nobody.
+  </Step>
+</Steps>
+
+The post shows up within about a minute of going live, and follows your title and
+category during the stream. A ping goes out once, when the stream starts. To ping,
+pick it under **Who gets a ping**: a ping typed into the text does nothing.
+
+When the stream is over, the bot can change the post to say so, delete it about
+12 minutes later, or leave it as it is.
+
+To announce friends or teammates too, select **Add a streamer** under **Other
+streamers** and type their **Name on Twitch**. Each one has its own channel, text
+and ping.
+
+## Clips
+
+<Steps>
+  <Step title="Open the page">
+    Open **Twitch → Clips** and select **Add a rule**.
+  </Step>
+  <Step title="Choose what gets posted">
+    Pick a **Channel**, then under **Which clips** choose **Every new clip of your
+    channel** or **Only clips you put in a folder**.
+  </Step>
+  <Step title="Save">
+    Save and switch clips on. Only clips made, or put in the folder, after you
+    save are posted.
+  </Step>
+</Steps>
+
+The bot looks for new clips every 5 minutes while you're live. A clip made later
+goes out after your next stream, if that's within a week. Under **More options**
+you can set **Minimum views** and **Text above the clip**.
+
+With a [folder](/clips/folders) rule, clips in folders inside that folder don't
+count. **Posted lately** shows what went out.
+
+<Note>
+If automatic clip sync is off, a new clip only reaches Discord after you sync
+yourself. Turn it on under [preferences](/account/preferences).
+</Note>
+
+## Stream recap
+
+Open **Twitch → Stream recap**, pick a **Channel** and switch it on. About 20
+minutes after your stream, the bot posts your numbers and top clips. **Text above
+the recap** adds your own line. A recap never pings.
+
+## Stream schedule
+
+Open **Twitch → Stream schedule** and switch it on. Streams on your Twitch
+schedule for the next two weeks become events in your server, 25 at most.
+
+- Change or cancel a stream on Twitch, and the event follows within ten minutes.
+- Streams during your Twitch vacation are left out.
+- An event you delete in Discord is not put back.
+- Switching it off removes the events that haven't started.
+
+## Your own messages
+
+<Steps>
+  <Step title="Start a message">
+    Open **Messages** and pick a starting point under **Make a new one**:
+    **Links**, **Pick your roles**, **Announcement** or **Start empty**.
+  </Step>
+  <Step title="Build it">
+    Give it a **Name** and a **Channel**, then add banners, text, buttons or role
+    buttons. A button can open a link, give a role or start a workflow.
+  </Step>
+  <Step title="Post it">
+    Select **Post in Discord**.
+  </Step>
+</Steps>
+
+To change a posted message, edit it and select **Update in Discord**. The bot
+posts it again and removes the old one. So it moves to the bottom of the channel
+and loses its reactions and pin.
+
+In the list you can copy a message, **Take out of Discord** (it stays here as a
+draft) or delete it.
+
+### Send a message on a timer
+
+Under **Send it by itself**, select **Pick a time**. Choose **How often** (once,
+every few hours, daily, weekly or every 2 weeks) and a **Time**. **Delete the last
+one** keeps only the newest post in the channel. **More options** has the
+**Channel** and **Time zone**. Each timed message has its own on/off switch.
+
+## If it doesn't work
+
+<AccordionGroup>
+  <Accordion title="No alert when I went live">
+    Check that the alert's own switch and the **Go-live alerts** switch are on.
+    Then open the page and read the message there. See
+    [troubleshooting](/discord-bot/troubleshooting).
+  </Accordion>
+  <Accordion title="Nobody got a ping">
+    Pick the ping under **Who gets a ping**. The bot also needs permission to
+    mention that role.
+  </Accordion>
+  <Accordion title="A clip is missing">
+    Check your **Minimum views** and clip sync settings. A clip made before you
+    saved the rule is not posted.
+  </Accordion>
+</AccordionGroup>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Roles and welcome" href="/discord-bot/roles-and-welcome">
+    Greet new members and give them roles.
+  </Card>
+  <Card title="Clip folders" href="/clips/folders">
+    Choose which clips get posted.
+  </Card>
+</CardGroup>

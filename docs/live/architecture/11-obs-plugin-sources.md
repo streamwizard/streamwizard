@@ -568,8 +568,8 @@
   for a plugin without the resampler. The rate difference between the
   ingest clock and the OBS host clock is corrected since SWIRL-102
   ("Presentation clock follows the drift" above).
-- Metadata inside OBS: exact end-to-end latency (SWIRL-101, above), link
-  health, timed data (GPS, speed).
+- Metadata inside OBS: exact end-to-end latency (SWIRL-101, above) and link
+  health. Timed data (GPS, speed) is planned, not built.
 - Outage behavior: none in the plugin (SWIRL-407, 2026-12-06; the outage
   state of SWIRL-232 and the away picture of SWIRL-231 were removed with
   their "Outage after", "Back after" and "When the feed is away"

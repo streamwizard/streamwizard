@@ -33,7 +33,7 @@ Environment variables are in [env.md](env.md).
 
 Prefer the user-scoped client. Use a service-role client when there is no user, or, in a signed-in action or page, only **after** `getAuthContext()` / `tryAuthContext()` has authenticated the user and only for tables or RPCs whose RLS deliberately gives users no access (node and ingest keys, asset quota, Discord settings, making a ready-made workflow). Every such query takes `user.id` and filters on it (`selectIngestKeyForUser(admin, id, user.id)`), so it can only touch the caller's rows. Never import a service-role client into a `"use client"` file.
 
-Shared packages other than `@repo/supabase` take a `SupabaseClient<Database>` argument. Legacy: twitch-api, twitch-assets and logger still import the root `supabase` singleton.
+Shared packages other than `@repo/supabase` take a `SupabaseClient<Database>` argument. Legacy: twitch-api, twitch-assets, logger, alerting (`engine.ts`) and obs-command still import the root `supabase` singleton.
 
 ## Query modules
 

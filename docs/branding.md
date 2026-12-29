@@ -145,7 +145,7 @@ All tokens live in `apps/web-streamwizard/src/app/globals.css` unless stated oth
 | Name | Value | Where it lives | Use |
 |---|---|---|---|
 | Twitch purple | `#9146FF` | `TWITCH_PURPLE` in `apps/web-streamwizard/src/lib/seo/og-image.tsx`, `0x9146ff` in `apps/discord-bot/src/lib/branding.ts` | Borrowed authority, on someone else's surface |
-| Wizard purple | `#9e7aff` | `--color-three` in globals.css, `primary` in `apps/docs/docs.json`, widget accent default | StreamWizard's own purple, inside the product |
+| Wizard purple | `#9e7aff` | `--color-three` in globals.css, `primary` in `apps/docs/docs.json`, default accent of most overlay widgets | StreamWizard's own purple, inside the product |
 | Gradient amber | `#ffbd7a` | `--color-one` | Atmosphere only |
 | Gradient pink | `#fe8bbb` | `--color-two` | Atmosphere only |
 | VOD amber | `#fbbf24` | `VOD_AMBER` in `og-image.tsx` | VOD pillar accent |
@@ -158,7 +158,7 @@ There are two purples and the split is deliberate.
 
 **Twitch purple `#9146FF` is borrowed authority.** Use it where StreamWizard is sitting inside a surface it does not own and needs to read as Twitch-adjacent: the default social card accent, and every StreamWizard-authored Discord embed. It says "this is about your Twitch channel".
 
-**Wizard purple `#9e7aff` is ours.** Use it inside the product and the docs, where the surface is already StreamWizard's: `--color-three`, the docs primary (light `#b89dff`, dark `#7c5cff`), the overlay widget accent default. It says "this is StreamWizard talking".
+**Wizard purple `#9e7aff` is ours.** Use it inside the product and the docs, where the surface is already StreamWizard's: `--color-three`, the docs primary (light `#b89dff`, dark `#7c5cff`), the default accent of most overlay widgets (some have their own, like ads and hype train). It says "this is StreamWizard talking".
 
 Do not swap them to fix a contrast problem. If a purple fails on a background, change the background or use a foreground token.
 
@@ -442,7 +442,7 @@ Docs follow this book for visuals and `docs/tone_of_voice.md` for wording, same 
 
 The highest-stakes surface, because it renders on someone else's channel to their audience.
 
-Widget defaults: Inter, `#b9b9c6` labels, `#9e7aff` accent.
+Widget defaults: Inter, `#b9b9c6` labels, `#9e7aff` accent (some widgets, like ads and hype train, have their own accent).
 
 **StreamWizard never watermarks a streamer's overlay.** No logo, no "powered by", no burned-in attribution, no subtle corner mark. If a growth idea requires putting the brand on a streamer's stream, the answer is no.
 

@@ -15,6 +15,12 @@ There is no `.` entry. Import the file you need by subpath (`"./*": "./src/*.ts"
 - `@repo/schemas/cms-preview-messages`: what the CMS editor and the draft preview in its pane tell each other with `postMessage`, and `readMessage`, which checks the window, the origin and the shape of one.
 - `@repo/schemas/ws-server`: frames and `/internal/*` bodies ws-server receives, and the consumer feed it sends.
 - `@repo/schemas/workflow-overlay`, `/overlay-live`: what workflows send to an open overlay: commands for a Workflow player, and changes to its other elements.
+- `@repo/schemas/discord-webhook`: `DiscordWebhookUrlSchema`, a webhook address of Discord and nothing else.
+- `@repo/schemas/discord-live`: the message that tells an open dashboard that a Discord server changed.
+- `@repo/schemas/background-jobs`: what rest-api answers on `GET /internal/jobs`.
+- `@repo/schemas/cms-stats`: the top links of a blog post or guide, written by rest-api and read by web-admin.
+- `@repo/schemas/tailnet`: `isTailnetIpv4`.
+- `@repo/schemas/ingest-host`, `/ingest-protocol`: checks an ingest address for the Live app and the OBS plugin, and the names of the ingest protocols.
 - `@repo/schemas/platform-events`: the platform event tables (`PLATFORM_EVENTS`, groups, statuses), `PlatformEventType` and its helpers (`isPlatformEventType`, `platformEventMeta`, ...). Payload types are in `@repo/types/platform-events`.
 - `@repo/schemas/twitch-scopes`: the Twitch OAuth scope sets per feature and `twitchScopesFor` / `missingTwitchScopes`.
 - `@repo/schemas/auto-switcher/auto-switcher`: auto switcher thresholds, config row and status schemas.
@@ -23,7 +29,7 @@ There is no `.` entry. Import the file you need by subpath (`"./*": "./src/*.ts"
 - `@repo/schemas/auto-switcher/form`: the switcher settings form schema and its defaults, the place-only form, and the row a save writes (`autoSwitcherFormToRow`, `autoSwitcherPresetToRow`), old columns included.
 - `@repo/schemas/redact`: secrets and IP addresses in free text. `redact` (and `redactLine`, which cuts a long line first) takes them out before the text is stored or shown to staff; `holdsSecret` finds the ones that must not be in a text at all.
 - `@repo/schemas/live-diagnostics`: `DIAGNOSTICS_REF` and `DIAGNOSTICS_FILE_NAME`, the reference id and the file names of a diagnostics bundle of the Live app.
-- `@repo/schemas/widgets/<file>`: widget data and fixtures: `test-events` (the editor's Test buttons), `demo-events`, `simulator-steps`, `credits`, `stream-labels`, the Monaco declarations `editor-declarations` (generated) and `editor-lib-declarations`, and `session-token`: the token a custom widget's script gets for the widget API (derived by the page that embeds it, checked by web-overlay).
+- `@repo/schemas/widgets/<file>`: widget data and fixtures: `test-events` (the editor's Test buttons), `demo-events`, `simulator-steps`, `overlay-events` (which events each widget uses), `content-hosts` (the outside hosts widgets load from), `credits`, `stream-labels`, the Monaco declarations `editor-declarations` (generated) and `editor-lib-declarations`, and `session-token`: the token a custom widget's script gets for the widget API (derived by the page that embeds it, checked by web-overlay).
 
 ## Usage
 

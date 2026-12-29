@@ -204,7 +204,7 @@ What building `crates/switcher` settled:
   the dry run would have done. The engine runs
   against its own idea of the scene: its switches are answered as done
   without OBS, and real scene events reach it only when they go to or from
-  a scene it does not manage (the user), or OBS starts or stops. The old
+  a scene it does not manage (the user), or OBS starts or stops. Another
   switcher's switches between managed scenes do not reach it, so it is
   not paused by them and keeps deciding from the stream alone, which makes
   the two timelines comparable in the logs (`dry run: would switch`) and
@@ -271,11 +271,11 @@ sample at once: the ingest sends it as its own frame kind
 `streamwizard.ingest_stats_now` (same payload as
 `streamwizard.ingest_stats`). Why its own event:
 
-- The old switcher counts every `ingest_stats` as one 1 s poll. Extra
+- A consumer may count every `ingest_stats` as one 1 s sample. Extra
   samples on a dropout (one at `degraded`, one at `live`) would fill its
-  bad streak faster, so a sub-second blip could switch to BRB where it did
-  not before. On its own event the old switcher never sees them (it
-  subscribes by type) and behaves exactly as before. A frame kind and not
+  bad streak faster, so a sub-second blip could switch to BRB. On its own
+  event, a consumer that subscribes to `ingest_stats` by type never sees
+  them. A frame kind and not
   a flag for the same reason one hop earlier: a ws-server that does not
   know it drops the frame instead of passing it on as a 1 s sample.
 - The 1 s grid stays whole: the sample at once does not close the window.
@@ -284,7 +284,7 @@ sample at once: the ingest sends it as its own frame kind
   again. So it stays out of the 30 s batch and Influx too, and sums over
   `ingest_stats` stay exact.
 
-The new switcher subscribes to both `streamwizard.ingest_stats` and
+The switcher subscribes to both `streamwizard.ingest_stats` and
 `streamwizard.ingest_stats_now`. It takes a `_now` sample as "the state
 changed, with fresh numbers": it updates the state and its latest values
 at once, but adds no second of good or bad time for it, and never sums
@@ -512,8 +512,8 @@ same inputs always give the same output. These are property tests.
 **Status** (`streamwizard.auto_switcher_status`) keeps its fields and gets
 optional new ones: `mode`, `verdict`, `actual_scene`, `wanted_scene`,
 `progress`, `signals`, `pause_reason`, `settings`. `state` gets `paused`,
-`blind` and `privacy`. The old `streaks` and `thresholds` are filled until the
-old service is removed (§17.10, phase 7).
+`blind` and `privacy`. The old `streaks` and `thresholds` are still filled, for
+overlays made from the old widget; they go later (§17.10, phase 7).
 
 ### 17.8 Privacy layer 3 (phase 9, SWIRL-441)
 

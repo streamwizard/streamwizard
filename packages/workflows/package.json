@@ -30,6 +30,10 @@
       "types": "./src/sent-chat.ts",
       "default": "./src/sent-chat.ts"
     },
+    "./command-answer": {
+      "types": "./src/command-answer.ts",
+      "default": "./src/command-answer.ts"
+    },
     "./queues": {
       "types": "./src/queues.ts",
       "default": "./src/queues.ts"

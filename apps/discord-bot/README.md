@@ -5,7 +5,7 @@ The StreamWizard Discord bot. In our own server it handles support tickets, voic
 ## Internal structure
 
 - `src/commands/`: one file per slash command. Each exports a default object satisfying `Command` (`data` + `execute`). Subfolders are supported: `commandHandler.ts` scans recursively, so group commands by category as the bot grows (e.g. `commands/moderation/ban.ts`).
-- `src/events/`: one file per Discord gateway event. Each exports a default object satisfying `BotEvent` (`name` + `execute`, optional `once`). `eventHandler.ts` wires them all up automatically, no manual registration in `index.ts`.
+- `src/events/`: one file per listener, grouped in a folder per feature (`events/server-log/`, `events/welcome/`, ...), so more than one file can listen to the same gateway event. Each exports a default object satisfying `BotEvent` (`name` + `execute`, optional `once`). `eventHandler.ts` wires them all up automatically, no manual registration in `index.ts`.
 - `src/handlers/`: the loaders that scan `commands/` and `events/` and attach everything to the client.
 - `src/lib/discord-client.ts`: the `Client` singleton and its gateway intents. Start minimal; add intents only when a feature needs them (each one may require re-approval for verified bots).
 - `src/lib/env.ts`: zod-validated environment variables.
@@ -36,11 +36,17 @@ The StreamWizard Discord bot. In our own server it handles support tickets, voic
 - `src/modules/members/`: which viewers who linked their Twitch account are in which streamer's server (`discord_server_viewers`), from joins, leaves, new links and the server's whole member list. Need that list yourself? `readMemberList(guild)` in `member-list.ts` reads it without keeping every member in memory, and throws when it isn't complete.
 - `src/modules/chat-commands/`: the commands a streamer made for Twitch chat and Discord ([`@repo/commands`](../../packages/commands)), used with `/name` or typed as `!name`. Off unless `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET` and `TOKEN_ENCRYPTION_KEY` are set, because they ask Twitch things as the streamer.
 - `src/modules/workflows/`: hands what happens in a streamer's server to [`workflow-engine`](../workflow-engine): a slash command of a workflow, a press on a workflow button, somebody who joins, gets or loses a role, or links their Twitch account. Only what a live workflow or a waiting run listens for, and never what a bot did or a role we changed ourselves. Off unless `REDIS_URL` (the engine's Redis) is set; the bot says so once when it starts. Nobody in Discord waits for that Redis: they get their answer first.
+- `src/modules/welcome/`: greeting new members, the join role and the button to agree to the rules.
+- `src/modules/invites/`: counts who joins through which invite link, and whether they stay. The listeners are in `src/events/invites/`.
+- `src/modules/messages/` and `src/modules/message-schedules/`: the messages a streamer designs, and sending them at set times.
+- `src/modules/role-buttons/`: buttons on those messages that give a role.
+- `src/modules/ticket-panels/`: posts, updates and removes the ticket panels of a streamer's server.
+- `src/modules/viewer-link/`: the message with the button where a viewer connects their Twitch account.
 - `src/modules/roles/change-role.ts`: `changeRole`, the only way to give or take a role in a streamer's server. It checks the role, marks the change as the bot's own and then makes it.
 - `src/modules/interactions/`: where every command, button, menu and form comes in. What doesn't work in a server gets the same short line for every reason, and nothing is saved.
 - Our own server is the one in `DISCORD_GUILD_ID`. Without it, on a developer's computer, every server that no streamer added counts as our own.
 - `src/lib/permissions.ts`: per-command role allowlists, checked in `modules/interactions/commands.ts` before any command runs.
-- `src/http/`: internal Hono API that web-admin and web-streamwizard call after a save (see below). `server.ts` starts it, `app.ts` wires middleware and routers, `middleware/` holds the bearer-secret and guild checks, `routes/` has one router per feature.
+- `src/http/`: internal Hono API that web-admin and web-streamwizard call after a save (see below). `server.ts` starts it, `app.ts` wires middleware and routers, `middleware/` holds the service token and guild checks, `routes/` has one router per feature.
 - `src/scripts/deploy-commands.ts`: registers the commands that also work in a direct message.
 
 ## Adding a command
@@ -114,9 +120,9 @@ Picked up automatically on next start, no registration needed in `index.ts`.
 
 ## Internal API (web-admin and web-streamwizard)
 
-The Discord pages of both dashboards write settings straight to Supabase, then call the bot so changes land without a restart. The bot always serves `GET /health` (`src/http/`) and mounts the dashboard API when `DISCORD_BOT_SERVICE_JWKS` is set; without it saves still apply once the in-memory caches expire (permissions 5 min, activity and streamers' servers 60 s).
+The Discord pages of both dashboards write settings straight to Supabase, then call the bot so changes land without a restart. The bot always serves `GET /health` (`src/http/`) and mounts the dashboard API when `SERVICE_PUBLIC_KEYS` (or the older `DISCORD_BOT_SERVICE_JWKS` or `DISCORD_BOT_INTERNAL_SECRET`) is set. The old secret only opens the routes of our own server. Without any of the three saves still apply once the in-memory caches expire (permissions 5 min, activity and streamers' servers 60 s).
 
-Every call has a 60-second service token (`@repo/service-token`, audience `discord-bot`). The bot holds only the public keys of its callers, so a token signed for ws-server or rest-api is refused here, and the other way round.
+Every call has a 60-second service token (`@repo/service-token`, audience `discord-bot`). The bot checks it with public keys only. A token signed for ws-server or rest-api is refused here, and the other way round.
 
 | Paths | Scope | Who |
 |---|---|---|
@@ -126,7 +132,8 @@ Every call has a 60-second service token (`@repo/service-token`, audience `disco
 
 | Env var | Where | Notes |
 |---|---|---|
-| `DISCORD_BOT_SERVICE_JWKS` | bot | Public keys of the callers (web-admin and web-streamwizard) as a JWKS, from `packages/service-token/scripts/generate-keys.ts`. Not secret. |
+| `SERVICE_PUBLIC_KEYS` | bot | Public keys of our services in one line, the same in every app (see [`@repo/service-token`](../../packages/service-token)). Not secret. |
+| `DISCORD_BOT_SERVICE_JWKS` | bot | Older form: public keys of the callers (web-admin and web-streamwizard) as a JWKS, from `packages/service-token/scripts/generate-keys.ts`. Counts next to `SERVICE_PUBLIC_KEYS`. Not secret. |
 | `WS_SERVICE_SIGNING_JWK` | web-admin, web-streamwizard | Each its own signing key, the same one it uses for ws-server. Secret. |
 | `DISCORD_BOT_INTERNAL_SECRET` | bot + web-admin | Old shared secret, still accepted while web-admin moves to tokens (web-admin sends it instead of a token while it's set). Only for our own server's routes. Removed in the next release. |
 | `DISCORD_BOT_INTERNAL_PORT` | bot | Defaults to `3010`. |
@@ -141,7 +148,7 @@ When a channel or role in a streamer's server changes, or what the bot may do th
 | Env var | Notes |
 |---|---|
 | `WS_SERVER_URL` | ws-server. Optional: without it nothing is sent, and the dashboard only looks again when somebody comes back to its tab. |
-| `WS_SERVICE_SIGNING_JWK` | The bot's own signing key, with svc `discord-bot`. Secret. ws-server needs its public half in `WS_SERVICE_JWKS`. |
+| `WS_SERVICE_SIGNING_JWK` | The bot's own signing key, with svc `discord-bot`. Secret. ws-server needs its public half in `SERVICE_PUBLIC_KEYS` or `WS_SERVICE_JWKS`. |
 | `INFISICAL_KMS_URL`, `KMS_KEY_ID`, `KMS_CLIENT_ID`, `KMS_CLIENT_SECRET` | The same key in Infisical, in place of `WS_SERVICE_SIGNING_JWK` ([`@repo/service-token`](../../packages/service-token)). |
 
 ### For streamers' servers and viewers
@@ -175,6 +182,8 @@ All live under `/internal/guilds/:guildId`, and the bot must be in that guild:
 | `POST /test-welcome` `{ discordUserId }` | Posts a mock welcome for that member without touching `join_number`. |
 | `POST /built-messages/:id/publish` `{ channelId }` | Sends the saved message-builder draft to that channel, or updates what an earlier publish left there. |
 | `POST /built-messages/:id/delete` | Removes the published message from Discord and deletes the row. |
+| `POST /announcements/:id/post` | Posts the saved announcement in its channel, or updates the message an earlier post left there. |
+| `POST /announcements/:id/delete` | Removes the announcement from Discord and deletes the row. |
 | `POST /channels` `{ name }` | Creates a read-only text channel. 409 with `code: "name_taken"` when the name exists. |
 
 To add a route here: create or extend a router in `src/http/routes/`, read the guild with `c.get("guild")`, and mount new routers in `src/http/app.ts`.
@@ -183,7 +192,7 @@ To add a route here: create or extend a router in `src/http/routes/`, read the g
 
 `src/lib/log-channel/` posts events to the log channels picked in web-admin under `/discord/logs/settings`. Each event type can go to its own channel; types without one use the default channel. Only the StreamWizard server (`DISCORD_GUILD_ID`) has a log channel: log settings of any other server are ignored.
 
-Five groups of events share one pipeline:
+The events come in groups that share one pipeline:
 - **Platform events**: new user, Discord linked or unlinked, account deleted (with the reason: requested, or revoked on Twitch), plan granted, changed or revoked, admin role granted or revoked (with the admin who did it, when it was done in web-admin), feedback submitted, dashboard setting changed. Emitted by SQL triggers (`emit_platform_event`) and web-admin (`emitPlatformEvent`). Always stored, even when turned off.
 - **Twitch events**: clip sync started, completed (count and duration) or failed (with the error), Twitch token refresh failed (one per user per 6 hours, `emit_twitch_token_refresh_failed`), stream online failed (the rest-api EventSub handler couldn't find the stream or its VOD). Clip sync events come from a trigger on `twitch_clip_syncs.sync_status`; the sync stores its error in `twitch_clip_syncs.last_error`. Always stored.
 - **EventSub events**: the streamwizard-bot's own Twitch EventSub connection. Connected (first session after a start), connection lost (with the close code or keepalive silence), reconnected (downtime and attempts), session moved by Twitch (off by default, routine), subscription revoked, conduit update failed. Emitted by `apps/streamwizard-bot/src/lib/eventsub-log.ts` from the receiver's lifecycle events, the moment they happen. Always stored. These are the trail; the alert for an outage over a couple of minutes comes from the fleet alert engine (`eventsub.disconnected`), not from here.

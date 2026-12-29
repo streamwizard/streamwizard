@@ -22,7 +22,7 @@ const FOR_MODS = { who: "moderator", cooldown: { globalSeconds: 0, userSeconds: 
 type Step = Omit<WorkflowNode, "id">;
 
 const trigger: WorkflowNode = { id: "trigger", type: "command.used", config: {} };
-const say = (id: string, message: string): WorkflowNode => ({ id, type: "twitch.send_chat", config: { message, sendAs: "bot" } });
+const say = (id: string, message: string): WorkflowNode => ({ id, type: "command.answer", config: { message } });
 
 /** Does one step, then says something. Its values are `steps.first.…`. */
 function thenSay(first: Step, message: string): WorkflowDefinition {

@@ -41,10 +41,17 @@ environment:
 | `WS_SERVER_URL` | The base address of ws-server, with `ws://` or `wss://` |
 | `REST_API_URL` | The base address of rest-api |
 | `WS_SERVICE_SIGNING_JWK` | The new signing key, from below. Secret |
+| `NODE_ENV` | `staging` or `production`. It goes into every token |
 | `SWITCHER_DRY_RUN` | `1` for now |
 | `SWITCHER_HEALTH_LISTEN` | `0.0.0.0:8080`, so the alerts can read `/health`. Without it, it only listens inside the container |
 
-Make the signing key. This prints no secret; it writes files into the folder
+In place of `WS_SERVICE_SIGNING_JWK` the switcher can sign with a key in
+Infisical KMS: `INFISICAL_KMS_URL`, `KMS_KEY_ID`, `KMS_CLIENT_ID` and
+`KMS_CLIENT_SECRET` (secret). Then don't make the key below. Follow
+[the key in Infisical KMS](../packages/service-token/README.md#the-key-in-infisical-kms),
+which puts the public key in `SERVICE_PUBLIC_KEYS` of ws-server and rest-api.
+
+Otherwise make the signing key. This prints no secret; it writes files into the folder
 you name:
 
 ```bash

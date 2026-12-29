@@ -40,9 +40,9 @@ to fill in `.env` by hand afterward: `NODE_ID`, `NODE_API_KEY`,
 `REST_API_URL`, `GPU_BUSID` (see [GPU bus id](#gpu-bus-id)), `S3_ENDPOINT`,
 `S3_BUCKET`, `S3_REGION` and `TAILSCALE_IP`. `--start` refuses to start the
 stack while one of these is blank. Pass `--tailscale-authkey`
-to have it join the tailnet for you in this manual mode. If a panel
-implementing the claim handshake in `docs/PANEL_INTEGRATION.md` exists, pass
-`--rest-api-url` and `--token` instead: the script links itself, joins
+to have it join the tailnet for you in this manual mode. To link the node to
+the panel instead (the claim handshake in `docs/PANEL_INTEGRATION.md`), pass
+`--rest-api-url` and `--token`: the script links itself, joins
 Tailscale with a key the panel mints, and reports its Tailscale IP back so
 the panel knows where to reach it. It refuses `--start` until the node has a
 Tailscale IP, since `docker-compose.yml` binds the API to that address. It
@@ -261,8 +261,7 @@ The `obs_nodes` and `obs_instances` tables come from `supabase/migrations/202606
 RLS is on for both. `obs_nodes` is service-role only; owners can read their own `obs_instances` rows, without the columns that hold credentials, and only the server changes or deletes them. There is no default node: a host gets its `obs_nodes` row when it is added in web-admin, and fills in its own `gpu_bus_id` when it claims it.
 
 For multi-node setups, see `docs/PANEL_INTEGRATION.md`: it documents the
-schema changes (dropping the now-unused per-instance port-range columns) and
-the node-claim handshake a future panel would implement.
+node-claim handshake.
 
 ### GPU bus id
 
@@ -302,6 +301,13 @@ The server listens on `PORT` (default `3000`) and logs the port on startup.
 | `OBS_DISK_RESERVE_MB` | Free space the node keeps. Below it, instances over their limit are stopped (default `10240`) |
 | `CADVISOR_URL` | Base URL of the cAdvisor instance used for container CPU/RAM metrics (default `http://localhost:8080`) |
 | `OBS_NETWORK` | Base name of the Docker networks: each instance gets its own bridge network `<OBS_NETWORK>-<instanceId>`, joined by this manager, so instances cannot reach each other. The manager also stays on `<OBS_NETWORK>` itself (default `obs-net`) |
+| `OBS_CONFIG_BASE` | Folder on the host with each instance's local config and media (default `/data/obs-configs`). See [Saved OBS config](#saved-obs-config) |
+| `PLUGINS_PATH` | Folder on the host with the OBS plugins (default `/data/obs-plugins`) |
+| `OBS_TEMPLATES_PREFIX`, `OBS_DEFAULT_TEMPLATE` | Where the config templates are in the bucket (default `obs-templates/`) and which one is used when none is named (default `default`) |
+| `OBS_WEBSOCKET_PORT` | OBS websocket port written into a config that has none (default `4455`) |
+| `INFLUXDB_URL`, `INFLUXDB_TOKEN`, `INFLUXDB_ORG` | Where node and instance metrics are written. All three must be set, or no metrics are written |
+| `NODE_CACHE_TTL_MS`, `NODE_CACHE_ERROR_BACKOFF_MS`, `INSTANCE_CACHE_TTL_MS`, `INSTANCE_CACHE_ERROR_BACKOFF_MS` | How long the node's own row and its instance list are cached. Leave unset (see `.env.example`) |
+| `DEBUG` | Debug log scopes. Default: none |
 | `OBS_SHARED_CONTAINERS` | Comma-separated containers joined to every instance network, so the OBS plugin can reach them (e.g. `net,ingest`). Default empty |
 | `OIM_CONTAINER_ID` | This manager's container id or name, joined to every instance network. Default: the hostname (the container's short id in Docker) |
 | `PANEL_ORIGIN` | Comma-separated origin(s) of the StreamWizard apps that call this node from a browser, e.g. `https://streamwizard.org,https://admin.streamwizard.org`. Used for CORS, and as the only origins that may frame the Selkies viewer and pair with its relay. Default `*`: CORS stays open, but the viewer relay refuses to pair, so the apps show the viewer without their controls. Set it on every node |
@@ -361,7 +367,7 @@ Every hour the node compares its containers and config dirs with rest-api's list
 
 ## API reference
 
-All `/instances`, `/metrics` and `/admin` REST routes require `Authorization: Bearer <node token>`. A node token is a 60-second Ed25519 JWT that web-admin or web-streamwizard signs for one call: `aud` is this node's id, `scope` is the one action it allows (`instances:control`, `files`, `ws-ticket`, `admin:instances`, ...) and `iid` names the instance on any route with an `:id`. The node verifies it with the public keys it gets from `GET /api/obs-nodes/me` (one key set per environment, so a new node needs no extra config). Each key carries `svc` (`web-admin`, `web-streamwizard` or `rest-api`), and a token is refused when its role or scope is not one that signer may issue (`src/services/auth/node-token-policy.ts`): only web-admin signs admin tokens, rest-api only `instances:control`. A token for another node, another scope or another instance is refused (`401`/`403`). `/admin` routes also need `role: "admin"` in the token and the admin role in `user_roles`.
+All `/instances`, `/metrics` and `/admin` REST routes require `Authorization: Bearer <node token>`. A node token is a 60-second Ed25519 JWT that web-admin or web-streamwizard signs for one call: `aud` is this node's id, `scope` is the one action it allows (`instances:control`, `files`, `ws-ticket`, `admin:instances`, ...) and `iid` names the instance on any route with an `:id`. The node verifies it with the public keys it gets from `GET /api/obs-nodes/me` (one key set per environment, so a new node needs no extra config). Each key carries `svc` (`web-admin`, `web-streamwizard` or `rest-api`), and a token is refused when its role or scope is not one that signer may issue (`src/services/auth/node-token-policy.ts`): only web-admin signs admin tokens, and rest-api only `instances:control`, `instances:delete` and `obs:command`. A token for another node, another scope or another instance is refused (`401`/`403`). `/admin` routes also need `role: "admin"` in the token and the admin role in `user_roles`.
 
 A Supabase session JWT is not accepted: every call needs a node token.
 
@@ -385,9 +391,15 @@ WebSocket upgrades (obs-websocket, the admin metrics stream) can't send headers,
 ### `POST /instances`
 
 - **Auth:** required
-- **Body:** `{ "resolution"?: string }`, defaults to `"1920x1080"`.
-- **Behavior:** loads this node's config (`NODE_ID`), checks `max_instances` and `total_vram_mb` capacity, creates and starts the Docker container on its own `obs-net-<instanceId>` network (no host ports published), and persists the instance row. When the saved OBS config can't be loaded, no container is created: the row is marked `error` and the call answers `500`. The instance can be started later.
-- **Response:** `201` with the full instance row. `409` if the node is at capacity or VRAM would be exceeded.
+- **Body:** `{ "subscription_id": string, "obs_ws_password": string, "template"?: string }`. `subscription_id` is the uuid of the user's Cloud OBS subscription. The resolution and the limits come from its plan, and the plan's own config template wins over `template`.
+- **Behavior:** loads this node's config (`NODE_ID`), checks `max_instances` and `max_encoder_sessions`, creates and starts the Docker container on its own `obs-net-<instanceId>` network (no host ports published), and persists the instance row. When the saved OBS config can't be loaded, no container is created: the row is marked `error` and the call answers `500`. The instance can be started later.
+- **Response:** `201` with the full instance row. `400` for a wrong body or a subscription that doesn't exist or isn't active. `409` when the node is full, or, with a `code`, when the user hasn't connected Twitch: no row is left behind then.
+
+### `POST /instances/:id/ws-ticket`
+
+- **Auth:** required (scope `ws-ticket`)
+- **Body:** `{ "scope": "obsws" | "selkies" }`
+- **Response:** `{ "ticket": string, "expires_in": number }`, a single-use ticket for one of the two routes below. `400` for another scope, `404` if not found/owned, `429` with too many requests.
 
 ### `GET /instances/:id/obsws`
 
@@ -410,7 +422,9 @@ WebSocket upgrades (obs-websocket, the admin metrics stream) can't send headers,
 
 - **Auth:** required
 - **Behavior:** pulls the saved OBS config, creates and starts the container and sets `status` to `running`. A start never falls back to a blank config: when the saved one can't be loaded, the row is marked `error` and nothing boots.
-- **Response:** the updated instance row. `404` if not found/owned, `409` while another operation on the instance runs, `500` when the start failed.
+- **Response:** the updated instance row. `400` when it is already running. `403` with code `plan_required` when the Cloud OBS plan isn't active, `503` when the plan can't be checked. `404` if not found/owned. `409` while another operation on the instance runs, or, with a `code`, when the user hasn't connected Twitch. `500` when the start failed.
+
+The node also checks the plans of running instances every 5 minutes and stops the ones whose owner no longer has a plan that may run them (`src/services/instances/plan-sweep.ts`).
 
 ### `POST /instances/:id/stop`
 
@@ -423,6 +437,43 @@ WebSocket upgrades (obs-websocket, the admin metrics stream) can't send headers,
 - **Auth:** required
 - **Behavior:** stops and force-removes the container, removes the local config and the instance's S3 folders, then deletes the instance row. If Docker can't remove the container nothing is erased and the row stays, so the delete can be repeated.
 - **Response:** `{ "success": true }`. `404` if not found/owned, `500` if the container is still there.
+
+### `/instances/:id/files`
+
+The media files of a running instance (`src/routes/files.ts`). All need the scope `files`. They answer `404` when the instance isn't the caller's and `409` while it isn't running.
+
+| Route | What it does |
+|---|---|
+| `GET /instances/:id/files` | Lists the files: `{ files, used_bytes, quota_bytes }` |
+| `GET /instances/:id/files/download?path=` | Downloads one file |
+| `POST /instances/:id/files?path=` | Uploads one file, sent as the raw body. The path can also come in the `x-file-path` header. Held to the per-file limit and the instance's quota instead of the 10 MB body limit |
+| `PATCH /instances/:id/files/rename` | Renames: `{ "from", "to" }` |
+| `DELETE /instances/:id/files` | Deletes: `{ "path" }` |
+
+### `/admin` routes
+
+Each needs `role: "admin"` in the token and the admin role. They work on any instance on the node (`src/routes/admin.ts`).
+
+| Route | What it does |
+|---|---|
+| `POST /admin/ws-ticket` | Ticket for the metrics stream: `{ "scope": "metrics" }` |
+| `POST /admin/instances/:id/ws-ticket` | Ticket for `obsws` or `selkies`, like the user route |
+| `POST /admin/instances/:id/start`, `.../stop` | Start or stop an instance |
+| `DELETE /admin/instances/:id` | Delete an instance |
+| `GET /admin/instances/:id/obsws` | OBS websocket, opened with a ticket |
+| `/admin/instances/:id/selkies/` | Selkies viewer, opened with a ticket |
+
+`GET /admin/metrics/stream` is described below.
+
+### `/obs` routes
+
+OBS control for the auto switcher and the StreamWizard Live app (`src/routes/obs.ts`). The body and answers of the command route are in `@repo/obs-node-contract/command`.
+
+| Route | Auth | What it does |
+|---|---|---|
+| `POST /obs/instances/:id/command` | This node's `obs_command` key. Node tokens get `403` | Runs a list of allowed OBS requests |
+| `POST /obs/instances/:id/ws-ticket` | A node token from rest-api with scope `obs:command`, for this user and instance | Mints a ticket for the socket below |
+| `GET /obs/instances/:id/ws?ticket=` | That ticket | OBS websocket limited to an allowlist. The node logs in to OBS itself |
 
 ### `GET /metrics/snapshot`
 

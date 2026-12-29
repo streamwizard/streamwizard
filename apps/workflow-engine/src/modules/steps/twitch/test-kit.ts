@@ -21,6 +21,7 @@ export const ctx: StepContext = {
   chatterId: null,
   person: null,
   eventServerId: null,
+  answerTo: null,
 };
 
 /** A raid by user 67890 ("SampleViewer"). */
@@ -50,6 +51,7 @@ export function servicesWith(twitch: Record<string, unknown>): StepServices {
     findSentChat: async () => null,
     lostAnswers: { get: async () => null, save: async () => {}, forget: async () => {} },
     discordWebhook: async () => ({ id: "" }),
+    discordAnswer: { find: async () => null, isFirst: async () => true, send: async () => {} },
     discord: null,
     obs: async () => [],
     overlay: { playerScene: async () => "scene", send: async () => "delivered", change: async () => "ok" },

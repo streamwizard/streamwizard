@@ -1,0 +1,43 @@
+name: Ticket Check
+
+# Reminds a maintainer, with one comment, that the ticket number is missing from
+# their pull request: Jira only follows a PR that has one. Never fails the PR.
+#
+# Outside contributors never see this. Their branch is in a fork, and only
+# someone with write access can have a branch in this repo. Bots are skipped too.
+#
+# Its own workflow and not part of ci.yml, because it also runs when somebody
+# edits the title or the text. Don't make it a required check.
+on:
+  pull_request:
+    types: [opened, edited, reopened]
+    branches:
+      - staging
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: ticket-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  ticket:
+    name: Ticket number
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type != 'Bot'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Look for the ticket number
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BRANCH: ${{ github.event.pull_request.head.ref }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: .github/scripts/ticket-check.sh

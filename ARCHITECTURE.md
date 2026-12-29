@@ -102,6 +102,7 @@ Each app has a `README.md` with app-specific detail. `bun run dev:main` starts w
 - Android: `./gradlew :app:testDebugUnitTest :app:lintDebug` in `mobile/android`.
 - OBS plugin: `docker build -f plugins/obs/docker/Dockerfile --target builder .`
 - Migrations: `.github/scripts/check-migrations.sh origin/staging` after `git fetch origin`, whenever the branch adds one.
+- The whole stack on your computer: `bun run stack:dev` (from the source), `bun run stack:build` (built like on the server), `bun run stack:down` ([infra/dev-stack](infra/dev-stack/README.md)).
 - Debug against the local stack first. The prod DB is read-only.
 
 ## Keeping this current

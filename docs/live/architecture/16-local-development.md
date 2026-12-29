@@ -3,6 +3,14 @@
 Everything is tested locally until we explicitly move to a public test
 server (SWIRL-93).
 
+**The whole stack with one command:** `bun run stack:dev` runs the apps
+from the source, `bun run stack:build` builds them first, and
+`bun run stack:down` stops everything (data stays). The two Rust services
+don't reload: after a change run `infra/dev-stack/up.sh rebuild <service>`.
+`INGEST_HOST=<PC LAN IP>` lets a phone reach the ingest. What you need and
+the options are in [`infra/dev-stack/README.md`](../../../infra/dev-stack/README.md).
+The rest of this page is about running and testing the parts by hand.
+
 ```
 S24 Ultra ── home Wi-Fi ──► PC (Windows + WSL2 on NAT)
                              ├─ Rust ingest (Docker Desktop for phone tests,
@@ -159,7 +167,8 @@ S24 Ultra ── home Wi-Fi ──► PC (Windows + WSL2 on NAT)
 
   Each session's latency budget is its `latency_ms` from the create answer
   (2000 when absent), the first one and every session recovery takes
-  (SWIRL-133); `--latency-ms` is gone.
+  (SWIRL-133). `--latency-ms <ms>` asks for a budget in the create request
+  (SWIRL-374).
 
   Session recovery (SWIRL-132, §6) is on by default: when the ingest stops
   answering, the fake phone requests a new session with the same token
@@ -439,7 +448,9 @@ S24 Ultra ── home Wi-Fi ──► PC (Windows + WSL2 on NAT)
   secrets dir and image; the test user stays), `status`, `logs`, `id` (for
   `link-shape.sh --container <id> --port 7100`), `ports`, `user`,
   `phone [fake-phone args]` (in the rig network, `--to ingest:7100`),
-  `smoke [--down]` and `list` (every running rig). `smoke` streams a 24 s
+  `smoke [--down]`, `list` (every running rig), `name` (the rig id) and
+  `emu` (an own Android emulator for the rig, `scripts/dev/rig-emu.sh`).
+  `smoke` streams a 24 s
   sync fixture with the fake phone and pulls the SRT output for 10 s
   inside the rig network; PASS when the ingest logged `session started`
   and `SRT output: caller connected` for the phone's session, the fake
@@ -467,6 +478,11 @@ S24 Ultra ── home Wi-Fi ──► PC (Windows + WSL2 on NAT)
   `obs logs` (redacted by the driver) and `obs exec <driver args>` (the
   driver `rig`: `scene`, `wait-live`, `record`, `stats`, ... over
   `docker compose exec`; the websocket has no published port).
+  `obs up --exchange` gets the plugin's session from the local rest-api
+  instead of a dev session, `obs up --relay` sends the dev session through
+  the same UDP relay, `obs token create|revoke|list` manages the rig's
+  plugin token and `obs dev-session` writes a new dev session for the
+  running OBS.
   **6 CPUs per rig OBS:** `rig.sh` gives each OBS
   container a `cpuset` block of 6 after the first 8 CPUs (kept for the
   host), so on a 32-thread machine 8-13, 14-19, 20-25, 26-31: **at most

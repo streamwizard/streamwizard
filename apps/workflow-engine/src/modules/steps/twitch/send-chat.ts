@@ -3,7 +3,7 @@ import { createReportThrottle } from "@repo/sentry/throttle";
 import { STREAMWIZARD_BOT_USER_ID, type TwitchApi } from "@repo/twitch-api";
 import { twitchSendChat } from "@repo/workflows/catalog/twitch";
 import { SENT_CHAT_TTL_SECONDS } from "@repo/workflows/sent-chat";
-import { defineHandler, StepError } from "../types";
+import { defineHandler, StepError, type StepInput, type StepResult } from "../types";
 import { helixStatus, isNotAllowed, MaybeDoneError, twitchFailure } from "./errors";
 import { sendOnce } from "./once";
 import { stepText } from "./text";
@@ -12,7 +12,10 @@ const allowBotReport = createReportThrottle({ intervalMs: 60 * 60_000 });
 
 type SentMessage = Awaited<ReturnType<TwitchApi["chat"]["sendMessage"]>>["data"][number];
 
-export const sendChatHandler = defineHandler(twitchSendChat, async ({ config, scope, ctx, services }) => {
+export const sendChatHandler = defineHandler(twitchSendChat, ({ config, ...input }) => sayInChat(input, config));
+
+/** Fills in a text and says it in the streamer's chat. */
+export async function sayInChat({ scope, ctx, services }: Omit<StepInput<unknown>, "config">, config: { message: string; sendAs: "bot" | "broadcaster" }): Promise<StepResult> {
   const message = stepText(config.message, scope, ctx.test);
   if (message === "" || message === "[test] ") return { skip: "The message was empty." };
   const senderId = config.sendAs === "bot" ? STREAMWIZARD_BOT_USER_ID : ctx.broadcasterId;
@@ -52,4 +55,4 @@ export const sendChatHandler = defineHandler(twitchSendChat, async ({ config, sc
     reportError(error, "steps.remember_message", { runId: ctx.runId, seq: ctx.seq });
   }
   return { ok: true, message: "Sent a chat message", outputs: { messageId: result.message_id } };
-});
+}

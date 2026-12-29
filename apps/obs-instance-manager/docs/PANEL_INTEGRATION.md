@@ -101,9 +101,13 @@ out that `NODE_ID`, along with the rest of the node's `.env`, during linking.
      "hostname": "gpu-box-1",
      "tailscale_authkey": "<single-use, tag:obs-node key, or null>",
      "rest_api_url": "https://api.example.com",
+     "supabase_url": "https://<project>.supabase.co",
      "S3_ENDPOINT": "...", "S3_BUCKET": "...", "S3_REGION": "..."
    }
    ```
+
+   When the environment has InfluxDB and a token for OBS nodes, the response
+   also holds `INFLUXDB_URL`, `INFLUXDB_ORG` and `INFLUXDB_TOKEN`.
 
 5. **Node joins Tailscale** using `tailscale_authkey` (if present), then
    reports its address back on its own authenticated round trip:
@@ -188,8 +192,10 @@ every 3 seconds for as long as the connection stays open.
 Because the ticket comes from the admin's own node token rather than a
 separate node-wide secret, an admin's browser can open this websocket
 **directly** — `ws://{api_url}/admin/metrics/stream?ticket={ticket}` —
-the same way an end user's browser connects directly to `/metrics/stream`,
-`/instances/:id/selkies/`, and `/instances/:id/obsws`. No panel-side relay or
+the same way an end user's browser connects directly to
+`/instances/:id/selkies/` and `/instances/:id/obsws`. (The end user's
+`/metrics/stream` is not a WebSocket: it is Server-Sent Events with the node
+token in the `Authorization` header.) No panel-side relay or
 node-wide credential is needed. `api_url` defaults to the node's tailnet
 address (`http://100.64.0.10:3000`, filled in at link time — see "Automated
 Tailscale join"), which only works from a machine on the tailnet. For
