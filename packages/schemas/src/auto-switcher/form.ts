@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { guidSchema } from "../ids";
 import { autoSwitcherConfigSchema } from "./auto-switcher";
 import {
   AUTO_SWITCHER_CHAT_TEMPLATE_DEFAULTS,
@@ -71,6 +72,8 @@ export const autoSwitcherFormSchema = autoSwitcherConfigSchema
     scene_degraded_name: z.string().nullable(),
     scene_offline_uuid: z.string().nullable(),
     scene_offline_name: z.string().nullable(),
+    pinned_stream_key_id: guidSchema.nullable(),
+    /** The name of that key when it was picked. A save writes the one it has now. */
     pinned_stream_key_label: z.string().nullable(),
     chat_template_degraded: z.string(),
     chat_template_offline: z.string(),
@@ -173,6 +176,7 @@ export interface AutoSwitcherConfigRowLike {
   scene_degraded_name?: string | null;
   scene_offline_uuid?: string | null;
   scene_offline_name?: string | null;
+  pinned_stream_key_id?: string | null;
   pinned_stream_key_label?: string | null;
   log_events_enabled?: boolean | null;
   chat_notices_enabled?: boolean | null;
@@ -216,7 +220,9 @@ export function defaultsFrom(row: AutoSwitcherConfigRowLike | null): AutoSwitche
     scene_degraded_name: lowUsed ? (row?.scene_degraded_name ?? null) : null,
     scene_offline_uuid: row?.scene_offline_uuid ?? null,
     scene_offline_name: row?.scene_offline_name ?? null,
-    pinned_stream_key_label: row?.pinned_stream_key_label ?? null,
+    pinned_stream_key_id: row?.pinned_stream_key_id ?? null,
+    // A name without its key pins nothing: it was typed wrong, or the key is gone.
+    pinned_stream_key_label: row?.pinned_stream_key_id ? (row.pinned_stream_key_label ?? null) : null,
     log_events_enabled: row?.log_events_enabled ?? true,
     chat_notices_enabled: row?.chat_notices_enabled ?? false,
     chat_template_degraded: row?.chat_template_degraded ?? AUTO_SWITCHER_CHAT_TEMPLATE_DEFAULTS.degraded,
@@ -229,6 +235,9 @@ export function defaultsFrom(row: AutoSwitcherConfigRowLike | null): AutoSwitche
     auto_stop_minutes: row?.auto_stop_minutes ?? 10,
   };
 }
+
+/** The camera in "Only watch one camera" was removed while the form was open. */
+export const PINNED_KEY_GONE = "The stream key of that camera is gone. Pick another one at \"Only watch one camera\".";
 
 /** What a place or frozen-time save writes: the values, and the old columns that follow from them. */
 export function autoSwitcherPresetToRow(values: AutoSwitcherPresetFormValues) {

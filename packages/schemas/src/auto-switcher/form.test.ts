@@ -210,6 +210,12 @@ describe("defaultsFrom", () => {
     });
   });
 
+  test("a camera name without its key is no pin", () => {
+    const pinned = { pinned_stream_key_id: "k1", pinned_stream_key_label: "Cam A" };
+    expect(defaultsFrom(pinned)).toMatchObject(pinned);
+    expect(defaultsFrom({ pinned_stream_key_label: "Cam A" })).toMatchObject({ pinned_stream_key_id: null, pinned_stream_key_label: null });
+  });
+
   test("the 2-scene model shows no bad-connection scene", () => {
     expect(defaultsFrom({ scene_model: "two", scene_degraded_uuid: "low" }).scene_degraded_uuid).toBeNull();
     expect(defaultsFrom({ scene_model: "three", scene_degraded_uuid: "low" }).scene_degraded_uuid).toBe("low");

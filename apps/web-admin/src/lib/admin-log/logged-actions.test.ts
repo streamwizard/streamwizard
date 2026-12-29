@@ -24,7 +24,7 @@ const READS: Record<string, string[]> = {
   "actions/cms/search.ts": ["recentPostsForPalette", "searchPostsForPalette"],
   "actions/cms/slug.ts": ["checkSlugAction"],
   "actions/discord/tickets.ts": ["getTicketSnapshot", "listTicketMembersForDashboard", "lookupDiscordNames", "searchGuildMembers"],
-  "actions/nodes/auto-switcher.ts": ["getAutoSwitcherConfigForUser"],
+  "actions/nodes/auto-switcher.ts": ["getAutoSwitcherConfigForUser", "getStreamKeysForUser"],
   "actions/nodes/ingest.ts": ["getIngestNodeAction", "listIngestNodesAction"],
   "actions/nodes/keys.ts": ["listNodeKeyStatesAction"],
   "actions/nodes/obs.ts": [

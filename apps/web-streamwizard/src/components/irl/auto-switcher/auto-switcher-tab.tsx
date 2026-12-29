@@ -3,6 +3,7 @@
 import { AutoSwitcherForm, type Scene, type SceneItem } from "@repo/obs-web";
 import { clearSceneOverride, setSceneOverride, upsertAutoSwitcherConfig } from "@/actions/irl/auto-switcher";
 import type { AutoSwitcherConfigRow } from "@repo/supabase/queries/irl/auto-switcher";
+import type { IngestStreamKey } from "@repo/supabase/queries/ingest/ingest";
 import { requestOrFail } from "@/lib/actions/guard-request";
 import { useAutoSwitcherStatus } from "@/hooks/obs/use-auto-switcher-status";
 
@@ -16,6 +17,7 @@ interface AutoSwitcherTabProps {
   initialConfig: AutoSwitcherConfigRow | null;
   scenes: Scene[];
   sceneItems: Record<string, SceneItem[]>;
+  streamKeys: IngestStreamKey[];
   obsConnected: boolean;
   /** OBS's program scene name, for "on air" when the status names no scene. */
   currentScene: string | null;
@@ -31,6 +33,7 @@ export function AutoSwitcherTab({
   initialConfig,
   scenes,
   sceneItems,
+  streamKeys,
   obsConnected,
   currentScene,
   onSaved,
@@ -42,6 +45,7 @@ export function AutoSwitcherTab({
       initialConfig={initialConfig}
       scenes={scenes}
       sceneItems={sceneItems}
+      cameras={streamKeys}
       obsConnected={obsConnected}
       status={status}
       statusConnected={connected}

@@ -158,6 +158,22 @@ function joinWords(words: string[]): string {
   return words.length < 2 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
 }
 
+/** A stream key the switcher can watch: the user knows it as a camera. */
+export type Camera = { id: string; label: string; stream_key_prefix: string | null };
+
+/**
+ * The cameras to pick from, by name. Two with one name get the start of their
+ * key behind it. The saved one is always there, also when it isn't among `cameras`.
+ */
+export function cameraOptions(cameras: readonly Camera[], saved: { id: string | null; label: string | null }): { id: string; label: string }[] {
+  const named = cameras.map(({ id, label, stream_key_prefix: prefix }) => {
+    const isShared = cameras.some((other) => other.id !== id && other.label === label);
+    return { id, label: isShared && prefix ? `${label} (${prefix}…)` : label };
+  });
+  if (saved.id === null || named.some(({ id }) => id === saved.id)) return named;
+  return [...named, { id: saved.id, label: saved.label ?? "Your saved camera" }];
+}
+
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** One plain line on what is on: "Event log on. Chat messages, warning and auto stop off." */

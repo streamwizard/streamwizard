@@ -10,6 +10,7 @@ import { adminNodeToken } from "@/lib/nodes/node-token";
 import { clearSceneOverrideForUser, setSceneOverrideForUser, upsertAutoSwitcherConfigForUser } from "@/actions/nodes/auto-switcher";
 import { requestFailureMessage } from "@/lib/actions/guard-request";
 import type { DataResult } from "@/lib/actions/action-error";
+import type { IngestStreamKey } from "@repo/supabase/queries/ingest/ingest";
 import type { AutoSwitcherConfigRow } from "@repo/supabase/queries/irl/auto-switcher";
 
 interface SwitcherSettingsProps {
@@ -19,23 +20,29 @@ interface SwitcherSettingsProps {
   apiUrl: string | null;
   instanceRunning: boolean;
   initialConfig: AutoSwitcherConfigRow | null;
+  streamKeys: IngestStreamKey[];
 }
 
 /** The form writes every setting, so without the saved ones there is no form. */
 export function InstanceSwitcherTab({
   config,
+  streamKeys,
   ...props
-}: Omit<SwitcherSettingsProps, "initialConfig"> & { config: DataResult<AutoSwitcherConfigRow> }) {
-  if (config.error !== null) {
+}: Omit<SwitcherSettingsProps, "initialConfig" | "streamKeys"> & {
+  config: DataResult<AutoSwitcherConfigRow>;
+  streamKeys: DataResult<IngestStreamKey[]>;
+}) {
+  const error = config.error ?? streamKeys.error;
+  if (error !== null) {
     return (
       <Alert>
         <TriangleAlert aria-hidden />
         <AlertTitle>Settings unavailable</AlertTitle>
-        <AlertDescription>{config.error}</AlertDescription>
+        <AlertDescription>{error}</AlertDescription>
       </Alert>
     );
   }
-  return <SwitcherSettings {...props} initialConfig={config.data} />;
+  return <SwitcherSettings {...props} initialConfig={config.data} streamKeys={streamKeys.data ?? []} />;
 }
 
 /** The form shows an action's error in place, so a request that failed on the way becomes one. */
@@ -50,7 +57,7 @@ async function answered<T>(job: () => Promise<T>): Promise<T | { ok: false; erro
 // Admin view of a user's auto-switcher settings. Scene pickers ride an obsws
 // session opened through the node's admin proxy — they only populate while the
 // instance is running; the form itself works either way (uuids are stored).
-function SwitcherSettings({ userId, instanceId, apiUrl, instanceRunning, initialConfig }: SwitcherSettingsProps) {
+function SwitcherSettings({ userId, instanceId, apiUrl, instanceRunning, initialConfig, streamKeys }: SwitcherSettingsProps) {
   const [obsWsPassword, setObsWsPassword] = useState<string | null>(null);
 
   useEffect(() => {
@@ -90,6 +97,7 @@ function SwitcherSettings({ userId, instanceId, apiUrl, instanceRunning, initial
         initialConfig={initialConfig}
         scenes={obs.scenes}
         sceneItems={obs.sceneItems}
+        cameras={streamKeys}
         obsConnected={obsConnected}
         onSave={(values: AutoSwitcherFormValues) => answered(() => upsertAutoSwitcherConfigForUser(userId, values))}
         onHold={(...hold) => answered(() => setSceneOverrideForUser(userId, ...hold))}

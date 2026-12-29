@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { getNodeAction, getInstanceAction } from "@/actions/nodes/obs";
-import { getAutoSwitcherConfigForUser } from "@/actions/nodes/auto-switcher";
+import { getAutoSwitcherConfigForUser, getStreamKeysForUser } from "@/actions/nodes/auto-switcher";
 import { InstanceActions, InstanceDetailClient } from "@/components/obs/instance-detail-client";
 import { InstanceSwitcherTab } from "@/components/obs/instance-switcher-tab";
 import { InstanceStreamQualityLive } from "@/components/obs/instance-stream-quality-live";
@@ -50,9 +50,10 @@ export default async function InstanceDetailPage({
   const qualityPath = `${apiPath}?set=output`;
   const empty: ObsInstanceMetricPoint[] = [];
   const emptySignal: IngestSignalMetricPoint[] = [];
-  const [switcherConfig, quality, cpuHist, ramHist, vramHist, rxHist, txHist, skewHist, skewRawHist, pesHist, samplesHist] =
+  const [switcherConfig, streamKeys, quality, cpuHist, ramHist, vramHist, rxHist, txHist, skewHist, skewRawHist, pesHist, samplesHist] =
     await Promise.all([
       getAutoSwitcherConfigForUser(instance.user_id),
+      getStreamKeysForUser(instance.user_id),
       getStreamQualitySeries(instance.id, "24h", "1h"),
       queryObsInstanceCpu(instance.id, "24h", "1h").catch(() => empty),
       queryObsInstanceRam(instance.id, "24h", "1h").catch(() => empty),
@@ -175,6 +176,7 @@ export default async function InstanceDetailPage({
             apiUrl={node.api_url}
             instanceRunning={instance.status === "running"}
             config={switcherConfig}
+            streamKeys={streamKeys}
           />
         </TabsContent>
       </Tabs>

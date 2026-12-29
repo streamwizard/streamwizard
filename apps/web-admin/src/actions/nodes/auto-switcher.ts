@@ -3,13 +3,14 @@
 import { z } from "zod";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import {
+  pinnedStreamKey,
   selectAutoSwitcherConfig,
-  selectStreamKeyIdByLabel,
   updateSceneOverride,
   upsertAutoSwitcherConfig,
   type AutoSwitcherConfigRow,
 } from "@repo/supabase/queries/irl/auto-switcher";
-import { autoSwitcherFormSchema, autoSwitcherFormToRow, type AutoSwitcherFormValues } from "@repo/schemas/auto-switcher/form";
+import { type IngestStreamKey, selectIngestKeys } from "@repo/supabase/queries/ingest/ingest";
+import { autoSwitcherFormSchema, autoSwitcherFormToRow, PINNED_KEY_GONE, type AutoSwitcherFormValues } from "@repo/schemas/auto-switcher/form";
 import { guidSchema } from "@repo/schemas/ids";
 import { reportError } from "@repo/sentry";
 import { broadcastToUser } from "@repo/ws-client";
@@ -58,6 +59,23 @@ export async function getAutoSwitcherConfigForUser(userId: string): Promise<Data
   }
 }
 
+/** The streamer's own stream keys: the cameras the switcher can watch. */
+export async function getStreamKeysForUser(userId: string): Promise<DataResult<IngestStreamKey[]>> {
+  await assertAdmin();
+  const id = guidSchema.safeParse(userId);
+  if (!id.success) return { data: null, error: "That user doesn't exist." };
+
+  try {
+    const { data, error } = await selectIngestKeys(supabaseAdmin, id.data);
+    if (error) throw error;
+    return { data, error: null };
+  } catch (error) {
+    return toDataError(error, "auto-switcher.stream-keys", "Couldn't load this streamer's stream keys. Reload the page to try again.", {
+      userId: id.data,
+    });
+  }
+}
+
 export async function upsertAutoSwitcherConfigForUser(
   userId: string,
   values: AutoSwitcherFormValues,
@@ -70,13 +88,13 @@ export async function upsertAutoSwitcherConfigForUser(
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid settings" };
 
   try {
-    const label = parsed.data.pinned_stream_key_label;
-    const pin = label ? await selectStreamKeyIdByLabel(supabaseAdmin, id.data, label) : { data: null, error: null };
-    if (pin.error) {
-      reportError(pin.error, "auto-switcher.pin-lookup", { userId: id.data });
+    const camera = await pinnedStreamKey(supabaseAdmin, id.data, parsed.data.pinned_stream_key_id);
+    if (camera.problem === "missing") return { ok: false, error: PINNED_KEY_GONE };
+    if (camera.problem === "failed") {
+      reportError(camera.error, "auto-switcher.pin-lookup", { userId: id.data });
       return { ok: false, error: "Could not save settings" };
     }
-    const row = { ...autoSwitcherFormToRow(parsed.data), pinned_stream_key_id: pin.data };
+    const row = { ...autoSwitcherFormToRow(parsed.data), ...camera.pin };
     const { data, error } = await logged(ctx.userId, "auto-switcher.save", { userId: id.data }, () =>
       upsertAutoSwitcherConfig(supabaseAdmin, id.data, row),
     );

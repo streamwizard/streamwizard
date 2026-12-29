@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { AutoSwitcherStatus } from "@repo/schemas/auto-switcher/auto-switcher";
 import { AUTO_SWITCHER_PRESET_THRESHOLDS } from "@repo/schemas/auto-switcher/constants";
-import { frozenMarkerPercent, heldNow, optionsSummary, sceneStrip, switcherView } from "./auto-switcher-view";
+import { frozenMarkerPercent, heldNow, cameraOptions, optionsSummary, sceneStrip, switcherView } from "./auto-switcher-view";
 
 const frame = (over: Partial<AutoSwitcherStatus> = {}): AutoSwitcherStatus => ({
   state: "live",
@@ -135,6 +135,22 @@ describe("heldNow", () => {
       }),
     ).toBe(false);
     expect(heldNow({ status: null, row: null, now: 0, actedAt: 0 })).toBeNull();
+  });
+});
+
+describe("cameraOptions", () => {
+  const front = { id: "k1", label: "Camera", stream_key_prefix: "a3f9c2e1" };
+  const back = { id: "k2", label: "Camera", stream_key_prefix: "b4e8d3f2" };
+  const none = { id: null, label: null };
+
+  test("two cameras with one name can be told apart", () => {
+    expect(cameraOptions([front, { ...back, label: "Back" }], none).map(({ label }) => label)).toEqual(["Camera", "Back"]);
+    expect(cameraOptions([front, back], none).map(({ label }) => label)).toEqual(["Camera (a3f9c2e1…)", "Camera (b4e8d3f2…)"]);
+  });
+
+  test("the saved camera is always in the list, once", () => {
+    expect(cameraOptions([front], { id: "k1", label: "Old name" })).toEqual([{ id: "k1", label: "Camera" }]);
+    expect(cameraOptions([], { id: "k1", label: "Camera" })).toEqual([{ id: "k1", label: "Camera" }]);
   });
 });
 

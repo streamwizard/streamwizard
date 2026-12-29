@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { clearExpiredSceneOverride, selectEnabledAutoSwitcherConfigs, selectStreamKeyIdByLabel } from "./auto-switcher";
+import { clearExpiredSceneOverride, pinnedStreamKey, selectEnabledAutoSwitcherConfigs } from "./auto-switcher";
 
 /** A PostgREST builder that records every call and resolves to `result`. */
 function fakeClient(result: { data: unknown; error: unknown }) {
   const calls: unknown[][] = [];
   const builder: Record<string, unknown> = {};
-  for (const name of ["from", "update", "select", "eq", "not", "lte", "limit"]) {
+  for (const name of ["from", "update", "select", "eq", "not", "lte", "limit", "maybeSingle"]) {
     builder[name] = (...args: unknown[]) => {
       calls.push([name, ...args]);
       return builder;
@@ -27,22 +27,24 @@ describe("clearExpiredSceneOverride", () => {
   });
 });
 
-describe("selectStreamKeyIdByLabel", () => {
-  test("one active key with the label gives its id", async () => {
-    const { client, calls } = fakeClient({ data: [{ id: "k1" }], error: null });
-    expect(await selectStreamKeyIdByLabel(client, "user-1", "Cam A")).toEqual({ data: "k1", error: null });
-    expect(calls).toContainEqual(["eq", "is_active", true]);
+describe("pinnedStreamKey", () => {
+  test("gives the user's key with the name it has now", async () => {
+    const { client, calls } = fakeClient({ data: { label: "Cam A" }, error: null });
+    expect((await pinnedStreamKey(client, "user-1", "k1")).pin).toEqual({ pinned_stream_key_id: "k1", pinned_stream_key_label: "Cam A" });
     expect(calls).toContainEqual(["eq", "user_id", "user-1"]);
+    expect(calls).toContainEqual(["eq", "id", "k1"]);
   });
 
-  test("two keys with the label give no pin", async () => {
-    const { client } = fakeClient({ data: [{ id: "k1" }, { id: "k2" }], error: null });
-    expect((await selectStreamKeyIdByLabel(client, "user-1", "Cam A")).data).toBeNull();
+  test("no camera is an empty pin, without a look in the database", async () => {
+    const { client, calls } = fakeClient({ data: null, error: null });
+    expect((await pinnedStreamKey(client, "user-1", null)).pin).toEqual({ pinned_stream_key_id: null, pinned_stream_key_label: null });
+    expect(calls).toEqual([]);
   });
 
-  test("none gives no pin", async () => {
-    const { client } = fakeClient({ data: [], error: null });
-    expect((await selectStreamKeyIdByLabel(client, "user-1", "Cam A")).data).toBeNull();
+  test("a key they don't have is missing, a failed read isn't", async () => {
+    const error = { message: "down" };
+    expect(await pinnedStreamKey(fakeClient({ data: null, error: null }).client, "user-1", "k2")).toEqual({ pin: null, problem: "missing", error: null });
+    expect(await pinnedStreamKey(fakeClient({ data: null, error }).client, "user-1", "k1")).toEqual({ pin: null, problem: "failed", error });
   });
 });
 

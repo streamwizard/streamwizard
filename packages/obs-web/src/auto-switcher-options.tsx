@@ -23,7 +23,7 @@ import {
   Textarea,
 } from "@repo/ui";
 import { ChevronDown, SlidersHorizontal } from "lucide-react";
-import { optionsSummary } from "./auto-switcher-view";
+import { type Camera, cameraOptions, optionsSummary } from "./auto-switcher-view";
 import { SWITCH_ON } from "./setting-row";
 import type { Scene, SceneItem } from "./use-obs-websocket";
 
@@ -35,10 +35,13 @@ const OPTION_FIELDS = [
   "chat_template_recovered",
   "warning_source_uuid",
   "auto_stop_minutes",
-  "pinned_stream_key_label",
+  "pinned_stream_key_id",
 ] as const;
 
 const ROW = "px-4 py-3";
+
+/** A select can't have an empty value. */
+const NO_PIN = "latest";
 
 // "More options": event log, chat messages, warning source, auto stop and the
 // camera pin, folded under one row that says what is on. Opens by itself when
@@ -47,15 +50,18 @@ export function MoreOptions({
   form,
   scenes,
   sceneItems,
+  cameras,
 }: {
   form: Form;
   scenes: Scene[];
   sceneItems: Record<string, SceneItem[]>;
+  cameras: readonly Camera[];
 }) {
   const [open, setOpen] = useState(false);
   const v = useWatch({ control: form.control }) as AutoSwitcherFormValues;
   const hasError = OPTION_FIELDS.some((f) => form.formState.errors[f]);
   const firstLive = scenes.find((s) => s.sceneUuid === v.live_scenes?.[0]?.uuid);
+  const pinnable = cameraOptions(cameras, { id: v.pinned_stream_key_id, label: v.pinned_stream_key_label });
   const sources = firstLive ? (sceneItems[firstLive.sceneName] ?? []) : [];
 
   return (
@@ -163,19 +169,33 @@ export function MoreOptions({
         ) : null}
         <FormField
           control={form.control}
-          name="pinned_stream_key_label"
+          name="pinned_stream_key_id"
           render={({ field }) => (
             <FormItem className={ROW}>
-              <FormLabel>Only watch one camera (optional)</FormLabel>
-              <FormControl>
-                <Input
-                  className="h-11 max-w-xs sm:h-9"
-                  placeholder="Stream key label, e.g. Camera 1"
-                  value={field.value ?? ""}
-                  onChange={(e) => field.onChange(e.target.value || null)}
-                />
-              </FormControl>
-              <FormDescription>Leave empty to always watch your most recent stream.</FormDescription>
+              <FormLabel>Only watch one camera</FormLabel>
+              <Select
+                value={field.value ?? NO_PIN}
+                onValueChange={(id) => {
+                  const camera = pinnable.find((one) => one.id === id);
+                  field.onChange(camera?.id ?? null);
+                  form.setValue("pinned_stream_key_label", camera?.label ?? null);
+                }}
+              >
+                <FormControl>
+                  <SelectTrigger className="h-11 w-full sm:h-9 sm:w-72">
+                    <SelectValue />
+                  </SelectTrigger>
+                </FormControl>
+                <SelectContent>
+                  <SelectItem value={NO_PIN}>Your most recent stream</SelectItem>
+                  {pinnable.map(({ id, label }) => (
+                    <SelectItem key={id} value={id}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <FormDescription>These are your stream keys. The switcher only looks at the one you pick.</FormDescription>
               <FormMessage />
             </FormItem>
           )}
