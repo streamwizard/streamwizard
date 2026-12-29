@@ -130,6 +130,12 @@ describe("POST /api/widgets/user-state", () => {
     expect(writes).toEqual([]);
   });
 
+  test("refuses a body without fields", async () => {
+    for (const body of [null, 7, "deaths", []]) expect((await post(body)).status).toBe(400);
+    expect(writes).toEqual([]);
+    expect(reported).toEqual([]);
+  });
+
   test("answers 429 once the token is over the limit", async () => {
     const token = freshToken();
     for (let i = 0; i < 60; i++) expect((await post({ key: "deaths", value: i }, token)).status).toBe(200);

@@ -16,8 +16,8 @@ import { userStateService } from "@/lib/user-state-service";
 
 // Widgets own their own keys, but the sys. namespace is the server's word on
 // what happened — a token holder who could write it could forge the current
-// stream and reset someone's distance at will. RLS rejects it too; this is the
-// early, legible failure.
+// stream and reset someone's distance at will. The check belongs here:
+// this route writes with the service role, which RLS doesn't bind.
 const RESERVED_PREFIX = "sys.";
 const KEY_PATTERN = /^[a-z0-9_]{1,64}$/;
 const MAX_VALUE_BYTES = 8192;
@@ -93,6 +93,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400, headers });
   }
 
+  // `null` is valid JSON too, and has no fields to read.
+  if (typeof body !== "object" || body === null) {
+    return NextResponse.json({ error: "Missing or invalid fields" }, { status: 400, headers });
+  }
   const { key, value, op: rawOp } = body as Record<string, unknown>;
   // `op` arrived with the atomic-mutation API; older widgets that only ever
   // sent {key, value} keep working because absence means plain set.

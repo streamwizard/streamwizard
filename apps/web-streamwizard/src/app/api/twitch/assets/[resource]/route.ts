@@ -107,7 +107,9 @@ async function handle(
       if (!isEmoteSearchProvider(provider)) return { error: "Unknown provider", status: 400 };
       const q = params.get("q")?.trim() ?? "";
       if (q.length < 2 || q.length > 50) return { error: "Search must be 2 to 50 characters", status: 400 };
-      return { data: { emotes: await searchEmotes(provider, q) }, cacheControl: "private, max-age=300" };
+      const emotes = await searchEmotes(provider, q);
+      if (!emotes) return { error: "The emote search didn't answer", status: 502 };
+      return { data: { emotes }, cacheControl: "private, max-age=300" };
     }
 
     default:

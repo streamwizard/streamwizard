@@ -1,4 +1,5 @@
 import { streamEventsLogger } from "@repo/logger";
+import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
 import { getTwitchUserIdByUserId } from "@repo/supabase/queries/users/user";
 import type { AutoSwitcherSwitchEntry } from "@repo/schemas/auto-switcher/auto-switcher";
@@ -19,7 +20,7 @@ export interface SwitchMetricsSnapshot {
 // stream_events insert for a scene switch. The logger resolves the live
 // stream_id + offset from broadcaster_live_status and skips (returns false)
 // when the user isn't live on Twitch; this feeds the activity feed / VOD
-// timeline. Failures are soft: they never fail the transition.
+// timeline. Failures are soft: they are reported and never fail the transition.
 export async function logSwitchEvent(
   userId: string,
   entry: AutoSwitcherSwitchEntry,
@@ -45,6 +46,6 @@ export async function logSwitchEvent(
       metadata: { source: "obs-auto-switcher" },
     });
   } catch (err) {
-    console.warn(`[auto-switcher] stream_events insert failed user=${userId}:`, (err as Error).message);
+    reportError(err, "auto-switcher.log-switch", { userId });
   }
 }

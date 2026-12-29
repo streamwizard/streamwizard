@@ -3,7 +3,14 @@
 import { AutoSwitcherForm, type Scene, type SceneItem } from "@repo/obs-web";
 import { clearSceneOverride, setSceneOverride, upsertAutoSwitcherConfig } from "@/actions/irl/auto-switcher";
 import type { AutoSwitcherConfigRow } from "@repo/supabase/queries/irl/auto-switcher";
+import { requestOrFail } from "@/lib/actions/guard-request";
 import { useAutoSwitcherStatus } from "@/hooks/obs/use-auto-switcher-status";
+
+/** The form shows an action's error in place, so a lost request becomes one. */
+const failed = (error: string) => ({ ok: false as const, error });
+const LOST_HOLD = "We didn't get an answer. Check which scene is held, then try again.";
+const LOST_RELEASE = "We didn't get an answer, so your scene may still be held. Check your connection, then try again.";
+const LOST_SAVE = "We couldn't confirm the save. Your changes are still here. Save again.";
 
 interface AutoSwitcherTabProps {
   initialConfig: AutoSwitcherConfigRow | null;
@@ -42,9 +49,9 @@ export function AutoSwitcherTab({
       onSaved={(row) => onSaved(row as AutoSwitcherConfigRow)}
       currentScene={obsConnected ? currentScene : null}
       onSwitchScene={onSwitchScene}
-      onHold={setSceneOverride}
-      onRelease={clearSceneOverride}
-      onSave={upsertAutoSwitcherConfig}
+      onHold={(...hold) => requestOrFail(() => setSceneOverride(...hold), failed, LOST_HOLD)}
+      onRelease={() => requestOrFail(clearSceneOverride, failed, LOST_RELEASE)}
+      onSave={(values) => requestOrFail(() => upsertAutoSwitcherConfig(values), failed, LOST_SAVE)}
     />
   );
 }

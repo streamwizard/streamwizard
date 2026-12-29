@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { sendDiscordChannelMessage, sendDiscordDirectMessage } from "@repo/discord-api";
 import { sendTelegramMessage } from "@repo/telegram-api";
+import { reportError } from "@repo/sentry";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import {
   getAlertNotificationConfigs,
@@ -91,12 +92,14 @@ export async function sendTestNotification(alertEnv: Env, channel: "discord" | "
 }
 
 async function sendTest(alertEnv: Env, channel: "discord" | "telegram"): Promise<TestSendResult> {
-  let route = resolveRoute(alertEnv);
+  let route: ReturnType<typeof resolveRoute>;
   try {
     const rows = await getAlertNotificationConfigs(supabaseAdmin);
     route = resolveRoute(alertEnv, rows.find((r) => r.env === alertEnv) ?? null);
-  } catch {
-    // fall through with env/code defaults
+  } catch (error) {
+    // A test over the defaults would say nothing about what was saved.
+    reportError(error, "alerts.test-notification");
+    return { ok: false, detail: "Couldn't load the saved settings, so nothing was sent. Try again in a minute." };
   }
 
   try {

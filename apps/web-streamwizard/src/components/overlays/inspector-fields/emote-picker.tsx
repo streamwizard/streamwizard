@@ -5,6 +5,7 @@ import { Loader2, Plus, X } from "lucide-react";
 import { Button, Input, Label, Popover, PopoverContent, PopoverTrigger } from "@repo/ui";
 import type { EmotePick } from "@repo/ui/overlay";
 import { cn } from "@/lib/utils";
+import { searchEmotes, searchFailureText, type EmoteSearchResult, type EmoteSection } from "@/lib/overlays/emote-search";
 import { InspectorHint } from "@/components/overlays/editor/inspector/inspector-hint";
 
 /**
@@ -15,12 +16,6 @@ import { InspectorHint } from "@/components/overlays/editor/inspector/inspector-
  * Emotes would need a new scope). Picks save their image URL, so an emote
  * from an inactive set or from search works in a widget too.
  */
-
-export interface EmoteSection {
-  id: string;
-  title: string;
-  emotes: EmotePick[];
-}
 
 /** One load per page: every picker in the editor shares it. */
 let libraryPromise: Promise<EmoteSection[]> | null = null;
@@ -52,42 +47,29 @@ export function useEmoteLibrary(enabled = true): { sections: EmoteSection[] | nu
   return { sections, loading: enabled && sections === null };
 }
 
-/** Providers the server can search across (BTTV needs a login, Twitch has no search). */
-const SEARCH_PROVIDERS = [
-  { id: "7tv", title: "Search · All of 7TV" },
-  { id: "ffz", title: "Search · All of FFZ" },
-] as const;
 const SEARCH_DEBOUNCE_MS = 350;
 
+const NOTHING_YET: EmoteSearchResult = { sections: [], failed: [] };
+
 /** Results from 7TV and FFZ for a query of 2+ characters, debounced. */
-function useEmoteSearch(query: string): { sections: EmoteSection[]; searching: boolean } {
-  const [result, setResult] = useState<{ query: string; sections: EmoteSection[] }>({ query: "", sections: [] });
+function useEmoteSearch(query: string): EmoteSearchResult & { searching: boolean } {
+  const [answer, setAnswer] = useState({ query: "", result: NOTHING_YET });
   const active = query.length >= 2;
   useEffect(() => {
     if (!active) return;
     let cancelled = false;
     const timer = setTimeout(async () => {
-      const sections = await Promise.all(
-        SEARCH_PROVIDERS.map(async (p) => {
-          try {
-            const params = new URLSearchParams({ provider: p.id, q: query });
-            const res = await fetch(`/api/twitch/assets/emote_search?${params}`);
-            const body = (res.ok ? await res.json() : null) as { emotes?: EmotePick[] } | null;
-            return { id: `search:${p.id}`, title: p.title, emotes: body?.emotes ?? [] };
-          } catch {
-            return { id: `search:${p.id}`, title: p.title, emotes: [] };
-          }
-        }),
-      );
-      if (!cancelled) setResult({ query, sections: sections.filter((s) => s.emotes.length > 0) });
+      const result = await searchEmotes(query);
+      if (!cancelled) setAnswer({ query, result });
     }, SEARCH_DEBOUNCE_MS);
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
   }, [query, active]);
-  if (!active) return { sections: [], searching: false };
-  return { sections: result.query === query ? result.sections : [], searching: result.query !== query };
+  if (!active) return { ...NOTHING_YET, searching: false };
+  const answered = answer.query === query;
+  return { ...(answered ? answer.result : NOTHING_YET), searching: !answered };
 }
 
 /** Big 7TV sets hold up to 1000 emotes; show this many until "Show all". */
@@ -150,6 +132,7 @@ export function EmotePicker({
   );
 
   const shown = [...filtered, ...remote.sections];
+  const searchFailure = searchFailureText(remote.failed);
 
   function toggle(emote: EmotePick) {
     const key = idOf(emote);
@@ -243,7 +226,7 @@ export function EmotePicker({
                   </div>
                 ) : (
                   <p className="py-8 text-center text-xs text-muted-foreground">
-                    {query ? "No emotes match." : "Couldn't load your emotes. Try again in a minute."}
+                    {query ? (searchFailure ?? "No emotes match.") : "Couldn't load your emotes. Try again in a minute."}
                   </p>
                 )
               ) : (
@@ -298,6 +281,7 @@ export function EmotePicker({
                       Searching 7TV and FFZ
                     </p>
                   ) : null}
+                  {searchFailure ? <p className="py-2 text-[11px] text-muted-foreground">{searchFailure}</p> : null}
                 </>
               )}
             </div>
