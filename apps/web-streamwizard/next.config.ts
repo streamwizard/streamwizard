@@ -130,6 +130,9 @@ const nextConfig = {
     // 512 MB; the images nobody asked for lately go first. Without a number
     // Next takes half of the free disk.
     maximumDiskCacheSize: 512 * 1024 * 1024,
+    // 7 days, where Next takes 4 hours. A new picture almost always gets a new
+    // address; Twitch's box art is the one that can change at the same address.
+    minimumCacheTTL: 7 * 24 * 60 * 60,
     remotePatterns: [
       {
         protocol: "https",
