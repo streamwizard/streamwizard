@@ -144,8 +144,8 @@ All tokens live in `apps/web-streamwizard/src/app/globals.css` unless stated oth
 
 | Name | Value | Where it lives | Use |
 |---|---|---|---|
-| Twitch purple | `#9146FF` | `TWITCH_PURPLE` in `apps/web-streamwizard/src/lib/seo/og-image.tsx`, `0x9146ff` in `apps/discord-bot/src/lib/branding.ts` | Borrowed authority, on someone else's surface |
-| Wizard purple | `#9e7aff` | `--color-three` in globals.css, `primary` in `apps/docs/docs.json`, default accent of most overlay widgets | StreamWizard's own purple, inside the product |
+| Twitch purple | `#9146FF` | `TWITCH_PURPLE` in `apps/web-streamwizard/src/lib/seo/og-image.tsx` | Borrowed authority, where we sit next to Twitch. Not on Discord |
+| Wizard purple | `#9e7aff` | `--color-three` in globals.css, `primary` in `apps/docs/docs.json`, default accent of most overlay widgets, `WIZARD_PURPLE` in `packages/discord-message/src/presets.ts` | StreamWizard's own purple: inside the product, and on every Discord embed we write |
 | Gradient amber | `#ffbd7a` | `--color-one` | Atmosphere only |
 | Gradient pink | `#fe8bbb` | `--color-two` | Atmosphere only |
 | VOD amber | `#fbbf24` | `VOD_AMBER` in `og-image.tsx` | VOD pillar accent |
@@ -156,13 +156,13 @@ All tokens live in `apps/web-streamwizard/src/app/globals.css` unless stated oth
 
 There are two purples and the split is deliberate.
 
-**Twitch purple `#9146FF` is borrowed authority.** Use it where StreamWizard is sitting inside a surface it does not own and needs to read as Twitch-adjacent: the default social card accent, and every StreamWizard-authored Discord embed. It says "this is about your Twitch channel".
+**Twitch purple `#9146FF` is borrowed authority.** Use it where StreamWizard is sitting inside a surface it does not own and needs to read as Twitch-adjacent: the default social card accent. It stays off Discord. It says "this is about your Twitch channel".
 
-**Wizard purple `#9e7aff` is ours.** Use it inside the product and the docs, where the surface is already StreamWizard's: `--color-three`, the docs primary (light `#b89dff`, dark `#7c5cff`), the default accent of most overlay widgets (some have their own, like ads and hype train). It says "this is StreamWizard talking".
+**Wizard purple `#9e7aff` is ours.** Use it anywhere StreamWizard is talking: every Discord embed we write, the product and the docs. That is `--color-three`, the docs primary (light `#b89dff`, dark `#7c5cff`), the default accent of most overlay widgets (some have their own, like ads and hype train). It says "this is StreamWizard talking".
 
 Do not swap them to fix a contrast problem. If a purple fails on a background, change the background or use a foreground token.
 
-Discord has a third rule on top: purple means StreamWizard is talking, blurple means it is a Discord utility. Welcome, stats, rank, leaderboard, and recap are Discord-native and take blurple. Anything reporting on a Twitch stream takes Twitch purple.
+Discord has a third rule on top: purple means StreamWizard is talking, blurple means it is a Discord utility. Welcome, stats, rank, leaderboard, and recap are Discord-native and take blurple. Anything reporting on a Twitch stream takes wizard purple.
 
 ### Gradient set
 
@@ -423,14 +423,14 @@ Links live in `socialLinks` in `apps/web-streamwizard/src/lib/constant.ts`. Add 
 
 ### Discord
 
-Two visual registers, and the split is the same one as the two purples:
+Two visual registers:
 
-- StreamWizard-authored embeds (anything reporting on a Twitch stream) use `TWITCH_PURPLE` `0x9146ff` from `apps/discord-bot/src/lib/branding.ts`.
+- StreamWizard-authored embeds (anything reporting on a Twitch stream) use wizard purple `#9e7aff`, `WIZARD_PURPLE`. Twitch purple stays off Discord.
 - Discord-native utilities (welcome, stats, rank, leaderboard, recap, and server log events such as joins, bans and message deletes) use blurple `#5865F2`, `DISCORD_BLURPLE`.
 
 Purple means StreamWizard is talking. Blurple means it is a Discord utility.
 
-Platform log events (signups, plans, Discord links) are StreamWizard talking, so their embeds are Twitch purple. Server log events (members, messages, roles, channels) are a Discord utility and take blurple. Destructive events take `DANGER_RED` `0xe7000b` instead, because semantic meaning beats brand.
+Platform log events (signups, plans, Discord links) are StreamWizard talking, so their embeds are wizard purple. Server log events (members, messages, roles, channels) are a Discord utility and take blurple. Destructive events take `DANGER_RED` `0xe7000b` instead, because semantic meaning beats brand.
 
 ### Docs
 

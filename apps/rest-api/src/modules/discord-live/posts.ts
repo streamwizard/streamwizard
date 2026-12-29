@@ -4,6 +4,7 @@ import {
   sendDiscordChannelMessage,
   type DiscordMessagePayload,
 } from "@repo/discord-api";
+import { WIZARD_PURPLE } from "@repo/discord-message";
 import { reportBroadcasterError } from "@repo/supabase/queries/users/broadcaster-error";
 import { supabase } from "@repo/supabase";
 import {
@@ -37,9 +38,6 @@ import { liveEnv, type LiveTarget } from "@/modules/discord-live/target";
  * channel.
  */
 export const LIVE_POST_COOLDOWN_MS = 10 * 60_000;
-
-/** Twitch purple: the embed reports on a Twitch stream (docs/branding.md). */
-const TWITCH_PURPLE = 0x9146ff;
 
 const twitchUrl = (login: string) => `https://twitch.tv/${login}`;
 
@@ -87,7 +85,7 @@ export function buildLiveMessage(stream: LiveEmbedInput, { discordUserId }: { di
       {
         title: stream.title || "Live now",
         url,
-        color: TWITCH_PURPLE,
+        color: WIZARD_PURPLE,
         author: { name: stream.userName, url },
         fields: [{ name: "Game", value: stream.gameName || "No game set" }],
         ...(stream.thumbnailUrl ? { image: { url: stream.thumbnailUrl } } : {}),
@@ -111,7 +109,7 @@ export function buildEndedMessage(
       {
         title: stream.title || "Stream ended",
         url,
-        color: TWITCH_PURPLE,
+        color: WIZARD_PURPLE,
         author: { name: stream.userName, url },
         fields: [{ name: "Game", value: stream.gameName || "No game set" }],
         footer: { text: `Ended. Streamed for ${formatStreamDuration(stream.startedAt, endedAt)}` },

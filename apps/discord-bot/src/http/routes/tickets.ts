@@ -4,8 +4,7 @@ import { ChannelType, EmbedBuilder, type Guild, type GuildMember, type TextChann
 import { supabase } from "@repo/supabase";
 import { TICKET_PRIORITIES } from "@repo/supabase/queries/tickets/lifecycle";
 import { getTicketByChannelId, getTicketSettings } from "@repo/supabase/queries/tickets/tickets";
-import { TWITCH_PURPLE } from "../../lib/branding";
-import { replaceVariables } from "@repo/discord-message";
+import { replaceVariables, WIZARD_PURPLE } from "@repo/discord-message";
 import { BuiltMessageError, BuiltMessageSendError, guildVariableValues } from "../../lib/built-message";
 import {
   acceptCloseRequest,
@@ -221,7 +220,7 @@ ticketRoutes.post("/tickets/:channelId/message", async (c) => {
     "member.name": opener?.displayName ?? ticket.opener_name ?? "there",
   });
   const embed = new EmbedBuilder()
-    .setColor(TWITCH_PURPLE)
+    .setColor(WIZARD_PURPLE)
     .setAuthor({ name: `${body.data.authorName} (via dashboard)`, iconURL: body.data.authorAvatarUrl ?? undefined })
     .setDescription(content.slice(0, 4096))
     .setTimestamp();

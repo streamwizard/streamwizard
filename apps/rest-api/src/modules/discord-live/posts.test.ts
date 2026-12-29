@@ -190,7 +190,7 @@ describe("buildLiveMessage", () => {
     const embed = payload.embeds?.[0];
     expect(embed?.url).toBe("https://twitch.tv/streamer");
     expect(embed?.image?.url).toBe("https://cdn/preview-1280x720.jpg?t=1");
-    expect(embed?.color).toBe(0x9146ff);
+    expect(embed?.color).toBe(0x9e7aff);
   });
 
   it("falls back when the title and game are empty", () => {

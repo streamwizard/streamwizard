@@ -18,7 +18,13 @@ export interface ElementPreset {
   group?: string;
 }
 
-/** StreamWizard's embed accent (docs/branding.md). */
+/** StreamWizard's own purple, on every Discord embed we write (docs/branding.md). */
+export const WIZARD_PURPLE = 0x9e7aff;
+
+/**
+ * What a text block in a streamer's own message starts with. The same as the accent of
+ * the default theme: that is how a block follows along when they pick another theme.
+ */
 export const DEFAULT_EMBED_COLOR = 0x9146ff;
 
 export const banner = (text: string): BannerDraft => ({ type: "banner", text, drawText: true, image: null });

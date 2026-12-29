@@ -3,7 +3,8 @@ import { PLATFORM_EVENT_LABELS, type PlatformEventType } from "@repo/schemas/pla
 import type { DiscordUserRef, PlatformEventPayloads } from "@repo/types/platform-events";
 import type { PlatformEvent } from "@repo/supabase/queries/platform/events";
 import { formatDuration, formatNumber } from "@/lib/activity/activity-format";
-import { DANGER_RED, DISCORD_BLURPLE, TWITCH_PURPLE } from "../branding";
+import { WIZARD_PURPLE } from "@repo/discord-message";
+import { DANGER_RED, DISCORD_BLURPLE } from "../branding";
 import { isSnowflake } from "@repo/schemas/ids";
 
 export { formatNumber };
@@ -11,7 +12,7 @@ export { formatNumber };
 // Shared pieces for log embeds. Pure: no env, no Discord or DB calls.
 // Wording follows docs/tone_of_voice.md (sentence case, no em dashes, one
 // emoji per message). Colours follow docs/branding.md: StreamWizard events are
-// Twitch purple, Discord server events blurple, destructive ones red.
+// wizard purple, Discord server events blurple, destructive ones red.
 
 export const FIELD_MAX = 1024;
 export const DESCRIPTION_MAX = 4096;
@@ -23,55 +24,55 @@ export type Formatter<T extends PlatformEventType> = (
 ) => EmbedBuilder;
 
 export const STYLE: Record<PlatformEventType, { emoji: string; color: number }> = {
-  "user.created": { emoji: "👋", color: TWITCH_PURPLE },
+  "user.created": { emoji: "👋", color: WIZARD_PURPLE },
   "user.deleted": { emoji: "🗑️", color: DANGER_RED },
   "user.banned": { emoji: "⛔", color: DANGER_RED },
-  "user.unbanned": { emoji: "🔓", color: TWITCH_PURPLE },
+  "user.unbanned": { emoji: "🔓", color: WIZARD_PURPLE },
   "user.twitch_conflict": { emoji: "⚠️", color: DANGER_RED },
-  "discord.linked": { emoji: "🔗", color: TWITCH_PURPLE },
+  "discord.linked": { emoji: "🔗", color: WIZARD_PURPLE },
   "discord.unlinked": { emoji: "✂️", color: DANGER_RED },
-  "subscription.granted": { emoji: "🎟️", color: TWITCH_PURPLE },
-  "subscription.changed": { emoji: "🔁", color: TWITCH_PURPLE },
+  "subscription.granted": { emoji: "🎟️", color: WIZARD_PURPLE },
+  "subscription.changed": { emoji: "🔁", color: WIZARD_PURPLE },
   "subscription.revoked": { emoji: "🚫", color: DANGER_RED },
-  "discord_settings.changed": { emoji: "⚙️", color: TWITCH_PURPLE },
-  "admin.role_granted": { emoji: "🛡️", color: TWITCH_PURPLE },
+  "discord_settings.changed": { emoji: "⚙️", color: WIZARD_PURPLE },
+  "admin.role_granted": { emoji: "🛡️", color: WIZARD_PURPLE },
   "admin.role_revoked": { emoji: "🛡️", color: DANGER_RED },
-  "feedback.submitted": { emoji: "💬", color: TWITCH_PURPLE },
-  "log.test": { emoji: "🧪", color: TWITCH_PURPLE },
+  "feedback.submitted": { emoji: "💬", color: WIZARD_PURPLE },
+  "log.test": { emoji: "🧪", color: WIZARD_PURPLE },
 
-  "clips.sync_started": { emoji: "🎬", color: TWITCH_PURPLE },
-  "clips.sync_completed": { emoji: "✅", color: TWITCH_PURPLE },
+  "clips.sync_started": { emoji: "🎬", color: WIZARD_PURPLE },
+  "clips.sync_completed": { emoji: "✅", color: WIZARD_PURPLE },
   "clips.sync_failed": { emoji: "❌", color: DANGER_RED },
   "twitch.token_refresh_failed": { emoji: "🔑", color: DANGER_RED },
   "stream.online_failed": { emoji: "📡", color: DANGER_RED },
 
-  "eventsub.connected": { emoji: "🔌", color: TWITCH_PURPLE },
+  "eventsub.connected": { emoji: "🔌", color: WIZARD_PURPLE },
   "eventsub.connection_lost": { emoji: "🔴", color: DANGER_RED },
-  "eventsub.reconnected": { emoji: "🟢", color: TWITCH_PURPLE },
-  "eventsub.session_migrated": { emoji: "🔀", color: TWITCH_PURPLE },
+  "eventsub.reconnected": { emoji: "🟢", color: WIZARD_PURPLE },
+  "eventsub.session_migrated": { emoji: "🔀", color: WIZARD_PURPLE },
   "eventsub.subscription_revoked": { emoji: "🚫", color: DANGER_RED },
   "eventsub.conduit_update_failed": { emoji: "⚠️", color: DANGER_RED },
 
-  "content.published": { emoji: "📰", color: TWITCH_PURPLE },
-  "content.updated": { emoji: "✏️", color: TWITCH_PURPLE },
+  "content.published": { emoji: "📰", color: WIZARD_PURPLE },
+  "content.updated": { emoji: "✏️", color: WIZARD_PURPLE },
   "content.unpublished": { emoji: "📤", color: DANGER_RED },
   "content.archived": { emoji: "🗄️", color: DANGER_RED },
   "content.trashed": { emoji: "🗑️", color: DANGER_RED },
-  "content.outdated": { emoji: "🕰️", color: TWITCH_PURPLE },
-  "content.scheduled": { emoji: "⏰", color: TWITCH_PURPLE },
-  "content.unscheduled": { emoji: "⏹️", color: TWITCH_PURPLE },
+  "content.outdated": { emoji: "🕰️", color: WIZARD_PURPLE },
+  "content.scheduled": { emoji: "⏰", color: WIZARD_PURPLE },
+  "content.unscheduled": { emoji: "⏹️", color: WIZARD_PURPLE },
   "content.schedule_failed": { emoji: "⚠️", color: DANGER_RED },
-  "content.commented": { emoji: "💬", color: TWITCH_PURPLE },
-  "content.review_changed": { emoji: "👀", color: TWITCH_PURPLE },
-  "content.reader_comment_waiting": { emoji: "🙋", color: TWITCH_PURPLE },
+  "content.commented": { emoji: "💬", color: WIZARD_PURPLE },
+  "content.review_changed": { emoji: "👀", color: WIZARD_PURPLE },
+  "content.reader_comment_waiting": { emoji: "🙋", color: WIZARD_PURPLE },
   "content.reader_comment_reported": { emoji: "🚩", color: DANGER_RED },
 
-  "ticket.opened": { emoji: "🎫", color: TWITCH_PURPLE },
-  "ticket.claimed": { emoji: "🙋", color: TWITCH_PURPLE },
-  "ticket.closed": { emoji: "✅", color: TWITCH_PURPLE },
-  "ticket.replied": { emoji: "💬", color: TWITCH_PURPLE },
-  "ticket.updated": { emoji: "🛠️", color: TWITCH_PURPLE },
-  "ticket.feedback": { emoji: "⭐", color: TWITCH_PURPLE },
+  "ticket.opened": { emoji: "🎫", color: WIZARD_PURPLE },
+  "ticket.claimed": { emoji: "🙋", color: WIZARD_PURPLE },
+  "ticket.closed": { emoji: "✅", color: WIZARD_PURPLE },
+  "ticket.replied": { emoji: "💬", color: WIZARD_PURPLE },
+  "ticket.updated": { emoji: "🛠️", color: WIZARD_PURPLE },
+  "ticket.feedback": { emoji: "⭐", color: WIZARD_PURPLE },
 
   "member.joined": { emoji: "📥", color: DISCORD_BLURPLE },
   "member.left": { emoji: "📤", color: DANGER_RED },
@@ -210,7 +211,7 @@ export function sentenceCase(value?: string | null): string | null {
 }
 
 export function base(event: PlatformEvent, type: PlatformEventType | null): EmbedBuilder {
-  const style = type ? STYLE[type] : { emoji: "📌", color: TWITCH_PURPLE };
+  const style = type ? STYLE[type] : { emoji: "📌", color: WIZARD_PURPLE };
   const label = type ? PLATFORM_EVENT_LABELS[type] : event.event_type;
   return new EmbedBuilder()
     .setColor(style.color)

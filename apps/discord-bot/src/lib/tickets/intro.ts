@@ -9,11 +9,12 @@ import {
   TICKET_OPENING_MAX_EMBEDS,
   toApiEmbed,
   type VariableValues,
+  WIZARD_PURPLE,
 } from "@repo/discord-message";
 import { ticketOptionLabel, type TicketAnswerInput } from "@repo/supabase/queries/tickets/config";
 import { parseWorkingHours } from "@repo/supabase/queries/tickets/hours";
 import { formatTicketNumber, type DiscordTicket, type TicketOpenerProfile } from "@repo/supabase/queries/tickets/tickets";
-import { DISCORD_BLURPLE, TWITCH_PURPLE } from "../branding";
+import { DISCORD_BLURPLE } from "../branding";
 import { memberVariableValues } from "../built-message";
 import { pingRoleIds } from "./access";
 import { findCategory, findProduct, type TicketConfig } from "./config";
@@ -124,7 +125,7 @@ function ticketCard(
 
   const withTexts = ([shownDescription, ...values]: string[]): APIEmbed => {
     const embed = new EmbedBuilder()
-      .setColor(support ? TWITCH_PURPLE : DISCORD_BLURPLE)
+      .setColor(support ? WIZARD_PURPLE : DISCORD_BLURPLE)
       .setAuthor({ name: `Ticket ${formatTicketNumber(ticket.ticket_number)}` })
       .setTitle(ticket.subject.slice(0, DISCORD_LIMITS.embedTitle))
       .setTimestamp(new Date(ticket.created_at));

@@ -2,7 +2,7 @@ import type { DiscordActionRow } from "@repo/discord-api";
 import { z } from "zod";
 import { DISCORD_LIMITS, type MessageIssue } from "./limits";
 import type { ApiEmbed } from "./plan";
-import { DEFAULT_EMBED_COLOR } from "./presets";
+import { WIZARD_PURPLE } from "./presets";
 import { SERVER_VARIABLES, findUnknownVariables, replaceVariables, type VariableValues } from "./variables";
 
 // An announcement staff write in web-admin: a release, an event, a heads-up.
@@ -57,7 +57,7 @@ export function createAnnouncement(): Announcement {
     version: ANNOUNCEMENT_VERSION,
     title: "",
     body: "",
-    color: DEFAULT_EMBED_COLOR,
+    color: WIZARD_PURPLE,
     imageUrl: null,
     button: null,
     mention: { kind: "none" },
@@ -69,7 +69,7 @@ export const ANNOUNCEMENT_VARIABLES = SERVER_VARIABLES;
 
 /** Quick picks for the embed colour. StreamWizard purple first (docs/branding.md), then the usual signals. */
 export const ANNOUNCEMENT_COLORS: { name: string; value: number }[] = [
-  { name: "StreamWizard", value: DEFAULT_EMBED_COLOR },
+  { name: "StreamWizard", value: WIZARD_PURPLE },
   { name: "Twitch", value: 0x9147ff },
   { name: "Blurple", value: 0x5865f2 },
   { name: "Green", value: 0x57f287 },

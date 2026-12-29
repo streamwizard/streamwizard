@@ -1,6 +1,3 @@
-/** Embed accent used across every StreamWizard-authored Discord message. */
-export const TWITCH_PURPLE = 0x9146ff;
-
 /**
  * Destructive events in the log channel (account deleted, plan revoked,
  * Discord unlinked). Hex of the light `--destructive` token, because semantic
