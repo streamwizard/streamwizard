@@ -1,7 +1,7 @@
 import { QUEUE_LIMITS } from "@repo/schemas/viewer-queue";
 import { queueEmpty, queueNext, queueOpen } from "@repo/workflows/catalog/queue";
 import { pathEdgeKind } from "@repo/workflows/definition/schema";
-import { turnTexts } from "@repo/workflows/events/queue";
+import { toPlayers, turnTexts } from "@repo/workflows/events/queue";
 import { stepText } from "../twitch/text";
 import { defineHandler } from "../types";
 
@@ -21,7 +21,7 @@ export const queueNextHandler = defineHandler(queueNext, async ({ config, scope,
   const typed = stepText(config.count, scope, false, 20).trim();
   const count = /^\d+$/.test(typed) ? Math.min(Math.max(Number(typed), 1), QUEUE_LIMITS.playersPerGame) : undefined;
   const taken = await queue.next(ctx.userId, count, ctx.idempotencyKey, ctx.chainDepth + 1);
-  const texts = turnTexts(taken.map(({ name, game_name }) => ({ name, gameName: game_name })));
+  const texts = turnTexts(toPlayers(taken));
   const outputs = { ...texts, count: taken.length, waiting: await queue.waiting(ctx.userId) };
   if (taken.length === 0) return { ok: true, message: "Nobody is waiting", outputs, way: pathEdgeKind("nobody") };
   return { ok: true, message: `Up next: ${texts.names}`, outputs, way: pathEdgeKind("done") };

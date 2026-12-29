@@ -1,5 +1,6 @@
 import { QUEUE_VALUES, QueueSettingsSchema } from "@repo/commands/queue";
 import type { QueueSettings, WaitingViewer } from "@repo/supabase/queries/commands/viewer-queue";
+import type { DiscordServerChoices } from "@/lib/workflows/discord-choices";
 import { numberIn, type OfferedValue, withSamples } from "./describe";
 
 // The viewer queue in words, and how its window keeps what is typed.
@@ -14,9 +15,15 @@ export const turnExample = (text: string): string => withSamples(text, QUEUE_VAL
 export type WaitingChange = { id: string; to: "top" | "out" };
 
 export function changeWaiting(waiting: readonly WaitingViewer[], { id, to }: WaitingChange): WaitingViewer[] {
-  const others = waiting.filter((viewer) => viewer.twitch_user_id !== id);
-  const moved = to === "top" ? waiting.filter((viewer) => viewer.twitch_user_id === id) : [];
+  const others = waiting.filter((viewer) => viewer.id !== id);
+  const moved = to === "top" ? waiting.filter((viewer) => viewer.id === id) : [];
   return [...moved, ...others].map((viewer, index) => ({ ...viewer, place: index + 1 }));
+}
+
+/** The channels the message with the Join button can go in. `isLost`: the picked one isn't one of them any more. */
+export function cardPlace(server: Pick<DiscordServerChoices, "channels" | "problem"> | undefined, picked: string) {
+  const options = (server?.channels ?? []).map(({ id, name, category }) => ({ value: id, label: name, group: category ?? undefined }));
+  return { options, isLost: picked !== "" && !options.some(({ value }) => value === picked) };
 }
 
 /** What is typed in the window. */

@@ -3303,6 +3303,41 @@ export type Database = {
           },
         ]
       }
+      discord_queue_cards: {
+        Row: {
+          channel_id: string
+          created_at: string
+          draw_after: string
+          guild_id: string
+          message_id: string
+          shows: string | null
+        }
+        Insert: {
+          channel_id: string
+          created_at?: string
+          draw_after?: string
+          guild_id: string
+          message_id: string
+          shows?: string | null
+        }
+        Update: {
+          channel_id?: string
+          created_at?: string
+          draw_after?: string
+          guild_id?: string
+          message_id?: string
+          shows?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "discord_queue_cards_guild_id_fkey"
+            columns: ["guild_id"]
+            isOneToOne: true
+            referencedRelation: "discord_servers"
+            referencedColumns: ["guild_id"]
+          },
+        ]
+      }
       discord_recap_posts: {
         Row: {
           attempts: number
@@ -8150,44 +8185,60 @@ export type Database = {
       viewer_queue_entries: {
         Row: {
           created_at: string
+          discord_told_round: number | null
+          discord_user_id: string | null
           game_name: string | null
           games_played: number
+          guild_id: string | null
           id: string
           is_subscriber: boolean
           joined_at: string | null
           moved_up_at: string | null
           name: string
           playing_round: number | null
-          twitch_user_id: string
+          twitch_user_id: string | null
           user_id: string
         }
         Insert: {
           created_at?: string
+          discord_told_round?: number | null
+          discord_user_id?: string | null
           game_name?: string | null
           games_played?: number
+          guild_id?: string | null
           id?: string
           is_subscriber?: boolean
           joined_at?: string | null
           moved_up_at?: string | null
           name: string
           playing_round?: number | null
-          twitch_user_id: string
+          twitch_user_id?: string | null
           user_id: string
         }
         Update: {
           created_at?: string
+          discord_told_round?: number | null
+          discord_user_id?: string | null
           game_name?: string | null
           games_played?: number
+          guild_id?: string | null
           id?: string
           is_subscriber?: boolean
           joined_at?: string | null
           moved_up_at?: string | null
           name?: string
           playing_round?: number | null
-          twitch_user_id?: string
+          twitch_user_id?: string | null
           user_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "viewer_queue_entries_guild_id_fkey"
+            columns: ["guild_id"]
+            isOneToOne: false
+            referencedRelation: "discord_servers"
+            referencedColumns: ["guild_id"]
+          },
           {
             foreignKeyName: "viewer_queue_entries_user_id_fkey"
             columns: ["user_id"]
@@ -8967,6 +9018,23 @@ export type Database = {
           isOneToOne: false
           isSetofReturn: true
         }
+      }
+      claim_discord_queue_cards: {
+        Args: { p_limit?: number }
+        Returns: {
+          channel_id: string
+          guild_id: string
+          message_id: string
+          user_id: string
+        }[]
+      }
+      claim_discord_queue_turns: {
+        Args: never
+        Returns: {
+          discord_user_id: string
+          guild_id: string
+          user_id: string
+        }[]
       }
       claim_discord_recap_posts: {
         Args: { p_limit?: number }
@@ -9964,6 +10032,14 @@ export type Database = {
         Args: { p_older_than?: string }
         Returns: number
       }
+      find_in_viewer_queue: {
+        Args: {
+          p_discord_user_id: string
+          p_twitch_user_id: string
+          p_user_id: string
+        }
+        Returns: string
+      }
       finish_discord_link: {
         Args: { p_discord_user_id: string; p_email?: string; p_user_id: string }
         Returns: undefined
@@ -10136,7 +10212,9 @@ export type Database = {
       }
       join_viewer_queue: {
         Args: {
+          p_discord_user_id?: string
           p_game_name: string
+          p_guild_id?: string
           p_is_subscriber: boolean
           p_name: string
           p_twitch_user_id: string
@@ -10149,7 +10227,12 @@ export type Database = {
       }
       jwt_broadcaster_id: { Args: never; Returns: string }
       leave_viewer_queue: {
-        Args: { p_twitch_user_id: string; p_user_id: string }
+        Args: {
+          p_discord_user_id?: string
+          p_entry_id?: string
+          p_twitch_user_id?: string
+          p_user_id: string
+        }
         Returns: boolean
       }
       link_discord_integration:
@@ -10546,6 +10629,7 @@ export type Database = {
         Returns: {
           game_name: string
           name: string
+          twitch_user_id: string
         }[]
       }
       take_plan_changes: {
@@ -10615,6 +10699,7 @@ export type Database = {
       waiting_in_queue: {
         Args: { p_user_id: string }
         Returns: {
+          discord_user_id: string
           game_name: string
           games_played: number
           id: string

@@ -41,6 +41,7 @@ const OWN_SERVER_TABLES: ExportSpec[] = [
   { key: "discord_role_rules", table: "discord_role_rules", column: "guild_id", owner: "server", orderBy: ["id"] },
   { key: "discord_message_schedules", table: "discord_message_schedules", column: "guild_id", owner: "server", orderBy: ["id"] },
   { key: "discord_stat_channels", table: "discord_stat_channels", column: "guild_id", owner: "server", orderBy: ["id"] },
+  { key: "discord_queue_cards", table: "discord_queue_cards", column: "guild_id", owner: "server", orderBy: ["guild_id"] },
   { key: "discord_ticket_panels", table: "discord_ticket_panels", column: "guild_id", owner: "server", orderBy: ["id"] },
   {
     key: "discord_invite_links",
@@ -173,6 +174,7 @@ const VIEWER_TABLES: ExportSpec[] = [
   { key: "discord_roles_given", table: "discord_role_grants", column: "discord_user_id", owner: "discord", orderBy: ["id"] },
   // Also the roles that wait for a link, which only know the Twitch account.
   { key: "discord_roles_given_by_twitch", table: "discord_role_grants", column: "twitch_user_id", owner: "broadcaster", orderBy: ["id"] },
+  { key: "discord_queue_places", table: "viewer_queue_entries", column: "discord_user_id", owner: "discord", orderBy: ["created_at", "id"] },
   { key: "discord_invite_joins", table: "discord_invite_joins", column: "discord_user_id", owner: "discord", orderBy: ["id"] },
   {
     key: "discord_invite_links_made",

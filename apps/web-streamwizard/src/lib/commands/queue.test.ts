@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import { QUEUE_DEFAULTS } from "@repo/schemas/viewer-queue";
 import type { WaitingViewer } from "@repo/supabase/queries/commands/viewer-queue";
-import { changeWaiting, fromQueueDraft, queueDraft, turnExample, waitsText } from "./queue";
+import { cardPlace, changeWaiting, fromQueueDraft, queueDraft, turnExample, waitsText } from "./queue";
 
-const waiting: WaitingViewer[] = ["Anna", "Ben", "Chris"].map((name, index) => ({ twitch_user_id: name, name, game_name: null, games_played: 0, place: index + 1 }));
+const waiting: WaitingViewer[] = ["Anna", "Ben", "Chris"].map((name, index) => ({ id: name, twitch_user_id: null, discord_user_id: null, name, game_name: null, games_played: 0, place: index + 1 }));
 const shown = (list: WaitingViewer[]) => list.map(({ name, place }) => `${place} ${name}`);
 
 test("moving up and taking out shows right away, with the places that go with it", () => {
@@ -21,4 +21,10 @@ test("the settings come back as they were typed, and nothing else of the queue d
 test("in words", () => {
   expect([0, 1, 14].map(waitsText)).toEqual(["Nobody waits", "1 person waits", "14 people wait"]);
   expect(turnExample(QUEUE_DEFAULTS.turn_text)).toBe("It's your turn: @Anna, @Ben, @Chris and @Dan. Get ready!");
+});
+
+test("a channel that isn't in Discord's list any more is said to be lost", () => {
+  const server = { channels: [{ id: "1", name: "#general", category: "Text" }], problem: null };
+  expect(cardPlace(server, "1")).toEqual({ options: [{ value: "1", label: "#general", group: "Text" }], isLost: false });
+  expect([cardPlace(server, "2").isLost, cardPlace(server, "").isLost]).toEqual([true, false]);
 });

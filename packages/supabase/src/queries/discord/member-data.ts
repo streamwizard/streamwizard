@@ -89,6 +89,15 @@ export const MEMBER_DATA: readonly MemberData[] = [
     without: ["source_key", "attempts", "claimed_at", "next_attempt_at"],
   },
   {
+    key: "discord_queue_places",
+    what: "Your place in the queue to play along",
+    single: true,
+    onDelete: "They leave it with the button or /leave, and it goes when the queue is over.",
+    onLeave: "It goes when the queue is over.",
+    // `user_id` is the streamer.
+    without: ["user_id", "discord_told_round"],
+  },
+  {
     key: "discord_invite_joins",
     what: "How you joined",
     onDelete: "The streamer's count of who is still here needs it.",
