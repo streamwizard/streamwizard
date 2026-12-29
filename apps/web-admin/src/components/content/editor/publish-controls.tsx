@@ -39,7 +39,7 @@ import { updateNote } from "@/lib/cms/publish/publish";
 import type { ContentStatus } from "./content-editor";
 import { useCheckJump } from "./checks/check-jumps";
 import { ScheduleDialog, type ScheduleKind } from "./dialogs/schedule-dialog";
-import { useOverview } from "./draft-overview";
+import { useOverview } from "./overview-context";
 import { TakeDownCheck } from "./linked-from";
 import { ReadinessList } from "./readiness-list";
 import { useActionTransition } from "@/hooks/use-action-transition";

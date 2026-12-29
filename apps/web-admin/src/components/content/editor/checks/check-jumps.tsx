@@ -5,7 +5,8 @@ import { flushSync } from "react-dom";
 import { DRAFT_FIELDS } from "@repo/cms/draft/fields";
 import type { CheckPlace } from "@repo/cms/publish/place";
 import type { ReadinessItem } from "@repo/cms/publish/readiness";
-import { useOverview } from "../draft-overview";
+import { checkField, SECTION_TITLE } from "@/lib/cms/editor/dom-marks";
+import { useOverview } from "../overview-context";
 import { useEditorWorkspace } from "../editor-workspace";
 import { showPlace } from "../show-place";
 import { focusIn, showInText } from "./show-in-text";
@@ -46,7 +47,7 @@ export function CheckJumps({
       const showField = ({ field, index }: FieldPlace) => {
         const { tab } = DRAFT_FIELDS[field];
         if (tab) flushSync(() => setTab(tab));
-        const holder = document.querySelector<HTMLElement>(`[data-check-field="${field}"]`);
+        const holder = document.querySelector<HTMLElement>(checkField(field));
         if (!holder) return;
         if (tab) flushSync(onShowSidebar);
         const part = (index !== undefined && holder.querySelectorAll("li")[index]) || holder;
@@ -55,7 +56,7 @@ export function CheckJumps({
         focusIn(part);
       };
       const showSection = (section: number) => {
-        const title = document.querySelectorAll<HTMLElement>("[data-outline-section]")[section];
+        const title = document.querySelectorAll<HTMLElement>(SECTION_TITLE)[section];
         if (!title) return showField({ kind: "field", field: "sections" });
         showPlace(title, onUnfold);
         title.focus({ preventScroll: true });

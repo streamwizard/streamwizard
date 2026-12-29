@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { setCheckMarks } from "../blocks/check-marks";
-import { useOverview } from "../draft-overview";
+import { useOverview } from "../overview-context";
 import { useEditorWorkspace } from "../editor-workspace";
 
 /** Gives every text editor the places to mark. Shows nothing itself, so new marks render no section. */

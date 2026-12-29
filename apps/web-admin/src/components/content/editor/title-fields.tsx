@@ -1,5 +1,6 @@
 import { useId, useRef } from "react";
 import { LIMITS, type ContentType } from "@/lib/cms/draft";
+import { checkFieldMark } from "@/lib/cms/editor/dom-marks";
 import { FieldError, FormField, fieldState } from "../form-field";
 import { useFields } from "./checks/field-checks";
 import { Counter, TooLong } from "./counter";
@@ -31,7 +32,7 @@ export function TitleFields({
   const { label, error, onLeave } = field("title");
   return (
     <>
-      <div className="space-y-1.5" data-check-field="title" onBlur={onLeave}>
+      <div className="space-y-1.5" {...checkFieldMark("title")} onBlur={onLeave}>
         <Textarea
           value={title}
           {...fieldState(`${uid}-title`, title.length > LIMITS.title || error !== null)}

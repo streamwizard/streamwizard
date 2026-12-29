@@ -1,50 +1,17 @@
 "use client";
 
-import { createContext, useContext, useMemo, useState } from "react";
-import type { TocEntry } from "@repo/cms";
+import { useMemo, useState } from "react";
 import { useDraftOverview, type DraftOverviewInput } from "@/hooks/use-draft-overview";
 import { CONTENT_TYPE_LABELS } from "@/lib/cms/content-types";
 import type { LinkablePost } from "@/lib/cms/editor/linkable-posts";
 import type { LinkTarget } from "@/lib/cms/editor/links";
 import type { LiveText } from "@/lib/cms/revisions/live-marks";
-import type { ReadinessItem } from "@repo/cms/publish/readiness";
 import { BlockMarks } from "./checks/block-marks";
 import { CheckJumps } from "./checks/check-jumps";
 import { FieldChecks } from "./checks/field-checks";
 import { EditorWorkspace } from "./editor-workspace";
 import { LiveMarks } from "./live-marks/live-marks";
-
-interface Overview {
-  /** The page's headings, in order, with their links. */
-  toc: TocEntry[];
-  /** What the publish checks say. */
-  readiness: ReadinessItem[];
-  minutes: number;
-  /** The publish or schedule dialog opened or closed: while it is open, all this is about the draft as it is now. */
-  setPublishing: (publishing: boolean) => void;
-  /** Opens a folded guide section. */
-  unfold: (sectionId: string) => void;
-}
-
-interface WordCounts {
-  words: number;
-  /** Of each section's text, in order. */
-  sectionWords: number[];
-}
-
-const OverviewContext = createContext<Overview | null>(null);
-// Apart from the rest: these change with every word, and the sidebar and the publish button don't show them.
-const WordCountsContext = createContext<WordCounts>({ words: 0, sectionWords: [] });
-
-export function useOverview(): Overview {
-  const overview = useContext(OverviewContext);
-  if (!overview) throw new Error("useOverview needs a DraftOverview around it");
-  return overview;
-}
-
-export function useWordCounts(): WordCounts {
-  return useContext(WordCountsContext);
-}
+import { OverviewContext, useOverview, useWordCounts, WordCountsContext } from "./overview-context";
 
 interface DraftOverviewProps extends Omit<DraftOverviewInput, "publishing"> {
   linkablePosts: LinkablePost[];

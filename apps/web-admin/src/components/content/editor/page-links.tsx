@@ -2,6 +2,7 @@
 
 import { useEffect, useEffectEvent, useState, type Dispatch, type SetStateAction } from "react";
 import type { ContentDraft, DraftSection } from "@/lib/cms/draft";
+import { SECTION_TITLE, sectionAround } from "@/lib/cms/editor/dom-marks";
 import { readHeadings, writeAnchors } from "@/lib/cms/editor/heading-state";
 import { createPageAnchors, keepSectionLinks, needsLink } from "@/lib/cms/editor/page-links";
 import { useEditorWorkspace } from "./editor-workspace";
@@ -11,8 +12,8 @@ const SETTLE_MS = 100;
 
 /** The section whose title someone is typing. */
 function typingSection(): string | null {
-  const field = document.activeElement?.closest("[data-outline-section]");
-  return field?.closest<HTMLElement>("[data-section-id]")?.dataset.sectionId ?? null;
+  const field = document.activeElement?.closest(SECTION_TITLE);
+  return field ? sectionAround(field) : null;
 }
 
 interface PageLinksProps {

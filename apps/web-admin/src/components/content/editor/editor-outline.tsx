@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type RefObject } from "react";
 import type { TocEntry } from "@repo/cms";
+import { SECTION_TITLE } from "@/lib/cms/editor/dom-marks";
 import { cn } from "@/lib/utils";
 import { showPlace } from "./show-place";
 
@@ -13,7 +14,7 @@ import { showPlace } from "./show-place";
 // viewport is marked as current.
 
 /** Every element that turns into an outline entry, in document order. */
-export const OUTLINE_TARGETS = ".ProseMirror :is(h2, h3, h4), [data-outline-section]";
+export const OUTLINE_TARGETS = `.ProseMirror :is(h2, h3, h4), ${SECTION_TITLE}`;
 
 const READING_LINE = 0.4;
 

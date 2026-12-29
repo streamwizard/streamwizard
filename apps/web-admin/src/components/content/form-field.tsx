@@ -1,4 +1,6 @@
+import type { FieldName } from "@repo/cms/draft/fields";
 import { Label } from "@repo/ui/components/ui/label";
+import { checkFieldMark } from "@/lib/cms/editor/dom-marks";
 
 /** Marks a field as wrong, and points screen readers at the hint and error FormField puts under it. */
 export function fieldState(id: string, invalid: boolean) {
@@ -39,12 +41,12 @@ export function FormField({
   hint?: React.ReactNode;
   error?: string | null;
   /** Its name in a post's draft, so a publish check can go to it. */
-  field?: string;
+  field?: FieldName;
   onLeave?: () => void;
   children: React.ReactNode;
 }) {
   return (
-    <div className="scroll-my-4 space-y-1.5" data-check-field={field} onBlur={onBlurOf(onLeave)}>
+    <div className="scroll-my-4 space-y-1.5" {...checkFieldMark(field)} onBlur={onBlurOf(onLeave)}>
       <Label htmlFor={htmlFor}>{label}</Label>
       {children}
       <FieldError id={id}>{error}</FieldError>
