@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { applyLink, findLinkAt, findLinks, formatLink, normalizeUrl, pasteAsLink, removeLink, splitLinks } from "./links";
+import { appendLink, applyLink, findLinkAt, findLinks, formatLink, normalizeUrl, pasteAsLink, removeLink, splitLinks } from "./links";
 import { parseRichText } from "./rich-text";
 
 describe("normalizeUrl", () => {
@@ -101,4 +101,11 @@ describe("splitLinks", () => {
     ]);
     expect(splitLinks("plain [server.name]")).toEqual([{ type: "text", value: "plain [server.name]" }]);
   });
+});
+
+test("a link at the end stays a space away from the last word", () => {
+  const link = "[Twitch](https://twitch.tv/a)";
+  expect(appendLink("Watch me on", "Twitch", "https://twitch.tv/a")).toEqual({ text: `Watch me on ${link}`, caret: 12 + link.length });
+  expect(appendLink("Watch:\n", "Twitch", "https://twitch.tv/a").text).toBe(`Watch:\n${link}`);
+  expect(appendLink("", "Twitch", "https://twitch.tv/a").text).toBe(link);
 });

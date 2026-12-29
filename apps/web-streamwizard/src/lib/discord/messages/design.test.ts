@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { type BuiltMessage, createMessage } from "@repo/discord-message";
 import { copyName, MESSAGE_NAME_MAX, messageIssues, messageStatus, messageVariables, roleButtons } from "./design";
-import { channelUrlOf, MESSAGE_PARTS, PLACEHOLDER_CHANNEL, STARTING_POINTS, startMessage } from "./starting-points";
+import { MESSAGE_PARTS, STARTING_POINTS, startMessage } from "./starting-points";
 
 const codes = (message: BuiltMessage) => [...new Set(messageIssues(message).map(({ code }) => code))];
 
 describe("starting points", () => {
   test("can be posted right away, except that a role is theirs to pick", () => {
-    const found = STARTING_POINTS.map(({ id }) => [id, codes(startMessage(id, channelUrlOf("Streamer_1")).message)]);
+    const found = STARTING_POINTS.map(({ id }) => [id, codes(startMessage(id).message)]);
     expect(found).toEqual([
       ["rules", []],
       ["links", []],
@@ -17,16 +17,13 @@ describe("starting points", () => {
     ]);
   });
 
-  test("and what can be added say nothing about StreamWizard", () => {
-    const all = [...STARTING_POINTS.map(({ id }) => startMessage(id, PLACEHOLDER_CHANNEL)), ...MESSAGE_PARTS.map(({ draft }) => createMessage([draft]))];
-    expect(JSON.stringify(all)).not.toMatch(/streamwizard/i);
+  test("don't come with a button to Twitch", () => {
+    expect(JSON.stringify(STARTING_POINTS)).not.toContain("twitch.tv");
   });
 
-  test("link to their own channel when its name fits in an address", () => {
-    expect(channelUrlOf("Streamer_1")).toBe("https://twitch.tv/streamer_1");
-    expect(channelUrlOf("名前")).toBe(PLACEHOLDER_CHANNEL);
-    expect(channelUrlOf(null)).toBe(PLACEHOLDER_CHANNEL);
-    expect(JSON.stringify(startMessage("links", "https://twitch.tv/streamer_1").message)).toContain("https://twitch.tv/streamer_1");
+  test("and what can be added say nothing about StreamWizard", () => {
+    const all = [...STARTING_POINTS.map(({ id }) => startMessage(id)), ...MESSAGE_PARTS.map(({ draft }) => createMessage([draft]))];
+    expect(JSON.stringify(all)).not.toMatch(/streamwizard/i);
   });
 });
 
@@ -48,13 +45,13 @@ test("role buttons without a role yet aren't counted", () => {
 });
 
 test("the status compares what is saved with what is in Discord", () => {
-  const { message } = startMessage("rules", PLACEHOLDER_CHANNEL);
+  const { message } = startMessage("rules");
   const row = { draft: message, draft_channel_id: "1", published: message, channel_id: "1", message_ids: ["9"] };
   expect(messageStatus({ ...row, published: null, channel_id: null, message_ids: [] })).toBe("draft");
   expect(messageStatus({ ...row, published: null })).toBe("partly");
   expect(messageStatus(row)).toBe("posted");
   expect(messageStatus({ ...row, draft_channel_id: "2" })).toBe("changed");
-  expect(messageStatus({ ...row, draft: startMessage("rules", PLACEHOLDER_CHANNEL).message })).toBe("changed");
+  expect(messageStatus({ ...row, draft: startMessage("rules").message })).toBe("changed");
 });
 
 test("a copy's name fits", () => {

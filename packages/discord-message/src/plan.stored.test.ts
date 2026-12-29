@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { validateMessage } from "./limits";
 import { planDiscordMessages } from "./plan";
+import { getTheme } from "./themes";
 import { parseBuiltMessage } from "./schema";
 import { resolveMessage } from "./variables";
 
@@ -45,8 +46,10 @@ const EXPECTED = [
   {
     kind: "banner",
     elementId: "e1",
-    source: { kind: "theme", theme: { id: "lofi-dusk", name: "Dusk", category: "Lo-Fi/Chill Vibes", file: "lofi-dusk.png", animated: false } },
+    source: { kind: "theme", theme: getTheme("lofi-dusk") },
     altText: "Welcome to Wizards {user}",
+    // Stored before words could be on a banner, so it goes out without them.
+    words: null,
   },
   {
     kind: "embeds",
@@ -75,7 +78,7 @@ const EXPECTED = [
       },
     ],
   },
-  { kind: "banner", elementId: "e5", source: { kind: "upload", url: "https://cdn.example/discord-banners/1/a.gif" }, altText: "" },
+  { kind: "banner", elementId: "e5", source: { kind: "upload", url: "https://cdn.example/discord-banners/1/a.gif" }, altText: "", words: null },
   {
     kind: "embeds",
     elementIds: ["e6"],

@@ -44,5 +44,5 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
 
 ## Before you call it done
 
-- `bun test` in every app and package you touched, and `bunx tsc --noEmit` in each app.
+- `bun run test` in every app and package you touched (not a plain `bun test`: that leaves out `--isolate`, see [ARCHITECTURE.md](../../../ARCHITECTURE.md)), and `bunx tsc --noEmit` in each app.
 - A test you changed to make it pass needs a reason in the PR; never weaken an assertion to go green.

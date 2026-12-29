@@ -1,5 +1,5 @@
 import { fitsTrigger, getStep, missingProduct, triggerNeeded } from "@repo/workflows/catalog/registry";
-import { STEP_PRODUCTS, type StepDef, type StepProvider } from "@repo/workflows/catalog/types";
+import type { StepDef, StepProvider } from "@repo/workflows/catalog/types";
 import type { InsertPoint } from "@repo/workflows/definition/edit";
 import { branchesOf } from "@repo/workflows/definition/graph";
 import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
@@ -17,8 +17,14 @@ const GROUP_LABELS: Partial<Record<StepProvider, string>> = {
   overlay: "StreamWizard",
   obs: "Cloud OBS",
   camera: "Camera",
-  flow: "Flow",
+  flow: "Logic",
 };
+
+/** The name of the group a step is in. The one logic step that starts a workflow is the clock. */
+function groupLabel(step: StepDef): string {
+  if (step.provider === "flow" && step.kind === "trigger") return "Time";
+  return GROUP_LABELS[step.provider] ?? step.provider;
+}
 
 /** The sub-headings within a provider, in the order the list shows them. Unknown ones go last. */
 const CATEGORY_ORDER = [
@@ -48,17 +54,18 @@ function categoryRank(category: string | undefined): number {
 /** One provider's steps, split by category ("Chat", "Moderation"); steps without one come first, under no heading. */
 export type StepGroup = { provider: StepProvider; label: string; categories: { category: string | undefined; steps: StepDef[] }[] };
 
-/** The steps one group per provider (catalog order), and within it one per category (CATEGORY_ORDER). */
+/** The steps one group per provider (Logic first, it fits every workflow; then catalog order), and within it one per category (CATEGORY_ORDER). */
 export function groupSteps(steps: readonly StepDef[]): StepGroup[] {
   const groups = new Map<StepProvider, StepDef[]>();
   for (const step of steps) groups.set(step.provider, [...(groups.get(step.provider) ?? []), step]);
-  return [...groups.entries()].map(([provider, group]) => {
+  const logicFirst = [...groups.entries()].sort(([a], [b]) => Number(b === "flow") - Number(a === "flow"));
+  return logicFirst.map(([provider, group]) => {
     const byCategory = new Map<string | undefined, StepDef[]>();
     for (const step of group) byCategory.set(step.category, [...(byCategory.get(step.category) ?? []), step]);
     const categories = [...byCategory.entries()]
       .sort(([a], [b]) => categoryRank(a) - categoryRank(b))
       .map(([category, categorySteps]) => ({ category, steps: categorySteps }));
-    return { provider, label: GROUP_LABELS[provider] ?? provider, categories };
+    return { provider, label: group[0] ? groupLabel(group[0]) : provider, categories };
   });
 }
 
@@ -67,7 +74,7 @@ export function filterSteps(steps: readonly StepDef[], query: string): StepDef[]
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length === 0) return [...steps];
   return steps.filter((step) => {
-    const text = `${step.label} ${step.help} ${GROUP_LABELS[step.provider] ?? step.provider} ${step.category ?? ""}`.toLowerCase();
+    const text = `${step.label} ${step.help} ${groupLabel(step)} ${step.category ?? ""}`.toLowerCase();
     return words.every((word) => text.includes(word));
   });
 }
@@ -82,15 +89,13 @@ export function slotLabel(def: WorkflowDefinition, at: InsertPoint): string {
   return `on ${branch?.label ?? "a branch"} of ${name}`;
 }
 
-/** What the list says under a step that can't be used here: the plan doesn't have it, or another trigger is needed. */
-export function stepNote(
-  step: StepDef,
-  def: WorkflowDefinition,
-  { allowedStepTypes, products }: { allowedStepTypes: readonly string[] | null; products: readonly string[] },
-): { text: string; inPlan: boolean } | null {
-  if (allowedStepTypes && !allowedStepTypes.includes(step.type)) return { text: "Not part of your plan", inPlan: false };
-  const product = missingProduct(step, products);
-  if (product) return { text: `Comes with ${STEP_PRODUCTS[product]}`, inPlan: false };
+/** Whether this account has the step: it is in the plan, and so is the product it needs. The lists leave out the rest. */
+export function hasStep(step: StepDef, plan: { allowedStepTypes: readonly string[] | null; products: readonly string[] }): boolean {
+  return (plan.allowedStepTypes?.includes(step.type) ?? true) && missingProduct(step, plan.products) === null;
+}
+
+/** What the list says under a step that needs another trigger than this workflow has, or null. */
+export function stepNote(step: StepDef, def: WorkflowDefinition): string | null {
   const trigger = def.nodes.map((node) => getStep(node.type)).find((s) => s?.kind === "trigger");
-  return trigger && !fitsTrigger(step, trigger) ? { text: triggerNeeded(step), inPlan: true } : null;
+  return step.kind !== "trigger" && trigger && !fitsTrigger(step, trigger) ? triggerNeeded(step) : null;
 }

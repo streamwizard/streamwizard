@@ -1,6 +1,6 @@
 "use client";
 
-import { listVariables, pickableVariables, variablesBefore } from "@repo/workflows/definition/variables";
+import { listVariables, pickableVariables, variablesForField } from "@repo/workflows/definition/variables";
 import { groupedValueOptions } from "@/lib/workflows/value-groups";
 import { Button, Command, CommandEmpty, CommandList, Popover, PopoverAnchor, PopoverContent } from "@repo/ui";
 import { AtSign } from "lucide-react";
@@ -18,6 +18,8 @@ type TemplateFieldProps = {
   placeholder?: string;
   /** Its name for a screen reader, when no label with the id `<id>-label` is next to it. */
   label?: string;
+  /** It can use the step's own values too (`FieldDef.ownValues`). */
+  ownValues?: boolean;
   onChange(value: string): void;
 };
 
@@ -27,13 +29,16 @@ type TemplateFieldProps = {
  * mention in Discord; arrows move, Enter or Tab picks, Escape leaves the text.
  * Tapping a value asks what to say when it's empty.
  */
-export function TemplateField({ id, value, placeholder, label, onChange }: TemplateFieldProps) {
+export function TemplateField({ id, value, placeholder, label, ownValues, onChange }: TemplateFieldProps) {
   const definition = useWorkflowBuilderStore((s) => s.definition);
   const variables = useMemo(() => listVariables(definition), [definition]);
   const labels = useMemo(() => new Map(variables.map((v) => [v.path, v.label])), [variables]);
   // The list offers what this step can use: the trigger's values and those of the steps before it.
   const selectedId = useWorkflowBuilderStore((s) => s.selectedId);
-  const offered = useMemo(() => (selectedId ? variablesBefore(definition, selectedId) : variables), [definition, selectedId, variables]);
+  const offered = useMemo(
+    () => (selectedId ? variablesForField(definition, selectedId, { ownValues }) : variables),
+    [definition, selectedId, variables, ownValues],
+  );
   const editor = useRef<TemplateEditorHandle>(null);
   const [mention, setMention] = useState<MentionState>(null);
   const [active, setActive] = useState<string>("");

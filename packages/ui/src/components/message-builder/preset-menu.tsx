@@ -1,10 +1,12 @@
 "use client";
 
 import { ChevronRight, Plus } from "lucide-react";
-import type { PresetSkeleton } from "@repo/discord-message";
+import type { PresetSkeleton, VariableDefinition } from "@repo/discord-message";
 import { Badge } from "../ui/badge";
 import { cn } from "../../lib/utils";
-import type { BuilderPreset } from "./types";
+import { BannerPicture } from "./banner-picture";
+import { previewWords } from "./banner-preview";
+import type { BuilderPreset, BuilderTheme, PictureChoice } from "./types";
 
 const bar = "h-1.5 rounded-full bg-current";
 
@@ -73,43 +75,67 @@ function Skeleton({ kind }: { kind: PresetSkeleton }) {
 
 interface PresetMenuProps {
   presets: BuilderPreset[];
+  /** The banners in the menu look like they will in the message. */
+  theme: BuilderTheme | undefined;
+  variables: VariableDefinition[];
+  pictures: readonly PictureChoice[];
   onAdd: (preset: BuilderPreset) => void;
   onLockedClick?: (preset: BuilderPreset) => void;
 }
 
-export function PresetMenu({ presets, onAdd, onLockedClick }: PresetMenuProps) {
+function Miniature({ preset, theme, variables, pictures }: { preset: BuilderPreset } & Pick<PresetMenuProps, "theme" | "variables" | "pictures">) {
+  const { draft } = preset;
+  if (draft.type !== "banner" || !theme) return <Skeleton kind={preset.skeleton} />;
+  return <BannerPicture imageUrl={theme.imageUrl} words={previewWords({ ...draft, id: preset.id }, theme.id, variables)} pictures={pictures} className="rounded-md" />;
+}
+
+/** In the order they come in, those of one group together. */
+function groupsOf(presets: BuilderPreset[]): [string | undefined, BuilderPreset[]][] {
+  const groups = new Map<string | undefined, BuilderPreset[]>();
+  for (const preset of presets) groups.set(preset.group, [...(groups.get(preset.group) ?? []), preset]);
+  return [...groups];
+}
+
+export function PresetMenu({ presets, theme, variables, pictures, onAdd, onLockedClick }: PresetMenuProps) {
   return (
-    <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-      {presets.map((preset) => (
-        <li key={preset.id}>
-          <button
-            type="button"
-            aria-disabled={Boolean(preset.locked) && !onLockedClick}
-            onClick={() => (preset.locked ? onLockedClick?.(preset) : onAdd(preset))}
-            className={cn(
-              "group/preset flex h-full w-full flex-col gap-2 rounded-lg border bg-card p-2.5 text-left transition-colors",
-              "hover:border-primary/60 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none",
-              preset.locked && "opacity-70",
-            )}
-          >
-            <Skeleton kind={preset.skeleton} />
-            <span className="flex items-start justify-between gap-2">
-              <span className="min-w-0">
-                <span className="flex flex-wrap items-center gap-1.5 text-sm font-medium">
-                  {preset.label}
-                  {preset.locked && <Badge variant="secondary">{preset.locked}</Badge>}
-                </span>
-                <span className="block text-xs text-muted-foreground">{preset.description}</span>
-              </span>
-              {!preset.locked && (
-                <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary transition-colors group-hover/preset:bg-primary group-hover/preset:text-primary-foreground">
-                  <Plus className="size-3.5" />
-                </span>
-              )}
-            </span>
-          </button>
-        </li>
+    <div className="space-y-4">
+      {groupsOf(presets).map(([group, items]) => (
+        <section key={group ?? ""} aria-label={group} className="space-y-2">
+          {group && <h4 className="text-xs font-medium text-muted-foreground">{group}</h4>}
+          <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {items.map((preset) => (
+              <li key={preset.id}>
+                <button
+                  type="button"
+                  aria-disabled={Boolean(preset.locked) && !onLockedClick}
+                  onClick={() => (preset.locked ? onLockedClick?.(preset) : onAdd(preset))}
+                  className={cn(
+                    "group/preset flex h-full w-full flex-col gap-2 rounded-lg border bg-card p-2.5 text-left transition-colors",
+                    "hover:border-primary/60 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none",
+                    preset.locked && "opacity-70",
+                  )}
+                >
+                  <Miniature preset={preset} theme={theme} variables={variables} pictures={pictures} />
+                  <span className="flex items-start justify-between gap-2">
+                    <span className="min-w-0">
+                      <span className="flex flex-wrap items-center gap-1.5 text-sm font-medium">
+                        {preset.label}
+                        {preset.locked && <Badge variant="secondary">{preset.locked}</Badge>}
+                      </span>
+                      <span className="block text-xs text-muted-foreground">{preset.description}</span>
+                    </span>
+                    {!preset.locked && (
+                      <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary transition-colors group-hover/preset:bg-primary group-hover/preset:text-primary-foreground">
+                        <Plus className="size-3.5" />
+                      </span>
+                    )}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
       ))}
-    </ul>
+    </div>
   );
 }

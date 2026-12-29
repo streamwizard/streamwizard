@@ -3,16 +3,16 @@
 import { getStep, listSteps } from "@repo/workflows/catalog/registry";
 import type { StepDef } from "@repo/workflows/catalog/types";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger, Button, cn, Input } from "@repo/ui";
-import { GripVertical, Lock, Search, TriangleAlert, X } from "lucide-react";
+import { GripVertical, Search, TriangleAlert, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { filterSteps, groupSteps, slotLabel, stepNote } from "@/lib/workflows/step-sheet";
+import { filterSteps, groupSteps, hasStep, slotLabel, stepNote } from "@/lib/workflows/step-sheet";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { StepIcon } from "../step-icon";
 import { useBuilderOptions } from "./builder-options";
 import { STEP_DRAG_TYPE } from "./canvas/use-step-drop";
 import { DiscordServerHint } from "./discord-server-hint";
 
-type StepRowProps = { step: StepDef; note: ReturnType<typeof stepNote>; canClick: boolean; draggable: boolean; onPick(): void };
+type StepRowProps = { step: StepDef; note: string | null; canClick: boolean; draggable: boolean; onPick(): void };
 
 function StepRow({ step, note, canClick, draggable, onPick }: StepRowProps) {
   const setDragging = useWorkflowBuilderStore((s) => s.setDragging);
@@ -42,8 +42,8 @@ function StepRow({ step, note, canClick, draggable, onPick }: StepRowProps) {
         <p className="text-muted-foreground text-xs">{step.help}</p>
         {note && (
           <p className="mt-1 flex items-start gap-1 text-xs text-amber-600" data-record="true">
-            {note.inPlan ? <TriangleAlert className="mt-0.5 h-3 w-3 shrink-0" /> : <Lock className="mt-0.5 h-3 w-3 shrink-0" />}
-            {note.text}
+            <TriangleAlert className="mt-0.5 h-3 w-3 shrink-0" />
+            {note}
           </p>
         )}
       </div>
@@ -73,8 +73,8 @@ function saveOpenProviders(open: readonly string[]): void {
 }
 
 /**
- * The right panel while no step is selected: every step the catalog has,
- * grouped and searchable. Click a "+" to aim it, then click a step to add it
+ * The right panel while no step is selected: every step this
+ * account has, grouped and searchable. Click a "+" to aim it, then click a step to add it
  * there, or drag a step onto any "+". With no "+" picked, a click does nothing. For the
  * trigger it lists what can start a workflow instead.
  */
@@ -94,8 +94,8 @@ export function StepsPanel() {
   const hasTrigger = trigger !== undefined;
   const forTrigger = picker?.mode === "trigger" || !hasTrigger;
   const steps = useMemo(
-    () => (forTrigger ? listSteps({ kind: "trigger" }) : listSteps().filter((step) => step.kind !== "trigger")),
-    [forTrigger],
+    () => (forTrigger ? listSteps({ kind: "trigger" }) : listSteps().filter((step) => step.kind !== "trigger")).filter((step) => hasStep(step, plan)),
+    [forTrigger, plan],
   );
   const groups = groupSteps(filterSteps(steps, query));
   const searching = query.trim() !== "";
@@ -173,20 +173,16 @@ export function StepsPanel() {
                             {category}
                           </h4>
                         )}
-                        {categorySteps.map((step) => {
-                          const note = stepNote(step, definition, plan);
-                          const usable = note?.inPlan !== false;
-                          return (
-                            <StepRow
-                              key={step.type}
-                              step={step}
-                              note={step.kind === "trigger" && usable ? null : note}
-                              canClick={canClick && usable}
-                              draggable={!forTrigger && usable}
-                              onPick={() => pick(step.type)}
-                            />
-                          );
-                        })}
+                        {categorySteps.map((step) => (
+                          <StepRow
+                            key={step.type}
+                            step={step}
+                            note={stepNote(step, definition)}
+                            canClick={canClick}
+                            draggable={!forTrigger}
+                            onPick={() => pick(step.type)}
+                          />
+                        ))}
                       </div>
                     ))}
                   </AccordionContent>

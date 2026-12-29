@@ -142,14 +142,23 @@ export function Picker({
 }: PickerProps) {
   const saved = useMemo(() => (value ? [value] : NOTHING_SAVED), [value]);
   const { all, grouped, root } = useOptionList(options, saved, missingText);
-  const name = value ? all.find((o) => o.value === value)?.label : undefined;
+  // A new name while the list is open waits until it closes: Base UI takes a changed field for a search.
+  const [held, setHeld] = useState<{ value: string; name: string } | null>(null);
+  const newest = value ? all.find((o) => o.value === value)?.label : undefined;
+  const name = held && held.value === value ? held.name : newest;
   const [refills, setRefills] = useState(0);
   // Base UI writes the name in the field again for every new object, so there is one only when that's wanted:
   // not when the page draws again while somebody types.
   const selected = useMemo(() => (value && name !== undefined ? { value, label: name, refills } : null), [value, name, refills]);
 
   return (
-    <Combobox<PickerOption> {...root} value={selected} onValueChange={(option) => onChange(option?.value ?? null)} disabled={disabled}>
+    <Combobox<PickerOption>
+      {...root}
+      value={selected}
+      onValueChange={(option) => onChange(option?.value ?? null)}
+      onOpenChange={(open) => setHeld(open && value && newest !== undefined ? { value, name: newest } : null)}
+      disabled={disabled}
+    >
       <ComboboxInput
         id={id}
         placeholder={placeholder}

@@ -33,7 +33,7 @@ export function BotText({ variables, chosen, note, ...text }: BotTextProps) {
           <div className="rounded-md px-3 py-2 text-sm" style={{ backgroundColor: DISCORD.chat, color: DISCORD.text, fontFamily: DISCORD.font }}>
             <MessageText text={withSamples(text.value, variables.known, chosen)} />
           </div>
-          {note && <p className="text-muted-foreground text-xs">{note}</p>}
+          {note && <p className="text-muted-foreground text-sm">{note}</p>}
         </figure>
       )}
     </div>

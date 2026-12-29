@@ -74,7 +74,7 @@ export function VariableText({ id, label, value, onChange, variables, max, place
         )}
       </div>
       {hint && (
-        <p id={`${id}-hint`} className="text-muted-foreground text-xs" data-record="true">
+        <p id={`${id}-hint`} className="text-muted-foreground text-sm" data-record="true">
           {hint}
         </p>
       )}

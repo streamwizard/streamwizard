@@ -7,7 +7,7 @@ import { getBotProfile, getGuildChannels, requireDiscordContext } from "@/lib/di
 import { bannerUploadsEnabled } from "@/lib/discord/messages/banner-storage";
 import { MESSAGE_CHANNEL_KINDS } from "@/lib/discord/messages/built-messages";
 import { toChannelOptions } from "@repo/ui/components/discord/options";
-import { getBuilderThemes } from "@/lib/discord/messages/theme-assets";
+import { getBuilderThemes } from "@repo/ui/message-builder-themes";
 import { PageCrumb } from "@/lib/nav/crumbs";
 import { isGuid } from "@repo/schemas/ids";
 

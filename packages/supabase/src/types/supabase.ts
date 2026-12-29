@@ -3158,6 +3158,7 @@ export type Database = {
           created_at: string
           guild_id: string
           invites_enabled: boolean
+          join_role_after_rules: boolean
           join_role_enabled: boolean
           join_role_id: string | null
           link_channel_id: string | null
@@ -3167,6 +3168,8 @@ export type Database = {
           recap_channel_id: string | null
           recap_enabled: boolean
           recap_text: string | null
+          rules_button_text: string | null
+          rules_message_id: string | null
           schedule_enabled: boolean
           stats_enabled: boolean
           twitch_roles_enabled: boolean
@@ -3182,6 +3185,7 @@ export type Database = {
           created_at?: string
           guild_id: string
           invites_enabled?: boolean
+          join_role_after_rules?: boolean
           join_role_enabled?: boolean
           join_role_id?: string | null
           link_channel_id?: string | null
@@ -3191,6 +3195,8 @@ export type Database = {
           recap_channel_id?: string | null
           recap_enabled?: boolean
           recap_text?: string | null
+          rules_button_text?: string | null
+          rules_message_id?: string | null
           schedule_enabled?: boolean
           stats_enabled?: boolean
           twitch_roles_enabled?: boolean
@@ -3206,6 +3212,7 @@ export type Database = {
           created_at?: string
           guild_id?: string
           invites_enabled?: boolean
+          join_role_after_rules?: boolean
           join_role_enabled?: boolean
           join_role_id?: string | null
           link_channel_id?: string | null
@@ -3215,6 +3222,8 @@ export type Database = {
           recap_channel_id?: string | null
           recap_enabled?: boolean
           recap_text?: string | null
+          rules_button_text?: string | null
+          rules_message_id?: string | null
           schedule_enabled?: boolean
           stats_enabled?: boolean
           twitch_roles_enabled?: boolean
@@ -3231,6 +3240,13 @@ export type Database = {
             isOneToOne: true
             referencedRelation: "discord_servers"
             referencedColumns: ["guild_id"]
+          },
+          {
+            foreignKeyName: "discord_server_settings_rules_message_id_fkey"
+            columns: ["rules_message_id"]
+            isOneToOne: false
+            referencedRelation: "discord_built_messages"
+            referencedColumns: ["id"]
           },
         ]
       }

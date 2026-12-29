@@ -15,14 +15,14 @@ async function draw(node: ReactNode): Promise<string> {
   await stream.allReady;
   return new Response(stream).text();
 }
-const rowWith = (status: MessageStatus) =>
-  draw(<MessageRow guildId={GUILD} message={{ id: "1", name: "Rules", status, channelId: CHANNEL, times: [] }} atLimit={false} />);
+const rowWith = (status: MessageStatus, more: object = {}) =>
+  draw(<MessageRow guildId={GUILD} message={{ id: "1", name: "Links", status, channelId: CHANNEL, times: [], givesRole: false, ...more }} atLimit={false} />);
 
 test("a message that is in Discord, whole or in part, can be taken out without deleting it here", async () => {
   for (const status of ["partly", "posted", "changed"] as const) {
-    expect(await rowWith(status)).toContain('aria-label="Take out of Discord: Rules"');
+    expect(await rowWith(status)).toContain('aria-label="Take out of Discord: Links"');
   }
   const draft = await rowWith("draft");
   expect(draft).not.toContain("Take out of Discord");
-  expect(draft).toContain('aria-label="Delete Rules"');
+  expect(draft).toContain('aria-label="Delete Links"');
 });

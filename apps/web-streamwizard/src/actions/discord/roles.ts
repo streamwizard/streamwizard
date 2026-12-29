@@ -20,7 +20,7 @@ import type { AuthContext } from "@/lib/auth";
 import { POST_CHANNELS } from "@/lib/discord/picker-options";
 import { type ChannelReward, loadChannelRewards, REWARDS_UNREAD } from "@/lib/discord/roles/rewards";
 import { ruleOfSlot, TWITCH_ROLE_SLOTS, TWITCH_ROLES, type TwitchRoleSlot } from "@/lib/discord/roles/twitch-roles";
-import { discordServerPath } from "@/lib/discord/tabs";
+import { discordServerPath } from "@/lib/discord/pages";
 import {
   changeRewardRoleSchema,
   linkMessageSchema,
@@ -175,7 +175,8 @@ export async function saveDiscordLiveRole(input: z.input<typeof liveRoleSchema>)
       if (roleId) await checkRoleToGive(server, roleId);
       const { botKnows } = await saveDiscordSettings(
         settings,
-        roleId ? { live_role_id: roleId } : { live_role_id: null, live_role_enabled: false },
+        // The first role also switches it on: there is nothing else to set.
+        roleId ? { live_role_id: roleId, ...(settings.live_role_id === null && { live_role_enabled: true }) } : { live_role_id: null, live_role_enabled: false },
       );
       // They were about the old role. Without a role the switch is off, and that clears them.
       if (roleId) await clearProblems(supabaseAdmin, { guildId, feature: "live_role" });

@@ -12,11 +12,12 @@ import { StepIcon } from "@/components/workflows/step-icon";
 import { stepSummary, triggerWhenText } from "@/components/workflows/step-summary";
 import { useBuilderStatus } from "../builder-status";
 import { removeStepWithUndo } from "../remove-step";
-import { ValueText } from "../settings/value-pill";
+import { conditionText } from "../settings/condition-text";
+import { SegmentText, ValueText } from "../settings/value-pill";
 import type { FlowNode } from "./layout";
 import { MOVE_DRAG_TYPE } from "./use-step-drop";
 import { StepOutcomeBubble, StepOutcomeMark } from "./step-outcome";
-import { isWaitingStep } from "@repo/workflows/catalog/flow";
+import { flowCondition, isWaitingStep } from "@repo/workflows/catalog/flow";
 
 const OUTCOME_RING: Record<string, string> = {
   ok: "ring-2 ring-emerald-500",
@@ -38,7 +39,8 @@ export function StepNode({ data }: NodeProps<Extract<FlowNode, { type: "step" }>
   const movable = useWorkflowBuilderStore((s) => canMoveStep(s.definition, data.nodeId));
   const { issuesByNode, missingScopeNodes, outcomes } = useBuilderStatus();
   const definition = useWorkflowBuilderStore((s) => s.definition);
-  const labels = useMemo(() => new Map(listVariables(definition).map((v) => [v.path, v.label])), [definition]);
+  const variables = useMemo(() => listVariables(definition), [definition]);
+  const labels = useMemo(() => new Map(variables.map((v) => [v.path, v.label])), [variables]);
   if (!node) return null;
 
   const step = getStep(node.type);
@@ -48,6 +50,10 @@ export function StepNode({ data }: NodeProps<Extract<FlowNode, { type: "step" }>
   // The note beside the card goes away after a while; why it failed stays on the card.
   const failure = outcome?.outcome === "failed" ? (outcome.message ?? "This step didn't work.") : undefined;
   const whenText = isTrigger ? triggerWhenText(node.type, node.config) : undefined;
+
+  const needsReconnect = missingScopeNodes.has(node.id);
+  // "Only if" says what it checks. Its fields know the names the catalog's own summary can't.
+  const condition = node.type === flowCondition.type ? conditionText(node.config.when, variables) : null;
 
   return (
     <div className="relative">
@@ -90,15 +96,21 @@ export function StepNode({ data }: NodeProps<Extract<FlowNode, { type: "step" }>
             {/* Its own element: the command is typed by the streamer, so replay masks it. */}
             {whenText && <span className="text-foreground/80 font-medium"> {whenText}</span>}
           </p>
-          <p className="truncate text-sm font-medium">
-            {node.label ?? <ValueText text={stepSummary(node.type, node.config)} labels={labels} />}
+          {/* A condition gets a second line, unless a note below needs the room. */}
+          <p className={cn("text-sm font-medium", condition && !node.label && !failure && !issue && !needsReconnect ? "line-clamp-2 break-words" : "truncate")}>
+            {node.label ??
+              (condition ? (
+                <SegmentText segments={condition} labels={labels} />
+              ) : (
+                <ValueText text={stepSummary(node.type, node.config)} labels={labels} />
+              ))}
           </p>
           {failure || issue ? (
             <p className="truncate text-xs text-red-600" title={failure ?? issue}>
               {failure ?? issue}
             </p>
           ) : (
-            missingScopeNodes.has(node.id) && (
+            needsReconnect && (
               <p className="flex items-center gap-1 text-xs text-amber-600" data-record="true">
                 <KeyRound className="h-3 w-3" /> Reconnect Twitch to use this
               </p>

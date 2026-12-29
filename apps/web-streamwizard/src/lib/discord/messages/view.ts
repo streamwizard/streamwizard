@@ -1,7 +1,9 @@
 import type { DiscordBuiltMessage } from "@repo/supabase/queries/discord/built-messages";
 import type { DiscordMessageSchedule } from "@repo/supabase/queries/discord/servers/message-schedules";
 import type { DiscordServerProblem } from "@repo/supabase/queries/discord/servers/problems";
+import type { DiscordServerSettings } from "@repo/supabase/queries/discord/servers/settings";
 import { problemTexts } from "@/lib/discord/problems";
+import { waitsForRules } from "@/lib/discord/welcome/join-role";
 import { type MessageStatus, messageStatus } from "./design";
 import { describeMoment, describeTiming, type MessageTiming, placeOf, timingOf } from "./timing";
 
@@ -26,6 +28,8 @@ export interface MessageSummary {
   /** Where it is in Discord, or where it goes when it is posted. */
   channelId: string | null;
   times: MessageTime[];
+  /** New members get their role by a button under it. */
+  givesRole: boolean;
 }
 
 export function timesOf(messageId: string, schedules: readonly DiscordMessageSchedule[], problems: readonly DiscordServerProblem[]): MessageTime[] {
@@ -46,12 +50,15 @@ export function timesOf(messageId: string, schedules: readonly DiscordMessageSch
     }));
 }
 
-export const summaryOf = (row: DiscordBuiltMessage, times: MessageTime[]): MessageSummary => ({
+type RulesSettings = Pick<DiscordServerSettings, "rules_message_id" | "join_role_after_rules">;
+
+export const summaryOf = (row: DiscordBuiltMessage, times: MessageTime[], settings: RulesSettings): MessageSummary => ({
   id: row.id,
   name: row.name,
   status: messageStatus(row),
   channelId: row.channel_id ?? row.draft_channel_id,
   times,
+  givesRole: row.id === settings.rules_message_id && waitsForRules(settings),
 });
 
 const onClock = (at: string, { timeZone }: MessageTiming): string => `${describeMoment(at, timeZone)}, ${placeOf(timeZone)} time`;

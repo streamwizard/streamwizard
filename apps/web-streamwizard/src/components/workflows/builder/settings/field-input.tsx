@@ -156,13 +156,13 @@ function PersonSelect({ id, value, placeholder, onChange }: { id: string; value:
   );
 }
 
-/** A choice that needs a product the streamer doesn't have is greyed out, like a step that does. */
+/** A choice that needs a product the streamer doesn't have is left out, like a step that does. One picked before stays, and says what it needs. */
 function SelectField({ id, value, options, onChange }: { id: string; value: string; options: readonly FieldOption[]; onChange(value: string): void }) {
   const { plan } = useBuilderOptions();
-  const drawn = options.map(({ product, ...option }) => ({
-    ...option,
-    disabledReason: product && !plan.products.includes(product) ? `Comes with ${STEP_PRODUCTS[product]}` : undefined,
-  }));
+  const drawn = options.flatMap(({ product, ...option }) => {
+    if (!product || plan.products.includes(product)) return [option];
+    return option.value === value ? [{ ...option, disabledReason: `Comes with ${STEP_PRODUCTS[product]}` }] : [];
+  });
   return <OptionPicker id={id} value={value} options={drawn} onChange={onChange} />;
 }
 
@@ -178,7 +178,7 @@ export function FieldInput({ id, field, value, hasIssue = false, onChange, onUpd
           </div>
         );
       }
-      return <TemplateField id={id} value={asText(value)} placeholder={field.placeholder} onChange={onChange} />;
+      return <TemplateField id={id} value={asText(value)} placeholder={field.placeholder} ownValues={field.ownValues} onChange={onChange} />;
     case "user":
       return <PersonSelect id={id} value={value} placeholder={field.placeholder} onChange={onChange} />;
     case "text":

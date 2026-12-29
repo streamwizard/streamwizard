@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { serviceJwksJson } from "@repo/service-token/jwks";
+import { kmsEnv } from "@repo/service-token/kms-env";
 import { servicePublicKeys } from "@repo/service-token/public-keys";
+import { serviceSigningJwkEnv } from "@repo/service-token/signing-jwk";
 
 const schema = z.object({
   NODE_ENV: z.enum(["development", "staging", "production"]).default("development"),
@@ -35,6 +37,16 @@ const schema = z.object({
   // has moved over (SW-494), then removed.
   DISCORD_BOT_INTERNAL_SECRET: z.string().min(16).optional(),
   DISCORD_BOT_INTERNAL_PORT: z.coerce.number().int().positive().default(3010),
+
+  // ws-server: tells a streamer's open dashboard that a channel or role in their
+  // server changed. Without the address nothing is sent, and the dashboard still
+  // looks when they come back to its tab.
+  WS_SERVER_URL: z.url({ protocol: /^(wss?|https?)$/ }).optional(),
+  // Ed25519 private JWK with svc "discord-bot" (@repo/service-token reads it).
+  // Secret. Never required, also not in production: only the line above needs it.
+  WS_SERVICE_SIGNING_JWK: serviceSigningJwkEnv(undefined),
+  // The same key in Infisical KMS, in place of the private JWK.
+  ...kmsEnv(process.env.KMS_KEY_ID),
 
   // Workflows: the engine's Redis (BullMQ). Unset: nothing that happens in a
   // streamer's server starts a workflow.

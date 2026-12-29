@@ -2,7 +2,7 @@
 
 import { useId } from "react";
 import { ChevronDown } from "lucide-react";
-import { Card, Collapsible, CollapsibleContent, CollapsibleTrigger } from "@repo/ui";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@repo/ui";
 import { SettingRow } from "@repo/ui/components/discord/setting-row";
 import { saveDiscordTwitchRoles } from "@/actions/discord/roles";
 import { PickerNote } from "@/components/discord/parts/list-picker";
@@ -56,27 +56,25 @@ export function TwitchRolesForm({ guildId, enabled, roles, needsTwitch }: Twitch
   );
 
   return (
-    <Card className="gap-4 p-4">
-      <SettingsFormFrame form={form}>
-        <div className="divide-y">{MAIN_SLOTS.map(row)}</div>
-        <Collapsible defaultOpen={TIER_SLOTS.some((slot) => saved[slot] !== null)} className="space-y-3">
-          <CollapsibleTrigger className="group text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 flex min-h-11 items-center gap-1 rounded text-sm outline-none focus-visible:ring-[3px] md:min-h-8">
-            <ChevronDown aria-hidden className="h-4 w-4 transition-transform group-data-[state=closed]:-rotate-90 motion-reduce:transition-none" /> A role per sub tier
-          </CollapsibleTrigger>
-          <CollapsibleContent className="space-y-3">
-            <p className="text-muted-foreground text-sm" data-record="true">
-              These come on top of the role for all subs. When somebody goes from tier 1 to tier 3, the tier role changes with
-              them.
-            </p>
-            <div className="divide-y">{TIER_SLOTS.map(row)}</div>
-          </CollapsibleContent>
-        </Collapsible>
-        <p className="text-muted-foreground text-xs" data-record="true">
-          We look at Twitch every 15 minutes, so a role can take that long to come or go. Switch Twitch roles off, and
-          everybody loses the roles they got for these.
-        </p>
-      </SettingsFormFrame>
-    </Card>
+    <SettingsFormFrame form={form}>
+      <div className="divide-y">{MAIN_SLOTS.map(row)}</div>
+      <Collapsible defaultOpen={TIER_SLOTS.some((slot) => saved[slot] !== null)} className="space-y-3">
+        <CollapsibleTrigger className="group text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 flex min-h-11 items-center gap-1 rounded text-sm outline-none focus-visible:ring-[3px] md:min-h-8">
+          <ChevronDown aria-hidden className="h-4 w-4 transition-transform group-data-[state=closed]:-rotate-90 motion-reduce:transition-none" /> A role per sub tier
+        </CollapsibleTrigger>
+        <CollapsibleContent className="space-y-3">
+          <p className="text-muted-foreground text-sm" data-record="true">
+            These come on top of the role for all subs. When somebody goes from tier 1 to tier 3, the tier role changes with
+            them.
+          </p>
+          <div className="divide-y">{TIER_SLOTS.map(row)}</div>
+        </CollapsibleContent>
+      </Collapsible>
+      <p className="text-muted-foreground text-sm" data-record="true">
+        We look at Twitch every 15 minutes, so a role can take that long to come or go. Switch Twitch roles off, and
+        everybody loses the roles they got for these.
+      </p>
+    </SettingsFormFrame>
   );
 }
 

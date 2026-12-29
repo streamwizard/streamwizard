@@ -52,14 +52,31 @@ describe("publishing", () => {
     expect(postsIn(general)[0]?.body.allowed_mentions).toEqual({ parse: [] });
   });
 
-  test("a second time changes the message that is there", async () => {
+  test("a second time posts a new one and takes the old one away, so that nothing says edited", async () => {
     save(design(embed("e", "Old")));
     await publish();
     const [before] = postsIn(general);
     save(design(embed("e", "New")));
     await publish();
     expect(textsIn(general)).toEqual(["New"]);
-    expect(postsIn(general)[0]?.id).toBe(before!.id);
+    expect(postsIn(general)[0]?.id).not.toBe(before!.id);
+    expect(bot.sent.filter(({ method }) => method === "PATCH")).toEqual([]);
+    expect(row()).toMatchObject({ message_ids: postsIn(general).map(({ id }) => id) });
+  });
+
+  test("remembers an old one in the same channel that can't be deleted, and the next try deletes it", async () => {
+    save(design(embed("e", "Old")));
+    await publish();
+    save(design(embed("e", "New")));
+    messageAnswers.with = (method) => (method === "DELETE" ? fault() : null);
+    const result = await publish();
+    expect(result).toMatchObject({ ok: false, code: "partly_sent" });
+    expect(result.ok ? "" : result.error).toContain("Try again");
+    expect(textsIn(general)).toEqual(["Old", "New"]);
+
+    messageAnswers.with = null;
+    expect(await publish()).toMatchObject({ ok: true });
+    expect(textsIn(general)).toEqual(["New"]);
   });
 
   test("in another channel takes the old one away", async () => {
@@ -235,11 +252,18 @@ describe("Discord stops halfway", () => {
       expect([textsIn(general), textsIn(second)]).toEqual([[], ["One", "Two"]]);
     });
 
-    test("one that has to be posted again in the same channel isn't there twice after the next try", async () => {
-      const [first] = idsOf(general);
-      deletePosts(general, 1);
-      messageAnswers.with = (_method, path) => (path.endsWith(`/${first}`) ? null : fault());
+    test("one that can't be replaced in the same channel stays as it is, and isn't there twice after the next try", async () => {
+      const before = idsOf(general);
+      const saved = { ...row() };
+      messageAnswers.with = (method, _path, body) => (method === "POST" && body.embeds?.[0]?.description === "Two" ? fault() : null);
       expect(await publish()).toMatchObject({ ok: false });
+      expect(idsOf(general)).toEqual(before);
+      expect(row()).toEqual(saved);
+
+      // Now a part of the new one can't be deleted either.
+      messageAnswers.with = (method, _path, body) => (method === "DELETE" || body?.embeds?.[0]?.description === "Two" ? fault() : null);
+      expect(await publish()).toMatchObject({ ok: false });
+      expect(textsIn(general)).toEqual(["One", "Two", "One"]);
 
       messageAnswers.with = null;
       expect(await publish()).toMatchObject({ ok: true });

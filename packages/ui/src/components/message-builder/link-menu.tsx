@@ -14,9 +14,11 @@ export interface LinkDraft {
   url: string;
   /** The caret was in a link already: the menu edits it and offers to remove it. */
   existing: boolean;
+  /** Discord shows no links where the caret was, so this one goes somewhere else. */
+  moved?: boolean;
 }
 
-interface LinkMenuProps {
+export interface LinkMenuProps {
   /** What the menu opens with: the selected words, or the link under the caret. Null keeps it closed. */
   draft: LinkDraft | null;
   onOpen: () => void;
@@ -24,16 +26,20 @@ interface LinkMenuProps {
   onSubmit: (label: string, url: string) => void;
   onRemove: () => void;
   disabled?: boolean;
+  /** Its own button, in place of the small dark one. */
+  children?: React.ReactNode;
 }
 
 /** Links without the [text](address) syntax: two boxes, and the builder writes it. */
-export function LinkMenu({ draft, onOpen, onClose, onSubmit, onRemove, disabled }: LinkMenuProps) {
+export function LinkMenu({ draft, onOpen, onClose, onSubmit, onRemove, disabled, children }: LinkMenuProps) {
   return (
     <Popover open={draft !== null} onOpenChange={(open) => (open ? onOpen() : onClose())}>
       <PopoverTrigger asChild>
-        <ToolbarButton label="Add a link (Ctrl+K)" disabled={disabled}>
-          <Link2 />
-        </ToolbarButton>
+        {children ?? (
+          <ToolbarButton label="Add a link (Ctrl+K)" disabled={disabled}>
+            <Link2 />
+          </ToolbarButton>
+        )}
       </PopoverTrigger>
       <PopoverContent side="top" align="end" className="w-72 p-3">
         {draft && <LinkForm initial={draft} onSubmit={onSubmit} onRemove={onRemove} />}
@@ -66,6 +72,7 @@ function LinkForm({
         onSubmit(label, address);
       }}
     >
+      {initial.moved && <p className="text-sm text-muted-foreground">Discord doesn&apos;t show links in this spot, so it goes at the end of the text.</p>}
       <div className="space-y-1.5">
         <Label htmlFor={`${id}-label`} className="text-xs">
           Text

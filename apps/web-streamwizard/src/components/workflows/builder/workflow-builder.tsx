@@ -20,6 +20,7 @@ import { UnsavedChangesDialog } from "@/components/shared/unsaved-changes-dialog
 import { useBackGuard } from "@/hooks/use-back-guard";
 import { useLeavingLinkGuard } from "@/hooks/use-leaving-link-guard";
 import { useUnsavedChangesGuard } from "@/hooks/use-unsaved-changes-guard";
+import { useLiveChoices } from "@/hooks/discord/use-live-choices";
 import { useWorkflowRunFeed } from "@/hooks/workflows/use-workflow-run-feed";
 import { requestOrFail } from "@/lib/actions/guard-request";
 import { createHistoryRefresh } from "@/lib/workflows/history-refresh";
@@ -62,6 +63,8 @@ const PANEL = "bg-background absolute inset-0 z-20 md:left-auto md:shadow-xl lg:
 /** The workflow editor: header, the locked canvas, the step picker and the settings panel. */
 export function WorkflowBuilder({ workflowId, name, definition, enabled: initialEnabled, version: initialVersion, grantedScopes, limits, options, history }: WorkflowBuilderProps) {
   const router = useRouter();
+  const discord = useLiveChoices(options.discord);
+  const liveOptions = useMemo(() => ({ ...options, discord }), [options, discord]);
   const load = useWorkflowBuilderStore((s) => s.load);
   const current = useWorkflowBuilderStore((s) => s.definition);
   const currentName = useWorkflowBuilderStore((s) => s.name);
@@ -274,7 +277,7 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
   };
 
   return (
-    <BuilderOptionsContext.Provider value={options}>
+    <BuilderOptionsContext.Provider value={liveOptions}>
       <BuilderStatusContext.Provider value={status}>
         <div className="flex h-full w-full flex-col">
           <BuilderHeader

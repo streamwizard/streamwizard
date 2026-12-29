@@ -68,7 +68,7 @@ export function SubjectForm({ guildId, subject, team, onDone }: SubjectFormProps
         <div className="space-y-2">
           <Label htmlFor={id("description")}>Description</Label>
           <Input id={id("description")} value={draft.description} maxLength={TICKET_DESCRIPTION_MAX} disabled={pending} onChange={(event) => change({ description: event.target.value })} />
-          <p className="text-muted-foreground text-xs">Stands under the name when people pick from a list.</p>
+          <p className="text-muted-foreground text-sm">Stands under the name when people pick from a list.</p>
         </div>
         <QuestionFields id={id("form")} questions={draft.questions} disabled={pending} onChange={(questions) => change({ questions })} />
         <div>
@@ -81,7 +81,7 @@ export function SubjectForm({ guildId, subject, team, onDone }: SubjectFormProps
             Ask for a rating when the ticket closes
           </Label>
           {draft.askRating && !team.sendCopy && (
-            <p className="text-muted-foreground text-xs">The bot asks in the message with the copy, and you switched that off under &quot;How tickets close&quot;. So nobody gets asked.</p>
+            <p className="text-muted-foreground text-sm">The bot asks in the message with the copy, and you switched that off under &quot;How tickets close&quot;. So nobody gets asked.</p>
           )}
         </div>
         <MoreOptions>

@@ -76,6 +76,12 @@ export function applyLink(text: string, range: TextRange, label: string, url: st
   return { text: text.slice(0, start) + link + text.slice(end), caret: start + link.length };
 }
 
+/** Puts a link at the end, a space away from the last word. */
+export function appendLink(text: string, label: string, url: string): { text: string; caret: number } {
+  const spaced = /\S$/.test(text) ? `${text} ` : text;
+  return applyLink(spaced, { start: spaced.length, end: spaced.length }, label, url);
+}
+
 /** Takes the link away and leaves its label. */
 export function removeLink(text: string, link: LinkAt): { text: string; caret: number } {
   return { text: text.slice(0, link.start) + link.label + text.slice(link.end), caret: link.start + link.label.length };

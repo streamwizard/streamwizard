@@ -281,6 +281,12 @@ describe("saveDiscordLiveRole", () => {
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
+  test("the first role also switches it on", async () => {
+    check.mockResolvedValue({ status: "active", server: { guild_id: GUILD, user_id: USER }, settings: { ...SETTINGS, live_role_enabled: false, live_role_id: null }, limits: {} } as never);
+    await saveDiscordLiveRole({ guildId: GUILD, roleId: OTHER });
+    expect(save.mock.calls[0]![2]).toMatchObject({ live_role_id: OTHER, live_role_enabled: true });
+  });
+
   test("no role: the switch goes off with it", async () => {
     await saveDiscordLiveRole({ guildId: GUILD, roleId: null });
     expect(save.mock.calls[0]![2]).toEqual({ live_role_id: null, live_role_enabled: false });

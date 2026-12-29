@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@repo/ui";
-import { parseTemplate } from "./template-segments";
+import { parseTemplate, type TemplateSegment } from "./template-segments";
 
 /** The pill a value shows as: in the text editor and, smaller, on the cards. Red when the value isn't available. */
 export function valuePillClass(known: boolean): string {
@@ -10,7 +10,12 @@ export function valuePillClass(known: boolean): string {
 
 /** A template read-only, each {{ value }} as a pill with its label. */
 export function ValueText({ text, labels }: { text: string; labels: Map<string, string> }) {
-  return parseTemplate(text).map((segment, index) => {
+  return <SegmentText segments={parseTemplate(text)} labels={labels} />;
+}
+
+/** The same for text that is already in pieces. */
+export function SegmentText({ segments, labels }: { segments: readonly TemplateSegment[]; labels: Map<string, string> }) {
+  return segments.map((segment, index) => {
     if (segment.type === "text") return segment.text;
     const label = labels.get(segment.path);
     return (

@@ -13,7 +13,7 @@ import {
 } from "@repo/supabase/queries/discord/servers/alerts";
 import { clearProblems } from "@repo/supabase/queries/discord/servers/problems";
 import { ActionError } from "@/lib/action-error";
-import { discordServerPath } from "@/lib/discord/tabs";
+import { discordServerPath } from "@/lib/discord/pages";
 import { addAlertSchema, alertIdSchema, type AlertSettings, saveAlertSchema, switchAlertSchema, testAlertSchema } from "@/schemas/discord/alerts";
 import { sendAlertTest } from "@/server/discord/alerts/send-test";
 import { channelForTest, lookUpChannel } from "@/server/discord/alerts/twitch-channel";

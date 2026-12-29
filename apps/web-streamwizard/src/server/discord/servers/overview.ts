@@ -1,6 +1,5 @@
 import "server-only";
 
-import type { LucideIcon } from "lucide-react";
 import { DiscordApi } from "@repo/discord-api";
 import { reportError } from "@repo/sentry";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
@@ -10,19 +9,17 @@ import type { DiscordServerState } from "@repo/supabase/queries/discord/servers/
 import { type DiscordServerFeature, type DiscordServerSettings, switchColumn } from "@repo/supabase/queries/discord/servers/settings";
 import { getTicketSettings } from "@repo/supabase/queries/tickets/tickets";
 import { DISCORD_FEATURES, type DiscordFeature } from "@/lib/discord/features";
-import { missingPermissions } from "@/lib/discord/permissions";
+import { isAdministrator, missingPermissions } from "@/lib/discord/permissions";
 import { otherProblemTexts, problemTexts } from "@/lib/discord/problems";
-import { discordServerPath } from "@/lib/discord/tabs";
 import { env } from "@/lib/env";
 import { whyNotOn } from "./missing";
 
 export interface FeatureRow {
   key: DiscordServerFeature;
-  icon: LucideIcon;
+  /** Its page, under the one of the server. */
+  page: string;
   label: string;
   description: string;
-  /** Its settings page. Null when the switch is all there is. */
-  href: string | null;
   enabled: boolean;
   /** Why it can't go on yet. Null when it can. */
   missing: string | null;
@@ -38,6 +35,8 @@ export interface ServerOverview {
   otherProblems: string[];
   /** False: Discord didn't say what the bot may do, so nothing is known to be missing. */
   permissionsKnown: boolean;
+  /** True: the bot works, but doesn't see private channels. */
+  missesAdministrator: boolean;
 }
 
 /** What the bot may do in the server as a whole, or null when Discord doesn't say. */
@@ -73,12 +72,11 @@ export async function loadServerOverview(
   ]);
 
   return {
-    features: features.map(({ key, icon, label, description, tab }, index) => ({
+    features: features.map(({ key, page, label, description }, index) => ({
       key,
-      icon,
+      page,
       label,
       description,
-      href: tab ? discordServerPath(server.guild_id, tab) : null,
       enabled: enabled[index] ?? false,
       missing: missing[index] ?? null,
       usage: usage[index] ?? null,
@@ -87,5 +85,6 @@ export async function loadServerOverview(
     })),
     otherProblems: otherProblemTexts(problems),
     permissionsKnown: botPermissions !== null,
+    missesAdministrator: botPermissions !== null && !isAdministrator(botPermissions),
   };
 }

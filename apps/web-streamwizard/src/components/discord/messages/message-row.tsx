@@ -10,8 +10,8 @@ import { ProblemList } from "@/components/discord/parts/problem-list";
 import { useActionTransition } from "@/hooks/use-action-transition";
 import { requestOrFail } from "@/lib/actions/guard-request";
 import { describeTimes, type MessageSummary } from "@/lib/discord/messages/view";
-import { discordServerPath } from "@/lib/discord/tabs";
-import { ChannelName } from "./channel-name";
+import { discordServerPath } from "@/lib/discord/pages";
+import { ChannelName } from "@/components/discord/parts/names";
 import { DeleteMessage } from "./delete-message";
 import { StatusBadge } from "./status-badge";
 import { TAKE_DOWN, TakeDownMessage } from "./take-down-message";
@@ -51,7 +51,7 @@ export function MessageRow({ guildId, message, atLimit }: MessageRowProps) {
           className="focus-visible:ring-ring/50 min-w-0 flex-1 space-y-1 rounded outline-none focus-visible:ring-[3px]"
         >
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="min-w-0 truncate font-medium">{name}</span>
+            <span className="min-w-0 truncate text-sm font-medium">{name}</span>
             <StatusBadge status={status} />
           </span>
           <span className="text-muted-foreground block truncate text-sm">

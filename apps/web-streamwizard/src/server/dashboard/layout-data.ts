@@ -1,5 +1,7 @@
 import type { User } from "@supabase/supabase-js";
 import type { Database } from "@repo/supabase";
+import type { ListedDiscordServer } from "@repo/supabase/queries/discord/servers/servers";
+import type { SidebarServer } from "@/lib/discord/pages";
 import { orNull } from "@/lib/or-null";
 import { getDiscordStatus, type DiscordStatus, type DiscordStatusDeps } from "@/server/discord/discord-status";
 
@@ -11,8 +13,8 @@ interface DashboardLayoutDeps extends DiscordStatusDeps {
   getPreferences: () => Promise<{ onboarding_completed: boolean | null } | null>;
   hasCloudObsAccess: () => Promise<boolean>;
   hasDiscordBotAccess: () => Promise<boolean>;
-  /** In how many Discord servers of theirs the bot is. */
-  countDiscordServers: (userId: string) => Promise<number>;
+  /** Their Discord servers, also those the bot has left. */
+  listDiscordServers: (userId: string) => Promise<ListedDiscordServer[]>;
   getFolders: (userId: string) => Promise<ClipFolder[] | null>;
   getFolderClipCounts: (userId: string) => Promise<Record<string, number>>;
   countClips: (userId: string) => Promise<number>;
@@ -28,6 +30,8 @@ export interface DashboardLayoutData {
   hasCloudObsAccess: boolean;
   /** Invited, or no longer invited with the bot still in a server of theirs: only there can they remove it. */
   showsDiscordBot: boolean;
+  /** Their Discord servers, also those that stopped: the sidebar names the one on the screen. */
+  discordServers: SidebarServer[];
 }
 
 /**
@@ -52,7 +56,7 @@ export async function loadDashboardLayoutData(deps: DashboardLayoutDeps): Promis
       return {} as Record<string, number>;
     }),
     deps.countClips(user.id),
-    discordBotAccess ? null : orNull(deps.countDiscordServers(user.id), "dashboard-layout.discord-servers"),
+    orNull(deps.listDiscordServers(user.id), "dashboard-layout.discord-servers"),
   ]);
 
   const onboardingCompleted = !!prefs?.onboarding_completed;
@@ -68,6 +72,12 @@ export async function loadDashboardLayoutData(deps: DashboardLayoutDeps): Promis
     onboardingCompleted,
     discordStatus,
     hasCloudObsAccess: cloudObsAccess ?? false,
-    showsDiscordBot: discordBotAccess || (discordServers ?? 0) > 0,
+    showsDiscordBot: discordBotAccess || !!discordServers?.some(({ state }) => state !== "removed"),
+    discordServers: (discordServers ?? []).map(({ state, server }) => ({
+      guildId: server.guild_id,
+      name: server.name,
+      iconHash: server.icon_hash,
+      isActive: state === "active",
+    })),
   };
 }

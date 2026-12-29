@@ -2,13 +2,14 @@ import { afterAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:t
 import { type BuiltMessage, type ButtonDraft, createMessage, type ElementDraft } from "@repo/discord-message";
 import * as sentry from "@repo/sentry";
 import * as builtMessages from "@repo/supabase/queries/discord/built-messages";
+import * as serverSettings from "@repo/supabase/queries/discord/servers/settings";
 import * as schedules from "@repo/supabase/queries/discord/servers/message-schedules";
 import * as problems from "@repo/supabase/queries/discord/servers/problems";
 import * as roleRules from "@repo/supabase/queries/discord/servers/role-rules";
-import * as users from "@repo/supabase/queries/users/user";
 import * as workflows from "@repo/supabase/queries/workflows/manage";
 import { ActionError } from "@/lib/action-error";
 import * as auth from "@/lib/auth";
+import { env } from "@/lib/env";
 import * as tracking from "@/lib/tracking/track";
 import * as access from "@/server/discord/servers/access";
 import { NOT_YOURS } from "@/server/discord/servers/action";
@@ -39,17 +40,17 @@ const updateTime = spyOn(schedules, "updateMessageSchedule");
 const removeTime = spyOn(schedules, "deleteMessageSchedule");
 const clearProblems = spyOn(problems, "clearProblems");
 const listRules = spyOn(roleRules, "listRoleRules");
-const twitchName = spyOn(users, "getTwitchUsernameByUserId");
 const listWorkflows = spyOn(workflows, "listWorkflows");
 const checkChannel = spyOn(checkedIds, "checkPostChannel");
 const checkRole = spyOn(checkedIds, "checkRoleToGive");
+const saveSettings = spyOn(serverSettings, "updateServerSettings");
 const publish = spyOn(discordBot, "publishMessage");
 const takeOut = spyOn(discordBot, "deleteMessage");
 const takeDown = spyOn(discordBot, "takeDownMessage");
 const refresh = spyOn(discordBot, "refreshServer");
 const track = spyOn(tracking, "track");
 const report = spyOn(sentry, "reportError");
-const spies = [signedIn, check, get, create, save, remove, listTimes, getTime, createTime, updateTime, removeTime, clearProblems, listRules, twitchName, listWorkflows, checkChannel, checkRole, publish, takeOut, takeDown, refresh, track, report];
+const spies = [signedIn, check, get, create, save, remove, listTimes, getTime, createTime, updateTime, removeTime, clearProblems, listRules, listWorkflows, checkChannel, checkRole, saveSettings, publish, takeOut, takeDown, refresh, track, report];
 afterAll(() => {
   for (const spy of spies) spy.mockRestore();
   mock.module("next/cache", () => realCache);
@@ -89,7 +90,6 @@ beforeEach(() => {
   removeTime.mockResolvedValue(undefined);
   clearProblems.mockResolvedValue(undefined);
   listRules.mockResolvedValue([]);
-  twitchName.mockResolvedValue("Streamer");
   listWorkflows.mockResolvedValue([]);
   checkChannel.mockResolvedValue({} as never);
   checkRole.mockResolvedValue({} as never);
@@ -102,11 +102,11 @@ beforeEach(() => {
 });
 
 describe("making a message", () => {
-  test("starts from a starting point, with their own channel in it", async () => {
+  test("starts from a starting point", async () => {
     expect(await createDiscordMessage({ guildId: GUILD, start: "links" })).toEqual({ success: true, id: "new-id" });
     const [, guildId, { name, draft }] = create.mock.calls[0]!;
     expect([guildId, name]).toEqual([GUILD, "Links"]);
-    expect(JSON.stringify(draft)).toContain("https://twitch.tv/streamer");
+    expect(JSON.stringify(draft)).toContain("Find me here");
   });
 
   test("says how many the plan allows when that is reached", async () => {
@@ -187,10 +187,30 @@ describe("saving a message", () => {
 
   test("takes only links, roles and workflows on a button", async () => {
     const action = withButton({ kind: "action", action: "verify", label: "Verify", style: "primary" } as never);
-    const banner = { ...RULES, elements: [{ id: "b", type: "banner", text: "Hi", image: null }] } as BuiltMessage;
-    for (const message of [action, banner]) expect(refusedText(await saving(message))).toContain("doesn't work in your server");
+    expect(refusedText(await saving(action))).toContain("doesn't work in your server");
     expect(refusedText(await saving({ ...RULES, elements: Array.from({ length: 21 }, () => RULES.elements[0]!) }))).toContain("up to 20 parts");
     expect(save).not.toHaveBeenCalled();
+  });
+
+  test("takes a banner, with a picture from their own uploads only", async () => {
+    const withBanner = (image: { url: string } | null) => ({ ...RULES, elements: [{ id: "b", type: "banner", text: "Hi", image }] }) as BuiltMessage;
+    expect(await saving(withBanner(null), { channelId: OTHER_CHANNEL })).toEqual({ success: true, refused: null });
+    expect(checkChannel.mock.calls[0]!.slice(1)).toEqual([OTHER_CHANNEL, ["AttachFiles"]]);
+    save.mockClear();
+    const cdn = env.NEXT_PUBLIC_ASSET_CDN_URL;
+    Object.assign(env, { NEXT_PUBLIC_ASSET_CDN_URL: "https://cdn.example" });
+    try {
+      expect(await saving(withBanner({ url: `https://cdn.example/assets/user-1/a.png` }))).toEqual({ success: true, refused: null });
+      save.mockClear();
+      const other = withBanner({ url: "https://cdn.example/assets/9/a.png" });
+      expect(refusedText(await saving(other))).toContain("isn't in your media library");
+      expect(save).not.toHaveBeenCalled();
+      get.mockResolvedValue(row({ draft: other }));
+      expect(refusedText(await postDiscordMessage(one))).toContain("isn't in your media library");
+      expect(publish).not.toHaveBeenCalled();
+    } finally {
+      Object.assign(env, { NEXT_PUBLIC_ASSET_CDN_URL: cdn });
+    }
   });
 
   test("takes only what the bot fills in", async () => {
@@ -286,6 +306,40 @@ describe("deleting a message", () => {
     expect(await deleteDiscordMessage(one)).toEqual({ success: true });
     expect(removeTime.mock.calls.map(([, , id]) => id)).toEqual([TIME]);
     expect(remove.mock.calls[0]!.slice(1)).toEqual([GUILD, ID]);
+  });
+});
+
+describe("new members get their role by the button under the rules", () => {
+  const waits = { guild_id: GUILD, live_role_id: null, rules_message_id: ID, join_role_after_rules: true };
+  const inDiscord = { message_ids: ["9"], published: RULES, channel_id: CHANNEL };
+  beforeEach(() => {
+    check.mockResolvedValue({ status: "active", server: { guild_id: GUILD, user_id: "user-1" }, settings: waits, limits: {} } as never);
+    saveSettings.mockResolvedValue(waits as never);
+    get.mockResolvedValue(row(inDiscord));
+  });
+  const patches = () => saveSettings.mock.calls.map(([, , patch]) => patch);
+
+  test("without the rules they get it right away", async () => {
+    for (const goes of [takeDownDiscordMessage, deleteDiscordMessage]) {
+      saveSettings.mockClear();
+      expect(await goes(one)).toEqual({ success: true });
+      expect(patches()).toEqual([{ join_role_after_rules: false }]);
+    }
+  });
+
+  test("another message changes nothing about that", async () => {
+    const other = { ...one, id: "aaaaaaaa-0000-0000-0000-000000000002" };
+    for (const goes of [takeDownDiscordMessage, deleteDiscordMessage]) await goes(other);
+    expect(saveSettings).not.toHaveBeenCalled();
+  });
+
+  test("a post that fails only counts when the button went with it", async () => {
+    publish.mockResolvedValue({ ok: false, reason: "refused", code: "channel", error: "no" } as never);
+    await postDiscordMessage(one);
+    expect(saveSettings).not.toHaveBeenCalled();
+    get.mockResolvedValue(row({ ...inDiscord, published: null }));
+    await postDiscordMessage(one);
+    expect(patches()).toEqual([{ join_role_after_rules: false }]);
   });
 });
 

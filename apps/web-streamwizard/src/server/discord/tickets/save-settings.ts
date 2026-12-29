@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { clearProblems } from "@repo/supabase/queries/discord/servers/problems";
 import { setTicketMessages, upsertTicketSettings } from "@repo/supabase/queries/tickets/tickets";
-import { discordServerPath } from "@/lib/discord/tabs";
+import { discordServerPath } from "@/lib/discord/pages";
 import { discordBot } from "@/server/discord/servers/bot";
 
 /** The staff role and the place are about tickets as a whole. */

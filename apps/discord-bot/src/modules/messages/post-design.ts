@@ -3,11 +3,11 @@ import type { Guild } from "discord.js";
 import { discordNonce } from "@repo/discord-api/nonce";
 import type { BuiltMessage } from "@repo/discord-message";
 import { reportError } from "@repo/sentry";
-import { BuiltMessageError, BuiltMessageSendError, publishBuiltMessage, type BuiltMessageChannel, type ExtraActionRow } from "@/lib/built-message";
+import { BuiltMessageError, BuiltMessageSendError, publishBuiltMessage, type ExtraActionRow } from "@/lib/built-message";
 import type { MessageChannel } from "@/lib/channel-checks";
 import { deletePosts } from "@/modules/messages/delete-posts";
 import { fillMessage } from "@/modules/messages/fill-message";
-import { bannerBaseOf, readMessageFacts } from "@/modules/messages/message-facts";
+import { mediaBaseOf, readMessageFacts, serverPictures } from "@/modules/messages/message-facts";
 import { checkPostChannel, findOldChannel } from "@/modules/messages/post-channel";
 import { refuse, type Refused } from "@/modules/messages/refusal";
 import { sendOnce } from "@/modules/messages/send-once";
@@ -40,8 +40,8 @@ export interface PostDesignInput extends Subject {
 
 /**
  * `posted` is what is in Discord now. Save it, also with a refusal: then a part
- * is there, and the next try goes on from it. Or it couldn't move, and the old
- * one is where it was. Or all of it is there (`isWhole`), and an old one too.
+ * is there, and the next try replaces it. Or the new one didn't get through, and
+ * the old one is where it was. Or all of it is there (`isWhole`), and an old one too.
  */
 export type PostDesignResult =
   | { posted: { channel: MessageChannel; messageIds: string[]; isWhole: boolean }; refused: Refused | null }
@@ -49,7 +49,18 @@ export type PostDesignResult =
 
 const NO_ANSWER = refuse("other", "Discord didn't answer. Try again in a minute.");
 
-/** Posts the design in the channel, or changes what is already there. In another channel, the old one goes once the new one is there. */
+/** What the new one takes the place of. */
+interface OldPost {
+  channel: MessageChannel;
+  messageIds: string[];
+}
+
+/**
+ * Posts the design in the channel. What was there before goes once the new one
+ * is there, and is never edited: Discord writes "(edited)" under a message that
+ * was. The price is that it moves to the bottom of the channel, without its
+ * reactions and its pin.
+ */
 export async function postDesign({ guild, what, postedAt, userId, channelId, design, extraRows }: PostDesignInput): Promise<PostDesignResult> {
   const channels = await findChannels({ guild, what, postedAt }, channelId, design).catch((error: unknown) => {
     reportError(error, `discord-bot ${what}: find channel`, { guildId: guild.id });
@@ -60,67 +71,51 @@ export async function postDesign({ guild, what, postedAt, userId, channelId, des
 
   const { channel, before } = channels;
   const attempt = randomUUID();
-  const old = before?.id === channel.id ? watchDeletes(channel) : null;
-  const elsewhere = before && !old && postedAt.message_ids.length > 0 ? { channel: before, messageIds: postedAt.message_ids } : null;
+  const old: OldPost | null = before && postedAt.message_ids.length > 0 ? { channel: before, messageIds: postedAt.message_ids } : null;
   try {
     const { messageIds } = await publishBuiltMessage({
       channel: sendOnce(channel, (index) => discordNonce("post-design", attempt, String(index))),
       message: fillMessage(design, await readMessageFacts(guild, userId)),
       values: {},
-      previous: old && { channel: old.channel, messageIds: postedAt.message_ids },
       extraRows,
-      allowedUploadBase: bannerBaseOf(guild.id),
+      pictures: serverPictures(guild),
+      allowedUploadBase: mediaBaseOf(userId),
     });
-    const left = elsewhere ? (await deletePosts(elsewhere.channel, elsewhere.messageIds)).left : (old?.left ?? []);
-    const refused = left.length > 0 ? refuse("partly_sent", explainLeftover(what, channel.name, (before ?? channel).name)) : null;
-    return { refused, posted: { channel, messageIds, isWhole: true } };
+    const left = old ? (await deletePosts(old.channel, old.messageIds)).left : [];
+    if (!old || left.length === 0) return { refused: null, posted: { channel, messageIds, isWhole: true } };
+    const moved = old.channel.id !== channel.id;
+    const refused = refuse("partly_sent", moved ? explainLeftover(what, channel.name, old.channel.name) : explainTwice(what, channel.name));
+    // In the same channel the row can remember the old one too, and the next try deletes it. First,
+    // because isPosted() looks at the last one.
+    return { refused, posted: { channel, messageIds: moved ? messageIds : [...left, ...messageIds], isWhole: true } };
   } catch (error) {
     if (error instanceof BuiltMessageError) return { refused: refuse("design", error.message), posted: null };
     if (!(error instanceof BuiltMessageSendError)) throw error;
-    if (elsewhere) return stayThere(explainFailure(error.cause, what, guild.id, false), channel, error.messageIds, elsewhere);
-    // What stayed of the old one comes first, so that the next try finds all of it.
-    const messageIds = [...(old?.left ?? []), ...error.messageIds];
+    if (old) return stayThere(explainFailure(error.cause, what, guild.id, false), channel, error.messageIds, old);
+    const { messageIds } = error;
     return { refused: explainFailure(error.cause, what, guild.id, messageIds.length > 0), posted: { channel, messageIds, isWhole: false } };
   }
 }
 
-/** The channel, for publishBuiltMessage(). That deletes what it can of the old post, and this remembers what stayed. */
-function watchDeletes(channel: MessageChannel): { channel: BuiltMessageChannel; left: string[] } {
-  const left: string[] = [];
-  return {
-    left,
-    channel: {
-      id: channel.id,
-      send: (payload) => channel.send(payload),
-      messages: {
-        edit: (messageId, payload) => channel.messages.edit(messageId, payload),
-        fetch: (messageId) => channel.messages.fetch(messageId),
-        delete: async (messageId) => {
-          left.push(...(await deletePosts(channel, [messageId])).left);
-        },
-      },
-    },
-  };
-}
-
 /** The new one didn't get to its channel whole. The old one still works, so what there is of the new one goes. */
-async function stayThere(
-  refused: Refused,
-  channel: MessageChannel,
-  sent: string[],
-  old: { channel: MessageChannel; messageIds: string[] },
-): Promise<PostDesignResult> {
+async function stayThere(refused: Refused, channel: MessageChannel, sent: string[], old: OldPost): Promise<PostDesignResult> {
   const { left } = await deletePosts(channel, sent);
+  const moves = old.channel.id !== channel.id;
   const where = [
     `Nothing changed in #${old.channel.name}.`,
-    ...(left.length > 0 ? [`A part of the new one is in #${channel.name}. Delete that part yourself in Discord.`] : []),
+    ...(moves && left.length > 0 ? [`A part of the new one is in #${channel.name}. Delete that part yourself in Discord.`] : []),
   ];
-  return { refused: refuse(refused.code, [refused.error, ...where].join(" ")), posted: { ...old, isWhole: false } };
+  // In the same channel the row can remember what stayed, and the next try deletes it.
+  const messageIds = moves ? old.messageIds : [...left, ...old.messageIds];
+  return { refused: refuse(refused.code, [refused.error, ...where].join(" ")), posted: { channel: old.channel, messageIds, isWhole: false } };
 }
 
 // Nothing knows about the old one after this, so only a person can still take it away.
 const explainLeftover = (what: Subject["what"], channelName: string, oldName: string): string =>
   `The ${what} is in #${channelName} now, but the bot couldn't delete the old one in #${oldName}. Delete that one yourself in Discord.`;
+
+const explainTwice = (what: Subject["what"], channelName: string): string =>
+  `The new ${what} is in #${channelName}, but the bot couldn't delete the old one there. Try again, and the bot deletes it.`;
 
 /** Where it goes, and where it is now. Throws when Discord didn't say: guessing would leave the old one behind. */
 async function findChannels(

@@ -51,6 +51,12 @@ const nextConfig = {
         destination: "/error?code=expired",
         permanent: false,
       },
+      // Discord pages that became a part of another one, and the ones above such a part.
+      ...Object.entries({ alerts: "twitch/alerts", schedule: "twitch/schedule", clips: "twitch/clips", roles: "twitch/roles", "messages/welcome": "welcome/message", welcome: "welcome/message", twitch: "twitch/schedule" }).map(([from, to]) => ({
+        source: `/dashboard/discord/:guildId/${from}`,
+        destination: `/dashboard/discord/:guildId/${to}`,
+        permanent: false,
+      })),
     ];
   },
   async headers() {

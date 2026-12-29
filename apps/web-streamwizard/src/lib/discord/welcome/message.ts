@@ -1,10 +1,9 @@
 import {
+  banner,
+  type BannerDraft,
+  builtMessageSchema,
   type BuiltMessage,
-  BUTTONS_PRESET,
-  BLANK_EMBED_PRESET,
-  DEFAULT_THEME_ID,
   type ElementPreset,
-  FOLDOUT_PRESET,
   mapMessageTexts,
   MESSAGE_VERSION,
   parseBuiltMessage,
@@ -15,16 +14,25 @@ import {
   type VariableDefinition,
   WELCOME_VARIABLES,
 } from "@repo/discord-message";
-import { validateWelcome } from "@repo/discord-message/welcome";
+import { fillWelcomeText, validateWelcome, type WelcomeFacts } from "@repo/discord-message/welcome";
+import { serverIconChoice } from "@/lib/discord/server-icon";
+import { BANNER_GROUP, MESSAGE_PARTS } from "@/lib/discord/messages/starting-points";
 
 /** Everybody who joins sees it, so it stays short. */
 export const WELCOME_MAX_ELEMENTS = 5;
 
-/** What the welcome message says until the streamer writes their own. The color is the one of Discord's own messages (docs/branding.md). */
-export const DEFAULT_WELCOME: BuiltMessage = {
+const THEIR_BANNER: BannerDraft = {
+  ...banner("Welcome {user}"),
+  subtitle: "You're our {member_number} member",
+  picture: "member",
+};
+
+/** What the welcome message says until the streamer writes their own. Blurple, like Discord's own messages (docs/branding.md). Parsed, so it is in the order a saved one has. */
+export const DEFAULT_WELCOME: BuiltMessage = builtMessageSchema.parse({
   version: MESSAGE_VERSION,
-  themeId: DEFAULT_THEME_ID,
+  themeId: "classic-blurple",
   elements: [
+    { id: "banner", ...THEIR_BANNER },
     {
       id: "welcome",
       type: "embed",
@@ -35,20 +43,63 @@ export const DEFAULT_WELCOME: BuiltMessage = {
       footer: "",
     },
   ],
+} satisfies BuiltMessage);
+
+const THEIR_NAME: ElementPreset = {
+  id: "banner-name",
+  group: BANNER_GROUP,
+  label: "Name and picture",
+  description: "Welcomes them by name, with their picture.",
+  skeleton: "banner",
+  draft: THEIR_BANNER,
 };
 
-/** What can be added to the message. */
+const WELCOME_CARD: ElementPreset = {
+  id: "welcome-card",
+  group: BANNER_GROUP,
+  label: "Welcome card",
+  description: "A tall one: their picture on top, their name under it.",
+  skeleton: "banner",
+  draft: { ...THEIR_BANNER, tall: true },
+};
+
+/** What can be added to the message: the same as to any other, but its buttons only open a link. */
 export const WELCOME_PRESETS: ElementPreset[] = [
-  { ...BLANK_EMBED_PRESET, label: "Embed", description: "Another card with a title and text." },
-  { ...FOLDOUT_PRESET, description: "Rules or questions that new members click to read." },
-  { ...BUTTONS_PRESET, label: "Links", description: "Buttons that open a web address." },
+  WELCOME_CARD,
+  THEIR_NAME,
+  ...MESSAGE_PARTS.filter(({ id }) => id !== "roles").map((preset) =>
+    preset.id === "buttons" ? { ...preset, label: "Link buttons", description: "Buttons that open a web address." } : preset,
+  ),
 ];
 
 const VARIABLE_KEYS = WELCOME_VARIABLES.map((variable) => variable.key);
 
-/** The variables, with this server's own name in the preview. */
-export const welcomeVariables = (serverName: string): VariableDefinition[] =>
-  WELCOME_VARIABLES.map((variable) => (variable.key === "server" ? { ...variable, sample: serverName } : variable));
+/** Who joins in the preview. */
+export type ExampleMember = Omit<WelcomeFacts, "serverName" | "memberCount"> & { avatarUrl: string };
+
+/** Discord's mascot, for when we don't know the streamer's own account. */
+export const WUMPUS: ExampleMember = {
+  userId: "0",
+  userName: "Wumpus",
+  accountName: "wumpus_plays",
+  accountCreated: Date.UTC(2019, 4, 13),
+  avatarUrl: "https://cdn.discordapp.com/embed/avatars/0.png",
+};
+
+/** The variables, with this server's name and that member in the preview, written the way the bot does. */
+export function welcomeVariables(serverName: string, member: ExampleMember = WUMPUS): VariableDefinition[] {
+  const facts = { ...member, serverName, memberCount: 1204 };
+  return WELCOME_VARIABLES.map((variable) => {
+    const sample = fillWelcomeText(`{${variable.key}}`, facts, "plain");
+    return variable.key === "user" ? { ...variable, sample: `@${sample}`, plainSample: sample } : { ...variable, sample };
+  });
+}
+
+/** The pictures a banner and a text block can show. */
+export const welcomePictures = (serverIcon: string | null, member: ExampleMember = WUMPUS) => [
+  { key: "member" as const, label: "Their profile picture", url: member.avatarUrl },
+  serverIconChoice(serverIcon),
+];
 
 /**
  * What only goes wrong with a long name filled in. The builder marks everything

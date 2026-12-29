@@ -8,7 +8,7 @@ import type { DiscordServerSwitch } from "@repo/supabase/queries/discord/servers
 import { startDiscordInstall } from "@/actions/discord/install";
 import { useActionTransition } from "@/hooks/use-action-transition";
 
-interface AddBotButtonProps extends Pick<ComponentProps<typeof Button>, "variant" | "size" | "className" | "disabled"> {
+interface AddBotButtonProps extends Pick<ComponentProps<typeof Button>, "type" | "variant" | "size" | "className" | "disabled"> {
   children: string;
   /** Adds the bot to this server again, with every permission it needs there. Left out: they pick a server at Discord. */
   guildId?: string;

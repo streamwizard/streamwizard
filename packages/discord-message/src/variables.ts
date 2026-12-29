@@ -14,6 +14,8 @@ export interface VariableDefinition {
   label: string;
   /** Stand-in value for the preview. */
   sample: string;
+  /** The same where Discord shows no mention, like on a banner. Only for a variable that is one. */
+  plainSample?: string;
 }
 
 export const SERVER_VARIABLES: VariableDefinition[] = [
@@ -46,9 +48,13 @@ export const CLIP_VARIABLES: VariableDefinition[] = [
 
 /** For a streamer's welcome message, about the member who just joined. */
 export const WELCOME_VARIABLES: VariableDefinition[] = [
-  { key: "user", label: "New member (mention)", sample: "@Wumpus" },
+  { key: "user", label: "New member (mention)", sample: "@Wumpus", plainSample: "Wumpus" },
+  { key: "name", label: "Name (no ping)", sample: "Wumpus" },
+  { key: "username", label: "Username", sample: "wumpus_plays" },
+  { key: "account_created", label: "Account made on", sample: "13 May 2019" },
   { key: "server", label: "Server name", sample: "Wumpus Wizards" },
   { key: "member_count", label: "Member count", sample: "1,204" },
+  { key: "member_number", label: "Member number", sample: "1,204th" },
 ];
 
 export type VariableValues = Record<string, string>;
@@ -92,10 +98,10 @@ export function replaceVariables(text: string, values: VariableValues): string {
 
 /** Every text an element shows, for checks that look at all of it. */
 export function elementTexts(element: MessageElement): string[] {
-  if (element.type === "banner") return [element.text];
+  if (element.type === "banner") return [element.text, element.subtitle ?? ""];
   if (element.type === "buttons") return element.buttons.map((button) => button.label);
   if (element.type === "foldout") return element.items.flatMap((item) => [item.label, item.description, item.text]);
-  return [element.title, element.description, element.footer, ...element.fields.flatMap((f) => [f.name, f.value])];
+  return [element.author?.name ?? "", element.title, element.description, element.footer, ...element.fields.flatMap((f) => [f.name, f.value])];
 }
 
 /** Placeholder keys used in the text that aren't in `allowed`. */
@@ -120,7 +126,7 @@ function mapElementTexts(element: MessageElement, map: TextMap): MessageElement 
   const rich = (text: string) => map(text, "rich", element);
   const title = (text: string) => map(text, "title", element);
   const plain = (text: string) => map(text, "plain", element);
-  if (element.type === "banner") return { ...element, text: plain(element.text) };
+  if (element.type === "banner") return { ...element, text: plain(element.text), ...(element.subtitle !== undefined && { subtitle: plain(element.subtitle) }) };
   if (element.type === "buttons") return { ...element, buttons: element.buttons.map((button) => ({ ...button, label: plain(button.label) })) };
   if (element.type === "foldout") {
     return {
@@ -130,6 +136,7 @@ function mapElementTexts(element: MessageElement, map: TextMap): MessageElement 
   }
   return {
     ...element,
+    ...(element.author && { author: { ...element.author, name: plain(element.author.name) } }),
     title: title(element.title),
     description: rich(element.description),
     footer: plain(element.footer),
@@ -143,15 +150,22 @@ export const mapMessageTexts = (message: BuiltMessage, map: TextMap): BuiltMessa
   elements: message.elements.map((element) => mapElementTexts(element, map)),
 });
 
-/** Values come with their markdown escaped, which plain text would show as backslashes. */
+/** Values come with their markdown escaped, which plain text would show as backslashes. A button keeps them, as it always did. */
 const unescapeMarkdown = (text: string): string => text.replace(/\\([\p{P}\p{S}])/gu, "$1");
 
 /** The message with every placeholder filled in. What the bot sends and what the preview shows. */
 export function resolveMessage(message: BuiltMessage, values: VariableValues): BuiltMessage {
   const plainValues = Object.fromEntries(Object.entries(values).map(([key, value]) => [key, unescapeMarkdown(value)]));
   return mapMessageTexts(message, (text, spot, element) =>
-    replaceVariables(text, element.type === "foldout" && spot === "plain" ? plainValues : values),
+    replaceVariables(text, element.type !== "buttons" && spot === "plain" ? plainValues : values),
   );
+}
+
+/** The message with the example of every variable filled in, for a preview. A mention only where Discord shows one. */
+export function fillSamples(message: BuiltMessage, variables: readonly VariableDefinition[]): BuiltMessage {
+  const rich = sampleValues(variables);
+  const others = Object.fromEntries(variables.map((v) => [v.key, v.plainSample ?? v.sample]));
+  return mapMessageTexts(message, (text, spot) => replaceVariables(text, spot === "rich" ? rich : others));
 }
 
 export function sampleValues(variables: readonly VariableDefinition[]): VariableValues {

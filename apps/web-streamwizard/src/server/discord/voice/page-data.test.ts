@@ -2,7 +2,7 @@ import { afterAll, expect, spyOn, test } from "bun:test";
 import * as problems from "@repo/supabase/queries/discord/servers/problems";
 import * as stats from "@repo/supabase/queries/discord/servers/stat-channels";
 import * as voice from "@repo/supabase/queries/discord/voice";
-import { loadVoicePage } from "./page-data";
+import { loadStatsPage, loadVoicePage } from "./page-data";
 
 const GUILD = "500000000000000021";
 const listProblems = spyOn(problems, "listProblems");
@@ -21,7 +21,8 @@ test("every voice and statistics problem stands with what it is about, once", as
   listProblems.mockResolvedValue([problem("voice", "hub", "lobby"), problem("voice", "", "whole"), problem("stats", "stat", "number"), problem("tickets", "hub", "not mine")]);
   const page = await loadVoicePage(GUILD);
   expect(page.lobbies[0]).toMatchObject({ problems: ["lobby"], saved: { userLimit: null, remember: false } });
-  expect(page.stats[0]).toMatchObject({ problems: ["number"], saved: { kind: "followers", before: "", after: " fans" } });
-  expect(page.problems).toEqual({ voice: ["whole"], stats: [] });
+  const statsPage = await loadStatsPage(GUILD);
+  expect(statsPage.stats[0]).toMatchObject({ problems: ["number"], saved: { kind: "followers", before: "", after: " fans" } });
+  expect([page.problems, statsPage.problems]).toEqual([["whole"], []]);
   expect(page.staffRoleIds).toEqual([]);
 });

@@ -27,22 +27,30 @@ export interface StatRow {
 export interface VoicePageData {
   lobbies: LobbyRow[];
   staffRoleIds: string[];
+  /** About all of it. The rest stands next to its lobby. */
+  problems: string[];
+}
+
+export interface StatsPageData {
   stats: StatRow[];
-  /** About the features as a whole. The rest stands next to its lobby or channel. */
-  problems: { voice: string[]; stats: string[] };
+  /** About all of it. The rest stands next to its channel. */
+  problems: string[];
 }
 
 const kindOf = (kind: string): StatChannelForm["kind"] => STAT_KINDS.find((known) => known.kind === kind)?.kind ?? "members";
 
+/** The problems of a feature, by what they are about. An empty id: about all of it. */
+async function readProblems(guildId: string, feature: "voice" | "stats"): Promise<(id: string) => string[]> {
+  const problems = await listProblems(supabaseAdmin, guildId);
+  return (id) => problemTexts(problems.filter(({ subject_id }) => subject_id === id), feature);
+}
+
 export async function loadVoicePage(guildId: string): Promise<VoicePageData> {
-  const [hubs, settings, stats, problems] = await Promise.all([
+  const [hubs, settings, about] = await Promise.all([
     listVoiceHubs(supabaseAdmin, guildId),
     getVoiceSettings(supabaseAdmin, guildId),
-    listStatChannels(supabaseAdmin, guildId),
-    listProblems(supabaseAdmin, guildId),
+    readProblems(guildId, "voice"),
   ]);
-  const about = (feature: "voice" | "stats", id: string) => problemTexts(problems.filter(({ subject_id }) => subject_id === id), feature);
-
   return {
     lobbies: hubs.map((hub) => ({
       id: hub.id,
@@ -53,13 +61,20 @@ export async function loadVoicePage(guildId: string): Promise<VoicePageData> {
         userLimit: hub.default_user_limit || null,
         remember: hub.remember_owner_settings,
       },
-      problems: about("voice", hub.id),
+      problems: about(hub.id),
     })),
     staffRoleIds: settings?.staff_role_ids ?? [],
+    problems: about(""),
+  };
+}
+
+export async function loadStatsPage(guildId: string): Promise<StatsPageData> {
+  const [stats, about] = await Promise.all([listStatChannels(supabaseAdmin, guildId), readProblems(guildId, "stats")]);
+  return {
     stats: stats.map(({ id, channel_id: channelId, kind, template, last_name: shows }) => {
       const text: StatText = fromTemplate(template);
-      return { id, channelId, saved: { kind: kindOf(kind), ...text }, shows, problems: about("stats", id) };
+      return { id, channelId, saved: { kind: kindOf(kind), ...text }, shows, problems: about(id) };
     }),
-    problems: { voice: about("voice", ""), stats: about("stats", "") },
+    problems: about(""),
   };
 }

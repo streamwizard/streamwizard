@@ -3,7 +3,6 @@
 import type { z } from "zod";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { getServerOfUser } from "@repo/supabase/queries/discord/servers/servers";
-import { DISCORD_SERVER_SWITCHES, getServerSettings, switchColumn } from "@repo/supabase/queries/discord/servers/settings";
 import { ActionError, toActionError } from "@/lib/action-error";
 import { tryAuthContext } from "@/lib/auth";
 import { DISCORD_RESULTS } from "@/lib/discord/results";
@@ -32,9 +31,7 @@ export async function startDiscordInstall(input: z.input<typeof discordInstallSc
     const why = await whyNotInstall({ userId: auth.user.id, supabase: auth.supabase }, guildId ?? null);
     if (why) throw new ActionError(DISCORD_RESULTS[why].text);
 
-    const settings = guildId ? await getServerSettings(supabaseAdmin, guildId) : null;
-    const inUse = DISCORD_SERVER_SWITCHES.filter((name) => name === feature || settings?.[switchColumn(name)]);
-    return { success: true, url: await startInstall(auth.user.id, { guildId, feature, features: inUse }) };
+    return { success: true, url: await startInstall(auth.user.id, { guildId, feature }) };
   } catch (error) {
     return { success: false, error: toActionError(error, "discord.install", FAILED) };
   }

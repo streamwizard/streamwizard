@@ -47,14 +47,16 @@ describe("publishing a panel", () => {
     expect(controls(postsIn(general)[0])).toEqual([`ticket-panel:${panel.id}`]);
   });
 
-  test("again takes a category away that was switched off since, in the same message", async () => {
+  test("again takes a category away that was switched off since, in a new message", async () => {
     const panel = addPanel(GUILD, { panel: { ...SERVER_TICKET_PANEL, layout: "menu" } });
     await publish();
     const [before] = postsIn(general);
     expect(controls(before)).toEqual([`ticket-panel:${panel.id}`]);
     category("bug").enabled = false;
     await publish();
-    expect(postsIn(general).map(({ id }) => id)).toEqual([before!.id]);
+    expect(postsIn(general)).toHaveLength(1);
+    expect(postsIn(general)[0]!.id).not.toBe(before!.id);
+    expect(panel).toMatchObject({ message_ids: [postsIn(general)[0]!.id] });
     expect(JSON.stringify(postsIn(general)[0]!.body)).not.toContain('"value":"bug"');
   });
 

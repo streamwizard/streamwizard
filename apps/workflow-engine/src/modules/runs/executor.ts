@@ -379,6 +379,7 @@ export function createExecutor(deps: ExecutorDeps) {
             broadcasterId: job.event.broadcasterId,
             workflowId: job.workflowId,
             runId: job.runId,
+            nodeId: node.id,
             seq: job.seq,
             tries: job.tries,
             // Each time it's put off, seq and tries both go up by one.

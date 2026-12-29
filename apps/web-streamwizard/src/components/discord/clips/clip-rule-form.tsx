@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
-import { Button, Card, Collapsible, CollapsibleContent, CollapsibleTrigger, Input, Label, RadioGroup, RadioGroupItem } from "@repo/ui";
+import { Button, Collapsible, CollapsibleContent, CollapsibleTrigger, Input, Label, RadioGroup, RadioGroupItem } from "@repo/ui";
 import { CLIP_VARIABLES } from "@repo/discord-message";
 import type { PickerOption } from "@repo/ui/components/discord/options";
 import { Picker } from "@repo/ui/components/discord/pickers";
@@ -56,12 +56,12 @@ export function ClipRuleForm({ guildId, rule, folders, channel, enabled, isOnly,
   const changedMore = draft.text !== "" || Number(draft.minViews) !== 0;
 
   return (
-    <Card className="gap-0 p-4">
+    <div>
       <SettingsFormFrame form={form} saveLabel={!rule && isOnly && !enabled ? "Save and switch on" : undefined}>
         <div className="space-y-5">
           {rule && <ProblemList problems={rule.problems} />}
           <SettingRow htmlFor={id("channel")} label="Channel" hint="Where the bot posts them.">
-            <ChannelPicker id={id("channel")} value={draft.channelId} disabled={pending} onChange={(channelId) => change({ channelId })} />
+            <ChannelPicker id={id("channel")} value={draft.channelId} disabled={pending} create={{ guildId, name: "clips", feature: "clips" }} onChange={(channelId) => change({ channelId })} />
           </SettingRow>
 
           <div className="space-y-2">
@@ -110,7 +110,7 @@ export function ClipRuleForm({ guildId, rule, folders, channel, enabled, isOnly,
                   aria-describedby={id("views-hint")}
                   onChange={(event) => change({ minViews: event.target.value })}
                 />
-                <p id={id("views-hint")} className="text-muted-foreground text-xs" data-record="true">
+                <p id={id("views-hint")} className="text-muted-foreground text-sm" data-record="true">
                   With 0 every clip goes out. With more, a clip waits until enough people watched it on Twitch, for a week at most.
                 </p>
               </div>
@@ -130,7 +130,7 @@ export function ClipRuleForm({ guildId, rule, folders, channel, enabled, isOnly,
           </Collapsible>
 
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-muted-foreground min-w-0 flex-1 basis-64 text-xs">
+            <p className="text-muted-foreground min-w-0 flex-1 basis-64 text-sm">
               {draft.scope === "folder" ? "Only clips you put in the folder after " : "Only clips made after "}
               {rule && !picksOtherClips(draft, saved) ? <LocalTime at={rule.postsFrom} /> : "you save this"} go to Discord.{" "}
               {draft.scope === "folder" ? "The ones that were in it before don't." : "Older ones never do."}
@@ -144,7 +144,7 @@ export function ClipRuleForm({ guildId, rule, folders, channel, enabled, isOnly,
           </div>
         </div>
       </SettingsFormFrame>
-    </Card>
+    </div>
   );
 }
 

@@ -1,0 +1,8 @@
+import { Events } from "discord.js";
+import { serverChanged } from "@/modules/servers/dashboard-signal";
+import type { BotEvent } from "@/types/discord";
+
+export default {
+  name: Events.GuildRoleCreate,
+  execute: (role) => serverChanged(role.guild.id),
+} satisfies BotEvent<typeof Events.GuildRoleCreate>;

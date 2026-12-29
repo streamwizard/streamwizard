@@ -1,4 +1,6 @@
 import {
+  banner,
+  BLANK_BANNER_PRESET,
   BLANK_EMBED_PRESET,
   type BuiltMessage,
   type ButtonDraft,
@@ -27,16 +29,17 @@ const link = (label: string, url: string): ButtonDraft => ({ kind: "link", label
 /** Without a role: which one is theirs to pick. */
 const role = (label: string): ButtonDraft => ({ kind: "role", label, roleId: "", style: "primary" });
 
-const RULES = textBlock(
-  "Rules",
-  [
-    "1. Be kind. No harassment, hate speech or personal attacks.",
-    "2. No spam, and no self-promo outside the channel for it.",
-    "3. Keep it safe for work.",
-    "4. Stay on topic. Each channel says what it's for.",
-    "5. Mods have the last word. Something wrong? Tell them.",
-  ].join("\n"),
-);
+const RULES_TEXT = [
+  "1. Be kind. No harassment, hate speech or personal attacks.",
+  "2. No spam, and no self-promo outside the channel for it.",
+  "3. Keep it safe for work.",
+  "4. Stay on topic. Each channel says what it's for.",
+  "5. Mods have the last word. Something wrong? Tell them.",
+].join("\n");
+
+const RULES = textBlock("Rules", RULES_TEXT);
+
+const HELLO = textBlock("Good to have you in [server.name]", "This is where we hang out between streams. Read the rules, then come say hi.");
 
 const ROLES = textBlock("Pick your roles", "Press a button to get the role. Press it again to take it off.");
 
@@ -49,26 +52,32 @@ export interface StartingPoint {
   description: string;
   /** What the message is called in the list. */
   name: string;
-  /** `channelUrl`: their own Twitch channel. */
-  elements: (channelUrl: string) => ElementDraft[];
+  elements: ElementDraft[];
 }
 
 export const STARTING_POINTS: readonly StartingPoint[] = [
   {
     id: "rules",
     label: "Rules",
-    description: "What is and isn't okay in your server, as a short list.",
+    description: "A welcome and your rules, each under a banner.",
     name: "Rules",
-    elements: () => [RULES],
+    // The rules come last: the button to agree to them goes under the message.
+    elements: [
+      banner("Welcome"),
+      HELLO,
+      banner("Rules"),
+      // The banner is its title.
+      textBlock("", RULES_TEXT),
+    ],
   },
   {
     id: "links",
     label: "Links",
-    description: "Buttons to your Twitch channel and everywhere else you are.",
+    description: "Buttons to everywhere else you are.",
     name: "Links",
-    elements: (channelUrl) => [
+    elements: [
       textBlock("Find me here", "Live on Twitch, and in a few other places too."),
-      buttonRow(link("Twitch", channelUrl), link("YouTube", "https://youtube.com/@your-channel"), link("Instagram", "https://instagram.com/your-name")),
+      buttonRow(link("YouTube", "https://youtube.com/@your-channel"), link("Instagram", "https://instagram.com/your-name")),
     ],
   },
   {
@@ -76,16 +85,15 @@ export const STARTING_POINTS: readonly StartingPoint[] = [
     label: "Pick your roles",
     description: "Members press a button to get a role, and press it again to lose it.",
     name: "Pick your roles",
-    elements: () => [ROLES, buttonRow(role("Stream alerts"), role("Events"))],
+    elements: [ROLES, buttonRow(role("Stream alerts"), role("Events"))],
   },
   {
     id: "announcement",
     label: "Announcement",
-    description: "One piece of news with a button to read more or watch.",
+    description: "One piece of news: what happens, when and where.",
     name: "Announcement",
-    elements: (channelUrl) => [
+    elements: [
       textBlock("Something new is coming", "Say what happens, when, and what people should do.\n\n**When:** Saturday at 20:00\n**Where:** on stream"),
-      buttonRow(link("Watch on Twitch", channelUrl)),
     ],
   },
   {
@@ -93,33 +101,46 @@ export const STARTING_POINTS: readonly StartingPoint[] = [
     label: "Start empty",
     description: "One block of text. You write the rest.",
     name: "New message",
-    elements: () => [textBlock("Title", "Write your message here.")],
+    elements: [textBlock("Title", "Write your message here.")],
   },
 ];
 
-/** Where links go while we don't know the address of their channel. */
-export const PLACEHOLDER_CHANNEL = "https://twitch.tv/your-channel";
-
-/** Their channel's address. A name in another script says nothing about it. */
-export const channelUrlOf = (twitchName: string | null): string =>
-  twitchName && /^\w+$/.test(twitchName) ? `https://twitch.tv/${twitchName.toLowerCase()}` : PLACEHOLDER_CHANNEL;
-
-/** A fresh message, with ids of its own. */
-export function startMessage(id: StartingPointId, channelUrl: string): { name: string; message: BuiltMessage } {
+export function startingPoint(id: StartingPointId): StartingPoint {
   const start = STARTING_POINTS.find((point) => point.id === id);
   if (!start) throw new Error(`No starting point "${id}"`);
-  return { name: start.name, message: createMessage(start.elements(channelUrl)) };
+  return start;
 }
 
-/** What can be added in the builder. */
-export const MESSAGE_PARTS: ElementPreset[] = [
+/** What a new message can start from. The rules have a page of their own. */
+export const NEW_MESSAGE_IDS = ["links", "roles", "announcement", "blank"] as const satisfies readonly StartingPointId[];
+
+/** A fresh message, with ids of its own. */
+export function startMessage(id: StartingPointId): { name: string; message: BuiltMessage } {
+  const { name, elements } = startingPoint(id);
+  return { name, message: createMessage(elements) };
+}
+
+const wordBanner = (word: string): ElementPreset => ({
+  id: `banner-${word.toLowerCase()}`,
+  label: word,
+  description: `A picture that says ${word}.`,
+  skeleton: "banner",
+  draft: banner(word),
+});
+
+const BANNERS: ElementPreset[] = [
+  ...["Welcome", "Rules", "Links", "Mods"].map(wordBanner),
+  { ...BLANK_BANNER_PRESET, label: "Empty", description: "Your own words or your own picture." },
+];
+
+const TEXT_AND_BUTTONS: ElementPreset[] = [
   { ...BLANK_EMBED_PRESET, label: "Text", description: "A block with a title, text and a coloured line." },
   {
     id: "buttons",
     label: "Buttons",
     description: "Open a link, or give a role.",
     skeleton: "buttons",
-    draft: { type: "buttons", buttons: [link("Watch on Twitch", PLACEHOLDER_CHANNEL)] },
+    draft: { type: "buttons", buttons: [link("Watch on Twitch", "https://twitch.tv/your-channel")] },
   },
   { ...FOLDOUT_PRESET, description: "Questions or details people click to read." },
   { id: "rules", label: "Rules", description: "A numbered list to change.", skeleton: "list", draft: RULES },
@@ -144,3 +165,10 @@ export const MESSAGE_PARTS: ElementPreset[] = [
     },
   },
 ];
+
+const inGroup = (group: string, presets: ElementPreset[]): ElementPreset[] => presets.map((preset) => ({ ...preset, group }));
+
+export const BANNER_GROUP = "Banners";
+
+/** What can be added in the builder. */
+export const MESSAGE_PARTS: ElementPreset[] = [...inGroup(BANNER_GROUP, BANNERS), ...inGroup("Text and buttons", TEXT_AND_BUTTONS)];

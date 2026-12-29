@@ -22,6 +22,10 @@
       "types": "./src/message-builder-exports.ts",
       "default": "./src/message-builder-exports.ts"
     },
+    "./message-builder-themes": {
+      "types": "./src/message-builder-themes.ts",
+      "default": "./src/message-builder-themes.ts"
+    },
     "./overlay-schemas": {
       "types": "./src/overlay-schemas.ts",
       "default": "./src/overlay-schemas.ts"

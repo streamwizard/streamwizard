@@ -1,4 +1,3 @@
-import { fileURLToPath } from "node:url";
 import {
   escapeMarkdown,
   type APIActionRowComponent,
@@ -7,20 +6,24 @@ import {
   type GuildMember,
 } from "discord.js";
 import {
+  isUploadIn,
   COMPONENTS_V2_FLAG,
   DISCORD_LIMITS,
   countComponents,
   planDiscordMessages,
   resolveMessage,
+  uploadedPictures,
   validateMessage,
   type ApiEmbed,
-  type BannerSource,
+  type BannerImageSource,
   type BuiltMessage,
   type MessageIssue,
+  type PictureUrls,
   type PlannedMessage,
   type ValidateOptions,
   type VariableValues,
 } from "@repo/discord-message";
+import { bannerAddress, loadBanner, type BannerFile } from "./banner-file";
 
 // Sends a message designed in web-admin's message builder, or updates the one
 // already in the channel. Any feature can call it: welcome channel, rules,
@@ -36,7 +39,7 @@ interface PlainPayload {
   embeds: ApiEmbed[];
   /** Always sent, empty included: on an edit that is what takes removed buttons away. */
   components: (Planned<"embeds">["components"][number] | ExtraActionRow)[];
-  files: { attachment: string; name: string; description?: string }[];
+  files: { attachment: string | Buffer; name: string; description?: string }[];
   allowedMentions: AllowedMentions;
 }
 
@@ -71,6 +74,8 @@ export interface PublishBuiltMessageInput {
   message: BuiltMessage;
   /** Filled into [placeholders]. See guildVariableValues and memberVariableValues. */
   values: VariableValues;
+  /** For banners and embeds with somebody's picture on them. One without an address goes without it. */
+  pictures?: PictureUrls;
   /** What an earlier publish left behind, so it gets updated instead of posted twice. */
   previous?: { channel: BuiltMessageChannel | null; messageIds: string[] } | null;
   /** Nothing pings by default. A join message passes `{ parse: [], users: [member.id] }`. */
@@ -85,7 +90,7 @@ export interface PublishBuiltMessageInput {
   /** Uploaded banners must live under this URL (the CDN). Unset refuses every upload. */
   allowedUploadBase?: string;
   /** Local path or URL for a banner image. Tests swap it out. */
-  resolveBannerFile?: (source: BannerSource) => string;
+  resolveBannerFile?: (source: BannerImageSource) => string;
 }
 
 /** The message can't be sent as designed. `issues` are written for the admin. */
@@ -114,27 +119,34 @@ const UNKNOWN_MESSAGE = 10008;
 const INVALID_BODY = 50035;
 const hasCode = (error: unknown, code: number) => (error as { code?: unknown } | null)?.code === code;
 
-const IMAGE_EXTENSION = /\.(png|jpe?g|gif)$/i;
+/** A picture somebody uploaded that isn't there anymore, or that nothing can read. */
+const unusableUpload = (elementId: string): BuiltMessageError =>
+  new BuiltMessageError([{ code: "image_type", elementId, message: "We couldn't use that banner image. Upload it again." }]);
 
-function themeFilePath(source: BannerSource): string {
-  if (source.kind === "upload") return source.url;
-  return fileURLToPath(import.meta.resolve(`@repo/discord-message/assets/themes/${source.theme.file}`));
+async function bannerFile(planned: Planned<"banner">, resolveBannerFile: (source: BannerImageSource) => string): Promise<BannerFile> {
+  try {
+    const { source } = planned;
+    return await loadBanner(source.kind === "colors" ? null : resolveBannerFile(source), planned.words, planned.portraitUrl);
+  } catch (error) {
+    // A theme that can't be read is ours to fix, not something to ask the streamer.
+    if (planned.source.kind === "upload") throw unusableUpload(planned.elementId);
+    throw error;
+  }
 }
 
-function toPayload(
+async function toPayload(
   planned: PlannedMessage,
   index: number,
   allowedMentions: AllowedMentions,
-  resolveBannerFile: (source: BannerSource) => string,
-): BuiltMessagePayload {
+  resolveBannerFile: (source: BannerImageSource) => string,
+): Promise<BuiltMessagePayload> {
   if (planned.kind === "embeds") return { embeds: planned.embeds, components: planned.components, files: [], allowedMentions };
   if (planned.kind === "components") return { flags: COMPONENTS_V2_FLAG, components: planned.components, files: [], allowedMentions };
-  const file = resolveBannerFile(planned.source);
-  const extension = IMAGE_EXTENSION.exec(file.split("?")[0] ?? "")?.[1]?.toLowerCase() ?? "png";
+  const { attachment, extension } = await bannerFile(planned, resolveBannerFile);
   return {
     embeds: [],
     components: [],
-    files: [{ attachment: file, name: `banner-${index + 1}.${extension}`, ...(planned.altText && { description: planned.altText }) }],
+    files: [{ attachment, name: `banner-${index + 1}.${extension}`, ...(planned.altText && { description: planned.altText }) }],
     allowedMentions,
   };
 }
@@ -157,16 +169,17 @@ function addExtraRows(payloads: BuiltMessagePayload[], rows: ExtraActionRow[], a
   payloads.push({ embeds: [], components: rows, files: [], allowedMentions });
 }
 
-function checkUploads(planned: PlannedMessage[], allowedUploadBase: string | undefined): MessageIssue[] {
+function checkUploads(message: BuiltMessage, allowedUploadBase: string | undefined): MessageIssue[] {
   const base = allowedUploadBase ? `${allowedUploadBase.replace(/\/$/, "")}/` : null;
-  return planned.flatMap((item) => {
-    if (item.kind !== "banner" || item.source.kind !== "upload") return [];
-    if (base && item.source.url.startsWith(base)) return [];
+  // Colours hide the background a banner had, so nobody gets to see that one. The picture on it still shows.
+  const elements = message.elements.map((element) => (element.type === "banner" && element.backdrop?.colors ? { ...element, image: null } : element));
+  return uploadedPictures({ ...message, elements }).flatMap(({ elementId, url }) => {
+    if (base && isUploadIn(base, url)) return [];
     return [
       {
         code: "image_type" as const,
-        elementId: item.elementId,
-        message: base ? "That banner image isn't one of our uploads. Upload it again." : "The bot isn't set up for uploaded banner images.",
+        elementId,
+        message: base ? "The bot can't use one of the pictures. Pick it again, or upload it again." : "The bot isn't set up for uploaded pictures.",
       },
     ];
   });
@@ -190,16 +203,17 @@ async function readStyle(channel: BuiltMessageChannel, messageId: string): Promi
  * Returns the ids now in the channel, top to bottom.
  */
 export async function publishBuiltMessage(input: PublishBuiltMessageInput): Promise<{ messageIds: string[] }> {
-  const { channel, previous, allowedMentions = { parse: [] }, resolveBannerFile = themeFilePath } = input;
+  const { channel, previous, allowedMentions = { parse: [] }, resolveBannerFile = bannerAddress } = input;
 
   // Limits are checked with the placeholders filled in: a long server name
   // can push a title over that fit in the builder.
   const resolved = resolveMessage(input.message, input.values);
-  const planned = planDiscordMessages(resolved);
-  const issues = [...validateMessage(resolved, input.validate), ...checkUploads(planned, input.allowedUploadBase)];
+  const planned = planDiscordMessages(resolved, input.pictures);
+  const issues = [...validateMessage(resolved, input.validate), ...checkUploads(resolved, input.allowedUploadBase)];
   if (issues.length > 0) throw new BuiltMessageError(issues);
 
-  const payloads = planned.map((item, i) => toPayload(item, i, allowedMentions, resolveBannerFile));
+  // Before anything is sent: a banner that can't be made leaves the channel as it is.
+  const payloads = await Promise.all(planned.map((item, i) => toPayload(item, i, allowedMentions, resolveBannerFile)));
   addExtraRows(payloads, input.extraRows ?? [], allowedMentions);
   const oldIds = previous?.messageIds ?? [];
   const sameChannel = previous?.channel?.id === channel.id;

@@ -1,7 +1,6 @@
 "use client";
 
 import type { Condition, ConditionLeaf, ConditionOp } from "@repo/workflows/conditions/evaluate";
-import { OP_LABELS, TIME_OP_LABELS } from "@repo/workflows/conditions/labels";
 import { listVariables, pickableVariables, type WorkflowVariable } from "@repo/workflows/definition/variables";
 import { Button, cn, Input } from "@repo/ui";
 import { Plus, X } from "lucide-react";
@@ -9,16 +8,12 @@ import { useMemo, useState } from "react";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { groupedValueOptions } from "@/lib/workflows/value-groups";
 import { ChoiceList } from "./choice-list";
-import { asChoice, CHOICE_OPS, choicesForOp, pickedValues } from "./condition-choices";
+import { asChoice, CHOICE_OPS, choicesForOp, pickedValues, YES_NO } from "./condition-choices";
 import { type ConditionGroups, fromGroups, toGroups, valuesToCheck } from "./condition-groups";
 import { listText, parseList } from "./condition-list";
+import { opLabel } from "./condition-text";
 import { OptionPicker } from "./option-picker";
 import { parseValue, showValue } from "./condition-value";
-
-const YES_NO = [
-  { value: "true", label: "Yes" },
-  { value: "false", label: "No" },
-];
 
 type ConditionFieldProps = {
   value: unknown;
@@ -31,10 +26,11 @@ const OPS_BY_TYPE: Record<WorkflowVariable["type"], ConditionOp[]> = {
   boolean: ["eq", "neq"],
 };
 
+const TIME_OPS: ConditionOp[] = ["gte", "lt", "gt", "lte", "eq", "neq"];
+
 function opOptions(variable: WorkflowVariable | undefined): { value: ConditionOp; label: string }[] {
-  if (variable?.format === "time") return (["gte", "lt", "gt", "lte", "eq", "neq"] as const).map((op) => ({ value: op, label: TIME_OP_LABELS[op] ?? OP_LABELS[op] }));
-  const ops = variable?.options ? CHOICE_OPS : OPS_BY_TYPE[variable?.type ?? "string"];
-  return ops.map((op) => ({ value: op, label: OP_LABELS[op] }));
+  const ops = variable?.format === "time" ? TIME_OPS : variable?.options ? CHOICE_OPS : OPS_BY_TYPE[variable?.type ?? "string"];
+  return ops.map((op) => ({ value: op, label: opLabel(op, variable) }));
 }
 
 /** A new check on a value: its first way to compare, nothing to compare with yet. */
@@ -68,7 +64,7 @@ function LeafRow({
   const type = variable?.type ?? "string";
   // A check from before a value had its own words keeps the one it has.
   const offeredOps = opOptions(variable);
-  const ops = offeredOps.some((o) => o.value === leaf.op) ? offeredOps : [...offeredOps, { value: leaf.op, label: OP_LABELS[leaf.op] }];
+  const ops = offeredOps.some((o) => o.value === leaf.op) ? offeredOps : [...offeredOps, { value: leaf.op, label: opLabel(leaf.op, variable) }];
   const isList = type !== "boolean" && (leaf.op === "in" || leaf.op === "not_in");
   const needsValue = leaf.op !== "exists" && leaf.op !== "not_exists";
   // A value with fixed choices (a tier) is picked, not typed. An older check that searches in it keeps its text box.

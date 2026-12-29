@@ -3,7 +3,7 @@ import { LegalTabs } from "@/components/legal/legal-tabs";
 import { LEGAL_CONTACT_EMAIL } from "@/lib/public/legal";
 import Link from "next/link";
 
-const LAST_UPDATED = "25 December 2026";
+const LAST_UPDATED = "28 December 2026";
 const CONTACT_EMAIL = LEGAL_CONTACT_EMAIL;
 
 function NormalContent() {
@@ -285,8 +285,9 @@ function NormalContent() {
           to our analytics.
         </p>
         <p className="text-muted-foreground leading-relaxed mb-4">
-          Discord sends our bot the messages in every channel it can see. We
-          only save the ones in tickets. The bot can also read the list of
+          Discord sends our bot the messages in every channel it can see. The bot
+          asks to be an administrator, and then that is every channel in the
+          server, also the private ones. We only save the ones in tickets. The bot can also read the list of
           members, to see who is still there. We don&apos;t save that list.
         </p>
 
@@ -1384,8 +1385,9 @@ function GenZContent() {
           either.
         </p>
         <p className="text-muted-foreground leading-relaxed mb-4">
-          Discord sends our bot the messages in every channel it can see. we
-          only save the ones in tickets. the bot can also read the list of
+          Discord sends our bot the messages in every channel it can see. the bot
+          asks to be an administrator, and then that&apos;s every channel in the
+          server, private ones too. we only save the ones in tickets. the bot can also read the list of
           members, to see who&apos;s still there. we don&apos;t save that list.
         </p>
 

@@ -16,9 +16,9 @@ interface BotPermission {
 const POSTS = ["alerts", "clips", "recap", "welcome", "messages", "tickets", "voice"] as const;
 
 /**
- * Every permission the bot asks for when it is added to a server, and why. The
- * bot gets nothing that isn't on this list, so a permission without a feature
- * goes off it.
+ * Every permission the bot uses, and why. It asks for Administrator on top of
+ * these, which holds all of them. They are asked for by name too: somebody can
+ * untick Administrator at Discord, or have added the bot before we asked for it.
  */
 export const BOT_PERMISSIONS = {
   ViewChannel: { label: "View Channels", neededFor: [...POSTS, "stats"] },
@@ -35,41 +35,29 @@ export const BOT_PERMISSIONS = {
   ManageMessages: { label: "Manage Messages", neededFor: [], usedFor: ["tickets", "commands"] },
   PinMessages: { label: "Pin Messages", neededFor: [], usedFor: ["tickets", "voice"] },
   ManageRoles: { label: "Manage Roles", neededFor: ["live_role", "twitch_roles", "join_role", "tickets", "voice"], usedFor: ["messages", "commands"] },
-  // The invite tracker hears about new and deleted links only in channels it may manage.
-  ManageChannels: { label: "Manage Channels", neededFor: ["stats", "tickets", "voice"], usedFor: ["invites"] },
+  // The invite tracker hears about new and deleted links only in channels it may manage. The others can make a channel to post in.
+  ManageChannels: { label: "Manage Channels", neededFor: ["stats", "tickets", "voice"], usedFor: ["invites", "alerts", "clips", "recap", "welcome"] },
   Connect: { label: "Connect", neededFor: ["stats", "voice"] },
   MoveMembers: { label: "Move Members", neededFor: ["voice"] },
   CreateInstantInvite: { label: "Create Invite", neededFor: [], usedFor: ["voice", "invites"] },
   CreateEvents: { label: "Create Events", neededFor: ["schedule"] },
-} as const satisfies Partial<Record<PermissionName, BotPermission>>;
-
-/**
- * Not asked for when the bot is added, because it is a lot to give for one
- * feature. Asked for once a server uses that feature.
- */
-export const EXTRA_PERMISSIONS = {
   ManageGuild: { label: "Manage Server", neededFor: ["invites"] },
 } as const satisfies Partial<Record<PermissionName, BotPermission>>;
 
 const entries = (list: Partial<Record<PermissionName, BotPermission>>) =>
   Object.entries(list).map(([name, permission]) => ({ ...permission, bit: DiscordPermission[name as PermissionName] }));
 
-const ASKED_FOR = entries(BOT_PERMISSIONS);
-const EXTRA = entries(EXTRA_PERMISSIONS);
+const USED = entries(BOT_PERMISSIONS);
 
-/**
- * The permissions to ask Discord for, as it wants them in the address. Adding
- * the bot again replaces what it had, so this is always the whole list, with
- * the extra ones for the features this server uses.
- */
-export function permissionsToAsk(features: readonly DiscordProblemFeature[] = []): string {
-  const extra = EXTRA.filter(({ neededFor }) => neededFor.some((feature) => features.includes(feature)));
-  return combinePermissions([...ASKED_FOR, ...extra].map(({ bit }) => bit)).toString();
-}
+/** The permissions to ask Discord for, as it wants them in the address. Adding the bot again replaces what it had, so this is always all of them. */
+export const PERMISSIONS_TO_ASK = combinePermissions([DiscordPermission.Administrator, ...USED.map(({ bit }) => bit)]).toString();
+
+/** Sees every channel, also the private ones, and never misses a permission. */
+export const isAdministrator = (botPermissions: DiscordPermissionBits): boolean => hasPermission(botPermissions, DiscordPermission.Administrator);
 
 /** What the bot can't do in this server that the feature needs, by the names Discord shows. */
 export function missingPermissions(feature: DiscordProblemFeature, botPermissions: DiscordPermissionBits): string[] {
-  return [...ASKED_FOR, ...EXTRA]
+  return USED
     .filter(({ neededFor, bit }) => neededFor.includes(feature) && !hasPermission(botPermissions, bit))
     .map(({ label }) => label);
 }

@@ -33,8 +33,9 @@ export function fitTexts(texts: string[], room: number): string[] {
 /** An embed as Discord takes it: every part shortened to its own limit, and then the longest ones until the whole fits. */
 export function fitEmbed(embed: ApiEmbed): ApiEmbed {
   const fields = embed.fields ?? [];
-  const [title, description, footer, ...inFields] = fitTexts(
+  const [author, title, description, footer, ...inFields] = fitTexts(
     [
+      cutFilledText(embed.author?.name ?? "", DISCORD_LIMITS.embedAuthor),
       cutFilledText(embed.title ?? "", DISCORD_LIMITS.embedTitle),
       cutFilledText(embed.description ?? "", DISCORD_LIMITS.embedDescription),
       cutFilledText(embed.footer?.text ?? "", DISCORD_LIMITS.embedFooter),
@@ -47,9 +48,10 @@ export function fitEmbed(embed: ApiEmbed): ApiEmbed {
   );
   return {
     ...embed,
+    ...(author && { author: { ...embed.author, name: author } }),
     ...(title && { title }),
     ...(description && { description }),
-    ...(footer && { footer: { text: footer } }),
+    ...(footer && { footer: { ...embed.footer, text: footer } }),
     ...(fields.length > 0 && {
       fields: fields.map((field, index) => ({ ...field, name: inFields[2 * index]!, value: inFields[2 * index + 1]! })),
     }),

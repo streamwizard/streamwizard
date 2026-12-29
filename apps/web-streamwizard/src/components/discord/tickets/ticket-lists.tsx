@@ -81,8 +81,8 @@ export function Subjects({ guildId, subjects, team }: SubjectsProps) {
     <section className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div className="space-y-1">
-          <h2 className="font-medium">What tickets can be about</h2>
-          <p className="text-muted-foreground text-sm">People pick one of these, and answer its questions.</p>
+          <h2 className="text-lg font-semibold">Subjects</h2>
+          <p className="text-muted-foreground text-sm">What a ticket can be about. People pick one, and answer its questions.</p>
         </div>
         {subjects.length > 1 && !ordering && (
           <Button type="button" variant="ghost" size="sm" className="h-11 md:h-8" onClick={() => setOrdering(true)}>

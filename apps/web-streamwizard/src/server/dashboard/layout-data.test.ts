@@ -15,7 +15,7 @@ function setup(
     discordUserId?: string | null;
     roleIds?: string[] | null;
     discordBotAccess?: boolean;
-    discordServers?: number;
+    discordServers?: ("active" | "ended" | "removed")[];
   } = {},
 ) {
   const started: string[] = [];
@@ -35,7 +35,7 @@ function setup(
     getPreferences: gated("prefs", { onboarding_completed: overrides.onboardingCompleted ?? true }),
     hasCloudObsAccess: gated("access", true),
     hasDiscordBotAccess: gated("discordAccess", overrides.discordBotAccess ?? true),
-    countDiscordServers: gated("discordServers", overrides.discordServers ?? 0),
+    listDiscordServers: gated("discordServers", (overrides.discordServers ?? []).map((state, index) => ({ state, server: { guild_id: `g${index}`, name: `Server ${index}`, icon_hash: null } })) as never),
     getFolders: gated("folders", [{ id: "f1" }] as never),
     getFolderClipCounts: gated("counts", { f1: 3 }),
     countClips: gated("clipCount", 7),
@@ -69,9 +69,9 @@ describe("loadDashboardLayoutData", () => {
     release(...ROUND_ONE);
     await flush();
     // Round two: the per-user reads, together.
-    expect(started.slice(4)).toEqual(["folders", "counts", "clipCount"]);
+    expect(started.slice(4)).toEqual(["folders", "counts", "clipCount", "discordServers"]);
 
-    release("folders", "counts", "clipCount");
+    release("folders", "counts", "clipCount", "discordServers");
     expect(await result).toEqual({
       user: USER,
       folders: [{ id: "f1" }] as never,
@@ -81,6 +81,7 @@ describe("loadDashboardLayoutData", () => {
       discordStatus: "not_linked",
       hasCloudObsAccess: true,
       showsDiscordBot: true,
+      discordServers: [],
     });
     // Past onboarding, Discord is never asked.
     expect(started).not.toContain("discordUser");
@@ -97,7 +98,7 @@ describe("loadDashboardLayoutData", () => {
     await flush();
     release(...ROUND_ONE);
     await flush();
-    release("folders", "counts", "clipCount");
+    release("folders", "counts", "clipCount", "discordServers");
     await flush();
     expect(started.at(-1)).toBe("discordUser");
     release("discordUser");
@@ -141,7 +142,7 @@ describe("loadDashboardLayoutData", () => {
 
   it("shows the Discord bot to who is invited, or still has it in a server", async () => {
     const shows = async (overrides: Parameters<typeof setup>[0], broken = false) => {
-      const { deps, started, release } = setup(overrides);
+      const { deps, release } = setup(overrides);
       const result = loadDashboardLayoutData({
         ...deps,
         ...(broken && {
@@ -151,13 +152,28 @@ describe("loadDashboardLayoutData", () => {
         }),
       });
       await releaseUpToDiscord(release);
-      return { shows: (await result).showsDiscordBot, counted: started.includes("discordServers") };
+      return (await result).showsDiscordBot;
     };
-    expect(await shows({ discordBotAccess: true })).toEqual({ shows: true, counted: false });
-    expect(await shows({ discordBotAccess: false })).toEqual({ shows: false, counted: true });
-    expect(await shows({ discordBotAccess: false, discordServers: 1 })).toEqual({ shows: true, counted: true });
+    expect(await shows({ discordBotAccess: true })).toBe(true);
+    expect(await shows({ discordBotAccess: false })).toBe(false);
+    expect(await shows({ discordBotAccess: false, discordServers: ["ended"] })).toBe(true);
+    expect(await shows({ discordBotAccess: false, discordServers: ["removed"] })).toBe(false);
     // The rest of the dashboard doesn't wait for a plan that can't be read.
-    expect((await shows({}, true)).shows).toBe(false);
+    expect(await shows({}, true)).toBe(false);
+  });
+
+  it("says which Discord servers work, and has none when they can't be read", async () => {
+    const { deps, release } = setup({ discordServers: ["removed", "active", "ended", "active"] });
+    const result = loadDashboardLayoutData(deps);
+    await releaseUpToDiscord(release);
+    const { discordServers } = await result;
+    expect(discordServers.map(({ isActive }) => isActive)).toEqual([false, true, false, true]);
+    expect(discordServers[1]).toEqual({ guildId: "g1", name: "Server 1", iconHash: null, isActive: true });
+
+    const away = setup();
+    const without = loadDashboardLayoutData({ ...away.deps, listDiscordServers: () => Promise.reject(new Error("statement timeout")) });
+    await releaseUpToDiscord(away.release);
+    expect(await without).toMatchObject({ discordServers: [], showsDiscordBot: true, clipCount: 7 });
   });
 
   it("falls back to no folder counts when counting fails, and no folders when none load", async () => {
@@ -166,7 +182,7 @@ describe("loadDashboardLayoutData", () => {
       getPreferences: async () => null,
       hasCloudObsAccess: async () => false,
       hasDiscordBotAccess: async () => false,
-      countDiscordServers: async () => 0,
+      listDiscordServers: async () => [],
       getFolders: async () => null,
       getFolderClipCounts: async () => {
         throw new Error("count failed");

@@ -7,7 +7,7 @@ import { clearProblems } from "@repo/supabase/queries/discord/servers/problems";
 import { createStatChannel, deleteStatChannel, listStatChannels, updateStatChannel } from "@repo/supabase/queries/discord/servers/stat-channels";
 import { listVoiceHubs } from "@repo/supabase/queries/discord/voice";
 import { ActionError } from "@/lib/action-error";
-import { discordServerPath } from "@/lib/discord/tabs";
+import { discordServerPath } from "@/lib/discord/pages";
 import { toTemplate } from "@/lib/discord/voice/stat-text";
 import { newStatChannelSchema, statChannelIdSchema, statChannelSchema } from "@/schemas/discord/stats";
 import { type DiscordActionResult, discordServerAction } from "@/server/discord/servers/action";

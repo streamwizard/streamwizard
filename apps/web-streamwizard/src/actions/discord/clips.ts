@@ -6,7 +6,7 @@ import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { createClipRule, deleteClipRule, getClipRule, listClipRules, updateClipRule } from "@repo/supabase/queries/discord/servers/clips";
 import { clearProblems } from "@repo/supabase/queries/discord/servers/problems";
 import { ActionError } from "@/lib/action-error";
-import { discordServerPath } from "@/lib/discord/tabs";
+import { discordServerPath } from "@/lib/discord/pages";
 import { clipRuleIdSchema, clipRuleSchema, recapSchema } from "@/schemas/discord/clips";
 import { checkOwnFolder } from "@/server/discord/clips/folders";
 import { type DiscordActionResult, discordServerAction } from "@/server/discord/servers/action";

@@ -5,6 +5,7 @@ import {
   WORKFLOW_PLAYER_LIMITS,
   advanceQueue,
   clipEmbedUrl,
+  clipFadeOutMs,
   commandFromFrame,
   createDefaultWorkflowPlayerWidgetConfig,
   enqueueCommand,
@@ -45,6 +46,15 @@ describe("commandFromFrame", () => {
     expect(commandFromFrame({ type: "channel.follow", payload: message(1) }, ITEM)).toBeNull();
     expect(commandFromFrame(null, ITEM)).toBeNull();
   });
+});
+
+test("a clip from an engine that sends no MP4 address still plays", () => {
+  const clip = { id: "Slug", title: "Best moment", broadcasterName: "Raider", durationSeconds: 20 };
+  const read = (extra: object) =>
+    commandFromFrame({ type: "workflow.overlay", payload: { command: "play_clip", itemId: ITEM, runId: RUN, seq: 1, maxDurationMs: 23_000, caption: "", clip: { ...clip, ...extra } } }, ITEM);
+  expect(read({})).toMatchObject({ clip: { downloadUrl: null } });
+  expect(read({ downloadUrl: "https://clips.example.test/a.mp4" })).toMatchObject({ clip: { downloadUrl: "https://clips.example.test/a.mp4" } });
+  expect(read({ downloadUrl: "javascript:alert(1)" })).toBeNull();
 });
 
 describe("sounds and videos", () => {
@@ -92,6 +102,14 @@ describe("player queue", () => {
     expect(q.waiting).toHaveLength(WORKFLOW_PLAYER_LIMITS.queue);
     expect(q.waiting[0]?.seq).toBe(2);
   });
+});
+
+test("a clip leaves as long before its end as the exit effect takes, a quarter of the clip at most", () => {
+  expect(clipFadeOutMs(400, 30_000)).toBe(400);
+  expect(clipFadeOutMs(0, 30_000)).toBe(0);
+  expect(clipFadeOutMs(5000, 8000)).toBe(2000);
+  // Not known yet.
+  expect(clipFadeOutMs(400, NaN)).toBe(400);
 });
 
 test("clipEmbedUrl names the parent host and sound setting", () => {

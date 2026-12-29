@@ -8,7 +8,7 @@ import { usePathname } from "next/navigation";
  * Routes that draw their own header. They get the whole inset: no site header,
  * no page padding, and a viewport-high box so the page itself never scrolls.
  */
-const FULL_BLEED_ROUTES = [/^\/dashboard\/overlays\/[^/]+\/edit$/, /^\/dashboard\/workflows\/[^/]+$/];
+const FULL_BLEED_ROUTES = [/^\/dashboard\/overlays\/[^/]+\/edit$/, /^\/dashboard\/workflows\/[0-9a-f-]{36}$/i];
 
 interface DashboardFrameProps {
   children: React.ReactNode;

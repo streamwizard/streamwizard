@@ -10,7 +10,8 @@ import {
   type BuiltMessageChannel,
 } from "@/lib/built-message";
 import type { MessageChannel } from "@/lib/channel-checks";
-import { bannerBaseOf } from "@/modules/messages/message-facts";
+import { mediaBaseOf, PICTURE, serverPictures } from "@/modules/messages/message-facts";
+import { getServerAccess } from "@/modules/servers/access";
 import { postProblem, type POST_PERMISSIONS } from "./post-place";
 
 /** What the bot needs in the channel for this message. */
@@ -63,7 +64,9 @@ function welcomeChannel(channel: MessageChannel, member: GuildMember, isTest: bo
 /**
  * Posts the welcome message for one member. Gives null when it is there, or
  * what the streamer has to put right. Throws when Discord gave no usable
- * answer. A test looks the same but notifies nobody, and can be sent again.
+ * answer. A test looks the same but notifies nobody, and can be sent again. When
+ * something in the message is wrong, a test throws that BuiltMessageError:
+ * somebody is waiting to hear what it is.
  */
 export async function postWelcome(
   channel: MessageChannel,
@@ -71,9 +74,12 @@ export async function postWelcome(
   message: BuiltMessage,
   { isTest = false }: { isTest?: boolean } = {},
 ): Promise<"channel_gone" | "missing_permission" | "message_refused" | null> {
+  const access = await getServerAccess(member.guild.id);
   const filled = resolveWelcome(message, {
     userId: member.id,
     userName: member.displayName,
+    accountName: member.user.username,
+    accountCreated: member.user.createdTimestamp,
     serverName: member.guild.name,
     memberCount: member.guild.memberCount,
   });
@@ -82,11 +88,15 @@ export async function postWelcome(
       channel: welcomeChannel(channel, member, isTest),
       message: filled,
       values: {},
-      allowedUploadBase: bannerBaseOf(member.guild.id),
+      pictures: { ...serverPictures(member.guild), member: member.displayAvatarURL(PICTURE) },
+      allowedUploadBase: "server" in access ? mediaBaseOf(access.server.server.user_id) : undefined,
     });
     return null;
   } catch (error) {
-    if (error instanceof BuiltMessageError) return "message_refused";
+    if (error instanceof BuiltMessageError) {
+      if (isTest) throw error;
+      return "message_refused";
+    }
     const cause = error instanceof BuiltMessageSendError ? error.cause : error;
     const problem = postProblem(cause);
     if (!problem) throw cause;

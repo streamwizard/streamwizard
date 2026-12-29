@@ -27,12 +27,12 @@ export const WIDGET_CONNECT_HOSTS = ["https://api.open-meteo.com", "https://nomi
 export const MEDIA_CDN = "https://cdn.streamwizard.org";
 
 /**
- * Where Twitch's signed clip MP4s live, for the clips widget. Matched by
+ * Where Twitch's signed clip MP4s live, for the clips widget and the Workflow player. Matched by
  * wildcard: the CloudFront distribution is Twitch's to change, and a pinned
  * host would fail silently. Custom widgets don't get this host
  * (buildWidgetSrcdoc in @repo/ui).
  */
 export const CLIP_VIDEO_HOST = "https://*.cloudfront.net";
 
-/** Twitch's clip player, which the workflow step "Play a clip in my overlay" shows in a frame. */
+/** Twitch's clip player, which the workflow step "Play a clip in my overlay" shows in a frame for clips Twitch gives no MP4 of. */
 export const CLIP_PLAYER_HOST = "https://clips.twitch.tv";

@@ -29,7 +29,7 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
 | `@repo/twitch-eventsub` | EventSub transport and shard management; which channel a notification belongs to (`/receiving-broadcaster`); the subscriptions each channel gets (`/subscriptions`). |
 | `@repo/twitch-assets` | Twitch-derived widget data: ads, polls, predictions, labels, emotes, credits. `/request` answers the lookups the overlay route and the signed-in route share. |
 | `@repo/discord-api` | Discord REST client. Helpers that ask Discord nothing have their own subpath: `/mentions` (text in which nothing pings), `/nonce` (a retry doesn't post twice; server only), `/permissions` and `/role-rules` (may the bot hand out this role). `readServerRoles` reads what that last one needs. |
-| `@repo/discord-message` | Message builder schema, buttons, variables, limits, themes. The posts our bot writes itself: go-live alerts (`/alerts`), stream recaps (`/recap`), clip posts (`/clips`), welcome messages (`/welcome`). |
+| `@repo/discord-message` | Message builder schema, buttons, variables, limits, themes, the words on a banner (`/lettering`). The posts our bot writes itself: go-live alerts (`/alerts`), stream recaps (`/recap`), clip posts (`/clips`), welcome messages (`/welcome`). |
 | `@repo/discord-bot-client` | How a web app asks the Discord bot to do something at once (server only), and `/contract`: the paths, bodies and answers both sides import. |
 | `@repo/telegram-api` | Telegram client. |
 | `@repo/ui` | Shared React components; overlay renderers via `@repo/ui/overlay`; chat and message builders; the channel and role pickers, save bar and setting row of the Discord pages (`/components/discord/*`). |

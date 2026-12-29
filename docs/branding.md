@@ -108,6 +108,7 @@ Use `logo-black.png` only where a mask cannot be applied and the background is g
 | App icons | `apps/{web-streamwizard,web-overlay,web-admin}/src/app/favicon.ico`, `icon.png`, `apple-icon.png` | Next.js metadata icons, one set per app |
 | Deck PWA icons | `apps/web-streamwizard/public/deck-icon-{192,512}.png` | Deck home screen icon |
 | Deck maskable icons | `apps/web-streamwizard/public/deck-icon-maskable-{192,512}.png` | Android adaptive icon |
+| Discord banner theme | `packages/discord-message/assets/themes/streamwizard.jpg` | Streamers can pick it for the banners of their Discord messages. Drawn by `scripts/still_themes.py` in that package, from `logo.png`: run it again when the mark changes |
 | README images | `.github/assets/*.webp` | GitHub READMEs, see [README images](#readme-images) |
 
 Maskable icons get cropped to a circle or squircle by the OS. Keep all meaningful content inside the center 80% safe zone, and let the padding be background.

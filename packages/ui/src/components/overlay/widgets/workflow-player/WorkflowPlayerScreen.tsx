@@ -7,13 +7,16 @@ import type { OverlayItem } from "../../types/item";
 import { alertEffectStyle } from "../alert/alert-animations";
 import { hexToRgba } from "../goal/presets/shared";
 import { roundingRadiusPx } from "../media/media-widget-config";
-import { clipEmbedUrl, type ScreenCommand, type SoundCommand, type WorkflowPlayerWidgetItemConfig } from "./workflow-player-config";
+import { clipEmbedUrl, clipFadeOutMs, type ScreenCommand, type SoundCommand, type WorkflowPlayerWidgetItemConfig } from "./workflow-player-config";
 
 const SHADOW = "0 1px 2px rgba(0,0,0,0.85), 0 0 6px rgba(0,0,0,0.45)";
 /** A video that hasn't started by now is given up on, so it can't hold the line. */
 const VIDEO_LOAD_MS = 10_000;
+/** Between two steps of a fading sound, and between two looks at how much of a clip is left. */
+const FADE_STEP_MS = 25;
 
 type Config = WorkflowPlayerWidgetItemConfig;
+type ClipCommand = Extract<ScreenCommand, { command: "play_clip" }>;
 
 function Caption({ text, cfg }: { text: string; cfg: Config }) {
   if (text.trim() === "") return null;
@@ -83,19 +86,69 @@ function Picture({ url, radius }: { url: string; radius: number }) {
   );
 }
 
+/** The sound follows the picture: it comes on with the enter effect and is gone when the clip ends. */
+type Fade = { inMs: number; outMs: number; leaving: boolean };
+
+/** Takes the volume to `to` in `ms`. On a timer and not on frames, which stop while OBS doesn't show the overlay. */
+function rampVolume(video: HTMLVideoElement, to: number, ms: number): () => void {
+  const from = video.volume;
+  if (ms <= 0 || from === to) {
+    video.volume = to;
+    return () => {};
+  }
+  const start = performance.now();
+  const id = setInterval(() => {
+    const part = Math.min(1, (performance.now() - start) / ms);
+    video.volume = from + (to - from) * part;
+    if (part === 1) clearInterval(id);
+  }, FADE_STEP_MS);
+  return () => clearInterval(id);
+}
+
+type VideoProps = {
+  url: string;
+  volume: number;
+  limitMs: number;
+  radius: number;
+  /** Without it the sound is at `volume` from start to end. */
+  fade?: Fade;
+  onStarted?(): void;
+  onDone(): void;
+  /** It never started. Without this that counts as done. */
+  onFailed?(): void;
+};
+
 /** Plays once, `limitMs` at most from the moment it starts. */
-function Video({ url, volume, limitMs, radius, onDone }: { url: string; volume: number; limitMs: number; radius: number; onDone(): void }) {
+function Video({ url, volume, limitMs, radius, fade, onStarted, onDone, onFailed = onDone }: VideoProps) {
   const ref = useRef<HTMLVideoElement>(null);
   const [ratio, setRatio] = useState<number | null>(null);
   const [started, setStarted] = useState(false);
   const muted = useEditorAudioMuted() || volume === 0;
+  const fades = fade !== undefined;
+  const { inMs, outMs, leaving } = fade ?? { inMs: 0, outMs: 0, leaving: false };
+
+  useEffect(() => {
+    if (ref.current) ref.current.muted = muted;
+  }, [muted]);
 
   useEffect(() => {
     const video = ref.current;
     if (!video) return;
-    video.volume = volume;
-    video.muted = muted;
-  }, [volume, muted]);
+    if (fades && !started) return rampVolume(video, 0, 0);
+    return leaving ? rampVolume(video, 0, clipFadeOutMs(outMs, video.duration * 1000)) : rampVolume(video, volume, inMs);
+  }, [volume, fades, started, leaving, inMs, outMs]);
+
+  // The clip starts to leave just before it ends, so the sound has time to fade.
+  useEffect(() => {
+    if (!fades || !started) return;
+    const id = setInterval(() => {
+      const video = ref.current;
+      if (!video) return;
+      const leftMs = (video.duration - video.currentTime) * 1000;
+      if (leftMs <= clipFadeOutMs(outMs, video.duration * 1000)) onDone();
+    }, FADE_STEP_MS);
+    return () => clearInterval(id);
+  }, [fades, started, outMs, onDone]);
 
   useEffect(() => {
     const video = ref.current;
@@ -109,9 +162,9 @@ function Video({ url, volume, limitMs, radius, onDone }: { url: string; volume: 
   }, [url]);
 
   useEffect(() => {
-    const id = setTimeout(onDone, started ? limitMs : VIDEO_LOAD_MS);
+    const id = started ? setTimeout(onDone, limitMs) : setTimeout(onFailed, VIDEO_LOAD_MS);
     return () => clearTimeout(id);
-  }, [started, limitMs, onDone]);
+  }, [started, limitMs, onDone, onFailed]);
 
   return (
     <FittedBox ratio={ratio} radius={radius}>
@@ -120,9 +173,12 @@ function Video({ url, volume, limitMs, radius, onDone }: { url: string; volume: 
         src={url}
         playsInline
         onLoadedMetadata={(e) => setRatio(e.currentTarget.videoWidth / e.currentTarget.videoHeight || 16 / 9)}
-        onPlaying={() => setStarted(true)}
+        onPlaying={() => {
+          setStarted(true);
+          onStarted?.();
+        }}
         onEnded={onDone}
-        onError={onDone}
+        onError={started ? onDone : onFailed}
         style={{ display: "block", width: "100%", height: "100%" }}
       />
     </FittedBox>
@@ -138,17 +194,52 @@ function useTimeUp(ms: number | null, onDone: () => void) {
   }, [ms, onDone]);
 }
 
-function Media({ command, cfg, radius, onDone }: { command: ScreenCommand; cfg: Config; radius: number; onDone(): void }) {
+/** Twitch's own clip player. It doesn't say when the clip is over, so its time decides. */
+function ClipFrame({ command, muted, radius, onDone }: { command: ClipCommand; muted: boolean; radius: number; onDone(): void }) {
+  useTimeUp(command.maxDurationMs, onDone);
+  return (
+    <iframe
+      title={command.clip.title || "Clip"}
+      src={clipEmbedUrl(command.clip.id, typeof window === "undefined" ? "localhost" : window.location.hostname, muted)}
+      allow="autoplay; encrypted-media"
+      style={{ flex: 1, minHeight: 0, width: "100%", border: 0, borderRadius: radius, background: "transparent" }}
+    />
+  );
+}
+
+type ClipProps = { command: ClipCommand; muted: boolean; radius: number; fade: Fade; onReady(): void; onDone(): void };
+
+/**
+ * Streams the clip's MP4, like the clips widget. Without one, or when it won't
+ * start, Twitch's player takes over, whose sound we can't fade.
+ */
+function Clip({ command, muted, radius, fade, onReady, onDone }: ClipProps) {
+  const [url, setUrl] = useState(command.clip.downloadUrl);
+  const giveUp = useCallback(() => {
+    setUrl(null);
+    onReady();
+  }, [onReady]);
+  if (url === null) return <ClipFrame command={command} muted={muted} radius={radius} onDone={onDone} />;
+  return (
+    <Video
+      url={url}
+      volume={muted ? 0 : 1}
+      limitMs={command.maxDurationMs}
+      radius={radius}
+      fade={fade}
+      onStarted={onReady}
+      onDone={onDone}
+      onFailed={giveUp}
+    />
+  );
+}
+
+type MediaProps = { command: ScreenCommand; cfg: Config; radius: number; fade: Fade; onReady(): void; onDone(): void };
+
+function Media({ command, cfg, radius, fade, onReady, onDone }: MediaProps) {
   switch (command.command) {
     case "play_clip":
-      return (
-        <iframe
-          title={command.clip.title || "Clip"}
-          src={clipEmbedUrl(command.clip.id, typeof window === "undefined" ? "localhost" : window.location.hostname, cfg.muteClips)}
-          allow="autoplay; encrypted-media"
-          style={{ flex: 1, minHeight: 0, width: "100%", border: 0, borderRadius: radius, background: "transparent" }}
-        />
-      );
+      return <Clip command={command} muted={cfg.muteClips} radius={radius} fade={fade} onReady={onReady} onDone={onDone} />;
     case "play_video":
       return <Video url={command.videoUrl} volume={command.volume} limitMs={command.maxDurationMs} radius={radius} onDone={onDone} />;
     case "show_message":
@@ -158,20 +249,25 @@ function Media({ command, cfg, radius, onDone }: { command: ScreenCommand; cfg: 
 
 /**
  * One command on screen: it comes on with the enter effect, stays for its own
- * time, and leaves with the exit effect before `onGone`. Keyed by the command,
- * so each one starts fresh.
+ * time, and leaves with the exit effect before `onGone`. A clip comes on once
+ * it plays, or the effect would be over before there is a picture. Keyed by
+ * the command, so each one starts fresh.
  */
 export function WorkflowPlayerScreen({ command, cfg, item, onGone }: { command: ScreenCommand; cfg: Config; item: OverlayItem; onGone(command: ScreenCommand): void }) {
   const [leaving, setLeaving] = useState(false);
   const [leave] = useState(() => () => setLeaving(true));
   const gone = useCallback(() => onGone(command), [command, onGone]);
+  const [ready, setReady] = useState(command.command !== "play_clip" || command.clip.downloadUrl === null);
+  const [show] = useState(() => () => setReady(true));
+  const enterMs = cfg.animationIn === "none" ? 0 : cfg.animationInSeconds * 1000;
   const exitMs = cfg.animationOut === "none" ? 0 : cfg.animationOutSeconds * 1000;
 
-  // A video says itself when it's done.
-  useTimeUp(leaving || command.command === "play_video" ? null : command.maxDurationMs, leave);
+  // A clip or a video says itself when it's done.
+  useTimeUp(leaving || command.command !== "show_message" ? null : command.maxDurationMs, leave);
   useTimeUp(leaving ? exitMs : null, gone);
 
-  const effect = leaving ? alertEffectStyle(cfg.animationOut, exitMs) : alertEffectStyle(cfg.animationIn, cfg.animationInSeconds * 1000);
+  const enter = ready ? alertEffectStyle(cfg.animationIn, enterMs) : { opacity: 0 };
+  const effect = leaving ? alertEffectStyle(cfg.animationOut, exitMs) : enter;
   return (
     <div
       style={{
@@ -185,7 +281,14 @@ export function WorkflowPlayerScreen({ command, cfg, item, onGone }: { command: 
       }}
     >
       <Caption text={command.command === "show_message" ? command.text : command.caption} cfg={cfg} />
-      <Media command={command} cfg={cfg} radius={roundingRadiusPx(cfg.mediaRounding, getDesignSize(item))} onDone={leave} />
+      <Media
+        command={command}
+        cfg={cfg}
+        radius={roundingRadiusPx(cfg.mediaRounding, getDesignSize(item))}
+        fade={{ inMs: enterMs, outMs: exitMs, leaving }}
+        onReady={show}
+        onDone={leave}
+      />
     </div>
   );
 }

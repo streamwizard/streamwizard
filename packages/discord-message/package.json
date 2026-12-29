@@ -31,6 +31,10 @@
       "types": "./src/text.ts",
       "default": "./src/text.ts"
     },
+    "./lettering": {
+      "types": "./src/lettering/draw.ts",
+      "default": "./src/lettering/draw.ts"
+    },
     "./assets/themes/*": "./assets/themes/*"
   },
   "scripts": {

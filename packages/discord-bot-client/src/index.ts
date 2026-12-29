@@ -196,7 +196,7 @@ export function createDiscordBotClient({ baseUrl, authorization }: DiscordBotCli
     placeLinkPanel: (guildId: string, body: { channelId: string | null }) =>
       askServer(SERVER_ROUTES.linkPanel, guildId, body, { timeoutMs: SHORT_TIMEOUT_MS }),
 
-    testWelcome: (guildId: string) => askServer(SERVER_ROUTES.testWelcome, guildId, {}, { timeoutMs: SHORT_TIMEOUT_MS }),
+    testWelcome: (guildId: string) => askServer(SERVER_ROUTES.testWelcome, guildId, {}, { timeoutMs: PUBLISH_TIMEOUT_MS }),
 
     publishTicketPanel: (guildId: string, panelId: string, body: { channelId: string }) =>
       askServer(SERVER_ROUTES.publishTicketPanel, guildId, body, { timeoutMs: PUBLISH_TIMEOUT_MS, id: panelId }),

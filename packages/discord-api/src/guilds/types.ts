@@ -47,6 +47,8 @@ export interface DiscordChannel {
   flags?: number;
   /** The tags of a forum or media channel, at most 20. */
   available_tags?: DiscordForumTag[];
+  /** What roles and members may do here that differs from the server. */
+  permission_overwrites?: DiscordPermissionOverwrite[];
 }
 
 /** What a role or a member may do in one channel. */

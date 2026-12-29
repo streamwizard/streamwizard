@@ -6,7 +6,7 @@ import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { getServerOfUser } from "@repo/supabase/queries/discord/servers/servers";
 import { ActionError, toActionError } from "@/lib/action-error";
 import { tryAuthContext } from "@/lib/auth";
-import { DISCORD_HOME } from "@/lib/discord/tabs";
+import { DISCORD_HOME } from "@/lib/discord/pages";
 import { SIGNED_OUT } from "@/lib/workflows/new-workflow";
 import { discordServerSchema } from "@/schemas/discord";
 import { type DiscordActionResult, NOT_YOURS } from "@/server/discord/servers/action";

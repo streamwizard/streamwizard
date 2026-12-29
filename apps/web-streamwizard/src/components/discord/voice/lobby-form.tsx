@@ -60,7 +60,7 @@ export function LobbyForm({ guildId, lobby, switchesOn = false, onDone, isFirst 
         <div className="space-y-2">
           <Label htmlFor={id("channel")}>Voice channel people join</Label>
           <ChannelPicker id={id("channel")} kinds={["voice"]} value={draft.channelId} placeholder="Pick a voice channel" disabled={pending} onChange={(channelId) => change({ channelId })} />
-          <p className="text-muted-foreground text-xs">{'Make one in Discord first, named something like "Join to create". Whoever joins it is moved to a channel of their own right away.'}</p>
+          <p className="text-muted-foreground text-sm">{'Make one in Discord first, named something like "Join to create". Whoever joins it is moved to a channel of their own right away.'}</p>
         </div>
         <MoreOptions>
           <div className="space-y-2">
@@ -77,7 +77,7 @@ export function LobbyForm({ guildId, lobby, switchesOn = false, onDone, isFirst 
               aria-describedby={id("name-hint")}
               onChange={(event) => change({ nameTemplate: event.target.value })}
             />
-            <p id={id("name-hint")} className="text-muted-foreground text-xs break-words" data-record="true">
+            <p id={id("name-hint")} className="text-muted-foreground text-sm break-words" data-record="true">
               {"{username} is their Discord name, {displayname} the name they have in your server."} For Wumpus it becomes: {exampleChannelName(draft.nameTemplate)}
             </p>
           </div>
@@ -95,7 +95,7 @@ export function LobbyForm({ guildId, lobby, switchesOn = false, onDone, isFirst 
               aria-describedby={id("limit-hint")}
               onChange={(event) => change({ userLimit: event.target.value })}
             />
-            <p id={id("limit-hint")} className="text-muted-foreground text-xs">
+            <p id={id("limit-hint")} className="text-muted-foreground text-sm">
               Leave it empty for no limit. Members can change it for their own channel.
             </p>
           </div>

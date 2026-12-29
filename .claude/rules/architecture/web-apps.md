@@ -116,6 +116,8 @@ Every new `page.tsx` exports metadata: `export const metadata: Metadata` for sta
 
 ### Components (all web apps)
 
+How a dashboard page looks (layout, text, color, buttons, states) is in [dashboard-ui.md](dashboard-ui.md); this part is about where files go.
+
 Every component lives in `src/components/`, grouped by feature. `src/app/` only holds Next.js route files. Based on [bulletproof-react](https://github.com/alan2207/bulletproof-react/blob/master/docs/project-structure.md) (feature folders, one-way imports, no barrels), adapted so all UI sits in one place.
 
 ```

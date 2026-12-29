@@ -62,7 +62,7 @@ export function StatForm({ guildId, stat, switchesOn = false, onDone, isFirst = 
           <div className="space-y-2">
             <Label htmlFor={id("channel")}>Voice channel</Label>
             <ChannelPicker id={id("channel")} kinds={["voice"]} value={draft.channelId} placeholder="Pick a voice channel" disabled={pending} onChange={(channelId) => change({ channelId })} />
-            <p className="text-muted-foreground text-xs">Make an empty one in Discord first. The bot changes its name, and needs View Channel, Connect and Manage Channels there.</p>
+            <p className="text-muted-foreground text-sm">Make an empty one in Discord first. The bot changes its name, and needs View Channel, Connect and Manage Channels there.</p>
           </div>
         )}
         <div className="space-y-2">
@@ -85,7 +85,7 @@ export function StatForm({ guildId, stat, switchesOn = false, onDone, isFirst = 
             <Input id={id("after")} value={draft.after} maxLength={STAT_TEXT_MAX} disabled={pending} onChange={(event) => change({ after: event.target.value })} />
           </div>
         </div>
-        <p className="text-muted-foreground text-xs break-words" data-record="true">
+        <p className="text-muted-foreground text-sm break-words" data-record="true">
           The channel is then called: <span className="text-foreground font-medium">{statName(draft, sample)}</span>
         </p>
         <div className="flex flex-wrap justify-end gap-2 empty:hidden">

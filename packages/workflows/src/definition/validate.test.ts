@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { nextNodeId } from "./graph";
 import { readDefinition } from "./migrate";
 import { type ValidationLimits, validateDefinition } from "./validate";
-import { listVariables, pickableVariables, variablesBefore } from "./variables";
+import { listVariables, pickableVariables, variablesBefore, variablesForField } from "./variables";
 
 const limits = { maxSteps: 20 };
 
@@ -32,6 +32,38 @@ function raidWelcome() {
 function codes(raw: unknown, l: ValidationLimits = limits) {
   return validateDefinition(raw, l).issues.map((i) => i.code);
 }
+
+/** Raid → play a clip → chat. */
+function raidClip(clip: Record<string, unknown>, message = "Hi") {
+  return {
+    schemaVersion: 1,
+    nodes: [
+      { id: "t", type: "twitch.raid", config: {} },
+      { id: "clip", type: "overlay.play_clip", config: { overlayItemId: "0f6b7a52-3c1d-4e8f-9a2b-6c5d4e3f2a1b", ...clip } },
+      { id: "chat", type: "twitch.send_chat", config: { message } },
+    ],
+    edges: [
+      { from: "t", to: "clip", kind: "next" },
+      { from: "clip", to: "chat", kind: "next" },
+    ],
+  };
+}
+
+describe("a step's own values", () => {
+  test("a clip's caption and later steps can use the clip, its other settings can't", () => {
+    expect(codes(raidClip({ caption: "{{ steps.clip.title }}" }, "{{ steps.clip.url }} by {{ steps.clip.name }}"))).toEqual([]);
+    expect(codes(raidClip({ channelId: "{{ steps.clip.id }}" }))).toEqual(["unknown_variable"]);
+    // Not the values of a step after it.
+    expect(codes(raidClip({ caption: "{{ steps.chat.messageId }}" }))).toEqual(["unknown_variable"]);
+  });
+
+  test("the pickers offer them only for that setting", () => {
+    const def = raidClip({}) as Parameters<typeof variablesForField>[0];
+    const own = (field: { ownValues?: boolean }) => variablesForField(def, "clip", field).filter((v) => v.nodeId === "clip").length;
+    expect(own({ ownValues: true })).toBeGreaterThan(0);
+    expect(own({})).toBe(0);
+  });
+});
 
 describe("validateDefinition", () => {
   test("a valid workflow passes, with defaults applied and the trigger extracted", () => {

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Braces } from "lucide-react";
 import { placeholderFor, type VariableDefinition } from "@repo/discord-message";
+import { Button } from "../ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import { ToolbarButton } from "./toolbar-button";
 
@@ -10,10 +11,13 @@ export function VariableMenu({
   variables,
   onPick,
   disabled,
+  showLabel,
 }: {
   variables: VariableDefinition[];
   onPick: (placeholder: string) => void;
   disabled?: boolean;
+  /** A button with words, for a place with room. */
+  showLabel?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   if (variables.length === 0) return null;
@@ -21,11 +25,17 @@ export function VariableMenu({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <ToolbarButton label="Insert a variable" disabled={disabled}>
-          <Braces />
-        </ToolbarButton>
+        {showLabel ? (
+          <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-muted-foreground" disabled={disabled}>
+            <Braces /> Add a variable
+          </Button>
+        ) : (
+          <ToolbarButton label="Insert a variable" disabled={disabled}>
+            <Braces />
+          </ToolbarButton>
+        )}
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-64 p-1">
+      <PopoverContent align="end" className="w-72 p-1">
         <p className="px-2 py-1.5 text-xs text-muted-foreground">Filled in with the real value when the message is sent.</p>
         {variables.map((variable) => (
           <button

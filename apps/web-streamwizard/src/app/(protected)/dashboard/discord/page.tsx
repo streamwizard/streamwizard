@@ -1,4 +1,7 @@
 import type { Metadata } from "next";
+import { FaDiscord } from "react-icons/fa";
+import { Card } from "@repo/ui/components/ui/card";
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@repo/ui/components/ui/empty";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { getDiscordLimitsForUser } from "@repo/supabase/queries/discord/servers/limits";
 import { listServersOfUser } from "@repo/supabase/queries/discord/servers/servers";
@@ -6,7 +9,7 @@ import { checkProductAccess, DISCORD_BOT_PRODUCT } from "@repo/supabase/queries/
 import { AddBotButton } from "@/components/discord/add-bot-button";
 import { Notice } from "@/components/discord/notice";
 import { ResultNotice } from "@/components/discord/result-notice";
-import { ServerCard } from "@/components/discord/server-card";
+import { ServerRow } from "@/components/discord/server-row";
 import { getPageAuthContext } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Discord bot" };
@@ -22,12 +25,17 @@ export default async function DiscordPage() {
   const atLimit = used >= limits.max_servers;
 
   return (
-    <div className="w-full max-w-3xl space-y-8">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Discord bot</h1>
-        <p className="text-muted-foreground text-sm">
-          Put the StreamWizard bot in your own Discord server, and pick per server what it does there.
-        </p>
+    <div className="mx-auto w-full max-w-7xl space-y-8">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-semibold tracking-tight">Discord bot</h1>
+          <p className="text-muted-foreground text-sm">Put the StreamWizard bot in your own Discord server, and pick what it does there.</p>
+        </div>
+        {invited && servers.length > 0 && (
+          <AddBotButton disabled={atLimit} className="h-11 md:h-9">
+            Add to server
+          </AddBotButton>
+        )}
       </div>
 
       <ResultNotice />
@@ -42,37 +50,40 @@ export default async function DiscordPage() {
         </Notice>
       )}
 
-      {(invited || servers.length > 0) && (
+      {servers.length > 0 && (
         <section className="space-y-3">
-          <div className="flex items-baseline justify-between">
-            <h2 className="font-medium">Your servers</h2>
+          <div className="flex items-baseline justify-between gap-4">
+            <h2 className="text-lg font-semibold">Your servers</h2>
             {invited && (
-              <span className="text-muted-foreground text-sm">
-                {used} of {limits.max_servers}
+              <span className="text-muted-foreground text-sm tabular-nums">
+                {used} of {limits.max_servers} used
               </span>
             )}
           </div>
-          {servers.map(({ state, server }) => (
-            <ServerCard key={server.guild_id} state={state} server={server} />
-          ))}
-          {servers.length === 0 && (
-            <p className="text-muted-foreground rounded-xl border border-dashed p-6 text-center text-sm">
-              The bot isn&apos;t in a server of yours yet. At Discord you pick the server, and you need Manage Server there.
-            </p>
-          )}
-          {invited && (
-            <div className="flex flex-col items-start gap-2 pt-1">
-              <AddBotButton disabled={atLimit} className="h-11 md:h-9">
-                Add to server
-              </AddBotButton>
-              {atLimit && (
-                <p className="text-muted-foreground text-sm">
-                  You&apos;re using all {limits.max_servers} of your servers. Remove the bot from one to make room for another.
-                </p>
-              )}
-            </div>
-          )}
+          {invited && atLimit && <p className="text-muted-foreground text-sm">Remove the bot from a server to make room for another.</p>}
+          <Card className="gap-0 overflow-hidden py-0">
+            <ul className="divide-y">
+              {servers.map(({ state, server }) => (
+                <ServerRow key={server.guild_id} state={state} server={server} />
+              ))}
+            </ul>
+          </Card>
         </section>
+      )}
+
+      {invited && servers.length === 0 && (
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <FaDiscord aria-hidden />
+            </EmptyMedia>
+            <EmptyTitle>The bot isn&apos;t in a server of yours yet</EmptyTitle>
+            <EmptyDescription>You pick the server at Discord. The bot asks to be an administrator there, so everything works right away.</EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
+            <AddBotButton className="h-11 md:h-9">Add to server</AddBotButton>
+          </EmptyContent>
+        </Empty>
       )}
     </div>
   );

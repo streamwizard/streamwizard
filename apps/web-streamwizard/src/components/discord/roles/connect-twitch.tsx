@@ -3,7 +3,7 @@
 import { useId, useState } from "react";
 import { Copy } from "lucide-react";
 import { toast } from "sonner";
-import { Button, Card, IconButton, Input, Label } from "@repo/ui";
+import { Button, IconButton, Input, Label } from "@repo/ui";
 import { placeDiscordLinkMessage } from "@/actions/discord/roles";
 import { TAKE_DOWN } from "@/components/discord/messages/take-down-message";
 import { ChannelPicker } from "@/components/discord/parts/channel-picker";
@@ -28,19 +28,17 @@ function connectedText(count: number): string {
 /** How viewers get their roles, and the two ways to tell them: a message from the bot, or the link. */
 export function ConnectTwitch({ guildId, connected, channelId, linkUrl }: ConnectTwitchProps) {
   return (
-    <section className="space-y-3">
-      <h2 className="font-medium">How it works</h2>
-      <Card className="gap-5 p-4">
-        <div className="space-y-2 text-sm">
-          <p className="text-muted-foreground" data-record="true">
-            Your viewers connect their Twitch account once. After that their roles come and go by themselves: somebody subs
-            and gets the role, the sub ends and it&apos;s gone.
-          </p>
-          <p className="font-medium">{connectedText(connected)}</p>
-        </div>
-        <LinkMessage guildId={guildId} channelId={channelId} />
-        <LinkToCopy url={linkUrl} />
-      </Card>
+    <section className="space-y-5">
+      <div className="space-y-2 text-sm">
+        <h3 className="font-medium">Let viewers connect</h3>
+        <p className="text-muted-foreground" data-record="true">
+          Your viewers connect their Twitch account once. After that their roles come and go by themselves: somebody subs
+          and gets the role, the sub ends and it&apos;s gone.
+        </p>
+        <p>{connectedText(connected)}</p>
+      </div>
+      <LinkMessage guildId={guildId} channelId={channelId} />
+      <LinkToCopy url={linkUrl} />
     </section>
   );
 }
@@ -109,7 +107,7 @@ function LinkMessage({ guildId, channelId }: Pick<ConnectTwitchProps, "guildId" 
           {error}
         </p>
       )}
-      <p className="text-muted-foreground text-xs" data-record="true">
+      <p className="text-muted-foreground text-sm" data-record="true">
         {isThere && "The message is in this channel now. Did somebody delete it in Discord? Then post it again."}
         {!isThere && channelId !== null && "The bot posts it in the channel you pick here, and deletes the one that is up now."}
         {channelId === null && "The bot posts it with a button that takes people to the page where they connect."}

@@ -34,7 +34,7 @@ interface Target {
 }
 
 /** Discord shows titles and descriptions of a fold-out as plain text. */
-const takesLinks = (target: Target) => target.side === "text";
+const linksGoTo = (target: Target): Target => (target.side === "text" ? target : { itemId: target.itemId, side: "text" });
 
 /** Parts that fold out on a click, as in Discord, with every text editable in place. */
 export function FoldoutElement({ foldout, variables, disabled, onChange }: FoldoutElementProps) {
@@ -54,7 +54,7 @@ export function FoldoutElement({ foldout, variables, disabled, onChange }: Foldo
       setItem(itemId, { [side]: value });
       if (side === "text") setOpen(itemId, true);
     },
-    takesLinks,
+    linksGoTo,
     main: { itemId: (items.find(isOpen) ?? items[0])?.id ?? "", side: "text" },
   });
 

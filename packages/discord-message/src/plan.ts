@@ -2,8 +2,9 @@ import type { DiscordActionRow, DiscordButton, DiscordCollapsible, DiscordMessag
 import { DISCORD_LIMITS, embedCharacterCount } from "./limits";
 import { API_BUTTON_STYLE, buttonCustomId, roleButtonCustomId, workflowButtonCustomId } from "./buttons";
 import { countComponents } from "./components";
-import type { BannerElement, BuiltMessage, ButtonsElement, EmbedElement, FoldoutElement, MessageButton } from "./schema";
-import { resolveBannerSource, type BannerSource } from "./themes";
+import { apiFields } from "./fields";
+import type { BannerElement, BuiltMessage, ButtonsElement, EmbedElement, FoldoutElement, MessageButton, MessagePicture, PictureKey } from "./schema";
+import { bannerAltText, bannerWords, resolveBannerSource, type BannerSource, type BannerWords } from "./themes";
 
 // How a built message becomes Discord messages. A banner is a message of its
 // own (an image attachment shows full width, an embed image doesn't); embeds
@@ -16,17 +17,27 @@ import { resolveBannerSource, type BannerSource } from "./themes";
 
 /** Plain Discord API embed. discord.js and the REST API both take it as is. */
 export interface ApiEmbed {
+  author?: { name: string; icon_url?: string };
   title?: string;
   description?: string;
   color: number;
   fields?: { name: string; value: string; inline: boolean }[];
-  footer?: { text: string };
+  footer?: { text: string; icon_url?: string };
   /** A large image under the text. Discord fetches it by URL. */
   image?: { url: string };
+  /** A small one in the top right corner. */
+  thumbnail?: { url: string };
 }
 
+/** The addresses of the pictures a banner or an embed can show. One that is missing, like the icon of a server without one, is left out. */
+export type PictureUrls = Partial<Record<PictureKey, string>>;
+
+/** An upload has its own address. */
+const addressOf = (picture: MessagePicture | undefined, pictures: PictureUrls): string | undefined =>
+  typeof picture === "string" ? pictures[picture] : picture?.url;
+
 export type PlannedMessage =
-  | { kind: "banner"; elementId: string; source: BannerSource; altText: string }
+  | { kind: "banner"; elementId: string; source: BannerSource; altText: string; words: BannerWords | null; portraitUrl?: string }
   /** `embeds` is empty for buttons that stand alone. */
   | { kind: "embeds"; elementIds: string[]; embeds: ApiEmbed[]; components: DiscordActionRow[] }
   /** Has to be sent with COMPONENTS_V2_FLAG, and without embeds. */
@@ -55,15 +66,23 @@ export const toApiFoldout = (foldout: FoldoutElement): DiscordCollapsible => ({
   })),
 });
 
-export function toApiEmbed(embed: EmbedElement): ApiEmbed {
+export function toApiEmbed(embed: EmbedElement, pictures: PictureUrls = {}): ApiEmbed {
+  const icon = (picture: MessagePicture | undefined) => {
+    const address = addressOf(picture, pictures);
+    return address && { icon_url: address };
+  };
+  const thumbnail = addressOf(embed.picture, pictures);
+  const image = addressOf(embed.image, pictures);
+  const fields = apiFields(embed.fields);
   return {
+    ...(embed.author?.name.trim() && { author: { name: embed.author.name, ...icon(embed.author.picture) } }),
     ...(embed.title.trim() && { title: embed.title }),
     ...(embed.description.trim() && { description: embed.description }),
     color: embed.color,
-    ...(embed.fields.length > 0 && {
-      fields: embed.fields.map(({ name, value, inline }) => ({ name, value, inline })),
-    }),
-    ...(embed.footer.trim() && { footer: { text: embed.footer } }),
+    ...(fields.length > 0 && { fields }),
+    ...(embed.footer.trim() && { footer: { text: embed.footer, ...icon(embed.footerPicture) } }),
+    ...(thumbnail && { thumbnail: { url: thumbnail } }),
+    ...(image && { image: { url: image } }),
   };
 }
 
@@ -73,14 +92,20 @@ function hasRoomForRow(planned: Exclude<PlannedMessage, { kind: "banner" }>, row
   return countComponents([...planned.components, row]) <= DISCORD_LIMITS.componentsPerMessage;
 }
 
-const planBanner = (banner: BannerElement, message: BuiltMessage): PlannedMessage => ({
-  kind: "banner",
-  elementId: banner.id,
-  source: resolveBannerSource(banner, message),
-  altText: banner.text.trim(),
-});
+function planBanner(banner: BannerElement, message: BuiltMessage, pictures: PictureUrls = {}): PlannedMessage {
+  const words = bannerWords(banner, message);
+  const portraitUrl = addressOf(words?.portrait, pictures);
+  return {
+    kind: "banner",
+    elementId: banner.id,
+    source: resolveBannerSource(banner, message),
+    altText: bannerAltText(banner),
+    words,
+    ...(portraitUrl && { portraitUrl }),
+  };
+}
 
-export function planDiscordMessages(message: BuiltMessage): PlannedMessage[] {
+export function planDiscordMessages(message: BuiltMessage, pictures?: PictureUrls): PlannedMessage[] {
   const planned: PlannedMessage[] = [];
   let group: { elementIds: string[]; embeds: ApiEmbed[]; characters: number } | null = null;
 
@@ -92,7 +117,7 @@ export function planDiscordMessages(message: BuiltMessage): PlannedMessage[] {
   for (const element of message.elements) {
     if (element.type === "banner") {
       flush();
-      planned.push(planBanner(element, message));
+      planned.push(planBanner(element, message, pictures));
       continue;
     }
     if (element.type === "foldout") {
@@ -123,7 +148,7 @@ export function planDiscordMessages(message: BuiltMessage): PlannedMessage[] {
     }
     group ??= { elementIds: [], embeds: [], characters: 0 };
     group.elementIds.push(element.id);
-    group.embeds.push(toApiEmbed(element));
+    group.embeds.push(toApiEmbed(element, pictures));
     group.characters += characters;
   }
   flush();

@@ -4,17 +4,17 @@ import { useRef, useState } from "react";
 import type { VariableDefinition } from "@repo/discord-message";
 import { EmojiPicker } from "./emoji-picker";
 import type { Caret } from "./inline-text";
-import { LinkMenu, type LinkDraft } from "./link-menu";
-import { applyLink, findLinkAt, removeLink, type LinkAt, type TextRange } from "./links";
+import { LinkMenu, type LinkDraft, type LinkMenuProps } from "./link-menu";
+import { appendLink, applyLink, findLinkAt, removeLink, type LinkAt, type TextRange } from "./links";
 import { VariableMenu } from "./variable-menu";
 
 interface TextToolsOptions<T> {
   /** Null when the text is gone, like one in a field that was removed. */
   read: (target: T) => string | null;
   write: (target: T, value: string) => void;
-  /** Discord renders masked links in some texts only. */
-  takesLinks: (target: T) => boolean;
-  /** Where things go before a text was clicked, and links from a text that takes none. */
+  /** Discord shows links in some texts only. Which text gets the ones made in this one: itself, when it can have them. */
+  linksGoTo: (target: T) => T;
+  /** Where things go before a text was clicked. */
   main: T;
 }
 
@@ -31,11 +31,11 @@ const rangeIn = (text: string, caret: Caret): TextRange => ({
  * where the caret last was: opening their menu blurs the text, so the spot is
  * remembered on the way out. `T` says which text of the element it was.
  */
-export function useTextTools<T>({ read, write, takesLinks, main }: TextToolsOptions<T>) {
+export function useTextTools<T>({ read, write, linksGoTo, main }: TextToolsOptions<T>) {
   const last = useRef<{ target: T; caret: Caret } | null>(null);
-  const spotFor = (fits: (target: T) => boolean) => {
+  const lastSpot = () => {
     const spot = last.current;
-    return spot && read(spot.target) !== null && fits(spot.target) ? spot : { target: main, caret: END };
+    return spot && read(spot.target) !== null ? spot : null;
   };
 
   const remember = (target: T) => (caret: Caret) => {
@@ -43,7 +43,7 @@ export function useTextTools<T>({ read, write, takesLinks, main }: TextToolsOpti
   };
 
   const insert = (inserted: string) => {
-    const { target, caret } = spotFor(() => true);
+    const { target, caret } = lastSpot() ?? { target: main, caret: END };
     const text = read(target);
     if (text === null) return;
     const { start, end } = rangeIn(text, caret);
@@ -53,51 +53,60 @@ export function useTextTools<T>({ read, write, takesLinks, main }: TextToolsOpti
   };
 
   // The link menu works on the spot the caret left. `where` is kept from open
-  // to submit: the words to replace, or the whole link being edited.
-  const [draft, setDraft] = useState<LinkDraft | null>(null);
-  const linkSpot = useRef<{ target: T; where: TextRange | LinkAt } | null>(null);
+  // to submit: the words to replace, the whole link being edited, or the end.
+  const [link, setLink] = useState<{ draft: LinkDraft; target: T; where: TextRange | LinkAt | "end" } | null>(null);
 
-  const openLink = () => {
-    const { target, caret } = spotFor(takesLinks);
-    const text = read(target);
-    if (text === null) return;
-    const range = rangeIn(text, caret);
+  /** `part`: the menu is of one part of the element, so the link goes there, wherever the caret was. */
+  const openLink = (part?: { has: (target: T) => boolean; main: T }) => {
+    const spot = lastSpot();
+    const from = spot && (!part || part.has(spot.target)) ? spot : { target: part?.main ?? main, caret: END };
+    const target = linksGoTo(from.target);
+    const [text, words] = [read(target), read(from.target)];
+    if (text === null || words === null) return;
+
+    const range = rangeIn(words, from.caret);
+    const label = words.slice(range.start, range.end).trim();
+    const moved = target !== from.target;
+    if (moved || from.caret === END) return setLink({ draft: { label, url: "", existing: false, moved }, target, where: "end" });
+
     const existing = findLinkAt(text, range);
-    linkSpot.current = { target, where: existing ?? range };
-    setDraft(
-      existing
-        ? { label: existing.label, url: existing.url, existing: true }
-        : { label: text.slice(range.start, range.end).trim(), url: "", existing: false },
-    );
+    setLink({
+      draft: existing ? { label: existing.label, url: existing.url, existing: true } : { label, url: "", existing: false },
+      target,
+      where: existing ?? range,
+    });
   };
 
-  const finishLink = (edit: (text: string, where: TextRange | LinkAt) => { text: string; caret: number }) => {
-    const spot = linkSpot.current;
-    const text = spot && read(spot.target);
-    if (spot && typeof text === "string") {
-      const next = edit(text, spot.where);
-      last.current = { target: spot.target, caret: { start: next.caret, end: next.caret } };
-      write(spot.target, next.text);
+  const finishLink = (edit: (text: string, where: TextRange | LinkAt | "end") => { text: string; caret: number }) => {
+    const text = link && read(link.target);
+    if (link && typeof text === "string") {
+      const next = edit(text, link.where);
+      last.current = { target: link.target, caret: { start: next.caret, end: next.caret } };
+      write(link.target, next.text);
     }
-    setDraft(null);
+    setLink(null);
   };
 
   return {
     remember,
     insert,
-    openLink,
+    openLink: () => openLink(),
+    openLinkIn: openLink,
+    /** The text the link that is being made or changed goes in. */
+    linkTarget: link?.target ?? null,
     linkMenu: {
-      draft,
-      onOpen: openLink,
-      onClose: () => setDraft(null),
-      onSubmit: (label: string, url: string) => finishLink((text, where) => applyLink(text, where, label, url)),
-      onRemove: () => finishLink((text, where) => ("url" in where ? removeLink(text, where) : { text, caret: where.end })),
+      draft: link?.draft ?? null,
+      onOpen: () => openLink(),
+      onClose: () => setLink(null),
+      onSubmit: (label: string, url: string) =>
+        finishLink((text, where) => (where === "end" ? appendLink(text, label, url) : applyLink(text, where, label, url))),
+      onRemove: () => finishLink((text, where) => (where !== "end" && "url" in where ? removeLink(text, where) : { text, caret: text.length })),
     },
   };
 }
 
 interface TextToolsProps {
-  tools: Pick<ReturnType<typeof useTextTools>, "insert" | "linkMenu">;
+  tools: { insert: (inserted: string) => void; linkMenu: LinkMenuProps };
   variables: VariableDefinition[];
   disabled?: boolean;
 }

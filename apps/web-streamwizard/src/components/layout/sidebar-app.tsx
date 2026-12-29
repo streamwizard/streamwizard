@@ -13,6 +13,7 @@ import {
   SidebarMenuItem,
 } from "@repo/ui";
 import { discordInviteLink, docsLink } from "@/lib/constant";
+import type { SidebarServer } from "@/lib/discord/pages";
 import type { Database } from "@repo/supabase/types/supabase";
 import { User } from "@supabase/supabase-js";
 import { BarChart2, BookOpen, Cloud, FileVideoCamera, FolderOpen, Layers, Radio, Workflow } from "lucide-react";
@@ -24,6 +25,7 @@ import { Separator } from "@repo/ui";
 import { DashboardUserNav } from "./dashboard-user-nav";
 import SidebarClips from "./sidebar-clips";
 import SidebarCommands from "./sidebar-commands";
+import { SidebarDiscord } from "./sidebar-discord";
 import { useCloseMobileSidebar } from "./use-close-mobile-sidebar";
 
 interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
@@ -32,6 +34,8 @@ interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
   folderClipCounts: Record<string, number>;
   hasCloudObsAccess?: boolean;
   showsDiscordBot?: boolean;
+  /** Their Discord servers, also those that stopped. */
+  discordServers?: SidebarServer[];
 }
 
 export function AppSidebar({
@@ -40,6 +44,7 @@ export function AppSidebar({
   folderClipCounts,
   hasCloudObsAccess = false,
   showsDiscordBot = false,
+  discordServers = [],
   ...props
 }: AppSidebarProps) {
   const closeMobile = useCloseMobileSidebar();
@@ -62,7 +67,8 @@ export function AppSidebar({
           <Separator />
         </span>
       </SidebarHeader>
-      <SidebarContent>
+      {/* The scroll bar has its own place in the padding on the right, so nothing moves when a menu makes it appear. */}
+      <SidebarContent className="scrollbar-slim md:[scrollbar-gutter:stable] md:[&>[data-sidebar=group]]:pr-0.5">
         <SidebarGroup>
           <SidebarGroupLabel data-record="true">Overview</SidebarGroupLabel>
           <SidebarGroupContent>
@@ -165,23 +171,7 @@ export function AppSidebar({
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
-        {showsDiscordBot && (
-          <SidebarGroup>
-            <SidebarGroupLabel data-record="true">Discord</SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                <SidebarMenuItem>
-                  <SidebarMenuButton asChild isActive={pathname.startsWith("/dashboard/discord")}>
-                    <Link data-record="true" href="/dashboard/discord" onClick={closeMobile}>
-                      <FaDiscord className="mr-2 h-4 w-4" />
-                      Discord bot
-                    </Link>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        )}
+        {showsDiscordBot && <SidebarDiscord servers={discordServers} />}
         <SidebarGroup>
           <SidebarGroupLabel data-record="true">Commands</SidebarGroupLabel>
           <SidebarGroupContent>

@@ -177,9 +177,11 @@ services:
       dockerfile: apps/discord-bot/Dockerfile
     image: ${COMPOSE_PROJECT_NAME}/discord-bot
     depends_on: [net, workflow-redis]
-    env_file: [.secrets/dev_discord_bot.env, .secrets/discord_bot_keys.env]
+    # discord_bot_signing.env: the bot's own key for ws-server.
+    env_file: [.secrets/dev_discord_bot.env, .secrets/discord_bot_keys.env, .secrets/discord_bot_signing.env]
     environment:
       <<: *influx
+      WS_SERVER_URL: ws://localhost:8000
       REDIS_URL: redis://workflow-redis:6379
     command: ["bun", "run", "start"]
 
@@ -309,7 +311,8 @@ services:
       dockerfile: apps/workflow-engine/Dockerfile
     image: ${COMPOSE_PROJECT_NAME}/workflow-engine
     # workflow_engine.env: the engine's own ws-server key, over the bot's.
-    env_file: [.secrets/dev_streamwizard_bot.env, .secrets/workflow_engine.env]
+    # workflow_engine_discord.env: only the Discord bot's token, for the Discord steps.
+    env_file: [.secrets/dev_streamwizard_bot.env, .secrets/workflow_engine.env, .secrets/workflow_engine_discord.env]
     environment:
       <<: *engine-env
     command: ["bun", "run", "start"]

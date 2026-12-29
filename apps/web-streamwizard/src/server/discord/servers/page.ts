@@ -3,15 +3,15 @@ import "server-only";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { getPageAuthContext } from "@/lib/auth";
-import { discordServerPath } from "@/lib/discord/tabs";
+import { discordServerPath } from "@/lib/discord/pages";
 import { checkDiscordServer, type ServerAccess } from "./access";
 
 /** A server whose settings may be changed, with its settings and limits. */
 export type ActiveServer = Extract<ServerAccess, { status: "active" }>;
 
 /**
- * A server of the signed-in account, whatever its state, for the layout and the
- * overview. One that isn't theirs is a 404, like one that doesn't exist. Asked
+ * A server of the signed-in account, whatever its state, for the layout, the
+ * overview and the danger zone. One that isn't theirs is a 404, like one that doesn't exist. Asked
  * once per request.
  */
 export const getOwnDiscordServer = cache(async (guildId: string): Promise<Exclude<ServerAccess, { status: "not_found" }>> => {

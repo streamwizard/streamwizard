@@ -7,7 +7,7 @@ import { ChevronRight, GripVertical, ListChevronsUpDown, TextInitial, X } from "
 import type { FoldoutItem, VariableDefinition } from "@repo/discord-message";
 import { cn } from "../../lib/utils";
 import { DISCORD } from "./discord-styles";
-import { PART_BUTTON } from "./element-shell";
+import { EDIT_ONLY, PART_BUTTON } from "./element-shell";
 import { InlineText, type Caret } from "./inline-text";
 
 export type PartText = "label" | "description" | "text";
@@ -106,6 +106,7 @@ export function FoldoutPart({
             "order-last -ml-2 flex w-full items-center gap-0.5 [&>button]:p-2",
             "sm:pointer-fine:absolute sm:pointer-fine:right-7 sm:pointer-fine:top-3 sm:pointer-fine:ml-0 sm:pointer-fine:w-auto sm:pointer-fine:opacity-0 sm:pointer-fine:[&>button]:p-0.5",
             "sm:pointer-fine:focus-within:opacity-100 sm:pointer-fine:group-hover/part:opacity-100",
+            EDIT_ONLY,
           )}
           style={{ backgroundColor: DISCORD.embed }}
         >

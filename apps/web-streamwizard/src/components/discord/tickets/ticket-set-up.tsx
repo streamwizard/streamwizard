@@ -42,9 +42,9 @@ export function TicketSetUp({ guildId, started }: TicketSetUpProps) {
     }, LOST_ANSWER);
 
   return (
-    <Card className="gap-5 p-4">
+    <Card className="max-w-3xl gap-5 p-4">
       <div className="space-y-1">
-        <h2 className="font-medium">Set up tickets</h2>
+        <h2 className="text-lg font-semibold">Set up tickets</h2>
         <p className="text-muted-foreground text-sm" data-record="true">
           {"The bot posts a message with a button. Whoever presses it gets a private channel with your team, and you close it when you're done."}
         </p>
@@ -52,19 +52,19 @@ export function TicketSetUp({ guildId, started }: TicketSetUpProps) {
       <div className="space-y-2">
         <Label htmlFor="ticket-staff">Who answers tickets?</Label>
         <StaffRolePicker id="ticket-staff" value={staffRoleId} onChange={setStaffRoleId} disabled={pending} />
-        <p className="text-muted-foreground text-xs">Everybody with this role sees every ticket. Your mod role, for example.</p>
+        <p className="text-muted-foreground text-sm">Everybody with this role sees every ticket. Your mod role, for example.</p>
         <GivenRoleWarnings of="tickets" picked={staffRoleId ? [staffRoleId] : []} />
       </div>
       <div className="space-y-2">
         <Label htmlFor="ticket-channel">Where can people open one?</Label>
         <ChannelPicker id="ticket-channel" value={channelId} onChange={setChannelId} disabled={pending} />
-        <p className="text-muted-foreground text-xs">Pick a channel your members can see. The message goes there.</p>
+        <p className="text-muted-foreground text-sm">Pick a channel your members can see. The message goes there.</p>
       </div>
       <MoreOptions key={String(showPlace)} open={showPlace}>
         <div className="space-y-2">
           <Label htmlFor="ticket-category">Where do the ticket channels go?</Label>
           <ChannelPicker id="ticket-category" kinds={["category"]} value={discordCategoryId} onChange={setDiscordCategoryId} placeholder="A new category named Tickets" disabled={pending} />
-          <p className="text-muted-foreground text-xs">Leave it empty and the bot makes a category for them.</p>
+          <p className="text-muted-foreground text-sm">Leave it empty and the bot makes a category for them.</p>
         </div>
       </MoreOptions>
       <PanelPreview panel={{ ...FIRST_PANEL, buttonEmoji: FIRST_PANEL.buttonEmoji ?? "" }} subjects={SERVER_TICKET_CATEGORIES} />

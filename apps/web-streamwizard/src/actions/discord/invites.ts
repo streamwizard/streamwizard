@@ -5,7 +5,7 @@ import type { z } from "zod";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { nameInviteLink } from "@repo/supabase/queries/discord/servers/invites";
 import { ActionError } from "@/lib/action-error";
-import { discordServerPath } from "@/lib/discord/tabs";
+import { discordServerPath } from "@/lib/discord/pages";
 import { discordInviteNameSchema, discordNewInviteSchema } from "@/schemas/discord/invites";
 import { makeInviteLink } from "@/server/discord/invites/make-link";
 import { type DiscordActionResult, discordServerAction } from "@/server/discord/servers/action";

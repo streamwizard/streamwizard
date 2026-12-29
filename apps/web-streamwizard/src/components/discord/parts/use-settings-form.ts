@@ -17,7 +17,7 @@ interface SettingsFormOptions<Draft> {
   /** The server action. */
   save(draft: Draft): Promise<SaveAnswer>;
   /** The toast after a save: "Saved. ..." */
-  done: string;
+  done: string | ((saved: Draft) => string);
   /** Why this can't be saved yet, or null. Saves a trip to the server; the action checks everything itself. */
   check?(draft: Draft): string | null;
   /** After a save that worked. */
@@ -30,6 +30,10 @@ export interface SettingsForm<Draft> {
   dirty: boolean;
   pending: boolean;
   save(): void;
+  /** Saves, and does this once it worked. */
+  saveThen(next: () => void): void;
+  /** Something else than `save` saved this draft, such as a button that also posts it. */
+  isSaved(draft: Draft): void;
   reset(): void;
   /** For whatever closes the form without a link, such as a Cancel button: asks first when something isn't saved. */
   requestLeave(action: () => void): void;
@@ -61,7 +65,7 @@ export function useSettingsForm<Draft extends object>({ saved, save: send, done,
   useLeavingLinkGuard(dirty, requestLeave);
   useBackGuard(dirty, requestLeave);
 
-  function save() {
+  function saveThen(next?: () => void) {
     const problem = check?.(draft);
     if (problem) {
       toast.error(problem);
@@ -78,8 +82,10 @@ export function useSettingsForm<Draft extends object>({ saved, save: send, done,
         return;
       }
       setBase(draft);
-      toast.success(answer.botKnows === false ? `${done} It can take up to a minute before the bot knows.` : done);
+      const told = typeof done === "string" ? done : done(draft);
+      toast.success(answer.botKnows === false ? `${told} It can take up to a minute before the bot knows.` : told);
       onSaved?.();
+      next?.();
     });
   }
 
@@ -88,7 +94,9 @@ export function useSettingsForm<Draft extends object>({ saved, save: send, done,
     change: (patch) => setDraft((current) => ({ ...current, ...patch })),
     dirty,
     pending,
-    save,
+    save: () => saveThen(),
+    saveThen,
+    isSaved: setBase,
     reset: () => setDraft(base),
     requestLeave,
     leaveDialog: dialogProps,

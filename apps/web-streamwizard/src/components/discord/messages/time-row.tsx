@@ -5,12 +5,13 @@ import { Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Card, IconButton, Switch } from "@repo/ui";
 import { deleteDiscordMessageSchedule, switchDiscordMessageSchedule } from "@/actions/discord/message-schedules";
+import { OnOrOff } from "@/components/discord/feature-switch";
 import { ProblemList } from "@/components/discord/parts/problem-list";
 import { useActionTransition } from "@/hooks/use-action-transition";
 import { requestOrFail } from "@/lib/actions/guard-request";
 import { describeTiming } from "@/lib/discord/messages/timing";
 import { describeNext, type MessageTime } from "@/lib/discord/messages/view";
-import { ChannelName } from "./channel-name";
+import { ChannelName } from "@/components/discord/parts/names";
 import { TimeForm } from "./time-form";
 
 interface TimeRowProps {
@@ -66,7 +67,7 @@ export function TimeRow({ guildId, messageId, time }: TimeRowProps) {
       <Card className="gap-2 p-4">
         <div className="flex items-center gap-2">
           <div className="min-w-0 flex-1">
-            <p className="font-medium">{label}</p>
+            <p className="text-sm font-medium">{label}</p>
             <p className="text-muted-foreground text-sm">{describeNext({ ...time, enabled })}</p>
             <p className="text-muted-foreground truncate text-sm">
               In <ChannelName id={channelId} />
@@ -78,6 +79,7 @@ export function TimeRow({ guildId, messageId, time }: TimeRowProps) {
           <IconButton variant="ghost" label={`Delete "${label}"`} disabled={pending} onClick={remove}>
             <Trash2 className="h-4 w-4" />
           </IconButton>
+          <OnOrOff enabled={enabled} />
           <Switch checked={enabled} disabled={pending} onCheckedChange={toggle} aria-label={`${label}, on or off`} />
         </div>
         <ProblemList problems={problems} />

@@ -11,3 +11,6 @@ When writing any user-facing copy — marketing pages, landing pages, onboarding
 
 ## Branding
 For any visual or brand-facing work — logo, color tokens, typography, screenshots, motion, social cards, channels, third-party use of the mark — follow `docs/branding.md`. When you change a brand value in code (a token in `globals.css`, an accent in `og-image.tsx` or the Discord bot, the docs theme), update `docs/branding.md` in the same PR so the book and the code stay in sync.
+
+## Dashboard UI
+For any screen of the streamer dashboard (`apps/web-streamwizard`, signed in), follow `.claude/rules/architecture/dashboard-ui.md`. Read it before you design a new page, also when no matching file is open yet.

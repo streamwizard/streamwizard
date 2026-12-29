@@ -21,7 +21,7 @@ export function VoiceStaffForm({ guildId, staffRoleIds }: { guildId: string; sta
         <div className="space-y-2">
           <Label htmlFor="voice-staff">Roles that can manage every channel</Label>
           <StaffRolesPicker id="voice-staff" value={form.draft.staffRoleIds} disabled={form.pending} onChange={(next) => form.change({ staffRoleIds: next })} />
-          <p className="text-muted-foreground text-xs">Your mods, for example. They can always get in, also when somebody locked or hid their channel.</p>
+          <p className="text-muted-foreground text-sm">Your mods, for example. They can always get in, also when somebody locked or hid their channel.</p>
           <GivenRoleWarnings of="voice" picked={form.draft.staffRoleIds} />
         </div>
       </SettingsFormFrame>

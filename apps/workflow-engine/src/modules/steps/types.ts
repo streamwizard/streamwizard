@@ -23,6 +23,8 @@ export type StepContext = {
   broadcasterId: string;
   workflowId: string;
   runId: string;
+  /** The step itself: where its own values go in a scope (`FieldDef.ownValues`). */
+  nodeId: string;
   seq: number;
   /** Times this step already ran in this run and was put off (`retryAt`): lets a handler give up after a few. */
   tries: number;

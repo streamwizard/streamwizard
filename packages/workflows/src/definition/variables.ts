@@ -1,5 +1,5 @@
 import { getStep } from "../catalog/registry";
-import { outputsOf } from "../catalog/types";
+import { type FieldDef, outputsOf } from "../catalog/types";
 import { WEEKDAY_OPTIONS } from "../schedule/schedule";
 import { GLOBAL_VARIABLES } from "../variables/resolve";
 import type { WorkflowDefinition, WorkflowEdge } from "./schema";
@@ -113,6 +113,12 @@ export function stepsBefore(def: WorkflowDefinition, nodeId: string): Set<string
 export function variablesBefore(def: WorkflowDefinition, nodeId: string): WorkflowVariable[] {
   const earlier = stepsBefore(def, nodeId);
   return listVariables(def).filter((variable) => variable.nodeId === undefined || earlier.has(variable.nodeId));
+}
+
+/** The values one setting can use: those from before its step, and the step's own when it is filled in late enough (`FieldDef.ownValues`). */
+export function variablesForField(def: WorkflowDefinition, nodeId: string, field: Pick<FieldDef, "ownValues">): WorkflowVariable[] {
+  const before = variablesBefore(def, nodeId);
+  return field.ownValues ? [...listVariables(def).filter((variable) => variable.nodeId === nodeId), ...before] : before;
 }
 
 /** The values the pickers offer: everything but hidden ones, plus `keep` (the value already chosen) so it still shows. */

@@ -37,6 +37,7 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
 
 - **"May start" and "must finish" are two questions.** Without a plan or access nothing new starts, but a live post still gets its end, a role still comes off and a ticket can still be closed.
 - **Removing the bot and deleting the data work in every state,** also without an invite. They only check that the server is theirs.
+- **A picture in a message is one of our themes, one Discord has, or a file in the media library of whoever has the server.** So people find every picture they uploaded on the Media page: a new kind of upload goes there too, through `uploadAsset`. `uploadedPictures` lists the ones in a message, also those in text blocks. `hasOnlyOwnPictures` checks them on the website, `mediaBaseOf` in the bot.
 - **Code for our own server stays apart.** Its tables, commands and jobs skip streamers' servers, and the jobs for streamers skip `DISCORD_GUILD_ID`.
 
 ## Couldn't ask is never no
@@ -51,6 +52,8 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
 - **Work goes through the database:** a row with a state, and a short job that picks it up. The bot is called directly only when somebody is waiting for it, through `@repo/discord-bot-client`. A call that fails never undoes a save.
 - **A dashboard button that sends or makes something in Discord counts first:** `countSend(guildId)` (`server/discord/servers/send-limit.ts`), 30 per 10 minutes per server for all buttons together. Taking something away never counts.
 - **Save, then tell the bot.** In web-streamwizard `saveDiscordSettings` does both. The bot forgets what it knew, or reads it again within a minute.
+- **What the dashboard shows from Discord is live.** The bot calls `serverChanged(guildId)` (`modules/servers/dashboard-signal.ts`) for a change the dashboard shows. `<LiveServer>` in the layout of a server then has the page drawn again with fresh lists, and the workflow builder does the same with `useLiveChoices`. So a page needs nothing of its own, and typed text has to survive that: use `useSettingsForm`. The message only names the server; what an account may see is checked when it asks.
+- **Updating a message or a ticket panel posts a new one and then deletes the old one** (`postDesign`), so Discord never writes "(edited)" under it. When the new one doesn't get through whole, the old one stays as it was.
 - **A retry never posts twice:** claim the row first, and send with `discordNonce`. Discord only remembers a nonce for a few minutes, so after 3 minutes rest-api first looks for the post in its channel (`find-message.ts`).
 - **Jobs in rest-api share one pace:** `takeTurn` (`discord-pace.ts`), or `inTurn` for `eachApart`, before a request to Discord. Giving and taking roles has its own pace per server.
 
@@ -70,10 +73,16 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
 - What a streamer can fix is a row in `discord_server_problems`, not a Sentry report: feature, code, and one sentence with what to do. `reportProblem` and `clearProblems` (`queries/discord/servers/problems`). Clear it as soon as it works.
 - A new code gets a line in the tables of `docs/discord-servers.md`.
 
+## The rules and the role
+
+- **The rules are stored as a message, but they are only on the Rules page.** Messages doesn't list them (`loadMessageList`) and says that they count for the plan.
+- **Nobody may get stuck without a role.** `join_role_after_rules` only counts while there is a rules message (`waitsForRules`), and it is only on after the bot confirmed that its button is in Discord. Whatever takes that message out of Discord first calls `giveRoleWithout` (`server/discord/welcome/rules.ts` in web-streamwizard).
+- The button isn't in the saved message: the bot adds it when it posts (`modules/welcome/agree.ts`).
+
 ## Adding a feature
 
 1. A switch in `discord_server_settings` and `DISCORD_SERVER_SWITCHES`. A number that can grow gets a column in `discord_plan_limits` and a trigger that holds it.
 2. In the bot: a folder in `src/modules/` that describes itself as a `BotFeature`, with one line in `modules/features.ts`. An event listener asks `access.ts` itself.
-3. On the dashboard: a line in `DISCORD_FEATURES`, its page and its line in `DISCORD_TABS`, together. Only what works from start to finish is on the list.
-4. A new permission goes in `BOT_PERMISSIONS` (`lib/discord/permissions.ts`), with what needs it. Servers that have the bot get asked to add it again, so avoid it where you can.
+3. On the dashboard: a line in `DISCORD_FEATURES` with the page it is on. A module is one job of the streamer, like welcoming somebody. A feature is a part of the module it is set up together with: a page of its own (`PartPage`), and a line in `parts` of that module in `DISCORD_MODULES` (`lib/discord/pages.ts`). A module with parts has no page itself. Only a job of its own is a new module. Sharing the same data or code is no reason to share one. Only what works from start to finish is on the list.
+4. A new permission goes in `BOT_PERMISSIONS` (`lib/discord/permissions.ts`), with what needs it. The bot asks for Administrator, but a server can have it without, so say what is missing there. Nobody gets more through the bot than they have themselves: what the account that added the bot can't see or do, the dashboard doesn't show or do for it.
 5. A new table with a guild id hangs on `discord_servers` with `ON DELETE CASCADE`. One with a Discord id is covered by the account deletion and "Download my data", and one that grows gets a period ([privacy runbook](../../../docs/compliance-workflows.md)).

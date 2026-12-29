@@ -14,7 +14,7 @@ export function MemberCommands() {
   return (
     <section className="space-y-3">
       <div className="space-y-1">
-        <h2 className="font-medium">What members can do with their channel</h2>
+        <h2 className="text-lg font-semibold">What members can do with their channel</h2>
         <p className="text-muted-foreground text-sm">Whoever joined the lobby owns the channel. It goes away when the last person leaves.</p>
       </div>
       <Card className="gap-0 divide-y py-0">

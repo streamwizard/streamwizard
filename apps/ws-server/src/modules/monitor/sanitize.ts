@@ -36,6 +36,8 @@ const SECRET_KEYS = new Set([
   "secret",
   "password",
   "authorization",
+  // workflow.overlay: a signed address, which works for anyone who has it
+  "downloadUrl",
 ]);
 
 function maskName(name: string): string {

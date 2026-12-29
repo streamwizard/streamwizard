@@ -32,9 +32,9 @@ export function StartCounting({ guildId, asksPermission }: StartCountingProps) {
   }
 
   return (
-    <Card className="gap-4 p-5">
+    <Card className="max-w-3xl gap-4 p-4">
       <div className="space-y-2 text-sm">
-        <h2 className="text-base font-medium" data-record="true">
+        <h2 className="text-lg font-semibold" data-record="true">
           Which link brings people in?
         </h2>
         <p data-record="true">
@@ -46,8 +46,7 @@ export function StartCounting({ guildId, asksPermission }: StartCountingProps) {
         </p>
         {asksPermission && (
           <p className="text-muted-foreground" data-record="true">
-            Discord only shows how often a link was used to a bot with Manage Server, so that&apos;s what it asks you to allow. We
-            use it to read your invite links and nothing else.
+            The bot can&apos;t see yet how often a link was used. Discord asks you to allow that, and brings you back here.
           </p>
         )}
       </div>

@@ -1,26 +1,30 @@
 "use client";
 
+import { useState } from "react";
 import { Send } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@repo/ui";
 import { testDiscordWelcome } from "@/actions/discord/welcome";
+import type { SettingsForm } from "@/components/discord/parts/use-settings-form";
 import { useActionTransition } from "@/hooks/use-action-transition";
+import { cn } from "@/lib/utils";
 
 interface SendTestProps {
   guildId: string;
+  /** The channel they picked, saved or not. */
+  channelId: string | null;
+  /** A message and a channel are saved, so the bot has something to post. */
   canTest: boolean;
-  /** Something on the page isn't saved, and the bot only knows what is. */
-  unsaved: boolean;
+  /** Saving also switches the message on, which a test shouldn't do unasked. */
+  switchesOn: boolean;
+  form: Pick<SettingsForm<object>, "dirty" | "pending" | "saveThen">;
 }
 
-/** Posts the saved welcome message in its channel. */
-export function SendTest({ guildId, canTest, unsaved }: SendTestProps) {
+/** Posts the join message in its channel. The bot only knows what is saved, so it saves first when something changed. */
+export function SendTest({ guildId, channelId, canTest, switchesOn, form }: SendTestProps) {
   const [pending, startTransition] = useActionTransition();
-  const why = !canTest
-    ? "Pick a channel and save first. Then you can post a test."
-    : unsaved
-      ? "Save your changes first. The test posts what is saved."
-      : "Posts it in the channel as if you just joined. Nobody gets a ping.";
+  const [asked, setAsked] = useState(false);
+  const missing = !channelId ? "Pick a channel first." : switchesOn ? "Save and switch it on first." : !canTest && !form.dirty ? "Change something and save it first." : null;
 
   const send = () =>
     startTransition(async () => {
@@ -29,14 +33,22 @@ export function SendTest({ guildId, canTest, unsaved }: SendTestProps) {
       else toast.error(answer.error, { duration: 10_000 });
     }, "StreamWizard didn't answer. Look in the channel before you send another one.");
 
+  const press = () => {
+    setAsked(true);
+    if (missing) return;
+    if (form.dirty) form.saveThen(send);
+    else send();
+  };
+
   return (
-    <div className="flex flex-wrap items-center gap-3">
-      <Button type="button" variant="outline" className="h-11 md:h-9" disabled={pending || !canTest || unsaved} aria-describedby="send-test-hint" onClick={send}>
+    // A phone has room for this or for the save buttons, and saving comes first.
+    <div className={cn("flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1", form.dirty && "max-sm:hidden")}>
+      <Button type="button" variant="outline" size="sm" className="h-11 md:h-8" disabled={pending || form.pending} aria-describedby="send-test-hint" onClick={press}>
         <Send aria-hidden />
-        {pending ? "Sending…" : "Send a test"}
+        {pending ? "Sending…" : form.dirty && !missing ? "Save and send a test" : "Send a test"}
       </Button>
-      <p id="send-test-hint" className="text-muted-foreground min-w-0 flex-1 basis-48 text-sm" data-record="true">
-        {why}
+      <p id="send-test-hint" role="status" className={cn("min-w-0 text-sm", asked && missing ? "text-amber-800 dark:text-amber-400" : "text-muted-foreground")} data-record="true">
+        {asked && missing ? missing : "Nobody gets a ping."}
       </p>
     </div>
   );

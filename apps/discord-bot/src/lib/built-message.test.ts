@@ -1,5 +1,6 @@
-import { describe, expect, test } from "bun:test";
-import { COMPONENTS_V2_FLAG, createMessage, type BuiltMessage, type ElementDraft, type EmbedDraft } from "@repo/discord-message";
+import { describe, expect, spyOn, test } from "bun:test";
+import { renderAsync } from "@resvg/resvg-js";
+import { COMPONENTS_V2_FLAG, createMessage, readImageSize, type BuiltMessage, type PictureUrls, type ElementDraft, type EmbedDraft } from "@repo/discord-message";
 import {
   BuiltMessageError,
   BuiltMessageSendError,
@@ -75,11 +76,11 @@ describe("first publish", () => {
     expect(calls[0]!.payload).toEqual({
       embeds: [],
       components: [],
-      files: [{ attachment: "/themes/classic.png", name: "banner-1.png", description: "Welcome to StreamWizard" }],
+      files: [{ attachment: "/themes/classic.jpg", name: "banner-1.jpg", description: "Welcome to StreamWizard" }],
       allowedMentions: { parse: [] },
     });
     expect(calls[1]!.payload!.embeds.map((e) => e.title)).toEqual(["Hi from StreamWizard", "Second"]);
-    expect(calls[2]!.payload!.files[0]).toMatchObject({ name: "banner-3.png", description: "Rules" });
+    expect(calls[2]!.payload!.files[0]).toMatchObject({ name: "banner-3.jpg", description: "Rules" });
   });
 
   test("buttons ride along under the embed before them, and an edit without them clears them", async () => {
@@ -100,10 +101,10 @@ describe("first publish", () => {
 
   test("animated themes and uploads keep their file type, and a banner without text has no alt text", async () => {
     const { channel, calls } = fakeChannel();
-    const message = { ...createMessage([banner(""), banner("Own", `${CDN}/discord-banners/1/a.JPG?v=2`)]), themeId: "lofi-rain" };
+    const message = { ...createMessage([banner(""), banner("Own", `${CDN}/assets/1/a.JPG?v=2`)]), themeId: "lofi-rain" };
     await publish(channel, message);
     expect(calls[0]!.payload!.files[0]).toEqual({ attachment: "/themes/lofi-rain.gif", name: "banner-1.gif" });
-    expect(calls[1]!.payload!.files[0]).toMatchObject({ attachment: `${CDN}/discord-banners/1/a.JPG?v=2`, name: "banner-2.jpg" });
+    expect(calls[1]!.payload!.files[0]).toMatchObject({ attachment: `${CDN}/assets/1/a.JPG?v=2`, name: "banner-2.jpg" });
   });
 
   test("nothing pings unless the caller allows it", async () => {
@@ -117,9 +118,138 @@ describe("first publish", () => {
   test("resolves theme files from the shared package by default", async () => {
     const { channel, calls } = fakeChannel();
     await publishBuiltMessage({ channel, message: createMessage([banner("Welcome")]), values });
-    const path = calls[0]!.payload!.files[0]!.attachment;
-    expect(path.endsWith("/assets/themes/classic.png")).toBe(true);
+    const path = String(calls[0]!.payload!.files[0]!.attachment);
+    expect(path.endsWith("/assets/themes/classic.jpg")).toBe(true);
     expect(await Bun.file(path).exists()).toBe(true);
+  });
+});
+
+describe("words on a banner", () => {
+  const written = (text: string, url?: string) => ({ ...banner(text, url), drawText: true });
+  const theme = new URL(import.meta.resolve("@repo/discord-message/assets/themes/lofi-dusk.jpg"));
+  const post = (message: BuiltMessage, pictures?: PictureUrls) => {
+    const { channel, calls } = fakeChannel();
+    return { calls, done: publishBuiltMessage({ channel, message, values, allowedUploadBase: CDN, pictures }) };
+  };
+  const answers = async (response: () => Promise<Response>, run: () => Promise<void>) => {
+    const asked = spyOn(globalThis, "fetch").mockImplementation(response as unknown as typeof fetch);
+    try {
+      await run();
+    } finally {
+      asked.mockRestore();
+    }
+  };
+
+  test("are in the picture that goes to Discord, twice as sharp, and in its description", async () => {
+    const { calls, done } = post(createMessage([written("Welcome to [server.name]"), written("Rules")]));
+    await done;
+    const [first, second] = calls.map((call) => call.payload!.files[0]!);
+    expect(first).toMatchObject({ name: "banner-1.png", description: "Welcome to StreamWizard" });
+    expect(readImageSize(first!.attachment as Buffer)).toEqual({ width: 1090, height: 254 });
+    expect((first!.attachment as Buffer).equals(second!.attachment as Buffer)).toBe(false);
+  });
+
+  test("a gif goes as it is", async () => {
+    const { calls, done } = post({ ...createMessage([written("Rules")]), themeId: "lofi-rain" });
+    await done;
+    expect(String(calls[0]!.payload!.files[0]!.attachment)).toEndWith("lofi-rain.gif");
+  });
+
+  test("an uploaded picture is fetched for it", () =>
+    answers(async () => new Response(Bun.file(theme)), async () => {
+      const { calls, done } = post(createMessage([written("Rules", `${CDN}/a.jpg`)]));
+      await done;
+      expect(readImageSize(calls[0]!.payload!.files[0]!.attachment as Buffer)).toEqual({ width: 1090, height: 254 });
+    }));
+
+  test("an upload in another shape is cut to a banner, and one in the right shape goes out as it is", async () => {
+    const square = (await renderAsync('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400"/>')).asPng();
+    const attachment = async (response: () => Response) => {
+      let sent: unknown;
+      await answers(async () => response(), async () => {
+        const { calls, done } = post(createMessage([banner("", `${CDN}/a.png`)]));
+        await done;
+        sent = calls[0]!.payload!.files[0]!.attachment;
+      });
+      return sent;
+    };
+    expect(readImageSize((await attachment(() => new Response(new Uint8Array(square)))) as Buffer)).toEqual({ width: 1090, height: 254 });
+    expect(await attachment(() => new Response(Bun.file(theme)))).toBe(`${CDN}/a.png`);
+  });
+
+  test("somebody's picture is drawn on it, and one that can't be had is left out", async () => {
+    const pictured = createMessage([{ ...written("Hi"), picture: "member" }]);
+    const drawn = async (message: BuiltMessage, response: () => Response) => {
+      let file: Buffer | undefined;
+      await answers(async () => response(), async () => {
+        const { calls, done } = post(message, { member: "https://cdn.discordapp.com/avatars/1/a.png" });
+        await done;
+        file = calls[0]!.payload!.files[0]!.attachment as Buffer;
+      });
+      return file!;
+    };
+    const without = await drawn(createMessage([written("Hi")]), () => new Response(Bun.file(theme)));
+    const withPicture = await drawn(pictured, () => new Response(Bun.file(theme)));
+    expect(readImageSize(withPicture)).toEqual({ width: 1090, height: 254 });
+    expect(withPicture.equals(without)).toBe(false);
+    expect((await drawn(pictured, () => new Response("", { status: 404 }))).equals(without)).toBe(true);
+    expect((await drawn(pictured, () => new Response("<html>"))).equals(without)).toBe(true);
+  });
+
+  test("a banner of colours needs no picture, and a darker one is drawn too", async () => {
+    const colors = { backdrop: { colors: [0x9146ff, 0x2a0f5c] } };
+    // The upload it had is not even looked at.
+    const { calls, done } = post(createMessage([{ ...banner("Hi", "https://elsewhere.example/a.png"), ...colors }, { ...banner("Hi"), backdrop: { dim: 40 } }]));
+    await done;
+    const files = calls.map((call) => call.payload!.files[0]!.attachment as Buffer);
+    expect(files.map(readImageSize)).toEqual([{ width: 1090, height: 254 }, { width: 1090, height: 254 }]);
+    expect(files[0]!.equals(files[1]!)).toBe(false);
+  });
+
+  test("a picture of their own is drawn on it, a gif too, and only out of their own media library", async () => {
+    const gif = new URL(import.meta.resolve("@repo/discord-message/assets/themes/lofi-rain.gif"));
+    const drawn = async (file: URL, name: string) => {
+      let sent: Buffer | undefined;
+      await answers(async () => new Response(Bun.file(file)), async () => {
+        const { calls, done } = post(createMessage([{ ...written("Hi"), picture: { url: `${CDN}/${name}` } }]));
+        await done;
+        sent = calls[0]!.payload!.files[0]!.attachment as Buffer;
+      });
+      return sent!;
+    };
+    const { calls, done } = post(createMessage([written("Hi")]));
+    await done;
+    const without = calls[0]!.payload!.files[0]!.attachment as Buffer;
+    expect((await drawn(theme, "a.jpg")).equals(without)).toBe(false);
+    expect((await drawn(gif, "a.gif")).equals(await drawn(theme, "a.jpg"))).toBe(false);
+
+    const elsewhere = { ...written("Hi"), picture: { url: "https://elsewhere.example/a.png" } };
+    // Colours hide the background, but not this one.
+    for (const element of [elsewhere, { ...elsewhere, backdrop: { colors: [0x9146ff] } }]) {
+      const refused = post(createMessage([element]));
+      await expect(refused.done).rejects.toThrow("can't use one of the pictures");
+      expect(refused.calls).toEqual([]);
+    }
+  });
+
+  test("a tall banner goes out tall, also with nothing on it", async () => {
+    const { calls, done } = post(createMessage([{ ...banner(""), tall: true }, { ...banner("Hi"), tall: true, backdrop: { dim: 60 } }]));
+    await done;
+    const sizes = calls.map((call) => readImageSize(call.payload!.files[0]!.attachment as Buffer));
+    expect(sizes).toEqual([{ width: 1090, height: 490 }, { width: 1090, height: 490 }]);
+  });
+
+  test("an upload that is gone or isn't a picture is said about its banner, and nothing is sent", async () => {
+    for (const response of [new Response("", { status: 404 }), new Response("<html>")]) {
+      await answers(async () => response, async () => {
+        const message = createMessage([embed(), written("Rules", `${CDN}/a.jpg`)]);
+        const { calls, done } = post(message);
+        const error = (await done.catch((e) => e)) as BuiltMessageError;
+        expect(error).toBeInstanceOf(BuiltMessageError);
+        expect(error.issues[0]).toMatchObject({ elementId: message.elements[1]!.id, message: "We couldn't use that banner image. Upload it again." });
+        expect(calls).toEqual([]);
+      });
+    }
   });
 });
 
@@ -269,7 +399,13 @@ describe("refusing to send", () => {
     const message = createMessage([banner("x", "https://evil.example/a.png")]);
     await expect(publish(channel, message)).rejects.toBeInstanceOf(BuiltMessageError);
     await expect(publish(channel, createMessage([banner("x", `${CDN}.evil.example/a.png`)]))).rejects.toBeInstanceOf(BuiltMessageError);
+    const ours = { allowedUploadBase: `${CDN}/assets/1` };
+    await expect(publish(channel, createMessage([banner("x", `${CDN}/assets/1/../2/a.png`)]), ours)).rejects.toBeInstanceOf(BuiltMessageError);
     await expect(publish(channel, createMessage([banner("x", `${CDN}/a.png`)]), { allowedUploadBase: undefined })).rejects.toBeInstanceOf(BuiltMessageError);
+    const elsewhere = { url: "https://evil.example/a.png" };
+    for (const patch of [{ picture: elsewhere }, { image: elsewhere }, { author: { name: "x", picture: elsewhere } }, { footer: "x", footerPicture: elsewhere }]) {
+      await expect(publish(channel, createMessage([embed(patch)]))).rejects.toBeInstanceOf(BuiltMessageError);
+    }
     expect(calls).toEqual([]);
   });
 });

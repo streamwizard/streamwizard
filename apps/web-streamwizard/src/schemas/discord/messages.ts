@@ -3,16 +3,15 @@ import { builtMessageSchema, DEFAULT_MAX_ELEMENTS, type MessageElement } from "@
 import { guidSchema, snowflakeSchema } from "@repo/schemas/ids";
 import { ScheduleSchema } from "@repo/workflows/schedule/schedule";
 import { MESSAGE_NAME_MAX } from "@/lib/discord/messages/design";
-import { STARTING_POINT_IDS } from "@/lib/discord/messages/starting-points";
+import { NEW_MESSAGE_IDS } from "@/lib/discord/messages/starting-points";
 import { REPEATS } from "@/lib/discord/messages/timing";
 import { discordServerSchema } from "../discord";
 
 /** Far more than Discord takes in one message, and small enough to keep. */
 const MESSAGE_SIZE_MAX = 200_000;
 
-/** Banners need our own pictures, and the actions of the builder only work in StreamWizard's server. A link, a role or a workflow is theirs to use. */
-const isOffered = (element: MessageElement): boolean =>
-  element.type === "embed" || element.type === "foldout" || (element.type === "buttons" && element.buttons.every(({ kind }) => kind !== "action"));
+/** The actions of the builder only work in StreamWizard's server. A link, a role or a workflow is theirs to use. */
+const isOffered = (element: MessageElement): boolean => element.type !== "buttons" || element.buttons.every(({ kind }) => kind !== "action");
 
 /** A message as the streamer's builder makes it. It may be half finished: what Discord asks of it is checked before it goes out. */
 export const streamerMessageSchema = builtMessageSchema
@@ -22,7 +21,7 @@ export const streamerMessageSchema = builtMessageSchema
 
 const oneOfServerSchema = discordServerSchema.extend({ id: guidSchema }).strict();
 
-export const createMessageSchema = discordServerSchema.extend({ start: z.enum(STARTING_POINT_IDS) }).strict();
+export const createMessageSchema = discordServerSchema.extend({ start: z.enum(NEW_MESSAGE_IDS) }).strict();
 
 /** For copying, posting and deleting one message, and for deleting one time it is sent. */
 export const oneMessageSchema = oneOfServerSchema;
