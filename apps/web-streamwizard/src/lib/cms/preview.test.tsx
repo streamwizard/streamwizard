@@ -344,8 +344,9 @@ describe("a post in the trash", () => {
 });
 
 describe("a link that doesn't work", () => {
+  /** For one lookup, so the other tests keep their link. */
   const answer = (row: object | null) =>
-    spyOn(previewQueries, "getCmsPreviewByHash").mockImplementation((async () => ({ data: row, error: null })) as never);
+    spyOn(previewQueries, "getCmsPreviewByHash").mockImplementationOnce((async () => ({ data: row, error: null })) as never);
   const link = { id: id("9", 1), purpose: "share", last_opened_at: null, expires_at: "2999-01-01T00:00:00Z", revoked_at: null };
 
   it.each([
@@ -356,6 +357,7 @@ describe("a link that doesn't work", () => {
   ])("is %s on both pages", async (state, row, whose) => {
     answer(row);
     expect(await loadPreview(TOKEN)).toEqual({ state, ...whose } as never);
+    answer(row);
     expect(await loadSharing(TOKEN)).toEqual({ state, ...whose } as never);
     expect(await loadSharing("not-a-token")).toEqual({ state: "missing" });
   });

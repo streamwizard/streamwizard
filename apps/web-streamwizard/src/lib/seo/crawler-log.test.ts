@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { afterAll, beforeEach, describe, expect, it } from "bun:test";
 import {
   buildHttpLog,
   crawlerName,
@@ -142,7 +142,8 @@ describe("logCrawlerVisit", () => {
   });
   let config: CrawlerLogConfig;
 
-  beforeAll(() => {
+  beforeEach(() => {
+    received.length = 0;
     config = {
       environment: "production",
       apiKey: "phc_test",
@@ -184,8 +185,7 @@ describe("logCrawlerVisit", () => {
     expect(visit("GPTBot/1.2", "/pricing", "POST")).toBeNull();
     config = { ...config, environment: "development" };
     expect(visit("GPTBot/1.2", "/about")).toBeNull();
-    config = { ...config, environment: "production" };
-    expect(received).toHaveLength(1);
+    expect(received).toEqual([]);
   });
 
   it("does not fail the request when PostHog is unreachable", async () => {

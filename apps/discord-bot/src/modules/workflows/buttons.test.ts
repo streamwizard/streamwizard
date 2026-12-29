@@ -3,7 +3,7 @@ import { MessageComponentInteraction, type Message } from "discord.js";
 import { workflowButtonCustomId } from "@repo/discord-message";
 import * as bot from "@/test/fake-bot";
 import { outage, reads, rowsOf, type Row } from "@/test/fake-database";
-import { accountOf, addServer, addWorkflow, channelOf, events, person, queued, redis, save } from "./test-support";
+import { accountOf, addServer, addWorkflow, channelOf, events, giveUp, person, queued, redis, save } from "./test-support";
 
 const client = await bot.startBot();
 const { NOT_HERE, TRY_LATER } = await import("@/modules/interactions/answers");
@@ -17,7 +17,10 @@ const BUTTON = "discord.button_clicked";
 const MESSAGE = "1330000000000000001";
 let server: string;
 
-beforeEach(() => {
+beforeEach(async () => {
+  // What an earlier test left waiting for Redis counts as a crowd.
+  giveUp();
+  await bot.settle();
   bot.resetBot();
   resetLimits();
   queued.length = 0;

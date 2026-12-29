@@ -93,7 +93,7 @@ test("a cookie whose session ended gets what a visitor gets", async () => {
 });
 
 test("no answer is kept by a browser or a proxy", async () => {
-  for (const id of [OPEN, CLOSED, "x"]) expect((await get(id)).headers.get("cache-control")).toBe("private, no-store");
+  for (const id of [OPEN, CLOSED, "x"]) expect((await get(id, "?page=4")).headers.get("cache-control")).toBe("private, no-store");
 });
 
 test("a post whose comments are closed, or an id that isn't one, reaches no query", async () => {
