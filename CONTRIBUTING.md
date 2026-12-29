@@ -163,9 +163,10 @@ Run these in the main folder before you open a pull request. GitHub runs them to
 ```bash
 SKIP_ENV_VALIDATION=true bunx turbo run check-types test --filter='...[upstream/staging]'
 bun run check:dupes
+.github/scripts/file-length.sh upstream/staging
 ```
 
-The first one checks types and runs the tests of everything you changed. The second one looks for copied code.
+The first one checks types and runs the tests of everything you changed. The second one looks for copied code. The third one looks for files over 400 lines, in what you committed.
 
 Changed Rust, Android or the OBS plugin? The commands for those are in [ARCHITECTURE.md](./ARCHITECTURE.md#checking-your-work).
 
