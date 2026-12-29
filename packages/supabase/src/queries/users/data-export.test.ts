@@ -1,6 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { exportUserData } from "./data-export";
+import { fakeClient } from "./data-export-test-client";
 import { EXPORT_EXCLUSIONS, EXPORT_TABLES, TABLES_WITHOUT_USER_DATA } from "./data-export-tables";
 
 // Guard for "Download my data" (GDPR Art. 15 and 20): every table must be
@@ -137,6 +139,8 @@ describe("data export coverage", () => {
         .map((c) => c.trim())
         .filter((c) => c && !columns?.has(c));
       expect({ table: spec.table, unknown }).toEqual({ table: spec.table, unknown: [] });
+      const unknownOrder = spec.orderBy.filter((c) => !columns?.has(c));
+      expect({ table: spec.table, unknownOrder }).toEqual({ table: spec.table, unknownOrder: [] });
     }
     for (const name of [...Object.keys(EXPORT_EXCLUSIONS), ...withoutUserData]) {
       expect({ name, exists: tables.has(name) }).toEqual({ name, exists: true });
@@ -173,5 +177,41 @@ describe("data export coverage", () => {
         secrets: [],
       });
     }
+  });
+});
+
+describe("data export over more than one page", () => {
+  const OWNER = { userId: "user-1", broadcasterId: "100" };
+  const ids = (rows: unknown, key = "id") => (rows as Record<string, unknown>[]).map((row) => row[key]);
+
+  it("reads every table in a fixed order", async () => {
+    const { client, reads } = fakeClient({ discord_servers: [{ guild_id: "1" }] }, ["300"]);
+    await exportUserData(client, OWNER);
+    expect(reads.filter((read) => read.order.length === 0).map((read) => read.table)).toEqual([]);
+    for (const spec of EXPORT_TABLES) {
+      expect(reads.filter((read) => read.table === spec.table).map((read) => read.order)).toContainEqual(spec.orderBy);
+    }
+  });
+
+  it("holds every row once, also when many share a time", async () => {
+    const events = Array.from({ length: 1200 }, (_, i) => ({ id: `e${(i * 7) % 1200}`, created_at: `2026-12-0${1 + (i % 2)}` }));
+    const scenes = Array.from({ length: 1200 }, (_, i) => ({ id: `s${(i * 7) % 1200}` }));
+    const { client, reads } = fakeClient({ stream_events: events, overlay_scenes: scenes });
+    const data = await exportUserData(client, OWNER);
+
+    expect(reads.filter((read) => read.table === "stream_events")).toHaveLength(3);
+    expect(ids(data.stream_events).sort()).toEqual(ids(events).sort());
+    expect(ids(data.overlay_scenes)).toEqual(ids(scenes).sort());
+    const times = ids(data.stream_events, "created_at");
+    expect(times).toEqual([...times].sort());
+  });
+
+  it("holds a ticket once for each of the user's Discord accounts in it", async () => {
+    // The first ticket holds one account, so the end of a page falls between the two of another.
+    const members = Array.from({ length: 1201 }, (_, i) => ({ ticket_id: `t${(i + 1) >> 1}`, discord_user_id: `30${i % 2}` }));
+    const { client } = fakeClient({ discord_ticket_members: members }, ["300", "301"]);
+    const { discord_ticket_memberships } = await exportUserData(client, OWNER);
+    const names = (rows: unknown) => (rows as typeof members).map((row) => `${row.ticket_id} ${row.discord_user_id}`).sort();
+    expect(names(discord_ticket_memberships)).toEqual(names(members));
   });
 });

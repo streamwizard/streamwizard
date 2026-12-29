@@ -44,7 +44,7 @@ async function fetchAllPages(
     const table = client.from(spec.table).select(columns);
     let query = typeof ownerValue === "string" ? table.eq(ownerColumn, ownerValue) : table.in(ownerColumn, ownerValue);
     for (const [column, operator, value] of spec.only ?? []) query = query.filter(column, operator, value);
-    for (const column of spec.orderBy ?? []) query = query.order(column);
+    for (const column of spec.orderBy) query = query.order(column);
     const { data, error } = await query.range(from, from + pageSize - 1);
 
     if (error) {
@@ -108,6 +108,7 @@ const OWN_DISCORD_SERVERS: ExportSpec = {
   column: "user_id",
   owner: "user",
   columns: "guild_id",
+  orderBy: ["guild_id"],
 };
 
 /**
