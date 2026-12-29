@@ -5,6 +5,7 @@ import {
   getClipFolderJunctions,
   pickRandomOverlayClip,
 } from "@repo/supabase/queries/clips/clips";
+import { CLIP_SORT_COLUMNS, applyClipFilter, getTimeWindowDates } from "@repo/supabase/queries/clips/clip-filter";
 import { getTwitchUserIdByUserId } from "@repo/supabase/queries/users/user";
 import {
   CLIP_SORT_OPTIONS,
@@ -14,11 +15,6 @@ import {
 } from "@repo/ui/overlay";
 import { TtlCache } from "@repo/ttl-cache";
 import { createWindowLimit } from "@repo/ttl-cache/window-limit";
-import {
-  buildOverlayClipQuery,
-  getTimeWindowDates,
-  CLIP_SORT_COLUMNS,
-} from "@/lib/overlay-clip-query-builder";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { reportError } from "@repo/sentry";
 import { ClipUnavailableError, getClipDownloadUrl } from "@/lib/clip-download-url";
@@ -201,16 +197,11 @@ async function fetchNextSequentialClips(
   const sortConfig = CLIP_SORT_COLUMNS[config.sort];
 
   const run = async (from: ClipCursor | null) => {
-    let query = createOverlayPlaylistClipQuery(supabaseAdmin);
-    query =
+    const filtered = applyClipFilter(createOverlayPlaylistClipQuery(supabaseAdmin), config);
+    let query =
       scope.kind === "folders"
-        ? buildOverlayClipQuery(config, query)
-        : buildOverlayClipQuery(config, query, { userId: sceneUserId });
-
-    query =
-      scope.kind === "folders"
-        ? query.in("twitch_clip_id", scope.clipTwitchIds)
-        : query.eq("broadcaster_id", scope.twitchUserId);
+        ? filtered.in("twitch_clip_id", scope.clipTwitchIds)
+        : filtered.eq("user_id", sceneUserId).eq("broadcaster_id", scope.twitchUserId);
 
     if (from && sortConfig && from.sortValue !== null) {
       const op = sortConfig.ascending ? "gt" : "lt";
