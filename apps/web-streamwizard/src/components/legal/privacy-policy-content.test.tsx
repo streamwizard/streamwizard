@@ -57,11 +57,30 @@ describe.each([["normal", normal], ["Gen-Z", genz]])("the Discord bot in the %s 
 
   test("says what we don't save there", () => {
     const section = under(version, "discord servers of streamers");
-    expect(section).toMatch(/don't count (your|ur) messages or (your|ur) time in voice channels/);
     expect(section).toMatch(/moderation log|mod log/);
     expect(section).toContain("our analytics");
     expect(section).toContain("we only save the ones in tickets");
     expect(section).toMatch(/list of members.*we don't save that list/);
+  });
+
+  test("says that old messages are read once when the counting starts", () => {
+    const section = under(version, "discord servers of streamers");
+    expect(section).toMatch(/reads the messages of the 30 days before(,| ) ?(once|one time), in the same channels/);
+    expect(section).toMatch(/don't save the messages or who wrote them/);
+  });
+
+  test("says what is counted per member there, that they are told first, and how to say no", () => {
+    const section = under(version, "discord servers of streamers");
+    for (const part of [
+      /off until they turn it on, and the bot (then first )?posts a message about it in their server/,
+      "discord id and per day",
+      /(don't save in|not) which channel/,
+      "/leaderboard",
+      /use \/privacy delete in that server\. it deletes (your|ur) numbers there and stops the counting/,
+      "after 90 days",
+    ]) {
+      expect(section).toMatch(part);
+    }
   });
 
   test("says what connecting Twitch and Discord saves, who sees it and how to undo it", () => {
