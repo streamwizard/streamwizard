@@ -503,6 +503,8 @@ const NO_DATA_IS_NORMAL = [
   "stream.dropped_frames",
   "stream.reconnect_loop",
   "supabase.scrape_silent",
+  "twitch.error_rate",
+  "twitch.rate_limit_low",
   "ws.auth_failure_spike",
   "ws.message_drops",
 ];

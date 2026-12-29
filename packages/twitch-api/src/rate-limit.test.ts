@@ -50,7 +50,8 @@ mock.module("@repo/supabase/queries/twitch/tokens", () => ({
     grant.access_token,
   updateTwitchAppToken: async () => {},
 }));
-mock.module("@repo/metrics", () => ({ trackTwitchApiRequest: () => {}, normalizeEndpoint: (url: string) => url }));
+const tracked = mock((..._request: unknown[]) => {});
+mock.module("@repo/metrics", () => ({ trackTwitchApiRequest: tracked, normalizeEndpoint: (url: string) => url }));
 mock.module("./token-refresh-log", () => ({ logTokenRefreshFailure: async () => {} }));
 
 const { TwitchApiBaseClient } = await import("./base-client");
@@ -116,4 +117,23 @@ describe("app interceptor on 429", () => {
       console.warn = original;
     }
   });
+});
+
+test("every attempt is counted with its status, the points left and how long it took", async () => {
+  tracked.mockClear();
+  const slow = fakeHelix([[200, { "ratelimit-remaining": "799" }]]);
+  axios.defaults.adapter = async (config) => {
+    await Bun.sleep(20);
+    return (slow.adapter as (c: InternalAxiosRequestConfig) => Promise<AxiosResponse>)(config);
+  };
+  await new Probe().get();
+  axios.defaults.adapter = async (config) => {
+    throw new AxiosError("timeout", undefined, config);
+  };
+  await new Probe().get().catch(() => {});
+  expect(tracked.mock.calls).toEqual([
+    ["GET", "/users", "200", "twitch-app", 799, expect.any(Number)],
+    ["GET", "/users", "ERROR", "twitch-app", undefined, expect.any(Number)],
+  ]);
+  expect(tracked.mock.calls[0]![5]).toBeGreaterThanOrEqual(19);
 });

@@ -41,6 +41,7 @@ const CALLS: Record<string, string[]> = {
   "obs-instance/[instanceId]": ["", "?set=output", "?set=live"],
   supabase: [""],
   traefik: ["?env=prod"],
+  twitch: [""],
   vms: ["?host=pve1", "?host=pve1&vmid=100"],
   ws: [""],
 };
