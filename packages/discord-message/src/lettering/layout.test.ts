@@ -5,6 +5,9 @@ import { drawBanner, portraitSpot } from "./draw";
 import { type BannerLayout, fullLayout, LAYOUT_ALIGN, LAYOUT_DIRECTIONS, LAYOUT_JUSTIFY, TEXT_ALIGNS, turnLayout } from "./layout";
 import type { Lettering } from "./style";
 
+/** For the tests that draw every combination: that takes over 5 seconds on a slow machine. */
+const SLOW_MS = 30_000;
+
 const PLAIN: Lettering = { font: "archivo", layers: [{ color: "#ffffff" }] };
 
 /** Where the letters are: the corners of every path. Close enough, the curves only go a little further. */
@@ -51,7 +54,7 @@ describe("the layout of a banner", () => {
         }
       }
     }
-  });
+  }, SLOW_MS);
 
   test("justify moves both along the direction, and align across it", () => {
     for (const direction of LAYOUT_DIRECTIONS) {

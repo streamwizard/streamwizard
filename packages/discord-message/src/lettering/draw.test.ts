@@ -6,6 +6,9 @@ import { LAYOUT_ALIGN } from "./layout";
 import { BANNER_FONTS, type Lettering } from "./style";
 import { LETTERS } from "./glyphs";
 
+/** For the tests that draw every combination: that takes over 5 seconds on a slow machine. */
+const SLOW_MS = 30_000;
+
 const PLAIN: Lettering = { font: "archivo", layers: [{ color: "#ffffff" }] };
 
 /** The corners of what is drawn, from every number in the paths. Curves stay inside of their points. */
@@ -87,7 +90,7 @@ describe("the words on a banner", () => {
         }
       }
     }
-  });
+  }, SLOW_MS);
 
   test("on a tall banner the picture goes above the words, or next to them, and everything stays inside", () => {
     const { width, height } = TALL_BANNER_SIZE;
@@ -110,7 +113,7 @@ describe("the words on a banner", () => {
         }
       }
     }
-  });
+  }, SLOW_MS);
 
   test("a bigger size makes the words bigger, and a second line is smaller than the first", () => {
     const heightOf = (size: number) => {
