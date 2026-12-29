@@ -50,10 +50,9 @@ out that `NODE_ID`, along with the rest of the node's `.env`, during linking.
 
    Add `--ref=<branch-or-tag>` to install a node from something other than
    `production`. It selects which `docker-compose.yml` / `.env.example` the
-   script fetches, and sets `OBS_IMAGE_TAG` in the node's `.env` to `edge`, the
-   staging build of the manager. Change that value to run another build. The
-   OBS image stays on `:latest` unless `OBS_INSTANCE_IMAGE` is set (README,
-   "Updating a node").
+   script fetches, and puts the staging builds in the node's `.env`:
+   `OBS_IMAGE_TAG` for the manager and `OBS_INSTANCE_IMAGE` for the OBS image.
+   Change those values to run another build (README, "Updating a node").
 
 3. **Admin runs that command on the new VM.** `install.sh` provisions the
    host (NVIDIA driver if missing — with one automatic reboot and resume —

@@ -2,8 +2,8 @@ services:
   # Prebuilt by .github/workflows/obs-node-images.yml on every release; nodes
   # pull it rather than building from source (see scripts/install.sh). Blank
   # OBS_IMAGE_TAG tracks :latest (production) -- set it to sha-<short> in .env to pin the
-  # manager to a specific build without editing this file. Only this service
-  # follows OBS_IMAGE_TAG; see "Updating a node" in the README.
+  # manager to a specific build without editing this file. The OBS image has its
+  # own setting, OBS_INSTANCE_IMAGE; see "Updating a node" in the README.
   api:
     image: ghcr.io/streamwizard/obs-instance-manager:${OBS_IMAGE_TAG:-latest}
     container_name: obs-instance-manager
@@ -75,7 +75,8 @@ services:
   # GPU today, so this is a plain static service, not something the API needs
   # to provision/manage itself.
   gpu-xserver:
-    image: ghcr.io/streamwizard/obs-cloud-container:latest
+    # The same image and setting as the instances (src/clients/instance-spec.ts).
+    image: ${OBS_INSTANCE_IMAGE:-ghcr.io/streamwizard/obs-cloud-container:latest}
     container_name: gpu-xserver
     restart: unless-stopped
     runtime: nvidia
