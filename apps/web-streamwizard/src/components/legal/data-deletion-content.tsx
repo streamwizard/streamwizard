@@ -80,10 +80,11 @@ export function DataDeletionContent() {
           <Link href="/discord/link" rel="nofollow" className={LINK_CLASS}>
             the page where you made it
           </Link>
-          . Want your other data from such a server gone too? Email{" "}
-          <ContactEmail />{" "}
-          with your Discord ID. We may ask you to show that the account is
-          yours.
+          . Use{" "}
+          <span className="text-foreground font-medium">/privacy delete</span>{" "}
+          in that server to delete how active you were there. Want your other
+          data from such a server gone too? Email <ContactEmail /> with your
+          Discord ID. We may ask you to show that the account is yours.
         </p>
       </section>
 

@@ -3,7 +3,7 @@ import { LegalTabs } from "@/components/legal/legal-tabs";
 import { LEGAL_CONTACT_EMAIL } from "@/lib/public/legal";
 import Link from "next/link";
 
-const LAST_UPDATED = "28 December 2026";
+const LAST_UPDATED = "29 December 2026";
 const CONTACT_EMAIL = LEGAL_CONTACT_EMAIL;
 
 function NormalContent() {
@@ -217,6 +217,19 @@ function NormalContent() {
           Discord to StreamWizard, your Twitch username. The log is posted to
           staff-only channels in the server and stored with our other
           platform logs.
+        </p>
+
+        <h3 className="text-lg font-medium mb-2">Your Activity in Our Discord Server</h3>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          In the StreamWizard Discord server, our bot counts per day how many
+          messages you send, how many reactions you give and get, and how long
+          you are in voice channels. We save that with your Discord ID, and for
+          voice also the channel and when you came and went. We also save which
+          number you were when you joined. We don&apos;t save what you say.
+          Everybody in the server can see these numbers with /rank, /leaderboard
+          and /recap, and our team can post the top 3. We do this to keep our
+          community active. Use /privacy delete to delete your numbers and stop
+          the counting. We delete them after 13 months, or when you leave.
         </p>
 
         <h3 className="text-lg font-medium mb-2">Discord Servers of Streamers</h3>
@@ -605,6 +618,12 @@ function NormalContent() {
               </tr>
               <tr>
                 <td className="py-2 pr-4">
+                  Counting how active members are in our own Discord server
+                </td>
+                <td className="py-2">Legitimate interest (Art. 6(1)(f))</td>
+              </tr>
+              <tr>
+                <td className="py-2 pr-4">
                   Running our bot in a Discord server, for the streamer who
                   added it
                 </td>
@@ -615,7 +634,8 @@ function NormalContent() {
               <tr>
                 <td className="py-2 pr-4">
                   Running our bot for the members of that server: tickets,
-                  roles, invite links, voice channels and workflows
+                  roles, invite links, voice channels, workflows and activity
+                  numbers
                 </td>
                 <td className="py-2">Legitimate interest (Art. 6(1)(f))</td>
               </tr>
@@ -898,6 +918,14 @@ function NormalContent() {
             /privacy delete, or the streamer turns it off.
           </li>
           <li>
+            How active you are in our own Discord server: 13 months, or until
+            you leave or use /privacy delete.
+          </li>
+          <li>
+            That you don&apos;t want to be counted in a server: until you change
+            that, or until we delete everything about the server.
+          </li>
+          <li>
             A Discord server that our bot left: everything we saved about it,
             ticket files included, is deleted 30 days later, or right away if
             the streamer chooses that, deletes their account, or another account
@@ -1022,8 +1050,17 @@ function NormalContent() {
           >
             the page where you made it
           </Link>
-          . For anything else, email us with your Discord ID, or ask the
-          streamer. We may ask you to show that the Discord account is yours.
+          .
+        </p>
+        <p className="text-muted-foreground leading-relaxed mt-4">
+          In a server with our bot,{" "}
+          <span className="text-foreground font-medium">/privacy</span>{" "}
+          shows what we keep about you there. You can delete your numbers, stop
+          the counting, and download what we have. You don&apos;t need a
+          StreamWizard account for it, and only you see the answers. For
+          tickets, for a server you already left, or for anything else, email us
+          with your Discord ID, or ask the streamer. We may ask you to show that
+          the Discord account is yours.
         </p>
       </section>
 
@@ -1364,6 +1401,19 @@ function GenZContent() {
           our own logs. nobody else sees it.
         </p>
 
+        <h3 className="text-lg font-medium mb-2">how active u are in our Discord 💬</h3>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          in the StreamWizard Discord server our bot counts per day how many
+          messages u send, how many reactions u give and get, and how long
+          u&apos;re in voice. we save that with ur Discord ID, and for voice
+          also the channel and when u came and went. plus which number u were
+          when u joined. not what u say. everybody there can see these numbers
+          with /rank, /leaderboard and /recap, and our team can post the top 3.
+          we do it to keep our community active. don&apos;t want it? /privacy
+          delete deletes ur numbers and stops the counting. they&apos;re gone
+          after 13 months, or when u leave.
+        </p>
+
         <h3 className="text-lg font-medium mb-2">Discord servers of streamers 🤝</h3>
         <p className="text-muted-foreground leading-relaxed mb-4">
           streamers can use our bot in their own Discord. what we save about u
@@ -1699,6 +1749,12 @@ function GenZContent() {
               </tr>
               <tr>
                 <td className="py-2 pr-4">
+                  counting how active ppl are in our own Discord
+                </td>
+                <td className="py-2">legitimate interest (Art. 6(1)(f))</td>
+              </tr>
+              <tr>
+                <td className="py-2 pr-4">
                   running our bot in a Discord server, for the streamer who
                   added it
                 </td>
@@ -1707,7 +1763,7 @@ function GenZContent() {
               <tr>
                 <td className="py-2 pr-4">
                   running our bot for the ppl in that server: tickets, roles,
-                  invite links, voice channels and workflows
+                  invite links, voice channels, workflows and activity numbers
                 </td>
                 <td className="py-2">legitimate interest (Art. 6(1)(f))</td>
               </tr>
@@ -1973,6 +2029,14 @@ function GenZContent() {
             delete, or the streamer turns it off.
           </li>
           <li>
+            how active u are in our own Discord: 13 months, or until u leave or
+            use /privacy delete.
+          </li>
+          <li>
+            that u don&apos;t want to be counted in a server: until u change
+            that, or until we delete everything about the server.
+          </li>
+          <li>
             a Discord server that our bot left: everything we saved about it,
             ticket files included, is gone 30 days later, or straight away if
             the streamer picks that, deletes their account, or another account
@@ -2095,7 +2159,15 @@ function GenZContent() {
           >
             the page where u made it
           </Link>
-          . anything else: email us with ur Discord ID, or ask the streamer. we
+          .
+        </p>
+        <p className="text-muted-foreground leading-relaxed mt-4">
+          in a server with our bot,{" "}
+          <span className="text-foreground font-medium">/privacy</span>{" "}
+          shows what we keep about u there. u can delete ur numbers, stop the
+          counting, and download what we have. no StreamWizard account needed,
+          and only u see the answers. for tickets, a server u already left, or
+          anything else: email us with ur Discord ID, or ask the streamer. we
           might ask u to show that the Discord account is urs.
         </p>
       </section>
