@@ -95,7 +95,8 @@ export async function getPlatformStats(client: DBClient): Promise<PlatformStats>
 
 export interface LiveStreamerRow {
   broadcaster_id: string;
-  broadcaster_name: string | null;
+  /** What the channel is called now, not at the start of the stream. */
+  name: string | null;
   title: string | null;
   category_name: string | null;
   stream_started_at: string | null;
@@ -123,7 +124,7 @@ export async function getOverviewStats(client: DBClient): Promise<OverviewStats>
   const [liveStreamers, clips, failedClipSyncs, activeOverlayScenes, enabledCommands] = await Promise.all([
     client
       .from("broadcaster_live_status")
-      .select("broadcaster_id, broadcaster_name, title, category_name, stream_started_at")
+      .select("broadcaster_id, title, category_name, stream_started_at, integrations_twitch(twitch_username)")
       .eq("is_live", true),
     countRows(client, "clips"),
     countRows(client, "twitch_clip_syncs", { column: "sync_status", value: "failed" }),
@@ -132,7 +133,7 @@ export async function getOverviewStats(client: DBClient): Promise<OverviewStats>
   ]);
 
   if (liveStreamers.error) throw liveStreamers.error;
-  const streamers = liveStreamers.data;
+  const streamers = liveStreamers.data.map(({ integrations_twitch: channel, ...streamer }) => ({ ...streamer, name: channel?.twitch_username ?? null }));
   const viewerCounts = new Map<string, number>();
 
   if (streamers.length > 0) {
