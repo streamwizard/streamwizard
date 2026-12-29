@@ -2,7 +2,6 @@
 
 import { ArrowDown, ArrowDownToLine, ArrowUp, Radio, Server, Users } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@repo/ui";
-import type { ActiveIngestSignal } from "@repo/metrics";
 import type { ListedIngestNode } from "@repo/supabase/queries/ingest/nodes";
 import { FleetHealth, FleetState, RelativeTime, healthCheckText } from "@/components/shared/nodes/fleet-cells";
 import type { NodeMetricPoint } from "@/components/shared/charts/node-metric-chart";
@@ -15,6 +14,7 @@ import { useBandwidthUnit } from "@/providers/bandwidth-unit-context";
 import { useIngestLive } from "@/providers/ingest-live-context";
 import type { FleetNode } from "@/lib/nodes/node-fleet";
 import { countReporting, type IngestNode } from "@/lib/nodes/ingest-nodes";
+import type { LocatedIngestSignal } from "@/lib/nodes/active-signals";
 
 /** The registry columns the fleet list shows. Read once with the page; they
  *  only change when someone edits the node or installs a new version on it. */
@@ -187,7 +187,7 @@ export function IngestNodeTable({ rows, unread }: { rows: IngestNodeListRow[]; u
             {unread ? "Couldn't load the nodes. The next refresh tries again." : "No nodes registered"}
           </p>
         ) : (
-          <DataList rows={rows} rowKey={(row) => row.id} columns={columns} />
+          <DataList rows={rows} rowKey={(row) => row.id} rowHref={(row) => `/ingest/${row.id}`} columns={columns} />
         )}
       </CardContent>
     </Card>
@@ -197,7 +197,7 @@ export function IngestNodeTable({ rows, unread }: { rows: IngestNodeListRow[]; u
 export interface IngestFleetData {
   ingestNodes: IngestNode[];
   /** Null when they couldn't be read: not the same as nobody live. */
-  activeSignals: ActiveIngestSignal[] | null;
+  activeSignals: LocatedIngestSignal[] | null;
   /** The fleet-wide CPU series; only used to count which nodes reported, with `fleet`. Null when it couldn't be read. */
   hostCpu: NodeMetricPoint[] | null;
   fleet: FleetNode[];

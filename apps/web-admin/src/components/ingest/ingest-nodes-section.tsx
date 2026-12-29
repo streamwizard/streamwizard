@@ -109,6 +109,7 @@ const INGEST_NODES: NodeKind<IngestNode, IngestNodeCapacity> = {
       cell: (node) => node.max_concurrent_sessions ?? "Unlimited",
     },
   ],
+  rowHref: (node) => `/ingest/${node.id}`,
   hardware: (node) => <HardwareSummary node={node} />,
   create: createIngestNodeAction,
   update: updateIngestNodeAction,
