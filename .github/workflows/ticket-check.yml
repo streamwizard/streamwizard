@@ -1,7 +1,7 @@
 name: Ticket Check
 
 # Reminds a maintainer, with one comment, that the ticket number is missing from
-# their pull request: Jira only follows a PR that has one. Never fails the PR.
+# their pull request: Pogress only follows a PR that has one. Never fails the PR.
 #
 # Outside contributors never see this. Their branch is in a fork, and only
 # someone with write access can have a branch in this repo. Bots are skipped too.

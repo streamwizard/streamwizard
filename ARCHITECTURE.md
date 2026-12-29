@@ -27,14 +27,14 @@ This file is the shared rulebook. Every change, whoever or whatever makes it, sh
 17. **Every new table has RLS on and its policies in the same migration;** `security definer` functions set `search_path = ''` ([database migrations](.claude/rules/architecture/database-migrations.md)).
 18. **Unexpected errors go to Sentry via `@repo/sentry`; users, nodes and third parties only ever see a generic message.** Never log secrets ([errors and logging](.claude/rules/architecture/errors-and-logging.md)).
 19. **Paid features check the plan on the server at every entry point:** `requireProductAccess()` on pages, the product's access helper in server actions, the subscription queries in rest-api; read-only plans show `FeatureDisabledBanner` ([paid features](.claude/rules/architecture/paid-features.md)).
-20. **Branch off `staging`, commit only when asked, nothing sensitive in PR text** (public repo), Jira key in the branch, Done after merge ([git, PRs and Jira](.claude/rules/architecture/git-and-prs.md)).
+20. **Branch off `staging`, commit only when asked, nothing sensitive in PR text** (public repo), ticket key in the branch, Done after merge ([git, PRs and tickets](.claude/rules/architecture/git-and-prs.md)).
 21. **Logic and security checks get tests without a DB or network;** RLS and SQL functions get pgTAP tests ([testing](.claude/rules/architecture/testing.md)).
 22. **Select only needed columns, never poll the DB in a tight loop,** fetch on the server in parallel ([performance](.claude/rules/architecture/performance.md)).
 23. **Check for an existing package before adding a dependency;** one library per job, added to the workspace that uses it, `bun.lock` committed ([dependencies](.claude/rules/architecture/dependencies.md)).
 24. **Analytics go through `@repo/posthog` and its event map, with no personal data in events** ([analytics](.claude/rules/architecture/analytics.md)).
 25. **A module's API types are exported from that module; types shared with no single owner live in `src/types/<domain>.ts`; types only one file uses sit at the top of that file, unexported.** Zod-inferred types stay with their schema, props with their component ([types](.claude/rules/architecture/types.md)).
 26. **A rule a tool can check belongs in CI.** Today CI checks types, tests, builds, the database, packages with known problems, links, secrets, and the Rust, Android and OBS code. Lint, imports, dead code and duplicates aren't in it yet: run `check:dupes` yourself ([repo hygiene](.claude/rules/architecture/repo-hygiene.md)).
-27. **No dead code or clutter:** delete instead of commenting out, `docs/` holds lasting docs only (plans go to Confluence or Jira), every `TODO` names a Jira ticket, files stay under about 400 lines ([repo hygiene](.claude/rules/architecture/repo-hygiene.md)).
+27. **No dead code or clutter:** delete instead of commenting out, `docs/` holds lasting docs only (plans go to Pogress), every `TODO` names a ticket, files stay under about 400 lines ([repo hygiene](.claude/rules/architecture/repo-hygiene.md)).
 28. **The wire protocol changes only in `crates/protocol`,** and stays compatible with apps already released. No custom crypto, and every `unsafe` block says why it is safe ([protocol and crypto](.claude/rules/native/protocol-and-crypto.md)).
 29. **GPL code stays in `plugins/obs/`.** The plugin links four MIT crates and nothing else from this repo; `core-gates.sh` must pass ([OBS plugin](.claude/rules/native/obs-plugin.md)).
 
@@ -57,7 +57,7 @@ This file is the shared rulebook. Every change, whoever or whatever makes it, sh
 | workflows: the step catalog, the engine, workflow tables | [.claude/rules/architecture/workflows.md](.claude/rules/architecture/workflows.md) |
 | the Discord bot in streamers' servers | [.claude/rules/architecture/discord-servers.md](.claude/rules/architecture/discord-servers.md) |
 | tests | [.claude/rules/architecture/testing.md](.claude/rules/architecture/testing.md) |
-| branches, commits, PRs, Jira (always loaded) | [.claude/rules/architecture/git-and-prs.md](.claude/rules/architecture/git-and-prs.md) |
+| branches, commits, PRs, tickets (always loaded) | [.claude/rules/architecture/git-and-prs.md](.claude/rules/architecture/git-and-prs.md) |
 | queries, polling, page data loading, bundle size | [.claude/rules/architecture/performance.md](.claude/rules/architecture/performance.md) |
 | `package.json`, new or updated dependencies | [.claude/rules/architecture/dependencies.md](.claude/rules/architecture/dependencies.md) |
 | PostHog events, feature flags, tracking | [.claude/rules/architecture/analytics.md](.claude/rules/architecture/analytics.md) |
