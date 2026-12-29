@@ -30,6 +30,7 @@ function setUp(settings: Record<string, unknown> = {}, server: Record<string, un
     leave_enabled: true,
     leave_channel_id: ids.general,
     leave_message: saved(),
+    leave_texts: [],
     ...settings,
   });
   dropServerCaches(SERVER);
@@ -118,7 +119,7 @@ describe("somebody leaves a streamer's server", () => {
     setUp();
     const members = client.guilds.cache.get(SERVER)!.members.cache;
     const crowd = Array.from({ length: 40 }, () => member()).map((id) => members.get(id)!);
-    const settings = { leave_enabled: true, leave_channel_id: ids.general, leave_message: saved() };
+    const settings = { leave_enabled: true, leave_channel_id: ids.general, leave_message: saved(), leave_texts: [] };
     await Promise.all(crowd.map((one) => memberLeft(one, settings)));
     expect(posted).toHaveLength(20);
   });

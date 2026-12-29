@@ -1,5 +1,6 @@
 "use client";
 
+import { validateWelcome } from "@repo/discord-message/welcome";
 import { saveDiscordWelcome, testDiscordWelcome } from "@/actions/discord/welcome";
 import { DEFAULT_WELCOME, WELCOME_PRESETS, welcomeVariables } from "@/lib/discord/welcome/message";
 import { WELCOME_TEMPLATES } from "@/lib/discord/welcome/templates";
@@ -18,6 +19,8 @@ const JOIN_MESSAGE: MemberMessageKind = {
   variables: welcomeVariables,
   cause: (memberName, serverName) => `${memberName} joins ${serverName}`,
   Notes: MessageNotes,
+  validate: validateWelcome,
+  pings: true,
 };
 
 /** What the bot posts when somebody joins, and where. */

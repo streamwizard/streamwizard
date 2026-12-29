@@ -2,7 +2,7 @@
 
 import { type ComponentProps, type ReactNode, useState } from "react";
 import { type BuiltMessage, type ElementPreset, parseBuiltMessage, type VariableDefinition } from "@repo/discord-message";
-import { MessageBuilder } from "@repo/ui/message-builder";
+import { MessageBuilder, MessageView } from "@repo/ui/message-builder";
 import { getBuilderThemes } from "@repo/ui/message-builder-themes";
 import { DISCORD_BOT } from "@/components/discord/parts/components-preview";
 import { AssetPickerDialog } from "@/components/shared/media/asset-picker-dialog";
@@ -44,6 +44,9 @@ export interface DesignBuilderProps {
   onReset?(): void;
   disabled: boolean;
 }
+
+/** The finished message as Discord shows it, only to look at. */
+export const DesignPreview = (props: Omit<ComponentProps<typeof MessageView>, "themes">) => <MessageView {...props} themes={THEMES} />;
 
 /** The message builder as every message of a streamer gets it: our themes, and pictures from their media library. */
 export function DesignBuilder({ uploads, onChange, presets = MESSAGE_PARTS, ...builder }: DesignBuilderProps) {

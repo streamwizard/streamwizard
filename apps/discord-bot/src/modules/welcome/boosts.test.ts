@@ -28,6 +28,7 @@ function setUp(settings: Record<string, unknown> = {}): void {
     boost_enabled: true,
     boost_channel_id: ids.general,
     boost_message: saved,
+    boost_texts: [],
     ...settings,
   });
   dropServerCaches(SERVER);

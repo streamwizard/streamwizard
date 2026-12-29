@@ -20,23 +20,27 @@ export interface MemberPost {
   channelId: string | null;
   /** The design as it is saved. */
   message: unknown;
+  /** More texts for it. Each time one of them, or the one in the design. */
+  texts: readonly string[];
 }
 
-export type WelcomeSettings = Pick<DiscordServerSettings, "welcome_enabled" | "welcome_channel_id" | "welcome_message">;
-export type LeaveSettings = Pick<DiscordServerSettings, "leave_enabled" | "leave_channel_id" | "leave_message">;
-export type BoostSettings = Pick<DiscordServerSettings, "boost_enabled" | "boost_channel_id" | "boost_message">;
+export type WelcomeSettings = Pick<DiscordServerSettings, "welcome_enabled" | "welcome_channel_id" | "welcome_message" | "welcome_texts">;
+export type LeaveSettings = Pick<DiscordServerSettings, "leave_enabled" | "leave_channel_id" | "leave_message" | "leave_texts">;
+export type BoostSettings = Pick<DiscordServerSettings, "boost_enabled" | "boost_channel_id" | "boost_message" | "boost_texts">;
 
 export const welcomePost = (settings: WelcomeSettings): MemberPost => ({
   feature: "welcome",
   isOn: settings.welcome_enabled,
   channelId: settings.welcome_channel_id,
   message: settings.welcome_message,
+  texts: settings.welcome_texts,
 });
 export const leavePost = (settings: LeaveSettings): MemberPost => ({
   feature: "leave",
   isOn: settings.leave_enabled,
   channelId: settings.leave_channel_id,
   message: settings.leave_message,
+  texts: settings.leave_texts,
 });
 
 export const boostPost = (settings: BoostSettings): MemberPost => ({
@@ -44,6 +48,7 @@ export const boostPost = (settings: BoostSettings): MemberPost => ({
   isOn: settings.boost_enabled,
   channelId: settings.boost_channel_id,
   message: settings.boost_message,
+  texts: settings.boost_texts,
 });
 
 export type PostSetup =

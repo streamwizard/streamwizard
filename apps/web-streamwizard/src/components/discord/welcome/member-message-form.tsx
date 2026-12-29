@@ -1,7 +1,7 @@
 "use client";
 
 import type { ComponentType } from "react";
-import type { BuiltMessage, ElementPreset, VariableDefinition } from "@repo/discord-message";
+import type { BuiltMessage, ElementPreset, MessageIssue, VariableDefinition } from "@repo/discord-message";
 import { Label } from "@repo/ui/components/ui/label";
 import type { saveDiscordWelcome, testDiscordWelcome } from "@/actions/discord/welcome";
 import { DesignBuilder } from "@/components/discord/messages/design-builder";
@@ -12,6 +12,7 @@ import { type ExampleMember, WELCOME_MAX_ELEMENTS, WUMPUS, welcomePictures } fro
 import type { MemberTemplate } from "@/lib/discord/welcome/templates";
 import type { DiscordMemberMessageForm } from "@/schemas/discord/welcome";
 import type { MessageNotesProps } from "./message-notes";
+import { MoreTexts } from "./more-texts";
 import { SendTest } from "./send-test";
 
 /** No buttons that do something: the bot has none on these messages. */
@@ -33,6 +34,10 @@ export interface MemberMessageKind {
   /** What happened in the preview: "Mia joins Cozy corner". */
   cause(memberName: string, serverName: string): string;
   Notes: ComponentType<MessageNotesProps>;
+  /** What is wrong with it, also with a long name filled in. */
+  validate(message: BuiltMessage, serverName: string): MessageIssue[];
+  /** Whether their name in the text pings them. */
+  pings: boolean;
 }
 
 export interface MemberMessageProps {
@@ -65,6 +70,8 @@ export function MemberMessageForm({ kind, guildId, serverName, serverIcon, membe
   });
   const { draft, change } = form;
   const about = member ?? WUMPUS;
+  const variables = kind.variables(serverName, about);
+  const pictures = welcomePictures(serverIcon, about);
 
   return (
     <SettingsFormFrame
@@ -92,13 +99,23 @@ export function MemberMessageForm({ kind, guildId, serverName, serverIcon, membe
         templates={kind.templates}
         onReset={() => change({ message: kind.start })}
         presets={kind.presets}
-        variables={kind.variables(serverName, about)}
-        pictures={welcomePictures(serverIcon, about)}
+        variables={variables}
+        pictures={pictures}
         buttonChoices={LINKS_ONLY}
         cause={kind.cause(about.userName, serverName)}
         maxElements={WELCOME_MAX_ELEMENTS}
         disabled={form.pending}
         notes={<kind.Notes message={draft.message} serverName={serverName} onChange={(message) => change({ message })} />}
+      />
+      <MoreTexts
+        message={draft.message}
+        texts={draft.texts}
+        onChange={(texts) => change({ texts })}
+        variables={variables}
+        pictures={pictures}
+        problemsOf={(message) => kind.validate(message, serverName)}
+        pings={kind.pings}
+        disabled={form.pending}
       />
     </SettingsFormFrame>
   );

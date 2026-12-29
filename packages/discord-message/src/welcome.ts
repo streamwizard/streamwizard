@@ -1,6 +1,7 @@
 import { breakMentions } from "@repo/discord-api/mentions";
 import { validateMessage, type MessageIssue } from "./limits";
-import type { BuiltMessage } from "./schema";
+import { updateElement } from "./model";
+import type { BuiltMessage, EmbedElement } from "./schema";
 import { escapeMarkdown } from "./text";
 import { BOOST_VARIABLES, LEAVE_VARIABLES, WELCOME_VARIABLES, mapMessageTexts, replaceVariables, tokenize, type TextSpot } from "./variables";
 
@@ -62,6 +63,25 @@ export function fillWelcomeText(text: string, facts: WelcomeFacts, spot: TextSpo
 /** The whole message filled in. Send it with `allowed_mentions` for that one user and nobody else. */
 export const resolveWelcome = (message: BuiltMessage, facts: WelcomeFacts): BuiltMessage =>
   mapMessageTexts(message, (text, spot) => fillWelcomeText(text, facts, spot));
+
+/** How many texts a message about a member can have besides the one that is in it. */
+export const MAX_MORE_TEXTS = 5;
+
+/** The text block whose text the others can take the place of: the first one. */
+export const findTextBlock = (message: BuiltMessage): EmbedElement | undefined =>
+  message.elements.find((element): element is EmbedElement => element.type === "embed");
+
+/** The message with this text in its first text block. Without a text block it stays as it is. */
+export function withText(message: BuiltMessage, text: string): BuiltMessage {
+  const block = findTextBlock(message);
+  return block ? updateElement(message, block.id, { description: text }) : message;
+}
+
+/** The message with each of its texts: its own first, then the others. */
+export const withEachText = (message: BuiltMessage, texts: readonly string[]): [BuiltMessage, ...BuiltMessage[]] => [
+  message,
+  ...(findTextBlock(message) ? texts.map((text) => withText(message, text)) : []),
+];
 
 /** The most room a member can take. A name is 32 characters, and an emoji, like an escaped character, counts for two. */
 const LONGEST_MEMBER = {

@@ -26,7 +26,7 @@ export default async function WelcomeMessagePage({ params }: { params: Promise<{
           serverName={server.name}
           serverIcon={serverIconUrl(server.guild_id, server.icon_hash)}
           member={member}
-          saved={{ channelId: settings.welcome_channel_id, message: savedWelcome(settings.welcome_message) }}
+          saved={{ channelId: settings.welcome_channel_id, message: savedWelcome(settings.welcome_message), texts: settings.welcome_texts }}
           isOn={settings.welcome_enabled}
           switchesOn={settings.welcome_channel_id === null && !settings.welcome_enabled}
           canTest={settings.welcome_channel_id !== null && settings.welcome_message !== null}

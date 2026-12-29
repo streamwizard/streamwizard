@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { Info } from "lucide-react";
+import { validateBoost } from "@repo/discord-message/welcome";
 import { saveDiscordBoost, testDiscordBoost } from "@/actions/discord/welcome";
 import { ProblemList } from "@/components/discord/parts/problem-list";
 import { BOOST_PRESETS, BOOST_TEMPLATES, boostVariables, DEFAULT_BOOST, longBoostIssues } from "@/lib/discord/welcome/boost";
@@ -37,6 +38,8 @@ const BOOST_MESSAGE: MemberMessageKind = {
   variables: boostVariables,
   cause: (memberName, serverName) => `${memberName} boosts ${serverName}`,
   Notes: BoostNotes,
+  validate: validateBoost,
+  pings: true,
 };
 
 /** What the bot posts when somebody boosts, and where. */

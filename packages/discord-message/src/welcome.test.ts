@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { validateMessage } from "./limits";
 import { createMessage } from "./model";
 import { WELCOME_VARIABLES } from "./variables";
-import { fillWelcomeText, resolveWelcome, validateWelcome, type WelcomeFacts } from "./welcome";
+import { fillWelcomeText, resolveWelcome, validateWelcome, type WelcomeFacts, withEachText } from "./welcome";
 
 const facts: WelcomeFacts = {
   userId: "123456789012345678",
@@ -101,4 +101,18 @@ test("resolveWelcome fills every element by what Discord shows there", () => {
     { items: [{ label: "Wum_pus", description: "Wum_pus", text: MENTION }] },
     { text: "Wum_pus" },
   ]);
+});
+
+test("another text goes in the first text block, and the rest stays", () => {
+  const embed = (description: string) => ({ type: "embed" as const, title: "Hi", description, color: 0, fields: [], footer: "" });
+  const message = createMessage([{ type: "banner", text: "Welcome", image: null }, embed("one"), embed("rules")]);
+  const all = withEachText(message, ["two", "three"]);
+  expect(all[0]).toBe(message);
+  expect(all.map(({ elements }) => elements.map((element) => (element.type === "embed" ? element.description : element.type)))).toEqual([
+    ["banner", "one", "rules"],
+    ["banner", "two", "rules"],
+    ["banner", "three", "rules"],
+  ]);
+  const banner = createMessage([{ type: "banner", text: "Welcome", image: null }]);
+  expect(withEachText(banner, ["two"])).toEqual([banner]);
 });

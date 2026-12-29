@@ -2,11 +2,10 @@
 
 import { useState } from "react";
 import { LayoutTemplate } from "lucide-react";
-import { type BuiltMessage, type VariableDefinition, fillSamples } from "@repo/discord-message";
+import type { BuiltMessage, VariableDefinition } from "@repo/discord-message";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "../ui/dialog";
-import { DISCORD } from "./discord-styles";
-import { MessagePart } from "./message-part";
+import { MessageView } from "./message-view";
 import type { BuilderTemplate, BuilderTheme, PictureChoice } from "./types";
 
 interface TemplateDialogProps {
@@ -16,38 +15,6 @@ interface TemplateDialogProps {
   pictures: readonly PictureChoice[];
   disabled?: boolean;
   onPick: (message: BuiltMessage) => void;
-}
-
-const NO_CHOICES = {};
-const nothing = () => {};
-
-/** The finished message, only to look at. */
-function MessageView({ message, themes, variables, pictures }: { message: BuiltMessage } & Pick<TemplateDialogProps, "themes" | "variables" | "pictures">) {
-  const theme = themes.find(({ id }) => id === message.themeId) ?? themes[0];
-  const filled = fillSamples(message, variables);
-  return (
-    <div
-      inert
-      data-preview
-      className="group/builder flex-1 space-y-2 p-4 text-[15px] [zoom:0.8]"
-      style={{ backgroundColor: DISCORD.chat, color: DISCORD.text, fontFamily: DISCORD.font }}
-    >
-      {message.elements.map((element, i) => (
-        <MessagePart
-          key={element.id}
-          // A banner fills in its own words.
-          element={element.type === "banner" ? element : (filled.elements[i] ?? element)}
-          message={message}
-          theme={theme}
-          variables={variables}
-          pictures={pictures}
-          buttonChoices={NO_CHOICES}
-          disabled
-          onChange={nothing}
-        />
-      ))}
-    </div>
-  );
 }
 
 /** Finished messages to start from, each as it looks in Discord. */
@@ -74,7 +41,7 @@ export function TemplateDialog({ templates, themes, variables, pictures, disable
                 key={id}
                 className="relative flex flex-col overflow-hidden rounded-lg border transition-colors focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 hover:border-primary/60"
               >
-                <MessageView message={message} themes={themes} variables={variables} pictures={pictures} />
+                <MessageView className="flex-1" message={message} themes={themes} variables={variables} pictures={pictures} />
                 <div className="border-t p-3">
                   <button
                     type="button"
