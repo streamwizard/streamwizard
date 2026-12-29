@@ -37,7 +37,8 @@ check "number in the title" "" "$none" "SW-12: Fix clips" "fix/clips" ""
 check "number in the branch" "" "$none" "Fix clips" "fix/sw-12-clips" ""
 check "no number" "comment" "$none" "Fix clips" "fix/clips" "Some text"
 check "no number and no text" "comment" "$none" "Fix clips" "fix/clips" ""
-check "a number only in the text doesn't count" "comment" "$none" "Fix clips" "fix/clips" "See SW-12"
+check "number only in the description" "" "$none" "Fix clips" "fix/clips" $'What changed\nSW-12, SW-13'
+check "removes the reminder when the description gets the number" "delete 7" "$ours" "Fix clips" "fix/clips" "SW-12"
 check "a number of the old project doesn't count" "comment" "$none" "SWIRL-12: Fix clips" "fix/swirl-12" ""
 check "letters before the number don't count" "comment" "$none" "Fix nsw-12" "fix/clips" ""
 check "no ticket in the text" "" "$none" "Fix clips" "fix/clips" $'What changed\nNo ticket.'
