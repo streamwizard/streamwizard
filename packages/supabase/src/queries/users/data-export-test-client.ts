@@ -6,6 +6,18 @@ export type Row = Record<string, unknown>;
 type Read = { table: string; columns: string; owner: [string, unknown]; only: [string, string, unknown][]; order: string[] };
 
 /**
+ * One page the way Postgres gives it: rows that the order doesn't tell apart
+ * come in any order, and another one for the next page.
+ */
+function page(rows: Row[], order: string[], first: number, last: number): Row[] {
+  const stored = first === 0 ? [...rows] : [...rows].reverse();
+  const compare = (a: unknown, b: unknown) => (a === b ? 0 : (a as string) < (b as string) ? -1 : 1);
+  return stored
+    .sort((a, b) => order.reduce((result, column) => result || compare(a[column], b[column]), 0))
+    .slice(first, last + 1);
+}
+
+/**
  * Answers each table's pages from memory and records how it was read.
  * `discordUserIds` are the user's Discord accounts, as the database knows them.
  */
@@ -37,7 +49,7 @@ export function fakeClient(tables: Record<string, Row[]>, discordUserIds: string
       },
       range: async (first: number, last: number) => {
         reads.push(read);
-        return { data: (tables[table] ?? []).slice(first, last + 1), error: null };
+        return { data: page(tables[table] ?? [], read.order, first, last), error: null };
       },
       single: async () => ({ data: { name: "Streamer" }, error: null }),
     };

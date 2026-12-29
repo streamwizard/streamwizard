@@ -346,6 +346,8 @@ An ingest on another address or port needs a change at the top of the rules, in 
 
 An instance's config and media live in S3 and are copied to `OBS_CONFIG_BASE/<instanceId>` while it runs. A pull downloads the plan template and then the user's files to `.pull-<instanceId>`, and renames that to `<instanceId>` only when everything is there. So `<instanceId>` always holds a complete config, and only that dir is ever pushed back (every 5 minutes, at a stop, after a crash, and before the next pull if it was left behind). A dir is renamed to `.removed-<instanceId>` before it is deleted. Both dot dirs are safe to delete when no start or stop is running.
 
+A request to S3 fails when connecting takes 10 seconds, or when nothing moves for 60 seconds. A large file over a slow line may take as long as it needs (`src/clients/s3-timeouts.ts`). A request that got no answer is tried three times, so a start can take about three minutes to fail.
+
 A pull also writes `.sync-manifest.json`. A dir with an `obs-studio/` but no readable manifest came from something else: a start that was cut off, or a blank dir Docker made for a container started by hand. It is never pushed or booted from. An autosave skips it with a warning, and the next start or stop moves it to `.set-aside-<instanceId>`, without the stream key. Only the newest one is kept, until the instance is deleted. Nothing reads it: look there by hand if a user misses changes, and copy files back into the instance's S3 folder while it is stopped.
 
 ### Video settings

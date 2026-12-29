@@ -32,8 +32,12 @@ export interface ExportSpec {
   embed?: string;
   /** For a table where only some of those rows belong in the export. */
   only?: [column: string, operator: "eq" | "neq", value: string | boolean][];
-  /** Unique together, so no row repeats or goes missing between pages. */
-  orderBy?: string[];
+  /**
+   * Unique together, so no row repeats or goes missing between pages: the full
+   * primary key. A table that fills up by itself has a time in front, so a row
+   * that is added during the export joins at the end.
+   */
+  orderBy: [string, ...string[]];
   /** For tables with large rows. Defaults to PAGE_SIZE. */
   pageSize?: number;
   /** Changes a row before it goes in the file, to leave a secret out. */
@@ -64,14 +68,14 @@ const OVERLAY_SCENE_EXPORT_COLUMNS =
 
 export const EXPORT_TABLES: ExportSpec[] = [
   // Account
-  { key: "preferences", table: "user_preferences", column: "user_id", owner: "user" },
-  { key: "marketing_consent", table: "marketing_consents", column: "user_id", owner: "user" },
-  { key: "marketing_consent_history", table: "marketing_consent_events", column: "user_id", owner: "user" },
-  { key: "analytics_opt_out", table: "analytics_opt_outs", column: "user_id", owner: "user" },
-  { key: "inactivity_warning", table: "account_inactivity_warnings", column: "user_id", owner: "user" },
-  { key: "twitch_disconnect", table: "twitch_disconnects", column: "user_id", owner: "user" },
-  { key: "last_dashboard_visit", table: "account_visits", column: "user_id", owner: "user" },
-  { key: "roles", table: "user_roles", column: "user_id", owner: "user", columns: "role, created_at" },
+  { key: "preferences", table: "user_preferences", column: "user_id", owner: "user", orderBy: ["id"] },
+  { key: "marketing_consent", table: "marketing_consents", column: "user_id", owner: "user", orderBy: ["user_id"] },
+  { key: "marketing_consent_history", table: "marketing_consent_events", column: "user_id", owner: "user", orderBy: ["id"] },
+  { key: "analytics_opt_out", table: "analytics_opt_outs", column: "user_id", owner: "user", orderBy: ["user_id"] },
+  { key: "inactivity_warning", table: "account_inactivity_warnings", column: "user_id", owner: "user", orderBy: ["user_id"] },
+  { key: "twitch_disconnect", table: "twitch_disconnects", column: "user_id", owner: "user", orderBy: ["user_id"] },
+  { key: "last_dashboard_visit", table: "account_visits", column: "user_id", owner: "user", orderBy: ["user_id"] },
+  { key: "roles", table: "user_roles", column: "user_id", owner: "user", columns: "role, created_at", orderBy: ["id"] },
   {
     key: "subscriptions",
     table: "user_subscriptions",
@@ -80,6 +84,7 @@ export const EXPORT_TABLES: ExportSpec[] = [
     // granted_by is the staff member's id, not the user's data.
     columns:
       "id, plan_id, status, current_period_end, grant_note, stripe_customer_id, stripe_subscription_id, created_at, updated_at",
+    orderBy: ["id"],
   },
   {
     key: "admin_actions",
@@ -88,8 +93,9 @@ export const EXPORT_TABLES: ExportSpec[] = [
     owner: "user",
     // What our team did to the account. actor_user_id is the staff member's id, not the user's data.
     columns: "id, created_at, action, result",
+    orderBy: ["id"],
   },
-  { key: "integrations", table: "integrations", column: "user_id", owner: "user" },
+  { key: "integrations", table: "integrations", column: "user_id", owner: "user", orderBy: ["id"] },
   {
     key: "twitch_integration",
     table: "integrations_twitch",
@@ -97,6 +103,7 @@ export const EXPORT_TABLES: ExportSpec[] = [
     owner: "user",
     columns:
       "twitch_user_id, twitch_username, broadcaster_type, description, profile_image_url, login_refused_at, created_at, updated_at",
+    orderBy: ["id"],
   },
   {
     key: "discord_integration",
@@ -104,11 +111,12 @@ export const EXPORT_TABLES: ExportSpec[] = [
     column: "user_id",
     owner: "user",
     columns: "discord_user_id, discord_username, avatar, server_id, roles, token_expires_at, created_at, updated_at",
+    orderBy: ["id"],
   },
-  { key: "feedback", table: "feedback", column: "user_id", owner: "user" },
-  { key: "obs_beta_feedback", table: "obs_beta_feedback", column: "user_id", owner: "user" },
-  { key: "setup_blocker_response", table: "setup_blocker_responses", column: "user_id", owner: "user" },
-  { key: "testimonials", table: "testimonials", column: "user_id", owner: "user" },
+  { key: "feedback", table: "feedback", column: "user_id", owner: "user", orderBy: ["id"] },
+  { key: "obs_beta_feedback", table: "obs_beta_feedback", column: "user_id", owner: "user", orderBy: ["user_id"] },
+  { key: "setup_blocker_response", table: "setup_blocker_responses", column: "user_id", owner: "user", orderBy: ["user_id"] },
+  { key: "testimonials", table: "testimonials", column: "user_id", owner: "user", orderBy: ["id"] },
 
   // Comments on the blog and guides. moderated_by and blocked_by are the staff
   // member's id, not the user's data.
@@ -118,6 +126,7 @@ export const EXPORT_TABLES: ExportSpec[] = [
     column: "user_id",
     owner: "user",
     columns: "id, content_id, body, status, created_at, moderated_at",
+    orderBy: ["id"],
   },
   {
     key: "reader_comment_standing",
@@ -125,8 +134,9 @@ export const EXPORT_TABLES: ExportSpec[] = [
     column: "user_id",
     owner: "user",
     columns: "trusted_at, blocked_at, recent_posts",
+    orderBy: ["user_id"],
   },
-  { key: "reader_comment_reports", table: "reader_comment_reports", column: "user_id", owner: "user" },
+  { key: "reader_comment_reports", table: "reader_comment_reports", column: "user_id", owner: "user", orderBy: ["comment_id", "user_id"] },
 
   // Overlays and widgets
   {
@@ -136,6 +146,7 @@ export const EXPORT_TABLES: ExportSpec[] = [
     owner: "user",
     // Everything but subscriber_token, the overlay URL's credential.
     columns: OVERLAY_SCENE_EXPORT_COLUMNS,
+    orderBy: ["id"],
   },
   // What is on each overlay. The foreign keys these embeds name are checked in
   // supabase/tests/database/data_export_joins.test.sql.
@@ -167,16 +178,16 @@ export const EXPORT_TABLES: ExportSpec[] = [
     ownerThrough: "overlay_scenes.user_id",
     orderBy: ["scene_id"],
   },
-  { key: "widgets", table: "overlay_widgets", column: "user_id", owner: "user" },
-  { key: "widget_instances", table: "overlay_widget_instances", column: "user_id", owner: "user" },
-  { key: "widget_library", table: "overlay_widget_library_entries", column: "user_id", owner: "user" },
-  { key: "widget_library_installs", table: "overlay_widget_library_installs", column: "user_id", owner: "user" },
-  { key: "user_states", table: "user_states", column: "user_id", owner: "user" },
-  { key: "user_state_definitions", table: "user_state_definitions", column: "user_id", owner: "user" },
-  { key: "viewer_states", table: "viewer_states", column: "user_id", owner: "user", orderBy: ["key", "viewer_id"] },
-  { key: "viewer_state_definitions", table: "viewer_state_definitions", column: "user_id", owner: "user", orderBy: ["key"] },
+  { key: "widgets", table: "overlay_widgets", column: "user_id", owner: "user", orderBy: ["id"] },
+  { key: "widget_instances", table: "overlay_widget_instances", column: "user_id", owner: "user", orderBy: ["id"] },
+  { key: "widget_library", table: "overlay_widget_library_entries", column: "user_id", owner: "user", orderBy: ["id"] },
+  { key: "widget_library_installs", table: "overlay_widget_library_installs", column: "user_id", owner: "user", orderBy: ["entry_id", "user_id"] },
+  { key: "user_states", table: "user_states", column: "user_id", owner: "user", orderBy: ["user_id", "key"] },
+  { key: "user_state_definitions", table: "user_state_definitions", column: "user_id", owner: "user", orderBy: ["user_id", "key"] },
+  { key: "viewer_states", table: "viewer_states", column: "user_id", owner: "user", orderBy: ["user_id", "key", "viewer_id"] },
+  { key: "viewer_state_definitions", table: "viewer_state_definitions", column: "user_id", owner: "user", orderBy: ["user_id", "key"] },
   { key: "overlay_live_changes", table: "overlay_item_live_states", column: "user_id", owner: "user", orderBy: ["item_id"] },
-  { key: "stream_labels", table: "stream_labels", column: "broadcaster_id", owner: "broadcaster" },
+  { key: "stream_labels", table: "stream_labels", column: "broadcaster_id", owner: "broadcaster", orderBy: ["broadcaster_id"] },
 
   // Workflows
   { key: "workflows", table: "workflows", column: "user_id", owner: "user", orderBy: ["created_at", "id"] },
@@ -212,16 +223,17 @@ export const EXPORT_TABLES: ExportSpec[] = [
     column: "user_id",
     owner: "user",
     columns: "id, file_name, kind, mime_type, size_bytes, status, created_at, folder_id",
+    orderBy: ["id"],
   },
-  { key: "media_library_folders", table: "user_asset_folders", column: "user_id", owner: "user" },
-  { key: "storage_usage", table: "user_storage_usage", column: "user_id", owner: "user" },
+  { key: "media_library_folders", table: "user_asset_folders", column: "user_id", owner: "user", orderBy: ["id"] },
+  { key: "storage_usage", table: "user_storage_usage", column: "user_id", owner: "user", orderBy: ["user_id"] },
 
   // Clips, VODs and stream data
-  { key: "clips", table: "clips", column: "user_id", owner: "user" },
-  { key: "clip_folders", table: "clip_folders", column: "user_id", owner: "user" },
-  { key: "clip_folder_junction", table: "clip_folder_junction", column: "user_id", owner: "user" },
-  { key: "twitch_clip_syncs", table: "twitch_clip_syncs", column: "user_id", owner: "user" },
-  { key: "pending_clips", table: "pending_clips", column: "broadcaster_id", owner: "broadcaster" },
+  { key: "clips", table: "clips", column: "user_id", owner: "user", orderBy: ["created_at", "id"] },
+  { key: "clip_folders", table: "clip_folders", column: "user_id", owner: "user", orderBy: ["id"] },
+  { key: "clip_folder_junction", table: "clip_folder_junction", column: "user_id", owner: "user", orderBy: ["id"] },
+  { key: "twitch_clip_syncs", table: "twitch_clip_syncs", column: "user_id", owner: "user", orderBy: ["id"] },
+  { key: "pending_clips", table: "pending_clips", column: "broadcaster_id", owner: "broadcaster", orderBy: ["id"] },
   {
     key: "commands",
     table: "commands",
@@ -232,12 +244,12 @@ export const EXPORT_TABLES: ExportSpec[] = [
     orderBy: ["id"],
   },
   { key: "chat_commands", table: "chat_commands", column: "user_id", owner: "user", orderBy: ["created_at", "id"] },
-  { key: "vods", table: "vods", column: "broadcaster_id", owner: "broadcaster" },
-  { key: "stream_events", table: "stream_events", column: "broadcaster_id", owner: "broadcaster" },
-  { key: "stream_viewer_counts", table: "stream_viewer_counts", column: "broadcaster_id", owner: "broadcaster" },
-  { key: "live_status", table: "broadcaster_live_status", column: "broadcaster_id", owner: "broadcaster" },
-  { key: "system_events", table: "system_events", column: "broadcaster_id", owner: "broadcaster" },
-  { key: "irl_geo_track", table: "irl_geo_track", column: "user_id", owner: "user" },
+  { key: "vods", table: "vods", column: "broadcaster_id", owner: "broadcaster", orderBy: ["created_at", "id"] },
+  { key: "stream_events", table: "stream_events", column: "broadcaster_id", owner: "broadcaster", orderBy: ["created_at", "id"] },
+  { key: "stream_viewer_counts", table: "stream_viewer_counts", column: "broadcaster_id", owner: "broadcaster", orderBy: ["recorded_at", "id"] },
+  { key: "live_status", table: "broadcaster_live_status", column: "broadcaster_id", owner: "broadcaster", orderBy: ["id"] },
+  { key: "system_events", table: "system_events", column: "broadcaster_id", owner: "broadcaster", orderBy: ["created_at", "id"] },
+  { key: "irl_geo_track", table: "irl_geo_track", column: "user_id", owner: "user", orderBy: ["recorded_at", "id"] },
 
   // Cloud OBS and IRL ingest
   {
@@ -246,14 +258,16 @@ export const EXPORT_TABLES: ExportSpec[] = [
     column: "user_id",
     owner: "user",
     columns: "id, resolution, status, config_template, storage_quota_mb, used_storage_bytes, created_at, updated_at",
+    orderBy: ["id"],
   },
-  { key: "obs_auto_switcher", table: "obs_auto_switcher_configs", column: "user_id", owner: "user" },
+  { key: "obs_auto_switcher", table: "obs_auto_switcher_configs", column: "user_id", owner: "user", orderBy: ["user_id"] },
   {
     key: "ingest_stream_keys",
     table: "ingest_stream_keys",
     column: "user_id",
     owner: "user",
     columns: "id, label, is_active, created_at, last_used_at, outage_degraded_ms, outage_down_ms, outage_back_ms",
+    orderBy: ["id"],
   },
   {
     key: "ingest_output_keys",
@@ -261,6 +275,7 @@ export const EXPORT_TABLES: ExportSpec[] = [
     column: "user_id",
     owner: "user",
     columns: "id, key_id, label, is_active, created_at, last_used_at",
+    orderBy: ["id"],
   },
   {
     key: "ingest_sessions",
@@ -269,8 +284,9 @@ export const EXPORT_TABLES: ExportSpec[] = [
     owner: "user",
     // Without stream_key_prefix, like the keys above.
     columns: "id, user_id, key_id, node_id, live_session_id, protocol, remote_ip, started_at, ended_at, last_bitrate_kbps",
+    orderBy: ["started_at", "id"],
   },
-  { key: "ingest_session_stats", table: "ingest_session_stats", column: "user_id", owner: "user" },
+  { key: "ingest_session_stats", table: "ingest_session_stats", column: "user_id", owner: "user", orderBy: ["recorded_at", "id"] },
   {
     key: "live_sessions",
     table: "live_sessions",
@@ -278,6 +294,7 @@ export const EXPORT_TABLES: ExportSpec[] = [
     owner: "user",
     columns:
       "id, key_id, node_id, protocol_version, latency_ms, latency_max_ms, created_ip, created_at, expires_at, ended_at, revoked_at",
+    orderBy: ["id"],
   },
   {
     key: "obs_plugin_instances",
@@ -285,6 +302,7 @@ export const EXPORT_TABLES: ExportSpec[] = [
     column: "user_id",
     owner: "user",
     columns: "id, kind, name, obs_instance_id, plugin_version, os, last_ip, created_at, last_used_at, revoked_at",
+    orderBy: ["id"],
   },
   {
     key: "plugin_sessions",
@@ -292,6 +310,7 @@ export const EXPORT_TABLES: ExportSpec[] = [
     column: "user_id",
     owner: "user",
     columns: "id, instance_id, node_id, protocol_version, client_build, created_ip, created_at, expires_at, ended_at, revoked_at",
+    orderBy: ["id"],
   },
 
   // The diagnostics they sent from the phone app. What is in the files was on
@@ -302,6 +321,7 @@ export const EXPORT_TABLES: ExportSpec[] = [
     column: "user_id",
     owner: "user",
     columns: "id, ref, app_version, device, android, note, includes_location, files, size_bytes, created_at, expires_at",
+    orderBy: ["id"],
   },
 
   // What happened to the account, kept for 30 days. Without the payload, which

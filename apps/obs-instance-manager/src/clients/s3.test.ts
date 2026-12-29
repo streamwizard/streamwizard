@@ -48,7 +48,8 @@ process.env.S3_ENDPOINT = `http://127.0.0.1:${s3.port}`;
 process.env.S3_BUCKET = "b";
 process.env.S3_REGION = "us-east-1";
 
-const { scopeForKey, cachedCredentials, forgetInstanceStorage } = await import("./s3");
+const { scopeForKey, cachedCredentials, forgetInstanceStorage, s3ForKey } = await import("./s3");
+const { StorageRequestHandler } = await import("./s3-timeouts");
 const { listObjects, deleteKeys } = await import("@/services/storage/s3-objects");
 
 const USER = "0e0e0000-0000-4000-8000-000000000001";
@@ -104,6 +105,12 @@ describe("cachedCredentials", () => {
     expect((await provider()).accessKeyId).toBe("k2");
     expect(fetches).toBe(2);
   });
+});
+
+test("every client gives up on storage that stops sending", () => {
+  for (const key of [`obs-configs/${USER}/${INST_A}/a.json`, "plugins/a.so"]) {
+    expect(s3ForKey(key).config.requestHandler).toBeInstanceOf(StorageRequestHandler);
+  }
 });
 
 describe("requests sign with the credentials for their key", () => {
