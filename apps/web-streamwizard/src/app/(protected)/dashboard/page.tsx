@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { createClient } from "@repo/supabase/next/server";
 import {
@@ -5,7 +6,6 @@ import {
   getBroadcasterProfile,
   getStreamVideoId,
 } from "@repo/supabase/queries/stream/analytics";
-import { getUserPreferences } from "@repo/supabase/queries/users/user";
 import { getClipSync } from "@repo/supabase/queries/clips/sync";
 import { countOverlayScenes } from "@repo/supabase/queries/overlays/overlays";
 import { hasAnyOverlayLoadedInObs } from "@repo/supabase/queries/overlays/obs-loads";
@@ -21,7 +21,7 @@ import { discordStatusDeps } from "@/server/discord/discord-status-deps";
 import { ClipDialogProvider } from "@/providers/clip-dialog-provider";
 import { resolveBroadcasterId } from "@/lib/auth";
 import { orNull } from "@/lib/or-null";
-import { getSessionUser } from "@/lib/session";
+import { getSessionPreferencesRow, getSessionUser } from "@/lib/session";
 import { BroadcasterProfileStrip } from "@/components/stream/broadcaster-profile-strip";
 import { StatsRow } from "@/components/stream/stats-row";
 import { RecentClipsSection } from "@/components/stream/recent-clips-section";
@@ -48,15 +48,20 @@ export const metadata = {
   description: "Your stream, broken down. Viewers, clips, activity — all of it.",
 };
 
-export default async function DashboardPage() {
+export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ onboarding?: string | string[] }> }) {
+  // Every way in to the dashboard leads here (the login, the logo, an old
+  // bookmark), so this is where someone who turned their numbers off goes on.
+  if ((await getSessionPreferencesRow())?.show_stream_stats === false) {
+    const { onboarding } = await searchParams;
+    // Back from Discord halfway the setup wizard, which opens over any page.
+    redirect(typeof onboarding === "string" ? `/dashboard/clips?onboarding=${encodeURIComponent(onboarding)}` : "/dashboard/clips");
+  }
+
   const supabase = await createClient();
   const user = await getSessionUser();
   const broadcasterId = (await resolveBroadcasterId(supabase, user)) ?? "";
 
-  const [stream, prefs] = await Promise.all([
-    getLatestStreamForBroadcaster(supabase, broadcasterId),
-    getUserPreferences(supabase),
-  ]);
+  const stream = await getLatestStreamForBroadcaster(supabase, broadcasterId);
 
   if (!stream?.stream_id) {
     const progress = await loadSetupProgress(supabase, user.id);
@@ -97,7 +102,6 @@ export default async function DashboardPage() {
   // A read that failed doesn't mean Twitch kept none.
   const hasNoVod = vod?.videoId === null;
   const isLive = stream.is_live;
-  const showStats = prefs?.show_stream_stats ?? true;
 
   return (
     <div className="space-y-6">
@@ -129,16 +133,14 @@ export default async function DashboardPage() {
         )}
       </div>
 
-      {showStats && (
-        <Suspense fallback={<StatsRowSkeleton />}>
-          <StatsRow
-            streamId={stream.stream_id}
-            broadcasterId={broadcasterId}
-            startedAt={stream.stream_started_at}
-            endedAt={stream.stream_ended_at}
-          />
-        </Suspense>
-      )}
+      <Suspense fallback={<StatsRowSkeleton />}>
+        <StatsRow
+          streamId={stream.stream_id}
+          broadcasterId={broadcasterId}
+          startedAt={stream.stream_started_at}
+          endedAt={stream.stream_ended_at}
+        />
+      </Suspense>
 
       <div className="grid gap-4 lg:grid-cols-[65%_35%]">
         <div className="flex min-w-0 flex-col gap-4">

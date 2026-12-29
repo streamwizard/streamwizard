@@ -49,7 +49,7 @@ export const FAQ_ITEMS = [
   {
     question: "I do not want to look at my numbers. Can I turn them off?",
     answer:
-      "Yes. Show stream stats is one switch in Settings, and we ask about it during setup. Turn it off and the analytics page goes away, with your clips as the page you land on instead. Turn it back on whenever.",
+      "Yes. Show stream stats is one switch in Settings. Turn it off and the analytics page goes away, with your clips as the page you land on instead. Turn it back on whenever.",
   },
   {
     question: "Why does Twitch ask for so many permissions?",
