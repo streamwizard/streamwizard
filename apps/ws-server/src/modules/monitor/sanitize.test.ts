@@ -51,4 +51,37 @@ describe("other messages", () => {
       bits: 5,
     });
   });
+
+  test("who was timed out or banned is masked, how long it lasts stays readable", () => {
+    expect(sanitizePayload({ target_user_id: "1", target_user_name: "Viewer", target_user_login: "viewer", duration_seconds: 600 })).toEqual({
+      target_user_id: "1",
+      target_user_name: "V***",
+      target_user_login: "v***",
+      duration_seconds: 600,
+    });
+  });
+
+  test.each([
+    "broadcaster",
+    "from_user",
+    "gifter_user",
+    "guest_user",
+    "host_broadcaster_user",
+    "owner_broadcaster_user",
+    "parent_user",
+    "recipient_user",
+    "requester_user",
+    "source_broadcaster_user",
+    "thread_user",
+    "to_user",
+  ])("the name and login of %s are masked, an empty one stays null", (person) => {
+    const [name, login] = [`${person}_name`, `${person}_login`];
+    expect(sanitizePayload({ event: { [name]: "Viewer", [login]: "viewer" } })).toEqual({ event: { [name]: "V***", [login]: "v***" } });
+    expect(sanitizePayload({ [name]: null, [login]: null })).toEqual({ [name]: null, [login]: null });
+  });
+
+  test("the name of a category or a charity stays readable", () => {
+    const names = { category_name: "Just Chatting", charity_name: "Sample Charity" };
+    expect(sanitizePayload(names)).toEqual(names);
+  });
 });
