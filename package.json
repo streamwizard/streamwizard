@@ -17,6 +17,7 @@
     "check-types": "bun x turbo run check-types",
     "test:db": "supabase test db --local",
     "gen-types": "supabase gen types typescript --local --schema public > packages/supabase/src/types/supabase.ts",
+    "gen-functions": "bash .github/scripts/sql-functions.sh > supabase/current-functions.sql",
     "check:dupes": "bunx jscpd@4.0.5"
   },
   "devDependencies": {
