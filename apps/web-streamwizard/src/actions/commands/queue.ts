@@ -13,6 +13,7 @@ import { env } from "@/lib/env";
 import { SIGNED_OUT } from "@/lib/workflows/new-workflow";
 import { queueRoundSchema, queueSettingsSchema, queueViewerSchema } from "@/schemas/queue";
 import { notifyCommandsChanged } from "@/server/commands/notify";
+import { loadQueuePage, type QueuePageData } from "@/server/commands/queue";
 
 /**
  * The viewer queue of the Queue tab. The database lets the streamer change how
@@ -39,6 +40,18 @@ async function change(tag: string, failed: string, work: (ctx: AuthContext) => P
   } finally {
     // Also when it went wrong: chat may have changed it in the meantime.
     revalidatePath("/dashboard/commands/queue");
+  }
+}
+
+/** The queue as it is now, for a page that is open. Null when it can't be read: a second try is enough for a connection that dropped. */
+export async function readQueueNow(): Promise<QueuePageData | null> {
+  const ctx = await tryAuthContext();
+  if (!ctx) return null;
+  try {
+    return await loadQueuePage(ctx).catch(() => loadQueuePage(ctx));
+  } catch (error) {
+    reportError(error, "queue.read", { userId: ctx.user.id });
+    return null;
   }
 }
 

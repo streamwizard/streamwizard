@@ -1,17 +1,15 @@
 "use client";
 
 import { Alert, AlertDescription, AlertTitle, Badge, Button, Card, cn, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, IconButton } from "@repo/ui";
-import { QUEUE_CHANGED } from "@repo/commands/messages";
 import type { WaitingViewer } from "@repo/supabase/queries/commands/viewer-queue";
 import { ArrowUpToLine, CircleAlert, Settings, Users, X } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { type ReactNode, useCallback, useOptimistic, useState } from "react";
+import { type ReactNode, useOptimistic, useState } from "react";
 import { toast } from "sonner";
 import { emptyWholeQueue, moveUpInQueue, nextInQueue, openQueue, takeOutOfQueue } from "@/actions/commands/queue";
 import { CommandCards } from "@/components/shared/commands/command-cards";
 import { RowMenu } from "@/components/shared/row-menu";
 import { useActionTransition } from "@/hooks/use-action-transition";
-import { messageType, useLiveChanges } from "@/hooks/use-live-changes";
+import { useLiveQueue } from "@/hooks/use-live-queue";
 import { shownName } from "@/lib/commands/describe";
 import { changeWaiting, waitsText } from "@/lib/commands/queue";
 import type { QueuePageData } from "@/server/commands/queue";
@@ -58,17 +56,12 @@ function WaitingRow({ viewer, onMove, onTakeOut }: { viewer: WaitingViewer; onMo
 }
 
 /** The Queue tab: who wants to play along, and who is up. */
-export function Queue({ queue, waiting, playing, commands }: QueuePageData) {
-  const router = useRouter();
+export function Queue({ fromPage }: { fromPage: QueuePageData }) {
+  const { queue, waiting, playing, commands } = useLiveQueue(fromPage);
   const [isEditing, setIsEditing] = useState(false);
   const [list, changeList] = useOptimistic(waiting, changeWaiting);
   const [isTurning, startTurn] = useActionTransition();
   const [isBusy, startTransition] = useActionTransition();
-  useLiveChanges(
-    QUEUE_CHANGED,
-    (data) => messageType(data) === QUEUE_CHANGED,
-    useCallback(async () => router.refresh(), [router]),
-  );
 
   const join = commands.find(({ command }) => command.builtin === "join");
   const joinName = join ? shownName(join.command) : "!join";

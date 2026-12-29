@@ -6,5 +6,5 @@ import { loadQueuePage } from "@/server/commands/queue";
 export const metadata: Metadata = { title: "Queue" };
 
 export default async function QueuePage() {
-  return <Queue {...await loadQueuePage(await getPageAuthContext())} />;
+  return <Queue fromPage={await loadQueuePage(await getPageAuthContext())} />;
 }

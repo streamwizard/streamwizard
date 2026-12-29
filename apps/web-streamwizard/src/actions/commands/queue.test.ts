@@ -31,7 +31,17 @@ mock.module("@repo/supabase/queries/commands/viewer-queue", () => ({
   saveQueueSettings: called("save", () => undefined),
 }));
 
-const { emptyWholeQueue, moveUpInQueue, nextInQueue, openQueue, saveQueue, takeOutOfQueue } = await import("./queue");
+let failures = 0;
+mock.module("@/server/commands/queue", () => ({
+  loadQueuePage: async () => {
+    if (failures-- > 0) throw new Error("connection closed");
+    return { waiting: [] };
+  },
+}));
+const realSentry = await import("@repo/sentry");
+mock.module("@repo/sentry", () => ({ ...realSentry, reportError: () => {} }));
+
+const { emptyWholeQueue, moveUpInQueue, nextInQueue, openQueue, readQueueNow, saveQueue, takeOutOfQueue } = await import("./queue");
 const CHANGED = "streamwizard.viewer_queue user-1";
 
 beforeEach(() => {
@@ -58,6 +68,15 @@ test("chat hears about the next ones only when there were any", async () => {
   await nextInQueue(3);
   expect(told).toEqual([CHANGED, "queue.turn user-1", CHANGED]);
   expect(calls).toEqual(Array(2).fill(["next", "admin", "user-1", { afterRound: 3 }]));
+});
+
+test("an open page reads it again once when that fails, and keeps what it has after that", async () => {
+  for (const [times, gives] of [[0, { waiting: [] }], [1, { waiting: [] }], [2, null]] as const) {
+    failures = times;
+    expect(await readQueueNow()).toEqual(gives as never);
+  }
+  signedIn = false;
+  expect(await readQueueNow()).toBeNull();
 });
 
 test("says what is wrong, and changes nothing then", async () => {
