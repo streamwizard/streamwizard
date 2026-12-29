@@ -26,12 +26,15 @@ type TemplateListsProps = {
   serverId?: string;
 };
 
+/** What was picked, and the server of the page it was picked on. */
+export const templateDiscord = (picked: TemplateDiscord, serverId?: string): TemplateDiscord => (serverId ? { ...picked, serverId } : picked);
+
 /** Ready-made workflows. A click makes one and opens it in the builder; one that posts in Discord asks for a channel first. */
 export function TemplateLists({ groups, look, serverId }: TemplateListsProps) {
   const { creating, create } = useCreateWorkflow();
   const [asking, setAsking] = useState<WorkflowTemplate | null>(null);
   const make = ({ slug }: WorkflowTemplate, discord: TemplateDiscord) =>
-    create(slug, () => createWorkflowFromTemplate(slug, browserTimeZone(), { ...discord, ...(serverId && { serverId }) }));
+    create(slug, () => createWorkflowFromTemplate(slug, browserTimeZone(), templateDiscord(discord, serverId)));
 
   return (
     <div className="space-y-6">

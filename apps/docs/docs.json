@@ -98,6 +98,7 @@
               "discord-bot/tickets",
               "discord-bot/voice",
               "discord-bot/stats-and-invites",
+              "discord-bot/workflows",
               "discord-bot/troubleshooting"
             ]
           },
