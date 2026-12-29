@@ -1,5 +1,6 @@
 // Provisioning flow behind POST /instances: capacity checks, row insert,
 // stream-key lookup, then the shared container bring-up.
+import { isAxiosError } from "axios";
 import { countActiveInstances, deleteInstance, insertInstance } from "@/clients/streamwizard-api/instances";
 import { getSubscriptionLimits } from "@/clients/streamwizard-api/subscriptions";
 import { broadcastLifecycle } from "@/clients/streamwizard-api/events";
@@ -20,6 +21,15 @@ export class CreateInstanceError extends Error {
   ) {
     super(message);
   }
+}
+
+// rest-api answers an insert with 409 for one reason: the plan's number of
+// instances is reached.
+function refusedInsert(err: unknown): never {
+  if (isAxiosError(err) && err.response?.status === 409) {
+    throw new CreateInstanceError("You already have every Cloud OBS container your plan allows. Start the one you have, or delete it first.", 409);
+  }
+  throw err;
 }
 
 // The row exists but bringing the container up failed. The instance has
@@ -98,7 +108,7 @@ export async function createInstance(userId: string, input: CreateInstanceInput)
       subscription_id: subscriptionId,
       // Plaintext; rest-api encrypts it and generates the VNC password.
       obs_ws_password: obsWsPassword,
-    }, input.nodeToken);
+    }, input.nodeToken).catch(refusedInsert);
 
     // After the row insert, not before: rest-api only releases a user's stream
     // key to a node that already hosts an instance for them (403 otherwise), so
