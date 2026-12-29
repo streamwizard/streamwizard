@@ -190,7 +190,7 @@ The other way round, the bot tells an open dashboard that something changed in D
 
 They're in `discord_server_problems`, with the feature they belong to. A problem goes away by itself once it works again. For a post that means the next one that gets through, so it can stay on the page for a while after it's fixed.
 
-**Channels and messages** (alerts, clips, recap, messages, welcome, leave message)
+**Channels and messages** (alerts, clips, recap, messages, welcome, leave message, boost message)
 
 | Code | What to do |
 |---|---|

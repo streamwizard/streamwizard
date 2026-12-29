@@ -1,7 +1,7 @@
 import "server-only";
 
 import { revalidatePath } from "next/cache";
-import { validateLeave, validateWelcome } from "@repo/discord-message/welcome";
+import { validateBoost, validateLeave, validateWelcome } from "@repo/discord-message/welcome";
 import { ActionError } from "@/lib/action-error";
 import { discordServerPath } from "@/lib/discord/pages";
 import type { DiscordMemberMessageForm } from "@/schemas/discord/welcome";
@@ -16,6 +16,7 @@ import { countSend } from "@/server/discord/servers/send-limit";
 const MEMBER_MESSAGES = {
   welcome: { name: "join message", validate: validateWelcome, test: (guildId: string) => discordBot.testWelcome(guildId) },
   leave: { name: "leave message", validate: validateLeave, test: (guildId: string) => discordBot.testLeave(guildId) },
+  boost: { name: "boost message", validate: validateBoost, test: (guildId: string) => discordBot.testBoost(guildId) },
 } as const;
 type MemberMessage = keyof typeof MEMBER_MESSAGES;
 

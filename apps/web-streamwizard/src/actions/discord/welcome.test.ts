@@ -9,6 +9,7 @@ import { ActionError } from "@/lib/action-error";
 import * as auth from "@/lib/auth";
 import { ROLE_FROM_TWITCH } from "@/lib/discord/welcome/join-role";
 import { env } from "@/lib/env";
+import { DEFAULT_BOOST } from "@/lib/discord/welcome/boost";
 import { DEFAULT_LEAVE } from "@/lib/discord/welcome/leave";
 import { DEFAULT_WELCOME } from "@/lib/discord/welcome/message";
 import * as tracking from "@/lib/tracking/track";
@@ -35,6 +36,7 @@ const save = spyOn(serverSettings, "updateServerSettings");
 const refresh = spyOn(discordBot, "refreshServer");
 const post = spyOn(discordBot, "testWelcome");
 const postLeave = spyOn(discordBot, "testLeave");
+const postBoost = spyOn(discordBot, "testBoost");
 const publish = spyOn(discordBot, "publishMessage");
 const getMessage = spyOn(builtMessages, "getBuiltMessage");
 const create = spyOn(builtMessages, "createBuiltMessage");
@@ -42,19 +44,22 @@ const saveDraft = spyOn(builtMessages, "saveBuiltMessageDraft");
 const listTimes = spyOn(schedules, "listMessageSchedules");
 const track = spyOn(tracking, "track");
 const report = spyOn(sentry, "reportError");
-const spies = [signedIn, check, channel, role, rules, save, refresh, post, postLeave, publish, getMessage, create, saveDraft, listTimes, track, report];
+const spies = [signedIn, check, channel, role, rules, save, refresh, post, postLeave, postBoost, publish, getMessage, create, saveDraft, listTimes, track, report];
 afterAll(() => {
   for (const spy of spies) spy.mockRestore();
   mock.module("next/cache", () => realCache);
 });
 
-const { pickDiscordRules, saveDiscordJoinRole, saveDiscordLeave, saveDiscordWelcome, startDiscordRules, testDiscordLeave, testDiscordWelcome } = await import("./welcome");
+const { pickDiscordRules, saveDiscordBoost, saveDiscordJoinRole, saveDiscordLeave, saveDiscordWelcome, startDiscordRules, testDiscordBoost, testDiscordLeave, testDiscordWelcome } = await import("./welcome");
 
 const SETTINGS = {
   guild_id: GUILD,
   welcome_enabled: false,
   welcome_channel_id: null,
   welcome_message: null,
+  boost_enabled: false,
+  boost_channel_id: null,
+  boost_message: null,
   leave_enabled: false,
   leave_channel_id: null,
   leave_message: null,
@@ -349,5 +354,19 @@ describe("the leave message", () => {
     expect(await testDiscordLeave({ guildId: GUILD })).toEqual({ success: true });
     expect(postLeave.mock.calls).toEqual([[GUILD]]);
     expect(post).not.toHaveBeenCalled();
+  });
+});
+
+describe("the boost message", () => {
+  test("is saved in its own settings, and the first channel switches it on", async () => {
+    expect(await saveDiscordBoost({ guildId: GUILD, channelId: CHANNEL, message: DEFAULT_BOOST })).toEqual({ success: true, botKnows: true, switchedOn: true });
+    expect(settingsNow()).toEqual({ boost_channel_id: CHANNEL, boost_message: DEFAULT_BOOST, boost_enabled: true });
+  });
+
+  test("a test posts this one", async () => {
+    check.mockResolvedValue(active({ boost_channel_id: CHANNEL, boost_message: DEFAULT_BOOST }));
+    postBoost.mockResolvedValue({ ok: true, data: { ok: true, channelId: CHANNEL } });
+    expect(await testDiscordBoost({ guildId: GUILD })).toEqual({ success: true });
+    expect(postBoost.mock.calls).toEqual([[GUILD]]);
   });
 });

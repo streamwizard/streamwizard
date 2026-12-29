@@ -89,7 +89,7 @@ export const WUMPUS: ExampleMember = {
 export const welcomeVariables = (serverName: string, member?: ExampleMember) => filledVariables(WELCOME_VARIABLES, serverName, member);
 
 export function filledVariables(variables: VariableDefinition[], serverName: string, member: ExampleMember = WUMPUS): VariableDefinition[] {
-  const facts = { ...member, serverName, memberCount: 1204 };
+  const facts = { ...member, serverName, memberCount: 1204, boostCount: 14 };
   return variables.map((variable) => {
     const sample = fillWelcomeText(`{${variable.key}}`, facts, "plain");
     return variable.key === "user" ? { ...variable, sample: `@${sample}`, plainSample: sample } : { ...variable, sample };

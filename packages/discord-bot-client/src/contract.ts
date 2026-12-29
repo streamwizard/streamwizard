@@ -67,6 +67,8 @@ export const SERVER_ROUTES = {
   testWelcome: { path: "/welcome-test", body: nothing, answer: inChannel.extend(done.shape) },
   /** Posts the saved leave message in its channel, as if the person who added the bot just left. */
   testLeave: { path: "/leave-test", body: nothing, answer: inChannel.extend(done.shape) },
+  /** Posts the saved boost message in its channel, as if the person who added the bot just boosted. */
+  testBoost: { path: "/boost-test", body: nothing, answer: inChannel.extend(done.shape) },
   /** What members are called there, and their picture. Who isn't in the server is left out. */
   memberNames: {
     path: "/member-names",

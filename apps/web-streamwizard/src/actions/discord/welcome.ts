@@ -12,7 +12,7 @@ import type { Refusal } from "@/lib/discord/messages/refusal";
 import { discordServerPath } from "@/lib/discord/pages";
 import { ROLE_FROM_TWITCH, waitsForRules } from "@/lib/discord/welcome/join-role";
 import { discordServerSchema } from "@/schemas/discord";
-import { discordJoinRoleSchema, discordLeaveSchema, discordWelcomeSchema, pickRulesSchema, startRulesSchema } from "@/schemas/discord/welcome";
+import { discordBoostSchema, discordJoinRoleSchema, discordLeaveSchema, discordWelcomeSchema, pickRulesSchema, startRulesSchema } from "@/schemas/discord/welcome";
 import { refuseChannel, refuseDraft } from "@/server/discord/messages/checks";
 import { getMessage, revalidateMessages, tellAboutRoles } from "@/server/discord/messages/rows";
 import { type DiscordActionResult, discordServerAction } from "@/server/discord/servers/action";
@@ -38,6 +38,15 @@ export async function saveDiscordLeave(input: z.input<typeof discordLeaveSchema>
     input,
     { schema: discordLeaveSchema, tag: "discord.leave", failed: "Couldn't save your leave message. Try again in a minute." },
     (active, form) => saveMemberMessage("leave", active, form),
+  );
+}
+
+/** Saves the boost message and its channel. The first channel also switches it on. */
+export async function saveDiscordBoost(input: z.input<typeof discordBoostSchema>): Promise<DiscordActionResult<SavedMemberMessage>> {
+  return discordServerAction(
+    input,
+    { schema: discordBoostSchema, tag: "discord.boost", failed: "Couldn't save your boost message. Try again in a minute." },
+    (active, form) => saveMemberMessage("boost", active, form),
   );
 }
 
@@ -160,5 +169,12 @@ export async function testDiscordWelcome(input: z.input<typeof discordServerSche
 export async function testDiscordLeave(input: z.input<typeof discordServerSchema>): Promise<DiscordActionResult> {
   return discordServerAction(input, { schema: discordServerSchema.strict(), tag: "discord.leave-test", failed: TEST_FAILED }, (active) =>
     testMemberMessage("leave", active),
+  );
+}
+
+/** The same with the boost message, as if they just boosted. */
+export async function testDiscordBoost(input: z.input<typeof discordServerSchema>): Promise<DiscordActionResult> {
+  return discordServerAction(input, { schema: discordServerSchema.strict(), tag: "discord.boost-test", failed: TEST_FAILED }, (active) =>
+    testMemberMessage("boost", active),
   );
 }

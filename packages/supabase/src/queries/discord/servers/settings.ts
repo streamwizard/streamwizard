@@ -20,6 +20,7 @@ export const DISCORD_SERVER_SWITCHES = [
   "welcome",
   "join_role",
   "leave",
+  "boost",
   "stats",
   "voice",
   "invites",

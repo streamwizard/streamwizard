@@ -2,9 +2,9 @@ import { breakMentions } from "@repo/discord-api/mentions";
 import { validateMessage, type MessageIssue } from "./limits";
 import type { BuiltMessage } from "./schema";
 import { escapeMarkdown } from "./text";
-import { LEAVE_VARIABLES, WELCOME_VARIABLES, mapMessageTexts, replaceVariables, tokenize, type TextSpot } from "./variables";
+import { BOOST_VARIABLES, LEAVE_VARIABLES, WELCOME_VARIABLES, mapMessageTexts, replaceVariables, tokenize, type TextSpot } from "./variables";
 
-// Fills in a streamer's join message or leave message. {user} becomes a mention of the
+// Fills in a streamer's join, leave or boost message. {user} becomes a mention of the
 // member it is about, which our code writes itself: anything in the streamer's
 // text or in a name that looks like a mention is broken up, so nothing else in
 // the message can ping.
@@ -19,6 +19,8 @@ export interface WelcomeFacts {
   accountCreated: number;
   serverName: string;
   memberCount: number;
+  /** Only a boost message shows it. */
+  boostCount?: number;
 }
 
 const DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
@@ -44,6 +46,7 @@ export function fillWelcomeText(text: string, facts: WelcomeFacts, spot: TextSpo
     account_created: DATE.format(facts.accountCreated),
     server: shown(facts.serverName),
     member_count: count(facts.memberCount),
+    boost_count: count(facts.boostCount ?? 0),
     member_number: ordinal(facts.memberCount),
   };
   if (spot !== "rich") return breakMentions(replaceVariables(text, { ...values, user: shown(facts.userName) }));
@@ -67,6 +70,7 @@ const LONGEST_MEMBER = {
   accountName: "_".repeat(32),
   accountCreated: Date.UTC(2026, 8, 30),
   memberCount: 99_999_999,
+  boostCount: 99_999,
 };
 
 /** Everything wrong with a join message, for the save. */
@@ -75,6 +79,10 @@ export const validateWelcome = (message: BuiltMessage, serverName: string): Mess
 /** Everything wrong with a leave message, for the save. */
 export const validateLeave = (message: BuiltMessage, serverName: string): MessageIssue[] =>
   validateFilled(message, serverName, LEAVE_VARIABLES.map((variable) => variable.key));
+
+/** Everything wrong with a boost message, for the save. */
+export const validateBoost = (message: BuiltMessage, serverName: string): MessageIssue[] =>
+  validateFilled(message, serverName, BOOST_VARIABLES.map((variable) => variable.key));
 
 /**
  * A text that fits as typed can still be too long with a name in it, and then

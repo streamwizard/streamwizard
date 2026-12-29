@@ -10,7 +10,7 @@ import { streamerMessageSchema } from "@/schemas/discord/messages";
 const isOffered = (element: MessageElement): boolean =>
   element.type !== "roles" && (element.type !== "buttons" || element.buttons.every((button) => button.kind === "link"));
 
-/** A message the bot posts about one member: when they join, or when they leave. */
+/** A message the bot posts about one member: when they join, leave or boost. */
 const memberMessageSchema = (name: string) =>
   discordServerSchema
     .extend({
@@ -24,6 +24,7 @@ const memberMessageSchema = (name: string) =>
 
 export const discordWelcomeSchema = memberMessageSchema("join message");
 export const discordLeaveSchema = memberMessageSchema("leave message");
+export const discordBoostSchema = memberMessageSchema("boost message");
 
 export const discordJoinRoleSchema = discordServerSchema
   .extend({
@@ -42,6 +43,6 @@ export const startRulesSchema = discordServerSchema.extend({ channelId: snowflak
 /** Null: the message stays, and isn't the rules any more. */
 export const pickRulesSchema = discordServerSchema.extend({ messageId: guidSchema.nullable() }).strict();
 
-/** The form of the join message, and of the leave message. */
+/** The form of the join, leave and boost messages. */
 export type DiscordMemberMessageForm = Omit<z.input<typeof discordWelcomeSchema>, "guildId">;
 export type DiscordJoinRoleForm = Omit<z.input<typeof discordJoinRoleSchema>, "guildId">;

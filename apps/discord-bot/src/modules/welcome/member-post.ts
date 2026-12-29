@@ -7,12 +7,12 @@ import { neededFor } from "./greeting";
 import { findPostPlace } from "./post-place";
 import { POST_PROBLEMS, problemsOver, showProblem, type Problem } from "./problems";
 
-// What the join message and the leave message of a streamer's server have in
+// What the join, leave and boost messages of a streamer's server have in
 // common: a saved design, one channel, what can be wrong with those, and one
 // message at a time.
 
 /** The switch in the settings, and what its problems are filed under. */
-export type MemberPostFeature = "welcome" | "leave";
+export type MemberPostFeature = "welcome" | "leave" | "boost";
 
 export interface MemberPost {
   feature: MemberPostFeature;
@@ -24,6 +24,7 @@ export interface MemberPost {
 
 export type WelcomeSettings = Pick<DiscordServerSettings, "welcome_enabled" | "welcome_channel_id" | "welcome_message">;
 export type LeaveSettings = Pick<DiscordServerSettings, "leave_enabled" | "leave_channel_id" | "leave_message">;
+export type BoostSettings = Pick<DiscordServerSettings, "boost_enabled" | "boost_channel_id" | "boost_message">;
 
 export const welcomePost = (settings: WelcomeSettings): MemberPost => ({
   feature: "welcome",
@@ -36,6 +37,13 @@ export const leavePost = (settings: LeaveSettings): MemberPost => ({
   isOn: settings.leave_enabled,
   channelId: settings.leave_channel_id,
   message: settings.leave_message,
+});
+
+export const boostPost = (settings: BoostSettings): MemberPost => ({
+  feature: "boost",
+  isOn: settings.boost_enabled,
+  channelId: settings.boost_channel_id,
+  message: settings.boost_message,
 });
 
 export type PostSetup =
