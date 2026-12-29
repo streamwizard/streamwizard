@@ -143,7 +143,8 @@ export function UserPreferencesForm({ UserPreferences, discordLinked }: UserPref
                         Show stream stats
                       </FormLabel>
                       <FormDescription className="text-xs">
-                        Peak viewers, avg viewers, follows — the numbers. Turn off to see clips instead.
+                        Viewers, follows, your best hour. Turn it off and Stream Analytics goes away, and you start on your
+                        clips instead.
                       </FormDescription>
                     </div>
                   </div>
