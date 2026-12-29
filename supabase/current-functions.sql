@@ -7982,7 +7982,7 @@ CREATE OR REPLACE FUNCTION public.previous_web_app_finishes_links()
  LANGUAGE sql
  STABLE
  SET search_path TO ''
-AS $function$ SELECT now() < timestamptz '2026-12-30 11:46:16.242011+00' $function$
+AS $function$ SELECT now() < timestamptz '<a day after the migration ran>' $function$
 ;
 
 CREATE OR REPLACE FUNCTION public.prune_workflow_revisions(p_workflow_id uuid DEFAULT NULL::uuid)

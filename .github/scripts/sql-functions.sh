@@ -5,6 +5,9 @@
 # supabase/current-functions.sql: `bun run gen-functions` writes it from the
 # local database, and db-check.yml fails when it is out of date.
 #
+# previous_web_app_finishes_links() holds the moment its migration ran, which is
+# another one in every database, so the file has a fixed text in that place.
+#
 # Usage: sql-functions.sh [database url]   (default: the local Supabase database)
 set -euo pipefail
 
@@ -32,4 +35,5 @@ cat <<'HEADER'
 -- may call a function: that is in the migrations.
 
 HEADER
-psql "$url" -X -q -At -v ON_ERROR_STOP=1 -c "$query"
+psql "$url" -X -q -At -v ON_ERROR_STOP=1 -c "$query" |
+  sed -E "s/(SELECT now\(\) < timestamptz ')[^']+'/\1<a day after the migration ran>'/"
