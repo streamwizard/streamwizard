@@ -1,5 +1,6 @@
-import { hasGrantedConsent, initPostHog } from "@repo/posthog";
+import { initPostHog } from "@repo/posthog";
 import { listenForBack } from "@/lib/back-guard";
+import { replayIntegrations, stopReplayBefore } from "@/lib/tracking/sentry-replay";
 import { rememberLanding } from "@/lib/tracking/signup-source";
 
 // Before anything can navigate: the page this tab opened on, with its UTM
@@ -35,15 +36,15 @@ function whenIdle(fn: () => void) {
 
 if (process.env.NODE_ENV !== "development") {
   whenIdle(() => void import("@sentry/nextjs").then(async (Sentry) => {
-    const { getSentryOptions, createSupabaseIntegration, createConsoleLogsIntegration } =
+    const { getSentryOptions, createSupabaseIntegration, createConsoleLogsIntegration, redactPreviewPath } =
       await import("@repo/sentry");
     Sentry.init({
       ...getSentryOptions({ dsn: process.env.NEXT_PUBLIC_SENTRY_DSN!, service: "web-streamwizard" }),
       integrations: [
-        // Replay only for visitors who accepted analytics; the cookie banner
-        // adds it at runtime for everyone else who accepts later. See
-        // src/lib/tracking/sentry-replay.ts.
-        ...(hasGrantedConsent() ? [Sentry.replayIntegration()] : []),
+        // Replay only for visitors who accepted analytics, and not on every
+        // page. The cookie banner and SentryReplayPages add it later when it
+        // isn't allowed yet. See src/lib/tracking/sentry-replay.ts.
+        ...replayIntegrations(Sentry, redactPreviewPath),
         createSupabaseIntegration(Sentry),
         createConsoleLogsIntegration(),
       ],
@@ -58,6 +59,8 @@ if (process.env.NODE_ENV !== "development") {
 
 export async function onRouterTransitionStart(...args: unknown[]) {
   if (process.env.NODE_ENV === "development") return;
+  // Before anything is awaited: right after this the address changes.
+  stopReplayBefore(String(args[0]));
   const { captureRouterTransitionStart } = await import("@sentry/nextjs");
   return (captureRouterTransitionStart as (...a: unknown[]) => unknown)(...args);
 }

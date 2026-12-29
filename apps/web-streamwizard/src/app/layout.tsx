@@ -1,5 +1,6 @@
 import { CookieBanner } from "@/components/layout/cookie-banner";
 import { LightModeOverlay } from "@/components/layout/light-mode-overlay";
+import { SentryReplayPages } from "@/components/layout/sentry-replay-pages";
 import { ThemeProvider } from "@/providers/theme-provider";
 import { OverlayWsUrlProvider } from "@repo/ui/components/overlay/hooks/use-overlay-ws-url";
 import { PHProvider, PostHogPageView } from "@repo/posthog";
@@ -92,6 +93,7 @@ export default async function RootLayout({
             <LightModeOverlay cdnUrl={env.NEXT_PUBLIC_CDN_URL} />
             <Suspense>
               <PostHogPageView />
+              <SentryReplayPages />
             </Suspense>
             <Toaster position="bottom-right" theme="dark" expand visibleToasts={5} />
             <CookieBanner />
