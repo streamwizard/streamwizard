@@ -14,6 +14,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
+  Badge,
   Card,
   DropdownMenu,
   DropdownMenuContent,
@@ -85,13 +86,16 @@ function WorkflowRow({ workflow, shareStatus }: { workflow: WorkflowListItem; sh
     <li className="hover:bg-accent/50 relative flex items-center gap-3 p-4 transition-colors sm:gap-4">
       <StepTile name={trigger?.icon ?? ""} />
       <div className="min-w-0 flex-1 space-y-0.5">
-        {/* The link covers the whole row; the controls lie on top of it. */}
-        <Link
-          href={`/dashboard/workflows/${workflow.id}`}
-          className="focus-visible:after:ring-ring/50 block truncate text-sm font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-inset"
-        >
-          {workflow.name}
-        </Link>
+        <div className="flex items-center gap-2">
+          {/* The link covers the whole row; the controls lie on top of it. */}
+          <Link
+            href={`/dashboard/workflows/${workflow.id}`}
+            className="focus-visible:after:ring-ring/50 truncate text-sm font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-inset"
+          >
+            {workflow.name}
+          </Link>
+          {workflow.isReadyMade && <Badge variant="secondary" className="shrink-0">Ready-made command</Badge>}
+        </div>
         <p className="text-muted-foreground line-clamp-2 text-sm">{workflow.triggerType ? stepSummary(workflow.triggerType, workflow.triggerConfig) : "Pick what starts it"}</p>
         <Facts run={workflow.lastRun} shareStatus={shareStatus} />
         {workflow.lastRun?.status === "failed" && (
@@ -151,7 +155,8 @@ function WorkflowRow({ workflow, shareStatus }: { workflow: WorkflowListItem; sh
           <AlertDialogHeader>
             <AlertDialogTitle>Delete {workflow.name}?</AlertDialogTitle>
             <AlertDialogDescription>
-              It stops right away, and its history goes with it.{shareStatus && shareStatus !== "refused" && " It also leaves the library. Copies others made keep working."} This can't be undone.
+              It stops right away, and its history goes with it.{shareStatus && shareStatus !== "refused" && " It also leaves the library. Copies others made keep working."}
+              {workflow.isReadyMade && " Its command is off then, and you can switch it on again on the Commands page."} This can't be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

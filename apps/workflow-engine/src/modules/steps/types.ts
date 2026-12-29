@@ -1,9 +1,12 @@
+import type { ValueSettings } from "@repo/workflows/definition/value-update";
 import type { z } from "zod";
 import type { OverlayLiveOp, OverlayLiveOpResult } from "@repo/schemas/overlay-live";
 import type { WorkflowOverlayCommand } from "@repo/schemas/workflow-overlay";
+import type { EditCommands } from "@repo/commands/edit";
 import type { ObsCommand, ObsCommandResult } from "@repo/obs-command";
 import type { TwitchApi } from "@repo/twitch-api";
 import type { ActionDef } from "@repo/workflows/catalog/types";
+import type { EdgeKind } from "@repo/workflows/definition/schema";
 import type { OutcomeNote } from "@repo/workflows/outcome-notes";
 import type { TemplateScope } from "@repo/workflows/variables/resolve";
 import type { DiscordServices } from "./discord/services";
@@ -12,7 +15,8 @@ import type { DiscordServices } from "./discord/services";
 export type StepOutputValues = Record<string, string | number | boolean | null>;
 
 export type StepResult =
-  | { ok: true; message?: string; outputs?: StepOutputValues }
+  /** `way`: the way out it takes, for a step with its own ones (`branches` in the catalog). */
+  | { ok: true; message?: string; outputs?: StepOutputValues; way?: EdgeKind }
   /** Rate limit or cooldown: the step runs again at this time. */
   | { retryAt: Date; reason: string }
   /** Not done, and that's fine: the run continues. The reason is shown in the history. */
@@ -37,7 +41,7 @@ export type StepContext = {
   /** Who started the run in chat, when a chat message did (loop guard, per chatter). */
   chatterId: string | null;
   /** The viewer behind the event that started the run (`eventPerson`); null when there is none or they're anonymous. */
-  starterId: string | null;
+  person: { id: string; name: string } | null;
   /** The Discord server the event that started the run came from. It says where the step is about, never that it's the streamer's: discord/servers.ts decides that. */
   eventServerId: string | null;
 };
@@ -66,6 +70,51 @@ export type StepServices = {
     send(userId: string, sceneId: string, command: WorkflowOverlayCommand): Promise<OverlayDelivery>;
     /** Changes an element that is on stream, for good: it also counts for an overlay that opens later. */
     change(userId: string, itemId: string, change: OverlayLiveOp, changeId: string): Promise<OverlayLiveOpResult["outcome"]>;
+  };
+  state: StateServices;
+  /** What somebody typed after `!cmd`, done to the streamer's own commands (@repo/commands). */
+  editCommands: EditCommands;
+};
+
+/** Why the database refused a state write: shown to the streamer, never retried. */
+export type StateRefusal = "key_limit" | "viewer_limit" | "not_a_number" | "not_yes_no" | "no_definition" | "too_big";
+
+export class StateRefusedError extends Error {
+  constructor(readonly refusal: StateRefusal) {
+    super(`State write refused: ${refusal}`);
+    this.name = "StateRefusedError";
+  }
+}
+
+/** A viewer value: `exists` is false when the viewer has none and reads the key's default. */
+export type ViewerValue = { value: unknown; exists: boolean };
+
+/**
+ * Channel values (user_states) and viewer values (viewer_states), through
+ * @repo/user-state so every write is pushed to open widgets. `opId` makes a
+ * write land once when the step is retried. Throws StateRefusedError for a
+ * write the database refuses.
+ */
+export type StateServices = {
+  channel: {
+    get(userId: string, key: string): Promise<unknown>;
+    set(userId: string, key: string, value: unknown, opId: string): Promise<unknown>;
+    increment(userId: string, key: string, delta: number, opId: string): Promise<unknown>;
+    /** Yes becomes No and back. */
+    toggle(userId: string, key: string, opId: string): Promise<unknown>;
+    clear(userId: string, key: string, opId: string): Promise<void>;
+    /** If it can go below 0, and the kind it keeps: a viewer typing 42 must not turn a text into a number, nor "hello" a number into text. */
+    settings(userId: string, key: string): Promise<ValueSettings>;
+  };
+  viewer: {
+    /** The key's type, default and if it can go below 0, or null when the streamer has no such viewer value. */
+    definition(userId: string, key: string): Promise<{ valueType: "number" | "text" | "boolean"; defaultValue: unknown; allowNegative: boolean } | null>;
+    get(userId: string, key: string, viewerId: string): Promise<ViewerValue>;
+    set(userId: string, key: string, viewer: { id: string; name: string | null }, value: unknown, opId: string): Promise<ViewerValue>;
+    increment(userId: string, key: string, viewer: { id: string; name: string | null }, delta: number, opId: string): Promise<ViewerValue>;
+    toggle(userId: string, key: string, viewer: { id: string; name: string | null }, opId: string): Promise<ViewerValue>;
+    clear(userId: string, key: string, viewerId: string, opId: string): Promise<void>;
+    top(userId: string, key: string, limit: number): Promise<{ viewerId: string; viewerName: string | null; value: number }[]>;
   };
 };
 

@@ -10,7 +10,7 @@ import { toast } from "sonner";
 import { addWorkflowPlayer } from "@/actions/workflows/players";
 import { requestOrFail } from "@/lib/actions/guard-request";
 import { useBuilderOptions } from "../builder-options";
-import { OptionPicker } from "./option-picker";
+import { OptionPicker } from "@/components/shared/fields/option-picker";
 import { EMPTY_TEXT, elementNotice, elementsFor, type OverlayElementInput } from "./overlay-elements";
 
 /** The picker's value for "make a new overlay for it". */

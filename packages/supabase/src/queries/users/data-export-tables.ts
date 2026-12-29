@@ -173,6 +173,8 @@ export const EXPORT_TABLES: ExportSpec[] = [
   { key: "widget_library_installs", table: "overlay_widget_library_installs", column: "user_id", owner: "user" },
   { key: "user_states", table: "user_states", column: "user_id", owner: "user" },
   { key: "user_state_definitions", table: "user_state_definitions", column: "user_id", owner: "user" },
+  { key: "viewer_states", table: "viewer_states", column: "user_id", owner: "user", orderBy: ["key", "viewer_id"] },
+  { key: "viewer_state_definitions", table: "viewer_state_definitions", column: "user_id", owner: "user", orderBy: ["key"] },
   { key: "overlay_live_changes", table: "overlay_item_live_states", column: "user_id", owner: "user", orderBy: ["item_id"] },
   { key: "stream_labels", table: "stream_labels", column: "broadcaster_id", owner: "broadcaster" },
 
@@ -209,8 +211,9 @@ export const EXPORT_TABLES: ExportSpec[] = [
     table: "user_assets",
     column: "user_id",
     owner: "user",
-    columns: "id, file_name, kind, mime_type, size_bytes, status, created_at",
+    columns: "id, file_name, kind, mime_type, size_bytes, status, created_at, folder_id",
   },
+  { key: "media_library_folders", table: "user_asset_folders", column: "user_id", owner: "user" },
   { key: "storage_usage", table: "user_storage_usage", column: "user_id", owner: "user" },
 
   // Clips, VODs and stream data
@@ -228,6 +231,7 @@ export const EXPORT_TABLES: ExportSpec[] = [
     embed: "custom_commands!commands_custom_command_id_fkey(command, message, action, created_at)",
     orderBy: ["id"],
   },
+  { key: "chat_commands", table: "chat_commands", column: "user_id", owner: "user", orderBy: ["created_at", "id"] },
   { key: "vods", table: "vods", column: "broadcaster_id", owner: "broadcaster" },
   { key: "stream_events", table: "stream_events", column: "broadcaster_id", owner: "broadcaster" },
   { key: "stream_viewer_counts", table: "stream_viewer_counts", column: "broadcaster_id", owner: "broadcaster" },
@@ -321,10 +325,12 @@ export const EXPORT_EXCLUSIONS: Record<string, string> = {
   reported_plans: "A copy of which plan runs, kept to notice a change; the plans themselves are in user_subscriptions.",
   workflow_waits: "Where a run waits for its next event, kept for minutes; the run itself is in workflow_runs.",
   obs_auto_switcher_outages: "Since when the stream is gone, kept only until it is back or stopped.",
+  chat_command_names: "Keeps every command name there once; the names themselves are in chat_commands.",
   cms_authors: "Staff author profiles for the blog, not streamer accounts; handled by hand on request.",
   banned_identities: "The sign-in ids of a banned account; same reason as banned_accounts.",
   discord_blocked_servers: "Which Discord servers staff switched the bot off for, and why; handled by hand on request.",
   discord_role_marks: "A note our bot keeps for a day about a role it just changed; the roles themselves are in discord_role_grants.",
+  user_state_op_log: "Which workflow steps already saved their value, kept for two days so a retried step counts once.",
   users: "Read on its own by exportUserData: it is the profile at the top of the file.",
   workflow_resource_refs: "An index of what a workflow's steps point at; the steps themselves are in workflow_revisions.",
 };

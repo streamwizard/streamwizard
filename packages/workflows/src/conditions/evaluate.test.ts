@@ -87,3 +87,20 @@ test("times of day compare as times, and never with a number", () => {
   expect([at("20:30", "gte", "20:00"), at("9:05", "lt", "10:00"), at("20:00", "gt", "20:00"), at("20:00", "lte", "20:00")]).toEqual([true, true, false, true]);
   expect([at("20:30", "gt", 5), at("20:30", "gt", "soon"), at("25:00", "gt", "20:00")]).toEqual([false, false, false]);
 });
+
+describe("yes or no", () => {
+  const check = (field: string, op: "eq" | "neq", value: boolean | string, scope: unknown) => evaluateCondition({ field, op, value }, scope);
+
+  test("a saved one that isn't there is a No; a missing event value still never matches", () => {
+    expect(check("state.open", "eq", false, { state: { open: null } })).toBe(true);
+    expect(check("state.open", "neq", true, { state: {} })).toBe(true);
+    expect(check("viewer.greeted", "eq", true, { viewer: {} })).toBe(false);
+    expect(check("event.isGift", "eq", false, { event: {} })).toBe(false);
+  });
+
+  test("the word matches too", () => {
+    expect(check("state.open", "eq", "Yes", { state: { open: true } })).toBe(true);
+    expect(check("state.open", "eq", "yes", { state: { open: false } })).toBe(false);
+    expect(check("state.open", "neq", "maybe", { state: { open: false } })).toBe(true);
+  });
+});

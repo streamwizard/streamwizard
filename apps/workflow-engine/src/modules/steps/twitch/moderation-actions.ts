@@ -45,7 +45,7 @@ export const shieldModeHandler = defineHandler(twitchShieldMode, async ({ config
 export const deleteMessageHandler = defineHandler(twitchDeleteMessage, async ({ scope, ctx, services }) => {
   const event = scope.event as { messageId?: unknown; user?: { id?: unknown } } | null;
   const messageId = typeof event?.messageId === "string" ? event.messageId : "";
-  if (!messageId) return { skip: "There was no chat message to delete: this only works with a chat trigger." };
+  if (!messageId) return { skip: "There was no Twitch chat message to delete." };
   if (event?.user?.id === ctx.broadcasterId) return { skip: "Your own messages aren't deleted." };
   try {
     const { moderation } = services.twitch(ctx.broadcasterId);

@@ -31,6 +31,14 @@ export class WorkflowOnLimitError extends Error {
   }
 }
 
+/** The plan doesn't allow one more workflow, on or off. */
+export class WorkflowCountLimitError extends Error {
+  constructor() {
+    super("The plan's limit of workflows is reached");
+    this.name = "WorkflowCountLimitError";
+  }
+}
+
 /** Another workflow that is on has the same slash command, or the plan's number of commands is reached. */
 export class WorkflowCommandError extends Error {
   constructor() {
@@ -44,6 +52,8 @@ export function workflowWriteError(error: { code?: string; message: string }, wh
   if (error.code === "WF409") return new WorkflowChangedError();
   if (error.code === "WF402") return new WorkflowOnLimitError();
   if (error.code === "WF412") return new WorkflowCommandError();
+  // enforce_workflow_count_cap has no code of its own.
+  if (error.message === "workflow limit reached") return new WorkflowCountLimitError();
   return new Error(`${what}: ${error.message}`);
 }
 
@@ -52,14 +62,15 @@ export function workflowWriteError(error: { code?: string; message: string }, wh
  * immutable revision, the trigger index row the bot reads, the overlay items
  * it uses, and the workflow pointing at the new version. Creates the workflow
  * when `workflowId` is null. Keeps the last 10 versions. The function checks
- * the owner itself. Throws WorkflowChangedError, WorkflowOnLimitError or
- * WorkflowCommandError.
+ * the owner itself. `becameOwn`: a ready-made one got more than it came with,
+ * so from now on it counts towards the plan. Throws WorkflowChangedError,
+ * WorkflowCountLimitError, WorkflowOnLimitError or WorkflowCommandError.
  */
 export async function saveWorkflowVersion(
   client: DBClient,
   input: {
     workflowId: string | null;
-    /** Only for a service-role client (the engine's local test script); a signed-in caller saves as themselves. */
+    /** Only for a service-role client; a signed-in caller saves as themselves. */
     userId?: string;
     name: string;
     /** Null leaves On/Off as it is (a new workflow starts off). */
@@ -73,8 +84,10 @@ export async function saveWorkflowVersion(
     listensTo: string[];
     /** The overlay items its steps use, so the overlay editor can warn before one is deleted. */
     overlayItemIds: string[];
+    /** The ready-made command a new workflow is for. It doesn't count towards the plan's number of workflows. Only for a service-role client. */
+    readyMade?: string;
   },
-): Promise<{ workflowId: string; version: number; enabled: boolean }> {
+): Promise<{ workflowId: string; version: number; enabled: boolean; becameOwn: boolean }> {
   const { data, error } = await client
     .rpc("save_workflow_version", {
       // The generated Args type says string; the function takes null for a new workflow.
@@ -92,10 +105,11 @@ export async function saveWorkflowVersion(
       p_overlay_items: input.overlayItemIds,
       ...(input.expectedVersion === null ? {} : { p_expected_version: input.expectedVersion }),
       ...(input.userId ? { p_user_id: input.userId } : {}),
+      ...(input.readyMade ? { p_ready_made: input.readyMade } : {}),
     })
     .single();
   if (error) throw workflowWriteError(error, "Couldn't save workflow");
-  return { workflowId: data.workflow_id, version: data.version, enabled: data.enabled };
+  return { workflowId: data.workflow_id, version: data.version, enabled: data.enabled, becameOwn: data.became_own };
 }
 
 /** Deletes versions past the last 10 that no busy run needs, of every workflow. Service role; returns how many. */

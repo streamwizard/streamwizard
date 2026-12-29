@@ -6,7 +6,7 @@ Stores files in Cloudflare R2, or anything else that speaks S3 (like MinIO).
 
 | Import | What it gives you |
 |---|---|
-| `@repo/storage` | `R2Storage`: upload links, reading, listing and deleting files |
+| `@repo/storage` | `R2Storage`: upload and download links, reading, listing and deleting files |
 | `@repo/storage/asset-key` | The paths of media library files: building one, the folder of an account, and reading which environment a file belongs to |
 
 ## Settings

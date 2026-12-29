@@ -1,3 +1,4 @@
+import { commandAddHandler, commandEditHandler, commandRemoveHandler } from "./command/edit";
 import { noopHandler } from "./flow/noop";
 import { playClipHandler } from "./overlay/play-clip";
 import { controlTimerHandler, setTextHandler, setVisibilityHandler } from "./overlay/change-element";
@@ -31,6 +32,8 @@ import { cancelRaidHandler, startRaidHandler } from "./twitch/raid";
 import { pollHandler } from "./twitch/poll";
 import { predictionHandler } from "./twitch/prediction";
 import { timeoutHandler } from "./twitch/timeout";
+import { channelGetHandler, channelRemoveHandler, channelUpdateHandler } from "./state/channel";
+import { viewerGetHandler, viewerRemoveHandler, viewerTopHandler, viewerUpdateHandler } from "./state/viewer";
 import type { BoundHandler } from "./types";
 
 /**
@@ -40,6 +43,13 @@ import type { BoundHandler } from "./types";
  */
 const HANDLERS: readonly BoundHandler[] = [
   noopHandler,
+  channelUpdateHandler,
+  channelRemoveHandler,
+  channelGetHandler,
+  viewerUpdateHandler,
+  viewerRemoveHandler,
+  viewerGetHandler,
+  viewerTopHandler,
   sendChatHandler,
   announcementHandler,
   shoutoutHandler,
@@ -52,6 +62,9 @@ const HANDLERS: readonly BoundHandler[] = [
   startRaidHandler,
   cancelRaidHandler,
   lookupViewerHandler,
+  commandAddHandler,
+  commandEditHandler,
+  commandRemoveHandler,
   chatModeHandler,
   shieldModeHandler,
   deleteMessageHandler,

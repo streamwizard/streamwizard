@@ -29,10 +29,14 @@ function putToPresignedUrl(
 
 const failed = (error: string) => ({ data: null, error });
 
-/** Puts a file in the media library. Gives its address and the new listing, or throws the sentence to show. */
-export async function uploadAsset(file: File, onProgress?: (percent: number) => void): Promise<{ url: string; listing: AssetListing }> {
+/** Puts a file in the media library, in a folder or at the top level. Gives its address and the new listing, or throws the sentence to show. */
+export async function uploadAsset(
+  file: File,
+  onProgress?: (percent: number) => void,
+  folderId: string | null = null,
+): Promise<{ url: string; listing: AssetListing }> {
   const mimeType = uploadMimeType(file);
-  const started = await requestOrFail(() => createAssetUpload({ fileName: file.name, mimeType, sizeBytes: file.size }), failed);
+  const started = await requestOrFail(() => createAssetUpload({ fileName: file.name, mimeType, sizeBytes: file.size, folderId }), failed);
   if (started.error || !started.data) throw new Error(started.error ?? "Failed to start the upload.");
   const { assetId, uploadUrl, url } = started.data;
 

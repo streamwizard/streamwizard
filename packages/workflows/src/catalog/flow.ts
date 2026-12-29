@@ -147,7 +147,7 @@ export const flowWaitFor = defineAction({
     { key: "name", label: "Their name", type: "string" },
     { key: "id", label: "Their Twitch id", type: "string", person: "Person who did it", hidden: true, showWhen: { key: "event", in: TWITCH_EVENTS } },
     { key: "id", label: "Their Discord id", type: "string", discordPerson: "Person who pressed it", hidden: true, showWhen: { key: "event", in: [BUTTON_EVENT] } },
-    { key: "text", label: "What they wrote", type: "string", showWhen: { key: "event", in: TWITCH_EVENTS } },
+    { key: "text", label: "What they wrote", type: "string", typed: true, showWhen: { key: "event", in: TWITCH_EVENTS } },
     { key: "button", label: "Button they pressed", type: "string", showWhen: { key: "event", in: [BUTTON_EVENT] } },
   ],
   summary: (c) => `Wait up to ${formatSeconds(c.seconds)} for ${midSentence(WAITABLE_EVENTS.find((e) => e.value === c.event)?.label ?? "it")}`,

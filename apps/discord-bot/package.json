@@ -12,6 +12,7 @@
     "deploy-commands": "doppler run --config dev_discord_bot -- bun run src/scripts/deploy-commands.ts"
   },
   "dependencies": {
+    "@repo/commands": "workspace:*",
     "@repo/discord-api": "workspace:*",
     "@repo/discord-bot-client": "workspace:*",
     "@repo/discord-message": "workspace:*",
@@ -22,7 +23,9 @@
     "@repo/storage": "workspace:*",
     "@repo/ttl-cache": "workspace:*",
     "@repo/supabase": "workspace:*",
+    "@repo/twitch-api": "workspace:*",
     "@repo/types": "workspace:*",
+    "@repo/user-state": "workspace:*",
     "@repo/work-loop": "workspace:*",
     "@repo/workflow-intake": "workspace:*",
     "@repo/workflows": "workspace:*",

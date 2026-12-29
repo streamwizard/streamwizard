@@ -93,6 +93,16 @@ export async function setUserStates(
   if (error) throw error;
 }
 
+/** Adds a key. One that's already there is left exactly as it is; false then. */
+export async function insertUserStateIfMissing(client: DBClient, userId: string, key: string, value: unknown): Promise<boolean> {
+  const { data, error } = await client
+    .from(TABLE)
+    .upsert({ user_id: userId, key, value } as never, { onConflict: "user_id,key", ignoreDuplicates: true })
+    .select("key");
+  if (error) throw error;
+  return (data ?? []).length > 0;
+}
+
 export async function deleteUserState(
   client: DBClient,
   userId: string,
@@ -119,15 +129,25 @@ export async function applyUserStateOp(
   client: DBClient,
   userId: string,
   key: string,
-  op: "get" | "set" | "increment" | "delete",
+  op: "get" | "set" | "increment" | "toggle" | "delete",
   value?: unknown,
+  opId?: string,
 ) {
   return client.rpc("apply_user_state_op" as never, {
     p_user_id: userId,
     p_key: key,
     p_op: op,
     p_value: value === undefined ? null : value,
+    // Service role only: a write with an op id that already ran changes nothing (retried workflow steps).
+    p_op_id: opId ?? null,
   } as never);
+}
+
+/** Clears op ids older than two days (the workflow engine's daily maintenance). */
+export async function purgeUserStateOpLog(client: DBClient): Promise<number> {
+  const { data, error } = await client.rpc("purge_user_state_op_log" as never);
+  if (error) throw error;
+  return (data as unknown as number) ?? 0;
 }
 
 /** Applies the 'stream' reset policy to every configured key, returning what changed. */
@@ -138,7 +158,7 @@ export async function resetStreamStates(client: DBClient, userId: string) {
 export async function selectUserStateDefinitions(client: DBClient, userId: string) {
   return client
     .from(DEFINITIONS_TABLE)
-    .select("key, reset_policy, reset_value, reset_grace_seconds")
+    .select("key, reset_policy, reset_value, reset_grace_seconds, allow_negative")
     .eq("user_id", userId);
 }
 
@@ -150,6 +170,7 @@ export async function upsertUserStateDefinition(
     reset_policy: string;
     reset_value: unknown;
     reset_grace_seconds: number;
+    allow_negative: boolean;
   },
 ) {
   return client

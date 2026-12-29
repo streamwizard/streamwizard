@@ -4,7 +4,7 @@ import { Label } from "@repo/ui";
 import { workflowTimeZone } from "@repo/workflows/definition/time-zone";
 import { useMemo } from "react";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
-import { OptionPicker } from "./option-picker";
+import { OptionPicker } from "@/components/shared/fields/option-picker";
 import { timeZoneOptions } from "./schedule-value";
 
 /** The workflow's timezone, set on its trigger. A schedule brings its own, which then counts for the whole workflow. */

@@ -11,12 +11,15 @@ import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
  */
 
 const GROUP_LABELS: Partial<Record<StepProvider, string>> = {
+  command: "Commands",
   twitch: "Twitch",
   discord: "Discord",
   // Overlay steps act on StreamWizard's own overlays; the list names the product, the category the part of it.
   overlay: "StreamWizard",
   obs: "Cloud OBS",
   camera: "Camera",
+  // They last between runs and are shared with custom widgets (catalog/state.ts).
+  state: "Saved values",
   flow: "Logic",
 };
 
@@ -40,6 +43,8 @@ const CATEGORY_ORDER = [
   "Look up",
   "Account",
   "Overlay",
+  "For your channel",
+  "For each viewer",
   "Checks and paths",
   "Timing",
   "Time",

@@ -4,7 +4,7 @@ import type { WorkflowVariable } from "@repo/workflows/definition/variables";
 import { asChoice, pickedValues, YES_NO } from "./condition-choices";
 import { toGroups } from "./condition-groups";
 import { showValue } from "./condition-value";
-import { type TemplateSegment, valueToken } from "./template-segments";
+import { type TemplateSegment, valueToken } from "@/components/shared/fields/template-segments";
 
 /** How a way to compare reads for a value: a time of day is before or after. */
 export function opLabel(op: ConditionOp, variable: WorkflowVariable | undefined): string {

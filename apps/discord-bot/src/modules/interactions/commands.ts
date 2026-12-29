@@ -3,6 +3,7 @@ import { MessageFlags } from "discord.js";
 import { reportError } from "@repo/sentry";
 import { trackCommand } from "@/lib/command-tracking";
 import { canRunCommand } from "@/lib/permissions";
+import { runSlashCommand } from "@/modules/chat-commands/answer";
 import { FEATURES } from "@/modules/features";
 import type { ServerAccess } from "@/modules/servers/access";
 import { worksIn } from "@/modules/servers/feature";
@@ -81,12 +82,12 @@ export async function runCommand(interaction: CommandInteraction, access: Server
   }
 }
 
-/** Runs a slash command that a streamer's workflow added to their server. */
-export async function runCommandOfWorkflow(interaction: ChatInputCommandInteraction): Promise<void> {
+/** Runs a slash command of the streamer: one they made for chat, or one a workflow of theirs added. */
+export async function runCommandOfStreamer(interaction: ChatInputCommandInteraction): Promise<void> {
   try {
-    await runWorkflowCommand(interaction);
+    if (!(await runSlashCommand(interaction))) await runWorkflowCommand(interaction);
   } catch (error) {
-    reportError(error, "discord-bot commands: workflow", { guildId: interaction.guildId });
+    reportError(error, "discord-bot commands: streamer", { guildId: interaction.guildId });
     await tell(interaction, TRY_AGAIN);
   }
 }

@@ -29,7 +29,8 @@ export default async function WorkflowsPage({ searchParams }: WorkflowsPageProps
     listShareStates(ctx.supabase, ctx.user.id),
   ]);
   const sharing: Record<string, ShareStatus | null> = Object.fromEntries([...shares].map(([id, state]) => [id, shareStatus(state)]));
-  const atLimit = workflows.length >= limits.max_workflows;
+  const count = workflows.filter(({ isReadyMade }) => !isReadyMade).length;
+  const atLimit = count >= limits.max_workflows;
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-8">
@@ -41,6 +42,9 @@ export default async function WorkflowsPage({ searchParams }: WorkflowsPageProps
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline" className="h-11 md:h-9">
+            <Link href="/dashboard/workflows/values">Saved values</Link>
+          </Button>
           <LibraryDialog startsOn={libraryStartsOn} atLimit={atLimit} />
           {atLimit ? (
             <Button className="h-11 md:h-9" disabled>
@@ -64,7 +68,8 @@ export default async function WorkflowsPage({ searchParams }: WorkflowsPageProps
             <div className="flex items-baseline justify-between gap-4">
               <h2 className="text-lg font-semibold">Your workflows</h2>
               <span className="text-muted-foreground text-sm tabular-nums">
-                {workflows.length} of {limits.max_workflows} used
+                {count} of {limits.max_workflows} used
+                {count < workflows.length && ", without your ready-made commands"}
               </span>
             </div>
             {atLimit && (

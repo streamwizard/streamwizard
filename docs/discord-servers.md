@@ -1,6 +1,6 @@
 # The Discord bot in streamers' servers
 
-For the team that builds, runs and supports it. Streamers who are invited can put the StreamWizard bot in their own Discord server. It posts when they go live, shares clips and recaps, gives roles to viewers from Twitch, welcomes people, keeps numbers in channel names, copies the Twitch schedule, tracks invite links, and runs tickets and temporary voice channels. Their workflows can also use it: slash commands and buttons that start something, messages, threads, forum posts, events and roles.
+For the team that builds, runs and supports it. Streamers who are invited can put the StreamWizard bot in their own Discord server. It posts when they go live, shares clips and recaps, gives roles to viewers from Twitch, welcomes people, keeps numbers in channel names, copies the Twitch schedule, tracks invite links, and runs tickets and temporary voice channels. Their workflows can also use it: slash commands and buttons that start something, messages, threads, forum posts, events and roles. The commands on their Commands page work in Twitch chat, and in their server with `!` and `/`.
 
 It's free and invite only for now.
 
@@ -231,6 +231,9 @@ Look at the workflow's history first. A line there says why it was skipped.
 | "This command isn't switched on right now." | The workflow was switched off or deleted. The command goes away by itself |
 | "This button doesn't do anything right now." | No workflow that is on starts with a button of that name, and no run waits for it |
 | Their command isn't in Discord at all | More commands on than the plan allows (the oldest ones stay), or one of the problem codes above. When no streamer has theirs: the bot runs without `REDIS_URL` |
+| `!name` works and `/name` doesn't | Workflows get the plan's commands first, and names of the bot itself are taken. The Commands page says which of the two it is |
+| Nothing from the Commands page works in Discord, in any server | The bot runs without one of its three Twitch settings ([part 3](#3-settings-in-doppler)) |
+| "Connect your Twitch account to use this." | The command needs to know who they are on Twitch, for its answer or for who may use it. With `!` the bot says it once in ten minutes |
 | Nothing after somebody got a role | A role that a workflow, a Twitch role or a role button gave starts nothing on purpose. Neither does one that was given while the bot was offline |
 
 **Two answers that aren't a bug.** Discord doesn't show the bot channels it can't see, so a setting can say "Hidden or deleted" for a channel that is still there: give the bot View Channel. And a viewer only gets a Twitch role after they linked their account.
@@ -301,6 +304,7 @@ Open [discord.com/developers/applications](https://discord.com/developers/applic
 | App | Setting | What to fill in |
 |---|---|---|
 | discord-bot | `REDIS_URL` | The same value as in rest-api. Without it the bot works, but nothing in Discord starts a workflow |
+| discord-bot | `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET`, `TOKEN_ENCRYPTION_KEY` | The same values as in streamwizard-bot. Chat commands ask Twitch things as the streamer. Without all three the bot works, but the Commands page does nothing in Discord. `TOKEN_ENCRYPTION_KEY` opens the saved Twitch logins of every streamer, so only add it where the bot itself runs |
 | workflow-engine | `DISCORD_BOT_TOKEN` | The same value as in discord-bot. Without it the Discord steps in workflows fail |
 | discord-bot | `WS_SERVER_URL` | The same value as in rest-api. Without it a new channel or role only shows when somebody comes back to the dashboard's tab |
 | discord-bot | `WS_SERVICE_SIGNING_JWK` | A new key, made with [`generate-keys.ts`](../packages/service-token/README.md#make-keys) for `discord-bot`. First release the apps, then add its public half to `WS_SERVICE_JWKS` of ws-server, and the bot's settings last: an older ws-server doesn't start with a name in that list that it doesn't know |
@@ -432,7 +436,7 @@ None of this could be tried with the real Discord and Twitch before the release:
 
 | # | Do this | You should see |
 |---|---|---|
-| 33 | Make a workflow that starts with a slash command and sends a Discord message. Switch it on | The command is in the server within a minute. Use it with the second account: the message comes, and the run is in the history |
+| 33 | Make a command that starts a new workflow, let that send a Discord message, and switch it on | The command is in the server within a minute. Use it with the second account: the message comes, and the run is in the history |
 | 34 | Give that message a button, and make a second workflow that starts with it | Pressing the button starts the second workflow once |
 | 35 | Make a workflow that gives a role, and one that starts when somebody gets that role | Give the role by hand: the second one starts. Let the first one give it: the second one doesn't |
 | 36 | Make a workflow with a Discord forum post and an event | A new post in the forum with its tags, and an event with the right time |
@@ -456,7 +460,7 @@ None of this could be tried with the real Discord and Twitch before the release:
 
 ### 9. Later
 
-- [ ] Discord wants to review an app that uses these two intents once more than 10,000 different people can see it, over all its servers together. The owner of the app then gets 90 days to apply, and does it again every year. Write down now what we use them for: Server Members for welcome, roles and invites, Message Content for saving tickets.
+- [ ] Discord wants to review an app that uses these two intents once more than 10,000 different people can see it, over all its servers together. The owner of the app then gets 90 days to apply, and does it again every year. Write down now what we use them for: Server Members for welcome, roles and invites, Message Content for saving tickets and for the chat commands (`!name`) of the streamer. For those the bot only looks at the first word of a message, and saves nothing of it.
 
 ## Going back
 

@@ -9,7 +9,7 @@ import type { NeutralEvent, NeutralEventType } from "../events/types";
  * imports. What a step *does* lives in the engine's handler for the same type.
  */
 
-export type StepProvider = "twitch" | "overlay" | "obs" | "camera" | "discord" | "flow";
+export type StepProvider = "twitch" | "overlay" | "obs" | "camera" | "discord" | "flow" | "state" | "command";
 /**
  * The products a step can need, with the name the streamer knows them by. It
  * is read after "comes with" and "needs". Nobody can buy the Discord bot: an
@@ -53,13 +53,18 @@ export type FieldInput =
   | "discord_ping" // who a Discord message pings (catalog/discord-fields.ts `readPing`)
   | "discord_buttons" // the buttons under a Discord message (catalog/discord-fields.ts)
   | "schedule" // "On a schedule": days, time and timezone in one value (schedule/schedule.ts)
-  | "choices"; // a short list of plain-text answers (poll choices, prediction outcomes); FieldDef min/max is the count
+  | "choices" // a short list of plain-text answers (poll choices, prediction outcomes); FieldDef min/max is the count
+  | "state_key" // one of the streamer's channel values (user_states), or a new name (catalog/state.ts)
+  | "viewer_state_key"; // one of the viewer values the streamer defined (viewer_state_definitions)
 
 /** Counts only while another setting has one of these values. */
 export type ShowWhen = { key: string; in: readonly string[] };
 
-/** One choice of a "select" field. `product`: it only works with this product, like the step's own `requires`. */
-export type FieldOption = { value: string; label: string; product?: StepProduct };
+/**
+ * One choice of a "select" field. `product`: it only works with this product, like the step's own `requires`.
+ * `forKind`: only offered while the step's saved value is one of these kinds (fieldFor in catalog/state.ts).
+ */
+export type FieldOption = { value: string; label: string; product?: StepProduct; forKind?: readonly OutputDef["type"][] };
 
 export type FieldDef = {
   key: string;
@@ -82,6 +87,16 @@ export type FieldDef = {
   twitchLookup?: "channel" | "category";
   /** A role the bot puts on or takes off, so the picker only offers the ones it may (whyRoleNotAllowed). Without it any role will do. */
   assignable?: boolean;
+  /** A template field that needs one number: a number box, or one value that gives it. `min` is how low the box's minus button goes. */
+  oneNumber?: boolean;
+  /** `oneNumber` while the step's saved value is a number, and free text otherwise (fieldFor in catalog/state.ts). */
+  numberForNumbers?: boolean;
+  /** A person picker that, left empty, means the person who starts the workflow (startingPerson), shown by who they are ("The raider"). */
+  emptyIsStarter?: boolean;
+  /** A saved value picker that can make a new value too (steps that write one). */
+  canCreate?: boolean;
+  /** A saved value picker that lists only numbers (a leaderboard). */
+  onlyNumbers?: boolean;
   /** Lowest and highest value a number or duration field accepts. */
   min?: number;
   max?: number;
@@ -89,6 +104,8 @@ export type FieldDef = {
   showWhen?: ShowWhen;
   /** Filled in once the step knows its own outputs, so its text can use them too: the caption of a clip has the clip's title. The handler does that. */
   ownValues?: boolean;
+  /** A setting something else took over: shown only in workflows that still have it, so those keep working. */
+  onlyIfSet?: true;
   /** Settings that belong to what is picked here (the tags of a forum): the builder empties them when this one changes. */
   clears?: readonly string[];
 };
@@ -102,8 +119,9 @@ export function fieldDefault(step: Pick<StepDef, "config"> | undefined, key: str
   return parsed?.success ? parsed.data : undefined;
 }
 
-/** Whether a field (or an output) counts with these settings: without `showWhen` always. A setting left unset counts as its default. */
-export function isFieldShown(field: { showWhen?: ShowWhen }, config: Record<string, unknown>, step?: Pick<StepDef, "config">): boolean {
+/** Whether a field (or an output) counts with these settings: without `showWhen` or `onlyIfSet` always. A setting left unset counts as its default. */
+export function isFieldShown(field: { key: string; showWhen?: ShowWhen; onlyIfSet?: true }, config: Record<string, unknown>, step?: Pick<StepDef, "config">): boolean {
+  if (field.onlyIfSet && config[field.key] === undefined) return false;
   if (!field.showWhen) return true;
   const { key } = field.showWhen;
   return field.showWhen.in.includes(String(config[key] ?? fieldDefault(step, key) ?? ""));
@@ -127,6 +145,8 @@ export type OutputDef = {
   discordChannel?: string;
   /** The id of a Discord message the workflow sent itself, for "discord_message" fields. */
   discordMessage?: true;
+  /** Somebody's name that stands on its own, without an id next to it: a shared check doesn't say who it compares with. */
+  namesPerson?: true;
   /** Names something of the streamer's own account (their server, a channel, a role): a shared check doesn't say what it compares with. */
   ownAccount?: true;
   /**
@@ -135,6 +155,8 @@ export type OutputDef = {
    * in templates and conditions, so workflows that use it keep working.
    */
   hidden?: boolean;
+  /** Text a viewer typed, which may be a number ("!setdeaths 12"), so number boxes offer it too. */
+  typed?: boolean;
   /** A fixed set of values ("1", "2", "3" for a tier): pickers show a dropdown instead of a text box. */
   options?: readonly { value: string; label: string }[];
   /** A text that is a time of day ("20:00"): checks can ask whether it's before or after another. */
@@ -161,13 +183,14 @@ type StepBase<C extends z.ZodType> = {
   whenText?(config: z.infer<C>): string | undefined;
   /** Only works when one of these events started the run ("Delete the chat message"). */
   onlyWith?: readonly NeutralEventType[];
-  /** Not offered in the picker (internal and test steps). */
+  /** Not offered in the picker: internal and test steps, and ones that have a better replacement. */
   hidden?: boolean;
   /** The settings a new step starts with, when its branches depend on them ("Choose a path" starts with one path). */
   initialConfig?: Record<string, unknown>;
   /**
-   * The ways out of a step that branches by its settings, in canvas order. Reads
-   * the raw stored config, which may be half filled in. Without it: `next`, or
+   * The ways out of a step that branches by its settings or by how it went, in
+   * canvas order: for an action the one where it worked first, and its handler
+   * says which (`way`). Reads the raw stored config, which may be half filled in. Without it: `next`, or
    * Yes and No for a condition (graph.ts `branchesOf`).
    */
   branches?(config: Record<string, unknown>): readonly StepBranch[];
@@ -211,6 +234,11 @@ export type StepDef = TriggerDef | ConditionDef | ActionDef;
 export function outputsOf(step: StepDef, config: Record<string, unknown>): readonly OutputDef[] {
   if (step.kind === "condition") return [];
   return (step.outputs ?? []).filter((output) => isFieldShown(output, config, step));
+}
+
+/** A step's settings as they apply to this config: without the ones another setting hides. */
+export function visibleFields(step: Pick<StepDef, "fields" | "config">, config: Record<string, unknown>): FieldDef[] {
+  return step.fields.filter((field) => isFieldShown(field, config, step));
 }
 
 export function defineTrigger<C extends z.ZodType>(def: TriggerDef<C>): TriggerDef<C> {

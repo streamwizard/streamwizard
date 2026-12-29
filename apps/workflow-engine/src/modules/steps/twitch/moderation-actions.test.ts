@@ -19,7 +19,7 @@ describe("moderation steps", () => {
     const chat = { event: twitchChatMessage.sample.data, steps: {} };
     await deleteMessageHandler.run({ config: {}, scope: chat, ctx, services });
     expect(deleted).toEqual(["sample-message"]);
-    expect(await deleteMessageHandler.run({ config: {}, scope, ctx, services })).toMatchObject({ skip: expect.stringContaining("chat trigger") });
+    expect(await deleteMessageHandler.run({ config: {}, scope, ctx, services })).toMatchObject({ skip: "There was no Twitch chat message to delete." });
     const own = { event: { ...twitchChatMessage.sample.data, user: { id: BROADCASTER, login: "me", name: "Me" } }, steps: {} };
     expect(await deleteMessageHandler.run({ config: {}, scope: own, ctx, services })).toEqual({ skip: "Your own messages aren't deleted." });
   });

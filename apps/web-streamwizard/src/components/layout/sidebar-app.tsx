@@ -16,7 +16,7 @@ import { discordInviteLink, docsLink } from "@/lib/constant";
 import type { SidebarServer } from "@/lib/discord/pages";
 import type { Database } from "@repo/supabase/types/supabase";
 import { User } from "@supabase/supabase-js";
-import { BarChart2, BookOpen, Cloud, FileVideoCamera, FolderOpen, Layers, Radio, Workflow } from "lucide-react";
+import { BarChart2, BookOpen, Cloud, FileVideoCamera, FolderOpen, Hash, Layers, MessageSquareText, Radio, Workflow } from "lucide-react";
 import { StreamWizardLogo } from "@/components/shared/streamwizard-logo";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -24,7 +24,6 @@ import { FaDiscord } from "react-icons/fa";
 import { Separator } from "@repo/ui";
 import { DashboardUserNav } from "./dashboard-user-nav";
 import SidebarClips from "./sidebar-clips";
-import SidebarCommands from "./sidebar-commands";
 import { SidebarDiscord } from "./sidebar-discord";
 import { useCloseMobileSidebar } from "./use-close-mobile-sidebar";
 
@@ -161,10 +160,26 @@ export function AppSidebar({
           <SidebarGroupContent>
             <SidebarMenu>
               <SidebarMenuItem>
-                <SidebarMenuButton asChild isActive={pathname.startsWith("/dashboard/workflows")}>
+                <SidebarMenuButton asChild isActive={pathname.startsWith("/dashboard/commands")}>
+                  <Link data-record="true" href="/dashboard/commands" onClick={closeMobile}>
+                    <MessageSquareText className="mr-2 h-4 w-4" />
+                    Commands
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={pathname.startsWith("/dashboard/workflows") && !pathname.startsWith("/dashboard/workflows/values")}>
                   <Link data-record="true" href="/dashboard/workflows" onClick={closeMobile}>
                     <Workflow className="mr-2 h-4 w-4" />
                     Workflows
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={pathname.startsWith("/dashboard/workflows/values")}>
+                  <Link data-record="true" href="/dashboard/workflows/values" onClick={closeMobile}>
+                    <Hash className="mr-2 h-4 w-4" />
+                    Saved values
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>
@@ -172,13 +187,6 @@ export function AppSidebar({
           </SidebarGroupContent>
         </SidebarGroup>
         {showsDiscordBot && <SidebarDiscord servers={discordServers} />}
-        <SidebarGroup>
-          <SidebarGroupLabel data-record="true">Commands</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarCommands />
-          </SidebarGroupContent>
-        </SidebarGroup>
-
       </SidebarContent>
       <SidebarFooter>
         <SidebarFooter>

@@ -1,10 +1,9 @@
 import { z } from "zod";
 
 /**
- * "Who can use this?" on the chat command / chat message trigger. Picked as
- * tick boxes in the builder; checked by the engine with the chat badges
- * first and a Helix lookup only when a badge can't decide (follow age, exact
- * sub tier).
+ * "Who can use this?" on the chat command / chat message trigger. Commands
+ * use the same rule and the same check. The chat badges decide first, with a
+ * Helix lookup only when a badge can't (follow age, exact sub tier, editors).
  */
 
 export const AUDIENCE_ROLES = [
@@ -14,6 +13,7 @@ export const AUDIENCE_ROLES = [
   "vip",
   "moderator",
   "lead_moderator",
+  "editor",
   "broadcaster",
   "founder",
   "artist",
@@ -27,6 +27,7 @@ export const AUDIENCE_ROLE_LABELS: Record<AudienceRole, string> = {
   vip: "VIPs",
   moderator: "Moderators",
   lead_moderator: "Lead moderators",
+  editor: "Editors",
   broadcaster: "You (the broadcaster)",
   founder: "Founders",
   artist: "Artists",
@@ -41,7 +42,7 @@ export const ListedUserSchema = z.object({
 });
 
 export const AudienceSchema = z.object({
-  roles: z.array(z.enum(AUDIENCE_ROLES)).min(1, "Tick who can use this. Everyone is fine too.").max(AUDIENCE_ROLES.length).default(["everyone"]),
+  roles: z.array(z.enum(AUDIENCE_ROLES)).min(1, "Pick who can use this. Everyone is fine too.").max(AUDIENCE_ROLES.length).default(["everyone"]),
   /** Subscribers only from this tier up ("1" = any tier). */
   minSubTier: z.enum(["1", "2", "3"]).default("1"),
   /** Subscribers only after this many months. 0 = any. */

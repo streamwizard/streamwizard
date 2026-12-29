@@ -135,7 +135,7 @@ describe("a change gets the server ready", () => {
     outage.of = null;
     for (const id of [server, other]) await fromDiscord("GUILD_MEMBER_UPDATE", bot.memberPayload(id, bot.MEMBER_ID, { roles: [bot.idsIn(id).memberRole] }));
     await bot.settle();
-    expect(events().map(({ data }) => "server" in data && data.server.id)).toEqual([other]);
+    expect(events().map(({ data }) => "server" in data && data.server?.id)).toEqual([other]);
     expect(await changes()).toEqual([server]);
   });
 

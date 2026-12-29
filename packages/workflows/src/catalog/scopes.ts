@@ -1,4 +1,6 @@
 import { TWITCH_SCOPE_SETS, type TwitchScope, type TwitchScopeFeature } from "@repo/schemas/twitch-scopes";
+import { AudienceSchema } from "../audience/schema";
+import { ROLE_SCOPES, unseenRoles } from "../audience/scopes";
 import type { WorkflowDefinition } from "../definition/schema";
 import { getStep } from "./registry";
 
@@ -27,9 +29,20 @@ export function missingScopesForStep(type: string, granted: readonly string[] | 
   return requiredScopesForStep(type).filter((scope) => !have.has(scope) && !(granted == null && base.has(scope)));
 }
 
+type ScopeNode = Pick<WorkflowDefinition["nodes"][number], "type" | "config">;
+
+/** The same, with what its settings ask: "Editors" in who can use it needs a permission of its own. */
+export function missingScopesForNode({ type, config }: ScopeNode, granted: readonly string[] | null | undefined): TwitchScope[] {
+  const roles = (getStep(type)?.fields ?? []).flatMap(({ key, input }) => {
+    const audience = input === "audience" ? AudienceSchema.safeParse(config[key] ?? {}) : null;
+    return audience?.data?.roles ?? [];
+  });
+  return [...missingScopesForStep(type, granted), ...unseenRoles(roles, "chat", granted).map((role) => ROLE_SCOPES[role][0])];
+}
+
 /** Node ids of steps whose scopes the token lacks. */
 export function nodesMissingScopes(def: WorkflowDefinition, granted: readonly string[] | null | undefined): string[] {
-  return def.nodes.filter((node) => missingScopesForStep(node.type, granted).length > 0).map((node) => node.id);
+  return def.nodes.filter((node) => missingScopesForNode(node, granted).length > 0).map((node) => node.id);
 }
 
 /**

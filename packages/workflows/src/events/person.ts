@@ -20,6 +20,7 @@ export function eventPerson(event: NeutralEvent): { id: string; name: string } |
     case "stream.automod_hold":
     case "stream.unban_request":
     case "discord.account_linked":
+    case "command.used":
       return event.data.user;
     default:
       return null;
@@ -35,6 +36,7 @@ export function eventMember(event: NeutralEvent): { id: string; name: string } |
     case "discord.role_gained":
     case "discord.role_lost":
     case "discord.account_linked":
+    case "command.used":
       return event.data.member;
     default:
       return null;
@@ -53,6 +55,7 @@ export function eventText(event: NeutralEvent): string {
     case "stream.automod_hold":
     case "stream.unban_request":
     case "discord.command_used":
+    case "command.used":
       return event.data.text;
     case "stream.redemption":
       return event.data.input;
@@ -62,4 +65,11 @@ export function eventText(event: NeutralEvent): string {
     default:
       return "";
   }
+}
+
+/** The message in Twitch chat behind an event, typed as itself or as a command. What the streamer's own steps say in chat comes back as one. */
+export function eventChatMessage(event: NeutralEvent): { id: string; chatterId: string } | null {
+  if (event.type === "stream.chat_message") return { id: event.data.messageId, chatterId: event.data.user.id };
+  if (event.type !== "command.used" || !event.data.messageId || !event.data.user) return null;
+  return { id: event.data.messageId, chatterId: event.data.user.id };
 }

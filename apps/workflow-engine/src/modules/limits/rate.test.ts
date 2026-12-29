@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { sentChatKey } from "@repo/workflows/sent-chat";
+import { commandUsed } from "@repo/workflows/catalog/command";
+import { triggersForEvent } from "@repo/workflows/catalog/registry";
+import type { NeutralEventType } from "@repo/workflows/events/types";
 import { createRateLimits, type RunBudget, runBudget } from "./rate";
 import { memoryStore } from "./test-kit";
 
@@ -28,9 +31,12 @@ describe("rate limits", () => {
     expect(await used("discord")).toBe(30);
     expect(await used("events")).toBe(30);
 
-    expect(["stream.chat_message", "stream.automod_hold"].map((type) => runBudget(type as "stream.chat_message"))).toEqual(["chat", "chat"]);
-    expect(["stream.raid", "stream.subscribe", "stream.redemption"].map((type) => runBudget(type as "stream.raid"))).toEqual(["events", "events", "events"]);
-    expect((["discord.command_used", "discord.button_clicked", "discord.member_joined"] as const).map(runBudget)).toEqual(["discord", "discord", "discord"]);
+    const budgets = (types: NeutralEventType[]) => types.map((type) => runBudget(triggersForEvent(type)[0]!.sample));
+    expect(budgets(["stream.chat_message", "stream.automod_hold", "command.used"])).toEqual(["chat", "chat", "chat"]);
+    expect(budgets(["stream.raid", "stream.subscribe", "stream.redemption"])).toEqual(["events", "events", "events"]);
+    expect(budgets(["discord.command_used", "discord.button_clicked", "discord.member_joined"])).toEqual(["discord", "discord", "discord"]);
+    if (commandUsed.sample.type !== "command.used") throw new Error("expected a command");
+    expect(runBudget({ ...commandUsed.sample, data: { ...commandUsed.sample.data, platform: "discord" } })).toBe("discord");
   });
 
   test("a retry of the same run isn't counted again, and passes when the minute has filled up since", async () => {

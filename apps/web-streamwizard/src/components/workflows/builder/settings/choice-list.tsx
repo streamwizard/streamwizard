@@ -5,7 +5,7 @@ import type { WorkflowVariable } from "@repo/workflows/definition/variables";
 import { Badge } from "@repo/ui";
 import { X } from "lucide-react";
 import { asChoice, pickedValues } from "./condition-choices";
-import { OptionPicker } from "./option-picker";
+import { OptionPicker } from "@/components/shared/fields/option-picker";
 
 type ChoiceListProps = {
   value: ConditionLeaf["value"];

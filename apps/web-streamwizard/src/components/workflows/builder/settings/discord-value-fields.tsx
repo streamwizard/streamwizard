@@ -5,7 +5,7 @@ import { readPing } from "@repo/workflows/catalog/discord-fields";
 import { isSnowflake } from "@repo/schemas/ids";
 import { useState } from "react";
 import { asOption, DiscordListField, LOST_VALUE, Notice, useWorkflowValues } from "./discord-pickers";
-import { OptionPicker, type PickerOption } from "./option-picker";
+import { OptionPicker, type PickerOption } from "@/components/shared/fields/option-picker";
 
 interface ValueFieldProps {
   id: string;

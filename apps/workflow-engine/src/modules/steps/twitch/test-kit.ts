@@ -1,6 +1,7 @@
 import type { TwitchApi } from "@repo/twitch-api";
 import { twitchRaid } from "@repo/workflows/catalog/twitch";
 import type { StepContext, StepServices } from "../types";
+import { fakeState } from "../state/fake-state";
 
 /** Shared setup for the Twitch step tests: a context, a raid scope and a fake Twitch client. */
 
@@ -18,7 +19,7 @@ export const ctx: StepContext = {
   test: false,
   chainDepth: 0,
   chatterId: null,
-  starterId: null,
+  person: null,
   eventServerId: null,
 };
 
@@ -52,5 +53,11 @@ export function servicesWith(twitch: Record<string, unknown>): StepServices {
     discord: null,
     obs: async () => [],
     overlay: { playerScene: async () => "scene", send: async () => "delivered", change: async () => "ok" },
+    state: fakeState().state,
+    editCommands: {
+      add: async (_user, name) => ({ outcome: "done", name, message: "" }),
+      edit: async (_user, name) => ({ outcome: "done", name, message: "" }),
+      remove: async (_user, name) => ({ outcome: "done", name, message: "" }),
+    },
   };
 }

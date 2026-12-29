@@ -19,7 +19,7 @@ export const selectReadyAssets = withMetrics(
   async (client: DBClient, userId: string) =>
     client
       .from("user_assets")
-      .select("id, key, file_name, mime_type, size_bytes, kind, created_at")
+      .select("id, key, file_name, mime_type, size_bytes, kind, created_at, folder_id")
       .eq("user_id", userId)
       .eq("status", "ready")
       .order("created_at", { ascending: false }),

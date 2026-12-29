@@ -1,12 +1,13 @@
 import { fitsTrigger, getStep, productsFor, triggerNeeded } from "../catalog/registry";
-import { type FieldInput, isFieldShown, STEP_PRODUCTS, type StepDef, type TriggerDef } from "../catalog/types";
+import { type FieldInput, STEP_PRODUCTS, type StepDef, type TriggerDef, visibleFields } from "../catalog/types";
 import { conditionFields, conditionLeaves, type Condition, isFinishedCheck } from "../conditions/evaluate";
 import { templatePaths } from "../variables/resolve";
 import { discordProblems } from "./discord-checks";
+import { isStatePath } from "../variables/state-paths";
 import { branchesOf, isBranching, isCountedStep } from "./graph";
 import { type WorkflowDefinition, WorkflowDefinitionSchema } from "./schema";
 import { settingProblems } from "./setting-problems";
-import { listVariables, variablesBefore } from "./variables";
+import { listVariables, startingPerson, variablesBefore } from "./variables";
 
 /**
  * Save-time checks. The dashboard runs them for the red dots on the canvas,
@@ -23,6 +24,7 @@ export type ValidationIssueCode =
   | "wrong_trigger"
   | "invalid_config"
   | "unfinished_check"
+  | "nobody"
   | "trigger_count"
   | "bad_edge"
   | "missing_branch"
@@ -98,7 +100,7 @@ const VALUE_INPUTS: ReadonlySet<FieldInput> = new Set(["template", "user", "disc
 /** Every condition a step's settings hold: "Only if", each path of "Choose a path", and a trigger's own filter (not a panel field). */
 function conditionsIn(step: StepDef, config: Record<string, unknown>): Condition[] {
   const conditions: Condition[] = [];
-  for (const field of step.fields) {
+  for (const field of visibleFields(step, config)) {
     const value = config[field.key];
     if (field.input === "condition" && value) conditions.push(value as Condition);
     if (field.input === "paths" && Array.isArray(value)) {
@@ -110,13 +112,12 @@ function conditionsIn(step: StepDef, config: Record<string, unknown>): Condition
 }
 
 /** The values a step's settings use. `own`: in a setting that can use the step's own values too. */
-function variablesUsed(step: StepDef, config: Record<string, unknown>): { path: string; own: boolean }[] {
+export function variablesUsed(step: StepDef, config: Record<string, unknown>): { path: string; own: boolean }[] {
   const used = conditionsIn(step, config)
     .flatMap(conditionFields)
     .map((path) => ({ path, own: false }));
-  for (const field of step.fields) {
-    // What a hidden setting still holds from before does nothing, and the streamer couldn't find it to change it.
-    if (!isFieldShown(field, config, step)) continue;
+  // What a hidden setting still holds from before does nothing, and the streamer couldn't find it to change it.
+  for (const field of visibleFields(step, config)) {
     const value = config[field.key];
     const paths: string[] = [];
     if (VALUE_INPUTS.has(field.input) && typeof value === "string") paths.push(...templatePaths(value));
@@ -268,7 +269,7 @@ export function validateDefinition(raw: unknown, limits: ValidationLimits): Vali
     // A step has the values from before it; the trigger's own filter reads the event it starts on.
     const available = step.kind === "trigger" ? every.filter((v) => v.nodeId === undefined || v.nodeId === node.id) : variablesBefore(definition, node.id);
     const missing = variablesUsed(step, node.config).find(
-      ({ path, own }) => !available.some((v) => v.path === path) && !(own && every.some((v) => v.nodeId === node.id && v.path === path)),
+      ({ path, own }) => !isStatePath(path) && !available.some((v) => v.path === path) && !(own && every.some((v) => v.nodeId === node.id && v.path === path)),
     )?.path;
     if (missing === undefined) continue;
     const message = every.some((v) => v.path === missing)
@@ -293,6 +294,16 @@ export function validateDefinition(raw: unknown, limits: ValidationLimits): Vali
         message: `"${step.label}" has a check with nothing to compare with. Fill it in, or pick "is empty" or "has a value".`,
         nodeId: node.id,
       });
+    }
+  }
+
+  // Left empty it means the person who starts the workflow; without one the step would be skipped on every run.
+  if (triggerNode && !startingPerson(definition)) {
+    for (const node of nodes) {
+      const step = steps.get(node.id);
+      if (step?.fields.some((field) => field.emptyIsStarter && !node.config?.[field.key])) {
+        issues.push({ code: "nobody", message: `"${step.label}": Pick whose value this is. No viewer starts this workflow.`, nodeId: node.id });
+      }
     }
   }
 

@@ -1,5 +1,6 @@
 import { ticketsFeature } from "@/lib/tickets/feature";
 import { voiceFeature } from "@/lib/voice/feature";
+import { chatCommandsFeature } from "@/modules/chat-commands/feature";
 import { commandsFeature } from "@/modules/commands/feature";
 import { invitesFeature } from "@/modules/invites/feature";
 import { membersFeature, twitchRolesFeature } from "@/modules/members/feature";
@@ -28,5 +29,6 @@ export const FEATURES: readonly BotFeature[] = [
   membersFeature,
   twitchRolesFeature,
   workflowsFeature,
+  chatCommandsFeature,
   commandsFeature,
 ];

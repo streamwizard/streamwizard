@@ -8,6 +8,7 @@ import {
   twitchTopCheerer,
 } from "@repo/workflows/catalog/twitch-lookups";
 import { STREAMWIZARD_BOT_USER_ID } from "@repo/twitch-api";
+import { timeSince } from "@/lib/duration";
 import { defineHandler, StepError } from "../types";
 import { isNotAllowed, twitchFailure } from "./errors";
 
@@ -17,7 +18,7 @@ export function percentOf(part: number, whole: number): number {
 }
 
 export const randomChatterHandler = defineHandler(twitchRandomChatter, async ({ config, ctx, services }) => {
-  const starterId = config.skipStarter ? ctx.starterId : null;
+  const starterId = config.skipStarter ? (ctx.person?.id ?? null) : null;
   let found: Awaited<ReturnType<ReturnType<typeof services.twitch>["chat"]["getChatters"]>>;
   try {
     found = await services.twitch(ctx.broadcasterId).chat.getChatters();
@@ -31,26 +32,33 @@ export const randomChatterHandler = defineHandler(twitchRandomChatter, async ({ 
 });
 
 export const streamNowHandler = defineHandler(twitchStreamNow, async ({ ctx, services }) => {
-  let stream: Awaited<ReturnType<ReturnType<typeof services.twitch>["streams"]["getStreamWithAppToken"]>>;
+  const twitch = services.twitch(ctx.broadcasterId);
+  let stream: Awaited<ReturnType<typeof twitch.streams.getStreamWithAppToken>>;
+  let channel: Awaited<ReturnType<typeof twitch.channels.getChannelInformation>>;
   try {
-    stream = await services.twitch(ctx.broadcasterId).streams.getStreamWithAppToken(ctx.broadcasterId);
+    [stream, channel] = await Promise.all([twitch.streams.getStreamWithAppToken(ctx.broadcasterId), twitch.channels.getChannelInformation(ctx.broadcasterId)]);
   } catch (error) {
     return twitchFailure(error, "Stream lookup");
   }
-  if (!stream) return { ok: true, message: "You're offline", outputs: { live: false, viewers: 0, uptimeMinutes: 0, title: "", category: "", tags: "", language: "" } };
+  // From the channel, not the stream: that one is empty offline, and says the old title for a while after a change.
+  const info = {
+    title: channel?.title ?? "",
+    category: channel?.game_name ?? "",
+    tags: (channel?.tags ?? []).join(", "),
+    language: channel?.broadcaster_language ?? "",
+  };
+  if (!stream) return { ok: true, message: "You're offline", outputs: { live: false, viewers: 0, uptime: "", uptimeMinutes: 0, ...info } };
   const started = Date.parse(stream.started_at);
-  const uptimeMinutes = Number.isFinite(started) ? Math.max(0, Math.floor((Date.now() - started) / 60_000)) : 0;
+  const now = Date.now();
   return {
     ok: true,
     message: `Live with ${stream.viewer_count} viewers`,
     outputs: {
       live: true,
       viewers: stream.viewer_count,
-      uptimeMinutes,
-      title: stream.title,
-      category: stream.game_name,
-      tags: (stream.tags ?? []).join(", "),
-      language: stream.language,
+      uptime: Number.isFinite(started) ? timeSince(new Date(started), now) : "",
+      uptimeMinutes: Number.isFinite(started) ? Math.max(0, Math.floor((now - started) / 60_000)) : 0,
+      ...info,
     },
   };
 });

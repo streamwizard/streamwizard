@@ -9,7 +9,7 @@ import { useMemo, useState } from "react";
 import { TEST_CHANNEL, testNeedsChannel } from "@/lib/workflows/try-it-channel";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { DiscordListField, Notice } from "./settings/discord-pickers";
-import { OptionPicker } from "./settings/option-picker";
+import { OptionPicker } from "@/components/shared/fields/option-picker";
 
 /** Stands in for the streamer in the form; the server puts their real accounts in (tryItEvent). */
 const YOU = { id: "0", login: "you", name: "You" };

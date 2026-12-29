@@ -3,16 +3,15 @@ import "server-only";
 import { reportError } from "@repo/sentry";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { getDiscordLimitsForUser } from "@repo/supabase/queries/discord/servers/limits";
-import { listActiveServers } from "@repo/supabase/queries/discord/servers/servers";
 import { listWorkflows } from "@repo/supabase/queries/workflows/manage";
 import { getWorkflowTriggerForTest } from "@repo/supabase/queries/workflows/triggers";
+import { commandUsed } from "@repo/workflows/catalog/command";
 import { type AccountCommand, commandProblem } from "@repo/workflows/catalog/discord-command";
 import type { ValidatedTrigger, ValidationIssue } from "@repo/workflows/definition/validate";
-import { after } from "next/server";
 import { ActionError } from "@/lib/action-error";
 import type { AuthContext } from "@/lib/auth";
 import type { CommandUsage } from "@/lib/workflows/discord-choices";
-import { discordBot } from "@/server/discord/servers/bot";
+import { refreshServersOf } from "@/server/discord/servers/refresh";
 
 const COMMAND_TRIGGER = "discord.command_used";
 
@@ -81,13 +80,15 @@ export async function savedTrigger(ctx: AuthContext, workflowId: string): Promis
 
 /** The Discord server something has to happen in to start a workflow, "" for each of the streamer's, or null when nothing in Discord starts it. */
 function serverOf({ type, config }: StoredTrigger): string | null {
+  // A command of the Commands page is there in every server, for as long as its workflow is on.
+  if (type === commandUsed.type) return "";
   if (!type?.startsWith("discord.")) return null;
   const { serverId } = (config ?? {}) as Record<string, unknown>;
   return typeof serverId === "string" ? serverId : "";
 }
 
 /**
- * Tells the bot that a workflow was saved, switched or deleted that a slash
+ * Tells the bot that a workflow was saved, switched or deleted that a
  * command, a button, a new member or something else in Discord starts. Give the
  * trigger from before the change too: a new command name takes the old one away.
  * The change is saved already and the bot looks by itself every minute, so
@@ -96,13 +97,5 @@ function serverOf({ type, config }: StoredTrigger): string | null {
 export function refreshDiscordTriggers(userId: string, triggers: readonly StoredTrigger[]): void {
   const places = triggers.map(serverOf).filter((place) => place !== null);
   if (places.length === 0) return;
-  after(async () => {
-    try {
-      const servers = (await listActiveServers(supabaseAdmin, { userId })).map(({ server }) => server.guild_id);
-      const changed = servers.filter((id) => places.includes("") || places.includes(id));
-      await Promise.all(changed.map((id) => discordBot.refreshServer(id)));
-    } catch (error) {
-      reportError(error, "workflows.refresh-discord-triggers", { userId });
-    }
-  });
+  refreshServersOf(userId, "workflows.refresh-discord-triggers", (id) => places.includes("") || places.includes(id));
 }

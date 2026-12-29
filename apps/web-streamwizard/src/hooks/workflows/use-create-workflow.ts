@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { useActionTransition } from "@/hooks/use-action-transition";
 import { requestOrFail } from "@/lib/actions/guard-request";
 
-type MakeWorkflow = () => Promise<{ data: { workflowId: string } | null; error: string | null }>;
+type MakeWorkflow = () => Promise<{ data: { workflowId: string; noCommand?: string | null } | null; error: string | null }>;
 
 /** Makes a workflow and opens it in the builder. `creating` is the key of the one being made, so its button can say so. */
 export function useCreateWorkflow() {
@@ -26,6 +26,7 @@ export function useCreateWorkflow() {
         toast.error(error ?? "Couldn't make that workflow. Try again in a minute.");
         return;
       }
+      if (data.noCommand) toast.warning("Your workflow has no command yet", { description: data.noCommand });
       router.push(`/dashboard/workflows/${data.workflowId}`);
     });
   }

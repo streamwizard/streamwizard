@@ -4,7 +4,7 @@ import { Button, Input, Label } from "@repo/ui";
 import { BUTTON_NAME_MAX, DISCORD_BUTTON_STYLES, type DiscordButton } from "@repo/workflows/catalog/discord-fields";
 import { Plus, X } from "lucide-react";
 import { newButton, readButtons } from "./discord-buttons-value";
-import { OptionPicker } from "./option-picker";
+import { OptionPicker } from "@/components/shared/fields/option-picker";
 import { TemplateField } from "./template-field";
 
 /** What Discord makes of each style, by its color. */

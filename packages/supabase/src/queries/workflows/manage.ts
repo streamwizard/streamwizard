@@ -15,6 +15,8 @@ export type WorkflowListItem = {
   id: string;
   name: string;
   enabled: boolean;
+  /** Made for a ready-made command, so it doesn't count towards the plan's number of workflows. */
+  isReadyMade: boolean;
   /** It was switched off because the plan allows fewer. */
   offByPlan: boolean;
   updatedAt: string;
@@ -27,7 +29,7 @@ export type WorkflowListItem = {
 export async function listWorkflows(client: DBClient, userId: string): Promise<WorkflowListItem[]> {
   const { data, error } = await client
     .from("workflows")
-    .select("id, name, enabled, off_reason, updated_at, workflow_triggers(trigger_type, config), workflow_runs(status, started_at)")
+    .select("id, name, enabled, ready_made, off_reason, updated_at, workflow_triggers(trigger_type, config), workflow_runs(status, started_at)")
     .eq("user_id", userId)
     .eq("workflow_runs.is_test", false)
     .order("started_at", { referencedTable: "workflow_runs", ascending: false })
@@ -42,6 +44,7 @@ export async function listWorkflows(client: DBClient, userId: string): Promise<W
       id: row.id,
       name: row.name,
       enabled: row.enabled,
+      isReadyMade: row.ready_made !== null,
       offByPlan: row.off_reason === "plan_limit",
       updatedAt: row.updated_at,
       triggerType: trigger?.trigger_type ?? null,
@@ -51,10 +54,35 @@ export async function listWorkflows(client: DBClient, userId: string): Promise<W
   });
 }
 
+/** The ones that count towards the plan: without those of ready-made commands. */
 export async function countWorkflows(client: DBClient, userId: string): Promise<number> {
-  const { count, error } = await client.from("workflows").select("id", { count: "exact", head: true }).eq("user_id", userId);
+  const { count, error } = await client.from("workflows").select("id", { count: "exact", head: true }).eq("user_id", userId).is("ready_made", null);
   if (error) throw new Error(`Couldn't count workflows: ${error.message}`);
   return count ?? 0;
+}
+
+/** The id of the workflow of a ready-made command. Null when it isn't made yet. */
+export async function getReadyMadeWorkflow(client: DBClient, userId: string, readyMade: string): Promise<string | null> {
+  const { data, error } = await client
+    .from("workflows")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("ready_made", readyMade)
+    .maybeSingle();
+  if (error) throw new Error(`Couldn't load the workflow of a ready-made command: ${error.message}`);
+  return data?.id ?? null;
+}
+
+/** Every workflow of the user with its live definition, by name. Raw jsonb: parse it with `readDefinition`. */
+export async function listWorkflowDefinitions(client: DBClient, userId: string): Promise<{ id: string; name: string; enabled: boolean; definition: unknown }[]> {
+  const { data, error } = await client
+    .from("workflows")
+    .select("id, name, enabled, live:workflow_revisions!workflows_current_revision_fkey(definition)")
+    .eq("user_id", userId)
+    .order("name", { ascending: true })
+    .limit(200);
+  if (error) throw new Error(`Couldn't load the steps of the workflows: ${error.message}`);
+  return data.map((row) => ({ id: row.id, name: row.name, enabled: row.enabled, definition: row.live?.definition ?? null }));
 }
 
 /** A workflow with the definition of its live version, for the editor. */
@@ -64,18 +92,21 @@ export type WorkflowForEdit = {
   enabled: boolean;
   version: number | null;
   definition: unknown;
+  /** The step types a ready-made one came with. Null for one of their own. */
+  readyMadeSteps: string[] | null;
 };
 
 export async function getWorkflowForEdit(client: DBClient, userId: string, workflowId: string): Promise<WorkflowForEdit | null> {
   const { data, error } = await client
     .from("workflows")
-    .select("id, name, enabled, current_version")
+    .select("id, name, enabled, current_version, ready_made_steps")
     .eq("id", workflowId)
     .eq("user_id", userId)
     .maybeSingle();
   if (error) throw new Error(`Couldn't load workflow: ${error.message}`);
   if (!data) return null;
-  if (data.current_version === null) return { id: data.id, name: data.name, enabled: data.enabled, version: null, definition: null };
+  const workflow = { id: data.id, name: data.name, enabled: data.enabled, version: data.current_version, readyMadeSteps: data.ready_made_steps };
+  if (data.current_version === null) return { ...workflow, definition: null };
 
   const revision = await client
     .from("workflow_revisions")
@@ -84,7 +115,7 @@ export async function getWorkflowForEdit(client: DBClient, userId: string, workf
     .eq("version", data.current_version)
     .maybeSingle();
   if (revision.error) throw new Error(`Couldn't load workflow version: ${revision.error.message}`);
-  return { id: data.id, name: data.name, enabled: data.enabled, version: data.current_version, definition: revision.data?.definition ?? null };
+  return { ...workflow, definition: revision.data?.definition ?? null };
 }
 
 /** Turns a workflow on or off. Returns false when it isn't the user's; throws WorkflowOnLimitError when the plan is full, WorkflowCommandError when its slash command has no room. */

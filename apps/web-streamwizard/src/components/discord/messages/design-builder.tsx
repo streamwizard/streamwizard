@@ -5,12 +5,23 @@ import { type BuiltMessage, type ElementPreset, parseBuiltMessage, type Variable
 import { MessageBuilder } from "@repo/ui/message-builder";
 import { getBuilderThemes } from "@repo/ui/message-builder-themes";
 import { DISCORD_BOT } from "@/components/discord/parts/components-preview";
-import { PictureDialog, type PictureRequest } from "@/components/discord/messages/picture-dialog";
+import { AssetPickerDialog } from "@/components/shared/media/asset-picker-dialog";
+import { checkPicture } from "@/lib/discord/messages/pictures";
 import { MESSAGE_PARTS } from "@/lib/discord/messages/starting-points";
+import type { AssetKind } from "@/lib/media/asset-mime";
 import { uploadAsset } from "@/lib/media/upload-asset";
 
 /** The bot can't write on a picture that moves, so those stay out. */
 const THEMES = getBuilderThemes().filter(({ animated }) => !animated);
+
+const PICTURES: AssetKind[] = ["image"];
+
+interface PictureRequest {
+  /** Makes an upload the size and shape it is shown in. Throws the sentence to show when it can't be used. */
+  prepare(file: File): Promise<File>;
+  /** Gets the address of the picture, or null when they changed their mind. Only the first answer counts. */
+  done(url: string | null): void;
+}
 
 export interface DesignBuilderProps {
   /** Whether they can use their own pictures here. */
@@ -51,7 +62,19 @@ export function DesignBuilder({ uploads, onChange, presets = MESSAGE_PARTS, ...b
         onPickImage={uploads ? (prepare) => new Promise((done) => setRequest({ prepare, done })) : undefined}
         bot={DISCORD_BOT}
       />
-      <PictureDialog request={request} onClose={() => setRequest(null)} />
+      <AssetPickerDialog
+        open={request !== null}
+        onOpenChange={(open) => {
+          if (open) return;
+          request?.done(null);
+          setRequest(null);
+        }}
+        title="Choose a picture"
+        kindFilter={PICTURES}
+        prepare={request?.prepare}
+        check={checkPicture}
+        onSelect={(picture) => request?.done(picture.url)}
+      />
     </>
   );
 }

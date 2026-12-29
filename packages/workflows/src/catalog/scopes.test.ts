@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { thankRaiders } from "../templates/templates";
-import { missingScopesForStep, nodesMissingScopes, scopeSetsFor } from "./scopes";
+import { missingScopesForNode, missingScopesForStep, nodesMissingScopes, scopeSetsFor } from "./scopes";
 
 describe("workflow scopes", () => {
   test("missing scopes per step", () => {
@@ -12,6 +12,16 @@ describe("workflow scopes", () => {
   test("nodes that need a reconnect", () => {
     const def = thankRaiders.build({ overlayItemId: null });
     expect(nodesMissingScopes(def, ["user:write:chat"])).toEqual(["shoutout"]);
+  });
+
+  test("Editors in who can use it needs a permission, other roles have a badge", () => {
+    const chat = (roles?: string[]) => ({ type: "twitch.chat_message", config: { command: "!hi", ...(roles && { who: { roles } }) } });
+    expect(missingScopesForNode(chat(["moderator", "editor"]), [])).toEqual(["channel:read:editors"]);
+    expect(missingScopesForNode(chat(["editor"]), null)).toEqual(["channel:read:editors"]);
+    expect(missingScopesForNode(chat(["editor"]), ["channel:read:editors"])).toEqual([]);
+    expect(missingScopesForNode(chat(["moderator", "vip"]), [])).toEqual([]);
+    expect(missingScopesForNode(chat(), [])).toEqual([]);
+    expect(scopeSetsFor(["channel:read:editors"])).toEqual(["role_editors"]);
   });
 
   test("which scope set to request", () => {

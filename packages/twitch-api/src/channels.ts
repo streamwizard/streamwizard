@@ -1,4 +1,5 @@
 import { TwitchApiBaseClient } from "./base-client";
+import { listIn } from "./id-list";
 
 export interface UpdateChannelParams {
   title?: string;
@@ -146,5 +147,13 @@ export class TwitchChannelsClient extends TwitchApiBaseClient {
       params: { broadcaster_id: broadcasterId },
     });
     return response.data.data?.[0];
+  }
+
+  /** The user ids of the channel's editors, all in one page. Needs channel:read:editors. */
+  async getEditorIds(): Promise<string[]> {
+    const response = await this.clientApi().get<{ data: { user_id: string }[] }>("/channels/editors", {
+      params: { broadcaster_id: this.broadcaster_id },
+    });
+    return listIn("getEditorIds", response.data).map(({ user_id }) => user_id);
   }
 }

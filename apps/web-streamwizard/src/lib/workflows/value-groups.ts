@@ -1,7 +1,7 @@
 import { getStep } from "@repo/workflows/catalog/registry";
 import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
 import { GLOBAL_CATEGORY_LABELS, listVariables, type WorkflowVariable } from "@repo/workflows/definition/variables";
-import { joinTemplate, parseTemplate } from "@/components/workflows/builder/settings/template-segments";
+import { joinTemplate, parseTemplate } from "@/components/shared/fields/template-segments";
 import { stepSummary } from "@/components/workflows/step-summary";
 
 /**
@@ -19,7 +19,7 @@ const CATEGORY_ORDER = Object.keys(GLOBAL_CATEGORY_LABELS) as (keyof typeof GLOB
 
 export function groupVariables(variables: readonly WorkflowVariable[], definition: WorkflowDefinition): ValueGroup[] {
   // A heading reads like its card: values in the step's text show by name, not as {{ }}.
-  const labels = new Map(listVariables(definition).map((v) => [v.path, v.label]));
+  const labels = new Map([...listVariables(definition), ...variables].map((v) => [v.path, v.label]));
   const heading = (type: string, config: unknown) => {
     const text = joinTemplate(
       parseTemplate(stepSummary(type, config)).map((s) =>

@@ -88,5 +88,9 @@ export const channelInfoHandler = defineHandler(twitchChannelInfo, async ({ conf
   }
   const parts = [title && `title to "${title}"`, category && `category to ${category.name}`, (config.clearTags || tags.length > 0) && "tags"].filter(Boolean);
   const missed = categoryName && !category ? ` No Twitch category called ${categoryName}, so the category stayed.` : "";
-  return { ok: true, message: `Changed the ${parts.length > 0 ? parts.join(" and the ") : "stream info"}.${missed}` };
+  return {
+    ok: true,
+    message: `Changed the ${parts.length > 0 ? parts.join(" and the ") : "stream info"}.${missed}`,
+    outputs: { title, category: category?.name ?? "" },
+  };
 });

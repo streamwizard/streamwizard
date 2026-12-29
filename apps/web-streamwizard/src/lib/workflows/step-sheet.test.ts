@@ -9,7 +9,7 @@ const chat = { message: "hi", sendAs: "bot" };
 describe("groupSteps and filterSteps", () => {
   test("one group per provider, Logic first and the rest in catalog order", () => {
     const groups = groupSteps(actions).map((group) => group.label);
-    expect(groups).toEqual(["Logic", "Twitch", "Discord", "StreamWizard", "Cloud OBS"]);
+    expect(groups).toEqual(["Logic", "Twitch", "Discord", "StreamWizard", "Cloud OBS", "Saved values", "Commands"]);
     // What starts a workflow has no logic in it, only the schedule.
     expect(groupSteps(listSteps({ kind: "trigger" })).map((group) => group.label)[0]).toBe("Time");
   });
@@ -33,7 +33,7 @@ describe("groupSteps and filterSteps", () => {
       ["Schedule", ["discord.create_event"]],
       ["Look up", ["discord.lookup_member", "discord.lookup_twitch"]],
     ]);
-    expect(discord(listSteps({ kind: "trigger" }))?.flatMap(([, types]) => types)).toContain("discord.command_used");
+    expect(discord(listSteps({ kind: "trigger" }))?.flatMap(([, types]) => types)).toContain("discord.button_clicked");
     expect(filterSteps(actions, "discord role").map((s) => s.type)).toEqual(["discord.give_role", "discord.remove_role"]);
   });
 
@@ -57,8 +57,8 @@ test("slotLabel says where a + is", () => {
 
 test("a step says when the trigger doesn't fit it", () => {
   const note = (type: string, trigger: string) => stepNote(getStep(type)!, definitionWithTrigger(trigger));
-  expect(note("twitch.delete_message", "twitch.chat_message")).toBeNull();
-  expect(note("twitch.delete_message", "twitch.raid")).toBe('Only works when "Chat command or message" starts the workflow.');
+  for (const trigger of ["twitch.chat_message", "command.used"]) expect(note("twitch.delete_message", trigger)).toBeNull();
+  expect(note("twitch.delete_message", "twitch.raid")).toBe('Only works when "Someone uses my command" starts the workflow.');
   expect(note("twitch.raid", "twitch.chat_message")).toBeNull();
 });
 

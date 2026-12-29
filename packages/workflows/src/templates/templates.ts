@@ -1,3 +1,4 @@
+import type { Cooldown } from "../audience/schema";
 import { DEFINITION_SCHEMA_VERSION, type WorkflowDefinition } from "../definition/schema";
 
 /**
@@ -10,6 +11,11 @@ import { DEFINITION_SCHEMA_VERSION, type WorkflowDefinition } from "../definitio
 
 export type TemplateOptions = { overlayItemId: string | null };
 
+export type TemplateValue = { scope: "channel" | "viewer"; name: string; kind: "number" | "text" | "boolean" };
+
+/** The command that starts it, made on the Commands page. For Twitch chat: the streamer can switch Discord on there. */
+export type TemplateCommand = { name: string; who: "everyone" | "moderator"; cooldown: Cooldown };
+
 export type WorkflowTemplate = {
   slug: string;
   name: string;
@@ -20,6 +26,10 @@ export type WorkflowTemplate = {
   needsOverlayPlayer: boolean;
   /** True when the streamer still has to pick a file of their own, so it starts with one step to finish. */
   needsMedia?: boolean;
+  /** The saved values its steps use, made with it (one that's already there is kept). `name` must give the key the steps have. */
+  values?: readonly TemplateValue[];
+  /** Made with it when its trigger is "Someone uses my command". */
+  command?: TemplateCommand;
   build(options: TemplateOptions): WorkflowDefinition;
 };
 
@@ -162,16 +172,65 @@ export const hypeCommand: WorkflowTemplate = {
   description: "Anyone can type !hype to post a hype announcement and flash it on stream. Once every 30 seconds.",
   icon: "flame",
   needsOverlayPlayer: true,
+  command: { name: "hype", who: "everyone", cooldown: { globalSeconds: 30, userSeconds: 0 } },
   build: (o) => ({
     schemaVersion: DEFINITION_SCHEMA_VERSION,
     nodes: [
-      { id: "trigger", type: "twitch.chat_message", config: { command: "!hype", cooldown: { globalSeconds: 30, userSeconds: 0 } } },
-      { id: "announce", type: "twitch.announcement", config: { message: "HYPE! {{ event.user.name }} got the hype going!" } },
+      { id: "trigger", type: "command.used", config: {} },
+      { id: "announce", type: "twitch.announcement", config: { message: "HYPE! {{ event.name }} got the hype going!" } },
       { id: "show", type: "overlay.show_message", config: { ...player(o), text: "HYPE!", seconds: 5 } },
     ],
     edges: [
       { from: "trigger", to: "announce", kind: "next" },
       { from: "announce", to: "show", kind: "next" },
+    ],
+  }),
+};
+
+export const deathCounter: WorkflowTemplate = {
+  slug: "death-counter",
+  name: "Death counter",
+  description: "You or a mod types !death. It adds 1 and posts the new count in chat.",
+  icon: "hash",
+  needsOverlayPlayer: false,
+  values: [{ scope: "channel", name: "Deaths", kind: "number" }],
+  command: { name: "death", who: "moderator", cooldown: { globalSeconds: 0, userSeconds: 0 } },
+  build: () => ({
+    schemaVersion: DEFINITION_SCHEMA_VERSION,
+    nodes: [
+      { id: "trigger", type: "command.used", config: {} },
+      { id: "count", type: "state.channel_update", config: { key: "deaths", action: "add", value: "1" } },
+      { id: "tell", type: "twitch.send_chat", config: { message: "That's death number {{ state.deaths }}.", sendAs: "bot" } },
+    ],
+    edges: [
+      { from: "trigger", to: "count", kind: "next" },
+      { from: "count", to: "tell", kind: "next" },
+    ],
+  }),
+};
+
+export const checkIn: WorkflowTemplate = {
+  slug: "check-in",
+  name: "Viewer check-in",
+  description: "Viewers type !checkin and see how many times they've been there. Once every 12 hours each.",
+  icon: "medal",
+  needsOverlayPlayer: false,
+  values: [{ scope: "viewer", name: "Visits", kind: "number" }],
+  command: { name: "checkin", who: "everyone", cooldown: { globalSeconds: 0, userSeconds: 43_200 } },
+  build: () => ({
+    schemaVersion: DEFINITION_SCHEMA_VERSION,
+    nodes: [
+      { id: "trigger", type: "command.used", config: {} },
+      { id: "count", type: "state.viewer_update", config: { key: "visits", viewerId: "", action: "add", value: "1" } },
+      {
+        id: "tell",
+        type: "twitch.send_chat",
+        config: { message: "{{ event.name }} checked in. Visits so far: {{ viewer.visits }}.", sendAs: "bot" },
+      },
+    ],
+    edges: [
+      { from: "trigger", to: "count", kind: "next" },
+      { from: "count", to: "tell", kind: "next" },
     ],
   }),
 };
@@ -183,6 +242,8 @@ export const WORKFLOW_TEMPLATES: readonly WorkflowTemplate[] = [
   channelPointClip,
   channelPointSound,
   hypeCommand,
+  deathCounter,
+  checkIn,
 ];
 
 export function getTemplate(slug: string): WorkflowTemplate | undefined {

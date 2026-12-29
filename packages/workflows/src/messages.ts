@@ -130,6 +130,8 @@ export function tryItEvent(
       const rewardId = typeof triggerConfig.rewardId === "string" && triggerConfig.rewardId ? triggerConfig.rewardId : sample.data.reward.id;
       return { ...sample, ...head, data: { ...sample.data, user: streamer, reward: { ...sample.data.reward, id: rewardId } } };
     }
+    case "command.used":
+      return { ...sample, ...head, data: { ...sample.data, user: streamer, name: streamer.name } };
     case "discord.command_used":
     case "discord.button_clicked":
     case "discord.member_joined":

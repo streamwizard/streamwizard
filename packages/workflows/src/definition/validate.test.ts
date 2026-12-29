@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { listSteps } from "../catalog/registry";
+import { eventPerson } from "../events/person";
+import { resolveTemplate } from "../variables/resolve";
 import { nextNodeId } from "./graph";
 import { readDefinition } from "./migrate";
 import { type ValidationLimits, validateDefinition } from "./validate";
-import { listVariables, pickableVariables, variablesBefore, variablesForField } from "./variables";
+import { listVariables, pickableVariables, startingPerson, variablesBefore, variablesForField } from "./variables";
 
 const limits = { maxSteps: 20 };
 
@@ -273,6 +276,56 @@ describe("validateDefinition", () => {
     expect(nextNodeId(def, "c", "yes")).toBe("chat-big");
     expect(nextNodeId(def, "end", "next")).toBeNull();
     expect(() => readDefinition({ nodes: [] })).toThrow();
+  });
+
+  test("channel and viewer values pass in text and checks without being listed; bad keys don't", () => {
+    const withText = (message: string) => {
+      const raw = raidWelcome();
+      raw.nodes = raw.nodes.map((n) => (n.id === "chat-small" ? { ...n, config: { message } } : n));
+      return raw;
+    };
+    expect(codes(withText("Deaths: {{ state.deaths }}, points: {{ viewer.points }}"))).toEqual([]);
+    expect(codes(withText("{{ state.Deaths }}"))).toContain("unknown_variable");
+    expect(codes(withText("{{ state.deaths.count }}"))).toContain("unknown_variable");
+  });
+
+  test("known values are offered as variables", () => {
+    const def = readDefinition(raidWelcome());
+    const paths = listVariables(def, { channel: [{ key: "deaths", type: "number" }], viewer: [{ key: "points", label: "Points", type: "number" }] })
+      .filter((v) => v.category === "channel_values" || v.category === "viewer_values")
+      .map((v) => [v.path, v.label, v.type]);
+    expect(paths).toEqual([
+      ["state.deaths", "Deaths", "number"],
+      ["viewer.points", "Points", "number"],
+    ]);
+  });
+});
+
+describe("whose value", () => {
+  const withStep = (trigger: string, viewerId: string) => ({
+    schemaVersion: 1,
+    nodes: [
+      { id: "t", type: trigger, config: {} },
+      { id: "a", type: "state.viewer_update", config: { key: "points", viewerId, action: "add", value: "1" } },
+    ],
+    edges: [{ from: "t", to: "a", kind: "next" }],
+  });
+  const codes = (trigger: string, viewerId: string) => validateDefinition(withStep(trigger, viewerId), { maxSteps: 20 }).issues.map((i) => i.code);
+
+  test("left empty is the person who starts it, and must be picked when nobody does", () => {
+    expect(codes("twitch.raid", "")).toEqual([]);
+    expect(codes("twitch.stream_online", "")).toEqual(["nobody"]);
+    expect(codes("twitch.stream_online", "12345")).toEqual([]);
+  });
+
+  test("the picker's starting person is the one the engine uses, for every trigger", () => {
+    for (const step of listSteps({ kind: "trigger", includeHidden: true })) {
+      if (step.kind !== "trigger") continue;
+      const starter = startingPerson({ schemaVersion: 1, nodes: [{ id: "t", type: step.type, config: {} }], edges: [] });
+      const person = eventPerson(step.sample);
+      const picked = starter ? resolveTemplate(`{{ ${starter.path} }}`, { event: step.sample.data as Record<string, unknown> }) : null;
+      expect([step.type, picked]).toEqual([step.type, person?.id ?? null]);
+    }
   });
 });
 
