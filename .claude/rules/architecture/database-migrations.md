@@ -57,5 +57,5 @@ The CI check catches ordering problems, not insecure SQL. These rules cover the 
 
 ## After writing one
 
-- Apply locally (`supabase migration up --local`), then run `bun run gen-types` at the repo root and commit `packages/supabase/src/types/supabase.ts` as generated. `db-check` compares it ([database.md](database.md)).
+- Apply locally (`supabase migration up --local`), then run `bun run gen-types` at the repo root and commit `packages/supabase/src/types/supabase.ts` as generated. `db-check` compares it ([database.md](database.md)). A migration that changes a function starts from its body in `supabase/current-functions.sql`; run `bun run gen-functions` too and commit that file.
 - Add or update the query functions in `packages/supabase/src/queries/` in the same PR.
