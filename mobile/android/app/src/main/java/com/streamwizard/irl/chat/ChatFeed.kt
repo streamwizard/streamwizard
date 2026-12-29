@@ -1,5 +1,6 @@
 package com.streamwizard.irl.chat
 
+import com.streamwizard.irl.phone.PhoneCommand
 import com.streamwizard.irl.switcher.SwitcherStatus
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
@@ -29,8 +30,17 @@ class ChatFeed(private val maxLines: Int = MAX_LINES) {
     /** The auto switcher's status frames (SWIRL-491), each one (a heartbeat repeats the last). */
     val switcher: SharedFlow<SwitcherStatus> = _switcher
 
+    private val _phone = MutableSharedFlow<PhoneCommand>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** What workflows ask this phone. */
+    val phone: SharedFlow<PhoneCommand> = _phone
+
     fun apply(update: ChatUpdate) {
-        if (update is ChatUpdate.Switcher) _switcher.tryEmit(update.status) else _lines.update { lines -> applyTo(lines, update) }
+        when (update) {
+            is ChatUpdate.Switcher -> _switcher.tryEmit(update.status)
+            is ChatUpdate.Phone -> _phone.tryEmit(update.command)
+            else -> _lines.update { lines -> applyTo(lines, update) }
+        }
     }
 
     private fun applyTo(lines: List<ChatLine>, update: ChatUpdate) =
@@ -41,7 +51,7 @@ class ChatFeed(private val maxLines: Int = MAX_LINES) {
             // A ban or timeout takes every line of the user: their cheer or resub lines carry their words too.
             is ChatUpdate.ClearUser -> lines.filterNot { it.userId == update.userId }
             ChatUpdate.ClearAll -> emptyList()
-            is ChatUpdate.Switcher -> lines
+            is ChatUpdate.Switcher, is ChatUpdate.Phone -> lines
         }
 
     fun setConnection(state: ChatConnection) {

@@ -14,19 +14,20 @@ import { eventAnswerTo, eventChatMessage, eventPerson } from "@repo/workflows/ev
 import type { Json } from "@repo/supabase";
 import { branchesOf, END_STEP, findNode, nextNodeId, workedWay } from "@repo/workflows/definition/graph";
 import type { CheckedDefinition } from "@/modules/definitions/checked";
-import { type EdgeKind, isEdgeKind, type WorkflowNode } from "@repo/workflows/definition/schema";
+import { type EdgeKind, isEdgeKind, pathEdgeKind, type WorkflowNode } from "@repo/workflows/definition/schema";
 import { workflowTimeZone } from "@repo/workflows/definition/time-zone";
 import { neededFromFailed } from "@repo/workflows/definition/usage";
 import { asTested } from "@/modules/state/tested";
 import { cutText } from "@repo/workflows/lib/text";
 import { RUN_TEXT_MAX, type WorkflowRunMessage } from "@repo/workflows/messages";
 import { MAX_RUN_JOBS, stepJobId, type StepJob, type StepOutputs } from "@repo/workflows/queues";
-import type { WaitSettings } from "@repo/workflows/waits/waits";
+import { PHOTO_EVENT, type WaitSettings } from "@repo/workflows/waits/waits";
 import type { ViewerAccount } from "@repo/supabase/queries/discord/servers/viewers";
 import type { WorkflowRunInfo } from "@repo/supabase/queries/workflows/workflows";
 import type { WorkflowRunStatus, WorkflowStepOutcome } from "@repo/supabase/queries/workflows/runs";
 import type { BoundHandler, StateServices, StepOutputValues, StepResult, StepServices } from "@/modules/steps/types";
 import { StepError } from "@/modules/steps/types";
+import { noPhotoText, notDelivered, photoCommand, photoWaitSeconds } from "@/modules/steps/phone/photo";
 import type { RunCounts } from "@/modules/counts/counts";
 import { type FindLinkedViewer, findWaitMatch } from "@/modules/waits/match";
 import type { StepResults } from "./step-results";
@@ -84,6 +85,8 @@ export type ExecutorDeps = {
   /** Product analytics: how runs and steps ended. */
   counts: RunCounts;
   services: StepServices;
+  /** The public address of a file in the media library, or null where this environment has none. */
+  mediaUrl(key: string): string | null;
   now?: () => number;
 };
 
@@ -361,6 +364,44 @@ export function createExecutor(deps: ExecutorDeps) {
       });
       const seq = job.seq + 1;
       await deps.enqueue({ ...job, seq, resume: { waitId, outcome: "timeout" } }, { jobId: stepJobId(job.runId, seq), delayMs: waitFor.seconds * 1000 });
+      return { kind: "waiting" };
+    }
+    if (node.type === "phone.snapshot") {
+      const settings = config.data as Parameters<typeof photoCommand>[1];
+      const values = job.resume?.values ?? {};
+      if (job.resume) {
+        // The photo got here first and already moved the run on.
+        if (job.resume.outcome === "timeout" && !(await deps.waits.claimTimeout(job.resume.waitId))) return { kind: "waiting" };
+        const url = values.key ? deps.mediaUrl(values.key) : null;
+        if (url) {
+          await log("ok", "Photo taken", undefined, { url });
+          return advance(job, nextNodeId(definition, node.id, pathEdgeKind("done")), { ...job.outputs, [node.id]: { url } });
+        }
+        await log("skipped", noPhotoText(values.key ? "failed" : values.problem));
+        return advance(job, nextNodeId(definition, node.id, pathEdgeKind("missing")), withEmptyOutputs(job.outputs, node, step));
+      }
+      const seconds = photoWaitSeconds(settings);
+      await log("ok", "Asked your phone");
+      // The wait before the phone hears of it: the photo may be there sooner than this job is done.
+      const waitId = deps.waits.idFor(job.runId, job.seq);
+      await deps.waits.keepJob(waitId, job, seconds);
+      await deps.waits.create({
+        id: waitId,
+        runId: job.runId,
+        userId: job.userId,
+        nodeId: node.id,
+        topic: PHOTO_EVENT,
+        match: { photoId: waitId },
+        expiresAt: new Date(now() + seconds * 1000).toISOString(),
+      });
+      // Sent again when this job is retried: the id is the same, so the phone takes one photo.
+      const problem = notDelivered(await deps.services.phone(job.userId, photoCommand(waitId, settings)));
+      const seq = job.seq + 1;
+      // No phone got it: nothing to wait for, so the time is up at once.
+      await deps.enqueue(
+        { ...job, seq, resume: { waitId, outcome: "timeout", ...(problem ? { values: { problem } } : {}) } },
+        { jobId: stepJobId(job.runId, seq), delayMs: problem ? 0 : seconds * 1000 },
+      );
       return { kind: "waiting" };
     }
     if (node.type === "flow.wait") {

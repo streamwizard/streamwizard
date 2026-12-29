@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -60,6 +61,8 @@ import com.streamwizard.irl.net.CloudObsState
 import com.streamwizard.irl.net.LinkKind
 import com.streamwizard.irl.overlay.Overlay
 import com.streamwizard.irl.settings.LiveViewSettings
+import com.streamwizard.irl.phone.PhoneMessages
+import com.streamwizard.irl.phone.PhotoCountdown
 import com.streamwizard.irl.stream.PhoneRecording
 import com.streamwizard.irl.stream.StreamPhase
 import com.streamwizard.irl.ui.screens.CameraPreviewWithGestures
@@ -72,6 +75,7 @@ import com.streamwizard.irl.ui.screens.live.canvas.LayoutCanvas
 import com.streamwizard.irl.ui.screens.live.canvas.LayoutCanvasControl
 import com.streamwizard.irl.ui.screens.zoomPillWidth
 import com.streamwizard.irl.ui.theme.Radius
+import com.streamwizard.irl.workflows.WorkflowButtons
 import kotlinx.coroutines.delay
 
 /**
@@ -132,6 +136,14 @@ fun LiveScreen(
     /** The layout canvas (SWIRL-65); null: no button, no canvas. */
     layoutCanvas: LayoutCanvasControl? = null,
     onCanvasSnap: (Boolean) -> Unit = {},
+    /** The streamer's own workflow buttons in the drawer; null: none. */
+    workflows: WorkflowButtons? = null,
+    /** A workflow's photo of the stream is about to be taken; null: none. */
+    photoCountdown: PhotoCountdown? = null,
+    /** Goes up with every photo taken: a flash. */
+    photosTaken: Int = 0,
+    /** What workflows tell the streamer; null: none. */
+    phoneMessages: PhoneMessages? = null,
 ) {
     val context = LocalContext.current
     val hint = remember { RailHint() }
@@ -183,7 +195,11 @@ fun LiveScreen(
         onStop = onStop,
         onToggleMute = onToggleMute,
         onOpenSettings = onOpenSettings,
-        overlay = { LiveAudioOverlay(state.stream, audio, overlays, earbuds, onOverlaysChange) },
+        overlay = {
+            LiveAudioOverlay(state.stream, audio, overlays, earbuds, onOverlaysChange)
+            photoCountdown?.let { LivePhotoCountdown(it) }
+            LivePhotoFlash(photosTaken)
+        },
         touchLock = liveView.touchLockWhileLive,
         hideControlsAfterMs = liveView.hideControlsAfterS * 1_000L,
         // The picture comes from the encoder, which runs only with the camera permission.
@@ -199,6 +215,8 @@ fun LiveScreen(
         scenes = scenes,
         onResetDelay = onResetDelay,
         onEditLayout = layoutCanvas?.takeIf { !state.stream.isLive }?.let { it::open },
+        workflows = workflows,
+        phoneMessages = phoneMessages,
     ) { bare ->
         // The screen's width: the EV row's gap to the rail is the screen's, the preview may be narrower.
         if (state.cameraGranted && size != null) BoxWithConstraints(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
@@ -265,13 +283,17 @@ internal fun LiveLayout(
     onSignIn: (() -> Unit)? = null,
     /** The short hint by the rail: "Hold to stop", why Go live is off, "Saving snapshot…", sign-in trouble (SWIRL-371). */
     hint: RailHint = remember { RailHint() },
-    /** The rail's cover buttons (SWIRL-379); null: none. */
+    /** The cover buttons (SWIRL-379); null: none. */
     onCover: ((StreamCover) -> Unit)? = null,
     onStartCloudObs: () -> Unit = {},
     scenes: CloudObsScenes? = null,
     onResetDelay: () -> Unit = {},
-    /** The rail's layout canvas button (SWIRL-65); null: none (while live). */
+    /** The drawer's layout canvas button (SWIRL-65); null: none (while live). */
     onEditLayout: (() -> Unit)? = null,
+    /** The workflow buttons on top in the drawer; null: none. */
+    workflows: WorkflowButtons? = null,
+    /** Shown over everything, also locked and on the dark screen; null: none. */
+    phoneMessages: PhoneMessages? = null,
     /** The camera preview; `bare` (locked, or clean mode, SWIRL-366): hide its controls (EV row, zoom, AE/AF badge). */
     preview: @Composable BoxScope.(bare: Boolean) -> Unit,
 ) {
@@ -280,7 +302,7 @@ internal fun LiveLayout(
     // so a trip to another screen keeps it; any other stream, also one started elsewhere, is locked.
     val streamKey = stream.streamingSinceUs ?: STARTING_STREAM
     var unlockedFor by rememberSaveable { mutableStateOf(NOT_UNLOCKED) }
-    // The rail's Lock screen button (SWIRL-376): the same lock, before or during live, until the unlock or the stream's end.
+    // The drawer's Lock screen button (SWIRL-376): the same lock, before or during live, until the unlock or the stream's end.
     var lockedByHand by rememberSaveable { mutableStateOf(false) }
     // Saveable: after process death only a real end of a stream clears the hand lock, not the first composition.
     var wasLive by rememberSaveable { mutableStateOf(stream.isLive) }
@@ -340,6 +362,13 @@ internal fun LiveLayout(
     val clean = rememberCleanMode(stream.phase == StreamPhase.STREAMING, locked, sheetOpen = openSheets.count > 0, hideControlsAfterMs, start = startClean)
     // What clean mode hides (SWIRL-366); LIVE/time, MIC MUTED, the banner, the chat, the battery, links and mic meter stay (SWIRL-376).
     val hidden = cleanFade(clean.on)
+    val drawer = rememberLiveDrawer()
+    val drawerScope = rememberCoroutineScope()
+    val overDrawer = if (drawer.visible) Modifier.zIndex(1f) else Modifier
+    // Before the first look in the drawer, and again at each one: a workflow may be new or switched off since.
+    if (workflows != null) LaunchedEffect(workflows, drawer.open) { if (drawer.open || workflows.view.value.buttons == null) workflows.load() }
+    // Shut behind the lock, by hand or on its own: the unlock shows the plain live view.
+    LaunchedEffect(locked) { if (locked) drawer.slide(drawerScope, false) }
     CompositionLocalProvider(LocalOpenLiveSheets provides openSheets, LocalLiveDark provides darkOn) {
         BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).then(clean.watch), contentAlignment = Alignment.Center) {
             preview(locked || clean.on || darkOn)
@@ -425,46 +454,58 @@ internal fun LiveLayout(
             // While locked only the plates above stay; the controls and the mic meter (where the unlock control sits) go.
             if (!locked) {
                 ControlRail(
-                    onSettings = onOpenSettings,
                     micMuted = stream.micMuted,
                     micGranted = state.micInStream,
                     onToggleMute = onToggleMute,
                     // Switch and torch act on the camera, which runs only with its permission.
                     canFlip = canFlip && state.cameraGranted,
                     onFlip = onFlip,
-                    torchSupported = torchSupported && state.cameraGranted,
-                    torchOn = torchOn,
-                    onToggleTorch = onToggleTorch,
-                    // At once a flash and a hint; the toast follows once it is saved (SWIRL-371).
-                    onSnapshot = onSnapshot?.let { take -> { take(); snapshotFlashes++; hint.show("Saving snapshot…") } },
-                    pip = pip,
                     live = stream.isLive,
                     canGoLive = state.canGoLive,
                     // A missing mic or internet warns first, a second tap goes (SWIRL-378).
                     onGoLive = { hint.goLiveTap(state, note, goLiveOrAsk) },
                     onStop = onStop,
                     onStopTapped = { hint.show("Hold to stop") },
-                    modifier = edge.align(Alignment.CenterEnd).then(hidden).then(asleep).then(switcherMark(SwitcherMark.RAIL)),
+                    drawer = drawer,
+                    // Over the open drawer's scrim, so mic, Privacy and Stop stay in reach.
+                    modifier = edge.align(Alignment.CenterEnd).then(overDrawer).then(hidden).then(asleep).then(switcherMark(SwitcherMark.RAIL)),
+                    pipSwaps = pip?.swaps == true,
                     // A running stream keeps the mic it started with: a grant now would not reach viewers.
                     onFixMic = { if (stream.isLive) hint.show("Mic works from the next stream") else onPreLiveAction(PreLiveAction.GRANT_MIC) },
                     goLiveBlockedReason = goLiveReason?.text,
                     goLiveWarning = goLiveWarning(state)?.text,
                     onGoLiveBlocked = { hint.goLiveTap(state, note, goLiveOrAsk) },
-                    onSayWhy = hint::show,
                     chat = chatSize.takeIf { chat != null },
                     onChat = { chatSize = chatSize.next() },
                     cover = stream.cover,
                     onCover = onCover,
-                    onLock = { lockedByHand = true },
-                    onDark = if (streaming) { { dark = true } } else null,
-                    onEditLayout = onEditLayout,
                 )
                 // Above the mic meter's row: on a small phone the meter reaches under the hint.
                 // Polite live region: TalkBack reads a Go live warning (or any hint) when it shows (SWIRL-378).
-                hint.note?.let { PreLiveNotePlate(it, onPreLiveAction, Modifier.align(Alignment.BottomEnd).padding(bottom = RAIL_HINT_BOTTOM + hintLift, end = 96.dp).semantics { liveRegion = LiveRegionMode.Polite }.then(switcherMark(SwitcherMark.HINT))) }
+                hint.note?.let { PreLiveNotePlate(it, onPreLiveAction, Modifier.align(Alignment.BottomEnd).then(overDrawer).padding(bottom = RAIL_HINT_BOTTOM + hintLift, end = 96.dp).semantics { liveRegion = LiveRegionMode.Polite }.then(switcherMark(SwitcherMark.HINT))) }
                 // On a narrow screen the mic meter centres in the gap between the links plate and the rail
                 // (SWIRL-366): the slot runs on past the right edge, so the audio sheet's scrim still covers the screen.
                 Box(Modifier.matchParentSize().widenBy(if (maxWidth < NARROW_LIVE_WIDTH) MIC_GAP_SHIFT else 0.dp).then(cleanKeep(clean.on)).then(asleep)) { overlay() }
+                LiveDrawer(drawer) {
+                    val leave: (() -> Unit) -> () -> Unit = { go -> { drawer.slide(drawerScope, false); go() } }
+                    if (workflows != null) WorkflowTiles(workflows, hint::show)
+                    DrawerButtons(
+                        phoneTools(
+                            onSettings = leave(onOpenSettings),
+                            onLock = { lockedByHand = true },
+                            onToggleTorch = onToggleTorch.takeIf { torchSupported && state.cameraGranted },
+                            torchOn = torchOn,
+                            // At once a flash and a hint; the toast follows once it is saved (SWIRL-371).
+                            onSnapshot = onSnapshot?.let { take -> { take(); snapshotFlashes++; hint.show("Saving snapshot…") } },
+                            pip = pip,
+                            cover = stream.cover,
+                            onCover = onCover,
+                            onDark = if (streaming) leave { dark = true } else null,
+                            onEditLayout = onEditLayout?.let(leave),
+                        ),
+                        onSayWhy = hint::show,
+                    )
+                }
                 LiveSheet(detailRows.takeIf { showLinks }, "Link details", onClose = { showLinks = false }, SheetAnchor.BottomStart) { LinkDetails(it, autoGrowDelayText(stream), canResetDelay(stream), onResetDelay) }
                 scenes?.let { CloudObsScenesSheet(showScenes, state.cloudObs.state == CloudObsState.RUNNING, it, { showScenes = false }, hint::show) }
             }
@@ -477,6 +518,7 @@ internal fun LiveLayout(
             if (darkOn) LiveDarkScreen(stream.streamingForUs ?: 0, onWake = { dark = false }) {
                 LiveNoticeStack(banner, timedNotice, Modifier.align(Alignment.TopCenter).padding(top = LIVE_EDGE, start = 96.dp, end = 96.dp), swipeable = false)
             }
+            phoneMessages?.let { LivePhoneMessage(it, locked) }
         }
     }
 }

@@ -114,6 +114,7 @@ From <https://lucide.dev>, converted to Android vector drawables, in
 
 | File | Icon |
 |---|---|
+| `ic_deck_*.xml` | the icon in the file's name (`ic_deck_map_pin.xml` is map-pin) |
 | `ic_minus.xml` | minus |
 | `ic_plus.xml` | plus |
 | `ic_switcher.xml` | repeat |
@@ -146,6 +147,11 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
 
 Some Lucide icons come from the Feather project, here
+the `ic_deck_*.xml` of arrow-down, arrow-left, arrow-right, arrow-up, at-sign,
+calendar, check, clock, compass, crosshair, dollar-sign, frown, hash,
+headphones, info, key, link, lock, meh, minus, monitor, moon, music,
+navigation, percent, plus, power, radio, shopping-bag, smartphone, smile,
+target, trash-2, tv, x,
 `ic_minus.xml` (minus), `ic_plus.xml` (plus), `ic_switcher_degraded.xml`
 (triangle-alert) and `ic_switcher_paused.xml` (circle-pause):
 

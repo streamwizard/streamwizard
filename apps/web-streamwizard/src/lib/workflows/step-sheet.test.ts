@@ -9,7 +9,7 @@ const chat = { message: "hi", sendAs: "bot" };
 describe("groupSteps and filterSteps", () => {
   test("one group per provider, Logic first and the rest in catalog order", () => {
     const groups = groupSteps(actions).map((group) => group.label);
-    expect(groups).toEqual(["Logic", "Twitch", "Discord", "StreamWizard", "Cloud OBS", "Saved values", "Commands", "Quotes", "Timers", "Viewer queue"]);
+    expect(groups).toEqual(["Logic", "Twitch", "Discord", "StreamWizard", "Cloud OBS", "My phone", "Saved values", "Commands", "Quotes", "Timers", "Viewer queue"]);
     // What starts a workflow has no logic in it, only the schedule.
     expect(groupSteps(listSteps({ kind: "trigger" })).map((group) => group.label)[0]).toBe("Time");
   });

@@ -75,7 +75,7 @@ export const StepJobSchema = z.object({
     .object({
       waitId: uuid,
       outcome: z.enum(["happened", "timeout"]),
-      /** What the event gave ("happened" only): the step's outputs. */
+      /** What the event gave: the step's outputs, or for a photo of the stream its key or why there is none. */
       values: z.record(z.string().max(40), z.string().max(1000)).optional(),
     })
     .optional(),

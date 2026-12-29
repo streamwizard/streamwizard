@@ -1,6 +1,7 @@
 package com.streamwizard.irl
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import com.streamwizard.irl.auth.AccountLeft
 import com.streamwizard.irl.auth.AuthRepository
@@ -15,8 +16,25 @@ import com.streamwizard.irl.auth.storage.SharedPreferencesBlobStore
 import coil3.ImageLoader
 import com.streamwizard.irl.chat.ChatSocket
 import com.streamwizard.irl.chat.WsSubscriber
+import com.streamwizard.irl.phone.PhoneActions
+import com.streamwizard.irl.phone.PhoneCommands
+import com.streamwizard.irl.phone.PhoneMessage
+import com.streamwizard.irl.phone.PhoneMessages
+import com.streamwizard.irl.phone.PhoneStream
+import com.streamwizard.irl.phone.SystemVoice
+import com.streamwizard.irl.phone.showPhoneNotice
+import com.streamwizard.irl.phone.PhonePhotoCues
+import com.streamwizard.irl.phone.PhonePhotoStream
+import com.streamwizard.irl.phone.PhotoLinkWatch
+import com.streamwizard.irl.phone.PhotoOutbox
+import com.streamwizard.irl.phone.StreamPhoto
+import com.streamwizard.irl.phone.StreamPhotoApi
+import com.streamwizard.irl.stream.setMutedAfterCover
+import com.streamwizard.irl.stream.setStreamCover
 import com.streamwizard.irl.switcher.AutoSwitcher
 import com.streamwizard.irl.switcher.AutoSwitcherApi
+import com.streamwizard.irl.workflows.WorkflowButtons
+import com.streamwizard.irl.workflows.WorkflowButtonsApi
 import com.streamwizard.irl.chat.emoteImageLoader
 import com.streamwizard.irl.chat.chatSocketUrl
 import com.streamwizard.irl.chat.okHttpChatConnector
@@ -93,6 +111,7 @@ import com.streamwizard.irl.stream.SharedPreferencesPrivacyStore
 import com.streamwizard.irl.stream.StreamSnapshots
 import com.streamwizard.irl.stream.StreamEventObserver
 import com.streamwizard.irl.stream.StreamController
+import com.streamwizard.irl.stream.StreamState
 import com.streamwizard.irl.stream.StreamingService
 import com.streamwizard.irl.stream.privacySceneChanged
 import io.github.jan.supabase.SupabaseClient
@@ -199,6 +218,11 @@ class AppContainer(context: Context) {
     /** Web-setup check and account delete (SWIRL-429). */
     val accountApi = AccountApi(apiClient, config.restApiUrl, hasAccessToken = { authRepository.accessToken() != null })
 
+    private val workflowButtonsApi = WorkflowButtonsApi(apiClient, config.restApiUrl, hasAccessToken = { authRepository.accessToken() != null })
+
+    /** The workflow buttons for one live screen. */
+    fun workflowButtons() = WorkflowButtons(workflowButtonsApi, appScope + Dispatchers.Main)
+
     /** The Cloud OBS state and start for Home and the live view (SWIRL-415): one, so a start shows on both. */
     val cloudObs = CloudObsControl(liveSessionApi::cloudObs, liveSessionApi::startCloudObs, appScope + Dispatchers.Main)
 
@@ -270,7 +294,7 @@ class AppContainer(context: Context) {
     val relayClient = RelayClient()
     val relayFinder by lazy { RelayFinder(appContext, relayClient) }
 
-    val streamController: StreamController by lazy {
+    private val streamControllerLazy = lazy {
         val settings = SharedPreferencesStreamSettings(appContext)
         StreamController(
             pipeline = streamPipeline,
@@ -315,6 +339,7 @@ class AppContainer(context: Context) {
             ).apply { watch() }
         }
     }
+    val streamController: StreamController by streamControllerLazy
 
     /** Low battery, low memory and heat protection of the stream (SWIRL-124); set with [streamController]. */
     private var powerGuard: PowerGuard? = null
@@ -373,7 +398,45 @@ class AppContainer(context: Context) {
             authRepository.authState.map { it is AuthState.SignedIn },
             cloudObs::poll,
             CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
-        )
+        ).also { link ->
+            // What workflows ask this phone comes in for as long as this link is in use.
+            PhoneCommands({ subscriber }, link.inUse, streamPhoto, { phoneActions.run(it) }, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate))
+        }
+    }
+
+    private val phoneCues by lazy { PhonePhotoCues(appContext, CoroutineScope(SupervisorJob())) }
+
+    /** What workflows tell the streamer, over the live view or as a notification. */
+    private val phoneMessagesLazy = lazy { PhoneMessages(CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), appContext::showPhoneNotice) }
+    val phoneMessages: PhoneMessages by phoneMessagesLazy
+
+    private val phoneVoiceLazy = lazy {
+        SystemVoice(appContext) { phoneMessages.show(PhoneMessage("Your phone couldn't read a text out loud. Look for \"Text-to-speech\" in your phone's settings.", 8)) }
+    }
+
+    /** What workflows change on this phone; first used on the main thread, by a command. */
+    private val phoneActions: PhoneActions by lazy {
+        val stream = object : PhoneStream {
+            override val state = streamController.state
+            override fun setMicMuted(muted: Boolean) = streamController.setMicMuted(muted)
+            override fun setMutedAfterCover(muted: Boolean) = streamController.setMutedAfterCover(muted)
+            override fun setCover(cover: StreamCover) = streamController.setStreamCover(cover)
+        }
+        PhoneActions(stream, streamCamera, streamPip, phoneMessages, phoneCues, phoneVoiceLazy.value, CoroutineScope(SupervisorJob() + Dispatchers.Main))
+    }
+
+    private val streamPhotoApi by lazy { StreamPhotoApi(apiClient, config.restApiUrl, hasAccessToken = { authRepository.accessToken() != null }) }
+    private val photoLink by lazy { PhotoLinkWatch({ if (streamControllerLazy.isInitialized()) streamController.state.value else StreamState() }, SystemClock::elapsedRealtime) }
+
+    /** Made at the start of the app: photos that couldn't be sent before go then. */
+    val photoOutbox: PhotoOutbox by lazy {
+        PhotoOutbox(appContext.filesDir.resolve("photos-to-send"), photoLink::now, streamPhotoApi::piece, System::currentTimeMillis, appScope + Dispatchers.IO)
+    }
+
+    /** Photos of the stream for workflows, and the countdown before one. */
+    val streamPhoto: StreamPhoto by lazy {
+        val stream = PhonePhotoStream(appContext, streamPipeline, { streamController.state.value }, photoLink, { snapshots }, photoOutbox, streamPhotoApi::problem)
+        StreamPhoto(stream, phoneCues, streamPhotoApi::problem)
     }
 
     private val subscriberLazy = lazy {
@@ -420,6 +483,8 @@ class AppContainer(context: Context) {
                         if (subscriberLazy.isInitialized()) subscriber?.stopAndClear()
                         cloudObsScenes.clear()
                         autoSwitcher.clear()
+                        if (phoneMessagesLazy.isInitialized()) phoneMessages.clear()
+                        if (phoneVoiceLazy.isInitialized()) phoneVoiceLazy.value.stop()
                     }
                 }
                 previous = it

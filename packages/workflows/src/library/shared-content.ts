@@ -38,6 +38,7 @@ const HOW_TO_SHARE: Record<FieldInput, "share" | "leave_out" | "clean"> = {
   cooldown: "share",
   random_paths: "share",
   choices: "share",
+  button_look: "share",
   user: "clean",
   condition: "clean",
   paths: "clean",
@@ -149,8 +150,10 @@ function clean(field: FieldDef, value: unknown, hidden: ReadonlySet<string>): Cl
     case "discord_embed": {
       if (!value) return { value, changed: false };
       const embed = value as Record<string, unknown>;
-      const pictures = Object.fromEntries(EMBED_PICTURES.map((key) => [key, ""]));
-      return { value: { ...embed, ...pictures }, changed: EMBED_PICTURES.some((key) => embed[key]) };
+      // A photo an earlier step takes is of whoever runs it.
+      const own = EMBED_PICTURES.filter((key) => embed[key] && onlyValuePath(String(embed[key])) === null);
+      const pictures = Object.fromEntries(own.map((key) => [key, ""]));
+      return { value: { ...embed, ...pictures }, changed: own.length > 0 };
     }
     case "discord_buttons":
       // An id is never shown, so nobody would see what the maker's says.

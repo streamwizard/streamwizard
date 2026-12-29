@@ -112,6 +112,9 @@ internal class PipelineVideo(
     /** What viewers see instead of the camera (SWIRL-379); set through [coverGate]. Each stage reads it per frame. */
     val cover: StreamCover get() = coverGate.cover
 
+    /** The seconds before a workflow's photo, over the stream's picture; 0: none, [VIEWER_FLASH]: the photo's flash ([showViewerCountdown]). Each stage reads it per frame. */
+    @Volatile var countdown = 0
+
     /** The cover cards' look (SWIRL-379), set by the app (AppContainer) before any stage. */
     @Volatile var coverCard = CoverCardStyle()
 
@@ -184,7 +187,7 @@ internal class PipelineVideo(
                 try {
                     val input = enc.start()
                     val rotationWarned = glStartWarned
-                    if (glBypass.start(bypassInputs(plan))) Log.i(TAG, "GL bypass: the camera writes straight into the encoder")
+                    if (glBypass.start(bypassInputs(plan, atStart = true))) Log.i(TAG, "GL bypass: the camera writes straight into the encoder")
                     val stage = if (bypassed) null else startGlStage(input, plan)
                     // SWIRL-379: never the camera straight into the encoder while a cover is on: no video (a fault) instead.
                     if (stage == null && !bypassed && cover != StreamCover.None) throw CoverWithoutStage()
@@ -195,6 +198,7 @@ internal class PipelineVideo(
                     stage?.encoderPaused = !encoding
                     stage?.coverCard = coverCard
                     stage?.coverSource = { cover }
+                    stage?.countdownSource = { countdown }
                     stage?.overlayInPreview = { overlayInPreview }
                     glStage = stage
                     // A stage draws the cover from its first frame; a run bypassed while a cover came on stays cut until its restart.
@@ -380,13 +384,14 @@ internal class PipelineVideo(
     fun restartForStage(fed: Boolean): Boolean = glBypass.restartForStage(fed, bypassInputs(selection.plan ?: return false))
 
     /** At Go Live ([GlBypassState.goLive]): keep the video half, or restart it with or without the stage. */
-    fun goLive(): GoLiveVideo = glBypass.goLive(glStage != null, bypassInputs(selection.plan ?: return GoLiveVideo.KEEP))
+    fun goLive(): GoLiveVideo = glBypass.goLive(glStage != null, bypassInputs(selection.plan ?: return GoLiveVideo.KEEP, atStart = true))
 
-    private fun bypassInputs(plan: CameraPlan) = glBypassInputs(
+    /** [atStart]: the video (re)starts or goes live now, so the stage costs no interruption: also for a countdown that may come ([ViewerCountdown]). */
+    private fun bypassInputs(plan: CameraPlan, atStart: Boolean = false) = glBypassInputs(
         switchOn = GlBypassSwitch.isOn(context),
         pipWanted = pip.wanted,
         overlayWanted = overlay.wanted,
-        coverOn = cover != StreamCover.None,
+        coverOn = cover != StreamCover.None || (atStart && ViewerCountdown.expected(context)),
         lockedRotation = lockedRotation,
         displayRotation = displayRotation,
         plan = plan,

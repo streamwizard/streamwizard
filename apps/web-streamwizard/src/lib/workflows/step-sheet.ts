@@ -15,12 +15,14 @@ const GROUP_LABELS: Partial<Record<StepProvider, string>> = {
   quote: "Quotes",
   timer: "Timers",
   queue: "Viewer queue",
+  button: "Phone buttons",
   twitch: "Twitch",
   discord: "Discord",
   // Overlay steps act on StreamWizard's own overlays; the list names the product, the category the part of it.
   overlay: "StreamWizard",
   obs: "Cloud OBS",
   camera: "Camera",
+  phone: "My phone",
   // They last between runs and are shared with custom widgets (catalog/state.ts).
   state: "Saved values",
   flow: "Logic",

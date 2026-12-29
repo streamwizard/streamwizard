@@ -71,6 +71,10 @@ export function describeEvent(event: NeutralEvent): string {
       return `${event.data.member.name} linked the Twitch account ${event.data.user.name}`;
     case "queue.turn":
       return `Up from the queue: ${event.data.names}`;
+    case "button.pressed":
+      return `You pressed the button "${event.data.name}"`;
+    case "phone.photo":
+      return event.data.key ? "A photo of your stream was taken" : "No photo of your stream was taken";
     case "schedule.time":
       return `Scheduled: ${event.data.weekday} ${event.data.time}`;
   }

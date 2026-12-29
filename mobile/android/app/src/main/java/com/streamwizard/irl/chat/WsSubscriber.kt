@@ -1,11 +1,12 @@
 package com.streamwizard.irl.chat
 
+import com.streamwizard.irl.phone.PHONE_CHANNEL
 import com.streamwizard.irl.switcher.SWITCHER_STATUS_CHANNEL
 import kotlinx.coroutines.flow.Flow
 
 /**
  * The app's ws-server subscriber socket for the chat (SWIRL-64) and the auto switcher's status
- * (SWIRL-491): open while either wants it, else no socket at all. With the chat switch off no chat
+ * (SWIRL-491) and what workflows ask the phone: open while one of them wants it, else no socket at all. With the chat switch off no chat
  * channel is ever asked for ("no chat socket, no data"), also while the switcher's is. Cloud OBS
  * scene events have their own socket (SWIRL-431, `obs.ObsSocket`).
  * One [feed] across reconnects. Main thread only, like [ChatSocket]. [later] runs a change of
@@ -19,6 +20,7 @@ class WsSubscriber(
     val feed = ChatFeed()
     private var chatOn = false
     private var switcherOn = false
+    private var phoneOn = false
     private var channels = emptyList<String>()
     private var socket: ChatSocket? = null
     private var updateDue = false
@@ -35,10 +37,17 @@ class WsSubscriber(
         updateLater()
     }
 
+    /** The live view shows or the stream runs: workflows can ask this phone something. */
+    fun setPhone(on: Boolean) {
+        phoneOn = on
+        updateLater()
+    }
+
     /** Sign-out: closed, and the lines gone. */
     fun stopAndClear() {
         chatOn = false
         switcherOn = false
+        phoneOn = false
         update()
         feed.clear()
     }
@@ -62,7 +71,7 @@ class WsSubscriber(
     }
 
     private fun update() {
-        val want = (if (chatOn) CHAT_CHANNELS else emptyList()) + listOfNotNull(SWITCHER_STATUS_CHANNEL.takeIf { switcherOn })
+        val want = (if (chatOn) CHAT_CHANNELS else emptyList()) + listOfNotNull(SWITCHER_STATUS_CHANNEL.takeIf { switcherOn }, PHONE_CHANNEL.takeIf { phoneOn })
         if (want == channels) return
         socket?.stop()
         channels = want

@@ -50,13 +50,27 @@ class StreamSnapshots(context: Context, private val pipeline: CameraEncodePipeli
         }, TIMEOUT_S, TimeUnit.SECONDS)
     }
 
-    @SuppressLint("UsableSpace") // the same conservative number the recorder checks
     private fun save(config: EncodedFrame, key: EncodedFrame): File? = try {
         val size = pipeline.snapshot().encoder?.settings
-        val jpeg = KeyframeJpeg.encode(config, key, size?.width ?: 1920, size?.height ?: 1080)
+        KeyframeJpeg.encode(config, key, size?.width ?: 1920, size?.height ?: 1080).let {
+            if (it == null) Log.w(TAG, "snapshot: the decoder gave no picture")
+            it?.let(::store)
+        }
+    } catch (e: Exception) {
+        Log.w(TAG, "snapshot failed: ${e.javaClass.simpleName}")
+        null
+    }
+
+    /** A photo that was made already, a workflow's: into the gallery with it. A worker thread. */
+    fun keep(jpeg: ByteArray) {
+        val file = runCatching { store(jpeg) }.onFailure { Log.w(TAG, "photo not kept: ${it.javaClass.simpleName}") }.getOrNull()
+        toast(if (file != null) "Photo saved on your phone" else "Photo not saved on your phone")
+    }
+
+    @SuppressLint("UsableSpace") // the same conservative number the recorder checks
+    private fun store(jpeg: ByteArray): File? {
         val dir = PhoneRecording.sharedDir(appContext, Environment.DIRECTORY_PICTURES)
-        when {
-            jpeg == null -> null.also { Log.w(TAG, "snapshot: the decoder gave no picture") }
+        return when {
             !dir.isDirectory && !dir.mkdirs() -> null.also { Log.w(TAG, "snapshot: cannot create ${dir.name}") }
             dir.usableSpace - jpeg.size < StreamRecordingPolicy.RESERVE_BYTES -> null.also { Log.w(TAG, "snapshot: storage too low") }
             else -> {
@@ -68,14 +82,14 @@ class StreamSnapshots(context: Context, private val pipeline: CameraEncodePipeli
                 }
             }
         }
-    } catch (e: Exception) {
-        Log.w(TAG, "snapshot failed: ${e.javaClass.simpleName}")
-        null
     }
 
     private fun finish(file: File?) {
         busy.set(false)
-        val text = if (file != null) "Snapshot saved" else "Snapshot failed"
+        toast(if (file != null) "Snapshot saved" else "Snapshot failed")
+    }
+
+    private fun toast(text: String) {
         main.post { Toast.makeText(appContext, text, Toast.LENGTH_SHORT).show() }
     }
 

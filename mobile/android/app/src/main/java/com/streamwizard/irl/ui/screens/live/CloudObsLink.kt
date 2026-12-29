@@ -36,6 +36,9 @@ class CloudObsLink(
     private val liveView = views.map { it > 0 }
     private val streaming = MutableStateFlow(false)
 
+    /** The live view shows or the stream runs, and someone is signed in: what else listens then follows it. */
+    val inUse: Flow<Boolean> = combine(liveView, streaming, signedIn) { view, stream, signed -> (view || stream) && signed }.distinctUntilChanged()
+
     init {
         scope.launch {
             combine(liveView, streaming, obsRunning, signedIn) { view, stream, running, signed -> (view || stream) && running && signed }

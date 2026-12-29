@@ -21,4 +21,6 @@
     <string name="privacy_obs_unconfirmed">OBS not confirmed, retrying</string>
     <string name="privacy_obs_no_scene">No privacy scene set</string>
     <string name="privacy_obs_gone">Privacy scene gone</string>
+    <string name="workflow_messages_channel_name">Messages from your workflows</string>
+    <string name="workflow_message_title">Message from your workflow</string>
 </resources>

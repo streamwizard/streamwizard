@@ -17,6 +17,7 @@ import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,10 +28,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -68,7 +71,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.streamwizard.irl.R
 import com.streamwizard.irl.media.gl.StreamCover
-import com.streamwizard.irl.ui.screens.SayWhyBox
 import com.streamwizard.irl.ui.theme.OverlayButton
 import com.streamwizard.irl.ui.theme.SwTheme
 import kotlinx.coroutines.delay
@@ -90,32 +92,27 @@ internal val RAIL_WIDTH = 64.dp
 internal const val RAIL_MORE_TAG = "rail-more"
 
 /**
- * Right edge: settings (SWIRL-366), mic mute, camera switch and torch (SWIRL-111, on a camera with
- * a flash) from the top; at the bottom Go live (a tap, SWIRL-318) before live and Stop (hold)
- * while live. Privacy screen and Starting soon (SWIRL-379, [CoverButtons]) put a card in the stream
- * instead of the camera; the server side of the privacy button (SWIRL-51) is not built yet.
+ * Right edge, what a streamer needs without looking for it: mic mute, camera switch, Privacy screen
+ * and chat from the top, then the arrow of the [drawer] with everything else. At the bottom Go live
+ * (a tap, SWIRL-318) before live and Stop (hold) while live. A swipe left on the buttons opens the
+ * drawer too; not on Stop, where a finger that drifts must not end the hold.
  */
 @Composable
 internal fun ControlRail(
-    onSettings: () -> Unit,
     micMuted: Boolean,
     micGranted: Boolean,
     onToggleMute: () -> Unit,
     canFlip: Boolean,
     onFlip: () -> Unit,
-    torchSupported: Boolean,
-    torchOn: Boolean,
-    onToggleTorch: () -> Unit,
     live: Boolean,
     canGoLive: Boolean,
     onGoLive: () -> Unit,
     onStop: () -> Unit,
     onStopTapped: () -> Unit,
+    drawer: LiveDrawerState,
     modifier: Modifier = Modifier,
-    /** Snapshot to the gallery (SWIRL-122); null: no button. */
-    onSnapshot: (() -> Unit)? = null,
-    /** Picture-in-picture (SWIRL-347); null: no button. While it is on, the switch button swaps the two pictures. */
-    pip: PipButton? = null,
+    /** The small camera runs (SWIRL-347): the switch button swaps the two pictures. */
+    pipSwaps: Boolean = false,
     /** The mic button without the permission: asks for it again (SWIRL-371). */
     onFixMic: () -> Unit = {},
     /** Why Go live is off (said on a tap and by TalkBack, SWIRL-371); [onGoLiveBlocked]: the tap. */
@@ -126,52 +123,65 @@ internal fun ControlRail(
     /** The chat's size (SWIRL-371); null: no chat, no button. A tap calls [onChat]. */
     chat: ChatSize? = null,
     onChat: () -> Unit = {},
-    /** The cover on (SWIRL-379); [onCover]: a tap on a cover button, null: no cover buttons. */
+    /** The cover on (SWIRL-379); [onCover]: a tap on Privacy screen, null: no button. */
     cover: StreamCover = StreamCover.None,
     onCover: ((StreamCover) -> Unit)? = null,
-    /** Touch lock by hand (SWIRL-376), before and during live; null: no button. */
-    onLock: (() -> Unit)? = null,
-    /** Dark screen (SWIRL-376), while streaming; null: no button. */
-    onDark: (() -> Unit)? = null,
-    /** Says why a greyed button is off (PiP, SWIRL-378): the rail hint. */
-    onSayWhy: (String) -> Unit = {},
-    /** The layout canvas (SWIRL-65), before live only; null: no button. */
-    onEditLayout: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier.width(RAIL_WIDTH).fillMaxHeight().background(SwTheme.colors.scrim, CircleShape).padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // Go live / Stop below always keeps its size: these give way first (closer together, then scrolling).
-        val scroll = rememberScrollState()
-        Box(Modifier.weight(1f)) {
-            Column(
-                modifier = Modifier.verticalScroll(scroll),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = RailGaps,
-            ) {
-                OverlayButton(ImageVector.vectorResource(R.drawable.ic_live_tune), "Settings", checked = false, onClick = onSettings)
-                // Next to Settings: both set up the stream before it starts.
-                onEditLayout?.let { OverlayButton(ImageVector.vectorResource(R.drawable.ic_live_layout), "Edit overlay layout", checked = false, onClick = it) }
-                RailButtons(micMuted, micGranted, if (micGranted) onToggleMute else onFixMic, canFlip, onFlip, torchSupported, torchOn, onToggleTorch, onSnapshot, pip, onSayWhy)
-                onCover?.let { CoverButtons(cover, it) }
-                chat?.let { ChatButton(it, onChat) }
-                onLock?.let { OverlayButton(Icons.Filled.Lock, "Lock screen", checked = false, onClick = it) }
-                onDark?.let { OverlayButton(ImageVector.vectorResource(R.drawable.ic_live_dark), "Dark screen", checked = false, onClick = it) }
-            }
-            // More buttons below (small phones, SWIRL-366); TalkBack scrolls on its own, so no node for it.
-            if (scroll.canScrollForward) {
-                Box(
-                    Modifier.align(Alignment.BottomCenter).testTag(RAIL_MORE_TAG).fillMaxWidth().height(32.dp)
-                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black))),
-                    contentAlignment = Alignment.BottomCenter,
-                ) {
-                    Icon(Icons.Filled.KeyboardArrowDown, null, tint = SwTheme.colors.onScrim, modifier = Modifier.size(20.dp))
+        // Go live / Stop below always keeps its size: these give way first (smaller, then scrolling).
+        // The exclusion: a swipe that starts on the rail is ours, not Android's back.
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().systemGestureExclusion().dragsDrawer(drawer)) {
+            val count = 2 + listOf(canFlip, onCover != null, chat != null).count { it }
+            val size = Modifier.size((maxHeight / count).coerceIn(48.dp, 56.dp))
+            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                val scroll = rememberScrollState()
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().verticalScroll(scroll),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = RailGaps,
+                    ) {
+                        MicButton(micMuted, micGranted, if (micGranted) onToggleMute else onFixMic, size)
+                        if (canFlip) {
+                            val label = if (pipSwaps) "Swap the two cameras" else "Switch camera"
+                            OverlayButton(ImageVector.vectorResource(R.drawable.ic_live_switch_camera), label, checked = false, onClick = onFlip, modifier = size)
+                        }
+                        onCover?.let { PrivacyButton(cover, it, size) }
+                        chat?.let { ChatButton(it, onChat, size) }
+                    }
+                    // More buttons below (very low screens, SWIRL-366); TalkBack scrolls on its own, so no node for it.
+                    if (scroll.canScrollForward) {
+                        Box(
+                            Modifier.align(Alignment.BottomCenter).testTag(RAIL_MORE_TAG).fillMaxWidth().height(32.dp)
+                                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black))),
+                            contentAlignment = Alignment.BottomCenter,
+                        ) {
+                            Icon(Icons.Filled.KeyboardArrowDown, null, tint = SwTheme.colors.onScrim, modifier = Modifier.size(20.dp))
+                        }
+                    }
                 }
+                DrawerArrow(drawer, size)
             }
         }
         if (live) HoldToStopButton(onStop, onStopTapped) else GoLiveButton(canGoLive, goLiveBlockedReason, goLiveWarning, onGoLive, onGoLiveBlocked)
+    }
+}
+
+/** Opens and closes the drawer; it points where the drawer goes. */
+@Composable
+private fun DrawerArrow(drawer: LiveDrawerState, modifier: Modifier) {
+    val scope = rememberCoroutineScope()
+    IconButton(onClick = { drawer.slide(scope, !drawer.open) }, modifier = modifier) {
+        Icon(
+            if (drawer.open) Icons.AutoMirrored.Filled.KeyboardArrowRight else Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+            contentDescription = if (drawer.open) "Close more buttons" else "More buttons",
+            tint = SwTheme.colors.onScrim,
+            modifier = Modifier.size(32.dp),
+        )
     }
 }
 
@@ -188,56 +198,19 @@ private val RailGaps = object : Arrangement.Vertical {
 }
 
 @Composable
-private fun RailButtons(
-    micMuted: Boolean,
-    micGranted: Boolean,
-    onToggleMute: () -> Unit,
-    canFlip: Boolean,
-    onFlip: () -> Unit,
-    torchSupported: Boolean,
-    torchOn: Boolean,
-    onToggleTorch: () -> Unit,
-    onSnapshot: (() -> Unit)?,
-    pip: PipButton?,
-    onSayWhy: (String) -> Unit,
-) {
+private fun MicButton(muted: Boolean, granted: Boolean, onClick: () -> Unit, modifier: Modifier) {
     OverlayButton(
-        icon = ImageVector.vectorResource(if (micMuted || !micGranted) R.drawable.ic_live_mic_off else R.drawable.ic_live_mic),
+        icon = ImageVector.vectorResource(if (muted || !granted) R.drawable.ic_live_mic_off else R.drawable.ic_live_mic),
         contentDescription = when {
-            !micGranted -> "No mic: tap to fix"
-            micMuted -> "Microphone muted, tap to unmute"
+            !granted -> "No mic: tap to fix"
+            muted -> "Microphone muted, tap to unmute"
             else -> "Mute microphone"
         },
-        checked = micMuted,
+        checked = muted,
         // Without the permission the caller passes the fix (SWIRL-371).
-        onClick = onToggleMute,
+        onClick = onClick,
+        modifier = modifier,
     )
-    if (canFlip) {
-        val label = if (pip?.swaps == true) "Swap the two cameras" else "Switch camera"
-        OverlayButton(ImageVector.vectorResource(R.drawable.ic_live_switch_camera), label, checked = false, onClick = onFlip)
-    }
-    pip?.let {
-        // Greyed out, a tap says why (SWIRL-378): TalkBack hears "Picture-in-picture, <reason>".
-        SayWhyBox(it.reason, "Picture-in-picture", say = onSayWhy) {
-            OverlayButton(
-                ImageVector.vectorResource(R.drawable.ic_live_pip),
-                contentDescription = if (it.on) "Picture-in-picture on, tap to turn off" else "Turn picture-in-picture on",
-                checked = it.on,
-                onClick = it.onClick,
-                enabled = it.reason == null,
-            )
-        }
-    }
-    // The camera runs before live too (SWIRL-318), so the torch works then as well.
-    if (torchSupported) {
-        OverlayButton(
-            icon = ImageVector.vectorResource(if (torchOn) R.drawable.ic_live_torch_on else R.drawable.ic_live_torch_off),
-            contentDescription = if (torchOn) "Torch on, tap to turn off" else "Turn torch on",
-            checked = torchOn,
-            onClick = onToggleTorch,
-        )
-    }
-    onSnapshot?.let { OverlayButton(ImageVector.vectorResource(R.drawable.ic_live_snapshot), "Save a snapshot to the gallery", checked = false, onClick = it) }
 }
 
 /**
@@ -266,9 +239,9 @@ private fun GoLiveButton(enabled: Boolean, blockedReason: String?, warning: Stri
 
 /** Chat size (SWIRL-371): small, large, hidden, small again. */
 @Composable
-private fun ChatButton(size: ChatSize, onClick: () -> Unit) {
+private fun ChatButton(size: ChatSize, onClick: () -> Unit, modifier: Modifier) {
     // A plain button, not a toggle: TalkBack would read an on/off state that a 3-way cycle does not have.
-    IconButton(onClick = onClick, modifier = Modifier.size(56.dp)) {
+    IconButton(onClick = onClick, modifier = modifier) {
         Icon(
             ImageVector.vectorResource(R.drawable.ic_live_chat),
             contentDescription = when (size) {

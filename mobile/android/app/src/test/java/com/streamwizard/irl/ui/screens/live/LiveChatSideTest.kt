@@ -87,11 +87,11 @@ class LiveChatSideTest {
         show(right = true, hideMs = CLEAN_AFTER_MS)
         rule.mainClock.advanceTimeBy(CLEAN_AFTER_MS + 500)
         rule.waitForIdle()
-        assertTrue(rule.onAllNodesWithContentDescription("Settings").fetchSemanticsNodes().isEmpty())
+        assertTrue(rule.onAllNodesWithContentDescription("More buttons").fetchSemanticsNodes().isEmpty())
         rule.onNodeWithContentDescription("Chat messages").performTouchInput { swipeDown() }
         rule.waitForIdle()
         rule.onNodeWithContentDescription("Jump to new messages").assertExists()
-        assertTrue("woke the controls", rule.onAllNodesWithContentDescription("Settings").fetchSemanticsNodes().isEmpty())
+        assertTrue("woke the controls", rule.onAllNodesWithContentDescription("More buttons").fetchSemanticsNodes().isEmpty())
     }
 
     @Test

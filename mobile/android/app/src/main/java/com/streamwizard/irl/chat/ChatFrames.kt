@@ -1,5 +1,8 @@
 package com.streamwizard.irl.chat
 
+import com.streamwizard.irl.phone.PHONE_CHANNEL
+import com.streamwizard.irl.phone.PhoneCommand
+import com.streamwizard.irl.phone.parsePhoneCommand
 import com.streamwizard.irl.switcher.SWITCHER_STATUS_CHANNEL
 import com.streamwizard.irl.switcher.SwitcherStatus
 import com.streamwizard.irl.switcher.parseSwitcherStatus
@@ -68,6 +71,9 @@ sealed interface ChatUpdate {
 
     /** The auto switcher's status (SWIRL-491): never a chat line, the feed passes it on. */
     data class Switcher(val status: SwitcherStatus) : ChatUpdate
+
+    /** What a workflow asks the phone: never a chat line either. */
+    data class Phone(val command: PhoneCommand) : ChatUpdate
 }
 
 /**
@@ -111,6 +117,7 @@ private fun update(type: String?, p: JsonObject): ChatUpdate? = when (type) {
     "channel.chat.clear" -> ChatUpdate.ClearAll
     "channel.follow" -> follow(p)
     SWITCHER_STATUS_CHANNEL -> parseSwitcherStatus(p)?.let { ChatUpdate.Switcher(it) }
+    PHONE_CHANNEL -> parsePhoneCommand(p)?.let { ChatUpdate.Phone(it) }
     else -> null
 }
 

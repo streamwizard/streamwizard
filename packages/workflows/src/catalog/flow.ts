@@ -10,9 +10,9 @@ import { defineAction, defineCondition, type StepDef } from "./types";
 /** Longest single wait. Delays live in Redis only, so they stay short in v1. */
 export const MAX_WAIT_SECONDS = 24 * 60 * 60;
 
-/** Steps a run sits on for a while (Wait, Wait for something): shown as waiting, with a countdown. */
+/** Steps a run sits on for a while: shown as waiting, with a countdown when it is known how long. */
 export function isWaitingStep(type: string): boolean {
-  return type === "flow.wait" || type === "flow.wait_for";
+  return type === "flow.wait" || type === "flow.wait_for" || type === "phone.snapshot";
 }
 
 /** "90 seconds", "5 minutes", "1 hour": a time in the largest whole unit. */

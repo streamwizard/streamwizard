@@ -1,5 +1,7 @@
 package com.streamwizard.irl.chat
 
+import com.streamwizard.irl.phone.PHONE_CHANNEL
+import com.streamwizard.irl.phone.PhoneCommand
 import com.streamwizard.irl.switcher.SWITCHER_STATUS_CHANNEL
 import com.streamwizard.irl.switcher.SwitcherStatus
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -94,6 +96,28 @@ class WsSubscriberTest {
         assertTrue(s.feed.lines.value.isEmpty())
         // Not a status: dropped like any unknown frame.
         assertEquals(null, parseChatFrame("""{"type":"$SWITCHER_STATUS_CHANNEL","payload":{"armed":true}}"""))
+    }
+
+    @Test
+    fun `what a workflow asks the phone has its own channel and flow`() = runTest {
+        val s = subscriber()
+        s.setPhone(true)
+        assertEquals(listOf(listOf(PHONE_CHANNEL)), running)
+        s.setChat(true)
+        assertEquals(listOf(CHAT_CHANNELS + PHONE_CHANNEL), running)
+        s.stopAndClear()
+        assertTrue(running.isEmpty())
+
+        val commands = mutableListOf<PhoneCommand>()
+        backgroundScope.launch { s.feed.phone.collect { commands += it } }
+        runCurrent()
+        s.feed.apply(parseChatFrame("""{"type":"$PHONE_CHANNEL","payload":{"id":"a","command":"snapshot","countdown":3,"show":"viewers","sound":true,"buzz":true,"keep":true}}""")!!)
+        runCurrent()
+        assertEquals(listOf(PhoneCommand.Photo("a", 3, viewersSee = true, keep = true, sound = true, buzz = true)), commands)
+        assertTrue(s.feed.lines.value.isEmpty())
+        // A command from after this build, or without an id: left out.
+        assertEquals(null, parseChatFrame("""{"type":"$PHONE_CHANNEL","payload":{"id":"b","command":"dance"}}"""))
+        assertEquals(null, parseChatFrame("""{"type":"$PHONE_CHANNEL","payload":{"command":"snapshot"}}"""))
     }
 
     @Test

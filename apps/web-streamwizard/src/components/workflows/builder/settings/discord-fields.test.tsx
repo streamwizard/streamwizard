@@ -189,6 +189,27 @@ test("a problem with one setting stands under that setting, once", () => {
   expect(html.indexOf("The bot can&#x27;t find this channel")).toBeGreaterThan(html.indexOf(">Channel<"));
 });
 
+describe("a photo of the stream in an embed", () => {
+  const withPhoto = (imageUrl: string): Drawn => {
+    const photo = insertStep(definitionWithTrigger("twitch.raid"), START, "phone.snapshot", {});
+    return insertStep(photo.definition, { from: photo.nodeId, kind: "path:done" }, "discord.send_message", { channelId: CHANNEL, embed: { imageUrl, fields: [] } });
+  };
+
+  test("is offered for the pictures after a step that takes one", () => {
+    expect(panel(withPhoto(""), discord(home))).toContain("Use the photo from &quot;Take a photo of my stream&quot;");
+    const without = insertStep(definitionWithTrigger("twitch.raid"), START, "discord.send_message", { channelId: CHANNEL, embed: { imageUrl: "", fields: [] } });
+    expect(panel(without, discord(home))).not.toContain("Use the photo");
+  });
+
+  test("shows as that photo once it is picked", () => {
+    const { definition, nodeId } = withPhoto("");
+    const photoId = definition.nodes.find((node) => node.type === "phone.snapshot")!.id;
+    const node = definition.nodes.find((one) => one.id === nodeId)!;
+    const picked = { ...node, config: { ...node.config, embed: { imageUrl: `{{ steps.${photoId}.url }}`, fields: [] } } };
+    expect(panel({ definition: { ...definition, nodes: definition.nodes.map((one) => (one.id === nodeId ? picked : one)) }, nodeId }, discord(home))).toContain("The photo from &quot;Take a photo of my stream&quot;");
+  });
+});
+
 describe("a Discord poll", () => {
   const poll = (config: Record<string, unknown> = {}) => insertStep(definitionWithTrigger("twitch.raid"), START, "discord.create_poll", { channelId: CHANNEL, ...config });
 

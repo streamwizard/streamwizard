@@ -14,6 +14,7 @@ import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { useBuilderOptions } from "../builder-options";
 import { AudienceField } from "@/components/shared/fields/audience-field";
 import { readAudience } from "@/components/shared/fields/audience-value";
+import { ButtonLookField } from "./button-look-field";
 import { ChoicesField } from "./choices-field";
 import { ConditionField } from "./condition-field";
 import { CooldownField } from "@/components/shared/fields/cooldown-field";
@@ -263,6 +264,8 @@ export function FieldInput({ id, field, value, hasIssue = false, onChange, onUpd
       return <DiscordPingField id={id} value={asText(value)} hasIssue={hasIssue} onChange={onChange} />;
     case "discord_buttons":
       return <DiscordButtonsField id={id} value={value} max={field.max ?? DISCORD_BUTTONS_MAX} onChange={onChange} />;
+    case "button_look":
+      return <ButtonLookField id={id} value={value} onChange={onChange} />;
     case "schedule":
       return <ScheduleField id={id} value={value} onChange={onChange} />;
     case "random_paths":

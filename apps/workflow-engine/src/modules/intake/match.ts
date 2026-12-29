@@ -41,8 +41,8 @@ export function triggerMatches(trigger: StoredTrigger, event: NeutralEvent): boo
   const config = parseConfig(trigger, event);
   if (!config) return false;
 
-  // Aimed at one workflow: the one whose schedule came due, or the one picked in the command.
-  if ((event.type === "schedule.time" || event.type === "command.used") && event.data.workflowId !== trigger.workflow_id) return false;
+  // Aimed at one workflow: the one whose schedule came due, the one picked in the command, or the one the button belongs to.
+  if ((event.type === "schedule.time" || event.type === "command.used" || event.type === "button.pressed") && event.data.workflowId !== trigger.workflow_id) return false;
   if (config.command) {
     if (event.type !== "stream.chat_message") return false;
     const first = event.data.text.trim().split(/\s+/, 1)[0] ?? "";

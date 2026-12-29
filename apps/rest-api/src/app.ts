@@ -10,7 +10,7 @@ import { Sentry } from "@/sentry";
 import { env } from "@/env";
 import { internalCallerKeys } from "@/lib/service-keys";
 import { supabase } from "@repo/supabase";
-import { hasTwitchLogin } from "@repo/supabase/queries/users/user";
+import { getTwitchUserIdByUserId, hasTwitchLogin } from "@repo/supabase/queries/users/user";
 import { createApiErrorHandler } from "@/middleware/error-handler";
 import { securityMiddleware } from "@/middleware/security";
 import { supabaseMiddleware } from "@/middleware/auth";
@@ -31,6 +31,11 @@ import { liveSessionRoutes } from "@/modules/live-sessions/routes";
 import { obsNodeRoutes } from "@/modules/obs-nodes/routes";
 import { obsPluginRoutes } from "@/modules/obs-plugin/routes";
 import { clipSyncRoutes } from "@/modules/streams/routes";
+import { photoWait, saveStreamPhoto } from "@/modules/stream-photos/live";
+import { createStreamPhotoRoutes } from "@/modules/stream-photos/routes";
+import { createWorkflowButtonRoutes } from "@/modules/workflows/buttons";
+import { workflowIntake } from "@/modules/workflows/intake";
+import { listButtonTriggers } from "@repo/supabase/queries/workflows/triggers";
 import { internalBackups, proxmoxWebhook } from "@/routes/backups";
 import { createEmailPreferenceRoutes } from "@/modules/email-preferences/routes";
 import { recordEmailUnsubscribe } from "@/modules/email-preferences/unsubscribe";
@@ -183,6 +188,22 @@ export function createApp(backgroundJobs: () => BackgroundJob[]): Hono {
   // The signed-in user's account in the phone app: whether it is set up, and
   // "Delete account" with the same steps as on the website.
   app.route("/api/account", createAccountRoutes({ deleteAccount, isSetUp: (userId) => hasTwitchLogin(supabase, userId) }));
+
+  // The workflow buttons in the phone app's drawer: the list, and a press.
+  app.route(
+    "/api/workflow-buttons",
+    createWorkflowButtonRoutes({
+      buttons: (userId) => listButtonTriggers(supabase, userId),
+      twitchUserId: (userId) => getTwitchUserIdByUserId(supabase, userId),
+      handIn: (userId, event) => workflowIntake?.handIn(userId, event) ?? Promise.resolve(false),
+    }),
+  );
+
+  // The phone app sends a photo of the stream for a workflow, or why there is none.
+  app.route(
+    "/api/stream-photos",
+    createStreamPhotoRoutes({ wait: photoWait, save: saveStreamPhoto, handIn: (userId, event) => workflowIntake?.handIn(userId, event) ?? Promise.resolve(false) }),
+  );
 
   // The StreamWizard Live phone app: its sessions, and the account's Cloud OBS.
   app.route("/api/live", liveSessionRoutes);

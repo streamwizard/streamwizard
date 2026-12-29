@@ -15,6 +15,9 @@ import type { NeutralEvent, NeutralEventType } from "../events/types";
 /** A press of a workflow button in Discord: the one event here that isn't from Twitch. */
 export const BUTTON_EVENT = "discord.button_clicked";
 
+/** What a "Take a photo of my stream" step waits for. */
+export const PHOTO_EVENT = "phone.photo";
+
 /** Events a run can wait for, with how the step names them. */
 export const WAITABLE_EVENTS = [
   { value: "stream.follow", label: "A follow" },
@@ -39,6 +42,8 @@ export const WaitMatchSchema = z.object({
   messageIds: z.array(z.string().min(1)).optional(),
   /** For a button press: only a button with this name. */
   button: z.string().min(1).optional(),
+  /** For a photo of the stream: the photo it asked for. */
+  photoId: z.string().min(1).optional(),
 });
 export type WaitMatch = z.infer<typeof WaitMatchSchema>;
 
@@ -88,6 +93,7 @@ export function waitMatches(match: WaitMatch, event: NeutralEvent): boolean {
     if (!match.messageIds?.includes(event.data.messageId)) return false;
     if (match.button && !sameButton(match.button, event.data.button)) return false;
   }
+  if (event.type === PHOTO_EVENT) return match.photoId === event.data.photoId;
   // Only events the run waits for get here, so a command next to another event is left from when the step waited for chat.
   if (match.command && event.type === "stream.chat_message") {
     const first = event.data.text.trim().split(/\s+/, 1)[0] ?? "";
@@ -105,8 +111,9 @@ export function waitTopics(definition: Pick<WorkflowDefinition, "nodes">): strin
   return [...new Set(topics)];
 }
 
-/** The values a "Wait for" step gives later steps when it happened (its outputs). */
+/** The values a "Wait for" step gives later steps when it happened (its outputs). For a photo: what the engine makes them from. */
 export function waitValues(event: NeutralEvent): Record<string, string> {
+  if (event.type === PHOTO_EVENT) return { key: event.data.key ?? "", problem: event.data.problem ?? "" };
   const actor = eventActor(event);
   const values = { name: actor?.name ?? "", id: actor?.id ?? "", text: eventText(event) };
   return event.type === BUTTON_EVENT ? { ...values, button: event.data.button } : values;

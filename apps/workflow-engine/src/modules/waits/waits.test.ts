@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { discordButtonClicked } from "@repo/workflows/catalog/discord-triggers";
 import { twitchFollow, twitchRaid } from "@repo/workflows/catalog/twitch";
+import { photoEvent } from "@repo/workflows/events/photo";
 import type { NeutralEventOf } from "@repo/workflows/events/types";
 import type { StepJob } from "@repo/workflows/queues";
 import { claimTimeout, keepWaitingJob, resumeWaitingRuns } from "./waits";
@@ -116,6 +117,20 @@ describe("resuming waiting runs", () => {
     const elsewhere = harness({ personId: member.id, messageIds: ["500000000000000099"], button: "join" });
     await keepWaitingJob(elsewhere.store, WAIT, waiting, 300);
     expect(await resumeWaitingRuns(elsewhere.deps, pressJob)).toBe(0);
+  });
+
+  test("a photo moves on the run that asked for it, with where it is or why there is none", async () => {
+    const taken = photoEvent({ photoId: WAIT, key: "assets/u/a.jpg", at: new Date() });
+    const h = harness({ photoId: WAIT });
+    await keepWaitingJob(h.deps.store, WAIT, waiting, 60);
+    expect(await resumeWaitingRuns(h.deps, { ...followJob, event: { ...taken, data: { ...taken.data, photoId: RUN } } })).toBe(0);
+    expect(await resumeWaitingRuns(h.deps, { ...followJob, event: taken })).toBe(1);
+    expect(h.enqueued[0]?.job.resume).toEqual({ waitId: WAIT, outcome: "happened", values: { key: "assets/u/a.jpg", problem: "" } });
+
+    const none = harness({ photoId: WAIT });
+    await keepWaitingJob(none.deps.store, WAIT, waiting, 60);
+    await resumeWaitingRuns(none.deps, { ...followJob, event: photoEvent({ photoId: WAIT, problem: "not_live", at: new Date() }) });
+    expect(none.enqueued[0]?.job.resume?.values).toEqual({ key: "", problem: "not_live" });
   });
 
   test("someone else, a claimed wait or a Try it sample moves nothing", async () => {

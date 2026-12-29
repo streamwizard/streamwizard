@@ -90,6 +90,7 @@ const LOOP_MESSAGE = "Skipped: this looked like a loop between chat bots.";
 const TOO_MANY: Record<RunBudget, (max: number) => string> = {
   chat: (max) => `Skipped: chat started more than ${max} runs in one minute.`,
   discord: (max) => `Skipped: your Discord server started more than ${max} runs in one minute.`,
+  buttons: (max) => `Skipped: you pressed buttons more than ${max} times in one minute.`,
   events: (max) => `Skipped: more than ${max} runs started in one minute.`,
 };
 

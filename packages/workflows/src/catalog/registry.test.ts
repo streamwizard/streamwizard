@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { PHOTO_EVENT } from "../waits/waits";
 import { NEUTRAL_EVENT_TYPES, NeutralEventSchema } from "../events/types";
 import { eventValues } from "../events/member-values";
 import { resolveTemplate } from "../variables/resolve";
@@ -33,7 +34,8 @@ describe("step catalog", () => {
   });
 
   test("every neutral event has a trigger", () => {
-    for (const type of NEUTRAL_EVENT_TYPES) expect(triggersForEvent(type).length).toBeGreaterThan(0);
+    // A photo only moves on the run that asked for it.
+    for (const type of NEUTRAL_EVENT_TYPES.filter((one) => one !== PHOTO_EVENT)) expect(triggersForEvent(type).length).toBeGreaterThan(0);
   });
 
   test("hidden steps stay out of the picker but resolve by type", () => {

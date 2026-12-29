@@ -126,6 +126,9 @@ export function SettingsPanel() {
   const timeZoneField = isTrigger && !step?.fields.some((f) => f.input === "schedule") && <TimeZoneField id={`${node.id}-timezone`} />;
   // Its command is what matters: the rest is under More options.
   const isCommand = node.type === "command.used";
+  // The name on the button is its name. A step name from before can still be taken off.
+  const isButton = node.type === "button.pressed";
+  const nameInOptions = isCommand || (isButton && !!node.label);
 
   return (
     // One panel per step: text typed for one step and a Twitch answer still on its way never reach the next.
@@ -164,19 +167,19 @@ export function SettingsPanel() {
           </ul>
         )}
         {isCommand && <StartedByCommands />}
-        {!isCommand && nameField}
+        {!isCommand && !isButton && nameField}
         {basic.map(renderField)}
         {!isCommand && timeZoneField}
         {basic.length === 0 && advanced.length === 0 && !isTrigger && (
           <p className="text-muted-foreground text-sm">This step has nothing to set.</p>
         )}
-        {(advanced.length > 0 || mayFail || isCommand) && (
+        {(advanced.length > 0 || mayFail || nameInOptions) && (
           <Collapsible defaultOpen={advancedIssue || node.ifFails !== undefined}>
             <CollapsibleTrigger className="text-muted-foreground flex items-center gap-1 text-sm">
               <ChevronDown className="h-4 w-4" /> More options
             </CollapsibleTrigger>
             <CollapsibleContent className="mt-4 space-y-5">
-              {isCommand && nameField}
+              {nameInOptions && nameField}
               {isCommand && timeZoneField}
               {advanced.map(renderField)}
               {mayFail && <IfFailsField node={node} />}

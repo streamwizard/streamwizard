@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { DEFAULT_BUTTON_LOOK } from "../catalog/button";
 import { AudienceSchema } from "../audience/schema";
 import { DiscordEmbedSchema } from "../catalog/discord";
 import { listSteps } from "../catalog/registry";
@@ -66,6 +67,8 @@ function marked(field: FieldDef): unknown {
       return [{ id: "p1", name: `${mark}-a`, weight: 1 }, { id: "p2", name: `${mark}-b`, weight: 1 }];
     case "choices":
       return [`${mark}-1`, `${mark}-2`];
+    case "button_look":
+      return DEFAULT_BUTTON_LOOK;
     case "discord_answers":
       return [{ text: `${mark}-1`, emoji: "🔥" }, { text: `${mark}-2`, emoji: `<:PRIVATE:${DISCORD_ID}>` }];
     case "schedule":

@@ -32,20 +32,17 @@ class LiveHoldToStopTest {
     private fun showRail() = rule.setContent {
         StreamWizardTheme {
             ControlRail(
-                onSettings = {},
                 micMuted = false,
                 micGranted = true,
                 onToggleMute = {},
                 canFlip = false,
                 onFlip = {},
-                torchSupported = false,
-                torchOn = false,
-                onToggleTorch = {},
                 live = true,
                 canGoLive = true,
                 onGoLive = {},
                 onStop = { stops++ },
                 onStopTapped = { taps++ },
+                drawer = rememberLiveDrawer(),
             )
         }
     }

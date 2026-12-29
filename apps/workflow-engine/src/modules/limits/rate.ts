@@ -33,18 +33,20 @@ const COUNTED_RUN_TTL_SECONDS = 10 * 60;
 const CHAIN_WINDOW_SECONDS = 5;
 
 /**
- * A streamer has three budgets of runs per minute, each as large as the
+ * A streamer has four budgets of runs per minute, each as large as the
  * plan's `max_runs_per_minute`: one for what people type in chat, one for
- * what they do in the streamer's Discord server, and one for everything else
+ * what they do in the streamer's Discord server, one for the buttons the
+ * streamer presses on their phone, and one for everything else
  * (raids, subs, redemptions, schedules, the camera). A busy chat reaches its
  * cap in seconds, and that must not cost the streamer their raid; a train of
  * subs, or a server full of people pressing one button, must not switch off
  * the chat commands either.
  */
-export type RunBudget = "chat" | "discord" | "events";
+export type RunBudget = "chat" | "discord" | "buttons" | "events";
 
 export function runBudget(event: NeutralEvent): RunBudget {
   if (event.type === "command.used") return event.data.platform === "discord" ? "discord" : "chat";
+  if (event.type === "button.pressed") return "buttons";
   if (event.type.startsWith("discord.")) return "discord";
   // A message AutoMod holds was typed in chat too.
   return event.type === "stream.chat_message" || event.type === "stream.automod_hold" ? "chat" : "events";

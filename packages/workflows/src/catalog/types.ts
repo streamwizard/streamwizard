@@ -9,7 +9,7 @@ import type { NeutralEvent, NeutralEventType } from "../events/types";
  * imports. What a step *does* lives in the engine's handler for the same type.
  */
 
-export type StepProvider = "twitch" | "overlay" | "obs" | "camera" | "discord" | "flow" | "state" | "command" | "quote" | "timer" | "queue";
+export type StepProvider = "twitch" | "overlay" | "obs" | "camera" | "discord" | "flow" | "state" | "command" | "quote" | "timer" | "queue" | "button" | "phone";
 /**
  * The products a step can need, with the name the streamer knows them by. It
  * is read after "comes with" and "needs". Nobody can buy the Discord bot: an
@@ -55,6 +55,7 @@ export type FieldInput =
   | "discord_ping" // who a Discord message pings (catalog/discord-fields.ts `readPing`)
   | "discord_buttons" // the buttons under a Discord message (catalog/discord-fields.ts)
   | "schedule" // "On a schedule": days, time and timezone in one value (schedule/schedule.ts)
+  | "button_look" // the picture and color of a button in the phone app (catalog/button.ts)
   | "choices" // a short list of plain-text answers (poll choices, prediction outcomes); FieldDef min/max is the count
   | "state_key" // one of the streamer's channel values (user_states), or a new name (catalog/state.ts)
   | "viewer_state_key"; // one of the viewer values the streamer defined (viewer_state_definitions)
@@ -159,6 +160,8 @@ export type OutputDef = {
    * in templates and conditions, so workflows that use it keep working.
    */
   hidden?: boolean;
+  /** A link to a picture in the streamer's own media: picture settings in Discord steps offer it. */
+  picture?: true;
   /** Text a viewer typed, which may be a number ("!setdeaths 12"), so number boxes offer it too. */
   typed?: boolean;
   /** A fixed set of values ("1", "2", "3" for a tier): pickers show a dropdown instead of a text box. */
