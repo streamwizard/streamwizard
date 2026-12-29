@@ -5,7 +5,7 @@ import {
   discordSoundButton,
   discordThankRaiders,
 } from "@repo/workflows/templates/discord-templates";
-import type { WorkflowTemplate } from "@repo/workflows/templates/template";
+import { templateCards, type WorkflowTemplate } from "@repo/workflows/templates/template";
 import { TemplateLists } from "@/components/shared/workflows/template-lists";
 
 /** The ready-made workflows that fit a page. */
@@ -24,7 +24,7 @@ export function DoMore({ guildId, page }: { guildId: string; page: keyof typeof 
           Ready-made workflows. Pick one and it opens so you can check it. It does nothing until you switch it on.
         </p>
       </div>
-      <TemplateLists look="card" serverId={guildId} groups={[{ templates: FITTING[page] }]} />
+      <TemplateLists look="card" serverId={guildId} groups={[{ templates: templateCards(FITTING[page]) }]} />
     </section>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@repo/ui";
-import type { TemplateDiscord, WorkflowTemplate } from "@repo/workflows/templates/template";
+import type { TemplateCard, TemplateDiscord } from "@repo/workflows/templates/template";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { createWorkflowFromTemplate } from "@/actions/workflows/manage";
@@ -11,7 +11,7 @@ import { useCreateWorkflow } from "@/hooks/workflows/use-create-workflow";
 import { browserTimeZone } from "@/lib/workflows/time-zone";
 
 export type TemplateGroup = {
-  templates: readonly WorkflowTemplate[];
+  templates: readonly TemplateCard[];
   /** Above the templates: a heading, or what they still need. */
   head?: ReactNode;
   /** They can be seen but not used yet. */
@@ -32,8 +32,8 @@ export const templateDiscord = (picked: TemplateDiscord, serverId?: string): Tem
 /** Ready-made workflows. A click makes one and opens it in the builder; one that posts in Discord asks for a channel first. */
 export function TemplateLists({ groups, look, serverId }: TemplateListsProps) {
   const { creating, create } = useCreateWorkflow();
-  const [asking, setAsking] = useState<WorkflowTemplate | null>(null);
-  const make = ({ slug }: WorkflowTemplate, discord: TemplateDiscord) =>
+  const [asking, setAsking] = useState<TemplateCard | null>(null);
+  const make = ({ slug }: TemplateCard, discord: TemplateDiscord) =>
     create(slug, () => createWorkflowFromTemplate(slug, browserTimeZone(), templateDiscord(discord, serverId)));
 
   return (

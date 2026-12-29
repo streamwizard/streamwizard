@@ -19,11 +19,14 @@ export async function lookUpViewer(userId: string, broadcasterId: string, servic
   let user: Awaited<ReturnType<typeof twitch.search.lookupUser>>;
   let follow: Awaited<ReturnType<typeof twitch.followers.getFollowInfo>>;
   let tier: string | null;
+  let channel: Awaited<ReturnType<typeof twitch.channels.getChannelInformation>>;
   try {
-    [user, follow, tier] = await Promise.all([
+    [user, follow, tier, channel] = await Promise.all([
       twitch.search.lookupUser(userId),
       twitch.followers.getFollowInfo(userId),
       twitch.subscriptions.getViewerSubscriptionTier(userId),
+      // Nice to have: without it the other facts still count.
+      twitch.channels.getChannelInformation(userId).catch(() => undefined),
     ]);
   } catch (error) {
     return twitchFailure(error, "Viewer lookup");
@@ -46,6 +49,9 @@ export async function lookUpViewer(userId: string, broadcasterId: string, servic
       followDays: followed.days,
       subTier,
       isSubscriber: subTier !== "",
+      // Twitch keeps the category of their last stream. Empty: they never picked one.
+      lastGame: channel?.game_name ?? "",
+      channelLink: `https://twitch.tv/${user.login}`,
     },
   };
 }

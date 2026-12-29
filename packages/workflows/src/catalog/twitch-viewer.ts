@@ -3,7 +3,7 @@ import { defineAction, type StepDef } from "./types";
 
 /**
  * Facts about a viewer for later checks ("Only if they follow"), without
- * changing anything on Twitch: account age, follow, sub tier.
+ * changing anything on Twitch: account age, follow, sub tier, last game.
  */
 
 const TIER_OPTIONS = [
@@ -20,7 +20,7 @@ export const twitchLookupViewer = defineAction({
   category: "Viewers",
   label: "Look up a viewer",
   icon: "user-search",
-  help: "Get facts about someone for later steps and checks: how old their account is, if and how long they follow you, and their sub tier. Changes nothing.",
+  help: "Get facts about someone for later steps and checks: how old their account is, if and how long they follow you, their sub tier, and the last game they streamed. Changes nothing.",
   config: z.object({
     /** Template that resolves to a Twitch user id, e.g. the chatter's id. */
     userId: z.string().trim().min(1).max(200),
@@ -35,6 +35,8 @@ export const twitchLookupViewer = defineAction({
     { key: "followDays", label: "Following for (days)", type: "number" },
     { key: "subTier", label: "Sub tier", type: "string", options: TIER_OPTIONS },
     { key: "isSubscriber", label: "Subscribed", type: "boolean" },
+    { key: "lastGame", label: "Last game they streamed", type: "string" },
+    { key: "channelLink", label: "Link to their channel", type: "string" },
     { key: "id", label: "Their Twitch id", type: "string", person: "Looked-up viewer", hidden: true },
   ],
   requires: { scopes: ["moderator:read:followers", "channel:read:subscriptions"] },

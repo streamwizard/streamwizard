@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createClipHandler } from "./clip";
-import { lookupViewerHandler } from "./lookup-viewer";
+import { lookupViewerByNameHandler, lookupViewerHandler } from "./lookup-viewer";
 import { cancelRaidHandler, startRaidHandler } from "./raid";
 import { BROADCASTER, ctx, httpError, scope, servicesWith } from "./test-kit";
 
@@ -55,32 +55,66 @@ describe("look up a viewer", () => {
   test("account age, follow and sub tier for later checks", async () => {
     const day = 24 * 60 * 60 * 1000;
     const services = servicesWith({
-      search: { lookupUser: async () => ({ id: "67890", display_name: "SampleViewer", created_at: new Date(Date.now() - 400 * day).toISOString() }) },
+      search: { lookupUser: async () => ({ id: "67890", login: "sampleviewer", display_name: "SampleViewer", created_at: new Date(Date.now() - 400 * day).toISOString() }) },
       followers: { getFollowInfo: async () => ({ followed_at: new Date(Date.now() - 30 * day).toISOString() }) },
       subscriptions: { getViewerSubscriptionTier: async () => "2000" },
+      channels: { getChannelInformation: async (id: string) => (id === "67890" ? { game_name: "Minecraft" } : undefined) },
     });
     const result = await lookupViewerHandler.run({ config: { userId: "{{ event.from.id }}" }, scope, ctx, services });
     expect(result).toMatchObject({
       ok: true,
-      outputs: { id: "67890", name: "SampleViewer", accountAge: "1 year, 1 month", accountAgeDays: 400, follows: true, followTime: "1 month", followDays: 30, subTier: "2", isSubscriber: true },
+      outputs: { id: "67890", name: "SampleViewer", accountAge: "1 year, 1 month", accountAgeDays: 400, follows: true, followTime: "1 month", followDays: 30, subTier: "2", isSubscriber: true, lastGame: "Minecraft", channelLink: "https://twitch.tv/sampleviewer" },
     });
   });
 
   test("not following and not subscribed reads as no, not as an error", async () => {
     const services = servicesWith({
-      search: { lookupUser: async () => ({ id: "67890", display_name: "SampleViewer", created_at: new Date().toISOString() }) },
+      search: { lookupUser: async () => ({ id: "67890", login: "sampleviewer", display_name: "SampleViewer", created_at: new Date().toISOString() }) },
       followers: { getFollowInfo: async () => null },
       subscriptions: { getViewerSubscriptionTier: async () => null },
+      channels: { getChannelInformation: async () => ({ game_name: "" }) },
     });
     const result = await lookupViewerHandler.run({ config: { userId: "67890" }, scope, ctx, services });
-    expect(result).toMatchObject({ outputs: { follows: false, followTime: "", followDays: 0, subTier: "", isSubscriber: false } });
+    expect(result).toMatchObject({ outputs: { follows: false, followTime: "", followDays: 0, subTier: "", isSubscriber: false, lastGame: "" } });
+  });
+
+  test("the other facts still count when Twitch doesn't say their last game", async () => {
+    const services = servicesWith({
+      search: { lookupUser: async () => ({ id: "67890", login: "sampleviewer", display_name: "SampleViewer", created_at: new Date().toISOString() }) },
+      followers: { getFollowInfo: async () => null },
+      subscriptions: { getViewerSubscriptionTier: async () => null },
+      channels: { getChannelInformation: async () => Promise.reject(httpError(503)) },
+    });
+    const result = await lookupViewerHandler.run({ config: { userId: "67890" }, scope, ctx, services });
+    expect(result).toMatchObject({ ok: true, outputs: { name: "SampleViewer", lastGame: "" } });
+  });
+
+  test("by name: with or without @, any capitals, and only the first word", async () => {
+    const asked: string[] = [];
+    const services = servicesWith({
+      search: {
+        lookupUserByLogin: async (login: string) => (asked.push(login), login === "sampleviewer" ? { id: "67890" } : undefined),
+        lookupUser: async () => ({ id: "67890", login: "sampleviewer", display_name: "SampleViewer", created_at: new Date().toISOString() }),
+      },
+      followers: { getFollowInfo: async () => null },
+      subscriptions: { getViewerSubscriptionTier: async () => null },
+      channels: { getChannelInformation: async () => undefined },
+    });
+    const lookUp = (text: string) => lookupViewerByNameHandler.run({ config: { name: "{{ event.text }}" }, scope: { event: { text }, steps: {} }, ctx, services });
+    for (const text of ["@SampleViewer", "sampleviewer", "@SampleViewer go follow!"]) {
+      expect(await lookUp(text)).toMatchObject({ ok: true, outputs: { name: "SampleViewer" } });
+    }
+    expect(asked).toEqual(["sampleviewer", "sampleviewer", "sampleviewer"]);
+    expect(await lookUp("@nobody_here")).toEqual({ skip: "There's no Twitch account called nobody_here." });
+    expect(await lookUp("")).toEqual({ skip: "There was no Twitch name to look up." });
   });
 
   test("a follow check that fails is tried again, not read as no", async () => {
     const services = servicesWith({
-      search: { lookupUser: async () => ({ id: "67890", display_name: "SampleViewer", created_at: new Date().toISOString() }) },
+      search: { lookupUser: async () => ({ id: "67890", login: "sampleviewer", display_name: "SampleViewer", created_at: new Date().toISOString() }) },
       followers: { getFollowInfo: async () => Promise.reject(httpError(503)) },
       subscriptions: { getViewerSubscriptionTier: async () => null },
+      channels: { getChannelInformation: async () => ({ game_name: "" }) },
     });
     await expect(lookupViewerHandler.run({ config: { userId: "67890" }, scope, ctx, services })).rejects.toMatchObject({ retryable: true });
   });
