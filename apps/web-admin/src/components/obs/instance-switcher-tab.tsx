@@ -8,6 +8,7 @@ import type { AutoSwitcherFormValues } from "@repo/schemas/auto-switcher/form";
 import { getInstanceObsWsPasswordAdminAction } from "@/actions/nodes/obs";
 import { adminNodeToken } from "@/lib/nodes/node-token";
 import { clearSceneOverrideForUser, setSceneOverrideForUser, upsertAutoSwitcherConfigForUser } from "@/actions/nodes/auto-switcher";
+import { requestFailureMessage } from "@/lib/actions/guard-request";
 import type { DataResult } from "@/lib/actions/action-error";
 import type { AutoSwitcherConfigRow } from "@repo/supabase/queries/irl/auto-switcher";
 
@@ -35,6 +36,15 @@ export function InstanceSwitcherTab({
     );
   }
   return <SwitcherSettings {...props} initialConfig={config.data} />;
+}
+
+/** The form shows an action's error in place, so a request that failed on the way becomes one. */
+async function answered<T>(job: () => Promise<T>): Promise<T | { ok: false; error: string }> {
+  try {
+    return await job();
+  } catch (error) {
+    return { ok: false, error: requestFailureMessage(error) };
+  }
 }
 
 // Admin view of a user's auto-switcher settings. Scene pickers ride an obsws
@@ -81,9 +91,9 @@ function SwitcherSettings({ userId, instanceId, apiUrl, instanceRunning, initial
         scenes={obs.scenes}
         sceneItems={obs.sceneItems}
         obsConnected={obsConnected}
-        onSave={(values: AutoSwitcherFormValues) => upsertAutoSwitcherConfigForUser(userId, values)}
-        onHold={(sceneUuid, sceneName, durationMinutes) => setSceneOverrideForUser(userId, sceneUuid, sceneName, durationMinutes)}
-        onRelease={() => clearSceneOverrideForUser(userId)}
+        onSave={(values: AutoSwitcherFormValues) => answered(() => upsertAutoSwitcherConfigForUser(userId, values))}
+        onHold={(...hold) => answered(() => setSceneOverrideForUser(userId, ...hold))}
+        onRelease={() => answered(() => clearSceneOverrideForUser(userId))}
       />
     </div>
   );

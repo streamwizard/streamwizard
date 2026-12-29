@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { IngestStatsPayload } from "@repo/types/overlay-ws";
-import { supabase } from "@repo/supabase/next/client";
 import { Badge, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@repo/ui";
 import { ingestProtocolName } from "@repo/schemas/ingest-protocol";
 import { IngestDelay } from "@/components/irl/ingest-delay";
 import { LiveStat } from "@/components/irl/live-stat";
-import { env } from "@/lib/env";
+import { connectStatusSocket } from "@/hooks/obs/status-socket";
+import { userChannel } from "@/hooks/obs/user-channel";
 
 // No update for this long means the stream has likely ended — every ingest
 // server sends a sample once a second while a session is active.
@@ -27,52 +27,28 @@ function qualityBadge(stats: IngestStatsPayload): { label: string; variant: "def
 export function IngestLiveStats() {
   const [status, setStatus] = useState<ConnStatus>("connecting");
   const [stats, setStats] = useState<IngestStatsPayload | null>(null);
-  const staleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    let ws: WebSocket | null = null;
-    let cancelled = false;
-
-    (async () => {
-      const { data } = await supabase.auth.getSession();
-      const token = data.session?.access_token;
-
-      if (!token || cancelled) {
-        return;
-      }
-
-      ws = new WebSocket(
-        `${env.NEXT_PUBLIC_WS_SERVER_URL}/ws?role=subscriber&token=${encodeURIComponent(token)}&channels=streamwizard.ingest_stats`,
-      );
-
-      ws.onerror = (event) => {
-        console.error("[IngestLiveStats] error", event);
-      };
-
-      ws.onopen = () => setStatus("connected");
-
-      ws.onmessage = (event) => {
+    let staleTimer: ReturnType<typeof setTimeout> | undefined;
+    const stop = connectStatusSocket({
+      ...userChannel("streamwizard.ingest_stats"),
+      onConnected: (connected) => setStatus(connected ? "connected" : "disconnected"),
+      onMessage: (data) => {
         try {
-          const msg = JSON.parse(event.data as string) as { type: string; payload: IngestStatsPayload };
+          const msg = JSON.parse(data) as { type: string; payload: IngestStatsPayload };
           if (msg.type !== "streamwizard.ingest_stats") return;
           setStats(msg.payload);
-          if (staleTimerRef.current) clearTimeout(staleTimerRef.current);
-          staleTimerRef.current = setTimeout(() => setStats(null), STALE_MS);
+          clearTimeout(staleTimer);
+          staleTimer = setTimeout(() => setStats(null), STALE_MS);
         } catch {
-          console.error("[IngestLiveStats] error parsing message", event.data);
+          // ignore malformed frames
         }
-      };
-
-      ws.onclose = () => setStatus("disconnected");
-      ws.onerror = () => ws?.close();
-    })();
-
+      },
+    });
     return () => {
-      cancelled = true;
-      ws?.close();
-      if (staleTimerRef.current) clearTimeout(staleTimerRef.current);
+      stop();
+      clearTimeout(staleTimer);
     };
-
   }, []);
 
   const badge = stats ? qualityBadge(stats) : null;
@@ -86,7 +62,7 @@ export function IngestLiveStats() {
         </CardTitle>
         <CardDescription>
           {status === "connecting" && "Connecting…"}
-          {status === "disconnected" && "Disconnected. Refresh the page to retry."}
+          {status === "disconnected" && "Connection lost. Reconnecting…"}
           {status === "connected" && !stats && "No stream coming in right now."}
           {status === "connected" && stats && `Receiving over ${ingestProtocolName(stats.protocol)}.`}
         </CardDescription>

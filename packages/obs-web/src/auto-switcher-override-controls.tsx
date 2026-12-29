@@ -17,6 +17,7 @@ export interface HoldActions {
   /**
    * Server actions supplied by the host app. The dashboard acts on the signed-in
    * streamer, web-admin acts on the instance's owner. Same UI, different scope.
+   * They never reject: the host turns a request without an answer into an error.
    */
   onHold: (sceneUuid: string, sceneName: string, durationMinutes: number | null) => Promise<HoldResult>;
   onRelease: () => Promise<HoldResult>;

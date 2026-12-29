@@ -25,7 +25,7 @@ afterAll(() => {
   setSystemTime();
 });
 
-const { resolveEmoteLibrary } = await import("./emote-library");
+const { resolveEmoteLibrary, searchEmotes } = await import("./emote-library");
 
 const notFound = () => new Response("", { status: 404 });
 const sectionIds = async (broadcasterId: string) => (await resolveEmoteLibrary(broadcasterId)).map((s) => s.id);
@@ -73,5 +73,17 @@ describe("resolveEmoteLibrary", () => {
     };
     expect(await sectionIds("lib-4")).toEqual(["twitch:global"]);
     expect(stored.has("emotelibrary:lib-4")).toBe(false);
+  });
+});
+
+describe("searchEmotes", () => {
+  test("a provider that doesn't answer isn't one that found nothing", async () => {
+    respond = () => new Response("", { status: 503 });
+    expect(await searchEmotes("7tv", "down")).toBeNull();
+    expect(await searchEmotes("ffz", "down")).toBeNull();
+
+    respond = (url) => Response.json(url.includes("7tv") ? { data: { emotes: { items: [] } } } : { emoticons: [] });
+    expect(await searchEmotes("7tv", "nothing")).toEqual([]);
+    expect(await searchEmotes("ffz", "nothing")).toEqual([]);
   });
 });

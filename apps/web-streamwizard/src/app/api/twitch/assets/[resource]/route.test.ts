@@ -24,9 +24,10 @@ afterAll(() => {
   mock.module("@repo/supabase/next/server", () => realServer);
 });
 
+const search = spyOn(await import("@repo/twitch-assets"), "searchEmotes");
 const { GET } = await import("./route");
-const get = (resource: string) =>
-  GET(new NextRequest(`https://app.example/api/twitch/assets/${resource}?ids=5`), { params: Promise.resolve({ resource }) });
+const get = (resource: string, query = "ids=5") =>
+  GET(new NextRequest(`https://app.example/api/twitch/assets/${resource}?${query}`), { params: Promise.resolve({ resource }) });
 
 describe("Twitch asset route limits", () => {
   beforeEach(() => {
@@ -71,5 +72,17 @@ describe("Twitch asset route channel", () => {
     expect((await get("badges")).status).toBe(403);
     channelRead.mockRejectedValueOnce(new Error("statement timeout"));
     expect((await get("badges")).status).toBe(502);
+  });
+});
+
+describe("Twitch asset route emote search", () => {
+  it("answers an error when the provider didn't, and no emotes when there are none", async () => {
+    userId = "user-search";
+    search.mockResolvedValueOnce(null);
+    expect((await get("emote_search", "provider=7tv&q=rat")).status).toBe(502);
+    search.mockResolvedValueOnce([]);
+    const none = await get("emote_search", "provider=7tv&q=rat");
+    expect(none.status).toBe(200);
+    expect(await none.json()).toEqual({ emotes: [] });
   });
 });

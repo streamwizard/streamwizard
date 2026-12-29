@@ -180,8 +180,8 @@ const SEVEN_TV_SEARCH = `query Search($q: String!, $limit: Int) {
   emotes(query: $q, limit: $limit, page: 1) { items { id name } }
 }`;
 
-async function search7tv(query: string): Promise<LibraryEmote[]> {
-  const raw = (await getJson("https://7tv.io/v3/gql", undefined, {
+async function search7tv(query: string, onFailure: () => void): Promise<LibraryEmote[]> {
+  const raw = (await getJson("https://7tv.io/v3/gql", onFailure, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ query: SEVEN_TV_SEARCH, variables: { q: query, limit: SEARCH_LIMIT } }),
@@ -189,9 +189,9 @@ async function search7tv(query: string): Promise<LibraryEmote[]> {
   return (raw?.data?.emotes?.items ?? []).map((e) => ({ code: e.name, url: sevenTvUrl(e.id) }));
 }
 
-async function searchFfz(query: string): Promise<LibraryEmote[]> {
+async function searchFfz(query: string, onFailure: () => void): Promise<LibraryEmote[]> {
   const params = new URLSearchParams({ q: query, sort: "count-desc", per_page: String(SEARCH_LIMIT) });
-  const raw = (await getJson(`https://api.frankerfacez.com/v1/emotes?${params}`)) as
+  const raw = (await getJson(`https://api.frankerfacez.com/v1/emotes?${params}`, onFailure)) as
     | { emoticons?: { name: string; urls?: Record<string, string> }[] }
     | undefined;
   return (raw?.emoticons ?? []).map((e) => ({ code: e.name, url: ffzUrl(e.urls) })).filter((e) => e.url);
@@ -201,13 +201,16 @@ async function searchFfz(query: string): Promise<LibraryEmote[]> {
  * Public emote search. Only 7TV and FFZ allow it without a login: BTTV's
  * search needs an account token, and Twitch has no emote search at all.
  * Not cached: each query is typed once and results change as emotes are added.
+ * Null when the provider gave no answer, which isn't the same as no emotes.
  */
-export async function searchEmotes(provider: EmoteSearchProvider, query: string): Promise<LibraryEmote[]> {
+export async function searchEmotes(provider: EmoteSearchProvider, query: string): Promise<LibraryEmote[] | null> {
   const q = query.trim();
   if (q.length < 2) return [];
-  return singleFlight(`emotesearch:${provider}:${q.toLowerCase()}`, () =>
-    provider === "7tv" ? search7tv(q) : searchFfz(q),
-  );
+  return singleFlight(`emotesearch:${provider}:${q.toLowerCase()}`, async () => {
+    let failed = false;
+    const emotes = await (provider === "7tv" ? search7tv : searchFfz)(q, () => (failed = true));
+    return failed ? null : emotes;
+  });
 }
 
 export function isEmoteSearchProvider(value: string): value is EmoteSearchProvider {
