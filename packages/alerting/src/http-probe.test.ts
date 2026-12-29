@@ -39,6 +39,19 @@ describe("probeHttp", () => {
     expect((await probeHttp({ id: "c", url: "https://example.org/" }, 1000)).ok).toBe(false);
   });
 
+  test("passes on the commit a service runs, and nothing that isn't one", async () => {
+    const site = { id: "site", url: "https://example.org/api/health" };
+    const commit = "0123456789abcdef0123456789abcdef01234567";
+    stubFetch(() => Response.json({ ok: true, commit }));
+    expect((await probeHttp(site, 1000)).commit).toBe(commit);
+    for (const answer of [() => Response.json({ ok: true, commit: "unknown" }), () => Response.json(null), () => new Response(commit), () => new Response("{", { headers: { "content-type": "application/json" } })]) {
+      stubFetch(answer);
+      expect(await probeHttp(site, 1000)).toMatchObject({ ok: true, commit: undefined });
+    }
+    stubFetch(() => Response.json({ commit }, { status: 503 }));
+    expect(await probeHttp(site, 1000)).toMatchObject({ ok: false, commit: undefined });
+  });
+
   test("a target that says whether it is ready passes that on, and stays up", async () => {
     const bot = { id: "discord-bot", url: "http://discord-bot:3000/health", saysReady: true };
     stubFetch(() => Response.json({ ok: true, ready: false }));

@@ -28,6 +28,8 @@ import { pollWidgetBaseDefinition } from "./widgets/poll/poll-widget-definition"
 import { PollWidgetRenderer } from "./widgets/poll/PollWidgetRenderer";
 import { predictionWidgetBaseDefinition } from "./widgets/prediction/prediction-widget-definition";
 import { PredictionWidgetRenderer } from "./widgets/prediction/PredictionWidgetRenderer";
+import { queueWidgetBaseDefinition } from "./widgets/queue/queue-widget-definition";
+import { QueueWidgetRenderer } from "./widgets/queue/QueueWidgetRenderer";
 import { adWidgetBaseDefinition } from "./widgets/ads/ad-widget-definition";
 import { AdWidgetRenderer } from "./widgets/ads/AdWidgetRenderer";
 import { uptimeWidgetBaseDefinition } from "./widgets/uptime/uptime-widget-definition";
@@ -106,6 +108,11 @@ const CORE_WIDGETS: OverlayWidgetRegistration[] = [
     id: "prediction_widget",
     Component: PredictionWidgetRenderer as W,
     collectFontFamilies: predictionWidgetBaseDefinition.collectFontFamilies,
+  },
+  {
+    id: "queue_widget",
+    Component: QueueWidgetRenderer as W,
+    collectFontFamilies: queueWidgetBaseDefinition.collectFontFamilies,
   },
   {
     id: "ad_widget",

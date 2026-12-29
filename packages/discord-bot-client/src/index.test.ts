@@ -111,6 +111,8 @@ const SERVER_CALLS: [string, (c: Client) => Promise<BotResult<unknown>>, string,
   ],
   ["read names", (c) => c.readMemberNames(GUILD, [CHANNEL]), "/member-names", { userIds: [CHANNEL] }, { members: [{ id: CHANNEL, name: "Mia", avatarUrl: "https://cdn.discordapp.com/a.webp" }] }],
   ["test the welcome", (c) => c.testWelcome(GUILD), "/welcome-test", {}, { ok: true, channelId: CHANNEL }],
+  ["test the leave message", (c) => c.testLeave(GUILD), "/leave-test", {}, { ok: true, channelId: CHANNEL }],
+  ["test the boost message", (c) => c.testBoost(GUILD), "/boost-test", {}, { ok: true, channelId: CHANNEL }],
   [
     "publish a ticket panel",
     (c) => c.publishTicketPanel(GUILD, ROW, { channelId: CHANNEL }),

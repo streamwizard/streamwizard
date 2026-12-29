@@ -27,7 +27,8 @@ import {
   type GoalWidgetFrame,
   type GoalWidgetState,
 } from "../widgets/goal/goal-widget-state";
-import { LiveFeed, type LiveFeedSpec } from "./live-feed";
+import { QUEUE_LIVE } from "../widgets/queue/queue-live";
+import { LiveFeed, READ_AGAIN_GAP_MS, type LiveFeedSpec } from "./live-feed";
 
 const T = Date.parse("2026-10-08T12:00:00Z");
 const TOKEN = "t".repeat(64);
@@ -264,5 +265,57 @@ describe("LiveFeed", () => {
     await advance(5 * MINUTE);
     expect(requests).toHaveLength(1);
     expect(feed.getSnapshot().state).toBeNull();
+  });
+});
+
+describe("a queue, whose event says only that it changed", () => {
+  const changed = { type: "streamwizard.viewer_queue" };
+  const queue = (waiting: number) => ({ open: true, playing: [], next: [], waiting, join: null });
+
+  test("is read again", async () => {
+    answer = queue(0);
+    const feed = await run(QUEUE_LIVE);
+    await advance(MINUTE);
+    answer = queue(1);
+    feed.onFrame({ type: "channel.poll.begin" });
+    await advance(500);
+    expect(requests).toEqual(["/api/twitch/queue"]);
+    feed.onFrame(changed);
+    await advance(500);
+    expect(feed.getSnapshot().state?.waiting).toBe(1);
+  });
+
+  test("is read once for everybody who joins at the same time, with the last one in it", async () => {
+    answer = queue(0);
+    const feed = await run(QUEUE_LIVE);
+    for (let waiting = 1; waiting <= 20; waiting++) {
+      answer = queue(waiting);
+      feed.onFrame(changed);
+    }
+    await advance(READ_AGAIN_GAP_MS);
+    expect(requests).toHaveLength(2);
+    expect(feed.getSnapshot().state?.waiting).toBe(20);
+  });
+
+  test("is read once more when it changed during a read", async () => {
+    answer = queue(0);
+    const feed = new LiveFeed(QUEUE_LIVE, { isEditor: false, token: TOKEN });
+    stop = feed.start();
+    feed.onFrame(changed);
+    answer = queue(1);
+    await advance(READ_AGAIN_GAP_MS);
+    expect(feed.getSnapshot().state?.waiting).toBe(1);
+    await advance(MINUTE);
+    expect(requests).toHaveLength(2);
+  });
+
+  test("doesn't make a refused read come back sooner", async () => {
+    answer = 429;
+    const feed = await run(QUEUE_LIVE);
+    for (let i = 0; i < 10; i++) {
+      feed.onFrame(changed);
+      await advance(3_000);
+    }
+    expect(requests).toHaveLength(1);
   });
 });

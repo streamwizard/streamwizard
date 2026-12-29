@@ -14,9 +14,10 @@ import { useOverlayWsUrl } from "./use-overlay-ws-url";
 const DEMO_CLEAR_MS = 15_000;
 
 export interface LiveWidgetSpec<TBody, TFetched, TState, TFrame> extends LiveFeedSpec<TBody, TFetched, TState, TFrame> {
-  isDemoFrame: (frame: TFrame) => boolean;
+  /** Left out by a widget without tests. */
+  isDemoFrame?: (frame: TFrame) => boolean;
   /** Browser event (detail `{ sceneId }`) the settings send to drop the tests and read Twitch again. */
-  resetEvent: string;
+  resetEvent?: string;
 }
 
 /**
@@ -42,7 +43,7 @@ export function useLiveWidgetState<TBody, TFetched, TState, TFrame>(
 
   const apply = useCallback(
     (frame: TFrame) => {
-      if (!spec.isDemoFrame(frame)) {
+      if (!spec.isDemoFrame?.(frame)) {
         feed.onFrame(frame);
         return;
       }
@@ -74,7 +75,8 @@ export function useLiveWidgetState<TBody, TFetched, TState, TFrame>(
 
   // Editor: the settings' reset drops the tests and reads Twitch again.
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    const { resetEvent } = spec;
+    if (typeof window === "undefined" || !resetEvent) return;
     const onReset = (e: Event) => {
       const detail = (e as CustomEvent<{ sceneId: string }>).detail;
       if (!detail || (scene && detail.sceneId !== scene.id)) return;
@@ -82,8 +84,8 @@ export function useLiveWidgetState<TBody, TFetched, TState, TFrame>(
       setDemoAt(null);
       feed.reset();
     };
-    window.addEventListener(spec.resetEvent, onReset);
-    return () => window.removeEventListener(spec.resetEvent, onReset);
+    window.addEventListener(resetEvent, onReset);
+    return () => window.removeEventListener(resetEvent, onReset);
   }, [scene, spec, feed]);
 
   // Live overlay: nobody is there to press reset, so tests clear themselves.

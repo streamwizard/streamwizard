@@ -17,7 +17,7 @@ export const ENCODER_UTIL_WARN_PCT = 90;
 export const NODE_CPU_WARN_PCT = 90;
 export const NODE_RAM_WARN_PCT = 92;
 export const INGEST_BANDWIDTH_WARN_PCT = 80;
-/** NIC capacity assumed for ingest boxes until it's self-reported. */
+/** Speed of an ingest node's network card when web-admin has none for it. */
 export const INGEST_NIC_CAPACITY_MBPS = 1000;
 export const API_5XX_RATE_PCT = 5;
 export const API_5XX_MIN_REQUESTS = 20;

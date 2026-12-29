@@ -69,14 +69,13 @@ export function ingestRules(overrides: RuleOverrides): AlertRule[] {
         forTicks: 3,
         warn: INGEST_BANDWIDTH_WARN_PCT,
         unit: "%",
-        ...ingestHostNumber((f) => {
+        ...ingestHostNumber((f, node) => {
           if (f.rx_bytes_per_sec === undefined && f.tx_bytes_per_sec === undefined) return undefined;
           const totalBytesPerSec = (f.rx_bytes_per_sec ?? 0) + (f.tx_bytes_per_sec ?? 0);
           const mbps = (totalBytesPerSec * 8) / 1_000_000;
-          return (mbps / INGEST_NIC_CAPACITY_MBPS) * 100;
+          return (mbps / (node?.nicCapacityMbps ?? INGEST_NIC_CAPACITY_MBPS)) * 100;
         }),
-        format: (node, v, t) =>
-          `Bandwidth on ${node} at ${v.toFixed(1)}% of ${INGEST_NIC_CAPACITY_MBPS} Mbps (warn > ${t.warn}%)`,
+        format: (node, v, t) => `Bandwidth on ${node} at ${v.toFixed(1)}% of its network speed (warn > ${t.warn}%)`,
       },
       overrides,
     ),

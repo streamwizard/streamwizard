@@ -224,6 +224,14 @@ describe("a preview of Discord steps", () => {
     ]);
   });
 
+  test("a Discord poll shows its question and answers as a test posts them", () => {
+    const config = { channelId: ID, question: "Welcome {{ event.from.name }}?", answers: [{ text: "Yes", emoji: "🔥" }, { text: "No", emoji: "" }], hours: 24, multiple: false };
+    const { definition } = insertStep(definitionWithTrigger("twitch.raid"), START, "discord.create_poll", config);
+    const details = previewTryIt(definition, twitchRaid, raid)[0]?.details;
+    expect(details).toContainEqual({ label: "Question", value: "[test] Welcome StreamwizardBot?" });
+    expect(details).toContainEqual({ label: "Answers", value: "🔥 Yes, No" });
+  });
+
   test("an account typed in is one of its own platform, and an event is left out of a test", () => {
     const role = insertStep(definitionWithTrigger("twitch.raid"), START, "discord.remove_role", { personFrom: "discord", memberId: ID, roleId: ID });
     const event = insertStep(role.definition, { from: role.nodeId, kind: "next" }, "discord.create_event", { name: "Stream", when: { days: [1], time: "20:00", timeZone: "UTC" } });

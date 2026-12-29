@@ -30,6 +30,30 @@ export async function queryProbeLatest(): Promise<ProbeLatest[]> {
   }));
 }
 
+/** The commit every service said it runs, the last time it said so. One that never does is left out. */
+export async function queryProbeCommits(): Promise<Record<string, string>> {
+  const query = `
+    ${fluxFrom("probe_result", "-30d")}
+      |> filter(fn: (r) => r._measurement == "probe_result" and r._field == "commit")
+      |> last()
+      |> yield(name: "probe_commits")
+  `;
+  const rows = await runFluxQuery(query, (row) => [row.probe ?? "unknown", row._value ?? ""] as const);
+  return Object.fromEntries(rows.filter(([, commit]) => commit !== ""));
+}
+
+/** When every probe was last up. One that wasn't in the last 30 days is left out. Reads every check of that time, so ask only when something isn't up. */
+export async function queryProbeLastUp(): Promise<Record<string, string>> {
+  const query = `
+    ${fluxFrom("probe_result", "-30d")}
+      |> filter(fn: (r) => r._measurement == "probe_result" and r._field == "ok" and r._value == 1)
+      |> last()
+      |> yield(name: "probe_last_up")
+  `;
+  const rows = await runFluxQuery(query, (row) => [row.probe ?? "unknown", row._time ?? ""] as const);
+  return Object.fromEntries(rows.filter(([, time]) => time !== ""));
+}
+
 /** The uptime of every probe in equal parts, the last of which holds now. */
 export const UPTIME_PERIODS = {
   "24h": { parts: 24, partMs: 3_600_000, window: "1h" },

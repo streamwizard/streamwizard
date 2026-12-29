@@ -5,6 +5,7 @@ import {
   Link2,
   MessageSquareText,
   Mic,
+  Rocket,
   Ticket,
   TriangleAlert,
 } from "lucide-react";
@@ -38,11 +39,12 @@ export const DISCORD_MODULES: readonly DiscordModule[] = [
     segment: "welcome",
     label: "New member",
     icon: DoorOpen,
-    description: "What happens when somebody joins your server.",
+    description: "What happens when somebody joins or leaves your server.",
     parts: [
       { segment: "message", label: "Join message" },
       { segment: "rules", label: "Rules" },
       { segment: "role", label: "Role for new members" },
+      { segment: "leave", label: "Leave message" },
     ],
   },
   {
@@ -59,6 +61,7 @@ export const DISCORD_MODULES: readonly DiscordModule[] = [
       { segment: "roles", label: "Twitch roles" },
     ],
   },
+  { segment: "boost", label: "Boost message", icon: Rocket, description: "Thanks whoever boosts your server." },
   { segment: "messages", label: "Messages", icon: MessageSquareText, description: "Your links or news, posted by the bot." },
   {
     segment: "tickets",

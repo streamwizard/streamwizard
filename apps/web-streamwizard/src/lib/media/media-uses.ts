@@ -17,6 +17,10 @@ export function toMediaUse({ kind, id, name, guild_id, server_name, asset_ids }:
       return { kind: "discord", name: `${own} in ${server_name}`, href: inServer(`messages/${id}`), assetIds: asset_ids };
     case "discord_welcome":
       return { kind: "discord", name: `Welcome message in ${server_name}`, href: inServer("welcome/message"), assetIds: asset_ids };
+    case "discord_leave":
+      return { kind: "discord", name: `Leave message in ${server_name}`, href: inServer("welcome/leave"), assetIds: asset_ids };
+    case "discord_boost":
+      return { kind: "discord", name: `Boost message in ${server_name}`, href: inServer("boost"), assetIds: asset_ids };
     case "discord_tickets":
       return { kind: "discord", name: `Tickets in ${server_name}`, href: inServer("tickets"), assetIds: asset_ids };
     default:

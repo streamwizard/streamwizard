@@ -3640,6 +3640,9 @@ export type Database = {
           analytics_leaderboard_enabled: boolean
           analytics_members_enabled: boolean
           analytics_time_zone: string
+          boost_channel_id: string | null
+          boost_enabled: boolean
+          boost_message: Json | null
           clips_enabled: boolean
           created_at: string
           guild_id: string
@@ -3647,6 +3650,9 @@ export type Database = {
           join_role_after_rules: boolean
           join_role_enabled: boolean
           join_role_id: string | null
+          leave_channel_id: string | null
+          leave_enabled: boolean
+          leave_message: Json | null
           link_channel_id: string | null
           link_message_id: string | null
           live_role_enabled: boolean
@@ -3671,6 +3677,9 @@ export type Database = {
           analytics_leaderboard_enabled?: boolean
           analytics_members_enabled?: boolean
           analytics_time_zone?: string
+          boost_channel_id?: string | null
+          boost_enabled?: boolean
+          boost_message?: Json | null
           clips_enabled?: boolean
           created_at?: string
           guild_id: string
@@ -3678,6 +3687,9 @@ export type Database = {
           join_role_after_rules?: boolean
           join_role_enabled?: boolean
           join_role_id?: string | null
+          leave_channel_id?: string | null
+          leave_enabled?: boolean
+          leave_message?: Json | null
           link_channel_id?: string | null
           link_message_id?: string | null
           live_role_enabled?: boolean
@@ -3702,6 +3714,9 @@ export type Database = {
           analytics_leaderboard_enabled?: boolean
           analytics_members_enabled?: boolean
           analytics_time_zone?: string
+          boost_channel_id?: string | null
+          boost_enabled?: boolean
+          boost_message?: Json | null
           clips_enabled?: boolean
           created_at?: string
           guild_id?: string
@@ -3709,6 +3724,9 @@ export type Database = {
           join_role_after_rules?: boolean
           join_role_enabled?: boolean
           join_role_id?: string | null
+          leave_channel_id?: string | null
+          leave_enabled?: boolean
+          leave_message?: Json | null
           link_channel_id?: string | null
           link_message_id?: string | null
           live_role_enabled?: boolean
@@ -4972,6 +4990,7 @@ export type Database = {
           maintenance: boolean
           max_concurrent_sessions: number | null
           name: string
+          nic_capacity_mbps: number | null
           plugin_host: string | null
           plugin_port: number | null
           public_hostname: string | null
@@ -5000,6 +5019,7 @@ export type Database = {
           maintenance?: boolean
           max_concurrent_sessions?: number | null
           name: string
+          nic_capacity_mbps?: number | null
           plugin_host?: string | null
           plugin_port?: number | null
           public_hostname?: string | null
@@ -5028,6 +5048,7 @@ export type Database = {
           maintenance?: boolean
           max_concurrent_sessions?: number | null
           name?: string
+          nic_capacity_mbps?: number | null
           plugin_host?: string | null
           plugin_port?: number | null
           public_hostname?: string | null

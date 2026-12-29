@@ -1,4 +1,4 @@
-import { QUEUE_DEFAULTS } from "@repo/schemas/viewer-queue";
+import { OVERLAY_QUEUE_NEXT, type OverlayQueue, QUEUE_DEFAULTS } from "@repo/schemas/viewer-queue";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
 
@@ -67,6 +67,33 @@ export async function listPlayers(client: DBClient, userId: string, round: numbe
     .order("id");
   if (error) throw error;
   return data;
+}
+
+/** What viewers type in Twitch chat to join, or null when that command is off there. */
+async function getJoinCommand(client: DBClient, userId: string): Promise<string | null> {
+  const { data, error } = await client
+    .from("chat_commands")
+    .select("names")
+    .eq("user_id", userId)
+    .eq("builtin", "join")
+    .eq("enabled", true)
+    .eq("on_twitch", true)
+    .maybeSingle();
+  if (error) throw error;
+  return data?.names[0] ? `!${data.names[0]}` : null;
+}
+
+/** The queue for an overlay: names and numbers, nothing else about anybody. */
+export async function getOverlayQueue(client: DBClient, userId: string): Promise<OverlayQueue> {
+  const [queue, waiting, join] = await Promise.all([getViewerQueue(client, userId), listWaiting(client, userId), getJoinCommand(client, userId)]);
+  const playing = queue.round === 0 ? [] : await listPlayers(client, userId, queue.round);
+  return {
+    open: queue.is_open,
+    playing: playing.map(({ name }) => name),
+    next: waiting.slice(0, OVERLAY_QUEUE_NEXT).map(({ name }) => name),
+    waiting: waiting.length,
+    join,
+  };
 }
 
 // The rest needs the service role: the database lets nobody else change who is in it.

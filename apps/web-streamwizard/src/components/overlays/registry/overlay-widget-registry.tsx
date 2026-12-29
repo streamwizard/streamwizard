@@ -42,6 +42,7 @@ import {
   Timer,
   Type,
   UserPlus,
+  Users,
   Video,
   Vote,
 } from "lucide-react";
@@ -68,6 +69,7 @@ import { ChatWidgetSettings } from "../widgets/chat/chat-widget-settings";
 import { GoalWidgetSettings } from "../widgets/goal/goal-widget-settings";
 import { PollWidgetSettings } from "../widgets/poll/poll-widget-settings";
 import { PredictionWidgetSettings } from "../widgets/prediction/prediction-widget-settings";
+import { QueueWidgetSettings } from "../widgets/queue/queue-widget-settings";
 import { AdWidgetSettings } from "../widgets/ads/ad-widget-settings";
 import { UptimeWidgetSettings } from "../widgets/uptime/uptime-widget-settings";
 import { WorkflowPlayerWidgetSettings } from "../widgets/workflow-player/workflow-player-widget-settings";
@@ -82,6 +84,7 @@ import {
   GoalWidgetRenderer,
   PollWidgetRenderer,
   PredictionWidgetRenderer,
+  QueueWidgetRenderer,
   AdWidgetRenderer,
   UptimeWidgetRenderer,
   WorkflowPlayerWidgetRenderer,
@@ -131,6 +134,11 @@ function GoalWidgetCanvas({ item, scene }: OverlayCanvasProps) {
 /** The poll widget reads the channel's poll through the dashboard session on the canvas. */
 function PollWidgetCanvas({ item, scene }: OverlayCanvasProps) {
   return <PollWidgetRenderer item={item} scene={scene} isEditor />;
+}
+
+/** The queue widget reads the viewer queue through the dashboard session on the canvas. */
+function QueueWidgetCanvas({ item, scene }: OverlayCanvasProps) {
+  return <QueueWidgetRenderer item={item} scene={scene} isEditor />;
 }
 
 /** The prediction widget reads the channel's prediction through the dashboard session on the canvas. */
@@ -274,6 +282,12 @@ export const OVERLAY_WIDGET_REGISTRY: Record<
     icon: Scale,
     CanvasContent: PredictionWidgetCanvas,
     SettingsPanel: PredictionWidgetSettings,
+  },
+  queue_widget: {
+    ...OVERLAY_WIDGET_DATA.queue_widget,
+    icon: Users,
+    CanvasContent: QueueWidgetCanvas,
+    SettingsPanel: QueueWidgetSettings,
   },
   ad_widget: {
     ...OVERLAY_WIDGET_DATA.ad_widget,

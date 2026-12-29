@@ -21,6 +21,8 @@ export interface ProbeResult {
   ok: boolean;
   /** What the service says about its own connection; undefined when it doesn't say. */
   ready?: boolean;
+  /** The commit the service says it was built from. */
+  commit?: string;
   statusCode?: number;
   error?: string;
   latencyMs: number;
@@ -35,6 +37,8 @@ export interface RegistryNode {
   createdAt: string;
   apiUrl?: string | null;
   tailscaleIp?: string | null;
+  /** Speed of an ingest node's network card. Null when nobody set it. */
+  nicCapacityMbps?: number | null;
 }
 
 export interface LiveIngestSession {
