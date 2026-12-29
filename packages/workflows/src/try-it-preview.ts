@@ -133,7 +133,7 @@ export function savedValuesUsed(definition: WorkflowDefinition): StateKeys {
       if (!step) return [];
       const key = node.config?.key;
       const own = step.provider === "state" && typeof key === "string" ? [`${node.type.startsWith("state.viewer_") ? "viewer" : "state"}.${key}`] : [];
-      return [...variablesUsed(step, node.config), ...own];
+      return [...variablesUsed(step, node.config).map(({ path }) => path), ...own];
     }),
   );
 }

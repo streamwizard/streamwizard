@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
-import { Ticket } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -12,11 +11,11 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  Card,
   Switch,
 } from "@repo/ui";
 import { setDiscordTickets } from "@/actions/discord/tickets";
 import { AddBotButton } from "@/components/discord/add-bot-button";
+import { OnOrOff } from "@/components/discord/feature-switch";
 import { ProblemList } from "@/components/discord/parts/problem-list";
 import { useActionTransition } from "@/hooks/use-action-transition";
 import { requestOrFail } from "@/lib/actions/guard-request";
@@ -58,23 +57,23 @@ export function TicketsHead({ guildId, enabled: saved, openTickets, problems, mi
   }
 
   return (
-    <Card className="gap-3 p-4">
-      <div className="flex items-start gap-4">
-        <div className="bg-muted flex h-10 w-10 shrink-0 items-center justify-center rounded-lg">
-          <Ticket aria-hidden className="h-5 w-5" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <h2 className="font-medium">Tickets</h2>
+    <div className="space-y-3">
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0 space-y-1">
+          <h2 className="text-lg font-semibold">Tickets</h2>
           <p className="text-muted-foreground text-sm" data-record="true">
             People press a button and get a private channel with your team.
           </p>
           {openTickets > 0 && (
-            <p className="text-muted-foreground mt-1 text-xs">
+            <p className="text-muted-foreground text-sm">
               {openTickets} open {openTickets === 1 ? "ticket" : "tickets"} right now
             </p>
           )}
         </div>
-        <Switch checked={enabled} disabled={pending} onCheckedChange={(next) => (next ? toggle(true) : setAsking(true))} aria-label="Tickets, on or off" />
+        <div className="flex shrink-0 items-center gap-2">
+          <OnOrOff enabled={enabled} />
+          <Switch checked={enabled} disabled={pending} onCheckedChange={(next) => (next ? toggle(true) : setAsking(true))} aria-label="Tickets, on or off" />
+        </div>
       </div>
       <ProblemList problems={problems} />
       {missesPermission && (
@@ -94,6 +93,6 @@ export function TicketsHead({ guildId, enabled: saved, openTickets, problems, mi
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </Card>
+    </div>
   );
 }

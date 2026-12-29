@@ -1,6 +1,6 @@
 import { getStep } from "../catalog/registry";
 import { valueName } from "../catalog/state";
-import { outputsOf } from "../catalog/types";
+import { type FieldDef, outputsOf } from "../catalog/types";
 import { WEEKDAY_OPTIONS } from "../schedule/schedule";
 import { GLOBAL_VARIABLES } from "../variables/resolve";
 import { channelValuesIn, type KnownValues, savedValueKind } from "./saved-values";
@@ -137,6 +137,12 @@ export function variablesBefore(def: WorkflowDefinition, nodeId: string, values?
 /** The person who starts the workflow (the raider, the chatter), or null when nobody does ("When I go live"). The same one as `eventPerson`. */
 export function startingPerson(def: WorkflowDefinition): WorkflowVariable | null {
   return listVariables(def).find((variable) => variable.person && variable.path.startsWith("event.")) ?? null;
+}
+
+/** The values one setting can use: those from before its step, and the step's own when it is filled in late enough (`FieldDef.ownValues`). */
+export function variablesForField(def: WorkflowDefinition, nodeId: string, field: Pick<FieldDef, "ownValues">, values?: KnownValues): WorkflowVariable[] {
+  const before = variablesBefore(def, nodeId, values);
+  return field.ownValues ? [...listVariables(def).filter((variable) => variable.nodeId === nodeId), ...before] : before;
 }
 
 /** The values the pickers offer: everything but hidden ones, plus `keep` (the value already chosen) so it still shows. */

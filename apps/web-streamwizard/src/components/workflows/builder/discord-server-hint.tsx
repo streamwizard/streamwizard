@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { DISCORD_HOME } from "@/lib/discord/tabs";
+import { DISCORD_HOME } from "@/lib/discord/pages";
 import { useBuilderOptions } from "./builder-options";
 
 /** With an invite for the Discord bot but no server yet: where to add it. Nothing in every other case. */

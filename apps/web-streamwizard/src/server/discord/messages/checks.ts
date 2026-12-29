@@ -1,6 +1,6 @@
 import "server-only";
 
-import { type BuiltMessage, parseBuiltMessage } from "@repo/discord-message";
+import { type BuiltMessage, type MessageElement, parseBuiltMessage } from "@repo/discord-message";
 import type { DiscordBuiltMessage } from "@repo/supabase/queries/discord/built-messages";
 import type { DiscordServer } from "@repo/supabase/queries/discord/servers/servers";
 import { sameButton } from "@repo/workflows/catalog/discord-fields";
@@ -11,6 +11,7 @@ import type { MessageField, Refusal } from "@/lib/discord/messages/refusal";
 import { streamerMessageSchema } from "@/schemas/discord/messages";
 import { checkPostChannel, checkRoleToGive } from "@/server/discord/servers/checked-ids";
 import type { ActiveServer } from "@/server/discord/servers/page";
+import { hasOnlyOwnPictures, NOT_THEIR_PICTURE } from "./pictures";
 import { listTwitchRoleIds } from "./twitch-roles";
 import { listWorkflowButtonNames } from "./workflow-buttons";
 
@@ -25,9 +26,17 @@ async function refusedIn(field: MessageField, check: () => Promise<unknown>): Pr
   }
 }
 
+/** Throws the sentence to show when the bot can't post this message in this channel. */
+export function checkPlaceFor(server: DiscordServer, channelId: string, message: BuiltMessage) {
+  const has = (kind: MessageElement["type"]) => message.elements.some(({ type }) => type === kind);
+  return checkPostChannel(server, channelId, [...(has("embed") ? ["EmbedLinks" as const] : []), ...(has("banner") ? ["AttachFiles" as const] : [])]);
+}
+
 /** Whether the bot can post this message in this channel. */
 export const refuseChannel = (server: DiscordServer, channelId: string, message: BuiltMessage): Promise<Refusal | null> =>
-  refusedIn("channel", () => checkPostChannel(server, channelId, message.elements.some(({ type }) => type === "embed") ? ["EmbedLinks"] : []));
+  refusedIn("channel", () => checkPlaceFor(server, channelId, message));
+
+const NOT_OUR_PICTURE: Refusal = { field: "message", text: NOT_THEIR_PICTURE };
 
 /** The role rule, for each role once, and never a role that says something about somebody on Twitch. */
 async function refuseRoles({ server, settings }: ActiveServer, buttons: RoleButton[]): Promise<Refusal | null> {
@@ -47,7 +56,7 @@ interface SaveCheck {
   active: ActiveServer;
   auth: AuthContext;
   message: BuiltMessage;
-  saved: DiscordBuiltMessage;
+  saved: Pick<DiscordBuiltMessage, "draft">;
 }
 
 /**
@@ -59,6 +68,7 @@ interface SaveCheck {
 export async function refuseDraft({ active, auth, message, saved }: SaveCheck): Promise<Refusal | null> {
   const unknown = messageIssues(message).find((issue) => issue.code === "unknown_variable");
   if (unknown) return { field: "message", text: unknown.message };
+  if (!hasOnlyOwnPictures(message, active.server)) return NOT_OUR_PICTURE;
 
   const before = parseBuiltMessage(saved.draft);
   const knownRoles = new Set(roleButtons(before).map(({ roleId }) => roleId));
@@ -79,5 +89,6 @@ export async function refusePosting(active: ActiveServer, { draft }: DiscordBuil
   if (!parsed.success) return { field: "message", text: "This message can't be posted as it is. Change it and save it again." };
   const [issue] = messageIssues(parsed.data);
   if (issue) return { field: "message", text: issue.message };
+  if (!hasOnlyOwnPictures(parsed.data, active.server)) return NOT_OUR_PICTURE;
   return refuseRoles(active, roleButtons(parsed.data));
 }

@@ -7,7 +7,7 @@ import * as servers from "@repo/supabase/queries/discord/servers/servers";
 import * as serverSettings from "@repo/supabase/queries/discord/servers/settings";
 import * as auth from "@/lib/auth";
 import { findFeature } from "@/lib/discord/features";
-import { permissionsToAsk } from "@/lib/discord/permissions";
+import { PERMISSIONS_TO_ASK } from "@/lib/discord/permissions";
 import { DISCORD_RESULTS } from "@/lib/discord/results";
 import { SERVER_STOPS } from "@/lib/discord/stops";
 import { env } from "@/lib/env";
@@ -97,22 +97,19 @@ describe("startDiscordInstall", () => {
     return Object.fromEntries(new URL(answer.url).searchParams);
   };
 
-  test("lets them pick a server at Discord, with every permission and never Manage Server", async () => {
+  test("lets them pick a server at Discord, as an administrator", async () => {
     const params = paramsOf(await startDiscordInstall({}));
-    expect(params).toMatchObject({ permissions: permissionsToAsk(), integration_type: "0", scope: "bot applications.commands identify" });
+    expect(params).toMatchObject({ permissions: PERMISSIONS_TO_ASK, integration_type: "0", scope: "bot applications.commands identify" });
     expect(params).not.toHaveProperty("guild_id");
     expect(browser.written).toHaveLength(1);
   });
 
-  test("adds the bot again to one server only, with what the features there need", async () => {
-    getSettings.mockResolvedValue(settings(["invites"]));
+  test("adds the bot again to one server only, with every permission", async () => {
     expect(paramsOf(await startDiscordInstall({ guildId: GUILD, feature: "schedule" }))).toMatchObject({
       guild_id: GUILD,
       disable_guild_select: "true",
-      permissions: permissionsToAsk(["invites"]),
+      permissions: PERMISSIONS_TO_ASK,
     });
-    getSettings.mockResolvedValue(settings());
-    expect(paramsOf(await startDiscordInstall({ guildId: GUILD, feature: "invites" })).permissions).toBe(permissionsToAsk(["invites"]));
   });
 
   test("doesn't go to Discord for somebody else's server, or when the answer is known", async () => {

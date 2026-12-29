@@ -13,12 +13,14 @@ export interface ProblemPlace {
 
 // What a streamer has to put right, by its code in discord_server_problems.
 const DETAILS = {
-  no_message: "No welcome message is saved yet. Write one first.",
-  no_channel: "No channel is chosen yet. Pick the channel for the welcome message.",
+  no_message: "No join message is saved yet. Write one first.",
+  no_channel: "No channel is chosen yet. Pick the channel for the join message.",
   channel_gone: "This channel was deleted in Discord. Pick another one.",
   missing_permission: "The bot may not post in this channel.",
   message_refused: "Discord doesn't take this message as it is. Open it, fix what is marked and save it again.",
   no_role_chosen: "No role is chosen yet. Pick the role that new members get.",
+  rules_not_posted:
+    "New members get their role after they agree to the rules, but the rules aren't in Discord. Post them, or give the role right away.",
   role_gone: "This role was deleted in Discord. Pick another one.",
   role_managed:
     "This role belongs to a bot, to boosts or to another app, so only Discord can give it. Pick another one.",

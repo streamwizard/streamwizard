@@ -38,6 +38,8 @@ const role = (id: string, name: string, position: number, permissions = "0") => 
 const MANAGE_ROLES = String(1 << 28);
 let actorRoles: string[] | null = ["12"];
 let down = new Set<string>();
+/** The bot is an administrator, and "general" is only for the owner. */
+let hidden = false;
 
 function answer(path: string): Response {
   const [, , guildId] = path.split("/");
@@ -46,7 +48,7 @@ function answer(path: string): Response {
   if (path === `/guilds/${guildId}/channels`) {
     return Response.json([
       { id: "1", name: "Chat", type: 4, parent_id: null, position: 0 },
-      { id: "2", name: "general", type: 0, parent_id: "1", position: 0 },
+      { id: "2", name: "general", type: 0, parent_id: "1", position: 0, ...(hidden && { permission_overwrites: [{ id: guildId, type: 0, deny: "1024" }] }) },
       { id: "3", name: "news", type: 5, parent_id: null, position: 0 },
       { id: "4", name: "Lounge", type: 2, parent_id: "1", position: 1 },
       { id: "5", name: "ideas", type: 15, parent_id: "1", position: 2, flags: 1 << 4, available_tags: [{ id: "40", name: "Live", moderated: true, emoji_id: null, emoji_name: null }] },
@@ -56,9 +58,9 @@ function answer(path: string): Response {
   }
   if (path === `/guilds/${guildId}/roles`) {
     return Response.json([
-      role(guildId!, "@everyone", 0),
+      role(guildId!, "@everyone", 0, "1024"),
       { ...role("10", "Regulars", 1), color: 0x9146ff },
-      role("11", "StreamWizard", 5, MANAGE_ROLES),
+      role("11", "StreamWizard", 5, hidden ? "8" : MANAGE_ROLES),
       role("12", "Admin", 6, MANAGE_ROLES),
       role("13", "Ticket staff", 2),
       role("14", "Mods", 3, String(1 << 13)),
@@ -95,6 +97,7 @@ beforeEach(() => {
   reads = 0;
   actorRoles = ["12"];
   down = new Set();
+  hidden = false;
   asked.length = 0;
   reported.mockClear();
   forgetServerLists();
@@ -193,4 +196,16 @@ test("an answer is used again for a minute, and asked again before a no", async 
   await lookAtServer("user-1", GUILD, { again: true });
   expect(count()).toBe(2);
   clock.mockRestore();
+});
+
+test("a private channel the account can't see itself stays out, also when the bot is an administrator", async () => {
+  hidden = true;
+  const names = async () => {
+    const look = await lookAtServer("user-1", GUILD);
+    return look.status === "ready" ? look.lists.channels.map(({ name }) => name) : [];
+  };
+  expect(await names()).toEqual(["Chat", "news", "Lounge", "ideas", "help", "photos"]);
+  forgetServerLists();
+  actorRoles = ["11"];
+  expect(await names()).toContain("general");
 });

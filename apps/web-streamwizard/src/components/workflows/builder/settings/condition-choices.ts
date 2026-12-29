@@ -3,6 +3,11 @@ import { type ConditionLeaf, type ConditionOp, evaluateCondition } from "@repo/w
 type Choice = { value: string; label: string };
 type Picked = string | number | boolean;
 
+export const YES_NO: Choice[] = [
+  { value: "true", label: "Yes" },
+  { value: "false", label: "No" },
+];
+
 /** How to compare a value that only has fixed choices (a tier): there is no text to search in. */
 export const CHOICE_OPS: ConditionOp[] = ["eq", "neq", "in", "not_in", "exists", "not_exists"];
 

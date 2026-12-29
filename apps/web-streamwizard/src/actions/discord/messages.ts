@@ -1,29 +1,28 @@
 "use server";
 
 import type { z } from "zod";
-import { parseBuiltMessage } from "@repo/discord-message";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { createBuiltMessage, deleteBuiltMessage, getBuiltMessage, saveBuiltMessageDraft } from "@repo/supabase/queries/discord/built-messages";
 import { deleteMessageSchedule, listMessageSchedules } from "@repo/supabase/queries/discord/servers/message-schedules";
-import { getTwitchUsernameByUserId } from "@repo/supabase/queries/users/user";
 import { ActionError } from "@/lib/action-error";
-import { copyName, messageIssues, roleButtons } from "@/lib/discord/messages/design";
+import { copyName, messageIssues } from "@/lib/discord/messages/design";
 import type { Refusal } from "@/lib/discord/messages/refusal";
-import { channelUrlOf, startMessage } from "@/lib/discord/messages/starting-points";
+import { startMessage } from "@/lib/discord/messages/starting-points";
 import { createMessageSchema, oneMessageSchema, saveMessageSchema } from "@/schemas/discord/messages";
 import { refuseChannel, refuseDraft, refusePosting } from "@/server/discord/messages/checks";
-import { getMessage, MESSAGE_GONE, revalidateMessages } from "@/server/discord/messages/rows";
+import { getMessage, MESSAGE_GONE, revalidateMessages, tellAboutRoles } from "@/server/discord/messages/rows";
 import { type DiscordActionResult, discordServerAction } from "@/server/discord/servers/action";
 import { discordBot } from "@/server/discord/servers/bot";
 import { countSend } from "@/server/discord/servers/send-limit";
+import { giveRoleIfButtonIsGone, giveRoleWithout } from "@/server/discord/welcome/rules";
 
 /** Makes a message from a starting point. Nothing goes to Discord. */
 export async function createDiscordMessage(input: z.input<typeof createMessageSchema>): Promise<DiscordActionResult<{ id: string }>> {
   return discordServerAction(
     input,
     { schema: createMessageSchema, tag: "discord.messages.create", failed: "Couldn't make that message. Try again in a minute." },
-    async (_active, { guildId, start }, { supabase, user }) => {
-      const { name, message } = startMessage(start, channelUrlOf(await getTwitchUsernameByUserId(supabase, user.id)));
+    async (_active, { guildId, start }) => {
+      const { name, message } = startMessage(start);
       const id = await createBuiltMessage(supabaseAdmin, guildId, { name, draft: message });
       revalidateMessages(guildId);
       return { id };
@@ -43,11 +42,6 @@ export async function duplicateDiscordMessage(input: z.input<typeof oneMessageSc
       return { id: copy };
     },
   );
-}
-
-/** The bot keeps which role buttons there are, and looks if it can give their roles. Without this it does both a little later. */
-async function tellAboutRoles(guildId: string, ...designs: unknown[]): Promise<void> {
-  if (designs.some((design) => roleButtons(parseBuiltMessage(design)).length > 0)) await discordBot.refreshServer(guildId);
 }
 
 async function listTimes(guildId: string, id: string) {
@@ -104,6 +98,7 @@ export async function postDiscordMessage(input: z.input<typeof oneMessageSchema>
 
       countSend(guildId);
       const answer = await discordBot.publishMessage(guildId, id, { channelId: row.draft_channel_id });
+      if (!answer.ok) await giveRoleIfButtonIsGone(active.settings, id);
       // Also after a no: a part of it can be in Discord now.
       revalidateMessages(guildId);
       if (answer.ok) {
@@ -124,8 +119,9 @@ export async function takeDownDiscordMessage(input: z.input<typeof oneMessageSch
   return discordServerAction(
     input,
     { schema: oneMessageSchema, tag: "discord.messages.take-down", failed: "Couldn't take that message out of Discord. Try again in a minute." },
-    async (_active, { guildId, id }) => {
+    async ({ settings }, { guildId, id }) => {
       const row = await getMessage(guildId, id);
+      await giveRoleWithout(settings, id);
       const answer = await discordBot.takeDownMessage(guildId, id);
       // Also after a no: it can be out of Discord without us knowing.
       revalidateMessages(guildId);
@@ -141,8 +137,9 @@ export async function deleteDiscordMessage(input: z.input<typeof oneMessageSchem
   return discordServerAction(
     input,
     { schema: oneMessageSchema, tag: "discord.messages.delete", failed: "Couldn't delete that message. Try again in a minute." },
-    async (_active, { guildId, id }) => {
+    async ({ settings }, { guildId, id }) => {
       const row = await getBuiltMessage(supabaseAdmin, guildId, id);
+      await giveRoleWithout(settings, id);
       const answer = row && (await discordBot.deleteMessage(guildId, id));
       if (row && answer && !answer.ok) {
         if (answer.reason !== "unreachable" || row.message_ids.length > 0) throw new ActionError(answer.error);

@@ -4,14 +4,34 @@ import { createMessage } from "./model";
 import { WELCOME_VARIABLES } from "./variables";
 import { fillWelcomeText, resolveWelcome, validateWelcome, type WelcomeFacts } from "./welcome";
 
-const facts: WelcomeFacts = { userId: "123456789012345678", userName: "Wum_pus", serverName: "Wumpus *Wizards*", memberCount: 1204 };
+const facts: WelcomeFacts = {
+  userId: "123456789012345678",
+  userName: "Wum_pus",
+  accountName: "wumpus_plays",
+  accountCreated: Date.UTC(2019, 4, 13, 23, 59),
+  serverName: "Wumpus *Wizards*",
+  memberCount: 1204,
+};
 const MENTION = "<@123456789012345678>";
 
 describe("fillWelcomeText", () => {
-  test("fills the three variables, and leaves other braces as typed", () => {
+  test("fills the variables, and leaves other braces as typed", () => {
     expect(fillWelcomeText("Hi {user}, welcome to {server}. You are number {member_count}. {typo} {}", facts)).toBe(
       `Hi ${MENTION}, welcome to Wumpus \\*Wizards\\*. You are number 1,204. {typo} {}`,
     );
+  });
+
+  test("the rest about the member pings nobody", () => {
+    expect(fillWelcomeText("{name} is {username}, on Discord since {account_created}", facts)).toBe(
+      "Wum\\_pus is wumpus\\_plays, on Discord since 13 May 2019",
+    );
+    expect(fillWelcomeText("{username}", facts, "plain")).toBe("wumpus_plays");
+    expect(fillWelcomeText("{name}", { ...facts, userName: "<@99>" })).not.toContain("<@");
+  });
+
+  test("a member number reads like people say it", () => {
+    const numbers = [1, 2, 3, 4, 11, 12, 13, 21, 102, 1204].map((memberCount) => fillWelcomeText("{member_number}", { ...facts, memberCount }));
+    expect(numbers).toEqual(["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "102nd", "1,204th"]);
   });
 
   test("the new member is the only mention left", () => {
@@ -55,6 +75,9 @@ describe("validateWelcome", () => {
       { code: "too_long", elementId: message.elements[0]!.id, message: "With a long name filled in: Embed title is 305 characters. Discord allows 256." },
     ]);
     expect(validateWelcome(titled(`${"x".repeat(200)} {server}`), "W".repeat(100))).toMatchObject([{ code: "too_long" }]);
+    // An underscore is escaped, so it counts for two.
+    expect(validateWelcome(titled(`${"x".repeat(193)}{username}`), "Wumpus")).toMatchObject([{ code: "too_long" }]);
+    expect(validateWelcome(titled(`${"x".repeat(192)}{username}`), "Wumpus")).toEqual([]);
   });
 
   test("shows the plain problems as they are", () => {
@@ -66,14 +89,14 @@ describe("validateWelcome", () => {
 
 test("resolveWelcome fills every element by what Discord shows there", () => {
   const message = createMessage([
-    { type: "embed", title: "Hi {user}", description: "{user}", color: 0, fields: [{ name: "{user}", value: "{user}", inline: false }], footer: "{user}" },
+    { type: "embed", title: "Hi {user}", description: "{user}", color: 0, fields: [{ name: "{user}", value: "{user}", inline: false }], footer: "{user}", author: { name: "{user}" } },
     { type: "buttons", buttons: [{ kind: "link", label: "{user}", url: "https://twitch.tv" }] },
     { type: "foldout", items: [{ label: "{user}", description: "{user}", text: "{user}", expanded: false }] },
     { type: "banner", text: "{user}", image: null },
   ]);
   expect(validateMessage(message, { allowedVariables: WELCOME_VARIABLES.map((v) => v.key) })).toEqual([]);
   expect(resolveWelcome(message, facts).elements).toMatchObject([
-    { title: "Hi Wum\\_pus", description: MENTION, fields: [{ name: "Wum\\_pus", value: MENTION }], footer: "Wum_pus" },
+    { title: "Hi Wum\\_pus", description: MENTION, fields: [{ name: "Wum\\_pus", value: MENTION }], footer: "Wum_pus", author: { name: "Wum_pus" } },
     { buttons: [{ label: "Wum_pus" }] },
     { items: [{ label: "Wum_pus", description: "Wum_pus", text: MENTION }] },
     { text: "Wum_pus" },

@@ -42,10 +42,11 @@ function roleOptions(guildId: string, { roles, whyNotGive }: ServerLists): RoleO
 /**
  * The channels and roles of a server, for its pages. Never rejects, so hand it
  * to <ServerOptionsProvider> without waiting for it: a slow Discord then only
- * holds up the pickers. The answer is at most a minute old.
+ * holds up the pickers. The answer is a few seconds old at most: they may come
+ * straight from Discord, where they just made the channel.
  */
 export async function loadServerOptions(server: Pick<DiscordServer, "guild_id" | "user_id">): Promise<ServerOptions> {
-  const look = await lookAtServer(server.user_id, server.guild_id);
+  const look = await lookAtServer(server.user_id, server.guild_id, { again: true });
   if (look.status === "stopped") return { status: "unread", text: look.text };
   if (look.status === "not_answering") return { status: "unread", text: DISCORD_NOT_ANSWERING };
   return { status: "ready", channels: channelOptions(look.lists.channels), roles: roleOptions(server.guild_id, look.lists) };

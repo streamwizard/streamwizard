@@ -11,7 +11,7 @@ import { CommandWindow } from "@/components/shared/commands/command-window";
 import { PermissionBanner } from "@/components/shared/commands/permission-banner";
 import { useActionTransition } from "@/hooks/use-action-transition";
 import { type CommandDraft, newDraft, toDraft } from "@/lib/commands/draft";
-import { DISCORD_HOME } from "@/lib/discord/tabs";
+import { DISCORD_HOME } from "@/lib/discord/pages";
 import { browserTimeZone } from "@/lib/workflows/time-zone";
 import type { CommandItem, CommandsPageData } from "@/server/commands/load";
 import { BrokenRow, CommandRow, WorkflowRow } from "./command-row";

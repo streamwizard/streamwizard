@@ -12,6 +12,7 @@ export const ctx: StepContext = {
   broadcasterId: BROADCASTER,
   workflowId: "22222222-2222-4222-8222-222222222222",
   runId: "11111111-1111-4111-8111-111111111111",
+  nodeId: "n1",
   seq: 2,
   tries: 0,
   idempotencyKey: "x",

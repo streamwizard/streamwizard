@@ -14,7 +14,7 @@ import {
 import { listTicketCategories } from "@repo/supabase/queries/tickets/config";
 import { getTicketSettings } from "@repo/supabase/queries/tickets/tickets";
 import { ActionError } from "@/lib/action-error";
-import { discordServerPath } from "@/lib/discord/tabs";
+import { discordServerPath } from "@/lib/discord/pages";
 import { designProblem, readDesign, toDesign } from "@/lib/discord/tickets/panel";
 import { ticketPanelFormSchema, ticketPanelIdSchema } from "@/schemas/discord/tickets";
 import { type DiscordActionResult, discordServerAction } from "@/server/discord/servers/action";

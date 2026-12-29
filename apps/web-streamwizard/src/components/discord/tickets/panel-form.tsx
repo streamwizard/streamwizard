@@ -64,7 +64,7 @@ export function PanelForm({ guildId, panel, subjects, onDone }: PanelFormProps) 
       <div className="space-y-2">
         <Label htmlFor={id("name")}>Name</Label>
         <Input id={id("name")} value={draft.name} maxLength={PANEL_NAME_MAX} placeholder="Business questions" disabled={pending} onChange={(event) => change({ name: event.target.value })} />
-        <p className="text-muted-foreground text-xs">Only you see it, in this list.</p>
+        <p className="text-muted-foreground text-sm">Only you see it, in this list.</p>
       </div>
       <div className="space-y-2">
         <Label htmlFor={id("channel")}>Channel</Label>

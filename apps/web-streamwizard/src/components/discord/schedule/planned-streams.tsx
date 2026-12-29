@@ -1,9 +1,15 @@
 import { ExternalLink } from "lucide-react";
-import { Card } from "@repo/ui/components/ui/card";
 import { LocalTime } from "@/components/discord/clips/local-time";
 import type { ScheduleInDiscord } from "@/server/discord/schedule/load";
 
 const TWITCH_SCHEDULE_URL = "https://dashboard.twitch.tv/settings/channel/schedule";
+
+const HOW_IT_WORKS = [
+  "Streams on your Twitch schedule for the next two weeks get an event, 25 at most.",
+  "Change or cancel one on Twitch, and the event follows within ten minutes.",
+  "Streams during your Twitch vacation are left out.",
+  "Switch this off, and events that haven't started go away.",
+];
 
 interface PlannedStreamsProps {
   schedule: ScheduleInDiscord;
@@ -15,14 +21,13 @@ interface PlannedStreamsProps {
 export function PlannedStreams({ schedule: { streams, deleted, isChecked }, isOn }: PlannedStreamsProps) {
   return (
     <section className="space-y-3">
-      <h2 className="font-medium">In your server&apos;s events now</h2>
+      <h3 className="text-sm font-medium">In your server&apos;s events now</h3>
       {!isChecked && (
-        <p className="text-sm text-amber-700 dark:text-amber-400" role="status" data-record="true">
+        <p className="text-sm text-amber-800 dark:text-amber-400" role="status" data-record="true">
           Discord didn&apos;t answer, so this is what the bot put there. Reload the page in a minute to see what&apos;s there now.
         </p>
       )}
       {streams.length > 0 ? (
-        <Card className="gap-0 overflow-hidden py-0">
           <ul className="divide-y">
             {streams.map(({ eventId, name, startsAt, url }) => (
               <li key={eventId}>
@@ -30,7 +35,7 @@ export function PlannedStreams({ schedule: { streams, deleted, isChecked }, isOn
                   href={url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="hover:bg-accent/50 focus-visible:ring-ring/50 flex min-h-14 items-center justify-between gap-4 px-4 py-3 outline-none focus-visible:ring-[3px]"
+                  className="hover:bg-accent/50 focus-visible:ring-ring/50 flex min-h-14 items-center justify-between gap-4 rounded px-1 py-3 outline-none focus-visible:ring-[3px]"
                 >
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-medium">{name ?? "Planned stream"}</span>
@@ -44,9 +49,8 @@ export function PlannedStreams({ schedule: { streams, deleted, isChecked }, isOn
               </li>
             ))}
           </ul>
-        </Card>
       ) : (
-        <Card className="text-muted-foreground gap-2 border-dashed p-4 text-sm shadow-none">
+        <div className="text-muted-foreground space-y-2 text-sm">
           <p data-record="true">
             {isOn
               ? "Nothing yet. Streams on your Twitch schedule for the next two weeks show up here within ten minutes."
@@ -57,7 +61,7 @@ export function PlannedStreams({ schedule: { streams, deleted, isChecked }, isOn
               Open your schedule on Twitch
             </a>
           </p>
-        </Card>
+        </div>
       )}
       {isOn && deleted > 0 && (
         <p className="text-muted-foreground text-sm">
@@ -65,6 +69,11 @@ export function PlannedStreams({ schedule: { streams, deleted, isChecked }, isOn
           Discord. The bot doesn&apos;t put {deleted === 1 ? "it" : "them"} back.
         </p>
       )}
+      <ul className="text-muted-foreground list-disc space-y-1.5 pl-5 text-sm" data-record="true">
+        {HOW_IT_WORKS.map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
     </section>
   );
 }

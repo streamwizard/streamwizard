@@ -16,12 +16,14 @@ import {
   startQuietBot,
 } from "@/test/fake-bot";
 import { outage, rowsOf, writes } from "@/test/fake-database";
+import { linkServer } from "@/test/fill-server";
 import { letEmbed, messageAnswers, posted, refusal, resetMessages } from "@/test/fake-messages";
-import { createMessage, type ButtonsDraft, type EmbedDraft } from "@repo/discord-message";
+import { banner, createMessage, type ElementDraft, type EmbedDraft } from "@repo/discord-message";
 import type { Client, GuildMember } from "discord.js";
 
 const { memberJoined, memberThroughRules, gotThroughRules, checkWelcome } = await import("./arrivals");
 const { checkJoinRole } = await import("./join-role");
+const { dropServerAccess } = await import("@/modules/servers/access");
 const { forgetKnownProblems } = await import("./problems");
 const { forgetTakenRoles } = await import("@/modules/roles/open-role");
 
@@ -38,7 +40,7 @@ const embed = (patch: Partial<EmbedDraft> = {}): EmbedDraft => ({
   footer: "",
   ...patch,
 });
-const design = (...elements: (EmbedDraft | ButtonsDraft)[]) => JSON.parse(JSON.stringify(createMessage(elements)));
+const design = (...elements: ElementDraft[]) => JSON.parse(JSON.stringify(createMessage(elements)));
 const settings = (patch: object = {}) => ({
   welcome_enabled: true,
   welcome_channel_id: ids.general as string | null,
@@ -46,6 +48,8 @@ const settings = (patch: object = {}) => ({
   join_role_enabled: false,
   join_role_id: ids.memberRole as string | null,
   live_role_id: LIVE_ROLE as string | null,
+  join_role_after_rules: false,
+  rules_message_id: null as string | null,
   ...patch,
 });
 const problems = () => rowsOf("discord_server_problems").map((row) => `${row.feature}:${row.code}`);
@@ -94,6 +98,37 @@ describe("the welcome message", () => {
     expect(text).toContain(`Welcome <@${NEWCOMER_ID}>`);
     expect(text).not.toContain("@everyone");
     expect(text).not.toContain("<@70000000000000002>");
+  });
+
+  test("a banner says their name without a ping, and the card under it pings them once", async () => {
+    await memberJoined(join(), settings({ welcome_message: design(banner("Welcome {user}"), embed({ description: "Hi {user}" })) }));
+    expect(posted.map(({ body }) => [body.content, body.allowed_mentions])).toEqual([
+      [undefined, { parse: [], users: [] }],
+      [`<@${NEWCOMER_ID}>`, { parse: [], users: [NEWCOMER_ID] }],
+    ]);
+    const [file] = posted[0]!.body.attachments as { description: string }[];
+    expect(file!.description).toMatch(/^Welcome user-\d+$/);
+  });
+
+  test("shows their picture and what we know about their account", async () => {
+    const message = design(embed({ picture: "member", description: "{name}, {username}, our {member_number}" }), embed({ picture: "server" }));
+    await memberJoined(join(), settings({ welcome_message: message }));
+    const [first, second] = posted[0]!.body.embeds as { description: string; thumbnail?: { url: string } }[];
+    expect(first!.thumbnail?.url).toStartWith("https://cdn.discordapp.com/");
+    expect(first!.description).toMatch(/^user-\d+, user-\d+, our \d+(st|nd|rd|th)$/);
+    // This server has no icon.
+    expect(second!.thumbnail).toBeUndefined();
+  });
+
+  test("shows a picture from the owner's media library, and refuses one from somebody else's", async () => {
+    linkServer(SERVER);
+    dropServerAccess(SERVER);
+    const from = (owner: string) => ({ url: `https://cdn.streamwizard.test/assets/${owner}/staging/1/a.png` });
+    await memberJoined(join(), settings({ welcome_message: design(embed({ image: from(`owner-of-${SERVER}`) })) }));
+    expect(posted[0]!.body.embeds).toMatchObject([{ image: from(`owner-of-${SERVER}`) }]);
+    await memberJoined(join(), settings({ welcome_message: design(embed({ image: from("somebody-else") })) }));
+    expect(posted).toHaveLength(1);
+    expect(problems()).toEqual(["welcome:message_refused"]);
   });
 
   test("without {user} in it nobody is pinged", async () => {
@@ -194,6 +229,24 @@ describe("the join role", () => {
     await memberJoined(join(), on);
     expect(markedFirst).toBe(true);
     expect(membersWith(SERVER, ids.memberRole)).toEqual([NEWCOMER_ID]);
+  });
+
+  test("waits when they have to agree to the rules first, but not once the rules were deleted", async () => {
+    await memberJoined(join(), { ...on, join_role_after_rules: true, rules_message_id: "rules" });
+    expect(membersWith(SERVER, ids.memberRole)).toEqual([]);
+    await memberJoined(join(), { ...on, join_role_after_rules: true, rules_message_id: null });
+    expect(membersWith(SERVER, ids.memberRole)).toEqual([NEWCOMER_ID]);
+  });
+
+  test("the dashboard hears when the rules they have to agree to aren't in Discord", async () => {
+    const waits = { ...on, join_role_after_rules: true, rules_message_id: "rules" };
+    const row = { id: "rules", guild_id: SERVER, draft: {}, published: null, channel_id: null, message_ids: [] as string[] };
+    rowsOf("discord_built_messages").push(row);
+    await checkJoinRole(client.guilds.cache.get(SERVER)!, waits);
+    expect(problems()).toEqual(["join_role:rules_not_posted"]);
+    row.message_ids = ["1"];
+    await checkJoinRole(client.guilds.cache.get(SERVER)!, waits);
+    expect(problems()).toEqual([]);
   });
 
   test("isn't given when it can't be marked", async () => {

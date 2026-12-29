@@ -17,6 +17,7 @@ import { WORKFLOW_MESSAGE_TYPES, type WorkflowTestMessage } from "@repo/workflow
 import { ActionError } from "@/lib/action-error";
 import type { AuthContext } from "@/lib/auth";
 import { env } from "@/lib/env";
+import { accountMediaUrl } from "@/lib/media/asset-url";
 import { track } from "@/lib/tracking/track";
 import { loadStepProducts, loadWorkflowLimits } from "@/lib/workflows/limits";
 import { commandWithNameOf } from "@/server/commands/names";
@@ -59,8 +60,7 @@ export type SavedWorkflow = WorkflowCheck & {
  * there can be no pictures, so nothing matches.
  */
 function mediaPrefix(userId: string): string {
-  const base = env.NEXT_PUBLIC_ASSET_CDN_URL?.replace(/\/$/, "");
-  return base ? `${base}/assets/${userId}/` : "media-not-configured:";
+  return accountMediaUrl(userId) ?? "media-not-configured:";
 }
 
 /**

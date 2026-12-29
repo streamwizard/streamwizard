@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import { createMessage } from "./model";
-import { BLANK_EMBED_PRESET } from "./presets";
 import { CORE_VARIABLES, findUnknownVariables, placeholderFor, replaceVariables, resolveMessage, sampleValues, tokenize } from "./variables";
 
 describe("tokenize", () => {
@@ -79,7 +78,6 @@ test("resolveMessage fills banners, embeds, fields and footers without touching 
   const message = createMessage([
     { type: "banner", text: "Welcome to [server.name]", image: null },
     {
-      ...BLANK_EMBED_PRESET.draft,
       type: "embed",
       title: "[server.name]",
       description: "Hi [member.mention]",

@@ -2,6 +2,7 @@ import type { Guild, GuildMember } from "discord.js";
 import { supabase } from "@repo/supabase";
 import { getServerSettings } from "@repo/supabase/queries/discord/servers/settings";
 import { BotRefusalError } from "@/http/server-route";
+import { BuiltMessageError } from "@/lib/built-message";
 import { findBotMember, findMember } from "@/lib/find-member";
 import { createOneAtATime } from "@/lib/one-at-a-time";
 import { findWelcomeSetup } from "./arrivals";
@@ -37,16 +38,21 @@ async function run(guild: Guild, memberId: string | null): Promise<{ channelId: 
         "This message has a button that doesn't work in your server. Take it out, then save it again.",
       );
     if (setup.problem === "no_message")
-      throw new BotRefusalError("not_found", "There is no welcome message yet. Write one and save it first.");
+      throw new BotRefusalError("not_found", "There is no join message yet. Write one and save it first.");
     if (setup.problem === "no_channel")
-      throw new BotRefusalError("channel", "Pick a channel for the welcome message and save it first.");
+      throw new BotRefusalError("channel", "Pick a channel for the join message and save it first.");
     if (setup.problem === "channel_gone") throw new BotRefusalError("channel", CHANNEL_GONE);
     // Of a channel the bot can't see, Discord hides which permissions it has.
     const missing = setup.missing?.length ? inWords.format(setup.missing) : "View Channel";
     throw new BotRefusalError("channel", `The bot can't post in that channel. Give it ${missing} there.`);
   }
 
-  const problem = await postWelcome(setup.channel, await whoToWelcome(guild, memberId), setup.message, { isTest: true });
+  const member = await whoToWelcome(guild, memberId);
+  const problem = await postWelcome(setup.channel, member, setup.message, { isTest: true }).catch((error: unknown) => {
+    // Says which part it is, like a picture that isn't in the media library.
+    if (error instanceof BuiltMessageError) throw new BotRefusalError("design", error.message);
+    throw error;
+  });
   if (problem === "channel_gone") throw new BotRefusalError("channel", CHANNEL_GONE);
   if (problem === "missing_permission") {
     throw new BotRefusalError(

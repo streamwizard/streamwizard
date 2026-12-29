@@ -1,8 +1,9 @@
 import { DiscordGuildsClient } from "../guilds/guilds";
 import { DiscordMembersClient } from "../guilds/members";
-import type { DiscordRole } from "../guilds/types";
+import type { DiscordChannel, DiscordRole } from "../guilds/types";
 import { discordBotToken } from "../env";
 import { discordRequest } from "../lib/request";
+import { canViewChannel } from "./channel-view";
 import { roleManager, type RoleManager } from "./role-rules";
 
 /** Everything about a server that whyRoleNotAllowed() asks for, except the reserved roles. */
@@ -12,6 +13,12 @@ export interface ServerRoles {
   bot: RoleManager | null;
   /** The person asked for. Null when nobody was, or they aren't in the server. */
   actor: RoleManager | null;
+  /**
+   * Whether the bot sees this channel only because it is an administrator, while
+   * the person asked for can't see it. The bot must not show it to them: nobody
+   * gets more through the bot than they have themselves.
+   */
+  isHiddenFromActor(channel: DiscordChannel): boolean;
 }
 
 /** A bot's id never changes, so it is asked once per token. */
@@ -42,5 +49,16 @@ export async function readServerRoles({ guildId, actorUserId = null }: { guildId
     actorUserId === null ? null : members.getRoleIds(actorUserId),
   ]);
   const manager = (userId: string, roleIds: string[] | null) => (roleIds ? roleManager({ userId, roleIds }, guild, roles) : null);
-  return { roles, bot: manager(botId, botRoleIds), actor: actorUserId === null ? null : manager(actorUserId, actorRoleIds) };
+  const actorRules = { userId: actorUserId ?? "", roleIds: actorRoleIds ?? [] };
+  const botRules = { userId: botId, roleIds: botRoleIds ?? [] };
+  return {
+    roles,
+    bot: manager(botId, botRoleIds),
+    actor: actorUserId === null ? null : manager(actorUserId, actorRoleIds),
+    isHiddenFromActor: (channel) =>
+      actorUserId !== null &&
+      !canViewChannel(actorRules, channel, { guild, roles }) &&
+      canViewChannel(botRules, channel, { guild, roles }) &&
+      !canViewChannel(botRules, channel, { guild, roles, withoutAdministrator: true }),
+  };
 }

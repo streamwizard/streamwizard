@@ -36,7 +36,7 @@ interface PublishPanelInput extends PanelOfServer {
 
 export type PublishPanelResult = { ok: true; channelId: string; messageIds: string[] } | Refused;
 
-/** Posts the saved panel in the channel, or changes the one that is already there. In another channel, the old one goes. */
+/** Posts the saved panel in the channel, in place of the one that is already in Discord. */
 export const publishPanel = async (input: PublishPanelInput): Promise<PublishPanelResult> =>
   (await alone(input.panelId, () => publish(input))) ?? BUSY;
 

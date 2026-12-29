@@ -55,8 +55,8 @@ function roleChoices(guildId: string, { roles, whyNotGive }: ServerLists): RoleC
 }
 
 /** One server's lists. A server that can't be read says why, and never looks like one without channels. */
-async function choicesOf(userId: string, server: DiscordServerRef): Promise<DiscordServerChoices> {
-  const look = await lookAtServer(userId, server.id);
+async function choicesOf(userId: string, server: DiscordServerRef, live: boolean): Promise<DiscordServerChoices> {
+  const look = await lookAtServer(userId, server.id, { live, again: true });
   if (look.status !== "ready") {
     return { ...server, channels: [], forums: [], roles: [], problem: look.status === "stopped" ? look.text : NOT_ANSWERING };
   }
@@ -66,9 +66,10 @@ async function choicesOf(userId: string, server: DiscordServerRef): Promise<Disc
 /**
  * The streamer's Discord servers for the builder. The names come from our own
  * database. The channels and roles are a promise, so a slow Discord never holds
- * up the page. Without the bot's invite nothing is asked at all.
+ * up the page. Without the bot's invite nothing is asked at all. `live`: with
+ * what changed in Discord a moment ago.
  */
-export async function loadDiscordOptions(userId: string, products: readonly string[]): Promise<DiscordOptions> {
+export async function loadDiscordOptions(userId: string, products: readonly string[], { live = false } = {}): Promise<DiscordOptions> {
   if (!products.includes("discord_bot")) return NO_DISCORD;
   let servers: DiscordServerRef[];
   try {
@@ -77,5 +78,5 @@ export async function loadDiscordOptions(userId: string, products: readonly stri
     reportError(error, "workflows.discord-servers", { userId });
     return { servers: null, choices: NO_DISCORD.choices };
   }
-  return { servers, choices: Promise.all(servers.map((server) => choicesOf(userId, server))) };
+  return { servers, choices: Promise.all(servers.map((server) => choicesOf(userId, server, live))) };
 }

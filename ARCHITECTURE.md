@@ -47,6 +47,7 @@ This file is the shared rulebook. Every change, whoever or whatever makes it, sh
 | Supabase clients, queries, migrations and their CI checks | [.claude/rules/architecture/database.md](.claude/rules/architecture/database.md) |
 | auth, tokens, nodes, secrets, anything security-related | [.claude/rules/architecture/auth-and-security.md](.claude/rules/architecture/auth-and-security.md) |
 | a Next.js app: server actions, API routes, pages, metadata, components, overlay widgets | [.claude/rules/architecture/web-apps.md](.claude/rules/architecture/web-apps.md) |
+| how a page of the streamer dashboard looks: layout, text, color, buttons, empty and loading states | [.claude/rules/architecture/dashboard-ui.md](.claude/rules/architecture/dashboard-ui.md) |
 | a Bun service (rest-api, ws-server, bots, workers) or observability | [.claude/rules/architecture/backend-services.md](.claude/rules/architecture/backend-services.md) |
 | a cache, cooldown or rate limit | [.claude/rules/architecture/caching.md](.claude/rules/architecture/caching.md) |
 | similar-looking code, shared helpers, the dupes check | [.claude/rules/architecture/duplicate-code.md](.claude/rules/architecture/duplicate-code.md) |
@@ -94,7 +95,7 @@ Each app has a `README.md` with app-specific detail. `bun run dev:main` starts w
 ## Checking your work
 
 - Types: `bun run check-types` at the root covers every workspace but web-streamwizard. There, run `bunx tsc --noEmit` in `apps/web-streamwizard`.
-- Tests: `bun test` in the app or package (web apps: `SKIP_ENV_VALIDATION=1 bun test`). Tests sit next to the code as `*.test.ts`.
+- Tests: `bun run test` in the app or package, on the Bun version in `packageManager`. A plain `bun test` leaves out `--isolate`, and so does an older Bun without saying so: fakes from one file then leak into the next, and good tests fail. Tests sit next to the code as `*.test.ts`.
 - Duplicates: `bun run check:dupes` at the root (about 15 seconds).
 - Lint, imports and dead code: no tool checks these for the whole repo yet (see repo hygiene).
 - Rust: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `scripts/dev/file-sizes.sh`.

@@ -5,11 +5,13 @@ import { supabase } from "@repo/supabase";
 import { deleteBuiltMessage, getBuiltMessage, recordBuiltMessagePublication } from "@repo/supabase/queries/discord/built-messages";
 import { listMessageSchedules } from "@repo/supabase/queries/discord/servers/message-schedules";
 import { clearProblems } from "@repo/supabase/queries/discord/servers/problems";
+import { getServerSettings } from "@repo/supabase/queries/discord/servers/settings";
 import { createOneAtATime } from "@/lib/one-at-a-time";
 import { saveAfterSend } from "@/lib/save-after-send";
 import { postDesign, takeDownDesign } from "@/modules/messages/post-design";
 import { refuse, type Refused } from "@/modules/messages/refusal";
 import { forgetServerButtons } from "@/modules/role-buttons/designs";
+import { agreeRows } from "@/modules/welcome/agree";
 
 // A streamer's own message in their server: posting it, bringing what is
 // posted up to date, and taking it away. The row in discord_built_messages
@@ -33,7 +35,7 @@ export interface PublishInput extends MessageOfServer {
 
 export type PublishResult = { ok: true; channelId: string; messageIds: string[] } | Refused;
 
-/** Posts the saved design in the channel, or changes the messages that are already there. */
+/** Posts the saved design in the channel, in place of what is already in Discord of it. */
 export const publishMessage = async (input: PublishInput): Promise<PublishResult> => (await alone(input.id, () => publish(input))) ?? BUSY;
 
 async function publish({ guild, id, channelId, userId }: PublishInput): Promise<PublishResult> {
@@ -43,29 +45,25 @@ async function publish({ guild, id, channelId, userId }: PublishInput): Promise<
   const design = parseBuiltMessage(row.draft);
   if (!design) return refuse("design", "The bot can't read this message. Save it again, then post it.");
 
-  const { refused, posted } = await postDesign({ guild, what: "message", postedAt: row, userId, channelId, design });
+  // Asked now, not remembered: the dashboard saves the settings right before it posts the rules.
+  const extraRows = agreeRows(id, await getServerSettings(supabase, guild.id));
+  const { refused, posted } = await postDesign({ guild, what: "message", postedAt: row, userId, channelId, design, extraRows });
   if (!posted) return refused;
 
   const { channel, messageIds, isWhole } = posted;
+  // The old one is still there as it was: nothing to save.
+  if (refused && row.message_ids.length > 0 && messageIds.join() === row.message_ids.join()) return refused;
   try {
     // A part of it doesn't count as published.
     const publication = { published: isWhole ? design : row.published, channel_id: channel.id, message_ids: messageIds };
     await saveAfterSend(() => recordBuiltMessagePublication(supabase, guild.id, id, publication));
   } catch (error) {
     reportError(error, "discord-bot messages: save", { guildId: guild.id });
-    return explainNotSaved(channel.name, messageIds.join() === row.message_ids.join());
+    return refuse("other", `The message is in #${channel.name}, but saving that here failed. Delete it in Discord before you post it again, or it's there twice.`);
   }
   forgetServerButtons(guild.id);
   return refused ?? { ok: true, channelId: channel.id, messageIds };
 }
-
-const explainNotSaved = (channelName: string, changedInPlace: boolean): Refused =>
-  refuse(
-    "other",
-    changedInPlace
-      ? `The message in #${channelName} is changed, but saving that here failed. Update it once more.`
-      : `The message is in #${channelName}, but saving that here failed. Delete it in Discord before you post it again, or it's there twice.`,
-  );
 
 /** Also `ok` when somebody already deleted the message or the row. */
 export type RemoveResult = { ok: true } | Refused;

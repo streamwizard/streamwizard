@@ -46,3 +46,23 @@ test("throws when the bot's own roles couldn't be read", async () => {
   discord.answer(502, "Bad gateway");
   await expect(readServerRoles({ guildId: "1" })).rejects.toBeInstanceOf(DiscordUnavailableError);
 });
+
+test("a private channel that only Administrator shows the bot is hidden from somebody who can't see it", async () => {
+  const VIEW = String(DiscordPermission.ViewChannel);
+  const hiddenFrom = async (botRole: string, actorRoles: string[], letIn: string[] = []) => {
+    discord.answer(200, { id: "1", owner_id: "77" });
+    discord.answer(200, [role("1", 0, VIEW), role("10", 5, String(DiscordPermission.Administrator)), role("11", 3)]);
+    discord.answer(200, { roles: [botRole] });
+    discord.answer(200, { roles: actorRoles });
+    const { isHiddenFromActor } = await readServerRoles({ guildId: "1", actorUserId: "5" });
+    const overwrites = [{ id: "1", type: 0 as const, deny: VIEW }, ...letIn.map((id) => ({ id, type: 1 as const, allow: VIEW }))];
+    return isHiddenFromActor({ id: "2", name: "mods", type: 0, parent_id: null, position: 0, permission_overwrites: overwrites });
+  };
+  expect(await hiddenFrom("10", ["11"])).toBe(true);
+  expect(await hiddenFrom("10", ["10"])).toBe(false);
+  expect(await hiddenFrom("10", ["11"], ["5"])).toBe(false);
+  // Somebody let the bot in on purpose, or it made the channel itself.
+  expect(await hiddenFrom("10", ["11"], [BOT])).toBe(false);
+  // Without Administrator Discord's own list is right already.
+  expect(await hiddenFrom("11", ["11"])).toBe(false);
+});

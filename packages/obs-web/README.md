@@ -33,4 +33,4 @@ Subpaths, for a page that needs only a part and should not load the form:
 
 ## Tests
 
-`bun test` in this folder.
+`bun run test` in this folder.

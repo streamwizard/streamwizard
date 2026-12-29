@@ -1,15 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import { getStep, listSteps } from "@repo/workflows/catalog/registry";
 import { definitionWithTrigger, insertStep } from "@repo/workflows/definition/edit";
-import { filterSteps, groupSteps, slotLabel, stepNote } from "./step-sheet";
+import { filterSteps, groupSteps, hasStep, slotLabel, stepNote } from "./step-sheet";
 
 const actions = listSteps().filter((step) => step.kind !== "trigger");
 const chat = { message: "hi", sendAs: "bot" };
 
 describe("groupSteps and filterSteps", () => {
-  test("one group per provider, in catalog order", () => {
+  test("one group per provider, Logic first and the rest in catalog order", () => {
     const groups = groupSteps(actions).map((group) => group.label);
-    expect(groups).toEqual(["Twitch", "Discord", "StreamWizard", "Cloud OBS", "Saved values", "Commands", "Flow"]);
+    expect(groups).toEqual(["Logic", "Twitch", "Discord", "StreamWizard", "Cloud OBS", "Saved values", "Commands"]);
+    // What starts a workflow has no logic in it, only the schedule.
+    expect(groupSteps(listSteps({ kind: "trigger" })).map((group) => group.label)[0]).toBe("Time");
   });
 
   test("within a provider, steps sit under their category in a fixed order", () => {
@@ -39,7 +41,7 @@ describe("groupSteps and filterSteps", () => {
     expect(filterSteps(actions, "path").map((s) => s.type)).toEqual(expect.arrayContaining(["flow.choose_path", "flow.random_split"]));
     expect(filterSteps(actions, "chat send").map((s) => s.type)).toContain("twitch.send_chat");
     // The group name counts too: "flow" finds Wait, whose own words don't say it.
-    expect(filterSteps(actions, "flow").map((s) => s.type)).toContain("flow.wait");
+    expect(filterSteps(actions, "logic").map((s) => s.type)).toContain("flow.wait");
     expect(filterSteps(actions, "  ")).toHaveLength(actions.length);
     expect(filterSteps(actions, "zzz")).toEqual([]);
   });
@@ -53,20 +55,23 @@ test("slotLabel says where a + is", () => {
   expect(slotLabel(cond.definition, { from: cond.nodeId, kind: "no" })).toBe("on No of Only if");
 });
 
-test("a step says when the plan or the trigger doesn't fit it", () => {
-  const note = (type: string, trigger: string, allowedStepTypes: string[] | null = null, products: string[] = []) =>
-    stepNote(getStep(type)!, definitionWithTrigger(trigger), { allowedStepTypes, products });
+test("a step says when the trigger doesn't fit it", () => {
+  const note = (type: string, trigger: string) => stepNote(getStep(type)!, definitionWithTrigger(trigger));
   for (const trigger of ["twitch.chat_message", "command.used"]) expect(note("twitch.delete_message", trigger)).toBeNull();
-  expect(note("twitch.delete_message", "twitch.raid")).toEqual({ text: 'Only works when "Someone uses my command" starts the workflow.', inPlan: true });
-  expect(note("twitch.send_chat", "twitch.raid", ["twitch.raid"])).toEqual({ text: "Not part of your plan", inPlan: false });
-  expect(note("obs.switch_scene", "twitch.raid")).toEqual({ text: "Comes with Cloud OBS", inPlan: false });
-  expect(note("obs.switch_scene", "twitch.raid", null, ["cloud_obs"])).toBeNull();
+  expect(note("twitch.delete_message", "twitch.raid")).toBe('Only works when "Someone uses my command" starts the workflow.');
+  expect(note("twitch.raid", "twitch.chat_message")).toBeNull();
+});
+
+test("an account has the steps of its plan and its products", () => {
+  const has = (type: string, products: string[] = [], allowedStepTypes: string[] | null = null) => hasStep(getStep(type)!, { allowedStepTypes, products });
+  expect(has("twitch.send_chat")).toBe(true);
+  expect(has("twitch.send_chat", [], ["twitch.raid"])).toBe(false);
   // The Discord bot is by invitation. Posting through a webhook isn't.
-  expect(note("discord.send_message", "twitch.raid", null, ["cloud_obs"])).toEqual({ text: "Comes with the Discord bot (invite only)", inPlan: false });
-  expect(note("discord.command_used", "twitch.raid")?.inPlan).toBe(false);
-  expect(note("discord.send_message", "twitch.raid", null, ["discord_bot"])).toBeNull();
-  expect(note("discord.webhook_post", "twitch.raid")).toBeNull();
-  // Triggers can need a product too.
-  expect(note("camera.lost", "twitch.raid")).toEqual({ text: "Comes with Cloud OBS", inPlan: false });
-  expect(note("camera.lost", "twitch.raid", null, ["cloud_obs"])).toBeNull();
+  expect(has("discord.webhook_post")).toBe(true);
+  for (const type of ["discord.send_message", "discord.command_used"]) {
+    expect([type, has(type), has(type, ["cloud_obs"]), has(type, ["discord_bot"])]).toEqual([type, false, false, true]);
+  }
+  for (const type of ["obs.switch_scene", "camera.lost"]) {
+    expect([type, has(type), has(type, ["discord_bot"]), has(type, ["cloud_obs"])]).toEqual([type, false, false, true]);
+  }
 });

@@ -15,7 +15,7 @@ import { clearOldProblems, giveUpRun, type TimedMessageProblem } from "@/modules
 import { reportTimedMessageError } from "@/modules/message-schedules/report";
 import { deletePosts } from "@/modules/messages/delete-posts";
 import { fillMessage } from "@/modules/messages/fill-message";
-import { bannerBaseOf, readMessageFacts } from "@/modules/messages/message-facts";
+import { mediaBaseOf, readMessageFacts, serverPictures } from "@/modules/messages/message-facts";
 import { checkPostChannel } from "@/modules/messages/post-channel";
 import { sendOnce } from "@/modules/messages/send-once";
 import { postProblem } from "@/modules/welcome/post-place";
@@ -80,7 +80,8 @@ async function post(schedule: DiscordMessageSchedule, { guild, userId }: ServerO
     channel: sendOnce(channel, (index) => discordNonce("messages.timed", schedule.id, schedule.next_run_at, String(index))),
     message,
     values: {},
-    allowedUploadBase: bannerBaseOf(guild.id),
+    pictures: serverPictures(guild),
+    allowedUploadBase: mediaBaseOf(userId),
   }).catch((error: unknown) => {
     if (error instanceof BuiltMessageSendError) return error;
     throw error;

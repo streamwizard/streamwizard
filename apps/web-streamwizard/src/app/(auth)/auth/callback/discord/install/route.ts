@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { tryAuthContext } from "@/lib/auth";
-import { DISCORD_HOME, discordServerPath } from "@/lib/discord/tabs";
+import { DISCORD_HOME, discordServerPath } from "@/lib/discord/pages";
 import { env } from "@/lib/env";
 import { finishInstall } from "@/server/discord/servers/install";
 
@@ -17,6 +17,6 @@ export async function GET(request: Request) {
   const auth = await tryAuthContext();
   if (!auth) return goTo(`/login?next=${encodeURIComponent(`${DISCORD_HOME}?result=expired`)}`);
 
-  const { result, guildId, tab } = await finishInstall({ userId: auth.user.id, supabase: auth.supabase }, searchParams);
-  return goTo(`${guildId ? discordServerPath(guildId, tab) : DISCORD_HOME}?result=${result}`);
+  const { result, guildId, page } = await finishInstall({ userId: auth.user.id, supabase: auth.supabase }, searchParams);
+  return goTo(`${guildId ? discordServerPath(guildId, page) : DISCORD_HOME}?result=${result}`);
 }

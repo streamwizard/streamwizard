@@ -27,10 +27,11 @@ describe("workflow messages", () => {
     expect(sanitizePayload(testMessage("stream.gift_sub", { gifter: null, ...gift }))).toEqual(testMessage("stream.gift_sub", { gifter: null, ...gift }));
   });
 
-  test("an overlay command keeps its own command and clip title, not the caption or whose clip it is", () => {
+  test("an overlay command keeps its own command and clip title, not the caption, whose clip it is or its signed address", () => {
     const clip = { id: "Slug", title: "Best moment", broadcasterName: "SampleViewer", durationSeconds: 20 };
     const play = { itemId: "item", runId: "run", seq: 2, test: false, maxDurationMs: 20_000, command: "play_clip", clip, caption: "Thanks SampleViewer!" };
-    expect(sanitizePayload(play)).toEqual({ ...play, clip: { ...clip, broadcasterName: "S***" }, caption: "[redacted]" });
+    const signed = { ...play, clip: { ...clip, downloadUrl: "https://clips.example/a.mp4?Signature=x" } };
+    expect(sanitizePayload(signed)).toEqual({ ...play, clip: { ...clip, broadcasterName: "S***" }, caption: "[redacted]" });
   });
 });
 

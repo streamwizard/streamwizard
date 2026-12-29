@@ -54,7 +54,13 @@ export const overlayPlayClip = defineAction({
   fields: [
     playerField,
     { key: "channelId", label: "Whose clips", input: "user", placeholder: "My own clips" },
-    { key: "caption", label: "Caption", input: "template" },
+    {
+      key: "caption",
+      label: "Caption",
+      input: "template",
+      ownValues: true,
+      help: "It can use the clip's title, category, length and more. Those are empty when there is no clip to play.",
+    },
     {
       key: "period",
       label: "Clips from the last",
@@ -79,6 +85,16 @@ export const overlayPlayClip = defineAction({
         { value: "skip", label: "Skip this step" },
       ],
     },
+  ],
+  outputs: [
+    { key: "title", label: "Clip title", type: "string" },
+    { key: "game", label: "Clip category", type: "string" },
+    { key: "seconds", label: "Clip length in seconds", type: "number" },
+    { key: "views", label: "Clip views", type: "number" },
+    { key: "date", label: "Clip date", type: "string" },
+    { key: "url", label: "Clip link", type: "string" },
+    { key: "name", label: "Clip maker's name", type: "string" },
+    { key: "id", label: "Clip maker's Twitch id", type: "string", person: "Clip maker", hidden: true },
   ],
   overlayItemKeys: ["overlayItemId"],
   summary: () => "Play their clip in my overlay",

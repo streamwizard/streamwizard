@@ -38,7 +38,7 @@ test("every feature with something of its own to set up can go on once there is 
 
 test("a feature with its choice in the settings asks those", async () => {
   const recap = findFeature("recap")!;
-  expect(await whyNotOn(recap, settings({ recap_channel_id: null }))).toContain("Pick the channel");
+  expect(await whyNotOn(recap, settings({ recap_channel_id: null }))).toContain("No channel is picked yet");
   expect(await whyNotOn(recap, settings({ recap_channel_id: "1" }))).toBeNull();
   expect(await whyNotOn(findFeature("schedule")!, settings())).toBeNull();
 });

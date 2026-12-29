@@ -28,7 +28,7 @@ describe("cutFilledText", () => {
 
 describe("fitEmbed", () => {
   test("keeps an embed that fits exactly as it is", () => {
-    const embed = { title: "Hello", description: "Hi", color: 1, fields: [{ name: "A", value: "B", inline: true }], footer: { text: "Mods" } };
+    const embed = { title: "Hello", description: "Hi", color: 1, fields: [{ name: "A", value: "B", inline: true }], footer: { text: "Mods", icon_url: "https://cdn.example/a.png" }, author: { name: "Us", icon_url: "https://cdn.example/b.png" } };
     expect(fitEmbed(embed)).toEqual(embed);
     expect(fitEmbed({ description: "Hi", color: 1 })).toEqual({ description: "Hi", color: 1 });
   });

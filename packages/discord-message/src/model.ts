@@ -1,6 +1,7 @@
 import {
   DEFAULT_THEME_ID,
   MESSAGE_VERSION,
+  type BannerElement,
   type BuiltMessage,
   type ButtonDraft,
   type ElementDraft,
@@ -11,11 +12,14 @@ import {
   type MessageButton,
   type MessageElement,
 } from "./schema";
+import { getTheme } from "./themes";
 
 // Pure edits on a message. Every one returns a new message and leaves the
 // input alone, so the builder can hand the result straight to onChange.
 
 const newId = (): string => crypto.randomUUID();
+
+const DEFAULT_ACCENT = getTheme(DEFAULT_THEME_ID).accent;
 
 export const createButton = (draft: ButtonDraft): MessageButton => ({ ...draft, id: newId() }) as MessageButton;
 
@@ -34,8 +38,16 @@ export function createMessage(drafts: readonly ElementDraft[] = [], themeId: str
   return { version: MESSAGE_VERSION, themeId, elements: drafts.map(createElement) };
 }
 
-export function addElement(message: BuiltMessage, draft: ElementDraft): BuiltMessage {
-  return { ...message, elements: [...message.elements, createElement(draft)] };
+/** Puts an element in, or back: at this place in the list, or at the end. */
+export function insertElement(message: BuiltMessage, element: MessageElement, at = message.elements.length): BuiltMessage {
+  return { ...message, elements: [...message.elements.slice(0, at), element, ...message.elements.slice(at)] };
+}
+
+/** A text block that comes in our own colour gets the one of the message's theme. */
+export function addElement(message: BuiltMessage, draft: ElementDraft, at?: number): BuiltMessage {
+  const element = createElement(draft);
+  const inTheme = element.type === "embed" && element.color === DEFAULT_ACCENT ? { ...element, color: getTheme(message.themeId).accent } : element;
+  return insertElement(message, inTheme, at);
 }
 
 export function removeElement(message: BuiltMessage, elementId: string): BuiltMessage {
@@ -93,11 +105,32 @@ export function removeEmbedField(message: BuiltMessage, embedId: string, fieldId
   return mapEmbedFields(message, embedId, (fields) => fields.filter((f) => f.id !== fieldId));
 }
 
-/** Restyles every banner at once: per-banner uploads are dropped so they all follow the new theme. */
+/**
+ * Restyles the message: the banners, and the text blocks that have the colour
+ * of the theme before it. A picture or a colour somebody picked themselves stays.
+ */
 export function applyTheme(message: BuiltMessage, themeId: string): BuiltMessage {
+  const before = getTheme(message.themeId).accent;
+  const { accent } = getTheme(themeId);
   return {
     ...message,
     themeId,
-    elements: message.elements.map((el) => (el.type === "banner" ? { ...el, image: null } : el)),
+    elements: message.elements.map((el) => (el.type === "embed" && el.color === before ? { ...el, color: accent } : el)),
   };
+}
+
+/** The parts of a banner's look that can go on the others too. */
+type BannerLook = "style" | "layout" | "image" | "backdrop";
+
+const settled = (value: object | null | undefined): string =>
+  JSON.stringify(Object.entries(value ?? {}).filter(([, set]) => set !== undefined).sort(([a], [b]) => a.localeCompare(b)));
+
+/** Whether another banner looks different in one of these. */
+export const bannersDiffer = (message: BuiltMessage, banner: BannerElement, looks: readonly BannerLook[]): boolean =>
+  message.elements.some((el) => el.type === "banner" && looks.some((look) => settled(el[look]) !== settled(banner[look])));
+
+/** Gives every banner these from this one. What it doesn't have is taken off the others. */
+export function copyToBanners(message: BuiltMessage, banner: BannerElement, looks: readonly BannerLook[]): BuiltMessage {
+  const copied = Object.fromEntries(looks.map((look) => [look, banner[look]]));
+  return { ...message, elements: message.elements.map((el) => (el.type === "banner" ? { ...el, ...copied } : el)) };
 }

@@ -2,12 +2,12 @@
 
 import { Suspense, use, useState } from "react";
 import { Plus } from "lucide-react";
-import { Button, Card, Skeleton } from "@repo/ui";
+import { Button, Skeleton } from "@repo/ui";
 import { isFull, UsageHeading } from "@/components/discord/parts/usage-heading";
 import { TwitchConnectButton } from "@/components/shared/twitch/twitch-scope-banner";
 import type { RolesPage } from "@/lib/discord/roles/load";
 import type { ChannelRewards } from "@/lib/discord/roles/rewards";
-import { NewRewardRole, RewardRoleCard } from "./reward-role-card";
+import { NewRewardRole, RewardRoleItem } from "./reward-role-item";
 
 /** Where a streamer makes rewards on Twitch. */
 const TWITCH_REWARDS_URL = "https://dashboard.twitch.tv/viewer-rewards/channel-points/rewards";
@@ -24,7 +24,7 @@ interface RewardRolesProps extends Pick<RolesPage, "rewardRoles" | "rewardUsage"
 export function RewardRoles({ guildId, path, enabled, rewardRoles, rewardUsage, rewards }: RewardRolesProps) {
   return (
     <section className="space-y-3">
-      <UsageHeading usage={rewardUsage} full={`You're using all ${rewardUsage.allowed}. Remove one to make room for another.`}>
+      <UsageHeading small usage={rewardUsage} full={`You're using all ${rewardUsage.allowed}. Remove one to make room for another.`}>
         Channel point roles
       </UsageHeading>
       <div className="text-muted-foreground space-y-2 text-sm">
@@ -41,9 +41,13 @@ export function RewardRoles({ guildId, path, enabled, rewardRoles, rewardUsage, 
           </p>
         )}
       </div>
-      {rewardRoles.map((rule) => (
-        <RewardRoleCard key={rule.ruleId} guildId={guildId} rule={rule} rewards={rewards} />
-      ))}
+      {rewardRoles.length > 0 && (
+        <div className="divide-y border-y">
+          {rewardRoles.map((rule) => (
+            <RewardRoleItem key={rule.ruleId} guildId={guildId} rule={rule} rewards={rewards} />
+          ))}
+        </div>
+      )}
       {!isFull(rewardUsage) && (
         <Suspense
           fallback={
@@ -73,14 +77,14 @@ function AddRewardRole({ guildId, path, rewards, taken }: AddRewardRoleProps) {
   if (answer.status !== "ready") return <NoRewards status={answer.status} path={path} />;
   if (answer.rewards.length === 0) {
     return (
-      <Card className="text-muted-foreground items-start gap-3 border-dashed p-4 text-sm shadow-none">
+      <div className="text-muted-foreground space-y-3 text-sm">
         <p data-record="true">Your channel has no channel point rewards yet. Make one on Twitch, then reload this page.</p>
         <Button asChild variant="outline" size="sm" className="h-11 md:h-8">
           <a href={TWITCH_REWARDS_URL} target="_blank" rel="noreferrer">
             Open your Twitch rewards
           </a>
         </Button>
-      </Card>
+      </div>
     );
   }
   if (adding) return <NewRewardRole guildId={guildId} rewards={answer.rewards} taken={taken} onClose={() => setAdding(false)} />;
@@ -99,9 +103,9 @@ const WHY_NOT: Record<Exclude<ChannelRewards["status"], "ready">, string> = {
 
 function NoRewards({ status, path }: { status: keyof typeof WHY_NOT; path: string }) {
   return (
-    <Card className="text-muted-foreground items-start gap-3 border-dashed p-4 text-sm shadow-none">
+    <div className="text-muted-foreground space-y-3 text-sm">
       <p data-record="true">{WHY_NOT[status]}</p>
       {status === "needs_twitch" && <TwitchConnectButton feature="base" next={path} className="h-11 md:h-8" />}
-    </Card>
+    </div>
   );
 }

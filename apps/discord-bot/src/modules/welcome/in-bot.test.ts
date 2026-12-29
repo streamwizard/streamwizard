@@ -236,6 +236,70 @@ test("a role button works in an active server, and not without a plan", async ()
   expect(bot.sent.filter(({ path }) => path.startsWith("/interactions/"))).toHaveLength(1);
 });
 
+describe("the button under the rules", () => {
+  const RULES = "33333333-3333-4333-8333-333333333333";
+  const agrees = { join_role_enabled: true, join_role_after_rules: true, rules_message_id: RULES, rules_button_text: null };
+  async function pressAgree(): Promise<void> {
+    // Without the member of the message, which would give the bot itself other roles.
+    const { member: _member, ...message } = bot.messagePayload(SERVER);
+    bot.pressButton(SERVER, "rules:agree", { message: { ...message, author: { ...(message.author as object), id: bot.BOT_ID, bot: true } } });
+    await bot.settle();
+  }
+  /** What whoever pressed it reads, once the bot is done. */
+  const told = () => bot.sent.filter(({ method, path }) => method === "PATCH" && path.startsWith("/webhooks/")).map(({ body }) => (body as { content: string }).content);
+  function saveRules(settings: object = {}): void {
+    const rules = createMessage([{ type: "embed", title: "Rules", description: "Be kind.", color: 1, fields: [], footer: "" }]);
+    rowsOf("discord_built_messages").push({ id: RULES, guild_id: SERVER, draft: rules, published: null, channel_id: null, message_ids: [] });
+    setUp({ settings: { ...agrees, ...settings } });
+  }
+  const post = async (id: string) => {
+    const route = FEATURES.flatMap(({ serverRoutes = [] }) => serverRoutes).find((one) => one.path === "/messages/:id/publish")!;
+    return route.answer({ client, guildId: SERVER, id, json: { channelId: ids.general } });
+  };
+  const buttons = () => posted.flatMap(({ body }) => (body.components as { components: { label: string; custom_id: string }[] }[]).flatMap((row) => row.components));
+
+  test("is posted with the rules, with the text they picked, and goes when the role no longer waits", async () => {
+    saveRules({ rules_button_text: "Akkoord" });
+    expect(await post(RULES)).toMatchObject({ status: 200 });
+    expect(buttons()).toMatchObject([{ label: "Akkoord", custom_id: "rules:agree" }]);
+    rowsOf("discord_server_settings")[0]!.join_role_after_rules = false;
+    expect(await post(RULES)).toMatchObject({ status: 200 });
+    expect(posted).toHaveLength(1);
+    expect(buttons()).toEqual([]);
+  });
+
+  test("isn't under another message", async () => {
+    saveRules({ rules_message_id: null });
+    await post(RULES);
+    expect(buttons()).toEqual([]);
+  });
+
+  test("gives the role once, and a second press keeps it", async () => {
+    saveRules();
+    await pressAgree();
+    expect(bot.membersWith(SERVER, ids.memberRole)).toHaveLength(1);
+    expect(told()).toEqual([`Thanks! You have the <@&${ids.memberRole}> role now.`]);
+    resetPresses();
+    await pressAgree();
+    expect(bot.membersWith(SERVER, ids.memberRole)).toHaveLength(1);
+    expect(told().at(-1)).toBe("You already agreed. You have your role.");
+  });
+
+  test("still answers while the role is off", async () => {
+    saveRules({ join_role_enabled: false });
+    await pressAgree();
+    expect(bot.membersWith(SERVER, ids.memberRole)).toEqual([]);
+    expect(told()).toEqual(["Thanks for reading the rules."]);
+  });
+
+  test("says so when the bot can't give the role, there and on the dashboard", async () => {
+    saveRules({ join_role_id: ids.managerRole });
+    await pressAgree();
+    expect(told().at(-1)).toContain("can't give you your role right now");
+    expect(problems()).toEqual(["join_role:role_too_powerful"]);
+  });
+});
+
 test("a role button does nothing in our own server", async () => {
   const own = bot.idsIn(bot.OWN_SERVER);
   bot.inServer(bot.OWN_SERVER);

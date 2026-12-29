@@ -142,7 +142,7 @@ function NameField({ id, value, subject, onChange, disabled }: NameFieldProps) {
           </Button>
         ))}
       </div>
-      <p id={`${id}-example`} className="text-muted-foreground text-xs break-words" data-record="true">
+      <p id={`${id}-example`} className="text-muted-foreground text-sm break-words" data-record="true">
         For Wumpus it becomes: #{exampleTicketChannel(value, subject)}
       </p>
     </div>

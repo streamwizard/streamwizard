@@ -9,7 +9,7 @@ import { isActiveCategory, listTicketCategories } from "@repo/supabase/queries/t
 import { ensureServerTicketDefaults } from "@repo/supabase/queries/tickets/server-defaults";
 import { getTicketSettings, upsertTicketSettings } from "@repo/supabase/queries/tickets/tickets";
 import { ActionError } from "@/lib/action-error";
-import { discordServerPath } from "@/lib/discord/tabs";
+import { discordServerPath } from "@/lib/discord/pages";
 import { FIRST_PANEL, toDesign } from "@/lib/discord/tickets/panel";
 import { ticketSettingsSchema, ticketSetUpSchema, ticketSwitchSchema } from "@/schemas/discord/tickets";
 import { type DiscordActionResult, discordServerAction } from "@/server/discord/servers/action";

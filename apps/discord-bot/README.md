@@ -133,6 +133,16 @@ Every call has a 60-second service token (`@repo/service-token`, audience `disco
 
 Don't publish the port on a public domain. Every route except `GET /health` needs `Authorization: Bearer <service token>`.
 
+### Telling the dashboard
+
+When a channel or role in a streamer's server changes, or what the bot may do there, the bot tells the open dashboard of its owner through ws-server (`src/modules/servers/dashboard-signal.ts`, listeners in `src/events/dashboard/`). The message only names the server. The dashboard then asks Discord for the lists again.
+
+| Env var | Notes |
+|---|---|
+| `WS_SERVER_URL` | ws-server. Optional: without it nothing is sent, and the dashboard only looks again when somebody comes back to its tab. |
+| `WS_SERVICE_SIGNING_JWK` | The bot's own signing key, with svc `discord-bot`. Secret. ws-server needs its public half in `WS_SERVICE_JWKS`. |
+| `INFISICAL_KMS_URL`, `KMS_KEY_ID`, `KMS_CLIENT_ID`, `KMS_CLIENT_SECRET` | The same key in Infisical, in place of `WS_SERVICE_SIGNING_JWK` ([`@repo/service-token`](../../packages/service-token)). |
+
 ### For streamers' servers and viewers
 
 The paths, what they accept and what they answer are in [`@repo/discord-bot-client/contract`](../../packages/discord-bot-client), which both sides import. A feature makes its routes with `serverRoute()` (`src/http/server-route.ts`) in its own folder and lists them in its `BotFeature`. To say no, throw a `BotRefusalError` with a sentence for the user.

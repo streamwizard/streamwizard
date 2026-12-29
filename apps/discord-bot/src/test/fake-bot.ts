@@ -30,6 +30,7 @@ Object.assign(process.env, {
   DISCORD_CLIENT_ID: "80000000000000000",
   DISCORD_GUILD_ID: OWN_SERVER,
   NEXT_PUBLIC_BASE_URL: "https://streamwizard.test",
+  NEXT_PUBLIC_CDN_URL: "https://cdn.streamwizard.test",
 });
 
 export const BOT_ID = "80000000000000000";
@@ -199,7 +200,9 @@ let open = 0;
 async function answer(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
   const url = new URL(input instanceof Request ? input.url : input);
   const method = (init.method ?? "GET").toUpperCase();
-  const body: unknown = typeof init.body === "string" && init.body ? JSON.parse(init.body) : undefined;
+  // With files, the message itself is one field of a form.
+  const text = init.body instanceof FormData ? init.body.get("payload_json") : init.body;
+  const body: unknown = typeof text === "string" && text ? JSON.parse(text) : undefined;
   open++;
   try {
     await Promise.resolve();

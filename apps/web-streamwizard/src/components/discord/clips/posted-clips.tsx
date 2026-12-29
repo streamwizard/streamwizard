@@ -1,5 +1,4 @@
 import type { PostedClip } from "@repo/supabase/queries/discord/servers/clips";
-import { Card } from "@repo/ui/components/ui/card";
 import { LocalTime } from "./local-time";
 
 /** The clips the bot posted in this server, newest first. */
@@ -12,9 +11,9 @@ export function PostedClips({ guildId, posted }: { guildId: string; posted: read
           Nothing yet. The clips the bot posts show up here.
         </p>
       ) : (
-        <Card className="gap-0 divide-y py-0">
+        <div className="divide-y border-y">
           {posted.map(({ rule_id: ruleId, twitch_clip_id: clipId, channel_id: channelId, message_id: messageId, created_at: at, clip }) => (
-            <div key={`${ruleId}-${clipId}`} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 text-sm">
+            <div key={`${ruleId}-${clipId}`} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3 text-sm">
               <div className="min-w-0 flex-1 basis-56">
                 <p className="truncate font-medium">{clip?.title ?? "A clip that isn't in your clips any more"}</p>
                 <p className="text-muted-foreground text-xs [overflow-wrap:anywhere]">
@@ -36,7 +35,7 @@ export function PostedClips({ guildId, posted }: { guildId: string; posted: read
               )}
             </div>
           ))}
-        </Card>
+        </div>
       )}
     </section>
   );

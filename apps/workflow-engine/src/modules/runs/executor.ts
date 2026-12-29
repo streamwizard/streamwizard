@@ -146,7 +146,7 @@ async function withStateValues(
   scope: TemplateScope,
   state: StateServices,
 ): Promise<TemplateScope> {
-  const used = stateKeysUsed(variablesUsed(step, node.config));
+  const used = stateKeysUsed(variablesUsed(step, node.config).map(({ path }) => path));
   if (used.channel.length === 0 && used.viewer.length === 0) return scope;
   return { ...scope, ...(await readStateValues(state, job.userId, eventPerson(job.event)?.id ?? null, used)) };
 }
@@ -410,6 +410,7 @@ export function createExecutor(deps: ExecutorDeps) {
             broadcasterId: job.event.broadcasterId,
             workflowId: job.workflowId,
             runId: job.runId,
+            nodeId: node.id,
             seq: job.seq,
             tries: job.tries,
             // Each time it's put off, seq and tries both go up by one.

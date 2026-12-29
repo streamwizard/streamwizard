@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { MESSAGE_TEMPLATES, builtMessageSchema, parseBuiltMessage, validateMessage, type BuiltMessage } from "@repo/discord-message";
+import { MESSAGE_TEMPLATES, builtMessageSchema, parseBuiltMessage, uploadedPictures, validateMessage, type BuiltMessage } from "@repo/discord-message";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import {
   createBuiltMessage,
@@ -45,10 +45,8 @@ type BuiltMessageDraftInput = z.infer<typeof draftSchema>;
 const GONE = "That message doesn't exist anymore. Go back to the list.";
 
 function assertOwnUploads(message: BuiltMessage) {
-  for (const element of message.elements) {
-    if (element.type === "banner" && element.image && !isBannerUploadUrl(element.image.url)) {
-      throw new DashboardError("One of the banner images isn't an upload from here. Upload it again.");
-    }
+  if (uploadedPictures(message).some(({ url }) => !isBannerUploadUrl(url))) {
+    throw new DashboardError("One of the pictures isn't an upload from here. Upload it again.");
   }
 }
 

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Switch } from "@repo/ui";
 import { switchDiscordAlert } from "@/actions/discord/alerts";
+import { OnOrOff } from "@/components/discord/feature-switch";
 import { useActionTransition } from "@/hooks/use-action-transition";
 import { requestOrFail } from "@/lib/actions/guard-request";
 import { type SavedAlert, switchedText } from "@/lib/discord/alerts/alert";
@@ -37,5 +38,10 @@ export function AlertSwitch({ guildId, alert: { id, enabled: saved, channel }, a
     });
   }
 
-  return <Switch checked={enabled} disabled={pending} onCheckedChange={toggle} aria-label={`Alert for ${channel.name}, on or off`} />;
+  return (
+    <div className="flex shrink-0 items-center gap-2">
+      <OnOrOff enabled={enabled} />
+      <Switch checked={enabled} disabled={pending} onCheckedChange={toggle} aria-label={`Alert for ${channel.name}, on or off`} />
+    </div>
+  );
 }

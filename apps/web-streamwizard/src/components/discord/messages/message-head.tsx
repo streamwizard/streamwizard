@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Trash2, Undo2 } from "lucide-react";
 import { Button } from "@repo/ui";
 import type { MessageSummary } from "@/lib/discord/messages/view";
-import { discordServerPath } from "@/lib/discord/tabs";
+import { discordServerPath } from "@/lib/discord/pages";
 import { DeleteMessage } from "./delete-message";
 import { StatusBadge } from "./status-badge";
 import { TAKE_DOWN, TakeDownMessage } from "./take-down-message";
@@ -21,7 +21,7 @@ export function MessageHead({ guildId, message }: { guildId: string; message: Me
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-        <h2 className="min-w-0 truncate text-lg font-medium">{message.name}</h2>
+        <h2 className="min-w-0 truncate text-lg font-semibold">{message.name}</h2>
         <StatusBadge status={message.status} />
       </div>
       <div className="-mx-3 flex shrink-0 md:mx-0">

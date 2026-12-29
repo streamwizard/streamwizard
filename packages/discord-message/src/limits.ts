@@ -1,6 +1,7 @@
 import { isButtonActionKey, parseRoleButtonId, parseWorkflowButtonId, roleButtonCustomId, workflowButtonCustomId } from "./buttons";
+import { apiFields } from "./fields";
 import type { BuiltMessage, ButtonsElement, EmbedElement, FoldoutElement, MessageButton } from "./schema";
-import { isKnownTheme } from "./themes";
+import { bannerAltText, isKnownTheme } from "./themes";
 import { elementTexts, findUnknownVariables, placeholderFor } from "./variables";
 
 // Discord's own limits, plus the few of ours. web-admin runs these on the
@@ -8,13 +9,14 @@ import { elementTexts, findUnknownVariables, placeholderFor } from "./variables"
 // placeholders filled in, since a long server name can push a title over.
 
 export const DISCORD_LIMITS = {
+  embedAuthor: 256,
   embedTitle: 256,
   embedDescription: 4096,
   embedFieldName: 256,
   embedFieldValue: 1024,
   embedFields: 25,
   embedFooter: 2048,
-  /** Title, description, field names and values, and footer of one message's embeds combined. */
+  /** Author, title, description, field names and values, and footer of one message's embeds combined. */
   embedTotalCharacters: 6000,
   embedsPerMessage: 10,
   buttonsPerRow: 5,
@@ -37,6 +39,13 @@ export const DISCORD_LIMITS = {
 export const DEFAULT_MAX_ELEMENTS = 20;
 
 export const BANNER_RECOMMENDED_SIZE = { width: 545, height: 127 } as const;
+/** A tall one, with room for somebody's picture above the words. */
+export const TALL_BANNER_SIZE = { width: 545, height: 245 } as const;
+
+export const bannerSize = (tall: boolean | undefined) => (tall ? TALL_BANNER_SIZE : BANNER_RECOMMENDED_SIZE);
+
+/** More pixels than any photo camera makes. Past this, unpacking a banner costs the bot too much memory. */
+export const MAX_BANNER_PIXELS = 24_000_000;
 
 export const BANNER_IMAGE_TYPES = {
   "image/png": "png",
@@ -51,9 +60,9 @@ export type IssueCode =
   | "no_elements"
   | "single_embed_only"
   | "embed_empty"
+  | "picture_alone"
   | "too_long"
   | "too_many_fields"
-  | "field_incomplete"
   | "embed_total_too_long"
   | "buttons_empty"
   | "too_many_buttons"
@@ -91,41 +100,44 @@ const tooLong = (elementId: string, what: string, value: string, max: number): M
 
 export function embedCharacterCount(embed: EmbedElement): number {
   return (
+    (embed.author?.name.length ?? 0) +
     embed.title.length +
     embed.description.length +
     embed.footer.length +
-    embed.fields.reduce((sum, field) => sum + field.name.length + field.value.length, 0)
+    apiFields(embed.fields).reduce((sum, field) => sum + field.name.length + field.value.length, 0)
   );
 }
 
 function validateEmbed(embed: EmbedElement): MessageIssue[] {
   const issues: MessageIssue[] = [];
-  const hasText = [embed.title, embed.description, ...embed.fields.map((f) => f.name + f.value)].some((t) => t.trim());
-  if (!hasText) {
-    issues.push({ code: "embed_empty", elementId: embed.id, message: "This embed is empty. Give it a title or some text." });
+  const hasText = [embed.author?.name ?? "", embed.title, embed.description, ...embed.fields.map((f) => f.name + f.value)].some((t) => t.trim());
+  // Of a picture the bot looks up nobody knows yet whether there is one.
+  if (!hasText && typeof embed.image !== "object") {
+    issues.push({ code: "embed_empty", elementId: embed.id, message: "This embed is empty. Give it a title, some text or a large picture." });
+  }
+  if (embed.author?.picture && !embed.author.name.trim()) {
+    issues.push({ code: "picture_alone", elementId: embed.id, message: "Discord only shows the author's picture next to a name. Write one, or take the picture off." });
+  }
+  if (embed.footerPicture && !embed.footer.trim()) {
+    issues.push({ code: "picture_alone", elementId: embed.id, message: "Discord only shows the footer's picture next to a text. Write one, or take the picture off." });
   }
   issues.push(
+    ...tooLong(embed.id, "Embed author", embed.author?.name ?? "", DISCORD_LIMITS.embedAuthor),
     ...tooLong(embed.id, "Embed title", embed.title, DISCORD_LIMITS.embedTitle),
     ...tooLong(embed.id, "Embed text", embed.description, DISCORD_LIMITS.embedDescription),
     ...tooLong(embed.id, "Embed footer", embed.footer, DISCORD_LIMITS.embedFooter),
   );
-  if (embed.fields.length > DISCORD_LIMITS.embedFields) {
+  if (apiFields(embed.fields).length > DISCORD_LIMITS.embedFields) {
     issues.push({
       code: "too_many_fields",
       elementId: embed.id,
-      message: `This embed has ${embed.fields.length} fields. Discord allows ${DISCORD_LIMITS.embedFields}.`,
+      message: "There are too many rows of text. Remove one.",
     });
   }
   for (const field of embed.fields) {
-    if (!field.name.trim() || !field.value.trim()) {
-      issues.push({ code: "field_incomplete", elementId: embed.id, message: "Every field needs a name and a value." });
-      break;
-    }
-  }
-  for (const field of embed.fields) {
     issues.push(
-      ...tooLong(embed.id, "Field name", field.name, DISCORD_LIMITS.embedFieldName),
-      ...tooLong(embed.id, "Field value", field.value, DISCORD_LIMITS.embedFieldValue),
+      ...tooLong(embed.id, "A heading in a row", field.name, DISCORD_LIMITS.embedFieldName),
+      ...tooLong(embed.id, "A text in a row", field.value, DISCORD_LIMITS.embedFieldValue),
     );
   }
   const total = embedCharacterCount(embed);
@@ -238,7 +250,7 @@ export function validateMessage(message: BuiltMessage, options: ValidateOptions 
 
   for (const element of message.elements) {
     if (element.type === "banner") {
-      issues.push(...tooLong(element.id, "Banner text", element.text, DISCORD_LIMITS.bannerText));
+      issues.push(...tooLong(element.id, "Banner text", bannerAltText(element), DISCORD_LIMITS.bannerText));
     } else if (element.type === "buttons") {
       issues.push(...validateButtons(element));
     } else if (element.type === "foldout") {
@@ -263,7 +275,7 @@ export function validateMessage(message: BuiltMessage, options: ValidateOptions 
 /** Checks an upload before it goes anywhere. Type comes from the browser, so servers sniff the bytes too. */
 export function validateBannerImage(file: { type: string; size: number }): MessageIssue[] {
   if (!(file.type in BANNER_IMAGE_TYPES)) {
-    return [{ code: "image_type", elementId: null, message: "Banners are png, jpg or gif images." }];
+    return [{ code: "image_type", elementId: null, message: "That isn't a png, jpg or gif." }];
   }
   if (file.size > DISCORD_LIMITS.imageBytes) {
     const mb = (file.size / 1024 / 1024).toFixed(1);
@@ -279,4 +291,14 @@ export function sniffBannerImageType(bytes: Uint8Array): BannerImageType | null 
   if (starts(0xff, 0xd8, 0xff)) return "image/jpeg";
   if (starts(0x47, 0x49, 0x46, 0x38)) return "image/gif";
   return null;
+}
+
+/**
+ * Whether a banner's picture is an upload in this folder ("https://cdn/x/").
+ * Only an address in its plainest form counts: what is checked here is then
+ * letter for letter what gets fetched, with no ".." or odd spelling between.
+ */
+export function isUploadIn(folder: string, address: string): boolean {
+  const parsed = URL.parse(address);
+  return parsed?.protocol === "https:" && parsed.href === address && address.startsWith(folder);
 }

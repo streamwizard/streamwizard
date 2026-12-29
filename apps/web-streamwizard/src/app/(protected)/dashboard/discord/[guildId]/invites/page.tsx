@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { FeatureRow } from "@/components/discord/feature-row";
+import { FeatureTop } from "@/components/discord/feature-top";
 import { InviteResults } from "@/components/discord/invites/invite-results";
 import { NewInviteDialog } from "@/components/discord/invites/new-invite-dialog";
 import { RangeLinks } from "@/components/discord/invites/range-links";
@@ -9,7 +9,7 @@ import { ServerOptionsProvider } from "@/components/discord/parts/server-options
 import { DISCORD_FEATURES } from "@/lib/discord/features";
 import { hasInvites } from "@/lib/discord/invites/overview";
 import { inviteRange } from "@/lib/discord/invites/ranges";
-import { discordServerPath } from "@/lib/discord/tabs";
+import { discordServerPath } from "@/lib/discord/pages";
 import { loadInvites } from "@/server/discord/invites/load";
 import { loadServerOverview } from "@/server/discord/servers/overview";
 import { requireDiscordServer } from "@/server/discord/servers/page";
@@ -45,10 +45,10 @@ export default async function InvitesPage({ params, searchParams }: InvitesPageP
         {isOn ? (
           <div className="space-y-3">
             {features.map((feature) => (
-              <FeatureRow
+              <FeatureTop
                 key={feature.key}
                 guildId={guildId}
-                feature={{ ...feature, href: null, problems: missesPermission ? [WITHOUT_PERMISSION] : feature.problems }}
+                feature={{ ...feature, problems: missesPermission ? [WITHOUT_PERMISSION] : feature.problems }}
               />
             ))}
             {!permissionsKnown && (
@@ -67,7 +67,7 @@ export default async function InvitesPage({ params, searchParams }: InvitesPageP
         {(isOn || hasInvites(invites)) && (
           <section aria-labelledby="invite-links" className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 id="invite-links" className="text-lg font-medium" data-record="true">
+              <h2 id="invite-links" className="text-lg font-semibold" data-record="true">
                 Your invite links
               </h2>
               {isOn && <NewInviteDialog guildId={guildId} />}

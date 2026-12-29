@@ -1,143 +1,107 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Check, ImageUp, Loader2, Pencil, Undo2 } from "lucide-react";
-import { BANNER_RECOMMENDED_SIZE, BANNER_IMAGE_TYPES, validateBannerImage, type BannerElement as Banner } from "@repo/discord-message";
+import { Suspense, lazy, useMemo, useState } from "react";
+import { Loader2 } from "lucide-react";
+import { type BannerElement as Banner, isMovingBanner, type VariableDefinition } from "@repo/discord-message";
 import { cn } from "../../lib/utils";
-import { REVEAL } from "./element-shell";
-import { ToolbarButton } from "./toolbar-button";
+import { type BannerPatch, useBannerUpload } from "./banner/use-banner-upload";
+import { BannerPicture } from "./banner-picture";
+import { previewWords } from "./banner-preview";
+import { EDIT_ONLY } from "./element-shell";
+import type { PictureChoice } from "./types";
+
+const MissingLetters = lazy(() => import("./banner-lettering").then((module) => ({ default: module.MissingLetters })));
+
+export interface BannerEditing {
+  /** Opens its panel, with the cursor in the text. */
+  onEdit: () => void;
+  /** The panel, for where there is no room next to the message. */
+  panel: React.ReactNode;
+}
 
 interface BannerElementProps {
   banner: Banner;
+  themeId: string;
   /** The banner's own upload, else the theme's image. */
   imageUrl: string | undefined;
+  variables: VariableDefinition[];
+  pictures: readonly PictureChoice[];
   disabled?: boolean;
-  onChange: (patch: Partial<Pick<Banner, "text" | "image">>) => void;
+  onChange: (patch: BannerPatch) => void;
+  editing: BannerEditing;
   onUploadImage?: (file: File) => Promise<string>;
 }
 
-const { width, height } = BANNER_RECOMMENDED_SIZE;
+/** A banner as Discord shows it. Clicking it opens its panel, and a picture can be dropped on it. */
+export function BannerElement({ banner, themeId, imageUrl, variables, pictures, disabled, onChange, editing, onUploadImage }: BannerElementProps) {
+  const [dropping, setDropping] = useState(false);
+  const moves = isMovingBanner(banner, { themeId });
+  const { upload, uploading, error } = useBannerUpload({ banner, themeId, onChange, onUploadImage });
+  const canUpload = Boolean(onUploadImage) && !disabled && !uploading;
+  const words = useMemo(() => previewWords(banner, themeId, variables), [banner, themeId, variables]);
 
-export function BannerElement({ banner, imageUrl, disabled, onChange, onUploadImage }: BannerElementProps) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const [uploading, setUploading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const editor = useRef<HTMLFormElement>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
-  const editing = draft !== null;
-
-  // Clicking anywhere outside the input cancels, like Escape.
-  useEffect(() => {
-    if (!editing) return;
-    const cancel = (e: PointerEvent) => {
-      if (!editor.current?.contains(e.target as Node)) setDraft(null);
-    };
-    document.addEventListener("pointerdown", cancel);
-    return () => document.removeEventListener("pointerdown", cancel);
-  }, [editing]);
-
-  const confirm = () => {
-    if (draft !== null) onChange({ text: draft.trim() });
-    setDraft(null);
-  };
-
-  const upload = async (file: File | undefined) => {
-    if (!file || !onUploadImage) return;
-    const [issue] = validateBannerImage(file);
-    if (issue) return setError(issue.message);
-    setError(null);
-    setUploading(true);
-    try {
-      onChange({ image: { url: await onUploadImage(file) } });
-    } catch (e) {
-      setError(e instanceof Error && e.message ? e.message : "Couldn't upload that image. Try again?");
-    } finally {
-      setUploading(false);
-    }
-  };
+  const holdsFile = (e: React.DragEvent) => canUpload && e.dataTransfer.types.includes("Files");
 
   return (
-    <div>
+    <div className="max-w-[545px]">
       <div
-        className="relative w-full max-w-[545px] overflow-hidden rounded-lg bg-[#1e1f22]"
-        style={{ aspectRatio: `${width} / ${height}`, containerType: "inline-size" }}
+        className="relative rounded-lg"
+        onDragOver={(e) => {
+          if (!holdsFile(e)) return;
+          e.preventDefault();
+          setDropping(true);
+        }}
+        onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setDropping(false)}
+        onDrop={(e) => {
+          if (!holdsFile(e)) return;
+          e.preventDefault();
+          setDropping(false);
+          void upload(e.dataTransfer.files[0]);
+        }}
       >
-        {imageUrl && (
-          // eslint-disable-next-line @next/next/no-img-element -- theme art or a CDN upload, shown as Discord would
-          <img src={imageUrl} alt="" draggable={false} className="absolute inset-0 size-full object-cover" />
-        )}
-
-        {editing ? (
-          <form
-            ref={editor}
-            onSubmit={(e) => {
-              e.preventDefault();
-              confirm();
-            }}
-            className="absolute inset-0 flex items-center justify-center gap-2 bg-black/45 px-4"
+        <BannerPicture imageUrl={banner.backdrop?.colors ? undefined : imageUrl} words={words} pictures={pictures} className="rounded-lg">
+          {/* The whole banner opens its panel. */}
+          <button
+            type="button"
+            aria-label="Edit banner"
+            disabled={disabled || uploading}
+            onClick={editing.onEdit}
+            className="absolute inset-0 cursor-pointer rounded-lg -outline-offset-2 focus-visible:outline-2 focus-visible:outline-white disabled:cursor-default"
           >
-            <input
-              autoFocus
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => e.key === "Escape" && setDraft(null)}
-              placeholder="Banner text"
-              aria-label="Banner text"
-              className="min-w-0 flex-1 rounded-md border border-white/30 bg-black/50 px-3 py-1.5 text-center text-xl font-extrabold text-white outline-none placeholder:text-white/50 focus:border-white"
-            />
-            <ToolbarButton type="submit" label="Save banner text" className="size-9 text-white" style={{ backgroundColor: "#248046" }}>
-              <Check />
-            </ToolbarButton>
-          </form>
-        ) : (
-          <p
-            className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center text-[clamp(0.75rem,6.5cqw,2.25rem)] font-extrabold uppercase tracking-wide text-white [text-shadow:0_2px_8px_rgb(0_0_0/0.65)]">
-            <span className="line-clamp-2">{banner.text}</span>
-          </p>
-        )}
-
-        {uploading && (
-          <div className="absolute inset-0 flex items-center justify-center bg-black/55 text-white" role="status">
-            <Loader2 className="size-5 animate-spin" />
-            <span className="sr-only">Uploading</span>
-          </div>
-        )}
-
-        {!editing && !uploading && (
-          <div className={cn("absolute right-2 top-2 flex gap-1", REVEAL)}>
-            <ToolbarButton label="Edit banner text" disabled={disabled} onClick={() => setDraft(banner.text)}>
-              <Pencil />
-            </ToolbarButton>
-            <ToolbarButton
-              label={onUploadImage ? `Upload an image (${width}x${height}px, png, jpg or gif)` : "Image uploads aren't set up here"}
-              disabled={disabled || !onUploadImage}
-              onClick={() => fileInput.current?.click()}
-            >
-              <ImageUp />
-            </ToolbarButton>
-            {banner.image && (
-              <ToolbarButton label="Go back to the theme image" disabled={disabled} onClick={() => onChange({ image: null })}>
-                <Undo2 />
-              </ToolbarButton>
+            {!words?.text && !banner.image && !banner.text && !moves && (
+              <span className={cn("rounded-md bg-black/55 px-3 py-1.5 text-sm font-medium text-white", EDIT_ONLY)}>Click to write on it</span>
             )}
-          </div>
-        )}
-        <input
-          ref={fileInput}
-          type="file"
-          accept={Object.keys(BANNER_IMAGE_TYPES).join(",")}
-          className="hidden"
-          onChange={(e) => {
-            void upload(e.target.files?.[0]);
-            e.target.value = "";
-          }}
-        />
+          </button>
+
+          {dropping && (
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-lg border-2 border-dashed border-white bg-black/65 text-sm font-medium text-white">
+              Drop it to use this picture
+            </div>
+          )}
+          {uploading && (
+            <div className="absolute inset-0 flex items-center justify-center bg-black/55 text-white" role="status">
+              <Loader2 className="size-5 animate-spin" />
+              <span className="sr-only">Uploading</span>
+            </div>
+          )}
+        </BannerPicture>
       </div>
       {error && (
         <p className="mt-1.5 text-xs text-[#ffb3b5]" role="alert">
           {error}
         </p>
       )}
+      {moves && ((banner.drawText && banner.text) || banner.picture) && (
+        <p className="mt-1.5 text-xs text-[#949ba4]">This picture moves, so Discord shows it with nothing on it. Pick a still one to write on it.</p>
+      )}
+      {words && (
+        <p className="mt-1.5 text-xs text-[#949ba4] empty:hidden">
+          <Suspense fallback={null}>
+            <MissingLetters {...words} />
+          </Suspense>
+        </p>
+      )}
+      {editing.panel}
     </div>
   );
 }

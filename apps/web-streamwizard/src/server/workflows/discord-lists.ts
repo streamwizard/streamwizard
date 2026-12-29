@@ -14,10 +14,16 @@ import { checkDiscordServer } from "@/server/discord/servers/access";
 const LIST_MS = 60_000;
 /** And to say no: the streamer may have put it right in Discord a moment ago. */
 const REFUSAL_MS = 5_000;
+/**
+ * And right after something changed there. The bot waits longer than this after
+ * a change before it tells the dashboard (TOO_YOUNG_MS in its dashboard-signal.ts),
+ * so an answer that is this young has the change in it.
+ */
+const LIVE_MS = 1_000;
 
 export interface ServerLists {
   readAt: number;
-  /** Without the ones the bot can't see: Discord leaves those out. */
+  /** Without the ones the bot can't see, which Discord leaves out, and the private ones that the account that added the bot can't see itself. */
   channels: DiscordChannel[];
   roles: DiscordRole[];
   /**
@@ -34,14 +40,14 @@ type ServerToRead = Pick<DiscordServer, "guild_id" | "added_by_discord_user_id">
 
 async function read({ guild_id: guildId, added_by_discord_user_id: actorUserId }: ServerToRead): Promise<ServerLists> {
   const readAt = Date.now();
-  const [channels, { roles, bot, actor }, reservedRoleIds] = await Promise.all([
+  const [channels, { roles, bot, actor, isHiddenFromActor }, reservedRoleIds] = await Promise.all([
     new DiscordApi({ guildId }).guilds.listChannels(),
     readServerRoles({ guildId, actorUserId }),
     listReservedRoleIds(supabaseAdmin, guildId),
   ]);
   return {
     readAt,
-    channels,
+    channels: channels.filter((channel) => !isHiddenFromActor(channel)),
     roles,
     whyNotGive(roleId, { forModerators = false } = {}) {
       const role = roles.find((candidate) => candidate.id === roleId) ?? null;
@@ -70,17 +76,18 @@ export type ServerLook =
 /**
  * The channels and roles of a server of this account, after checking that it is
  * theirs and that they still manage it. `again`: asks Discord once more when the
- * last answer is over a few seconds old, before telling somebody that something
- * isn't there. Never throws.
+ * last answer is over a few seconds old: for a page somebody opens, and before
+ * telling them that something isn't there. `live`: asks again now, because
+ * something changed. Never throws.
  */
-export async function lookAtServer(userId: string, guildId: string, { again = false } = {}): Promise<ServerLook> {
+export async function lookAtServer(userId: string, guildId: string, { again = false, live = false } = {}): Promise<ServerLook> {
   try {
     const access = await checkDiscordServer(userId, guildId);
     if (access.status === "not_found") return { status: "stopped", text: "This server isn't on your account any more." };
     if (access.status === "stopped") {
       return access.why === "not_answering" ? { status: "not_answering" } : { status: "stopped", text: SERVER_STOPS[access.why].text };
     }
-    return { status: "ready", lists: await readServerLists(access.server, again ? REFUSAL_MS : LIST_MS) };
+    return { status: "ready", lists: await readServerLists(access.server, live ? LIVE_MS : again ? REFUSAL_MS : LIST_MS) };
   } catch (error) {
     reportError(error, "workflows.discord-lists", { guildId });
     return { status: "not_answering" };

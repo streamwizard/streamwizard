@@ -13,20 +13,39 @@ export interface WelcomeFacts {
   userId: string;
   /** For the places where Discord shows no mentions, like a title. */
   userName: string;
+  /** The name of their account, which nobody else has. */
+  accountName: string;
+  /** When they made it, in milliseconds. */
+  accountCreated: number;
   serverName: string;
   memberCount: number;
 }
 
+const DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+const PLURAL = new Intl.PluralRules("en", { type: "ordinal" });
+const ENDINGS: Partial<Record<Intl.LDMLPluralRule, string>> = { one: "st", two: "nd", few: "rd" };
+
+const count = (value: number): string => value.toLocaleString("en-US");
+/** 1st, 22nd, 1,204th. */
+const ordinal = (value: number): string => count(value) + (ENDINGS[PLURAL.select(value)] ?? "th");
+
 const KEYS = WELCOME_VARIABLES.map((variable) => variable.key);
 
 /**
- * One text with {user}, {server} and {member_count} filled in. `spot` says
+ * One text with every variable filled in. `spot` says
  * what Discord makes of the text: only "rich" shows a mention, and "plain"
  * would show the backslashes that keep a name's markdown out of the others.
  */
 export function fillWelcomeText(text: string, facts: WelcomeFacts, spot: TextSpot = "rich"): string {
   const shown = (name: string) => (spot === "plain" ? name : escapeMarkdown(name));
-  const values = { server: shown(facts.serverName), member_count: facts.memberCount.toLocaleString("en-US") };
+  const values = {
+    name: shown(facts.userName),
+    username: shown(facts.accountName),
+    account_created: DATE.format(facts.accountCreated),
+    server: shown(facts.serverName),
+    member_count: count(facts.memberCount),
+    member_number: ordinal(facts.memberCount),
+  };
   if (spot !== "rich") return breakMentions(replaceVariables(text, { ...values, user: shown(facts.userName) }));
 
   const runs = [""];
@@ -42,7 +61,13 @@ export const resolveWelcome = (message: BuiltMessage, facts: WelcomeFacts): Buil
   mapMessageTexts(message, (text, spot) => fillWelcomeText(text, facts, spot));
 
 /** The most room a member can take. A name is 32 characters, and an emoji, like an escaped character, counts for two. */
-const LONGEST_MEMBER = { userId: "9".repeat(20), userName: "😀".repeat(32), memberCount: 99_999_999 };
+const LONGEST_MEMBER = {
+  userId: "9".repeat(20),
+  userName: "😀".repeat(32),
+  accountName: "_".repeat(32),
+  accountCreated: Date.UTC(2026, 8, 30),
+  memberCount: 99_999_999,
+};
 
 /**
  * Everything wrong with a welcome message, for the save. A text that fits as

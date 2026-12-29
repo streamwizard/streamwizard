@@ -18,7 +18,7 @@ test("each place opens where it is edited", () => {
   expect(link(toMediaUse({ ...IN_SERVER, id: null, name: null, kind: "discord_welcome" }))).toEqual([
     "discord",
     "Welcome message in My server",
-    "/dashboard/discord/42/messages/welcome",
+    "/dashboard/discord/42/welcome/message",
   ]);
   expect(link(toMediaUse({ ...IN_SERVER, id: null, name: null, kind: "discord_tickets" }))).toEqual([
     "discord",

@@ -5,12 +5,11 @@ import { isSnowflake } from "@repo/schemas/ids";
 import { reportError } from "@repo/sentry";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { countLimitUsage, getDiscordLimitsForUser, isDiscordLimitError } from "@repo/supabase/queries/discord/servers/limits";
-import type { DiscordProblemFeature } from "@repo/supabase/queries/discord/servers/problems";
 import { getServer, getServerBlock, getServerState, linkServer, type ServerLink } from "@repo/supabase/queries/discord/servers/servers";
 import { DISCORD_BOT_PRODUCT, checkProductAccess } from "@repo/supabase/queries/subscriptions/subscriptions";
 import type { Database } from "@repo/supabase/types/supabase";
 import { findFeature } from "@/lib/discord/features";
-import { permissionsToAsk } from "@/lib/discord/permissions";
+import { PERMISSIONS_TO_ASK } from "@/lib/discord/permissions";
 import type { DiscordResult } from "@/lib/discord/results";
 import { env } from "@/lib/env";
 import { DiscordOAuthError, type InstalledGuild, withDiscordToken } from "../oauth/token";
@@ -31,9 +30,9 @@ export interface Installer {
 }
 
 /** What came of it, with the page of theirs that says so. Without a server: the list of their servers. */
-export type InstallOutcome = { result: DiscordResult; guildId?: string; tab?: string };
+export type InstallOutcome = { result: DiscordResult; guildId?: string; page?: string };
 
-const pageOf = ({ guildId, feature }: VisitStart) => ({ guildId, tab: feature && findFeature(feature)?.tab });
+const pageOf = ({ guildId, feature }: VisitStart) => ({ guildId, page: feature && findFeature(feature)?.page });
 
 /** The reason this account may not add this server, as far as we can tell without Discord, or null. */
 export async function whyNotInstall({ userId, supabase }: Installer, guildId: string | null): Promise<DiscordResult | null> {
@@ -60,18 +59,14 @@ export async function whyNotInstall({ userId, supabase }: Installer, guildId: st
 
 /**
  * The address at Discord that adds the bot. With a server it is for that one
- * only, to add the bot again with every permission it needs there: `features`
- * are the ones in use, for the permissions we don't ask everybody for, and
- * `feature` is the one whose page they come back to.
+ * only, to add the bot again with every permission it needs, and `feature` is
+ * the one whose page they come back to.
  */
-export function startInstall(
-  userId: string,
-  { guildId, feature, features = [] }: Partial<VisitStart> & { features?: readonly DiscordProblemFeature[] } = {},
-): Promise<string> {
+export function startInstall(userId: string, { guildId, feature }: Partial<VisitStart> = {}): Promise<string> {
   return startDiscordVisit("install", {
     userId,
     params: {
-      permissions: permissionsToAsk(features),
+      permissions: PERMISSIONS_TO_ASK,
       // For a server, not for somebody's own account.
       integration_type: "0",
       ...(guildId ? { guild_id: guildId, disable_guild_select: "true" } : {}),

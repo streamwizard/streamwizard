@@ -4,7 +4,7 @@ import { getTicketSettings } from "@repo/supabase/queries/tickets/tickets";
 import { TicketPanelEditor } from "@/components/discord/tickets/settings/ticket-panel-editor";
 import { getBotProfile, getGuildChannels, requireDiscordContext } from "@/lib/discord/api";
 import { bannerUploadsEnabled } from "@/lib/discord/messages/banner-storage";
-import { getBuilderThemes } from "@/lib/discord/messages/theme-assets";
+import { getBuilderThemes } from "@repo/ui/message-builder-themes";
 
 export const dynamic = "force-dynamic";
 

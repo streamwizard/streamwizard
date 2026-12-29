@@ -67,7 +67,7 @@ describe("a fold-out", () => {
 
   test("placeholders are chips in every text", () => {
     const html = render(item({ label: "{server}", description: "{member_count}", text: "{user}" }));
-    for (const { label } of WELCOME_VARIABLES) expect(html).toContain(`>${label}</span>`);
+    for (const label of ["New member (mention)", "Server name", "Member count"]) expect(html).toContain(`>${label}</span>`);
   });
 
   test("one part has nothing to be moved past", () => {

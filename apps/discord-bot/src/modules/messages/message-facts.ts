@@ -1,4 +1,6 @@
 import type { Guild } from "discord.js";
+import type { PictureUrls } from "@repo/discord-message";
+import { accountAssetsPrefix } from "@repo/storage/asset-key";
 import { supabase } from "@repo/supabase";
 import { getUserIdentity } from "@repo/supabase/queries/users/identity";
 import { env } from "@/lib/env";
@@ -14,6 +16,12 @@ export async function readMessageFacts(guild: Guild, userId: string): Promise<Me
   };
 }
 
-/** Where the banners of a server's messages are. A design can't use the uploads of another server. */
-export const bannerBaseOf = (guildId: string): string | undefined =>
-  env.NEXT_PUBLIC_CDN_URL && `${env.NEXT_PUBLIC_CDN_URL.replace(/\/$/, "")}/discord-banners/${guildId}`;
+/** Sharp at the size a banner and an embed show it. A moving one stands still: it can't be drawn on a banner. */
+export const PICTURE = { extension: "png", size: 256, forceStatic: true } as const;
+
+/** The pictures any message in this server can have. A server without an icon has none. */
+export const serverPictures = (guild: Guild): PictureUrls => ({ server: guild.iconURL(PICTURE) ?? undefined });
+
+/** The media library of an account. A design can only use the pictures of whoever has the server. */
+export const mediaBaseOf = (userId: string): string | undefined =>
+  env.NEXT_PUBLIC_CDN_URL && `${env.NEXT_PUBLIC_CDN_URL.replace(/\/$/, "")}/${accountAssetsPrefix(userId)}`;

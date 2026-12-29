@@ -102,6 +102,8 @@ export type FieldDef = {
   max?: number;
   /** Shown only while another setting has one of these values ("How much time?" only for adding or taking off). */
   showWhen?: ShowWhen;
+  /** Filled in once the step knows its own outputs, so its text can use them too: the caption of a clip has the clip's title. The handler does that. */
+  ownValues?: boolean;
   /** A setting something else took over: shown only in workflows that still have it, so those keep working. */
   onlyIfSet?: true;
   /** Settings that belong to what is picked here (the tags of a forum): the builder empties them when this one changes. */

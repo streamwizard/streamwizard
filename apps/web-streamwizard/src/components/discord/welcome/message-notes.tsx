@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { AtSign } from "lucide-react";
+import { AtSign, ShieldCheck } from "lucide-react";
 import { Button } from "@repo/ui";
 import type { BuiltMessage } from "@repo/discord-message";
 import { ProblemList } from "@/components/discord/parts/problem-list";
@@ -20,21 +20,27 @@ export function MessageNotes({ message, serverName, onChange }: MessageNotesProp
   const hasCard = message.elements.some(({ type }) => type === "embed");
 
   return (
-    <div className="space-y-2">
+    <div className="text-muted-foreground space-y-2 text-sm">
       <ProblemList problems={[...new Set(issues.map((issue) => issue.message))]} />
-      <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-        <AtSign aria-hidden className="h-4 w-4 shrink-0" />
+      <div className="flex flex-wrap items-start gap-x-2.5 gap-y-1">
+        <AtSign aria-hidden className="mt-0.5 size-4 shrink-0" />
         <p className="min-w-0 flex-1" data-record="true">
-          {pinged && "The new member gets a ping, because their name is in the text."}
+          {pinged && "They get a ping, because their name is in the text."}
           {nameGoesAbove(message) && " Discord doesn't notify anybody for a name inside a card, so the bot also puts it above."}
           {!pinged &&
-            "The new member doesn't get a ping, because their name isn't in the text. In a title it's only plain words."}
+            "They don't get a ping. That only happens when their name is in the text, not in a title or on a banner."}
         </p>
         {!pinged && hasCard && (
           <Button type="button" variant="outline" size="sm" className="h-10 md:h-8" onClick={() => onChange(withPing(message))}>
             Ping them
           </Button>
         )}
+      </div>
+      <div className="flex items-start gap-2.5">
+        <ShieldCheck aria-hidden className="mt-0.5 size-4 shrink-0" />
+        <p className="min-w-0 flex-1" data-record="true">
+          If Discord asks new members to accept rules first, they get this once they did.
+        </p>
       </div>
     </div>
   );

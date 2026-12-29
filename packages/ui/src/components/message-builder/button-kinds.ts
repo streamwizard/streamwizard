@@ -1,4 +1,4 @@
-import { BUTTON_ACTIONS, type ButtonActionDefinition, type ButtonStyle, type MessageButton } from "@repo/discord-message";
+import { BUTTON_ACTIONS, createButton, type ButtonActionDefinition, type ButtonStyle, type MessageButton } from "@repo/discord-message";
 import type { ButtonChoices } from "./types";
 
 // Which kinds of button the form offers, and what a button becomes when its
@@ -15,6 +15,7 @@ const KIND_NAME: Record<ButtonKind, string> = {
 
 /** What a button says until someone types a label. */
 export const NEW_BUTTON_LABEL = "New button";
+export const newButton = (): MessageButton => createButton({ kind: "link", label: NEW_BUTTON_LABEL, url: "" });
 
 export const offeredActions = ({ actions }: ButtonChoices): ButtonActionDefinition[] =>
   BUTTON_ACTIONS.filter((action) => !actions || actions.includes(action.key));

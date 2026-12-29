@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { AudienceRoles } from "@/components/shared/fields/audience-roles";
 import type { CommandDraft } from "@/lib/commands/draft";
 import { unseenIn } from "@/lib/commands/permissions";
-import { DISCORD_HOME } from "@/lib/discord/tabs";
+import { DISCORD_HOME } from "@/lib/discord/pages";
 import type { CommandsPageData } from "@/server/commands/load";
 import { DiscordWho } from "./discord-who";
 import { FieldError } from "./field-error";

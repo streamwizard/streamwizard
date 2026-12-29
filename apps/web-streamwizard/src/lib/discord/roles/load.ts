@@ -37,10 +37,14 @@ export interface RolesPage {
   needsTwitch: TwitchRoleSlot[];
   rewardRoles: RewardRole[];
   rewardUsage: LimitUsage;
+  /** What is wrong with all roles together. The rest stands next to its role. */
+  problems: string[];
   /** Asked from Twitch while the page is there already. Never rejects. */
   rewards: Promise<ChannelRewards>;
-  /** What is wrong with all roles together. The rest stands next to its role. */
-  problems: { twitch: string[]; live: string[] };
+}
+
+export interface LiveRolePage {
+  problems: string[];
   /** The Discord account on their StreamWizard account, which gets the live role. Null: they connected none, so the account that added the bot gets it. */
   streamer: { name: string | null } | null;
 }
@@ -49,20 +53,18 @@ export interface RolesPage {
 const SHOWN_BY_PAGE = new Set(["role_gone", "twitch_permission_missing", "no_role_chosen"]);
 
 const ANOTHER_ROLE = "A role the bot gave, which isn't on this page:";
-const NO_ROLES_YET = "This is on, but no role is picked yet, so nobody gets one. Pick them below and save.";
 
 /** A problem is about a rule, or about its role when the bot can't take that off somebody. */
 const isAbout = ({ subject_id }: DiscordServerProblem, rule: DiscordRoleRule): boolean => subject_id === rule.id || subject_id === rule.role_id;
 
-/** Everything the Roles page of a server shows, apart from Discord's own list of channels and roles. */
-export async function loadRolesPage({ server, settings, limits }: ActiveServer, { supabase, user, broadcasterId }: AuthContext): Promise<RolesPage> {
+/** Everything the page about Twitch roles shows, apart from Discord's own list of channels and roles. */
+export async function loadRolesPage({ server, limits }: ActiveServer, { supabase, user, broadcasterId }: AuthContext): Promise<RolesPage> {
   const guildId = server.guild_id;
-  const [rules, reported, connected, twitch, identity] = await Promise.all([
+  const [rules, reported, connected, twitch] = await Promise.all([
     listRoleRules(supabaseAdmin, guildId),
     listProblems(supabaseAdmin, guildId),
     countServerViewers(supabaseAdmin, guildId),
     getTwitchLinkByUserId(supabase, user.id),
-    getUserIdentity(supabaseAdmin, { userId: user.id }),
   ]);
   const scopes = twitch?.twitch_scopes ?? null;
   const problems = reported.filter(({ code }) => !SHOWN_BY_PAGE.has(code));
@@ -96,15 +98,21 @@ export async function loadRolesPage({ server, settings, limits }: ActiveServer, 
     needsTwitch: TWITCH_ROLE_SLOTS.filter((slot) => !mayRead(slot, scopes)),
     rewardRoles,
     rewardUsage: { used: rewardRoles.length, allowed: limits.max_reward_roles },
+    problems: [
+      ...problemTexts(others.filter(({ subject_id }) => subject_id === ""), "twitch_roles"),
+      ...problemTexts(others.filter(({ subject_id }) => subject_id !== ""), "twitch_roles").map((text) => `${ANOTHER_ROLE} ${text}`),
+    ],
     rewards: loadChannelRewards(broadcasterId, scopes),
-    problems: {
-      twitch: [
-        ...(settings.twitch_roles_enabled && rules.length === 0 ? [NO_ROLES_YET] : []),
-        ...problemTexts(others.filter(({ subject_id }) => subject_id === ""), "twitch_roles"),
-        ...problemTexts(others.filter(({ subject_id }) => subject_id !== ""), "twitch_roles").map((text) => `${ANOTHER_ROLE} ${text}`),
-      ],
-      live: problemTexts(problems, "live_role"),
-    },
+  };
+}
+
+export async function loadLiveRolePage({ server }: ActiveServer): Promise<LiveRolePage> {
+  const [reported, identity] = await Promise.all([
+    listProblems(supabaseAdmin, server.guild_id),
+    getUserIdentity(supabaseAdmin, { userId: server.user_id }),
+  ]);
+  return {
+    problems: problemTexts(reported.filter(({ code }) => !SHOWN_BY_PAGE.has(code)), "live_role"),
     streamer: identity?.discord ? { name: identity.discord.username } : null,
   };
 }

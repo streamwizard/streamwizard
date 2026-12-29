@@ -28,6 +28,20 @@ describe("validateMessage", () => {
     expect(issue!.message).toBe("Embed title is 257 characters. Discord allows 256.");
   });
 
+  test("the author counts, and a picture next to a missing text is said", () => {
+    const upload = { url: "https://cdn.example/a.png" };
+    expect(codes(createMessage([embed({ author: { name: "x".repeat(257) } })]))).toEqual(["too_long"]);
+    expect(codes(createMessage([embed({ description: "x".repeat(4096), footer: "x".repeat(1800), author: { name: "x".repeat(200) } })]))).toEqual(["embed_total_too_long"]);
+    expect(codes(createMessage([embed({ author: { name: "", picture: upload } })]))).toEqual(["picture_alone"]);
+    expect(codes(createMessage([embed({ footerPicture: upload })]))).toEqual(["picture_alone"]);
+  });
+
+  test("a large picture is enough for an embed, one that may be missing isn't", () => {
+    const only = (image: EmbedDraft["image"]) => codes(createMessage([embed({ title: "", description: "", image })]));
+    expect(only({ url: "https://cdn.example/a.png" })).toEqual([]);
+    expect(only("server")).toEqual(["embed_empty"]);
+  });
+
   test("description, footer and field limits", () => {
     expect(codes(createMessage([embed({ description: "x".repeat(4097) })]))).toEqual(["too_long"]);
     expect(codes(createMessage([embed({ footer: "x".repeat(2049) })]))).toEqual(["too_long"]);
@@ -35,10 +49,11 @@ describe("validateMessage", () => {
     expect(codes(createMessage([embed({ fields: [{ name: "n", value: "x".repeat(1025), inline: true }] })]))).toEqual(["too_long"]);
   });
 
-  test("more than 25 fields, and fields missing a name or value", () => {
+  test("more than 25 fields, and boxes that were left empty", () => {
     const fields = Array.from({ length: 26 }, () => ({ name: "n", value: "v", inline: true }));
     expect(codes(createMessage([embed({ fields })]))).toEqual(["too_many_fields"]);
-    expect(codes(createMessage([embed({ fields: [{ name: "n", value: " ", inline: true }] })]))).toEqual(["field_incomplete"]);
+    expect(codes(createMessage([embed({ fields: [{ name: "n", value: " ", inline: true }] })]))).toEqual([]);
+    expect(codes(createMessage([embed({ fields: [{ name: "", value: "v", inline: true }] })]))).toEqual([]);
   });
 
   test("an embed over 6000 characters in total", () => {

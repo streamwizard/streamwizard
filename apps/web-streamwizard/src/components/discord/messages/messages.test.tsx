@@ -1,14 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { renderToReadableStream } from "react-dom/server";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { createMessage } from "@repo/discord-message";
 import { ServerOptionsProvider } from "@/components/discord/parts/server-options";
 import { messageVariables } from "@/lib/discord/messages/design";
 import { startMessage } from "@/lib/discord/messages/starting-points";
 import type { ServerOptions } from "@/lib/discord/picker-options";
-import { ChannelName } from "./channel-name";
+import { ChannelName } from "@/components/discord/parts/names";
 import { DesignField } from "./design-field";
-import { PostCard } from "./post-card";
+import { PostBar } from "./post-bar";
 
 const CHANNEL = "500000000000000031";
 const ROLE = "500000000000000041";
@@ -38,7 +38,7 @@ test("a channel is only called deleted when Discord said so", async () => {
 describe("the role buttons of a message", () => {
   const field = (roleId: string) => {
     const value = createMessage([{ type: "buttons", buttons: [{ kind: "role", label: "Events", roleId, style: "primary" }] }]);
-    return <DesignField value={value} onChange={() => {}} variables={messageVariables({ serverName: "Server", streamerName: "Streamer" })} workflowButtons={[]} twitchRoleIds={[TWITCH_ROLE]} disabled={false} />;
+    return <DesignField value={value} onChange={() => {}} variables={messageVariables({ serverName: "Server", streamerName: "Streamer" })} workflowButtons={[]} twitchRoleIds={[TWITCH_ROLE]} uploads={false} disabled={false} />;
   };
 
   test("say why the bot can't give their role", async () => {
@@ -54,28 +54,42 @@ describe("the role buttons of a message", () => {
   });
 
   test("say nothing about Discord when there are none", async () => {
-    const { message } = startMessage("rules", "https://twitch.tv/streamer");
-    const html = await draw(<DesignField value={message} onChange={() => {}} variables={[]} workflowButtons={[]} twitchRoleIds={[TWITCH_ROLE]} disabled={false} />, unread);
+    const { message } = startMessage("rules");
+    const html = await draw(<DesignField value={message} onChange={() => {}} variables={[]} workflowButtons={[]} twitchRoleIds={[TWITCH_ROLE]} uploads={false} disabled={false} />, unread);
     expect(html).not.toContain("Discord didn't answer.");
   });
 });
 
-test("the button says what it does to Discord, and why it can't yet", async () => {
-  const card = (more: object) => (
-    <PostCard status="draft" timed={false} url={null} moves={false} unsaved={false} blocked={null} pending={false} onPost={() => {}} {...more} />
-  );
-  expect(await draw(card({}), ready)).toContain("Post in Discord");
-  expect(await draw(card({ unsaved: true }), ready)).toContain("Save and post");
-  expect(await draw(card({}), ready)).toContain("Nobody sees it until you post it.");
-  expect(await draw(card({ timed: true }), ready)).not.toContain("Nobody sees it");
-  expect(await draw(card({ status: "posted", timed: true }), ready)).toContain("In Discord");
-  expect(await draw(card({ status: "changed", unsaved: true }), ready)).toContain("Save and update");
-  const partly = await draw(card({ status: "partly" }), ready);
-  expect(partly).toContain("Post the rest</button>");
-  expect(partly).not.toContain("Post in Discord");
-  expect(await draw(card({ status: "partly", unsaved: true }), ready)).toContain("Save and post the rest");
-  expect(await draw(card({ status: "posted", moves: true }), ready)).toContain("takes the old one away");
-  const blocked = await draw(card({ blocked: "Pick a channel first." }), ready);
-  expect(blocked).toContain("Can't post it yet. Pick a channel first.");
-  expect(blocked).toMatch(/<button[^>]*disabled/);
+describe("the bar under a message", () => {
+  const bar = ({ dirty = false, ...more }: Partial<ComponentProps<typeof PostBar>> & { dirty?: boolean }) =>
+    draw(<PostBar form={{ dirty, pending: false, save() {}, reset() {}, post() {} }} status="draft" url={null} moves={false} blocked={null} {...more} />, ready);
+  /** The label of the one filled button, and of the others. */
+  const buttons = (html: string) => {
+    const all = [...html.matchAll(/<button([^>]*)>([^<]*)<\/button>/g)].map(([, attributes = "", label = ""]) => ({ label, filled: attributes.includes("bg-primary") }));
+    return { filled: all.filter(({ filled }) => filled).map(({ label }) => label), others: all.filter(({ filled }) => !filled).map(({ label }) => label) };
+  };
+
+  test("has one filled button: the one that changes Discord", async () => {
+    expect(buttons(await bar({}))).toEqual({ filled: ["Post in Discord"], others: [] });
+    expect(buttons(await bar({ dirty: true }))).toEqual({ filled: ["Post in Discord"], others: ["Discard", "Save for later"] });
+    expect(buttons(await bar({ status: "changed", dirty: true }))).toEqual({ filled: ["Update in Discord"], others: ["Discard", "Save for later"] });
+    expect(buttons(await bar({ status: "partly" }))).toEqual({ filled: ["Post the rest"], others: [] });
+    expect(buttons(await bar({ status: "posted" }))).toEqual({ filled: [], others: ["Update in Discord"] });
+  });
+
+  test("saves first when the message goes out by itself", async () => {
+    expect(buttons(await bar({ timed: true, dirty: true }))).toEqual({ filled: ["Save"], others: ["Discard", "Post in Discord"] });
+  });
+
+  test("says what Discord shows", async () => {
+    expect(await bar({})).toContain("Nobody sees it until you post it.");
+    expect(await bar({ timed: true })).not.toContain("Nobody sees it");
+    expect(await bar({ status: "posted", timed: true })).toContain("In Discord");
+    expect(await bar({ status: "posted", dirty: true })).toContain("Discord still shows the old one.");
+    expect(await bar({ status: "posted", moves: true })).toContain("takes the old one away");
+  });
+
+  test("can be pressed when something is missing: that says what", async () => {
+    expect(await bar({ blocked: "Pick a channel first." })).not.toContain('disabled=""');
+  });
 });

@@ -14,12 +14,14 @@ export interface ElementPreset {
   /** Which miniature the preset card draws. */
   skeleton: PresetSkeleton;
   draft: ElementDraft;
+  /** The heading it is under in the menu. Presets with the same one stand together. */
+  group?: string;
 }
 
 /** StreamWizard's embed accent (docs/branding.md). */
 export const DEFAULT_EMBED_COLOR = 0x9146ff;
 
-const banner = (text: string): BannerDraft => ({ type: "banner", text, image: null });
+export const banner = (text: string): BannerDraft => ({ type: "banner", text, drawText: true, image: null });
 
 const embed = (patch: Partial<Omit<EmbedDraft, "type">>): EmbedDraft => ({
   type: "embed",
@@ -49,7 +51,7 @@ export const BLANK_EMBED_PRESET = preset(
   embed({ title: "Title", description: "Write something here." }),
 );
 
-export const BLANK_BANNER_PRESET = preset("custom-banner", "Custom banner", "Blank banner. Bring your own image.", "banner", banner(""));
+export const BLANK_BANNER_PRESET = preset("custom-banner", "Custom banner", "Your own words, or your own image.", "banner", banner(""));
 
 export const BUTTONS_PRESET = preset(
   "buttons",

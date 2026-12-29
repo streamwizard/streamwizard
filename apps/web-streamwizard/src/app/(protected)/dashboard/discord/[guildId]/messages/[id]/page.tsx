@@ -8,7 +8,9 @@ import { MessageHead } from "@/components/discord/messages/message-head";
 import { MessageTimes } from "@/components/discord/messages/message-times";
 import { ServerOptionsProvider } from "@/components/discord/parts/server-options";
 import { getAuthContext } from "@/lib/auth";
-import { discordServerPath } from "@/lib/discord/tabs";
+import { discordServerPath, RULES_PAGE } from "@/lib/discord/pages";
+import { serverIconUrl } from "@/lib/discord/server-icon";
+import { pictureUploadsEnabled } from "@/server/discord/messages/pictures";
 import { loadMessagePage } from "@/server/discord/messages/load";
 import { listTwitchRoleIds } from "@/server/discord/messages/twitch-roles";
 import { listWorkflowButtonNames } from "@/server/discord/messages/workflow-buttons";
@@ -21,6 +23,7 @@ export default async function MessagePage({ params }: { params: Promise<{ guildI
   const { guildId, id } = await params;
   const access = await requireDiscordServer(guildId);
   if (!isGuid(id)) notFound();
+  if (id === access.settings.rules_message_id) redirect(discordServerPath(guildId, RULES_PAGE));
   const [data, twitchRoleIds, workflowButtons] = await Promise.all([
     loadMessagePage(access, id),
     listTwitchRoleIds(access.settings),
@@ -48,9 +51,11 @@ export default async function MessagePage({ params }: { params: Promise<{ guildI
             saved={saved}
             posted={posted}
             serverName={access.server.name ?? "Your server"}
+            serverIcon={serverIconUrl(access.server.guild_id, access.server.icon_hash)}
             streamerName={streamerName ?? "YourChannel"}
             workflowButtons={workflowButtons}
             twitchRoleIds={twitchRoleIds}
+            uploads={pictureUploadsEnabled()}
           />
         </div>
         <MessageTimes guildId={guildId} messageId={id} channelId={saved.channelId} times={times} usage={timesUsage} />

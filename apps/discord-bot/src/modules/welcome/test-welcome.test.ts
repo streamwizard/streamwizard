@@ -1,10 +1,12 @@
 import { beforeAll, beforeEach, expect, test } from "bun:test";
 import { BOT_ID, discordAnswers, idsIn, inServer, NEWCOMER_ID, OWNER_ID, resetBot, settle, startQuietBot } from "@/test/fake-bot";
 import { rowsOf } from "@/test/fake-database";
+import { linkServer } from "@/test/fill-server";
 import { letEmbed, messageAnswers, posted, refusal, resetMessages } from "@/test/fake-messages";
 import { createMessage } from "@repo/discord-message";
 import type { Client, Guild } from "discord.js";
 
+const { dropServerAccess } = await import("@/modules/servers/access");
 const { testWelcome } = await import("./test-welcome");
 
 const SERVER = "10000000000000009";
@@ -74,6 +76,23 @@ test.each([
 ])("a test when %s says what to do first", async (_what, patch, code) => {
   save(patch);
   await expect(testWelcome(guild, OWNER_ID)).rejects.toMatchObject({ code });
+  expect(posted).toEqual([]);
+});
+
+test("a picture from outside the owner's media library is named", async () => {
+  resetBot();
+  inServer(SERVER);
+  letEmbed(SERVER, true);
+  await settle();
+  linkServer(SERVER);
+  dropServerAccess(SERVER);
+  guild = client.guilds.cache.get(SERVER)!;
+  const image = { url: "https://cdn.streamwizard.test/discord-banners/1/a.jpg" };
+  save({ welcome_message: createMessage([{ type: "embed", title: "Hi", description: "", color: 1, fields: [], footer: "", image }]) });
+  await expect(testWelcome(guild, OWNER_ID)).rejects.toMatchObject({
+    code: "design",
+    message: expect.stringContaining("one of the pictures"),
+  });
   expect(posted).toEqual([]);
 });
 

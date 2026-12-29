@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { VariableDefinition } from "@repo/discord-message";
 import { cn } from "../../lib/utils";
+import { EDIT_ONLY } from "./element-shell";
 import { LinkTextEditor } from "./link-text-editor";
 import { findLinks } from "./links";
 import { RichTextView } from "./rich-text-view";
@@ -11,6 +12,12 @@ export interface Caret {
   start: number;
   end: number;
 }
+
+/**
+ * For a button under the text: leaving the text can change its height, and the
+ * button would move away between pressing it and letting go.
+ */
+export const KEEP_TYPING = (e: React.MouseEvent) => e.preventDefault();
 
 interface InlineTextProps {
   value: string;
@@ -26,6 +33,8 @@ interface InlineTextProps {
   className?: string;
   /** Only while reading: how Discord cuts this text off. The text box always shows all of it. */
   viewClassName?: string;
+  /** Only while empty and reading. */
+  emptyClassName?: string;
   /** Open ready to type, for parts that only appear once asked for (a footer). */
   startEditing?: boolean;
   /** Reports where the caret was when focus left, so a toolbar can insert there. */
@@ -54,6 +63,7 @@ export function InlineText({
   disabled = false,
   className,
   viewClassName,
+  emptyClassName,
   startEditing = false,
   onCaret,
   onLinkShortcut,
@@ -159,9 +169,10 @@ export function InlineText({
       onFocus={() => start()}
       className={cn(
         "min-h-[1.375em] cursor-text whitespace-pre-wrap break-words rounded-sm outline-none hover:bg-white/5",
-        !value && "text-[#949ba4]/70 italic",
         className,
         viewClassName,
+        // Last, so an empty title doesn't look like one that says "Title".
+        !value && cn("font-normal text-[#949ba4]/70 italic", emptyClassName, EDIT_ONLY),
       )}
     >
       {value ? (

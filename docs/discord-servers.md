@@ -34,7 +34,12 @@ An invite is a plan like any other: plan `discord_bot_invite` of the product `di
 
 From then on their dashboard has **Discord bot** in the menu. There they press **Add to server**, pick a server at Discord (they need Manage Server there), and switch on what they want.
 
-The bot asks for 17 permissions there, never for Administrator. Which ones and what needs them is in `BOT_PERMISSIONS` (`apps/web-streamwizard/src/lib/discord/permissions.ts`). Manage Threads, for example, is only for deleting a forum post or thread that a workflow made, and for a forum tag that only moderators can use. Manage Server isn't on the list: the bot asks for it once somebody switches on the invite tracker.
+The bot asks to be an administrator there, so private channels and new features work without another visit to Discord. It also asks by name for the 18 permissions it uses, for when somebody unticks Administrator. Which ones and what needs them is in `BOT_PERMISSIONS` (`apps/web-streamwizard/src/lib/discord/permissions.ts`).
+
+- **A bot that was added before this** keeps the permissions it had and goes on working. The overview has a **Make it administrator** button.
+- **The bot's own role still has to be above a role it gives.** Administrator doesn't change that.
+- **Private channels** are only in the lists when the Discord account that added the bot can see them too, or when somebody let the bot in on purpose.
+- **The bot token is a key to every server.** If it leaks, reset it in Discord's Developer Portal right away.
 
 **Withdraw** in the same menu ends the invite. Invite them again within 14 days and the bot goes on with the same settings.
 
@@ -75,6 +80,7 @@ Settings stay until the streamer changes them. The rest has a period, and [secti
 |---|---|
 | Posts we made (alerts, clips, recaps, messages from workflows) | 90 days |
 | Tickets, with their files | 12 months after they close |
+| A picture for a banner or a text block | It's a file in the streamer's media library, so it stays until they delete it there or delete their account |
 | A role we took off again | 7 days |
 | A role that waits for somebody | 30 days for a reward nobody claimed, the days set in the workflow, or 180 days after somebody left the server |
 | Which link somebody came in through | As long as the server is with us. When they leave, we empty their Discord id |
@@ -84,8 +90,8 @@ What deletes everything about a server:
 
 | What happens | Then |
 |---|---|
-| The bot is removed, or leaves after 14 days | Settings and data stay 30 days, in case it's added again. Then everything goes, ticket files first |
-| **Delete this server's data** on the dashboard | The bot leaves and everything goes at once |
+| The bot is removed, or leaves after 14 days | Settings and data stay 30 days, in case it's added again. Then everything goes, the files of tickets first |
+| **Danger zone → Delete this server's data** on the dashboard | The bot leaves and everything goes at once |
 | The streamer deletes their account | The same, for all their servers |
 
 The job `discord-clean-up` in rest-api does this once a day. A server that staff turned off stays on the list of turned-off servers after all of that.
@@ -125,6 +131,8 @@ They only run where rest-api has `DISCORD_BOT_TOKEN`.
 
 A web app calls the bot through [`@repo/discord-bot-client`](../packages/discord-bot-client) with a token that names one server or one viewer. When the bot can't be reached, the setting is still saved and the bot reads it within a minute.
 
+The other way round, the bot tells an open dashboard that something changed in Discord: a channel, a role, or what the bot may do. That goes through ws-server, and the page asks Discord for its lists again, at most every 5 seconds. A page also looks again when somebody comes back to its tab, so that works while the bot is down.
+
 ## A streamer says it doesn't work
 
 1. **Look at the server.** web-admin, **Discord → Streamer servers**, then **Details** in the row's menu. It shows the state, since when, and every problem with its code. The streamer sees the same problems as sentences on their own page of that server.
@@ -151,7 +159,7 @@ They're in `discord_server_problems`, with the feature they belong to. A problem
 |---|---|
 | `missing_permission` | Give the bot View Channel, Send Messages and Embed Links in that channel. A message with a picture also needs Attach Files. Alerts, clips and recaps that are still of use go out by themselves after that |
 | `channel_gone` | The channel was deleted. Pick another one. What is still of use goes out there |
-| `no_channel`, `no_message` | Pick a channel, or write the welcome message |
+| `no_channel`, `no_message` | Pick a channel, or write the join message |
 | `message_refused` | Discord didn't take the message. For alerts, clips and recaps it's in Sentry, and ours to fix. For a message they made themselves: check its links and pictures, and save it again |
 | `not_sent` | Discord didn't answer in time, so one post may be missing. The next one goes out as usual |
 | `design` | A timed message can't be sent as it's saved. The text says why. Open it, fix that and save it |
@@ -166,6 +174,7 @@ They're in `discord_server_problems`, with the feature they belong to. A problem
 | `role_too_high` | In Discord, under Roles, drag the bot's role above the role it should give |
 | `bot_cannot_manage_roles` | Give the bot Manage Roles |
 | `role_gone`, `no_role_chosen` | Pick a role |
+| `rules_not_posted` | New members get their role after they agree to the rules, but the rules aren't in Discord. Post them under **New member → Rules**, or pick **Right away** under **Role for new members** |
 | `role_managed` | Discord or another bot manages this role. Pick another one |
 | `role_too_powerful` | We don't hand out roles with rights to manage the server. Pick another one |
 | `role_reserved` | The role is used for staff or for bot commands. Pick another one |
@@ -192,7 +201,7 @@ They're in `discord_server_problems`, with the feature they belong to. A problem
 | `no_staff_role`, `staff_role_gone` | Pick a staff role |
 | `no_discord_category`, `discord_category_gone`, `discord_category_full` | Pick another category for new tickets |
 | `missing_permission` | Give the bot the permission the text names |
-| `panel_gone`, `panel_empty`, `panel_unreadable` | Open the panel on the Tickets tab and save it: that posts it again. An empty one first needs a subject that is switched on |
+| `panel_gone`, `panel_empty`, `panel_unreadable` | Open the panel under **Tickets → Panels** and save it: that posts it again. An empty one first needs a subject that is switched on |
 
 **Commands of their workflows**
 
@@ -209,7 +218,7 @@ They're in `discord_server_problems`, with the feature they belong to. A problem
 | `missing_permission` | The schedule needs Create Events. A statistics channel needs View Channel, Connect and Manage Channels in that channel |
 | `server_full` | The server has 100 events that aren't over yet, the most Discord allows. Delete some |
 | `name_refused` | Discord doesn't take this channel name. Change the text around the number |
-| `missing_manage_server` | Without Manage Server Discord doesn't tell us how often a link was used. The page has a button that asks for it |
+| `missing_manage_server` | The bot isn't an administrator and has no Manage Server, so Discord doesn't tell us how often a link was used. The page has a button that asks for it |
 | `missing_manage_channels` | Give the bot Manage Channels. Without it the bot isn't told when a link is deleted, and can miss who came in through it |
 
 ### A workflow doesn't start from Discord
@@ -297,6 +306,8 @@ Open [discord.com/developers/applications](https://discord.com/developers/applic
 | discord-bot | `REDIS_URL` | The same value as in rest-api. Without it the bot works, but nothing in Discord starts a workflow |
 | discord-bot | `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET`, `TOKEN_ENCRYPTION_KEY` | The same values as in streamwizard-bot. Chat commands ask Twitch things as the streamer. Without all three the bot works, but the Commands page does nothing in Discord. `TOKEN_ENCRYPTION_KEY` opens the saved Twitch logins of every streamer, so only add it where the bot itself runs |
 | workflow-engine | `DISCORD_BOT_TOKEN` | The same value as in discord-bot. Without it the Discord steps in workflows fail |
+| discord-bot | `WS_SERVER_URL` | The same value as in rest-api. Without it a new channel or role only shows when somebody comes back to the dashboard's tab |
+| discord-bot | `WS_SERVICE_SIGNING_JWK` | A new key, made with [`generate-keys.ts`](../packages/service-token/README.md#make-keys) for `discord-bot`. First release the apps, then add its public half to `WS_SERVICE_JWKS` of ws-server, and the bot's settings last: an older ws-server doesn't start with a name in that list that it doesn't know |
 | web-streamwizard | `DISCORD_BOT_INTERNAL_URL` | The same value as in web-admin. Without it a change takes up to a minute, and the buttons that post a message or a ticket panel don't work |
 
 **Change this one:**
@@ -314,7 +325,8 @@ Open [discord.com/developers/applications](https://discord.com/developers/applic
 | web-admin | `DISCORD_GUILD_ID`, `DISCORD_BOT_TOKEN` | Also needed when staff delete an account |
 | web-admin | `DISCORD_BOT_INTERNAL_URL`, `WS_SERVICE_SIGNING_JWK` | For **Turn off for this server**. The old `DISCORD_BOT_INTERNAL_SECRET` isn't enough for that |
 | rest-api | `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID` | Without the token the jobs for Discord don't run |
-| rest-api, web-streamwizard, web-admin | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ASSETS_BUCKET` | For deleting the files of tickets |
+| rest-api, web-streamwizard, web-admin | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ASSETS_BUCKET` | For deleting the files of tickets. In web-streamwizard also for the media library, where the pictures in messages are: without them people can only pick a theme |
+| web-streamwizard, discord-bot | `NEXT_PUBLIC_CDN_URL` | The public address of that same bucket, equal in both. The bot only takes a picture from the media library of whoever has the server (`assets/<user id>/`). `NEXT_PUBLIC_ASSET_CDN_URL` in web-streamwizard, when set, has to be the same address |
 
 An app reads its settings when it starts. After the release every app has the new ones.
 
@@ -360,7 +372,7 @@ None of this could be tried with the real Discord and Twitch before the release:
 | 1 | Before the invite, open `/dashboard/discord` | "The Discord bot is invite only for now." There's no **Discord bot** in the menu |
 | 2 | In web-admin, **Discord → Streamer servers → Invite**, pick your account | The account is in the list as **Invited**. After a reload, **Discord bot** is in the menu of the dashboard |
 | 3 | Press **Add to server**, and stop on Discord's screen with **Cancel** | "You stopped at Discord, so nothing changed there." The bot isn't in the server |
-| 4 | Press **Add to server** again, pick the test server and say yes | Discord lists what the bot may do, without Administrator. You come back on the page of your server: "The bot is in your server." In web-admin the server is **Active** |
+| 4 | Press **Add to server** again, pick the test server and say yes | Discord asks to make the bot an administrator. You come back on the page of your server: "The bot is in your server." In web-admin the server is **Active** |
 | 5 | Add the bot to another server with a link you typed yourself, not from the dashboard | It doesn't join, or it leaves again after about half a minute |
 
 **Going live and roles**
@@ -371,7 +383,7 @@ None of this could be tried with the real Discord and Twitch before the release:
 | 7 | Choose a ping, save, and go live on Twitch | One post within about a minute, with one ping. Some minutes later it has a picture of the stream |
 | 8 | Change your title. Then end the stream | The post gets the new title. After the stream it says that it's over, or it goes when you chose that |
 | 9 | In Discord, take **Send Messages** away from the bot in that channel, and press **Send a test** | A sentence names what's missing. Give it back, and the test works |
-| 10 | **Roles**: pick a role for followers that stands under the role of the bot, save, and post the message with the button in a channel | The message is there with its button. A role above the bot's role can't be picked, and the page says why |
+| 10 | **Twitch → Twitch roles**: pick a role for followers that stands under the role of the bot, save, and post the message with the button in a channel | The message is there with its button. A role above the bot's role can't be picked, and the page says why |
 | 11 | With the second account, press that button, and connect. Its Twitch account follows you | Discord asks for permission, then our page says that you're connected. The role comes within a few minutes |
 | 12 | With the second account, open the page again and disconnect | The role comes off within a few minutes |
 
@@ -390,53 +402,55 @@ None of this could be tried with the real Discord and Twitch before the release:
 | 16 | **Tickets**: pick a role for your team and a channel, and press **Post** | A message with a button, and a new category named Tickets |
 | 17 | Open a ticket with the second account | A private channel. Your team sees it, somebody else in the server doesn't, and the ping goes to the right people |
 | 18 | Write something, add a picture, then close the ticket | With **Send them a copy** on, the second account gets the conversation in a direct message |
-| 19 | **Voice and statistics**: add a lobby and join it | You get a channel of your own and are moved into it. The buttons in its chat work. When you leave, it's gone |
-| 20 | Add a statistics channel, for example with your followers | The number is in the name of the channel within about ten minutes |
+| 19 | **Voice channels**: add a lobby and join it | You get a channel of your own and are moved into it. The buttons in its chat work. When you leave, it's gone |
+| 20 | **Statistics channels**: add a channel, for example with your followers | The number is in the name of the channel within about ten minutes |
 
-**Welcome and messages**
+**New members and messages**
 
 | # | Do this | You should see |
 |---|---|---|
-| 21 | **Messages**: switch on the welcome message and the role for new members. Let the second account leave and join again | One welcome, a ping for that person only, and the role |
-| 22 | Make a message with a picture and a button that gives a role. Press **Post in Discord** | It looks like the preview. Pressing the button gives the role |
-| 23 | Change the message and press **Update in Discord**. Then choose **Take out of Discord** | First the same message changes, without a second one. Then it's gone from Discord, and still a draft on the page |
-| 24 | Give a message a time a few minutes from now | It's posted at that time, once |
+| 21 | **New member → Join message** and **Role for new members**: pick a channel and a role and save both. Start from one of the **Templates** with a banner, and add every variable to the text. Let the second account leave and join again | One welcome with their name, member number and profile picture on the banner, every variable filled in, a ping for that person only, and the role |
+| 22 | **New member → Rules**: pick **Make a new channel** and press **Post in Discord**. Under **Role for new members**, pick **After they agree to the rules** and save. Let the second account leave and join again | The rules are not in the list under **Messages**. They have a button **I agree**. The second account has no role until it presses it, and a second press changes nothing |
+| 23 | Under **Rules**, choose **Take out of Discord** | The question says that new members get their role right away. **Role for new members** says so too |
+| 24 | **Messages**: make a message with a banner with another font and size, your own picture on the right (from your Media) with space between, a 3D or hard shadow and a color of its own for both lines, the shadow, the border and the line around a picture, one with your own background colors and a smaller second line, a tall card, a text block with an author, a picture in all four places and two rows of two texts under each other, your own pictures on two other banners (upload one, take the other from your Media), and a button that gives a role. Press **Post in Discord** | It looks like the preview. Pressing the button gives the role |
+| 25 | Change the message and press **Update in Discord**. Then choose **Take out of Discord** | First there is a new message at the bottom of the channel, without "(edited)", and the old one is gone. Then it's gone from Discord, and still a draft on the page |
+| 26 | Give a message a time a few minutes from now | It's posted at that time, once |
 
 **Clips, recap and schedule**
 
 | # | Do this | You should see |
 |---|---|---|
-| 25 | **Clips and recap**: make a rule, go live and make a clip. Automatic clip sync has to be on in your settings | The clip is in the channel within about ten minutes, with a player that works |
-| 26 | Switch on the recap, stream a while and end it | The recap comes a bit more than 20 minutes after the end. The numbers are right, and the part that folds out opens |
-| 27 | **Schedule**: switch it on, with a stream on your Twitch schedule in the next two weeks | The event is in Discord within about ten minutes, at the right time. Move the stream on Twitch, and the event moves too |
-| 28 | Pick a role under **While you're live**, with your own Discord connected, and go live | You have the role while you're live, and lose it after |
+| 27 | **Twitch → Clips**: make a rule, go live and make a clip. Automatic clip sync has to be on in your settings | The clip is in the channel within about ten minutes, with a player that works |
+| 28 | **Twitch → Stream recap**: pick a channel and save, stream a while and end it | The recap comes a bit more than 20 minutes after the end. The numbers are right, and the part that folds out opens |
+| 29 | **Twitch → Stream schedule**: switch it on, with a stream on your Twitch schedule in the next two weeks | The event is in Discord within about ten minutes, at the right time. Move the stream on Twitch, and the event moves too |
+| 30 | **Twitch → Live role**: pick a role, with your own Discord connected, and go live | You have the role while you're live, and lose it after |
 
 **Invite links**
 
 | # | Do this | You should see |
 |---|---|---|
-| 29 | **Invites → Switch on at Discord** | Discord asks for Manage Server. You come back on the same page, and it counts from now on |
-| 30 | Make two links with **New link**. Let the second account join through one of them, leave, and join through the other | Each link counts one person. The first one doesn't count as still here |
+| 31 | **Invite tracker → Switch on** | It counts from now on, without a visit to Discord |
+| 32 | Make two links with **New link**. Let the second account join through one of them, leave, and join through the other | Each link counts one person. The first one doesn't count as still here |
 
 **Workflows**
 
 | # | Do this | You should see |
 |---|---|---|
-| 31 | Make a command that starts a new workflow, let that send a Discord message, and switch it on | The command is in the server within a minute. Use it with the second account: the message comes, and the run is in the history |
-| 32 | Give that message a button, and make a second workflow that starts with it | Pressing the button starts the second workflow once |
-| 33 | Make a workflow that gives a role, and one that starts when somebody gets that role | Give the role by hand: the second one starts. Let the first one give it: the second one doesn't |
-| 34 | Make a workflow with a Discord forum post and an event | A new post in the forum with its tags, and an event with the right time |
-| 35 | Send a text with `@everyone` in it through a workflow, without choosing a ping | The text is there, and nobody gets a ping |
+| 33 | Make a command that starts a new workflow, let that send a Discord message, and switch it on | The command is in the server within a minute. Use it with the second account: the message comes, and the run is in the history |
+| 34 | Give that message a button, and make a second workflow that starts with it | Pressing the button starts the second workflow once |
+| 35 | Make a workflow that gives a role, and one that starts when somebody gets that role | Give the role by hand: the second one starts. Let the first one give it: the second one doesn't |
+| 36 | Make a workflow with a Discord forum post and an event | A new post in the forum with its tags, and an event with the right time |
+| 37 | Send a text with `@everyone` in it through a workflow, without choosing a ping | The text is there, and nobody gets a ping |
 
 **On a phone, and leaving**
 
 | # | Do this | You should see |
 |---|---|---|
-| 36 | Do steps 11 and 12 on a phone with the Discord app | The same. When Discord opens another browser, the page says to start again from there, and that works |
-| 37 | In Discord, kick the bot from the server | After a reload the server says **Bot removed** on the dashboard. Adding it again brings your settings back |
-| 38 | Withdraw the invite in web-admin while a ticket is open | The server is **Ended**. No new ticket can be opened, and the open one can still be closed |
-| 39 | Invite the account again. Then press **Remove the bot** on the dashboard | The server goes on with the same settings. After **Remove the bot** it leaves and takes back the roles it gave |
-| 40 | Press **Delete this server's data** | The server is gone from the dashboard and from web-admin |
+| 38 | Do steps 11 and 12 on a phone with the Discord app | The same. When Discord opens another browser, the page says to start again from there, and that works |
+| 39 | In Discord, kick the bot from the server | After a reload the server says **Bot removed** on the dashboard. Adding it again brings your settings back |
+| 40 | Withdraw the invite in web-admin while a ticket is open | The server is **Ended**. No new ticket can be opened, and the open one can still be closed |
+| 41 | Invite the account again. Then press **Danger zone → Remove the bot** on the dashboard | The server goes on with the same settings. After **Remove the bot** it leaves and takes back the roles it gave |
+| 42 | Press **Danger zone → Delete this server's data** | The server is gone from the dashboard and from web-admin |
 
 ### 8. The first streamers
 

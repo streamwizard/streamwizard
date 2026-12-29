@@ -27,7 +27,7 @@ export function QuestionFields({ id, questions, onChange, disabled }: QuestionFi
   return (
     <fieldset className="space-y-3" disabled={disabled}>
       <legend className="text-sm font-medium">Questions</legend>
-      <p className="text-muted-foreground text-xs" data-record="true">
+      <p className="text-muted-foreground text-sm" data-record="true">
         {questions.length === 0 ? "Without questions the ticket opens right away." : "People answer these before their ticket opens."}
       </p>
       <ol className="space-y-3">
@@ -50,7 +50,7 @@ export function QuestionFields({ id, questions, onChange, disabled }: QuestionFi
           Add a question
         </Button>
       ) : (
-        <p className="text-muted-foreground text-xs">Discord shows {TICKET_FORM_MAX_FIELDS} questions at most.</p>
+        <p className="text-muted-foreground text-sm">Discord shows {TICKET_FORM_MAX_FIELDS} questions at most.</p>
       )}
     </fieldset>
   );

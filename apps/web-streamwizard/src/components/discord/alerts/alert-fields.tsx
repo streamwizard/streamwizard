@@ -34,7 +34,7 @@ export function AlertFields({ guildId, channel, form: { draft, change, pending }
     <div className="space-y-5">
       <div className="space-y-2">
         <Label htmlFor={`${id}-channel`}>Discord channel</Label>
-        <ChannelPicker id={`${id}-channel`} value={draft.channelId} disabled={pending} onChange={(channelId) => change({ channelId })} />
+        <ChannelPicker id={`${id}-channel`} value={draft.channelId} disabled={pending} create={{ guildId, name: "live", feature: "alerts" }} onChange={(channelId) => change({ channelId })} />
       </div>
 
       <Collapsible defaultOpen={hasMoreOptions(draft)}>
@@ -56,7 +56,7 @@ export function AlertFields({ guildId, channel, form: { draft, change, pending }
           <div className="space-y-2">
             <Label htmlFor={`${id}-ping`}>Who gets a ping</Label>
             <PingPicker id={`${id}-ping`} value={draft.ping} disabled={pending} onChange={(ping) => change({ ping })} />
-            <p className="text-muted-foreground text-xs" data-record="true">
+            <p className="text-muted-foreground text-sm" data-record="true">
               Once, when the stream starts. Changing the post later pings nobody.
             </p>
           </div>
@@ -78,7 +78,7 @@ export function AlertFields({ guildId, channel, form: { draft, change, pending }
                 </div>
               ))}
             </RadioGroup>
-            <p className="text-muted-foreground text-xs" data-record="true">
+            <p className="text-muted-foreground text-sm" data-record="true">
               During the stream the post keeps up with the title, the category and the picture by itself.
             </p>
           </div>

@@ -16,7 +16,7 @@ import {
 } from "@repo/supabase/queries/tickets/config";
 import { isTicketFormChangedError, saveTicketCategory } from "@repo/supabase/queries/tickets/save-category";
 import { ActionError } from "@/lib/action-error";
-import { discordServerPath } from "@/lib/discord/tabs";
+import { discordServerPath } from "@/lib/discord/pages";
 import { openingProblem, toOpening } from "@/lib/discord/tickets/opening";
 import { ticketSubjectIdSchema, ticketSubjectOrderSchema, ticketSubjectSchema } from "@/schemas/discord/tickets";
 import { type DiscordActionResult, discordServerAction } from "@/server/discord/servers/action";

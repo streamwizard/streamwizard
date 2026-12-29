@@ -4,6 +4,8 @@ export interface DiscordCall {
   method: string;
   path: string;
   form: URLSearchParams;
+  /** What was sent as JSON. Null for anything else. */
+  json: unknown;
   authorization: string | null;
 }
 
@@ -23,6 +25,7 @@ export function fakeDiscord() {
       method,
       path: url.pathname.replace(/^\/api(\/v10)?/, ""),
       form: new URLSearchParams(typeof init?.body === "string" || init?.body instanceof URLSearchParams ? init.body : ""),
+      json: typeof init?.body === "string" && init.body.startsWith("{") ? JSON.parse(init.body) : null,
       authorization: new Headers(init?.headers).get("authorization"),
     };
     calls.push(call);

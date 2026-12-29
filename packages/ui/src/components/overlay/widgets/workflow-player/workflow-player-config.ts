@@ -126,6 +126,14 @@ export function isSoundCommand(command: WorkflowOverlayCommand): command is Soun
   return command.command === "play_sound";
 }
 
+/**
+ * How long before its end a clip starts to leave, so its sound fades away with
+ * the picture. A long exit effect takes a quarter of the clip at most.
+ */
+export function clipFadeOutMs(exitMs: number, clipMs: number): number {
+  return Number.isFinite(clipMs) ? Math.min(exitMs, clipMs / 4) : exitMs;
+}
+
 /** Twitch's clip player for one clip. `parent` must be the page's own host, or Twitch refuses to play. */
 export function clipEmbedUrl(clipId: string, parent: string, muted: boolean): string {
   const params = new URLSearchParams({ clip: clipId, parent, autoplay: "true", muted: String(muted) });

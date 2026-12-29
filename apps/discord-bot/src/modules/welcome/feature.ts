@@ -4,6 +4,7 @@ import type { DiscordServerFeature } from "@repo/supabase/queries/discord/server
 import { serverRoute } from "@/http/server-route";
 import { getServerAccess, mayStart } from "@/modules/servers/access";
 import type { BotFeature } from "@/modules/servers/feature";
+import { AGREE_BUTTON_ID, handleAgree } from "./agree";
 import { checkWelcome, type WelcomeSettings } from "./arrivals";
 import { checkJoinRole, type JoinRoleSettings } from "./join-role";
 import { forgetKnownProblems } from "./problems";
@@ -42,4 +43,20 @@ export const joinRoleFeature: BotFeature = {
   inOwnServer: false,
   inStreamerServers: "join_role",
   update: checkWhenOn("join_role", checkJoinRole),
+};
+
+/** The button under the rules. It answers also while the role is off, because it is still in Discord then. */
+export const agreeFeature: BotFeature = {
+  name: "agree to the rules",
+  inOwnServer: false,
+  inStreamerServers: "always",
+  components: [
+    {
+      matches: (customId) => customId === AGREE_BUTTON_ID,
+      async button(interaction) {
+        const access = interaction.guildId ? await getServerAccess(interaction.guildId) : null;
+        if (access?.kind === "active") await handleAgree(interaction, access.server.settings);
+      },
+    },
+  ],
 };

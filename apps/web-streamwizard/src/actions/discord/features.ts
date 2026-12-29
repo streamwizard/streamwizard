@@ -5,7 +5,7 @@ import type { z } from "zod";
 import { switchColumn } from "@repo/supabase/queries/discord/servers/settings";
 import { ActionError } from "@/lib/action-error";
 import { findFeature } from "@/lib/discord/features";
-import { discordServerPath } from "@/lib/discord/tabs";
+import { discordServerPath } from "@/lib/discord/pages";
 import { discordFeatureSchema } from "@/schemas/discord";
 import { type DiscordActionResult, discordServerAction } from "@/server/discord/servers/action";
 import { whyNotOn } from "@/server/discord/servers/missing";

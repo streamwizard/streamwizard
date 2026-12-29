@@ -15,10 +15,21 @@ const PLAYER = "0f6b7a52-3c1d-4e8f-9a2b-6c5d4e3f2a1b";
 const scope = { event: twitchRaid.sample.data, steps: {} };
 
 function clip(id: string, duration: number) {
-  return { id, title: `Clip ${id}`, broadcaster_name: "Raider", duration };
+  return {
+    id,
+    title: `Clip ${id}`,
+    broadcaster_name: "Raider",
+    duration,
+    url: `https://clips.twitch.tv/${id}`,
+    creator_id: "77",
+    creator_name: "Clipper",
+    game_id: "509658",
+    view_count: 1234,
+    created_at: "2026-12-16T23:30:00Z",
+  };
 }
 
-function services(opts: { clips?: ReturnType<typeof clip>[]; player?: boolean; delivery?: OverlayDelivery; changed?: OverlayLiveOpResult["outcome"] } = {}) {
+function services(opts: { game?: () => string; download?: () => string | null; clips?: ReturnType<typeof clip>[]; player?: boolean; delivery?: OverlayDelivery; changed?: OverlayLiveOpResult["outcome"] } = {}) {
   const changes: unknown[] = [];
   const changeIds: string[] = [];
   const sent: WorkflowOverlayCommand[] = [];
@@ -29,7 +40,12 @@ function services(opts: { clips?: ReturnType<typeof clip>[]; player?: boolean; d
         calls.push(params);
         return { data: opts.clips ?? [] };
       },
+      getClipDownloadUrl: async (params: { clip_id: string }) => {
+        calls.push(params);
+        return { data: [{ clip_id: params.clip_id, landscape_download_url: opts.download?.() ?? null, portrait_download_url: null }] };
+      },
     },
+    search: { lookupGame: async (id: string) => ({ id, name: opts.game?.() ?? "Just Chatting" }) },
   } as unknown as TwitchApi;
   const s: StepServices = {
     ...servicesWith({}),
@@ -55,7 +71,7 @@ describe("overlay steps", () => {
   test("pickClip skips long clips and asks for the period", async () => {
     const { twitch, calls } = services({ clips: [clip("long", 90), clip("short", 20)] });
     const picked = await pickClip(twitch, "300", "7d", 60, Date.parse("2026-12-17T00:00:00Z"), () => 0);
-    expect(picked).toEqual({ id: "short", title: "Clip short", broadcasterName: "Raider", durationSeconds: 20 });
+    expect(picked?.id).toBe("short");
     expect(calls[0]).toEqual({ broadcaster_id: "300", first: 50, started_at: "2026-12-10T00:00:00.000Z", ended_at: "2026-12-17T00:00:00.000Z" });
   });
 
@@ -76,8 +92,57 @@ describe("overlay steps", () => {
     const { s, sent } = services({ clips: [clip("abc", 30)] });
     const config = { overlayItemId: PLAYER, channelId: "{{ event.from.id }}", caption: "Go see {{ event.from.name }}", period: "90d", maxClipSeconds: 60, whenNoClip: "caption" };
     const result = await playClipHandler.run({ config, scope, ctx, services: s });
-    expect(result).toEqual({ ok: true, message: 'Played "Clip abc"' });
+    expect(result).toEqual({
+      ok: true,
+      message: 'Played "Clip abc"',
+      outputs: {
+        title: "Clip abc",
+        game: "Just Chatting",
+        seconds: 30,
+        views: 1234,
+        date: "2026-12-16",
+        url: "https://clips.twitch.tv/abc",
+        name: "Clipper",
+        id: "77",
+      },
+    });
     expect(sent[0]).toMatchObject({ command: "play_clip", itemId: PLAYER, caption: "Go see SampleViewer", maxDurationMs: 33_000 });
+  });
+
+  test("the caption can use the clip it plays, and falls back without one", async () => {
+    const caption = `{{ steps.${ctx.nodeId}.title | "No clip yet" }} ({{ steps.${ctx.nodeId}.seconds | "0" }}s) by {{ steps.${ctx.nodeId}.name | "nobody" }} on {{ steps.${ctx.nodeId}.date | "no day" }}`;
+    const config = { overlayItemId: PLAYER, channelId: "300", caption, period: "90d", maxClipSeconds: 60, whenNoClip: "caption" };
+    const a = services({ clips: [clip("abc", 29.6)] });
+    // Made at 23:30 UTC: the next day in Amsterdam.
+    await playClipHandler.run({ config, scope: { ...scope, timeZone: "Europe/Amsterdam" }, ctx, services: a.s });
+    expect(a.sent[0]).toMatchObject({ caption: "Clip abc (30s) by Clipper on 2026-12-17" });
+    const b = services();
+    await playClipHandler.run({ config, scope, ctx, services: b.s });
+    expect(b.sent[0]).toMatchObject({ command: "show_message", text: "No clip yet (0s) by nobody on no day" });
+  });
+
+  test("a clip plays without its category when Twitch doesn't give it", async () => {
+    const config = { overlayItemId: PLAYER, channelId: "300", caption: "", period: "90d", maxClipSeconds: 60, whenNoClip: "caption" };
+    const game = () => {
+      throw new Error("away");
+    };
+    const { s, sent } = services({ clips: [clip("abc", 30)], game });
+    expect(await playClipHandler.run({ config, scope, ctx, services: s })).toMatchObject({ ok: true, outputs: { title: "Clip abc", game: null } });
+    expect(sent).toHaveLength(1);
+  });
+
+  test("a clip goes out with its MP4, or without one when Twitch gives none", async () => {
+    const config = { overlayItemId: PLAYER, channelId: "300", caption: "", period: "90d", maxClipSeconds: 60, whenNoClip: "caption" };
+    const url = "https://clips.example.test/a.mp4?Signature=x";
+    const refused = (status: number) => () => {
+      throw Object.assign(new Error("refused"), { isAxiosError: true, response: { status } });
+    };
+    for (const [download, downloadUrl] of [[() => url, url], [() => null, null], [() => "http://clips.example.test/a.mp4", null], [refused(401), null], [refused(503), null]] as const) {
+      const { s, sent, calls } = services({ clips: [clip("abc", 30)], download });
+      expect(await playClipHandler.run({ config, scope, ctx, services: s })).toMatchObject({ ok: true, message: 'Played "Clip abc"' });
+      expect(calls[1]).toEqual({ broadcaster_id: "300", editor_id: "300", clip_id: "abc" });
+      expect(sent[0]).toMatchObject({ command: "play_clip", clip: { id: "abc", downloadUrl } });
+    }
   });
 
   test("no clips: the caption alone, or a skip", async () => {

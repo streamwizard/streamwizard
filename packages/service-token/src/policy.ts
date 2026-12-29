@@ -84,6 +84,8 @@ export const SERVICE_POLICY = {
   // Overlay commands and run progress into a user's room; the consumer feed
   // carries the dashboard's "Try it" and "workflow changed" messages.
   "workflow-engine": ["broadcast", "consumer"],
+  // "Something changed in your server" into the open dashboard of whoever has it.
+  "discord-bot": ["broadcast"],
 } as const satisfies Record<string, readonly ServiceScope[]>;
 export type ServiceName = keyof typeof SERVICE_POLICY;
 export const SERVICE_NAMES = Object.keys(SERVICE_POLICY) as ServiceName[];

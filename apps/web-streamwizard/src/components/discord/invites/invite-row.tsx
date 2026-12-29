@@ -89,7 +89,7 @@ export function InviteRow({ guildId, invite, inviters, most, best = false }: Inv
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <h3 className="min-w-0 font-medium [overflow-wrap:anywhere]">{title}</h3>
+            <h3 className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">{title}</h3>
             {best && <Badge data-record="true">Brings in the most</Badge>}
             {gone && (
               <Badge variant="outline" data-record="true">

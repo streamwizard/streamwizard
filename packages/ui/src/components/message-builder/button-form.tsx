@@ -20,10 +20,12 @@ interface ButtonFormProps {
   choices: ButtonChoices;
   onChange: (next: MessageButton) => void;
   onRemove: () => void;
+  /** Puts the cursor in the label. */
+  autoFocus?: boolean;
 }
 
 /** What a button says and does. */
-export function ButtonForm({ button, choices, onChange, onRemove }: ButtonFormProps) {
+export function ButtonForm({ button, choices, onChange, onRemove, autoFocus }: ButtonFormProps) {
   const id = useId();
   const kinds = offeredKinds(choices, button.kind);
 
@@ -39,7 +41,7 @@ export function ButtonForm({ button, choices, onChange, onRemove }: ButtonFormPr
           maxLength={DISCORD_LIMITS.buttonLabel}
           onChange={(e) => onChange({ ...button, label: e.target.value })}
           placeholder="Link your account"
-          autoFocus
+          autoFocus={autoFocus}
           className="h-8"
         />
       </div>

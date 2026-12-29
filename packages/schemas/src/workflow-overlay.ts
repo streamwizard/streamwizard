@@ -18,12 +18,21 @@ const mediaUrl = z.url({ protocol: /^https$/ }).max(2000);
 /** 0 is silent, 1 is as loud as the file. */
 const volume = z.number().min(0).max(1);
 
+/** A signed address is longer than one of our own files. */
+export const ClipDownloadUrlSchema = z.url({ protocol: /^https$/ }).max(4000);
+
 export const WorkflowOverlayClipSchema = z.object({
-  /** Twitch clip slug. Played through Twitch's clip embed, so clips of any channel work. */
+  /** Twitch clip slug. */
   id: z.string().regex(/^[A-Za-z0-9_-]{1,120}$/),
   title: z.string().max(200),
   broadcasterName: z.string().max(100),
   durationSeconds: z.number().min(0).max(120),
+  /**
+   * Twitch's signed MP4, which the player streams from Twitch's CDN. Null when
+   * Twitch gives none: it only does for channels that connected StreamWizard.
+   * The player then shows Twitch's own clip player.
+   */
+  downloadUrl: ClipDownloadUrlSchema.nullable().default(null),
 });
 export type WorkflowOverlayClip = z.infer<typeof WorkflowOverlayClipSchema>;
 

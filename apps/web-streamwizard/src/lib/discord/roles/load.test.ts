@@ -7,7 +7,7 @@ import * as users from "@repo/supabase/queries/users/user";
 import type { AuthContext } from "@/lib/auth";
 import { env } from "@/lib/env";
 import type { ActiveServer } from "@/server/discord/servers/page";
-import { loadRolesPage, viewerLinkUrl } from "./load";
+import { loadLiveRolePage, loadRolesPage, viewerLinkUrl } from "./load";
 import * as rewards from "./rewards";
 
 const GUILD = "500000000000000021";
@@ -26,6 +26,7 @@ const access = (settings: object = {}) =>
   ({ status: "active", server: { guild_id: GUILD }, settings: { twitch_roles_enabled: true, ...settings }, limits: { max_reward_roles: 2 } }) as unknown as ActiveServer;
 const me = { user: { id: "user-1" }, supabase: {}, broadcasterId: "77" } as unknown as AuthContext;
 const load = (settings?: object) => loadRolesPage(access(settings), me);
+const loadLive = () => loadLiveRolePage(access());
 const problem = (subject_id: string, code: string, detail: string, feature = "twitch_roles") => ({ guild_id: GUILD, feature, code, subject_id, detail });
 
 beforeEach(() => {
@@ -44,14 +45,14 @@ beforeEach(() => {
 
 describe("loadRolesPage", () => {
   test("puts each rule in its own row, and a tier is not all subs", async () => {
-    const { twitchRoles, rewardRoles, rewardUsage, connected, streamer } = await load();
+    const { twitchRoles, rewardRoles, rewardUsage, connected } = await load();
     expect(Object.entries(twitchRoles).flatMap(([slot, { roleId }]) => (roleId ? [[slot, roleId]] : []))).toEqual([
       ["subscriber", "41"],
       ["tier_3", "42"],
     ]);
     expect(rewardRoles).toEqual([{ ruleId: "reward", rewardId: "r1", rewardTitle: "Hydrate", roleId: "43", days: 30, problems: [] }]);
     expect(rewardUsage).toEqual({ used: 1, allowed: 2 });
-    expect([connected, streamer]).toEqual([12, { name: "koala" }]);
+    expect(connected).toBe(12);
   });
 
   test("knows what Twitch still needs a yes for", async () => {
@@ -74,33 +75,30 @@ describe("loadRolesPage", () => {
     expect(page.twitchRoles.subscriber.problems).toEqual(["Only for Affiliates."]);
     expect(page.twitchRoles.tier_3.problems).toEqual([]);
     expect(page.rewardRoles[0]!.problems).toEqual(["Above the bot's role."]);
-    expect(page.problems.twitch).toEqual(["No Manage Roles.", "A role the bot gave, which isn't on this page: Belongs to an app."]);
-    expect(page.problems.live).toEqual(["No Discord account."]);
+    expect(page.problems).toEqual(["No Manage Roles.", "A role the bot gave, which isn't on this page: Belongs to an app."]);
+    expect((await loadLive()).problems).toEqual(["No Discord account."]);
   });
 
   test("doesn't repeat what the page says itself, with a button or a picker beside it", async () => {
     listProblems.mockResolvedValue([problem("subs", "role_gone", "Deleted."), problem("subs", "twitch_permission_missing", "May not read.")] as never);
     const page = await load();
     expect(page.twitchRoles.subscriber.problems).toEqual([]);
-    expect(page.problems.twitch).toEqual([]);
-  });
-
-  test("on without any role says that nobody gets one", async () => {
-    list.mockResolvedValue([]);
-    expect((await load()).problems.twitch).toEqual([expect.stringContaining("no role is picked yet")]);
-    expect((await load({ twitch_roles_enabled: false })).problems.twitch).toEqual([]);
-  });
-
-  test("a connected Discord account without a name isn't called no account", async () => {
-    getIdentity.mockResolvedValue({ discord: { username: null } } as never);
-    expect((await load()).streamer).toEqual({ name: null });
-    getIdentity.mockResolvedValue({ discord: null } as never);
-    expect((await load()).streamer).toBeNull();
+    expect(page.problems).toEqual([]);
   });
 
   test("the page doesn't wait for Twitch", async () => {
     getRewards.mockReturnValue(new Promise(() => {}));
     expect((await load()).connected).toBe(12);
+  });
+});
+
+describe("loadLiveRolePage", () => {
+  test("a connected Discord account without a name isn't called no account", async () => {
+    expect((await loadLive()).streamer).toEqual({ name: "koala" });
+    getIdentity.mockResolvedValue({ discord: { username: null } } as never);
+    expect((await loadLive()).streamer).toEqual({ name: null });
+    getIdentity.mockResolvedValue({ discord: null } as never);
+    expect((await loadLive()).streamer).toBeNull();
   });
 });
 

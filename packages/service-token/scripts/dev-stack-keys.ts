@@ -2,8 +2,9 @@
 //
 //   bun packages/service-token/scripts/dev-stack-keys.ts <secrets-dir>
 //
-// The workflow engine and the auto switcher get a key of their own here: the
-// engine has no Doppler config, and the switcher needs nothing else from its own.
+// The workflow engine, the auto switcher and the Discord bot get a key of their own
+// here: the engine has no Doppler config, the switcher needs nothing else from its
+// own, and the bot's has no key yet.
 // The keys are made once and kept between starts.
 //
 // Then every service that checks tokens gets one and the same list: the public
@@ -12,7 +13,7 @@
 // SERVICE_POLICY, so a longer list allows nothing extra.
 //
 // Written into <secrets-dir>, for the compose file to load after the Doppler ones:
-//   workflow_engine.env, switcher.env                       WS_SERVICE_SIGNING_JWK
+//   workflow_engine.env, switcher.env, discord_bot_signing.env    WS_SERVICE_SIGNING_JWK
 //   ws_server_keys.env, rest_api_keys.env, discord_bot_keys.env   the list
 // Local only: these keys never leave this PC and are no Doppler values.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -30,6 +31,7 @@ type ServiceJwk = JWK & { kid: string; svc: string };
 const LOCAL_SIGNERS = [
   { svc: "workflow-engine", envFile: "workflow_engine.env" },
   { svc: "obs-auto-switcher", envFile: "switcher.env" },
+  { svc: "discord-bot", envFile: "discord_bot_signing.env" },
 ];
 const DOPPLER_SIGNERS = ["dev_rest_api", "dev_web_streamwizard", "dev_web_admin", "dev_web_overlay", "dev_streamwizard_bot"];
 const KEY_LISTS = [

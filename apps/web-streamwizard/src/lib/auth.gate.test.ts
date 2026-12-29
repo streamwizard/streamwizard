@@ -37,6 +37,9 @@ const WORDLESS: Record<string, { answer: unknown; input: unknown[] }> = {
   completeOnboarding: { answer: false, input: [{}] },
   answerSetupBlocker: { answer: false, input: [{ answer: "other" }] },
   dismissSetupBlocker: { answer: false, input: [] },
+  // Nobody pressed anything: an open page looks again, and keeps what it has.
+  showDiscordServerNow: { answer: undefined, input: ["90000000000000002"] },
+  readDiscordChoicesNow: { answer: null, input: [] },
 };
 
 const PUBLIC_ROUTES = [

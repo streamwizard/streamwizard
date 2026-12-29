@@ -2,12 +2,13 @@
 
 import { useState } from "react";
 import { ExternalLink, Plus } from "lucide-react";
-import { DISCORD_LIMITS, createButton, type ButtonsElement as Buttons, type MessageButton, type VariableDefinition } from "@repo/discord-message";
+import { DISCORD_LIMITS, type ButtonsElement as Buttons, type MessageButton, type VariableDefinition } from "@repo/discord-message";
 import { cn } from "../../lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import { ButtonForm } from "./button-form";
-import { NEW_BUTTON_LABEL } from "./button-kinds";
+import { newButton } from "./button-kinds";
 import { STYLE_COLOR } from "./discord-styles";
+import { EDIT_ONLY } from "./element-shell";
 import { RichTextView } from "./rich-text-view";
 import type { ButtonChoices } from "./types";
 
@@ -16,26 +17,31 @@ interface ButtonsElementProps {
   variables: VariableDefinition[];
   choices: ButtonChoices;
   disabled?: boolean;
+  /** Opens the settings of a button next to the message. False when there is no room for them: then they open right here. */
+  onEdit?: (buttonId: string) => boolean;
   onChange: (patch: Partial<Omit<Buttons, "id" | "type">>) => void;
 }
 
 /** A row of Discord buttons. Click one to change what it says and does. */
-export function ButtonsElement({ row, variables, choices, disabled, onChange }: ButtonsElementProps) {
+export function ButtonsElement({ row, variables, choices, disabled, onEdit, onChange }: ButtonsElementProps) {
   const [openId, setOpenId] = useState<string | null>(null);
 
   const setButton = (next: MessageButton) => onChange({ buttons: row.buttons.map((button) => (button.id === next.id ? next : button)) });
   const full = row.buttons.length >= DISCORD_LIMITS.buttonsPerRow;
 
+  const edit = (id: string) => {
+    if (!onEdit?.(id)) setOpenId(id);
+  };
   const add = () => {
-    const button = createButton({ kind: "link", label: NEW_BUTTON_LABEL, url: "" });
+    const button = newButton();
     onChange({ buttons: [...row.buttons, button] });
-    setOpenId(button.id);
+    edit(button.id);
   };
 
   return (
     <div className="flex max-w-[520px] flex-wrap items-center gap-2">
       {row.buttons.map((button) => (
-        <Popover key={button.id} open={openId === button.id} onOpenChange={(open) => setOpenId(open ? button.id : null)}>
+        <Popover key={button.id} open={openId === button.id} onOpenChange={(open) => (open ? edit(button.id) : setOpenId(null))}>
           <PopoverTrigger asChild>
             <button
               type="button"
@@ -54,6 +60,7 @@ export function ButtonsElement({ row, variables, choices, disabled, onChange }: 
             <ButtonForm
               button={button}
               choices={choices}
+              autoFocus
               onChange={setButton}
               onRemove={() => {
                 setOpenId(null);
@@ -69,7 +76,10 @@ export function ButtonsElement({ row, variables, choices, disabled, onChange }: 
         disabled={disabled || full}
         title={full ? `Discord allows ${DISCORD_LIMITS.buttonsPerRow} buttons in a row. Add another row for more.` : "Add a button"}
         aria-label="Add a button"
-        className="flex size-8 items-center justify-center rounded-lg border border-dashed border-white/25 text-[#949ba4] outline-none hover:border-white/50 hover:text-white focus-visible:ring-2 focus-visible:ring-white/70 disabled:cursor-not-allowed disabled:opacity-40"
+        className={cn(
+          "flex size-8 items-center justify-center rounded-lg border border-dashed border-white/25 text-[#949ba4] outline-none hover:border-white/50 hover:text-white focus-visible:ring-2 focus-visible:ring-white/70 disabled:cursor-not-allowed disabled:opacity-40",
+          EDIT_ONLY,
+        )}
       >
         <Plus className="size-4" />
       </button>

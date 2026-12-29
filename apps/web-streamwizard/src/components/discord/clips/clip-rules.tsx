@@ -32,11 +32,13 @@ export function ClipRules({ guildId, rules, allowed, enabled, folders, channel }
 
   const full = rules.length >= allowed;
   return (
-    <div className="space-y-3">
-      {rules.map((rule) => (
-        <ClipRuleForm key={rule.id} {...shared} rule={rule} isOnly={rules.length === 1} />
-      ))}
-      {adding && !full && <ClipRuleForm {...shared} rule={null} isOnly={false} onClose={() => setAdding(false)} />}
+    <div className="space-y-4">
+      <div className="divide-y *:py-5 *:first:pt-0 *:last:pb-0">
+        {rules.map((rule) => (
+          <ClipRuleForm key={rule.id} {...shared} rule={rule} isOnly={rules.length === 1} />
+        ))}
+        {adding && !full && <ClipRuleForm {...shared} rule={null} isOnly={false} onClose={() => setAdding(false)} />}
+      </div>
       {full ? (
         <p className="text-muted-foreground text-sm" data-record="true">
           {fullText(rules.length, allowed)}

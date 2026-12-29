@@ -9,7 +9,7 @@ import { AudienceDetails } from "@/components/shared/fields/audience-details";
 import { whoInDiscord, whoOnTwitch } from "@/lib/commands/describe";
 import type { CommandDraft } from "@/lib/commands/draft";
 import { unseenIn } from "@/lib/commands/permissions";
-import { DISCORD_HOME } from "@/lib/discord/tabs";
+import { DISCORD_HOME } from "@/lib/discord/pages";
 import { useBuilderOptions } from "../builder-options";
 import { DiscordWhoMenu, TwitchWhoMenu } from "./who-menu";
 

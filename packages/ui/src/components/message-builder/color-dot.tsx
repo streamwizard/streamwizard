@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Undo2 } from "lucide-react";
 import { HexColorPicker } from "react-colorful";
+import { Button } from "../ui/button";
 import { normalizeHexColor } from "../ui/color-picker";
 import { Input } from "../ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
@@ -10,7 +12,22 @@ import { fromHex, toHex } from "./discord-styles";
 // StreamWizard purple first (docs/branding.md), then Discord's own role colours.
 const SWATCHES = ["#9146ff", "#5865f2", "#57f287", "#fee75c", "#eb459e", "#ed4245", "#e67e22", "#1abc9c", "#3498db", "#95a5a6", "#ffffff", "#23272a"];
 
-export function ColorDot({ color, onChange, disabled }: { color: number; onChange: (color: number) => void; disabled?: boolean }) {
+interface ColorDotProps {
+  color: number;
+  onChange: (color: number) => void;
+  disabled?: boolean;
+  /** What it colours. */
+  label?: string;
+  /** Instead of the dot's own look, for something else in that color that opens the same menu. */
+  className?: string;
+  /** Shows a button that takes the picked color off again. */
+  reset?: { label: string; onReset: () => void };
+}
+
+const DOT =
+  "size-7 shrink-0 rounded-full border-2 border-black/40 shadow-sm outline-offset-2 focus-visible:outline-2 focus-visible:outline-[#5865f2] disabled:opacity-40";
+
+export function ColorDot({ color, onChange, disabled, label = "Embed color", className = DOT, reset }: ColorDotProps) {
   const hex = toHex(color);
   const [draft, setDraft] = useState(hex);
   useEffect(() => setDraft(hex), [hex]);
@@ -27,9 +44,9 @@ export function ColorDot({ color, onChange, disabled }: { color: number; onChang
         <button
           type="button"
           disabled={disabled}
-          aria-label={`Embed color, ${hex}`}
-          title="Embed color"
-          className="size-7 shrink-0 rounded-full border-2 border-black/40 shadow-sm outline-offset-2 focus-visible:outline-2 focus-visible:outline-[#5865f2] disabled:opacity-40"
+          aria-label={`${label}, ${hex}`}
+          title={label}
+          className={className}
           style={{ backgroundColor: hex }}
         />
       </PopoverTrigger>
@@ -56,6 +73,11 @@ export function ColorDot({ color, onChange, disabled }: { color: number; onChang
             />
           ))}
         </div>
+        {reset && (
+          <Button variant="ghost" size="sm" className="w-full" onClick={reset.onReset}>
+            <Undo2 /> {reset.label}
+          </Button>
+        )}
       </PopoverContent>
     </Popover>
   );

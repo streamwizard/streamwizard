@@ -109,7 +109,7 @@ export function InviteResults({ guildId, invites, range, isOn }: InviteResultsPr
 
       {unknown.joined > 0 && (
         <Card className="gap-1 border-dashed p-4 text-sm shadow-none">
-          <h3 className="font-medium" data-record="true">
+          <h3 className="text-sm font-medium" data-record="true">
             Link unknown
           </h3>
           <p className="tabular-nums">

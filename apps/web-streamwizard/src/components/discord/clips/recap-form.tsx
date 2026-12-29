@@ -1,6 +1,5 @@
 "use client";
 
-import { Card } from "@repo/ui";
 import { STREAM_VARIABLES } from "@repo/discord-message";
 import { buildRecap } from "@repo/discord-message/recap";
 import { SettingRow } from "@repo/ui/components/discord/setting-row";
@@ -35,30 +34,28 @@ export function RecapForm({ guildId, saved, channel, switchesOn }: RecapFormProp
   const example = buildRecap({ ...exampleRecap(channel), text: draft.text });
 
   return (
-    <Card className="gap-0 p-4">
-      <SettingsFormFrame form={form} saveLabel={switchesOn ? "Save and switch on" : undefined}>
-        <div className="space-y-5">
-          <SettingRow htmlFor="recap-channel" label="Channel" hint="Where the bot posts it.">
-            <ChannelPicker id="recap-channel" value={draft.channelId} disabled={pending} onChange={(channelId) => change({ channelId })} />
-          </SettingRow>
-          <VariableText
-            id="recap-text"
-            label="Text above the recap"
-            value={draft.text}
-            onChange={(text) => change({ text })}
-            variables={STREAM_VARIABLES}
-            max={POST_TEXT_MAX}
-            placeholder="Thanks for watching!"
-            hint="Leave it empty for just the recap. It never pings anyone."
-            disabled={pending}
-          />
-          {example && (
-            <PreviewFigure caption="What it looks like in Discord, with made-up numbers. What we don't know about a stream is left out.">
-              <ComponentsPreview payload={example} />
-            </PreviewFigure>
-          )}
-        </div>
-      </SettingsFormFrame>
-    </Card>
+    <SettingsFormFrame form={form} saveLabel={switchesOn ? "Save and switch on" : undefined}>
+      <div className="space-y-5">
+        <SettingRow htmlFor="recap-channel" label="Channel" hint="Where the bot posts it.">
+          <ChannelPicker id="recap-channel" value={draft.channelId} disabled={pending} create={{ guildId, name: "recap", feature: "recap" }} onChange={(channelId) => change({ channelId })} />
+        </SettingRow>
+        <VariableText
+          id="recap-text"
+          label="Text above the recap"
+          value={draft.text}
+          onChange={(text) => change({ text })}
+          variables={STREAM_VARIABLES}
+          max={POST_TEXT_MAX}
+          placeholder="Thanks for watching!"
+          hint="Leave it empty for just the recap. It never pings anyone."
+          disabled={pending}
+        />
+        {example && (
+          <PreviewFigure caption="What it looks like in Discord, with made-up numbers. What we don't know about a stream is left out.">
+            <ComponentsPreview payload={example} />
+          </PreviewFigure>
+        )}
+      </div>
+    </SettingsFormFrame>
   );
 }

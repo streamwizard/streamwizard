@@ -1,5 +1,5 @@
 import type { AssetUseRow } from "@repo/supabase/queries/assets/uses";
-import { discordServerPath } from "@/lib/discord/tabs";
+import { discordServerPath } from "@/lib/discord/pages";
 import type { MediaUse, UserAsset } from "@/types/media";
 
 /** What the page shows of a place the database found. Null for one it doesn't know how to show. */
@@ -16,7 +16,7 @@ export function toMediaUse({ kind, id, name, guild_id, server_name, asset_ids }:
     case "discord_message":
       return { kind: "discord", name: `${own} in ${server_name}`, href: inServer(`messages/${id}`), assetIds: asset_ids };
     case "discord_welcome":
-      return { kind: "discord", name: `Welcome message in ${server_name}`, href: inServer("messages/welcome"), assetIds: asset_ids };
+      return { kind: "discord", name: `Welcome message in ${server_name}`, href: inServer("welcome/message"), assetIds: asset_ids };
     case "discord_tickets":
       return { kind: "discord", name: `Tickets in ${server_name}`, href: inServer("tickets"), assetIds: asset_ids };
     default:

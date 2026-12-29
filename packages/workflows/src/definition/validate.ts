@@ -111,15 +111,19 @@ function conditionsIn(step: StepDef, config: Record<string, unknown>): Condition
   return conditions;
 }
 
-/** Every variable path a step's settings use: its templates, person fields, conditions and embed texts. */
-export function variablesUsed(step: StepDef, config: Record<string, unknown>): string[] {
-  const used = conditionsIn(step, config).flatMap(conditionFields);
+/** The values a step's settings use. `own`: in a setting that can use the step's own values too. */
+export function variablesUsed(step: StepDef, config: Record<string, unknown>): { path: string; own: boolean }[] {
+  const used = conditionsIn(step, config)
+    .flatMap(conditionFields)
+    .map((path) => ({ path, own: false }));
   // What a hidden setting still holds from before does nothing, and the streamer couldn't find it to change it.
   for (const field of visibleFields(step, config)) {
     const value = config[field.key];
-    if (VALUE_INPUTS.has(field.input) && typeof value === "string") used.push(...templatePaths(value));
+    const paths: string[] = [];
+    if (VALUE_INPUTS.has(field.input) && typeof value === "string") paths.push(...templatePaths(value));
     // Every text in an embed and on a button is a template.
-    if (field.input === "discord_embed" || field.input === "discord_buttons") used.push(...templatePathsDeep(value));
+    if (field.input === "discord_embed" || field.input === "discord_buttons") paths.push(...templatePathsDeep(value));
+    used.push(...paths.map((path) => ({ path, own: field.ownValues === true })));
   }
   return used;
 }
@@ -264,7 +268,9 @@ export function validateDefinition(raw: unknown, limits: ValidationLimits): Vali
     if (!step) continue;
     // A step has the values from before it; the trigger's own filter reads the event it starts on.
     const available = step.kind === "trigger" ? every.filter((v) => v.nodeId === undefined || v.nodeId === node.id) : variablesBefore(definition, node.id);
-    const missing = variablesUsed(step, node.config).find((path) => !isStatePath(path) && !available.some((v) => v.path === path));
+    const missing = variablesUsed(step, node.config).find(
+      ({ path, own }) => !isStatePath(path) && !available.some((v) => v.path === path) && !(own && every.some((v) => v.nodeId === node.id && v.path === path)),
+    )?.path;
     if (missing === undefined) continue;
     const message = every.some((v) => v.path === missing)
       ? "A value used here comes from a step that doesn't run before this one. Pick another value, or move the step."

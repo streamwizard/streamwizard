@@ -33,7 +33,7 @@ interface ListPickerInput extends ListPickerProps, ListPickerTexts {
 
 export function PickerNote({ wrong = false, children }: { wrong?: boolean; children: ReactNode }) {
   return (
-    <p role="status" className={wrong ? "text-xs text-amber-700 dark:text-amber-400" : "text-muted-foreground text-xs"} data-record="true">
+    <p role="status" className={wrong ? "text-sm text-amber-800 dark:text-amber-400" : "text-muted-foreground text-sm"} data-record="true">
       {children}
     </p>
   );
