@@ -30,7 +30,7 @@ jobs:
   image:
     name: ${{ matrix.app }}
     if: github.ref == 'refs/heads/staging'
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     # Limited to the branch staging. Holds the addresses that start a deploy.
     environment: app-images
@@ -106,7 +106,7 @@ jobs:
   web:
     name: ${{ matrix.app }}
     if: github.ref == 'refs/heads/staging'
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     # Infisical fills in the settings below (docs/dokploy-deploy.md).
     environment: app-images

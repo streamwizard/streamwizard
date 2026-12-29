@@ -18,7 +18,7 @@ permissions: {}
 jobs:
   start:
     name: Start the stack
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-latest
     permissions:
       contents: read
       issues: write

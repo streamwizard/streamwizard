@@ -24,7 +24,7 @@ permissions:
 jobs:
   build:
     name: Build & push ${{ matrix.image }}
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-latest
     # Limited to the branches that release an image.
     environment: node-images
     permissions:
