@@ -11,7 +11,7 @@ import { requestOrFail } from "@/lib/actions/guard-request";
 import type { StepRunEntry } from "@/lib/workflows/step-runs";
 import { useContentHeight } from "@/hooks/workflows/use-content-height";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
-import { StepIcon } from "../../step-icon";
+import { StepIcon } from "@/components/shared/workflows/step-icon";
 import { StepRunsList } from "./step-runs-list";
 
 const TYPE_WORDS = { string: "text", number: "number", boolean: "yes or no" } as const;

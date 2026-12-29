@@ -1,4 +1,5 @@
 import type { Cooldown } from "../audience/schema";
+import { getStep } from "../catalog/registry";
 import type { WorkflowDefinition } from "../definition/schema";
 
 export type TemplateOptions = { overlayItemId: string | null };
@@ -30,4 +31,21 @@ export type WorkflowTemplate = {
 /** The setting of a step that plays in the Workflow player. */
 export function player(options: TemplateOptions): Record<string, string> {
   return options.overlayItemId ? { overlayItemId: options.overlayItemId } : {};
+}
+
+/** What the streamer picked for a template in Discord. What they didn't pick stays open. */
+export type TemplateDiscord = { serverId?: string; channelId?: string };
+
+/** The template with the streamer's own server and channel in it: the server where it starts, the channel wherever a step still has none. */
+export function withDiscord(definition: WorkflowDefinition, { serverId, channelId }: TemplateDiscord): WorkflowDefinition {
+  const nodes = definition.nodes.map((node) => {
+    const step = getStep(node.type);
+    const config = { ...node.config };
+    for (const { key, input } of step?.fields ?? []) {
+      if (serverId && step?.kind === "trigger" && input === "discord_server") config[key] = serverId;
+      if (channelId && input === "discord_channel" && !config[key]) config[key] = channelId;
+    }
+    return { ...node, config };
+  });
+  return { ...definition, nodes };
 }

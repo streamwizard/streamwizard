@@ -10,18 +10,15 @@ import { tryItEvent } from "../messages";
 import { savedValuesUsed } from "../try-it-preview";
 import { resolveTemplate } from "../variables/resolve";
 import { READY_MADE, READY_MADE_IDS } from "./ready-made";
+import { withDiscord } from "./template";
 import { getTemplate, WORKFLOW_TEMPLATES, type WorkflowTemplate } from "./templates";
 
 const PLAYER = "0f6b7a52-3c1d-4e8f-9a2b-6c5d4e3f2a1b";
 const CHANNEL = "300000000000000003";
 const ME = { id: "111", login: "streamer", name: "Streamer", discord: { server: { id: "111111111111111111", name: "Mine" }, member: { id: "222222222222222222", name: "Me" }, channel: { id: CHANNEL, name: "bots" } } };
 
-/** A template once the streamer has a player and picked their Discord channel wherever one is asked. */
-function filledIn(template: WorkflowTemplate): WorkflowDefinition {
-  const definition = template.build({ overlayItemId: PLAYER });
-  const nodes = definition.nodes.map((node) => (node.type === "discord.send_message" ? { ...node, config: { ...node.config, channelId: CHANNEL } } : node));
-  return { ...definition, nodes };
-}
+/** A template once the streamer has a player and picked their Discord channel. */
+const filledIn = (template: WorkflowTemplate): WorkflowDefinition => withDiscord(template.build({ overlayItemId: PLAYER }), { channelId: CHANNEL });
 
 describe("workflow templates", () => {
   test("slugs are unique", () => {
@@ -73,6 +70,18 @@ describe("workflow templates", () => {
       expect(JSON.stringify(definition)).not.toMatch(/\d{17}/);
       if (template.needsMedia) continue;
       expect(validateDefinition(definition, { maxSteps: 20 }).issues.map((i) => i.nodeId)).toEqual(posts);
+    }
+  });
+
+  test("the server the streamer picked is where a Discord template starts, and nothing else changes without a pick", () => {
+    const SERVER = "300000000000000001";
+    for (const template of WORKFLOW_TEMPLATES) {
+      const definition = template.build({ overlayItemId: PLAYER });
+      expect(withDiscord(definition, {})).toEqual(definition);
+      const startsInDiscord = getStep(definition.nodes[0]!.type)!.provider === "discord";
+      const { nodes } = withDiscord(definition, { serverId: SERVER });
+      const holding = nodes.filter((node) => node.config.serverId === SERVER).map((node) => node.id);
+      expect({ slug: template.slug, holding }).toEqual({ slug: template.slug, holding: startsInDiscord ? ["trigger"] : [] });
     }
   });
 

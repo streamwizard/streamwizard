@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { guidSchema } from "@repo/schemas/ids";
+import { guidSchema, snowflakeSchema } from "@repo/schemas/ids";
 
 /** "Save" in the builder. The definition is checked by `validateDefinition` on the server, not here. */
 export const saveWorkflowSchema = z.object({
@@ -14,6 +14,9 @@ export const saveWorkflowSchema = z.object({
 export type SaveWorkflowInput = z.infer<typeof saveWorkflowSchema>;
 
 export const setWorkflowEnabledSchema = z.object({ workflowId: guidSchema, enabled: z.boolean() });
+
+/** The server and channel a streamer picked before a Discord template is made. */
+export const templateDiscordSchema = z.object({ serverId: snowflakeSchema.optional(), channelId: snowflakeSchema.optional() });
 
 export const templateSlugSchema = z.string().regex(/^[a-z0-9-]{1,60}$/);
 

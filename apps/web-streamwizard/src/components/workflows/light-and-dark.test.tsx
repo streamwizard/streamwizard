@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { valuePillClass } from "@/components/shared/fields/value-pill";
-import { StepTile } from "./step-tile";
+import { StepTile } from "@/components/shared/workflows/step-tile";
 
 type Theme = ":root" | ".dark";
 

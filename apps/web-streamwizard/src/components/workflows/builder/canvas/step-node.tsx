@@ -8,7 +8,7 @@ import { canMoveStep } from "@repo/workflows/definition/edit";
 import { listVariables } from "@repo/workflows/definition/variables";
 import { useMemo } from "react";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
-import { StepIcon } from "@/components/workflows/step-icon";
+import { StepIcon } from "@/components/shared/workflows/step-icon";
 import { stepSummary, triggerWhenText } from "@/components/workflows/step-summary";
 import { useBuilderOptions } from "../builder-options";
 import { useBuilderStatus } from "../builder-status";

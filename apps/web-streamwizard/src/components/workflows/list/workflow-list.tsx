@@ -31,7 +31,7 @@ import { deleteWorkflow, setWorkflowEnabled } from "@/actions/workflows/manage";
 import { requestOrFail } from "@/lib/actions/guard-request";
 import { SHARE_STATUS_TEXT, type ShareStatus } from "@/lib/workflows/share-status";
 import { stepSummary } from "@/components/workflows/step-summary";
-import { StepTile } from "@/components/workflows/step-tile";
+import { StepTile } from "@/components/shared/workflows/step-tile";
 
 /** "Last ran 2 hours ago", and where it stands in the library. The time is this browser's, so the server's can be a minute off. */
 function Facts({ run, shareStatus }: { run: WorkflowListItem["lastRun"]; shareStatus: ShareStatus | null }) {

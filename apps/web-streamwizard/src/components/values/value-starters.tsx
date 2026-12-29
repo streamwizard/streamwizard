@@ -1,7 +1,7 @@
 "use client";
 
 import { createWorkflowFromTemplate } from "@/actions/workflows/manage";
-import { CreateButton } from "@/components/workflows/list/create-button";
+import { CreateButton } from "@/components/shared/workflows/create-button";
 import { useCreateWorkflow } from "@/hooks/workflows/use-create-workflow";
 import type { Starter } from "@/lib/values/starters";
 import { browserTimeZone } from "@/lib/workflows/time-zone";

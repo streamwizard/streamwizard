@@ -7,6 +7,7 @@ import { deleteChatCommand, listChatCommands } from "@repo/supabase/queries/comm
 import { WorkflowCommandError, WorkflowOnLimitError } from "@repo/supabase/queries/workflows/workflows";
 import { getStep } from "@repo/workflows/catalog/registry";
 import type { ValidatedTrigger } from "@repo/workflows/definition/validate";
+import { type TemplateDiscord, withDiscord } from "@repo/workflows/templates/template";
 import { getTemplate } from "@repo/workflows/templates/templates";
 import { ActionError, toActionError } from "@/lib/action-error";
 import { tryAuthContext } from "@/lib/auth";
@@ -16,7 +17,7 @@ import { loadWorkflowLimits } from "@/lib/workflows/limits";
 import { blockedReason, checkWorkflow, DISCORD_SILENT, notifyWorkflowChanged, onLimitRefusal, persistWorkflow } from "@/lib/workflows/persist";
 import { firstPlayerId, makeBlankWorkflow, ownTimeZone, SIGNED_OUT } from "@/lib/workflows/new-workflow";
 import { clearLibraryCache } from "@/lib/workflows/library";
-import { setWorkflowEnabledSchema, templateSlugSchema } from "@/schemas/workflows";
+import { setWorkflowEnabledSchema, templateDiscordSchema, templateSlugSchema } from "@/schemas/workflows";
 import { makeTemplateCommand } from "@/server/commands/save";
 import { commandRefusal, refreshDiscordTriggers, savedTrigger } from "@/server/workflows/discord-commands";
 
@@ -86,14 +87,22 @@ export async function deleteWorkflow(workflowId: string): Promise<{ success: boo
  * Makes a workflow from a template, switched off so the streamer can look it
  * over first. Steps that play in an overlay get the streamer's first visible
  * Workflow player; without one they stay unset and the builder asks for it.
+ * `discord`: the server and channel the streamer picked for it; the check on
+ * every save says so when one isn't theirs.
  * `noCommand`: why the command that should start it couldn't be made.
  */
-export async function createWorkflowFromTemplate(slug: string, timeZone: string): Promise<{ data: { workflowId: string; noCommand: string | null } | null; error: string | null }> {
+export async function createWorkflowFromTemplate(
+  slug: string,
+  timeZone: string,
+  discord: TemplateDiscord = {},
+): Promise<{ data: { workflowId: string; noCommand: string | null } | null; error: string | null }> {
   const ctx = await tryAuthContext();
   if (!ctx) return { data: null, error: SIGNED_OUT };
   const parsed = templateSlugSchema.safeParse(slug);
   const template = parsed.success ? getTemplate(parsed.data) : undefined;
   if (!template) return { data: null, error: "That template doesn't exist." };
+  const picked = templateDiscordSchema.safeParse(discord);
+  if (!picked.success) return { data: null, error: "Pick a Discord channel from the list." };
 
   try {
     const overlayItemId = template.needsOverlayPlayer ? await firstPlayerId(ctx) : null;
@@ -101,7 +110,7 @@ export async function createWorkflowFromTemplate(slug: string, timeZone: string)
     const saved = await persistWorkflow(ctx, {
       target: { source: "template", template: template.slug },
       name: template.name,
-      definition: { ...template.build({ overlayItemId }), timeZone: ownTimeZone(timeZone) },
+      definition: { ...withDiscord(template.build({ overlayItemId }), picked.data), timeZone: ownTimeZone(timeZone) },
       enabled: false,
       expectedVersion: null,
     });

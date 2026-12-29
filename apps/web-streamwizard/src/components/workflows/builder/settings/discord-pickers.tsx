@@ -7,7 +7,7 @@ import type { DiscordServerChoices } from "@/lib/workflows/discord-choices";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { useBuilderOptions } from "../builder-options";
 import { DiscordServerHint } from "../discord-server-hint";
-import { type DiscordPickInput, pickOptions, savedPick, unreadServers } from "./discord-pick";
+import { type DiscordPickInput, pickOptions, savedPick, unreadServers } from "@/lib/workflows/discord-pick";
 import { OptionPicker, type PickerOption } from "@/components/shared/fields/option-picker";
 import { singleValuePath, valueToken } from "@/components/shared/fields/template-segments";
 

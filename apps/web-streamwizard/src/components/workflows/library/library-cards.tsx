@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { StepTile } from "@/components/workflows/step-tile";
+import { StepTile } from "@/components/shared/workflows/step-tile";
 import type { LibraryCard } from "@/lib/workflows/library";
 
 /** "3 steps · by someone · Comes with Cloud OBS" */

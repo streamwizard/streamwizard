@@ -210,7 +210,8 @@ export const checkIn: WorkflowTemplate = {
   }),
 };
 
-export const WORKFLOW_TEMPLATES: readonly WorkflowTemplate[] = [
+/** The ones that need nothing but the stream. */
+export const STREAM_TEMPLATES: readonly WorkflowTemplate[] = [
   thankRaiders,
   welcomeSubs,
   celebrateCheers,
@@ -219,8 +220,9 @@ export const WORKFLOW_TEMPLATES: readonly WorkflowTemplate[] = [
   hypeCommand,
   deathCounter,
   checkIn,
-  ...DISCORD_TEMPLATES,
 ];
+
+export const WORKFLOW_TEMPLATES: readonly WorkflowTemplate[] = [...STREAM_TEMPLATES, ...DISCORD_TEMPLATES];
 
 export function getTemplate(slug: string): WorkflowTemplate | undefined {
   return WORKFLOW_TEMPLATES.find((t) => t.slug === slug);
