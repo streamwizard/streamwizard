@@ -49,7 +49,10 @@ test("a health check is one point with its status and time, also from an app wit
   trackProbeResult({ id: "rest-api", ok: true, statusCode: 200, latencyMs: 41.5 });
   // Nothing answered, so there is no status.
   trackProbeResult({ id: "obs-node:box 1", ok: false, latencyMs: 10_000 });
-  expect(written.map(({ bucket }) => bucket)).toEqual(["rest-api", "rest-api"]);
+  // A service that says what it runs.
+  trackProbeResult({ id: "site", ok: true, statusCode: 200, commit: "0123abc", latencyMs: 5 });
+  expect(written.map(({ bucket }) => bucket)).toEqual(["rest-api", "rest-api", "rest-api"]);
+  expect(written[2]!.line).toMatch(/^probe_result,probe=site commit="0123abc",latency_ms=5,ok=1i,status=200i( \d+)?$/);
   expect(written[0]!.line).toMatch(/^probe_result,probe=rest-api latency_ms=41.5,ok=1i,status=200i( \d+)?$/);
   expect(written[1]!.line).toMatch(/^probe_result,probe=obs-node:box\\ 1 latency_ms=10000,ok=0i( \d+)?$/);
 });
