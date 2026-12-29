@@ -1,6 +1,9 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { type Evening, runEvening } from "./test-evening";
 import { addScores, type Delays } from "./test-support";
+
+// Whole evenings with hundreds of people: on a slow machine one takes over 5 seconds.
+setDefaultTimeout(30_000);
 
 // Whole evenings in made-up servers, where the test knows which link everybody
 // used. "Unknown" is fine within reason, a wrong link or a wrong number isn't.
