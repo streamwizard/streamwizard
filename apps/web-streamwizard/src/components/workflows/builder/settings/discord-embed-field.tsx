@@ -2,8 +2,10 @@
 
 import { Button, Collapsible, CollapsibleContent, CollapsibleTrigger, Input, Label, Switch } from "@repo/ui";
 import { type DiscordEmbedConfig, DiscordEmbedSchema } from "@repo/workflows/catalog/discord";
+import { variablesBefore } from "@repo/workflows/definition/variables";
 import { ChevronDown, Plus, X } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useMemo } from "react";
+import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { embedTextIssue, fieldTextIssue, readEmbed } from "./discord-embed-value";
 import { MediaLinkField } from "./media-link-field";
 import { TemplateField } from "./template-field";
@@ -38,6 +40,9 @@ function TextIssue({ message }: { message: string | null }) {
  * shows it. Every text takes values (@); links must be https to be sent.
  */
 export function DiscordEmbedField({ id, value, onChange }: DiscordEmbedFieldProps) {
+  const definition = useWorkflowBuilderStore((s) => s.definition);
+  const selectedId = useWorkflowBuilderStore((s) => s.selectedId);
+  const photos = useMemo(() => (selectedId ? variablesBefore(definition, selectedId).filter((variable) => variable.picture) : []), [definition, selectedId]);
   const embed = readEmbed(value);
   if (!embed) {
     return (
@@ -59,7 +64,7 @@ export function DiscordEmbedField({ id, value, onChange }: DiscordEmbedFieldProp
 
   const picture = (key: "authorIconUrl" | "thumbnailUrl" | "imageUrl", label: string) => (
     <Row id={`${id}-${key}`} label={label}>
-      <MediaLinkField kind="image" id={`${id}-${key}`} value={embed[key]} onChange={(next) => set({ [key]: next })} />
+      <MediaLinkField kind="image" id={`${id}-${key}`} value={embed[key]} photos={photos} onChange={(next) => set({ [key]: next })} />
     </Row>
   );
 
@@ -120,7 +125,8 @@ export function DiscordEmbedField({ id, value, onChange }: DiscordEmbedFieldProp
         </Button>
       </div>
 
-      <Collapsible>
+      {/* Open when there is a photo to put in: that is what they came for. */}
+      <Collapsible defaultOpen={photos.length > 0}>
         <CollapsibleTrigger className="text-muted-foreground flex items-center gap-1 text-xs">
           <ChevronDown className="h-4 w-4" /> Author and pictures
         </CollapsibleTrigger>

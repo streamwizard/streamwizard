@@ -2,6 +2,7 @@ import type { ValueSettings } from "@repo/workflows/definition/value-update";
 import type { z } from "zod";
 import type { OverlayLiveOp, OverlayLiveOpResult } from "@repo/schemas/overlay-live";
 import type { WorkflowOverlayCommand } from "@repo/schemas/workflow-overlay";
+import type { WorkflowPhoneCommand } from "@repo/schemas/workflow-phone";
 import type { EditCommands } from "@repo/commands/edit";
 import type { ObsCommand, ObsCommandResult } from "@repo/obs-command";
 import type { Quote, QuoteValues } from "@repo/supabase/queries/quotes/quotes";
@@ -53,7 +54,7 @@ export type StepContext = {
   answerTo: ReturnType<typeof eventAnswerTo>;
 };
 
-/** What happened to an overlay command. */
+/** What happened to a command for an overlay or a phone. */
 export type OverlayDelivery = "delivered" | "not_open" | "unavailable";
 
 export type StepServices = {
@@ -86,6 +87,8 @@ export type StepServices = {
     /** Changes an element that is on stream, for good: it also counts for an overlay that opens later. */
     change(userId: string, itemId: string, change: OverlayLiveOp, changeId: string): Promise<OverlayLiveOpResult["outcome"]>;
   };
+  /** Every phone of the user that has the live view open or streams. "delivered": at least one got it; what it did with it isn't known here. */
+  phone(userId: string, command: WorkflowPhoneCommand): Promise<OverlayDelivery>;
   state: StateServices;
   /** What somebody typed after `!cmd`, done to the streamer's own commands (@repo/commands). */
   editCommands: EditCommands;

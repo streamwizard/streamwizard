@@ -244,6 +244,9 @@ private fun SignedInOrOutNavHost(container: AppContainer, authState: AuthState, 
                     vm.stop()
                     nav.popBackStack()
                 }
+                val workflows = remember { container.workflowButtons() }
+                val photoCountdown by container.streamPhoto.countdown.collectAsState()
+                val photosTaken by container.streamPhoto.taken.collectAsState()
                 LiveScreen(
                     state = state,
                     cameraState = cameraState,
@@ -283,6 +286,10 @@ private fun SignedInOrOutNavHost(container: AppContainer, authState: AuthState, 
                     scenes = container.cloudObsScenes,
                     obsLink = container.cloudObsLink,
                     layoutCanvas = vm.layoutCanvas,
+                    workflows = workflows,
+                    photoCountdown = photoCountdown,
+                    photosTaken = photosTaken,
+                    phoneMessages = container.phoneMessages,
                     onCanvasSnap = { on -> container.liveViewPrefs.update { it.copy(canvasSnap = on) } },
                 )
             } }

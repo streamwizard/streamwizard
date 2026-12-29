@@ -1,3 +1,4 @@
+import { BUTTON_COLORS, BUTTON_ICONS, type ButtonLook } from "../catalog/button";
 import { valueName } from "../catalog/state";
 import { AUDIENCE_ROLE_LABELS, type Audience, type Cooldown } from "../audience/schema";
 import type { DiscordEmbedConfig } from "../catalog/discord";
@@ -42,6 +43,12 @@ export type OutlineStep = {
 };
 
 type Names = Map<string, WorkflowVariable>;
+
+/** "Coffee, blue". */
+function buttonLookText({ icon, color }: ButtonLook): string {
+  const label = (list: readonly { value: string; label: string }[], value: string) => list.find((item) => item.value === value)?.label ?? value;
+  return `${label(BUTTON_ICONS, icon)}, ${label(BUTTON_COLORS, color).toLowerCase()}`;
+}
 
 /** Texts with each value (@) as its name: "Thanks, [Raider's name]!". */
 function withNames(text: string, names: Names): string {
@@ -146,6 +153,8 @@ function settingText(field: FieldDef, raw: unknown, names: Names): string | null
       return audienceText(raw as Audience);
     case "cooldown":
       return cooldownText(raw as Cooldown);
+    case "button_look":
+      return buttonLookText(raw as ButtonLook);
     case "schedule":
       return describeSchedule(raw as Schedule);
     case "discord_embed":

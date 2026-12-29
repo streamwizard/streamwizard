@@ -52,6 +52,7 @@ class LiveSayWhyTest {
         show(ready, PipButton(on = false, swaps = false, reason = "Not at 60 fps", onClick = {}))
         rule.onNodeWithText("Not at 60 fps").assertDoesNotExist()
         // One TalkBack node that names the button and says why.
+        rule.onNodeWithContentDescription("More buttons").performClick()
         rule.onNodeWithContentDescription("Picture-in-picture, Not at 60 fps").performClick()
         rule.onNodeWithText("Not at 60 fps").assertExists()
     }

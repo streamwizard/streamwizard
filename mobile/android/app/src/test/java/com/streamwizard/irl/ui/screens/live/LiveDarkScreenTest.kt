@@ -46,7 +46,7 @@ class LiveDarkScreenTest {
 
     private val state = mutableStateOf(previewState(trouble = false))
     private var cameraCalls = 0
-    private var settingsTaps = 0
+    private var flips = 0
     private var overlayStarts = 0
     private var overlayStops = 0
 
@@ -67,8 +67,8 @@ class LiveDarkScreenTest {
             LiveLayout(
                 state = state.value,
                 health = PhoneHealth(64, 38.0),
-                canFlip = true, onFlip = {}, torchSupported = true, torchOn = false, onToggleTorch = {},
-                onGoLive = {}, onStop = {}, onToggleMute = {}, onOpenSettings = { settingsTaps++ },
+                canFlip = true, onFlip = { flips++ }, torchSupported = true, torchOn = false, onToggleTorch = {},
+                onGoLive = {}, onStop = {}, onToggleMute = {}, onOpenSettings = {},
                 overlay = { Text("mic meter") },
                 touchLock = touchLock,
             ) {
@@ -84,6 +84,11 @@ class LiveDarkScreenTest {
     }
 
     private fun darkButton() = rule.onNodeWithContentDescription("Dark screen")
+    private fun openDrawer() {
+        rule.onNodeWithContentDescription("More buttons").performClick()
+        rule.waitForIdle()
+    }
+
     private fun darkLayer() = rule.onNodeWithContentDescription(DARK_SCREEN_TEXT)
     private fun brightness() = rule.activity.window.attributes.screenBrightness
 
@@ -91,6 +96,7 @@ class LiveDarkScreenTest {
         (if (v is SurfaceView) 1 else 0) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).sumOf { surfaceViews(g.getChildAt(it)) } } ?: 0)
 
     private fun goDark() {
+        openDrawer()
         darkButton().performScrollTo().performClick()
         rule.waitForIdle()
     }
@@ -103,6 +109,7 @@ class LiveDarkScreenTest {
     @Test
     fun `the button shows only while streaming`() {
         show()
+        openDrawer()
         darkButton().assertExists()
         setPhase(StreamPhase.IDLE)
         darkButton().assertDoesNotExist()
@@ -122,15 +129,15 @@ class LiveDarkScreenTest {
     @Test
     fun `dark dims the window, a tap on a hidden button wakes and presses nothing`() {
         show()
-        val settings = rule.onNodeWithContentDescription("Settings").fetchSemanticsNode().boundsInRoot.center
+        val flip = rule.onNodeWithContentDescription("Switch camera").fetchSemanticsNode().boundsInRoot.center
         goDark()
         assertEquals(0.01f, brightness())
-        rule.onRoot().performTouchInput { click(settings) }
+        rule.onRoot().performTouchInput { click(flip) }
         rule.waitForIdle()
         rule.onRoot().performTouchInput { click(center) }
         rule.waitForIdle()
         darkLayer().assertDoesNotExist()
-        assertEquals(0, settingsTaps)
+        assertEquals(0, flips)
         assertEquals(1, surfaceViews())
         assertEquals(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE, brightness())
         assertFalse(VolumeKeyZoom.paused)

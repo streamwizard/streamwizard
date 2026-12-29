@@ -40,6 +40,9 @@ fun StreamController.setStreamCover(cover: StreamCover) {
     log("stream cover ${step.cover}")
 }
 
+/** What the mic does when the cover that is on goes off, from a workflow; nothing without a cover. Main thread. */
+fun StreamController.setMutedAfterCover(muted: Boolean) = _state.update { if (it.cover == StreamCover.None) it else it.copy(mutedBeforeCover = muted) }
+
 /** The link sheet's "Back to normal delay" (auto-grow, SWIRL-391): the start delay again. Main thread. */
 fun StreamController.resetDelay() {
     stream?.uplink?.resetLatency() ?: return

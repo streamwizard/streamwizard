@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { POSTGREST_MAX_ROWS } from "../../lib/fetch-all-pages";
-import { listOpenWorkflowWaits } from "./waits";
+import { getWorkflowWaitUser, listOpenWorkflowWaits } from "./waits";
 
 // An event is checked against every run that waits for it. A wait the query
 // leaves out never sees its event and ends in "Time ran out".
@@ -94,5 +94,17 @@ describe("listOpenWorkflowWaits", () => {
       wait(5),
     ];
     expect(ids(await listOpenWorkflowWaits(fakeClient(waits), USER, "stream.follow", "7"))).toEqual([wait(5).id]);
+  });
+});
+
+describe("whose wait it is", () => {
+  const row = (over: Partial<Wait>) => ({ from: () => ({ select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: wait(1, over), error: null }) }) }) }) }) }) as never;
+
+  test.each([
+    ["still waits", {}, true],
+    ["went on already", { consumed_at: "2026-12-29T12:00:00.000Z" }, false],
+    ["ran out of time", { expires_at: "2026-12-29T12:00:00.000Z" }, false],
+  ] satisfies [string, Partial<Wait>, boolean][])("a run that %s", async (_name, over, open) => {
+    expect(await getWorkflowWaitUser(row(over), "w", "phone.photo")).toEqual({ userId: USER, open });
   });
 });

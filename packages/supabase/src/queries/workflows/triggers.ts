@@ -141,3 +141,22 @@ export async function listScheduleTriggers(client: DBClient): Promise<ScheduleTr
   }
   return rows.map((row) => ({ workflowId: row.workflow_id, userId: row.user_id, twitchUserId: channels.get(row.user_id) ?? null, config: row.config }));
 }
+
+/** A switched-on workflow that starts with a button in the phone app. */
+export type ButtonTrigger = { workflowId: string; workflowName: string; config: unknown };
+
+/** One user's switched-on workflows that start with a button, by name. */
+export async function listButtonTriggers(client: DBClient, userId: string): Promise<ButtonTrigger[]> {
+  const { data, error } = await client
+    .from("workflow_triggers")
+    .select("workflow_id, config, workflows!inner(name, enabled, current_version)")
+    .eq("user_id", userId)
+    .eq("event_type", "button.pressed")
+    .eq("workflows.enabled", true)
+    .not("workflows.current_version", "is", null)
+    .limit(200);
+  if (error) throw new Error(`Couldn't load workflow buttons: ${error.message}`);
+  return data
+    .map((row) => ({ workflowId: row.workflow_id, workflowName: row.workflows.name, config: row.config }))
+    .sort((a, b) => a.workflowName.localeCompare(b.workflowName) || a.workflowId.localeCompare(b.workflowId));
+}

@@ -31,35 +31,36 @@ import com.streamwizard.irl.ui.theme.OverlayButton
 import com.streamwizard.irl.ui.theme.Radius
 import com.streamwizard.irl.ui.theme.SwTheme
 
-// Stream covers on the live screen (SWIRL-379): the rail's two one-tap buttons and the pill that
+// Stream covers on the live screen (SWIRL-379): the rail's Privacy button and the pill that
 // says what viewers see. The preview keeps the camera.
 
 /** The cover pill's widest without a status plate above it (SWIRL-495), as a share of the top row: room for the phone plate and the zoom pill. */
 internal const val COVER_PILL_SHARE = 0.2f
 
-/** The covers the rail offers, top to bottom. */
-private val RAIL_COVERS = listOf(StreamCover.Privacy, StreamCover.StartingSoon)
-
 @Composable
-private fun coverTitle(cover: StreamCover): String = stringResource(
+internal fun coverTitle(cover: StreamCover): String = stringResource(
     when (cover) {
         StreamCover.StartingSoon -> R.string.cover_starting_soon
         else -> R.string.cover_privacy
     },
 )
 
-/** Privacy screen and Starting soon: a tap turns one on (or switches to it), a tap on the one on turns it off. */
+/** What TalkBack says for the button of cover [c]. */
 @Composable
-internal fun CoverButtons(cover: StreamCover, onCover: (StreamCover) -> Unit) {
-    RAIL_COVERS.forEach { c ->
-        val title = coverTitle(c)
-        OverlayButton(
-            icon = ImageVector.vectorResource(if (c == StreamCover.Privacy) R.drawable.ic_live_privacy else R.drawable.ic_live_starting_soon),
-            contentDescription = stringResource(if (cover == c) R.string.cover_turn_off else R.string.cover_turn_on, title),
-            checked = cover == c,
-            onClick = { onCover(c) },
-        )
-    }
+internal fun coverDescription(c: StreamCover, on: Boolean): String =
+    stringResource(if (on) R.string.cover_turn_off else R.string.cover_turn_on, coverTitle(c))
+
+/** The rail's Privacy screen: a tap turns it on (also from Starting soon, which sits in the drawer), the next one off. */
+@Composable
+internal fun PrivacyButton(cover: StreamCover, onCover: (StreamCover) -> Unit, modifier: Modifier = Modifier) {
+    val on = cover == StreamCover.Privacy
+    OverlayButton(
+        icon = ImageVector.vectorResource(R.drawable.ic_live_privacy),
+        contentDescription = coverDescription(StreamCover.Privacy, on),
+        checked = on,
+        onClick = { onCover(StreamCover.Privacy) },
+        modifier = modifier,
+    )
 }
 
 /** The privacy hold's state for the cover pill (SWIRL-51); null: nothing to say (privacy off). */

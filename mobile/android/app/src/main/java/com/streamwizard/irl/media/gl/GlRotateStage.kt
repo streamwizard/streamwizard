@@ -92,6 +92,9 @@ class GlRotateStage(
     /** What viewers see instead of the camera (SWIRL-379): read at every frame, never copied. Set before the first frame. */
     @Volatile var coverSource: () -> StreamCover = { StreamCover.None }
 
+    /** The seconds before a photo, drawn into the stream only (the live view shows its own); 0: none, [VIEWER_FLASH]: its flash. Read at every frame. */
+    @Volatile var countdownSource: () -> Int = { 0 }
+
     /** SWIRL-65: false while the layout canvas draws every overlay itself: the preview leaves the page out, the stream keeps it. */
     @Volatile var overlayInPreview: () -> Boolean = { true }
 
@@ -137,6 +140,10 @@ class GlRotateStage(
 
     /** The cover's card (SWIRL-379); GL thread only. */
     private val coverSlot = GlCoverSlot(handler)
+    private val countdownSlot = GlCountdownSlot(handler)
+
+    /** Photos of the cameras alone. */
+    internal val photos = GlPhotoSlot()
 
     /** Where the camera renders; a new one after each [newInput]. */
     @Volatile
@@ -290,9 +297,11 @@ class GlRotateStage(
                 darkChecksLeft = 0
                 if (darkDropped > 0) Log.i(TAG, "first picture of the camera after $darkDropped black frames (dropped)")
             }
+            if (shown == StreamCover.None) photos.read(viewport)
             // After the black check, which must never read the page; so the first camera picture has it already.
             val page = overlay?.takeIf { it.ready }
             if (shown == StreamCover.None) page?.let { drawOverlay(it, viewport) }
+            countdownSlot.draw(if (shown == StreamCover.None) countdownSource() else 0, quads, viewport)
             EGLExt.eglPresentationTimeANDROID(display, window, texture2d.timestamp)
             check(EGL14.eglSwapBuffers(display, window)) { "eglSwapBuffers 0x${Integer.toHexString(EGL14.eglGetError())}" }
             PipePowerCounters.add(PipeCount.GL_FRAMES)
@@ -481,6 +490,7 @@ class GlRotateStage(
         releasePip()
         releaseOverlay()
         coverSlot.off()
+        countdownSlot.off()
         preview?.release()
         preview = null
         if (::texture2d.isInitialized) {

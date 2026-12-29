@@ -60,7 +60,7 @@ class LiveCleanModeTest {
 
     private val state = mutableStateOf(previewState(trouble = false))
     private var previewTaps = 0
-    private var settingsTaps = 0
+    private var flips = 0
 
     private fun show(
         touchLock: Boolean = false,
@@ -73,8 +73,8 @@ class LiveCleanModeTest {
                 state = state.value,
                 health = PhoneHealth(64, 38.0),
                 zoom = "1.0x",
-                canFlip = true, onFlip = {}, torchSupported = true, torchOn = false, onToggleTorch = {},
-                onGoLive = {}, onStop = {}, onToggleMute = {}, onOpenSettings = { settingsTaps++ },
+                canFlip = true, onFlip = { flips++ }, torchSupported = true, torchOn = false, onToggleTorch = {},
+                onGoLive = {}, onStop = {}, onToggleMute = {}, onOpenSettings = {},
                 overlay = overlay,
                 touchLock = touchLock,
                 hideControlsAfterMs = hideMs,
@@ -85,7 +85,7 @@ class LiveCleanModeTest {
         }
     }
 
-    private fun controlsShown() = rule.onAllNodesWithContentDescription("Settings").fetchSemanticsNodes().isNotEmpty()
+    private fun controlsShown() = rule.onAllNodesWithContentDescription("Switch camera").fetchSemanticsNodes().isNotEmpty()
 
     private fun tapMiddle() {
         rule.onRoot().performTouchInput { click(center) }
@@ -112,7 +112,7 @@ class LiveCleanModeTest {
         assertTrue(controlsShown())
         idle(CLEAN_AFTER_MS + 500)
 
-        listOf("No mic: tap to fix", "Settings", "Stop stream, hold to stop").forEach { rule.onNodeWithContentDescription(it).assertDoesNotExist() }
+        listOf("No mic: tap to fix", "Switch camera", "Stop stream, hold to stop").forEach { rule.onNodeWithContentDescription(it).assertDoesNotExist() }
         // The links plate, the mic meter and the battery stay (SWIRL-376); the links plate opens nothing then.
         rule.onAllNodes(hasContentDescription("of 3 bars", substring = true)).assertCountEquals(2)
         rule.onNode(SemanticsMatcher("opens link details") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Link details" }).assertDoesNotExist()
@@ -246,19 +246,19 @@ class LiveCleanModeTest {
     @Test
     fun `a second finger on a hidden button while waking presses nothing`() {
         show()
-        val settings = rule.onNodeWithContentDescription("Settings").fetchSemanticsNode().boundsInRoot.center
+        val flip = rule.onNodeWithContentDescription("Switch camera").fetchSemanticsNode().boundsInRoot.center
         idle(CLEAN_AFTER_MS + 500)
         assertTrue(cleanOn())
         rule.onRoot().performTouchInput { down(0, center) }
         rule.waitForIdle()
-        rule.onRoot().performTouchInput { down(1, settings) }
+        rule.onRoot().performTouchInput { down(1, flip) }
         rule.waitForIdle()
         rule.onRoot().performTouchInput {
             up(1)
             up(0)
         }
         rule.waitForIdle()
-        assertEquals(0, settingsTaps)
+        assertEquals(0, flips)
         assertEquals(0, previewTaps)
         assertTrue(controlsShown())
     }

@@ -23,6 +23,7 @@ class SwirlApplication : Application(), SingletonImageLoader.Factory {
         ComposeUiFlags.isAdaptiveRefreshRateEnabled = false
         CrashReporting.init(this)
         container = AppContainer(this)
+        container.photoOutbox
         // SWIRL-511: debug field-test files (traces, location log, test recordings) are kept 7 days.
         thread(name = "swirl-file-retention", isDaemon = true) {
             // Camera test recordings made before SWIRL-511 sit in external app storage (USB-readable).

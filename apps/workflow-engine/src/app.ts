@@ -4,6 +4,7 @@ import { openViewerQueue } from "@repo/commands/queue";
 import { Hono } from "hono";
 import { OVERLAY_LIVE_STATE_EVENT, type OverlayLiveOp, type OverlayLiveOpResult } from "@repo/schemas/overlay-live";
 import { WORKFLOW_OVERLAY_EVENT, type WorkflowOverlayCommand } from "@repo/schemas/workflow-overlay";
+import { WORKFLOW_PHONE_EVENT, type WorkflowPhoneCommand } from "@repo/schemas/workflow-phone";
 import { sendObsCommands } from "@repo/obs-command";
 import { serviceAuthHeader } from "@repo/service-token";
 import { reportError } from "@repo/sentry";
@@ -25,7 +26,7 @@ import { pruneWorkflowRevisions, switchOffWorkflowsOverLimit } from "@repo/supab
 import { failOrphanedWorkflowRuns, finishWorkflowRun, hasNoWorkflowRunSteps, logWorkflowRunStep, purgeExpiredWorkflowRuns, startWorkflowRun } from "@repo/supabase/queries/workflows/runs";
 import { TwitchApi } from "@repo/twitch-api";
 import { TtlCache } from "@repo/ttl-cache";
-import { broadcastToUser, pushToUser } from "@repo/ws-client";
+import { type BroadcastResult, broadcastToUser, pushToUser } from "@repo/ws-client";
 import { WORKFLOW_MESSAGE_TYPES, type WorkflowRunMessage } from "@repo/workflows/messages";
 import { type EventJob, QUEUES, RUN_ID_NAMESPACE } from "@repo/workflows/queues";
 import { env } from "@/lib/env";
@@ -62,6 +63,12 @@ import { getHandler } from "@/modules/steps/registry";
 import type { OverlayDelivery, StepServices } from "@/modules/steps/types";
 import { createStateServices } from "@/modules/state/services";
 import { answerDiscordCommand, executeDiscordWebhook } from "@repo/discord-api";
+
+/** What came of a push to an overlay or a phone. An older ws-server doesn't say whether anybody got it. */
+function deliveryOf(result: BroadcastResult): OverlayDelivery {
+  if (!result.ok) return "unavailable";
+  return result.delivered === false ? "not_open" : "delivered";
+}
 
 /**
  * Wires the engine without starting anything: queues, the intake, steps and
@@ -116,10 +123,12 @@ export function createApp() {
     dropTimeout: async (jobId) => void (await queues.steps.remove(jobId)),
   };
 
+  const linkOn = (cdn: string | undefined, key: string) => (cdn ? `${cdn.replace(/\/$/, "")}/${key}` : null);
+
   const checkedDefinition = createCheckedDefinitions({
     revision: (id, version) => cache.definition(id, version),
     limits: (userId) => limits.forUser(userId),
-    mediaPrefix: (userId) => (env.ASSET_CDN_URL ? `${env.ASSET_CDN_URL.replace(/\/$/, "")}/assets/${userId}/` : undefined),
+    mediaPrefix: (userId) => linkOn(env.ASSET_CDN_URL, `assets/${userId}/`) ?? undefined,
   });
 
   // Every run's progress goes to the streamer's room: the builder lights its
@@ -151,10 +160,10 @@ export function createApp() {
   });
 
   async function sendToOverlay(userId: string, sceneId: string, command: WorkflowOverlayCommand): Promise<OverlayDelivery> {
-    const result = await broadcastToUser(userId, WORKFLOW_OVERLAY_EVENT, command, { ...ws, sceneId });
-    if (!result.ok) return "unavailable";
-    return result.delivered === false ? "not_open" : "delivered";
+    return deliveryOf(await broadcastToUser(userId, WORKFLOW_OVERLAY_EVENT, command, { ...ws, sceneId }));
   }
+
+  const sendToPhone = async (userId: string, command: WorkflowPhoneCommand): Promise<OverlayDelivery> => deliveryOf(await broadcastToUser(userId, WORKFLOW_PHONE_EVENT, command, ws));
 
   // The database holds the change; the message only tells overlays that are
   // open now. One that isn't reads it when it opens.
@@ -184,6 +193,7 @@ export function createApp() {
       send: sendToOverlay,
       change: changeElement,
     },
+    phone: sendToPhone,
     state: createStateServices(supabase, env.WS_SERVER_URL),
     editCommands: createEditCommands(supabase, commandsChanged),
     quotes: {
@@ -220,6 +230,7 @@ export function createApp() {
     workflow: (id) => cache.workflow(id),
     definition: checkedDefinition,
     handler: getHandler,
+    mediaUrl: (key) => linkOn(env.ASSET_CDN_URL ?? env.NEXT_PUBLIC_CDN_URL, key),
     stepResults,
     waits: {
       idFor: (runId, seq) => Bun.randomUUIDv5(`wait:${runId}:${seq}`, RUN_ID_NAMESPACE),

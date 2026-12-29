@@ -1,4 +1,5 @@
 import { snowflakeSchema } from "@repo/schemas/ids";
+import { PHONE_PHOTO_PROBLEMS } from "@repo/schemas/workflow-phone";
 import { z } from "zod";
 import { CooldownSchema } from "../audience/schema";
 
@@ -310,10 +311,24 @@ export const QueueTurnEventSchema = envelope(
   }),
 );
 
+/** The streamer pressed a button in the phone app. Aimed at one workflow: the one the button belongs to. */
+export const ButtonPressedEventSchema = envelope("button.pressed", z.object({ workflowId: z.string(), name: z.string().max(200) }));
+
+/** The photo a "Take a photo" step waits for (its wait's id) is in the streamer's media, or why there is none. Starts no workflow. */
+export const PhonePhotoEventSchema = envelope(
+  "phone.photo",
+  z.object({
+    photoId: z.string(),
+    /** Where the picture is in the media storage (@repo/storage/asset-key), or null. */
+    key: z.string().max(900).nullable(),
+    problem: z.enum([...PHONE_PHOTO_PROBLEMS, "no_room"]).nullable(),
+  }),
+);
+
 /** The provider an event type comes from, for the trigger index (workflow_triggers.provider). */
 export function eventProvider(type: NeutralEventType): Provider {
   if (type.startsWith("discord.")) return "discord";
-  return ["schedule.", "camera.", "command.", "queue."].some((start) => type.startsWith(start)) ? "streamwizard" : "twitch";
+  return ["schedule.", "camera.", "command.", "queue.", "button.", "phone."].some((start) => type.startsWith(start)) ? "streamwizard" : "twitch";
 }
 
 /** A chat message's "!command" (first word, when it starts with "!") and the text after it. */
@@ -352,6 +367,8 @@ export const NeutralEventSchema = z.discriminatedUnion("type", [
   DiscordAccountLinkedEventSchema,
   CommandUsedEventSchema,
   QueueTurnEventSchema,
+  ButtonPressedEventSchema,
+  PhonePhotoEventSchema,
 ]);
 
 export type NeutralEvent = z.infer<typeof NeutralEventSchema>;

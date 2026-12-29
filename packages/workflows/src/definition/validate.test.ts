@@ -221,6 +221,24 @@ describe("validateDefinition", () => {
     expect(codes(def, { maxSteps: 20 })).not.toContain("foreign_media");
   });
 
+  test("a photo of the stream may be the picture of a Discord message, any other value may not", () => {
+    const def = raidWelcome();
+    const limits = { maxSteps: 20, mediaPrefix: "https://cdn.example/assets/user-1/" };
+    const photo = def.nodes[1] as { type: string; config: unknown };
+    photo.type = "phone.snapshot";
+    photo.config = {};
+    for (const edge of def.edges as { kind: string }[]) edge.kind = { yes: "path:done", no: "path:missing" }[edge.kind] ?? edge.kind;
+    const post = def.nodes[2] as { type: string; config: unknown };
+    post.type = "discord.webhook_post";
+    const picture = (imageUrl: string) => ({ webhookUrl: `https://discord.com/api/webhooks/123456789012345678/${"t".repeat(68)}`, embed: { imageUrl, fields: [] } });
+    post.config = picture("{{ steps.c.url }}");
+    expect(codes(def, limits)).toEqual([]);
+    for (const other of ["{{ event.from.name }}", "https://evil.example/{{ steps.c.url }}"]) {
+      post.config = picture(other);
+      expect(codes(def, limits)).toContain("foreign_media");
+    }
+  });
+
   test("sounds and videos must come from the owner's own media too", () => {
     const def = raidWelcome();
     const prefix = "https://cdn.example/assets/user-1/";

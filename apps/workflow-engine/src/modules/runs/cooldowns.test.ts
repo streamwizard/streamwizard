@@ -40,6 +40,7 @@ async function drive(step: { type: string; config: Record<string, unknown> }, tw
     workflow: async () => ({ id: ID, user_id: ID, enabled: true, current_version: 1 }),
     definition: async () => ({ ok: true, definition }),
     handler: getHandler,
+    mediaUrl: () => null,
     maxSteps: async () => 20,
     waits: { idFor: () => "", create: async () => {}, keepJob: async () => {}, claimTimeout: async () => true, linkedViewer: async () => null },
     stepResults: { get: async () => null, save: async () => {} },

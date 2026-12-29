@@ -58,6 +58,16 @@ export async function listOpenWorkflowWaits(
   });
 }
 
+/**
+ * Whose wait this is and whether the run still waits, or null when there is none
+ * for this topic. One that is over is known for another day.
+ */
+export async function getWorkflowWaitUser(client: DBClient, waitId: string, topic: string): Promise<{ userId: string; open: boolean } | null> {
+  const { data, error } = await client.from("workflow_waits").select("user_id, consumed_at, expires_at").eq("id", waitId).eq("topic", topic).maybeSingle();
+  if (error) throw new Error(`Couldn't load workflow wait: ${error.message}`);
+  return data && { userId: data.user_id, open: data.consumed_at === null && Date.parse(data.expires_at) > Date.now() };
+}
+
 /** Closes a wait. True for the one caller that closed it, false when it was closed already. */
 export async function consumeWorkflowWait(client: DBClient, waitId: string): Promise<boolean> {
   const { data, error } = await client

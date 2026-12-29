@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Workflows can start with a button in the StreamWizard Live phone app: pick "I press a button", choose a picture and color, and it shows in the drawer of the live view
+- Workflows can do things on your phone in the StreamWizard Live app: show you a message, read text out loud, buzz or beep, mute the microphone, hide the camera, switch or zoom the camera, use two cameras and work the flashlight
+- Workflows can take a photo with your phone while you are live, with a countdown if you want one. It goes to your media, and the next steps can use it, like a Discord message
 - Demo mode: fire fake events at any widget from the overlay or widget editor, including looping simulators for a moving GPS track and a chat feed. Widgets no longer need their own demo mode.
 - Twitch OAuth configured for local development
 

@@ -1,5 +1,6 @@
 import { OVERLAY_ITEMS_ADDED_EVENT, OVERLAY_LIVE_STATE_EVENT } from "../overlay-live";
 import { WORKFLOW_OVERLAY_EVENT } from "../workflow-overlay";
+import { WORKFLOW_PHONE_EVENT } from "../workflow-phone";
 import { LABEL_EVENT_TYPES } from "./stream-labels";
 
 /**
@@ -121,6 +122,8 @@ export const EVENTS_A_CUSTOM_WIDGET_NAMES = [
   // Between the ingest_stats of every second, for the auto switcher.
   "streamwizard.ingest_stats_now",
   "workflow.run",
+  // Messages for the streamer's eyes only. An overlay that got them would also count as a phone that listens.
+  WORKFLOW_PHONE_EVENT,
 ] as const;
 
 /** What one overlay gets: only these events, or all but these. */

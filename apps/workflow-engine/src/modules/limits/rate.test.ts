@@ -29,11 +29,13 @@ describe("rate limits", () => {
     };
     expect(await used("chat")).toBe(30);
     expect(await used("discord")).toBe(30);
+    expect(await used("buttons")).toBe(30);
     expect(await used("events")).toBe(30);
 
     const budgets = (types: NeutralEventType[]) => types.map((type) => runBudget(triggersForEvent(type)[0]!.sample));
     expect(budgets(["stream.chat_message", "stream.automod_hold", "command.used"])).toEqual(["chat", "chat", "chat"]);
     expect(budgets(["stream.raid", "stream.subscribe", "stream.redemption"])).toEqual(["events", "events", "events"]);
+    expect(budgets(["button.pressed"])).toEqual(["buttons"]);
     expect(budgets(["discord.command_used", "discord.button_clicked", "discord.member_joined"])).toEqual(["discord", "discord", "discord"]);
     if (commandUsed.sample.type !== "command.used") throw new Error("expected a command");
     expect(runBudget({ ...commandUsed.sample, data: { ...commandUsed.sample.data, platform: "discord" } })).toBe("discord");

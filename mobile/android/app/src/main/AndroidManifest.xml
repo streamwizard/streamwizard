@@ -52,6 +52,13 @@
         android:name="android.hardware.wifi.direct"
         android:required="false" />
 
+    <!-- Reading a workflow's text out loud: from Android 11 the voice is only found when asked for here. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
     <!-- No backup or device-to-device transfer: the encrypted session is bound to this
          device's Keystore key and must not leave the app. -->
     <application

@@ -1,7 +1,7 @@
 import { fitsTrigger, getStep, productsFor, triggerNeeded } from "../catalog/registry";
 import { type FieldInput, STEP_PRODUCTS, type StepDef, type TriggerDef, visibleFields } from "../catalog/types";
 import { conditionFields, conditionLeaves, type Condition, isFinishedCheck } from "../conditions/evaluate";
-import { templatePaths } from "../variables/resolve";
+import { onlyValuePath, templatePaths } from "../variables/resolve";
 import { discordProblems } from "./discord-checks";
 import { isStatePath } from "../variables/state-paths";
 import { branchesOf, isBranching, isCountedStep } from "./graph";
@@ -309,9 +309,11 @@ export function validateDefinition(raw: unknown, limits: ValidationLimits): Vali
 
   if (limits.mediaPrefix !== undefined) {
     const prefix = limits.mediaPrefix;
+    // Their own file, or a photo an earlier step made: that lands in their media too.
+    const isOwn = (url: string) => url.startsWith(prefix) || variables.get(onlyValuePath(url) ?? "")?.picture === true;
     for (const node of nodes) {
       const step = steps.get(node.id);
-      if (step && mediaLinks(step, node.config).some((url) => !url.startsWith(prefix))) {
+      if (step && mediaLinks(step, node.config).some((url) => !isOwn(url))) {
         issues.push({ code: "foreign_media", message: "Pick this step's file again from your media.", nodeId: node.id });
       }
     }

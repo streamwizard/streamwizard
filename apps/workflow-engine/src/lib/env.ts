@@ -46,6 +46,8 @@ const schema = z.object({
   // The media CDN (R2) the dashboard's media library serves from. Set: a
   // workflow's pictures must be the owner's own files there, or it won't run.
   ASSET_CDN_URL: z.url({ protocol: /^https$/ }).optional(),
+  // The older name, as the dashboard falls back to: only for the link of a photo of the stream.
+  NEXT_PUBLIC_CDN_URL: z.url().optional(),
 
   // Jobs one worker process runs at once, per queue.
   WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(200).default(20),

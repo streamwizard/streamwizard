@@ -154,8 +154,9 @@ class LiveTouchLockTest {
     }
 
     @Test
-    fun `the rail's Lock screen button locks by hand, a 1 s hold does not unlock, 1_2 s does`() {
+    fun `the drawer's Lock screen button locks by hand, a 1 s hold does not unlock, 1_2 s does`() {
         live.show(touchLock = false)
+        rule.onNodeWithContentDescription("More buttons").performClick()
         rule.onNodeWithContentDescription("Lock screen").performScrollTo().performClick()
         live.unlockControl().assertExists()
         rule.onNodeWithContentDescription("Lock screen").assertDoesNotExist()
@@ -181,6 +182,7 @@ class LiveTouchLockTest {
         live.state.value = live.state.value.let { it.copy(stream = it.stream.copy(phase = StreamPhase.IDLE, streamingSinceUs = null)) }
         live.show()
         live.unlockControl().assertDoesNotExist()
+        rule.onNodeWithContentDescription("More buttons").performClick()
         rule.onNodeWithContentDescription("Lock screen").performScrollTo().performClick()
         live.unlockControl().assertExists()
         live.unlockByAction()
@@ -196,6 +198,7 @@ class LiveTouchLockTest {
     fun `the hand lock ends with the stream and survives process death`() {
         val restoration = StateRestorationTester(rule)
         live.show(touchLock = false, restoration = restoration)
+        rule.onNodeWithContentDescription("More buttons").performClick()
         rule.onNodeWithContentDescription("Lock screen").performScrollTo().performClick()
         live.unlockControl().assertExists()
         restoration.emulateSavedInstanceStateRestore()
@@ -211,6 +214,7 @@ class LiveTouchLockTest {
         live.state.value = live.state.value.let { it.copy(stream = it.stream.copy(phase = StreamPhase.IDLE, streamingSinceUs = null)) }
         val restoration = StateRestorationTester(rule)
         live.show(touchLock = false, restoration = restoration)
+        rule.onNodeWithContentDescription("More buttons").performClick()
         rule.onNodeWithContentDescription("Lock screen").performScrollTo().performClick()
         restoration.emulateSavedInstanceStateRestore()
         live.unlockControl().assertExists()
@@ -227,7 +231,7 @@ class LiveTouchLockTest {
     @Test
     fun `the locked live view hides the controls and keeps the plates`() {
         live.show()
-        val hidden = listOf("Stop stream, hold to stop", "Turn torch on", "Settings")
+        val hidden = listOf("Stop stream, hold to stop", "Switch camera", "More buttons")
         hidden.forEach { rule.onNodeWithContentDescription(it).assertDoesNotExist() }
         rule.onNodeWithText("mic meter").assertDoesNotExist()
         rule.onNodeWithText("1:24:07").assertExists() // status plate

@@ -29,6 +29,8 @@ export type WorkflowVariable = {
   namesPerson?: true;
   /** Names something of the streamer's own account (OutputDef.ownAccount). */
   ownAccount?: true;
+  /** A link to a picture in the streamer's own media (OutputDef.picture). */
+  picture?: true;
   /** Left out of the value pickers, still valid where it's used (OutputDef.hidden). */
   hidden?: boolean;
   /** Text a viewer typed, which may be a number (OutputDef.typed). */
@@ -85,6 +87,7 @@ export function listVariables(def: WorkflowDefinition, values?: KnownValues): Wo
         ...(output.discordMessage ? { discordMessage: output.discordMessage } : {}),
         ...(output.namesPerson ? { namesPerson: output.namesPerson } : {}),
         ...(output.ownAccount ? { ownAccount: output.ownAccount } : {}),
+        ...(output.picture ? { picture: output.picture } : {}),
         ...(output.hidden ? { hidden: true } : {}),
         ...(output.typed ? { typed: true } : {}),
         ...(output.options ? { options: output.options } : {}),

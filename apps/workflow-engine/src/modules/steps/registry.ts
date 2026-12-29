@@ -38,6 +38,17 @@ import { viewerGetHandler, viewerRemoveHandler, viewerTopHandler, viewerUpdateHa
 import { timerSwitchHandler } from "./timer/timer";
 import { queueEmptyHandler, queueNextHandler, queueOpenHandler } from "./queue/queue";
 import { quoteGetHandler, quoteRemoveHandler, quoteSaveHandler } from "./quote/quote";
+import {
+  phoneAlertHandler,
+  phoneCameraHandler,
+  phoneCoverHandler,
+  phoneFlashlightHandler,
+  phoneMicrophoneHandler,
+  phoneSayHandler,
+  phoneSecondCameraHandler,
+  phoneShowMessageHandler,
+  phoneZoomHandler,
+} from "./phone/phone";
 import type { BoundHandler } from "./types";
 
 /**
@@ -135,12 +146,21 @@ const HANDLERS: readonly BoundHandler[] = [
   controlTimerHandler,
   switchSceneHandler,
   setSourceHandler,
+  phoneShowMessageHandler,
+  phoneSayHandler,
+  phoneAlertHandler,
+  phoneFlashlightHandler,
+  phoneCameraHandler,
+  phoneZoomHandler,
+  phoneMicrophoneHandler,
+  phoneCoverHandler,
+  phoneSecondCameraHandler,
 ];
 
 const BY_TYPE = new Map(HANDLERS.map((h) => [h.type, h]));
 
 /** Step types the executor runs without a handler. */
-export const BUILT_IN_STEPS = ["flow.condition", "flow.wait", "flow.wait_for", "flow.end"] as const;
+export const BUILT_IN_STEPS = ["flow.condition", "flow.wait", "flow.wait_for", "flow.end", "phone.snapshot"] as const;
 
 export function getHandler(type: string): BoundHandler | undefined {
   return BY_TYPE.get(type);

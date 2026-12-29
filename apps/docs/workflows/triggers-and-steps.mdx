@@ -15,6 +15,7 @@ the Discord bot, which is invite only, except **Post to Discord**. **Camera** an
 | Group | Examples |
 |-------|----------|
 | **Time** | **On a schedule**, on the days and time you pick, in your timezone |
+| **Phone buttons** | **I press a button**, a button in the StreamWizard Live app that only you can press |
 | **Commands** | **Someone uses my command**. See [chat commands](/workflows/chat-commands) |
 | **Twitch** | **Someone raids me**, **Someone follows me**, **Someone subscribes**, **Someone cheers bits**, **A hype train starts**, **I go live**, **Someone redeems a reward**, **AutoMod holds a message** |
 | **Discord** | **Someone joins my Discord**, **Someone boosts my server**, **Someone gets a role**, **Someone presses a button** |
@@ -99,6 +100,32 @@ These show things in your overlay.
 
 **Switch scene** and **Show or hide a source**. Type the names exactly as they
 are in Cloud OBS.
+
+### My phone
+
+For the StreamWizard Live app. Your phone does these while its live view is open or
+while it streams. Otherwise the step is skipped.
+
+| Part | Steps |
+|------|-------|
+| Only for you | **Show a message on my phone**, **Read text out loud on my phone**, **Buzz or beep my phone** |
+| Your stream | **Mute my phone's mic**, **Hide my phone's camera**, **Switch my phone's camera**, **Zoom my phone's camera**, **Show two cameras**, **Use my phone's flashlight** |
+| A photo | **Take a photo of my stream** |
+
+Viewers can hear a text that is read out loud, or a beep, through your microphone.
+Wear earbuds to keep it to yourself.
+
+The microphone, camera, zoom and flashlight can go back by themselves after a while.
+If you change one yourself before that, your choice stays.
+
+A workflow can turn your privacy screen on, but never off. It also can't unmute you
+while that screen is on.
+
+**Take a photo of my stream** needs your phone to be live. It can count down first, and
+you choose who sees the numbers. Browser sources and the numbers are never in the photo.
+The photo goes to your media, and the next steps can use it, like a Discord message.
+Your stream comes first, so on a bad connection the photo takes longer. After a minute
+the workflow goes on with **No photo**. If the photo still comes, you find it in your media.
 
 ### Saved values
 

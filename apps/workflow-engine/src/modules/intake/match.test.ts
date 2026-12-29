@@ -1,3 +1,4 @@
+import { buttonPressed } from "@repo/workflows/catalog/button";
 import { describe, expect, test } from "bun:test";
 import { twitchChatMessage, twitchRaid, twitchRedemption, twitchSubscribe } from "@repo/workflows/catalog/twitch";
 import { discordButtonClicked, discordCommandUsed, discordMemberJoined, discordRoleGained } from "@repo/workflows/catalog/discord-triggers";
@@ -44,6 +45,13 @@ describe("triggerMatches", () => {
     expect([triggerMatches(trigger("w1"), event), triggerMatches(trigger("w2"), event)]).toEqual([true, false]);
     expect(triggerMatches(trigger("w1", { filter: { field: "event.platform", op: "eq", value: "discord" } }), event)).toBe(false);
     expect(usageRules(trigger("w1"), event)).toBeNull();
+  });
+
+  test("a button starts only its own workflow", () => {
+    const pressed = buttonPressed.sample as NeutralEventOf<"button.pressed">;
+    const event = { ...pressed, data: { ...pressed.data, workflowId: "w1" } };
+    const trigger = (workflow_id: string) => ({ workflow_id, trigger_type: "button.pressed", config: { name: "Hype" } });
+    expect([triggerMatches(trigger("w1"), event), triggerMatches(trigger("w2"), event)]).toEqual([true, false]);
   });
 
   test("a reward id must match", () => {

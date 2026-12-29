@@ -36,7 +36,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val OnLive = Color(0xFF0A0A0A)
+internal val OnLive = Color(0xFF0A0A0A)
 
 /** The "LIVE" pill: wizard purple, never red. Before live the live view shows it grey as "OFFLINE". */
 @Composable
