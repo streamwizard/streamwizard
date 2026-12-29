@@ -16,6 +16,7 @@ import { useBuilderOptions } from "../builder-options";
 import { useBuilderStatus } from "../builder-status";
 import { removeStepWithUndo } from "../remove-step";
 import { CommandUsageNote } from "./command-usage-note";
+import { ForAnnouncementChannel } from "./discord-pickers";
 import { FieldInput } from "./field-input";
 import { IfFailsField } from "./if-fails-field";
 import { StartedByCommands } from "./started-by-commands";
@@ -60,7 +61,7 @@ export function SettingsPanel() {
     // An empty number box shows what it counts as.
     const fitting = fieldFor(field, updateKind(node, definition, values), config[field.key]);
     const drawn = typeof fallback === "number" && !field.placeholder ? { ...fitting, placeholder: String(fallback) } : fitting;
-    return (
+    const drawnField = (
       <div key={field.key} className="space-y-1.5">
         <Label id={`${id}-label`} htmlFor={id} data-record="true">
           {field.label}
@@ -90,6 +91,12 @@ export function SettingsPanel() {
           </p>
         ))}
       </div>
+    );
+    if (!field.inAnnouncementsOnly) return drawnField;
+    return (
+      <ForAnnouncementChannel key={field.key} channelId={config[field.inAnnouncementsOnly]}>
+        {drawnField}
+      </ForAnnouncementChannel>
     );
   };
 

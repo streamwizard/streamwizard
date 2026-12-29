@@ -72,7 +72,7 @@ function send(row: DiscordClipPost, rule: DiscordClipRule, clip: ClipToPost): Pr
     streamer: clip.broadcaster_name,
     text: rule.text,
   });
-  return sendClaimedPost(claimed(row), message, rowOf(row));
+  return sendClaimedPost({ ...claimed(row), sendToFollowers: rule.send_to_followers }, message, rowOf(row));
 }
 
 /** A post that didn't get through before, or whose sender stopped halfway. */

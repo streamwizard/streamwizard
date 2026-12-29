@@ -66,6 +66,7 @@ const rule = (values: Partial<DiscordClipRule> = {}): DiscordClipRule => ({
   scope: "all",
   folder_id: null,
   min_views: 0,
+  send_to_followers: false,
   text: "",
   post_from: new Date(ago(30 * DAY)).toISOString(),
   created_at: new Date(ago(30 * DAY)).toISOString(),

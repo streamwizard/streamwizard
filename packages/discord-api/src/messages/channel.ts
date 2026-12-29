@@ -1,4 +1,4 @@
-import { DiscordErrorCode, DiscordRefusedError } from "../errors";
+import { DiscordErrorCode, DiscordNotFoundError, DiscordRateLimitError, DiscordRefusedError } from "../errors";
 import { discordRequest, nullOn } from "../lib/request";
 import { route } from "../lib/route";
 import type { DiscordMessageBody, DiscordMessagePayload } from "./payload";
@@ -43,6 +43,32 @@ export async function deleteDiscordChannelMessage(channelId: string, messageId: 
     reason,
     failed: `Couldn't delete message ${messageId} in channel ${channelId}`,
   }).catch(nullOn(DiscordErrorCode.UnknownMessage));
+}
+
+/** What Discord says no with when there is nobody to send it to, or no message any more. */
+const CANT_PUBLISH: readonly number[] = [DiscordErrorCode.WrongChannelType, DiscordErrorCode.UnknownMessage];
+
+/**
+ * Publishes a message the bot posted in an announcement channel: the servers
+ * that follow the channel get it too. One that was published before counts as
+ * done, so this is safe to repeat. False when Discord doesn't do it: about 10
+ * an hour go through per channel, and only in an announcement channel. The
+ * message is in its own channel either way, so nobody has to try again.
+ */
+export async function publishToFollowers(channelId: string, messageId: string): Promise<boolean> {
+  try {
+    await discordRequest<unknown>(route`/channels/${channelId}/messages/${messageId}/crosspost`, {
+      method: "POST",
+      failed: `Couldn't publish message ${messageId} in channel ${channelId}`,
+    });
+    return true;
+  } catch (error) {
+    if (error instanceof DiscordRateLimitError) return false;
+    if (!(error instanceof DiscordRefusedError || error instanceof DiscordNotFoundError)) throw error;
+    if (error.code === DiscordErrorCode.AlreadyPublished) return true;
+    if (CANT_PUBLISH.includes(error.code)) return false;
+    throw error;
+  }
 }
 
 /**

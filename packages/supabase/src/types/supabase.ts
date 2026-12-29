@@ -2228,6 +2228,7 @@ export type Database = {
           on_end: string
           ping: string | null
           post_from: string
+          send_to_followers: boolean
           text: string
           updated_at: string
         }
@@ -2245,6 +2246,7 @@ export type Database = {
           on_end?: string
           ping?: string | null
           post_from?: string
+          send_to_followers?: boolean
           text?: string
           updated_at?: string
         }
@@ -2262,6 +2264,7 @@ export type Database = {
           on_end?: string
           ping?: string | null
           post_from?: string
+          send_to_followers?: boolean
           text?: string
           updated_at?: string
         }
@@ -2659,6 +2662,7 @@ export type Database = {
           name: string
           published: Json | null
           published_at: string | null
+          send_to_followers: boolean
           updated_at: string
         }
         Insert: {
@@ -2673,6 +2677,7 @@ export type Database = {
           name: string
           published?: Json | null
           published_at?: string | null
+          send_to_followers?: boolean
           updated_at?: string
         }
         Update: {
@@ -2687,6 +2692,7 @@ export type Database = {
           name?: string
           published?: Json | null
           published_at?: string | null
+          send_to_followers?: boolean
           updated_at?: string
         }
         Relationships: []
@@ -2761,6 +2767,7 @@ export type Database = {
           id: string
           min_views: number
           post_from: string
+          send_to_followers: boolean
           scope: string
           text: string
           updated_at: string
@@ -2774,6 +2781,7 @@ export type Database = {
           id?: string
           min_views?: number
           post_from?: string
+          send_to_followers?: boolean
           scope?: string
           text?: string
           updated_at?: string
@@ -2787,6 +2795,7 @@ export type Database = {
           id?: string
           min_views?: number
           post_from?: string
+          send_to_followers?: boolean
           scope?: string
           text?: string
           updated_at?: string

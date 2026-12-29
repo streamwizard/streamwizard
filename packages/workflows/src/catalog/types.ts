@@ -105,6 +105,8 @@ export type FieldDef = {
   max?: number;
   /** Shown only while another setting has one of these values ("How much time?" only for adding or taking off). */
   showWhen?: ShowWhen;
+  /** Shown only while the channel picked in this other setting is an announcement channel. The builder decides it: only Discord knows. */
+  inAnnouncementsOnly?: string;
   /** Filled in once the step knows its own outputs, so its text can use them too: the caption of a clip has the clip's title. The handler does that. */
   ownValues?: boolean;
   /** A setting something else took over: shown only in workflows that still have it, so those keep working. */

@@ -31,12 +31,15 @@ export const DiscordErrorCode = {
   MaxDailyCommandCreates: 30034,
   /** 100 events that aren't over yet in one server. */
   MaxScheduledEvents: 30038,
+  AlreadyPublished: 40033,
   ForumPostNeedsTag: 40067,
   CloudflareBlock: 40333,
   MissingAccess: 50001,
   /** The person doesn't take direct messages from the bot. */
   CannotMessageUser: 50007,
   MissingPermissions: 50013,
+  /** Such as publishing in a channel that isn't an announcement channel. */
+  WrongChannelType: 50024,
   /** A message in a thread that Discord closed can't be edited. */
   ThreadIsArchived: 50083,
   ThreadAlreadyExists: 160004,

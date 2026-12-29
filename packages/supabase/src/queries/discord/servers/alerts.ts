@@ -25,11 +25,11 @@ export type DiscordAlertPost = Database["public"]["Tables"]["discord_alert_posts
 
 export type AlertTargetInput = Pick<
   Database["public"]["Tables"]["discord_alert_targets"]["Insert"],
-  "broadcaster_id" | "broadcaster_login" | "broadcaster_name" | "avatar_url" | "is_own" | "enabled" | "channel_id" | "text" | "ping"
+  "broadcaster_id" | "broadcaster_login" | "broadcaster_name" | "avatar_url" | "is_own" | "enabled" | "channel_id" | "text" | "ping" | "send_to_followers"
 > & { on_end?: AlertOnEnd };
 export type AlertOnEnd = "update" | "delete" | "keep";
 /** Everything but whose channel it is. */
-export type AlertTargetPatch = Partial<Pick<AlertTargetInput, "enabled" | "channel_id" | "text" | "ping" | "on_end">>;
+export type AlertTargetPatch = Partial<Pick<AlertTargetInput, "enabled" | "channel_id" | "text" | "ping" | "on_end" | "send_to_followers">>;
 
 /** The owner's own channel first, then the others by name. */
 export async function listAlertTargets(client: DBClient, guildId: string): Promise<DiscordAlertTarget[]> {

@@ -288,6 +288,8 @@ export function previewTryIt(definition: WorkflowDefinition, trigger: TriggerDef
       }
     } else if (acts) {
       const details = step.fields.flatMap((field) => {
+        // A test is never sent on to the servers that follow a channel.
+        if (field.inAnnouncementsOnly) return [];
         const value = isFieldShown(field, config, step) ? fieldText(field, config[field.key], scope, event) : null;
         return value === null ? [] : [{ label: field.label, value }];
       });

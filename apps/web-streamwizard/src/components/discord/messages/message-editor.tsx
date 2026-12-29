@@ -6,6 +6,7 @@ import { Card, Input } from "@repo/ui";
 import { SettingRow } from "@repo/ui/components/discord/setting-row";
 import { saveDiscordMessage } from "@/actions/discord/messages";
 import { ChannelPicker } from "@/components/discord/parts/channel-picker";
+import { FollowersSwitch } from "@/components/discord/parts/followers-switch";
 import { SettingsFormFrame } from "@/components/discord/parts/settings-form-frame";
 import { MESSAGE_NAME_MAX, messageVariables } from "@/lib/discord/messages/design";
 import type { MessageSummary } from "@/lib/discord/messages/view";
@@ -18,6 +19,7 @@ import { useMessageForm, whyNotPost } from "./use-message-form";
 interface MessageDraft {
   name: string;
   channelId: string | null;
+  sendToFollowers: boolean;
   message: BuiltMessage;
 }
 
@@ -77,6 +79,14 @@ export function MessageEditor({ guildId, summary, saved, posted, serverName, ser
                 <RefusalNote refused={refused} field="channel" />
               </div>
             </SettingRow>
+            <FollowersSwitch
+              id="message-followers"
+              channelId={draft.channelId}
+              checked={draft.sendToFollowers}
+              disabled={pending}
+              hint="They get it the first time you post it, not when you update it or when it goes out by itself."
+              onChange={(sendToFollowers) => change({ sendToFollowers })}
+            />
           </div>
         </div>
         <div className="space-y-3">

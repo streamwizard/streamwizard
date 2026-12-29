@@ -78,6 +78,29 @@ describe("a post", () => {
     expect(written).toEqual(["cleared 1 clips rule not_sent"]);
   });
 
+  it("goes to the servers that follow the channel when that is on", async () => {
+    await send();
+    expect(discord.published).toEqual([]);
+    await send({ ...POST, rowId: ["rule", "other"], sendToFollowers: true });
+    expect(discord.published).toEqual(["701"]);
+  });
+
+  it("is sent all the same when Discord publishes nothing more this hour", async () => {
+    discord.rules.hourIsFull = true;
+    expect(await send({ ...POST, sendToFollowers: true })).toBe("sent");
+    expect([row, discord.messages.length, discord.published, written]).toEqual([["sent 700"], 1, [], []]);
+    expect(reported).not.toHaveBeenCalled();
+  });
+
+  it("whose answer got lost is still published once it is found", async () => {
+    discord.answer("c1", ANSWER_LOST);
+    expect(await send({ ...POST, sendToFollowers: true })).toBe("later");
+    discord.answer("c1", null);
+    setSystemTime(minute(10));
+    expect(await send({ ...AGAIN, sendToFollowers: true })).toBe("sent");
+    expect([discord.messages.length, discord.published]).toEqual([1, ["700"]]);
+  });
+
   it("never goes to StreamWizard's own server", async () => {
     await expect(send({ ...POST, guildId: "900" })).rejects.toThrow("StreamWizard's own");
     expect(discord.requests).toEqual([]);

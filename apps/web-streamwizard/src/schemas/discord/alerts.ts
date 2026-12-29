@@ -17,6 +17,8 @@ const alertSettings = {
   ping: z.union([z.enum(["everyone", "here"]), snowflakeSchema]).nullable(),
   /** What happens to the post once the stream is over. */
   onEnd: z.enum(["update", "delete", "keep"]),
+  /** Only counts in an announcement channel. */
+  sendToFollowers: z.boolean(),
 };
 
 /** An alert for a channel that has none here yet, the streamer's own or somebody else's. */

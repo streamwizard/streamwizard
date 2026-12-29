@@ -19,7 +19,13 @@ import { lookAtServer, type ServerLists } from "./discord-lists";
 const NOT_ANSWERING = "Discord didn't answer, so we can't show its channels and roles right now. Try again in a minute.";
 
 function channelChoices({ channels }: ServerLists): ChannelChoice[] {
-  return toChannelOptions(channels, ["text", "announcement"]).map(({ value, label, group }) => ({ id: value, name: label, category: group ?? null }));
+  const announcements = new Set(channels.filter(({ type }) => type === DiscordChannelType.GuildAnnouncement).map(({ id }) => id));
+  return toChannelOptions(channels, ["text", "announcement"]).map(({ value, label, group }) => ({
+    id: value,
+    name: label,
+    category: group ?? null,
+    isAnnouncement: announcements.has(value),
+  }));
 }
 
 /** In Discord's order: first the ones without a category, then category by category. */

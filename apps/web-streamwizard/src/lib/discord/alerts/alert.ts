@@ -15,6 +15,8 @@ export interface AlertDraft {
   text: string;
   ping: AlertPing;
   onEnd: AlertOnEnd;
+  /** Publishes it, when the channel is an announcement channel. */
+  sendToFollowers: boolean;
 }
 
 /** An alert that is saved. */
@@ -27,7 +29,7 @@ export interface SavedAlert {
   problems: string[];
 }
 
-export const NEW_ALERT: AlertDraft = { channelId: null, text: "", ping: null, onEnd: "update" };
+export const NEW_ALERT: AlertDraft = { channelId: null, text: "", ping: null, onEnd: "update", sendToFollowers: false };
 
 const ON_END: readonly AlertOnEnd[] = ["update", "delete", "keep"];
 
@@ -40,6 +42,7 @@ export const toSavedAlert = (target: DiscordAlertTarget, problems: string[]): Sa
     text: target.text,
     ping: target.ping,
     onEnd: ON_END.find((choice) => choice === target.on_end) ?? NEW_ALERT.onEnd,
+    sendToFollowers: target.send_to_followers,
   },
   problems,
 });

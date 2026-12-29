@@ -103,6 +103,10 @@ function world() {
     events: [] as Event[],
     /** The messages whose poll is over. */
     endedPolls: [] as string[],
+    /** The messages that went to the servers that follow their channel. */
+    published: [] as string[],
+    /** Discord publishes nothing more in this hour. */
+    hourIsFull: false,
   };
 }
 
@@ -161,6 +165,11 @@ export function fakeDiscord() {
         // Discord gives the thread the id of its message.
         state.threads.push({ id: partId, parent: id, name: String(body.name), at: partId, body });
         return Response.json({ id: partId, name: body.name, type: 11, parent_id: id });
+      }
+      if (deeper === "crosspost") {
+        if (state.hourIsFull) return Response.json({ message: "slow down", retry_after: 1800 }, { status: 429 });
+        state.published.push(partId);
+        return Response.json({ id: partId });
       }
       if (method === "DELETE") state.messages.splice(state.messages.indexOf(message), 1);
       else message.body = body;

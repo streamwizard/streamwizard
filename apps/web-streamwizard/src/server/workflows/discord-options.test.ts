@@ -117,8 +117,8 @@ test("with an invite but no server yet Discord isn't asked", async () => {
 test("the channels a message can go in come with their category, in Discord's order", async () => {
   const [choices] = await (await loadDiscordOptions("user-1", ["discord_bot"])).choices;
   expect(choices?.channels).toEqual([
-    { id: "3", name: "#news", category: "No category" },
-    { id: "2", name: "#general", category: "Chat" },
+    { id: "3", name: "#news", category: "No category", isAnnouncement: true },
+    { id: "2", name: "#general", category: "Chat", isAnnouncement: false },
   ]);
   expect(choices?.problem).toBeNull();
 });

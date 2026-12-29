@@ -41,13 +41,28 @@ export const discordSendMessage = defineAction({
   label: "Send a Discord message",
   icon: "message-circle",
   help: "The bot posts a message in a channel of your Discord server, with an embed and buttons if you like.",
-  config: z.object({ channelId: DiscordIdOrValueSchema, ...messageShape, ping: DiscordPingSchema }).refine(messageHasContent, { message: EMPTY_MESSAGE }),
+  config: z
+    .object({
+      channelId: DiscordIdOrValueSchema,
+      ...messageShape,
+      ping: DiscordPingSchema,
+      /** Only counts in an announcement channel. */
+      sendToFollowers: z.boolean().default(false),
+    })
+    .refine(messageHasContent, { message: EMPTY_MESSAGE }),
   fields: [
     { key: "channelId", label: "Channel", input: "discord_channel" },
     MESSAGE_FIELDS.text,
     MESSAGE_FIELDS.embed,
     MESSAGE_FIELDS.buttons,
     PING_FIELD,
+    {
+      key: "sendToFollowers",
+      label: "Also send to servers that follow this channel",
+      input: "boolean",
+      inAnnouncementsOnly: "channelId",
+      help: "Discord lets about 10 posts an hour through. The rest are only in your own channel. A test isn't sent to them.",
+    },
   ],
   initialConfig: { text: "", embed: null, buttons: [], ping: "" },
   outputs: MESSAGE_OUTPUTS,

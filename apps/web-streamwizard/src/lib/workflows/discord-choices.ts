@@ -7,6 +7,8 @@ export interface ChannelChoice {
   name: string;
   /** The category it's in. */
   category: string | null;
+  /** Other servers can follow it. */
+  isAnnouncement: boolean;
 }
 
 /** A tag that posts in a forum can have. */

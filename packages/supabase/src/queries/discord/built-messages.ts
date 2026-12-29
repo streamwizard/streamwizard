@@ -49,6 +49,8 @@ export interface BuiltMessageDraftPatch {
   draft: Json;
   draft_channel_id: string | null;
   draft_create_channel: boolean;
+  /** Left out: stays as it is. */
+  send_to_followers?: boolean;
 }
 
 /** web-admin's autosave. Never touches what the bot published. False when the message is gone. */

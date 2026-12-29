@@ -71,7 +71,7 @@ const time = (more: object = {}) =>
   ({ id: TIME, message_id: ID, channel_id: CHANNEL, every_minutes: 1440, timezone: "Europe/Amsterdam", next_run_at: "2100-01-01T19:00:00.000Z", enabled: true, delete_previous: false, ...more }) as never;
 
 const one = { guildId: GUILD, id: ID };
-const saving = (message: BuiltMessage, more: object = {}) => saveDiscordMessage({ ...one, name: "Rules", channelId: CHANNEL, message, ...more });
+const saving = (message: BuiltMessage, more: object = {}) => saveDiscordMessage({ ...one, name: "Rules", channelId: CHANNEL, sendToFollowers: true, message, ...more });
 const refusedText = (answer: Awaited<ReturnType<typeof saving>>) => (answer.success ? `${answer.refused?.field}: ${answer.refused?.text}` : `error: ${answer.error}`);
 
 beforeEach(() => {
@@ -143,7 +143,7 @@ test("every action looks a message up in this server only, and only when the ser
 describe("saving a message", () => {
   test("keeps name, channel and text, and asks Discord nothing about what stayed the same", async () => {
     expect(await saving(RULES, { name: "  House rules " })).toEqual({ success: true, refused: null });
-    expect(save.mock.calls[0]!.slice(1)).toEqual([GUILD, ID, { name: "House rules", draft: RULES, draft_channel_id: CHANNEL, draft_create_channel: false }]);
+    expect(save.mock.calls[0]!.slice(1)).toEqual([GUILD, ID, { name: "House rules", draft: RULES, draft_channel_id: CHANNEL, draft_create_channel: false, send_to_followers: true }]);
     for (const spy of [checkChannel, checkRole, refresh]) expect(spy).not.toHaveBeenCalled();
   });
 

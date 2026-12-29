@@ -1,4 +1,4 @@
-import { DiscordApiError, DiscordRateLimitError, sendDiscordChannelMessage, type DiscordMessageBody } from "@repo/discord-api";
+import { DiscordApiError, DiscordRateLimitError, publishToFollowers, sendDiscordChannelMessage, type DiscordMessageBody } from "@repo/discord-api";
 import { discordNonce } from "@repo/discord-api/nonce";
 import { reportError } from "@repo/sentry";
 import { TtlCache } from "@repo/ttl-cache";
@@ -49,6 +49,8 @@ export interface ClaimedPost extends PostPlace {
   /** A line of this message that no other one has. Needed for one without components. */
   says?: string;
   urgency: Urgency;
+  /** Whether the servers that follow the channel get it too. Only counts in an announcement channel. */
+  sendToFollowers?: boolean;
 }
 
 /** What to write in the row, with the queries of its table. */
@@ -160,6 +162,18 @@ async function handleError(post: ClaimedPost, row: PostRow, error: unknown, isAb
   return outcome;
 }
 
+/** It is in Discord. The row comes first: publishing is extra, and whatever becomes of it the post was sent. */
+async function arrived(post: ClaimedPost, row: PostRow, messageId: string): Promise<"sent"> {
+  await row.sent(messageId);
+  await clearPostingProblems(post);
+  if (post.sendToFollowers && (await takeTurn(post.urgency))) {
+    await publishToFollowers(post.channelId, messageId).catch((error: unknown) =>
+      reportError(error, "discord-servers.publish", { guildId: post.guildId, feature: post.feature }),
+    );
+  }
+  return "sent";
+}
+
 /**
  * Where a claimed post is now. "absent": certainly not in Discord, and the row
  * is still the caller's to send, give back or close. For the rest the row is
@@ -190,9 +204,7 @@ export async function findClaimedPost(post: ClaimedPost, row: PostRow): Promise<
     await row.failed();
     return "failed";
   }
-  await row.sent(found);
-  await clearPostingProblems(post);
-  return "sent";
+  return arrived(post, row, found);
 }
 
 /**
@@ -235,9 +247,7 @@ export async function sendClaimedPost(post: ClaimedPost, message: DiscordMessage
   }
 
   unanswered.delete(pauseKey(post));
-  await row.sent(messageId);
-  await clearPostingProblems(post);
-  return "sent";
+  return arrived(post, row, messageId);
 }
 
 /** For tests. */

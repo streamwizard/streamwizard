@@ -8,9 +8,11 @@ import {
   DiscordUnknownChannelError,
   DiscordUnknownMessageError,
   editDiscordChannelMessage,
+  publishToFollowers,
   sendDiscordChannelMessage,
 } from "@repo/discord-api";
 import { discordDeleteMessage, discordEditMessage, discordSendMessage } from "@repo/workflows/catalog/discord-messages";
+import { reportError } from "@repo/sentry";
 import { stepText } from "../twitch/text";
 import { StepError, type StepResult } from "../types";
 import { defineDiscordHandler } from "./failures";
@@ -56,6 +58,12 @@ export const sendMessageHandler = defineDiscordHandler(
       await discord.recordMessage({ guildId: server.id, channelId: channel.id, messageId: id, workflowId: ctx.workflowId, userId: ctx.userId });
       return id;
     });
+    // A test stays in the streamer's own server. One more try after a crash publishes nothing twice.
+    if (config.sendToFollowers && !ctx.test && channel.type === DiscordChannelType.GuildAnnouncement) {
+      await publishToFollowers(channel.id, messageId).catch((error: unknown) =>
+        reportError(error, "workflows.discord-publish", { workflowId: ctx.workflowId, guildId: server.id }),
+      );
+    }
     return {
       ok: true,
       message: `Posted in #${channel.name}${ping.leftOut ? `, without the ping: ${ping.leftOut}` : ""}`,

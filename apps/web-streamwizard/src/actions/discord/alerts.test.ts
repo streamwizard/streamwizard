@@ -89,7 +89,7 @@ const nothingSaved = () => {
 };
 const errorOf = (answer: { success: boolean; error?: string }) => (answer.success ? null : answer.error);
 
-const settings = { channelId: CHANNEL, text: "Come say hi", ping: null, onEnd: "update" as const };
+const settings = { channelId: CHANNEL, text: "Come say hi", ping: null, onEnd: "update" as const, sendToFollowers: true };
 const added = { guildId: GUILD, broadcasterId: FRIEND, ...settings };
 const saved = { guildId: GUILD, alertId: ALERT, ...settings };
 
@@ -153,6 +153,7 @@ describe("addDiscordAlert", () => {
         text: "Come say hi",
         ping: null,
         on_end: "update",
+        send_to_followers: true,
       },
     ]);
     expect(save.mock.calls.map((args) => args.slice(1))).toEqual([[GUILD, { alerts_enabled: true }]]);
@@ -253,7 +254,7 @@ describe("saveDiscordAlert", () => {
   test("changes the alert of that server, and drops the problems of the old channel", async () => {
     expect(await saveDiscordAlert({ ...saved, channelId: OTHER_CHANNEL, onEnd: "delete" })).toEqual({ success: true });
     expect(get.mock.calls[0]!.slice(1)).toEqual([GUILD, ALERT]);
-    expect(update.mock.calls[0]!.slice(1)).toEqual([GUILD, ALERT, { channel_id: OTHER_CHANNEL, text: "Come say hi", ping: null, on_end: "delete" }]);
+    expect(update.mock.calls[0]!.slice(1)).toEqual([GUILD, ALERT, { channel_id: OTHER_CHANNEL, text: "Come say hi", ping: null, on_end: "delete", send_to_followers: true }]);
     expect(clear.mock.calls[0]![1]).toEqual({ guildId: GUILD, feature: "alerts", subjectId: ALERT });
   });
 
