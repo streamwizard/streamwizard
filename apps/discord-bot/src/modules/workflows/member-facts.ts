@@ -1,4 +1,4 @@
-import { SnowflakeUtil, type APIGuildMember, type Guild, type GuildMember } from "discord.js";
+import { SnowflakeUtil, type APIGuildMember, type APIUser, type Guild, type GuildMember } from "discord.js";
 import type { DiscordMember } from "@repo/workflows/events/types";
 import { nameOf } from "./names";
 
@@ -27,6 +27,9 @@ export const sentMember = (guild: Guild, member: SentMember): DiscordMember => (
   accountCreatedAt: madeAt(member.user.id),
   ...(member.premium_since !== undefined && { isBoosting: member.premium_since !== null }),
 });
+
+/** Somebody who left before the bot came across them: only their account is known. */
+export const goneMember = (user: APIUser): DiscordMember => ({ id: user.id, name: nameOf({ user, nick: null }), accountCreatedAt: madeAt(user.id) });
 
 /** A member as discord.js keeps them. */
 export const knownMember = (member: GuildMember): DiscordMember => ({

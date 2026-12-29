@@ -49,6 +49,24 @@ export function memberJoined(e: Happened): NeutralEventOf<"discord.member_joined
   };
 }
 
+/** One a minute per member: Discord doesn't say when they left, and two bots hear it a moment apart. */
+export function memberLeft(e: Happened): NeutralEventOf<"discord.member_left"> {
+  return {
+    ...head(e, "left", e.server.id, e.member.id, String(Math.floor(e.at.getTime() / 60_000))),
+    type: "discord.member_left",
+    data: { server: named(e.server), member: memberRef(e.member) },
+  };
+}
+
+/** `at` is Discord's own moment of the boost, so one boost is one event, however often Discord sends the member. */
+export function serverBoosted(e: Happened): NeutralEventOf<"discord.server_boosted"> {
+  return {
+    ...head(e, "boosted", e.server.id, e.member.id, String(e.at.getTime())),
+    type: "discord.server_boosted",
+    data: { server: named(e.server), member: memberRef(e.member) },
+  };
+}
+
 /**
  * One event a minute per member, role and direction, however often it changes.
  * That is also the last stop for two workflows that undo each other's roles,
