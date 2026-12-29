@@ -49,7 +49,7 @@ describe("the first post", () => {
         { type: 10, content: "Wumpus plays Elden Ring: https://twitch.tv/wumpus" },
         {
           type: 17,
-          accent_color: 0x9146ff,
+          accent_color: 0x9e7aff,
           components: [
             {
               type: 9,

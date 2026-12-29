@@ -29,7 +29,7 @@ import { panelLocation, postTicketPanel, saveTicketSettings } from "@/lib/ticket
 import { cleanUpOldWelcomeChannel } from "@/lib/welcome";
 import { closeGuildSessions, invalidateSettingsCache } from "@/lib/activity/activity-tracker";
 import { reportError } from "@repo/sentry";
-import { TWITCH_PURPLE } from "@/lib/branding";
+import { WIZARD_PURPLE } from "@repo/discord-message";
 import { whyCannotHandOut } from "@/lib/setup/role-grant-check";
 
 // customId namespace for the /setup wizard's components. interactionCreate
@@ -56,7 +56,7 @@ export const SETUP_IDS = {
 
 function stepWelcomeChannel() {
   const embed = new EmbedBuilder()
-    .setColor(TWITCH_PURPLE)
+    .setColor(WIZARD_PURPLE)
     .setTitle("StreamWizard Setup — Welcome Channel")
     .setDescription(
       "Which channel should new-member welcome messages be posted in?\n\nPick a channel below, or skip to leave it on the server's default system channel.",
@@ -83,7 +83,7 @@ function stepWelcomeChannel() {
 
 function stepWelcomeToggle() {
   const embed = new EmbedBuilder()
-    .setColor(TWITCH_PURPLE)
+    .setColor(WIZARD_PURPLE)
     .setTitle("StreamWizard Setup — Welcome Messages")
     .setDescription("Should welcome messages be posted at all?");
 
@@ -104,7 +104,7 @@ function stepWelcomeToggle() {
 
 function stepVerifiedRole() {
   const embed = new EmbedBuilder()
-    .setColor(TWITCH_PURPLE)
+    .setColor(WIZARD_PURPLE)
     .setTitle("StreamWizard Setup — Verified Role")
     .setDescription(
       "Which role should members get when they link their StreamWizard account?\n\nPick a role below, or skip to leave verification role-granting off.",
@@ -130,7 +130,7 @@ function stepVerifiedRole() {
 
 function stepActivityPrompt() {
   const embed = new EmbedBuilder()
-    .setColor(TWITCH_PURPLE)
+    .setColor(WIZARD_PURPLE)
     .setTitle("StreamWizard Setup — Activity Tracking")
     .setDescription(
       "Track how active your members are — messages, reactions, and voice time — so they can check `/rank`, `/leaderboard`, and an end-of-year `/recap`.\n\n" +
@@ -154,7 +154,7 @@ function stepActivityPrompt() {
 
 function stepActivityIgnoredChannels(currentChannelIds: string[]) {
   const embed = new EmbedBuilder()
-    .setColor(TWITCH_PURPLE)
+    .setColor(WIZARD_PURPLE)
     .setTitle("StreamWizard Setup — Untracked Channels")
     .setDescription(
       "Pick any channels or categories to leave out of activity tracking — think `#bot-spam` or `#commands`. Messages, reactions, and voice time there won't count. Picking a category covers every channel in it.\n\nLeave it empty to track everything, then continue.",
@@ -187,7 +187,7 @@ function stepActivityIgnoredChannels(currentChannelIds: string[]) {
 
 function stepTicketsPrompt() {
   const embed = new EmbedBuilder()
-    .setColor(TWITCH_PURPLE)
+    .setColor(WIZARD_PURPLE)
     .setTitle("StreamWizard Setup — Support Tickets")
     .setDescription(
       'Want to set up the support ticket system? This posts a "Create Ticket" panel and lets members open private support channels.',
@@ -207,7 +207,7 @@ function stepTicketsPrompt() {
 
 function stepTicketStaffRole() {
   const embed = new EmbedBuilder()
-    .setColor(TWITCH_PURPLE)
+    .setColor(WIZARD_PURPLE)
     .setTitle("StreamWizard Setup — Ticket Staff Role")
     .setDescription("Which role can see and manage support tickets?");
 
@@ -223,7 +223,7 @@ function stepTicketStaffRole() {
 
 function stepTicketCategory() {
   const embed = new EmbedBuilder()
-    .setColor(TWITCH_PURPLE)
+    .setColor(WIZARD_PURPLE)
     .setTitle("StreamWizard Setup — Ticket Category")
     .setDescription("Which category should new ticket channels be created under?");
 
@@ -240,7 +240,7 @@ function stepTicketCategory() {
 
 function stepTicketPanelChannel() {
   const embed = new EmbedBuilder()
-    .setColor(TWITCH_PURPLE)
+    .setColor(WIZARD_PURPLE)
     .setTitle("StreamWizard Setup — Ticket Panel Channel")
     .setDescription('Which channel should the "Create Ticket" panel be posted in?');
 
@@ -308,7 +308,7 @@ async function summary(guildId: string) {
   const activityLines = `**Status:** ${activityStatus}\n**Untracked channels:** ${ignoredLine}`;
 
   const embed = new EmbedBuilder()
-    .setColor(TWITCH_PURPLE)
+    .setColor(WIZARD_PURPLE)
     .setTitle("✅ StreamWizard Setup Complete")
     .setDescription(
       `**Welcome message**\nChannel: ${channelLine}\nStatus: ${enabledLine}\n\n` +

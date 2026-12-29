@@ -2,7 +2,7 @@ import type { DiscordCollapsible } from "@repo/discord-api";
 import { clipText, clipUrl } from "./clips";
 import { countText, silentPayload, type ComponentsPayload } from "./components";
 import { DISCORD_LIMITS } from "./limits";
-import { DEFAULT_EMBED_COLOR } from "./presets";
+import { WIZARD_PURPLE } from "./presets";
 import { NAME_MAX, TITLE_MAX, cutText, fillText, formatLength, oneLine } from "./text";
 
 // What a server gets some time after a stream ended: how it went and the best
@@ -65,7 +65,7 @@ export function buildRecap(input: RecapInput): ComponentsPayload | null {
   const heading = [`### Recap of ${streamer}'s stream`, title, game].filter(Boolean).join("\n");
   const card = {
     type: 17 as const,
-    accent_color: DEFAULT_EMBED_COLOR,
+    accent_color: WIZARD_PURPLE,
     components: [
       { type: 10 as const, content: heading },
       ...(facts.length > 0 ? [{ type: 10 as const, content: facts.join("\n") }] : []),

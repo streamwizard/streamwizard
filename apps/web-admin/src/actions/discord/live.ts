@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { WIZARD_PURPLE } from "@repo/discord-message";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { getGuildSettings, upsertGuildSettings } from "@repo/supabase/queries/discord/discord";
 import { logged } from "@/lib/admin-log/logged";
@@ -8,9 +9,6 @@ import { assertChannel, assertRoleAssignable, invalidateGuildRoles } from "@/lib
 import { parseInput, requireDiscordAdmin, toActionError, type DiscordActionResult } from "@/lib/discord/action";
 import { recordChange } from "@/lib/discord/audit";
 import { liveSettingsSchema, type LiveSettingsInput } from "@/schemas/discord";
-
-/** Twitch purple, the same accent the go-live embed uses (docs/branding.md). */
-const LIVE_ROLE_COLOR = 0x9146ff;
 
 /**
  * Go-live posts and the live role (SW-336). rest-api reads these settings
@@ -61,7 +59,7 @@ export async function createLiveRole(): Promise<DiscordActionResult & { roleId?:
     const role = await logged(userId, "discord.create-live-role", (created) => ({ target: created.id }), () =>
       api.guilds.createRole({
         name: "Live",
-        color: LIVE_ROLE_COLOR,
+        color: WIZARD_PURPLE,
         hoist: true,
         mentionable: false,
         reason: "StreamWizard live role, created from web-admin",

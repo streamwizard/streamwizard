@@ -2,7 +2,7 @@ import type { DiscordAllowedMentions, DiscordContainer, DiscordMessageComponent,
 import { isSnowflake } from "@repo/schemas/ids";
 import { countText, silentPayload, type ComponentsPayload } from "./components";
 import { DISCORD_LIMITS } from "./limits";
-import { DEFAULT_EMBED_COLOR } from "./presets";
+import { WIZARD_PURPLE } from "./presets";
 import { NAME_MAX, TITLE_MAX, cutText, fillText, formatLength, oneLine, pictureUrl } from "./text";
 
 // The post in a server when a streamer goes live, and what it turns into while
@@ -113,7 +113,7 @@ function card(stream: AlertStream, status: string, buttonLabel: string, image: {
   const avatar = pictureUrl(stream.avatarUrl);
   return {
     type: 17,
-    accent_color: DEFAULT_EMBED_COLOR,
+    accent_color: WIZARD_PURPLE,
     components: [
       ...(avatar ? [{ type: 9 as const, components: texts, accessory: { type: 11 as const, media: { url: avatar } } }] : texts),
       ...(image ? [{ type: 12 as const, items: [{ media: { url: image.url }, description: image.description }] }] : []),

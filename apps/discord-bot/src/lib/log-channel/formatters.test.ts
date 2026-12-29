@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { PLATFORM_EVENT_TYPES } from "@repo/schemas/platform-events";
 import type { PlatformEvent } from "@repo/supabase/queries/platform/events";
-import { DANGER_RED, TWITCH_PURPLE } from "../branding";
+import { WIZARD_PURPLE } from "@repo/discord-message";
+import { DANGER_RED } from "../branding";
 import { FORMATTERS, formatPlatformEvent, formatSettingValue } from "./formatters";
 
 function event(
@@ -71,7 +72,7 @@ describe("log channel formatters", () => {
     expect(fieldValue(embed, "Slug")).toBe("`set-up-alerts`");
     expect(fieldValue(embed, "By")).toBe("[logtester](https://twitch.tv/logtester)");
     expect(embed.author?.name).toBe("logtester");
-    expect(embed.color).toBe(TWITCH_PURPLE);
+    expect(embed.color).toBe(WIZARD_PURPLE);
   });
 
   test("content scheduled: names the time in Discord's own format", () => {
@@ -228,7 +229,7 @@ describe("log channel formatters", () => {
       event("eventsub.reconnected", { service: "streamwizard-bot", session_id: "AQoQ1", downtime_ms: 73_400, attempts: 3 }),
     ).toJSON();
     expect(embed.title).toBe("🟢 EventSub reconnected");
-    expect(embed.color).toBe(TWITCH_PURPLE);
+    expect(embed.color).toBe(WIZARD_PURPLE);
     expect(embed.description).toContain("after 1m 13s");
     expect(fieldValue(embed, "Down for")).toBe("1m 13s");
     expect(fieldValue(embed, "Attempts")).toBe("3");
@@ -266,7 +267,7 @@ describe("log channel formatters", () => {
   test("new user: avatar as author icon and thumbnail, Twitch link, Discord mention, no email", () => {
     const embed = formatPlatformEvent(event("user.created", { ...identity, email: "x@example.com" })).toJSON();
     expect(embed.title).toBe("👋 New user");
-    expect(embed.color).toBe(TWITCH_PURPLE);
+    expect(embed.color).toBe(WIZARD_PURPLE);
     expect(embed.timestamp).toBe("2026-09-14T12:00:00.000Z");
     expect(embed.author).toEqual({ name: "logtester", icon_url: AVATAR, url: "https://twitch.tv/logtester" });
     expect(embed.thumbnail?.url).toBe(AVATAR);
@@ -407,7 +408,7 @@ describe("log channel formatters", () => {
   test("admin roles: granted purple, revoked red, by the database without an actor", () => {
     const granted = formatPlatformEvent(event("admin.role_granted", { ...identity, role: "admin" })).toJSON();
     expect(granted.title).toBe("🛡️ Admin role granted");
-    expect(granted.color).toBe(TWITCH_PURPLE);
+    expect(granted.color).toBe(WIZARD_PURPLE);
     expect(granted.description).toBe("**logtester** is now **admin**.");
     expect(fieldValue(granted, "By")).toBe("Database");
 

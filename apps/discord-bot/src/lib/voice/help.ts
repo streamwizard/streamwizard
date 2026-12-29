@@ -8,7 +8,7 @@ import {
   TextDisplayBuilder,
   UserSelectMenuBuilder,
 } from "discord.js";
-import { TWITCH_PURPLE } from "../branding";
+import { WIZARD_PURPLE } from "@repo/discord-message";
 
 // The message the bot posts and pins in a new temp channel's chat: the
 // /voice-* command list, so members find the commands without digging through
@@ -80,7 +80,7 @@ export function buildVoiceHelpEmbed(
   });
 
   return new EmbedBuilder()
-    .setColor(TWITCH_PURPLE)
+    .setColor(WIZARD_PURPLE)
     .setTitle(VOICE_HELP_TITLE)
     .setDescription([INTRO, ...sections].join("\n\n"));
 }
@@ -124,7 +124,7 @@ function rememberLabel(remembers: boolean | null): string | null {
 /** The channel's settings as they are now. Mentions in an embed never ping. */
 export function buildVoiceSettingsEmbed(view: VoiceSettingsView): EmbedBuilder {
   const embed = new EmbedBuilder()
-    .setColor(TWITCH_PURPLE)
+    .setColor(WIZARD_PURPLE)
     .setTitle("Current settings")
     .addFields(
       { name: "Owner", value: `<@${view.ownerId}>`, inline: true },
