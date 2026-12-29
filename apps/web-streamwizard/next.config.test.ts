@@ -7,6 +7,10 @@ test("the image cache on disk has a fixed maximum size", () => {
   expect((config as { images: { maximumDiskCacheSize?: number } }).images.maximumDiskCacheSize).toBe(512 * 1024 * 1024);
 });
 
+test("a resized image is kept for a week", () => {
+  expect((config as { images: { minimumCacheTTL?: number } }).images.minimumCacheTTL).toBe(604_800);
+});
+
 test("next/image takes the icons of Discord servers, and nothing else of Discord's", () => {
   const { remotePatterns } = (config as { images: { remotePatterns: { protocol: string; hostname: string; pathname?: string }[] } }).images;
   expect(remotePatterns.filter(({ hostname }) => hostname.includes("discord"))).toEqual([
