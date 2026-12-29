@@ -1,6 +1,6 @@
 import { asScheduleFailureCode, scheduleFailureReason, type ScheduleFailureCode } from "@repo/cms";
 import { reportError } from "@repo/sentry";
-import type { DueResult } from "@/jobs/cms-scheduler";
+import type { DueResult } from "@/modules/cms/scheduler";
 
 /** A row of cms_finish_scheduled: the post went live, waits for another try, or didn't make it. */
 export interface ClaimedPost {

@@ -3,7 +3,7 @@ import { DOC_VERSION } from "@repo/cms";
 import { checkRow } from "@repo/cms/publish/check-row";
 import { fakeCmsLinks, type CmsLinkTables } from "@repo/cms/publish/link-tables.fixture";
 import { linkDoc, readyRow } from "@repo/cms/publish/post.fixture";
-import type { ClaimedPost } from "@/jobs/cms-due-results";
+import type { ClaimedPost } from "@/modules/cms/due-results";
 import type { DuePostDeps, FinishInput } from "@/modules/cms/due-posts";
 
 // The real checks on a stand-in database, where a post moves the way cms_finish_scheduled moves it.

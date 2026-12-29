@@ -33,7 +33,7 @@ import { bannedAccounts } from "@/jobs/banned-accounts";
 import { inactiveAccounts } from "@/jobs/inactive-accounts";
 import { planChanges } from "@/jobs/plan-changes";
 import { obsStorageSweeper } from "@/modules/obs-nodes/storage-sweeper";
-import { cmsScheduler } from "@/jobs/cms-scheduler";
+import { cmsScheduler } from "@/modules/cms/scheduler";
 import { emptyCmsDrafts } from "@/modules/cms/empty-drafts";
 import { contentStats } from "@/modules/cms/content-stats/live";
 import { endedPreviewLinks } from "@/modules/cms/ended-preview-links";

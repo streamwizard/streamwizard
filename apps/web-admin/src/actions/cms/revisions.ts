@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { guidSchema } from "@repo/schemas/ids";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
-import { discardCmsChanges } from "@repo/supabase/queries/cms/content";
+import { discardCmsChanges } from "@repo/supabase/queries/cms/revisions";
 import { logged } from "@/lib/admin-log/logged";
 import {
   parseCmsInput,

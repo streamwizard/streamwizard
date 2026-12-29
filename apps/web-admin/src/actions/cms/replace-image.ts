@@ -10,6 +10,7 @@ import { logged } from "@/lib/admin-log/logged";
 import {
   CmsError,
   parseCmsInput,
+  readDone,
   requireCmsAdmin,
   throwContentError,
   toCmsActionError,
@@ -28,10 +29,13 @@ const GONE = "That image or the new file doesn't exist anymore. Reload the page 
 
 const replaceSchema = z.object({ id: cmsIdSchema(GONE), uploadId: cmsIdSchema(GONE) });
 
+/** What cms_replace_asset returns: each live post with the image, and the refresh it queued. */
+const replacedSchema = z.array(z.object({ footprint: z.unknown(), refresh_id: z.number() }));
+
 /** Posts refreshed while the admin waits. The database queued them all; the rest follow within a minute. */
 const REFRESH_NOW = 20;
 
-async function refreshPosts(live: { footprint: unknown; refresh_id: number }[]) {
+async function refreshPosts(live: z.infer<typeof replacedSchema>) {
   await Promise.all([
     // Avatars are read live, under the names of authors.
     revalidateCms([cmsTags.taxonomy], "immediate"),
@@ -70,7 +74,7 @@ export async function replaceCmsImageAction(input: { id: string; uploadId: strin
 
     const { data, error } = await logged(actor, "cms.replace-image", { target: id }, () => replaceCmsAsset(supabaseAdmin, id, uploadId));
     if (error) throwContentError(error, { conflict: GONE, notFound: GONE });
-    await refreshPosts(data as { footprint: unknown; refresh_id: number }[]);
+    await refreshPosts(readDone(replacedSchema, data));
 
     const { data: image, error: imageError } = await selectCmsAsset(supabaseAdmin, id);
     if (imageError) throw imageError;

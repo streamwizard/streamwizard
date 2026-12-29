@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
-import type { ClaimedPost } from "@/jobs/cms-due-results";
+import type { ClaimedPost } from "@/modules/cms/due-results";
 
 // Same process-wide mock shape as the other rest-api tests.
 const reported: { message: string; tag: string }[] = [];
@@ -9,7 +9,7 @@ mock.module("@repo/sentry", () => ({
   },
 }));
 
-const { settledPost } = await import("@/jobs/cms-due-results");
+const { settledPost } = await import("@/modules/cms/due-results");
 
 const RAW = 'relation "cms_content_published" is in a mood';
 const failed = (overrides: Partial<ClaimedPost>): ClaimedPost => ({

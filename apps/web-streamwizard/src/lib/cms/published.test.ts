@@ -1,15 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import {
-  articleBreadcrumbSchema,
-  articleMeta,
-  articleSchema,
-  inOrder,
-  relatedByTopic,
-  toArticle,
-  toCard,
-  type PublicTaxonomy,
-  type PublishedRow,
-} from "./published";
+import { articleBreadcrumbSchema, articleMeta, articleSchema } from "./article-schema";
+import { inOrder, relatedByTopic, toArticle, toCard, type PublicTaxonomy, type PublishedRow } from "./published";
 
 const COVER = "11111111-1111-4111-8111-111111111111";
 const OG = "22222222-2222-4222-8222-222222222222";

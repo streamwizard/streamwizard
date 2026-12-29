@@ -103,7 +103,7 @@ The whole shutdown stays under 10 seconds, after which Docker kills a container 
 
 ## Scheduled posts
 
-`jobs/cms-scheduler.ts` publishes scheduled blog posts, guides and challenges, every 30 seconds, oldest first and at most 20 per tick. `modules/cms/due-posts.ts` handles one post: it reads it, runs the publish checks of `@repo/cms` on it (the ones behind web-admin's *Publish now*), and calls `cms_finish_scheduled` with the version it checked. A post that was saved in between isn't touched; the next tick checks the new version.
+`modules/cms/scheduler.ts` publishes scheduled blog posts, guides and challenges, every 30 seconds, oldest first and at most 20 per tick. `modules/cms/due-posts.ts` handles one post: it reads it, runs the publish checks of `@repo/cms` on it (the ones behind web-admin's *Publish now*), and calls `cms_finish_scheduled` with the version it checked. A post that was saved in between isn't touched; the next tick checks the new version.
 
 It also puts planned updates to live posts on the site. What it checks and publishes then is the version that was stored when the update was planned (`modules/cms/due-version.ts`), and `cms_finish_scheduled` gets the id of that version. Saving the draft in between doesn't matter. First publishes go before updates of the same time. An update that was due while rest-api was down goes live once it is back.
 

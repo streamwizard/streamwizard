@@ -1,5 +1,6 @@
 import { supabaseAdmin } from "@repo/supabase/next/admin";
-import { getCmsContentForEditor, getCmsPublishedRevision, getCmsRevision } from "@repo/supabase/queries/cms/content";
+import { getCmsContentForEditor } from "@repo/supabase/queries/cms/content";
+import { getCmsPublishedRevision, getCmsRevision } from "@repo/supabase/queries/cms/revisions";
 import { draftFromRow } from "@repo/cms/draft/draft-row";
 import { readSnapshot } from "./snapshot";
 import { LIVE_VERSION, PLANNED_VERSION } from "./revision-kinds";

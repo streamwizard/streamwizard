@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { SearchPreview } from "@repo/ui/components/search-preview";
-import type { articleMeta, ContentCard as Card } from "@/lib/cms/published";
+import type { articleMeta } from "@/lib/cms/article-schema";
+import type { ContentCard as Card } from "@/lib/cms/published";
 import { OG_SIZE } from "@/lib/seo/og-image";
 import { IndexCard } from "../index-card";
 

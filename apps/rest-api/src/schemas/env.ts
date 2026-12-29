@@ -255,7 +255,7 @@ export const envSchema = z.object({
   // until web-admin has moved over (SW-494), then removed.
   REST_API_INTERNAL_SECRET: z.string().min(32).optional(),
 
-  // Blog and guides (jobs/cms-scheduler.ts). NEXT_PUBLIC_BASE_URL is
+  // Blog and guides (modules/cms/scheduler.ts). NEXT_PUBLIC_BASE_URL is
   // web-streamwizard's origin: the publish checks recognise full links to our
   // own posts by it, and the scheduler POSTs {url}/api/revalidate with
   // the secret it shares with web-streamwizard and web-admin. Optional and

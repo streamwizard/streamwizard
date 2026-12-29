@@ -13,7 +13,8 @@ import { cmsImageUrl } from "@/lib/cms/images";
 import { loadSharing } from "@/lib/cms/preview";
 import { notePreviewOpened } from "@/lib/cms/preview-opened";
 import { isFramed, previewNotice } from "@/lib/cms/preview-page";
-import { articleMeta, socialUpload, toCard } from "@/lib/cms/published";
+import { articleMeta, socialUpload } from "@/lib/cms/article-schema";
+import { toCard } from "@/lib/cms/published";
 import { absoluteUrl } from "@/lib/seo/seo";
 
 // The same draft and the same rules as the page above it (../page.tsx): its

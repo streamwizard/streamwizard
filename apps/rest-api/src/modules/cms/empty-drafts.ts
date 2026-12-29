@@ -1,6 +1,6 @@
 import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
-import { trashEmptyCmsDrafts } from "@repo/supabase/queries/cms/content";
+import { trashEmptyCmsDrafts } from "@repo/supabase/queries/cms/publishing";
 import { createIntervalJob } from "@/lib/interval-job";
 
 /**
