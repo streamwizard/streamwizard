@@ -310,7 +310,7 @@ Viewers (people who chat, follow, subscribe or redeem in a streamer's channel) a
 
    Some event types name the viewer in another field (for example a gift's recipient, a raid's `from_broadcaster_user_id`); search those too when the request covers them.
 
-   What set off a workflow is kept with its run, also for a Discord member:
+   What set off a workflow is kept with its run, also for a Discord member: their id and name in the server, the names of the roles they had, when they joined, when they made their Discord account and whether they boost. It goes with the run, after the history period of the streamer's plan (1.3):
 
    ```sql
    SELECT id, user_id, trigger_event, started_at

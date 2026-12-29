@@ -89,5 +89,12 @@ export async function fromDiscord(type: string, data: Row): Promise<void> {
   bot.gateway(type, data);
 }
 
+/** What an event says about somebody without roles in a fake server. Their account is as old as their id says. */
+export const factsOf = (id: string): Row => ({
+  roles: [],
+  joinedAt: "2026-01-01T00:00:00.000Z",
+  accountCreatedAt: new Date(Number((BigInt(id) >> 22n) + 1420070400000n)).toISOString(),
+});
+
 /** Somebody with an id of their own, for a crowd. */
 export const person = (n: number): string => `7100000000000${1000 + n}`;

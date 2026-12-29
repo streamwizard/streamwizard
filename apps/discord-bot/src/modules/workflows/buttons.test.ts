@@ -3,7 +3,7 @@ import { MessageComponentInteraction, type Message } from "discord.js";
 import { workflowButtonCustomId } from "@repo/discord-message";
 import * as bot from "@/test/fake-bot";
 import { outage, reads, rowsOf, type Row } from "@/test/fake-database";
-import { accountOf, addServer, addWorkflow, channelOf, events, giveUp, person, queued, redis, save } from "./test-support";
+import { accountOf, addServer, addWorkflow, channelOf, events, factsOf, giveUp, person, queued, redis, save } from "./test-support";
 
 const client = await bot.startBot();
 const { NOT_HERE, TRY_LATER } = await import("@/modules/interactions/answers");
@@ -63,7 +63,7 @@ test("a button in a message of the streamer's own starts the workflow with its n
           occurredAt: new Date(Number((1320000000000000001n >> 22n) + 1420070400000n)).toISOString(),
           data: {
             server: { id: server, name: `Server ${server.slice(-1)}` },
-            member: { id: bot.MEMBER_ID, name: "user-2" },
+            member: { id: bot.MEMBER_ID, name: "user-2", ...factsOf(bot.MEMBER_ID), isBoosting: false },
             channel: { id: bot.idsIn(server).general, name: "channel-01" },
             messageId: "1310000000000000001",
             button: "join",

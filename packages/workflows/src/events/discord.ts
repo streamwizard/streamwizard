@@ -1,5 +1,6 @@
 import { cutText } from "../lib/text";
-import { COMMAND_TEXT_MAX, type DiscordRef, type NeutralEventOf, type UserRef } from "./types";
+import { memberRef, named } from "./discord-refs";
+import { COMMAND_TEXT_MAX, type DiscordMember, type DiscordRef, type NeutralEventOf, type UserRef } from "./types";
 
 /**
  * What the bot hands in for a streamer's Discord server. The ids are fixed by
@@ -14,14 +15,10 @@ type Happened = {
   /** The streamer's own Twitch channel. */
   broadcasterId: string;
   server: DiscordRef;
-  member: DiscordRef;
+  member: DiscordMember;
   /** When it happened. */
   at: Date;
 };
-
-const NAME_MAX = 100;
-
-const named = ({ id, name }: DiscordRef): DiscordRef => ({ id, name: cutText(name, NAME_MAX) });
 
 function head({ broadcasterId, at }: Happened, ...id: string[]) {
   return { provider: "discord" as const, id: id.join("-"), broadcasterId, occurredAt: at.toISOString() };
@@ -31,7 +28,7 @@ export function commandUsed(e: Happened & { interactionId: string; channel: Disc
   return {
     ...head(e, e.interactionId),
     type: "discord.command_used",
-    data: { server: named(e.server), member: named(e.member), channel: named(e.channel), command: e.command, text: cutText(e.text.trim(), COMMAND_TEXT_MAX) },
+    data: { server: named(e.server), member: memberRef(e.member), channel: named(e.channel), command: e.command, text: cutText(e.text.trim(), COMMAND_TEXT_MAX) },
   };
 }
 
@@ -39,7 +36,7 @@ export function buttonClicked(e: Happened & { interactionId: string; channel: Di
   return {
     ...head(e, e.interactionId),
     type: "discord.button_clicked",
-    data: { server: named(e.server), member: named(e.member), channel: named(e.channel), messageId: e.messageId, button: e.button },
+    data: { server: named(e.server), member: memberRef(e.member), channel: named(e.channel), messageId: e.messageId, button: e.button },
   };
 }
 
@@ -48,7 +45,7 @@ export function memberJoined(e: Happened): NeutralEventOf<"discord.member_joined
   return {
     ...head(e, "joined", e.server.id, e.member.id, String(e.at.getTime())),
     type: "discord.member_joined",
-    data: { server: named(e.server), member: named(e.member) },
+    data: { server: named(e.server), member: memberRef(e.member) },
   };
 }
 
@@ -61,7 +58,7 @@ export function roleChanged(e: Happened & { role: DiscordRef; change: "gained" |
   const minute = Math.floor(e.at.getTime() / 60_000);
   const rest = {
     ...head(e, `role-${e.change}`, e.server.id, e.member.id, e.role.id, String(minute)),
-    data: { server: named(e.server), member: named(e.member), role: named(e.role) },
+    data: { server: named(e.server), member: memberRef(e.member), role: named(e.role) },
   };
   return e.change === "gained" ? { ...rest, type: "discord.role_gained" } : { ...rest, type: "discord.role_lost" };
 }
@@ -71,6 +68,6 @@ export function accountLinked(e: Happened & { user: UserRef }): NeutralEventOf<"
   return {
     ...head(e, "linked", e.server.id, e.member.id, e.user.id, String(e.at.getTime())),
     type: "discord.account_linked",
-    data: { server: named(e.server), member: named(e.member), user: e.user },
+    data: { server: named(e.server), member: memberRef(e.member), user: e.user },
   };
 }
