@@ -11,15 +11,13 @@ import { isServiceName, SERVICE_NAMES } from "../src/policy";
 // With service names, only those get a pair (and public.jwks holds only theirs).
 //
 // Writes, and prints none of:
-//   <service>.signing.jwk -> WS_SERVICE_SIGNING_JWK in that service's config (secret)
-//   public.jwks           -> WS_SERVICE_JWKS in ws-server's config, and
+//   <service>.signing.jwk -> WS_SERVICE_SIGNING_JWK in that service's settings (secret)
+//   public.jwks           -> WS_SERVICE_JWKS in ws-server's settings, and
 //                            REST_API_SERVICE_JWKS / DISCORD_BOT_SERVICE_JWKS
 //                            in rest-api's and discord-bot's (not secret; the
 //                            receivers only need the keys of their callers)
 //
-// Upload straight from the files, e.g.
-//   doppler secrets set WS_SERVICE_SIGNING_JWK -p <project> -c <config> < rest-api.signing.jwk
-// then delete the out dir. To rotate one service, generate a new pair for it,
+// Copy each file into that app's folder in Infisical, then delete the out dir. To rotate one service, generate a new pair for it,
 // add its public key to every receiver's JWKS next to the old one, deploy
 // the receivers, switch the service's signing key, then drop the old public
 // key.

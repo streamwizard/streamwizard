@@ -7,7 +7,7 @@
 # Usage: scripts/influx-setup.sh <dev|staging|prod>
 # Needs the influx CLI with an active config whose token can create orgs
 # (an operator token), or an All Access token of an org you created in the UI.
-# New tokens are printed once; put them in Doppler.
+# New tokens are printed once; put them in Infisical.
 set -euo pipefail
 
 ENV="${1:-}"
@@ -42,7 +42,7 @@ if [[ "$ENV" == "prod" ]]; then
   BUCKETS+=("webserver:30d")
 fi
 
-# Doppler has one shared config per environment, so every service in it,
+# INFLUXDB_TOKEN is one shared setting per environment, so every service in it,
 # and every node rest-api hands it to on claim, uses the same INFLUXDB_TOKEN:
 # one token that reads and writes all of the buckets above.
 
@@ -121,12 +121,12 @@ elif ((highest == 0)); then
   create_token "$ORG-all" "${token_args[@]}"
 else
   create_token "$ORG-all-$((highest + 1))" "${token_args[@]}"
-  echo "No older all token covers every bucket. Put the new one in Doppler as INFLUXDB_TOKEN." >&2
+  echo "No older all token covers every bucket. Put the new one in Infisical as INFLUXDB_TOKEN." >&2
   echo "  Delete the older ones only after every app and node uses the new token." >&2
 fi
 
 # Proxmox VE pushes its own metrics (Datacenter → Metric Server → InfluxDB).
-# This token lives in the PVE config, not Doppler, so it only writes proxmox.
+# This token lives in the PVE config, not Infisical, so it only writes proxmox.
 create_token "$ORG-proxmox" --write-bucket "$(bucket_id proxmox)"
 
 # The Telegraf on the Dokploy server (infra/telegraf/host) writes

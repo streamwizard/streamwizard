@@ -17,7 +17,7 @@ Every variable is in [`src/lib/env.ts`](./src/lib/env.ts). `NEXT_SERVER_ACTIONS_
 
 ## Run it
 
-It needs more keys than the other apps, InfluxDB included. On the team, with Doppler, in the main folder:
+It needs more keys than the other apps, InfluxDB included. On the team, with Infisical, in the main folder:
 
 ```bash
 bun dev:admin

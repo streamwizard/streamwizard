@@ -299,7 +299,7 @@ S24 Ultra ── home Wi-Fi ──► PC (Windows + WSL2 on NAT)
   - The app's whole logcat (8 447 lines) and the ingest log hold no stream
     key, token or session secret.
 - **Session endpoint:** the real rest-api (`apps/rest-api`), run in WSL
-  without Doppler: `bun --env-file=.env.swirl-local src/index.ts` in
+  without Infisical: `bun --env-file=.env.swirl-local src/index.ts` in
   `apps/rest-api` (git-ignored env file with the local Supabase keys, a local
   `TOKEN_ENCRYPTION_KEY`, dummy Twitch/S3/Tailscale values and
   `LIVE_INGEST_ENDPOINTS`). Listens on 8080; devices reach it through

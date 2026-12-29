@@ -233,7 +233,7 @@ Look at the workflow's history first. A line there says why it was skipped.
 | Their command isn't in Discord at all | More commands on than the plan allows (the oldest ones stay), or one of the problem codes above. When no streamer has theirs: the bot runs without `REDIS_URL` |
 | One from the Commands page isn't in Discord | Workflows get the plan's commands first, and names of the bot itself are taken. The Commands page says which of the two it is |
 | `!name` does nothing in Discord | That is on purpose: `!` is for Twitch chat, Discord has `/` |
-| Nothing from the Commands page works in Discord, in any server | The bot runs without one of its three Twitch settings ([part 3](#3-settings-in-doppler)) |
+| Nothing from the Commands page works in Discord, in any server | The bot runs without one of its three Twitch settings ([part 3](#3-settings-in-infisical)) |
 | "Connect your Twitch account to use this." | The command needs to know who they are on Twitch, for its answer or for who may use it. |
 | Nothing after somebody got a role | A role that a workflow, a Twitch role or a role button gave starts nothing on purpose. Neither does one that was given while the bot was offline |
 
@@ -298,7 +298,9 @@ Open [discord.com/developers/applications](https://discord.com/developers/applic
 
 - [ ] Press **Save Changes** on every page.
 
-### 3. Settings in Doppler
+### 3. Settings in Infisical
+
+An app that still has a `DOPPLER_TOKEN` in Dokploy reads its settings from Doppler: then these go there.
 
 The signing key can also stay in Infisical KMS. Where this list asks for a `WS_SERVICE_SIGNING_JWK`, you then set the KMS settings instead, and the public key goes in `SERVICE_PUBLIC_KEYS` of the apps that check it. How: [The key in Infisical KMS](../packages/service-token/README.md#the-key-in-infisical-kms).
 
@@ -331,7 +333,7 @@ The signing key can also stay in Infisical KMS. Where this list asks for a `WS_S
 | rest-api, web-streamwizard, web-admin | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ASSETS_BUCKET` | For deleting the files of tickets. In web-streamwizard also for the media library, where the pictures in messages are: without them people can only pick a theme |
 | web-streamwizard, discord-bot | `NEXT_PUBLIC_CDN_URL` | The public address of that same bucket, equal in both. The bot only takes a picture from the media library of whoever has the server (`assets/<user id>/`). `NEXT_PUBLIC_ASSET_CDN_URL` in web-streamwizard, when set, has to be the same address |
 
-An app reads its settings when it starts. After the release every app has the new ones.
+Dokploy gets the values from Infisical when it deploys. After the release every app has the new ones. A setting that is new for an app also needs its line in the app's **Environment** in Dokploy: [Settings from Infisical](./dokploy-deploy.md#settings-from-infisical).
 
 ### 4. Dokploy
 
@@ -346,8 +348,10 @@ An app reads its settings when it starts. After the release every app has the ne
 - [ ] **Slash commands, once.** In Dokploy, open a terminal in the new discord-bot container and run:
 
   ```bash
-  doppler run -- bun run src/scripts/deploy-commands.ts
+  bun run src/scripts/deploy-commands.ts
   ```
+
+  Does the app still have a `DOPPLER_TOKEN` in Dokploy? Then put `doppler run --` in front.
 
   It answers with `Registering for direct messages: /clips, /link, /ping, /status` (in some order) and `Done.` These four are for direct messages with the bot. The bot gives every server its own commands by itself. Don't skip this: until it has run, a command from before can show up in a streamer's server.
 - [ ] **Public Bot, last.** In the [Developer Portal](https://discord.com/developers/applications): look that **Bot → Requires OAuth2 Code Grant** is on, and turn **Bot → Public Bot** on. While it's off, only the owner of the app can add the bot.
@@ -476,8 +480,10 @@ None of this could be tried with the real Discord and Twitch before the release:
 3. The slash commands can stay. In a streamer's server they get no useful answer from the old bot. Did a command of our own server change since the old version? Then run this in the container of the old bot. It only touches our own server, because `DISCORD_GUILD_ID` is set there:
 
    ```bash
-   doppler run -- bun run src/scripts/deploy-commands.ts
+   bun run src/scripts/deploy-commands.ts
    ```
+
+   Does the app still have a `DOPPLER_TOKEN` in Dokploy? Then put `doppler run --` in front.
 4. Do you go back for longer than a few days? Then have the bot leave each streamer's server first, with **Have the bot leave** in web-admin, while the new version still runs.
 5. The settings of streamers stay in the database. Nothing is cleaned up while the old rest-api runs, so don't stay on it for weeks: the periods above are a promise.
 

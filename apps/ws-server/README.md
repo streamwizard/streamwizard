@@ -157,4 +157,4 @@ Copy `.env.example` here as `.env` and fill in the keys ([how](../../CONTRIBUTIN
 bun --hot src/index.ts
 ```
 
-It listens on port `8000`. Set `PORT` to change that. On the team, with Doppler: `bun dev --filter=@repo/ws-server` in the main folder.
+It listens on port `8000`. Set `PORT` to change that. On the team, with Infisical: `bun dev --filter=@repo/ws-server` in the main folder.

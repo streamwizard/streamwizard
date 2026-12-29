@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Which storage up.sh accepts, and whether this stack can still build and start
-# the Next apps from infra/docker/web.Dockerfile. Starts nothing: docker, doppler,
+# the Next apps from infra/docker/web.Dockerfile. Starts nothing: docker, infisical,
 # curl, ss and mc are stubs that write down that they were called.
 set -euo pipefail
 
@@ -10,7 +10,7 @@ trap 'rm -rf "$tmp"' EXIT
 failures=0
 
 mkdir -p "$tmp/bin" "$tmp/root/obs-instance-manager"
-for command in docker doppler curl ss mc; do
+for command in docker infisical curl ss mc; do
   printf '#!/bin/sh\necho "%s $*" >>"%s/calls"\n' "$command" "$tmp" >"$tmp/bin/$command"
 done
 # The first step past the check fails, so the script ends there.
@@ -51,7 +51,7 @@ done
 check "without a build it uploads nothing, so any address is fine" passes https://storage.example.com --no-build
 
 web="$here/../web.Dockerfile"
-rewrites() { "$here/next-dockerfile.sh" "$1" >"$tmp/out" 2>&1; }
+rewrites() { "$here/../../dev-stack/next-dockerfile.sh" "$1" >"$tmp/out" 2>&1; }
 # <sed expression>: a web.Dockerfile that changed like that is refused.
 refuses() {
   sed -E "$1" "$web" >"$tmp/changed.Dockerfile"
@@ -66,7 +66,7 @@ check "next-dockerfile.sh can read web.Dockerfile" rewrites "$web"
 { cat "$web"; seq 100000; } >"$tmp/long.Dockerfile"
 check "it can read one with much more after the build step" rewrites "$tmp/long.Dockerfile"
 check "it refuses a build step without its first secret" refuses 's/^RUN --mount=type=secret,id=NEXT_SERVER_ACTIONS_ENCRYPTION_KEY .$/RUN \\/'
-check "it refuses a build that Doppler starts in another way" refuses 's/doppler run --token/doppler run -t/'
+check "it refuses a build that starts in another way" refuses 's/bun run build; exit/bun run other; exit/'
 check "it refuses a build in a step of its own" refuses 's/^    done; .$/    done\nRUN \\/'
 check "docker-compose.yml starts the Next apps like web.Dockerfile" starts_like_the_image
 

@@ -15,7 +15,7 @@ Automated PostgreSQL backup service for Supabase. Runs on a schedule, compresses
 | What | Where it lives | Backup |
 |---|---|---|
 | Files: clips, overlay images, CMS images | S3-compatible buckets (`packages/storage`) | None from this repository. The database only holds their addresses, so a deleted file doesn't come back with a restore |
-| Settings and secrets | Doppler | None from this repository. Doppler keeps older versions of a config itself. The passphrase of the backups and the sign-in for Doppler belong in the password manager, outside both |
+| Settings and secrets | Infisical, on the server with the apps. Doppler for an app that still has a `DOPPLER_TOKEN` | Not in this one: [a backup of Infisical](../../docs/rebuild-server.md#before-it-happens). The passphrase of the backups and the sign-in for Infisical belong in the password manager, outside both |
 | Metrics | InfluxDB, on the server with the apps | None. After a loss the charts start empty and nothing else breaks |
 
 ## Stack

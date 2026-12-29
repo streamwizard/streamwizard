@@ -112,7 +112,7 @@ src/
   together (build context the repo root). On the server the engine is an app in
   Dokploy, and Redis is `docker-compose.dokploy.yml` in the same folder: see
   "Workflow engine" in [the deploy guide](../../docs/dokploy-deploy.md).
-- `bun run dev` runs under Doppler config `dev_workflow_engine`.
+- `bun run dev` uses the folder `/workflow-engine` of dev in Infisical.
 - Several replicas can run side by side: every job is claimed by one worker.
 - A restart skips no schedule: the last minute that was handled is kept in Redis,
   and the first tick after a start does the ones after it, up to 5 minutes back.
@@ -121,7 +121,7 @@ src/
 
 `bun run stack:dev` starts this engine with all the other apps:
 [`infra/dev-stack`](../../infra/dev-stack/README.md). There the engine uses the
-bot's Doppler dev config, plus a local ws-server key of its own that `up.sh` makes
+Twitch bot's dev settings, plus a local ws-server key of its own that `up.sh` makes
 in `.secrets/`. Redis runs with AOF and noeviction, and the bot queues real Twitch
 events into it.
 

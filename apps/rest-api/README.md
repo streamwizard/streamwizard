@@ -290,7 +290,7 @@ Done once, signed in as the Google account that owns (or manages) the StreamWiza
 3. **Consent screen:** under *Google Auth Platform → Branding / Audience*, set it up as **External**, add your own address as the support and developer contact, and add the scopes `https://www.googleapis.com/auth/youtube.readonly` and `https://www.googleapis.com/auth/yt-analytics.readonly`. Then on *Audience* press **Publish app** (to *In production*). In *Testing* mode Google expires refresh tokens after 7 days. You don't need Google's verification for this: only you sign in, you just click past the "Google hasn't verified this app" warning.
 4. **OAuth client:** under *Clients*, create an OAuth client of type **Web application**, with authorized redirect URI `https://developers.google.com/oauthplayground`. Keep the client id and secret for step 6.
 5. **Refresh token:** open the [OAuth 2.0 Playground](https://developers.google.com/oauthplayground), click the gear icon, tick **Use your own OAuth credentials** and enter the client id and secret. In *Step 1* type both scopes above into the box, press **Authorize APIs**, sign in and pick the StreamWizard channel (if it is a Brand Account, choose that one, not your personal channel). In *Step 2* press **Exchange authorization code for tokens** and copy the **refresh token**.
-6. **Secrets:** add `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET` and `YOUTUBE_REFRESH_TOKEN` to the Doppler config rest-api reads in production. Where staging reads them too, it fills its own database, which is harmless. Add them to `dev_rest_api` only if you want to test locally. Never paste them in chat, Jira or a PR. Restart rest-api; the log says `[social-stats] active`, and two minutes later `[social-stats] youtube: N videos, ...`.
+6. **Secrets:** add `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET` and `YOUTUBE_REFRESH_TOKEN` to the settings of rest-api in production. Where staging reads them too, it fills its own database, which is harmless. Add them to `/rest-api` of dev in Infisical only if you want to test locally. Never paste them in chat, Jira or a PR. Restart rest-api; the log says `[social-stats] active`, and two minutes later `[social-stats] youtube: N videos, ...`.
 
 ## Backups, unsubscribes and workflows
 
@@ -360,7 +360,7 @@ Twitch webhooks are off on your computer, because Twitch only sends them to HTTP
 
 ## Run it
 
-It needs more keys than the other apps. All of them are in [`src/schemas/env.ts`](./src/schemas/env.ts). On the team, with Doppler, in the main folder:
+It needs more keys than the other apps. All of them are in [`src/schemas/env.ts`](./src/schemas/env.ts). On the team, with Infisical, in the main folder:
 
 ```bash
 bun dev --filter=@repo/rest-api

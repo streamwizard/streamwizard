@@ -1,6 +1,6 @@
 # On top of docker-compose.yml with `up.sh --hot`: the apps run from the source on
 # disk, so a saved file is in the running app right away. No image is built for them.
-# The commands are the `dev` scripts of the apps, without Doppler.
+# The commands are the `dev` scripts of the apps, without Infisical.
 #
 # The repository is mounted at its own path, so node_modules, .next and everything
 # else are the same files as outside Docker. The Rust services (ingest, switcher)

@@ -48,6 +48,6 @@ Copy `.env.example` here as `.env` and fill in the keys ([how](../../CONTRIBUTIN
 bunx next dev --port 3000
 ```
 
-Open [localhost:3000](http://localhost:3000). On the team, with Doppler: `bun dev --filter=@repo/web-streamwizard` in the main folder.
+Open [localhost:3000](http://localhost:3000). On the team, with Infisical: `bun dev --filter=@repo/web-streamwizard` in the main folder.
 
 To open it from another device, like your phone, set `DEV_ALLOWED_ORIGINS` to the addresses you use, with commas in between. Next.js blocks all others.

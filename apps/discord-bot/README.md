@@ -224,6 +224,8 @@ From the repo root:
 bun dev --filter=@repo/discord-bot
 ```
 
+Local needs a Discord app of its own, not the one of staging. Two bots with one token both answer, and the local one looks in the local database.
+
 ## Slash commands
 
 The bot sets the commands of each server itself: when it starts, when it's added, and when a switch or a workflow command changes. Our own server gets everything in `src/commands/`, a streamer's server only what belongs to the features that are on there.
@@ -237,10 +239,12 @@ cd apps/discord-bot
 bun run deploy-commands
 ```
 
-This always uses the `dev_discord_bot` config, so it only changes the dev bot. For staging and production, run it with that environment's Doppler config, for example in a shell in the deployed bot container, which has `DOPPLER_TOKEN` and starts in `apps/discord-bot`:
+This always uses the dev settings, so it only changes the dev bot. For staging and production, run it in a terminal in the deployed bot container. That has the settings already and starts in `apps/discord-bot`:
 
 ```bash
-doppler run -- bun run src/scripts/deploy-commands.ts
+bun run src/scripts/deploy-commands.ts
 ```
 
-Don't remove `DISCORD_GUILD_ID` from a config. In production the bot doesn't start without it, web-streamwizard doesn't either, and rest-api (go-live posts, live role) and web-admin (Discord pages) switch those features off.
+Does the app still have a `DOPPLER_TOKEN` in Dokploy? Then put `doppler run --` in front.
+
+Don't remove `DISCORD_GUILD_ID` from the settings. In production the bot doesn't start without it, web-streamwizard doesn't either, and rest-api (go-live posts, live role) and web-admin (Discord pages) switch those features off.

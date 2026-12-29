@@ -16,7 +16,7 @@ To work on the apps, use [`infra/dev-stack`](../dev-stack/README.md): `bun run s
 infra/docker/full-stack/up.sh
 ```
 
-This needs a running local database (`supabase start`) and Doppler, so for now it only works for the StreamWizard team. The top of [`up.sh`](./full-stack/up.sh) lists what else it needs. To stop it:
+This needs a running local database (`supabase start`) and our Infisical, so for now it only works for the StreamWizard team. The top of [`up.sh`](./full-stack/up.sh) lists what else it needs. To stop it:
 
 ```bash
 infra/docker/full-stack/up.sh down

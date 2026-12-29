@@ -25,7 +25,7 @@ The bot connects to Twitch itself. The only thing it serves is a health check on
 
 ## Run it
 
-It needs a Twitch app and a [conduit](https://dev.twitch.tv/docs/eventsub/handling-conduit-events/), so it takes more setup than the other apps. All settings are in [`src/lib/env.ts`](./src/lib/env.ts). On the team, with Doppler, in the main folder:
+It needs a Twitch app and a [conduit](https://dev.twitch.tv/docs/eventsub/handling-conduit-events/), so it takes more setup than the other apps. All settings are in [`src/lib/env.ts`](./src/lib/env.ts). On the team, with Infisical, in the main folder:
 
 ```bash
 bun dev --filter=@repo/streamwizard-bot

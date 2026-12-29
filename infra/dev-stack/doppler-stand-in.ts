@@ -1,4 +1,5 @@
-// A stand-in for the Doppler API, for up.test.sh: every config gets the same
+// A stand-in for the Doppler API, for the images that still start with Doppler
+// (app-images-check.yml), and for Infisical in up.test.sh: every config gets the same
 // made-up settings, enough for each app to start against the local Supabase, and
 // its own signing key.
 // Outside services (Twitch, Discord, storage) refuse them, which an app has to

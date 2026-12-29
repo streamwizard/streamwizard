@@ -1,26 +1,22 @@
 #!/usr/bin/env bash
-# Prints the Dockerfile of a Next app for this stack. It is the app's own, with two
-# changes to the build:
-#
-# - `doppler run` reads the settings from a file that up.sh downloaded, passed as
-#   the build secret `doppler`, so the build needs no Doppler token.
-# - The image's NODE_ENV=production wins over the dev config's
-#   NODE_ENV=development, which breaks `next build`.
+# Prints the Dockerfile of a Next app for a local stack (up.sh here and the one in
+# infra/docker/full-stack). It is the app's own, with one change: the build reads its
+# settings from the file that save_build_settings made (settings.sh), passed as the
+# build secret `settings`. Without that it wants them as build arguments.
 #
 # Usage: next-dockerfile.sh <Dockerfile>
 set -euo pipefail
 
-# The file lies next to the same settings in plain text, so this is no secret.
-passphrase=local
+# shellcheck disable=SC2016 # The Dockerfile has these variables, not this script.
 changed="$(sed -E \
-  -e 's/^ARG DOPPLER_TOKEN$/ARG DOPPLER_TOKEN=offline/' \
-  -e 's/^RUN (--mount=type=secret,id=NEXT_SERVER_ACTIONS_ENCRYPTION_KEY )/RUN --mount=type=secret,id=doppler \1/' \
-  -e "s|doppler run --token|doppler run --fallback-only --fallback=/run/secrets/doppler --passphrase=$passphrase --preserve-env=NODE_ENV --token|" \
+  -e 's/^RUN (--mount=type=secret,id=NEXT_SERVER_ACTIONS_ENCRYPTION_KEY )/RUN --mount=type=secret,id=settings \1/' \
+  -e 's|if \[ -n "\$DOPPLER_TOKEN" \]; then doppler run --token "\$DOPPLER_TOKEN" -- bun run build; exit; fi;|. /run/secrets/settings; bun run build; exit;|' \
   "$1")"
-for part in '^ARG DOPPLER_TOKEN=offline$' '^RUN --mount=type=secret,id=doppler ' 'doppler run --fallback-only .*-- bun run build'; do
-  if ! grep -qE -- "$part" <<<"$changed"; then
-    echo "$1 changed: next-dockerfile.sh doesn't find the line for '$part' anymore." >&2
-    exit 1
-  fi
-done
+# In one and the same step: the build is the only one that gets the settings. Not in a
+# pipe: grep -q stops at the step, and then sed fails on what it can't write anymore.
+steps="$(sed -e ':a' -e '/\\$/{N;s/\\\n//;ba' -e '}' <<<"$changed")"
+if ! grep -qE -- '^RUN --mount=type=secret,id=settings .*\. /run/secrets/settings; bun run build; exit;' <<<"$steps"; then
+  echo "$1 changed: next-dockerfile.sh doesn't find the build step it changes anymore." >&2
+  exit 1
+fi
 echo "$changed"

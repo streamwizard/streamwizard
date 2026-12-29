@@ -36,9 +36,6 @@ jobs:
         with:
           version: 2.104.0
 
-      - name: Install Doppler CLI
-        uses: dopplerhq/cli-action@4819d808ab99e5cde19a0637a16536a4038fad73 # v4
-
       - name: Install dependencies
         run: bun install --frozen-lockfile
 

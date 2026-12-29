@@ -4,12 +4,12 @@
 # local InfluxDB. Cloud OBS (profile obs) needs an NVIDIA GPU. Supabase stays the
 # local `supabase start` stack on the host.
 #
-# Start it with infra/dev-stack/up.sh, not by hand: it fetches the Doppler dev
-# configs into .secrets/, prepares the builds of the Next apps and checks the
+# Start it with infra/dev-stack/up.sh, not by hand: it fetches the dev
+# settings from Infisical into .secrets/, prepares the builds of the Next apps and checks the
 # ports. `up.sh --hot` adds docker-compose.hot.yml, which runs the apps from the
 # source on disk instead of from an image.
 #
-# Same env as `bun run dev`: the Doppler dev configs point every service at
+# Same env as `bun run dev`: the dev settings point every service at
 # localhost (127.0.0.1:54321, localhost:8080, ws://localhost:8000, ...). So the
 # apps share one network namespace (service `net`): inside it localhost:8080
 # IS the rest-api container, and `net` forwards 127.0.0.1:54321/54322 to the
@@ -23,12 +23,12 @@ x-app: &app
   network_mode: "service:net"
   depends_on: [net]
   restart: unless-stopped
-  # The images run `doppler run --` by default; here the env comes from
-  # .secrets/<config>.env (downloaded by up.sh) instead.
+  # The images start with a check for a Doppler token, for production. Here the
+  # settings come from .secrets/dev_<app>.env (up.sh).
   entrypoint: []
 
 # The stack's own InfluxDB. A fixed local-only token: it never leaves this PC
-# and is no Doppler value.
+# and is not in Infisical.
 x-influx: &influx
   INFLUXDB_URL: http://influxdb:8086
   INFLUXDB_TOKEN: sw-dev-stack-local-influx-token
@@ -121,8 +121,8 @@ services:
       dockerfile: infra/dev-stack/.secrets/web-streamwizard.Dockerfile
       # The settings for `next build` (up.sh).
       secrets:
-        - source: doppler_web
-          target: doppler
+        - source: settings_web
+          target: settings
     image: ${COMPOSE_PROJECT_NAME}/web-streamwizard
     env_file: .secrets/dev_web_streamwizard.env
     environment:
@@ -139,8 +139,8 @@ services:
       # apps/web-overlay/Dockerfile, a little changed: next-dockerfile.sh.
       dockerfile: infra/dev-stack/.secrets/web-overlay.Dockerfile
       secrets:
-        - source: doppler_overlay
-          target: doppler
+        - source: settings_overlay
+          target: settings
     image: ${COMPOSE_PROJECT_NAME}/web-overlay
     env_file: .secrets/dev_web_overlay.env
     environment:
@@ -156,8 +156,8 @@ services:
       # apps/web-admin/Dockerfile, a little changed: next-dockerfile.sh.
       dockerfile: infra/dev-stack/.secrets/web-admin.Dockerfile
       secrets:
-        - source: doppler_admin
-          target: doppler
+        - source: settings_admin
+          target: settings
     image: ${COMPOSE_PROJECT_NAME}/web-admin
     env_file: .secrets/dev_web_admin.env
     environment:
@@ -299,8 +299,7 @@ services:
       - /dev/disk/:/dev/disk:ro
     restart: unless-stopped
 
-  # The engine has no Doppler config of its own (the dev environment is at its
-  # config limit): it takes the bot's dev config, which holds every secret it
+  # The engine takes the settings of the Twitch bot, which hold every secret it
   # needs (local Supabase, token encryption key, Twitch app), and the stack's
   # Redis and InfluxDB, plus a local ws-server key of its own (up.sh).
   workflow-engine:
@@ -372,12 +371,12 @@ services:
       - "127.0.0.1:5540:5540"
 
 secrets:
-  doppler_web:
-    file: .secrets/web-streamwizard.doppler
-  doppler_overlay:
-    file: .secrets/web-overlay.doppler
-  doppler_admin:
-    file: .secrets/web-admin.doppler
+  settings_web:
+    file: .secrets/web-streamwizard.settings
+  settings_overlay:
+    file: .secrets/web-overlay.settings
+  settings_admin:
+    file: .secrets/web-admin.settings
 
 networks:
   # `net` and the ingest server are on it, for the plugin in a Cloud OBS.
