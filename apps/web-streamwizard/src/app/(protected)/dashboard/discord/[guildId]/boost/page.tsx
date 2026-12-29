@@ -25,7 +25,7 @@ export default async function BoostMessagePage({ params }: { params: Promise<{ g
           serverName={server.name}
           serverIcon={serverIconUrl(server.guild_id, server.icon_hash)}
           member={member}
-          saved={{ channelId: settings.boost_channel_id, message: savedBoost(settings.boost_message) }}
+          saved={{ channelId: settings.boost_channel_id, message: savedBoost(settings.boost_message), texts: settings.boost_texts }}
           isOn={settings.boost_enabled}
           switchesOn={settings.boost_channel_id === null && !settings.boost_enabled}
           canTest={settings.boost_channel_id !== null && settings.boost_message !== null}

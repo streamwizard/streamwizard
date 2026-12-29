@@ -45,6 +45,7 @@ const settings = (patch: object = {}) => ({
   welcome_enabled: true,
   welcome_channel_id: ids.general as string | null,
   welcome_message: design(embed()),
+  welcome_texts: [] as string[],
   join_role_enabled: false,
   join_role_id: ids.memberRole as string | null,
   live_role_id: LIVE_ROLE as string | null,
@@ -129,6 +130,16 @@ describe("the welcome message", () => {
     await memberJoined(join(), settings({ welcome_message: design(embed({ image: from("somebody-else") })) }));
     expect(posted).toHaveLength(1);
     expect(problems()).toEqual(["welcome:message_refused"]);
+  });
+
+  test("with more texts everybody gets one of them, never the one before again", async () => {
+    const texts = ["Hey {user}", "{user} is here"];
+    const message = design(embed({ description: "Welcome {user}" }), embed({ description: "Read the rules" }));
+    for (let i = 0; i < 12; i++) await memberJoined(join(), settings({ welcome_message: message, welcome_texts: texts }));
+    const said = posted.map(({ body }) => (body.embeds as { description: string }[])[0]!.description.replace(/<@\d+>/, "{user}"));
+    expect([...new Set(said)].sort()).toEqual(["Hey {user}", "Welcome {user}", "{user} is here"]);
+    expect(said.filter((text, i) => text === said[i - 1])).toEqual([]);
+    expect(posted.every(({ body }) => (body.embeds as { description: string }[])[1]!.description === "Read the rules")).toBe(true);
   });
 
   test("without {user} in it nobody is pinged", async () => {

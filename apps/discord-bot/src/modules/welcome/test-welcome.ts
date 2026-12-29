@@ -64,7 +64,7 @@ async function run(guild: Guild, memberId: string | null, postOf: PostOf): Promi
   }
 
   const member = await whoToName(guild, memberId);
-  const problem = await postAboutMember(setup.channel, member, setup.message, { feature: post.feature, isTest: true }).catch((error: unknown) => {
+  const problem = await postAboutMember(setup.channel, member, setup.message, { ...post, isTest: true }).catch((error: unknown) => {
     // Says which part it is, like a picture that isn't in the media library.
     if (error instanceof BuiltMessageError) throw new BotRefusalError("design", error.message);
     throw error;

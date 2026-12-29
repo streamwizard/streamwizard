@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { guidSchema, snowflakeSchema } from "@repo/schemas/ids";
-import { builtMessageSchema, type MessageElement } from "@repo/discord-message";
+import { builtMessageSchema, DISCORD_LIMITS, type MessageElement } from "@repo/discord-message";
+import { MAX_MORE_TEXTS } from "@repo/discord-message/welcome";
 import { AGREE_TEXT_MAX } from "@/lib/discord/welcome/join-role";
 import { WELCOME_MAX_ELEMENTS } from "@/lib/discord/welcome/message";
 import { discordServerSchema } from "@/schemas/discord";
@@ -9,6 +10,8 @@ import { streamerMessageSchema } from "@/schemas/discord/messages";
 /** The other buttons and a role dropdown do something the bot doesn't do for these messages. */
 const isOffered = (element: MessageElement): boolean =>
   element.type !== "roles" && (element.type !== "buttons" || element.buttons.every((button) => button.kind === "link"));
+
+const TEXT_TOO_LONG = `A text can have ${DISCORD_LIMITS.embedDescription.toLocaleString("en-US")} characters at most.`;
 
 /** A message the bot posts about one member: when they join, leave or boost. */
 const memberMessageSchema = (name: string) =>
@@ -19,6 +22,10 @@ const memberMessageSchema = (name: string) =>
       message: builtMessageSchema
         .refine(({ elements }) => elements.length <= WELCOME_MAX_ELEMENTS, `A ${name} can have ${WELCOME_MAX_ELEMENTS} parts at most.`)
         .refine(({ elements }) => elements.every(isOffered), `A ${name} can only have buttons that open a link. Take the others out.`),
+      /** More texts for its first text block. The bot picks one each time. */
+      texts: z
+        .array(z.string().trim().min(1, "One of your texts is empty. Write something in it, or delete it.").max(DISCORD_LIMITS.embedDescription, TEXT_TOO_LONG))
+        .max(MAX_MORE_TEXTS, `A ${name} can have ${MAX_MORE_TEXTS + 1} texts at most.`),
     })
     .strict();
 

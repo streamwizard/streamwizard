@@ -3643,6 +3643,7 @@ export type Database = {
           boost_channel_id: string | null
           boost_enabled: boolean
           boost_message: Json | null
+          boost_texts: string[]
           clips_enabled: boolean
           created_at: string
           guild_id: string
@@ -3653,6 +3654,7 @@ export type Database = {
           leave_channel_id: string | null
           leave_enabled: boolean
           leave_message: Json | null
+          leave_texts: string[]
           link_channel_id: string | null
           link_message_id: string | null
           live_role_enabled: boolean
@@ -3670,6 +3672,7 @@ export type Database = {
           welcome_channel_id: string | null
           welcome_enabled: boolean
           welcome_message: Json | null
+          welcome_texts: string[]
         }
         Insert: {
           alerts_enabled?: boolean
@@ -3680,6 +3683,7 @@ export type Database = {
           boost_channel_id?: string | null
           boost_enabled?: boolean
           boost_message?: Json | null
+          boost_texts?: string[]
           clips_enabled?: boolean
           created_at?: string
           guild_id: string
@@ -3690,6 +3694,7 @@ export type Database = {
           leave_channel_id?: string | null
           leave_enabled?: boolean
           leave_message?: Json | null
+          leave_texts?: string[]
           link_channel_id?: string | null
           link_message_id?: string | null
           live_role_enabled?: boolean
@@ -3707,6 +3712,7 @@ export type Database = {
           welcome_channel_id?: string | null
           welcome_enabled?: boolean
           welcome_message?: Json | null
+          welcome_texts?: string[]
         }
         Update: {
           alerts_enabled?: boolean
@@ -3717,6 +3723,7 @@ export type Database = {
           boost_channel_id?: string | null
           boost_enabled?: boolean
           boost_message?: Json | null
+          boost_texts?: string[]
           clips_enabled?: boolean
           created_at?: string
           guild_id?: string
@@ -3727,6 +3734,7 @@ export type Database = {
           leave_channel_id?: string | null
           leave_enabled?: boolean
           leave_message?: Json | null
+          leave_texts?: string[]
           link_channel_id?: string | null
           link_message_id?: string | null
           live_role_enabled?: boolean
@@ -3744,6 +3752,7 @@ export type Database = {
           welcome_channel_id?: string | null
           welcome_enabled?: boolean
           welcome_message?: Json | null
+          welcome_texts?: string[]
         }
         Relationships: [
           {

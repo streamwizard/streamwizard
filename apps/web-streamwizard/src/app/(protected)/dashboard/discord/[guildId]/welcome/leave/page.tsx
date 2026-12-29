@@ -25,7 +25,7 @@ export default async function LeaveMessagePage({ params }: { params: Promise<{ g
           serverName={server.name}
           serverIcon={serverIconUrl(server.guild_id, server.icon_hash)}
           member={member}
-          saved={{ channelId: settings.leave_channel_id, message: savedLeave(settings.leave_message) }}
+          saved={{ channelId: settings.leave_channel_id, message: savedLeave(settings.leave_message), texts: settings.leave_texts }}
           isOn={settings.leave_enabled}
           switchesOn={settings.leave_channel_id === null && !settings.leave_enabled}
           canTest={settings.leave_channel_id !== null && settings.leave_message !== null}

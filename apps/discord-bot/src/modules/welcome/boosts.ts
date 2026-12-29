@@ -52,7 +52,7 @@ export async function thankBooster(member: GuildMember, settings: BoostSettings)
     await countIsNew;
     const setup = await findPostSetup(guild, post);
     if ("problem" in setup) return setPostProblem(guild.id, post.feature, setup.problem, setup.missing);
-    await setPostProblem(guild.id, post.feature, await postAboutMember(setup.channel, member, setup.message, { feature: post.feature }));
+    await setPostProblem(guild.id, post.feature, await postAboutMember(setup.channel, member, setup.message, post));
   });
 }
 

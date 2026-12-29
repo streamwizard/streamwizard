@@ -28,6 +28,7 @@ function setUp({ server = {}, settings = {} }: { server?: object; settings?: obj
     {
       welcome_channel_id: ids.general,
       welcome_message: JSON.parse(JSON.stringify(welcomeMessage())),
+      welcome_texts: [],
       join_role_id: ids.memberRole,
       live_role_id: null,
       link_channel_id: null,

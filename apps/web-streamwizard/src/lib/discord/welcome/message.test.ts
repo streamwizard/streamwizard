@@ -89,7 +89,7 @@ test("the preview shows this server's name", () => {
 
 describe("what a welcome message may hold", () => {
   const GUILD = "500000000000000021";
-  const passes = (value: BuiltMessage) => discordWelcomeSchema.safeParse({ guildId: GUILD, channelId: null, message: value }).success;
+  const passes = (value: BuiltMessage) => discordWelcomeSchema.safeParse({ guildId: GUILD, channelId: null, message: value, texts: [] }).success;
 
   test("everything in the menu, but not more parts than fit", () => {
     for (const { draft } of WELCOME_PRESETS) expect([draft.type, passes(message(draft))]).toEqual([draft.type, true]);

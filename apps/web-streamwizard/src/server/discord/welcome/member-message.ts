@@ -1,7 +1,7 @@
 import "server-only";
 
 import { revalidatePath } from "next/cache";
-import { validateBoost, validateLeave, validateWelcome } from "@repo/discord-message/welcome";
+import { validateBoost, validateLeave, validateWelcome, withEachText } from "@repo/discord-message/welcome";
 import { ActionError } from "@/lib/action-error";
 import { discordServerPath } from "@/lib/discord/pages";
 import type { DiscordMemberMessageForm } from "@/schemas/discord/welcome";
@@ -34,13 +34,15 @@ export interface SavedMemberMessage {
 export async function saveMemberMessage(
   feature: MemberMessage,
   { server, settings }: ActiveServer,
-  { channelId, message }: DiscordMemberMessageForm,
+  { channelId, message, texts }: DiscordMemberMessageForm,
 ): Promise<SavedMemberMessage> {
   const { name, validate } = MEMBER_MESSAGES[feature];
   const isOn = settings[`${feature}_enabled`];
   const savedChannelId = settings[`${feature}_channel_id`];
-  const [issue] = validate(message, server.name);
-  if (issue) throw new ActionError(issue.message);
+  for (const [index, one] of withEachText(message, texts).entries()) {
+    const [issue] = validate(one, server.name);
+    if (issue) throw new ActionError(index === 0 ? issue.message : `Text ${index + 1}: ${issue.message}`);
+  }
   if (!hasOnlyOwnPictures(message, server)) throw new ActionError(NOT_THEIR_PICTURE);
   if (isOn && !channelId) throw new ActionError(`Pick a channel, or switch the ${name} off first.`);
   if (channelId && channelId !== savedChannelId) await checkPlaceFor(server, channelId, message);
@@ -49,6 +51,7 @@ export async function saveMemberMessage(
   const { botKnows } = await saveDiscordSettings(settings, {
     [`${feature}_channel_id`]: channelId,
     [`${feature}_message`]: message,
+    [`${feature}_texts`]: texts,
     ...(switchedOn ? { [`${feature}_enabled`]: true } : {}),
   });
   revalidatePath(discordServerPath(server.guild_id), "layout");

@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { BellOff } from "lucide-react";
+import { validateLeave } from "@repo/discord-message/welcome";
 import { saveDiscordLeave, testDiscordLeave } from "@/actions/discord/welcome";
 import { ProblemList } from "@/components/discord/parts/problem-list";
 import { DEFAULT_LEAVE, LEAVE_PRESETS, LEAVE_TEMPLATES, leaveVariables, longLeaveIssues } from "@/lib/discord/welcome/leave";
@@ -36,6 +37,8 @@ const LEAVE_MESSAGE: MemberMessageKind = {
   variables: leaveVariables,
   cause: (memberName, serverName) => `${memberName} leaves ${serverName}`,
   Notes: LeaveNotes,
+  validate: validateLeave,
+  pings: false,
 };
 
 /** What the bot posts when somebody leaves, and where. */

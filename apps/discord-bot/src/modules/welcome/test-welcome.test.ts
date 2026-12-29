@@ -21,6 +21,7 @@ const save = (patch: object = {}) =>
     welcome_message: createMessage([
       { type: "embed", title: "", description: "Hi {user}", color: 1, fields: [], footer: "" },
     ]),
+    welcome_texts: [],
     ...patch,
   });
 

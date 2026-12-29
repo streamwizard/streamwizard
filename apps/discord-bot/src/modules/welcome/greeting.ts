@@ -12,7 +12,8 @@ import {
 import type { MessageChannel } from "@/lib/channel-checks";
 import { mediaBaseOf, PICTURE, serverPictures } from "@/modules/messages/message-facts";
 import { getServerAccess } from "@/modules/servers/access";
-import type { MemberPostFeature } from "./member-post";
+import type { MemberPost } from "./member-post";
+import { nextText } from "./next-text";
 import { postProblem, type POST_PERMISSIONS } from "./post-place";
 
 /** What the bot needs in the channel for this message. */
@@ -27,8 +28,7 @@ export function neededFor(message: BuiltMessage): (keyof typeof POST_PERMISSIONS
   ];
 }
 
-interface PostOptions {
-  feature: MemberPostFeature;
+interface PostOptions extends Pick<MemberPost, "feature" | "texts"> {
   isTest?: boolean;
 }
 
@@ -49,7 +49,7 @@ interface PostOptions {
 function memberChannel(
   channel: MessageChannel,
   member: GuildMember | PartialGuildMember,
-  { feature, isTest }: Required<PostOptions>,
+  { feature, isTest }: Required<Omit<PostOptions, "texts">>,
 ): BuiltMessageChannel {
   const mention = `<@${member.id}>`;
   // A test isn't about a real one, and every one of them is a new message.
@@ -85,10 +85,10 @@ export async function postAboutMember(
   channel: MessageChannel,
   member: GuildMember | PartialGuildMember,
   message: BuiltMessage,
-  { feature, isTest = false }: PostOptions,
+  { feature, texts, isTest = false }: PostOptions,
 ): Promise<"channel_gone" | "missing_permission" | "message_refused" | null> {
   const access = await getServerAccess(member.guild.id);
-  const filled = resolveWelcome(message, {
+  const filled = resolveWelcome(nextText(`${feature}:${member.guild.id}`, message, texts), {
     userId: member.id,
     userName: member.displayName,
     accountName: member.user.username,

@@ -73,7 +73,7 @@ const SETTINGS = {
 const active = (settings: Partial<Record<keyof typeof SETTINGS, unknown>> = {}, name = "Cozy") =>
   ({ status: "active", server: { guild_id: GUILD, user_id: USER, name }, settings: { ...SETTINGS, ...settings } }) as never;
 const refused = (error: string) => ({ success: false as const, error });
-const wanted = { guildId: GUILD, channelId: CHANNEL, message: DEFAULT_WELCOME };
+const wanted = { guildId: GUILD, channelId: CHANNEL, message: DEFAULT_WELCOME, texts: [] as string[] };
 const wantedRole = { guildId: GUILD, roleId: ROLE, afterRules: false, buttonText: "" };
 const design = createMessage([{ type: "embed", title: "Rules", description: "Be kind.", color: 0, fields: [], footer: "" }]);
 /** The rules, as they are in Discord unless something else is said. */
@@ -103,7 +103,7 @@ describe("saveDiscordWelcome", () => {
   test("saves the message and its channel, leaves the role alone, and tells the bot", async () => {
     expect(await saveDiscordWelcome(wanted)).toEqual({ success: true, botKnows: true, switchedOn: true });
     // The first channel also switches it on.
-    expect(save.mock.calls.map((args) => args.slice(1))).toEqual([[GUILD, { welcome_channel_id: CHANNEL, welcome_message: DEFAULT_WELCOME, welcome_enabled: true }]]);
+    expect(save.mock.calls.map((args) => args.slice(1))).toEqual([[GUILD, { welcome_channel_id: CHANNEL, welcome_message: DEFAULT_WELCOME, welcome_texts: [], welcome_enabled: true }]]);
     expect(channel.mock.calls[0]!.slice(1)).toEqual([CHANNEL, ["EmbedLinks", "AttachFiles"]]);
     expect(role).not.toHaveBeenCalled();
     expect(refresh).toHaveBeenCalledTimes(1);
@@ -151,6 +151,16 @@ describe("saveDiscordWelcome", () => {
     } finally {
       Object.assign(env, { NEXT_PUBLIC_ASSET_CDN_URL: cdn });
     }
+  });
+
+  test("saves more texts, and says which one can't be used", async () => {
+    expect((await saveDiscordWelcome({ ...wanted, texts: [" Hey {user} ", "Hi"] })).success).toBe(true);
+    expect(settingsNow()).toMatchObject({ welcome_texts: ["Hey {user}", "Hi"] });
+    save.mockClear();
+    expect(await saveDiscordWelcome({ ...wanted, texts: ["Hi", "Hi {usr}"] })).toMatchObject({ error: expect.stringMatching(/^Text 3: \{usr\}/) });
+    expect(await saveDiscordWelcome({ ...wanted, texts: [" "] })).toMatchObject({ error: expect.stringContaining("texts is empty") });
+    expect(await saveDiscordWelcome({ ...wanted, texts: Array(6).fill("Hi") })).toMatchObject({ error: expect.stringContaining("6 texts at most") });
+    expect(save).not.toHaveBeenCalled();
   });
 
   test("changes nothing in somebody else's server", async () => {
@@ -333,11 +343,11 @@ describe("testDiscordWelcome", () => {
 });
 
 describe("the leave message", () => {
-  const wantedLeave = { guildId: GUILD, channelId: CHANNEL, message: DEFAULT_LEAVE };
+  const wantedLeave = { guildId: GUILD, channelId: CHANNEL, message: DEFAULT_LEAVE, texts: ["Bye {name}"] };
 
   test("is saved in its own settings, and the first channel switches it on", async () => {
     expect(await saveDiscordLeave(wantedLeave)).toEqual({ success: true, botKnows: true, switchedOn: true });
-    expect(settingsNow()).toEqual({ leave_channel_id: CHANNEL, leave_message: DEFAULT_LEAVE, leave_enabled: true });
+    expect(settingsNow()).toEqual({ leave_channel_id: CHANNEL, leave_message: DEFAULT_LEAVE, leave_texts: ["Bye {name}"], leave_enabled: true });
   });
 
   test("keeps its channel while it is on, and can't mention who left", async () => {
@@ -359,8 +369,8 @@ describe("the leave message", () => {
 
 describe("the boost message", () => {
   test("is saved in its own settings, and the first channel switches it on", async () => {
-    expect(await saveDiscordBoost({ guildId: GUILD, channelId: CHANNEL, message: DEFAULT_BOOST })).toEqual({ success: true, botKnows: true, switchedOn: true });
-    expect(settingsNow()).toEqual({ boost_channel_id: CHANNEL, boost_message: DEFAULT_BOOST, boost_enabled: true });
+    expect(await saveDiscordBoost({ guildId: GUILD, channelId: CHANNEL, message: DEFAULT_BOOST, texts: [] })).toEqual({ success: true, botKnows: true, switchedOn: true });
+    expect(settingsNow()).toEqual({ boost_channel_id: CHANNEL, boost_message: DEFAULT_BOOST, boost_texts: [], boost_enabled: true });
   });
 
   test("a test posts this one", async () => {

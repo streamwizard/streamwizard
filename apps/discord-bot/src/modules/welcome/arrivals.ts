@@ -19,9 +19,10 @@ async function welcome(member: GuildMember, settings: WelcomeSettings): Promise<
   const { guild } = member;
   // Gone again while others were welcomed.
   if (!guild.members.cache.has(member.id)) return;
-  const setup = await findPostSetup(guild, welcomePost(settings));
+  const post = welcomePost(settings);
+  const setup = await findPostSetup(guild, post);
   if ("problem" in setup) return setPostProblem(guild.id, "welcome", setup.problem, setup.missing);
-  await setPostProblem(guild.id, "welcome", await postAboutMember(setup.channel, member, setup.message, { feature: "welcome" }));
+  await setPostProblem(guild.id, "welcome", await postAboutMember(setup.channel, member, setup.message, post));
 }
 
 async function receive(member: GuildMember, settings: WelcomeSettings & JoinRoleSettings): Promise<void> {
