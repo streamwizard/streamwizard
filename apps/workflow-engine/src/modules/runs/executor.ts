@@ -9,7 +9,7 @@ import { stateKeysUsed } from "@repo/workflows/variables/state-paths";
 import { readStateValues } from "@repo/workflows/variables/state-values";
 import { variablesUsed } from "@repo/workflows/definition/validate";
 import { testChanges } from "@repo/workflows/definition/value-update";
-import { eventChatMessage, eventPerson } from "@repo/workflows/events/person";
+import { eventAnswerTo, eventChatMessage, eventPerson } from "@repo/workflows/events/person";
 import type { Json } from "@repo/supabase";
 import { branchesOf, END_STEP, findNode, nextNodeId, workedWay } from "@repo/workflows/definition/graph";
 import type { CheckedDefinition } from "@/modules/definitions/checked";
@@ -420,6 +420,7 @@ export function createExecutor(deps: ExecutorDeps) {
             chatterId: eventChatMessage(job.event)?.chatterId ?? null,
             person: eventPerson(job.event),
             eventServerId: "server" in job.event.data ? (job.event.data.server?.id ?? null) : null,
+            answerTo: eventAnswerTo(job.event),
           },
           services,
         }));

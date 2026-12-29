@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { CooldownSchema } from "../audience/schema";
-import { commandShape, DEFAULT_REPLY } from "./discord-command";
+import { commandShape, defaultReply } from "./discord-command";
 import { ButtonNameSchema, DiscordRoleSchema, DiscordServerSchema } from "./discord-fields";
 import { filter, SAMPLE_USER, userOutputs } from "./twitch";
 import { defineTrigger, type FieldDef, type OutputDef, type StepDef } from "./types";
@@ -69,7 +69,7 @@ export const discordCommandUsed = defineTrigger({
       ],
     },
     { key: "textHint", label: "What the text is for", input: "text", placeholder: "Your favorite game", showWhen: { key: "takesText", in: ["optional", "required"] } },
-    { key: "reply", label: "The bot's answer", input: "text", placeholder: DEFAULT_REPLY, help: "Only the person who used the command sees it. It comes right away, before the first step." },
+    { key: "reply", label: "The bot's answer", input: "text", placeholder: defaultReply("vote"), help: "Only the person who used the command sees it. It comes right away, before the first step." },
     SERVER_FIELD,
     COOLDOWN_FIELD,
   ],

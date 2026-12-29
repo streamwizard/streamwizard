@@ -45,15 +45,15 @@ test("one that starts a workflow has no words, and needs the workflow to be on",
 
 test("it follows its workflow: off with it, and off when it is deleted", () => {
   const settings = command({ answer: null, startsWorkflow: true, workflowId: WORKFLOW });
-  const row = { ...commandToRow(settings), id: settings.id, workflow: { name: "Hype", enabled: true, triggerType: "command.used", readyMade: null } } as ChatCommandRow;
+  const row = { ...commandToRow(settings), id: settings.id, workflow: { name: "Hype", enabled: true, triggerType: "command.used", readyMade: null, answers: false } } as ChatCommandRow;
   const works = (patch: Partial<ChatCommandRow>) => {
     const read = commandFromRow({ ...row, ...patch });
     expect(read?.enabled).toBe(read?.workflow?.state === "on");
     return [read?.workflow?.state, read && findCommand([read], "twitch", settings.names[0]!) !== null];
   };
   expect(works({})).toEqual(["on", true]);
-  expect(works({ workflow: { name: "Hype", enabled: false, triggerType: "command.used", readyMade: null } })).toEqual(["off", false]);
-  expect(works({ workflow: { name: "Hype", enabled: true, triggerType: "twitch.raid", readyMade: null } })).toEqual(["other_trigger", false]);
+  expect(works({ workflow: { name: "Hype", enabled: false, triggerType: "command.used", readyMade: null, answers: false } })).toEqual(["off", false]);
+  expect(works({ workflow: { name: "Hype", enabled: true, triggerType: "twitch.raid", readyMade: null, answers: false } })).toEqual(["other_trigger", false]);
   expect(works({ workflow: null, workflow_id: null })).toEqual([undefined, false]);
   // It has no switch of its own.
   expect(works({ enabled: false })).toEqual(["on", true]);

@@ -95,7 +95,7 @@ describe("a command that starts a workflow", () => {
   test("only one of theirs that a command can start", async () => {
     expect((await saveCommand({ timeZone: "UTC", id: null, command: starts(OTHER) })).error).toContain("Pick another one");
     expect(saved).toEqual([]);
-    startable = [{ id: OTHER, name: "Hype", enabled: false }];
+    startable = [{ id: OTHER, name: "Hype", enabled: false, answers: false }];
     expect(await saveCommand({ timeZone: "UTC", id: null, command: starts(OTHER) })).toEqual({ success: true, error: null, id: expect.any(String) });
     expect(saved).toMatchObject([{ values: { answer: null, starts_workflow: true, workflow_id: OTHER } }]);
   });

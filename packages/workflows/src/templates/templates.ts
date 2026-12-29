@@ -190,7 +190,7 @@ export const hypeCommand: WorkflowTemplate = {
 export const deathCounter: WorkflowTemplate = {
   slug: "death-counter",
   name: "Death counter",
-  description: "You or a mod types !death. It adds 1 and posts the new count in chat.",
+  description: "You or a mod types !death. It adds 1 and the bot says the new count.",
   icon: "hash",
   needsOverlayPlayer: false,
   values: [{ scope: "channel", name: "Deaths", kind: "number" }],
@@ -200,7 +200,7 @@ export const deathCounter: WorkflowTemplate = {
     nodes: [
       { id: "trigger", type: "command.used", config: {} },
       { id: "count", type: "state.channel_update", config: { key: "deaths", action: "add", value: "1" } },
-      { id: "tell", type: "twitch.send_chat", config: { message: "That's death number {{ state.deaths }}.", sendAs: "bot" } },
+      { id: "tell", type: "command.answer", config: { message: "That's death number {{ state.deaths }}." } },
     ],
     edges: [
       { from: "trigger", to: "count", kind: "next" },
@@ -224,8 +224,8 @@ export const checkIn: WorkflowTemplate = {
       { id: "count", type: "state.viewer_update", config: { key: "visits", viewerId: "", action: "add", value: "1" } },
       {
         id: "tell",
-        type: "twitch.send_chat",
-        config: { message: "{{ event.name }} checked in. Visits so far: {{ viewer.visits }}.", sendAs: "bot" },
+        type: "command.answer",
+        config: { message: "{{ event.name }} checked in. Visits so far: {{ viewer.visits }}." },
       },
     ],
     edges: [

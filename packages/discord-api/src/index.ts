@@ -85,6 +85,7 @@ export {
   DiscordWebhookRefusedError,
   DiscordWebhookRequestError,
   type DiscordWebhookMessage,
+  answerDiscordCommand,
 } from "./messages/webhook";
 export { type DiscordConnection, getDiscordTokenConnections, getDiscordTokenOwner } from "./token-owner";
 
