@@ -39,11 +39,16 @@ COPY --from=deps /app/package.json ./
 # here, and its folder in the paths of .github/workflows/obs-node-images.yml.
 COPY --from=deps /app/packages/node-token ./packages/node-token
 COPY --from=deps /app/packages/obs-node-contract ./packages/obs-node-contract
+COPY --from=deps /app/packages/sentry ./packages/sentry
 COPY --from=deps /app/apps/obs-instance-manager ./apps/obs-instance-manager
 COPY --from=selkies-web /selkies-web ./selkies-web
 
 WORKDIR /app/apps/obs-instance-manager
 
+# The build an error in Sentry came from.
+ARG SENTRY_RELEASE
+ENV SENTRY_RELEASE=$SENTRY_RELEASE
+
 EXPOSE 3000
 
-CMD ["bun", "run", "src/index.ts"]
+CMD ["bun", "--preload", "./src/sentry.ts", "src/index.ts"]

@@ -62,7 +62,7 @@ export async function handleGpuXserverEvent(rawLine: string): Promise<void> {
     gpuXserverDiedAt = dockerEventTime(event);
     gpuXserverUsableAt = null;
     clearRecoveryTimer();
-    log("warn", "gpu-xserver died, instance crashes around it will be attributed to it", {
+    log("error", "gpu-xserver died, instance crashes around it will be attributed to it", {
       correlationWindowMs: GPU_XSERVER_DIE_CORRELATION_WINDOW_MS,
     });
     return;

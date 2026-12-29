@@ -1,4 +1,5 @@
 import type { Server } from "bun";
+import { flushSentry } from "@repo/sentry";
 import { notifyMetricsDrain } from "@/services/metrics/metrics-stream";
 import { detachAll } from "@/services/obs/obs-event-listener";
 import { closeInflux } from "@/clients/influx";
@@ -27,6 +28,7 @@ export function registerShutdownHandlers(server: Server<unknown>): void {
     await new Promise((resolve) => setTimeout(resolve, DRAIN_GRACE_MS));
     await Promise.race([closeInflux(), new Promise((resolve) => setTimeout(resolve, INFLUX_FLUSH_TIMEOUT_MS))]);
     server.stop(true);
+    await flushSentry();
     process.exit(0);
   };
 

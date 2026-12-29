@@ -33,16 +33,14 @@ export async function handleContainerDeath(containerId: string, { exitCode, died
   // is in scope.
   broadcastLifecycle(updated.id, status === "error" ? "error" : "stopped");
 
-  log("info", "instance container exited, synced status", {
-    instanceId: updated.id,
-    containerId,
-    exitCode,
-    status,
-  });
-
   // A crash around gpu-xserver's own death is queued for auto-resume (see
   // services/docker/gpu-recovery.ts).
   const gpuCorrelated = status === "error" && queueIfGpuCorrelated(updated, diedAt);
+
+  // gpu-xserver's own death is the one error for the crashes it caused.
+  const details = { instanceId: updated.id, containerId, exitCode, status };
+  if (status === "error" && !gpuCorrelated) log("error", "instance crashed", details);
+  else log("info", "instance container exited, synced status", details);
 
   trackInstanceEvent(updated.node_id, updated.id, updated.user_id, status === "error" ? "crash" : "stopped", {
     exitCode,
