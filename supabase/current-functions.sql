@@ -491,7 +491,8 @@ BEGIN
       (SELECT jsonb_agg(jsonb_build_object(
          'id', n.id, 'name', n.name, 'status', n.status,
          'maintenance', n.maintenance, 'created_at', n.created_at,
-         'tailscale_ip', n.tailscale_ip))
+         'tailscale_ip', n.tailscale_ip,
+         'nic_capacity_mbps', n.nic_capacity_mbps))
        FROM public.ingest_nodes n),
       '[]'::jsonb),
     'live_ingest_sessions', COALESCE(
@@ -10258,6 +10259,16 @@ AS $function$
     WHERE d.user_id = p_user_id
     UNION ALL
     SELECT 'discord_welcome', NULL, NULL, d.guild_id, d.name, s.welcome_message::text
+    FROM public.discord_servers d
+    JOIN public.discord_server_settings s ON s.guild_id = d.guild_id
+    WHERE d.user_id = p_user_id
+    UNION ALL
+    SELECT 'discord_leave', NULL, NULL, d.guild_id, d.name, s.leave_message::text
+    FROM public.discord_servers d
+    JOIN public.discord_server_settings s ON s.guild_id = d.guild_id
+    WHERE d.user_id = p_user_id
+    UNION ALL
+    SELECT 'discord_boost', NULL, NULL, d.guild_id, d.name, s.boost_message::text
     FROM public.discord_servers d
     JOIN public.discord_server_settings s ON s.guild_id = d.guild_id
     WHERE d.user_id = p_user_id
