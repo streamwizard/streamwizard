@@ -83,7 +83,10 @@ jobs:
         with:
           context: .
           file: ${{ matrix.file }}
-          build-args: APP=${{ matrix.app }}
+          # The release is on the errors in Sentry.
+          build-args: |
+            APP=${{ matrix.app }}
+            SENTRY_RELEASE=${{ github.sha }}
           push: true
           tags: |
             ghcr.io/streamwizard/${{ env.PRIVATE_IMAGE }}:${{ steps.image.outputs.tag }}
