@@ -15,7 +15,8 @@ import { QUEUES } from "@repo/workflows/queues";
  *   run that waits is left alone: a wait lasts 24 hours at most, and a run only
  *   counts as lost after 26 hours without a new step;
  * - plan limits (hourly): switch off workflows over their owner's plan limit;
- * - schedule (every minute): start the "On a schedule" workflows due now.
+ * - schedule (every minute): start the "On a schedule" workflows due now;
+ * - timers (every minute): give the streamers' chat timers their turn.
  */
 
 const RETENTION_BATCH = 5000;
@@ -30,6 +31,8 @@ type MaintenanceDeps = {
   switchOffOverLimit(): Promise<number>;
   /** Queues the schedules due up to the minute the tick was planned for (schedules/tick). */
   scheduleTick(planned: Date): Promise<void>;
+  /** Gives the timers of the live channels their turn (timers/tick). */
+  timerTick(): Promise<void>;
 };
 
 export async function runRetention(deps: Pick<MaintenanceDeps, "purgeExpiredRuns">): Promise<number> {
@@ -52,6 +55,7 @@ export async function scheduleMaintenance(queue: Pick<Queue, "add" | "upsertJobS
   await queue.upsertJobScheduler("workflow-orphans", { pattern: "47 * * * *" }, { name: "orphans" });
   await queue.upsertJobScheduler("workflow-plan-limits", { pattern: "23 * * * *" }, { name: "plan-limits" });
   await queue.upsertJobScheduler("workflow-schedule-tick", { pattern: "* * * * *" }, { name: "schedule" });
+  await queue.upsertJobScheduler("workflow-timer-tick", { pattern: "* * * * *" }, { name: "timers" });
   await queue.add("schedule", {});
 }
 
@@ -81,6 +85,8 @@ export function createMaintenanceWorker(deps: MaintenanceDeps, connection: Conne
         } else if (job.name === "schedule") {
           // The minute the job was planned for, so a tick that starts a few seconds late still counts as that minute.
           await deps.scheduleTick(plannedTime(job));
+        } else if (job.name === "timers") {
+          await deps.timerTick();
         } else if (job.name === "orphans") {
           const failed = await deps.failOrphanedRuns();
           if (failed > 0) console.warn(`[maintenance] marked ${failed} orphaned run(s) as failed`);

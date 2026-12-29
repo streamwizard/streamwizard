@@ -22,7 +22,12 @@ export function createQueues(connection: ConnectionOptions) {
     connection,
     defaultJobOptions: { attempts: 5, backoff: { type: "exponential", delay: 5000 }, removeOnComplete: { count: 50 }, removeOnFail: { count: 50 } },
   });
-  return { events, steps, maintenance };
+  const timers = new Queue(QUEUES.timers, {
+    connection,
+    // Gone when it's done: a turn that didn't go through must be able to come again.
+    defaultJobOptions: { attempts: 4, backoff: { type: "exponential", delay: 5000 }, removeOnComplete: true, removeOnFail: true },
+  });
+  return { events, steps, maintenance, timers };
 }
 
 export type EngineQueues = ReturnType<typeof createQueues>;

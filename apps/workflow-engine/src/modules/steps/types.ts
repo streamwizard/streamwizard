@@ -95,6 +95,8 @@ export type StepServices = {
     add(userId: string, values: QuoteValues, key: string): Promise<Quote | "full">;
     remove(userId: string, number: number): Promise<boolean>;
   };
+  /** Switches the streamer's timer with this name on or off. Its name as they wrote it, or null when there is none. */
+  switchTimer(userId: string, name: string, on: boolean): Promise<string | null>;
 };
 
 /** Why the database refused a state write: shown to the streamer, never retried. */

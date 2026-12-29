@@ -7,6 +7,7 @@ import { DISCORD_ANSWER_TTL_SECONDS, type DiscordAnswerTo, discordAnswerKey, fir
 import type { NeutralEvent } from "@repo/workflows/events/types";
 import { EVENT_JOB_OPTIONS, QUEUES } from "@repo/workflows/queues";
 import { SENT_CHAT_TTL_SECONDS } from "@repo/workflows/sent-chat";
+import { timerChatKey } from "@repo/workflows/timer-chat";
 import { Queue } from "bullmq";
 import { createKnownEventTypes } from "./event-types";
 import { createWorkflowIntake, type TwitchNotificationInput } from "./intake";
@@ -32,6 +33,9 @@ export type LiveWorkflowIntakeOptions = {
 
 /** SET NX in one go, which BullMQ's own `set` can't do. */
 const TAKE_FIRST_ANSWER = { numberOfKeys: 1, lua: `return redis.call("SET", KEYS[1], "bot", "EX", ARGV[1], "NX") and 1 or 0` };
+
+/** Only adds to a counter the engine opened (@repo/workflows, timer-chat.ts), and leaves how long it stays. */
+const ADD_TIMER_CHAT = { numberOfKeys: 1, lua: `return redis.call("EXISTS", KEYS[1]) == 1 and redis.call("INCRBY", KEYS[1], ARGV[1]) or 0` };
 
 /** Whose event failed. A report names them by user id, so a Twitch id is looked up first. */
 type Streamer = { userId: string } | { broadcasterId: string };
@@ -113,6 +117,17 @@ export function createLiveWorkflowIntake(options: LiveWorkflowIntakeOptions) {
         redis.defineCommand("takeFirstAnswer", TAKE_FIRST_ANSWER);
         return (await redis.runCommand("takeFirstAnswer", [firstAnswerKey(eventId), DISCORD_ANSWER_TTL_SECONDS])) === 1;
       }),
+    /** Messages that came by in each channel's chat, for the timers that wait for chat. Lost while Redis is away: they only wait a bit longer. */
+    countTimerChat: async (messages: ReadonlyMap<string, number>): Promise<void> => {
+      if (!connected || messages.size === 0) return;
+      try {
+        const redis = await queue.getBackend().client;
+        redis.defineCommand("addTimerChat", ADD_TIMER_CHAT);
+        await Promise.all([...messages].map(([broadcasterId, count]) => redis.runCommand("addTimerChat", [timerChatKey(broadcasterId), count])));
+      } catch (error) {
+        report("timer_chat", error);
+      }
+    },
     close: () => queue.close(),
   };
 }

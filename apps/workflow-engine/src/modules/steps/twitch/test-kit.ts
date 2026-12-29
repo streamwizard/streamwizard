@@ -62,5 +62,6 @@ export function servicesWith(twitch: Record<string, unknown>): StepServices {
       remove: async (_user, name) => ({ outcome: "done", name, message: "" }),
     },
     quotes: { get: async () => null, random: async () => null, add: async () => "full", remove: async () => false },
+    switchTimer: async () => null,
   };
 }

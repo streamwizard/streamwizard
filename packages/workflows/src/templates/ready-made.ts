@@ -10,7 +10,7 @@ import type { TemplateCommand, WorkflowTemplate } from "./templates";
  * number of workflows. That is why the database knows these ids too
  * (workflows.ready_made): a new one here needs a migration.
  */
-export const READY_MADE_IDS = ["settitle", "setgame", "cmd", "uptime", "title", "game", "followage", "accountage", "quote", "addquote", "removequote"] as const;
+export const READY_MADE_IDS = ["settitle", "setgame", "cmd", "uptime", "title", "game", "followage", "accountage", "quote", "addquote", "removequote", "timer"] as const;
 export type ReadyMadeId = (typeof READY_MADE_IDS)[number];
 
 /** `slug`: its id, and what people type. `description` is the line on the Commands page. */
@@ -70,47 +70,13 @@ const isYes = (field: string): Condition => ({ all: [{ field, op: "eq", value: t
 const LOOK_AT_STREAM: Step = { type: "twitch.stream_now", config: {} };
 const LOOK_AT_VIEWER: Step = { type: "twitch.lookup_viewer", config: { userId: "{{ event.user.id }}" } };
 
-/** `!cmd add !rules Be nice`: a path for each first word. Every way it can go has its own text, so all the bot can say is there to read. */
-function changeCommands(): WorkflowDefinition {
-  const cmd = "!{{ event.command }}";
-  const name = "{{ event.secondWord }}";
-  const answer = "{{ event.afterSecondWord }}";
-  const typed = (field: string): Condition => ({ field: `event.${field}`, op: "exists" });
-  const paths = [
-    {
-      word: "add",
-      label: "Add",
-      config: { name, answer },
-      needs: [typed("secondWord"), typed("afterSecondWord")],
-      says: {
-        done: "Added {{ steps.add.name }} | You can use it now",
-        taken: `{{ steps.add.name }} is already there | Change it: ${cmd} edit {{ steps.add.name }} <new text>`,
-        refused: "That can't be a command | Command: one word with letters and numbers | Text: can't start with /",
-      },
-    },
-    {
-      word: "edit",
-      label: "Edit",
-      config: { name, answer },
-      needs: [typed("secondWord"), typed("afterSecondWord")],
-      says: {
-        done: "Changed {{ steps.edit.name }}",
-        missing: `There's no {{ steps.edit.name }} | Add it: ${cmd} add {{ steps.edit.name }} <text>`,
-        refused: "{{ steps.edit.name }} can't be changed from chat | Do it on the StreamWizard dashboard",
-      },
-    },
-    {
-      word: "remove",
-      label: "Remove",
-      config: { name },
-      needs: [typed("secondWord")],
-      says: {
-        done: "Removed {{ steps.remove.name }}",
-        missing: "There's no {{ steps.remove.name }}",
-        refused: "{{ steps.remove.name }} can't be removed from chat | Do it on the StreamWizard dashboard",
-      },
-    },
-  ];
+const typed = (field: string): Condition => ({ field: `event.${field}`, op: "exists" });
+
+/** One thing a command can do: `word` is what they type first, `needs` what has to come after it. */
+type WordPath = { word: string; label: string; step: Step; needs: Condition[]; says: Record<string, string> };
+
+/** Does what the first word says. Every way it can go has its own text, so all the bot can say is there to read; `help` is for anything else they type. */
+function doByFirstWord(paths: WordPath[], help: string): WorkflowDefinition {
   return {
     schemaVersion: DEFINITION_SCHEMA_VERSION,
     nodes: [
@@ -120,11 +86,8 @@ function changeCommands(): WorkflowDefinition {
         type: "flow.choose_path",
         config: { paths: paths.map(({ word, label, needs }) => ({ id: word, name: label, when: { all: [{ field: "event.firstWord", op: "eq", value: word }, ...needs] } })) },
       },
-      ...paths.flatMap(({ word, config, says }) => [
-        { id: word, type: `command.${word}`, config },
-        ...Object.entries(says).map(([outcome, message]) => say(`${word}_${outcome}`, message)),
-      ]),
-      say("help", `How to use: ${cmd} add !<command> <text> | ${cmd} edit !<command> <new text> | ${cmd} remove !<command>`),
+      ...paths.flatMap(({ word, step, says }) => [{ id: word, ...step }, ...Object.entries(says).map(([outcome, message]) => say(`${word}_${outcome}`, message))]),
+      say("help", help),
     ],
     edges: [
       { from: "trigger", to: "choose", kind: "next" },
@@ -135,6 +98,68 @@ function changeCommands(): WorkflowDefinition {
       { from: "choose", to: "help", kind: "otherwise" },
     ],
   };
+}
+
+const TYPED_COMMAND = "!{{ event.command }}";
+
+/** `!cmd add !rules Be nice`. */
+function changeCommands(): WorkflowDefinition {
+  const cmd = TYPED_COMMAND;
+  const name = "{{ event.secondWord }}";
+  const answer = "{{ event.afterSecondWord }}";
+  return doByFirstWord(
+    [
+      {
+        word: "add",
+        label: "Add",
+        step: { type: "command.add", config: { name, answer } },
+        needs: [typed("secondWord"), typed("afterSecondWord")],
+        says: {
+          done: "Added {{ steps.add.name }} | You can use it now",
+          taken: `{{ steps.add.name }} is already there | Change it: ${cmd} edit {{ steps.add.name }} <new text>`,
+          refused: "That can't be a command | Command: one word with letters and numbers | Text: can't start with /",
+        },
+      },
+      {
+        word: "edit",
+        label: "Edit",
+        step: { type: "command.edit", config: { name, answer } },
+        needs: [typed("secondWord"), typed("afterSecondWord")],
+        says: {
+          done: "Changed {{ steps.edit.name }}",
+          missing: `There's no {{ steps.edit.name }} | Add it: ${cmd} add {{ steps.edit.name }} <text>`,
+          refused: "{{ steps.edit.name }} can't be changed from chat | Do it on the StreamWizard dashboard",
+        },
+      },
+      {
+        word: "remove",
+        label: "Remove",
+        step: { type: "command.remove", config: { name } },
+        needs: [typed("secondWord")],
+        says: {
+          done: "Removed {{ steps.remove.name }}",
+          missing: "There's no {{ steps.remove.name }}",
+          refused: "{{ steps.remove.name }} can't be removed from chat | Do it on the StreamWizard dashboard",
+        },
+      },
+    ],
+    `How to use: ${cmd} add !<command> <text> | ${cmd} edit !<command> <new text> | ${cmd} remove !<command>`,
+  );
+}
+
+/** `!timer off Discord link`: the name is everything after the first word. */
+function switchTimers(): WorkflowDefinition {
+  const path = (to: "on" | "off", label: string): WordPath => ({
+    word: to,
+    label,
+    step: { type: "timer.switch", config: { name: "{{ event.secondWord }} {{ event.afterSecondWord }}", to } },
+    needs: [typed("secondWord")],
+    says: {
+      done: `Timer {{ steps.${to}.name }} is ${to}`,
+      missing: `There's no timer {{ steps.${to}.name }}`,
+    },
+  });
+  return doByFirstWord([path("on", "On"), path("off", "Off")], `How to use: ${TYPED_COMMAND} on <name> | ${TYPED_COMMAND} off <name>`);
 }
 
 export const READY_MADE: Record<ReadyMadeId, ReadyMade> = {
@@ -277,5 +302,14 @@ export const READY_MADE: Record<ReadyMadeId, ReadyMade> = {
           missing: "There's no quote with that number | How to use: !removequote <number>",
         },
       ),
+  },
+  timer: {
+    slug: "timer",
+    name: "Switch a timer on or off",
+    description: "Lets your mods switch your timers on and off",
+    icon: "timer",
+    needsOverlayPlayer: false,
+    command: { name: "timer", ...FOR_MODS },
+    build: switchTimers,
   },
 };

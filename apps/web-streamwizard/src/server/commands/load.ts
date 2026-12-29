@@ -62,13 +62,17 @@ export async function loadStartingCommands({ supabase, user }: AuthContext, work
   return commands.filter((command) => command.workflowId === workflowId).map(({ id, workflow, ...command }) => ({ id, command, workflow }));
 }
 
-async function loadValues({ supabase, user }: AuthContext): Promise<KnownValues> {
-  const [channel, viewer] = await Promise.all([getUserStates(supabase, user.id), selectViewerStateDefinitions(supabase, user.id)]);
+export async function loadChannelValues({ supabase, user }: AuthContext): Promise<KnownValues["channel"]> {
+  // sys.* is the server's own, and a widget's object means nothing in a chat message.
+  return Object.entries(await getUserStates(supabase, user.id))
+    .filter(([key, value]) => !key.startsWith("sys.") && (value === null || typeof value !== "object"))
+    .map(([key, value]) => ({ key, type: valueKind(value) }));
+}
+
+async function loadValues(ctx: AuthContext): Promise<KnownValues> {
+  const [channel, viewer] = await Promise.all([loadChannelValues(ctx), selectViewerStateDefinitions(ctx.supabase, ctx.user.id)]);
   return {
-    // sys.* is the server's own, and a widget's object means nothing in a chat message.
-    channel: Object.entries(channel)
-      .filter(([key, value]) => !key.startsWith("sys.") && (value === null || typeof value !== "object"))
-      .map(([key, value]) => ({ key, type: valueKind(value) })),
+    channel,
     viewer: viewer.map(({ key, label, value_type }) => ({ key, label, type: viewerKind(value_type) })),
   };
 }

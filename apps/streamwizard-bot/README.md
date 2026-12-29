@@ -16,7 +16,7 @@ The Twitch bot. It listens to everything that happens on a channel, answers chat
 |---|---|
 | `src/handlers` | Which event goes where. Start at `eventHandler.ts` |
 | `src/functions` | What happens for each event and command |
-| `src/modules` | New code, one folder per domain. `chat-commands` answers the `!commands` |
+| `src/modules` | New code, one folder per domain. `chat-commands` answers the `!commands`, `timers` counts chat messages for timers that wait for chat |
 | `src/lib` | Settings, logs and the connection to Twitch |
 | `src/modules/workflows` | Handing events to the workflow engine |
 | `src/modules/reward-roles` | Channel point rewards that give a Discord role |

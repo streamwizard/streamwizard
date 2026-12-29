@@ -9,7 +9,7 @@ import type { NeutralEvent, NeutralEventType } from "../events/types";
  * imports. What a step *does* lives in the engine's handler for the same type.
  */
 
-export type StepProvider = "twitch" | "overlay" | "obs" | "camera" | "discord" | "flow" | "state" | "command" | "quote";
+export type StepProvider = "twitch" | "overlay" | "obs" | "camera" | "discord" | "flow" | "state" | "command" | "quote" | "timer";
 /**
  * The products a step can need, with the name the streamer knows them by. It
  * is read after "comes with" and "needs". Nobody can buy the Discord bot: an

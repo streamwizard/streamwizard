@@ -1,6 +1,6 @@
 import { builtinOf } from "@repo/commands/builtins";
 import type { CommandSettings } from "@repo/commands/schema";
-import { COMMAND_VALUES } from "@repo/commands/values";
+import { COMMAND_VALUES, type CommandValue } from "@repo/commands/values";
 import { type Audience, AUDIENCE_ROLE_LABELS, type Cooldown } from "@repo/workflows/audience/schema";
 import { valueName } from "@repo/workflows/catalog/state";
 import type { KnownValues } from "@repo/workflows/definition/saved-values";
@@ -69,19 +69,24 @@ export const sharedChatText = ({ allowSharedChat }: Audience): string => (allowS
 /** A value the "@" list offers. `source` is its heading. */
 export type OfferedValue = { path: string; label: string; source: string };
 
+export const offeredChannelValues = (channel: KnownValues["channel"]): OfferedValue[] =>
+  channel.map(({ key }) => ({ path: `state.${key}`, label: valueName(key), source: "Your saved values" }));
+
 /** What an answer can have: what the bot knows, what this default command knows on top, and the saved values. */
 export function offeredValues(builtin: CommandSettings["builtin"], values: KnownValues): OfferedValue[] {
   const own = (builtinOf(builtin)?.values ?? []).map(({ path, label }) => ({ path, label, source: "This command" }));
   const always = COMMAND_VALUES.map(({ path, label }) => ({ path, label, source: "Always" }));
-  const channel = values.channel.map(({ key }) => ({ path: `state.${key}`, label: valueName(key), source: "Your saved values" }));
   const viewer = values.viewer.map(({ key, label }) => ({ path: `viewer.${key}`, label: label || valueName(key), source: "Saved values of who uses it" }));
-  return [...own, ...always, ...channel, ...viewer];
+  return [...own, ...always, ...offeredChannelValues(values.channel), ...viewer];
 }
 
 /** An answer with example values in it, for "Looks like this". */
-export function exampleOf(answer: string, builtin: CommandSettings["builtin"]): string {
-  const samples = new Map([...COMMAND_VALUES, ...(builtinOf(builtin)?.values ?? [])].map(({ path, sample }) => [path, sample]));
-  return parseTemplate(answer)
+export const exampleOf = (answer: string, builtin: CommandSettings["builtin"]): string => withSamples(answer, [...COMMAND_VALUES, ...(builtinOf(builtin)?.values ?? [])]);
+
+/** A text with the example of each of these values in it. */
+export function withSamples(text: string, values: readonly CommandValue[]): string {
+  const samples = new Map(values.map(({ path, sample }) => [path, sample]));
+  return parseTemplate(text)
     .map((segment) => {
       if (segment.type === "text") return segment.text;
       return samples.get(segment.path) ?? (stateKeyOf(segment.path) ? "12" : segment.fallback);
