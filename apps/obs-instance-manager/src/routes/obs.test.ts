@@ -23,7 +23,6 @@ mock.module("@/clients/streamwizard-api/instances", () => ({
     return mockInstance;
   },
   listUserInstances: unused,
-  listNodeInstances: unused,
   getInstanceById: unused,
   insertInstance: unused,
   updateInstance: unused,

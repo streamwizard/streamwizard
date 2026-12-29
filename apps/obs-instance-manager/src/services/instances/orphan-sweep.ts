@@ -8,7 +8,7 @@
 // likelier wrong than they are.
 import { readdir } from "node:fs/promises";
 import { docker } from "@/clients/docker";
-import { listNodeInstances } from "@/clients/streamwizard-api/instances";
+import { listNodeInstances } from "@/clients/streamwizard-api/instance-list";
 import { destroyContainer } from "@/services/instances/destroy-instance";
 import { eraseLocalConfig } from "@/services/storage/obs-config";
 import { CONFIG_BASE, instanceIdFromConfigDir } from "@/services/storage/obs-config/paths";

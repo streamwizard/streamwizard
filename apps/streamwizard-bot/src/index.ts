@@ -9,7 +9,8 @@ import { isAnalyticsOptedOut } from "@repo/supabase/queries/users/analytics-opt-
 import { describeError, toSafeError } from "@repo/sentry/safe-error";
 import { flushChatCommands } from "./functions/trackChatCommand";
 import { handlers } from "./handlers/eventHandler";
-import { ConduitShardManager, parseShardIds, type EventSubLifecycleEvent } from "@repo/twitch-eventsub";
+import type { EventSubLifecycleEvent } from "@repo/twitch-eventsub";
+import { ConduitShardManager, parseShardIds } from "@repo/twitch-eventsub/shard-manager";
 import { env } from "./lib/env";
 import { createEventSubLogger, emitEventSubRow } from "./lib/eventsub-log";
 import { createEventSubLogGroup } from "./lib/eventsub-log-group";

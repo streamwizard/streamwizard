@@ -100,8 +100,8 @@ let nodeInstances: unknown[] = [];
 const unused = () => {
   throw new Error("not stubbed");
 };
+mock.module("@/clients/streamwizard-api/instance-list", () => ({ listNodeInstances: async () => nodeInstances }));
 mock.module("@/clients/streamwizard-api/instances", () => ({
-  listNodeInstances: async () => nodeInstances,
   getInstanceByIdAdmin: unused,
   listUserInstances: unused,
   getInstanceById: unused,

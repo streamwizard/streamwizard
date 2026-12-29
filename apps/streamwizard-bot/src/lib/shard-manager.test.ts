@@ -4,7 +4,7 @@ import type { EventSubLifecycleEvent, EventSubReceiverStats } from "@repo/twitch
 
 // Every test passes its own fake API, so the real client is never needed.
 mock.module("@repo/twitch-api", () => ({ TwitchApi: class {} }));
-const { ConduitShardManager, parseShardIds } = await import("@repo/twitch-eventsub");
+const { ConduitShardManager, parseShardIds } = await import("@repo/twitch-eventsub/shard-manager");
 
 type FakeSocket = { send(data: string): void; close(): void };
 

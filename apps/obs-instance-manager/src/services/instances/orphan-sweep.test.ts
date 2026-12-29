@@ -42,8 +42,8 @@ mock.module("@/clients/docker", () => ({
     for (const [name, containerId] of containers) if (containerId === id) containers.delete(name);
   },
 }));
+mock.module("@/clients/streamwizard-api/instance-list", () => ({ listNodeInstances: async () => answer() }));
 mock.module("@/clients/streamwizard-api/instances", () => ({
-  listNodeInstances: async () => answer(),
   deleteInstance: async () => {},
 }));
 mock.module("@/utils/instance-lock", () => ({

@@ -1,7 +1,8 @@
 import { readBearerToken } from "./bearer";
-import { createServiceTokenVerifier, type ServiceTokenClaims } from "./index";
 import { TARGET_CLAIM, type ServiceAudience, type ServiceName, type ServiceScope } from "./policy";
 import type { ServiceJwk } from "./signing-jwk";
+import type { ServiceTokenClaims } from "./token-format";
+import { createServiceTokenVerifier } from "./verify";
 
 // The receiving side of service tokens, for one service: ws-server, rest-api
 // /internal/* or the discord-bot HTTP API. Takes the public key set the app
