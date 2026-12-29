@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Button, Label } from "@repo/ui";
 import { AssetPickerDialog } from "@/components/shared/media/asset-picker-dialog";
 import type { AssetKind } from "@/lib/media/asset-mime";
+import { fileNameOf } from "@/lib/media/file-name";
 
 /** Media-library picker button showing the chosen file, with clear action. */
 export function MediaField({
@@ -20,7 +21,7 @@ export function MediaField({
   onChange: (url: string, kind: AssetKind | null) => void;
 }) {
   const [pickerOpen, setPickerOpen] = useState(false);
-  const fileName = value ? decodeURIComponent(value.split("/").pop() ?? value) : null;
+  const fileName = value ? fileNameOf(value) : null;
 
   return (
     <div className="space-y-1.5">

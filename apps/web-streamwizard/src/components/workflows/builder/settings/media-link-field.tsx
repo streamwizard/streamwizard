@@ -5,6 +5,7 @@ import { FilmIcon, ImageIcon, MusicIcon } from "lucide-react";
 import { useState } from "react";
 import { AssetPickerDialog } from "@/components/shared/media/asset-picker-dialog";
 import { SoundPreviewButton } from "@/components/shared/media/sound-preview-button";
+import { fileNameOf } from "@/lib/media/file-name";
 
 const KINDS = {
   image: { asset: "image", title: "Pick a picture", Icon: ImageIcon },
@@ -26,7 +27,7 @@ type MediaLinkFieldProps = {
  */
 export function MediaLinkField({ id, kind, value, onChange }: MediaLinkFieldProps) {
   const [picking, setPicking] = useState(false);
-  const fileName = value ? decodeURIComponent(value.split("/").pop() ?? "") : "";
+  const fileName = fileNameOf(value);
   const { asset, title, Icon } = KINDS[kind];
 
   return (
