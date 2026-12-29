@@ -28,6 +28,7 @@ describe("describeEvent", () => {
     expect(describeEvent(sample("discord.button_clicked"))).toBe('SampleMember pressed the button "join"');
     expect(describeEvent(sample("discord.member_joined"))).toBe("SampleMember joined My server");
     expect(describeEvent(sample("discord.member_left"))).toBe("SampleMember left My server");
+    expect(describeEvent(sample("discord.rules_agreed"))).toBe("SampleMember agreed to the rules of My server");
     expect(describeEvent(sample("discord.server_boosted"))).toBe("SampleMember boosted My server");
     expect(describeEvent(sample("discord.role_gained"))).toBe("SampleMember got the role VIP");
     expect(describeEvent(sample("discord.role_lost"))).toBe("SampleMember lost the role VIP");

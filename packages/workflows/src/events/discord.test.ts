@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { eventJobId } from "../queues";
 import { eventActor, eventMember, eventPerson } from "./person";
-import { accountLinked, buttonClicked, commandUsed, memberJoined, memberLeft, roleChanged, serverBoosted } from "./discord";
+import { accountLinked, buttonClicked, commandUsed, memberJoined, memberLeft, roleChanged, rulesAgreed, serverBoosted } from "./discord";
 import { COMMAND_TEXT_MAX, eventProvider, type NeutralEvent, NeutralEventSchema } from "./types";
 
 const at = new Date("2026-12-24T20:00:30.000Z");
@@ -17,6 +17,7 @@ const EVENTS: NeutralEvent[] = [
   buttonClicked({ ...e, interactionId: "900000000000000002", channel, messageId: "500000000000000005", button: "join" }),
   memberJoined(e),
   memberLeft(e),
+  rulesAgreed({ ...e, joinedAt: at }),
   serverBoosted(e),
   roleChanged({ ...e, role, change: "gained" }),
   roleChanged({ ...e, role, change: "lost" }),
@@ -41,6 +42,12 @@ describe("events from a Discord server", () => {
     expect(memberLeft(later(5)).id).toBe(memberLeft(e).id);
     expect(memberLeft(later(60)).id).not.toBe(memberLeft(e).id);
     expect(accountLinked({ ...later(5), user }).id).not.toBe(accountLinked({ ...e, user }).id);
+  });
+
+  test("somebody agrees to the rules once for each time they join", () => {
+    const first = rulesAgreed({ ...e, joinedAt: at }).id;
+    expect(rulesAgreed({ ...later(3600), joinedAt: at }).id).toBe(first);
+    expect(rulesAgreed({ ...e, joinedAt: later(3600).at }).id).not.toBe(first);
   });
 
   test("a role that goes on and off starts a workflow at most once a minute each way", () => {
