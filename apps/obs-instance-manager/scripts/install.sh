@@ -863,6 +863,9 @@ with open(env_path, "w") as f:
     f.write(f"INFLUXDB_URL={data.get('INFLUXDB_URL') or ''}\n")
     f.write(f"INFLUXDB_TOKEN={data.get('INFLUXDB_TOKEN') or ''}\n")
     f.write(f"INFLUXDB_ORG={data.get('INFLUXDB_ORG') or ''}\n")
+    # Fill in both by hand to send this node's errors to Sentry (.env.example).
+    f.write("SENTRY_DSN=\n")
+    f.write("APP_ENV=\n")
     # Blank on a production install -- docker-compose.yml falls back to
     # :latest. Set this to pin the node to a specific build (e.g. sha-abc1234)
     # without editing docker-compose.yml.

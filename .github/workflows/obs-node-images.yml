@@ -15,6 +15,7 @@ on:
       - "apps/obs-instance-manager/**"
       - "packages/node-token/**"
       - "packages/obs-node-contract/**"
+      - "packages/sentry/**"
       - "infra/obs-cloud-container/**"
       - ".github/workflows/obs-node-images.yml"
   workflow_dispatch:
@@ -38,6 +39,7 @@ jobs:
           - image: obs-instance-manager
             context: .
             file: apps/obs-instance-manager/Dockerfile
+            build_args: SENTRY_RELEASE=${{ github.sha }}
           - image: obs-cloud-container
             context: infra/obs-cloud-container
             file: infra/obs-cloud-container/Dockerfile
@@ -72,5 +74,6 @@ jobs:
           file: ${{ matrix.file }}
           push: true
           tags: ${{ steps.vars.outputs.tags }}
+          build-args: ${{ matrix.build_args }}
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}

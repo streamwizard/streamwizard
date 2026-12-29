@@ -1,6 +1,6 @@
 // Deaths of instance containers, from Docker (events or inspect) to the row,
 // against an in-memory Docker and rest-api.
-import { afterEach, beforeEach, expect, jest, mock, test } from "bun:test";
+import { afterEach, beforeEach, expect, jest, mock, spyOn, test } from "bun:test";
 import { PassThrough } from "node:stream";
 import type { Instance } from "@/types";
 
@@ -171,6 +171,27 @@ test("a die event split over chunks, inside a character, is handled once", async
 
   expect(row).toMatchObject({ status: "error", container_id: null });
   expect(events).toEqual([{ event: "crash", exitCode: 137 }]);
+});
+
+test("a crash is an error for Sentry, a normal stop isn't, and gpu-xserver's death is the one error for what it takes down", async () => {
+  const errors = spyOn(console, "error").mockImplementation(() => {});
+  const messages = () => errors.mock.calls.splice(0).map(([line]) => JSON.parse(String(line)).message);
+  try {
+    startEventListener();
+    await send(dieLine("143"));
+    expect(messages()).toEqual([]);
+
+    row = { ...row, status: "running", container_id: "old" };
+    await send(dieLine("139"));
+    expect(messages()).toEqual(["instance crashed"]);
+
+    row = { ...row, status: "running", container_id: "old" };
+    await send(eventLine("die", "gpu", { name: "gpu-xserver" }));
+    await send(dieLine("139"));
+    expect(messages()).toEqual(["gpu-xserver died, instance crashes around it will be attributed to it"]);
+  } finally {
+    errors.mockRestore();
+  }
 });
 
 test("an unreadable line doesn't stop the events after it", async () => {

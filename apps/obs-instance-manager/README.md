@@ -277,7 +277,7 @@ nvidia-smi --query-gpu=pci.bus_id --format=csv,noheader
 ## Running the dev server
 
 ```bash
-bun run src/index.ts
+bun run start
 ```
 
 The server listens on `PORT` (default `3000`) and logs the port on startup.
@@ -308,6 +308,8 @@ The server listens on `PORT` (default `3000`) and logs the port on startup.
 | `INFLUXDB_URL`, `INFLUXDB_TOKEN`, `INFLUXDB_ORG` | Where node and instance metrics are written. All three must be set, or no metrics are written |
 | `NODE_CACHE_TTL_MS`, `NODE_CACHE_ERROR_BACKOFF_MS`, `INSTANCE_CACHE_TTL_MS`, `INSTANCE_CACHE_ERROR_BACKOFF_MS` | How long the node's own row and its instance list are cached. Leave unset (see `.env.example`) |
 | `DEBUG` | Debug log scopes. Default: none |
+| `SENTRY_DSN` | Where errors go: crashed instances, Docker calls that fail, and everything else logged as an error, with the node's id. Default: nowhere |
+| `APP_ENV` | `production`, `staging` or `development`: the environment those errors are filed under. Needed with `SENTRY_DSN`; without it Sentry stays off and the log says so |
 | `OBS_SHARED_CONTAINERS` | Comma-separated containers joined to every instance network, so the OBS plugin can reach them (e.g. `net,ingest`). Default empty |
 | `OIM_CONTAINER_ID` | This manager's container id or name, joined to every instance network. Default: the hostname (the container's short id in Docker) |
 | `PANEL_ORIGIN` | Comma-separated origin(s) of the StreamWizard apps that call this node from a browser, e.g. `https://streamwizard.org,https://admin.streamwizard.org`. Used for CORS, and as the only origins that may frame the Selkies viewer and pair with its relay. Default `*`: CORS stays open, but the viewer relay refuses to pair, so the apps show the viewer without their controls. Set it on every node |
