@@ -53,7 +53,7 @@ export async function getIngestNodeAction(id: string): Promise<DataResult<Ingest
 
 export async function createIngestNodeAction(
   fields: IngestNodeCapacity,
-): Promise<DataResult<{ node: IngestNode; rawToken: string; installCommand: string }>> {
+): Promise<DataResult<{ node: ListedIngestNode; rawToken: string; installCommand: string }>> {
   const ctx = await tryAdminContext();
   if (!ctx) return { data: null, error: FORBIDDEN };
   const parsed = ingestNodeCapacitySchema.safeParse(fields);
@@ -79,7 +79,7 @@ export async function createIngestNodeAction(
   }
 }
 
-export async function updateIngestNodeAction(id: string, fields: IngestNodeCapacity): Promise<DataResult<IngestNode>> {
+export async function updateIngestNodeAction(id: string, fields: IngestNodeCapacity): Promise<DataResult<ListedIngestNode>> {
   const ctx = await tryAdminContext();
   if (!ctx) return { data: null, error: FORBIDDEN };
   const nodeId = guidSchema.safeParse(id);

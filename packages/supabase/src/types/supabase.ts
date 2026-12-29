@@ -4972,6 +4972,7 @@ export type Database = {
           maintenance: boolean
           max_concurrent_sessions: number | null
           name: string
+          nic_capacity_mbps: number | null
           plugin_host: string | null
           plugin_port: number | null
           public_hostname: string | null
@@ -5000,6 +5001,7 @@ export type Database = {
           maintenance?: boolean
           max_concurrent_sessions?: number | null
           name: string
+          nic_capacity_mbps?: number | null
           plugin_host?: string | null
           plugin_port?: number | null
           public_hostname?: string | null
@@ -5028,6 +5030,7 @@ export type Database = {
           maintenance?: boolean
           max_concurrent_sessions?: number | null
           name?: string
+          nic_capacity_mbps?: number | null
           plugin_host?: string | null
           plugin_port?: number | null
           public_hostname?: string | null

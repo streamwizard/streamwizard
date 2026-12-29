@@ -3,7 +3,7 @@
 import { Input, Label } from "@repo/ui";
 import { isTailnetIpv4 } from "@repo/schemas/tailnet";
 import type { NodeKeyState } from "@repo/supabase/queries/obs-nodes/node-keys";
-import type { IngestNode, IngestNodeCapacity } from "@repo/supabase/queries/ingest/nodes";
+import type { IngestNodeCapacity, ListedIngestNode } from "@repo/supabase/queries/ingest/nodes";
 import { createIngestNodeAction, deleteIngestNodeAction, updateIngestNodeAction } from "@/actions/nodes/ingest";
 import type { NodeKind } from "@/components/shared/nodes/node-kind";
 import { NodesManageSection } from "@/components/shared/nodes/nodes-manage-section";
@@ -13,7 +13,7 @@ import { formatMb } from "@/lib/format";
 /** Compact summary of what install.sh self-reported at claim time. No health
  * column here (unlike OBS nodes) -- ingest-control never publishes its HTTP
  * port, so there's nothing for the admin's browser to reach and poll. */
-function HardwareSummary({ node }: { node: IngestNode }) {
+function HardwareSummary({ node }: { node: ListedIngestNode }) {
   return (
     <div className="text-xs">
       <p className="font-medium">
@@ -27,7 +27,7 @@ function HardwareSummary({ node }: { node: IngestNode }) {
 }
 
 /** The public domain, and the feed address when it isn't one a node may report now. */
-function Addresses({ node }: { node: IngestNode }) {
+function Addresses({ node }: { node: ListedIngestNode }) {
   return (
     <>
       {node.public_hostname && <span className="block text-xs font-normal break-all text-muted-foreground">{node.public_hostname}</span>}
@@ -56,6 +56,20 @@ function CapacityFields({ form, setForm }: { form: IngestNodeCapacity; setForm: 
         />
       </div>
       <div className="space-y-2">
+        <Label htmlFor="ingest-node-nic-capacity">Network speed in Mbps (optional)</Label>
+        <Input
+          id="ingest-node-nic-capacity"
+          type="number"
+          inputMode="numeric"
+          placeholder="1000"
+          value={form.nic_capacity_mbps ?? ""}
+          onChange={(e) => setForm({ ...form, nic_capacity_mbps: e.target.value === "" ? null : Number(e.target.value) })}
+        />
+        <p className="text-xs text-muted-foreground">
+          The bandwidth alert counts with this. Leave blank for 1000 Mbps.
+        </p>
+      </div>
+      <div className="space-y-2">
         <Label htmlFor="ingest-node-public-hostname">Public domain (optional)</Label>
         <Input
           id="ingest-node-public-hostname"
@@ -74,7 +88,7 @@ function CapacityFields({ form, setForm }: { form: IngestNodeCapacity; setForm: 
   );
 }
 
-const INGEST_NODES: NodeKind<IngestNode, IngestNodeCapacity> = {
+const INGEST_NODES: NodeKind<ListedIngestNode, IngestNodeCapacity> = {
   title: "Ingest nodes",
   description: "SRT/SRTLA boxes running ingest-server.",
   addTitle: "Add ingest node",
@@ -93,10 +107,11 @@ const INGEST_NODES: NodeKind<IngestNode, IngestNodeCapacity> = {
   },
   namePlaceholder: "ingest-box-1",
   schema: ingestNodeCapacitySchema,
-  emptyForm: { name: "", max_concurrent_sessions: null, public_hostname: null },
+  emptyForm: { name: "", max_concurrent_sessions: null, nic_capacity_mbps: null, public_hostname: null },
   formOf: (node) => ({
     name: node.name,
     max_concurrent_sessions: node.max_concurrent_sessions,
+    nic_capacity_mbps: node.nic_capacity_mbps ?? null,
     public_hostname: node.public_hostname,
   }),
   Fields: CapacityFields,
@@ -117,7 +132,7 @@ const INGEST_NODES: NodeKind<IngestNode, IngestNodeCapacity> = {
 };
 
 export function IngestNodesSection(section: {
-  initialNodes: IngestNode[];
+  initialNodes: ListedIngestNode[];
   initialKeyStates: Record<string, NodeKeyState> | null;
   error: string | null;
 }) {

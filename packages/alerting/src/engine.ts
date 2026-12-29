@@ -83,6 +83,7 @@ const snapshotNodeSchema = z.object({
   created_at: z.string(),
   api_url: z.string().nullish(),
   tailscale_ip: z.string().nullish(),
+  nic_capacity_mbps: z.number().positive().nullish(),
 });
 
 const tickSnapshotSchema = z.object({
@@ -164,6 +165,7 @@ export function registryFromSnapshot(snapshot: TickSnapshot): Registry {
       maintenance: n.maintenance,
       createdAt: n.created_at,
       tailscaleIp: n.tailscale_ip ?? null,
+      nicCapacityMbps: n.nic_capacity_mbps ?? null,
     })),
     services: EXPECTED_HTTP_SERVICES,
     liveIngestSessions: snapshot.live_ingest_sessions.map((s) => ({

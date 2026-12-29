@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test, type Mock } from "bun:test";
 import { act } from "react";
-import type { IngestNode } from "@repo/supabase/queries/ingest/nodes";
+import type { ListedIngestNode } from "@repo/supabase/queries/ingest/nodes";
 import type { ObsNode } from "@repo/supabase/queries/obs-nodes/nodes";
 import { installDom } from "@/lib/test-dom";
 
@@ -38,7 +38,7 @@ const { IngestNodesSection } = await import("@/components/ingest/ingest-nodes-se
 
 const shared = { id: "4d9f3f0e-5f5c-4d0b-9f0e-0f6f3c1d2a10", name: "box-1", status: "linked", created_at: "2026-12-01T12:00:00Z" };
 const obsNode = { ...shared, api_url: "http://100.64.0.10:3000", max_instances: 4 } as ObsNode;
-const ingestNode = { ...shared, max_concurrent_sessions: null, public_hostname: null } as IngestNode;
+const ingestNode = { ...shared, max_concurrent_sessions: null, nic_capacity_mbps: 2500, public_hostname: null } as ListedIngestNode;
 
 const keyStates = { [shared.id]: { since: "2026-12-01T12:00:00Z", replacementWaits: false } };
 
@@ -240,4 +240,13 @@ test("a feed address outside the tailnet is named in the list", async () => {
   expect(dom.text()).not.toContain("isn't a Tailscale address");
   await dom.render(at("192.168.1.20"));
   expect(dom.text()).toContain("OBS fetches streams from 192.168.1.20, which isn't a Tailscale address");
+});
+
+test("the network speed of an ingest node is in its form, and is saved with it", async () => {
+  ingestActions.update.mockResolvedValue({ data: ingestNode, error: null });
+  await dom.render(<IngestNodesSection initialNodes={[ingestNode]} initialKeyStates={{}} error={null} />);
+  await dom.click("Edit");
+  expect(document.querySelector<HTMLInputElement>("#ingest-node-nic-capacity")!.value).toBe("2500");
+  await dom.click("Save changes");
+  expect(ingestActions.update).toHaveBeenLastCalledWith(ingestNode.id, expect.objectContaining({ nic_capacity_mbps: 2500 }));
 });
