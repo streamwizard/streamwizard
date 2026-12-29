@@ -44,7 +44,7 @@ jobs:
         # Naming the shell turns on pipefail, as in ci.yml.
         shell: bash
         run: |
-          base="$(.github/scripts/staging-check-base.sh)"
+          base="$(.github/scripts/staging-check-base.sh staging-check.yml)"
           echo "base=$base" | tee -a "$GITHUB_OUTPUT"
           .github/scripts/changed-areas.sh "$base" HEAD | tee -a "$GITHUB_OUTPUT"
         env:
