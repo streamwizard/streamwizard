@@ -4,7 +4,9 @@ import {
   apiGetSharedStorageCredentials,
   type StorageCredentials,
 } from "@/clients/streamwizard-api/storage";
+import { S3_CONNECT_TIMEOUT_MS, S3_IDLE_TIMEOUT_MS } from "@/utils/constants";
 import { log } from "@/utils/logger";
+import { StorageRequestHandler } from "./s3-timeouts";
 
 // The node holds no storage key. Every S3 client here signs with temporary
 // credentials from rest-api: one set per instance, limited to that instance's
@@ -89,6 +91,7 @@ function createClient(scope: StorageScope): S3Client {
     region,
     credentials: cachedCredentials(fetch),
     forcePathStyle: true, // required for MinIO
+    requestHandler: new StorageRequestHandler({ connectMs: S3_CONNECT_TIMEOUT_MS, idleMs: S3_IDLE_TIMEOUT_MS }),
   });
 }
 
