@@ -27,6 +27,7 @@ The rulebook only holds if machines check it. Every rule a tool can check should
 | Packages with a known serious problem | `package-audit.yml` |
 | Secrets in the PR's commits (gitleaks) | `ci.yml` |
 | Links in the docs, and links the PR changes | `docs-check.yml`, `link-check.yml` |
+| A ticket number on a maintainer's PR (a reminder, it never fails) | `ticket-check.yml` |
 | The database backup, the workflows and their scripts | `backup-check.yml`, `scripts-check.yml` |
 | Rust, Android, the OBS plugin and the Cloud OBS image | `rust-check.yml`, `android-check.yml`, `obs-plugin-check.yml`, `obs-container-check.yml` |
 
