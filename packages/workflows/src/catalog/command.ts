@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { pathEdgeKind } from "../definition/schema";
+import { pathEdgeKind, type WorkflowDefinition } from "../definition/schema";
 import { MEMBER_OUTPUTS, channelOutputs, SERVER_OUTPUTS } from "./discord-triggers";
 import { filter, SAMPLE_HEAD, SAMPLE_USER, userOutputs } from "./twitch";
 import { defineAction, defineTrigger, type OutputDef, type StepBranch, type StepDef } from "./types";
@@ -68,6 +68,24 @@ export const commandUsed = defineTrigger({
   summary: () => "When my command is used",
 });
 
+/** Says something back where the command was used. The engine knows where that is, so there is nothing to pick. */
+export const commandAnswer = defineAction({
+  type: "command.answer",
+  kind: "action",
+  provider: "command",
+  label: "Answer the command",
+  icon: "reply",
+  help: "Answers in Twitch chat or in Discord, wherever they used the command.",
+  onlyWith: ["command.used"],
+  // Twitch's limit for a chat message.
+  config: z.object({ message: z.string().trim().min(1).max(500) }),
+  fields: [{ key: "message", label: "What the bot says", input: "template", testTagged: true }],
+  summary: (c) => `Answer: ${c.message}`,
+});
+
+/** Whether a workflow has a text of its own for who used the command, on at least one of its ways. */
+export const answersCommand = (definition: Pick<WorkflowDefinition, "nodes">): boolean => definition.nodes.some(({ type }) => type === commandAnswer.type);
+
 // `!cmd add !name text`: a mod changes the list from chat. What these may touch
 // is in @repo/commands (edit.ts). Each has a way out per outcome, so what the
 // bot says about it is a text in the workflow and never one nobody can see.
@@ -127,4 +145,4 @@ export const commandRemove = defineAction({
 });
 
 export const COMMAND_TRIGGERS: readonly StepDef[] = [commandUsed];
-export const COMMAND_ACTIONS: readonly StepDef[] = [commandAdd, commandEdit, commandRemove];
+export const COMMAND_ACTIONS: readonly StepDef[] = [commandAnswer, commandAdd, commandEdit, commandRemove];

@@ -128,7 +128,7 @@ test("a database that is away is reported once, and the next message tries again
 
 test("one that starts a workflow hands it in once, and says nothing itself", async () => {
   const workflow_id = "00000000-0000-4000-8000-000000000001";
-  const hype = { names: ["hype"], answer: null, starts_workflow: true, workflow_id, workflow: { name: "Hype", enabled: true, triggerType: "command.used", readyMade: null } };
+  const hype = { names: ["hype"], answer: null, starts_workflow: true, workflow_id, workflow: { name: "Hype", enabled: true, triggerType: "command.used", readyMade: null, answers: false } };
   rows = [row(hype)];
   expect(await say("!hype let's go", { message_id: "same" })).toEqual([]);
   expect(await say("!hype let's go", { message_id: "same" })).toEqual([]);

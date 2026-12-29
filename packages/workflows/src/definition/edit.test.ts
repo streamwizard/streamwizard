@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { listSteps } from "../catalog/registry";
-import { canMoveStep, definitionWithTrigger, insertPoints, insertStep, lostSteps, moveStep, removeStep, renameStep, setIfFails, setTrigger, stepNeighbours, type InsertPoint, updateStepConfig } from "./edit";
+import { canMoveStep, definitionWithTrigger, insertPoints, insertStep, lastSlot, lostSteps, moveStep, removeStep, renameStep, setIfFails, setTrigger, stepNeighbours, type InsertPoint, updateStepConfig } from "./edit";
 import { NodeIdSchema } from "./schema";
 import { listVariables } from "./variables";
 import { validateDefinition } from "./validate";
@@ -346,4 +346,11 @@ test("a step can let the run go on when it fails, and stopping is the default ag
   // Moving or renaming the step keeps it.
   expect(renameStep(goesOn, chatId, "Hi").nodes.find((n) => n.id === chatId)?.ifFails).toBe("go_on");
   expect(setIfFails(goesOn, chatId, "stop")).toEqual(def);
+});
+
+test("lastSlot is under the last step, and nowhere once the workflow splits or ends", () => {
+  const { def, waitId } = chain();
+  expect(lastSlot(definitionWithTrigger("twitch.raid"))).toEqual({ from: "trigger", kind: "next" });
+  expect(lastSlot(def)).toEqual({ from: waitId, kind: "next" });
+  for (const type of ["flow.condition", "flow.end"]) expect(lastSlot(insertStep(def, { from: waitId, kind: "next" }, type).definition)).toBeNull();
 });

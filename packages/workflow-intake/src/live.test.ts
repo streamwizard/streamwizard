@@ -10,6 +10,7 @@ const USER = "11111111-0000-4000-8000-000000000061";
 const TWITCH_ID = "404040404";
 const queueDown = new Error("queue is down");
 const add = mock();
+const set = mock(async (..._args: unknown[]) => "OK");
 /** Resolves once Redis was reached for the first time. */
 let ready: Promise<unknown>;
 
@@ -20,6 +21,7 @@ mock.module("bullmq", () => ({
     add = add;
     waitUntilReady = () => ready;
     close = async () => {};
+    getBackend = () => ({ client: Promise.resolve({ set }) });
   },
 }));
 const report = spyOn(sentry, "reportError");
@@ -118,4 +120,17 @@ test("nothing is kept for later while Redis was never there", async () => {
   expect(await intake.handIn(USER, joined)).toBe(false);
   expect(add).not.toHaveBeenCalled();
   expect(report).toHaveBeenCalledTimes(1);
+});
+
+test("where a command can be answered is in Redis before its event is, for as long as Discord takes an answer", async () => {
+  const order: string[] = [];
+  set.mockImplementation(async () => (order.push("answer"), "OK"));
+  add.mockReset().mockImplementation(async () => void order.push("event"));
+  const to = { applicationId: "123", token: "secret" };
+  const intake = createIntake();
+  await settle();
+  expect(await intake.handIn(USER, joined, to)).toBe(true);
+  expect(order).toEqual(["answer", "event"]);
+  expect(set.mock.calls.at(-1)).toEqual([`wf:answer:${joined.id}`, JSON.stringify(to), { EX: 840 }]);
+  expect(JSON.stringify(add.mock.calls)).not.toContain("secret");
 });

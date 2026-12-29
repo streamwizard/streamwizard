@@ -8,8 +8,7 @@ import { TwitchApi } from "@repo/twitch-api";
 import { createUserStateService } from "@repo/user-state";
 import { createViewerStateService } from "@repo/user-state/viewer";
 import { commandUsed } from "@repo/workflows/events/command";
-import type { DiscordRef } from "@repo/workflows/events/types";
-import { handIn } from "@/modules/workflows/hand-in";
+import type { DiscordRef, NeutralEventOf } from "@repo/workflows/events/types";
 import type { CommandServer } from "./lookup";
 
 const run = createCommandRunner({
@@ -29,10 +28,10 @@ interface Use {
   id: string;
 }
 
-/** "not_started": it starts a workflow, and the engine's queue didn't take it. */
-export type DiscordCommandResult = CommandResult | { kind: "not_started" };
+/** "starts": hand in the event to start its workflow. `answers`: that one has an answer of its own. */
+export type DiscordCommandResult = CommandResult | { kind: "starts"; event: NeutralEventOf<"command.used">; answers: boolean };
 
-/** Runs a command for somebody in a server, and starts its workflow. Throws when Twitch or the database doesn't answer. */
+/** Runs a command for somebody in a server. Throws when Twitch or the database doesn't answer. */
 export async function runFor(server: CommandServer, command: Command, member: GuildMember, use: Use): Promise<DiscordCommandResult> {
   // Asked at most once, and only when the command needs it.
   let account: Promise<TwitchAccount | null> | undefined;
@@ -69,5 +68,5 @@ export async function runFor(server: CommandServer, command: Command, member: Gu
     channel: use.channel,
     server: { id: member.guild.id, name: member.guild.name },
   });
-  return (await handIn(server, event)) ? result : { kind: "not_started" };
+  return { kind: "starts", event, answers: command.workflow?.answers ?? false };
 }

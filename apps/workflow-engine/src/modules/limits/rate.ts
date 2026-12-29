@@ -1,5 +1,6 @@
 import type { Cooldown } from "@repo/workflows/audience/schema";
 import type { NeutralEvent } from "@repo/workflows/events/types";
+import { DISCORD_ANSWER_TTL_SECONDS, DiscordAnswerSchema, type DiscordAnswerTo, discordAnswerKey } from "@repo/workflows/command-answer";
 import { sentChatKey } from "@repo/workflows/sent-chat";
 
 /**
@@ -109,6 +110,18 @@ export function createRateLimits(store: CounterStore, now: () => number = Date.n
       if (messageId === null) return null;
       const sentBy = await store.get(`wf:sent:${messageId}`);
       return sentBy === null || sentBy === step ? messageId : null;
+    },
+
+    /** Where a slash command is answered, as the Discord bot kept it. */
+    async findDiscordAnswer(eventId: string): Promise<DiscordAnswerTo | null> {
+      const kept = await store.get(discordAnswerKey(eventId));
+      return kept === null ? null : DiscordAnswerSchema.parse(JSON.parse(kept));
+    },
+
+    /** Whether this step gives the first answer to a command: the same step passes again on a retry. */
+    async isFirstAnswer(eventId: string, step: string): Promise<boolean> {
+      const key = `${discordAnswerKey(eventId)}:first`;
+      return (await claim(key, DISCORD_ANSWER_TTL_SECONDS, step)) || (await store.get(key)) === step;
     },
 
     lostAnswers: {

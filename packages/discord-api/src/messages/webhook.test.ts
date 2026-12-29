@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { inspect } from "node:util";
 import { DiscordRateLimitError } from "../errors";
-import { DiscordWebhookGoneError, DiscordWebhookRefusedError, executeDiscordWebhook } from "./webhook";
+import { answerDiscordCommand, DiscordWebhookGoneError, DiscordWebhookRefusedError, executeDiscordWebhook } from "./webhook";
 
 const webhook = { id: "123456789012345678", token: "t".repeat(68) };
 const realFetch = globalThis.fetch;
@@ -87,5 +87,29 @@ describe("executeDiscordWebhook", () => {
     // Bun has named this code both ways.
     expect(refused).toMatchObject({ code: expect.stringMatching(/^(ConnectionRefused|ECONNREFUSED)$/) });
     expect(timedOut).toMatchObject({ message: "Discord webhook request failed: TimeoutError", code: "TimeoutError" });
+  });
+});
+
+describe("answerDiscordCommand", () => {
+  const use = { applicationId: webhook.id, token: "aW50ZXJhY3Rpb24".repeat(14) };
+
+  test("the first answer replaces what the bot said, one more is a new message, and neither pings", async () => {
+    answer(200, { id: "m1" });
+    await answerDiscordCommand(use, "Hi @everyone", "first");
+    await answerDiscordCommand(use, "More", "more");
+    const base = `https://discord.com/api/v10/webhooks/${use.applicationId}/${use.token}`;
+    expect(calls.map(({ url, init }) => [init.method, url])).toEqual([
+      ["PATCH", `${base}/messages/@original`],
+      ["POST", `${base}?wait=true`],
+    ]);
+    expect(JSON.parse(String(calls[0]?.init.body))).toEqual({ content: "Hi @everyone", allowed_mentions: { parse: [] } });
+  });
+
+  test("too late says so, and a token that isn't one goes nowhere", async () => {
+    answer(404, { code: 10015 });
+    await expect(answerDiscordCommand(use, "Hi", "first")).rejects.toBeInstanceOf(DiscordWebhookGoneError);
+    calls = [];
+    await expect(answerDiscordCommand({ ...use, token: "../../channels/1" }, "Hi", "first")).rejects.toBeInstanceOf(DiscordWebhookGoneError);
+    expect(calls).toEqual([]);
   });
 });

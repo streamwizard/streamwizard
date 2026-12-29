@@ -1,5 +1,6 @@
 import { mock } from "bun:test";
 import { createWorkflowIntake } from "@repo/workflow-intake/intake";
+import type { DiscordAnswerTo } from "@repo/workflows/command-answer";
 import type { NeutralEvent } from "@repo/workflows/events/types";
 import { type EventJob, EventJobSchema } from "@repo/workflows/queues";
 import * as bot from "@/test/fake-bot";
@@ -11,6 +12,8 @@ import { linkServer } from "@/test/fill-server";
 
 /** What is in the engine's queue, in order. */
 export const queued: { job: EventJob; jobId: string }[] = [];
+/** Where each event's workflow can answer, by the event's id. */
+export const answersTo = new Map<string, DiscordAnswerTo | undefined>();
 export const events = (): NeutralEvent[] => queued.map(({ job }) => job.event);
 
 /** "stuck" takes an event and doesn't say so until giveUp(). */
@@ -26,9 +29,10 @@ const intake = createWorkflowIntake({
 });
 mock.module("@repo/workflow-intake/live", () => ({
   createLiveWorkflowIntake: () => ({
-    async handIn(userId: string, event: NeutralEvent): Promise<boolean> {
+    async handIn(userId: string, event: NeutralEvent, answerTo?: DiscordAnswerTo): Promise<boolean> {
       if (redis.is === "stuck") return new Promise((resolve) => stuck.push(resolve));
       if (redis.is === "away") return false;
+      answersTo.set(event.id, answerTo);
       await intake.queueKnown(userId, event);
       return true;
     },

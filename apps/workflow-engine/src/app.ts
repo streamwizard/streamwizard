@@ -52,7 +52,7 @@ import { createDiscordServices } from "@/modules/steps/discord/services";
 import { getHandler } from "@/modules/steps/registry";
 import type { OverlayDelivery } from "@/modules/steps/types";
 import { createStateServices } from "@/modules/state/services";
-import { executeDiscordWebhook } from "@repo/discord-api";
+import { answerDiscordCommand, executeDiscordWebhook } from "@repo/discord-api";
 
 /**
  * Wires the engine without starting anything: queues, the intake, steps and
@@ -176,6 +176,7 @@ export function createApp() {
       findSentChat: rate.findSentChat,
       lostAnswers: rate.lostAnswers,
       discordWebhook: executeDiscordWebhook,
+      discordAnswer: { find: rate.findDiscordAnswer, isFirst: rate.isFirstAnswer, send: answerDiscordCommand },
       discord: env.DISCORD_BOT_TOKEN ? createDiscordServices(supabase, env.DISCORD_BOT_TOKEN) : null,
       // Above the node's own 5 s, so it has answered (or given up) before we do.
       obs: (userId, commands) => sendObsCommands(userId, commands, { deadlineMs: 10_000 }),

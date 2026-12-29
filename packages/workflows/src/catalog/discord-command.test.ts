@@ -41,8 +41,8 @@ describe("the command in Discord", () => {
   });
 
   test("answers something, also when no answer was written", () => {
-    expect(commandReply(settings)).toBe("Got it.");
-    expect(commandReply({ reply: "Thanks!" })).toBe("Thanks!");
+    expect(commandReply(settings)).toBe("On it! /vote is running.");
+    expect(commandReply({ commandName: "vote", reply: "Thanks!" })).toBe("Thanks!");
   });
 });
 

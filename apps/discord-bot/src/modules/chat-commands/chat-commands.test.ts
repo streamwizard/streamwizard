@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { type CommandInput, CommandSchema, commandToRow } from "@repo/commands/schema";
 import * as bot from "@/test/fake-bot";
 import { functions, outage, reads, rowsOf, type Row } from "@/test/fake-database";
-import { accountOf, addServer, addWorkflow, channelOf, command as slashOf, events, limitCommands, queued, redis, save } from "@/modules/workflows/test-support";
+import { accountOf, addServer, addWorkflow, answersTo, channelOf, command as slashOf, events, limitCommands, queued, redis, save } from "@/modules/workflows/test-support";
 
 // The real bot, with Discord, Twitch and the database in memory.
 
@@ -185,7 +185,7 @@ describe("a command that starts a workflow", () => {
   test("starts it once, and needs no Twitch account", async () => {
     const workflowId = starts();
     await saved();
-    expect((await use("hype", "let's go"))[0]).toMatchObject({ content: "Got it.", flags: 64 });
+    expect((await use("hype", "let's go"))[0]).toMatchObject({ content: "On it! /hype is running.", flags: 64 });
     const about = { workflowId, platform: "discord", command: "hype", name: "user-2", user: null, messageId: null };
     expect(events()).toMatchObject([
       { type: "command.used", provider: "discord", broadcasterId: channelOf(accountOf(server)), data: { ...about, text: "let's go", server: { id: server }, member: { id: bot.MEMBER_ID } } },
@@ -219,7 +219,29 @@ describe("a command that starts a workflow", () => {
     starts();
     await saved();
     redis.is = "away";
-    expect((await use("hype"))[0]).toMatchObject({ content: TRY_LATER, flags: 64 });
+    expect((await use("hype"))[0]?.content).toBe("On it! /hype is running.");
+    expect(bot.sent.slice(1)).toMatchObject([{ method: "PATCH", body: { content: TRY_LATER } }]);
+  });
+
+  test("one that answers by itself: everybody sees that, and the engine knows where to", async () => {
+    starts({}, { answers: true });
+    await saved();
+    const [reply] = await use("hype");
+    expect(reply?.content).toBe("On it! /hype is running.");
+    expect(reply?.flags ?? 0).toBe(0);
+    const [event] = events();
+    const token = decodeURIComponent(bot.sent[0]!.path.split("/")[3]!);
+    expect(answersTo.get(event!.id)).toEqual({ applicationId: expect.any(String), token });
+    // The event is kept with the run, so it can't have the token.
+    expect(JSON.stringify(event)).not.toContain(token);
+  });
+
+  test("nothing starts when Discord didn't take the first answer in time", async () => {
+    starts();
+    await saved();
+    bot.discordAnswers.with = (_method, path) => (path.startsWith("/interactions/") ? Response.json({ code: 10062, message: "Unknown interaction" }, { status: 404 }) : null);
+    await use("hype");
+    expect(queued).toEqual([]);
   });
 });
 
