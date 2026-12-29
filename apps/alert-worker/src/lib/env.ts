@@ -45,6 +45,9 @@ const schema = z.object({
   DISCORD_BOT_HEALTH_URL: optionalUrl(),
   OBS_AUTO_SWITCHER_HEALTH_URL: optionalUrl(),
   STREAMWIZARD_BOT_HEALTH_URL: optionalUrl(),
+  // Full /api/health URL of web-admin over the internal network. Set it when
+  // alert-worker can't reach the public address, which is not open to everyone.
+  WEB_ADMIN_HEALTH_URL: optionalUrl(),
   // Base URL of the self-hosted NetBird server; probed (rule mesh.down) only
   // when set.
   NETBIRD_URL: optionalUrl(),
