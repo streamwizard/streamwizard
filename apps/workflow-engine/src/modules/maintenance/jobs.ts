@@ -7,7 +7,9 @@ import { QUEUES } from "@repo/workflows/queues";
  * Housekeeping on the maintenance queue (BullMQ job schedulers, so one
  * replica runs each tick however many are up):
  * - retention (daily): delete run history past each owner's plan retention, in batches,
- *   and the versions past the last 10 a run kept in use;
+ *   the versions past the last 10 a run kept in use, the op ids that make a
+ *   saved value step write once (older than two days) and viewer values nobody
+ *   touched for a year;
  * - orphans (hourly): runs still "running" long after any step could be
  *   pending lost their Redis job; mark them failed so the history says so. A
  *   run that waits is left alone: a wait lasts 24 hours at most, and a run only
@@ -23,6 +25,7 @@ const RETENTION_MAX_BATCHES = 50;
 type MaintenanceDeps = {
   purgeExpiredRuns(limit: number): Promise<number>;
   pruneRevisions(): Promise<number>;
+  purgeState(): Promise<number>;
   failOrphanedRuns(): Promise<number>;
   switchOffOverLimit(): Promise<number>;
   /** Queues the schedules due up to the minute the tick was planned for (schedules/tick). */
@@ -70,7 +73,8 @@ export function createMaintenanceWorker(deps: MaintenanceDeps, connection: Conne
         if (job.name === "retention") {
           const deleted = await runRetention(deps);
           const versions = await deps.pruneRevisions();
-          console.log(`[maintenance] retention deleted ${deleted} run(s) and ${versions} old version(s)`);
+          const state = await deps.purgeState();
+          console.log(`[maintenance] retention deleted ${deleted} run(s), ${versions} old version(s) and ${state} saved value row(s)`);
         } else if (job.name === "plan-limits") {
           const off = await deps.switchOffOverLimit();
           if (off > 0) console.log(`[maintenance] switched off ${off} workflow(s) over their plan limit`);

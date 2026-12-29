@@ -17,7 +17,7 @@ export function percentOf(part: number, whole: number): number {
 }
 
 export const randomChatterHandler = defineHandler(twitchRandomChatter, async ({ config, ctx, services }) => {
-  const starterId = config.skipStarter ? ctx.starterId : null;
+  const starterId = config.skipStarter ? (ctx.person?.id ?? null) : null;
   let found: Awaited<ReturnType<ReturnType<typeof services.twitch>["chat"]["getChatters"]>>;
   try {
     found = await services.twitch(ctx.broadcasterId).chat.getChatters();

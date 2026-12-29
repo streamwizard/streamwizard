@@ -173,6 +173,8 @@ export const EXPORT_TABLES: ExportSpec[] = [
   { key: "widget_library_installs", table: "overlay_widget_library_installs", column: "user_id", owner: "user" },
   { key: "user_states", table: "user_states", column: "user_id", owner: "user" },
   { key: "user_state_definitions", table: "user_state_definitions", column: "user_id", owner: "user" },
+  { key: "viewer_states", table: "viewer_states", column: "user_id", owner: "user", orderBy: ["key", "viewer_id"] },
+  { key: "viewer_state_definitions", table: "viewer_state_definitions", column: "user_id", owner: "user", orderBy: ["key"] },
   { key: "overlay_live_changes", table: "overlay_item_live_states", column: "user_id", owner: "user", orderBy: ["item_id"] },
   { key: "stream_labels", table: "stream_labels", column: "broadcaster_id", owner: "broadcaster" },
 
@@ -325,6 +327,7 @@ export const EXPORT_EXCLUSIONS: Record<string, string> = {
   banned_identities: "The sign-in ids of a banned account; same reason as banned_accounts.",
   discord_blocked_servers: "Which Discord servers staff switched the bot off for, and why; handled by hand on request.",
   discord_role_marks: "A note our bot keeps for a day about a role it just changed; the roles themselves are in discord_role_grants.",
+  user_state_op_log: "Which workflow steps already saved their value, kept for two days so a retried step counts once.",
   users: "Read on its own by exportUserData: it is the profile at the top of the file.",
   workflow_resource_refs: "An index of what a workflow's steps point at; the steps themselves are in workflow_revisions.",
 };

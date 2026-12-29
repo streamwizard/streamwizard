@@ -1,5 +1,5 @@
 import { getStep } from "../catalog/registry";
-import { isFieldShown } from "../catalog/types";
+import { isFieldShown, visibleFields } from "../catalog/types";
 import { pathsWithoutFallback, templatePaths } from "../variables/resolve";
 import type { WorkflowDefinition, WorkflowNode } from "./schema";
 import { listVariables, type WorkflowVariable } from "./variables";
@@ -62,7 +62,7 @@ export function usesOfStep(def: WorkflowDefinition, nodeId: string): ValueUse[] 
       for (const path of paths) {
         const valueLabel = own.get(path);
         if (!valueLabel) continue;
-        const setting = step?.fields.find((f) => f.key === key)?.label ?? key;
+        const setting = (step && visibleFields(step, node.config ?? {}).find((f) => f.key === key)?.label) ?? key;
         uses.push({ nodeId: node.id, stepName: node.label ?? step?.label ?? node.type, setting, path, valueLabel });
       }
     }

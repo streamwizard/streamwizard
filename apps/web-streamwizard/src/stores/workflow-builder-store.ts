@@ -72,8 +72,11 @@ type WorkflowBuilderState = {
   setMoving(id: string | null): void;
   /** Saves a step's settings. Taking away a path with steps on it asks first. */
   setConfig(id: string, config: Record<string, unknown>): void;
-  /** Changes one setting, from what the step holds by then: a late answer never takes back a newer change. */
-  changeSetting(id: string, key: string, change: (now: unknown) => unknown): void;
+  /**
+   * Changes one setting, from what the step holds by then: a late answer never takes back a newer change.
+   * `fit` changes other settings along with it, in the same undo step.
+   */
+  changeSetting(id: string, key: string, change: (now: unknown) => unknown, fit?: (config: Record<string, unknown>) => Record<string, unknown>): void;
   losing: LosingSteps | null;
   /** Asks for an OK before `onConfirm` takes steps away; null closes the question. */
   askLosing(losing: LosingSteps | null): void;
@@ -208,14 +211,14 @@ export const useWorkflowBuilderStore = create<WorkflowBuilderState>((set, get) =
       if (field === null) apply(next);
       else edit(`${id}:config.${field}`, next);
     },
-    changeSetting: (id, key, change) => {
+    changeSetting: (id, key, change, fit = (config) => config) => {
       const node = get().definition.nodes.find((n) => n.id === id);
       if (!node) return;
       const now = node.config[key];
       const value = change(now);
       const clears = value === now ? [] : (getStep(node.type)?.fields.find((field) => field.key === key)?.clears ?? []);
       const next = Object.entries({ ...node.config, [key]: value }).filter(([name, setting]) => setting !== undefined && !clears.includes(name));
-      get().setConfig(id, Object.fromEntries(next));
+      get().setConfig(id, fit(Object.fromEntries(next)));
     },
     rename: (id, label) => edit(`${id}:name`, renameStep(get().definition, id, label)),
     setIfFails: (id, choice) => commitPaths(setIfFails(get().definition, id, choice)),

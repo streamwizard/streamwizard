@@ -11,6 +11,7 @@ import { type MentionState, type OpenValue, TemplateEditor, type TemplateEditorH
 import { hasValueThatCanBeEmpty } from "./template-segments";
 import { ValueFallback } from "./value-fallback";
 import { rankValues } from "./value-mention";
+import { useBuilderOptions } from "../builder-options";
 
 type TemplateFieldProps = {
   id: string;
@@ -29,11 +30,15 @@ type TemplateFieldProps = {
  */
 export function TemplateField({ id, value, placeholder, label, onChange }: TemplateFieldProps) {
   const definition = useWorkflowBuilderStore((s) => s.definition);
-  const variables = useMemo(() => listVariables(definition), [definition]);
+  const { values } = useBuilderOptions();
+  const variables = useMemo(() => listVariables(definition, values), [definition, values]);
   const labels = useMemo(() => new Map(variables.map((v) => [v.path, v.label])), [variables]);
   // The list offers what this step can use: the trigger's values and those of the steps before it.
   const selectedId = useWorkflowBuilderStore((s) => s.selectedId);
-  const offered = useMemo(() => (selectedId ? variablesBefore(definition, selectedId) : variables), [definition, selectedId, variables]);
+  const offered = useMemo(
+    () => (selectedId ? variablesBefore(definition, selectedId, values) : variables),
+    [definition, selectedId, variables, values],
+  );
   const editor = useRef<TemplateEditorHandle>(null);
   const [mention, setMention] = useState<MentionState>(null);
   const [active, setActive] = useState<string>("");

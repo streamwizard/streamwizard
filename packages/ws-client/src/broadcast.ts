@@ -114,6 +114,19 @@ export function broadcastToUser(
 }
 
 /**
+ * A push function for best-effort live updates (channel and viewer values):
+ * throws when a push fails so the caller's logger sees it, and stays quiet
+ * when pushes are off here (no ws-server URL or signing key).
+ */
+export function pushToUser(type: string, config: BroadcastConfig): (userId: string, payload: unknown) => Promise<void> {
+  return async (userId, payload) => {
+    const result = await broadcastToUser(userId, type, payload, config);
+    if (result.ok || result.reason === "unconfigured") return;
+    throw result.reason === "status" ? new Error(`internal/broadcast responded ${result.status}`) : result.error;
+  };
+}
+
+/**
  * Asks ws-server to end a user's live sockets after their credential changed:
  * "scene" re-checks overlay keys (after a key reset or scene delete), "session"
  * closes dashboard sockets, "all" closes everything (ban, account deletion).

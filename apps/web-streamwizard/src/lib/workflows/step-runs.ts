@@ -16,6 +16,7 @@ export type StepRunEntry = { runId: string; isTest: boolean; startedAt: string; 
 
 function shown(value: unknown): string {
   if (value === null || value === undefined || value === "") return "(empty)";
+  if (typeof value === "boolean") return value ? "Yes" : "No";
   return String(value);
 }
 

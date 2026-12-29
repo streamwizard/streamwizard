@@ -4,7 +4,7 @@ import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
 import type { StepJob } from "@repo/workflows/queues";
 import { memoryStore } from "@/modules/limits/test-kit";
 import { servicesWith } from "@/modules/steps/twitch/test-kit";
-import type { BoundHandler } from "@/modules/steps/types";
+import type { BoundHandler, StateServices } from "@/modules/steps/types";
 import { createExecutor, type ExecutorDeps } from "./executor";
 import { createStepResults, type StepResults } from "./step-results";
 
@@ -72,6 +72,8 @@ export function harness(
     linkedViewer?: ExecutorDeps["waits"]["linkedViewer"];
     /** The first step log write fails (a Supabase blip after the handler ran). */
     failFirstLog?: boolean;
+    /** Saved values (steps/state/fake-state). */
+    state?: StateServices;
   } = {},
 ) {
   const notified: string[] = [];
@@ -131,6 +133,7 @@ export function harness(
       twitch: () => {
         throw new Error("no twitch in tests");
       },
+      ...(opts.state ? { state: opts.state } : {}),
     },
     now: () => Date.parse("2026-12-17T20:00:00Z"),
   });

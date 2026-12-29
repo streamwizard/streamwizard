@@ -9,6 +9,8 @@ import { cutText } from "../lib/text";
  * fails loudly instead of sending a message with a hole in it.
  */
 
+import { isStatePath } from "./state-paths";
+
 const TOKEN = /\{\{\s*([A-Za-z0-9_.-]{1,200})\s*(?:\|\s*"([^"{}]{0,100})"\s*)?\}\}/g;
 
 /** Built-in values that don't come from the event or an earlier step. */
@@ -22,6 +24,8 @@ export type ResolveOptions = {
   maxLength?: number;
   /** IANA zone for date, time and weekday. Default the scope's, else UTC. */
   timeZone?: string;
+  /** Keep a yes or no as "true" / "false", for a text that is read back as a value. Default "Yes" / "No", which people read. */
+  plainBooleans?: boolean;
   now?: () => Date;
   random?: () => number;
 };
@@ -31,6 +35,10 @@ export type TemplateScope = {
   steps?: Record<string, Record<string, unknown>>;
   /** The workflow's timezone (definition/time-zone.ts). */
   timeZone?: string;
+  /** Channel values the step uses (`state.deaths`), loaded by the engine before it runs. */
+  state?: Record<string, unknown>;
+  /** The event's viewer's values the step uses (`viewer.points`). */
+  viewer?: Record<string, unknown>;
 };
 
 export class UnknownVariableError extends Error {
@@ -62,6 +70,13 @@ export function replaceValues(template: string, replace: (path: string, fallback
   return template.replace(TOKEN, (_token, path: string, fallback: string | undefined) => replace(path, fallback));
 }
 
+/** True when the whole text is one variable, with nothing around it. */
+export function isOneVariable(template: string): boolean {
+  const text = template.trim();
+  const tokens = [...text.matchAll(TOKEN)];
+  return tokens.length === 1 && tokens[0]?.[0] === text;
+}
+
 function globalValue(name: string, options: ResolveOptions): string | undefined {
   const now = (options.now ?? (() => new Date()))();
   const timeZone = options.timeZone ?? "UTC";
@@ -91,12 +106,17 @@ export function globalScope(options: ResolveOptions = {}): { global: Record<Glob
   return { global: values };
 }
 
+function isPlainList(value: unknown): value is (string | number)[] {
+  return Array.isArray(value) && value.every((v) => typeof v === "string" || typeof v === "number");
+}
+
 /** Plain text: no control characters or line breaks from a viewer-supplied value. */
-function toText(value: unknown, path: string, maxValueLength: number): string {
+function toText(value: unknown, path: string, maxValueLength: number, plainBooleans = false): string {
   let text: string;
   if (value === null || value === undefined) text = "";
+  else if (typeof value === "boolean" && !plainBooleans) text = value ? "Yes" : "No";
   else if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") text = String(value);
-  else if (Array.isArray(value) && value.every((v) => typeof v === "string" || typeof v === "number")) text = value.join(", ");
+  else if (isPlainList(value)) text = value.join(", ");
   else throw new UnknownVariableError(path);
   // biome-ignore lint/suspicious/noControlCharactersInRegex: stripping control characters is the point.
   return cutText(text.replace(/[\u0000-\u001f\u007f]+/g, " ").trim(), maxValueLength);
@@ -108,6 +128,14 @@ function lookup(path: string, scope: TemplateScope, options: ResolveOptions): un
     const value = globalValue(rest[0] as string, { ...options, timeZone: options.timeZone ?? scope.timeZone });
     if (value === undefined) throw new UnknownVariableError(path);
     return value;
+  }
+  if (root === "state" || root === "viewer") {
+    if (!isStatePath(path)) throw new UnknownVariableError(path);
+    // Keys change outside the workflow: a value that isn't there is empty, so the fallback applies.
+    const values = (root === "state" ? scope.state : scope.viewer) ?? {};
+    const value = Object.hasOwn(values, rest[0] as string) ? values[rest[0] as string] : null;
+    // A widget can save an object, and can do so after this workflow was made: show it as text rather than fail the step.
+    return value !== null && typeof value === "object" && !isPlainList(value) ? JSON.stringify(value) : value;
   }
   if (root !== "event" && root !== "steps") throw new UnknownVariableError(path);
   if (rest.length === 0) throw new UnknownVariableError(path);
@@ -135,7 +163,7 @@ export function resolveTemplate(template: string, scope: TemplateScope, options:
   const maxValueLength = options.maxValueLength ?? 200;
   const maxLength = options.maxLength ?? 500;
   const out = template.replaceAll(EMPTY, "").replace(TOKEN, (_match, path: string, fallback: string | undefined) => {
-    const text = toText(lookup(path, scope, options), path, maxValueLength);
+    const text = toText(lookup(path, scope, options), path, maxValueLength, options.plainBooleans);
     return text || (fallback ?? "").trim() || EMPTY;
   });
   // "Thanks {{ gifter }} !" without a gifter is "Thanks!". A space the streamer typed elsewhere stays ("type !join").

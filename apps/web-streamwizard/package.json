@@ -38,6 +38,7 @@
     "@repo/twitch-eventsub": "workspace:*",
     "@repo/types": "workspace:*",
     "@repo/ui": "workspace:*",
+    "@repo/user-state": "workspace:*",
     "@repo/workflows": "workspace:*",
     "@repo/ws-client": "workspace:*",
     "@sentry/nextjs": "^10.78.2",

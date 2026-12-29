@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { PATH_PATTERN, readPath } from "../lib/path";
+import { isStatePath } from "../variables/state-paths";
 
 /**
  * Conditions are a small JSON tree evaluated on the server. No user code runs:
@@ -106,12 +107,18 @@ function asText(value: unknown): string {
   return String(value).toLowerCase();
 }
 
+/** A yes or no, also as the word people type and read for it. Any other text stays itself. */
+function yesNo(value: unknown): string {
+  const text = asText(value);
+  return text === "yes" ? "true" : text === "no" ? "false" : text;
+}
+
 /** eq for one pair: numbers numerically, everything else as case-insensitive text. */
 function equals(actual: unknown, expected: unknown): boolean {
   const a = asNumber(actual);
   const b = asNumber(expected);
   if (a !== null && b !== null) return a === b;
-  if (typeof actual === "boolean" || typeof expected === "boolean") return String(actual) === String(expected);
+  if (typeof actual === "boolean" || typeof expected === "boolean") return yesNo(actual) === yesNo(expected);
   return asText(actual) === asText(expected);
 }
 
@@ -135,7 +142,9 @@ function textOp(actual: unknown, expected: unknown, test: (a: string, b: string)
 }
 
 function evaluateLeaf(leaf: ConditionLeaf, scope: unknown): boolean {
-  const actual = readPath(scope, leaf.field);
+  const found = readPath(scope, leaf.field);
+  // A saved yes or no that isn't there (deleted, or not made yet) is a No, as for Flip.
+  const actual = (found === undefined || found === null) && typeof leaf.value === "boolean" && isStatePath(leaf.field) ? false : found;
   const missing = actual === undefined || actual === null;
   // A viewer who wrote nothing gives "", and a text of only spaces shows as
   // nothing (a template trims it and uses its fallback). 0 and false are values.

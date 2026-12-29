@@ -57,6 +57,18 @@ export async function countWorkflows(client: DBClient, userId: string): Promise<
   return count ?? 0;
 }
 
+/** Every workflow of the user with its live definition, by name. Raw jsonb: parse it with `readDefinition`. */
+export async function listWorkflowDefinitions(client: DBClient, userId: string): Promise<{ id: string; name: string; enabled: boolean; definition: unknown }[]> {
+  const { data, error } = await client
+    .from("workflows")
+    .select("id, name, enabled, live:workflow_revisions!workflows_current_revision_fkey(definition)")
+    .eq("user_id", userId)
+    .order("name", { ascending: true })
+    .limit(200);
+  if (error) throw new Error(`Couldn't load the steps of the workflows: ${error.message}`);
+  return data.map((row) => ({ id: row.id, name: row.name, enabled: row.enabled, definition: row.live?.definition ?? null }));
+}
+
 /** A workflow with the definition of its live version, for the editor. */
 export type WorkflowForEdit = {
   id: string;

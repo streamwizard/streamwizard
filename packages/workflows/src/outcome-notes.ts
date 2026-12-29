@@ -49,6 +49,17 @@ export const OUTCOME_NOTES = {
       "Reconnect Twitch from the banner at the top of the builder, then try again.",
     ],
   },
+  state_limit: {
+    title: "That value couldn't be saved",
+    body: [
+      "Your saved values are full, or this one is too long. You can keep 200 values for your channel, and one viewer value can hold 10,000 viewers.",
+      "Remove values you don't use anymore on the Saved values page, then run the workflow again.",
+    ],
+  },
+  viewer_value_missing: {
+    title: "That value doesn't exist anymore",
+    body: ["Someone deleted the value this step uses.", "Open the step and pick another value, or make a new one there."],
+  },
 } as const satisfies Record<string, { title: string; body: readonly string[] }>;
 
 export type OutcomeNote = keyof typeof OUTCOME_NOTES;

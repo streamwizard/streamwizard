@@ -10,6 +10,8 @@ import { DEFINITION_SCHEMA_VERSION, type WorkflowDefinition } from "../definitio
 
 export type TemplateOptions = { overlayItemId: string | null };
 
+export type TemplateValue = { scope: "channel" | "viewer"; name: string; kind: "number" | "text" | "boolean" };
+
 export type WorkflowTemplate = {
   slug: string;
   name: string;
@@ -20,6 +22,8 @@ export type WorkflowTemplate = {
   needsOverlayPlayer: boolean;
   /** True when the streamer still has to pick a file of their own, so it starts with one step to finish. */
   needsMedia?: boolean;
+  /** The saved values its steps use, made with it (one that's already there is kept). `name` must give the key the steps have. */
+  values?: readonly TemplateValue[];
   build(options: TemplateOptions): WorkflowDefinition;
 };
 
@@ -176,6 +180,52 @@ export const hypeCommand: WorkflowTemplate = {
   }),
 };
 
+export const deathCounter: WorkflowTemplate = {
+  slug: "death-counter",
+  name: "Death counter",
+  description: "You or a mod types !death. It adds 1 and posts the new count in chat.",
+  icon: "hash",
+  needsOverlayPlayer: false,
+  values: [{ scope: "channel", name: "Deaths", kind: "number" }],
+  build: () => ({
+    schemaVersion: DEFINITION_SCHEMA_VERSION,
+    nodes: [
+      { id: "trigger", type: "twitch.chat_message", config: { command: "!death", who: { roles: ["broadcaster", "moderator", "lead_moderator"] } } },
+      { id: "count", type: "state.channel_update", config: { key: "deaths", action: "add", value: "1" } },
+      { id: "tell", type: "twitch.send_chat", config: { message: "That's death number {{ state.deaths }}.", sendAs: "bot" } },
+    ],
+    edges: [
+      { from: "trigger", to: "count", kind: "next" },
+      { from: "count", to: "tell", kind: "next" },
+    ],
+  }),
+};
+
+export const checkIn: WorkflowTemplate = {
+  slug: "check-in",
+  name: "Viewer check-in",
+  description: "Viewers type !checkin and see how many times they've been there. Once every 12 hours each.",
+  icon: "medal",
+  needsOverlayPlayer: false,
+  values: [{ scope: "viewer", name: "Visits", kind: "number" }],
+  build: () => ({
+    schemaVersion: DEFINITION_SCHEMA_VERSION,
+    nodes: [
+      { id: "trigger", type: "twitch.chat_message", config: { command: "!checkin", cooldown: { globalSeconds: 0, userSeconds: 43_200 } } },
+      { id: "count", type: "state.viewer_update", config: { key: "visits", viewerId: "", action: "add", value: "1" } },
+      {
+        id: "tell",
+        type: "twitch.send_chat",
+        config: { message: "{{ event.user.name }} checked in. Visits so far: {{ viewer.visits }}.", sendAs: "bot" },
+      },
+    ],
+    edges: [
+      { from: "trigger", to: "count", kind: "next" },
+      { from: "count", to: "tell", kind: "next" },
+    ],
+  }),
+};
+
 export const WORKFLOW_TEMPLATES: readonly WorkflowTemplate[] = [
   thankRaiders,
   welcomeSubs,
@@ -183,6 +233,8 @@ export const WORKFLOW_TEMPLATES: readonly WorkflowTemplate[] = [
   channelPointClip,
   channelPointSound,
   hypeCommand,
+  deathCounter,
+  checkIn,
 ];
 
 export function getTemplate(slug: string): WorkflowTemplate | undefined {

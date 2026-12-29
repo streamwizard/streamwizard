@@ -15,6 +15,7 @@ const AREAS: Record<string, ActionArea> = {
   vods: "vods",
   assets: "media",
   workflows: "workflows",
+  values: "workflows",
   "ingest-keys": "irl",
   "ingest-output-keys": "irl",
   "auto-switcher": "irl",

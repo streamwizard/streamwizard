@@ -41,6 +41,9 @@ const HOW_TO_SHARE: Record<FieldInput, "share" | "leave_out" | "clean"> = {
   paths: "clean",
   audience: "clean",
   discord_embed: "clean",
+  // The name of a saved value ("Death count"), never what it holds.
+  state_key: "share",
+  viewer_state_key: "share",
   text: "share",
   template: "share",
   schedule: "clean",

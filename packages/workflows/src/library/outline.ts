@@ -1,3 +1,4 @@
+import { valueName } from "../catalog/state";
 import { AUDIENCE_ROLE_LABELS, type Audience, type Cooldown } from "../audience/schema";
 import type { DiscordEmbedConfig } from "../catalog/discord";
 import { type DiscordButton, readPing } from "../catalog/discord-fields";
@@ -125,6 +126,9 @@ function settingText(field: FieldDef, raw: unknown, names: Names): string | null
     case "duration_seconds":
     case "choices":
       return plainSettingText(field, field.input, raw);
+    case "state_key":
+    case "viewer_state_key":
+      return valueName(String(raw));
     case "template":
       return withNames(String(raw), names);
     case "user":
