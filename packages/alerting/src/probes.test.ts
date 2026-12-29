@@ -11,6 +11,7 @@ const VARS = [
   "DISCORD_BOT_HEALTH_URL",
   "OBS_AUTO_SWITCHER_HEALTH_URL",
   "STREAMWIZARD_BOT_HEALTH_URL",
+  "WEB_ADMIN_HEALTH_URL",
   "NETBIRD_URL",
 ] as const;
 const before = Object.fromEntries(VARS.map((k) => [k, process.env[k]]));
@@ -48,6 +49,15 @@ describe("publicTargets", () => {
       { id: "overlay", url: "https://overlay-staging.example.org/api/health" },
       { id: "web-admin", url: "https://admin-staging.streamwizard.org/api/health" },
     ]);
+  });
+
+  test("web-admin is asked on its internal address once that is set, and only once", () => {
+    setEnv({ WEB_ADMIN_HEALTH_URL: "http://web-admin:3000/api/health" });
+    for (const env of ["prod", "staging"] as const) {
+      expect(publicTargets(env).filter((t) => t.id === "web-admin")).toEqual([{ id: "web-admin", url: "http://web-admin:3000/api/health" }]);
+    }
+    setEnv({ WEB_ADMIN_HEALTH_URL: "" });
+    expect(publicTargets("staging").find((t) => t.id === "web-admin")?.url).toBe("https://admin-staging.streamwizard.org/api/health");
   });
 
   test("the overlay URL falls back to the NEXT_PUBLIC_ name the web apps use", () => {
