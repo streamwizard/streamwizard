@@ -1,6 +1,6 @@
 -- pick_random_overlay_clip: one random clip for the clips overlay, chosen from
 -- the rows its filters allow and read through an index. Clips that just played
--- come last, in the order they are given (20270312100000).
+-- come last, in the order they are given (20270312103000).
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
