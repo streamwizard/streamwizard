@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { BUTTON_STYLES } from "./buttons";
 import { createMessage } from "./model";
-import { DEFAULT_EMBED_COLOR } from "./presets";
+import { WIZARD_PURPLE } from "./presets";
 import { builtMessageSchema, type BuiltMessage } from "./schema";
 import { CORE_VARIABLES, MEMBER_VARIABLES, SERVER_VARIABLES, type VariableDefinition } from "./variables";
 
@@ -62,11 +62,11 @@ export function defaultTicketPanel(): TicketPanel {
         title: "Need a hand?",
         description:
           "Open a support ticket and our team will help you out. Click the button below to get started — we'll spin up a private channel just for you.",
-        color: DEFAULT_EMBED_COLOR,
+        color: WIZARD_PURPLE,
         fields: [],
         footer: "StreamWizard Support",
       },
-    ]),
+    ], "streamwizard"),
     layout: "button",
     buttonLabel: "Create Ticket",
     buttonEmoji: "🎫",
