@@ -12,7 +12,7 @@ interface TestKey {
   publicJwk: JWK;
 }
 
-// svc: the signer the key belongs to (node-token-policy.ts); null = no svc member.
+// svc: the signer the key belongs to (@repo/node-token/policy); null = no svc member.
 async function makeKey(svc: string | null = "web-streamwizard"): Promise<TestKey> {
   const { privateKey, publicKey } = await generateKeyPair("EdDSA", { crv: "Ed25519", extractable: true });
   const jwk = await exportJWK(publicKey);
@@ -84,6 +84,7 @@ function sign(key: TestKey, claims: Claims = {}): Promise<string> {
     .setProtectedHeader({ alg: "EdDSA", kid: key.publicJwk.kid })
     .setIssuer(ISSUER)
     .setAudience(claims.aud ?? "node-a")
+    .setJti(crypto.randomUUID())
     .setSubject(claims.sub ?? "user-1")
     .setIssuedAt(now)
     .setExpirationTime(claims.exp ?? now + 60)
@@ -139,6 +140,7 @@ describe("node tokens", () => {
       .setProtectedHeader({ alg: "HS256", kid: keyA.publicJwk.kid })
       .setIssuer(ISSUER)
       .setAudience("node-a")
+      .setJti(crypto.randomUUID())
       .setSubject("user-1")
       .setIssuedAt(now)
       .setExpirationTime(now + 60)
@@ -219,6 +221,7 @@ describe("node tokens", () => {
       .setProtectedHeader({ alg: "EdDSA" })
       .setIssuer(ISSUER)
       .setAudience("node-a")
+      .setJti(crypto.randomUUID())
       .setSubject("user-1")
       .setIssuedAt(now)
       .setExpirationTime(now + 60)

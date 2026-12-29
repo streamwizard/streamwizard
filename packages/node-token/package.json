@@ -11,9 +11,17 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./policy": {
+      "types": "./src/policy.ts",
+      "default": "./src/policy.ts"
+    },
     "./teardown": {
       "types": "./src/teardown.ts",
       "default": "./src/teardown.ts"
+    },
+    "./verify": {
+      "types": "./src/verify.ts",
+      "default": "./src/verify.ts"
     }
   },
   "scripts": {

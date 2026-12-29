@@ -2,9 +2,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:tes
 import { calculateJwkThumbprint, exportJWK, generateKeyPair, type JSONWebKeySet, type JWK } from "jose";
 import { resetSigningKey, signNodeToken, verifyNodeToken, type NodeTokenInput } from "./index";
 import {
+  ADMIN_NODE_SCOPES,
   BROWSER_NODE_SCOPES,
   isAdminNodeScope,
   isUserNodeScope,
+  NODE_TOKEN_SIGNERS,
   signerMay,
   USER_NODE_SCOPES,
   type NodeTokenSigner,
@@ -78,6 +80,17 @@ test("a browser can ask for every streamer scope but obs:command", () => {
   expect(isUserNodeScope("obs:command")).toBe(true);
 });
 
+test("nobody may sign anything else: every signer, role and scope", () => {
+  const allowed = NODE_TOKEN_SIGNERS.flatMap((signer) =>
+    (["user", "admin"] as const).flatMap((role) =>
+      [...USER_NODE_SCOPES, ...ADMIN_NODE_SCOPES]
+        .filter((scope) => signerMay(signer, role, scope))
+        .map((scope) => `${signer} ${role} ${scope}`),
+    ),
+  );
+  expect(allowed.sort()).toEqual(SIGNED_TODAY.map((entry) => entry.join(" ")).sort());
+});
+
 describe("a key that names its signer", () => {
   test.each(SIGNED_TODAY)("%s signs and is accepted: %s %s", async (signer, role, scope) => {
     expect(signerMay(signer, role, scope)).toBe(true);
@@ -97,6 +110,13 @@ describe("a key without svc", () => {
   test.each([...SIGNED_TODAY, ...REFUSED])("keeps working as before: %s %s %s", async (_signer, role, scope) => {
     const claims = await verifyNodeToken(await sign(role, scope), jwksOf(undefined), "node-a");
     expect(claims).toMatchObject({ role, scope });
+  });
+
+  test("is refused by a verifier that asks for the signer, as the nodes do", async () => {
+    const check = (svc: unknown) =>
+      sign("user", "files").then((token) => verifyNodeToken(token, jwksOf(svc), "node-a", { requireSigner: true }));
+    await expect(check(undefined)).rejects.toThrow("unknown signer");
+    expect((await check("web-streamwizard")).userId).toBe("user-1");
   });
 
   test("still gets the scope and role checks", async () => {

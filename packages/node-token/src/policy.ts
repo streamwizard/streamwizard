@@ -2,8 +2,9 @@
 //
 // Each signer has its own key pair. Its public key in NODE_TOKEN_PUBLIC_JWKS
 // names it in `svc`, and a verifier accepts from that key only the role and
-// scopes listed here. A node checks tokens itself (obs-instance-manager), so
-// its copy of this table has to match.
+// scopes listed here. The apps, rest-api and the nodes (obs-instance-manager)
+// all read this one table. A node only gets a change when its manager is
+// updated: give the nodes a new scope before an app signs it.
 
 /** Scopes a streamer's browser can ask web-streamwizard for. */
 export const BROWSER_NODE_SCOPES = [
@@ -48,12 +49,7 @@ export function isNodeTokenSigner(value: unknown): value is NodeTokenSigner {
   return typeof value === "string" && (NODE_TOKEN_SIGNERS as readonly string[]).includes(value);
 }
 
-/**
- * The table itself. Exported so the node's own test can compare its copy with
- * it (apps/obs-instance-manager/src/services/auth/node-token-policy.test.ts);
- * everything else asks signerMay().
- */
-export const NODE_TOKEN_SIGNER_POLICY: Record<
+const NODE_TOKEN_SIGNER_POLICY: Record<
   NodeTokenSigner,
   { role: NodeTokenRole; scopes: readonly NodeTokenScope[] }
 > = {

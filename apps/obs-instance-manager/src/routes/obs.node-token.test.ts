@@ -91,6 +91,7 @@ function sign(
     .setProtectedHeader({ alg: "EdDSA", kid: publicJwk.kid })
     .setIssuer("streamwizard-node-token")
     .setAudience(claims.aud ?? "node-a")
+    .setJti(crypto.randomUUID())
     .setSubject(claims.sub ?? "user-1")
     .setIssuedAt(now + (claims.iatOffset ?? 0))
     .setExpirationTime(claims.exp ?? now + 60)
