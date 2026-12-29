@@ -1,5 +1,5 @@
 import { SnowflakeUtil, type APIGuildMember, type APIUser, type Guild, type GuildMember } from "discord.js";
-import type { DiscordMember } from "@repo/workflows/events/types";
+import type { DiscordMember } from "@repo/workflows/events/discord-types";
 import { nameOf } from "./names";
 
 // Who a workflow is about, for every event from a server. Discord doesn't

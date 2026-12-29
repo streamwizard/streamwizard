@@ -2,6 +2,23 @@ import { snowflakeSchema } from "@repo/schemas/ids";
 import { PHONE_PHOTO_PROBLEMS } from "@repo/schemas/workflow-phone";
 import { z } from "zod";
 import { CooldownSchema } from "../audience/schema";
+import {
+  DiscordAccountLinkedEventSchema,
+  DiscordButtonEventSchema,
+  DiscordCommandEventSchema,
+  DiscordMemberJoinedEventSchema,
+  DiscordMemberLeftEventSchema,
+  DiscordMemberSchema,
+  DiscordPollEndedEventSchema,
+  DiscordRefSchema,
+  DiscordRoleGainedEventSchema,
+  DiscordRoleLostEventSchema,
+  DiscordRulesAgreedEventSchema,
+  DiscordServerBoostedEventSchema,
+  DiscordVoiceJoinedEventSchema,
+  DiscordVoiceLeftEventSchema,
+} from "./discord-types";
+import { COMMAND_TEXT_MAX, envelope, type Provider, UserRefSchema } from "./envelope";
 
 /**
  * Provider-neutral events. A trigger listens to one of these, never to a raw
@@ -13,17 +30,6 @@ import { CooldownSchema } from "../audience/schema";
  * (`broadcasterId`) and the event `data` that triggers expose as variables.
  */
 
-/** Where an event came from: a platform, the bot in a streamer's Discord server, or StreamWizard itself (a schedule, a camera on our ingest server). */
-export const ProviderSchema = z.enum(["twitch", "streamwizard", "discord"]);
-export type Provider = z.infer<typeof ProviderSchema>;
-
-export const UserRefSchema = z.object({
-  id: z.string().min(1),
-  login: z.string(),
-  name: z.string(),
-});
-export type UserRef = z.infer<typeof UserRefSchema>;
-
 export const SubTierSchema = z.enum(["1", "2", "3"]);
 export type SubTier = z.infer<typeof SubTierSchema>;
 
@@ -32,17 +38,6 @@ export const ChatBadgeSchema = z.object({
   id: z.string(),
   info: z.string(),
 });
-
-function envelope<T extends string, D extends z.ZodObject>(type: T, data: D) {
-  return z.object({
-    type: z.literal(type),
-    provider: ProviderSchema,
-    id: z.string().min(1).max(200),
-    broadcasterId: z.string().min(1),
-    occurredAt: z.string().min(1),
-    data,
-  });
-}
 
 export const RaidEventSchema = envelope(
   "stream.raid",
@@ -197,100 +192,6 @@ export const CameraLostEventSchema = envelope("camera.lost", z.object({ camera }
 export const CameraBackEventSchema = envelope("camera.back", z.object({ camera, awaySeconds: z.number().int().min(0) }));
 export const CameraBitrateLowEventSchema = envelope("camera.bitrate_low", z.object({ camera, kbps: z.number().int().min(0) }));
 
-/** Longest text a command takes along. Every value of an event has to fit in the run's row. */
-export const COMMAND_TEXT_MAX = 1000;
-
-/** A question or an answer of a Discord poll. Discord allows 300 characters. */
-export const POLL_TEXT_MAX = 300;
-
-/** A server, channel, role or member in Discord. `name` is the one people see there (a member's nickname). */
-export const DiscordRefSchema = z.object({ id: snowflakeSchema, name: z.string().max(100) });
-export type DiscordRef = z.infer<typeof DiscordRefSchema>;
-
-/** The most roles a Discord server can have, so nobody has more. */
-export const MEMBER_ROLES_MAX = 250;
-
-/**
- * Who did it, and what the bot knew about them at that moment. A fact that
- * isn't there is one the bot didn't know: an event from before it was sent
- * along, or a member Discord told only half of. That never means "no".
- */
-export const DiscordMemberSchema = DiscordRefSchema.extend({
-  /** Without the role everybody has. */
-  roles: z.array(DiscordRefSchema).max(MEMBER_ROLES_MAX).optional(),
-  /** When they came into this server. */
-  joinedAt: z.string().min(1).optional(),
-  /** When they made their Discord account. */
-  accountCreatedAt: z.string().min(1).optional(),
-  isBoosting: z.boolean().optional(),
-});
-export type DiscordMember = z.infer<typeof DiscordMemberSchema>;
-
-/**
- * What happens in a streamer's Discord server. `broadcasterId` stays the
- * streamer's own Twitch channel, so the Twitch steps of a workflow work after
- * a Discord trigger. The member is `member` and never `user`: `user` is a
- * Twitch account everywhere, and these ids mean nothing on Twitch.
- */
-const inServer = { server: DiscordRefSchema, member: DiscordMemberSchema };
-
-/** Someone used a slash command that a workflow added. */
-export const DiscordCommandEventSchema = envelope(
-  "discord.command_used",
-  z.object({
-    ...inServer,
-    channel: DiscordRefSchema,
-    /** The command's name without the "/". */
-    command: z.string().min(1).max(32),
-    /** What they typed with it, "" when they typed nothing or the command takes no text. */
-    text: z.string().max(COMMAND_TEXT_MAX),
-  }),
-);
-
-/** Someone pressed a workflow button under a message. */
-export const DiscordButtonEventSchema = envelope(
-  "discord.button_clicked",
-  z.object({
-    ...inServer,
-    channel: DiscordRefSchema,
-    /** The message the button is under. */
-    messageId: snowflakeSchema,
-    /** The button's name, which isn't its text. */
-    button: z.string().min(1).max(32),
-  }),
-);
-
-export const DiscordMemberJoinedEventSchema = envelope("discord.member_joined", z.object(inServer));
-export const DiscordMemberLeftEventSchema = envelope("discord.member_left", z.object(inServer));
-/** Someone accepted the server's rules: with the bot's button or on Discord's own rules screen. */
-export const DiscordRulesAgreedEventSchema = envelope("discord.rules_agreed", z.object(inServer));
-export const DiscordServerBoostedEventSchema = envelope("discord.server_boosted", z.object(inServer));
-export const DiscordRoleGainedEventSchema = envelope("discord.role_gained", z.object({ ...inServer, role: DiscordRefSchema }));
-export const DiscordRoleLostEventSchema = envelope("discord.role_lost", z.object({ ...inServer, role: DiscordRefSchema }));
-
-/** A member of the server linked their Twitch account: the one event that has both accounts. */
-export const DiscordAccountLinkedEventSchema = envelope("discord.account_linked", z.object({ ...inServer, user: UserRefSchema }));
-
-/** A poll in the server is over: only the totals, never who voted for what. It has no member: nobody did this. */
-export const DiscordPollEndedEventSchema = envelope(
-  "discord.poll_ended",
-  z.object({
-    server: DiscordRefSchema,
-    channel: DiscordRefSchema,
-    /** The message with the poll. */
-    messageId: snowflakeSchema,
-    question: z.string().max(POLL_TEXT_MAX),
-    /** The answer with the most votes; at a tie the first of them. "" when nobody voted. */
-    winner: z.string().max(POLL_TEXT_MAX),
-    winnerVotes: z.number().int().min(0),
-    /** Of all votes, rounded. */
-    winnerPercent: z.number().int().min(0).max(100),
-    totalVotes: z.number().int().min(0),
-    /** More than one answer has the most votes. False when nobody voted. */
-    isTie: z.boolean(),
-  }),
-);
-
 /**
  * Someone used a command of the Commands page that starts a workflow, on
  * either platform. The bot looked at who may use it and at its cooldown.
@@ -392,6 +293,8 @@ export const NeutralEventSchema = z.discriminatedUnion("type", [
   DiscordRoleLostEventSchema,
   DiscordAccountLinkedEventSchema,
   DiscordPollEndedEventSchema,
+  DiscordVoiceJoinedEventSchema,
+  DiscordVoiceLeftEventSchema,
   CommandUsedEventSchema,
   QueueTurnEventSchema,
   ButtonPressedEventSchema,

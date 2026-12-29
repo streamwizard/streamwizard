@@ -239,6 +239,8 @@ export function FieldInput({ id, field, value, hasIssue = false, onChange, onUpd
       return <DiscordChannelField id={id} value={asText(value)} placeholder={field.placeholder} hasIssue={hasIssue} onChange={onChange} />;
     case "discord_forum":
       return <DiscordListField id={id} kind="forum" value={asText(value)} placeholder={field.placeholder} hasIssue={hasIssue} onChange={onChange} />;
+    case "discord_voice":
+      return <DiscordListField id={id} kind="voice channel" value={asText(value)} placeholder={field.placeholder} hasIssue={hasIssue} onChange={onChange} />;
     case "discord_tags":
       return <DiscordTagsField id={id} value={value} max={field.max ?? FORUM_TAGS_MAX} hasIssue={hasIssue} onChange={onChange} />;
     case "discord_role":

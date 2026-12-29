@@ -4,14 +4,14 @@ import { getStep } from "@repo/workflows/catalog/registry";
 import { type FieldDef, type FieldInput, isFieldShown } from "@repo/workflows/catalog/types";
 import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
 
-/** A server, channel, forum, tag or role somebody picked in a step. */
+/** A server, channel, forum, voice channel, tag or role somebody picked in a step. */
 export interface DiscordPick {
   nodeId: string;
   field: string;
   input: FieldInput;
   /** The step's name, for in front of the sentence. */
   step: string;
-  kind: "server" | "channel" | "forum" | "tag" | "role";
+  kind: "server" | "channel" | "forum" | "voice" | "tag" | "role";
   id: string;
   /** The bot gives or takes this role, so it has to be one it may. */
   assignable: boolean;
@@ -33,6 +33,7 @@ const KINDS: Partial<Record<FieldInput, DiscordPick["kind"]>> = {
   discord_server: "server",
   discord_channel: "channel",
   discord_forum: "forum",
+  discord_voice: "voice",
   discord_tags: "tag",
   discord_role: "role",
 };
@@ -58,7 +59,7 @@ function shownFields(definition: WorkflowDefinition) {
   });
 }
 
-/** Every server, channel, forum, tag and role this workflow is set to. */
+/** Every server, channel, forum, voice channel, tag and role this workflow is set to. */
 export function discordPicks(definition: WorkflowDefinition): DiscordPick[] {
   return shownFields(definition).flatMap(({ nodeId, step, field, value }) => {
     const kind = field.input === "discord_ping" ? "role" : KINDS[field.input];

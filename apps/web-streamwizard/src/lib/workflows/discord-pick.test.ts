@@ -10,6 +10,7 @@ const home: DiscordServerChoices = {
     { id: "11", name: "#clips", category: "Stream", isAnnouncement: false },
   ],
   forums: [{ id: "30", name: "ideas", category: "Chat", tags: [], needsTag: false }],
+  voices: [{ id: "40", name: "Lounge", category: "Chat" }],
   roles: [
     { id: "20", name: "Admin", color: null, notAllowed: "It can moderate." },
     { id: "21", name: "Regulars", color: "#9146ff", notAllowed: null },
@@ -17,7 +18,7 @@ const home: DiscordServerChoices = {
   problem: null,
 };
 const second: DiscordServerChoices = { ...home, id: "2", name: "Second", channels: [{ id: "12", name: "#general", category: "Chat", isAnnouncement: false }], forums: [], roles: [] };
-const silent: DiscordServerChoices = { id: "3", name: "Silent", channels: [], forums: [], roles: [], problem: "Discord didn't answer." };
+const silent: DiscordServerChoices = { id: "3", name: "Silent", channels: [], forums: [], voices: [], roles: [], problem: "Discord didn't answer." };
 
 const channels = (servers: DiscordServerChoices[]): DiscordPickInput => ({ kind: "channel", servers });
 const roles = (assignable: boolean): DiscordPickInput => ({ kind: "role", servers: [home], assignable });
@@ -33,6 +34,7 @@ describe("what a picker lists", () => {
   test("forums only where a post goes, and channels only where a message goes", () => {
     expect(pickOptions({ kind: "forum", servers: [home] }).map(({ value, label }) => [value, label])).toEqual([["30", "ideas"]]);
     expect(pickOptions(channels([home])).map(({ value }) => value)).not.toContain("30");
+    expect(pickOptions({ kind: "voice channel", servers: [home] }).map(({ value, label }) => [value, label])).toEqual([["40", "Lounge"]]);
   });
 
   test("more servers: under the server's name, so two channels with one name can be told apart", () => {
@@ -59,6 +61,7 @@ describe("what a picker says about the one a step holds", () => {
     expect(savedPick("99", channels([home]))).toMatchObject({ label: "Hidden or deleted channel", wrong: true });
     expect(savedPick("99", roles(true))).toMatchObject({ label: "Deleted role", notice: expect.stringContaining("this role") });
     expect(savedPick("10", { kind: "forum", servers: [home] })).toMatchObject({ label: "Hidden or deleted forum", notice: expect.stringContaining("this forum"), wrong: true });
+    expect(savedPick("10", { kind: "voice channel", servers: [home] })).toMatchObject({ label: "Hidden or deleted voice channel", notice: expect.stringContaining("this voice channel"), wrong: true });
   });
 
   test("while Discord doesn't answer for a server nobody says it's deleted", () => {

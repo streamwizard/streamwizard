@@ -41,6 +41,7 @@ const server = (id: string, channelId: string): DiscordServerChoices => ({
   name: `Server ${id}`,
   channels: [{ id: channelId, name: "#general", category: null, isAnnouncement: false }],
   forums: [],
+  voices: [],
   roles: [],
   problem: null,
 });

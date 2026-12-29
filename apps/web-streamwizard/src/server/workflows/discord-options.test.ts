@@ -172,7 +172,7 @@ test("a server Discord doesn't answer for says so, and the other one still has i
 test("a server the streamer can't manage any more shows no channels or roles", async () => {
   access[GUILD] = { status: "stopped", why: "access_lost", server: server(GUILD) };
   const [choices] = await (await loadDiscordOptions("user-1", ["discord_bot"])).choices;
-  expect(choices).toMatchObject({ channels: [], forums: [], roles: [] });
+  expect(choices).toMatchObject({ channels: [], forums: [], voices: [], roles: [] });
   expect(choices?.problem).toContain("can't manage this server any more");
   expect(asked).toEqual([]);
 });

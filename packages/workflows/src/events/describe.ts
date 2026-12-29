@@ -69,6 +69,10 @@ export function describeEvent(event: NeutralEvent): string {
       return `${event.data.member.name} lost the role ${event.data.role.name}`;
     case "discord.account_linked":
       return `${event.data.member.name} linked the Twitch account ${event.data.user.name}`;
+    case "discord.voice_joined":
+      return `${event.data.member.name} joined ${event.data.voice.name}`;
+    case "discord.voice_left":
+      return `${event.data.member.name} left ${event.data.voice.name}`;
     case "discord.poll_ended": {
       const { question, winner, isTie } = event.data;
       if (!winner) return `The poll "${question.slice(0, 80)}" ended${isTie ? " in a tie" : " without votes"}`;

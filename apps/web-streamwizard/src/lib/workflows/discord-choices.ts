@@ -29,6 +29,14 @@ export interface ForumChoice {
   needsTag: boolean;
 }
 
+/** A voice or stage channel. */
+export interface VoiceChoice {
+  id: string;
+  name: string;
+  /** The category it's in. */
+  category: string | null;
+}
+
 export interface RoleChoice {
   id: string;
   name: string;
@@ -43,10 +51,11 @@ export interface DiscordServerRef {
   name: string;
 }
 
-/** One server's channels, forums and roles. */
+/** One server's channels, forums, voice channels and roles. */
 export interface DiscordServerChoices extends DiscordServerRef {
   channels: ChannelChoice[];
   forums: ForumChoice[];
+  voices: VoiceChoice[];
   roles: RoleChoice[];
   /** Why there are no lists, as a sentence. Null when Discord gave them, so only then a missing id is really gone. */
   problem: string | null;
@@ -56,7 +65,7 @@ export interface DiscordServerChoices extends DiscordServerRef {
 export interface DiscordOptions {
   /** The servers the bot works in for them. Null when that couldn't be read. */
   servers: DiscordServerRef[] | null;
-  /** Their channels, forums and roles. Asked from Discord while the page is already there, and never rejects. */
+  /** Their channels, forums, voice channels and roles. Asked from Discord while the page is already there, and never rejects. */
   choices: Promise<DiscordServerChoices[]>;
 }
 

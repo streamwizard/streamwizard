@@ -50,7 +50,7 @@ describe("a test of a workflow that starts in Discord", () => {
   const samples = listSteps({ kind: "trigger", provider: "discord", includeHidden: true }).flatMap((step) => (step.kind === "trigger" ? [step] : []));
 
   test("happens in the streamer's own server, by themselves", () => {
-    expect(samples.length).toBe(10);
+    expect(samples.length).toBe(12);
     for (const trigger of samples) {
       const event = tryItEvent(trigger.sample, {}, { ...ME, discord });
       expect(NeutralEventSchema.safeParse(event).success).toBe(true);
@@ -63,7 +63,7 @@ describe("a test of a workflow that starts in Discord", () => {
     }
   });
 
-  test("uses the command, button and role of the trigger", () => {
+  test("uses the command, button, role and voice channel of the trigger", () => {
     const start = (type: string, config: Record<string, unknown>) => {
       const trigger = samples.find((step) => step.type === type);
       if (!trigger) throw new Error(`no ${type}`);
@@ -74,6 +74,8 @@ describe("a test of a workflow that starts in Discord", () => {
     expect(start("discord.command_used", { commandName: "guess" })).toMatchObject({ text: "" });
     expect(start("discord.button_clicked", { buttonName: "leave" })).toMatchObject({ button: "leave" });
     expect(start("discord.role_gained", { roleId: "444444444444444444" })).toMatchObject({ role: { id: "444444444444444444" } });
+    expect(start("discord.voice_joined", { voiceId: "444444444444444445" })).toMatchObject({ voice: { id: "444444444444444445" } });
+    expect(start("discord.voice_left", { voiceId: "444444444444444445" })).toMatchObject({ voice: { id: "444444444444444445" } });
     expect(start("discord.role_lost", { roleId: "444444444444444444" })).toMatchObject({ role: { id: "444444444444444444" } });
   });
 });

@@ -1,5 +1,5 @@
 import { cutText } from "../lib/text";
-import { type DiscordMember, type DiscordRef, MEMBER_ROLES_MAX } from "./types";
+import { type DiscordMember, type DiscordRef, MEMBER_ROLES_MAX } from "./discord-types";
 
 const NAME_MAX = 100;
 

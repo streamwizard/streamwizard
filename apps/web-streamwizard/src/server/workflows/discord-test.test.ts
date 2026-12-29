@@ -75,6 +75,13 @@ test("a role trigger is about its own role, by the name it has in Discord", asyn
   expect(event("discord.role_lost", { roleId: "100000000000000299" })).rejects.toThrow("can't find the role");
 });
 
+test("a voice trigger is about its own voice channel, by the name it has in Discord", async () => {
+  for (const type of ["discord.voice_joined", "discord.voice_left"]) {
+    expect((await event(type, { voiceId: VOICE })).data).toMatchObject({ voice: { id: VOICE, name: "voice" }, server: { id: SECOND }, member: { id: ME_THERE } });
+    expect(event(type, { voiceId: CHANNEL })).rejects.toThrow("can't find the voice channel");
+  }
+});
+
 const rolesOf = async (type: string, config: Record<string, unknown>) => {
   const { data } = await discordTestEvent("user-1", streamer, getStep(type) as TriggerDef, { config, channelId: "", needsRoles: true });
   return "member" in data ? data.member?.roles?.map(({ name }) => name) : undefined;

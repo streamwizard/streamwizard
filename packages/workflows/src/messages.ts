@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { OutcomeNoteSchema } from "./outcome-notes";
 import { daysAgo } from "./events/member-values";
-import { type DiscordMember, type DiscordRef, type NeutralEvent, NeutralEventSchema, splitChatCommand, type UserRef } from "./events/types";
+import type { DiscordMember, DiscordRef } from "./events/discord-types";
+import type { UserRef } from "./events/envelope";
+import { type NeutralEvent, NeutralEventSchema, splitChatCommand } from "./events/types";
 
 /**
  * Messages that travel through ws-server between the dashboard and the
@@ -82,7 +84,7 @@ const TEST_DAYS = { inServer: 30, account: 365 };
 
 type DiscordEvent = Extract<NeutralEvent, { type: `discord.${string}` }>;
 
-/** A Discord sample as the trigger's own settings ask for it: its command, button or role, done by the streamer. */
+/** A Discord sample as the trigger's own settings ask for it: its command, button, role or voice channel, done by the streamer. */
 function discordTryIt(event: DiscordEvent, config: Record<string, unknown>, me: StreamerInDiscord | undefined, user: UserRef, now: Date): DiscordEvent {
   // Nobody did this one, so it has no member.
   if (event.type === "discord.poll_ended") return { ...event, data: { ...event.data, ...(me && { server: me.server }), ...(me?.channel && { channel: me.channel }) } };
@@ -101,6 +103,10 @@ function discordTryIt(event: DiscordEvent, config: Record<string, unknown>, me: 
       return { ...event, data: { ...event.data, ...place, role: { ...event.data.role, id: chosen("roleId", event.data.role.id) } } };
     case "discord.role_lost":
       return { ...event, data: { ...event.data, ...place, role: { ...event.data.role, id: chosen("roleId", event.data.role.id) } } };
+    case "discord.voice_joined":
+      return { ...event, data: { ...event.data, ...place, voice: { ...event.data.voice, id: chosen("voiceId", event.data.voice.id) } } };
+    case "discord.voice_left":
+      return { ...event, data: { ...event.data, ...place, voice: { ...event.data.voice, id: chosen("voiceId", event.data.voice.id) } } };
     case "discord.account_linked":
       return { ...event, data: { ...event.data, ...place, user } };
     case "discord.member_joined":
@@ -152,6 +158,8 @@ export function tryItEvent(
     case "discord.role_lost":
     case "discord.account_linked":
     case "discord.poll_ended":
+    case "discord.voice_joined":
+    case "discord.voice_left":
       return discordTryIt({ ...sample, ...head }, triggerConfig, discord, streamer, now);
     default:
       return "user" in sample.data && sample.data.user
