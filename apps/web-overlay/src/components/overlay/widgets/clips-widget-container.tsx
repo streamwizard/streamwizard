@@ -9,7 +9,7 @@ import {
 } from "@repo/ui/overlay";
 import type { OverlayWidgetProps } from "@repo/ui/overlay";
 import { getNextOverlayClip } from "@/actions/clips";
-import type { ClipCursor } from "@/types/clips";
+import type { ClipCursor } from "@repo/supabase/queries/clips/clip-rotation";
 
 function parseCompositeConfig(raw: unknown): ClipsWidgetConfig {
   if (raw && typeof raw === "object" && !Array.isArray(raw)) {

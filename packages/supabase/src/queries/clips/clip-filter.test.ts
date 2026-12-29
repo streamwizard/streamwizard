@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { applyClipFilter, getTimeWindowDates } from "./clip-filter";
-import { createOverlayPlaylistClipQuery, getOverlayClips } from "./clips";
+import { createOverlayPlaylistClipQuery } from "./clips";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
 
@@ -21,7 +21,7 @@ describe("a custom time window", () => {
   });
 });
 
-describe("the editor's preview", () => {
+describe("a clips widget's filters", () => {
   const filter = {
     gameIds: ["g1"],
     creatorIds: ["c1"],
@@ -41,22 +41,9 @@ describe("the editor's preview", () => {
     },
   });
 
-  it("asks for the same clips in the same order as the live widget", async () => {
-    await applyClipFilter(createOverlayPlaylistClipQuery(client), filter).eq("broadcaster_id", "b1").limit(25);
-    const live = asked?.searchParams;
-    await getOverlayClips(client, "id", { ...filter, limit: 25, broadcasterTwitchId: "b1" });
-    const preview = asked?.searchParams;
-    live?.delete("select");
-    preview?.delete("select");
-
-    expect([...(preview ?? [])]).toEqual([...(live ?? [])]);
-    expect(preview?.getAll("created_at_twitch")).toEqual(["gte.2026-12-01T00:00:00.000Z", "lte.2026-12-20T23:59:59.999Z"]);
-    expect(preview?.get("order")).toBe("view_count.desc.nullslast,id.desc");
-  });
-
-  it("reads only the clips of the chosen folders", async () => {
-    await getOverlayClips(client, "id", { ...filter, limit: 25, broadcasterTwitchId: "b1", clipTwitchIds: ["Clip"] });
-    expect(asked?.searchParams.get("twitch_clip_id")).toBe("in.(Clip)");
-    expect(asked?.searchParams.has("broadcaster_id")).toBe(false);
+  it("filters and sorts what the widget asks for", async () => {
+    await applyClipFilter(createOverlayPlaylistClipQuery(client), filter).limit(25);
+    expect(asked?.searchParams.getAll("created_at_twitch")).toEqual(["gte.2026-12-01T00:00:00.000Z", "lte.2026-12-20T23:59:59.999Z"]);
+    expect(asked?.searchParams.get("order")).toBe("view_count.desc.nullslast,id.desc");
   });
 });

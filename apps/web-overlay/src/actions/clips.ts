@@ -1,18 +1,16 @@
 "use server";
 
 import {
-  createOverlayPlaylistClipQuery,
-  getClipFolderJunctions,
-  pickRandomOverlayClip,
-} from "@repo/supabase/queries/clips/clips";
-import { CLIP_SORT_COLUMNS, applyClipFilter, getTimeWindowDates } from "@repo/supabase/queries/clips/clip-filter";
-import { getTwitchUserIdByUserId } from "@repo/supabase/queries/users/user";
-import {
-  CLIP_SORT_OPTIONS,
-  activeClipSourceFilters,
-  slimClipsWidgetItemConfig,
-  type ClipsWidgetItemConfig,
-} from "@repo/ui/overlay";
+  clipCursorAfter,
+  fetchNextClips,
+  resolveClipScope,
+  skipOrder,
+  type ClipCursor,
+  type RotationClipRow,
+} from "@repo/supabase/queries/clips/clip-rotation";
+import { getClipFolderJunctions } from "@repo/supabase/queries/clips/clips";
+import { clipCursorSchema, excludedClipIdsSchema } from "@repo/schemas/clip-rotation";
+import { activeClipSourceFilters, slimClipsWidgetItemConfig } from "@repo/ui/overlay";
 import { TtlCache } from "@repo/ttl-cache";
 import { createWindowLimit } from "@repo/ttl-cache/window-limit";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
@@ -20,8 +18,7 @@ import { reportError } from "@repo/sentry";
 import { ClipUnavailableError, getClipDownloadUrl } from "@/lib/clip-download-url";
 import { isUuid, resolveOverlayItem, type AuthorizedOverlayItem } from "@/lib/overlay-item-auth";
 import { overlayTokenSchema } from "@/schemas/overlay-token";
-import type { ClipCursor } from "@/types/clips";
-import { guidSchema, isTwitchClipId } from "@repo/schemas/ids";
+import { guidSchema } from "@repo/schemas/ids";
 import { z } from "zod";
 
 /** Minimal clip identity for Twitch Helix downloads (broadcaster id from clips row). */
@@ -59,11 +56,6 @@ type NextOverlayClip =
       /** Where to continue: past the clips that turned out to have no download. */
       cursor: ClipCursor | null;
     };
-
-type ClipScope =
-  | { kind: "folders"; clipTwitchIds: string[] }
-  | { kind: "broadcaster"; twitchUserId: string }
-  | { kind: "empty" };
 
 const MAX_FOLDERS = 50;
 
@@ -108,53 +100,7 @@ async function getTwitchClipIdsInFolders(
   return ids;
 }
 
-/**
- * **Tenant scope:** With **no folders**, we require `clips.user_id = sceneUserId` (same as your
- * library) plus `broadcaster_id = linked Twitch id`. With **folders**, clip IDs come from
- * `clip_folder_junction` already filtered by `sceneUserId`; requiring `clips.user_id` as well often
- * matches zero or one row because junction membership and `clips.user_id` are not always aligned.
- */
-async function resolveClipScope(
-  sceneUserId: string,
-  config: ClipsWidgetItemConfig
-): Promise<ClipScope> {
-  if (!Array.isArray(config.folderIds)) return { kind: "empty" };
-  if (config.folderIds.length > 0) {
-    const clipTwitchIds = await getTwitchClipIdsInFolders(sceneUserId, config.folderIds);
-    if (clipTwitchIds.length === 0) return { kind: "empty" };
-    return { kind: "folders", clipTwitchIds };
-  }
-
-  const twitchUserId = await getTwitchUserIdByUserId(
-    supabaseAdmin,
-    sceneUserId
-  );
-  if (!twitchUserId) return { kind: "empty" };
-  return { kind: "broadcaster", twitchUserId };
-}
-
-/**
- * PostgREST `or()` values need quoting — timestamps carry `.`, `:` and `+`.
- * Inside the quotes a backslash escapes the next character, so both `\` and
- * `"` are escaped and the value always ends at its own closing quote.
- */
-function quoteFilterValue(value: string | number): string {
-  return `"${String(value).replace(/[\\"]/g, "\\$&")}"`;
-}
-
-type ClipRowShape = {
-  id: string;
-  twitch_clip_id: string;
-  broadcaster_id: string;
-  title: string;
-  creator_name: string;
-  game_name: string | null;
-  created_at_twitch: string;
-  view_count: number | null;
-  duration: number | null;
-};
-
-function toDisplayClip(row: ClipRowShape): OverlayClipForDisplay {
+function toDisplayClip(row: RotationClipRow): OverlayClipForDisplay {
   return {
     id: row.id,
     twitchClipId: row.twitch_clip_id,
@@ -166,97 +112,6 @@ function toDisplayClip(row: ClipRowShape): OverlayClipForDisplay {
     view_count: row.view_count,
     duration: row.duration,
   };
-}
-
-function cursorFor(
-  row: ClipRowShape,
-  config: ClipsWidgetItemConfig
-): ClipCursor {
-  const sortConfig = CLIP_SORT_COLUMNS[config.sort];
-  const sortValue = sortConfig
-    ? ((row as unknown as Record<string, string | number | null>)[
-        sortConfig.column
-      ] ?? null)
-    : null;
-  return { sort: config.sort, sortValue, clipId: row.id };
-}
-
-/**
- * Rows read per lookup. One is served; the rest are there to step over clips
- * that have no download without a query for each.
- */
-const SEQUENTIAL_BATCH = 10;
-
-/** The next rows after `cursor`, from the top again once the rotation is through. Empty when nothing matches. */
-async function fetchNextSequentialClips(
-  sceneUserId: string,
-  config: ClipsWidgetItemConfig,
-  scope: Exclude<ClipScope, { kind: "empty" }>,
-  cursor: ClipCursor | null
-): Promise<ClipRowShape[]> {
-  const sortConfig = CLIP_SORT_COLUMNS[config.sort];
-
-  const run = async (from: ClipCursor | null) => {
-    const filtered = applyClipFilter(createOverlayPlaylistClipQuery(supabaseAdmin), config);
-    let query =
-      scope.kind === "folders"
-        ? filtered.in("twitch_clip_id", scope.clipTwitchIds)
-        : filtered.eq("user_id", sceneUserId).eq("broadcaster_id", scope.twitchUserId);
-
-    if (from && sortConfig && from.sortValue !== null) {
-      const op = sortConfig.ascending ? "gt" : "lt";
-      const value = quoteFilterValue(from.sortValue);
-      query = query.or(
-        `${sortConfig.column}.${op}.${value},and(${sortConfig.column}.eq.${value},id.${op}.${from.clipId})`
-      );
-    }
-
-    return query.limit(SEQUENTIAL_BATCH);
-  };
-
-  // A null sort value (nullable view_count) has no expressible successor, so it
-  // wraps rather than stalling. Only reachable on rows Twitch never gave a
-  // view count for, and it self-corrects on the next clip.
-  const useCursor = cursor && cursor.sortValue !== null ? cursor : null;
-
-  const { data, error } = await run(useCursor);
-  if (error) throw error;
-  if (data?.length) return data as ClipRowShape[];
-  if (!useCursor) return [];
-
-  // End of the rotation — start over from the top.
-  const { data: wrapped, error: wrapError } = await run(null);
-  if (wrapError) throw wrapError;
-  return (wrapped ?? []) as ClipRowShape[];
-}
-
-async function fetchRandomClip(
-  sceneUserId: string,
-  config: ClipsWidgetItemConfig,
-  scope: Exclude<ClipScope, { kind: "empty" }>,
-  excludeTwitchClipIds: string[]
-): Promise<ClipRowShape[]> {
-  const { start, end } = getTimeWindowDates(
-    config.timeWindow,
-    config.customDateRange
-  );
-
-  const { data, error } = await pickRandomOverlayClip(supabaseAdmin, {
-    p_user_id: scope.kind === "folders" ? null : sceneUserId,
-    p_broadcaster_id: scope.kind === "folders" ? null : scope.twitchUserId,
-    p_clip_twitch_ids: scope.kind === "folders" ? scope.clipTwitchIds : null,
-    p_game_ids: config.gameIds,
-    p_creator_ids: config.creatorIds,
-    p_is_featured_only: config.isFeaturedOnly,
-    p_min_view_count: config.minViewCount,
-    p_start: start ?? null,
-    p_end: end ?? null,
-    p_exclude_twitch_ids: excludeTwitchClipIds,
-  });
-
-  if (error) throw error;
-  const row = data as ClipRowShape | null;
-  return row ? [row] : [];
 }
 
 // Clips Twitch refused a download URL for (deleted, or never downloadable),
@@ -297,31 +152,12 @@ const clipsItems = new TtlCache<AuthorizedOverlayItem>({
 const CLIPS_PER_OWNER_LIMIT = 30;
 const isOwnerRateLimited = createWindowLimit({ limit: CLIPS_PER_OWNER_LIMIT, windowMs: 60_000, maxEntries: 2000 });
 
-const MAX_EXCLUDED = 200;
-
-/**
- * The token and item id must be right, or there is nothing to serve. A bad
- * cursor or exclude list only costs the caller its place: the rotation starts
- * over, and ids that aren't Twitch clip ids are dropped, as before.
- */
+/** The token and item id must be right, or there is nothing to serve. */
 const nextOverlayClipInputSchema = z.object({
   subscriberToken: overlayTokenSchema,
   overlayItemId: guidSchema,
-  cursor: z
-    .object({
-      sort: z.enum(CLIP_SORT_OPTIONS),
-      sortValue: z.union([z.null(), z.number(), z.string().max(64)]),
-      clipId: guidSchema,
-    })
-    .nullable()
-    .catch(null),
-  excludeTwitchClipIds: z
-    .array(z.unknown())
-    .max(MAX_EXCLUDED * 5)
-    .catch([])
-    .transform((ids) =>
-      ids.filter(isTwitchClipId).slice(-MAX_EXCLUDED),
-    ),
+  cursor: clipCursorSchema,
+  excludeTwitchClipIds: excludedClipIdsSchema,
 });
 
 /**
@@ -385,33 +221,25 @@ async function serveNextClip(
   const config = slimClipsWidgetItemConfig(item.config);
   const c = { ...config, ...activeClipSourceFilters(config) };
 
-  const scope = await resolveClipScope(sceneUserId, c);
-  if (scope.kind === "empty") return noClip("empty", null);
+  const scope =
+    Array.isArray(c.folderIds) &&
+    (await resolveClipScope(supabaseAdmin, sceneUserId, c.folderIds, getTwitchClipIdsInFolders));
+  if (!scope) return noClip("empty", null);
 
-  // A place in another sort order means nothing after the streamer changed it.
-  let from = cursor?.sort === c.sort ? cursor : null;
-  // The random draw comes back to these in this order: what played before in any
-  // order, then the clip that just played, and a clip without a download last.
-  const played = excludeTwitchClipIds
-    .slice(0, -1)
-    .map((id) => ({ id, place: Math.random() }))
-    .sort((a, b) => a.place - b.place)
-    .map(({ id }) => id);
-  const skipped = [...played, ...excludeTwitchClipIds.slice(-1), ...[...deadClips.keys()].filter(isKnownDeadClip)];
+  let from = cursor;
+  // A clip without a download comes back last of all.
+  const skipped = [...skipOrder(excludeTwitchClipIds), ...[...deadClips.keys()].filter(isKnownDeadClip)];
   let attempts = 0;
 
   // Twitch refuses a download URL for clips it has deleted. Step past those,
   // and hand back how far we got, so the next request continues from there.
   for (let lookup = 0; lookup < MAX_LOOKUPS; lookup++) {
-    const rows =
-      c.sort === "random"
-        ? await fetchRandomClip(sceneUserId, c, scope, skipped)
-        : await fetchNextSequentialClips(sceneUserId, c, scope, from);
+    const rows = await fetchNextClips(supabaseAdmin, c, scope, { cursor: from, skipTwitchClipIds: skipped });
 
     if (rows.length === 0) return noClip("empty", null);
 
     for (const row of rows) {
-      const nextCursor = cursorFor(row, c);
+      const nextCursor = clipCursorAfter(row, c.sort);
 
       if (!isKnownDeadClip(row.twitch_clip_id)) {
         if (attempts === MAX_DOWNLOAD_ATTEMPTS) return noClip("failed", from);

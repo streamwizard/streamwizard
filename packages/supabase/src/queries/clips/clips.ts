@@ -1,7 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
 import { buildFolderHref } from "../../lib/clip-folder-utils";
-import { applyClipFilter, type ClipFilter } from "./clip-filter";
 
 export { buildFolderHref, folderHrefToUrlPath, urlPathToFolderHref } from "../../lib/clip-folder-utils";
 
@@ -209,25 +208,6 @@ export const OVERLAY_PLAYLIST_CLIP_COLUMNS =
 
 export function createOverlayPlaylistClipQuery(client: DBClient) {
   return client.from("clips").select(OVERLAY_PLAYLIST_CLIP_COLUMNS);
-}
-
-export interface OverlayClipFilter extends ClipFilter {
-  /** Row cap. Callers pass a fixed internal value — this is not a user setting. */
-  limit: number;
-  broadcasterTwitchId?: string | null;
-  clipTwitchIds?: string[];
-}
-
-export async function getOverlayClips(client: DBClient, selectFields: string, filter: OverlayClipFilter) {
-  let query = applyClipFilter(client.from("clips").select(selectFields), filter);
-
-  if (filter.clipTwitchIds && filter.clipTwitchIds.length > 0) {
-    query = query.in("twitch_clip_id", filter.clipTwitchIds);
-  } else if (filter.broadcasterTwitchId) {
-    query = query.eq("broadcaster_id", filter.broadcasterTwitchId);
-  }
-
-  return query.limit(filter.limit);
 }
 
 export interface PickRandomOverlayClipParams {

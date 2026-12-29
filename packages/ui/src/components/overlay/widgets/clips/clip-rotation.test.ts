@@ -70,7 +70,7 @@ const clip = (id: string, cursor = 0): Answer => ({
 let stop: (() => void) | undefined;
 
 /** Runs a rotation over `answers`, one per request; past the end the last one repeats. */
-function rotate(answers: (Answer | Error)[], settings = { random: false, crossfadeMs: 0 }) {
+function rotate(answers: (Answer | Error)[], settings = { random: false, crossfadeMs: 0 }, onAutoplayBlocked?: () => void) {
   const players = [0, 1, 2].map(() => new FakePlayer());
   const requests: { cursor: number | null; excluded: string[] }[] = [];
   const views: ClipRotationView[] = [];
@@ -84,6 +84,7 @@ function rotate(answers: (Answer | Error)[], settings = { random: false, crossfa
     player: (slot) => players[slot] as unknown as ClipPlayer,
     onView: (view) => views.push(view),
     settings: () => settings,
+    onAutoplayBlocked,
   });
   stop = rotation.start();
   const view = () => views.at(-1);
@@ -235,5 +236,41 @@ describe("ClipRotation", () => {
     stop?.();
     await advance(60_000);
     expect(r.requests).toHaveLength(1);
+  });
+});
+
+describe("held by the editor", () => {
+  test("a paused clip stops, stays past its length and goes on when let go", async () => {
+    const { players, rotation, showing, end } = rotate([clip("a"), clip("b"), clip("c")]);
+    await settle();
+    rotation.setPaused(true);
+    expect(players[0]!.playing).toBe(false);
+    await advance(120_000);
+    expect(showing()).toBe("a");
+
+    rotation.setPaused(false);
+    expect(players[0]!.playing).toBe(true);
+    await end();
+    expect(showing()).toBe("b");
+  });
+
+  test("a rotation that starts paused shows its first clip without playing it", async () => {
+    const { players, rotation, showing } = rotate([clip("a")]);
+    rotation.setPaused(true);
+    await settle();
+    expect(showing()).toBe("a");
+    expect(players.some((p) => p.playing)).toBe(false);
+  });
+
+  test("says when the browser blocks playing, and tries again when asked", async () => {
+    const blocked = { times: 0 };
+    const play = spyOn(FakePlayer.prototype, "play").mockRejectedValue(new DOMException("no click yet", "NotAllowedError"));
+    const { players, rotation } = rotate([clip("a")], undefined, () => blocked.times++);
+    await settle();
+    expect(blocked.times).toBe(1);
+
+    play.mockRestore();
+    rotation.setPaused(false);
+    expect(players[0]!.playing).toBe(true);
   });
 });

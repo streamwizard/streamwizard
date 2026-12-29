@@ -43,6 +43,8 @@ interface ClipRotationOptions<TCursor> {
   onView: (view: ClipRotationView) => void;
   /** Read per clip, so an edited setting applies from the next one. */
   settings: () => { random: boolean; crossfadeMs: number };
+  /** The browser doesn't allow playing before the user clicked something. */
+  onAutoplayBlocked?: () => void;
 }
 
 export const CLIP_SLOT_COUNT = 3;
@@ -83,6 +85,8 @@ export class ClipRotation<TCursor> {
   private timers = new Set<ReturnType<typeof setTimeout>>();
   private stallTimer: ReturnType<typeof setTimeout> | undefined;
   private onFinished: (() => void) | null = null;
+  private overrunTimer: ReturnType<typeof setTimeout> | undefined;
+  private paused = false;
 
   constructor(private readonly options: ClipRotationOptions<TCursor>) {}
 
@@ -93,6 +97,17 @@ export class ClipRotation<TCursor> {
       this.stopped = true;
       for (const timer of this.timers) clearTimeout(timer);
     };
+  }
+
+  /** Holds the clip on screen, or lets it go on. Pass false again to retry a play the browser blocked. */
+  setPaused(paused: boolean) {
+    this.paused = paused;
+    const { status, clip } = this.view;
+    if (status !== "playing" || !clip) return;
+    if (paused) {
+      this.clear(this.overrunTimer);
+      this.options.player(this.activeSlot)?.pause();
+    } else this.play(this.activeSlot, clip);
   }
 
   /** The player in `slot` reached the end of its clip, or broke. */
@@ -127,23 +142,29 @@ export class ClipRotation<TCursor> {
     this.activeSlot = slot;
     const over = new Promise<void>((resolve) => {
       this.onFinished = resolve;
-      this.after((clip.durationSec ?? MAX_CLIP_SEC) * 1000 + OVERRUN_MS, resolve);
     });
 
     const player = this.options.player(slot);
-    if (player) {
-      player.currentTime = 0;
-      player.play().catch((error) => {
-        console.warn(`[clips] slot ${slot} play rejected`, error);
-        // A broken video fires no event of its own once play() has rejected.
-        if (player.error) this.finished(slot);
-      });
-    }
+    if (player) player.currentTime = 0;
+    this.clear(this.overrunTimer);
+    if (!this.paused) this.play(slot, clip);
     this.setView({ status: "playing", activeSlot: slot, clip });
 
     // Let the crossfade finish before stopping the clip that just left.
     if (outgoing && outgoing !== player) this.after(this.options.settings().crossfadeMs, () => outgoing.pause());
     return over;
+  }
+
+  private play(slot: number, clip: ClipDataRow) {
+    this.clear(this.overrunTimer);
+    this.overrunTimer = this.after((clip.durationSec ?? MAX_CLIP_SEC) * 1000 + OVERRUN_MS, () => this.finished(slot));
+    const player = this.options.player(slot);
+    player?.play().catch((error) => {
+      console.warn(`[clips] slot ${slot} play rejected`, error);
+      if (error instanceof DOMException && error.name === "NotAllowedError") this.options.onAutoplayBlocked?.();
+      // A broken video fires no event of its own once play() has rejected.
+      if (player.error) this.finished(slot);
+    });
   }
 
   /** Loads and buffers the next playable clip into `slot`, for as many tries as it takes. */

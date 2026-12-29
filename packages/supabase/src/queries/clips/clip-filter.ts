@@ -56,8 +56,8 @@ interface FilterableQuery {
 }
 
 /**
- * Adds the filters and the sort to a query on `clips`. Random adds no sort: the
- * live widget lets the database pick the row, the preview shuffles. The caller
+ * Adds the filters and the sort to a query on `clips`. Random adds no sort:
+ * the database picks the row (`pickRandomOverlayClip`). The caller
  * adds whose clips to read, and the `.limit()`.
  */
 export function applyClipFilter<T>(query: T, filter: ClipFilter): T {

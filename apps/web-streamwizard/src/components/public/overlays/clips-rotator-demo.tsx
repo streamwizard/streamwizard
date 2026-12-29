@@ -53,7 +53,7 @@ import { useDemoTracking } from "../analytics/use-demo-tracking";
  * Clips play to their end here exactly as they do in OBS, so the rotation is
  * driven by `ended` rather than by a timer.
  *
- * Ordering comes from lib/clips/clip-playback-order, the editor's own play order,
+ * Ordering comes from lib/clips/clip-playback-order,
  * and the sort columns match CLIP_SORT_COLUMNS in the overlay query builder.
  * Modes, sorts and transitions come from the widget's config types, so the
  * page cannot offer an option the inspector does not have.
