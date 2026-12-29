@@ -9,7 +9,7 @@ import type { ContentEditorProps } from "../content-editor";
 
 // The marks in the margin of a post that is live, in the whole editor. That
 // they say what the history says is in live-marks.test.ts, and where they are
-// on the screen needs a real browser (e2e/live-marks.e2e.ts).
+// on the screen needs a real browser, so that isn't tested.
 
 const dom = await installDom();
 const navigation = { ...(await import("next/navigation")) };

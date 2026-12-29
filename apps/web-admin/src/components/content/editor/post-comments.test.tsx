@@ -7,7 +7,7 @@ import { paragraph, testEditor, text } from "./test-editor";
 
 // From selected text to a comment and back to the text. The menu at the
 // selection, a text that can't be edited and what is on the screen need a real
-// browser: e2e/comment-quotes.e2e.ts.
+// browser, so they aren't tested here.
 
 const dom = await installDom();
 const { editor, open, press, focused } = await testEditor(dom);

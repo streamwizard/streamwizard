@@ -3,8 +3,8 @@ import { RealtimeClient } from "@supabase/supabase-js";
 import { TYPING_MS, type OthersHere } from "./others-here";
 import { LEAVE_MS, LOST_MS, openPresence, RETRY_MS, STUCK_MS, type Presence, type PresenceOptions } from "./presence-channel";
 
-// The channel against a stand-in for Realtime. The real one is in
-// e2e/others-here.e2e.ts, and who may join is in cms_post_presence.test.sql.
+// The channel against a stand-in for Realtime. Who may join is in
+// cms_post_presence.test.sql.
 
 const POST = "bbbbbbbb-0000-4000-8000-000000000001";
 const ME = "aaaaaaaa-0000-4000-8000-000000000001";

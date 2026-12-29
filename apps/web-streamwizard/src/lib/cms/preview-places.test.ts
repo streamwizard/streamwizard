@@ -3,7 +3,7 @@ import type { PostPlace } from "@repo/schemas/cms-preview-messages";
 import { connectPlaces } from "./preview-places";
 
 // Stand-ins for the page: blocks one screen apart. Real clicks and scrolling
-// are in web-admin's browser tests.
+// aren't tested.
 
 const SCREEN = 800;
 const block = (index: number, start: string): PostPlace => ({ kind: "block", path: [index], node: "paragraph", start });
