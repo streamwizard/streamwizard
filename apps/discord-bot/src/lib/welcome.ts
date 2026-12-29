@@ -185,6 +185,21 @@ export async function grantJoinRole(member: GuildMember, joinRoleId: string | nu
 }
 
 /**
+ * Gives the verified role to a new member with a linked account. Linking gives it
+ * too, but Discord refuses a role for somebody who isn't in the server yet, so
+ * joining is the first moment it can work.
+ */
+export async function grantVerifiedRole(member: GuildMember, verifiedRoleId: string | null | undefined, connection: ConnectionInfo): Promise<void> {
+  if (!connection.isConnected || !verifiedRoleId) return;
+  try {
+    markSelfAction("roles", member.id);
+    await member.roles.add(verifiedRoleId);
+  } catch (error) {
+    reportError(error, "discord-bot member add: verified role", { memberId: member.id, guildId: member.guild.id });
+  }
+}
+
+/**
  * After the welcome channel changes, purges welcome messages from the channel
  * welcomes used to go to (`previousChannelId` null = the system channel).
  * Runs in the background; returns false when there's nothing to clean up

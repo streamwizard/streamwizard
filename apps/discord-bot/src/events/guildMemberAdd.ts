@@ -1,11 +1,11 @@
 import { Events } from "discord.js";
-import { markSelfAction } from "../lib/server-log/self-actions";
 import {
   buildWelcomeMessage,
   getConnectionInfo,
   getGuildWelcomeSettings,
   getJoinNumber,
   grantJoinRole,
+  grantVerifiedRole,
   resolveWelcomeChannel,
 } from "../lib/welcome";
 import type { BotEvent } from "../types/discord";
@@ -33,8 +33,10 @@ export default {
     });
 
     const settings = await getGuildWelcomeSettings(member.guild);
-    // The join role doesn't depend on welcome messages being on.
+    // Neither role depends on the welcome message. It comes after them, because
+    // it says that the roles are good to go.
     await grantJoinRole(member, settings?.join_role_id);
+    await grantVerifiedRole(member, settings?.verified_role_id, connection);
 
     if (settings?.welcome_enabled === false) {
       console.warn(
@@ -55,23 +57,6 @@ export default {
     console.log(`[guildMemberAdd] Sending welcome message to channel "${channel.name}"`);
     try {
       const joinNumber = await getJoinNumber(member);
-
-      // A linked account may have failed its initial role grant if the user
-      // OAuth'd before joining the server (Discord rejects role grants for
-      // non-members). Joining is the first point we're guaranteed they're an
-      // actual member, so retry here — otherwise the welcome message below
-      // claims "your roles are good to go" while no role was ever granted.
-      if (connection.isConnected && settings?.verified_role_id) {
-        try {
-          markSelfAction("roles", member.id);
-          await member.roles.add(settings.verified_role_id);
-        } catch (roleError) {
-          reportError(roleError, "discord-bot member add: verified role", {
-            memberId: member.id,
-            guildId: member.guild.id,
-          });
-        }
-      }
 
       await channel.send(buildWelcomeMessage(member, joinNumber, connection));
     } catch (error) {
