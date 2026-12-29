@@ -241,7 +241,7 @@ export const READY_MADE: Record<ReadyMadeId, ReadyMade> = {
         { type: "quote.get", config: { find: "{{ event.text }}" } },
         {
           done: '#{{ steps.first.number }}: "{{ steps.first.text }}" | {{ steps.first.gameAndDate }}',
-          missing: "No quote found | Add one: !addquote <text>",
+          missing: "No quote found",
         },
       ),
   },
