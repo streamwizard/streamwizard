@@ -38,11 +38,12 @@ export const DISCORD_MODULES: readonly DiscordModule[] = [
     segment: "welcome",
     label: "New member",
     icon: DoorOpen,
-    description: "What happens when somebody joins your server.",
+    description: "What happens when somebody joins or leaves your server.",
     parts: [
       { segment: "message", label: "Join message" },
       { segment: "rules", label: "Rules" },
       { segment: "role", label: "Role for new members" },
+      { segment: "leave", label: "Leave message" },
     ],
   },
   {

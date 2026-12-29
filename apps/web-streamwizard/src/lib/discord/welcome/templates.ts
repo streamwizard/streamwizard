@@ -4,7 +4,8 @@ import { DEFAULT_WELCOME } from "./message";
 // Finished join messages to start from. Each says {user} in its text, so the
 // new member gets a ping, and none names a channel: we don't know theirs.
 
-interface WelcomeTemplate {
+/** A finished message about one member. */
+export interface MemberTemplate {
   id: string;
   label: string;
   description: string;
@@ -15,12 +16,12 @@ interface WelcomeTemplate {
 const aboutThem = (text: string, rest: Partial<BannerDraft> = {}): BannerDraft => ({ ...banner(text), picture: "member", ...rest });
 
 /** A message in one theme, with its text block in the color of that theme. */
-function inTheme(themeId: string, block: Partial<EmbedDraft>, top?: BannerDraft): BuiltMessage {
+export function inTheme(themeId: string, block: Partial<EmbedDraft>, top?: BannerDraft): BuiltMessage {
   const text: EmbedDraft = { type: "embed", title: "", description: "", color: getTheme(themeId).accent, fields: [], footer: "", ...block };
   return createMessage(top ? [top, text] : [text], themeId);
 }
 
-export const WELCOME_TEMPLATES: readonly WelcomeTemplate[] = [
+export const WELCOME_TEMPLATES: readonly MemberTemplate[] = [
   {
     id: "classic",
     label: "Classic",

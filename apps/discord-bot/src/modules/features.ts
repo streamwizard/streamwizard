@@ -14,7 +14,7 @@ import { everyServerFeature } from "@/modules/servers/every-server-feature";
 import type { BotFeature } from "@/modules/servers/feature";
 import { ownServerFeature } from "@/modules/servers/own-server-feature";
 import { viewerLinkFeature } from "@/modules/viewer-link/feature";
-import { agreeFeature, joinRoleFeature, welcomeFeature } from "@/modules/welcome/feature";
+import { agreeFeature, joinRoleFeature, leaveFeature, welcomeFeature } from "@/modules/welcome/feature";
 import { workflowsFeature } from "@/modules/workflows/feature";
 
 /** Everything the bot does, one line per feature. See BotFeature for what a feature can hook into. */
@@ -31,6 +31,7 @@ export const FEATURES: readonly BotFeature[] = [
   leaderboardFeature,
   welcomeFeature,
   joinRoleFeature,
+  leaveFeature,
   agreeFeature,
   roleButtonsFeature,
   viewerLinkFeature,

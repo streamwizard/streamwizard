@@ -5,24 +5,26 @@ import { serverRoute } from "@/http/server-route";
 import { getServerAccess, mayStart } from "@/modules/servers/access";
 import type { BotFeature } from "@/modules/servers/feature";
 import { AGREE_BUTTON_ID, handleAgree } from "./agree";
-import { checkWelcome, type WelcomeSettings } from "./arrivals";
+import { checkWelcome } from "./arrivals";
 import { checkJoinRole, type JoinRoleSettings } from "./join-role";
+import { checkPost, leavePost, type LeaveSettings, type WelcomeSettings } from "./member-post";
 import { forgetKnownProblems } from "./problems";
-import { testWelcome } from "./test-welcome";
+import { testLeave, testWelcome } from "./test-welcome";
 
 /** Nothing happens to the members who are there already, so all there is to do is say what would go wrong. */
 const checkWhenOn =
   (
     feature: DiscordServerFeature,
-    check: (guild: Guild, settings: WelcomeSettings & JoinRoleSettings) => Promise<void>,
+    check: (guild: Guild, settings: WelcomeSettings & JoinRoleSettings & LeaveSettings) => Promise<void>,
   ) =>
   async (guild: Guild): Promise<void> => {
     const access = await getServerAccess(guild.id);
     if (access.kind === "active" && mayStart(access, feature)) await check(guild, access.server.settings);
   };
 
-// New members come in through src/events/guildMemberAdd.ts and
-// guildMemberUpdate.ts, which call new-members.ts.
+// New members come in through src/events/welcome/guildMemberAdd.ts and
+// guildMemberUpdate.ts, which call new-members.ts. Who leaves comes in through
+// guildMemberRemove.ts and guildBanAdd.ts there, which call departures.ts.
 
 export const welcomeFeature: BotFeature = {
   name: "welcome",
@@ -36,6 +38,19 @@ export const welcomeFeature: BotFeature = {
   ],
   forget: forgetKnownProblems,
   update: checkWhenOn("welcome", checkWelcome),
+};
+
+export const leaveFeature: BotFeature = {
+  name: "leave message",
+  inOwnServer: false,
+  inStreamerServers: "leave",
+  serverRoutes: [
+    serverRoute(SERVER_ROUTES.testLeave, async ({ guild, access }) => ({
+      ok: true as const,
+      ...(await testLeave(guild, access.server.server.added_by_discord_user_id)),
+    })),
+  ],
+  update: checkWhenOn("leave", (guild, settings) => checkPost(guild, leavePost(settings))),
 };
 
 export const joinRoleFeature: BotFeature = {

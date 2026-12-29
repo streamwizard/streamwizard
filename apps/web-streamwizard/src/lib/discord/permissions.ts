@@ -13,7 +13,7 @@ interface BotPermission {
 }
 
 /** Everything that posts something. */
-const POSTS = ["alerts", "clips", "recap", "welcome", "messages", "tickets", "voice"] as const;
+const POSTS = ["alerts", "clips", "recap", "welcome", "leave", "messages", "tickets", "voice"] as const;
 
 /**
  * Every permission the bot uses, and why. It asks for Administrator on top of
@@ -23,8 +23,8 @@ const POSTS = ["alerts", "clips", "recap", "welcome", "messages", "tickets", "vo
 export const BOT_PERMISSIONS = {
   ViewChannel: { label: "View Channels", neededFor: [...POSTS, "stats"] },
   SendMessages: { label: "Send Messages", neededFor: POSTS },
-  EmbedLinks: { label: "Embed Links", neededFor: ["clips", "welcome", "messages", "tickets", "voice"], usedFor: ["alerts", "recap"] },
-  AttachFiles: { label: "Attach Files", neededFor: ["tickets"], usedFor: ["welcome", "messages"] },
+  EmbedLinks: { label: "Embed Links", neededFor: ["clips", "welcome", "leave", "messages", "tickets", "voice"], usedFor: ["alerts", "recap"] },
+  AttachFiles: { label: "Attach Files", neededFor: ["tickets"], usedFor: ["welcome", "leave", "messages"] },
   ReadMessageHistory: { label: "Read Message History", neededFor: ["tickets"], usedFor: ["alerts", "clips", "recap", "voice", "commands"] },
   SendMessagesInThreads: { label: "Send Messages in Threads", neededFor: [], usedFor: ["alerts", "clips", "recap", "messages", "commands"] },
   CreatePublicThreads: { label: "Create Public Threads", neededFor: [], usedFor: ["messages", "commands"] },
@@ -36,7 +36,7 @@ export const BOT_PERMISSIONS = {
   PinMessages: { label: "Pin Messages", neededFor: [], usedFor: ["tickets", "voice"] },
   ManageRoles: { label: "Manage Roles", neededFor: ["live_role", "twitch_roles", "join_role", "tickets", "voice"], usedFor: ["messages", "commands"] },
   // The invite tracker hears about new and deleted links only in channels it may manage. The others can make a channel to post in.
-  ManageChannels: { label: "Manage Channels", neededFor: ["stats", "tickets", "voice"], usedFor: ["invites", "alerts", "clips", "recap", "welcome"] },
+  ManageChannels: { label: "Manage Channels", neededFor: ["stats", "tickets", "voice"], usedFor: ["invites", "alerts", "clips", "recap", "welcome", "leave"] },
   Connect: { label: "Connect", neededFor: ["stats", "voice"] },
   MoveMembers: { label: "Move Members", neededFor: ["voice"] },
   CreateInstantInvite: { label: "Create Invite", neededFor: [], usedFor: ["voice", "invites"] },

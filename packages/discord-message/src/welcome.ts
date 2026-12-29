@@ -2,10 +2,10 @@ import { breakMentions } from "@repo/discord-api/mentions";
 import { validateMessage, type MessageIssue } from "./limits";
 import type { BuiltMessage } from "./schema";
 import { escapeMarkdown } from "./text";
-import { WELCOME_VARIABLES, mapMessageTexts, replaceVariables, tokenize, type TextSpot } from "./variables";
+import { LEAVE_VARIABLES, WELCOME_VARIABLES, mapMessageTexts, replaceVariables, tokenize, type TextSpot } from "./variables";
 
-// Fills in a streamer's welcome message. {user} becomes a mention of the
-// member who joined, which our code writes itself: anything in the streamer's
+// Fills in a streamer's join message or leave message. {user} becomes a mention of the
+// member it is about, which our code writes itself: anything in the streamer's
 // text or in a name that looks like a mention is broken up, so nothing else in
 // the message can ping.
 
@@ -69,13 +69,19 @@ const LONGEST_MEMBER = {
   memberCount: 99_999_999,
 };
 
+/** Everything wrong with a join message, for the save. */
+export const validateWelcome = (message: BuiltMessage, serverName: string): MessageIssue[] => validateFilled(message, serverName, KEYS);
+
+/** Everything wrong with a leave message, for the save. */
+export const validateLeave = (message: BuiltMessage, serverName: string): MessageIssue[] =>
+  validateFilled(message, serverName, LEAVE_VARIABLES.map((variable) => variable.key));
+
 /**
- * Everything wrong with a welcome message, for the save. A text that fits as
- * typed can still be too long with a name in it, and then only the members
- * with a long name would get no welcome.
+ * A text that fits as typed can still be too long with a name in it, and then
+ * only the members with a long name would get no message.
  */
-export function validateWelcome(message: BuiltMessage, serverName: string): MessageIssue[] {
-  const issues = validateMessage(message, { allowedVariables: KEYS });
+function validateFilled(message: BuiltMessage, serverName: string, allowedVariables: string[]): MessageIssue[] {
+  const issues = validateMessage(message, { allowedVariables });
   if (issues.length > 0) return issues;
   return validateMessage(resolveWelcome(message, { ...LONGEST_MEMBER, serverName })).map((issue) => ({
     ...issue,

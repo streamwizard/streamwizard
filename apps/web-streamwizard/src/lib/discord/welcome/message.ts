@@ -18,7 +18,7 @@ import { fillWelcomeText, validateWelcome, type WelcomeFacts } from "@repo/disco
 import { serverIconChoice } from "@/lib/discord/server-icon";
 import { BANNER_GROUP, MESSAGE_PARTS } from "@/lib/discord/messages/starting-points";
 
-/** Everybody who joins sees it, so it stays short. */
+/** Of a join message and a leave message. Everybody in the channel sees them, so they stay short. */
 export const WELCOME_MAX_ELEMENTS = 5;
 
 const THEIR_BANNER: BannerDraft = {
@@ -63,18 +63,17 @@ const WELCOME_CARD: ElementPreset = {
   draft: { ...THEIR_BANNER, tall: true },
 };
 
-/** What can be added to the message: the same as to any other, but its buttons only open a link. */
-export const WELCOME_PRESETS: ElementPreset[] = [
-  WELCOME_CARD,
-  THEIR_NAME,
-  ...MESSAGE_PARTS.filter(({ id }) => id !== "roles" && id !== "role-menu").map((preset) =>
-    preset.id === "buttons" ? { ...preset, label: "Link buttons", description: "Buttons that open a web address." } : preset,
-  ),
-];
+/** What can be added to a message about one member: the same as to any other, but its buttons only open a link. */
+export const LINK_PARTS: ElementPreset[] = MESSAGE_PARTS.filter(({ id }) => id !== "roles" && id !== "role-menu").map((preset) =>
+  preset.id === "buttons" ? { ...preset, label: "Link buttons", description: "Buttons that open a web address." } : preset,
+);
+
+/** What can be added to the join message. */
+export const WELCOME_PRESETS: ElementPreset[] = [WELCOME_CARD, THEIR_NAME, ...LINK_PARTS];
 
 const VARIABLE_KEYS = WELCOME_VARIABLES.map((variable) => variable.key);
 
-/** Who joins in the preview. */
+/** Who the preview is about. */
 export type ExampleMember = Omit<WelcomeFacts, "serverName" | "memberCount"> & { avatarUrl: string };
 
 /** Discord's mascot, for when we don't know the streamer's own account. */
@@ -87,9 +86,11 @@ export const WUMPUS: ExampleMember = {
 };
 
 /** The variables, with this server's name and that member in the preview, written the way the bot does. */
-export function welcomeVariables(serverName: string, member: ExampleMember = WUMPUS): VariableDefinition[] {
+export const welcomeVariables = (serverName: string, member?: ExampleMember) => filledVariables(WELCOME_VARIABLES, serverName, member);
+
+export function filledVariables(variables: VariableDefinition[], serverName: string, member: ExampleMember = WUMPUS): VariableDefinition[] {
   const facts = { ...member, serverName, memberCount: 1204 };
-  return WELCOME_VARIABLES.map((variable) => {
+  return variables.map((variable) => {
     const sample = fillWelcomeText(`{${variable.key}}`, facts, "plain");
     return variable.key === "user" ? { ...variable, sample: `@${sample}`, plainSample: sample } : { ...variable, sample };
   });

@@ -190,7 +190,7 @@ The other way round, the bot tells an open dashboard that something changed in D
 
 They're in `discord_server_problems`, with the feature they belong to. A problem goes away by itself once it works again. For a post that means the next one that gets through, so it can stay on the page for a while after it's fixed.
 
-**Channels and messages** (alerts, clips, recap, messages, welcome)
+**Channels and messages** (alerts, clips, recap, messages, welcome, leave message)
 
 | Code | What to do |
 |---|---|
@@ -455,7 +455,7 @@ None of this could be tried with the real Discord and Twitch before the release:
 
 | # | Do this | You should see |
 |---|---|---|
-| 21 | **New member → Join message** and **Role for new members**: pick a channel and a role and save both. Start from one of the **Templates** with a banner, and add every variable to the text. Let the second account leave and join again | One welcome with their name, member number and profile picture on the banner, every variable filled in, a ping for that person only, and the role |
+| 21 | **New member → Join message** and **Role for new members**: pick a channel and a role and save both. Start from one of the **Templates** with a banner, and add every variable to the text. Also set up **New member → Leave message**. Let the second account leave and join again | One welcome with their name, member number and profile picture on the banner, every variable filled in, a ping for that person only, and the role. The leave message has their name, without a ping |
 | 22 | **New member → Rules**: pick **Make a new channel** and press **Post in Discord**. Under **Role for new members**, pick **After they agree to the rules** and save. Let the second account leave and join again | The rules are not in the list under **Messages**. They have a button **I agree**. The second account has no role until it presses it, and a second press changes nothing |
 | 23 | Under **Rules**, choose **Take out of Discord** | The question says that new members get their role right away. **Role for new members** says so too |
 | 24 | **Messages**: make a message with a banner with another font and size, your own picture on the right (from your Media) with space between, a 3D or hard shadow and a color of its own for both lines, the shadow, the border and the line around a picture, one with your own background colors and a smaller second line, a tall card, a text block with an author, a picture in all four places and two rows of two texts under each other, your own pictures on two other banners (upload one, take the other from your Media), a button that gives a role, and a role dropdown with two roles. Press **Post in Discord** | It looks like the preview. Pressing the button gives the role. Picking both roles in the dropdown gives both, and picking one of them after that takes the other off |

@@ -6,15 +6,15 @@ import { TtlCache } from "@repo/ttl-cache";
 /** What a problem is about. */
 export interface ProblemPlace {
   guildId: string;
-  feature: "welcome" | "join_role" | "messages";
+  feature: "welcome" | "leave" | "join_role" | "messages";
   /** The role of a button. Left out: the whole feature. */
   subjectId?: string;
 }
 
 // What a streamer has to put right, by its code in discord_server_problems.
 const DETAILS = {
-  no_message: "No join message is saved yet. Write one first.",
-  no_channel: "No channel is chosen yet. Pick the channel for the join message.",
+  no_message: "No message is saved yet. Write one first.",
+  no_channel: "No channel is chosen yet. Pick the channel for the message.",
   channel_gone: "This channel was deleted in Discord. Pick another one.",
   missing_permission: "The bot may not post in this channel.",
   message_refused: "Discord doesn't take this message as it is. Open it, fix what is marked and save it again.",
@@ -48,7 +48,7 @@ export const ROLE_PROBLEMS = [
   "role_from_twitch",
 ] as const satisfies readonly Problem[];
 
-/** What can be wrong with posting the welcome message. */
+/** What can be wrong with posting the join message or the leave message. */
 export const POST_PROBLEMS = [
   "no_message",
   "no_channel",

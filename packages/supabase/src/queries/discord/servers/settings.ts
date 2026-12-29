@@ -19,6 +19,7 @@ export const DISCORD_SERVER_SWITCHES = [
   "twitch_roles",
   "welcome",
   "join_role",
+  "leave",
   "stats",
   "voice",
   "invites",
