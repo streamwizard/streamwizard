@@ -13,7 +13,7 @@ const REFUSAL = "Not authorized";
  * Handlers anyone may call: the liveness probe, the callback that signs an admin
  * in, and the browser's error reports, which the login page sends as well.
  */
-const PUBLIC_ROUTES = ["app/api/health/route.ts", "app/auth/callback/route.ts", "app/sentry-tunnel/route.ts"];
+const PUBLIC_ROUTES = ["app/api/health/ready/route.ts", "app/api/health/route.ts", "app/auth/callback/route.ts", "app/sentry-tunnel/route.ts"];
 /** Signing in and out can't require a session. */
 const PUBLIC_ACTIONS = ["actions/auth/sign-in.ts", "actions/auth/sign-out.ts"];
 /** Lookups that answer a refused caller with an empty value instead of a message. */
