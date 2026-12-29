@@ -1,9 +1,13 @@
 import type { AlertRule, RuleOverrides } from "../types";
 import { alertConfig } from "../config";
-import { checkSslExpiry, DISCORD_BOT_PROBE, SSL_HOSTNAMES } from "../probes";
+import { DOMAIN_NAMES } from "../domain-registration";
+import type { Expiry } from "../expiry";
+import { checkDomainExpiry, checkSslExpiry, DISCORD_BOT_PROBE, SSL_HOSTNAMES } from "../probes";
 import type { Breach } from "../types";
 import {
   DISCORD_DISCONNECTED_MIN,
+  DOMAIN_CRIT_DAYS,
+  DOMAIN_WARN_DAYS,
   NODE_SILENT_AFTER_MS,
   SSL_CRIT_DAYS,
   SSL_WARN_DAYS,
@@ -18,6 +22,52 @@ let saidBotNotProbed = false;
 
 /** Ticks that take at least this long, within what the rules page can set. */
 const ticksFor = (seconds: number) => Math.min(10, Math.ceil(seconds / alertConfig.tickSeconds));
+
+interface ExpiryRule {
+  id: string;
+  title: string;
+  /** Comes before the hostname in the message. */
+  what: string;
+  hostnames: readonly string[];
+  check: (now: Date) => Promise<Expiry[]>;
+  warnDays: number;
+  critDays: number;
+}
+
+/** Warns some days before something of a hostname runs out. */
+function expiryRule({ id, title, what, hostnames, check, warnDays, critDays }: ExpiryRule, overrides: RuleOverrides): AlertRule {
+  return customRule(
+    {
+      id,
+      title,
+      forTicks: 1,
+      envs: ["prod"],
+      warn: { default: warnDays, unit: "days", direction: "below" },
+      crit: { default: critDays, unit: "days", direction: "below" },
+      async evaluate(ctx, t) {
+        const known = await check(ctx.now);
+        if (known.length === 0) throw new NoDataError("no expiry date could be read yet");
+        const breaches: Breach[] = [];
+        for (const { hostname, daysRemaining } of known) {
+          if (daysRemaining >= t.warn) continue;
+          breaches.push({
+            entityId: hostname,
+            severity: daysRemaining < t.crit ? "crit" : "warn",
+            value: daysRemaining,
+            message: `${what} ${hostname} expires in ${daysRemaining.toFixed(1)} days`,
+          });
+        }
+        return breaches;
+      },
+      // Right after a restart a date may not have been read yet.
+      async withoutData(ctx, openEntityIds) {
+        const read = new Set((await check(ctx.now)).map((known) => known.hostname));
+        return openEntityIds.filter((entityId) => !read.has(entityId) && hostnames.includes(entityId));
+      },
+    },
+    overrides,
+  );
+}
 
 /** Synthetic probe rules. */
 export function probeRules(overrides: RuleOverrides): AlertRule[] {
@@ -97,34 +147,28 @@ export function probeRules(overrides: RuleOverrides): AlertRule[] {
       },
       overrides,
     ),
-    customRule(
+    expiryRule(
       {
         id: "probe.ssl_expiry",
         title: "TLS certificate expiring",
-        forTicks: 1,
-        envs: ["prod"],
-        warn: { default: SSL_WARN_DAYS, unit: "days", direction: "below" },
-        crit: { default: SSL_CRIT_DAYS, unit: "days", direction: "below" },
-        async evaluate(ctx, t) {
-          const certs = await checkSslExpiry(ctx.now);
-          if (certs.length === 0) throw new NoDataError("no certificate could be read yet");
-          const breaches: Breach[] = [];
-          for (const cert of certs) {
-            if (cert.daysRemaining >= t.warn) continue;
-            breaches.push({
-              entityId: cert.hostname,
-              severity: cert.daysRemaining < t.crit ? "crit" : "warn",
-              value: cert.daysRemaining,
-              message: `Certificate for ${cert.hostname} expires in ${cert.daysRemaining.toFixed(1)} days`,
-            });
-          }
-          return breaches;
-        },
-        // Right after a restart a certificate may not have been read yet.
-        async withoutData(ctx, openEntityIds) {
-          const read = new Set((await checkSslExpiry(ctx.now)).map((cert) => cert.hostname));
-          return openEntityIds.filter((id) => !read.has(id) && SSL_HOSTNAMES.includes(id));
-        },
+        what: "Certificate for",
+        hostnames: SSL_HOSTNAMES,
+        check: checkSslExpiry,
+        warnDays: SSL_WARN_DAYS,
+        critDays: SSL_CRIT_DAYS,
+      },
+      overrides,
+    ),
+    // Off in one go: the site, the overlays, mail and every other subdomain.
+    expiryRule(
+      {
+        id: "probe.domain_expiry",
+        title: "Domain name expiring",
+        what: "Registration of",
+        hostnames: DOMAIN_NAMES,
+        check: checkDomainExpiry,
+        warnDays: DOMAIN_WARN_DAYS,
+        critDays: DOMAIN_CRIT_DAYS,
       },
       overrides,
     ),
