@@ -64,13 +64,19 @@ Give me four parts, each in its own code block, labelled:
   transparent background, drawn on top of the stream. Don't set a page
   background unless I ask for one.
 - Tailwind CSS is loaded: use utility classes in the HTML.
-- GSAP 3.12.5 is loaded as the global `gsap`, and `TextPlugin` too
-  (call `gsap.registerPlugin(TextPlugin)` before using it).
+- GSAP 3.12.5 is loaded as the global `gsap`, with `TextPlugin` already
+  registered.
 - Nothing else loads. Script tags from other sites are blocked.
 - Google Fonts `<link>` and `@import` URLs work. In JavaScript, write the
   start of the URL (`https://fonts.googleapis.com/css2?`) as one string.
-- `fetch()` only reaches the StreamWizard state API, the streamer's media
-  library files, `https://api.open-meteo.com` and
+- Images only load from the streamer's media library, the StreamWizard CDN,
+  `static-cdn.jtvnw.net`, `cdn.7tv.app`, `cdn.betterttv.net`,
+  `cdn.frankerfacez.com`, GIPHY, `data:` and `blob:`. Audio and video only load
+  from the media library, the StreamWizard CDN, `data:` and `blob:`.
+- The iframe is the size of the widget's box on the canvas and hides overflow.
+  Size with `%`, `vw`, `vh`, flex or grid, not a fixed pixel canvas.
+- `fetch()` only reaches the StreamWizard state and Twitch lookup APIs, the
+  streamer's media library files, `https://api.open-meteo.com` and
   `https://nominatim.openstreetmap.org`. Everything else is blocked.
 
 ## Lifecycle events
@@ -126,7 +132,8 @@ Types: `text`, `number`, `checkbox`, `colorpicker`, `slider` (with `min`,
 URL), `hidden`, and `group` (a collapsible section with its own `fields`).
 
 Read values as `{{key}}` in the HTML and Extra CSS, and as `fieldData.key` in
-JS. Keys stay flat even inside a group: `fieldData.followText`, never
+JS. If the JS handles `onFieldsUpdate`, it must also update whatever came from a
+`{{key}}` in the HTML. Keys stay flat even inside a group: `fieldData.followText`, never
 `fieldData.follow.followText`. So every key must be unique.
 
 ## Saving data between streams
@@ -148,6 +155,30 @@ Variables are lost whenever the overlay reloads.
     offline), `sys.stream_started_at`, `sys.is_live`.
 - In the editor, reads are real but writes stay in the editor. Wrap reads in
   `try/catch` or add `.catch()`: they can fail on a network blip.
+
+## Twitch lookups
+
+Events carry ids, not pictures. `StreamWizard.twitch` looks them up for the
+streamer's channel. It only works on an overlay or the overlay editor canvas,
+not in the code editor preview, so always use `try/catch`. Call it from
+`onWidgetLoad` or later.
+
+- `await StreamWizard.twitch.users(ids)` (numeric ids, up to 100) returns
+  `{ [id]: { id, login, display_name, profile_image_url } | undefined }`.
+  `user(id)` returns one.
+- `await StreamWizard.twitch.ready()` once, then
+  `StreamWizard.twitch.badgeUrl(badge, '2x')` for a `badges[]` entry and
+  `StreamWizard.twitch.cheermoteUrl(fragment.cheermote)` work without `await`.
+  Both can return `undefined`.
+- `badges()`, `cheermotes()`, `thirdPartyEmotes('7tv' | 'bttv' | 'ffz')`
+  (emote code to `{ url_1x, url_2x, url_4x, name }`).
+- `game(id)` returns `{ id, name, box_art_url }` or `null`; fill in `{width}`
+  and `{height}` in the URL.
+- `followerTotal()`, `subTotal()` (numbers) and `stream()`
+  (`{ is_live, viewer_count, game_name, title, started_at, ... }`). These are
+  never cached: fetch at load, adjust from events, refetch about once a minute.
+- Limit: 60 requests a minute per widget. A failed call rejects with an error
+  that has a `status`.
 
 ## The events you'll use most
 

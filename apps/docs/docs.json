@@ -80,6 +80,28 @@
             ]
           },
           {
+            "group": "Workflows and commands",
+            "pages": [
+              "workflows/overview",
+              "workflows/triggers-and-steps",
+              "workflows/chat-commands",
+              "workflows/saved-values",
+              "workflows/history"
+            ]
+          },
+          {
+            "group": "Discord bot",
+            "pages": [
+              "discord-bot/overview",
+              "discord-bot/posts",
+              "discord-bot/roles-and-welcome",
+              "discord-bot/tickets",
+              "discord-bot/voice",
+              "discord-bot/stats-and-invites",
+              "discord-bot/troubleshooting"
+            ]
+          },
+          {
             "group": "Clips",
             "pages": [
               "clips/overview",

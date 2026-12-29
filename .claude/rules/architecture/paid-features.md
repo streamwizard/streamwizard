@@ -16,10 +16,11 @@ Access to features is driven by products and plans (`products`, plans and subscr
 
 | Product id | Gates | Page gate | Action / service checks |
 |-----------|-------|-----------|-------------------------|
-| `cloud_obs` | Cloud OBS instances, the deck, the auto switcher, IRL ingest keys, StreamWizard Live | `requireProductAccess("cloud_obs")` on `/dashboard/irl/obs`, `/dashboard/irl/ingest`, `/deck` | `getCloudObsAccess()` / `canCreateIngestKeys()` in actions; in rest-api, `getUserActiveSubscriptionId()` behind `/users/:userId/cloud-obs-access`, `isActiveSubscriptionOfUser()` on instance create, the `/instances/unentitled` sweep, and `accountMayOpenSession()` / `accountMayKeepSessions()` for every live session (`modules/live-sessions/access.ts`) |
+| `cloud_obs` | Cloud OBS instances, the deck, the auto switcher, IRL ingest keys, StreamWizard Live | `requireProductAccess("cloud_obs")` on `/dashboard/irl/obs`, `/dashboard/irl/ingest`, `/deck`, `/obs-viewer` | `getCloudObsAccess()` / `canCreateIngestKeys()` in actions; in rest-api, `getUserActiveSubscriptionId()` behind `/users/:userId/cloud-obs-access`, `isActiveSubscriptionOfUser()` on instance create, the `/instances/unentitled` sweep, and `accountMayOpenSession()` / `accountMayKeepSessions()` for every live session (`modules/live-sessions/access.ts`) |
+| `discord_bot` | The StreamWizard bot in a streamer's own Discord server (invite only: the plan has no price) | `checkProductAccess()` on `/dashboard/discord`, `requireDiscordServer()` on the pages of a server | `whyNotInstall()` when the bot is added, `discordServerAction()` in actions; per app in [Discord servers](./discord-servers.md) |
 | `ingest_server` | nothing yet (seeded, unused) | | |
 
-- **Don't scatter product id literals.** New code takes the id from one exported constant in `@repo/supabase/queries/subscriptions/subscriptions` (`CLOUD_OBS_PRODUCT`; add another product's with its first use) instead of typing `"cloud_obs"` again.
+- **Don't scatter product id literals.** New code takes the id from one exported constant in `@repo/supabase/queries/subscriptions/subscriptions` (`CLOUD_OBS_PRODUCT`, `DISCORD_BOT_PRODUCT`; add another product's with its first use) instead of typing `"cloud_obs"` again.
 - **The admin grants screen reads products and plans from the DB**, so a new product only needs a migration. Code that must react to a plan change (stopping containers on revoke) goes in `apps/web-admin/src/actions/users/subscriptions.ts`.
 
 ## Rules

@@ -467,7 +467,9 @@ progress (`AudioManager` mode in call / in communication / call screening).
   fails, the next one follows at once. An early restart counts for the
   backoff like any other, and after one, further reports are ignored until
   a restart on the normal backoff has started or video was healthy for
-  10 s, so a camera that reports available but does not open still backs
+  10 s. One exception (SWIRL-340): if that early restart's run lost the
+  camera and the report came after the loss, one more early restart
+  follows (at most 2 in a row). So a camera that reports available but does not open still backs
   off (our own close of a camera also makes Android report it available).
   Encoder errors and audio ignore the reports. Measured on the S24
   (2026-11-23, Samsung camera app held open): without video for 5.8, 8.9
@@ -742,10 +744,10 @@ Android audio (SWIRL-17, `media/audio/`):
 
   | Input | A/V offset |
   |---|---|
-  | Built-in, `CAMCORDER` | not measured yet |
+  | Built-in, `CAMCORDER` | about +11 ms |
   | Built-in, `UNPROCESSED` | not measured yet |
-  | Wired / USB | not measured yet |
-  | Bluetooth SCO | not measured yet |
+  | USB headset | +9 to +26 ms with delay 60 ms set |
+  | Bluetooth SCO | +43 ms with delay 0, +3 to +13 ms with 30 ms set |
 - **Encoder delay:** the AAC encoder's decoded output trails its input by
   priming plus look-ahead. Neither the raw protocol stream nor the MP4 carry
   priming info, so decoders (ffmpeg, OBS) play every decoded sample; without

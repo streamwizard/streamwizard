@@ -172,10 +172,14 @@ plugins/obs/
 ├─ src/swirl-conn.[ch]     pure helpers: source status, restart backoff (SWIRL-130)
 ├─ src/swirl-decode.[ch]   per-source decode pipeline: queue + decode thread (FFmpeg)
 ├─ src/swirl-media.[ch]    pure helpers: codec detection, FFmpeg -> OBS format mapping
+├─ src/swirl-resample.[ch] audio output timeline and resampler (SWIRL-175)
+├─ src/swirl-feeds.[ch]    feed picker in the source properties (SWIRL-229)
+├─ src/swirl-stats.[ch]    OBS stats over obs-websocket (SWIRL-236)
+├─ src/swirl-trace.[ch]    per-frame timing trace (SWIRL-194)
 ├─ src/swirl-thread.h      mutex/condvar/thread (SRWLOCK + CreateThread on Windows)
-├─ tests/                  ctest: swirl_media_test.c, swirl_decode_test.c (A/V fixture)
+├─ tests/                  ctest: media, conn, feeds, stats and decode tests; obs_audio_model.c
 ├─ data/locale/en-US.ini   display strings
-├─ tools/                  core-gates.sh (dependency and licence checks), make-icons.py,
+├─ tools/                  core-gates.sh (dependency and licence checks), core-gates-test.sh, make-icons.py,
 │                          presentation-model.py and plugin-presentation-model.py (A/V timing models)
 └─ docker/
    ├─ Dockerfile           builder (PPA obs-studio for the libobs headers + Rust) and test (PPA obs-studio + Xvfb) stages
@@ -191,6 +195,9 @@ scripts/obs-plugin/
 ├─ windows-portable-obs.sh    Windows: portable test OBS 33.0.3 (setup/install/reset-config)
 ├─ windows-load-test.sh       Windows: load test in that portable OBS
 ├─ windows-plugin-test.sh     Windows: plugin connection test (idle, or --live)
+├─ build-artefact.sh          the plugin package for the cloud image
+├─ stats-test.sh              stats test in a headless OBS; stats-compare.sh compares with the old plugin
+├─ rig-exchange-test.sh       session exchange in a rig; rig-feed-picker-test.sh: the feed picker
 ├─ plugin-test-stack.sh       the plugin test ingest (Docker, UDP 7001/7100) + dev sessions
 └─ windows-common.sh          shared paths and helpers (sourced)
 infra/docker/plugin-test/           the stack's Compose file; .secrets/ (git-ignored)
@@ -761,7 +768,9 @@ handling and BRB belong to the auto switcher (SWIRL-272).
   disconnect and a presentation re-anchor start a new interval. The
   `client stats` line at unload adds `clock synced`, `clock uncertainty`
   and `clock maps`.
-- Tests: `ctest` in the Docker build runs `swirl-media-test` (codec
+- Tests: `ctest` in the Docker build runs `swirl-conn-test`,
+  `swirl-feeds-test`, `swirl-stats-test`, `swirl-decode-trace-test` (the
+  frame timing trace), `swirl-media-test` (codec
   detection, format mapping) and `swirl-decode-test` (the pipeline on
   `crates/ingest/tests/fixtures` against real libobs + FFmpeg with the
   output functions stubbed: every frame decoded with exact timestamps,

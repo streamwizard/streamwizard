@@ -268,7 +268,9 @@ the rest.
   lost; a 404 without `revoked: true` is a failed re-check); after
   **60 s without authentic packets** (SWIRL-39; was 30 s) (idle: the keys are parked in the key
   ring, and the id is looked up again when packets return and resumes
-  with the same keys, counter and replay window); when the phone sends
+  with the same keys, counter and replay window; while OBS callers are
+  connected to its SRT output and the filler runs, the session is held
+  live for up to `SWL_IDLE_HOLD_MAX_MS`, default 10 min, longer); when the phone sends
   `CMD_SESSION_END` (SWIRL-137, §4.4: the streamer pressed stop; reason
   `stopped`, counter `sessions_stopped`, logged "session stopped by the
   phone"). The session first **drains**: later `DATA` is ignored, the

@@ -1,0 +1,123 @@
+---
+title: "Make a chat command for Twitch and Discord"
+description: "Make your own !commands in StreamWizard, switch on ready-made ones, and choose who may use them."
+---
+
+A command is a word your viewers type, like **!socials**. StreamWizard answers it
+or starts a [workflow](/workflows/overview). Manage them under
+**Automation → Commands**.
+
+## Before you start
+
+- You're signed in to StreamWizard with Twitch.
+- For Discord, the Discord bot is in your server. The bot is invite only.
+
+## Make a command
+
+<Steps>
+  <Step title="Open Commands">
+    Select **Automation → Commands**, then **New command**.
+  </Step>
+  <Step title="Name it">
+    Under **Command**, type one word of letters, numbers or **_**, up to 30.
+  </Step>
+  <Step title="Choose what it does">
+    Under **What it does**, pick **Give an answer** and write the **Answer**, or
+    pick **Start a workflow** and choose one. In an answer, type **@** to add the
+    viewer's name, a random number, the text after the command or a saved value.
+  </Step>
+  <Step title="Choose who may use it">
+    Under **Who can use it**, switch on **Twitch**, **Discord** or both, and pick
+    the roles.
+  </Step>
+  <Step title="Save">
+    Select **Make command**. If Twitch needs a new permission, a banner asks you
+    to connect.
+  </Step>
+</Steps>
+
+For a command that starts a workflow, the switch on the command is the switch of
+the workflow. Switch the workflow on, or nothing happens.
+
+## Ready-made commands
+
+All are off until you switch them on. If another bot already answers one, leave
+it off here.
+
+| Command | What it does | Who |
+|---------|--------------|-----|
+| **!commands** | Shows which commands there are | Everyone |
+| **!socials**, **!discord** | Your own text. Write it first | Everyone |
+| **!lurk** | Thanks a lurker | Everyone |
+| **!uptime**, **!title**, **!game**, **!followage**, **!accountage** | Stream and viewer info | Everyone |
+| **!settitle**, **!setgame** | Change your title or category | Mods |
+| **!cmd** | Add, edit or remove commands from chat | Mods |
+
+For example, a mod types `!cmd add !rules Be nice`. **!cmd** can't change
+ready-made commands or commands that start a workflow.
+
+Edit a ready-made command to change its words, or select **Start over** to get
+the original back.
+
+## Who may use it
+
+- **Twitch**: Everyone, Followers, Subscribers, VIPs, Moderators, Lead
+  moderators, Editors, Founders or Artists. You can always use it. You can set a
+  minimum for days following, sub tier or months subbed.
+- **Discord**: Everyone, Followers, Subscribers, VIPs, Moderators, Editors, or a
+  Discord role. For Twitch roles, the viewer connects Twitch to Discord once. The
+  bot gives them the button.
+
+## More options
+
+| Setting | What it does |
+|---------|--------------|
+| **Cooldown** | Seconds before it works again, for everyone or per viewer. A new command waits 5 seconds for everyone |
+| **Aliases** | Up to 9 other words. In Twitch chat only if you also use Discord |
+| **When it works** | **Always**, **Only while you're live** or **Only while you're offline** |
+| **Allow or block** | Twitch names that always or never may use it |
+| **Shared chat** | Also for viewers from other channels in a shared chat. Off by default |
+| **Text in Discord's list** | The short text Discord shows next to the command |
+
+## How it works in chat
+
+In **Twitch chat**, viewers type **!name** and the bot replies to their message.
+It stays quiet if they may not use it or it is on cooldown.
+
+In **Discord**, the command is a slash command, **/name**. A viewer who can't use
+it gets a short message only they see.
+
+You can have up to 100 commands. On the free plan, Discord has room for 10,
+counting commands from workflows.
+
+## If it doesn't work
+
+<AccordionGroup>
+  <Accordion title="The bot says nothing in Twitch chat">
+    Check that the command is on, that the viewer is in **Who can use it**, and
+    wait for the cooldown. Check **When it works** too.
+  </Accordion>
+  <Accordion title="Not in Discord">
+    The line says why: the bot has its own command with this name, a workflow has
+    this name, or your plan is full. Pick another name or remove a command.
+  </Accordion>
+  <Accordion title="A new command is missing in Discord">
+    Discord only allows so many new commands a day. The rest is added when
+    Discord allows it.
+  </Accordion>
+  <Accordion title="Discord says: Connect your Twitch account to use this">
+    The command is for a Twitch role, or uses something from Twitch. The viewer
+    selects the button and connects once.
+  </Accordion>
+</AccordionGroup>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Saved values" icon="hash" href="/workflows/saved-values">
+    Count things and show them in answers.
+  </Card>
+  <Card title="Make your first workflow" icon="play" href="/workflows/overview">
+    Let a command do more than answer.
+  </Card>
+</CardGroup>

@@ -122,8 +122,8 @@ rest-api closes the row, which sends `streamwizard.ingest_session_ended`.
   `mbps_bandwidth`; badge "unstable" at any `pkt_recv_loss` or RTT > 150 ms,
   "poor" at loss > 20 or RTT > 400 ms; blank after 6 s without a sample.
 - *Alert rules* (`packages/alerting` `rules/ingest.ts`): `ingest.node_silent`
-  (no `host_system` point for 45 s; written by ingest-control's own sampler,
-  so independent of the media plane, and by ws-server for the Rust ingest),
+  (no `host_system` point for 45 s; ws-server writes it from the Rust
+  ingest's `node_health` frames),
   `ingest.stream_stall` (an open `ingest_sessions` row older than 2 min
   without a `kbps` > 0 point in the last 2 min, on a node that isn't
   silent), CPU, RAM, disk, bandwidth, and four on the numbers of the Rust

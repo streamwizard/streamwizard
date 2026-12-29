@@ -10,6 +10,9 @@ Short-lived tokens our own services use to prove who they are to each other. A t
 | `@repo/service-token/signing-jwk` | Checks the private key of a service |
 | `@repo/service-token/jwks` | Checks the list of public keys |
 | `@repo/service-token/bearer` | Reads the token from a request header |
+| `@repo/service-token/kms` | Signs with a key that stays in Infisical KMS |
+| `@repo/service-token/kms-env` | The KMS settings for an app's env schema |
+| `@repo/service-token/public-keys` | Reads `SERVICE_PUBLIC_KEYS` and joins it with the older key lists |
 
 ## Make keys
 
@@ -60,6 +63,8 @@ await auth.authorize(header, "discord-servers", guildId);
 ```
 
 ## Settings
+
+With the key as JSON (for Infisical KMS see [the settings above](#the-key-in-infisical-kms)):
 
 | Variable | What it is |
 |---|---|

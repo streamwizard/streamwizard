@@ -147,7 +147,8 @@
   sent on that link alone that were NACKed (SWIRL-36; see below).
 - **Per-link estimation (SWIRL-36, built).** Step 2 of 3 (after the
   manual shares, before SWIRL-37's split): measured continuously on both
-  sides and exposed; nothing decides on it yet. No wire change. Lags are
+  sides and exposed; the automatic split (SWIRL-37, below) decides on
+  it. No wire change. Lags are
   to halfway after a step, in the two-link simulation
   (`crates/ingest/tests/links_sim.rs`, real `Uplink`, `Receiver` and
   bitrate control; Wi-Fi 3 ms and LTE 35 ms one way, the LTE link's

@@ -508,11 +508,3 @@
   (2026-11-27, OBS 32.2, 60 s per run: PASS, no missing, extra or retyped
   field, same presence per phase, exact fields equal, measured fields
   within their rules, both 60 + 60 events at 1.000 s).
-
-### 11.5 Interim fix in the current stack
-
-Until the plugin exists: obs-instance-manager activates a Media Source (sets
-or enables its URL) only when the ingest server reports via ws-server that
-the stream is live, and deactivates it when the stream ends. Event-driven
-without a plugin; removes the reconnect spam.
-

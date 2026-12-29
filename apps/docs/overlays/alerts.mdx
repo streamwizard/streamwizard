@@ -36,8 +36,9 @@ set it.
 
 ## What you can alert on
 
-There are 30 alerts, in four groups. The template switches on the usual four,
-and the rest are waiting in the panel.
+Alerts come in four groups. A new alert box has follows, subs, resubs, gift
+subs, gift bombs, cheers and raids switched on, and the rest are waiting in the
+panel.
 
 | Community | Money | Channel | Mod |
 |---|---|---|---|
@@ -146,14 +147,18 @@ The play button on a variation tests that exact one, whatever its conditions.
 
 A few things to know:
 
-- Follow, gift upgrade, Prime upgrade, pay it forward, announcement, and poll start have no variations. There is nothing in those events to tell one from the next.
+- Follow, gift upgrade, Prime upgrade, pay it forward, announcement, poll start, prediction start, ban, VIP added, and mod added have no variations.
 - Modiversary can only match on the mod's name. Twitch does not send the number of years.
 - "Biggest of the stream" counts from when the overlay loaded. Refresh the browser source in OBS and the count starts again.
 - The alert's own minimum still applies. An event under it plays nothing, variations included.
 
 ## Adding alerts to an existing overlay
 
-In the editor: **Widgets → Library → Starters → Alert box → Add to canvas**.
+In the editor, open **Widgets → Alerts & chat** and pick **Alert box**.
+
+The widget library's **Starters** tab also has an **Alert box**. That one is a
+[custom widget](/widgets/overview) you edit as code, not the alert box on this
+page.
 
 ## Testing
 

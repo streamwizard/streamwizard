@@ -1,0 +1,126 @@
+---
+title: "Set up tickets in your server"
+description: "Add a ticket button to your Discord server, choose who answers, handle and close tickets, and see how long they are kept."
+---
+
+With tickets, a member presses a button and gets a private channel with your
+team. You close it when you're done.
+
+## Before you start
+
+- The [bot is in your server](/discord-bot/overview).
+- You have a Discord role for the people who answer tickets.
+
+## Switch tickets on
+
+<Steps>
+  <Step title="Open Tickets">
+    Open your server, then **Tickets**.
+  </Step>
+  <Step title="Answer the two questions">
+    Pick **Who answers tickets?** and **Where can people open one?**. **More
+    options** lets you choose where the ticket channels go.
+  </Step>
+  <Step title="Post">
+    Select **Post**. This switches tickets on and posts the button. You can change
+    every word later.
+  </Step>
+</Steps>
+
+## Panels and subjects
+
+A **panel** is the message with the button. A **subject** is what a ticket is
+about.
+
+- Under **Panels**, select **Add a panel** to set the name, channel, title, text
+  and subjects. **More options** has **How people pick** (one button then a list,
+  a button for each subject, or a list under the text), the button text and emoji.
+- Under **Subjects**, select **Add a subject**. Give it a name, emoji and
+  description, and up to 5 questions. Answers can be short text, long text, a pick
+  from a list, or screenshots and files.
+
+A new subject must be picked on a panel before people can choose it. Per subject
+you can also set who may open it, a waiting time, how many can be open, extra
+roles that answer, a ping, a **"Claim" button**, the first message, the channel
+name and slow mode.
+
+**Take it away** removes a panel's message from Discord and keeps the panel. Open
+tickets stay.
+
+## Settings
+
+Under **Tickets → Settings** you choose:
+
+- **Who answers tickets** and where ticket channels go.
+- **Who can close a ticket**: only your team, your team with a request button for
+  members, or your team and the member.
+- A reminder when a ticket is quiet, closing it after that, and closing it when the
+  member leaves.
+- **Send them a copy**: the member gets the conversation in a direct message and
+  can rate it.
+- **Who can't open a ticket**, and how many can be open per person.
+- Your team's hours, and what people read when you're away.
+
+## Handle a ticket
+
+In the ticket channel:
+
+| Button | What it does |
+| --- | --- |
+| **Claim** / **Release** | Say that you're handling it, or give it back. |
+| **Close Ticket** | Close it, with or without a reason. The channel is deleted. |
+| **Request close** | Ask to close it. It shows when members may ask. |
+
+The `/ticket` command has these options: `new`, `list`, `close`, `claim`,
+`release`, `add`, `remove`, `transfer`, `move`, `priority`, `subject` and
+`transcript`. You can also right-click a message for **Create ticket from
+message** or **Pin in ticket**, and right-click a member for **Create ticket for
+user**.
+
+## Who sees a ticket
+
+The member who opened it, people added to it, your team role, the subject's extra
+roles and the bot. Server administrators always see it.
+
+If **Hide a claimed ticket from the rest of your team** is on, a claimed ticket is
+only visible to the person who claimed it, the member, people added to it and
+administrators.
+
+## What is saved, and for how long
+
+The bot saves the conversation as it happens: messages, names, avatars and images
+up to 500 KB (20 per ticket). Deleted messages are kept and marked as deleted.
+Staff can get it as a file with `/ticket transcript`. The member can too, without
+the deleted messages.
+
+12 months after a ticket closes, the conversation, images and answers are deleted.
+The ticket number, subject type, dates, rating and who handled it stay. **Delete
+everything** in **Danger zone** removes tickets sooner.
+
+## If it doesn't work
+
+<AccordionGroup>
+  <Accordion title="Nobody can open a ticket">
+    Check that tickets are on, you have at least one subject and the panel offers
+    it.
+  </Accordion>
+  <Accordion title="One member can't open a ticket">
+    They may be timed out, blocked, missing a required role, at their limit or
+    still in the waiting time. A full channel category (50 channels) also stops new
+    tickets.
+  </Accordion>
+  <Accordion title="The button says the panel isn't in use">
+    Open the panel under **Panels** and post it again.
+  </Accordion>
+</AccordionGroup>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Voice channels" href="/discord-bot/voice">
+    Let members make their own.
+  </Card>
+  <Card title="Fix a problem" href="/discord-bot/troubleshooting">
+    Missing permissions and roles.
+  </Card>
+</CardGroup>

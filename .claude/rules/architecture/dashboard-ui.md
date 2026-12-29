@@ -2,17 +2,21 @@
 paths:
   - "apps/web-streamwizard/src/app/*/dashboard/**"
   - "apps/web-streamwizard/src/app/*/deck/**"
+  - "apps/web-streamwizard/src/app/*/obs-viewer/**"
   - "apps/web-streamwizard/src/components/clips/**"
+  - "apps/web-streamwizard/src/components/commands/**"
   - "apps/web-streamwizard/src/components/deck/**"
   - "apps/web-streamwizard/src/components/discord/**"
   - "apps/web-streamwizard/src/components/irl/**"
   - "apps/web-streamwizard/src/components/layout/**"
   - "apps/web-streamwizard/src/components/marketing-consent/**"
+  - "apps/web-streamwizard/src/components/media/**"
   - "apps/web-streamwizard/src/components/onboarding/**"
   - "apps/web-streamwizard/src/components/overlays/**"
   - "apps/web-streamwizard/src/components/settings/**"
   - "apps/web-streamwizard/src/components/shared/**"
   - "apps/web-streamwizard/src/components/stream/**"
+  - "apps/web-streamwizard/src/components/values/**"
   - "apps/web-streamwizard/src/components/vods/**"
   - "apps/web-streamwizard/src/components/widgets/**"
   - "apps/web-streamwizard/src/components/workflows/**"
@@ -139,4 +143,4 @@ A page or section that loads data is finished when all four are designed:
 2. **Look at the page itself,** not only the code: at 360 px and 1440 px, in dark and in light, in all four states.
 3. **Put before and after screenshots in the PR,** with demo data: no stream keys, emails or viewer names.
 
-**Current state (2026-12-27):** most pages are older than these rules. When you touch a page, bring it in line; don't copy its old style. Outside public and legal pages there are 241 Tailwind colors and 121 text sizes of its own, the page titles have four styles, and `Empty` is hardly used. The workflows overview (`workflows/page.tsx`) and the Discord bot pages (`discord/`) follow them: use those as examples, the Discord overview for a list of switches. Two places still use `window.confirm` (`media-library.tsx`, `obs-file-uploader.tsx`). There is no token for a good state or a warning yet, and no shared page header (web-admin has its own, `page-header.tsx`). When they are added, they replace the classes above, here and in the code.
+**Current state (2026-12-29):** most pages are older than these rules. When you touch a page, bring it in line; don't copy its old style. Outside public and legal pages there are still many Tailwind colors and text sizes of its own, the page titles have different styles, and `Empty` is hardly used. The workflows overview (`workflows/page.tsx`) and the Discord bot pages (`discord/`) follow them: use those as examples, the Discord overview for a list of switches. One place still uses `window.confirm` (`obs-file-uploader.tsx`). There is no token for a good state or a warning yet, and no shared page header (web-admin has its own, `page-header.tsx`). When they are added, they replace the classes above, here and in the code.

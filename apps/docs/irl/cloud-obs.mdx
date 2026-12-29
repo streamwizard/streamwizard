@@ -74,6 +74,18 @@ ingest into OBS for you.
   </Step>
 </Steps>
 
+## Add your feed or an overlay from the OBS window
+
+The bar on top of the OBS window also has two buttons for adding sources. They
+work once OBS is connected.
+
+- **Add IRL feed**: pick one of your feeds, give it a **Source name** and a
+  **Scene**, then select **Add to scene**.
+- **Add browser source**: pick one of your overlays, or **Custom link…** for
+  any other web page. Check the name, size and **Scene**, then select **Add to
+  scene**. The sound of a source you add this way goes through OBS, so your
+  viewers hear it.
+
 ## Your stream key and URLs
 
 **Dashboard → IRL → Stream keys** shows your key and the two URLs that go with
@@ -104,6 +116,26 @@ files survive and come back on the next start.
 <Frame caption="Container running with the live OBS preview.">
   <img src="/images/irl/container-01-running.png" alt="Running container" />
 </Frame>
+
+## Sources, Performance and Files
+
+Under your scenes, the Cloud OBS page has tabs. They show up once OBS is
+connected. The fourth one is the [auto switcher](/irl/auto-switcher).
+
+- **Sources**: what is in your scenes, and how much **CPU** and **GPU** each
+  source and filter uses. Use the switches to turn one off or on, right in your
+  running OBS. Handy when you want to find what makes OBS work too hard.
+- **Performance**: **CPU Usage**, **Memory**, **FPS** and **Frame Time** of
+  OBS, with graphs. It also counts skipped and dropped frames.
+- **Files**: upload images, videos and sounds to your OBS media folder. Drop
+  them in, or select **Drop files here or click to browse**. **Storage** shows
+  how much room is left. You can rename and delete files. Your container has
+  to run.
+
+<Warning>
+If a scene uses a file, renaming or deleting that file leaves the source empty.
+Point the source at the new file in OBS afterwards.
+</Warning>
 
 ## Next
 

@@ -1,0 +1,85 @@
+---
+title: "See why a workflow did or didn't run"
+description: "Read the history of a StreamWizard workflow, understand skipped and failed runs, and see the limits."
+---
+
+Open a workflow and select **History**. It lists the latest runs, newest first,
+with what each step did and why one was skipped or failed.
+
+## Before you start
+
+- You have a [workflow](/workflows/overview) that is saved.
+
+## Check a run
+
+<Steps>
+  <Step title="Open History">
+    Open your workflow and select **History** at the top.
+  </Step>
+  <Step title="Read the status">
+    **Done**, **Failed**, **Skipped**, **Stopped** or **Running**. A **Test**
+    label means you started it yourself.
+  </Step>
+  <Step title="Open the run">
+    Select it to see each step and its message.
+  </Step>
+  <Step title="Run it again, if you want">
+    Select **Run again with this event**. It is a test run, but its actions are
+    real.
+  </Step>
+</Steps>
+
+History is kept for 7 days on the free plan. The panel shows how long yours is
+kept.
+
+## If it doesn't work
+
+<AccordionGroup>
+  <Accordion title="There is no line at all">
+    Check that the switch is **On**. Some things also leave no line: a viewer who
+    may not use the command, a command that is still on cooldown, and a camera
+    trigger set to **Only while I'm live on Twitch** while you're offline.
+  </Accordion>
+  <Accordion title="Skipped: more than a number of runs started in one minute">
+    Too much happened at once. Chat, your Discord server and everything else are
+    counted apart. Add a cooldown to a busy command.
+  </Accordion>
+  <Accordion title="Skipped: this looked like a loop between chat bots">
+    Bots were answering each other. StreamWizard stops that on purpose. Its own
+    messages never start a workflow.
+  </Accordion>
+  <Accordion title="Skipped: this happened more than 10 minutes before we could handle it">
+    StreamWizard got the event too late to act on it.
+  </Accordion>
+  <Accordion title="A step says to reconnect Twitch">
+    Select **Reconnect Twitch** in the editor, approve, and try again.
+  </Accordion>
+  <Accordion title="A step says a value couldn't be saved">
+    You reached a [saved value limit](/workflows/saved-values#limits).
+  </Accordion>
+</AccordionGroup>
+
+## Limits
+
+These are the free plan limits.
+
+| What | Limit |
+|------|-------|
+| Workflows | 5. Ready-made commands don't count |
+| Steps in one workflow | 20 |
+| Runs started per minute | 30 |
+| History | 7 days |
+
+A **Wait** step can last up to 24 hours. If your plan allows fewer workflows than
+you have, StreamWizard switches off the ones you changed longest ago.
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Triggers and steps" icon="list" href="/workflows/triggers-and-steps">
+    What can start a workflow and what it can do.
+  </Card>
+  <Card title="Saved values" icon="hash" href="/workflows/saved-values">
+    Keep counts and points between streams.
+  </Card>
+</CardGroup>

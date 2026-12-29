@@ -9,6 +9,11 @@ The StreamWizard website and the dashboard streamers log into. Most of the produ
 - **Overlay editor:** build a scene and get one link for OBS. [`web-overlay`](../web-overlay) shows it on stream.
 - **Analytics:** viewers and stream history.
 - **Cloud OBS:** start your own OBS in the cloud and run it from your phone.
+- **IRL:** what you need to stream from your phone.
+- **Workflows:** when something happens on stream, do something.
+- **Chat commands:** your own commands for Twitch chat and Discord.
+- **Discord bot:** add our bot to your own server and set it up.
+- **Media:** your own images, sounds and videos for overlays.
 - **Public pages:** the homepage, pricing, blog and guides.
 
 ## Where to find things

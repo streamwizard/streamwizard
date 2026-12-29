@@ -112,7 +112,7 @@ Every new `page.tsx` exports metadata: `export const metadata: Metadata` for sta
 
 **web-admin and web-overlay:** `title` only, the page name without the brand (web-overlay's root layout adds ` · StreamWizard Overlay` through its `title.template`). Both root layouts already set `robots: { index: false }`; don't override or repeat it.
 
-**Current state:** 26 of 45 web-streamwizard pages export metadata; only 5 of the 20 signed-in pages do. Add a `title` when you touch one of the others.
+**Current state:** not every web-streamwizard page exports metadata yet, signed-in pages among them. Add a `title` when you touch one of those.
 
 ### Components (all web apps)
 
@@ -155,7 +155,7 @@ Rules:
 - **A CMS shortcut lives in `src/lib/cms/shortcuts.ts` (web-admin).** Menus show it with `<MenuShortcut name="..." />`, other text with `describeShortcut(name, useIsMac())`, and our own key handlers ask `isShortcut()`. Never write "Ctrl K" in markup: a Mac shows ⌘K.
 - **Server components by default.** Put `"use client"` on the smallest component that needs state, effects or browser APIs, not on whole pages or folders.
 
-**Current state:** all three web apps follow this layout (2026-11): no loose root files, no type folders, no barrels, no components in `src/app/`. web-admin has no cross-feature imports. web-streamwizard has 3: `widgets/editor/widget-fields-panel.tsx` imports from `overlays/`, and two Discord forms (`time-form.tsx`, `ticket-hours-form.tsx`) import from `workflows/`. Generic pieces in `shared/` that belong in `@repo/ui` (stat cards, the date picker, web-admin's `responsive-dialog`, `data-list`, `filter-panel`, `page-header`) move there in their own PR.
+**Current state:** all three web apps follow this layout (2026-11): no loose root files, no type folders, no barrels, no components in `src/app/`. web-overlay's actions (`clips.ts`, `custom-widget.ts`) are loose at the `actions/` root. These cross-feature imports are left: in web-admin `reader-comments/reader-comments-list.tsx` imports from `content/`; in web-streamwizard `widgets/editor/widget-fields-panel.tsx` imports from `overlays/`, and `values/value-starters.tsx` and two Discord forms (`time-form.tsx`, `ticket-hours-form.tsx`) import from `workflows/`. Generic pieces in `shared/` that belong in `@repo/ui` (stat cards, the date picker, web-admin's `responsive-dialog`, `data-list`, `filter-panel`, `page-header`) move there in their own PR.
 
 ## Overlay widgets
 

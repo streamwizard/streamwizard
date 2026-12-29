@@ -10,7 +10,8 @@
    and batches sessions at rest-api and pushes its 1 s stats on its own
    ws-server socket (§5.4). ws-server writes the InfluxDB points
    (SWIRL-424, SW-883). Not done there yet: CPU, memory, disk and bandwidth
-   of the host, and the version report (SWIRL-425).
+   of the host. The ingest reports its version to rest-api at start-up
+   (SWIRL-425, "Update and rollback" below).
 
 SRT/SRTLA ingest stays permanently as the compatibility path. SRTLA runs
 through the receiver of our own inside the Rust ingest, on UDP 5000
@@ -34,11 +35,15 @@ need, is in §5.4.
 
 **Stack integration** (SWIRL-91, SWIRL-155). CI
 (`.github/workflows/ingest-image.yml`) pushes
-`ghcr.io/streamwizard/swl-ingest:latest` and `:sha-<commit>` from
-`infra/docker/ingest/Dockerfile`, as for the old ingest server's images. The
-old ingest server's compose gets two
-opt-in overlays; its `docker-compose.yml` is unchanged, so no node
-switches by pulling a new compose file:
+`ghcr.io/streamwizard/swl-ingest:sha-<commit>` from
+`infra/docker/ingest/Dockerfile`, and `:edge` from staging. There is no
+`:latest`. A node runs the Rust ingest from `infra/docker/ingest/node/`; see
+"Update and rollback" below.
+
+An older node, still on the old ingest server's compose, moves over with one of
+two opt-in overlays. They are in that server's repo, not in this one. Its
+`docker-compose.yml` is unchanged, so no node switches by pulling a new compose
+file:
 
 - `docker-compose.rust.yml`, the **drop-in**: the service `ingest-media`
   runs the Rust ingest with ingest-media's ports (8888 public, 9000 on
@@ -200,7 +205,7 @@ same model and settings as ingest-media's output router.
   hash of these keys, 16,384 at most (`srt_out/key_budget.rs`).
 - Several live sessions can carry the same output key: an app stop and
   start gives a new session while the old one stays live until its idle
-  timeout (30 s). The **newest** session still registered gets new callers;
+  timeout (60 s). The **newest** session still registered gets new callers;
   if it ends before its first frame, the one before it gets them again;
   once it has sent a frame the older ones are superseded for that key
   (SWIRL-137), and a key is rejected when no session holds it. When a newer session takes a key, OBS

@@ -219,7 +219,7 @@ out; the rules are below the example.
 | Block | Field | Type | Sent when |
 |-------|-------|------|-----------|
 | `streaming` | `active` | bool | always |
-| `streaming` | `reconnecting`, `kbps` (float), `totalBytes`, `droppedFrames`, `totalFrames`, `dropPercent` (float), `congestion` (float), `connectTimeMs` | int unless noted | OBS has a streaming output handle |
+| `streaming` | `reconnecting` (bool), `kbps` (float), `totalBytes`, `droppedFrames`, `totalFrames`, `dropPercent` (float), `congestion` (float), `connectTimeMs` | int unless noted | OBS has a streaming output handle |
 | `streaming` | `encodeSkippedFrames`, `encodeTotalFrames`, `encodeLagPercent` (float) | int unless noted | the handle has video |
 | `streaming` | `videoEncoder`, `audioEncoder` | object | the handle has that encoder |
 | encoder | `id`, `codec` | string | always in the block |

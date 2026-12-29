@@ -38,7 +38,8 @@ The steps:
 7. `public.delete_user_data_by_user_id(p_user_id, p_reason, p_actor_user_id)` removes the application rows, including the media library's, their Discord servers with everything in them and what we know about their Discord accounts, and anonymises ticket history (SECURITY DEFINER, service role only). In the tickets they opened it also deletes the form answers and empties what the bot posted, because the ticket card repeats the form; replies staff sent from the dashboard stay. When staff handed the ticket to somebody else, the form (subject, description, answers and files) goes with the person the ticket was opened for, and the new opener takes only their own messages and feedback along (`anonymise_discord_tickets`). It finds the account by its user id, so an account without a Twitch link is cleared the same way. Current body: the latest `CREATE OR REPLACE FUNCTION public.delete_user_data_by_user_id` in `supabase/migrations/`. `public.delete_user_data(p_twitch_user_id, ...)` looks the account up by its Twitch id and calls it.
 8. `auth.admin.deleteUser(userId)` removes `auth.users`; the remaining tables cascade from it.
 9. Close the user's ws-server sockets.
-10. Send `account_deleted` to PostHog, which takes the email and the name off the person (section 3). web-admin needs `POSTHOG_KEY` for this.
+10. Refresh the public workflow library on the site: the workflows they shared went with the sign-in account.
+11. Send `account_deleted` to PostHog, which takes the email and the name off the person (section 3). web-admin needs `POSTHOG_KEY` for this.
 
 **Someone can have two Discord accounts with us:** the one on their profile (`integrations_discord`), and the one they linked to their Twitch account to get roles in streamers' servers (`discord_viewer_links`). `public.discord_accounts_of_user(p_user_id)` gives both, and the deletion and the data export both use it. A linked account that is on somebody else's profile is part of that other account, so here only the link goes. For each of the two:
 
@@ -52,9 +53,9 @@ Comments on the blog and guides (`reader_comments`), the reports someone made an
 
 The admin log (`admin_actions`) isn't touched. It says which admin did what in web-admin, for which account and when, for a year (1.3), so that a reset authenticator, a ban or an opened Cloud OBS can still be looked up when the account is gone (accountability and security, GDPR Art. 5(2) and 32). Of the account it holds the UUID and nothing else: no name, email address, password or typed text. The activity log (`platform_events`, with the `user.deleted` event) still ties that UUID to a Twitch account until its own rows go (1.3). The user's data export has the rows about them (`admin_actions` in the JSON), without the admin's id.
 
-Steps 1 to 6, 9 and 10 are best-effort. One that fails is tried twice more within a few seconds (a node gets one more try) and then reported to Sentry as `accounts.delete: <step>`; web-admin also shows the admin which ones failed, including when a later step stops the deletion. One exception: for an admin and for the jobs, a failure in step 1 stops the deletion before anything else happens, because they can run it again.
+Steps 1 to 6 and 9 to 11 are best-effort. One that fails is tried twice more within a few seconds (a node gets one more try) and then reported to Sentry as `accounts.delete: <step>`; web-admin also shows the admin which ones failed, including when a later step stops the deletion. One exception: for an admin and for the jobs, a failure in step 1 stops the deletion before anything else happens, because they can run it again.
 
-A deletion that stopped can be run again. If step 7 worked and step 8 didn't, the next run only removes the sign-in account and doesn't log `user.deleted` twice: step 7 does nothing for an account whose rows are already gone. The user's own page and an admin's Delete account dialog both say what is left and finish it with the same button. After leaving the web-admin page there is no profile to open any more: delete the user under Authentication in Supabase, and delete the PostHog person by hand (section 3), because step 10 didn't run. Leftovers are swept: rest-api's hourly asset reconciler removes media with no row a week after its upload at the earliest (see 2.3 for what it leaves alone), its hourly `live-diagnostics-retention` job removes diagnostics files with no row an hour after their upload at the earliest, and its daily Cloud OBS storage sweep (`modules/obs-nodes/storage-sweeper.ts`) removes instance folders with no `obs_instances` row (only where `OBS_STORAGE_SWEEP_ENABLED` is `true`). A node that was down removes the container and the local config itself, a day after it is back.
+A deletion that stopped can be run again. If step 7 worked and step 8 didn't, the next run only removes the sign-in account and doesn't log `user.deleted` twice: step 7 does nothing for an account whose rows are already gone. The user's own page and an admin's Delete account dialog both say what is left and finish it with the same button. After leaving the web-admin page there is no profile to open any more: delete the user under Authentication in Supabase, and delete the PostHog person by hand (section 3), because step 11 didn't run. Leftovers are swept: rest-api's hourly asset reconciler removes media with no row a week after its upload at the earliest (see 2.3 for what it leaves alone), its hourly `live-diagnostics-retention` job removes diagnostics files with no row an hour after their upload at the earliest, and its daily Cloud OBS storage sweep (`modules/obs-nodes/storage-sweeper.ts`) removes instance folders with no `obs_instances` row (only where `OBS_STORAGE_SWEEP_ENABLED` is `true`). A node that was down removes the container and the local config itself, a day after it is back.
 
 Migrations reach staging and production through CI on merge (see `.claude/rules/architecture/database.md`); never apply them by hand.
 
@@ -107,6 +108,10 @@ The database deletes logs, ingest history and feedback after a fixed period (`pu
 | `setup_blocker_responses.details` (cleared, the row stays) | 1 year | when it was answered |
 | `live_diagnostics` with its files in the storage bucket `live-diagnostics` (own job in rest-api, `modules/live-diagnostics/retention.ts`, hourly) | 30 days | when it was sent |
 | `irl_geo_track` (own job, `purge-irl-geo-track`, nightly; nothing writes it at the moment) | 30 days | when it was saved |
+| `live_sessions` (the row holds the phone's IP address; own job, `purge_live_retention()`, every 15 minutes) | 30 days | when the session expired |
+| `obs_plugin_instances.last_ip` (cleared, the row stays; same job) | 30 days | when the plugin was last used, or added when it never was |
+| `plugin_sessions` (own job, `purge_old_plugin_sessions()`, nightly) | 7 days | when it ended, was revoked or expired |
+| `viewer_states` (values a workflow keeps per viewer; own job in workflow-engine, daily) | 1 year | the last change |
 | `workflow_runs`, finished, with their steps (own job in workflow-engine, `purge_expired_workflow_runs()`, daily) | the history period of the owner's plan | when the run finished |
 
 Message text in `platform_events` goes after 30 days whatever the status (`purge_platform_event_message_text()`), and so does the text viewers typed in `stream_events` (`purge_stream_event_text()`). PostHog's copy of `ingest_sessions` (section 3.1) is a full refresh, so it also holds 90 days.
@@ -284,6 +289,8 @@ SELECT count(*) FROM public.discord_servers WHERE user_id = '<uuid>'; -- expect 
 
 Run the Discord ones for each of their Discord ids.
 
+Somebody with an account can be a viewer in other channels too. For an erasure request, also do section 2.6 with their Twitch user id.
+
 Backups: production backups may retain data until rotation (see Privacy Policy — purge within **3 months** of account closure).
 
 ### 2.6 Viewers and Discord members without an account
@@ -308,6 +315,14 @@ Viewers (people who chat, follow, subscribe or redeem in a streamer's channel) a
    FROM public.workflow_runs
    WHERE trigger_event::text LIKE '%"<twitch user id or discord id>"%';
    ```
+   Values a streamer's workflows keep per viewer, like points, also hold the viewer's id and name:
+
+   ```sql
+   SELECT user_id, key, viewer_id, viewer_name, value, updated_at
+   FROM public.viewer_states
+   WHERE viewer_id = '<twitch user id>';
+   ```
+
    For a Discord member, or a viewer who connected Twitch and Discord for roles, also the Discord tables. One id often leads to the other: start with `discord_viewer_links`.
 
    ```sql
@@ -326,7 +341,7 @@ Viewers (people who chat, follow, subscribe or redeem in a streamer's channel) a
    SELECT * FROM public.platform_events WHERE payload->>'discord_user_id' = '<discord id>';
    ```
 3. **Access (Art. 15):** export the rows above as JSON and send them. First take out what is about somebody else: the ids and names of staff and of people they banned from a voice channel.
-4. **Erasure (Art. 17) or objection (Art. 21):** delete those rows (`DELETE FROM public.stream_events WHERE id IN (...)`, and the same for `public.workflow_runs`; the steps of a run go with it). For a Discord member, delete their ticket attachments from R2 (2.3) and then run the Discord block in 2.4. A member who hasn't opened a ticket needs it too: it also covers their activity, the server log and their roles in streamers' servers. For a viewer with a Twitch account, also end the roles that only know that account:
+4. **Erasure (Art. 17) or objection (Art. 21):** delete those rows (`DELETE FROM public.stream_events WHERE id IN (...)`, and the same for `public.workflow_runs`; the steps of a run go with it). Their viewer values go with `DELETE FROM public.viewer_states WHERE viewer_id = '<twitch user id>'`. For a Discord member, delete their ticket attachments from R2 (2.3) and then run the Discord block in 2.4. A member who hasn't opened a ticket needs it too: it also covers their activity, the server log and their roles in streamers' servers. For a viewer with a Twitch account, also end the roles that only know that account:
 
    ```sql
    SELECT public.unlink_discord_viewer(p_twitch_user_id => '<twitch user id>');

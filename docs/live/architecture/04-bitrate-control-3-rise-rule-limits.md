@@ -111,17 +111,17 @@ kbit/s under the target it already has (`bitrate_trace` test: 708 →
 cut, no new anchor): a cut lowers the video target. None of the
 recordings had one, so they still replay exactly.
 
-Still to confirm on the phone: a shaped link at home (`tc`, 3 Mbit/s,
-500 ms queue, as the S24 run above) for the hard drop, and a few
-cellular runs at the same place as A5 for the cellular side (cuts per
-minute, how many `rise` cuts and how deep, mean target).
+Confirmed on the phone (2026-11-23, §4.7 cellular tuning): a shaped link
+at home (`tc`, 3 Mbit/s, 500 ms queue) for the hard drop, and three
+cellular runs at the same place as A5.
 
 Known limits:
 
 - **Encoder reaction time decides the rest.** At a 3→1 Mbit/s drop with a
   0.5 s queue one freeze of about 1.8 s remains with a 200 ms encoder lag;
   with 0 ms it is 0.35 s (one seed in five), with 500 ms 3.6 s, with 1 s
-  5.3 s. MediaCodec's real lag on the phone is not measured yet.
+  5.3 s. On the S24, MediaCodec's output was at a new, lower target after
+  37–65 ms (measured, §4.7 built controller).
 - **A 0.8 s budget** has less room: 2.0 s frozen on the same steps, 1.0 s
   with the 3 s queue (A5: 2.8 s and 2.5 s; the queue area costs about
   0.1 s of detection, which a shallow queue and a short budget feel most;

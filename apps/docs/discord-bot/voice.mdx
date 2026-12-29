@@ -1,0 +1,85 @@
+---
+title: "Let members make their own voice channels"
+description: "Set up a voice lobby that gives each member their own channel, and the commands to manage it."
+---
+
+A voice lobby is a channel members join to get their own voice channel. The bot
+makes it, moves them in and deletes it when the last person leaves.
+
+## Before you start
+
+- The [bot is in your server](/discord-bot/overview).
+- The bot can manage channels and move members in the lobby and its category.
+
+## Add a lobby
+
+<Steps>
+  <Step title="Open Voice channels">
+    Open your server, then **Voice channels**.
+  </Step>
+  <Step title="Add a lobby">
+    Select **Add a lobby** and pick the **Voice channel people join**.
+  </Step>
+  <Step title="Set the details">
+    Under **More options**: **Where new channels go**, **Name of a new channel**,
+    **How many people fit in** (empty means no limit) and **Remember what members
+    changed, for their next channel**.
+  </Step>
+  <Step title="Save and switch on">
+    Save, then switch voice channels on.
+  </Step>
+</Steps>
+
+In the name, `{username}` is the member's Discord name and `{displayname}` is
+their name in your server. **Delete lobby** keeps the voice channel itself. Open
+member channels stay until they are empty.
+
+Under **Roles that can manage every channel**, pick your voice staff. They can use
+all commands in every member channel, can't be kicked or banned from one and
+always get in.
+
+## Commands for the channel owner
+
+The member who made a channel owns it. The channel has a pinned command list with
+**Invite** and **Reset to defaults** buttons.
+
+| Command | What it does |
+| --- | --- |
+| `/voice-lock` / `/voice-unlock` | Stop or allow new people joining. |
+| `/voice-hide` / `/voice-reveal` | Hide or show the channel. |
+| `/voice-rename` | Change the name, twice per 10 minutes at most. |
+| `/voice-limit` | Set how many fit, up to 99. 0 removes the limit. |
+| `/voice-invite` | Send somebody a link by direct message. |
+| `/voice-kick` | Remove somebody from the channel. |
+| `/voice-ban` / `/voice-unban` | Keep somebody out, or let them back. |
+| `/voice-transfer` | Hand the channel to somebody else. |
+| `/voice-reset` | Go back to the defaults. |
+
+Anyone can use `/voice-owner` to see who owns the channel, and `/voice-claim` to
+take over a channel whose owner left.
+
+Staff also have `/voice-clean` to delete unused member channels, and
+`/voice-rename-block` and `/voice-rename-unblock` to stop one person renaming.
+
+## If it doesn't work
+
+<AccordionGroup>
+  <Accordion title="Joining the lobby does nothing">
+    Check that voice channels are on and the lobby still exists. A category holds
+    50 channels and a server 500, so a full one blocks new channels.
+  </Accordion>
+  <Accordion title="The bot says it needs a permission">
+    Give it that permission in the lobby channel and in its category.
+  </Accordion>
+</AccordionGroup>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Stats and invites" href="/discord-bot/stats-and-invites">
+    Show your followers in a channel name.
+  </Card>
+  <Card title="Fix a problem" href="/discord-bot/troubleshooting">
+    When the bot stays quiet.
+  </Card>
+</CardGroup>

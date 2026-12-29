@@ -6,13 +6,14 @@
   (Debian trixie, `libsrt-openssl-dev` to build, `libsrt1.5-openssl` at
   runtime, non-root; `ingest serve` ends every session and flushes on
   SIGTERM, the `docker stop` default, as on Ctrl-C),
-  `ingest serve` on UDP 7000 and 9000. The image sets only
-  `SWL_LISTEN=0.0.0.0:7000`; `SWL_SRT_OUTPUT` and `SWL_PLUGIN_LISTEN`
-  keep their loopback defaults, so a deployment sets them to
+  `ingest serve`; it exposes UDP 7000, 9000 and 7001. The image sets
+  `SWL_LISTEN=0.0.0.0:7000`, `SWL_OUTPUT_DIR` and `RUST_LOG`;
+  `SWL_SRT_OUTPUT` and `SWL_PLUGIN_LISTEN` keep their loopback defaults, so a deployment sets them to
   `0.0.0.0:<port>` and publishes those ports on a private host address
   (§5.2). Local use in §16. CI pushes it to
-  `ghcr.io/streamwizard/swl-ingest` and the stream-server compose runs it
-  through an overlay (§5.1 "Stack integration", SWIRL-91).
+  `ghcr.io/streamwizard/swl-ingest`. A node runs it with its own compose
+  file, `infra/docker/ingest/node/docker-compose.yml`, and updates and
+  rolls back with `swl-ingest.sh` next to it.
   `--build-arg CARGO_JOBS=<n>` caps cargo's jobs: the local commands
   and compose files pass 4 (`CARGO_BUILD_JOBS` overrides), CI leaves it
   empty (all cores).

@@ -117,8 +117,7 @@ is needed at all: one real stall cost a freeze there. The bitrate trace
 offline replay; the cellular tuning that came out of it is below.
 
 So the encoder's reaction time (the main risk from the spike) is well under
-the 200 ms the simulation assumed. Still open: the phone confirmation of
-the cellular tuning (below), dispersion with the pacer on a real cellular
+the 200 ms the simulation assumed. Still open: dispersion with the pacer on a real cellular
 uplink (SWIRL-135, see the limits below),
 the cautious use of a shaped link (about 80 %), and what should happen
 after about 10 s of a dead return path while the uplink still works (today: session

@@ -3,8 +3,9 @@
 One StreamWizard OBS plugin that provides a StreamWizard source, the stats
 from `streamwizard-obs-stats-plugin` (merged in). No outage logic and no
 scene switching: the auto switcher owns both (§14, SWIRL-272, SWIRL-407).
-Preinstalled in the cloud OBS image; also available for streamers running
-OBS at home.
+It runs only in our cloud OBS (a home plugin is on hold, §14). The cloud
+OBS image does not contain it: the plugin arrives at start through the OBS
+config template.
 
 ### 11.1 Connection model
 
@@ -212,7 +213,9 @@ back; only the cloud path is built now (SWIRL-219, 221, 222, 223).
   as for any failed re-check.
 - **Settings in rest-api:** `LIVE_PLUGIN_SESSION_LIFETIME_S` (86400,
   60..=86400), `LIVE_PLUGIN_LATENCY_MS` (300, 100..=2000),
-  `LIVE_PLUGIN_INGEST_ENDPOINTS` (fallback only, see the next item).
+  `LIVE_PLUGIN_INGEST_ENDPOINTS` (fallback only, see the next item),
+  `LIVE_PLUGIN_MIN_VERSION` (unset by default; an older plugin gets 426
+  when it opens a session, §4.10).
 - **One node per account (SWIRL-418):** phone and plugin sessions store
   `node_id`, and each follows the node of the account's other open session,
   because the ingest only meets plugin and feed on one node (the plugin

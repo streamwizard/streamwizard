@@ -23,8 +23,8 @@ Still floating:
 - The OBS PPA in the plugin images, on purpose (SWIRL-249; the build checks
   the OBS line against `plugins/obs/SUPPORTED_OBS`).
 - The shipped plugin builds on the cloud OBS image (`OBS_BASE`, from
-  `scripts/obs-plugin/build-artefact.sh`); that image's own Dockerfile (another
-  repo) uses `ubuntu:24.04` by tag.
+  `scripts/obs-plugin/build-artefact.sh`); that image's own Dockerfile
+  (`infra/obs-cloud-container/Dockerfile`) uses `ubuntu:24.04` by tag.
 - Images in `infra/docker/full-stack/docker-compose.yml` (local stack only).
 
 A digest pin keeps the tag in front of it (`image:tag@sha256:…`) for

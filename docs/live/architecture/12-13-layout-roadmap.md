@@ -65,5 +65,4 @@ Licence notes (SWIRL-440):
 Parallel tracks:
 
 - Rust ingest server as drop-in SRT/SRTLA replacement for ingest-media.
-- Interim fix for the reconnect spam in the current stack (11.5).
 

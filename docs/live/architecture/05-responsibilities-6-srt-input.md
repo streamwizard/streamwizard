@@ -28,8 +28,8 @@
   refused-key budget per address (burst 20, 1/s).
 
   *Control plane* (SWIRL-413, SWIRL-421): one path, no ingest-control
-  (its `SWL_INGEST_CONTROL_*` settings, `/internal/*` calls and version
-  report are gone). Every session, SRT inputs and phone sessions alike,
+  (its `SWL_INGEST_CONTROL_*` settings and `/internal/*` calls are gone).
+  Every session, SRT inputs and phone sessions alike,
   goes to rest-api through the node's `SessionClient` (`SWL_REST_API_URL`,
   `SWL_NODE_API_KEY`): open `POST /api/ingest-nodes/sessions` (SRT: stream
   key; phone: `protocol: "swl"` and the wire id; 201; 403 and 429 are a
@@ -42,9 +42,10 @@
   samples also go to ws-server as `ingest_stats` frames on the node's
   `role=ingest-node` socket, dialed with a 60 s token from
   `POST /api/ingest-nodes/me/ws-token` (auto switcher and live status card;
-  §5.4 has the frame and the backoff). Not done (follow-ups): no Influx
-  points, no version report. Timeouts are the `SessionClient`'s (5 s,
-  connect 3 s).
+  §5.4 has the frame and the backoff), and ws-server writes the
+  `ingest_stream` InfluxDB points from them. Once per start the node also
+  reports its build's version (`PATCH /api/ingest-nodes/me`). Timeouts
+  are the `SessionClient`'s (5 s, connect 3 s).
   - *Reorder tolerance behind `srtla_rec`* (SWIRL-193): a bonded sender's
     links reorder its packets; with `SRTO_LOSSMAXTTL` 0 every overtaken
     packet is reported lost at once and retransmitted on the uplink. 40

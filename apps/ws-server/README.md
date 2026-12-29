@@ -18,13 +18,13 @@ Every streamer has a room. Services put events in, overlays and apps get them ou
 
 Our own services authenticate with 60-second Ed25519 tokens, one per action
 (`packages/service-token`). Each service signs with its own
-`WS_SERVICE_SIGNING_JWK`; ws-server holds only the public keys in
-`WS_SERVICE_JWKS` and checks every action (`broadcast`, `revoke`, `consumer`,
+`WS_SERVICE_SIGNING_JWK`; ws-server holds only the public keys, from
+`SERVICE_PUBLIC_KEYS` and the older `WS_SERVICE_JWKS`, and checks every action (`broadcast`, `revoke`, `consumer`,
 `bot`, `ingest-node`, `ingest-sessions`, `monitor`) against `SERVICE_POLICY`. The same tokens gate `POST /internal/broadcast`
 and `POST /internal/revoke`.
 
 There is no shared secret: a service without its own key can't reach these
-routes, and an environment without `WS_SERVICE_JWKS` answers them with 404.
+routes, and an environment with neither of the two answers them with 404.
 
 ### Monitor
 
