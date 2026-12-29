@@ -1,5 +1,6 @@
 import {
   AppWindow,
+  ArrowLeftRight,
   Bell,
   Bot,
   Boxes,
@@ -175,6 +176,7 @@ export const navGroups: NavGroup[] = [
         ],
       },
       { href: "/http", label: "API", icon: Globe, controls: RANGE_REFRESH },
+      { href: "/twitch", label: "Twitch API", icon: ArrowLeftRight, controls: RANGE_REFRESH },
       { href: "/eventsub", label: "EventSub", icon: Zap, controls: RANGE_REFRESH },
       {
         href: "/ws",

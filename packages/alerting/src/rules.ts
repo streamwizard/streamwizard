@@ -11,6 +11,7 @@ import { probeRules } from "./rules/probes";
 import { streamQualityRules } from "./rules/stream-quality";
 import { proxmoxRules } from "./rules/proxmox";
 import { sentryRules } from "./rules/sentry";
+import { twitchRules } from "./rules/twitch";
 import { websocketRules } from "./rules/websocket";
 
 // The rule catalog (monitoring plan v2.2 §4) lives in ./rules, one module per
@@ -36,6 +37,7 @@ export function buildRules(overrides: RuleOverrides = {}): AlertRule[] {
     ...streamQualityRules(overrides),
     ...ingestRules(overrides),
     ...apiRules(overrides),
+    ...twitchRules(overrides),
     ...cmsRules(overrides),
     ...jobRules(overrides),
     ...websocketRules(overrides),
@@ -57,6 +59,7 @@ const RULE_GROUPS: Record<string, string> = {
   ingest: "Ingest nodes",
   api: "HTTP / API",
   eventsub: "EventSub",
+  twitch: "Twitch API",
   cms: "Blog and guides",
   job: "Background jobs",
   ws: "WebSocket",

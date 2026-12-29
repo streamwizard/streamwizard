@@ -48,7 +48,7 @@ function tokenRequestBody(grant: Record<string, string>): URLSearchParams {
   });
 }
 
-type RetryConfig = InternalAxiosRequestConfig & { __retryCount?: number; __rateLimitRetried?: boolean };
+type RetryConfig = InternalAxiosRequestConfig & { __retryCount?: number; __rateLimitRetried?: boolean; __sentAt?: number };
 type Headers = Record<string, unknown>;
 
 export abstract class TwitchApiBaseClient {
@@ -77,10 +77,25 @@ export abstract class TwitchApiBaseClient {
     return api;
   }
 
+  /** Counts one finished request. Never throws: a metric must not fail the call it is about. */
+  private trackRequest(config: RetryConfig, response: AxiosResponse | undefined, bucket: "twitch-client" | "twitch-app"): void {
+    try {
+      trackTwitchApiRequest(
+        config.method?.toUpperCase() || "UNKNOWN",
+        normalizeEndpoint(config.url || ""),
+        response ? String(response.status) : "ERROR",
+        bucket,
+        ratelimitRemaining(response?.headers as Headers | undefined),
+        // Per attempt: a retry sets a new start.
+        config.__sentAt === undefined ? undefined : performance.now() - config.__sentAt,
+      );
+    } catch {}
+  }
+
   // This interceptor is used to intercept the request and add the token to the request
   protected clientInterceptor(api: AxiosInstance): void {
     api.interceptors.request.use(
-      async (config: InternalAxiosRequestConfig) => {
+      async (config: RetryConfig) => {
         if (!this.broadcaster_id) {
           throw new Error("Broadcaster ID is required in Twitch client interceptor");
         }
@@ -91,7 +106,7 @@ export abstract class TwitchApiBaseClient {
         config.headers["Client-Id"] = process.env.TWITCH_CLIENT_ID;
         config.headers["Content-Type"] = "application/json";
         config.headers["Authorization"] = `Bearer ${token}`;
-
+        config.__sentAt = performance.now();
         return config;
       },
       (error) => Promise.reject(error),
@@ -101,15 +116,7 @@ export abstract class TwitchApiBaseClient {
     api.interceptors.response.use(
       (response: AxiosResponse) => {
         // Track successful request (sync, never throws)
-        try {
-          trackTwitchApiRequest(
-            response.config.method?.toUpperCase() || "UNKNOWN",
-            normalizeEndpoint(response.config.url || ""),
-            String(response.status),
-            "twitch-client",
-            ratelimitRemaining(response.headers as Headers),
-          );
-        } catch {}
+        this.trackRequest(response.config, response, "twitch-client");
         return response;
       },
       async (error: AxiosError) => {
@@ -127,15 +134,7 @@ export abstract class TwitchApiBaseClient {
 
         // Track error request (sync, never throws) - only on final failure
         if (!(statusCode === 401 && currentRetryCount < this.MAX_RETRIES)) {
-          try {
-            trackTwitchApiRequest(
-              config.method?.toUpperCase() || "UNKNOWN",
-              normalizeEndpoint(config.url || ""),
-              statusCode ? String(statusCode) : "ERROR",
-              "twitch-client",
-              ratelimitRemaining(error.response?.headers as Headers | undefined),
-            );
-          } catch {}
+          this.trackRequest(config, error.response, "twitch-client");
         }
 
         const rateLimitRetry = this.handleRateLimit(api, error, config, "twitch-client");
@@ -181,7 +180,7 @@ export abstract class TwitchApiBaseClient {
 
   protected appInterceptor(api: AxiosInstance): void {
     api.interceptors.request.use(
-      async (config: InternalAxiosRequestConfig) => {
+      async (config: RetryConfig) => {
         let token: string;
 
         try {
@@ -204,6 +203,7 @@ export abstract class TwitchApiBaseClient {
         config.headers["Client-Id"] = process.env.TWITCH_CLIENT_ID;
         config.headers["Content-Type"] = "application/json";
         config.headers["Authorization"] = `Bearer ${token}`;
+        config.__sentAt = performance.now();
         return config;
       },
       (error) => {
@@ -214,15 +214,7 @@ export abstract class TwitchApiBaseClient {
     api.interceptors.response.use(
       (response: AxiosResponse) => {
         // Track successful request (sync, never throws)
-        try {
-          trackTwitchApiRequest(
-            response.config.method?.toUpperCase() || "UNKNOWN",
-            normalizeEndpoint(response.config.url || ""),
-            String(response.status),
-            "twitch-app",
-            ratelimitRemaining(response.headers as Headers),
-          );
-        } catch {}
+        this.trackRequest(response.config, response, "twitch-app");
         return response;
       },
       async (error: AxiosError) => {
@@ -234,15 +226,7 @@ export abstract class TwitchApiBaseClient {
 
         // Track error request (sync, never throws) - only on final failure
         if (!(statusCode === 401 && currentRetryCount < this.MAX_RETRIES)) {
-          try {
-            trackTwitchApiRequest(
-              config.method?.toUpperCase() || "UNKNOWN",
-              normalizeEndpoint(config.url || ""),
-              statusCode ? String(statusCode) : "ERROR",
-              "twitch-app",
-              ratelimitRemaining(error.response?.headers as Headers | undefined),
-            );
-          } catch {}
+          this.trackRequest(config, error.response, "twitch-app");
         }
 
         const rateLimitRetry = this.handleRateLimit(api, error, config, "twitch-app");

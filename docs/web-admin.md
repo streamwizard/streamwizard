@@ -75,6 +75,7 @@ The sidebar has six groups and 30 items (`src/lib/nav/nav-config.ts`). Sub-pages
 | Discord | Streamer servers | `/discord/servers` | |
 | Monitoring | Alerts | `/alerts` | Active, History, Rules, Notifications |
 | Monitoring | API | `/http` | |
+| Monitoring | Twitch API | `/twitch` | |
 | Monitoring | EventSub | `/eventsub` | |
 | Monitoring | WebSocket | `/ws` | Metrics, Live feed, Rooms, Topology |
 | Monitoring | Database | `/supabase` | Health, App data (`/database`) |
@@ -102,6 +103,7 @@ The sidebar has six groups and 30 items (`src/lib/nav/nav-config.ts`). Sub-pages
 
 | Route | What it does |
 |---|---|
+| `/twitch` | Every call our services make to Twitch's API (`twitch_api_request`): how it ended, how long Twitch took and the rate limit points left. Twitch gives one limit to all calls on the app's own token together ("Shared by all services") and one per streamer. **Alerts**: `twitch.rate_limit_low` and `twitch.error_rate` (`packages/alerting/src/rules/twitch.ts`). Only a 5xx or no answer counts for the second one: a 4xx is about our own request |
 | `/overview`, `/http`, `/eventsub`, `/database`, `/supabase`, `/ws/*`, `/alerts/*` | Monitoring (InfluxDB via `@repo/metrics`, alerting config) |
 | `/obs` | Two tabs in the page (`?tab=`, no extra routes). **Fleet**: stats, one node list (registry state, health probe and latest metrics merged; a node missing from one source still shows, with blanks), running instances linking to the instance page, history charts. **Manage** (`?tab=manage`): register/edit/delete GPU nodes, claim-token install command, and per node **Key**: replace or revoke the key it signs in with (see *Node keys*) |
 | `/obs/[nodeId]` | Node detail: hardware card, live metrics stream, instance table (start/stop/remove/desktop), 24h history charts |

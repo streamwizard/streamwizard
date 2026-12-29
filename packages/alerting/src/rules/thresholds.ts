@@ -22,6 +22,12 @@ export const INGEST_NIC_CAPACITY_MBPS = 1000;
 export const API_5XX_RATE_PCT = 5;
 export const API_5XX_MIN_REQUESTS = 20;
 export const API_P95_WARN_MS = 1500;
+/** Points left in a Twitch rate limit bucket. Twitch gives 800 a minute, and refills all the time. */
+export const TWITCH_RATE_LIMIT_WARN = 100;
+export const TWITCH_RATE_LIMIT_CRIT = 20;
+/** Share of our Twitch calls with a 5xx or no answer. Twitch has short hiccups that need nothing from us. */
+export const TWITCH_ERROR_RATE_PCT = 20;
+export const TWITCH_ERROR_MIN_CALLS = 20;
 export const WS_AUTH_FAILURE_SPIKE = 30;
 export const DB_ERROR_RATE_PCT = 5;
 export const DB_ERROR_MIN_QUERIES = 20;

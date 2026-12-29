@@ -14,6 +14,7 @@ export interface Subsystem {
 export const SUBSYSTEMS: Subsystem[] = [
   { key: "api", label: "API", href: "/http", prefixes: ["api"] },
   { key: "ws", label: "WebSocket", href: "/ws", prefixes: ["ws"] },
+  { key: "twitch", label: "Twitch API", href: "/twitch", prefixes: ["twitch"] },
   { key: "eventsub", label: "EventSub", href: "/eventsub", prefixes: ["eventsub"] },
   { key: "database", label: "Database", href: "/supabase", prefixes: ["db", "supabase"] },
   { key: "obs", label: "OBS nodes", href: "/obs", prefixes: ["gpu", "obs"] },
