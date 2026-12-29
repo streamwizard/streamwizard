@@ -38,6 +38,8 @@ export function eventMember(event: NeutralEvent): { id: string; name: string } |
     case "discord.server_boosted":
     case "discord.role_gained":
     case "discord.role_lost":
+    case "discord.voice_joined":
+    case "discord.voice_left":
     case "discord.account_linked":
     case "command.used":
       return event.data.member;

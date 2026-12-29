@@ -46,6 +46,7 @@ export type FieldInput =
   | "discord_server" // one of the streamer's Discord servers, stored as its id; "" is all of them, or the only one
   | "discord_channel" // a text or announcement channel of their servers, stored as its id, or a channel or thread of the workflow (an output with `discordChannel`) as "{{ … }}"
   | "discord_forum" // a forum channel of their servers, stored as its id
+  | "discord_voice" // a voice or stage channel of their servers, stored as its id
   | "discord_tags" // tags of the forum picked in the step's `channelId`, stored as a list of their ids
   | "discord_role" // a role of their servers, stored as its id
   | "discord_user" // a member of their server: an output with `discordPerson` as "{{ event.member.id }}", or a Discord account's id

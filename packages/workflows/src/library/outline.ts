@@ -183,6 +183,7 @@ function settingText(field: FieldDef, raw: unknown, names: Names): string | null
     case "discord_server":
     case "discord_role":
     case "discord_forum":
+    case "discord_voice":
     case "discord_tags":
       return null;
   }

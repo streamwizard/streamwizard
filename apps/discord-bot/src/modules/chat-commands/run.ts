@@ -8,7 +8,8 @@ import { TwitchApi } from "@repo/twitch-api";
 import { createUserStateService } from "@repo/user-state";
 import { createViewerStateService } from "@repo/user-state/viewer";
 import { commandUsed } from "@repo/workflows/events/command";
-import type { DiscordRef, NeutralEventOf } from "@repo/workflows/events/types";
+import type { DiscordRef } from "@repo/workflows/events/discord-types";
+import type { NeutralEventOf } from "@repo/workflows/events/types";
 import { knownMember } from "@/modules/workflows/member-facts";
 import type { CommandServer } from "./lookup";
 

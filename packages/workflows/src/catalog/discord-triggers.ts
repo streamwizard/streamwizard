@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { CooldownSchema } from "../audience/schema";
 import { commandShape, defaultReply } from "./discord-command";
-import { ButtonNameSchema, DiscordRoleSchema, DiscordServerSchema } from "./discord-fields";
+import { ButtonNameSchema, DiscordRoleSchema, DiscordServerSchema, DiscordVoiceSchema } from "./discord-fields";
 import { filter, SAMPLE_USER, userOutputs } from "./twitch";
 import { defineTrigger, type FieldDef, type OutputDef, type StepDef } from "./types";
 
@@ -19,6 +19,7 @@ const COMMON = { kind: "trigger", provider: "discord", requires: { product: "dis
 /** Snowflakes that belong to nothing: a test puts the streamer's own server and account in their place (tryItEvent). */
 const SERVER = { id: "100000000000000001", name: "My server" };
 const CHANNEL = { id: "300000000000000003", name: "general" };
+const VOICE = { id: "600000000000000006", name: "Lounge" };
 const ROLE = { id: "400000000000000004", name: "VIP" };
 /** A test moves both dates, so the days stay the same (tryItEvent). */
 const MEMBER = {
@@ -55,6 +56,11 @@ export const channelOutputs = (channel: string): readonly OutputDef[] => [
 const ROLE_OUTPUTS: readonly OutputDef[] = [
   { key: "role.name", label: "Role name", type: "string", ownAccount: true },
   { key: "role.id", label: "Discord role id", type: "string", ownAccount: true, hidden: true },
+];
+
+const VOICE_OUTPUTS: readonly OutputDef[] = [
+  { key: "voice.name", label: "Voice channel", type: "string", ownAccount: true },
+  { key: "voice.id", label: "Discord voice channel id", type: "string", ownAccount: true, hidden: true },
 ];
 
 const SERVER_FIELD: FieldDef = { key: "serverId", label: "Server", input: "discord_server", help: "Leave empty for all your servers." };
@@ -209,6 +215,41 @@ export const discordRoleLost = defineTrigger({
   summary: () => "When someone loses a role",
 });
 
+const voiceConfig = z.object({ voiceId: DiscordVoiceSchema, filter });
+const VOICE_FIELDS: readonly FieldDef[] = [
+  { key: "voiceId", label: "Voice channel", input: "discord_voice", help: "Pick the lobby to hear about every channel the bot makes for it." },
+];
+
+export const discordVoiceJoined = defineTrigger({
+  ...COMMON,
+  type: "discord.voice_joined",
+  category: "Community",
+  event: "discord.voice_joined",
+  label: "Someone joins a voice channel",
+  icon: "headphones",
+  help: "Runs when someone comes into this voice channel, also from another one. Bots don't count. Leaving and coming back within a minute counts once.",
+  config: voiceConfig,
+  fields: VOICE_FIELDS,
+  outputs: [...MEMBER_OUTPUTS, ...VOICE_OUTPUTS, ...SERVER_OUTPUTS],
+  sample: { ...HEAD, type: "discord.voice_joined", data: { server: SERVER, member: MEMBER, voice: VOICE } },
+  summary: () => "When someone joins a voice channel",
+});
+
+export const discordVoiceLeft = defineTrigger({
+  ...COMMON,
+  type: "discord.voice_left",
+  category: "Community",
+  event: "discord.voice_left",
+  label: "Someone leaves a voice channel",
+  icon: "headphone-off",
+  help: "Runs when someone leaves this voice channel, also when they go to another one. Bots don't count. Leaving twice within a minute counts once.",
+  config: voiceConfig,
+  fields: VOICE_FIELDS,
+  outputs: [...MEMBER_OUTPUTS, ...VOICE_OUTPUTS, ...SERVER_OUTPUTS],
+  sample: { ...HEAD, type: "discord.voice_left", data: { server: SERVER, member: MEMBER, voice: VOICE } },
+  summary: () => "When someone leaves a voice channel",
+});
+
 export const discordAccountLinked = defineTrigger({
   ...COMMON,
   type: "discord.account_linked",
@@ -252,4 +293,4 @@ export const discordPollEnded = defineTrigger({
   summary: () => "When a poll ends in my Discord",
 });
 
-export const DISCORD_TRIGGERS: readonly StepDef[] = [discordCommandUsed, discordButtonClicked, discordMemberJoined, discordMemberLeft, discordRulesAgreed, discordServerBoosted, discordRoleGained, discordRoleLost, discordAccountLinked, discordPollEnded];
+export const DISCORD_TRIGGERS: readonly StepDef[] = [discordCommandUsed, discordButtonClicked, discordMemberJoined, discordMemberLeft, discordRulesAgreed, discordServerBoosted, discordRoleGained, discordRoleLost, discordAccountLinked, discordPollEnded, discordVoiceJoined, discordVoiceLeft];

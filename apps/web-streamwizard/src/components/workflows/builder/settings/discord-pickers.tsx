@@ -128,7 +128,7 @@ function ListPicker({ id, value, placeholder, hasIssue, onChange, kind, assignab
   );
 }
 
-/** A channel, a forum or a role from the streamer's own servers. */
+/** A channel, a forum, a voice channel or a role from the streamer's own servers. */
 export function DiscordListField(props: ListFieldProps) {
   const { plan, discord } = useBuilderOptions();
   const { id, value, placeholder, onChange, kind, extra = [] } = props;

@@ -60,6 +60,7 @@ const HOW_TO_SHARE: Record<FieldInput, "share" | "leave_out" | "clean"> = {
   discord_server: "leave_out",
   discord_role: "leave_out",
   discord_forum: "leave_out",
+  discord_voice: "leave_out",
   discord_tags: "leave_out",
   reward: "leave_out",
   image: "leave_out",

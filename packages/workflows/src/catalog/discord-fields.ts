@@ -32,6 +32,9 @@ export const DiscordRoleSchema = z.string().refine(isSnowflake, PICKED);
 /** A forum channel. Never a value of the workflow: no event and no step gives one. */
 export const DiscordForumSchema = z.string().refine(isSnowflake, PICKED);
 
+/** A voice or stage channel. Never a value of the workflow either. */
+export const DiscordVoiceSchema = z.string().refine(isSnowflake, PICKED);
+
 /** Discord puts at most five tags on a forum post. */
 export const FORUM_TAGS_MAX = 5;
 export const DiscordTagsSchema = z.array(z.string().refine(isSnowflake, PICKED)).max(FORUM_TAGS_MAX, `Pick at most ${FORUM_TAGS_MAX} tags.`).default([]);

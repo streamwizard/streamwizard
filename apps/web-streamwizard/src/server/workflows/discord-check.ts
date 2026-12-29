@@ -40,8 +40,9 @@ type LookedAt = { server: DiscordServer; look: ServerLook };
 const UNANSWERED = "unanswered";
 const CHANNEL_GONE = "The bot can't find this channel in your servers: it's deleted, or hidden from the bot. Pick another one.";
 const FORUM_GONE = "The bot can't find this forum in your servers: it's deleted, or hidden from the bot. Pick another one.";
+const VOICE_GONE = "The bot can't find this voice channel in your servers: it's deleted, or hidden from the bot. Pick another one.";
 const ROLE_GONE = "The bot can't find this role in your servers. Pick another one.";
-const GONE = { channel: CHANNEL_GONE, forum: FORUM_GONE, role: ROLE_GONE };
+const GONE = { channel: CHANNEL_GONE, forum: FORUM_GONE, voice: VOICE_GONE, role: ROLE_GONE };
 /** The setting that holds the tags of a forum post. */
 const TAGS_FIELD = "tagIds";
 const TAG_GONE = "A tag you picked was deleted in Discord. Take it away or pick another one.";
@@ -71,17 +72,23 @@ function judgeForum({ type }: DiscordChannel): string | null {
   return 'This isn\'t a forum. Pick one, or use the step "Send a Discord message" for this channel.';
 }
 
+/** What is wrong with a voice channel to listen to, or null. */
+const judgeVoice = ({ type }: DiscordChannel): string | null => (channelKind(type) === "voice" ? null : "This isn't a voice channel. Pick another one.");
+
+const JUDGES = { channel: judgeChannel, forum: judgeForum, voice: judgeVoice };
+
 /** The same for what is in a server: it has to be in one of these. */
 function judgeInside({ kind, id, assignable }: DiscordPick & { kind: keyof typeof GONE }, servers: readonly LookedAt[]): string | null {
   for (const { look } of servers) {
     if (look.status !== "ready") continue;
     const { channels, roles, whyNotGive } = look.lists;
-    if (kind === "role" && roles.some((role) => role.id === id)) {
+    if (kind === "role") {
+      if (!roles.some((role) => role.id === id)) continue;
       const refusal = assignable ? whyNotGive(id) : null;
       return refusal && `The bot can't give or take this role. ${ROLE_REFUSALS[refusal]}`;
     }
-    const channel = kind === "role" ? undefined : channels.find((candidate) => candidate.id === id);
-    if (channel) return kind === "forum" ? judgeForum(channel) : judgeChannel(channel);
+    const channel = channels.find((candidate) => candidate.id === id);
+    if (channel) return JUDGES[kind](channel);
   }
   const looks = servers.map(({ look }) => look);
   if (looks.some((look) => look.status === "not_answering")) return UNANSWERED;
@@ -155,7 +162,7 @@ async function checkPings(definition: WorkflowDefinition, servers: readonly Look
 }
 
 /**
- * Whether every server, channel, forum, tag and role in a workflow is the
+ * Whether every server, channel, forum, voice channel, tag and role in a workflow is the
  * streamer's own and still there, whether the bot may give the roles it has to
  * give, and whether the pings work. An id of somebody else's server gets the
  * same answer as one that doesn't exist. A workflow without any costs nothing.

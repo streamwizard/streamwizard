@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { eventJobId } from "../queues";
 import { eventActor, eventMember, eventPerson } from "./person";
-import { accountLinked, buttonClicked, commandUsed, memberJoined, memberLeft, pollEnded, pollResult, roleChanged, rulesAgreed, serverBoosted } from "./discord";
-import { COMMAND_TEXT_MAX, eventProvider, POLL_TEXT_MAX, type NeutralEvent, NeutralEventSchema } from "./types";
+import { accountLinked, buttonClicked, commandUsed, memberJoined, memberLeft, pollEnded, pollResult, roleChanged, rulesAgreed, serverBoosted, voiceChanged } from "./discord";
+import { POLL_TEXT_MAX } from "./discord-types";
+import { COMMAND_TEXT_MAX } from "./envelope";
+import { eventProvider, type NeutralEvent, NeutralEventSchema } from "./types";
 
 const at = new Date("2026-12-24T20:00:30.000Z");
 const e = { broadcasterId: "12345", server: { id: "100000000000000001", name: "Server" }, member: { id: "200000000000000002", name: "Mem" }, at };
@@ -77,6 +79,15 @@ describe("events from a Discord server", () => {
       expect(eventActor(event)).toEqual(e.member);
       expect(eventPerson(event)).toEqual(event.type === "discord.account_linked" ? user : null);
     }
+  });
+
+  test("voice is one event a minute for each member, channel and direction", () => {
+    const voice = { id: "600000000000000006", name: "Lounge" };
+    const id = (over: Partial<Parameters<typeof voiceChanged>[0]> = {}) => eventJobId(voiceChanged({ ...e, voice, change: "joined", ...over }));
+    expect(id({ at: new Date(at.getTime() + 20_000) })).toBe(id());
+    const others = [id(), id({ change: "left" }), id({ voice: { ...voice, id: "600000000000000007" } }), id({ at: new Date(at.getTime() + 60_000) })];
+    expect(new Set(others).size).toBe(4);
+    expect(NeutralEventSchema.safeParse(voiceChanged({ ...e, voice, change: "left" })).success).toBe(true);
   });
 
   describe("a poll that ended", () => {

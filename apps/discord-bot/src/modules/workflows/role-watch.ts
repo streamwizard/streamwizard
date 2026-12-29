@@ -2,7 +2,7 @@ import type { Guild } from "discord.js";
 import { supabase } from "@repo/supabase";
 import { findOwnRoleChanges } from "@repo/supabase/queries/discord/servers/role-marks";
 import { roleChanged } from "@repo/workflows/events/discord";
-import type { DiscordMember } from "@repo/workflows/events/types";
+import type { DiscordMember } from "@repo/workflows/events/discord-types";
 import { atMost } from "@/lib/at-most";
 import { memberPages } from "@/modules/members/member-list";
 import { getServerAccess, readServerAccess } from "@/modules/servers/access";

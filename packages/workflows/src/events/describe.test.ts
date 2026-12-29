@@ -32,6 +32,8 @@ describe("describeEvent", () => {
     expect(describeEvent(sample("discord.server_boosted"))).toBe("SampleMember boosted My server");
     expect(describeEvent(sample("discord.role_gained"))).toBe("SampleMember got the role VIP");
     expect(describeEvent(sample("discord.role_lost"))).toBe("SampleMember lost the role VIP");
+    expect(describeEvent(sample("discord.voice_joined"))).toBe("SampleMember joined Lounge");
+    expect(describeEvent(sample("discord.voice_left"))).toBe("SampleMember left Lounge");
     expect(describeEvent(sample("discord.poll_ended"))).toBe('The poll "Which game is next?" ended: Mario Kart');
     expect(describeEvent(sample("discord.account_linked"))).toBe("SampleMember linked the Twitch account SampleViewer");
   });

@@ -1,7 +1,7 @@
 import { buttonPressed } from "@repo/workflows/catalog/button";
 import { describe, expect, test } from "bun:test";
 import { twitchChatMessage, twitchRaid, twitchRedemption, twitchSubscribe } from "@repo/workflows/catalog/twitch";
-import { discordButtonClicked, discordCommandUsed, discordMemberJoined, discordRoleGained } from "@repo/workflows/catalog/discord-triggers";
+import { discordButtonClicked, discordCommandUsed, discordMemberJoined, discordRoleGained, discordVoiceJoined, discordVoiceLeft } from "@repo/workflows/catalog/discord-triggers";
 import type { NeutralEvent, NeutralEventOf } from "@repo/workflows/events/types";
 import { commandCooldown, triggerMatches, usageRules } from "./match";
 import { flowSchedule } from "@repo/workflows/catalog/schedule";
@@ -101,6 +101,11 @@ describe("Discord triggers", () => {
   test("a role by its id, and a join by its server", () => {
     expect(triggerMatches({ trigger_type: "discord.role_gained", config: { roleId: role } }, discordRoleGained.sample)).toBe(true);
     expect(triggerMatches({ trigger_type: "discord.role_gained", config: { roleId: other } }, discordRoleGained.sample)).toBe(false);
+    for (const { type, sample } of [discordVoiceJoined, discordVoiceLeft]) {
+      const voiceId = (sample as NeutralEventOf<"discord.voice_joined">).data.voice.id;
+      expect(triggerMatches({ trigger_type: type, config: { voiceId } }, sample)).toBe(true);
+      expect(triggerMatches({ trigger_type: type, config: { voiceId: other } }, sample)).toBe(false);
+    }
     expect(triggerMatches({ trigger_type: "discord.role_lost", config: { roleId: role } }, discordRoleGained.sample)).toBe(false);
     expect(triggerMatches({ trigger_type: "discord.member_joined", config: {} }, discordMemberJoined.sample)).toBe(true);
     expect(triggerMatches({ trigger_type: "discord.member_joined", config: { serverId: other } }, discordMemberJoined.sample)).toBe(false);

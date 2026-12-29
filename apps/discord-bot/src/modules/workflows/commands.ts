@@ -3,7 +3,7 @@ import { MessageFlags } from "discord.js";
 import type { SlashRoom } from "@repo/commands/slash";
 import { COMMAND_TEXT_OPTION, commandReply, toDiscordCommand } from "@repo/workflows/catalog/discord-command";
 import { commandUsed } from "@repo/workflows/events/discord";
-import { COMMAND_TEXT_MAX } from "@repo/workflows/events/types";
+import { COMMAND_TEXT_MAX } from "@repo/workflows/events/envelope";
 import { answer, tell, TRY_LATER } from "@/modules/interactions/answers";
 import { getServerAccess } from "@/modules/servers/access";
 import { handIn, keepOpenFor } from "./hand-in";

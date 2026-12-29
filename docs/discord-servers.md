@@ -275,6 +275,7 @@ Look at the workflow's history first. A line there says why it was skipped.
 | The message with the Join button is behind | It changes at most every 10 seconds. After the bot lost a permission in that channel it looks again within 5 minutes. Somebody deleted it: post it again on the Queue tab |
 | Nobody got "It's your turn" in Discord | Only who joined in Discord gets it. Do they take no private messages from this server? Then the bot says it in the channel of the message with the Join button, and without that message nowhere |
 | Nothing after a poll ended | The bot has to see the channel, because it reads the result Discord posts there. After it was offline it also needs **Read Message History**, and looks at the last 100 messages of a channel, up to 12 hours back. A poll of the bot that a workflow ended within a minute starts nothing on purpose |
+| Nothing after somebody joined a voice channel | The bot has to see that channel. A channel the bot made counts as its lobby, so the workflow has to be set to the lobby. The same person in the same channel counts once a minute, and nobody counts who was there already when the bot started |
 | Nothing after somebody got a role | A role that a workflow, a Twitch role, a role button or a role dropdown gave starts nothing on purpose. Neither does one that was given while the bot was offline |
 
 **Two answers that aren't a bug.** Discord doesn't show the bot channels it can't see, so a setting can say "Hidden or deleted" for a channel that is still there: give the bot View Channel. And a viewer only gets a Twitch role after they linked their account.
@@ -489,6 +490,7 @@ None of this could be tried with the real Discord and Twitch before the release:
 | 34 | Give that message a button, and make a second workflow that starts with it | Pressing the button starts the second workflow once |
 | 35 | Make a workflow that gives a role, and one that starts when somebody gets that role | Give the role by hand: the second one starts. Let the first one give it: the second one doesn't |
 | 35a | Make a workflow that starts with **A poll ends** and posts the winner and the votes. Start a poll by hand, vote with both accounts, and end it | The message has the winner and the right number of votes, and nobody's name. Do it again with a tie: the first of the two is the winner, and **It's a tie** is yes. End one more while the bot is off, and start the bot: the message comes within a few minutes |
+| 35b | Make a workflow that starts with **Someone joins a voice channel**, set to a lobby, and one with **Someone leaves a voice channel** for the same lobby. Join the lobby, and leave the channel you got | Each one starts once. Being moved into your own channel starts nothing extra |
 | 36 | Make a workflow with a Discord forum post and an event | A new post in the forum with its tags, and an event with the right time |
 | 37 | Send a text with `@everyone` in it through a workflow, without choosing a ping | The text is there, and nobody gets a ping |
 

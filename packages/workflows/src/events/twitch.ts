@@ -11,7 +11,8 @@ import { ChannelChatMessageEventSchema } from "@repo/schemas/eventsub/chat";
 import { AutomodMessageHoldV2EventSchema } from "@repo/schemas/eventsub/automod";
 import { ChannelUnbanRequestCreateEventSchema } from "@repo/schemas/eventsub/channel";
 import { ChannelHypeTrainBeginEventSchema, ChannelHypeTrainEndEventSchema } from "@repo/schemas/eventsub/misc";
-import { type NeutralEvent, type SubTier, splitChatCommand, type UserRef } from "./types";
+import type { UserRef } from "./envelope";
+import { type NeutralEvent, type SubTier, splitChatCommand } from "./types";
 
 /** One EventSub notification, as the bot receives it. */
 export type TwitchNotification = {

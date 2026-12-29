@@ -21,6 +21,7 @@ type TriggerConfig = {
   /** "" is every server of the streamer. */
   serverId?: string;
   roleId?: string;
+  voiceId?: string;
 };
 
 function parseConfig(trigger: StoredTrigger, event: NeutralEvent): TriggerConfig | null {
@@ -33,7 +34,7 @@ function parseConfig(trigger: StoredTrigger, event: NeutralEvent): TriggerConfig
 /**
  * Does a saved trigger want this event? Pure: the trigger's type must listen
  * to the event, then its own settings (command, reward, gifted subs, button,
- * role, server, filter) must agree. A trigger whose stored config no longer
+ * role, voice channel, server, filter) must agree. A trigger whose stored config no longer
  * parses never matches. "Who can use this?" and cooldowns need lookups and
  * state: see `usageRules`.
  */
@@ -55,6 +56,7 @@ export function triggerMatches(trigger: StoredTrigger, event: NeutralEvent): boo
   if (config.buttonName !== undefined && !(event.type === "discord.button_clicked" && sameButton(event.data.button, config.buttonName))) return false;
   if (config.serverId && !("server" in event.data && event.data.server?.id === config.serverId)) return false;
   if (config.roleId !== undefined && !("role" in event.data && event.data.role.id === config.roleId)) return false;
+  if (config.voiceId !== undefined && !("voice" in event.data && event.data.voice.id === config.voiceId)) return false;
   if (event.type === "stream.subscribe" && event.data.isGift && !config.includeGifted) return false;
   if (config.filter && !evaluateCondition(config.filter, { event: eventValues(event), ...globalScope() })) return false;
   return true;

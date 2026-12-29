@@ -121,6 +121,13 @@ describe("channels and roles", () => {
     expect(await check(definitionWithTrigger("discord.role_gained", { roleId: STAFF }))).toEqual(FINE);
   });
 
+  test("a voice trigger takes a voice channel, and only that", async () => {
+    const listen = (voiceId: string) => check(definitionWithTrigger("discord.voice_joined", { voiceId }));
+    expect(await listen(VOICE)).toEqual(FINE);
+    expect((await listen(CHANNEL)).issues).toEqual([["voiceId", expect.stringContaining("isn't a voice channel")]]);
+    expect((await listen("100000000000000777")).issues[0]?.[1]).toContain("can't find this voice channel");
+  });
+
   test("the channel or thread of the workflow itself has no id to check", async () => {
     expect(await check(withStep("discord.send_message", { channelId: "{{ event.channel.id }}", text: "Hi" }, "discord.command_used"))).toEqual(FINE);
   });

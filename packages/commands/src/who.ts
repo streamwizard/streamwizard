@@ -1,5 +1,6 @@
 import { anyMatches, checkAudience, hasFollowedLongEnough, hasSubTier } from "@repo/workflows/audience/check";
-import type { NeutralEventOf, UserRef } from "@repo/workflows/events/types";
+import type { UserRef } from "@repo/workflows/events/envelope";
+import type { NeutralEventOf } from "@repo/workflows/events/types";
 import type { Command, DiscordTwitchRole, DiscordWho } from "./schema";
 import type { TwitchFacts } from "./twitch";
 

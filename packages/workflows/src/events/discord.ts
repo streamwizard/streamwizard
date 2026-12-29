@@ -1,6 +1,8 @@
 import { cutText } from "../lib/text";
 import { memberRef, named } from "./discord-refs";
-import { COMMAND_TEXT_MAX, POLL_TEXT_MAX, type DiscordMember, type DiscordRef, type NeutralEventOf, type UserRef } from "./types";
+import { POLL_TEXT_MAX, type DiscordMember, type DiscordRef } from "./discord-types";
+import { COMMAND_TEXT_MAX, type UserRef } from "./envelope";
+import type { NeutralEventOf } from "./types";
 
 /**
  * What the bot hands in for a streamer's Discord server. The ids are fixed by
@@ -89,6 +91,16 @@ export function roleChanged(e: Happened & { role: DiscordRef; change: "gained" |
     data: { server: named(e.server), member: memberRef(e.member), role: named(e.role) },
   };
   return e.change === "gained" ? { ...rest, type: "discord.role_gained" } : { ...rest, type: "discord.role_lost" };
+}
+
+/** One a minute per member, channel and direction, like a role: Discord doesn't say when it happened, and two bots hear it a moment apart. */
+export function voiceChanged(e: Happened & { voice: DiscordRef; change: "joined" | "left" }): NeutralEventOf<"discord.voice_joined"> | NeutralEventOf<"discord.voice_left"> {
+  const minute = Math.floor(e.at.getTime() / 60_000);
+  const rest = {
+    ...head(e, `voice-${e.change}`, e.server.id, e.member.id, e.voice.id, String(minute)),
+    data: { server: named(e.server), member: memberRef(e.member), voice: named(e.voice) },
+  };
+  return e.change === "joined" ? { ...rest, type: "discord.voice_joined" } : { ...rest, type: "discord.voice_left" };
 }
 
 /** `at` is when the link was made (`linked_at`). One for each of the streamer's servers the person is in. */

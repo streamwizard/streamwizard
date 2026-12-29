@@ -1,4 +1,5 @@
-import type { DiscordMember, NeutralEvent } from "./types";
+import type { DiscordMember } from "./discord-types";
+import type { NeutralEvent } from "./types";
 
 /**
  * What a workflow can use of an event, with what follows from the facts of a

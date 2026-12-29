@@ -82,6 +82,8 @@ function fieldText(field: FieldDef, raw: unknown, scope: TemplateScope, event: N
       return typeof raw === "string" ? pickedName(raw, event, { fixed: "A channel in your Discord server", unknown: "The channel from the event" }) : null;
     case "discord_forum":
       return "A forum in your Discord server";
+    case "discord_voice":
+      return "A voice channel in your Discord server";
     case "discord_tags": {
       const tags = Array.isArray(raw) ? raw.length : 0;
       return tags === 0 ? null : `${tags} ${tags === 1 ? "tag" : "tags"} of the forum`;

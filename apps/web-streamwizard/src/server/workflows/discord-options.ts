@@ -13,6 +13,7 @@ import {
   type ForumChoice,
   ROLE_REFUSALS,
   type RoleChoice,
+  type VoiceChoice,
 } from "@/lib/workflows/discord-choices";
 import { lookAtServer, type ServerLists } from "./discord-lists";
 
@@ -27,6 +28,9 @@ function channelChoices({ channels }: ServerLists): ChannelChoice[] {
     isAnnouncement: announcements.has(value),
   }));
 }
+
+const voiceChoices = ({ channels }: ServerLists): VoiceChoice[] =>
+  toChannelOptions(channels, ["voice"]).map(({ value, label, group }) => ({ id: value, name: label, category: group ?? null }));
 
 /** In Discord's order: first the ones without a category, then category by category. */
 function forumChoices({ channels }: ServerLists): ForumChoice[] {
@@ -63,9 +67,10 @@ function roleChoices(guildId: string, { roles, whyNotGive }: ServerLists): RoleC
 async function choicesOf(userId: string, server: DiscordServerRef, live: boolean): Promise<DiscordServerChoices> {
   const look = await lookAtServer(userId, server.id, { live, again: true });
   if (look.status !== "ready") {
-    return { ...server, channels: [], forums: [], roles: [], problem: look.status === "stopped" ? look.text : NOT_ANSWERING };
+    return { ...server, channels: [], forums: [], voices: [], roles: [], problem: look.status === "stopped" ? look.text : NOT_ANSWERING };
   }
-  return { ...server, channels: channelChoices(look.lists), forums: forumChoices(look.lists), roles: roleChoices(server.id, look.lists), problem: null };
+  const { lists } = look;
+  return { ...server, channels: channelChoices(lists), forums: forumChoices(lists), voices: voiceChoices(lists), roles: roleChoices(server.id, lists), problem: null };
 }
 
 /** The streamer's Discord servers, from our own database only. Null when that couldn't be read. */

@@ -1,7 +1,9 @@
 import type { Cooldown } from "../audience/schema";
 import { cutText } from "../lib/text";
 import { memberRef, named } from "./discord-refs";
-import { COMMAND_TEXT_MAX, type DiscordMember, type DiscordRef, type NeutralEventOf, type UserRef } from "./types";
+import type { DiscordMember, DiscordRef } from "./discord-types";
+import { COMMAND_TEXT_MAX, type UserRef } from "./envelope";
+import type { NeutralEventOf } from "./types";
 
 type Used = {
   /** The one workflow this command starts. */

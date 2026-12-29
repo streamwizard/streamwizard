@@ -18,6 +18,7 @@ const home: DiscordServerChoices = {
   name: "Home",
   channels: [{ id: CHANNEL, name: "#general", category: null, isAnnouncement: false }],
   forums: [],
+  voices: [],
   roles: [],
   problem: null,
 };
