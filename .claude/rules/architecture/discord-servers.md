@@ -80,10 +80,19 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
 - **Nobody may get stuck without a role.** `join_role_after_rules` only counts while there is a rules message (`waitsForRules`), and it is only on after the bot confirmed that its button is in Discord. Whatever takes that message out of Discord first calls `giveRoleWithout` (`server/discord/welcome/rules.ts` in web-streamwizard).
 - The button isn't in the saved message: the bot adds it when it posts (`modules/welcome/agree.ts`).
 
+## Numbers about a server
+
+- **Totals never have a member in them.** The `discord_analytics_*` tables never get a member id, a name or a text.
+- **Per member is `discord_daily_activity` and nothing else:** messages, reactions and voice per day, only where `analytics_members_enabled` is on. Never add a channel, an hour or a text to it, and don't save names. A new number per member needs a new privacy text and a new notice for the members first (`lib/discord/analytics/member-notice.ts`).
+- **Only `startDiscordMembers` turns that switch on,** because it tells the members first. Don't add it to `DISCORD_FEATURES`.
+- **Today is live.** After a save the bot calls `tellDashboard`; the page listens with `useServerMessages` and asks a server action again. The message never has numbers in it.
+- **Time that was read back is `read_seconds`, never `counted_seconds`** (`discord_analytics_hours` and `_days`). Only messages, reactions and what goes with them are known then: divide voice and members by `counted_seconds` only, and say from when they count (`sinceIn`).
+- **`where.ts` in the bot and `server/discord/analytics/channels.ts` in web-streamwizard decide the same thing:** whether a channel is private. Change both together.
+
 ## Adding a feature
 
 1. A switch in `discord_server_settings` and `DISCORD_SERVER_SWITCHES`. A number that can grow gets a column in `discord_plan_limits` and a trigger that holds it.
 2. In the bot: a folder in `src/modules/` that describes itself as a `BotFeature`, with one line in `modules/features.ts`. An event listener asks `access.ts` itself.
-3. On the dashboard: a line in `DISCORD_FEATURES` with the page it is on. A module is one job of the streamer, like welcoming somebody. A feature is a part of the module it is set up together with: a page of its own (`PartPage`), and a line in `parts` of that module in `DISCORD_MODULES` (`lib/discord/pages.ts`). A module with parts has no page itself. Only a job of its own is a new module. Sharing the same data or code is no reason to share one. Only what works from start to finish is on the list.
+3. On the dashboard: a line in `DISCORD_FEATURES` with the page it is on. A module is one job of the streamer, like welcoming somebody. A feature is a part of the module it is set up together with: a page of its own (`PartPage`), and a line in `parts` of that module in `DISCORD_MODULES` (`lib/discord/pages.ts`). A module with parts has no page itself. Only a job of its own is a new module. Sharing the same data or code is no reason to share one. Only what works from start to finish is on the list. How busy the server is has no line there: it is on the overview itself, with its own actions (`actions/discord/analytics.ts`).
 4. A new permission goes in `BOT_PERMISSIONS` (`lib/discord/permissions.ts`), with what needs it. The bot asks for Administrator, but a server can have it without, so say what is missing there. Nobody gets more through the bot than they have themselves: what the account that added the bot can't see or do, the dashboard doesn't show or do for it.
 5. A new table with a guild id hangs on `discord_servers` with `ON DELETE CASCADE`. One with a Discord id is covered by the account deletion and "Download my data", and one that grows gets a period ([privacy runbook](../../../docs/compliance-workflows.md)).

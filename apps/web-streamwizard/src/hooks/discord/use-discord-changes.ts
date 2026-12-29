@@ -6,11 +6,11 @@ import { connectStatusSocket } from "@/hooks/obs/status-socket";
 import { userChannel } from "@/hooks/obs/user-channel";
 import { watchChanges } from "./watch-changes";
 
-/** The server a message is about, or null when it is about something else. */
-export function changedServer(data: string): string | null {
+/** The server a message of the bot is about, or null when it is another kind of message. */
+export function serverInMessage(data: string, event: string): string | null {
   try {
     const { type, payload } = JSON.parse(data) as { type?: unknown; payload?: unknown };
-    if (type !== DISCORD_SERVER_CHANGED_EVENT) return null;
+    if (type !== event) return null;
     return discordServerChangedSchema.safeParse(payload).data?.guild_id ?? null;
   } catch {
     return null;
@@ -24,6 +24,11 @@ export function changedServer(data: string): string | null {
  * and null is none.
  */
 export function useDiscordChanges(guildId: string | undefined | null, ask: () => Promise<void>): void {
+  useServerMessages(DISCORD_SERVER_CHANGED_EVENT, guildId, ask);
+}
+
+/** The same for another message of the bot that only says which server it is about. */
+export function useServerMessages(event: string, guildId: string | undefined | null, ask: () => Promise<void>): void {
   const latest = useRef(ask);
   useEffect(() => {
     latest.current = ask;
@@ -33,10 +38,10 @@ export function useDiscordChanges(guildId: string | undefined | null, ask: () =>
     if (guildId === null) return;
     const watch = watchChanges({ ask: () => latest.current(), isVisible: () => document.visibilityState === "visible" });
     const closeSocket = connectStatusSocket({
-      ...userChannel(DISCORD_SERVER_CHANGED_EVENT),
+      ...userChannel(event),
       onConnected: watch.connected,
       onMessage: (data) => {
-        const changed = changedServer(data);
+        const changed = serverInMessage(data, event);
         if (changed !== null && (guildId === undefined || changed === guildId)) watch.changed();
       },
     });
@@ -51,5 +56,5 @@ export function useDiscordChanges(guildId: string | undefined | null, ask: () =>
       window.removeEventListener("focus", watch.back);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [guildId]);
+  }, [event, guildId]);
 }

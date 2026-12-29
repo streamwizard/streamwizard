@@ -408,6 +408,10 @@ export const TABLES_WITHOUT_USER_DATA: { why: string; tables: string[] }[] = [
     tables: ["twitch_asset_cache"],
   },
   {
+    why: "Ids of what our Discord bot saved already, kept for two days so nothing is added up twice.",
+    tables: ["discord_analytics_batches"],
+  },
+  {
     why: "Ids of the Twitch messages our bot handled, kept for a day so it handles each one once.",
     tables: ["twitch_event_messages"],
   },

@@ -1,5 +1,6 @@
 import { supabase } from "@repo/supabase";
 import { deleteMemberActivity, optInToActivity } from "@repo/supabase/queries/discord/activity";
+import { activity } from "@/modules/analytics/counter";
 import { dropMemberSession, invalidateSettingsCache } from "./activity-tracker";
 
 /**
@@ -12,6 +13,7 @@ import { dropMemberSession, invalidateSettingsCache } from "./activity-tracker";
 export async function eraseMemberActivity(guildId: string, userId: string, options: { optOut: boolean }): Promise<void> {
   // Drop the open voice session first, so closing it later can't write new rows.
   dropMemberSession(guildId, userId);
+  activity.forgetPerson(guildId, userId);
   await deleteMemberActivity(supabase, guildId, userId, options);
   invalidateSettingsCache(guildId);
 }

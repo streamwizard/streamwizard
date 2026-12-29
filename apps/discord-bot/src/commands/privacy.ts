@@ -14,6 +14,13 @@ import { isOptedOutOfActivity } from "@repo/supabase/queries/discord/activity";
 import type { Command } from "@/types/discord";
 import { eraseMemberActivity, resumeMemberActivity } from "@/lib/activity/member-privacy";
 import { expireReply } from "@/lib/ephemeral";
+import { isOwnServer } from "@/modules/servers/access";
+
+const WHAT_A_STREAMERS_SERVER_SAVES =
+  "The people who run this server count how active members are: how many messages you send, how many reactions you give and how long you talk in voice, per day. " +
+  "What you write is never saved, and neither is the channel.\n\n" +
+  "They see it on their StreamWizard dashboard, you see it with `/rank`, and it can be on the list of `/leaderboard`. " +
+  "It goes after 90 days, when you leave this server, or right away with `/privacy delete`.";
 
 // How long the member has to press "Delete my stats" before the prompt lapses.
 const CONFIRM_TIMEOUT_MS = 60_000;
@@ -28,7 +35,8 @@ async function showInfo(interaction: ChatInputCommandInteraction, guildId: strin
   const status = optedOut
     ? "You're opted out here, so nothing is counted for you. Run `/privacy resume` to switch it back on."
     : "You're being counted here. Run `/privacy delete` to erase your stats and stop the counting.";
-  await interaction.reply({ content: `${WHAT_WE_TRACK}\n\n${status}`, flags: MessageFlags.Ephemeral });
+  const whatIsSaved = (await isOwnServer(guildId)) ? WHAT_WE_TRACK : WHAT_A_STREAMERS_SERVER_SAVES;
+  await interaction.reply({ content: `${whatIsSaved}\n\n${status}`, flags: MessageFlags.Ephemeral });
   expireReply(interaction);
 }
 
@@ -40,7 +48,7 @@ async function confirmDelete(interaction: ChatInputCommandInteraction, guildId: 
   const prompt = await interaction.reply({
     content:
       "This erases your messages, reactions and voice time in this server and stops counting them. " +
-      "Your `/rank` and `/recap` start from zero and you drop off the leaderboard. This can't be undone.",
+      "Your numbers start from zero and you drop off the leaderboard. This can't be undone.",
     components: [row],
     flags: MessageFlags.Ephemeral,
     withResponse: true,

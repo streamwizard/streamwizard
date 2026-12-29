@@ -279,10 +279,41 @@ function NormalContent() {
           </li>
         </ul>
         <p className="text-muted-foreground leading-relaxed mb-4">
-          We don&apos;t count your messages or your time in voice channels in
-          these servers, and we don&apos;t keep a moderation log there. That
-          only happens in our own server. We don&apos;t send what you do there
-          to our analytics.
+          If the streamer wants to see how busy their server is, we count
+          messages, reactions and which emoji they are, answers, files, time in
+          voice channels, and how many people join and leave. We save totals: per
+          hour, per day, per channel and per stream. In those we don&apos;t save
+          who wrote, talked or joined, or what was said. Private channels only count if the streamer chooses that, and tickets
+          never do. Totals per hour go after 90 days, the others after 24
+          months.
+        </p>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          When they turn that on, our bot also reads the messages of the 30 days
+          before once, in the same channels, and adds them to those totals. We
+          don&apos;t save the messages or who wrote them.
+        </p>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          The streamer can also choose to count per member. That is off until
+          they turn it on, and the bot then first posts a message about it in
+          their server. From then on we save, with your Discord ID and per day,
+          how many messages you send, how many reactions you give and how long
+          you talk in voice channels. We don&apos;t save in which channel, at
+          what time or what you said. We do this for the streamer, who sees a
+          list of their most active members with your Discord name and picture.
+          If they allow it, everybody in that server can see that list with
+          /leaderboard. You see your own numbers with /rank.
+        </p>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          Don&apos;t want to be counted? Use /privacy delete in that server. It
+          deletes your numbers there and stops the counting. We remember your
+          Discord ID for that server, so we know not to count you. Your numbers
+          also go after 90 days, when you leave the server, and when the
+          streamer turns the counting per member off.
+        </p>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          We don&apos;t keep a moderation log in these servers. That only
+          happens in our own server. We don&apos;t send what you do there to our
+          analytics.
         </p>
         <p className="text-muted-foreground leading-relaxed mb-4">
           Discord sends our bot the messages in every channel it can see. The bot
@@ -857,6 +888,16 @@ function NormalContent() {
             deletes them there.
           </li>
           <li>
+            How busy a streamer&apos;s Discord server is, in totals without
+            anybody&apos;s name or ID: 90 days for totals per hour, 24 months
+            for totals per day, channel, emoji and stream.
+          </li>
+          <li>
+            How active you are in a streamer&apos;s Discord server, if they
+            count per member: 90 days, or less when you leave the server, use
+            /privacy delete, or the streamer turns it off.
+          </li>
+          <li>
             A Discord server that our bot left: everything we saved about it,
             ticket files included, is deleted 30 days later, or right away if
             the streamer chooses that, deletes their account, or another account
@@ -1379,9 +1420,39 @@ function GenZContent() {
           </li>
         </ul>
         <p className="text-muted-foreground leading-relaxed mb-4">
-          we don&apos;t count ur messages or ur time in voice channels in these
-          servers, and there&apos;s no mod log of ours there. that&apos;s only
-          in our own server. what u do there doesn&apos;t go to our analytics
+          if the streamer wants to see how busy their server is, we count
+          messages, reactions and which emoji, answers, files, time in voice
+          channels, and how many people join and leave. those are totals: per
+          hour, per day, per channel and per stream. not who wrote, talked or
+          joined, and not what was said. private channels only count if the
+          streamer picks that, and tickets never do. totals per hour are gone
+          after 90 days, the others after 24 months.
+        </p>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          when they turn that on, our bot also reads the messages of the 30 days
+          before, one time, in the same channels, and adds them to those totals. we
+          don&apos;t save the messages or who wrote them.
+        </p>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          the streamer can also pick counting per member. it&apos;s off until
+          they turn it on, and the bot posts a message about it in their server
+          first. from then on we save, with ur Discord ID and per day, how many
+          messages u send, how many reactions u give and how long u talk in
+          voice. not which channel, not what time, not what u said. we do this
+          for the streamer: they see a list of their most active members with ur
+          Discord name and picture. if they allow it, everybody in that server
+          can see that list with /leaderboard. ur own numbers are in /rank.
+        </p>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          don&apos;t want that? use /privacy delete in that server. it deletes
+          ur numbers there and stops the counting. we remember ur Discord ID for
+          that server so we know not to count u. ur numbers are also gone after
+          90 days, when u leave the server, and when the streamer turns the
+          counting per member off.
+        </p>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          there&apos;s no mod log of ours in these servers, that&apos;s only in
+          our own server. what u do there doesn&apos;t go to our analytics
           either.
         </p>
         <p className="text-muted-foreground leading-relaxed mb-4">
@@ -1890,6 +1961,16 @@ function GenZContent() {
             gone after 90 days, and of a planned stream 30 days after it
             started. the messages themselves stay in Discord until somebody
             deletes them there.
+          </li>
+          <li>
+            how busy a streamer&apos;s Discord server is, in totals without
+            anybody&apos;s name or ID: 90 days for totals per hour, 24 months
+            for totals per day, channel, emoji and stream.
+          </li>
+          <li>
+            how active u are in a streamer&apos;s Discord server, if they count
+            per member: 90 days, or shorter if u leave the server, use /privacy
+            delete, or the streamer turns it off.
           </li>
           <li>
             a Discord server that our bot left: everything we saved about it,

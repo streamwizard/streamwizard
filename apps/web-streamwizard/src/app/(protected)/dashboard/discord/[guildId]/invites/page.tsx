@@ -2,13 +2,13 @@ import type { Metadata } from "next";
 import { FeatureTop } from "@/components/discord/feature-top";
 import { InviteResults } from "@/components/discord/invites/invite-results";
 import { NewInviteDialog } from "@/components/discord/invites/new-invite-dialog";
-import { RangeLinks } from "@/components/discord/invites/range-links";
 import { StartCounting } from "@/components/discord/invites/start-counting";
 import { Notice } from "@/components/discord/notice";
+import { RangeLinks } from "@/components/discord/parts/range-links";
 import { ServerOptionsProvider } from "@/components/discord/parts/server-options";
 import { DISCORD_FEATURES } from "@/lib/discord/features";
 import { hasInvites } from "@/lib/discord/invites/overview";
-import { inviteRange } from "@/lib/discord/invites/ranges";
+import { INVITE_RANGES, inviteRange } from "@/lib/discord/invites/ranges";
 import { discordServerPath } from "@/lib/discord/pages";
 import { loadInvites } from "@/server/discord/invites/load";
 import { loadServerOverview } from "@/server/discord/servers/overview";
@@ -72,7 +72,7 @@ export default async function InvitesPage({ params, searchParams }: InvitesPageP
               </h2>
               {isOn && <NewInviteDialog guildId={guildId} />}
             </div>
-            <RangeLinks path={discordServerPath(guildId, "invites")} current={range} />
+            <RangeLinks path={discordServerPath(guildId, "invites")} ranges={INVITE_RANGES} current={range} label="Joined in" />
             <InviteResults guildId={guildId} invites={invites} range={range} isOn={isOn} />
           </section>
         )}

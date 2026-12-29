@@ -109,6 +109,7 @@ const SERVER_CALLS: [string, (c: Client) => Promise<BotResult<unknown>>, string,
     { channelId: null },
     { ok: true, channelId: null, messageId: null },
   ],
+  ["read names", (c) => c.readMemberNames(GUILD, [CHANNEL]), "/member-names", { userIds: [CHANNEL] }, { members: [{ id: CHANNEL, name: "Mia", avatarUrl: "https://cdn.discordapp.com/a.webp" }] }],
   ["test the welcome", (c) => c.testWelcome(GUILD), "/welcome-test", {}, { ok: true, channelId: CHANNEL }],
   [
     "publish a ticket panel",

@@ -435,6 +435,21 @@ describe("the invite tracker in the bot", () => {
       expect(joinRows().map((row) => row.left)).toEqual([true, false]);
     });
 
+    it("also takes the numbers per member away, without any invite link", async () => {
+      begin({ invites_enabled: false, analytics_enabled: true, analytics_members_enabled: true });
+      servers.get(guildId)!.members.delete(NEWCOMER_ID);
+      functions.discord_invite_stats = () => [];
+      const kept: unknown[] = [];
+      functions.forget_departed_discord_members = (args) => {
+        kept.push(args);
+        return null;
+      };
+      countMissedLeaves(client.guilds.cache.get(guildId)!);
+      await done();
+      expect(kept).toEqual([{ p_guild_id: guildId, p_member_ids: expect.arrayContaining([OTHER_ID]) }]);
+      expect(JSON.stringify(kept)).not.toContain(NEWCOMER_ID);
+    });
+
     it("isn't asked for when nobody is counted as still here", async () => {
       const guild = twoCameIn();
       functions.discord_invite_stats = () => [{ code: "bio", source: "discord", joined: 2, still_here: 0, in_crowds: 0 }];

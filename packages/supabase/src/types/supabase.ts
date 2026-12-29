@@ -2221,6 +2221,305 @@ export type Database = {
           },
         ]
       }
+      discord_analytics_batches: {
+        Row: {
+          created_at: string
+          id: string
+        }
+        Insert: {
+          created_at?: string
+          id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+        }
+        Relationships: []
+      }
+      discord_analytics_channel_days: {
+        Row: {
+          channel_id: string
+          day: string
+          guild_id: string
+          messages: number
+          reactions: number
+          voice_seconds: number
+        }
+        Insert: {
+          channel_id: string
+          day: string
+          guild_id: string
+          messages?: number
+          reactions?: number
+          voice_seconds?: number
+        }
+        Update: {
+          channel_id?: string
+          day?: string
+          guild_id?: string
+          messages?: number
+          reactions?: number
+          voice_seconds?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "discord_analytics_channel_days_guild_id_fkey"
+            columns: ["guild_id"]
+            isOneToOne: false
+            referencedRelation: "discord_servers"
+            referencedColumns: ["guild_id"]
+          },
+        ]
+      }
+      discord_analytics_channels: {
+        Row: {
+          channel_id: string
+          counted: boolean
+          guild_id: string
+          updated_at: string
+        }
+        Insert: {
+          channel_id: string
+          counted: boolean
+          guild_id: string
+          updated_at?: string
+        }
+        Update: {
+          channel_id?: string
+          counted?: boolean
+          guild_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "discord_analytics_channels_guild_id_fkey"
+            columns: ["guild_id"]
+            isOneToOne: false
+            referencedRelation: "discord_servers"
+            referencedColumns: ["guild_id"]
+          },
+        ]
+      }
+      discord_analytics_days: {
+        Row: {
+          active_members: number | null
+          boosts: number | null
+          counted_seconds: number
+          day: string
+          files: number
+          guild_id: string
+          joins: number
+          leaves: number
+          left_early: number
+          live_messages: number
+          live_read_seconds: number
+          live_seconds: number
+          live_voice_seconds: number
+          members: number | null
+          messages: number
+          reactions: number
+          read_seconds: number
+          replies: number
+          thread_messages: number
+          voice_peak: number
+          voice_seconds: number
+        }
+        Insert: {
+          active_members?: number | null
+          boosts?: number | null
+          counted_seconds?: number
+          day: string
+          files?: number
+          guild_id: string
+          joins?: number
+          leaves?: number
+          left_early?: number
+          live_messages?: number
+          live_read_seconds?: number
+          live_seconds?: number
+          live_voice_seconds?: number
+          members?: number | null
+          messages?: number
+          reactions?: number
+          read_seconds?: number
+          replies?: number
+          thread_messages?: number
+          voice_peak?: number
+          voice_seconds?: number
+        }
+        Update: {
+          active_members?: number | null
+          boosts?: number | null
+          counted_seconds?: number
+          day?: string
+          files?: number
+          guild_id?: string
+          joins?: number
+          leaves?: number
+          left_early?: number
+          live_messages?: number
+          live_read_seconds?: number
+          live_seconds?: number
+          live_voice_seconds?: number
+          members?: number | null
+          messages?: number
+          reactions?: number
+          read_seconds?: number
+          replies?: number
+          thread_messages?: number
+          voice_peak?: number
+          voice_seconds?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "discord_analytics_days_guild_id_fkey"
+            columns: ["guild_id"]
+            isOneToOne: false
+            referencedRelation: "discord_servers"
+            referencedColumns: ["guild_id"]
+          },
+        ]
+      }
+      discord_analytics_emoji_days: {
+        Row: {
+          day: string
+          emoji: string
+          guild_id: string
+          times: number
+        }
+        Insert: {
+          day: string
+          emoji: string
+          guild_id: string
+          times?: number
+        }
+        Update: {
+          day?: string
+          emoji?: string
+          guild_id?: string
+          times?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "discord_analytics_emoji_days_guild_id_fkey"
+            columns: ["guild_id"]
+            isOneToOne: false
+            referencedRelation: "discord_servers"
+            referencedColumns: ["guild_id"]
+          },
+        ]
+      }
+      discord_analytics_history: {
+        Row: {
+          channels_total: number | null
+          done_channels: string[]
+          finished_at: string | null
+          from_at: string
+          guild_id: string
+          until_at: string
+        }
+        Insert: {
+          channels_total?: number | null
+          done_channels?: string[]
+          finished_at?: string | null
+          from_at: string
+          guild_id: string
+          until_at: string
+        }
+        Update: {
+          channels_total?: number | null
+          done_channels?: string[]
+          finished_at?: string | null
+          from_at?: string
+          guild_id?: string
+          until_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "discord_analytics_history_guild_id_fkey"
+            columns: ["guild_id"]
+            isOneToOne: true
+            referencedRelation: "discord_servers"
+            referencedColumns: ["guild_id"]
+          },
+        ]
+      }
+      discord_analytics_hours: {
+        Row: {
+          counted_seconds: number
+          guild_id: string
+          hour_at: string
+          messages: number
+          read_seconds: number
+          voice_seconds: number
+        }
+        Insert: {
+          counted_seconds?: number
+          guild_id: string
+          hour_at: string
+          messages?: number
+          read_seconds?: number
+          voice_seconds?: number
+        }
+        Update: {
+          counted_seconds?: number
+          guild_id?: string
+          hour_at?: string
+          messages?: number
+          read_seconds?: number
+          voice_seconds?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "discord_analytics_hours_guild_id_fkey"
+            columns: ["guild_id"]
+            isOneToOne: false
+            referencedRelation: "discord_servers"
+            referencedColumns: ["guild_id"]
+          },
+        ]
+      }
+      discord_analytics_streams: {
+        Row: {
+          ended_at: string
+          guild_id: string
+          joins: number
+          messages: number
+          started_at: string
+          stream_id: string
+          title: string | null
+          voice_seconds: number
+        }
+        Insert: {
+          ended_at: string
+          guild_id: string
+          joins?: number
+          messages?: number
+          started_at: string
+          stream_id: string
+          title?: string | null
+          voice_seconds?: number
+        }
+        Update: {
+          ended_at?: string
+          guild_id?: string
+          joins?: number
+          messages?: number
+          started_at?: string
+          stream_id?: string
+          title?: string | null
+          voice_seconds?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "discord_analytics_streams_guild_id_fkey"
+            columns: ["guild_id"]
+            isOneToOne: false
+            referencedRelation: "discord_servers"
+            referencedColumns: ["guild_id"]
+          },
+        ]
+      }
       discord_announcements: {
         Row: {
           channel_id: string | null
@@ -3248,6 +3547,10 @@ export type Database = {
       discord_server_settings: {
         Row: {
           alerts_enabled: boolean
+          analytics_enabled: boolean
+          analytics_leaderboard_enabled: boolean
+          analytics_members_enabled: boolean
+          analytics_time_zone: string
           clips_enabled: boolean
           created_at: string
           guild_id: string
@@ -3275,6 +3578,10 @@ export type Database = {
         }
         Insert: {
           alerts_enabled?: boolean
+          analytics_enabled?: boolean
+          analytics_leaderboard_enabled?: boolean
+          analytics_members_enabled?: boolean
+          analytics_time_zone?: string
           clips_enabled?: boolean
           created_at?: string
           guild_id: string
@@ -3302,6 +3609,10 @@ export type Database = {
         }
         Update: {
           alerts_enabled?: boolean
+          analytics_enabled?: boolean
+          analytics_leaderboard_enabled?: boolean
+          analytics_members_enabled?: boolean
+          analytics_time_zone?: string
           clips_enabled?: boolean
           created_at?: string
           guild_id?: string
@@ -8264,6 +8575,19 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      add_discord_activity: {
+        Args: { p_at: string; p_batch_id: string; p_servers: Json }
+        Returns: boolean
+      }
+      add_discord_history: {
+        Args: {
+          p_channel_id: string
+          p_guild_id: string
+          p_quarters: Json
+          p_under_id: string
+        }
+        Returns: boolean
+      }
       admin_query_stats: {
         Args: { limit_count?: number }
         Returns: {
@@ -9299,6 +9623,88 @@ export type Database = {
         Args: { p_user_id: string }
         Returns: string[]
       }
+      discord_analytics_member_groups: {
+        Args: { p_from: string; p_guild_id: string; p_to: string }
+        Returns: {
+          active_days: number
+          members: number
+        }[]
+      }
+      discord_analytics_member_rank: {
+        Args: {
+          p_from: string
+          p_guild_id: string
+          p_to: string
+          p_user_id: string
+        }
+        Returns: {
+          active_days: number
+          messages: number
+          messages_rank: number
+          reactions: number
+          voice_rank: number
+          voice_seconds: number
+        }[]
+      }
+      discord_analytics_top_channels: {
+        Args: {
+          p_before: string
+          p_from: string
+          p_guild_id: string
+          p_to: string
+        }
+        Returns: {
+          channel_id: string
+          messages: number
+          messages_before: number
+          reactions: number
+          voice_seconds: number
+          voice_seconds_before: number
+        }[]
+      }
+      discord_analytics_top_emoji: {
+        Args: {
+          p_from: string
+          p_guild_id: string
+          p_limit: number
+          p_to: string
+        }
+        Returns: {
+          emoji: string
+          times: number
+        }[]
+      }
+      discord_analytics_top_members: {
+        Args: {
+          p_from: string
+          p_guild_id: string
+          p_limit: number
+          p_to: string
+        }
+        Returns: {
+          active_days: number
+          messages: number
+          reactions: number
+          user_id: string
+          voice_seconds: number
+        }[]
+      }
+      discord_analytics_week: {
+        Args: {
+          p_from: string
+          p_guild_id: string
+          p_time_zone: string
+          p_to: string
+        }
+        Returns: {
+          counted_seconds: number
+          hour: number
+          messages: number
+          read_seconds: number
+          voice_seconds: number
+          weekday: number
+        }[]
+      }
       discord_invite_stats: {
         Args: { p_guild_id: string; p_since?: string }
         Returns: {
@@ -9368,6 +9774,10 @@ export type Database = {
       }
       finish_discord_link: {
         Args: { p_discord_user_id: string; p_email?: string; p_user_id: string }
+        Returns: undefined
+      }
+      forget_departed_discord_members: {
+        Args: { p_guild_id: string; p_member_ids: string[] }
         Returns: undefined
       }
       get_all_clips_with_folders: {
@@ -9628,6 +10038,7 @@ export type Database = {
         Returns: string
       }
       next_ticket_number: { Args: { p_guild_id: string }; Returns: number }
+      open_discord_history: { Args: { p_guild_id: string }; Returns: undefined }
       overlay_item_live_state_json: {
         Args: {
           p_scene_id: string
@@ -9707,6 +10118,10 @@ export type Database = {
       }
       purge_cron_run_history: { Args: never; Returns: undefined }
       purge_data_past_retention: { Args: { p_batch?: number }; Returns: Json }
+      purge_discord_analytics: {
+        Args: { p_batch?: number }
+        Returns: undefined
+      }
       purge_expired_workflow_runs: {
         Args: { p_limit?: number }
         Returns: number

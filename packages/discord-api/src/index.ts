@@ -55,6 +55,7 @@ export {
   type DiscordForumPostInput,
   type DiscordThread,
 } from "./channels/threads";
+export { canViewChannel } from "./roles/channel-view";
 export { readServerRoles, type ServerRoles } from "./roles/server-roles";
 export { deleteDiscordChannelMessage, editDiscordChannelMessage, sendDiscordChannelMessage } from "./messages/channel";
 export {

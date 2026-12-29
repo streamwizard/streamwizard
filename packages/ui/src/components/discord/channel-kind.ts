@@ -1,6 +1,6 @@
 import { DiscordChannelType } from "@repo/discord-api";
 
-export type ChannelKind = "text" | "announcement" | "voice" | "category";
+export type ChannelKind = "text" | "announcement" | "voice" | "forum" | "category";
 
 const CHANNEL_TYPES: Record<ChannelKind, number[]> = {
   // Plain text only: the bot resolves welcome channels as GuildText, and
@@ -9,6 +9,8 @@ const CHANNEL_TYPES: Record<ChannelKind, number[]> = {
   // Only the message builder posts here.
   announcement: [DiscordChannelType.GuildAnnouncement],
   voice: [DiscordChannelType.GuildVoice, DiscordChannelType.GuildStageVoice],
+  // The bot counts what is written there. Posting in one takes a step of its own.
+  forum: [DiscordChannelType.GuildForum, DiscordChannelType.GuildMedia],
   category: [DiscordChannelType.GuildCategory],
 };
 

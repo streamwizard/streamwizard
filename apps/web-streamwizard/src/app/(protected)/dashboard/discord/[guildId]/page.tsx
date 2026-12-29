@@ -1,20 +1,31 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { AddBotButton } from "@/components/discord/add-bot-button";
+import { Analytics, AnalyticsLoading } from "@/components/discord/analytics/analytics";
+import { StartAnalytics } from "@/components/discord/analytics/start-analytics";
 import { MissingPermissions } from "@/components/discord/missing-permissions";
-import { ModuleCard, type ModulePart, partOf } from "@/components/discord/module-card";
+import { type ModulePart, partOf } from "@/components/discord/module-card";
 import { Notice } from "@/components/discord/notice";
 import { PermissionsUnknown } from "@/components/discord/parts/permission-note";
 import { RemoveServer } from "@/components/discord/remove-server";
+import { NeedsAttention, ServerModules } from "@/components/discord/server-modules";
+import { analyticsView, type AnalyticsView } from "@/lib/discord/analytics/periods";
 import { featuresOn } from "@/lib/discord/features";
 import { DISCORD_MODULES, type DiscordModule } from "@/lib/discord/pages";
 import { SERVER_STOPS } from "@/lib/discord/stops";
+import { hasAnalytics } from "@/server/discord/analytics/load";
 import { loadServerOverview } from "@/server/discord/servers/overview";
 import { type ActiveServer, getOwnDiscordServer } from "@/server/discord/servers/page";
 import { loadRulesPart } from "@/server/discord/welcome/load";
 
 export const metadata: Metadata = { title: "Discord server" };
 
-export default async function DiscordServerPage({ params }: { params: Promise<{ guildId: string }> }) {
+interface DiscordServerPageProps {
+  params: Promise<{ guildId: string }>;
+  searchParams: Promise<{ range?: string | string[] }>;
+}
+
+export default async function DiscordServerPage({ params, searchParams }: DiscordServerPageProps) {
   const { guildId } = await params;
   const access = await getOwnDiscordServer(guildId);
   const { server } = access;
@@ -22,7 +33,7 @@ export default async function DiscordServerPage({ params }: { params: Promise<{ 
   return (
     <div className="space-y-8">
       {access.status === "active" ? (
-        <Modules access={access} />
+        <ActiveServerPage access={access} view={analyticsView((await searchParams).range)} />
       ) : (
         <>
           <Notice>
@@ -41,7 +52,7 @@ export default async function DiscordServerPage({ params }: { params: Promise<{ 
   );
 }
 
-async function Modules({ access }: { access: ActiveServer }) {
+async function ActiveServerPage({ access, view }: { access: ActiveServer; view: AnalyticsView }) {
   const guildId = access.server.guild_id;
   const [{ features, otherProblems, permissionsKnown, missesAdministrator }, rules] = await Promise.all([loadServerOverview(access), loadRulesPart(access.settings)]);
   const partsOf = ({ segment }: DiscordModule): ModulePart[] => {
@@ -50,6 +61,8 @@ async function Modules({ access }: { access: ActiveServer }) {
     // The rules have no switch: they are in Discord or they aren't. They come between hello and the role.
     return segment === "welcome" ? parts.toSpliced(1, 0, rules) : parts;
   };
+  const modules = DISCORD_MODULES.map((module) => ({ module, parts: partsOf(module) }));
+
   return (
     <>
       {!permissionsKnown && <PermissionsUnknown />}
@@ -61,14 +74,20 @@ async function Modules({ access }: { access: ActiveServer }) {
         </Notice>
       )}
       <MissingPermissions guildId={guildId} features={features} missesAdministrator={missesAdministrator} />
-      {/* By the width of this column, not of the screen: the sidebar takes its part of that. */}
-      <div className="@container">
-        <div className="grid grid-cols-1 items-start gap-4 @3xl:grid-cols-2">
-          {DISCORD_MODULES.map((module) => (
-            <ModuleCard key={module.segment} guildId={guildId} module={module} parts={partsOf(module)} />
-          ))}
-        </div>
-      </div>
+      {access.settings.analytics_enabled ? (
+        <>
+          <NeedsAttention guildId={guildId} modules={modules} />
+          <Suspense key={view.key} fallback={<AnalyticsLoading />}>
+            <Analytics access={access} view={view} />
+          </Suspense>
+          <ServerModules guildId={guildId} modules={modules} />
+        </>
+      ) : (
+        <>
+          <ServerModules guildId={guildId} modules={modules} />
+          <StartAnalytics guildId={guildId} wasOn={await hasAnalytics(guildId)} />
+        </>
+      )}
     </>
   );
 }

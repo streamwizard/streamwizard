@@ -21,7 +21,7 @@ import {
   TICKET_SELECT_MAX_OPTIONS,
   TICKET_SELECT_OPTION_MAX,
 } from "@repo/supabase/queries/tickets/config";
-import { isValidTimeZone, WORKING_DAYS, WORKING_RANGES_PER_DAY } from "@repo/supabase/queries/tickets/hours";
+import { WORKING_DAYS, WORKING_RANGES_PER_DAY } from "@repo/supabase/queries/tickets/hours";
 import { hoursProblem } from "@/lib/discord/tickets/hours";
 import {
   CLOSE_MODES,
@@ -35,7 +35,7 @@ import {
 } from "@/lib/discord/tickets/limits";
 import { OPENING_MAX } from "@/lib/discord/tickets/opening";
 import { type BotTextVariables, messageVariables, OPENING_VARIABLES, TEXT_MAX } from "@/lib/discord/tickets/texts";
-import { discordServerSchema } from "@/schemas/discord";
+import { discordServerSchema, timeZoneSchema } from "@/schemas/discord";
 
 const picked = (missing: string) => z.string(missing).regex(SNOWFLAKE_PATTERN, missing);
 const words = (what: string, max: number) => z.string().trim().min(1, `Fill in ${what}.`).max(max, `Keep ${what} under ${max + 1} characters.`);
@@ -118,7 +118,7 @@ const times = z
 export const ticketHoursSchema = discordServerSchema
   .extend({
     enabled: z.boolean(),
-    timeZone: z.string().max(64).refine(isValidTimeZone, "Pick a time zone."),
+    timeZone: timeZoneSchema,
     /** An end before the start is on the next day. */
     days: z.record(z.enum(WORKING_DAYS), z.array(times).max(WORKING_RANGES_PER_DAY, `A day can have ${WORKING_RANGES_PER_DAY} times at most.`)),
     notice: messageText("the text", "workingHoursNotice"),

@@ -198,6 +198,10 @@ export function createDiscordBotClient({ baseUrl, authorization }: DiscordBotCli
 
     testWelcome: (guildId: string) => askServer(SERVER_ROUTES.testWelcome, guildId, {}, { timeoutMs: PUBLISH_TIMEOUT_MS }),
 
+    /** For a list on a page: a page that is waiting is worth less than a list without names. */
+    readMemberNames: (guildId: string, userIds: string[]) =>
+      askServer(SERVER_ROUTES.memberNames, guildId, { userIds }, { timeoutMs: NOTE_TIMEOUT_MS }),
+
     publishTicketPanel: (guildId: string, panelId: string, body: { channelId: string }) =>
       askServer(SERVER_ROUTES.publishTicketPanel, guildId, body, { timeoutMs: PUBLISH_TIMEOUT_MS, id: panelId }),
 

@@ -11,6 +11,8 @@ import {
 
 export interface Command {
   data: SlashCommandBuilder | SlashCommandOptionsOnlyBuilder | SlashCommandSubcommandsOnlyBuilder;
+  /** The same command the way a streamer's server gets it, when that is different. */
+  dataForStreamers?: Command["data"];
   execute: (interaction: ChatInputCommandInteraction) => Promise<void> | void;
   // Implement when a command has an autocomplete-enabled option (`.setAutocomplete(true)`).
   autocomplete?: (interaction: AutocompleteInteraction) => Promise<void> | void;
