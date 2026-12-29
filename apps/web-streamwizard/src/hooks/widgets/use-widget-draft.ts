@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import type { MutableRefObject } from "react";
 import type { Widget } from "@/types/widgets";
 import { publishWidgetToLibrary } from "@/actions/widgets/widget-library";
-import { parseWidgetFields } from "@/components/widgets/editor/widget-editor-fields";
+import { parseWidgetFields } from "@/lib/widgets/widget-fields";
 import { useActionTransition } from "@/hooks/use-action-transition";
 import { useUnsavedChangesGuard } from "@/hooks/use-unsaved-changes-guard";
 import { saveWidgetDraft, storedWidget } from "@/hooks/widgets/save-widget-draft";

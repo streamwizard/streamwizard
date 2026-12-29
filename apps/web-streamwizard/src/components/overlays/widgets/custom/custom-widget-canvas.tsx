@@ -14,6 +14,7 @@ import {
   resolveWidgetTemplate,
 } from "@repo/ui/overlay";
 import type { CustomWidgetIframeHandle, WidgetFieldSchema } from "@repo/ui/overlay";
+import { readWidgetFields } from "@/lib/widgets/widget-fields";
 import { env } from "@/lib/env";
 import { applyEditorStateWrite, useEditorStateData } from "@/components/shared/demo/editor-state-data";
 
@@ -82,7 +83,7 @@ function CustomWidgetCanvasInner({ item, scene }: OverlayCanvasProps) {
       }
 
       hasBuiltRef.current = false;
-      setSource({ html, js, extra_css, fields });
+      setSource({ html, js, extra_css, fields: readWidgetFields(fields) });
     }
 
     load(widget);

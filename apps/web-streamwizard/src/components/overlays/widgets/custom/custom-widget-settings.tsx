@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { asCustomWidgetConfig } from "@repo/ui/components/overlay/types/item";
@@ -9,6 +9,7 @@ import { getWidgets, getOrCreateWidgetInstance } from "@/actions/widgets/widget-
 import { requestOrFail } from "@/lib/actions/guard-request";
 import type { Widget } from "@/types/widgets";
 import { Button } from "@repo/ui";
+import { readWidgetFields } from "@/lib/widgets/widget-fields";
 import { WidgetFieldList } from "./widget-field-input";
 import { useOverlayStore } from "@/stores/overlay-editor-store";
 import { primeWidgetCache, useWidget } from "@/lib/overlays/widget-cache";
@@ -19,6 +20,7 @@ export function CustomWidgetSettings({
 }: OverlayInspectorAppendProps) {
   const cfg = asCustomWidgetConfig(item.config);
   const widget = useWidget(cfg.widget_id);
+  const fields = useMemo(() => readWidgetFields(widget?.fields), [widget]);
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const currentUrl = `${pathname}${searchParams.toString() ? `?${searchParams.toString()}` : ""}`;
@@ -95,17 +97,17 @@ export function CustomWidgetSettings({
         </div>
       </div>
 
-      {widget && Object.keys(widget.fields).length > 0 && (
+      {widget && Object.keys(fields).length > 0 && (
         <div className="space-y-3">
           <WidgetFieldList
-            fields={widget.fields}
+            fields={fields}
             values={fieldValues}
             onChange={patchFieldValue}
           />
         </div>
       )}
 
-      {widget && Object.keys(widget.fields).length === 0 && (
+      {widget && Object.keys(fields).length === 0 && (
         <p className="text-xs text-muted-foreground">
           This widget has no configurable fields.
         </p>

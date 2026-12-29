@@ -203,7 +203,8 @@ describe("a save that doesn't go through", () => {
 
   test.each([
     ["no connection", new TypeError("Failed to fetch"), 0],
-    ["an unexpected answer", new Error("An unexpected response was received from the server."), 1],
+    ["a server that is restarting", new Error("An unexpected response was received from the server."), 0],
+    ["anything else", new Error("Something broke"), 1],
   ])("%s: says so and lets the streamer save again", async (_why, error, reports) => {
     const saving = saveOpenOverlay();
     answer.reject(error);

@@ -17,7 +17,7 @@ import {
 } from "@repo/ui";
 import { importOverlayScene } from "@/actions/overlays/transfer";
 import { widgetsInOverlayFile } from "@/lib/overlays/import-file";
-import { requestOverlay } from "@/lib/overlays/overlay-request";
+import { guardRequest } from "@/lib/actions/guard-request";
 
 /** The Import button. A file that brings widget code asks first: that code runs on the streamer's overlay. */
 export function ImportOverlay() {
@@ -29,7 +29,7 @@ export function ImportOverlay() {
 
   async function importText(text: string) {
     setIsImporting(true);
-    const result = await requestOverlay(() => importOverlayScene(text));
+    const result = await guardRequest(() => importOverlayScene(text));
     setIsImporting(false);
     if (!result) return;
     const { data, error, notes } = result;

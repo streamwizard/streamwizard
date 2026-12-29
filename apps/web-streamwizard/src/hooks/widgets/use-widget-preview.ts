@@ -11,7 +11,7 @@ import {
 } from "@repo/ui/overlay";
 import type { Widget } from "@/types/widgets";
 import { env } from "@/lib/env";
-import { parseWidgetFields, readWidgetFields } from "@/components/widgets/editor/widget-editor-fields";
+import { parseWidgetFields, readWidgetFields } from "@/lib/widgets/widget-fields";
 import type { WidgetSources } from "@/hooks/widgets/use-widget-draft";
 
 /**

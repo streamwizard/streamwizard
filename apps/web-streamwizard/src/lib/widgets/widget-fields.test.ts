@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { parseWidgetFields, readWidgetFields } from "./widget-editor-fields";
+import { parseWidgetFields, readWidgetFields } from "./widget-fields";
 
 const problem = (fields: unknown) => parseWidgetFields(JSON.stringify(fields)).problem;
 
