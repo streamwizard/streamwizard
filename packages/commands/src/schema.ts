@@ -80,7 +80,8 @@ export const CommandSchema = z
     if (command.startsWorkflow && command.enabled && !command.workflowId) problem("workflowId", "Pick the workflow it starts.");
     if (command.startsWorkflow && command.answer !== null) problem("answer", "One that starts a workflow gives no answer. Let the workflow say it.");
     if (!command.startsWorkflow && command.workflowId) problem("workflowId", "This command only gives an answer.");
-    if (command.answer === null && !command.startsWorkflow && !builtin?.answer) problem("answer", "Type what the bot says.");
+    if (builtin?.does && command.answer !== null) problem("answer", "The bot answers this one by itself.");
+    if (command.answer === null && !command.startsWorkflow && !builtin?.answer && !builtin?.does) problem("answer", "Type what the bot says.");
     const [unknown] = unknownValues(command.answer ?? "", builtin?.values ?? []);
     if (unknown) problem("answer", `"${unknown}" isn't a value the bot knows here.`);
   });
@@ -173,7 +174,7 @@ export function defaultCommand(id: BuiltinId): CommandSettings {
     onTwitch: true,
     onDiscord: builtin.startsInDiscord ?? false,
     ...whoFor("everyone"),
-    cooldown: DEFAULT_COOLDOWN,
+    cooldown: builtin.noCooldown ? { globalSeconds: 0, userSeconds: 0 } : DEFAULT_COOLDOWN,
     activeWhen: "always",
   };
 }

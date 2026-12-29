@@ -1,4 +1,5 @@
 import { Badge } from "@repo/ui";
+import { builtinOf } from "@repo/commands/builtins";
 import { defaultReply } from "@repo/workflows/catalog/discord-command";
 import { Reply, Workflow } from "lucide-react";
 import { FaDiscord } from "react-icons/fa";
@@ -15,12 +16,22 @@ type CommandExampleProps = {
   workflow: CommandWorkflow | undefined;
 };
 
+/** What the bot says by itself for the commands of the viewer queue. */
+const QUEUE_ANSWERS: Record<string, string> = {
+  "queue.join": "@Alex is in, number 5",
+  "queue.leave": "@Alex left the queue",
+  "queue.show": "Next: Anna, Ben, Chris and Dan | 14 people wait",
+};
+
 /** What chat sees, with made-up people and numbers. */
 export function CommandExample({ draft, hasDiscord, workflow }: CommandExampleProps) {
   const name = typedName(draft.name) || "command";
+  const does = builtinOf(draft.builtin)?.does;
+  // Everybody who joins or leaves in a few seconds gets one message together.
+  const isForGroup = does === "queue.join" || does === "queue.leave";
   // What a workflow says is in the workflow.
   const isQuiet = draft.startsWorkflow && !workflow?.answers;
-  const answer = (!draft.startsWorkflow && exampleOf(draft.answer, draft.builtin)) || <span className="text-muted-foreground">Your answer</span>;
+  const answer = (!draft.startsWorkflow && (QUEUE_ANSWERS[does ?? ""] ?? exampleOf(draft.answer, draft.builtin))) || <span className="text-muted-foreground">Your answer</span>;
   return (
     <ExampleSection>
         {draft.onTwitch && (
@@ -30,9 +41,11 @@ export function CommandExample({ draft, hasDiscord, workflow }: CommandExamplePr
             </p>
             {!isQuiet && (
               <div>
-                <p className="text-muted-foreground flex items-center gap-1 text-xs">
-                  <Reply className="size-3 shrink-0" aria-hidden /> Replying to Alex
-                </p>
+                {!isForGroup && (
+                  <p className="text-muted-foreground flex items-center gap-1 text-xs">
+                    <Reply className="size-3 shrink-0" aria-hidden /> Replying to Alex
+                  </p>
+                )}
                 <p>
                   <span className="font-medium">StreamWizard</span>: {answer}
                 </p>

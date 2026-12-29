@@ -8,13 +8,14 @@ const TABS = [
   { href: "/dashboard/commands", label: "Commands" },
   { href: "/dashboard/commands/timers", label: "Timers" },
   { href: "/dashboard/commands/quotes", label: "Quotes" },
+  { href: "/dashboard/commands/queue", label: "Queue" },
 ];
 
 /** What chat can do with the bot, a page for each. They share one item in the sidebar. */
 export function CommandsTabs() {
   const pathname = usePathname();
   return (
-    <nav aria-label="Commands, timers and quotes" className="flex gap-6 border-b">
+    <nav aria-label="Commands, timers, quotes and queue" className="flex gap-6 border-b">
       {TABS.map(({ href, label }) => {
         const isOpen = pathname === href;
         return (

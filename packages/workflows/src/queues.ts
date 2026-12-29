@@ -17,6 +17,8 @@ export const QUEUES = {
   maintenance: "workflow-maintenance",
   /** Messages of the streamers' timers, at a fixed pace. */
   timers: "chat-timers",
+  /** Telling chat, and the workflows, whose turn it is in a viewer queue. */
+  queueTurns: "queue-turns",
 } as const;
 
 /** A run started by a message within seconds of our own send counts one level deeper; deeper than this is skipped. */

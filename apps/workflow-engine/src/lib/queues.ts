@@ -27,7 +27,12 @@ export function createQueues(connection: ConnectionOptions) {
     // Gone when it's done: a turn that didn't go through must be able to come again.
     defaultJobOptions: { attempts: 4, backoff: { type: "exponential", delay: 5000 }, removeOnComplete: true, removeOnFail: true },
   });
-  return { events, steps, maintenance, timers };
+  const queueTurns = new Queue(QUEUES.queueTurns, {
+    connection,
+    // Kept for longer than anybody hands in the same turn, so chat hears it once.
+    defaultJobOptions: { attempts: 4, backoff: { type: "exponential", delay: 2000 }, removeOnComplete: { age: 3600 }, removeOnFail: { age: 3600 } },
+  });
+  return { events, steps, maintenance, timers, queueTurns };
 }
 
 export type EngineQueues = ReturnType<typeof createQueues>;

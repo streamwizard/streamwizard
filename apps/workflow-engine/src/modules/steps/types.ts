@@ -5,6 +5,7 @@ import type { WorkflowOverlayCommand } from "@repo/schemas/workflow-overlay";
 import type { EditCommands } from "@repo/commands/edit";
 import type { ObsCommand, ObsCommandResult } from "@repo/obs-command";
 import type { Quote, QuoteValues } from "@repo/supabase/queries/quotes/quotes";
+import type { Player } from "@repo/supabase/queries/commands/viewer-queue";
 import type { TwitchApi } from "@repo/twitch-api";
 import type { DiscordAnswerTo } from "@repo/workflows/command-answer";
 import type { ActionDef } from "@repo/workflows/catalog/types";
@@ -98,6 +99,16 @@ export type StepServices = {
   };
   /** Switches the streamer's timer with this name on or off. Its name as they wrote it, or null when there is none. */
   switchTimer(userId: string, name: string, on: boolean): Promise<string | null>;
+  /** The streamer's viewer queue. */
+  queue: {
+    /** False when it was like that already. */
+    setOpen(userId: string, open: boolean): Promise<boolean>;
+    /** Takes the next ones and tells chat. `count`: without it, how many the streamer set. The same `key` gives the same people. */
+    next(userId: string, count: number | undefined, key: string, chainDepth: number): Promise<Player[]>;
+    /** How many there were. */
+    empty(userId: string): Promise<number>;
+    waiting(userId: string): Promise<number>;
+  };
 };
 
 /** Why the database refused a state write: shown to the streamer, never retried. */

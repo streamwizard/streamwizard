@@ -79,7 +79,7 @@ describe("ready-made commands", () => {
   });
 
   /** The step a command of several words goes to. */
-  const goesTo = (id: "cmd" | "timer", text: string) => {
+  const goesTo = (id: "cmd" | "timer" | "setqueue", text: string) => {
     const { nodes, edges } = READY_MADE[id].build({ overlayItemId: null });
     const { paths } = nodes.find((node) => node.type === "flow.choose_path")!.config as { paths: WorkflowPath[] };
     const [firstWord, secondWord = "", afterSecondWord = ""] = text.split(" ");
@@ -100,5 +100,14 @@ describe("ready-made commands", () => {
     expect(resolveTemplate((config as { name: string }).name, { event })).toBe("Discord link");
     expect(resolveTemplate((config as { name: string }).name, { event: { ...event, afterSecondWord: "" } })).toBe("Discord");
     for (const text of ["", "on", "off", "Discord"]) expect({ text, to: goesTo("timer", text)?.type }).toEqual({ text, to: "command.answer" });
+  });
+
+  test("!setqueue does what its first word says, and explains itself for any other", () => {
+    expect(["open", "CLOSE now", "empty"].map((text) => goesTo("setqueue", text))).toMatchObject([
+      { type: "queue.open", config: { to: "open" } },
+      { type: "queue.open", config: { to: "close" } },
+      { type: "queue.empty" },
+    ]);
+    for (const text of ["", "clear"]) expect({ text, to: goesTo("setqueue", text)?.type }).toEqual({ text, to: "command.answer" });
   });
 });

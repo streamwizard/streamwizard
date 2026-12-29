@@ -67,6 +67,8 @@ export function describeEvent(event: NeutralEvent): string {
       return `${event.data.member.name} lost the role ${event.data.role.name}`;
     case "discord.account_linked":
       return `${event.data.member.name} linked the Twitch account ${event.data.user.name}`;
+    case "queue.turn":
+      return `Up from the queue: ${event.data.names}`;
     case "schedule.time":
       return `Scheduled: ${event.data.weekday} ${event.data.time}`;
   }

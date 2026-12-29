@@ -1,6 +1,6 @@
 import "server-only";
 
-import { BUILTIN_IDS } from "@repo/commands/builtins";
+import { BUILTIN_IDS, type BuiltinId } from "@repo/commands/builtins";
 import { type Command, commandFromRow, type CommandSettings, commandsFromRows, defaultCommand, type StartedWorkflow } from "@repo/commands/schema";
 import { type NoSlash, slashCommands } from "@repo/commands/slash";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
@@ -103,10 +103,22 @@ function readyMadeItems(ids: readonly ReadyMadeId[], commands: readonly Command[
     });
 }
 
-/** These ready-made commands, for their switches on another page. */
-export async function loadReadyMade({ supabase, user }: AuthContext, ids: readonly ReadyMadeId[]): Promise<CommandItem[]> {
+const itemOf = ({ id, workflow, ...command }: Command, noSlash?: ReadonlyMap<string, NoSlash>): CommandItem => ({ id, command, workflow, noSlash: noSlash?.get(id) ?? null, readyMade: null });
+
+/** The ready-made commands that aren't a workflow, as they are saved or as they start. Without a broken one. */
+function builtinItems(ids: readonly BuiltinId[], commands: readonly Command[], broken: readonly ChatCommandRow[], noSlash?: ReadonlyMap<string, NoSlash>): CommandItem[] {
+  return ids
+    .filter((id) => !broken.some(({ builtin }) => builtin === id))
+    .map((id) => {
+      const saved = commands.find(({ builtin }) => builtin === id);
+      return saved ? itemOf(saved, noSlash) : { id: null, command: defaultCommand(id), workflow: null, noSlash: null, readyMade: null };
+    });
+}
+
+/** These ready-made commands, for their switches on another page. `builtins`: the ones that aren't a workflow. */
+export async function loadReadyMade({ supabase, user }: AuthContext, ids: readonly ReadyMadeId[], builtins: readonly BuiltinId[] = []): Promise<CommandItem[]> {
   const { commands, broken } = readRows(await listChatCommands(supabase, user.id));
-  return readyMadeItems(ids, commands, broken);
+  return [...builtinItems(builtins, commands, broken), ...readyMadeItems(ids, commands, broken)];
 }
 
 export async function loadCommandsPage(ctx: AuthContext): Promise<CommandsPageData> {
@@ -124,19 +136,12 @@ export async function loadCommandsPage(ctx: AuthContext): Promise<CommandsPageDa
   const { commands, broken } = readRows(rows);
   const inDiscord = workflows.filter(({ platform }) => platform === "discord").map(({ name }) => name);
   const { without } = slashCommands(commands, { taken: new Set(inDiscord), room: Math.max(0, limits.max_commands - inDiscord.length) });
-  const itemOf = ({ id, workflow, ...command }: Command): CommandItem => ({ id, command, workflow, noSlash: without.get(id) ?? null, readyMade: null });
   const readyMade = readyMadeItems(READY_MADE_IDS, commands, broken, without);
   const isReadyMade = new Set(readyMade.map(({ id }) => id));
 
   return {
-    own: commands.filter(({ id, builtin }) => builtin === null && !isReadyMade.has(id)).map(itemOf),
-    defaults: [
-      ...BUILTIN_IDS.filter((id) => !broken.some(({ builtin }) => builtin === id)).map((id): CommandItem => {
-        const saved = commands.find(({ builtin }) => builtin === id);
-        return saved ? itemOf(saved) : { id: null, command: defaultCommand(id), workflow: null, noSlash: null, readyMade: null };
-      }),
-      ...readyMade,
-    ],
+    own: commands.filter(({ id, builtin }) => builtin === null && !isReadyMade.has(id)).map((command) => itemOf(command, without)),
+    defaults: [...builtinItems(BUILTIN_IDS, commands, broken, without), ...readyMade],
     broken: broken.map(({ id, names }) => ({ id, name: names[0] ?? "" })),
     workflows,
     startable,

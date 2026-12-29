@@ -83,6 +83,9 @@ export function offeredValues(builtin: CommandSettings["builtin"], values: Known
 /** An answer with example values in it, for "Looks like this". */
 export const exampleOf = (answer: string, builtin: CommandSettings["builtin"]): string => withSamples(answer, [...COMMAND_VALUES, ...(builtinOf(builtin)?.values ?? [])]);
 
+/** What is typed in a number field. */
+export const numberIn = (typed: string): number => (typed.trim() === "" ? Number.NaN : Number(typed));
+
 /** A text with the example of each of these values in it. */
 export function withSamples(text: string, values: readonly CommandValue[]): string {
   const samples = new Map(values.map(({ path, sample }) => [path, sample]));

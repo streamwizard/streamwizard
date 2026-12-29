@@ -6,6 +6,8 @@ import { stateKeysUsed } from "@repo/workflows/variables/state-paths";
 import { readStateValues } from "@repo/workflows/variables/state-values";
 import { z } from "zod";
 import { timeSince } from "@/lib/duration";
+import type { PostOutcome } from "@/lib/post-worker";
+import { contextOutsideRun } from "@/modules/steps/outside-run";
 import { announce } from "@/modules/steps/twitch/announcement";
 import { twitchFailure } from "@/modules/steps/twitch/errors";
 import { sayInChat } from "@/modules/steps/twitch/send-chat";
@@ -45,7 +47,7 @@ export type PostDeps = {
   now?: () => number;
 };
 
-export type PostOutcome = { kind: "posted" | "not_now" } | { kind: "refused"; problem: string; unexpected?: unknown };
+type TimerOutcome = PostOutcome | { kind: "refused"; problem: string; unexpected?: unknown };
 
 /** Twitch is only asked for the title and the game when the message says them. */
 async function valuesFor(message: string, turn: TimerTurn, startedAt: Date | null, { services, now = Date.now }: PostDeps): Promise<TemplateScope> {
@@ -58,26 +60,10 @@ async function valuesFor(message: string, turn: TimerTurn, startedAt: Date | nul
   };
 }
 
-function contextOf({ timerId, userId, broadcasterId, posts }: TimerTurn): StepContext {
-  return {
-    userId,
-    broadcasterId,
-    workflowId: timerId,
-    runId: timerId,
-    nodeId: "timer",
-    seq: posts,
-    tries: 0,
-    idempotencyKey: `timer:${timerId}:${posts}`,
-    test: false,
-    chainDepth: 0,
-    chatterId: null,
-    person: null,
-    eventServerId: null,
-    answerTo: null,
-  };
-}
+const contextOf = ({ timerId, userId, broadcasterId, posts }: TimerTurn): StepContext =>
+  contextOutsideRun({ userId, broadcasterId, id: timerId, what: "timer", seq: posts, chainDepth: 0 });
 
-export async function postTimer(deps: PostDeps, turn: TimerTurn, lastAttempt: boolean): Promise<PostOutcome> {
+export async function postTimer(deps: PostDeps, turn: TimerTurn, lastAttempt: boolean): Promise<TimerOutcome> {
   const now = deps.now ?? Date.now;
   if (now() - Date.parse(turn.at) > TOO_LATE_MS) return { kind: "not_now" };
   const stream = await deps.live(turn.userId);
@@ -85,7 +71,7 @@ export async function postTimer(deps: PostDeps, turn: TimerTurn, lastAttempt: bo
   const message = timer?.messages[turn.posts % timer.messages.length];
   if (!stream || !timer || message === undefined) return { kind: "not_now" };
 
-  const refused = async (problem: string, unexpected?: unknown): Promise<PostOutcome> => {
+  const refused = async (problem: string, unexpected?: unknown): Promise<TimerOutcome> => {
     await deps.note(turn.timerId, { problem: problem.slice(0, 500) });
     return { kind: "refused", problem, unexpected };
   };

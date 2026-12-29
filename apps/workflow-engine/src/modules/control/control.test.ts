@@ -22,13 +22,16 @@ describe("control feed", () => {
     const queued: { job: EventJob; jobId: string }[] = [];
     const forgotten: string[] = [];
     const cameras: string[] = [];
-    const control = createControl({ queueEvent: async (job, jobId) => void queued.push({ job, jobId }), forget: (u, w) => void forgotten.push(`${u}/${w}`), camera: (event) => void cameras.push(event.type) });
+    const turns: string[] = [];
+    const control = createControl({ queueEvent: async (job, jobId) => void queued.push({ job, jobId }), forget: (u, w) => void forgotten.push(`${u}/${w}`), camera: (event) => void cameras.push(event.type), tellTurn: async (user) => void turns.push(user) });
     await control.handle({ type: "workflow.test", userId: USER, payload: { workflowId: WF, event: twitchRaid.sample, source: "try_it" } });
     expect(queued[0]).toEqual({ job: { event: twitchRaid.sample, userId: USER, chainDepth: 0, test: true, workflowId: WF }, jobId: "evt_twitch_sample" });
     await control.handle({ type: "workflow.changed", userId: USER, payload: { workflowId: WF } });
     expect(forgotten).toEqual([`${USER}/${WF}`]);
     await control.handle({ type: "streamwizard.ingest_session_ended", userId: USER, payload: { session_id: WF } });
     expect(cameras).toEqual(["streamwizard.ingest_session_ended"]);
+    await control.handle({ type: "queue.turn", userId: USER, payload: {} });
+    expect(turns).toEqual([USER]);
     expect(queued).toHaveLength(1);
   });
 });

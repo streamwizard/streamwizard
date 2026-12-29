@@ -14,6 +14,7 @@ const GROUP_LABELS: Partial<Record<StepProvider, string>> = {
   command: "Commands",
   quote: "Quotes",
   timer: "Timers",
+  queue: "Viewer queue",
   twitch: "Twitch",
   discord: "Discord",
   // Overlay steps act on StreamWizard's own overlays; the list names the product, the category the part of it.

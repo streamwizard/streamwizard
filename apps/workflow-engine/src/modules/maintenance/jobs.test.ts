@@ -29,7 +29,7 @@ test("starting plans every job and runs the schedule tick once right away", asyn
     upsertJobScheduler: async (id: string) => void calls.push(id),
     add: async (name: string) => void calls.push(`now: ${name}`),
   } as never);
-  expect(calls).toEqual(["workflow-retention", "workflow-orphans", "workflow-plan-limits", "workflow-schedule-tick", "workflow-timer-tick", "now: schedule"]);
+  expect(calls).toEqual(["workflow-retention", "workflow-orphans", "workflow-plan-limits", "workflow-schedule-tick", "workflow-timer-tick", "workflow-queue-tick", "now: schedule"]);
 });
 
 describe("plannedTime", () => {

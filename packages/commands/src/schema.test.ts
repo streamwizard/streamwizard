@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { ChatCommandRow } from "@repo/supabase/queries/commands/chat-commands";
-import { BUILTIN_IDS } from "./builtins";
+import { BUILTIN_IDS, builtinOf } from "./builtins";
 import { findCommand, readCommand, workflowCommandName } from "./match";
 import { answerOf, commandFromRow, CommandSchema, commandToRow, defaultCommand, needsLink } from "./schema";
 import { command } from "./test-support";
@@ -62,7 +62,7 @@ test("it follows its workflow: off with it, and off when it is deleted", () => {
 test("every default command is valid as it is, off, and has its own name", () => {
   const names = BUILTIN_IDS.map((id) => {
     const settings = defaultCommand(id);
-    const hasWords = answerOf(settings) !== "";
+    const hasWords = answerOf(settings) !== "" || builtinOf(id)?.does !== undefined;
     expect({ id, ok: CommandSchema.safeParse({ ...settings, answer: hasWords ? null : "x" }).success }).toEqual({ id, ok: true });
     // Its own words only use values it has.
     if (answerOf(settings)) expect({ id, ok: CommandSchema.safeParse({ ...settings, answer: answerOf(settings) }).success }).toEqual({ id, ok: true });
@@ -70,6 +70,11 @@ test("every default command is valid as it is, off, and has its own name", () =>
     return settings.names[0];
   });
   expect(new Set(names).size).toBe(names.length);
+});
+
+test("one the bot does by itself has no text, and everybody can join right after somebody else", () => {
+  expect(problem({ names: ["join"], builtin: "join", onDiscord: false, answer: "Hi" })).toContain("by itself");
+  expect(["join", "leave", "queue"].map((id) => defaultCommand(id as "join").cooldown.globalSeconds)).toEqual([0, 0, 5]);
 });
 
 test("default commands start in Twitch chat, and only two also in Discord", () => {

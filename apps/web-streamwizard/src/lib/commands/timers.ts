@@ -1,7 +1,7 @@
 import { dueAt, TIMER_VALUES, TimerSchema } from "@repo/commands/timers";
 import type { ChatTimer, ChatTimerValues } from "@repo/supabase/queries/commands/chat-timers";
 import type { KnownValues } from "@repo/workflows/definition/saved-values";
-import { type OfferedValue, offeredChannelValues, withSamples } from "./describe";
+import { type OfferedValue, numberIn, offeredChannelValues, withSamples } from "./describe";
 
 // A timer in words, and how its window keeps what is typed.
 
@@ -44,8 +44,6 @@ export function timerDraft(timer: ChatTimerValues | null): TimerDraft {
 
 /** `messages` has the key of the message that is wrong. */
 export type TimerErrors = { name?: string; every_minutes?: string; min_chat_messages?: string; messages?: { key: number; text: string } };
-
-const numberIn = (typed: string): number => (typed.trim() === "" ? Number.NaN : Number(typed));
 
 /** The timer that was typed, or what is wrong with it: one thing per field. */
 export function fromTimerDraft({ messages, everyMinutes, minChatMessages, ...rest }: TimerDraft): { timer: ChatTimerValues; errors: null } | { timer: null; errors: TimerErrors } {

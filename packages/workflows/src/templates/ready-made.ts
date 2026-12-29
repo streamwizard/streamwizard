@@ -10,7 +10,7 @@ import type { TemplateCommand, WorkflowTemplate } from "./templates";
  * number of workflows. That is why the database knows these ids too
  * (workflows.ready_made): a new one here needs a migration.
  */
-export const READY_MADE_IDS = ["settitle", "setgame", "cmd", "uptime", "title", "game", "followage", "accountage", "quote", "addquote", "removequote", "timer"] as const;
+export const READY_MADE_IDS = ["settitle", "setgame", "cmd", "uptime", "title", "game", "followage", "accountage", "quote", "addquote", "removequote", "timer", "next", "setqueue"] as const;
 export type ReadyMadeId = (typeof READY_MADE_IDS)[number];
 
 /** `slug`: its id, and what people type. `description` is the line on the Commands page. */
@@ -51,12 +51,12 @@ function thenSayEither(first: Step, when: Condition, yes: string, no: string): W
   };
 }
 
-/** Does one step that has a way out for each outcome, and says the text of the one it takes. */
-function thenSayOutcome(first: Step, says: Record<string, string>): WorkflowDefinition {
+/** Does one step that has a way out for each outcome, and says the text of the one it takes. Null: that one says nothing. */
+function thenSayOutcome(first: Step, says: Record<string, string | null>): WorkflowDefinition {
   const outcomes = Object.keys(says);
   return {
     schemaVersion: DEFINITION_SCHEMA_VERSION,
-    nodes: [trigger, { id: "first", ...first }, ...outcomes.map((outcome) => say(outcome, says[outcome]!))],
+    nodes: [trigger, { id: "first", ...first }, ...Object.entries(says).map(([outcome, text]) => (text === null ? { id: outcome, type: "flow.end", config: {} } : say(outcome, text)))],
     edges: [
       { from: "trigger", to: "first", kind: "next" },
       ...outcomes.map((outcome): WorkflowDefinition["edges"][number] => ({ from: "first", to: outcome, kind: `path:${outcome}` })),
@@ -160,6 +160,37 @@ function switchTimers(): WorkflowDefinition {
     },
   });
   return doByFirstWord([path("on", "On"), path("off", "Off")], `How to use: ${TYPED_COMMAND} on <name> | ${TYPED_COMMAND} off <name>`);
+}
+
+/** `!setqueue open`. */
+function setQueue(): WorkflowDefinition {
+  const cmd = TYPED_COMMAND;
+  return doByFirstWord(
+    [
+      {
+        word: "open",
+        label: "Open",
+        step: { type: "queue.open", config: { to: "open" } },
+        needs: [],
+        says: { done: "The queue is open | Type !join to play along", already: "The queue is already open" },
+      },
+      {
+        word: "close",
+        label: "Close",
+        step: { type: "queue.open", config: { to: "close" } },
+        needs: [],
+        says: { done: "The queue is closed | Who waits keeps their place", already: "The queue is already closed" },
+      },
+      {
+        word: "empty",
+        label: "Empty",
+        step: { type: "queue.empty", config: {} },
+        needs: [],
+        says: { done: "The queue is empty now", nobody: "Nobody was in the queue" },
+      },
+    ],
+    `How to use: ${cmd} open | ${cmd} close | ${cmd} empty`,
+  );
 }
 
 export const READY_MADE: Record<ReadyMadeId, ReadyMade> = {
@@ -311,5 +342,24 @@ export const READY_MADE: Record<ReadyMadeId, ReadyMade> = {
     needsOverlayPlayer: false,
     command: { name: "timer", ...FOR_MODS },
     build: switchTimers,
+  },
+  next: {
+    slug: "next",
+    name: "Take the next ones",
+    description: "Lets your mods take the next ones from the queue",
+    icon: "users",
+    needsOverlayPlayer: false,
+    command: { name: "next", ...FOR_MODS },
+    // Whose turn it is, the bot says after every "next", also after the button on the Queue tab.
+    build: () => thenSayOutcome({ type: "queue.next", config: { count: "{{ event.firstWord }}" } }, { done: null, nobody: "Nobody is waiting" }),
+  },
+  setqueue: {
+    slug: "setqueue",
+    name: "Open or close the queue",
+    description: "Lets your mods open, close and empty the queue",
+    icon: "users",
+    needsOverlayPlayer: false,
+    command: { name: "setqueue", ...FOR_MODS },
+    build: setQueue,
   },
 };

@@ -29,6 +29,7 @@ export function toDraft(command: CommandSettings, workflow: StartedWorkflow | nu
 function answerFrom({ builtin: id, answer, startsWorkflow }: CommandDraft): string | null {
   if (startsWorkflow) return null;
   const builtin = builtinOf(id);
+  if (builtin?.does) return null;
   return builtin?.answer && answer.trim() === builtin.answer ? null : answer;
 }
 

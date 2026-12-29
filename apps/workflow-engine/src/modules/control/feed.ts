@@ -1,3 +1,4 @@
+import { QUEUE_TURN } from "@repo/commands/messages";
 import { z } from "zod";
 import { IngestStatsPayloadSchema } from "@repo/schemas/streamwizard-events";
 import { type ConsumerEventOf, ingestSessionEndedPayloadSchema, parseConsumerFrame } from "@repo/schemas/ws-server";
@@ -15,6 +16,7 @@ import { WORKFLOW_MESSAGE_TYPES, WorkflowChangedMessageSchema, WorkflowTestMessa
 const CONTROL_SCHEMAS = {
   [WORKFLOW_MESSAGE_TYPES.test]: WorkflowTestMessageSchema,
   [WORKFLOW_MESSAGE_TYPES.changed]: WorkflowChangedMessageSchema,
+  [QUEUE_TURN]: z.unknown(),
   // Any protocol: the camera triggers work the same for one this schema doesn't name yet.
   "streamwizard.ingest_stats": IngestStatsPayloadSchema.extend({ protocol: z.string() }),
   "streamwizard.ingest_session_ended": ingestSessionEndedPayloadSchema,

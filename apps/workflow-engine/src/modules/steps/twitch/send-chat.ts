@@ -15,8 +15,8 @@ type SentMessage = Awaited<ReturnType<TwitchApi["chat"]["sendMessage"]>>["data"]
 export const sendChatHandler = defineHandler(twitchSendChat, ({ config, ...input }) => sayInChat(input, config));
 
 /** Fills in a text and says it in the streamer's chat. */
-export async function sayInChat({ scope, ctx, services }: Omit<StepInput<unknown>, "config">, config: { message: string; sendAs: "bot" | "broadcaster" }): Promise<StepResult> {
-  const message = stepText(config.message, scope, ctx.test);
+export async function sayInChat({ scope, ctx, services }: Omit<StepInput<unknown>, "config">, config: { message: string; sendAs: "bot" | "broadcaster"; maxValueLength?: number }): Promise<StepResult> {
+  const message = stepText(config.message, scope, ctx.test, undefined, config.maxValueLength);
   if (message === "" || message === "[test] ") return { skip: "The message was empty." };
   const senderId = config.sendAs === "bot" ? STREAMWIZARD_BOT_USER_ID : ctx.broadcasterId;
   let result: SentMessage | undefined;
