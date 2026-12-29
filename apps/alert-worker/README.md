@@ -12,7 +12,7 @@ Copy `.env.example` here as `.env`, fill in Supabase and InfluxDB, then:
 bun --hot src/index.ts
 ```
 
-It answers on [localhost:8020/health](http://localhost:8020/health). On the team, with Infisical: `bun run dev`.
+It answers on [localhost:8020/health](http://localhost:8020/health): `lastPassAt` is when the last check finished and `lastPassOk` whether it worked. web-admin shows both on `/alerts`. When no check finishes for 5 minutes the answer is a 503. On the team, with Infisical: `bun run dev`.
 
 ## Settings
 

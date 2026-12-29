@@ -53,6 +53,9 @@ export const env = createEnv({
     // The alert-worker's tick length; @repo/alerting's rules derive some
     // debounces from it (default 15 when unset).
     TICK_SECONDS: z.coerce.number().int().positive().optional(),
+    // alert-worker's full /health address on the internal network. /alerts
+    // shows when it last checked the rules.
+    ALERT_WORKER_HEALTH_URL: z.url().optional(),
     DISCORD_BOT_TOKEN: z.string().min(1).optional(),
     // Discord dashboard (/discord). The pages show a "not configured" card
     // until the guild id and bot token are set. CLIENT_ID is the bot's own id,
@@ -173,6 +176,7 @@ export const env = createEnv({
     DISCORD_BOT_TOKEN: process.env.DISCORD_BOT_TOKEN,
     DISCORD_GUILD_ID: process.env.DISCORD_GUILD_ID,
     DISCORD_CLIENT_ID: process.env.DISCORD_CLIENT_ID,
+    ALERT_WORKER_HEALTH_URL: process.env.ALERT_WORKER_HEALTH_URL,
     DISCORD_BOT_INTERNAL_URL: process.env.DISCORD_BOT_INTERNAL_URL,
     DISCORD_BOT_INTERNAL_SECRET: process.env.DISCORD_BOT_INTERNAL_SECRET,
     R2_ACCOUNT_ID: process.env.R2_ACCOUNT_ID,
