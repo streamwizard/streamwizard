@@ -58,6 +58,15 @@ export function memberLeft(e: Happened): NeutralEventOf<"discord.member_left"> {
   };
 }
 
+/** `joinedAt` makes it one event for each time they are in the server, however often and wherever they agree. */
+export function rulesAgreed({ joinedAt, ...e }: Happened & { joinedAt: Date | null }): NeutralEventOf<"discord.rules_agreed"> {
+  return {
+    ...head(e, "rules", e.server.id, e.member.id, String(joinedAt?.getTime() ?? 0)),
+    type: "discord.rules_agreed",
+    data: { server: named(e.server), member: memberRef(e.member) },
+  };
+}
+
 /** `at` is Discord's own moment of the boost, so one boost is one event, however often Discord sends the member. */
 export function serverBoosted(e: Happened): NeutralEventOf<"discord.server_boosted"> {
   return {

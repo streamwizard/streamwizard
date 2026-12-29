@@ -11,7 +11,7 @@ import {
 } from "discord.js";
 import { supabase } from "@repo/supabase";
 import { getViewerLink } from "@repo/supabase/queries/discord/servers/viewers";
-import { accountLinked, memberJoined, memberLeft, serverBoosted } from "@repo/workflows/events/discord";
+import { accountLinked, memberJoined, memberLeft, rulesAgreed, serverBoosted } from "@repo/workflows/events/discord";
 import { getServerAccess, readServerAccess } from "@/modules/servers/access";
 import { handIn, inBackground, reportWorkflowError } from "./hand-in";
 import { serverMay } from "./limits";
@@ -22,6 +22,7 @@ import { workflowServer } from "./server";
 
 const JOINED = "discord.member_joined";
 const LEFT = "discord.member_left";
+const AGREED = "discord.rules_agreed";
 const BOOSTED = "discord.server_boosted";
 const LINKED = "discord.account_linked";
 /** A boost from before this isn't news: Discord sends somebody who boosts for months with every change to them. Room for a break in the connection. */
@@ -91,6 +92,25 @@ export function listenToMembers(client: Client<true>): void {
   on(GatewayDispatchEvents.GuildMemberUpdate, (data: GatewayGuildMemberUpdateDispatchData, shardId) => {
     maybeBoosted(data, known(data));
     memberChanged(data.guild_id, data, client.ws.shards.get(shardId)?.status !== Status.Ready);
+  });
+}
+
+/** Somebody agreed to the rules of a streamer's server, with our button or on Discord's own screen. Who does both, or presses again, is one event. */
+export function agreedToRules(member: GuildMember): void {
+  const { guild } = member;
+  inBackground("rules", guild.id, async () => {
+    const server = workflowServer(guild.id, await readServerAccess(guild.id));
+    if (!server || triggersIn(server, await knownTriggers(), AGREED).length === 0 || !serverMay(guild.id, AGREED)) return;
+    await handIn(
+      server,
+      rulesAgreed({
+        broadcasterId: server.broadcasterId,
+        server: { id: guild.id, name: guild.name },
+        member: knownMember(member),
+        joinedAt: member.joinedAt,
+        at: new Date(),
+      }),
+    );
   });
 }
 
