@@ -4,6 +4,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { AlertTriangle, Check, ExternalLink, Loader2, Rocket, Wifi } from "lucide-react";
 import { Button, Card, CardContent, Input, Label } from "@repo/ui";
+import { guardRequest } from "@/lib/actions/guard-request";
 import { createIngestKey } from "@/actions/irl/ingest-keys";
 import { StreamKeyField } from "@/components/irl/stream-keys/stream-key-field";
 import type { IngestStreamKey } from "@repo/supabase/queries/ingest/ingest";
@@ -83,8 +84,10 @@ export function ObsSetupStepper({
 
   const handleCreate = async () => {
     setIsPending(true);
-    const { data, error } = await createIngestKey(label);
+    const answer = await guardRequest(() => createIngestKey(label));
     setIsPending(false);
+    if (!answer) return;
+    const { data, error } = answer;
     if (error || !data) {
       toast.error(error ?? "Couldn't create that key. Try again.");
       return;

@@ -1,9 +1,11 @@
 import { toast } from "sonner";
 import { saveAllOverlayItems } from "@/actions/overlays/items";
-import { tellRequestFailed } from "@/lib/overlays/overlay-request";
+import { guardRequest } from "@/lib/actions/guard-request";
 import { clearOverlayDraft, writeOverlayDraft } from "@/lib/overlays/overlay-draft";
 import type { EditorScene } from "@/lib/overlays/scene-version";
 import { useOverlayStore } from "@/stores/overlay-editor-store";
+
+const LOST_SAVE = "We couldn't confirm the save. Your changes are still here. Check your connection, then save again.";
 
 /** Longer than the default: these say what to do next. */
 const ERROR_TOAST_MS = 10_000;
@@ -27,11 +29,19 @@ async function sendSave(): Promise<EditorScene | null> {
   if (!sent) return null;
 
   try {
-    const result = await saveAllOverlayItems(sent.id, sent.items, sent.groups ?? [], {
-      version: sent.version,
-      width: sent.width,
-      height: sent.height,
-    });
+    const result = await guardRequest(
+      () =>
+        saveAllOverlayItems(sent.id, sent.items, sent.groups ?? [], {
+          version: sent.version,
+          width: sent.width,
+          height: sent.height,
+        }),
+      LOST_SAVE,
+    );
+    if (!result) {
+      loseSave(sent);
+      return null;
+    }
     if (result.success) {
       finishSave(sent, result.data);
       return sent;
@@ -39,9 +49,6 @@ async function sendSave(): Promise<EditorScene | null> {
     if (result.unconfirmed) loseSave(sent);
     else failSave(sent);
     toast.error(result.error ?? "Couldn't save the overlay. Try again?", { duration: ERROR_TOAST_MS });
-  } catch (error) {
-    loseSave(sent);
-    tellRequestFailed(error, "We couldn't confirm the save. Your changes are still here. Check your connection, then save again.");
   } finally {
     settleDraft(sent.id);
   }

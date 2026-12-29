@@ -23,7 +23,7 @@ import {
   sendDemoEventLive,
   type DemoFireRequest,
 } from "@/components/shared/demo/demo-fire";
-import { parseWidgetFields } from "@/components/widgets/editor/widget-editor-fields";
+import { parseWidgetFields } from "@/lib/widgets/widget-fields";
 import { FieldsPanelBoundary } from "@/components/widgets/editor/fields-panel-boundary";
 import { WidgetFieldsPanel } from "@/components/widgets/editor/widget-fields-panel";
 import { WidgetConsolePanel } from "@/components/widgets/editor/widget-console-panel";

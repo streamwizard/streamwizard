@@ -62,7 +62,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
-import { requestOverlay } from "@/lib/overlays/overlay-request";
+import { guardRequest } from "@/lib/actions/guard-request";
 import { overlayUrl } from "@/lib/overlays/overlay-url";
 import { isLegacySlug } from "@repo/supabase/overlay-slug";
 import { formatDate } from "@/lib/format";
@@ -169,7 +169,7 @@ export function OverlayScenesList({
     setIsCreating(true);
 
     const effectiveTemplate = templateId;
-    const result = await requestOverlay(() =>
+    const result = await guardRequest(() =>
       effectiveTemplate === "blank"
         ? createOverlayScene({ name: newName.trim(), render_mode: renderMode })
         : createOverlayFromTemplate({
@@ -208,7 +208,7 @@ export function OverlayScenesList({
     if (!deleteScene) return;
     setIsDeleting(true);
 
-    const result = await requestOverlay(() => deleteOverlayScene(deleteScene.id));
+    const result = await guardRequest(() => deleteOverlayScene(deleteScene.id));
 
     setIsDeleting(false);
     if (!result) return;
@@ -223,7 +223,7 @@ export function OverlayScenesList({
   }
 
   async function handleExport(scene: OverlayScene) {
-    const result = await requestOverlay(() => exportOverlayScene(scene.id));
+    const result = await guardRequest(() => exportOverlayScene(scene.id));
     if (!result) return;
     const { data, error } = result;
     if (!data) {
@@ -245,7 +245,7 @@ export function OverlayScenesList({
   }
 
   async function handleDuplicate(id: string) {
-    const result = await requestOverlay(() => duplicateOverlayScene(id));
+    const result = await guardRequest(() => duplicateOverlayScene(id));
     if (!result) return;
     const { data, error } = result;
     if (data) {
@@ -266,7 +266,7 @@ export function OverlayScenesList({
     const scene = resetUrlScene;
     setIsResettingUrl(true);
 
-    const result = await requestOverlay(() => resetSceneUrl(scene.id));
+    const result = await guardRequest(() => resetSceneUrl(scene.id));
 
     setIsResettingUrl(false);
     setResetUrlScene(null);
@@ -285,7 +285,7 @@ export function OverlayScenesList({
     const next = !scene.is_favourite;
     setFavouriteOverrides((current) => ({ ...current, [scene.id]: next }));
 
-    const result = await requestOverlay(() => updateOverlayScene({ id: scene.id, is_favourite: next }));
+    const result = await guardRequest(() => updateOverlayScene({ id: scene.id, is_favourite: next }));
     if (!result || result.error) {
       setFavouriteOverrides((current) => {
         const rest = { ...current };
@@ -300,7 +300,7 @@ export function OverlayScenesList({
   }
 
   async function handleToggleActive(id: string, isActive: boolean) {
-    const result = await requestOverlay(() => updateOverlayScene({ id, is_active: isActive }));
+    const result = await guardRequest(() => updateOverlayScene({ id, is_active: isActive }));
     if (!result) return;
     if (result.error) {
       toast.error(result.error);
