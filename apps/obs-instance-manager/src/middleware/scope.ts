@@ -1,6 +1,6 @@
 import { createMiddleware } from "hono/factory";
 import type { AppVariables } from "@/types";
-import type { NodeTokenScope } from "@/services/auth/node-token";
+import type { NodeTokenScope } from "@repo/node-token/policy";
 import { debug } from "@/utils/logger";
 
 // Per-route check for node tokens (see middleware/auth.ts): the token must

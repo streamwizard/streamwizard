@@ -5,6 +5,8 @@
 ## Entry points
 
 - `@repo/node-token`: `signNodeToken()`, `verifyNodeToken()`, the scope lists and types. `BROWSER_NODE_SCOPES` is what a streamer's browser can ask web-streamwizard for: every user scope except `obs:command`.
+- `@repo/node-token/verify`: `verifyNodeToken()` alone, for the node. It imports nothing that signing needs.
+- `@repo/node-token/policy`: the scopes, the signers and what each may sign.
 - `@repo/node-token/teardown`: `destroyInstancesOnNodes()`, removes a user's instances from their nodes when the account is deleted. Pass `adminUserId` when an admin deletes someone else's account.
 - `bun packages/node-token/scripts/generate-key.ts <signer> <out-dir>`: makes one key pair, written to files and never printed.
 
@@ -66,12 +68,8 @@ Afterwards, delete the out dirs and the old private key.
 
 ## What obs-instance-manager needs
 
-A node verifies tokens with its own code. The token format, issuer and audience don't change, so steps 1 to 5 need no node release as long as the node:
+A node checks tokens with this package (`@repo/node-token/verify`), and asks for a key that names its signer: no `svc`, an unknown one, or one that may not sign the token's role and scope is refused. It fetches the public keys again when it sees a `kid` it doesn't know.
 
-- ignores members it doesn't know (`svc`) in the keys from `GET /api/obs-nodes/me`,
-- picks the key by the token's `kid` from a list of several, and
-- fetches the list again without a restart. If it doesn't, restart the node service in steps 3 and 5.
+The table is part of the node's image, so a node only gets a change when its manager is updated. A new scope or signer goes to the nodes first, then to the app that signs it.
 
-Check these three on a staging node before step 3 in production.
-
-For step 6 it needs a copy of the table in `src/policy.ts`, and must refuse a token whose key has no `svc`, an unknown `svc`, or a `svc` that may not sign the token's role and scope. If that version ships before step 5, it has to accept a key without `svc` too. A new scope or signer goes to the nodes first, then to the app that signs it.
+A node of a version from before `svc` keeps working through steps 1 to 5 as long as it ignores members it doesn't know in the keys, picks the key by the token's `kid`, and fetches the list again without a restart. If it doesn't, restart the node service in steps 3 and 5.

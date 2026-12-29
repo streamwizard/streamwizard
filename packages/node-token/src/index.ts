@@ -1,15 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { createLocalJWKSet, errors, importJWK, jwtVerify, SignJWT, type JSONWebKeySet, type JWK, type JWTPayload } from "jose";
+import { importJWK, SignJWT, type JWK, type JWTPayload } from "jose";
 import { kmsSigner, resetKmsSigner, type KmsSigner } from "@repo/service-token/kms";
-import {
-  isAdminNodeScope,
-  isNodeTokenSigner,
-  isUserNodeScope,
-  signerMay,
-  type NodeTokenRole,
-  type NodeTokenScope,
-  type NodeTokenSigner,
-} from "./policy";
+import { isNodeTokenSigner, signerMay, type NodeTokenRole, type NodeTokenScope, type NodeTokenSigner } from "./policy";
+import { NODE_TOKEN_ISSUER, NODE_TOKEN_TTL_SECONDS } from "./verify";
 
 export {
   ADMIN_NODE_SCOPES,
@@ -21,6 +14,7 @@ export {
   type NodeTokenScope,
   type UserNodeScope,
 } from "./policy";
+export { NODE_TOKEN_ISSUER, NODE_TOKEN_TTL_SECONDS, verifyNodeToken, type VerifiedNodeToken } from "./verify";
 
 // Short-lived tokens for calls to an OBS node's API (obs-instance-manager).
 //
@@ -32,9 +26,6 @@ export {
 // so a node can check a token but never mint or alter one. One key pair per
 // signer (policy.ts) per environment, the same for every node in it -- adding a
 // node needs no new env. Setup and rollout: README.md.
-
-export const NODE_TOKEN_ISSUER = "streamwizard-node-token";
-export const NODE_TOKEN_TTL_SECONDS = 60;
 
 export interface NodeTokenInput {
   nodeId: string;
@@ -108,62 +99,6 @@ function tokenPayload(input: NodeTokenInput): JWTPayload {
     exp: now + NODE_TOKEN_TTL_SECONDS,
     jti: randomUUID(),
   };
-}
-
-export interface VerifiedNodeToken {
-  userId: string;
-  scope: NodeTokenScope;
-  instanceId: string | null;
-  role: NodeTokenRole;
-  jti: string;
-  /** Unix seconds. */
-  expiresAt: number;
-}
-
-const CLOCK_TOLERANCE_SECONDS = 5;
-
-/**
- * Refuses a role and scope the key's signer may not sign. A key without `svc`
- * (made before keys named their signer) keeps the checks it always had; that
- * goes away once every key names one, see the rollout in README.md.
- */
-function assertSignerMay(jwks: JSONWebKeySet, kid: string | undefined, role: NodeTokenRole, scope: NodeTokenScope): void {
-  const matches = jwks.keys.filter((key) => kid !== undefined && key.kid === kid) as (JWK & { svc?: unknown })[];
-  const [key] = matches;
-  if (!key || matches.length > 1) throw new Error("kid must name exactly one key");
-  if (key.svc === undefined) return;
-  if (!isNodeTokenSigner(key.svc)) throw new Error("the key names an unknown signer");
-  if (!signerMay(key.svc, role, scope)) throw new Error(`${key.svc} may not sign this role and scope`);
-}
-
-/**
- * Checks a node token outside the node, for a service a node forwards it to
- * (rest-api, when a node creates an instance for the user who asked it to).
- * Same rules the node applies: our issuer, aud = that node, EdDSA, at most a
- * minute old, and a role and scope its key's signer may sign. Throws on
- * anything else.
- */
-export async function verifyNodeToken(token: string, jwks: JSONWebKeySet, nodeId: string): Promise<VerifiedNodeToken> {
-  const { payload, protectedHeader } = await jwtVerify(token, createLocalJWKSet(jwks), {
-    issuer: NODE_TOKEN_ISSUER,
-    audience: nodeId,
-    algorithms: ["EdDSA"],
-    maxTokenAge: `${NODE_TOKEN_TTL_SECONDS}s`,
-    clockTolerance: CLOCK_TOLERANCE_SECONDS,
-    requiredClaims: ["sub", "exp", "iat", "jti"],
-  });
-
-  const { sub, scope, role, iid, jti, exp } = payload;
-  if (typeof sub !== "string" || !sub) throw new errors.JWTClaimValidationFailed("missing sub", payload, "sub");
-  if (!isUserNodeScope(scope) && !isAdminNodeScope(scope)) {
-    throw new errors.JWTClaimValidationFailed("unknown scope", payload, "scope");
-  }
-  if (role !== "user" && role !== "admin") throw new errors.JWTClaimValidationFailed("unknown role", payload, "role");
-  if (iid !== undefined && typeof iid !== "string") throw new errors.JWTClaimValidationFailed("bad iid", payload, "iid");
-  if (typeof jti !== "string" || !jti) throw new errors.JWTClaimValidationFailed("missing jti", payload, "jti");
-  assertSignerMay(jwks, protectedHeader.kid, role, scope);
-
-  return { userId: sub, scope, instanceId: iid ?? null, role, jti, expiresAt: exp! };
 }
 
 /** Test-only: forget the parsed key so a test can swap NODE_TOKEN_SIGNING_JWK. */

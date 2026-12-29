@@ -33,7 +33,7 @@ export interface Node {
   // Public keys (JWKS) that verify the node tokens web-admin and
   // web-streamwizard sign for calls to this node. One set per environment,
   // shared by every node. null/absent until rest-api has NODE_TOKEN_PUBLIC_JWKS.
-  // Every key carries `svc`, the signer it belongs to (see node-token-policy.ts).
+  // Every key carries `svc`, the signer it belongs to (@repo/node-token/policy).
   node_token_jwks?: { keys: (JWK & { svc?: string })[] } | null;
   created_at: string;
 }

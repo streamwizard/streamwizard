@@ -37,6 +37,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/package.json ./
 # The shared packages it imports at runtime. A new @repo/* dependency needs a line
 # here, and its folder in the paths of .github/workflows/obs-node-images.yml.
+COPY --from=deps /app/packages/node-token ./packages/node-token
 COPY --from=deps /app/packages/obs-node-contract ./packages/obs-node-contract
 COPY --from=deps /app/apps/obs-instance-manager ./apps/obs-instance-manager
 COPY --from=selkies-web /selkies-web ./selkies-web

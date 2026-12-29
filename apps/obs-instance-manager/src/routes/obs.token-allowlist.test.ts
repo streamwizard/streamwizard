@@ -20,8 +20,6 @@ mock.module("@/services/cache/node-cache", () => ({
   getCachedNode: async () => node(),
   refreshNode: async () => node(),
 }));
-// Signer policy is not under test here; obs.node-token.test.ts uses the real one.
-mock.module("@/services/auth/node-token-policy", () => ({ signerAllows: () => true, NODE_TOKEN_POLICY: {} }));
 
 let lookups = 0;
 const unused = () => {
@@ -89,6 +87,7 @@ function sign() {
     .setProtectedHeader({ alg: "EdDSA", kid: publicJwk.kid })
     .setIssuer("streamwizard-node-token")
     .setAudience("node-a")
+    .setJti(crypto.randomUUID())
     .setSubject("user-1")
     .setIssuedAt(now)
     .setExpirationTime(now + 60)
@@ -107,7 +106,7 @@ beforeAll(async () => {
   const kp = await generateKeyPair("EdDSA", { crv: "Ed25519", extractable: true });
   privateKey = kp.privateKey;
   const jwk = await exportJWK(kp.publicKey);
-  publicJwk = { ...jwk, kid: await calculateJwkThumbprint(jwk), alg: "EdDSA" };
+  publicJwk = { ...jwk, kid: await calculateJwkThumbprint(jwk), alg: "EdDSA", svc: "rest-api" } as JWK;
 });
 
 beforeEach(() => {
