@@ -473,6 +473,100 @@ export type Database = {
           },
         ]
       }
+      chat_command_names: {
+        Row: {
+          command_id: string
+          name: string
+          user_id: string
+        }
+        Insert: {
+          command_id: string
+          name: string
+          user_id: string
+        }
+        Update: {
+          command_id?: string
+          name?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_command_names_command_id_fkey"
+            columns: ["command_id"]
+            isOneToOne: false
+            referencedRelation: "chat_commands"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      chat_commands: {
+        Row: {
+          active_when: string
+          answer: string | null
+          builtin: string | null
+          cooldown: Json
+          created_at: string
+          description: string
+          discord_who: Json
+          enabled: boolean
+          id: string
+          names: string[]
+          on_discord: boolean
+          on_twitch: boolean
+          starts_workflow: boolean
+          twitch_who: Json
+          updated_at: string
+          user_id: string
+          workflow_id: string | null
+        }
+        Insert: {
+          active_when?: string
+          answer?: string | null
+          builtin?: string | null
+          cooldown?: Json
+          created_at?: string
+          description?: string
+          discord_who?: Json
+          enabled?: boolean
+          id?: string
+          names: string[]
+          on_discord?: boolean
+          on_twitch?: boolean
+          starts_workflow?: boolean
+          twitch_who?: Json
+          updated_at?: string
+          user_id: string
+          workflow_id?: string | null
+        }
+        Update: {
+          active_when?: string
+          answer?: string | null
+          builtin?: string | null
+          cooldown?: Json
+          created_at?: string
+          description?: string
+          discord_who?: Json
+          enabled?: boolean
+          id?: string
+          names?: string[]
+          on_discord?: boolean
+          on_twitch?: boolean
+          starts_workflow?: boolean
+          twitch_who?: Json
+          updated_at?: string
+          user_id?: string
+          workflow_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_commands_workflow_fkey"
+            columns: ["workflow_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "workflows"
+            referencedColumns: ["id", "user_id"]
+          },
+        ]
+      }
       clip_folder_junction: {
         Row: {
           clip_id: string
@@ -7474,6 +7568,7 @@ export type Database = {
       }
       user_state_definitions: {
         Row: {
+          allow_negative: boolean
           key: string
           reset_grace_seconds: number
           reset_policy: string
@@ -7482,6 +7577,7 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          allow_negative?: boolean
           key: string
           reset_grace_seconds?: number
           reset_policy?: string
@@ -7490,11 +7586,30 @@ export type Database = {
           user_id: string
         }
         Update: {
+          allow_negative?: boolean
           key?: string
           reset_grace_seconds?: number
           reset_policy?: string
           reset_value?: Json
           updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      user_state_op_log: {
+        Row: {
+          created_at: string
+          op_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          op_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          op_id?: string
           user_id?: string
         }
         Relationships: []
@@ -7617,6 +7732,83 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      viewer_state_definitions: {
+        Row: {
+          allow_negative: boolean
+          created_at: string
+          default_value: Json
+          key: string
+          label: string
+          reset_grace_seconds: number
+          reset_policy: string
+          updated_at: string
+          user_id: string
+          value_type: string
+        }
+        Insert: {
+          allow_negative?: boolean
+          created_at?: string
+          default_value?: Json
+          key: string
+          label?: string
+          reset_grace_seconds?: number
+          reset_policy?: string
+          updated_at?: string
+          user_id: string
+          value_type?: string
+        }
+        Update: {
+          allow_negative?: boolean
+          created_at?: string
+          default_value?: Json
+          key?: string
+          label?: string
+          reset_grace_seconds?: number
+          reset_policy?: string
+          updated_at?: string
+          user_id?: string
+          value_type?: string
+        }
+        Relationships: []
+      }
+      viewer_states: {
+        Row: {
+          key: string
+          num_value: number | null
+          updated_at: string
+          user_id: string
+          value: Json
+          viewer_id: string
+          viewer_name: string | null
+        }
+        Insert: {
+          key: string
+          num_value?: number | null
+          updated_at?: string
+          user_id: string
+          value: Json
+          viewer_id: string
+          viewer_name?: string | null
+        }
+        Update: {
+          key?: string
+          num_value?: number | null
+          updated_at?: string
+          user_id?: string
+          value?: Json
+          viewer_id?: string
+          viewer_name?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "viewer_states_user_id_key_fkey"
+            columns: ["user_id", "key"]
+            isOneToOne: false
+            referencedRelation: "viewer_state_definitions"
+            referencedColumns: ["user_id", "key"]
+          },
+        ]
       }
       vods: {
         Row: {
@@ -7978,6 +8170,8 @@ export type Database = {
           id: string
           name: string
           off_reason: string | null
+          ready_made: string | null
+          ready_made_steps: string[] | null
           template_id: string | null
           updated_at: string
           user_id: string
@@ -7989,6 +8183,8 @@ export type Database = {
           id?: string
           name: string
           off_reason?: string | null
+          ready_made?: string | null
+          ready_made_steps?: string[] | null
           template_id?: string | null
           updated_at?: string
           user_id: string
@@ -8000,6 +8196,8 @@ export type Database = {
           id?: string
           name?: string
           off_reason?: string | null
+          ready_made?: string | null
+          ready_made_steps?: string[] | null
           template_id?: string | null
           updated_at?: string
           user_id?: string
@@ -8102,7 +8300,25 @@ export type Database = {
         Returns: Json
       }
       apply_user_state_op: {
-        Args: { p_key: string; p_op: string; p_user_id: string; p_value?: Json }
+        Args: {
+          p_key: string
+          p_op: string
+          p_op_id?: string
+          p_user_id: string
+          p_value?: Json
+        }
+        Returns: Json
+      }
+      apply_viewer_state_op: {
+        Args: {
+          p_key: string
+          p_op: string
+          p_op_id?: string
+          p_user_id: string
+          p_value?: Json
+          p_viewer_id: string
+          p_viewer_name?: string
+        }
         Returns: Json
       }
       approve_shared_workflow: {
@@ -9483,8 +9699,16 @@ export type Database = {
       purge_old_discord_ticket_transcripts: { Args: never; Returns: number }
       purge_old_plugin_sessions: { Args: never; Returns: number }
       purge_platform_event_message_text: { Args: never; Returns: number }
+      purge_stale_viewer_states: {
+        Args: { p_older_than?: string }
+        Returns: number
+      }
       purge_stream_event_text: { Args: never; Returns: number }
       purge_twitch_event_messages: { Args: never; Returns: undefined }
+      purge_user_state_op_log: {
+        Args: { p_older_than?: string }
+        Returns: number
+      }
       read_reader_comments: {
         Args: { p_content_id: string; p_page?: number }
         Returns: Json
@@ -9598,6 +9822,7 @@ export type Database = {
           p_name: string
           p_overlay_items?: string[]
           p_provider: string
+          p_ready_made?: string
           p_schema_version: number
           p_trigger_config: Json
           p_trigger_type: string
@@ -9605,6 +9830,7 @@ export type Database = {
           p_workflow_id: string
         }
         Returns: {
+          became_own: boolean
           enabled: boolean
           version: number
           workflow_id: string
@@ -9694,6 +9920,14 @@ export type Database = {
           rating_count: number
         }[]
       }
+      top_viewer_states: {
+        Args: { p_key: string; p_limit?: number; p_user_id: string }
+        Returns: {
+          value: number
+          viewer_id: string
+          viewer_name: string
+        }[]
+      }
       unlink_discord_viewer: {
         Args: { p_discord_user_id?: string; p_twitch_user_id?: string }
         Returns: boolean
@@ -9730,6 +9964,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      workflow_step_types: { Args: { p_definition: Json }; Returns: string[] }
     }
     Enums: {
       clip_sync_status: "completed" | "failed" | "syncing"

@@ -57,13 +57,22 @@ function filterOf(column: string, condition: string): Filter {
 
 const NOT_FILTERS = new Set(["select", "order", "limit", "offset", "on_conflict", "columns", "or"]);
 
-/** Rows of a server belong together, and a workflow's trigger names its workflow. */
-const belongsTo = (table: string, other: Row, row: Row): boolean => (table === "workflows" ? other.id === row.workflow_id : other.guild_id === row.guild_id);
+/** Rows of a server belong together, a workflow's trigger names its workflow, and a viewer in a server their link. */
+function belongsTo(table: string, other: Row, row: Row): boolean {
+  if (table === "workflows") return other.id === row.workflow_id;
+  if (table === "discord_viewer_links") return other.discord_user_id === row.discord_user_id;
+  return other.guild_id === row.guild_id;
+}
+
+/** A workflow with what starts it, or null when there is none. */
+const withTrigger = (workflow: Row | undefined): Row | null =>
+  workflow ? { ...workflow, workflow_triggers: rowsOf("workflow_triggers").find((trigger) => trigger.workflow_id === workflow.id) ?? null } : null;
 
 function selectRows(source: Row[], query: URLSearchParams): Row[] {
   const embeds = [...(query.get("select") ?? "").matchAll(/(\w+)!inner\(/g)].map((match) => match[1]!);
+  const named = [...(query.get("select") ?? "").matchAll(/(\w+):(\w+)\(/g)].map(([, alias, table]) => [alias!, table!] as const);
   const embedded = source
-    .map((row): Row => ({ ...row, ...Object.fromEntries(embeds.map((name) => [name, rowsOf(name).find((other) => belongsTo(name, other, row))])) }))
+    .map((row): Row => ({ ...row, ...Object.fromEntries(named.map(([alias, table]) => [alias, withTrigger(rowsOf(table).find((other) => belongsTo(table, other, row)))])), ...Object.fromEntries(embeds.map((name) => [name, rowsOf(name).find((other) => belongsTo(name, other, row))])) }))
     .filter((row) => embeds.every((name) => row[name]));
   const filters = [...query].filter(([key]) => !NOT_FILTERS.has(key)).map(([key, value]) => filterOf(key, value));
   const matched = embedded.filter((row) => filters.every((matches) => matches(row)));

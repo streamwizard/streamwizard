@@ -10,9 +10,10 @@ import { useMemo } from "react";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { StepIcon } from "@/components/workflows/step-icon";
 import { stepSummary, triggerWhenText } from "@/components/workflows/step-summary";
+import { useBuilderOptions } from "../builder-options";
 import { useBuilderStatus } from "../builder-status";
 import { removeStepWithUndo } from "../remove-step";
-import { ValueText } from "../settings/value-pill";
+import { ValueText } from "@/components/shared/fields/value-pill";
 import type { FlowNode } from "./layout";
 import { MOVE_DRAG_TYPE } from "./use-step-drop";
 import { StepOutcomeBubble, StepOutcomeMark } from "./step-outcome";
@@ -38,7 +39,8 @@ export function StepNode({ data }: NodeProps<Extract<FlowNode, { type: "step" }>
   const movable = useWorkflowBuilderStore((s) => canMoveStep(s.definition, data.nodeId));
   const { issuesByNode, missingScopeNodes, outcomes } = useBuilderStatus();
   const definition = useWorkflowBuilderStore((s) => s.definition);
-  const labels = useMemo(() => new Map(listVariables(definition).map((v) => [v.path, v.label])), [definition]);
+  const { values } = useBuilderOptions();
+  const labels = useMemo(() => new Map(listVariables(definition, values).map((v) => [v.path, v.label])), [definition, values]);
   if (!node) return null;
 
   const step = getStep(node.type);

@@ -271,6 +271,6 @@ test("an error says to try again and is reported", async () => {
   await use("vote");
   expect(bot.answers()).toEqual([DEFAULT_REPLY, TRY_AGAIN]);
   expect(queued).toEqual([]);
-  expect(bot.reported.map(({ area }) => area)).toEqual(["discord-bot commands: workflow"]);
+  expect(bot.reported.map(({ area }) => area)).toEqual(["discord-bot commands: streamer"]);
 });
 

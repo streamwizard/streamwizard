@@ -42,10 +42,11 @@ const CHAIN_WINDOW_SECONDS = 5;
  */
 export type RunBudget = "chat" | "discord" | "events";
 
-export function runBudget(eventType: NeutralEvent["type"]): RunBudget {
-  if (eventType.startsWith("discord.")) return "discord";
+export function runBudget(event: NeutralEvent): RunBudget {
+  if (event.type === "command.used") return event.data.platform === "discord" ? "discord" : "chat";
+  if (event.type.startsWith("discord.")) return "discord";
   // A message AutoMod holds was typed in chat too.
-  return eventType === "stream.chat_message" || eventType === "stream.automod_hold" ? "chat" : "events";
+  return event.type === "stream.chat_message" || event.type === "stream.automod_hold" ? "chat" : "events";
 }
 
 export function createRateLimits(store: CounterStore, now: () => number = Date.now) {
@@ -136,9 +137,9 @@ export function createRateLimits(store: CounterStore, now: () => number = Date.n
      * own cooldown doesn't use up the global one. The cooldown remembers which
      * event started it (`eventId`), so a retry of that event passes again.
      */
-    async passCooldown(workflowId: string, chatterId: string | null, cooldown: Cooldown, eventId: string): Promise<boolean> {
-      const globalKey = `wf:cd:${workflowId}:g`;
-      const userKey = chatterId && cooldown.userSeconds > 0 ? `wf:cd:${workflowId}:u:${chatterId}` : null;
+    async passCooldown(ofWhat: string, chatterId: string | null, cooldown: Cooldown, eventId: string): Promise<boolean> {
+      const globalKey = `wf:cd:${ofWhat}:g`;
+      const userKey = chatterId && cooldown.userSeconds > 0 ? `wf:cd:${ofWhat}:u:${chatterId}` : null;
       if (userKey) {
         const startedBy = await store.get(userKey);
         if (startedBy !== null && startedBy !== eventId) return false;

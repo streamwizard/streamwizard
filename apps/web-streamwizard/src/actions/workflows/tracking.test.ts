@@ -33,12 +33,14 @@ const chat = (message: string) => insertStep(definitionWithTrigger("twitch.raid"
 // Spread the real exports: bun shares module mocks across test files.
 const realCache = await import("next/cache");
 mock.module("next/cache", () => ({ ...realCache, revalidatePath: () => {}, revalidateTag: () => {} }));
+const realCommands = await import("@repo/supabase/queries/commands/chat-commands");
+mock.module("@repo/supabase/queries/commands/chat-commands", () => ({ ...realCommands, listChatCommands: async () => [] }));
 const realWorkflows = await import("@repo/supabase/queries/workflows/workflows");
 mock.module("@repo/supabase/queries/workflows/workflows", () => ({
   ...realWorkflows,
   saveWorkflowVersion: async (_client: unknown, input: { enabled: boolean | null }) => {
     if (refusal) throw refusal;
-    return { workflowId: WORKFLOW, version: 4, enabled: input.enabled ?? false };
+    return { workflowId: WORKFLOW, version: 4, enabled: input.enabled ?? false, becameOwn: false };
   },
 }));
 const realManage = await import("@repo/supabase/queries/workflows/manage");

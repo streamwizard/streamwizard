@@ -1,6 +1,6 @@
 "use client";
 
-import { missingScopesForStep, nodesMissingScopes, scopeSetsFor } from "@repo/workflows/catalog/scopes";
+import { missingScopesForNode, nodesMissingScopes, scopeSetsFor } from "@repo/workflows/catalog/scopes";
 import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
 import { validateDefinition } from "@repo/workflows/definition/validate";
 import type { WorkflowRunMessage } from "@repo/workflows/messages";
@@ -27,8 +27,10 @@ import { followTestRun, NO_TEST_RUN, nextTestRun } from "@/lib/workflows/try-it-
 import { type SavedIssues, stepIssues, withSavedIssues } from "@/lib/workflows/step-issues";
 import { tryItAsks, tryItProblem } from "@/lib/workflows/try-it-plan";
 import { StepDetailsDialog } from "./step-details/step-details-dialog";
+import { unsavedCommands } from "@/lib/workflows/command-edits";
 import { TestConfirm } from "../test-confirm";
 import { LostStepsDialog } from "./lost-steps-dialog";
+import { OwnWorkflowDialog } from "./own-workflow-dialog";
 import { ChangedElsewhereDialog } from "./changed-elsewhere-dialog";
 import { listOverCanvas, useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { type BuilderOptions, BuilderOptionsContext } from "./builder-options";
@@ -38,6 +40,7 @@ import { type BuilderStatus, BuilderStatusContext } from "./builder-status";
 import { WorkflowCanvas } from "./canvas/workflow-canvas";
 import { SettingsPanel } from "./settings/settings-panel";
 import { removeStepWithUndo } from "./remove-step";
+import { saveCommands } from "./save-commands";
 import { StepsPanel } from "./steps-panel";
 import { isWaitingStep } from "@repo/workflows/catalog/flow";
 
@@ -95,15 +98,17 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
   }, [workflowId, load, name, definition, initialVersion, initialEnabled]);
 
   // Closing the tab, every link in the app and the browser's Back ask first while there are unsaved edits.
-  const { requestLeave, dialogProps: unsavedDialogProps } = useUnsavedChangesGuard(dirty);
-  useLeavingLinkGuard(dirty, requestLeave);
-  useBackGuard(dirty, requestLeave);
+  const hasUnsavedCommands = useWorkflowBuilderStore((s) => unsavedCommands(s).length > 0);
+  const isUnsaved = dirty || hasUnsavedCommands;
+  const { requestLeave, dialogProps: unsavedDialogProps } = useUnsavedChangesGuard(isUnsaved);
+  useLeavingLinkGuard(isUnsaved, requestLeave);
+  useBackGuard(isUnsaved, requestLeave);
 
   const validation = useMemo(() => validateDefinition(current, limits), [current, limits]);
   const missingScopeNodes = useMemo(() => new Set(nodesMissingScopes(current, grantedScopes)), [current, grantedScopes]);
   // Every permission the steps still need, for one trip to Twitch.
   const reconnect = useMemo(
-    () => scopeSetsFor(current.nodes.flatMap((node) => missingScopesForStep(node.type, grantedScopes))),
+    () => scopeSetsFor(current.nodes.flatMap((node) => missingScopesForNode(node, grantedScopes))),
     [current, grantedScopes],
   );
 
@@ -174,6 +179,8 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
    * false when that failed (the toast or the dialog says why) or a step is unfinished.
    */
   async function save(wantEnabled: boolean | null, overNewer = false): Promise<boolean> {
+    // Only its commands changed: that is no new version of the workflow.
+    if (!dirty && wantEnabled === null && options.startedBy.isSaved) return saveCommands();
     // What was sent becomes the saved baseline, not what the store holds when the save returns.
     const sent = { name: currentName, definition: current };
     const { data, error, changedElsewhere: changed } = await requestOrFail(
@@ -196,8 +203,11 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
     if ((wantEnabled ?? enabled) && !data.enabled && data.blocked !== null) {
       toast.warning(data.blocked, { description: "Saved, but it stays off until that's fixed." });
     }
+    if (data.becameOwn !== null) toast.info(data.becameOwn);
+    // After the workflow: a command only starts one that is saved with the trigger for it.
+    const commandsSaved = await saveCommands();
     router.refresh();
-    return data.issues.length === 0;
+    return commandsSaved && data.issues.length === 0;
   }
 
   const onSave = () => startTransition(async () => void (await save(null)));
@@ -217,7 +227,7 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
   const onToggle = (next: boolean) =>
     startTransition(async () => {
       // Switching on needs the edits saved. Switching off never does: it works with a half-finished step too.
-      if (dirty && next) {
+      if (isUnsaved && next) {
         await save(true);
         return;
       }
@@ -282,6 +292,7 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
             maxSteps={limits.maxSteps}
             enabled={enabled}
             busy={busy}
+            isUnsaved={isUnsaved}
             onSave={onSave}
             onToggle={onToggle}
             onTry={onTry}
@@ -334,6 +345,7 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
         <UnsavedChangesDialog {...unsavedDialogProps} />
         <ChangedElsewhereDialog open={changedElsewhere !== null} onCancel={() => setChangedElsewhere(null)} onLoadNewer={loadNewer} onSaveMine={saveMine} />
         <LostStepsDialog />
+        <OwnWorkflowDialog />
         <TestConfirm
           actions={confirming?.actions ?? null}
           savesFirst={confirming?.savesFirst ? { live: enabled } : false}

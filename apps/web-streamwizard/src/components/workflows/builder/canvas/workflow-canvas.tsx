@@ -1,13 +1,13 @@
 "use client";
 
-import { Background, Controls, ReactFlow, ReactFlowProvider, useReactFlow, useStore } from "@xyflow/react";
+import { Background, Controls, ReactFlow, type ReactFlowInstance, ReactFlowProvider, useReactFlow, useStore } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { type CSSProperties, type DragEvent, useEffect, useMemo, useRef } from "react";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { AddNode } from "./add-node";
 import { dropSlots, nearestSlot } from "./drop-slots";
 import { InsertEdge, PlainEdge } from "./insert-edge";
-import { layoutWorkflow } from "./layout";
+import { type FlowEdge, type FlowNode, layoutWorkflow } from "./layout";
 import { useBuilderStatus } from "../builder-status";
 import { StepNode } from "./step-node";
 import { showsOutcomeBubble } from "./step-outcome";
@@ -15,6 +15,10 @@ import { MOVE_DRAG_TYPE, STEP_DRAG_TYPE } from "./use-step-drop";
 
 const NODE_TYPES = { step: StepNode, add: AddNode };
 const EDGE_TYPES = { insert: InsertEdge, plain: PlainEdge };
+
+/** Smaller than this and nobody can read the cards. */
+const READABLE_ZOOM = 0.7;
+const SPACE_ABOVE = 40;
 
 /** React Flow's zoom buttons are white of their own; these are its variables, set to the app's tokens so they follow the theme. */
 const CONTROLS_STYLE = {
@@ -78,6 +82,14 @@ function Canvas() {
     if (sx < 0 || sy < 0 || sx > size.width || sy > size.height) setCenter(cx, cy, { zoom, duration: 200 });
   }, [nodes, getViewport, setCenter, size.width, size.height]);
 
+  // A workflow too big to read in one view opens at its start instead. The fit button shows all of it.
+  const openReadable = ({ getZoom, setViewport }: ReactFlowInstance<FlowNode, FlowEdge>) => {
+    const start = nodes[0];
+    if (!start || getZoom() >= READABLE_ZOOM) return;
+    const middle = start.position.x + (start.width ?? 0) / 2;
+    void setViewport({ x: size.width / 2 - middle * READABLE_ZOOM, y: SPACE_ABOVE - start.position.y * READABLE_ZOOM, zoom: READABLE_ZOOM });
+  };
+
   const slotAt = (e: DragEvent) => nearestSlot(slots, screenToFlowPosition({ x: e.clientX, y: e.clientY }));
 
   return (
@@ -127,6 +139,7 @@ function Canvas() {
         // A double-click on a card opens its details; it shouldn't zoom the canvas too.
         zoomOnDoubleClick={false}
         fitView
+        onInit={openReadable}
         fitViewOptions={{ padding: 0.2, maxZoom: 1 }}
         minZoom={0.3}
         maxZoom={1.5}

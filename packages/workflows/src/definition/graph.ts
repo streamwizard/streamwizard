@@ -27,14 +27,14 @@ const WORKED_OR_NOT: readonly StepBranch[] = [
 
 type BranchingNode = Pick<WorkflowNode, "type" | "config" | "ifFails">;
 
-/** Whether a step can fail on its own, so the streamer picks what happens then: the ones that do something outside the workflow. */
+/** Whether the streamer picks what happens when a step fails: the ones that do something outside the workflow, and don't have ways out of their own. */
 export function canFail(step: StepDef | undefined): boolean {
-  return step?.kind === "action" && step.provider !== "flow";
+  return step?.kind === "action" && step.provider !== "flow" && !step.branches;
 }
 
 /**
  * Every way out of a node, in canvas order: none for End, the step's own list
- * when it branches by its settings ("Choose a path"), Yes and No for "Only
+ * when it has one ("Choose a path", "Add a command"), Yes and No for "Only
  * if", `next` and `failed` for a step that goes another way when it doesn't
  * work, else `next`.
  */
@@ -58,6 +58,11 @@ export function isBranching(node: BranchingNode): boolean {
  */
 export function keptBranch(branches: readonly StepBranch[]): EdgeKind | undefined {
   return branches.find((branch) => branch.kind === "otherwise")?.kind ?? branches[0]?.kind;
+}
+
+/** The way on from an action that worked. */
+export function workedWay(node: BranchingNode): EdgeKind {
+  return keptBranch(branchesOf(node)) ?? "next";
 }
 
 /** Steps count toward the plan limit: every node except the trigger and End. */

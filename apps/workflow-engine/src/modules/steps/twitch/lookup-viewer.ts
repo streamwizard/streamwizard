@@ -1,4 +1,5 @@
 import { twitchLookupViewer, twitchLookupViewerByName } from "@repo/workflows/catalog/twitch-viewer";
+import { timeSince } from "@/lib/duration";
 import type { StepResult, StepServices } from "../types";
 import { defineHandler } from "../types";
 import { twitchFailure } from "./errors";
@@ -6,9 +7,10 @@ import { stepNamedPersonId, stepText } from "./text";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-function daysSince(iso: string | undefined, now: number): number {
+/** The time since then as people say it ("1 year, 3 months") and in whole days, for checks. */
+function since(iso: string | undefined, now: number): { text: string; days: number } {
   const at = iso ? Date.parse(iso) : Number.NaN;
-  return Number.isFinite(at) ? Math.max(0, Math.floor((now - at) / DAY_MS)) : 0;
+  return Number.isFinite(at) ? { text: timeSince(new Date(at), now), days: Math.max(0, Math.floor((now - at) / DAY_MS)) } : { text: "", days: 0 };
 }
 
 /** The facts "Look up a viewer" gives, for one Twitch user id. */
@@ -28,6 +30,8 @@ export async function lookUpViewer(userId: string, broadcasterId: string, servic
   }
   if (!user) return { skip: "That Twitch account doesn't exist anymore." };
   const now = Date.now();
+  const account = since(user.created_at, now);
+  const followed = since(follow?.followed_at, now);
   const subTier = tier === "3000" ? "3" : tier === "2000" ? "2" : tier ? "1" : "";
   return {
     ok: true,
@@ -35,9 +39,11 @@ export async function lookUpViewer(userId: string, broadcasterId: string, servic
     outputs: {
       id: user.id,
       name: user.display_name,
-      accountAgeDays: daysSince(user.created_at, now),
+      accountAge: account.text,
+      accountAgeDays: account.days,
       follows: follow !== null,
-      followDays: follow ? daysSince(follow.followed_at, now) : 0,
+      followTime: followed.text,
+      followDays: followed.days,
       subTier,
       isSubscriber: subTier !== "",
     },

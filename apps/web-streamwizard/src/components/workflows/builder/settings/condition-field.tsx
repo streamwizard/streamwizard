@@ -12,8 +12,9 @@ import { ChoiceList } from "./choice-list";
 import { asChoice, CHOICE_OPS, choicesForOp, pickedValues } from "./condition-choices";
 import { type ConditionGroups, fromGroups, toGroups, valuesToCheck } from "./condition-groups";
 import { listText, parseList } from "./condition-list";
-import { OptionPicker } from "./option-picker";
+import { OptionPicker } from "@/components/shared/fields/option-picker";
 import { parseValue, showValue } from "./condition-value";
+import { useBuilderOptions } from "../builder-options";
 
 const YES_NO = [
   { value: "true", label: "Yes" },
@@ -106,7 +107,7 @@ function LeafRow({
         {needsValue && type === "boolean" && (
           <OptionPicker
             className="w-auto flex-1"
-            value={String(leaf.value ?? true)}
+            value={String(leaf.value ?? "")}
             options={YES_NO}
             label="Compare with"
             onChange={(next) => onChange({ ...leaf, value: next === "true" })}
@@ -163,8 +164,9 @@ function ListInput({ value, type, onChange }: { value: ConditionLeaf["value"]; t
 export function ConditionField({ value, onChange }: ConditionFieldProps) {
   const definition = useWorkflowBuilderStore((s) => s.definition);
   const selectedId = useWorkflowBuilderStore((s) => s.selectedId);
-  const variables = useMemo(() => listVariables(definition), [definition]);
-  const before = useMemo(() => valuesToCheck(definition, selectedId), [definition, selectedId]);
+  const { values } = useBuilderOptions();
+  const variables = useMemo(() => listVariables(definition, values), [definition, values]);
+  const before = useMemo(() => valuesToCheck(definition, selectedId, values), [definition, selectedId, values]);
   const groups = toGroups(value);
 
   if (!groups) {

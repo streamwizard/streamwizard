@@ -1,4 +1,5 @@
 import type { TwitchScope, TwitchScopeFeature } from "@repo/schemas/twitch-scopes";
+import { ROLE_SCOPES } from "@repo/workflows/audience/scopes";
 import type { DiscordRoleRule, RoleRuleReason } from "@repo/supabase/queries/discord/servers/role-rules";
 
 /** Everything somebody can be on Twitch that a server can give a role for, in the order of the page. */
@@ -23,8 +24,8 @@ interface TwitchRole extends Who {
 
 const FOLLOWERS: Who = { who: "followers", scopes: ["moderator:read:followers"], ask: "base" };
 const SUBS: Who = { who: "subs", scopes: ["channel:read:subscriptions"], ask: "base" };
-const VIPS: Who = { who: "VIPs", scopes: ["channel:read:vips", "channel:manage:vips"], ask: "alert_vips" };
-const MODS: Who = { who: "mods", scopes: ["moderation:read", "channel:manage:moderators"], ask: "alert_mods" };
+const VIPS: Who = { who: "VIPs", scopes: ROLE_SCOPES.vip, ask: "alert_vips" };
+const MODS: Who = { who: "mods", scopes: ROLE_SCOPES.moderator, ask: "alert_mods" };
 
 export const TWITCH_ROLES: Record<TwitchRoleSlot, TwitchRole> = {
   follower: { ...FOLLOWERS, reason: { kind: "follower" }, label: "Followers", hint: "Everybody who follows your channel." },

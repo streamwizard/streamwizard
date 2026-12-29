@@ -66,3 +66,25 @@ test("the built-in values form a scope for conditions, with the random number as
   const { global } = globalScope({ random: () => 0.369, now: () => new Date("2026-12-17T20:05:00Z") });
   expect(global).toEqual({ random_number: 37, date: "2026-12-17", time: "20:05", weekday: "Thursday" });
 });
+
+describe("channel and viewer values", () => {
+  const withValues = { ...scope, state: { deaths: 7, game: { name: "Celeste" } }, viewer: { points: 120 } };
+
+  test("read from the loaded values", () => {
+    expect(resolveTemplate("Deaths: {{ state.deaths }}, points: {{ viewer.points }}", withValues)).toBe("Deaths: 7, points: 120");
+  });
+
+  test("a value that isn't there is empty, so the fallback applies", () => {
+    expect(resolveTemplate('{{ state.goal | "no goal" }}', withValues)).toBe("no goal");
+    expect(resolveTemplate('{{ viewer.points | "0" }}', scope)).toBe("0");
+  });
+
+  test("a widget's object shows as text instead of failing the step", () => {
+    expect(resolveTemplate("{{ state.game }}", withValues)).toBe('{"name":"Celeste"}');
+  });
+
+  test("bad keys throw", () => {
+    expect(() => resolveTemplate("{{ state.Deaths }}", withValues)).toThrow(UnknownVariableError);
+    expect(() => resolveTemplate("{{ state.game.name }}", withValues)).toThrow(UnknownVariableError);
+  });
+});

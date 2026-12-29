@@ -12,6 +12,7 @@ type BuilderHeaderProps = {
   maxSteps: number;
   enabled: boolean;
   busy: boolean;
+  isUnsaved: boolean;
   onSave(): void;
   onToggle(enabled: boolean): void;
   onTry(values: TryItValues): void;
@@ -20,10 +21,9 @@ type BuilderHeaderProps = {
 };
 
 /** Name, "12 of 20 steps", the on/off switch, Try it and Save. */
-export function BuilderHeader({ stepCount, maxSteps, enabled, busy, onSave, onToggle, onTry, showHistory, onToggleHistory }: BuilderHeaderProps) {
+export function BuilderHeader({ stepCount, maxSteps, enabled, busy, isUnsaved, onSave, onToggle, onTry, showHistory, onToggleHistory }: BuilderHeaderProps) {
   const name = useWorkflowBuilderStore((s) => s.name);
   const setName = useWorkflowBuilderStore((s) => s.setName);
-  const dirty = useWorkflowBuilderStore((s) => s.dirty);
   const canUndo = useWorkflowBuilderStore((s) => s.past.length > 0);
   const undo = useWorkflowBuilderStore((s) => s.undo);
 
@@ -60,8 +60,8 @@ export function BuilderHeader({ stepCount, maxSteps, enabled, busy, onSave, onTo
           </Label>
         </div>
         <TryItButton disabled={busy} onRun={onTry} />
-        <Button type="button" disabled={busy || !dirty} onClick={onSave}>
-          {dirty ? "Save" : "Saved"}
+        <Button type="button" disabled={busy || !isUnsaved} onClick={onSave}>
+          {isUnsaved ? "Save" : "Saved"}
         </Button>
       </div>
     </header>

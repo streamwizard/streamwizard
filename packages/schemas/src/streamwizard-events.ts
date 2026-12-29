@@ -141,6 +141,20 @@ export const UserStateUpdatePayloadSchema = z.object({
   updatedAt: z.string().nullable(),
 });
 
+/**
+ * One viewer's value changed (viewer_states). Emitted by the workflow engine
+ * after the database write, into the streamer's room. `value` is the full new
+ * value; `exists: false` means the viewer has no row and reads the default.
+ */
+export const ViewerStateUpdatePayloadSchema = z.object({
+  key: z.string(),
+  viewerId: z.string(),
+  viewerName: z.string().nullable(),
+  value: z.unknown().nullable(),
+  exists: z.boolean(),
+  updatedAt: z.string().nullable(),
+});
+
 export type OverlayGeoPayload = z.infer<typeof OverlayGeoPayloadSchema>;
 export type OverlayGeoEvent = z.infer<typeof OverlayGeoEventSchema>;
 export type OverlayStatusPayload = z.infer<typeof OverlayStatusPayloadSchema>;
@@ -148,3 +162,4 @@ export type ObsInstanceLifecyclePayload = z.infer<typeof ObsInstanceLifecyclePay
 export type ObsSceneChangedPayload = z.infer<typeof ObsSceneChangedPayloadSchema>;
 export type IngestStatsPayload = z.infer<typeof IngestStatsPayloadSchema>;
 export type UserStateUpdatePayload = z.infer<typeof UserStateUpdatePayloadSchema>;
+export type ViewerStateUpdatePayload = z.infer<typeof ViewerStateUpdatePayloadSchema>;

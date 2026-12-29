@@ -2,8 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { twitchChatMessage, twitchRaid, twitchRedemption, twitchSubscribe } from "@repo/workflows/catalog/twitch";
 import { discordButtonClicked, discordCommandUsed, discordMemberJoined, discordRoleGained } from "@repo/workflows/catalog/discord-triggers";
 import type { NeutralEvent, NeutralEventOf } from "@repo/workflows/events/types";
-import { triggerMatches, usageRules } from "./match";
+import { commandCooldown, triggerMatches, usageRules } from "./match";
 import { flowSchedule } from "@repo/workflows/catalog/schedule";
+import { commandUsed } from "@repo/workflows/catalog/command";
 
 const raid = twitchRaid.sample;
 const chat = (text: string) => ({ ...twitchChatMessage.sample, data: { ...twitchChatMessage.sample.data, text } }) as NeutralEvent;
@@ -34,6 +35,15 @@ describe("triggerMatches", () => {
     expect(triggerMatches(t, chat("anything"))).toBe(true);
     expect(triggerMatches(t, chat("!hype"))).toBe(true);
     expect(usageRules(t, chat("anything"))?.who?.roles).toEqual(["everyone"]);
+  });
+
+  test("a command starts only the workflow picked in it, whatever its filter lets through", () => {
+    const used = commandUsed.sample as NeutralEventOf<"command.used">;
+    const event = { ...used, data: { ...used.data, workflowId: "w1" } };
+    const trigger = (workflow_id: string, config = {}) => ({ workflow_id, trigger_type: "command.used", config });
+    expect([triggerMatches(trigger("w1"), event), triggerMatches(trigger("w2"), event)]).toEqual([true, false]);
+    expect(triggerMatches(trigger("w1", { filter: { field: "event.platform", op: "eq", value: "discord" } }), event)).toBe(false);
+    expect(usageRules(trigger("w1"), event)).toBeNull();
   });
 
   test("a reward id must match", () => {
@@ -92,6 +102,16 @@ describe("Discord triggers", () => {
     expect(usageRules({ trigger_type: "discord.command_used", config: { ...command, cooldown: { userSeconds: 30 } } }, discordCommandUsed.sample)).toMatchObject({ who: null, cooldown: { userSeconds: 30 } });
     expect(usageRules({ trigger_type: "discord.member_joined", config: {} }, discordMemberJoined.sample)).toBeNull();
   });
+});
+
+test("a command's cooldown ends a little before the bot's, so what the bot lets through starts", () => {
+  const at = Date.parse(commandUsed.sample.occurredAt);
+  const used = (seconds: { globalSeconds: number; userSeconds: number }) =>
+    ({ ...commandUsed.sample, data: { ...commandUsed.sample.data, cooldown: { commandId: "c1", ...seconds } } }) as NeutralEvent;
+  expect(commandCooldown(used({ globalSeconds: 0, userSeconds: 43_200 }), at + 2_000)).toEqual({ commandId: "c1", cooldown: { globalSeconds: 0, userSeconds: 43_188 } });
+  expect(commandCooldown(used({ globalSeconds: 5, userSeconds: 0 }), at)).toBeNull();
+  expect(commandCooldown(commandUsed.sample, at)).toBeNull();
+  expect(commandCooldown(discordCommandUsed.sample, at)).toBeNull();
 });
 
 test("a schedule event starts only the workflow it's aimed at", () => {

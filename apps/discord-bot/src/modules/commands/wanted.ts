@@ -1,5 +1,6 @@
 import { InteractionContextType, type Client, type RESTPostAPIApplicationCommandsJSONBody } from "discord.js";
 import { FEATURES } from "@/modules/features";
+import { slashCommandsOf } from "@/modules/chat-commands/lookup";
 import type { ServerAccess } from "@/modules/servers/access";
 import { worksIn } from "@/modules/servers/feature";
 import type { AnyCommand } from "@/types/discord";
@@ -29,11 +30,11 @@ export async function wantedCommands(client: Client, guildId: string, access: Se
   }
   if (access.kind !== "active") return [...wanted.values()];
 
-  // A workflow never takes the name of one of our own commands, also not of one
+  // A command of the streamer never takes the name of one of our own, also not of one
   // this server doesn't have. Of two with the same name the first one counts:
   // Discord refuses the whole list otherwise.
   const taken = new Set(ours.map(({ data }) => data.name));
-  for (const body of await workflowCommands(guildId)) {
+  for (const body of [...(await workflowCommands(guildId)), ...(await slashCommandsOf(guildId))]) {
     const command = plainCommand(body);
     if (!taken.has(command.name) && !wanted.has(command.key)) wanted.set(command.key, command);
   }

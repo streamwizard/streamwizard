@@ -24,12 +24,14 @@ mock.module("@repo/supabase/queries/workflows/manage", () => ({
     return { definition: chat("the saved text") };
   },
 }));
+const realCommands = await import("@repo/supabase/queries/commands/chat-commands");
+mock.module("@repo/supabase/queries/commands/chat-commands", () => ({ ...realCommands, listChatCommands: async () => [] }));
 const realWorkflows = await import("@repo/supabase/queries/workflows/workflows");
 mock.module("@repo/supabase/queries/workflows/workflows", () => ({
   ...realWorkflows,
   saveWorkflowVersion: async () => {
     saves++;
-    return { workflowId: WORKFLOW, version: 2, enabled: false };
+    return { workflowId: WORKFLOW, version: 2, enabled: false, becameOwn: false };
   },
 }));
 const realUser = await import("@repo/supabase/queries/users/user");

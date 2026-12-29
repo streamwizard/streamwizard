@@ -32,7 +32,7 @@ describe("who somebody is on the other platform", () => {
     expect(await onTwitch(services)).toEqual({
       ok: true,
       message: "Looked up Raider",
-      outputs: { linked: true, id: RAIDER, name: "Raider", accountAgeDays: 100, follows: true, followDays: 10, subTier: "2", isSubscriber: true },
+      outputs: { linked: true, id: RAIDER, name: "Raider", accountAge: "3 months, 10 days", accountAgeDays: 100, follows: true, followTime: "10 days", followDays: 10, subTier: "2", isSubscriber: true },
     });
   });
 

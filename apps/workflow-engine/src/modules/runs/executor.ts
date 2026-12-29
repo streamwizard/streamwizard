@@ -4,14 +4,19 @@ import { missingScopesForStep } from "@repo/workflows/catalog/scopes";
 import { evaluateCondition, type Condition } from "@repo/workflows/conditions/evaluate";
 import { choosePath, type WorkflowPath } from "@repo/workflows/conditions/paths";
 import { pickRandomPath, type RandomPath, seededFraction } from "@repo/workflows/conditions/random-split";
-import { globalScope } from "@repo/workflows/variables/resolve";
-import { eventPerson } from "@repo/workflows/events/person";
+import { globalScope, type TemplateScope } from "@repo/workflows/variables/resolve";
+import { stateKeysUsed } from "@repo/workflows/variables/state-paths";
+import { readStateValues } from "@repo/workflows/variables/state-values";
+import { variablesUsed } from "@repo/workflows/definition/validate";
+import { testChanges } from "@repo/workflows/definition/value-update";
+import { eventChatMessage, eventPerson } from "@repo/workflows/events/person";
 import type { Json } from "@repo/supabase";
-import { branchesOf, END_STEP, findNode, nextNodeId } from "@repo/workflows/definition/graph";
+import { branchesOf, END_STEP, findNode, nextNodeId, workedWay } from "@repo/workflows/definition/graph";
 import type { CheckedDefinition } from "@/modules/definitions/checked";
 import { type EdgeKind, isEdgeKind, type WorkflowNode } from "@repo/workflows/definition/schema";
 import { workflowTimeZone } from "@repo/workflows/definition/time-zone";
 import { neededFromFailed } from "@repo/workflows/definition/usage";
+import { asTested } from "@/modules/state/tested";
 import { cutText } from "@repo/workflows/lib/text";
 import { RUN_TEXT_MAX, type WorkflowRunMessage } from "@repo/workflows/messages";
 import { MAX_RUN_JOBS, stepJobId, type StepJob, type StepOutputs } from "@repo/workflows/queues";
@@ -19,7 +24,7 @@ import type { WaitSettings } from "@repo/workflows/waits/waits";
 import type { ViewerAccount } from "@repo/supabase/queries/discord/servers/viewers";
 import type { WorkflowRunInfo } from "@repo/supabase/queries/workflows/workflows";
 import type { WorkflowRunStatus, WorkflowStepOutcome } from "@repo/supabase/queries/workflows/runs";
-import type { BoundHandler, StepOutputValues, StepResult, StepServices } from "@/modules/steps/types";
+import type { BoundHandler, StateServices, StepOutputValues, StepResult, StepServices } from "@/modules/steps/types";
 import { StepError } from "@/modules/steps/types";
 import type { RunCounts } from "@/modules/counts/counts";
 import { type FindLinkedViewer, findWaitMatch } from "@/modules/waits/match";
@@ -133,6 +138,19 @@ function historyText(text: string | null): string | null {
   return text === null ? text : cutText(text, RUN_TEXT_MAX);
 }
 
+/** The step's scope: the event, earlier outputs, and the channel and viewer values its settings use. */
+async function withStateValues(
+  node: { config: Record<string, unknown> },
+  step: StepDef,
+  job: StepJob,
+  scope: TemplateScope,
+  state: StateServices,
+): Promise<TemplateScope> {
+  const used = stateKeysUsed(variablesUsed(step, node.config));
+  if (used.channel.length === 0 && used.viewer.length === 0) return scope;
+  return { ...scope, ...(await readStateValues(state, job.userId, eventPerson(job.event)?.id ?? null, used)) };
+}
+
 export function createExecutor(deps: ExecutorDeps) {
   const now = deps.now ?? Date.now;
 
@@ -157,7 +175,7 @@ export function createExecutor(deps: ExecutorDeps) {
 
   type Decision = { branch: EdgeKind; message: string };
 
-  /** Decides once: a retry goes the same way, also when it went by the random number or the time. */
+  /** Decides once: a retry goes the same way, also when it went by a saved value, the random number or the time. */
   async function decide(job: StepJob, choose: () => Decision): Promise<Decision> {
     const kept = await deps.stepResults.get(job.runId, job.seq);
     if (kept && "ok" in kept && isEdgeKind(kept.outputs?.branch)) return { branch: kept.outputs.branch, message: kept.message ?? "" };
@@ -229,7 +247,7 @@ export function createExecutor(deps: ExecutorDeps) {
       });
     };
     const timeZone = workflowTimeZone(definition);
-    const scope = { event: job.event.data, steps: job.outputs, timeZone };
+    const eventScope: TemplateScope = { event: job.event.data, steps: job.outputs, timeZone };
 
     const otherWay = branchesOf(node).some((branch) => branch.kind === "failed");
     /** On without this one's values, the other way when it has one: the steps that need them are skipped. */
@@ -252,6 +270,19 @@ export function createExecutor(deps: ExecutorDeps) {
         : await finish(job, "failed", message);
       return unexpected === undefined ? outcome : { ...outcome, unexpected };
     };
+
+    // A test writes nothing, so its steps read what the earlier ones would have saved.
+    const services: StepServices = job.test
+      ? { ...deps.services, state: asTested(deps.services.state, testChanges(definition, node.id, eventScope, eventPerson(job.event)?.id ?? null)) }
+      : deps.services;
+    // Channel and viewer values the step uses ({{ state.deaths }}), read now so every check and text sees the latest.
+    let scope: TemplateScope;
+    try {
+      scope = await withStateValues(node, step, job, eventScope, services.state);
+    } catch (error) {
+      if (!lastAttempt) throw error;
+      return fail("Your saved values couldn't be read.", { unexpected: error });
+    }
 
     const config = step.config.safeParse(node.config);
     if (!config.success) return fail(`"${step.label}" has a setting that isn't valid anymore.`);
@@ -361,7 +392,7 @@ export function createExecutor(deps: ExecutorDeps) {
     // Not the other way: a test leaves it out, it didn't go wrong.
     if (job.test && step.kind === "action" && step.skippedInTest) {
       await log("skipped", step.skippedInTest);
-      return advance(job, nextNodeId(definition, node.id, "next"), withEmptyOutputs(job.outputs, node, step));
+      return advance(job, nextNodeId(definition, node.id, workedWay(node)), withEmptyOutputs(job.outputs, node, step));
     }
 
     // A retry after the handler already ran (the bookkeeping below failed) reuses its result.
@@ -385,11 +416,11 @@ export function createExecutor(deps: ExecutorDeps) {
             idempotencyKey: `${job.runId}:${job.seq - job.tries}`,
             test: job.test,
             chainDepth: job.chainDepth,
-            chatterId: job.event.type === "stream.chat_message" ? job.event.data.user.id : null,
-            starterId: eventPerson(job.event)?.id ?? null,
-            eventServerId: "server" in job.event.data ? job.event.data.server.id : null,
+            chatterId: eventChatMessage(job.event)?.chatterId ?? null,
+            person: eventPerson(job.event),
+            eventServerId: "server" in job.event.data ? (job.event.data.server?.id ?? null) : null,
           },
-          services: deps.services,
+          services,
         }));
       result = orGiveUp(answer, job.tries, now());
     } catch (error) {
@@ -416,7 +447,7 @@ export function createExecutor(deps: ExecutorDeps) {
     }
     await log("ok", result.message ?? step.label, undefined, result.outputs);
     const outputs = result.outputs ? { ...job.outputs, [node.id]: result.outputs } : job.outputs;
-    return advance(job, nextNodeId(definition, node.id, "next"), outputs);
+    return advance(job, nextNodeId(definition, node.id, result.way ?? "next"), outputs);
   }
 
   /** Ends the run of a job that won't be tried again. */

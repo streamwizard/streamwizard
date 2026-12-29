@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { NEUTRAL_EVENT_TYPES, NeutralEventSchema } from "../events/types";
 import { resolveTemplate } from "../variables/resolve";
 import { getStep, listSteps, missingProduct, triggersForEvent } from "./registry";
+import { visibleFields } from "./types";
 
 const all = listSteps({ includeHidden: true });
 
@@ -38,6 +39,20 @@ describe("step catalog", () => {
     expect(listSteps().some((s) => s.type === "flow.noop")).toBe(false);
     expect(getStep("flow.noop")?.kind).toBe("action");
     expect(getStep("nope.nope")).toBeUndefined();
+  });
+
+  test("one command trigger is offered, and the older ones keep working", () => {
+    const offered = listSteps({ kind: "trigger" }).map((step) => step.type);
+    expect(offered).toContain("command.used");
+    for (const older of ["twitch.chat_message", "discord.command_used"]) {
+      expect(offered).not.toContain(older);
+      expect(getStep(older)?.kind).toBe("trigger");
+    }
+    const chat = getStep("twitch.chat_message")!;
+    const shown = (config: Record<string, unknown>) => visibleFields(chat, config).map((field) => field.key);
+    expect(shown({})).toEqual(["who", "cooldown"]);
+    // Also while they type another one.
+    for (const command of ["!hype", ""]) expect(shown({ command })).toContain("command");
   });
 });
 

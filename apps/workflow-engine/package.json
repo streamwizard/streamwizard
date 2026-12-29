@@ -12,6 +12,7 @@
     "check-types": "tsc --noEmit"
   },
   "dependencies": {
+    "@repo/commands": "workspace:*",
     "@repo/discord-api": "workspace:*",
     "@repo/discord-message": "workspace:*",
     "@repo/metrics": "workspace:*",
@@ -23,6 +24,7 @@
     "@repo/supabase": "workspace:*",
     "@repo/ttl-cache": "workspace:*",
     "@repo/twitch-api": "workspace:*",
+    "@repo/user-state": "workspace:*",
     "@repo/workflows": "workspace:*",
     "@repo/ws-client": "workspace:*",
     "@sentry/bun": "^10",

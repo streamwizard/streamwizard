@@ -1,8 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useActionTransition } from "@/hooks/use-action-transition";
-import { toast } from "sonner";
+import { useCreateWorkflow } from "@/hooks/workflows/use-create-workflow";
 import { Plus } from "lucide-react";
 import {
   Button,
@@ -20,7 +18,6 @@ import { WORKFLOW_TEMPLATES } from "@repo/workflows/templates/templates";
 import { createBlankWorkflow, createWorkflowFromTemplate } from "@/actions/workflows/manage";
 import { StepIcon } from "@/components/workflows/step-icon";
 import { StepTile } from "@/components/workflows/step-tile";
-import { requestOrFail } from "@/lib/actions/guard-request";
 import { groupSteps } from "@/lib/workflows/step-sheet";
 import { browserTimeZone } from "@/lib/workflows/time-zone";
 
@@ -33,23 +30,8 @@ const TRIGGER_GROUPS = groupSteps(listSteps({ kind: "trigger" })).map(({ provide
 
 /** Ready-made recipes first, "start from scratch" last. Each makes the workflow and opens it in the builder. */
 export function NewWorkflowGallery({ atLimit, products }: { atLimit: boolean; products: readonly string[] }) {
-  const router = useRouter();
-  const [pending, startTransition] = useActionTransition();
-
-  function create(make: () => Promise<{ data: { workflowId: string } | null; error: string | null }>) {
-    startTransition(async () => {
-      const { data, error } = await requestOrFail(
-        make,
-        (error) => ({ data: null, error }),
-        "StreamWizard didn't answer. Check if the new workflow is in your list before you try again.",
-      );
-      if (error || !data) {
-        toast.error(error ?? "Couldn't make that workflow. Try again in a minute.");
-        return;
-      }
-      router.push(`/dashboard/workflows/${data.workflowId}`);
-    });
-  }
+  const { creating, create } = useCreateWorkflow();
+  const pending = creating !== null;
 
   return (
     <div className="grid gap-3 sm:grid-cols-2">
@@ -59,7 +41,7 @@ export function NewWorkflowGallery({ atLimit, products }: { atLimit: boolean; pr
             type="button"
             className="hover:bg-muted/50 flex h-full w-full items-start gap-3 rounded-xl p-4 text-left transition-colors disabled:opacity-50"
             disabled={pending || atLimit}
-            onClick={() => create(() => createWorkflowFromTemplate(template.slug, browserTimeZone()))}
+            onClick={() => create(template.slug, () => createWorkflowFromTemplate(template.slug, browserTimeZone()))}
           >
             <StepTile name={template.icon} />
             <div className="min-w-0">
@@ -93,7 +75,7 @@ export function NewWorkflowGallery({ atLimit, products }: { atLimit: boolean; pr
                       <DropdownMenuItem
                         key={trigger.type}
                         disabled={missing !== null}
-                        onSelect={() => create(() => createBlankWorkflow(trigger.type, browserTimeZone()))}
+                        onSelect={() => create(trigger.type, () => createBlankWorkflow(trigger.type, browserTimeZone()))}
                       >
                         <StepIcon name={trigger.icon} className="mr-2 h-4 w-4" />
                         {trigger.label}

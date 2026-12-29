@@ -1,3 +1,5 @@
+import { createEditCommands } from "@repo/commands/edit";
+import { COMMANDS_CHANGED } from "@repo/commands/messages";
 import { Hono } from "hono";
 import { OVERLAY_LIVE_STATE_EVENT, type OverlayLiveOp, type OverlayLiveOpResult } from "@repo/schemas/overlay-live";
 import { WORKFLOW_OVERLAY_EVENT, type WorkflowOverlayCommand } from "@repo/schemas/workflow-overlay";
@@ -13,12 +15,14 @@ import { getWorkflowPlayerSceneId } from "@repo/supabase/queries/overlays/workfl
 import { usersWithActiveSubscription } from "@repo/supabase/queries/subscriptions/subscriptions";
 import { isBroadcasterLive } from "@repo/supabase/queries/stream/live-status";
 import { getTwitchLinkByUserId } from "@repo/supabase/queries/users/user";
+import { purgeUserStateOpLog } from "@repo/supabase/queries/users/user-states";
+import { purgeStaleViewerStates } from "@repo/supabase/queries/users/viewer-states";
 import { getWorkflowTriggerForTest, listScheduleTriggers } from "@repo/supabase/queries/workflows/triggers";
 import { pruneWorkflowRevisions, switchOffWorkflowsOverLimit } from "@repo/supabase/queries/workflows/workflows";
 import { failOrphanedWorkflowRuns, finishWorkflowRun, hasNoWorkflowRunSteps, logWorkflowRunStep, purgeExpiredWorkflowRuns, startWorkflowRun } from "@repo/supabase/queries/workflows/runs";
 import { TwitchApi } from "@repo/twitch-api";
 import { TtlCache } from "@repo/ttl-cache";
-import { broadcastToUser } from "@repo/ws-client";
+import { broadcastToUser, pushToUser } from "@repo/ws-client";
 import { WORKFLOW_MESSAGE_TYPES, type WorkflowRunMessage } from "@repo/workflows/messages";
 import { type EventJob, RUN_ID_NAMESPACE } from "@repo/workflows/queues";
 import { env } from "@/lib/env";
@@ -47,6 +51,7 @@ import { createStepResults } from "@/modules/runs/step-results";
 import { createDiscordServices } from "@/modules/steps/discord/services";
 import { getHandler } from "@/modules/steps/registry";
 import type { OverlayDelivery } from "@/modules/steps/types";
+import { createStateServices } from "@/modules/state/services";
 import { executeDiscordWebhook } from "@repo/discord-api";
 
 /**
@@ -65,6 +70,7 @@ export function createApp() {
   const counts = createRunCounts();
   const twitch = (broadcasterId: string) => new TwitchApi(broadcasterId);
   const ws = { wsServerUrl: env.WS_SERVER_URL };
+  const pushCommandsChanged = pushToUser(COMMANDS_CHANGED, ws);
   const allowOverlayReport = createReportThrottle({ intervalMs: 60 * 60_000 });
 
   // Token scopes change only when the streamer reconnects Twitch.
@@ -178,6 +184,11 @@ export function createApp() {
         send: sendToOverlay,
         change: changeElement,
       },
+      state: createStateServices(supabase, env.WS_SERVER_URL),
+      // Best effort: the bot reads them again within a minute by itself.
+      editCommands: createEditCommands(supabase, (userId) => {
+        pushCommandsChanged(userId, {}).catch((error) => reportError(error, "commands.notify-changed", { userId }));
+      }),
     },
   });
 
@@ -208,6 +219,7 @@ export function createApp() {
       {
         purgeExpiredRuns: (limit) => purgeExpiredWorkflowRuns(supabase, limit),
         pruneRevisions: () => pruneWorkflowRevisions(supabase),
+        purgeState: async () => (await purgeUserStateOpLog(supabase)) + (await purgeStaleViewerStates(supabase)),
         failOrphanedRuns: () => failOrphanedWorkflowRuns(supabase),
         switchOffOverLimit: () => switchOffWorkflowsOverLimit(supabase),
         scheduleTick: (planned) =>

@@ -7,6 +7,7 @@ import type {
   ObsSceneChangedPayload,
   IngestStatsPayload,
   UserStateUpdatePayload,
+  ViewerStateUpdatePayload,
 } from "@repo/schemas/streamwizard-events";
 import type {
   ChannelUpdateEvent,
@@ -135,6 +136,9 @@ export type StreamWizardEventType =
   // socket, rest-api/web-overlay via /internal/broadcast) → user room, one
   // message per changed key, so overlays track counters without polling
   | "streamwizard.user_state"
+  // viewer_states mutation from a workflow step → user room, one message per
+  // changed viewer value, so leaderboard widgets update without polling
+  | "streamwizard.viewer_state"
   // discord-bot: something happened in a support ticket (message, claim,
   // close) → /internal/broadcast → each admin's room, so the web-admin ticket
   // pages refetch. Signal only, never message content.
@@ -145,7 +149,7 @@ export type OverlayEventType = EventSubSubscriptionType | StreamWizardEventType;
 // Both of these are zod-derived in @repo/schemas/streamwizard-events -- re-exported rather than
 // redeclared so the wire type and the validator can't drift apart. Their docs
 // live on the schemas.
-export type { ObsInstanceLifecyclePayload, IngestStatsPayload, ObsSceneChangedPayload, UserStateUpdatePayload };
+export type { ObsInstanceLifecyclePayload, IngestStatsPayload, ObsSceneChangedPayload, UserStateUpdatePayload, ViewerStateUpdatePayload };
 
 // Host NIC totals only — cpu/ram/disk deliberately stay on the InfluxDB
 // polling path; the WS carries just the network signal.
@@ -171,6 +175,7 @@ export type OverlaySocketMessage =
   | { type: "streamwizard.obs_instance_lifecycle"; payload: ObsInstanceLifecyclePayload }
   | { type: "streamwizard.obs_scene_changed"; payload: ObsSceneChangedPayload }
   | { type: "streamwizard.user_state"; payload: UserStateUpdatePayload }
+  | { type: "streamwizard.viewer_state"; payload: ViewerStateUpdatePayload }
   // Channel
   | { type: "channel.update";                                             payload: ChannelUpdateEvent }
   | { type: "channel.follow";                                             payload: ChannelFollowEvent }

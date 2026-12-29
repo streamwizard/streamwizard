@@ -40,6 +40,14 @@ const schema = z.object({
   // streamer's server starts a workflow.
   REDIS_URL: z.url({ protocol: /^rediss?$/ }).optional(),
 
+  // Chat commands ask Twitch things: the title, who follows, who is a VIP. That
+  // takes our Twitch app and the key the streamers' Twitch logins are encrypted
+  // with (@repo/twitch-api and @repo/supabase read them). Without all three
+  // there are no chat commands in Discord.
+  TWITCH_CLIENT_ID: z.string().min(1).optional(),
+  TWITCH_CLIENT_SECRET: z.string().min(1).optional(),
+  TOKEN_ENCRYPTION_KEY: z.string().min(1).optional(),
+
   // Ticket transcripts copy small images here (shared CDN bucket). Without all
   // of them transcripts still save, with attachment metadata only.
   R2_ACCOUNT_ID: z.string().min(1).optional(),

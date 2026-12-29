@@ -13,7 +13,7 @@ INSERT INTO public.user_states (user_id, key, value) VALUES
   ('50900000-0000-4000-8000-0000000007a1', 'sys.stream_id', '"stream-1"'),
   ('50900000-0000-4000-8000-0000000007a1', 'deaths', '3');
 
-SELECT ok(NOT (SELECT prosecdef FROM pg_proc WHERE oid = 'public.apply_user_state_op(uuid, text, text, jsonb)'::regprocedure),
+SELECT ok(NOT (SELECT prosecdef FROM pg_proc WHERE oid = 'public.apply_user_state_op(uuid, text, text, jsonb, text)'::regprocedure),
   'apply_user_state_op is security invoker (RLS applies to every caller)');
 
 -- Owner ------------------------------------------------------------------------

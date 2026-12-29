@@ -62,7 +62,7 @@ describe("look up a viewer", () => {
     const result = await lookupViewerHandler.run({ config: { userId: "{{ event.from.id }}" }, scope, ctx, services });
     expect(result).toMatchObject({
       ok: true,
-      outputs: { id: "67890", name: "SampleViewer", accountAgeDays: 400, follows: true, followDays: 30, subTier: "2", isSubscriber: true },
+      outputs: { id: "67890", name: "SampleViewer", accountAge: "1 year, 1 month", accountAgeDays: 400, follows: true, followTime: "1 month", followDays: 30, subTier: "2", isSubscriber: true },
     });
   });
 
@@ -73,7 +73,7 @@ describe("look up a viewer", () => {
       subscriptions: { getViewerSubscriptionTier: async () => null },
     });
     const result = await lookupViewerHandler.run({ config: { userId: "67890" }, scope, ctx, services });
-    expect(result).toMatchObject({ outputs: { follows: false, followDays: 0, subTier: "", isSubscriber: false } });
+    expect(result).toMatchObject({ outputs: { follows: false, followTime: "", followDays: 0, subTier: "", isSubscriber: false } });
   });
 
   test("a follow check that fails is tried again, not read as no", async () => {

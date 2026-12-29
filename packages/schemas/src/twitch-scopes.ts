@@ -69,6 +69,8 @@ export const TWITCH_SCOPE_SETS = {
   alert_vips: ["channel:read:vips"],
   // channel.moderator.add: the new mod alert.
   alert_mods: ["moderation:read"],
+  // Get Channel Editors: "Editors" in who can use a command or a workflow. Chat has no badge for them.
+  role_editors: ["channel:read:editors"],
   // Workflow steps that act on the channel, asked for only when a workflow
   // uses one. One set each, so a poll never asks to "moderate".
   // Create Poll.
@@ -129,6 +131,7 @@ export const TWITCH_SCOPE_FEATURE_PRODUCTS: Record<TwitchScopeFeature, string | 
   alert_bans: null,
   alert_vips: null,
   alert_mods: null,
+  role_editors: null,
   workflow_polls: null,
   workflow_predictions: null,
   workflow_timeouts: null,

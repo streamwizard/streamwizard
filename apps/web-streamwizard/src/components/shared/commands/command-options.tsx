@@ -1,0 +1,111 @@
+"use client";
+
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger, Input, Label, RadioGroup, RadioGroupItem } from "@repo/ui";
+import { builtinOf } from "@repo/commands/builtins";
+import { COMMAND_LIMITS, type CommandSettings } from "@repo/commands/schema";
+import type { Audience } from "@repo/workflows/audience/schema";
+import { type LucideIcon, MessagesSquare, Radio, Tags, TextCursorInput, Timer, UserCheck } from "lucide-react";
+import type { ReactNode } from "react";
+import { AudiencePeople } from "@/components/shared/fields/audience-people";
+import { CooldownField } from "@/components/shared/fields/cooldown-field";
+import { SharedChatSwitch } from "@/components/shared/fields/shared-chat-switch";
+import { aliasesText, cooldownText, peopleText, sharedChatText, typedName, WHEN_LABELS } from "@/lib/commands/describe";
+import type { CommandDraft, DraftErrors } from "@/lib/commands/draft";
+import { AliasesInput } from "./aliases-input";
+import { FieldError } from "./field-error";
+
+export type OptionName = "cooldown" | "aliases" | "when" | "people" | "sharedChat" | "description";
+
+/** The option to open when one of them is wrong. */
+export const optionWithError = (errors: DraftErrors): OptionName | undefined =>
+  (["aliases", "description"] as const).find((name) => errors[name]);
+
+type OptionProps = { name: OptionName; icon: LucideIcon; title: string; now: string; children: ReactNode };
+
+function Option({ name, icon: Icon, title, now, children }: OptionProps) {
+  return (
+    <AccordionItem value={name}>
+      <AccordionTrigger className="min-h-11 min-w-0 items-center gap-3 px-3 py-2 hover:no-underline">
+        <Icon className="text-muted-foreground size-4 shrink-0" aria-hidden />
+        <span className="shrink-0">{title}</span>
+        <span className="text-muted-foreground ml-auto min-w-0 truncate font-normal">{now}</span>
+      </AccordionTrigger>
+      <AccordionContent className="space-y-3 px-3 pt-1">{children}</AccordionContent>
+    </AccordionItem>
+  );
+}
+
+const Help = ({ children }: { children: ReactNode }) => <p className="text-muted-foreground text-sm">{children}</p>;
+
+type CommandOptionsProps = {
+  id: string;
+  draft: CommandDraft;
+  errors: DraftErrors;
+  hasDiscord: boolean;
+  opened: OptionName | "";
+  onOpen(name: OptionName | ""): void;
+  onChange(patch: Partial<CommandDraft>): void;
+  onUpdate(change: (now: CommandDraft) => CommandDraft): void;
+};
+
+/** What most commands do fine without. Each row says how it is now, so nobody has to open it to know. */
+export function CommandOptions({ id, draft, errors, hasDiscord, opened, onOpen, onChange, onUpdate }: CommandOptionsProps) {
+  const typed = typedName(draft.name) || "command";
+  const updateTwitchWho = (change: (now: Audience) => Audience) => onUpdate((now) => ({ ...now, twitchWho: change(now.twitchWho) }));
+  return (
+    <section className="space-y-3">
+      <h3 className="text-sm font-medium">
+        More options <span className="text-muted-foreground font-normal">(you can skip these)</span>
+      </h3>
+      <Accordion type="single" collapsible value={opened} onValueChange={(name) => onOpen(name as OptionName | "")} className="rounded-lg border">
+        <Option name="cooldown" icon={Timer} title="Cooldown" now={cooldownText(draft.cooldown)}>
+          <Help>How long the bot waits before it answers again, so nobody can spam it.</Help>
+          <CooldownField id={`${id}-cooldown`} value={draft.cooldown} onChange={(cooldown) => onChange({ cooldown })} />
+        </Option>
+        <Option name="aliases" icon={Tags} title="Aliases" now={aliasesText(draft.aliases)}>
+          <Label htmlFor={`${id}-aliases`} className="text-muted-foreground font-normal">
+            These do the same as !{typed}.
+          </Label>
+          <AliasesInput id={`${id}-aliases`} draft={draft} error={errors.aliases} onUpdate={onUpdate} />
+        </Option>
+        <Option name="when" icon={Radio} title="When it works" now={WHEN_LABELS[draft.activeWhen]}>
+          <RadioGroup aria-label="When it works" value={draft.activeWhen} onValueChange={(when) => onChange({ activeWhen: when as CommandSettings["activeWhen"] })} className="gap-0">
+            {Object.entries(WHEN_LABELS).map(([when, label]) => (
+              <Label key={when} className="min-h-11 font-normal md:min-h-8">
+                <RadioGroupItem value={when} />
+                {label}
+              </Label>
+            ))}
+          </RadioGroup>
+        </Option>
+        {draft.onTwitch && (
+          <>
+            <Option name="people" icon={UserCheck} title="Allow or block" now={peopleText(draft.twitchWho)}>
+              <Help>By their Twitch name. This goes before who you picked above.</Help>
+              <AudiencePeople audience={draft.twitchWho} onUpdate={updateTwitchWho} />
+            </Option>
+            <Option name="sharedChat" icon={MessagesSquare} title="Shared chat" now={sharedChatText(draft.twitchWho)}>
+              <SharedChatSwitch audience={draft.twitchWho} onUpdate={updateTwitchWho} />
+            </Option>
+          </>
+        )}
+        {hasDiscord && draft.onDiscord && (
+          <Option name="description" icon={TextCursorInput} title="Text in Discord's list" now={draft.description || builtinOf(draft.builtin)?.description || `The ${typed} command`}>
+            <Label htmlFor={`${id}-description`} className="text-muted-foreground font-normal">
+              Discord shows this next to /{typed} when somebody types a /.
+            </Label>
+            <Input
+              id={`${id}-description`}
+              className="h-11 md:h-9"
+              value={draft.description}
+              maxLength={COMMAND_LIMITS.description}
+              placeholder="Shows my socials"
+              onChange={(e) => onChange({ description: e.target.value })}
+            />
+            <FieldError>{errors.description}</FieldError>
+          </Option>
+        )}
+      </Accordion>
+    </section>
+  );
+}

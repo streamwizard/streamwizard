@@ -43,6 +43,15 @@ const reads: [name: string, read: Read, token: string, query: string][] = [
   ["lookupGames", (ids) => twitch.search.lookupGames(ids), "app", "/games?id=2&id=3"],
 ];
 
+test("getEditorIds asks for the whole list, and an answer without one is an error", async () => {
+  answer.data = { data: [{ user_id: "2", user_name: "Two" }, { user_id: "3", user_name: "Three" }] };
+  expect(await twitch.channels.getEditorIds()).toEqual(["2", "3"]);
+  expect(axios.getUri(sent[0]!)).toBe("https://api.twitch.tv/helix/channels/editors?broadcaster_id=1");
+  expect(sent[0]?.headers.get("Authorization")).toBe("Bearer user");
+  answer.data = {};
+  await expect(twitch.channels.getEditorIds()).rejects.toThrow("getEditorIds");
+});
+
 describe.each(reads)("%s", (name, read, token, query) => {
   test("asks for every id in one request, with the right token", async () => {
     answer.data = { data: [{ id: "row" }] };

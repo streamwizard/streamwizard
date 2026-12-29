@@ -20,7 +20,7 @@ import { createWorkflowReward } from "@/actions/workflows/rewards";
 import { TWITCH_SCOPE_COPY, TwitchConnectButton } from "@/components/shared/twitch/twitch-scope-banner";
 import { requestOrFail } from "@/lib/actions/guard-request";
 import { useBuilderOptions } from "../builder-options";
-import { OptionPicker } from "./option-picker";
+import { OptionPicker } from "@/components/shared/fields/option-picker";
 import { rewardNotice } from "./reward-notice";
 
 type RewardPickerProps = {

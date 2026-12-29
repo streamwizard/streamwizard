@@ -3,7 +3,7 @@ import { discordAccountLinked, discordCommandUsed } from "./catalog/discord-trig
 import { twitchRaid } from "./catalog/twitch";
 import { definitionWithTrigger, insertStep, renameStep } from "./definition/edit";
 import type { NeutralEvent } from "./events/types";
-import { asksBeforeTest, previewTryIt, typedPeople, withTwitchUser } from "./try-it-preview";
+import { asksBeforeTest, previewTryIt, savedValuesUsed, typedPeople, withTwitchUser } from "./try-it-preview";
 
 const raid: NeutralEvent = { ...twitchRaid.sample, type: "stream.raid", data: { from: { id: "111", login: "streamwizardbot", name: "StreamwizardBot" }, viewers: 42 } };
 
@@ -37,6 +37,53 @@ describe("previewTryIt", () => {
     const small = def.edges.find((e) => e.from === check.nodeId && e.kind === "no")?.to ?? "";
     def = renameStep(def, small, "Thank small raid");
     expect(previewTryIt(def, twitchRaid, raid).map((a) => a.step)).toEqual(["Thank small raid"]);
+  });
+
+  test("a step with its own ways out counts as if it worked, when a test leaves it out", () => {
+    const add = insertStep(definitionWithTrigger("twitch.raid"), { from: "trigger", kind: "next" }, "command.add", { name: "!a", answer: "hi" });
+    let def = add.definition;
+    for (const outcome of ["done", "taken", "refused"] as const) def = insertStep(def, { from: add.nodeId, kind: `path:${outcome}` }, "twitch.send_chat", { message: outcome, sendAs: "bot" }).definition;
+    expect(previewTryIt(def, twitchRaid, raid).flatMap((action) => action.details.map(({ value }) => value))).toEqual(["!a", "hi", "[test] done", expect.any(String)]);
+  });
+
+  test("a check on a saved value goes the way the test will go", () => {
+    let def = definitionWithTrigger("twitch.raid");
+    const check = insertStep(def, { from: "trigger", kind: "next" }, "flow.condition", {
+      when: { all: [{ field: "state.deaths", op: "gte", value: 5 }] },
+    });
+    def = insertStep(check.definition, { from: check.nodeId, kind: "yes" }, "twitch.marker", {}).definition;
+    def = insertStep(def, { from: check.nodeId, kind: "no" }, "twitch.send_chat", { message: "Their points: {{ viewer.points }}", sendAs: "bot" }).definition;
+    expect(savedValuesUsed(def)).toEqual({ channel: ["deaths"], viewer: ["points"] });
+    const steps = (deaths: number) => previewTryIt(def, twitchRaid, raid, { state: { deaths }, viewer: { points: 40 } });
+    expect(steps(7).map((a) => a.step)).toEqual(["Add stream marker"]);
+    expect(steps(2)[0]?.details).toContainEqual({ label: "Message", value: "[test] Their points: 40" });
+  });
+
+  test("saved values are left out: a test doesn't change them", () => {
+    const def = insertStep(definitionWithTrigger("twitch.raid"), { from: "trigger", kind: "next" }, "state.channel_update", { key: "deaths", action: "add", value: "1" });
+    expect(previewTryIt(def.definition, twitchRaid, raid)).toEqual([]);
+  });
+
+  test("a check after a saved value step sees what that step made of it", () => {
+    const flipThenCheck = (config: Record<string, unknown>, field: (id: string) => string, type = "state.channel_update") => {
+      const flip = insertStep(definitionWithTrigger("twitch.raid"), { from: "trigger", kind: "next" }, type, config);
+      const check = insertStep(flip.definition, { from: flip.nodeId, kind: "next" }, "flow.condition", { when: { all: [{ field: field(flip.nodeId), op: "eq", value: true }] } });
+      const open = insertStep(check.definition, { from: check.nodeId, kind: "yes" }, "twitch.send_chat", { message: "Open", sendAs: "bot" });
+      return insertStep(open.definition, { from: check.nodeId, kind: "no" }, "twitch.send_chat", { message: "Closed", sendAs: "bot" }).definition;
+    };
+    const says = (def: Parameters<typeof previewTryIt>[0], saved: Parameters<typeof previewTryIt>[3]) =>
+      previewTryIt(def, twitchRaid, raid, saved).map((a) => a.details.find((d) => d.label === "Message")?.value);
+    const flip = { key: "open", action: "flip" };
+    for (const field of [() => "state.open", (id: string) => `steps.${id}.value`]) {
+      const def = flipThenCheck(flip, field);
+      expect(savedValuesUsed(def).channel).toEqual(["open"]);
+      expect(says(def, { state: { open: false } })).toEqual(["[test] Open"]);
+      expect(says(def, { state: { open: true } })).toEqual(["[test] Closed"]);
+    }
+    const viewer = flipThenCheck({ ...flip, viewerId: "" }, () => "viewer.open", "state.viewer_update");
+    expect(says(viewer, { viewer: { open: false }, viewerSettings: { open: { type: "boolean", allowNegative: false, defaultValue: false } } })).toEqual(["[test] Open"]);
+    // The test fails on a number that can't flip, so nothing after it happens.
+    expect(says(flipThenCheck(flip, () => "state.open"), { state: { open: 3 } })).toEqual([]);
   });
 
   test("a value from an earlier step says it's filled in when it runs", () => {

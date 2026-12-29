@@ -18,6 +18,8 @@ const AREAS: Record<string, ActionArea> = {
   "media-uses": "media",
   "media-downloads": "media",
   workflows: "workflows",
+  values: "workflows",
+  commands: "workflows",
   "ingest-keys": "irl",
   "ingest-output-keys": "irl",
   "auto-switcher": "irl",
