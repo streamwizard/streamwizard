@@ -21,6 +21,12 @@ export function markSelfAction(kind: SelfActionKind, id: string): void {
   marks.set(k, timer);
 }
 
+/** Only for tests: the next one starts without marks. */
+export function forgetSelfActions(): void {
+  for (const timer of marks.values()) clearTimeout(timer);
+  marks.clear();
+}
+
 /** Whether the bot marked this id recently. Does not consume the mark: one action can raise several events. */
 export function isSelfAction(kind: SelfActionKind, id: string): boolean {
   return marks.has(key(kind, id));

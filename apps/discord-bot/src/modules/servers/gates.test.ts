@@ -10,6 +10,7 @@ import { outage } from "@/test/fake-database";
 
 const client = await bot.startBot();
 const { emitServerEvent } = await import("@/lib/server-log/emit");
+const { forgetSelfActions } = await import("@/lib/server-log/self-actions");
 const { dropServerCaches } = await import("./sync-server");
 const { invalidateSettingsCache } = await import("@/lib/activity/activity-tracker");
 const { invalidateLogSettingsCache } = await import("@/lib/log-channel/worker");
@@ -17,6 +18,8 @@ const { inviteTracker } = await import("@/modules/invites/live-tracker");
 const { gateway, idsIn, MEMBER_ID, NEWCOMER_ID, OTHER_ID, OWN_SERVER } = bot;
 const STREAMER = "90000000000000002";
 const NOBODY = "90000000000000003";
+/** Not the streamer's from the other tests: the bot goes on trying to save what it couldn't. */
+const UNKNOWN = "90000000000000004";
 
 type Happening = [what: string, act: (guildId: string) => void | Promise<void>];
 
@@ -111,7 +114,7 @@ const OWN: Record<string, string[]> = {
     "posthog discord_guild_joined",
   ],
   "somebody accepts the rules": ["discord PUT /guilds/<server>/members/70000000000000003/roles/<server>12"],
-  "somebody gets a nickname and a role": ["database log member.nickname_changed"],
+  "somebody gets a nickname and a role": ["database log member.nickname_changed", "database log member.roles_changed"],
   "somebody leaves": [
     "database call delete_discord_member_activity",
     "database log member.left",
@@ -213,6 +216,7 @@ function setUp(guildId: string): void {
   dropServerCaches(guildId);
   invalidateSettingsCache(guildId);
   invalidateLogSettingsCache();
+  forgetSelfActions();
   // It looks a second after somebody joined, which is another test by then.
   inviteTracker.forget(guildId);
 }
@@ -285,10 +289,10 @@ describe("nobody's server gets nothing", () => {
 
 describe("a database that doesn't say whose server it is starts and undoes nothing", () => {
   test.each(HAPPENINGS)("%s", async (_what, act) => {
-    linkServer(STREAMER);
-    setUp(STREAMER);
+    linkServer(UNKNOWN);
+    setUp(UNKNOWN);
     outage.of = (name) => name === "discord_servers";
-    expect(await whatHappens(STREAMER, act)).toEqual([]);
+    expect(await whatHappens(UNKNOWN, act)).toEqual([]);
   });
 });
 

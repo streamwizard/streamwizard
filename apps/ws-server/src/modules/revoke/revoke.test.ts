@@ -12,6 +12,7 @@ import type { ConnectionData } from "@/types/connections";
 const USER = "user-1";
 let liveTokens: Map<string, string>;
 let queries: string[][];
+let overlaysDown: boolean;
 /** The element types in each overlay; none unless a test says so. */
 let elements: Map<string, string[]>;
 let liveSessions: string[] | Error;
@@ -24,6 +25,7 @@ mock.module("@repo/supabase/queries/overlays/overlays", () => ({
   getOverlayRoom: async () => ({ data: null }),
   selectOverlayRooms: async (_client: unknown, tokens: string[]) => {
     queries.push(tokens);
+    if (overlaysDown) return { data: null, error: new Error("db down") };
     const items = (t: string) => (elements.get(t) ?? []).map((type) => ({ type, widget_id: null }));
     return {
       data: tokens
@@ -71,6 +73,7 @@ describe("ws credential revocation", () => {
     for (const ws of opened.splice(0)) untrackCredentialSocket(ws);
     liveTokens = new Map();
     queries = [];
+    overlaysDown = false;
     elements = new Map();
     liveSessions = [];
     sessionQueries = [];
@@ -164,10 +167,7 @@ describe("ws credential revocation", () => {
 
   test("a failed lookup closes nothing", async () => {
     const ws = open(socket("scene", "key"));
-    mock.module("@repo/supabase/queries/overlays/overlays", () => ({
-      getOverlayRoom: async () => ({ data: null }),
-      selectOverlayRooms: async () => ({ data: null, error: new Error("db down") }),
-    }));
+    overlaysDown = true;
     expect(await sweepCredentials()).toBe(0);
     expect(ws.closedWith).toBeNull();
   });

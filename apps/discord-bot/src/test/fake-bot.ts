@@ -21,12 +21,13 @@ import { answerDatabase, reads, resetDatabase, writes } from "./fake-database";
 export const OWN_SERVER = "90000000000000001";
 const SUPABASE = "http://database.test";
 const DISCORD = "https://discord.com/api/v10";
+const BOT_TOKEN = "bot-token-for-tests";
 
 Object.assign(process.env, {
   NODE_ENV: "development",
   SUPABASE_URL: SUPABASE,
   SUPABASE_SECRET_KEY: "database-key-for-tests",
-  DISCORD_BOT_TOKEN: "bot-token-for-tests",
+  DISCORD_BOT_TOKEN: BOT_TOKEN,
   DISCORD_CLIENT_ID: "80000000000000000",
   DISCORD_GUILD_ID: OWN_SERVER,
   NEXT_PUBLIC_BASE_URL: "https://streamwizard.test",
@@ -234,7 +235,7 @@ export async function startBot(): Promise<Client<true>> {
   const globalRequestsPerSecond = 100_000;
   Object.assign(client.rest.options, { makeRequest: answer, globalRequestsPerSecond });
   client.rest.globalRemaining = globalRequestsPerSecond;
-  client.token = "bot-token-for-tests";
+  client.token = BOT_TOKEN;
   client.rest.setToken(client.token);
   await loadCommands(client);
   await loadEvents(client);
@@ -280,6 +281,8 @@ export function resetBot(): void {
   servers.clear();
   started?.client.guilds.cache.clear();
   started?.client.channels.cache.clear();
+  // discord.js throws its token away when Discord answers with a 401.
+  started?.client.rest.setToken(BOT_TOKEN);
 }
 
 export function forgetTraces(): void {

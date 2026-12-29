@@ -30,7 +30,8 @@ Object.assign(process.env, ENV);
 
 const ACCOUNT = { sub: "4a1f0c2e-8b7d-4c3a-9e5f-1d2c3b4a5e6f", email: "streamer@example.com", user_metadata: { full_name: "SecretName" } };
 let claims: typeof ACCOUNT | null = ACCOUNT;
-let exchange: { data: unknown; error: unknown } = { data: null, error: { status: 400, code: "bad_code" } };
+const REFUSED = { data: null, error: { status: 400, code: "bad_code" } };
+let exchange: { data: unknown; error: unknown };
 /** What the database answers: days since the last visit, or already counted. */
 let visits: ({ days_since_last_visit: number | null }[] | Error)[] = [];
 let visitCalls = 0;
@@ -87,6 +88,7 @@ beforeEach(() => {
   visits = [];
   visitCalls = 0;
   claims = ACCOUNT;
+  exchange = REFUSED;
   resetOptOutCache();
 });
 afterEach(() => reported.mockClear());

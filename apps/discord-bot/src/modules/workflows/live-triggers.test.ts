@@ -180,4 +180,5 @@ test("the bot stops within two seconds, also when Redis never takes the last eve
   giveUp();
   expect(sleep.mock.calls).toEqual([[2000]]);
   sleep.mockRestore();
+  startWorkflows(client);
 });

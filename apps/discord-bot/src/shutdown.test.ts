@@ -27,16 +27,17 @@ afterEach(() => {
   globalThis.fetch = usual;
 });
 
-/** Discord takes a question about who manages the server, and never answers it. */
-function discordHangs(): Promise<void> {
-  const { promise, resolve } = Promise.withResolvers<void>();
+/** Discord takes a question about who manages the server, and only answers it when the test says so. */
+function discordHangs() {
+  const asked = Promise.withResolvers<void>();
+  const answer = Promise.withResolvers<void>();
   const hang = (input: RequestInfo | URL, init?: RequestInit) => {
     if (!String(input).includes(`/guilds/${STREAMER}/permissions/`)) return usual(input, init);
-    resolve();
-    return new Promise<Response>(() => {});
+    asked.resolve();
+    return answer.promise.then(() => usual(input, init));
   };
   globalThis.fetch = Object.assign(hang, usual);
-  return promise;
+  return { asked: asked.promise, answer: answer.resolve };
 }
 
 /** Lets everything go on that doesn't wait for a timer. */
@@ -71,7 +72,7 @@ test("the time people spent in voice is saved right away, and the bot stops with
   const sessions = rowsOf("discord_voice_sessions");
   expect(sessions.map((row) => row.left_at ?? null)).toEqual([null, null]);
 
-  const asked = discordHangs();
+  const { asked, answer } = discordHangs();
   startServerChecks(client);
   await asked;
   jest.useFakeTimers();
@@ -84,4 +85,9 @@ test("the time people spent in voice is saved right away, and the bot stops with
   jest.advanceTimersByTime(3_000);
   await microtasks();
   expect(stopped).toBe(true);
+
+  // Or the job would hold up the stop in the other test too.
+  jest.useRealTimers();
+  answer();
+  await bot.settle();
 });

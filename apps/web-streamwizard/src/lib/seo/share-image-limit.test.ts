@@ -2,7 +2,7 @@ import { afterAll, beforeEach, expect, mock, spyOn, test } from "bun:test";
 
 let address: string;
 /** Who our proxy says is calling: one of Cloudflare's servers, or a visitor that came straight to us. */
-let caller = "172.68.10.20";
+let caller: string;
 const real = { ...(await import("next/headers")) };
 mock.module("next/headers", () => ({
   ...real,
@@ -19,6 +19,7 @@ afterAll(() => {
 });
 beforeEach(() => {
   draw.mockClear();
+  caller = "172.68.10.20";
 });
 
 const { renderAuthorOgImage, renderCategoryOgImage, renderContentOgImage } = await import("@/lib/cms/og");

@@ -42,7 +42,7 @@ jobs:
           apps="$(.github/scripts/changed-apps.sh "$base" HEAD $APPS)"
           echo "apps=$apps" | tee -a "$GITHUB_OUTPUT"
         env:
-          APPS: rest-api streamwizard-bot ws-server web-streamwizard web-overlay web-admin
+          APPS: rest-api streamwizard-bot discord-bot alert-worker ws-server web-streamwizard web-overlay web-admin
           ALL: ${{ github.run_attempt > 1 }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}

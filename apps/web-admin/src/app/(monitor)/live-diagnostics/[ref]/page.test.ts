@@ -68,10 +68,12 @@ describe("opening a bundle", () => {
     stored = [{ ref: REF, user_id: USER } as LiveDiagnosticsListRow];
   });
 
-  // Before the test that opens it: its row is written once an hour.
   test("shows nothing of it when the admin log can't take the row", async () => {
+    // Another bundle than below: a row is written once an hour.
+    const ref = "SWD-7K3M-Q9XB";
+    stored = [{ ref, user_id: USER } as LiveDiagnosticsListRow];
     insertLogRow.mockRejectedValueOnce(new Error("no such table"));
-    expect(parts(await open(REF))).not.toContain(BundleHeader);
+    expect(parts(await open(ref))).not.toContain(BundleHeader);
   });
 
   test("adds a row: who opened whose bundle", async () => {

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, mock, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, expect, mock, test } from "bun:test";
 import { createServiceAuth, resetSigningKey, type ServiceJwk } from "@repo/service-token";
 
 const SECRET = "o".repeat(40);
@@ -29,6 +29,10 @@ beforeAll(async () => {
   resetSigningKey();
 });
 
+beforeEach(() => {
+  sent.length = 0;
+});
+
 afterAll(async () => {
   await bot.stop(true);
   if (previousKey === undefined) delete process.env.WS_SERVICE_SIGNING_JWK;
@@ -55,7 +59,6 @@ test("the old secret only goes to the routes of our own server", async () => {
 });
 
 test("without the old secret our own server gets a token too", async () => {
-  sent.length = 0;
   env.DISCORD_BOT_INTERNAL_SECRET = undefined;
   await callBot(GUILD, "/settings/refresh");
   env.DISCORD_BOT_INTERNAL_SECRET = SECRET;
