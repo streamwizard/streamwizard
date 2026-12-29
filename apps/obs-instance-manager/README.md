@@ -101,8 +101,10 @@ apply to it:
   `ghcr.io/streamwizard/obs-cloud-container:latest` (production);
   `--ref=staging` installs `:edge`. To hold a node on one build, set it in
   `.env` to the full image name with a `sha-` tag, then recreate the `api`
-  container. A staging node from before December 2026 has no such line yet: add
-  `OBS_INSTANCE_IMAGE=ghcr.io/streamwizard/obs-cloud-container:edge`.
+  container. A staging node installed before this setting covered
+  `gpu-xserver` needs two things, when no instance on it is running: the new
+  `docker-compose.yml` (no image update brings it), and the line
+  `OBS_INSTANCE_IMAGE=ghcr.io/streamwizard/obs-cloud-container:edge` in `.env`.
 - The manager pulls it every time it creates or starts an instance, so
   instances get a new release without anyone updating the node.
 - `gpu-xserver` keeps its image until compose recreates it.
