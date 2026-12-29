@@ -6,6 +6,7 @@ import { commandsFeature } from "@/modules/commands/feature";
 import { invitesFeature } from "@/modules/invites/feature";
 import { membersFeature, twitchRolesFeature } from "@/modules/members/feature";
 import { messagesFeature } from "@/modules/messages/feature";
+import { privacyFeature } from "@/modules/privacy/feature";
 import { roleButtonsFeature } from "@/modules/role-buttons/feature";
 import { everyServerFeature } from "@/modules/servers/every-server-feature";
 import type { BotFeature } from "@/modules/servers/feature";
@@ -18,6 +19,7 @@ import { workflowsFeature } from "@/modules/workflows/feature";
 export const FEATURES: readonly BotFeature[] = [
   ownServerFeature, //
   everyServerFeature,
+  privacyFeature,
   ticketsFeature,
   voiceFeature,
   messagesFeature,

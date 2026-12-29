@@ -6,6 +6,6 @@ export const commandsFeature: BotFeature = {
   name: "commands",
   inOwnServer: true,
   inStreamerServers: "always",
-  // Also after a plan ended: the commands go away then.
+  // Also after a plan ended: the commands go away then, all but /privacy.
   update: async (guild) => markCommandsDirty(guild.id),
 };

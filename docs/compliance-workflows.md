@@ -122,7 +122,7 @@ Discord tickets have their own job (`purge_old_discord_ticket_transcripts()`, pg
 
 What a streamer set up for their Discord server stays until they change it, delete their account or lose the server: when their plan or their rights there have ended for 14 days the bot leaves, and 30 days after it left everything about the server goes, ticket files included (rest-api, `modules/discord-servers/cleanup/`, daily).
 
-Not on a period, in our own Discord server: a member's activity counts, voice sessions and member number (`discord_daily_activity`, `discord_voice_sessions`, `discord_guild_members`). They go when the member leaves the server, runs `/privacy delete` or deletes their account.
+In our own Discord server the same job deletes a member's activity counts and voice sessions (`discord_daily_activity`, `discord_voice_sessions`) after 13 months. Their member number (`discord_guild_members`) has no period. All three go earlier when the member leaves the server, runs `/privacy delete` or deletes their account. The bot looks for people who left while it was away when it starts and every 6 hours after that (`modules/privacy/leavers.ts`), and deletes nothing when Discord's member list isn't complete.
 
 An ingest session that nobody ends is ended by `close_stale_ingest_sessions()` (pg_cron, every 5 minutes): after 1 hour without stats when its node was deleted or did send stats of other sessions, else after 24 hours without stats. A node that starts again ends what it left open right away. Its end is its last stats row, or its start without one, and the periods above count from there.
 
@@ -297,7 +297,7 @@ Backups: production backups may retain data until rotation (see Privacy Policy â
 
 ### 2.6 Viewers and Discord members without an account
 
-Viewers (people who chat, follow, subscribe or redeem in a streamer's channel) and Discord members have no StreamWizard account, so the self-service in section 1 can't reach their data. A Discord member can delete their own activity counts, and stop the counting, with `/privacy delete` in the server; tickets and logged messages are not part of that. For everything else they email us with their Twitch or Discord username. Reply within **30 days**.
+Viewers (people who chat, follow, subscribe or redeem in a streamer's channel) and Discord members have no StreamWizard account, so the self-service in section 1 can't reach their data. A Discord member can use `/privacy` in every server with our bot, also after its plan ended: it shows what we keep about them there, gives it as a file, deletes their activity counts and stops the counting. Tickets, logged messages and workflow runs are not part of the deletion, and the last two are not in the file. What it covers is one list, `packages/supabase/src/queries/discord/member-data.ts`; a test fails when a table with a member's id isn't in it. For everything else they email us with their Twitch or Discord username. Reply within **30 days**.
 
 1. Find their Twitch user id from the username (Twitch API `GET /helix/users?login=<name>`, or a stream event that names them).
 2. Find their rows across channels:

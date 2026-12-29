@@ -101,7 +101,7 @@ describe("our own server answers as before", () => {
 
   test("and leaves a button alone that a command is waiting for itself", async () => {
     setUp(OWN_SERVER);
-    expect(await answerTo(() => bot.pressButton(OWN_SERVER, "privacy:delete"))).toBeUndefined();
+    expect(await answerTo(() => bot.pressButton(OWN_SERVER, "waiting:for-it"))).toBeUndefined();
   });
 });
 
@@ -178,7 +178,6 @@ describe("a streamer's server", () => {
 
   test.each([
     ["rank", "analytics_members_enabled"],
-    ["privacy", "analytics_members_enabled"],
     ["leaderboard", "analytics_leaderboard_enabled"],
   ])("has /%s only with %s", async (name, column) => {
     setUp(STREAMER, off);
@@ -186,7 +185,7 @@ describe("a streamer's server", () => {
     setUp(STREAMER, { switches: { ...OFF, [column]: true } });
     bot.forgetTraces();
     // It says that it is busy first, so there can be two answers.
-    bot.useCommand(STREAMER, name, name === "privacy" ? [{ name: "info", type: 1, options: [] }] : []);
+    bot.useCommand(STREAMER, name);
     await bot.settle();
     expect(bot.answers().length).toBeGreaterThan(0);
     expect(bot.answers()).not.toContain(NOT_HERE);

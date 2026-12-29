@@ -22,6 +22,8 @@ const { OWN_SERVER } = bot;
 const PAUSE = 3_000;
 const AGAIN = 10 * 60_000;
 const DAY = 24 * 60 * 60_000;
+/** What every server has. */
+const EVERYWHERE = ["clear", "permissions", "ping", "privacy"];
 const TICKETS = ["Create ticket for user", "Create ticket from message", "Pin in ticket", "ticket"];
 
 let nextServer = 100;
@@ -86,11 +88,11 @@ describe("when the bot starts", () => {
     expect(namesIn(streamer)).not.toContain("leaderboard");
   });
 
-  test("a server that is nobody's, or whose plan ended, loses what is left there", async () => {
+  test("a server that is nobody's loses what is left there, and one whose plan ended all but /privacy", async () => {
     bot.inServer(nobodys);
     for (const id of [nobodys, streamer]) commandsIn.set(id, [{ id: "55", type: 1, name: "ping", description: "Pong" }]);
     await start({}, { has_plan: false });
-    expect([namesIn(nobodys), namesIn(streamer)]).toEqual([[], []]);
+    expect([namesIn(nobodys), namesIn(streamer)]).toEqual([[], ["privacy"]]);
   });
 
   test("nothing is sent where everything is right already", async () => {
@@ -117,12 +119,12 @@ describe("when the bot starts", () => {
 describe("while the bot runs", () => {
   test("a switch that goes on adds its commands, and one that goes off takes them away", async () => {
     await start();
-    expect(namesIn(streamer)).toEqual(["clear", "permissions", "ping"]);
+    expect(namesIn(streamer)).toEqual(EVERYWHERE);
     rowsOf("discord_ticket_settings").push({ guild_id: streamer, enabled: true });
     await save(() => {});
-    expect(namesIn(streamer)).toEqual([...TICKETS, "clear", "permissions", "ping"].sort());
+    expect(namesIn(streamer)).toEqual([...TICKETS, ...EVERYWHERE].sort());
     await save(() => (rowsOf("discord_ticket_settings")[0]!.enabled = false));
-    expect(namesIn(streamer)).toEqual(["clear", "permissions", "ping"]);
+    expect(namesIn(streamer)).toEqual(EVERYWHERE);
   });
 
   test("a few saves in a row are one change in Discord", async () => {
@@ -137,10 +139,10 @@ describe("while the bot runs", () => {
     expect(changes()).toEqual(["PUT"]);
   });
 
-  test("a plan that ends takes all of them away", async () => {
+  test("a plan that ends takes all of them away but /privacy", async () => {
     await start();
     await save(() => (rowsOf("discord_servers")[0]!.has_plan = false));
-    expect(namesIn(streamer)).toEqual([]);
+    expect(namesIn(streamer)).toEqual(["privacy"]);
   });
 
   test("a server the bot is added to gets none before somebody links it", async () => {
@@ -178,16 +180,16 @@ describe("the commands of workflows", () => {
   test("are added next to ours, and go with the workflow", async () => {
     workflows = [workflow("vote")];
     await start();
-    expect(namesIn(streamer)).toEqual(["clear", "permissions", "ping", "vote"]);
+    expect(namesIn(streamer)).toEqual([...EVERYWHERE, "vote"]);
     await save(() => (workflows = []));
-    expect(namesIn(streamer)).toEqual(["clear", "permissions", "ping"]);
+    expect(namesIn(streamer)).toEqual(EVERYWHERE);
   });
 
   test("never take the name of one of our own, and of two with one name the first counts", async () => {
     workflows = [workflow("ping", "Not ours"), workflow("ticket"), workflow("vote", "First"), workflow("vote", "Second")];
     await start();
     const there = commandsIn.get(streamer)!;
-    expect(namesIn(streamer)).toEqual(["clear", "permissions", "ping", "vote"]);
+    expect(namesIn(streamer)).toEqual([...EVERYWHERE, "vote"]);
     expect(there.find(({ name }) => name === "vote")?.description).toBe("First");
     expect(there.find(({ name }) => name === "ping")?.description).not.toBe("Not ours");
   });
@@ -196,7 +198,7 @@ describe("the commands of workflows", () => {
     workflows = [workflow("bad"), workflow("vote")];
     discord.refuses.add("bad");
     await start();
-    expect(namesIn(streamer)).toEqual(["clear", "permissions", "ping", "vote"]);
+    expect(namesIn(streamer)).toEqual([...EVERYWHERE, "vote"]);
     expect(problems()).toEqual([["commands", "command_refused", "bad"]]);
     expect(rowsOf("discord_server_problems")[0]!.detail).toContain("/bad");
     expect(bot.reported).toEqual([]);
@@ -254,7 +256,7 @@ describe("when Discord gives a server no more new commands today", () => {
     if (tooMany) discord.tooMany = tooMany;
     discord.newToday = 0;
     await save(() => (workflows = [workflow("vote")]));
-    expect(namesIn(streamer)).toEqual(["clear", "permissions", "ping"]);
+    expect(namesIn(streamer)).toEqual(EVERYWHERE);
     expect(problems()).toEqual([["commands", "too_many_today", ""]]);
     expect(bot.reported).toEqual([]);
 
@@ -270,7 +272,7 @@ describe("when Discord gives a server no more new commands today", () => {
     await start();
     discord.newToday = 0;
     await save(() => (workflows = [workflow("vote", "New text"), workflow("new")]));
-    expect(namesIn(streamer)).toEqual(["clear", "permissions", "ping", "vote"]);
+    expect(namesIn(streamer)).toEqual([...EVERYWHERE, "vote"]);
     expect(commandsIn.get(streamer)!.find(({ name }) => name === "vote")?.description).toBe("New text");
 
     // And it doesn't keep asking for the new one.
@@ -294,7 +296,7 @@ describe("when something is away", () => {
     outage.of = null;
     settings().voice_enabled = false;
     await letPass(AGAIN);
-    expect(namesIn(streamer)).toEqual(["clear", "permissions", "ping"]);
+    expect(namesIn(streamer)).toEqual(EVERYWHERE);
   });
 
   test("a server where the bot may not add commands says so on the dashboard", async () => {

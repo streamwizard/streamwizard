@@ -1,12 +1,12 @@
 import type { LeaderboardMetric } from "@repo/supabase/queries/discord/activity";
 
-export type Timeframe = "7d" | "30d" | "year" | "all";
+export type Timeframe = "7d" | "30d" | "year" | "12m";
 
 export const TIMEFRAME_CHOICES: { name: string; value: Timeframe }[] = [
   { name: "Last 7 days", value: "7d" },
   { name: "Last 30 days", value: "30d" },
   { name: "This year", value: "year" },
-  { name: "All time", value: "all" },
+  { name: "Last 12 months", value: "12m" },
 ];
 
 export const METRIC_CHOICES: { name: string; value: LeaderboardMetric }[] = [
@@ -36,19 +36,31 @@ export function resolveTimeframe(tf: Timeframe): { from: string; to: string; lab
       from.setUTCDate(from.getUTCDate() - 6);
       return { from: utcDate(from), to, label: "the last 7 days" };
     }
-    case "30d": {
-      const from = new Date(today);
-      from.setUTCDate(from.getUTCDate() - 29);
-      return { from: utcDate(from), to, label: "the last 30 days" };
-    }
     case "year": {
       const year = today.getUTCFullYear();
       return { from: `${year}-01-01`, to, label: `${year}` };
     }
-    case "all":
-    default:
-      return { from: "1970-01-01", to, label: "all time" };
+    case "12m": {
+      const from = new Date(today);
+      from.setUTCFullYear(from.getUTCFullYear() - 1);
+      return { from: utcDate(from), to, label: "the last 12 months" };
+    }
+    default: {
+      const from = new Date(today);
+      from.setUTCDate(from.getUTCDate() - 29);
+      return { from: utcDate(from), to, label: "the last 30 days" };
+    }
   }
+}
+
+/** How long our own server keeps what it counts: all of last year is still there in January. purge_discord_analytics() has the same number. */
+const KEPT_MONTHS = 13;
+
+/** The first day that can still be there. Older ones were deleted. */
+export function oldestKeptDay(today = new Date()): string {
+  const day = new Date(today);
+  day.setUTCMonth(day.getUTCMonth() - KEPT_MONTHS);
+  return utcDate(day);
 }
 
 export function yearRange(year: number): { from: string; to: string } {
