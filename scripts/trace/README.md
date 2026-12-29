@@ -139,6 +139,15 @@ python3 -I scripts/trace/add-link-ids.py --self-test
 cargo run --release -p ingest --example bitrate-replay -- bitrate-links.jsonl
 ```
 
+`bitrate-swing-report.py` (SWIRL-209): reads one session's bitrate trace
+(and optionally the phone's frame trace) and prints the mean video target,
+the bitrate cuts and how much the target and the frame size swing. Options
+are in the docstring.
+
+```
+python3 -I scripts/trace/bitrate-swing-report.py BITRATE_TRACE.jsonl [--frames phone/frames-*.jsonl] [--from-s 0] [--to-s 1e9]
+```
+
 ## loss-stats.py
 
 `loss-stats.py` (SWIRL-279): loss and burst statistics of a stream, in the

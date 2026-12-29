@@ -16,7 +16,8 @@ Discord triggers: discord-bot ──► workflow-events queue
 Discord steps ──► Discord's REST API, with our bot's token; a role is asked for in `discord_role_grants` and rest-api puts it on
 overlay steps ──► ws-server /internal/broadcast ──► the Workflow player in the streamer's overlay (`workflow.overlay`),
                                                     or another element (`workflow.overlay_state`, stored in `overlay_item_live_states` first)
-workflow-maintenance worker ──► daily retention purge, hourly orphaned-run cleanup and plan limits
+workflow-maintenance worker ──► daily retention purge, hourly orphaned-run cleanup and plan limits,
+                                every minute the "On a schedule" workflows that are due
 ```
 
 - **Runs are pinned to a version.** The run row stores the workflow version
@@ -71,6 +72,8 @@ workflow-maintenance worker ──► daily retention purge, hourly orphaned-run
 - **Runs are counted for analytics** (`modules/counts`): how runs and steps
   ended, and runs that never started, added up per five minutes and sent to
   PostHog. Test runs aren't counted.
+- **The daily purge** removes old run history and old workflow versions, and
+  viewer values nobody touched for a year.
 - **Test runs** (Try it, replay) come in over the control feed, only for a
   workflow the user owns, skip the audience and cooldown checks, and push
   their progress to the user's room as `workflow.run` messages.
@@ -88,8 +91,11 @@ src/
     intake/          event → matching workflows → run rows and first steps
     audience/        follow-age and sub-tier lookups for "who can use this"
     control/         ws-server consumer feed: Try it, replay, definition changes
+    camera/          turns a camera's live stats into camera events for workflows
+    schedules/       the once-a-minute tick for "On a schedule" workflows
+    state/           saved channel and viewer values (`@repo/user-state`)
     runs/            step executor and its worker
-    steps/           one handler per catalog action (twitch/, discord/, flow/, overlay/)
+    steps/           one handler per catalog action (command/, discord/, flow/, obs/, overlay/, state/, twitch/)
     waits/           what a run waits for, and moving it on when it happens
     definitions/     cached revisions and active triggers
     counts/          run and step totals for PostHog
@@ -142,6 +148,8 @@ for a real channel point redemption. Those two test the bot → engine path.
 | `DISCORD_BOT_TOKEN` | Our Discord bot's token, for the steps in a streamer's Discord server. Optional: without it those steps fail with a clear reason ("Post to Discord" doesn't need it) |
 | `WS_SERVER_URL` | ws-server, for overlay steps, test-run progress and the control feed; optional (off without it) |
 | `WS_SERVICE_SIGNING_JWK` | The engine's own ws-server service key (scopes `broadcast`, `consumer`). Required in production; elsewhere those parts are off without it |
+| `INFISICAL_KMS_URL`, `KMS_KEY_ID`, `KMS_CLIENT_ID`, `KMS_CLIENT_SECRET` | The same service key in Infisical KMS, in place of `WS_SERVICE_SIGNING_JWK` ([`@repo/service-token`](../../packages/service-token)) |
+| `ASSET_CDN_URL` | The media library's CDN, optional. When set, a workflow's pictures must be the owner's own files there, or it won't run |
 | `WORKER_CONCURRENCY` | Jobs per queue per process (default 20) |
 | `INFLUXDB_URL`, `INFLUXDB_TOKEN`, `INFLUXDB_ORG` | Metrics (bucket `workflow-engine`), optional |
 | `POSTHOG_KEY`, `POSTHOG_HOST`, `POSTHOG_OPT_OUT_USER_IDS` | Run counts to PostHog, optional; only sent when `NODE_ENV` (or `APP_ENV`) is `staging` or `production` |

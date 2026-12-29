@@ -41,6 +41,7 @@ For the team that runs [streamwizard.org](https://streamwizard.org).
 | Page | What it's about |
 |---|---|
 | [Admin app](./web-admin.md) | How the internal dashboard works |
+| [AI agent and the CMS](./cms-agents.md) | Let an agent such as Claude prepare blog posts and guides |
 | [Deploying](./dokploy-deploy.md) | Settings each app needs in Dokploy |
 | [New auto switcher](./auto-switcher-changeover.md) | The steps to change over to it, once per environment |
 | [Going back](./going-back.md) | What to do after a bad release: the apps, the database, who decides |

@@ -41,7 +41,7 @@ Examples:
 | web-admin        | `apps/web-admin/Dockerfile`          |
 | alert-worker     | `apps/alert-worker/Dockerfile`       |
 
-The workflow engine is a Compose service instead: see "Workflow engine" below.
+The workflow engine is an app too, with its Redis in a Compose service: see "Workflow engine" below.
 
 The Dockerfile path is relative to the context root, so it keeps its folders
 (`apps/<app-name>/`) even though the context is `.`. These paths are about to
@@ -240,8 +240,8 @@ again. To see the paths of one app: `.github/scripts/app-paths.sh rest-api`.
 
 Two things don't start a build, so press **Deploy** yourself:
 
-- A new value in Doppler that a web app needs while it is built, such as a
-  `NEXT_PUBLIC_` one.
+- A new value in Doppler or Infisical that a web app needs while it is built,
+  such as a `NEXT_PUBLIC_` one.
 - A revert in Dokploy itself, or a build that failed. The next push only builds
   the app again when it touches the app.
 
@@ -350,7 +350,9 @@ deployed with a version of its Dockerfile that makes this folder:
    `rest-api-production-settings`. Mount path `/home/bun/.doppler/fallback`.
 3. Deploy the app.
 
-The workflow engine's compose file has its volume already.
+The workflow engine is an app, so it needs this volume too. Only
+`infra/workflow-engine/docker-compose.yml`, for a server without Dokploy, has it
+already.
 
 - Every normal start refreshes the file. A setting that was changed while
   Doppler didn't answer is used from the next normal start.
@@ -382,11 +384,13 @@ openssl rand -base64 32
 
 Then set it in **one** of these places:
 
-1. **Doppler** (preferred), in that app's config. The Dockerfile runs both the
-   build and the server under `doppler run`, so this covers both.
+1. **Doppler** (preferred), in that app's config, for an app with a
+   `DOPPLER_TOKEN`. The Dockerfile runs both the build and the server under
+   `doppler run`, so this covers both.
 2. **Dokploy build secret** (Environment tab, build-time secrets, *not* build
    arguments) with the id `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`, for an app whose
-   Doppler config doesn't have it. By hand it is:
+   Doppler config doesn't have it, or that gets its settings from Infisical
+   (`${{vault.<provider>.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY}}`). By hand it is:
 
    ```bash
    docker build --secret id=NEXT_SERVER_ACTIONS_ENCRYPTION_KEY,env=NEXT_SERVER_ACTIONS_ENCRYPTION_KEY -f apps/web-admin/Dockerfile .
@@ -397,6 +401,8 @@ Then set it in **one** of these places:
 
 If both are set, Doppler's value wins, at build and at runtime.
 
+- [Images from GitHub](#images-from-github) don't get the key: App Images only
+  passes `SENTRY_AUTH_TOKEN` as a build secret.
 - Docker doesn't rebuild a cached layer because a secret or a Doppler value
   changed. Deploy a new commit, or build without cache, after adding the key.
 - The first deploy with the key still gives every action a new id. Tabs stay

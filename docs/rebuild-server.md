@@ -4,13 +4,15 @@ For when the server with the apps is gone, or has to move. One server runs the
 site, the overlays, the admin app, the APIs, the bots and the metrics, for
 production and staging, all through [Dokploy](https://dokploy.com).
 
-Nothing on it is the only copy of something users made:
+Nothing on it is the only copy of something users made. The settings of the apps
+do live on it, in Infisical, so keep its backup outside the server:
 
 | What | Where it is | After losing the server |
 |---|---|---|
 | Accounts, overlays, workflows | Supabase | Still there |
 | Files | Buckets outside the server | Still there |
-| Settings and secrets of the apps | Doppler | Still there |
+| Settings and secrets of the apps that still have a `DOPPLER_TOKEN` | Doppler | Still there |
+| Settings, secrets and signing keys in Infisical | Infisical on the server | Put back from its backup, see below |
 | The settings in Dokploy | Your last export, see below | Put back |
 | Workflow steps that were waiting | Redis on the server | Gone. New ones start normally |
 | Charts and server history | InfluxDB on the server | Gone. The charts start empty |
@@ -46,6 +48,14 @@ they do different things:
   passphrase you choose. Make a new one after you change settings. The file goes
   next to the backups, the passphrase in the password manager.
 
+**Keep a backup of Infisical outside the server.** It takes two things, and one
+is worth nothing without the other:
+
+- A daily dump of its Postgres database. Dokploy can make it (**Backups** of the
+  Compose service).
+- `ENCRYPTION_KEY` and `AUTH_SECRET` from its **Environment** in Dokploy. Put them
+  in the password manager. They are not in the dump.
+
 **Know that you can get in** without the server: the server provider, the DNS
 provider, Tailscale, GitHub, Doppler, Supabase and the password manager.
 
@@ -70,8 +80,9 @@ provider, Tailscale, GitHub, Doppler, Supabase and the password manager.
 1. Make the admin account, with two-factor sign-in.
 2. Connect GitHub, so a push starts a deploy.
 3. Make the networks the apps expect:
-   `docker network create --driver overlay --attachable workflows-prod`, and the
-   same for `workflows-staging`.
+   `docker network create --driver overlay --internal --attachable workflows-prod`,
+   and the same for `workflows-staging`. Then `logs-prod` and `logs-staging`,
+   without `--internal`.
 4. Bring back the settings:
    - **With a file to import:** **Import project**. It brings back the apps with
      their variables, domains, volumes and network settings. Dokploy names what
@@ -79,10 +90,21 @@ provider, Tailscale, GitHub, Doppler, Supabase and the password manager.
      schedules, backups, and what was in the volumes.
    - **With only the list:** make each app by hand from it. The
      [deploy guide](./dokploy-deploy.md) explains the fields.
-5. In Doppler, make a **new** service token for each app and put it in Dokploy
-   as `DOPPLER_TOKEN`. Then revoke the old ones, because the old server had
-   them. The Redis password is new too: put it in Dokploy, and in `REDIS_URL` in
-   Doppler.
+5. Bring back Infisical before any app: Dokploy reads the settings from it at a
+   deploy, and apps that sign with a key in Infisical can't call each other
+   without it.
+   1. Deploy only its Postgres and restore the dump.
+   2. Start Infisical with the **same** `ENCRYPTION_KEY` and `AUTH_SECRET`. With
+      other ones it can't read a single secret.
+   3. Point its DNS record to the new server, sign in and open a few secrets.
+   4. In Dokploy, **Settings > Secrets**, check the provider of each environment
+      ([settings from Infisical](./dokploy-deploy.md#settings-from-infisical)).
+      Make new client secrets for its machine identities, and for the login of
+      the signing keys, and remove the old ones: the old server had them.
+6. For the apps that use Doppler, make a **new** service token for each and put it
+   in Dokploy as `DOPPLER_TOKEN`. Then revoke the old ones, for the same reason.
+7. The Redis password is new too: put it in Dokploy, and in `REDIS_URL` where the
+   settings of that environment are (Infisical or Doppler).
 
 ### 3. The addresses
 
@@ -99,18 +121,19 @@ when its test passes. `/health` answers with the commit that runs.
 
 | | App | It works when |
 |---|---|---|
-| 1 | InfluxDB | `scripts/influx-setup.sh prod` makes the buckets and prints a token. Put it in Doppler as `INFLUXDB_TOKEN` |
+| 1 | InfluxDB | `scripts/influx-setup.sh prod` makes the buckets and prints a token. Put it as `INFLUXDB_TOKEN` where the settings are |
 | 2 | ws-server | `/health` answers |
 | 3 | rest-api | `/health` answers |
 | 4 | workflow-engine, with its Redis | Dokploy shows both as healthy ([setup](./dokploy-deploy.md#workflow-engine)) |
 | 5 | streamwizard-bot | A chat command gets its answer in a Twitch chat |
 | 6 | web-streamwizard | You can sign in with Twitch and the dashboard loads |
 | 7 | web-overlay | An overlay in OBS or a browser reacts to a test alert |
-| 8 | web-admin | You can sign in |
-| 9 | discord-bot | `/ping` answers in Discord |
-| 10 | obs-auto-switcher | Dokploy shows it as healthy |
-| 11 | Telegraf ([setup](../infra/telegraf/host/README.md)). First read below this table | The Apps page in the admin app shows every app above as running |
-| 12 | alert-worker | It is healthy, and the Alerts page in the admin app shows no app as down |
+| 8 | Loki ([setup](./dokploy-deploy.md#service-logs)) | Dokploy shows Loki and Alloy as running |
+| 9 | web-admin | You can sign in |
+| 10 | discord-bot | `/ping` answers in Discord |
+| 11 | obs-auto-switcher | Dokploy shows it as healthy |
+| 12 | Telegraf ([setup](../infra/telegraf/host/README.md)). First read below this table | The Apps page in the admin app shows every app above as running |
+| 13 | alert-worker | It is healthy, and the Alerts page in the admin app shows no app as down |
 
 The apps can have other service names on the new server. Before you deploy
 Telegraf, compare `docker service ls` with

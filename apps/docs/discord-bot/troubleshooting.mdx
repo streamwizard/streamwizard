@@ -1,0 +1,86 @@
+---
+title: "Fix the Discord bot"
+description: "The bot is missing a permission, nothing is posted, a role isn't given or the bot left your Discord server."
+---
+
+When the bot can't do something, your dashboard says why: on your server's page
+and on the page of the feature. Start there, do what the message says, and the
+message goes away once it works again.
+
+## Before you start
+
+- Open **Discord bot**, select your server and read any message.
+- Check that the feature's switch is on. Allow about a minute after a change.
+
+## Common problems
+
+<AccordionGroup>
+  <Accordion title="The bot misses a permission">
+    Select **Add permission** (or **Add permissions**) on your server's page, or
+    **Make it administrator**. A channel's own settings can still block the bot:
+    give it **View Channel**, **Send Messages** and **Embed Links** there, plus
+    **Attach Files** for pictures.
+  </Accordion>
+  <Accordion title="A channel is missing from a list">
+    The bot can't see it. Select **Make it administrator**, or let the bot into the
+    channel in Discord.
+  </Accordion>
+  <Accordion title="Nothing is posted">
+    Check the feature's switch and the channel. A deleted channel needs a new pick.
+    For clips, also check clip sync under [preferences](/account/preferences) and
+    your **Minimum views**. For a clip folder rule, check that the folder still
+    exists.
+  </Accordion>
+  <Accordion title="The ping doesn't work">
+    The role may be deleted, or the bot may not mention it. For @everyone and
+    @here, the Discord account that added the bot needs that permission too.
+  </Accordion>
+  <Accordion title="A role isn't given">
+    In Discord, open your server settings, go to **Roles** and drag the bot's role
+    above the role. The bot also needs **Manage Roles**. For Twitch roles, the
+    viewer must [connect their Twitch account](/discord-bot/roles-and-welcome), and
+    a change can take 15 minutes.
+  </Accordion>
+  <Accordion title="Twitch needs my OK again">
+    [Connect Twitch again](/account/integrations). Sub roles and channel point
+    roles also need Affiliate or Partner.
+  </Accordion>
+  <Accordion title="Schedule events don't show up">
+    The bot needs **Create Events**. Discord allows 100 events that aren't over, so
+    delete some if the server is full.
+  </Accordion>
+  <Accordion title="Commands are missing">
+    Discord limits how many new commands a server gets per day. The rest arrive
+    later. If a command is refused, change its name or description in your
+    workflow. If the message is about permission, add the bot again.
+  </Accordion>
+</AccordionGroup>
+
+## The bot stopped or left
+
+| What you see | What to do |
+| --- | --- |
+| **Bot removed** | Select **Add the bot again**. Do it within 30 days to keep your settings. |
+| **Paused**, because the account can't manage the server | Add the bot again with an account that has **Manage Server**. Otherwise it leaves after 14 days. |
+| Your invite has ended | Nothing new starts, and the bot leaves after 14 days. |
+| We switched the bot off | Open a ticket in [our Discord](/discord). |
+| Discord doesn't answer | We can't check your access right now. Try again later. |
+
+## Problems adding the bot
+
+| Message | What to do |
+| --- | --- |
+| It took longer than ten minutes, or was started elsewhere | Start again and finish in the same browser tab. |
+| Your plan's server limit is reached | Remove the bot from another server first. |
+| Another StreamWizard account runs the bot there | Use that account. A server belongs to one account. |
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Add the bot" href="/discord-bot/overview">
+    Permissions, removal and your data.
+  </Card>
+  <Card title="Contact support" href="/troubleshooting/contact-support">
+    Still stuck? Tell us what you see.
+  </Card>
+</CardGroup>

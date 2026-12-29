@@ -69,8 +69,8 @@ Dynamically, provided by OBS Studio and not shipped with the plugin:
 
 Statically linked into the plugin's Rust core (third-party Rust crates,
 from `cargo tree -p ffi -e normal,no-proc-macro --target
-x86_64-unknown-linux-gnu --prefix none -f '{p}|{l}'`; 48 crates since
-SWIRL-223, which added the HTTPS client: `ureq`, `rustls` with `ring`,
+x86_64-unknown-linux-gnu --prefix none -f '{p}|{l}'`; with the HTTPS client
+of SWIRL-223: `ureq`, `rustls` with `ring`,
 `rustls-platform-verifier`, `serde_json` and what they need. The list is
 for Linux, where the plugin runs (our cloud OBS); the Windows developer
 test build links a slightly different set and is not listed here.
@@ -88,10 +88,12 @@ its allow list in the Linux builds):
 | chacha20poly1305 | 0.11.0 | Apache-2.0 OR MIT |
 | cipher | 0.5.2 | MIT OR Apache-2.0 |
 | cmov | 0.5.4 | Apache-2.0 OR MIT |
+| cpufeatures | 0.2.17 | MIT OR Apache-2.0 |
 | cpufeatures | 0.3.1 | MIT OR Apache-2.0 |
 | crypto-common | 0.2.2 | MIT OR Apache-2.0 |
 | ctutils | 0.4.8 | Apache-2.0 OR MIT |
 | digest | 0.11.3 | MIT OR Apache-2.0 |
+| fixedbitset | 0.5.9 | MIT OR Apache-2.0 |
 | getrandom | 0.2.17 | MIT OR Apache-2.0 |
 | hkdf | 0.13.0 | MIT OR Apache-2.0 |
 | hmac | 0.13.0 | MIT OR Apache-2.0 |
@@ -114,9 +116,9 @@ its allow list in the Linux builds):
 | rustls-pki-types | 1.16.0 | MIT OR Apache-2.0 |
 | rustls-platform-verifier | 0.7.1 | MIT OR Apache-2.0 |
 | rustls-webpki | 0.103.17 | ISC |
-| serde | 1.0.229 | MIT OR Apache-2.0 |
-| serde_core | 1.0.229 | MIT OR Apache-2.0 |
-| serde_json | 1.0.154 | MIT OR Apache-2.0 |
+| serde | 1.0.230 | MIT OR Apache-2.0 |
+| serde_core | 1.0.230 | MIT OR Apache-2.0 |
+| serde_json | 1.0.157 | MIT OR Apache-2.0 |
 | sha2 | 0.11.1 | MIT OR Apache-2.0 |
 | subtle | 2.6.1 | BSD-3-Clause |
 | thiserror | 2.0.21 | MIT OR Apache-2.0 |

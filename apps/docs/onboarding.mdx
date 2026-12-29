@@ -1,16 +1,18 @@
 ---
 title: "Onboarding"
-description: "Connect Twitch, pull in your clips, join the Discord. About two minutes."
+description: "Get your first overlay into OBS: connect Twitch, pull in your clips, pick a template and join the Discord. About two minutes."
 ---
 
-Signing in for the first time gets you a short setup window. Three things to
-do, none of them permanent, all of them changeable later in
-[Settings](/account/overview).
+import OverlayUrlWarning from '/snippets/overlay-url-warning.mdx';
+
+Signing in for the first time gets you a short setup window. It ends with an
+overlay in OBS and an invite to our [Discord](/discord). Nothing in it is
+permanent.
 
 ## Connect your Twitch account
 
 Go to [streamwizard.org](https://streamwizard.org) and select
-**Login with Twitch**. You approve StreamWizard from Twitch's own screen, which
+**Connect Twitch**. You approve StreamWizard from Twitch's own screen, which
 lists what we ask for: your email address, your clips and VODs, your chat,
 your stream title, and the events your overlays react to. You're back in a few
 seconds.
@@ -18,41 +20,74 @@ seconds.
 Some things need one more permission, like an alert for bans. We only ask for
 that when you turn them on.
 
-That's the first of the four steps done before you've seen the dashboard.
-
 ## The setup window
 
-<Frame caption="The setup window after signing in, on the clips step.">
-  <img src="/images/onboarding/wizard.png" alt="The StreamWizard onboarding window welcoming a streamer by name, offering to sync their Twitch clips." />
-</Frame>
-
-It opens over your dashboard and can't be dismissed by clicking away. The bar
-along the bottom tracks where you are: **Twitch connected. 1 of 4 done.**
+It opens over your dashboard. The bar along the bottom has five parts, and
+signing in with Twitch is the first one. A step you skip stays empty.
 
 <Steps>
-  <Step title="Pull in your clips">
-    StreamWizard can already see your Twitch clips. Select **Sync latest clips**
-    to pull them in now, or **Skip** and let them arrive on their own.
+  <Step title="Your clips">
+    Your clips start coming in by themselves. Select **Next** and carry on: a
+    big clip history takes a few minutes and fills in while you set up the
+    rest.
 
-    Nothing is lost by skipping. StreamWizard syncs automatically while you
-    stream, every five minutes and once more at the end, so your library fills
-    up during your next broadcast either way. A big channel takes a minute to
-    import, so skipping is often the faster route.
+    If it fails, select **Try again** or **Skip for now**. New clips still come
+    in on their own after every stream.
+  </Step>
+  <Step title="Pick an overlay">
+    Choose **Starting soon**, **Just chatting** or **Clips showcase**, then
+    select **Use this one**. Already made an overlay? It's in the list too, as
+    **Use** followed by its name.
+
+    **Clips showcase** plays your own clips, so it stays locked until some are
+    in.
+
+    **Skip for now** also skips the OBS step, since there's nothing to add yet.
+  </Step>
+  <Step title="Put it in OBS">
+    Drag the **Drag this into OBS** box onto the OBS preview. If it won't drop,
+    copy the link instead:
+
+    1. In OBS, under **Sources**, select **+** and pick **Browser**.
+    2. Paste the link into **URL**.
+    3. Set the width and height to the numbers the window shows, then select
+       **OK**.
+
+    The window says **It's live in OBS** once OBS loads the overlay. Select
+    **Next**, or **Skip for now** to finish it later.
+
+    <OverlayUrlWarning />
   </Step>
   <Step title="Join the Discord">
-    Support runs through [Discord](/discord), so this step hands you the invite.
-    Once you're in, select **Already joined? Check again** and it picks you up.
-  </Step>
-  <Step title="Link your Discord account">
-    Linking connects your Discord to your StreamWizard account, which gets you
-    the go-live post, the Live role while you stream, and tickets that already
-    know which account is yours.
+    Select **Join** to get into the server. Select **Link** to connect your
+    Discord account, which gets you the go-live post, the Live role and the
+    Verified Member role. Discord then gives us your name, picture and email
+    address.
 
-    Optional, like the rest. Everything in StreamWizard works without it.
+    Finish with **Take me to my dashboard**, or **Skip for now**.
   </Step>
 </Steps>
 
-Finish with **Take me to my clips** and you land on your clips page.
+Closing the window with the **X** or **Escape** also finishes setup, and it
+doesn't come back. A reload or a closed tab is different: the same browser
+picks up at the step you were on.
+
+## The Get set up checklist
+
+Until your first stream, your [dashboard](/dashboard) shows a list called
+**Get set up**. Each step ticks itself off.
+
+| Step | What its button does |
+|---|---|
+| **Pull in your clips** | **Get my clips** opens your clips page. |
+| **Make an overlay** | **Make one** opens your overlays. |
+| **Add it to OBS** | **Get the link** opens your overlays. It ticks once OBS loads one. |
+| **Join the Discord** | **Link Discord** opens Settings, or **Join** once you're linked. |
+| **Go live once** | No button. Stream as usual. |
+
+After your first stream the dashboard shows your stream stats. On a new account
+(under 30 days old) with no overlay loaded in OBS yet, a small **Finish setting
+up** card stays above them.
 
 ## Changed your mind later?
 
@@ -63,11 +98,12 @@ Nothing in setup is a one-time decision:
 - Linking or unlinking Discord lives in
   [integrations](/account/integrations).
 - To pull clips in again, use **Sync** on the [clips page](/clips/syncing).
+- To make another overlay, see [your first overlay](/overlays/quickstart).
 
 ## Stuck?
 
-Check your Twitch connection in **Settings → Integrations** first, since that
-fixes most of it. If a widget later asks you to connect Twitch again, see
-[Connect Twitch keeps appearing](/troubleshooting/connect-twitch).
+If StreamWizard asks you to connect Twitch again, see
+[Connect Twitch keeps appearing](/troubleshooting/connect-twitch). If OBS shows
+nothing, see [overlay is blank](/troubleshooting/overlay-blank).
 
 Still broken? Ask on [Discord](https://discord.streamwizard.org).

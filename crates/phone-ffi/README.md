@@ -28,6 +28,21 @@ with `System.loadLibrary("phone_ffi")`. Gradle strips the symbols for the APK
 builds a debug APK without `libphone_ffi.so` instead. A release always needs
 it (`checkReleaseLibs`).
 
+## Mic noise reduction (`com.streamwizard.irl.media.audio.NativeDenoiser`)
+
+The same library holds the mic noise filter (RNNoise, SWIRL-301,
+`src/denoise.rs`, JNI in `src/jni_bridge/denoise_ops.rs`), used on the
+capture thread:
+
+- `nativeDelayFrames(): Int`: the fixed input-to-output delay, frames at 48 kHz.
+- `nativeCreate(channels: Int): Long`: a handle (> 0), or 0 for a channel
+  count other than 1 or 2.
+- `nativeProcess(handle: Long, pcm: ShortBuffer, offset: Int, frames: Int): Boolean`:
+  filters the direct buffer in place from `offset` (in shorts). False for an
+  unknown handle; `IllegalArgumentException` for a non-direct buffer or a bad
+  range.
+- `nativeDestroy(handle: Long)`: does nothing for an unknown handle.
+
 ## Kotlin side (`com.streamwizard.irl.net.NativeSender`)
 
 The JNI symbols are `Java_com_streamwizard_irl_net_NativeSender_<name>`, so
@@ -196,6 +211,22 @@ class NativeSender private constructor() {
         @JvmStatic external fun nativeDestroy(handle: Long)
 
         /**
+         * Tells the ingest the stream ended (SWIRL-137) so it ends the session at once; the
+         * sender keeps running until [nativeDestroy]. Never blocks; idempotent. False for an
+         * unknown handle or a stopped sender.
+         */
+        @JvmStatic external fun nativeEnd(handle: Long): Boolean
+
+        /** No session end from this sender, also not from [nativeDestroy] (a session switch). */
+        @JvmStatic external fun nativeSkipEnd(handle: Long)
+
+        /**
+         * Asks the ingest to set the start delay again (auto-grow, SWIRL-391): a few copies of the
+         * reset on every link. Never blocks. False for an unknown handle or a stopped sender.
+         */
+        @JvmStatic external fun nativeResetLatency(handle: Long): Boolean
+
+        /**
          * Privacy button backup (SWIRL-441): sends the privacy scene's OBS uuid [sceneUuid]
          * (8-4-4-4-12 hex, any case; null = privacy off) to the ingest, which asks rest-api to
          * switch the cloud OBS. 3 copies on every link, then one a second for 30 s (from when the
@@ -349,8 +380,8 @@ the encoder's current bitrate.
 
 ### Link stats layout
 
-`nativeLinkStats` and `onLinkStats` return 28 values per link, links one
-after the other (array length = 28 × links), in this order (index `L<n>` =
+`nativeLinkStats` and `onLinkStats` return 35 values per link, links one
+after the other (array length = 35 × links), in this order (index `L<n>` =
 value `n` of a link's block). L21–L25 are the per-link estimates of
 SWIRL-36 (architecture §4.6 "Per-link estimation"), L26–L27 the per-link
 limit of SWIRL-37:

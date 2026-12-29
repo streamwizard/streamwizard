@@ -1,0 +1,129 @@
+---
+title: "Give roles and welcome new members"
+description: "Welcome messages, rules, a live role, Twitch sub and VIP roles, channel point roles and role buttons in your Discord server."
+---
+
+The bot can greet new members, post your rules and give roles: for joining, for
+following or subscribing on Twitch, for redeeming channel points, or at the press
+of a button.
+
+## Before you start
+
+- The [bot is in your server](/discord-bot/overview).
+- The roles exist in Discord and sit below the bot's own role.
+- [Twitch is connected](/account/integrations), for Twitch roles.
+
+## Welcome message
+
+Open **New member → Join message**. Pick a channel under **Post it in**, choose a
+template and change the text. You can add the member's name, your server name and
+the member count. Buttons here can only open a link.
+
+**Ping them** decides whether the new member gets a ping. Select **Send a test**
+to see it, then switch the feature on. If Discord asks new members to accept rules
+first, they get the message after that.
+
+## Rules and a role for new members
+
+<Steps>
+  <Step title="Post your rules">
+    Open **New member → Rules**, pick a **Channel**, write them and select **Post
+    in Discord**. Already have a rules message? Select **Use this one**.
+  </Step>
+  <Step title="Pick the role">
+    Open **Role for new members** and choose the **Role**. Bots don't get it.
+  </Step>
+  <Step title="Choose when they get it">
+    **Right away**, or **After they agree to the rules**. The second one puts a
+    button under your rules. You can change the **Text on the button**.
+  </Step>
+</Steps>
+
+People who were already in your server can press the button too. A role only
+opens channels if you set that up in Discord.
+
+## Live role
+
+Open **Twitch → Live role** and pick a **Role**. You get it while you're live. It
+goes to the Discord account connected to your StreamWizard account, or else the
+one that added the bot. Only you get this role.
+
+## Twitch roles for your viewers
+
+Open **Twitch → Twitch roles** and pick a role under **Who gets which role** for:
+
+| Group | Note |
+| --- | --- |
+| **Followers** | Everybody who follows your channel. |
+| **Subs** | Every sub, gifted ones too. You can also pick a role per tier. Prime subs are tier 1. |
+| **VIPs** | Needs an extra Twitch permission. |
+| **Mods** | Needs an extra Twitch permission. |
+
+Subs need Affiliate or Partner. If a notice says Twitch needs your OK, select the
+button under it. The bot checks Twitch every 15 minutes, so a role can take that
+long to come or go. Switching Twitch roles off takes these roles away again.
+
+### How viewers connect
+
+Viewers connect once. Select **Post the "Connect your Twitch account" message**,
+or share the link from **Or share the link yourself**. They don't need a
+StreamWizard account.
+
+<Steps>
+  <Step title="Add Twitch to Discord">
+    In Discord, open **User Settings → Connections** and add Twitch. On a phone,
+    tap your picture and then the gear.
+  </Step>
+  <Step title="Connect">
+    Open the link, select **Connect with Discord** and approve.
+  </Step>
+</Steps>
+
+One Twitch account can be connected per Discord account. We save their Discord
+ID, Twitch ID and name, which servers with our bot they're in and the roles they
+got. Every server they're in that uses the bot can see which Twitch account is
+theirs. They can select **Disconnect**, and the roles come off within a few
+minutes.
+
+### Roles for channel points
+
+Under **Channel point roles**, pick a **Reward**, a **Role** and **How long** (1
+to 365 days, or **They keep it**), then select **Add role**. Redeeming again adds
+the days up. A viewer who hasn't connected yet has 30 days to do so.
+
+This needs Twitch roles to be on, and Affiliate or Partner. Selecting **Remove**
+takes the role from everybody who got it this way. Their points don't come back.
+
+## Role buttons
+
+To let members pick roles themselves, make a [message](/discord-bot/posts) with
+**Pick your roles**. One press gives the role, a second press takes it off.
+
+## If it doesn't work
+
+<AccordionGroup>
+  <Accordion title="A viewer doesn't get their role">
+    Check that they connected their Twitch account, and wait 15 minutes. Then look
+    for a message on the **Twitch roles** page.
+  </Accordion>
+  <Accordion title="Discord has no confirmed Twitch account for the viewer">
+    They need to add Twitch under **User Settings → Connections** in Discord. If it
+    is already listed, remove it and add it again.
+  </Accordion>
+  <Accordion title="I can't pick a role">
+    The bot can't give roles that another app manages, roles that can manage your
+    server, roles used for staff or bot commands, or a role already given for
+    Twitch.
+  </Accordion>
+</AccordionGroup>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Tickets" href="/discord-bot/tickets">
+    Give members a private way to reach your team.
+  </Card>
+  <Card title="Fix a problem" href="/discord-bot/troubleshooting">
+    Roles that don't arrive.
+  </Card>
+</CardGroup>

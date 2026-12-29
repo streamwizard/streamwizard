@@ -12,6 +12,8 @@ cargo run --release -- sim --quick
 |---|---|
 | `sim` | Simulates bad connections and prints a table |
 | `bench` | Measures how fast the repair code is |
-| `verify` | Checks that the simulation matches the real code |
+| `bench-rs` | Measures only the Reed-Solomon encode, with the phone's block sizes |
+| `pace [secs] [k] [m]` | Encodes at 6 Mbit/s as the phone would and prints how busy it was |
+| `verify` | Checks the simulation's decode rules against real codec libraries |
 
 Our own results are in [`results/`](./results).

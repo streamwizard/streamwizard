@@ -127,7 +127,7 @@ Implemented in SWIRL-101, with no wire change.
 
 ### 4.9 Return feed
 
-The protocol is two-way. The server can send a small version of the cloud
-OBS output back (~360p, ~300 kbps) over the same links. User setting:
-off / live (snapshots dropped, SWIRL-54).
+Not built. The protocol is two-way, so the server could send a small version
+of the cloud OBS output back (~360p, ~300 kbps) over the same links. Planned
+user setting: off / live (snapshots dropped, SWIRL-54).
 

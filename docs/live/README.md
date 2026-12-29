@@ -14,8 +14,7 @@ They talk to each other over our own protocol, written in Rust.
 
 > [!NOTE]
 > This is in development. The app is not in the Play Store yet, and there is no
-> download of the plugin. Some server parts the design pages describe (live
-> sessions, plugin login, receiving diagnostics) are not in `apps/rest-api` yet.
+> download of the plugin.
 
 ## Where to find things
 
@@ -193,9 +192,10 @@ app. Locally it uses this repo's Supabase stack:
 
 ### Stream session (SWIRL-46)
 
-The "Stream session (debug)" screen on Home calls the local rest-api
-(`POST /api/live/sessions`, `.../:session_id/end`), at the address in
-`swirl.restApiUrl` (see the login steps above).
+The "Stream session (debug)" screen (Settings > Developer) calls the local
+rest-api (`POST /api/live/sessions`, `.../:session_id/end`), at the address in
+`swirl.restApiUrl` (see the login steps above). Debug builds always show the
+Developer group; a release build shows it after 7 taps on App version.
 
 The rest-api runs in WSL on port 8080; the device reaches it through
 `adb reverse tcp:8080 tcp:8080` (`scripts/android/emu.sh reverse` or
@@ -208,7 +208,7 @@ in an admin PowerShell.
 
 ### Camera test (SWIRL-16, SWIRL-17)
 
-The "Camera test" screen on Home runs the camera and the hardware video
+The "Camera test" screen (Settings > Developer) runs the camera and the hardware video
 encoder plus the microphone and the AAC encoder: live preview (landscape),
 Start/Stop recording, bitrate 2 / 6 / 10 Mbit/s, "Keyframe now", a mic level
 meter (RMS and peak dBFS) and live stats: video encoder, codec and profile,

@@ -22,8 +22,13 @@ be built into the widget for this to work.
 
 ## One-shot events
 
-Pick an event and hit **Fire**. The four events most widgets are built around
-(follow, sub, cheer, raid) have their own buttons.
+On the **Event** tab, pick an event and hit **Fire**.
+
+The **Alerts** tab has a button for each alert type, in **Community**, **Money**,
+**Channel** and **Mod** groups. These send what the built-in alert box listens
+for, which is not always the event with the same name: **Sub** and **Raid**
+arrive as `channel.chat.notification`. If your widget listens for
+`channel.subscribe` or `channel.raid`, fire those from the **Event** tab.
 
 The picker leads with a **Used by this widget** group — the events your
 widget's source actually references — then lists every other event a widget can
@@ -39,7 +44,7 @@ get, by category. They are the ones in the [event reference](/widgets/api/events
 
 Open **Payload** to edit the JSON before firing — change the username, the bit
 amount, the message text. Edits stick to that one event and are remembered per
-widget. **Reset payload** puts the default back.
+widget. **Reset** puts the default back.
 
 Untouched payloads are rebuilt on every fire, so timestamps and IDs stay fresh.
 
@@ -53,6 +58,7 @@ a chat feed can't be judged from a single event.
 | **Moving GPS track** | A `streamwizard.geo` fix every second, walking through Amsterdam at a varying speed |
 | **Chat messages** | A `channel.chat.message` every few seconds, cycling through a handful of chatters |
 | **Poll** | A 20-second poll on a loop: `channel.poll.begin`, a `channel.poll.progress` every second as votes come in, `channel.poll.end` with a winner, then a pause and a new question |
+| **Auto switcher degrade + recover** | A `streamwizard.auto_switcher_status` every second: a good connection, a bad one counting down to the switch, then the countdown back to live |
 
 Press to start, press again to stop. They keep running while the panel is
 collapsed — the toolbar button shows a count so you don't forget one is going.

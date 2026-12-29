@@ -30,21 +30,23 @@ Phone ◄══ obs-websocket v5 (requests and events) ══► node: /obs/inst
 - The phone never holds the OBS password, a node token or the node key.
   It gets only the ticket, inside the socket URL.
 - The node answers the obs-websocket login itself and forwards a request
-  only when its type is on the allowlist (now: `GetSceneList`,
-  `SetCurrentProgramScene`, `GetSceneItemList`, `SetSceneItemEnabled`;
-  any other request gets an op 7 with code 204). Anything that is not
+  only when its type is on the allowlist (now: `GetSceneList` and
+  `SetCurrentProgramScene`; any other request gets an op 7 with code
+  204). A leaked ticket must not stop the stream or toggle sources. Anything that is not
   Identify or a request closes the socket. It logs who sent what.
 - Commands and state share the socket: the phone subscribes to the
-  obs-websocket events it needs, now Scenes (1<<2) and SceneItems (1<<7),
-  `eventSubscriptions` 132; the node allows no other mask. A new feature
-  (start or stop stream) is one allowlist line plus phone code.
+  obs-websocket events it needs. It asks for Scenes (1<<2) and SceneItems
+  (1<<7), `eventSubscriptions` 132; the node lets only Scenes through. A
+  new feature is one allowlist line plus phone code.
 - The phone keeps the socket open while the live view shows or the stream
   runs, and Cloud OBS runs (SWIRL-50, one owner: `CloudObsLink`). So the
   streaming notification can show the program scene and buttons for the
   first three scenes, also on the lock screen.
 - Scene switcher (SWIRL-50): glove-sized scene tiles (on air: tinted tile
-  plus the label "ON AIR"), and below them on/off switches for the program
-  scene's top-level sources (a group is one switch).
+  plus the label "ON AIR"). The app also has on/off switches for the
+  program scene's top-level sources (a group is one switch), but they do
+  not work: the node refuses `GetSceneItemList` and `SetSceneItemEnabled`
+  on this socket.
 - The node still forwards scene changes to ws-server
   (`streamwizard.obs_scene_changed`): custom overlay widgets use that
   event. The phone no longer does.

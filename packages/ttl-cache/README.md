@@ -32,5 +32,5 @@ roles.clear();                                       // everything
 `createWindowLimit` (`/window-limit`) is a request limit per key: `over(key)` counts the call and is
 true once the key is past its limit. `MissLimiter` (`/miss-limiter`) counts only failed lookups.
 
-Used by rest-api (node API keys), twitch-assets (asset memory layer) and the Discord bot
-(permissions, activity settings, ticket lookups, linked accounts, log routing).
+Many apps and packages use it, for example rest-api (node API keys), twitch-assets (asset memory
+layer) and the Discord bot (permissions, activity settings, ticket lookups, log routing).

@@ -451,7 +451,7 @@ sent `DATA` packet by `seq`. A packet leaves the buffer when:
 - an ACK covers it (`next_expected` or a SACK range);
 - it can no longer arrive in time: `now > capture_ts + latency − SRTT/2`
   on the sender clock;
-- the buffer is over 8 MiB (oldest first).
+- the buffer is over 16 MiB (oldest first).
 
 On a NACK the sender resends what is still in time. A seq is resent at most
 once per SRTT, so duplicate NACKs cause no storm. A seq still waiting in

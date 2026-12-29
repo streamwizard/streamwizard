@@ -21,7 +21,7 @@ together".
   `User-Agent` product token: `streamwizard-live-android/x.y.z` or
   `streamwizard-obs-plugin/x.y.z`. The phone's `LINK_HELLO` also carries
   its sender crate version (the workspace version, not `versionName`);
-  today the ingest only logs it.
+  the ingest gates new additions on it (below).
 - **Minimum build** per client kind, in rest-api: `LIVE_MIN_APP_VERSION`
   and `LIVE_PLUGIN_MIN_VERSION` (`x.y.z`; unset means no minimum). The iOS
   app gets its own product token and setting when it exists; until then
@@ -123,8 +123,7 @@ know them still works:
   gets the old layout. FEC is server-driven, so the ingest gates it on the
   phone's build (SWIRL-327, below): it turns FEC on only for a phone whose
   build has the field, and a phone that never had FEC on never gets it.
-  Caveat: the field's minimum is 0.1.0, which is every build so far (the
-  workspace version has been 0.1.0 since the first commit), so an APK
+  Caveat: the field's minimum is 0.1.0, the first build, so an APK
   from before SWIRL-281 also passes. That is safe only because no app is
   in a store yet.
 - Example of "asked for it first", SWIRL-174 (B-frames of SRT senders
@@ -175,7 +174,7 @@ know them still works:
     `FEEDBACK` never carries `latency_ms` (auto-grow's current delay), so
     a 0.1.0 build gets the layout it knows. The first entry with a
     bumped minimum: `sessions_old_build` counts 0.1.0 phones from here.
-  - Caveat: both minimums are 0.1.0, which is every build so far: an
+  - Caveat: the two 0.1.0 minimums are the first build: an
     APK from before SWIRL-281 and a plugin from before SWIRL-40 also say
     0.1.0. Safe only because no app is in a store and the plugin runs
     only in our cloud OBS image, which ships with the ingest.

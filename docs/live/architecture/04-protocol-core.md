@@ -44,8 +44,9 @@ Endpoints (SWIRL-46, in rest-api):
   `session_secret` (32 random bytes, base64url without padding),
   `protocol_version`, `ingest` (`[{host, port}]`), `expires_at`,
   `expires_in` (whole seconds until `expires_at`, SWIRL-140, so the phone
-  times its renewal on its own monotonic clock) and `latency_ms` (the
-  session's latency budget, §4.5), with `Cache-Control: no-store`. An
+  times its renewal on its own monotonic clock), `stream_key_id` (the key
+  the session uses), `latency_ms` (the session's latency budget, §4.5) and,
+  only with auto-grow, `latency_max_ms` (§4.5), with `Cache-Control: no-store`. An
   unknown or inactive key id, a key id of another account, or an account that
   may not stream (no Cloud OBS plan, banned, being deleted, or `past_due`
   without a running stream) all get the same 403. Rate limited per user,
@@ -239,8 +240,9 @@ Implemented in `crates/protocol` (SWIRL-14) with RustCrypto
 - Replay window: a sliding bitmap over the last **16384** counters
   (`REPLAY_WINDOW`, 2 KiB per session and direction) below the highest
   accepted one. Newer counters move the window; counters inside it are
-  accepted once in any order, so reordering across links is fine. 8192 is
-  about 8 s at 1000 datagrams/s, well beyond the latency budget.
+  accepted once in any order, so reordering across links is fine. 16384
+  is about 12 s at 1360 datagrams/s (8 Mbit/s video, audio and 60 % FEC),
+  beyond the largest latency budget (10 s, §4.5).
 - Keys are zeroized when dropped and never appear in `Debug` output, logs
   or errors.
 

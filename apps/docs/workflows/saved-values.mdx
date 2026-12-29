@@ -1,0 +1,118 @@
+---
+title: "Keep a death counter or viewer points"
+description: "Saved values are counters, points and notes that StreamWizard keeps for your channel or for each viewer."
+---
+
+A saved value is something StreamWizard remembers, like a death counter or each
+viewer's points. It is still there after your stream. Manage them under
+**Automation → Saved values**.
+
+There are two kinds:
+
+- **One for my channel**: one value, like a death counter or a goal.
+- **One for each viewer**: everyone has their own, like points.
+
+## Make a value
+
+<Steps>
+  <Step title="Open Saved values">
+    Select **Automation → Saved values** and then **New value**.
+  </Step>
+  <Step title="Pick the kind">
+    Choose **One for my channel** or **One for each viewer**.
+  </Step>
+  <Step title="Name it">
+    Fill in **Name**, like Deaths or Points.
+  </Step>
+  <Step title="Pick what it holds">
+    Under **What does it hold?** choose **Number**, **Text** or **Yes or no**. A
+    number stops at 0 unless you switch on **Can go below 0**.
+  </Step>
+  <Step title="Make it">
+    Select **Make value**.
+  </Step>
+</Steps>
+
+On an empty page, **Start with a ready-made one** gives you a **Death counter**
+or **Viewer check-in**: the value and the workflow that fills it. Switch the
+workflow on when you're ready.
+
+## Use it in a workflow
+
+<Steps>
+  <Step title="Add a step">
+    In your [workflow](/workflows/overview), add **Update a value**, or **Update a
+    viewer's value**.
+  </Step>
+  <Step title="Choose the change">
+    Pick your value, then what to do: **Increase**, **Decrease**, **Set to**,
+    **Set to Yes**, **Set to No** or **Flip**. What you can pick depends on what
+    the value holds.
+  </Step>
+  <Step title="Show it in a text">
+    In a later step, type **@** and pick the value, for example in a chat
+    message.
+  </Step>
+</Steps>
+
+A [chat command answer](/workflows/chat-commands) can use saved values the same
+way. For a viewer's value in Discord, the viewer must have connected Twitch.
+
+## Show it on your overlay
+
+- Use the **Change a text** step to write the value into a text in your overlay.
+- A [custom widget](/widgets/state) can read a channel value. Open the value's
+  **Edit** window to find the name it has for widgets.
+
+## Change or reset a value
+
+On the Saved values page, a number has **-** and **+** buttons and a yes or no
+has a switch. Open the menu and select **Edit** to type **What is it now?**
+
+To reset it automatically, set **When does it start over?**
+
+| Choice | Meaning |
+|--------|---------|
+| **Never** | It keeps its value |
+| **When a new stream starts** | It resets for a new stream. A short restart, within about 15 minutes, keeps the value |
+| **Every day (midnight UTC)** | Channel values only |
+
+For a value per viewer, select **Viewers** to search for someone and change or
+remove their value.
+
+<Warning>
+If you set a viewer value to start over each stream, every viewer loses what they
+have when your next stream starts. Deleting a value can also break a workflow
+that uses it.
+</Warning>
+
+## Limits
+
+- 200 values for your channel.
+- 20 values per viewer, each for up to 10,000 viewers.
+- A viewer's value that doesn't change for a year is removed.
+
+## If it doesn't work
+
+<AccordionGroup>
+  <Accordion title="The number doesn't go below 0">
+    Edit the value and switch on **Can go below 0**.
+  </Accordion>
+  <Accordion title="A value started over by itself">
+    Edit it and check **When does it start over?**
+  </Accordion>
+  <Accordion title="The page says no workflow uses it yet">
+    Add **Update a value** to a workflow, or change it by hand on the page.
+  </Accordion>
+</AccordionGroup>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Chat commands" icon="message-square" href="/workflows/chat-commands">
+    Let viewers ask for their points.
+  </Card>
+  <Card title="Make your first workflow" icon="play" href="/workflows/overview">
+    Fill your value by itself.
+  </Card>
+</CardGroup>

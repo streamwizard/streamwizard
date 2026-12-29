@@ -7,6 +7,7 @@ A small client for the Discord REST API. For code that wants to send a message o
 | Import | What it gives you |
 |---|---|
 | `@repo/discord-api` | Everything that talks to Discord, and the types that go with it |
+| `@repo/discord-api/bot-user` | `botUserIdIn`: the bot's own user id, read from its token |
 | `@repo/discord-api/mentions` | `breakMentions`: text in which nothing pings |
 | `@repo/discord-api/permissions` | `DiscordPermission` (Discord's permission bits), `hasPermission`, `combinePermissions` |
 | `@repo/discord-api/role-rules` | `whyRoleNotAllowed`: may the bot hand this role out? And `roleManager`, which works out what a member can do with roles |

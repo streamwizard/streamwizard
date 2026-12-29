@@ -14,8 +14,7 @@ more to recover. We do better:
    On the SRT fallback path, the server keeps the SRT output open
    by repeating the last frame (skip frames) with silent audio and
    continuous timestamps, so OBS keeps receiving a valid stream (SWIRL-185,
-   §5.3 "Video outage filler"), and switches scenes via ws-server (not
-   built).
+   §5.3 "Video outage filler").
    Either way, the OBS input never disconnects.
 3. **Last-link survival** (SWIRL-41, 2026-11-30): when only a weak link
    remains, the bitrate control drops to the 500 kbit/s video floor

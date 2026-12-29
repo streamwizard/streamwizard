@@ -383,5 +383,5 @@
     `_unfilled`, cumulative), the session-end log
     (`plugin_audio_silence_frames`, `_gaps_unfilled`, `_drift_dropped`,
     `_drift_inserted`, `_resyncs`) and the trace stats (`plugin`).
-  - Not yet: packet traces for plugin connections; port 7001 in the
-    container image and the local compose file (stage 4).
+  - Not yet: packet traces for plugin connections; port 7001 in the local
+    compose file (`infra/docker/ingest/docker-compose.local.yml`).

@@ -101,9 +101,9 @@ removes a key entirely.
 
 ### Live updates: `subscribe`
 
-Every channel-state change — from this widget, another widget, StreamWizard's
-servers, or (soon) chat commands — is pushed to open overlays the moment it
-lands. No polling:
+Every channel-state change, from this widget, another widget, StreamWizard's
+servers, or a [workflow](/workflows/overview), is pushed to open overlays the
+moment it lands. No polling:
 
 ```js
 window.addEventListener('onWidgetLoad', async () => {

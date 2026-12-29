@@ -19,6 +19,8 @@ cargo run -p ingest -- serve
 | 7000 | Phones, with our own protocol |
 | 9000 | SRT, for OBS to read |
 | 7001 | The OBS plugin |
+| 8888 | SRT senders. Off until you set `SWL_SRT_INPUT` |
+| 5000 | SRTLA senders. Off until you set `SWL_SRTLA_LISTEN` |
 
 Settings start with `SWL_` and are read in [`src/config.rs`](./src/config.rs). The easiest way to try everything together is Docker: see [infra/docker](../../infra/docker/README.md).
 

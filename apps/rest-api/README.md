@@ -11,12 +11,15 @@ The StreamWizard API. Twitch, our own servers and some background jobs all go th
 
 ## Key routes
 
+- `GET /health`: the liveness check for monitoring.
 - `POST /webhooks/twitch/eventsub`: entry point for all Twitch events.
+- `/webhooks/proxmox`: notifications from the backup servers. Off (404) unless backup monitoring and its secret are set.
+- `/webhooks/posthog`: email unsubscribes from PostHog, saved as the user's marketing choice. Off (404) unless its secret is set.
 - `POST /api/clips/sync`: manually trigger a clip sync.
 - `GET /api/clips/sync-status`: current sync status.
-- `/internal/backups`: backup state for web-admin's `/backups` page. Server-to-server only: web-admin signs a 60-second service token (`@repo/service-token`, scope `backups`, audience `rest-api`) per request, checked against the public keys in `REST_API_SERVICE_JWKS`. Without that (or, until the follow-up release, the old `REST_API_INTERNAL_SECRET`) the routes answer 404.
+- `/internal/backups`: backup state for web-admin's `/backups` page. Server-to-server only: web-admin signs a 60-second service token (`@repo/service-token`, scope `backups`, audience `rest-api`) per request, checked against the public keys in `SERVICE_PUBLIC_KEYS` or the older `REST_API_SERVICE_JWKS`. Without either (or, until the follow-up release, the old `REST_API_INTERNAL_SECRET`) the routes answer 404.
 - `/internal/jobs`: which background jobs run in this process and which settings an off one needs, for web-admin's API page. Same auth, scope `jobs`. Names only, never a value.
-- `/internal/auto-switcher`: what the auto scene switcher needs (settings per user, OBS commands on the user's running cloud OBS, switch reports for chat notices and the event log). Server-to-server only: a 60-second service token of `obs-auto-switcher` (scope `auto-switcher`, audience `rest-api`), checked against `REST_API_SERVICE_JWKS`; without that variable the routes answer 404. The JSON both sides speak is pinned by the fixtures in `src/modules/auto-switcher/switcher-contract/`.
+- `/internal/auto-switcher`: what the auto scene switcher needs (settings per user, OBS commands on the user's running cloud OBS, switch reports for chat notices and the event log). Server-to-server only: a 60-second service token of `obs-auto-switcher` (scope `auto-switcher`, audience `rest-api`), checked against the same keys; without any the routes answer 404. The JSON both sides speak is pinned by the fixtures in `src/modules/auto-switcher/switcher-contract/`.
 - `/api/cms-drafts`: an admin's AI agent lists and reads posts, has a text checked, adds a draft that waits for a read (at most 50 waiting per key) and proposes changes to a post (at most 50 open ones per key). The key comes from web-admin (Content, AI agents). 60 writes an hour and 120 requests a minute per key. Nothing here can publish, change or delete a post, and neither can the database role behind it. Guide: `docs/cms-agents.md`.
 - `/api/auto-switcher`: the signed-in user's own switcher for the phone app (`GET /`, `PUT /place`, `PUT /frozen-time`, `PUT` and `DELETE /hold`), 30 reads and 30 writes a minute per user.
 - `/api/ingest-nodes`: what a stream server calls with its node API key: claim itself, report its address and version (`PATCH /me`), open, check and end sessions, and send stats. `GET /live-sessions/:session_id` and `GET /plugin-sessions/:session_id` give it the session of a phone or an OBS plugin, `POST /srt-passphrase` a stream key's SRT passphrase, and `POST /sessions/:id/privacy-scene` puts the owner's running cloud OBS on one scene. A stream ends only on a 404 with `"revoked": true`; a database error is a 500 and the stream goes on. The rules are in `.claude/rules/architecture/auth-and-security.md`, "Ingest nodes".
@@ -25,6 +28,7 @@ The StreamWizard API. Twitch, our own servers and some background jobs all go th
 - `GET /api/account`: whether the signed-in user has connected Twitch on the website, for the phone app: `{ web_setup }`. A failed read is a 500, never `false`.
 - `DELETE /api/account`: deletes the signed-in user's account, for the phone app, with the same steps as the website (`docs/compliance-workflows.md`, 1). The account comes from the access token only. Answers 204 when it's gone, up to 90 seconds later; 5 tries per user in 15 minutes, and 30 `GET` a minute.
 - `/api/live`: the signed-in user's streams with the StreamWizard Live phone app. Every answer has `Cache-Control: no-store`, and a call over its limit gets 429 with `Retry-After`. See [StreamWizard Live](#streamwizard-live).
+- `POST /api/live/diagnostics`: the diagnostics a signed-in user sends from the StreamWizard Live app (`docs/live/dev/diagnostics-upload-contract.md`).
 
 At the start the log has one line per background job: `[name] active`, or `[name] off: needs ...` with the settings that are missing. web-admin shows the same list at the bottom of its API page.
 
@@ -51,16 +55,19 @@ src/
   schemas/        legacy: env and Proxmox webhook schemas
   middleware/     HTTP middleware: user auth, OBS/ingest node auth, AI agent keys, Twitch signature check, raw body, security/
   lib/            generic helpers (R2, ws-server, limits, reports that repeat, Tailscale keys, node field schemas, node token JWKS), and what every job and shutdown is built on: interval-job.ts, background-work.ts, shutdown.ts
-  jobs/           standalone background loops (asset reconciler, CMS scheduler, token validator, plan changes, inactive accounts)
+  jobs/           standalone background loops (asset reconciler, CMS scheduler, token validator, plan changes, inactive and banned accounts)
   modules/
     accounts/     routes.ts (is it set up, the user's own deletion), delete-account.ts (its steps, wired), and the rules of the jobs that delete accounts
+    analytics-retention/ deletes PostHog profiles nobody used for 12 months
     auto-switcher/ routes.ts (service), user-routes.ts (signed-in user), configs, OBS commands, switch reports, chat notices
+    background-jobs/ routes.ts (`/internal/jobs`)
     backups/      PBS/PVE poller, cache, store, config
     cms/          the check and publishing of a scheduled post that is due, cleanup of blog and guide images (uploads that were never finished, files that were replaced) and of ended preview links, content-stats/ (how posts are read), monthly message about old posts
     cms-drafts/   the API for an admin's AI agent: routes.ts, schemas.ts, drafts.ts (what it can do), new-draft.ts (from its text to a draft), proposals.ts (a change to a post), store.ts (the database)
     discord-live/ go-live posts, live role, role sweeper
     discord-servers/ jobs for the Discord servers of streamers: alerts/, clips/, recap/, roles/, schedule/, stats/, cleanup/
     discord-tickets/ purged-files.ts (image copies of tickets whose conversation was purged)
+    email-preferences/ routes.ts (PostHog unsubscribes), saves the choice
     eventsub/     routes.ts (webhook mount), handler registry, handlers/
     obs-nodes/
       routes.ts   every /api/obs-nodes route, /instances included
@@ -69,10 +76,14 @@ src/
       node/       node-level domain code (claim, me, reconcile, plan limits, users, shared storage)
       instances/  domain code for one of the node's instances (CRUD, secrets, events, storage, stream key), create token, plan sweep
     ingest-nodes/ routes.ts, schemas.ts, domain code (claim, me, sessions, live-sessions, plugin-sessions, lookup-limits, privacy-scene, session-stats, ws-token)
+    live-diagnostics/ routes.ts, checks and stores a diagnostics bundle, deletes old ones
     live-sessions/ routes.ts (`/api/live`), sessions.ts (open, renew, end, keys), cloud-obs*.ts (state, start, the socket's address), reset-latency.ts, and what every StreamWizard Live route shares: who has access, the regions and which ingest node a session gets, session ids and secrets, the delay, minimum app and plugin builds, failed calls as metrics
     obs-plugin/   the StreamWizard plugin in OBS: routes.ts, its token, who a call belongs to and how often it may call (authorize.ts), sessions, which ingest node it uses (node.ts), feeds
     streams/      routes.ts (clip sync mount), clip sync, viewer-count poller, stream video lookup
     social-stats/ jobs.ts (6-hourly sync of our own social channel stats), youtube/ (client, schemas, sync)
+    secrets/      moves stored secrets onto the current token key
+    workflows/    intake.ts (stream.online and stream.offline start workflows)
+  scripts/        reencrypt-secrets.ts (`bun run reencrypt-secrets`)
   dev/            helpers for your own computer only (local-plugin-token.ts)
 ```
 
@@ -280,6 +291,18 @@ Done once, signed in as the Google account that owns (or manages) the StreamWiza
 4. **OAuth client:** under *Clients*, create an OAuth client of type **Web application**, with authorized redirect URI `https://developers.google.com/oauthplayground`. Keep the client id and secret for step 6.
 5. **Refresh token:** open the [OAuth 2.0 Playground](https://developers.google.com/oauthplayground), click the gear icon, tick **Use your own OAuth credentials** and enter the client id and secret. In *Step 1* type both scopes above into the box, press **Authorize APIs**, sign in and pick the StreamWizard channel (if it is a Brand Account, choose that one, not your personal channel). In *Step 2* press **Exchange authorization code for tokens** and copy the **refresh token**.
 6. **Secrets:** add `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET` and `YOUTUBE_REFRESH_TOKEN` to the Doppler config rest-api reads in production. Where staging reads them too, it fills its own database, which is harmless. Add them to `dev_rest_api` only if you want to test locally. Never paste them in chat, Jira or a PR. Restart rest-api; the log says `[social-stats] active`, and two minutes later `[social-stats] youtube: N videos, ...`.
+
+## Backups, unsubscribes and workflows
+
+| Variable | What |
+|----------|------|
+| `PBS_URL`, `PBS_NAMESPACE`, `PBS_TOKEN_ID`, `PBS_TOKEN_SECRET` | The backup server (production only). Without all four the backup poller doesn't start and `/internal/backups` answers 404. The token is read-only |
+| `PBS_DATASTORE` | Optional, default `nas-backups` |
+| `PVE_HOSTS` | The Proxmox hosts as a JSON array, read by `modules/backups/config.ts` |
+| `BACKUP_POLL_SECONDS` | How often the poller runs on its own, default 6 hours. A webhook also starts a poll |
+| `BACKUP_WEBHOOK_SECRET` | What the Proxmox webhooks send in `X-Proxmox-Webhook-Token` (secret). Unset: the receiver is off |
+| `POSTHOG_WEBHOOK_SECRET` | What PostHog sends with an email unsubscribe (secret). Unset: the receiver is off |
+| `REDIS_URL` | The workflow engine's Redis. Unset: stream start and stop start no workflows |
 
 ## StreamWizard Live
 

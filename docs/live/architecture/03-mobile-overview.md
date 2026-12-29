@@ -14,8 +14,8 @@
 ### 3.2 Modes
 
 One app, a role per device. Devices join the same stream session (account
-login + QR pairing). All state comes from the server, so every device shows
-the same picture.
+login). All state comes from the server, so every device shows the same
+picture.
 
 | | Camera mode | Control mode |
 |---|---|---|
@@ -59,15 +59,16 @@ Android (SWIRL-16, package `com.streamwizard.irl.media`):
   surface, keeping the camera timestamp (`eglPresentationTimeANDROID`). The
   preview stays direct from the camera, except while the stage has a second
   input: then the stage draws the preview too, so the phone shows what
-  viewers get (picture-in-picture SWIRL-347, web overlay SWIRL-358). Later
-  stages (privacy black frames) go in the same place. A web overlay with
+  viewers get (picture-in-picture SWIRL-347, web overlay SWIRL-358). The
+  privacy cover and the starting-soon card are drawn there too
+  (`media/gl/StreamCover`, §7.2). A web overlay with
   "send with stream" on is such a layer (§8).
 - A passthrough source implements `EncodedVideoSource` and pushes
   `EncodedFrame`s straight to the sinks, skipping the encoder.
 - Encoded frames (`EncodedFrame`: type KEY/DELTA/CONFIG, codec,
   `captureTsUs`, bytes in a read-only direct `ByteBuffer`) go to
-  `EncodedFrameSink`s: stats and the local recorder now, the Rust/JNI
-  protocol sink in SWIRL-18.
+  `EncodedFrameSink`s: stats, the local recorder and the Rust/JNI
+  protocol sink (`net/ProtocolSink`, SWIRL-18).
 - Camera settings: the start camera (below; default the back main camera);
   1920×1080 if offered, else the largest 16:9 size up to 1080p (the emulator
   gets 1280×720); AE target fps range [30,30] if offered, else the range
