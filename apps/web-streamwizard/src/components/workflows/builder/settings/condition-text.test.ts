@@ -7,6 +7,7 @@ const variables = [
   { path: "event.text", label: "Message", type: "string" },
   { path: "event.first", label: "First message", type: "boolean" },
   { path: "event.tier", label: "Sub tier", type: "string", options: [{ value: "", label: "Not subscribed" }, { value: "1000", label: "Tier 1" }, { value: "2000", label: "Tier 2" }] },
+  { path: "event.member.roles", label: "Roles", type: "string", format: "roles" },
   { path: "global.time", label: "Time", type: "string", format: "time" },
 ] as WorkflowVariable[];
 
@@ -28,6 +29,11 @@ describe("a condition on its card", () => {
     expect(read({ field: "event.tier", op: "eq", value: "" })).toBe("[event.tier] is Not subscribed");
     expect(read({ field: "event.first", op: "eq", value: false })).toBe("[event.first] is No");
     expect(read({ field: "global.time", op: "gte", value: "20:00" })).toBe("[global.time] is at or after 20:00");
+  });
+
+  test("a role isn't shown by its id", () => {
+    expect(read({ field: "event.member.roles", op: "not_contains", value: "100000000000000201" })).toBe("[event.member.roles] doesn't have the role you picked");
+    expect(read({ field: "event.member.roles", op: "contains", value: "" })).toBe("[event.member.roles] has the role …");
   });
 
   test("and inside a group, or between groups", () => {

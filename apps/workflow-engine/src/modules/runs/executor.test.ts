@@ -1,9 +1,11 @@
 import { describe, expect, setSystemTime, test } from "bun:test";
+import { discordMemberJoined } from "@repo/workflows/catalog/discord-triggers";
 import { twitchGiftSub } from "@repo/workflows/catalog/twitch";
 import { evaluateCondition } from "@repo/workflows/conditions/evaluate";
 import { readDefinition } from "@repo/workflows/definition/migrate";
 import { resolveTemplate, UnknownVariableError } from "@repo/workflows/variables/resolve";
 import type { NeutralEventOf } from "@repo/workflows/events/types";
+import type { StepJob } from "@repo/workflows/queues";
 import type { StepResults } from "./step-results";
 import type { BoundHandler } from "@/modules/steps/types";
 import { StepError } from "@/modules/steps/types";
@@ -106,6 +108,32 @@ describe("executor", () => {
     expect(yes.queued[0]?.jobId).toBe(`step_${IDS.run}_2`);
     const no = harness();
     expect(await no.executor.run(job("c", 1, 3), false)).toEqual({ kind: "next", nodeId: "end", delayMs: 0 });
+  });
+
+  test("a condition on a Discord member follows their roles, and is a No when the bot didn't know them", async () => {
+    const VIP = "400000000000000001";
+    const checks = readDefinition({
+      schemaVersion: 1,
+      nodes: [
+        { id: "t", type: "discord.member_joined", config: {} },
+        { id: "c", type: "flow.condition", config: { when: { field: "event.member.roles", op: "contains", value: VIP } } },
+        { id: "yes", type: "flow.end", config: {} },
+        { id: "no", type: "flow.end", config: {} },
+      ],
+      edges: [
+        { from: "t", to: "c", kind: "next" },
+        { from: "c", to: "yes", kind: "yes" },
+        { from: "c", to: "no", kind: "no" },
+      ],
+    });
+    const { sample } = discordMemberJoined;
+    const goesTo = async (roles: { id: string; name: string }[] | undefined) => {
+      const event = { ...sample, data: { ...sample.data, member: { id: "1", name: "Mia", roles } } } as StepJob["event"];
+      return harness({ definition: checks }).executor.run({ ...job("c"), trigger: "discord.member_joined", event }, false);
+    };
+    expect(await goesTo([{ id: VIP, name: "VIP" }])).toMatchObject({ nodeId: "yes" });
+    expect(await goesTo([])).toMatchObject({ nodeId: "no" });
+    expect(await goesTo(undefined)).toMatchObject({ nodeId: "no" });
   });
 
   test("Choose a path takes the first matching path, else Otherwise, and logs which", async () => {

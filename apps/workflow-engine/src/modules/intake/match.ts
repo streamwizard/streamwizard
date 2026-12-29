@@ -3,6 +3,7 @@ import { sameButton } from "@repo/workflows/catalog/discord-fields";
 import { getStep } from "@repo/workflows/catalog/registry";
 import { evaluateCondition, type Condition } from "@repo/workflows/conditions/evaluate";
 import { globalScope } from "@repo/workflows/variables/resolve";
+import { eventValues } from "@repo/workflows/events/member-values";
 import type { NeutralEvent } from "@repo/workflows/events/types";
 
 type StoredTrigger = { trigger_type: string; config: unknown; workflow_id?: string };
@@ -55,7 +56,7 @@ export function triggerMatches(trigger: StoredTrigger, event: NeutralEvent): boo
   if (config.serverId && !("server" in event.data && event.data.server?.id === config.serverId)) return false;
   if (config.roleId !== undefined && !("role" in event.data && event.data.role.id === config.roleId)) return false;
   if (event.type === "stream.subscribe" && event.data.isGift && !config.includeGifted) return false;
-  if (config.filter && !evaluateCondition(config.filter, { event: event.data, ...globalScope() })) return false;
+  if (config.filter && !evaluateCondition(config.filter, { event: eventValues(event), ...globalScope() })) return false;
   return true;
 }
 

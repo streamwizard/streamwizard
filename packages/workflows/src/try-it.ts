@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { OutputDef, TriggerDef } from "./catalog/types";
+import { daysAgo, eventValues, MEMBER_DAYS } from "./events/member-values";
 import { type NeutralEvent, NeutralEventSchema, splitChatCommand } from "./events/types";
 import { readPath } from "./lib/path";
 
@@ -22,9 +23,10 @@ const MAX_TEXT = 200;
 
 /** What the streamer may change: the trigger's visible outputs that hold a plain value in this event. */
 export function sampleValues(trigger: TriggerDef, event: NeutralEvent): SampleValue[] {
+  const values = eventValues(event);
   return trigger.outputs.flatMap((output) => {
     if (output.hidden) return [];
-    const value = readPath(event.data, output.key);
+    const value = readPath(values, output.key);
     const fits = typeof value === output.type;
     if (!fits) return [];
     const options = output.options ? { options: output.options } : {};
@@ -60,6 +62,7 @@ export function applySampleValues(
   trigger: TriggerDef,
   event: NeutralEvent,
   values: TryItValues,
+  now: Date = new Date(),
 ): { ok: true; event: NeutralEvent } | { ok: false; message: string } {
   const editable = new Map(sampleValues(trigger, event).map((value) => [value.key, value]));
   const data = structuredClone(event.data) as Record<string, unknown>;
@@ -67,7 +70,10 @@ export function applySampleValues(
     const field = editable.get(key);
     if (!field) return { ok: false, message: "One of the test values isn't part of this event." };
     if (typeof value !== field.type) return { ok: false, message: `"${field.label}" needs a ${field.type === "number" ? "number" : field.type === "boolean" ? "yes or no" : "text"}.` };
-    setPath(data, key, value);
+    // A number of days is kept as the date it is counted from.
+    const days = Object.entries(MEMBER_DAYS).find(([name]) => key === `member.${name}`);
+    if (days) setPath(data, `member.${days[1]}`, daysAgo(Number(value), now));
+    else setPath(data, key, value);
     if (key.endsWith(".name") && typeof value === "string") {
       setPath(data, `${key.slice(0, -5)}.login`, value.toLowerCase().replace(/\s+/g, ""));
     }

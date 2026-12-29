@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { WorkflowDefinition } from "../definition/schema";
-import { MEMBER_OUTPUTS, channelOutputs, SERVER_OUTPUTS } from "./discord-triggers";
+import { channelOutputs, MEMBER_FACT_OUTPUTS, MEMBER_REF_OUTPUTS, SERVER_OUTPUTS } from "./discord-triggers";
 import { filter, SAMPLE_HEAD, SAMPLE_USER, userOutputs } from "./twitch";
 import { defineAction, defineTrigger, type OutputDef, type StepDef } from "./types";
 import { ways } from "./ways";
@@ -42,7 +42,9 @@ export const commandUsed = defineTrigger({
       ],
     },
     ...hide(userOutputs("user", "Viewer")),
-    ...hide(MEMBER_OUTPUTS),
+    ...hide(MEMBER_REF_OUTPUTS),
+    // Empty for a command in Twitch chat, so the name says where it is from.
+    ...MEMBER_FACT_OUTPUTS.map((output) => ({ ...output, label: `Discord: ${output.label}` })),
     ...hide(channelOutputs("Channel of the command")),
     ...hide(SERVER_OUTPUTS),
     { key: "workflowId", label: "Workflow id", type: "string", hidden: true },

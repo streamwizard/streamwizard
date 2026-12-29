@@ -21,7 +21,7 @@ import { track } from "@/lib/tracking/track";
 import { countLookup } from "@/lib/twitch/lookup-limits";
 import { channelValues, viewerValues } from "@/lib/values/services";
 import { checkWorkflow, requestTestRun } from "@/lib/workflows/persist";
-import { TEST_CHANNEL, testNeedsChannel } from "@/lib/workflows/try-it-channel";
+import { TEST_CHANNEL, testNeedsChannel, testNeedsRoles } from "@/lib/workflows/try-it-channel";
 import { withDiscordNames } from "@/server/workflows/discord-names";
 import { discordTestEvent } from "@/server/workflows/discord-test";
 
@@ -68,7 +68,7 @@ async function sampleEvent(ctx: AuthContext, definition: WorkflowDefinition, cha
   const { trigger, config } = triggerOf(definition);
   if (trigger.provider !== "discord") return { trigger, event: tryItEvent(trigger.sample, config, streamerRef(ctx)) };
   if (!channelId && testNeedsChannel(definition)) throw new ActionError("Pick the channel this test happens in first.");
-  return { trigger, event: await discordTestEvent(ctx.user.id, streamerRef(ctx), trigger, { config, channelId }) };
+  return { trigger, event: await discordTestEvent(ctx.user.id, streamerRef(ctx), trigger, { config, channelId, needsRoles: testNeedsRoles(definition) }) };
 }
 
 /**

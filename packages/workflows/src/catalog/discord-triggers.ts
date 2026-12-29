@@ -17,16 +17,32 @@ const COMMON = { kind: "trigger", provider: "discord", requires: { product: "dis
 
 /** Snowflakes that belong to nothing: a test puts the streamer's own server and account in their place (tryItEvent). */
 const SERVER = { id: "100000000000000001", name: "My server" };
-const MEMBER = { id: "200000000000000002", name: "SampleMember" };
 const CHANNEL = { id: "300000000000000003", name: "general" };
 const ROLE = { id: "400000000000000004", name: "VIP" };
+/** A test moves both dates, so the days stay the same (tryItEvent). */
+const MEMBER = {
+  id: "200000000000000002",
+  name: "SampleMember",
+  roles: [ROLE],
+  joinedAt: "2026-11-22T20:00:00.000Z",
+  accountCreatedAt: "2025-12-22T20:00:00.000Z",
+  isBoosting: false,
+};
 
 const HEAD = { provider: "discord" as const, id: "sample", broadcasterId: "12345", occurredAt: "2026-12-22T20:00:00.000Z" };
 
-export const MEMBER_OUTPUTS: readonly OutputDef[] = [
+/** What the bot knew about them when it happened (events/member-values.ts). */
+export const MEMBER_FACT_OUTPUTS: readonly OutputDef[] = [
+  { key: "member.roles", label: "Roles", type: "string", format: "roles", ownAccount: true },
+  { key: "member.daysInServer", label: "Has been here for (days)", type: "number" },
+  { key: "member.accountDays", label: "Account is (days) old", type: "number" },
+  { key: "member.isBoosting", label: "Is boosting", type: "boolean" },
+];
+export const MEMBER_REF_OUTPUTS: readonly OutputDef[] = [
   { key: "member.name", label: "Member's name", type: "string" },
   { key: "member.id", label: "Member's Discord id", type: "string", discordPerson: "Member", hidden: true },
 ];
+const MEMBER_OUTPUTS = [...MEMBER_REF_OUTPUTS, ...MEMBER_FACT_OUTPUTS];
 export const SERVER_OUTPUTS: readonly OutputDef[] = [
   { key: "server.name", label: "Server name", type: "string", ownAccount: true },
   { key: "server.id", label: "Discord server id", type: "string", ownAccount: true, hidden: true },

@@ -1,17 +1,18 @@
 "use client";
 
 import type { Condition, ConditionLeaf, ConditionOp } from "@repo/workflows/conditions/evaluate";
+import { opLabel } from "@repo/workflows/conditions/labels";
 import { listVariables, pickableVariables, type WorkflowVariable } from "@repo/workflows/definition/variables";
 import { Button, cn, Input } from "@repo/ui";
 import { Plus, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { groupedValueOptions } from "@/lib/workflows/value-groups";
 import { ChoiceList } from "./choice-list";
 import { asChoice, CHOICE_OPS, choicesForOp, pickedValues, YES_NO } from "./condition-choices";
 import { type ConditionGroups, fromGroups, toGroups, valuesToCheck } from "./condition-groups";
 import { listText, parseList } from "./condition-list";
-import { opLabel } from "./condition-text";
+import { DiscordListField } from "./discord-pickers";
 import { OptionPicker } from "@/components/shared/fields/option-picker";
 import { parseValue, showValue } from "./condition-value";
 import { useBuilderOptions } from "../builder-options";
@@ -27,10 +28,13 @@ const OPS_BY_TYPE: Record<WorkflowVariable["type"], ConditionOp[]> = {
   boolean: ["eq", "neq"],
 };
 
-const TIME_OPS: ConditionOp[] = ["gte", "lt", "gt", "lte", "eq", "neq"];
+const OPS_BY_FORMAT: Record<NonNullable<WorkflowVariable["format"]>, ConditionOp[]> = {
+  time: ["gte", "lt", "gt", "lte", "eq", "neq"],
+  roles: ["contains", "not_contains"],
+};
 
 function opOptions(variable: WorkflowVariable | undefined): { value: ConditionOp; label: string }[] {
-  const ops = variable?.format === "time" ? TIME_OPS : variable?.options ? CHOICE_OPS : OPS_BY_TYPE[variable?.type ?? "string"];
+  const ops = variable?.format ? OPS_BY_FORMAT[variable.format] : variable?.options ? CHOICE_OPS : OPS_BY_TYPE[variable?.type ?? "string"];
   return ops.map((op) => ({ value: op, label: opLabel(op, variable) }));
 }
 
@@ -67,6 +71,8 @@ function LeafRow({
   const offeredOps = opOptions(variable);
   const ops = offeredOps.some((o) => o.value === leaf.op) ? offeredOps : [...offeredOps, { value: leaf.op, label: opLabel(leaf.op, variable) }];
   const isList = type !== "boolean" && (leaf.op === "in" || leaf.op === "not_in");
+  const isRoles = variable?.format === "roles";
+  const fieldId = useId();
   const needsValue = leaf.op !== "exists" && leaf.op !== "not_exists";
   // A value with fixed choices (a tier) is picked, not typed. An older check that searches in it keeps its text box.
   const choices = variable?.options && CHOICE_OPS.includes(leaf.op) ? variable.options : undefined;
@@ -120,7 +126,7 @@ function LeafRow({
           />
         )}
         {isList && !choices && <ListInput value={leaf.value} type={type} onChange={(value) => onChange({ ...leaf, value })} />}
-        {needsValue && !isList && type !== "boolean" && !choices && (
+        {needsValue && !isList && type !== "boolean" && !choices && !isRoles && (
           <Input
             className="min-w-0 flex-1"
             type={type === "number" ? "number" : variable?.format === "time" ? "time" : "text"}
@@ -130,6 +136,7 @@ function LeafRow({
           />
         )}
       </div>
+      {isRoles && <DiscordListField id={fieldId} kind="role" value={showValue(leaf.value)} hasIssue={false} onChange={(role) => onChange({ ...leaf, value: role })} />}
       {isList && choices && <ChoiceList value={leaf.value} choices={choices} onChange={(value) => onChange({ ...leaf, value })} />}
     </div>
   );

@@ -1,7 +1,8 @@
+import type { OutputDef } from "../catalog/types";
 import type { ConditionOp } from "./evaluate";
 
 /** How each way to compare reads: "Viewers is at least 10". */
-export const OP_LABELS: Record<ConditionOp, string> = {
+const OP_LABELS: Record<ConditionOp, string> = {
   eq: "is",
   neq: "is not",
   gt: "is more than",
@@ -19,7 +20,7 @@ export const OP_LABELS: Record<ConditionOp, string> = {
 };
 
 /** A time of day reads as before and after instead of less and more. */
-export const TIME_OP_LABELS: Partial<Record<ConditionOp, string>> = {
+const TIME_OP_LABELS: Partial<Record<ConditionOp, string>> = {
   gt: "is after",
   gte: "is at or after",
   lt: "is before",
@@ -27,3 +28,15 @@ export const TIME_OP_LABELS: Partial<Record<ConditionOp, string>> = {
   eq: "is exactly",
   neq: "is not",
 };
+
+const ROLE_OP_LABELS: Partial<Record<ConditionOp, string>> = {
+  contains: "has the role",
+  not_contains: "doesn't have the role",
+};
+
+const FORMAT_LABELS = { time: TIME_OP_LABELS, roles: ROLE_OP_LABELS } as const satisfies Record<NonNullable<OutputDef["format"]>, unknown>;
+
+/** How a way to compare reads for this value. */
+export function opLabel(op: ConditionOp, value: Pick<OutputDef, "format"> | undefined): string {
+  return (value?.format && FORMAT_LABELS[value.format][op]) ?? OP_LABELS[op];
+}

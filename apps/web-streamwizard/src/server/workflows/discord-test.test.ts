@@ -20,6 +20,17 @@ const realServers = await import("@repo/supabase/queries/discord/servers/servers
 mock.module("@repo/supabase/queries/discord/servers/servers", () => ({ ...realServers, listActiveServers: async () => servers.map((server) => ({ server })) }));
 const realLists = await import("./discord-lists");
 mock.module("./discord-lists", () => ({ ...realLists, lookAtServer: async (_user: string, id: string) => looks[id] }));
+let held: string[] | null | Error = [];
+const realApi = await import("@repo/discord-api");
+class FakeApi {
+  members = {
+    getRoleIds: async () => {
+      if (held instanceof Error) throw held;
+      return held;
+    },
+  };
+}
+mock.module("@repo/discord-api", () => ({ ...realApi, DiscordApi: FakeApi }));
 const { discordTestEvent } = await import("./discord-test");
 
 const channel = (id: string, name: string, type = 0) => ({ id, type, name, parent_id: null, position: 0 });
@@ -42,9 +53,9 @@ beforeEach(() => {
 
 test("the streamer's own account does it, in the server the trigger is set to", async () => {
   const joined = { server: { id: SECOND, name: "Second" }, member: { id: ME_THERE, name: "Streamer" } };
-  expect((await event("discord.member_joined", { serverId: SECOND })).data).toEqual(joined);
+  expect((await event("discord.member_joined", { serverId: SECOND })).data).toMatchObject(joined);
   expect((await event("discord.member_joined", { serverId: "" })).data).toMatchObject({ member: { id: ME } });
-  expect((await event("discord.account_linked", { serverId: SECOND })).data).toEqual({ ...joined, user: streamer });
+  expect((await event("discord.account_linked", { serverId: SECOND })).data).toMatchObject({ ...joined, user: streamer });
 });
 
 test("a command happens in the channel they picked, in the server that has it", async () => {
@@ -62,6 +73,25 @@ test("a channel that isn't theirs, isn't in the trigger's server or takes no mes
 test("a role trigger is about its own role, by the name it has in Discord", async () => {
   expect((await event("discord.role_gained", { roleId: ROLE })).data).toMatchObject({ role: { id: ROLE, name: "Regulars" }, server: { id: SECOND } });
   expect(event("discord.role_lost", { roleId: "100000000000000299" })).rejects.toThrow("can't find the role");
+});
+
+const rolesOf = async (type: string, config: Record<string, unknown>) => {
+  const { data } = await discordTestEvent("user-1", streamer, getStep(type) as TriggerDef, { config, channelId: "", needsRoles: true });
+  return "member" in data ? data.member?.roles?.map(({ name }) => name) : undefined;
+};
+
+test("a workflow that checks roles is tested with the streamer's own", async () => {
+  held = [ROLE];
+  expect(await rolesOf("discord.member_joined", { serverId: SECOND })).toEqual(["Regulars"]);
+  expect(await rolesOf("discord.role_lost", { roleId: ROLE })).toEqual([]);
+  held = [];
+  expect(await rolesOf("discord.member_joined", { serverId: SECOND })).toEqual([]);
+  expect(await rolesOf("discord.role_gained", { roleId: ROLE })).toEqual(["Regulars"]);
+});
+
+test("without an answer about their roles there is no test, and never one as if they have none", async () => {
+  held = new Error("no answer");
+  expect(rolesOf("discord.member_joined", { serverId: SECOND })).rejects.toThrow("Discord didn't answer");
 });
 
 test("Discord not answering isn't the same as a channel that's gone", async () => {
