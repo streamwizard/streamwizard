@@ -21,12 +21,15 @@ import { FrozenTime, PlaceCards, type PresetValue } from "./auto-switcher-place"
 import { ScenesCard } from "./auto-switcher-scenes";
 import { StatusBlock } from "./auto-switcher-status-block";
 import { SettingCard } from "./setting-row";
+import type { Camera } from "./auto-switcher-view";
 import type { Scene, SceneItem } from "./use-obs-websocket";
 
 export interface AutoSwitcherFormProps extends HoldActions {
   initialConfig: AutoSwitcherConfigRowLike | null;
   scenes: Scene[];
   sceneItems: Record<string, SceneItem[]>;
+  /** The streamer's stream keys, for "Only watch one camera". */
+  cameras: readonly Camera[];
   obsConnected: boolean;
   /**
    * Server action that persists the form. The dashboard saves for the
@@ -53,6 +56,7 @@ export function AutoSwitcherForm({
   initialConfig,
   scenes,
   sceneItems,
+  cameras,
   obsConnected,
   onSave,
   onSaved,
@@ -186,7 +190,7 @@ export function AutoSwitcherForm({
               </SettingCard>
 
               <ScenesCard form={form} scenes={scenes} disabled={sceneSelectDisabled} />
-              <MoreOptions form={form} scenes={scenes} sceneItems={sceneItems} />
+              <MoreOptions form={form} scenes={scenes} sceneItems={sceneItems} cameras={cameras} />
             </>
           ) : null}
         </fieldset>

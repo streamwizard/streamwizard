@@ -7,8 +7,9 @@ const release = spyOn(await import("@/actions/nodes/auto-switcher"), "clearScene
 const told = spyOn((await import("sonner")).toast, "error");
 const { InstanceSwitcherTab } = await import("./instance-switcher-tab");
 
-const tab = (config: Parameters<typeof InstanceSwitcherTab>[0]["config"]) => (
-  <InstanceSwitcherTab userId="u" instanceId="i" apiUrl={null} instanceRunning={false} config={config} />
+type Props = Parameters<typeof InstanceSwitcherTab>[0];
+const tab = (config: Props["config"], streamKeys: Props["streamKeys"] = { data: [], error: null }) => (
+  <InstanceSwitcherTab userId="u" instanceId="i" apiUrl={null} instanceRunning={false} config={config} streamKeys={streamKeys} />
 );
 const forms = () => document.querySelectorAll("form").length;
 
@@ -16,6 +17,12 @@ afterEach(dom.unmount);
 afterAll(async () => {
   mock.restore();
   await dom.restore();
+});
+
+test("stream keys that couldn't be read give the reason and no form", async () => {
+  await dom.render(tab({ data: null, error: null }, { data: null, error: "Couldn't load the keys." }));
+  expect(dom.text()).toContain("Couldn't load the keys.");
+  expect(forms()).toBe(0);
 });
 
 test("settings that couldn't be read give the reason and no form", async () => {

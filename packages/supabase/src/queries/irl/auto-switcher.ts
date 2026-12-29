@@ -157,23 +157,27 @@ export const deleteAutoSwitcherOutage = withMetrics(OUTAGES, "delete", async (cl
   client.from(OUTAGES).delete().eq("user_id", userId),
 );
 
-/**
- * The id of the user's one active stream key with this label, or null when no
- * key or more than one has it. Turns the old label pin into a key id, like the
- * backfill in 20261222150000_auto_switcher_settings.sql.
- */
-export const selectStreamKeyIdByLabel = withMetrics(
+/** The name of the user's stream key with this id. No data and no error: they have no such key. */
+export const selectStreamKeyLabel = withMetrics(
   "ingest_stream_keys",
   "select",
-  async (client: DBClient, userId: string, label: string): Promise<{ data: string | null; error: { message: string } | null }> => {
-    const { data, error } = await client
-      .from("ingest_stream_keys")
-      .select("id")
-      .eq("user_id", userId)
-      .eq("is_active", true)
-      .eq("label", label)
-      .limit(2);
-    if (error) return { data: null, error };
-    return { data: data.length === 1 ? data[0]!.id : null, error: null };
-  },
+  async (client: DBClient, userId: string, keyId: string) =>
+    client.from("ingest_stream_keys").select("label").eq("user_id", userId).eq("id", keyId).maybeSingle(),
 );
+
+/** The camera pin as a config row stores it, or why it can't be: `missing` is a key the user doesn't have (any more). */
+export async function pinnedStreamKey(
+  client: DBClient,
+  userId: string,
+  keyId: string | null,
+): Promise<
+  | { pin: Pick<AutoSwitcherConfigRow, "pinned_stream_key_id" | "pinned_stream_key_label">; problem: null; error: null }
+  | { pin: null; problem: "missing"; error: null }
+  | { pin: null; problem: "failed"; error: { message: string } }
+> {
+  if (keyId === null) return { pin: { pinned_stream_key_id: null, pinned_stream_key_label: null }, problem: null, error: null };
+  const { data, error } = await selectStreamKeyLabel(client, userId, keyId);
+  if (error) return { pin: null, problem: "failed", error };
+  if (!data) return { pin: null, problem: "missing", error: null };
+  return { pin: { pinned_stream_key_id: keyId, pinned_stream_key_label: data.label }, problem: null, error: null };
+}

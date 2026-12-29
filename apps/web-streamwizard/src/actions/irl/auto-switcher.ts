@@ -1,7 +1,7 @@
 "use server";
 
 import {
-  selectStreamKeyIdByLabel,
+  pinnedStreamKey,
   updateAutoSwitcherPreset,
   updateSceneOverride,
   upsertAutoSwitcherConfig as upsertConfigRow,
@@ -12,6 +12,7 @@ import {
   autoSwitcherFormToRow,
   autoSwitcherPresetFormSchema,
   autoSwitcherPresetToRow,
+  PINNED_KEY_GONE,
   type AutoSwitcherFormValues,
   type AutoSwitcherPresetFormValues,
 } from "@repo/schemas/auto-switcher/form";
@@ -57,16 +58,16 @@ export async function upsertAutoSwitcherConfig(
   const refusal = await cloudObsRefusal(supabase);
   if (refusal) return { ok: false, error: refusal };
 
-  const label = parsed.data.pinned_stream_key_label;
-  const pin = label ? await selectStreamKeyIdByLabel(supabase, user.id, label) : { data: null, error: null };
-  if (pin.error) {
-    reportActionError(pin.error, "auto-switcher: pin lookup");
+  const camera = await pinnedStreamKey(supabase, user.id, parsed.data.pinned_stream_key_id);
+  if (camera.problem === "missing") return { ok: false, error: PINNED_KEY_GONE };
+  if (camera.problem === "failed") {
+    reportActionError(camera.error, "auto-switcher: pin lookup");
     return { ok: false, error: "Could not save settings" };
   }
 
   const { data, error } = await upsertConfigRow(supabase, user.id, {
     ...autoSwitcherFormToRow(parsed.data),
-    pinned_stream_key_id: pin.data,
+    ...camera.pin,
   });
   if (error) {
     reportActionError(error, "auto-switcher: upsert");

@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, expect, mock, spyOn, test } from "bun:test";
-import { defaultsFrom } from "@repo/schemas/auto-switcher/form";
+import { defaultsFrom, PINNED_KEY_GONE } from "@repo/schemas/auto-switcher/form";
 import { AUTO_SWITCHER_PRESET_SETTINGS } from "@repo/schemas/auto-switcher/constants";
 import * as auth from "@/lib/auth";
 import * as cloudObs from "@/lib/obs/cloud-obs-access";
@@ -11,7 +11,8 @@ import * as tracking from "@/lib/tracking/track";
 // tested in packages/schemas/src/auto-switcher/form.test.ts.
 
 let upserted: Record<string, unknown> | null = null;
-let keyIds: Record<string, string | null> = {};
+/** The name of the user's one stream key, KEY. Null when it is gone. */
+let keyName: string | null = "Cam A";
 let pinError: { message: string } | null = null;
 let presetUpdate: Record<string, unknown> | null = null;
 let overrides: Record<string, unknown>[] = [];
@@ -19,8 +20,25 @@ let hasRow = true;
 let hasPlan = true;
 let planError: Error | null = null;
 
+const KEY = "4e440000-0000-4000-8000-000000000031";
+/** Answers the lookup of a stream key: only `user-1` has KEY. */
+const database = {
+  from() {
+    const asked: Record<string, string> = {};
+    const query = {
+      select: () => query,
+      eq: (column: string, value: string) => ((asked[column] = value), query),
+      maybeSingle: async () => {
+        const isTheirs = asked.user_id === "user-1" && asked.id === KEY && keyName !== null;
+        return { data: isTheirs && !pinError ? { label: keyName } : null, error: pinError };
+      },
+    };
+    return query;
+  },
+};
+
 const spies = [
-  spyOn(auth, "tryAuthContext").mockResolvedValue({ user: { id: "user-1" }, supabase: {} } as never),
+  spyOn(auth, "tryAuthContext").mockResolvedValue({ user: { id: "user-1" }, supabase: database } as never),
   spyOn(cloudObs, "getCloudObsAccess").mockImplementation(async () => {
     if (planError) throw planError;
     return { canAccess: hasPlan, canInteract: hasPlan } as never;
@@ -33,7 +51,6 @@ afterAll(() => spies.forEach((spy) => spy.mockRestore()));
 const realQueries = await import("@repo/supabase/queries/irl/auto-switcher");
 mock.module("@repo/supabase/queries/irl/auto-switcher", () => ({
   ...realQueries,
-  selectStreamKeyIdByLabel: async (_c: unknown, _u: string, label: string) => ({ data: keyIds[label] ?? null, error: pinError }),
   updateAutoSwitcherPreset: async (_c: unknown, userId: string, values: Record<string, unknown>) => {
     presetUpdate = values;
     return { data: hasRow ? { user_id: userId, ...values } : null, error: null };
@@ -66,7 +83,7 @@ const form = (over: Record<string, unknown> = {}) => ({
 
 beforeEach(() => {
   upserted = null;
-  keyIds = {};
+  keyName = "Cam A";
   pinError = null;
   presetUpdate = null;
   overrides = [];
@@ -114,10 +131,18 @@ test("custom values are kept on a place, and no low scene means two scenes", asy
   expect(upserted).toMatchObject({ preset: "remote", custom_settings: custom, scene_model: "two", scene_degraded_name: null });
 });
 
-test("the pin is looked up by label", async () => {
-  keyIds = { "Cam A": "key-a" };
-  await upsertAutoSwitcherConfig(form({ pinned_stream_key_label: "Cam A" }));
-  expect(upserted).toMatchObject({ pinned_stream_key_id: "key-a", pinned_stream_key_label: "Cam A" });
+test("the picked camera is saved by its key, with the name that key has now", async () => {
+  keyName = "Cam B";
+  await upsertAutoSwitcherConfig(form({ pinned_stream_key_id: KEY, pinned_stream_key_label: "Cam A" }));
+  expect(upserted).toMatchObject({ pinned_stream_key_id: KEY, pinned_stream_key_label: "Cam B" });
+});
+
+test("a camera that is gone, or somebody else's, saves nothing and says so", async () => {
+  const refused = { ok: false, error: PINNED_KEY_GONE };
+  expect(await upsertAutoSwitcherConfig(form({ pinned_stream_key_id: KEY.replace("31", "32") }))).toEqual(refused);
+  keyName = null;
+  expect(await upsertAutoSwitcherConfig(form({ pinned_stream_key_id: KEY }))).toEqual(refused);
+  expect(upserted).toBeNull();
 });
 
 test("an invalid form saves nothing", async () => {
@@ -128,7 +153,7 @@ test("an invalid form saves nothing", async () => {
 
 test("a failed pin lookup saves nothing", async () => {
   pinError = { message: "down" };
-  const result = await upsertAutoSwitcherConfig(form({ pinned_stream_key_label: "Cam A" }));
+  const result = await upsertAutoSwitcherConfig(form({ pinned_stream_key_id: KEY }));
   expect(result.ok).toBe(false);
   expect(upserted).toBeNull();
 });

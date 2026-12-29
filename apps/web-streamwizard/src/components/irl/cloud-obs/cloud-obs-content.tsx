@@ -485,6 +485,7 @@ export function CloudObsContent({
                 onSaved={setSwitcherRow}
                 scenes={obs.filteredScenes}
                 sceneItems={obs.sceneItems}
+                streamKeys={ingestKeys}
                 obsConnected={obs.status === "open"}
                 currentScene={obs.currentScene}
                 onSwitchScene={obs.switchScene}
