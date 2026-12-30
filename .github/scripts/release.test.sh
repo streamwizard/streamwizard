@@ -92,6 +92,7 @@ run pass "dry run: migrations are waiting" release-dry-run.sh \
 PLAN="Remote database is up to date." run pass "dry run: nothing is waiting" release-dry-run.sh "pending=false"
 PLAN="something new" run pass "dry run: an answer it doesn't know counts as waiting" release-dry-run.sh "pending=true"
 PLAN="Remote database is up to date." PLAN_WORKS=no run fail "dry run: refused" release-dry-run.sh '!pending='
+SUPABASE_DB_URL="" run fail "dry run: no database address" release-dry-run.sh "SUPABASE_DB_URL is not set" '!supabase db push' '!pending='
 
 run pass "merge: opens a PR and merges it" release-merge.sh \
   "pr create --repo o/r --base production --head main" "pr merge 12 --repo o/r --merge --admin --match-head-commit $SHA"
@@ -133,9 +134,7 @@ holds "workflow: only a tick on a manual run replaces the backup" grep -qxF \
   "        if: steps.plan.outputs.pending == 'true' && !inputs.own_backup" "$workflow"
 holds "workflow: nothing goes on after a failure" absent 'always\(\)|failure\(\)|cancelled\(\)|continue-on-error' "$workflow"
 holds "workflow: the merge has the environment's approval" grep -qxF "    environment: production" <(job release)
-holds "workflow: the builds can have an environment of their own" grep -qxF \
-  "    environment: \${{ vars.PRODUCTION_BUILD_ENVIRONMENT || 'production' }}" <(job build)
-holds "workflow: the builds only get the build token" absent "secrets\.(PROD|BACKUP)" <(job build)
+holds "workflow: the builds get no secret, and wait for no approval" absent "secrets[.[]|environment:" <(job build)
 for file in "$scripts/../workflows/"*.yml; do
   grep -qE "^ +packages: write" "$file" || continue
   # The app images have one of their own: it holds the addresses that start a deploy.

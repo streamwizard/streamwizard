@@ -7,6 +7,11 @@
 # makes a backup.
 set -euo pipefail
 
+if [ -z "${SUPABASE_DB_URL:-}" ]; then
+  echo "::error::SUPABASE_DB_URL is not set in the GitHub environment production. Infisical puts it there, from the folder /github of prod."
+  exit 1
+fi
+
 # The log is public, and an error message of the database client names both.
 login="${SUPABASE_DB_URL#*://}"
 host="${login##*@}"

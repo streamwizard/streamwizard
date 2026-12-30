@@ -299,12 +299,13 @@ in from Infisical. That takes Dokploy 0.31 or newer, which can also read folders
    in its `env.ts`:
 
    ```
-   SUPABASE_URL=${{vault.<provider>.SUPABASE_URL}}
-   KMS_CLIENT_ID=${{vault.<provider>.rest-api:KMS_CLIENT_ID}}
+   SUPABASE_URL=${{vault.<provider>.supabase:SUPABASE_URL}}
+   TOKEN_ENCRYPTION_KEY=${{vault.<provider>.TOKEN_ENCRYPTION_KEY}}
    ```
 
-   The second one is in a folder. Leave a setting out when Infisical doesn't
-   have it: a name that isn't there stops the deploy.
+   The first one is in the folder `/supabase`, the second one in the main folder.
+   Leave a setting out when Infisical doesn't have it: a name that isn't there
+   stops the deploy.
 3. Remove `DOPPLER_TOKEN` and deploy. To go back, put it in again and deploy: the
    settings of Doppler win.
 
@@ -319,14 +320,14 @@ pages. Same app > **Environment** tab, with the `DOPPLER_TOKEN` there removed to
 
   ```
   APP_ENV=${{vault.<provider>.NODE_ENV}}
-  SUPABASE_URL=${{vault.<provider>.SUPABASE_URL}}
-  SUPABASE_PUBLIC_KEY=${{vault.<provider>.SUPABASE_PUBLIC_KEY}}
-  WS_SERVER_URL=${{vault.<provider>.WS_SERVER_URL}}
-  SENTRY_DSN=${{vault.<provider>.SENTRY_DSN_WEB_ADMIN}}
-  NEXT_PUBLIC_BASE_URL=${{vault.<provider>.NEXT_PUBLIC_BASE_URL}}
-  NEXT_PUBLIC_OVERLAY_URL=${{vault.<provider>.NEXT_PUBLIC_OVERLAY_URL}}
-  NEXT_PUBLIC_CDN_URL=${{vault.<provider>.NEXT_PUBLIC_CDN_URL}}
-  NEXT_PUBLIC_POSTHOG_KEY=${{vault.<provider>.NEXT_PUBLIC_POSTHOG_KEY}}
+  SUPABASE_URL=${{vault.<provider>.supabase:SUPABASE_URL}}
+  SUPABASE_PUBLIC_KEY=${{vault.<provider>.supabase:SUPABASE_PUBLIC_KEY}}
+  WS_SERVER_URL=${{vault.<provider>.urls:WS_SERVER_URL}}
+  SENTRY_DSN=${{vault.<provider>.web-admin:SENTRY_DSN_WEB_ADMIN}}
+  NEXT_PUBLIC_BASE_URL=${{vault.<provider>.urls:NEXT_PUBLIC_BASE_URL}}
+  NEXT_PUBLIC_OVERLAY_URL=${{vault.<provider>.urls:NEXT_PUBLIC_OVERLAY_URL}}
+  NEXT_PUBLIC_CDN_URL=${{vault.<provider>.urls:NEXT_PUBLIC_CDN_URL}}
+  NEXT_PUBLIC_POSTHOG_KEY=${{vault.<provider>.posthog:NEXT_PUBLIC_POSTHOG_KEY}}
   ```
 
   `SENTRY_DSN` is the one of the app itself. Add each other `NEXT_PUBLIC_*` setting
