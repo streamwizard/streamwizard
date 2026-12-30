@@ -3,11 +3,12 @@
 # Dokploy deploys.
 #
 # production is protected by a ruleset: changes only through a merge-commit PR,
-# which the repo owner may merge without review. The Actions token can do
-# neither, so the PR is opened and merged with the owner's fine-grained token
-# (PROD_DEPLOY_TOKEN: this repo only, contents + pull requests read/write).
+# which the release app may merge without review. The Actions token can do
+# neither, so the PR is opened and merged by that app: a GitHub App of the
+# organization, on this repo only (contents, pull requests and workflows
+# read/write).
 #
-# Env: GH_TOKEN (PROD_DEPLOY_TOKEN), REPO, SHA (the commit that was built and
+# Env: GH_TOKEN (of the release app), REPO, SHA (the commit that was built and
 # migrated).
 set -euo pipefail
 

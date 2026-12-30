@@ -70,11 +70,27 @@ What the restore brings back: all our own tables, functions and rights, the migr
 - **Sign-in data** stays as it is now. An account made after the backup is removed, because its data is gone, and that person can sign up again. An account that was deleted after the backup stays deleted.
 - **Files** (clips, overlay images, recordings) aren't in the database. A file that was deleted since then is still gone.
 
+## The app that does the merge
+
+`production` only changes through a pull request, and the release merges it without a review. A **GitHub App** of the organization does that, so a release doesn't stop when one person leaves or their token ends. For each release the app gets a token that works for an hour.
+
+Setting it up, once, by an owner of the organization:
+
+1. On GitHub: the organization's **Settings → Developer settings → GitHub Apps → New GitHub App**. Turn the webhook off. Under **Repository permissions**, set **Contents**, **Pull requests** and **Workflows** to read and write, and nothing else. Only this account may install it.
+2. **Install App**: the organization, and only this repository.
+3. **Generate a private key**. GitHub downloads a `.pem` file.
+4. In Infisical, environment `prod`, folder `/github`: `RELEASE_APP_CLIENT_ID` (the Client ID on the app's page) and `RELEASE_APP_PRIVATE_KEY` (all of the `.pem` file, with its first and last line). Infisical puts them in the GitHub environment `production`. Then delete the file.
+5. In the repository: **Settings → Rules → Rulesets**, the one for `production`: add the app to the **Bypass list**, for pull requests only.
+
+**A new key:** make one on the app's page, put it in Infisical, and delete the old one on that page. A run without a key that works stops at its first step, before anything changes.
+
+**Refused at the merge?** Then the migrations are done and the pull request is open. Merge it by hand with a merge commit, and look at step 5.
+
 ## The backup before each release
 
 With migrations waiting, the run makes a backup of the whole database, encrypts it, stores it in a private bucket and checks that it arrived. Without a finished backup there is no migration. It is separate from the nightly backup (`infra/supabase-backup`).
 
-It needs these secrets in the GitHub environment `production`:
+It needs these secrets in the GitHub environment `production`. Infisical puts them there, from the folder `/github` of `prod`:
 
 | Secret | What it is |
 |---|---|

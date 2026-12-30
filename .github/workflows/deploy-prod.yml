@@ -86,8 +86,11 @@ jobs:
   # Migration and merge share one job, so nothing can come between them and one
   # approval on the environment covers both.
   #
-  # SUPABASE_DB_URL is put in the GitHub environment by Infisical, from the folder
-  # /github of prod. Change it there, not in GitHub.
+  # Infisical puts the secrets in the GitHub environment, from the folder /github
+  # of prod. Change them there, not in GitHub.
+  #
+  # The merge is done by a GitHub App of the organization, so a release doesn't
+  # hang on one person's token. docs/going-back.md says how the app is set up.
   release:
     name: Migrate & merge into production
     needs: build
@@ -102,10 +105,22 @@ jobs:
         with:
           persist-credentials: false
 
+      # With every right the merge needs, so a release stops here when one is
+      # missing: before anything changes.
+      - name: Get a token of the release app
+        id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
+
       - name: Is this still the newest commit?
         id: ready
         env:
-          GH_TOKEN: ${{ secrets.PROD_DEPLOY_TOKEN }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
           ACTIONS_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
@@ -176,10 +191,22 @@ jobs:
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
 
+      # A token works for an hour, and the backup and the migrations take time.
+      - name: Get a fresh token for the merge
+        if: steps.ready.outputs.newest == 'true'
+        id: merge-app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
+
       - name: Merge main into production through a PR
         if: steps.ready.outputs.newest == 'true'
         env:
-          GH_TOKEN: ${{ secrets.PROD_DEPLOY_TOKEN }}
+          GH_TOKEN: ${{ steps.merge-app.outputs.token }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
         run: .github/scripts/release-merge.sh

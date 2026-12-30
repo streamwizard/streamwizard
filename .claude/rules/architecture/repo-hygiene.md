@@ -87,15 +87,15 @@ Not checked by CI: Biome, dependency-cruiser and knip (not set up), and the pre-
 - **`staging-check.yml` tests staging after every merge,** because two green PRs can still break each other: types and tests, and the database tests when the database changed, for everything since the last merge it passed on. A deploy never waits for it. When it is red, the newest merges don't fit together: fix that before you merge more.
 - **`build-check-staging.yml` builds the images of the apps that changed** since its last green run, from the Dockerfiles Dokploy uses for production. `changed-apps.sh` decides which; "Re-run all jobs" builds every app. The builds here and in `deploy-prod.yml` only show that an app builds: they get made-up settings and no secrets.
 - **Caches come from `staging`.** GitHub lets a PR read the caches of its base branch, not those of other PRs, so `warm-caches.yml` runs the Rust and Android checks on `staging` when their dependencies change. A new slow check that downloads or compiles dependencies joins it.
-- **A secret in a workflow comes from a GitHub environment**, never from the repository's own list, so only the branches of that environment can use it. A new workflow that needs one goes in the environment it belongs to:
+- **A secret in a workflow comes from a GitHub environment**, never from the repository's own list, so only the branches of that environment can use it. Infisical fills those environments: add or change a secret there, not on GitHub, and never use the token of a person. A new workflow that needs one goes in the environment it belongs to:
 
   | Environment | Branches | Approval | Secrets |
   |---|---|---|---|
-  | `production` | `main` | the owner | `PROD_DEPLOY_TOKEN`, `SUPABASE_DB_URL` (Infisical puts it there, from the folder `/github` of prod: change it in Infisical), `BACKUP_*` ([going-back.md](../../../docs/going-back.md)) |
+  | `production` | `main` | the owner | `RELEASE_APP_CLIENT_ID`, `RELEASE_APP_PRIVATE_KEY` and `BACKUP_*` ([going-back.md](../../../docs/going-back.md)), `SUPABASE_DB_URL` (Infisical puts them there, from the folder `/github` of prod) |
   | `app-images` | `staging` | no | `DEPLOY_HOOKS`, `SENTRY_AUTH_TOKEN`, the build settings of the web apps (Infisical puts them there, from the folder `/github/app-images`; [dokploy-deploy.md](../../../docs/dokploy-deploy.md#images-from-github)) |
   | `node-images` | `staging`, `production` | no | `GHCR_PUSH_TOKEN` |
   | `deploy-check` | `staging`, `production` | no | `PRODUCTION_HEALTH_URLS`, `STAGING_HEALTH_URLS` (both optional) |
-  | `staging` | `staging` | no | `SUPABASE_DB_URL` (Infisical puts it there, from the folder `/github` of staging: change it in Infisical) |
+  | `staging` | `staging` | no | `SUPABASE_DB_URL` (Infisical puts it there, from the folder `/github` of staging) |
 
 - **A gitleaks false positive** gets a `gitleaks:allow` comment on the line; a whole class of them goes in `.github/gitleaks.toml`. A real hit means the secret is already public: rotate it first, then clean up.
 - **Ratchet, never loosen.** Checks that start with existing violations (dupes threshold, knip, dependency-cruiser) record a baseline. A PR may lower it, never raise it.
