@@ -148,10 +148,16 @@ function buildPoller(config: BackupConfig): BackupPoller {
     baseUrl: config.pbs.url,
     authorization: pbsAuthorization(config.pbs.tokenId, config.pbs.tokenSecret),
     label: "pbs",
+    fingerprint: config.pbs.fingerprint,
   });
   const fetchPveByHost = Object.fromEntries(
     config.pveHosts.map((host) => {
-      const client = createProxmoxClient({ baseUrl: host.url, authorization: pveAuthorization(host.tokenId, host.tokenSecret), label: host.name });
+      const client = createProxmoxClient({
+        baseUrl: host.url,
+        authorization: pveAuthorization(host.tokenId, host.tokenSecret),
+        label: host.name,
+        fingerprint: host.fingerprint,
+      });
       return [host.name, (prev: PveHostData | null) => fetchPve(client, config.datastore, config.namespace, prev, Date.now() / 1000)];
     }),
   );

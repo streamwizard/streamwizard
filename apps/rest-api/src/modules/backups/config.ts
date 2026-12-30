@@ -4,7 +4,7 @@ import { env } from "@/env";
 export type { PveHostConfig };
 
 export interface BackupConfig {
-  pbs: { url: string; tokenId: string; tokenSecret: string };
+  pbs: { url: string; tokenId: string; tokenSecret: string; fingerprint?: string };
   datastore: string;
   namespace: string;
   pveHosts: PveHostConfig[];
@@ -22,7 +22,7 @@ export interface BackupConfig {
 function loadBackupConfig(): BackupConfig | null {
   if (!env.PBS_URL || !env.PBS_NAMESPACE || !env.PBS_TOKEN_ID || !env.PBS_TOKEN_SECRET) return null;
   return {
-    pbs: { url: env.PBS_URL, tokenId: env.PBS_TOKEN_ID, tokenSecret: env.PBS_TOKEN_SECRET },
+    pbs: { url: env.PBS_URL, tokenId: env.PBS_TOKEN_ID, tokenSecret: env.PBS_TOKEN_SECRET, fingerprint: env.PBS_FINGERPRINT },
     datastore: env.PBS_DATASTORE,
     namespace: env.PBS_NAMESPACE,
     pveHosts: parsePveHosts(env.PVE_HOSTS),

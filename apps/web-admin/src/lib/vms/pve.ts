@@ -65,6 +65,7 @@ function hostClients(): Map<string, HostClient> {
           baseUrl: host.url,
           authorization: pveAuthorization(host.tokenId, host.tokenSecret),
           label: host.name,
+          fingerprint: host.fingerprint,
           timeoutMs: CALL_TIMEOUT_MS,
         }),
       });
