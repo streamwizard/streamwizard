@@ -40,7 +40,7 @@ Keep the `git revert`, also when part of the release should stay away. Without i
 
 ## Bring back the database
 
-You need Docker, a checkout of `main`, production's database URL (`SUPABASE_DB_URL` in Doppler) and the backup passphrase.
+You need Docker, a checkout of `main`, production's database URL (`SUPABASE_DB_URL` in Infisical: environment `prod`, folder `/github`) and the backup passphrase.
 
 If the Supabase project has point-in-time recovery, use that instead: **Database → Backups** in the Supabase dashboard, a moment just before the step **Push Migrations to Production Supabase** started. It puts back everything, sign-in included. The steps below work without it.
 
