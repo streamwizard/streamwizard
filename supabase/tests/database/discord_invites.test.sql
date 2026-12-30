@@ -1,9 +1,10 @@
 -- Which invite link brings people in (20270228101500): discord_invite_stats(),
--- what stays of somebody who left, and people who came in together.
+-- what stays of somebody who left, people who came in together, and what a link
+-- does for who joins through it (20270315100000).
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(36);
+SELECT plan(41);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('5d600000-0000-4000-8000-0000000000a1', 'discord-invites@test.local', '{"provider":"email"}', '{}');
@@ -156,9 +157,23 @@ SELECT results_eq('SELECT * FROM pg_temp.stats(44)', $$VALUES
 SELECT is((SELECT sum(joined) FROM pg_temp.stats()),
   (SELECT count(*)::numeric FROM public.discord_invite_joins WHERE guild_id = '956000000000000003'), 'and all lines together are still all joins');
 
+-- What a link does -----------------------------------------------------------------
+
+INSERT INTO public.discord_invite_extras (guild_id, code, role_id, welcome_text) VALUES
+  ('956000000000000001', 'youtube', '1', NULL), ('956000000000000001', 'twitch', NULL, 'Hi'), ('956000000000000002', 'youtube', '2', 'Hello');
+SELECT throws_ok($$INSERT INTO public.discord_invite_extras (guild_id, code, role_id) VALUES ('956000000000000002', 'twitch', '1')$$,
+  '23503', NULL, 'only a link of that server can do something');
+SELECT throws_ok($$INSERT INTO public.discord_invite_extras (guild_id, code) VALUES ('956000000000000001', 'unused')$$,
+  '23514', NULL, 'a link that does nothing has no row');
+DELETE FROM public.discord_invite_links WHERE guild_id = '956000000000000001' AND code = 'youtube';
+SELECT results_eq($$SELECT guild_id, code FROM public.discord_invite_extras ORDER BY 1$$,
+  $$VALUES ('956000000000000001', 'twitch'), ('956000000000000002', 'youtube')$$, 'and it goes with its link');
+
 RESET ROLE;
 SET LOCAL ROLE authenticated;
 SELECT throws_ok($$SELECT public.save_discord_invite_crowd('956000000000000003', '{}', '{}')$$, '42501', NULL, 'a signed-in user cannot save one');
+SELECT throws_ok('SELECT * FROM public.discord_invite_extras', '42501', NULL, 'or read what a link does');
+SELECT throws_ok($$DELETE FROM public.discord_invite_extras$$, '42501', NULL, 'or change it');
 RESET ROLE;
 SELECT * FROM finish();
 ROLLBACK;

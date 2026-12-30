@@ -74,4 +74,13 @@ describe("what counts for a limit", () => {
     const limits = ["max_clip_rules", "max_ticket_panels", "max_voice_hubs", "max_messages", "max_message_schedules", "max_stat_channels"] as const;
     expect(await Promise.all(limits.map((limit) => countLimitUsage(client, OWNER, limit)))).toEqual([1, 2, 3, 4, 5, 6]);
   });
+
+  it("counts invite links that do something for as long as they work", async () => {
+    const codes = ["works", "gone"];
+    const { client } = createServerTestClient({
+      discord_invite_links: codes.map((code) => ({ guild_id: "one", code, gone_at: code === "gone" ? "2027-03-01T12:00:00Z" : null })),
+      discord_invite_extras: codes.map((code) => ({ guild_id: "one", code, role_id: "1" })),
+    });
+    expect(await countLimitUsage(client, OWNER, "max_invite_extras")).toBe(1);
+  });
 });

@@ -14,7 +14,7 @@ export type JoinRoleSettings = Pick<
 const JOIN_ROLE_PROBLEMS = [...ROLE_PROBLEMS, "no_role_chosen"] as const satisfies readonly Problem[];
 
 /** The message with the "I agree" button, when the role waits for it. Null: it goes to whoever joins, also after the rules were deleted. */
-const rulesToAgreeTo = ({ join_role_after_rules, rules_message_id }: JoinRoleSettings): string | null =>
+export const rulesToAgreeTo = ({ join_role_after_rules, rules_message_id }: JoinRoleSettings): string | null =>
   join_role_after_rules ? rules_message_id : null;
 
 /** Shows what is wrong with the join role, or that nothing is any more. */

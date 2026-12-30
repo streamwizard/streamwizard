@@ -2975,6 +2975,51 @@ export type Database = {
           },
         ]
       }
+      discord_invite_extras: {
+        Row: {
+          code: string
+          created_at: string
+          guild_id: string
+          id: string
+          role_id: string | null
+          updated_at: string
+          welcome_text: string | null
+        }
+        Insert: {
+          code: string
+          created_at?: string
+          guild_id: string
+          id?: string
+          role_id?: string | null
+          updated_at?: string
+          welcome_text?: string | null
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          guild_id?: string
+          id?: string
+          role_id?: string | null
+          updated_at?: string
+          welcome_text?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "discord_invite_extras_guild_id_fkey"
+            columns: ["guild_id"]
+            isOneToOne: false
+            referencedRelation: "discord_servers"
+            referencedColumns: ["guild_id"]
+          },
+          {
+            foreignKeyName: "discord_invite_extras_link_fkey"
+            columns: ["guild_id", "code"]
+            isOneToOne: true
+            referencedRelation: "discord_invite_links"
+            referencedColumns: ["guild_id", "code"]
+          },
+        ]
+      }
       discord_invite_joins: {
         Row: {
           code: string | null
@@ -3262,6 +3307,7 @@ export type Database = {
           max_alert_targets: number
           max_clip_rules: number
           max_commands: number
+          max_invite_extras: number
           max_message_schedules: number
           max_messages: number
           max_reward_roles: number
@@ -3277,6 +3323,7 @@ export type Database = {
           max_alert_targets: number
           max_clip_rules: number
           max_commands: number
+          max_invite_extras: number
           max_message_schedules: number
           max_messages: number
           max_reward_roles: number
@@ -3292,6 +3339,7 @@ export type Database = {
           max_alert_targets?: number
           max_clip_rules?: number
           max_commands?: number
+          max_invite_extras?: number
           max_message_schedules?: number
           max_messages?: number
           max_reward_roles?: number
@@ -10021,6 +10069,7 @@ export type Database = {
           max_alert_targets: number
           max_clip_rules: number
           max_commands: number
+          max_invite_extras: number
           max_message_schedules: number
           max_messages: number
           max_reward_roles: number

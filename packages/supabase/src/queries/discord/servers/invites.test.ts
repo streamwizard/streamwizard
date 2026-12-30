@@ -1,6 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import { createServerTestClient, type TestRow } from "../../../lib/server-test-client";
 import {
+  getInviteCodeOf,
+  getInviteLink,
   getInviteStats,
   type InviteDetails,
   listInviteLinks,
@@ -286,5 +288,32 @@ describe("getInviteStats", () => {
       { p_guild_id: "one", p_since: ASKED.toISOString() },
       { p_guild_id: "one", p_since: undefined },
     ]);
+  });
+});
+
+describe("getInviteCodeOf", () => {
+  it("knows the link of this join, and tells unknown apart from not saved", async () => {
+    const join = (discord_user_id: string | null, code: string | null, values: TestRow = {}) => ({
+      guild_id: "one",
+      discord_user_id,
+      code,
+      joined_at: BEFORE,
+      left_at: null,
+      ...values,
+    });
+    const { client } = createServerTestClient({
+      discord_invite_joins: [join("1", "bio"), join("2", null), join("3", "bio", { left_at: AFTER }), join("4", "bio", { guild_id: "two" }), join("5", "bio", { joined_at: AFTER })],
+    });
+    const joinedAt = new Date(BEFORE);
+    const codes = await Promise.all(["1", "2", "3", "4", "5"].map((discordUserId) => getInviteCodeOf(client, { guildId: "one", discordUserId, joinedAt })));
+    expect(codes).toEqual(["bio", null, undefined, undefined, undefined]);
+  });
+});
+
+describe("getInviteLink", () => {
+  it("finds a link in its own server only", async () => {
+    const { client } = createServerTestClient({ discord_invite_links: [link("bio", { name: "Instagram" })] });
+    expect(await getInviteLink(client, "one", "bio")).toMatchObject({ name: "Instagram" });
+    expect(await getInviteLink(client, "two", "bio")).toBeNull();
   });
 });

@@ -63,6 +63,7 @@ const NOT_FILTERS = new Set(["select", "order", "limit", "offset", "on_conflict"
 function belongsTo(table: string, other: Row, row: Row): boolean {
   if (table === "workflows") return other.id === row.workflow_id;
   if (table === "discord_viewer_links") return other.discord_user_id === row.discord_user_id;
+  if (table === "discord_invite_links" && other.code !== row.code) return false;
   return other.guild_id === row.guild_id;
 }
 

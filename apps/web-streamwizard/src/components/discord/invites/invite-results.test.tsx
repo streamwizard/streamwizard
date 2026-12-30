@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { DiscordInviteLink, InviteStat } from "@repo/supabase/queries/discord/servers/invites";
 import { ServerOptionsProvider } from "@/components/discord/parts/server-options";
+import type { SavedInviteExtras } from "@repo/supabase/queries/discord/servers/invite-extras";
 import { inviteOverview } from "@/lib/discord/invites/overview";
 import { inviteRange } from "@/lib/discord/invites/ranges";
 import { InviteResults } from "./invite-results";
@@ -11,11 +12,14 @@ const link = (code: string, name: string | null, gone_at: string | null = null) 
 const stat = (code: string | null, joined: number, still_here: number, in_crowds = 0) =>
   ({ code, source: null, joined, still_here, in_crowds }) as InviteStat;
 
-function results(links: DiscordInviteLink[], stats: InviteStat[]) {
-  const invites = { ...inviteOverview(links, stats), inviters: Promise.resolve(new Map<string, string>()) };
+const ROLE = "500000000000000041";
+
+function results(links: DiscordInviteLink[], stats: InviteStat[], { extras = [], isOn = true }: { extras?: SavedInviteExtras[]; isOn?: boolean } = {}) {
+  const setup = { usage: { used: extras.filter(({ isGone }) => !isGone).length, allowed: 10 }, variables: [], normalText: "", textNote: null };
+  const invites = { ...inviteOverview(links, stats, extras), inviters: Promise.resolve(new Map<string, string>()), setup };
   const html = renderToStaticMarkup(
     <ServerOptionsProvider options={Promise.resolve({ status: "ready", channels: [], roles: [] })}>
-      <InviteResults guildId="500000000000000021" invites={invites} range={inviteRange("30d")} isOn />
+      <InviteResults guildId="500000000000000021" invites={invites} range={inviteRange("30d")} isOn={isOn} />
     </ServerOptionsProvider>,
   );
   return { html, text: html.replace(/<[^>]+>/g, "").replaceAll("&#x27;", "'") };
@@ -93,6 +97,19 @@ describe("InviteResults", () => {
     expect(text).toContain("Old bioGone");
     expect(html).toContain('aria-label="Copy New bio"');
     expect(html).not.toContain('aria-label="Copy Old bio"');
+  });
+
+  test("says what a link gives, and that it does nothing while tracking is off", () => {
+    const links = [link("vip", "VIP club"), link("old", "Old bio", "2026-12-01T00:00:00Z"), link("plain", "Plain")];
+    const one = { roleId: ROLE, welcomeText: "Hi", isGone: false, name: null };
+    const extras = [{ ...one, code: "vip" }, { ...one, code: "old", roleId: null, isGone: true }];
+    const on = results(links, [], { extras });
+    expect(on.text).toContain("Gives a role · Has its own welcome text");
+    expect(on.text).toContain("Had its own welcome text");
+    expect(on.html).toContain('aria-label="Set up Plain"');
+    expect(on.text).not.toContain("Invite tracking is off");
+    expect(results(links, [], { extras, isOn: false }).text).toContain("Invite tracking is off");
+    expect(results(links, [], { extras: extras.slice(1), isOn: false }).text).not.toContain("Invite tracking is off");
   });
 
   test("says what to do while nobody joined yet", () => {

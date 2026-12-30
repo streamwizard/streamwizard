@@ -20,6 +20,8 @@ export interface InviteTrackerDeps {
   saveList(guildId: string, links: Links, askedAt: Date): Promise<void>;
   saveLink(guildId: string, link: Link, source?: "voice"): Promise<void>;
   linkGone(guildId: string, code: string, at: Date): Promise<void>;
+  /** Which link somebody came through is clear, or never will be. Comes right away, before it is saved. */
+  onDecided?(guildId: string, join: DecidedJoin): void;
   saveJoin(guildId: string, join: DecidedJoin): Promise<void>;
   /** Comes after the joins of these people. When one of those isn't saved, this saves nothing, and they stay unknown. */
   saveCrowd(guildId: string, crowd: InviteCrowd): Promise<void>;
@@ -119,7 +121,10 @@ export function createInviteTracker(deps: InviteTrackerDeps) {
     });
 
   const saveJoins = (guildId: string, joins: DecidedJoin[]) => {
-    for (const join of joins) void save(guildId, () => deps.saveJoin(guildId, join));
+    for (const join of joins) {
+      deps.onDecided?.(guildId, join);
+      void save(guildId, () => deps.saveJoin(guildId, join));
+    }
   };
 
   function saveLinks(guildId: string, server: Server, links: Links, found: Link[], askedAt: number): void {

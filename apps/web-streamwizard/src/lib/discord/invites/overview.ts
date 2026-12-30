@@ -1,3 +1,4 @@
+import type { InviteExtras, SavedInviteExtras } from "@repo/supabase/queries/discord/servers/invite-extras";
 import type { DiscordInviteLink, InviteStat } from "@repo/supabase/queries/discord/servers/invites";
 
 export interface JoinCount {
@@ -22,12 +23,14 @@ export interface InviteRow extends JoinCount {
   inviterId: string | null;
   /** It doesn't work any more. Who came in through it still counts. */
   gone: boolean;
+  /** What whoever joins with it gets. */
+  extras: Pick<InviteExtras, "roleId" | "welcomeText"> | null;
 }
 
 export interface InviteOverview {
   /** The links that brought people in, the best one first. */
   ranked: InviteRow[];
-  /** Links with a name, or made on our page, that work and that nobody came in with yet. Newest first. */
+  /** Links that nobody came in with yet and that have a name, do something, or were made on our page. Newest first. */
   waiting: InviteRow[];
   /** The other ones that work and brought nobody in. */
   quiet: InviteRow[];
@@ -39,13 +42,14 @@ const KIND_OF_SOURCE = { discord: "link", dashboard: "ours", vanity: "vanity", v
 
 const NOTHING: JoinCount = { joined: 0, followed: 0, stillHere: 0 };
 
-const linkRow = (link: DiscordInviteLink, count: JoinCount): InviteRow => ({
+const linkRow = (link: DiscordInviteLink, count: JoinCount, extras: InviteRow["extras"]): InviteRow => ({
   code: link.code,
   kind: KIND_OF_SOURCE[link.source as keyof typeof KIND_OF_SOURCE] ?? "link",
   name: link.name,
   channelId: link.channel_id,
   inviterId: link.inviter_discord_user_id,
   gone: link.gone_at !== null,
+  extras,
   ...count,
 });
 
@@ -57,11 +61,18 @@ const looseRow = (kind: "voice" | "forgotten", code: string | null, count: JoinC
   channelId: null,
   inviterId: null,
   gone: kind === "forgotten",
+  extras: null,
   ...count,
 });
 
 /** Puts the counts (best first) and the links together, for the page. */
-export function inviteOverview(links: readonly DiscordInviteLink[], stats: readonly InviteStat[]): InviteOverview {
+export function inviteOverview(
+  links: readonly DiscordInviteLink[],
+  stats: readonly InviteStat[],
+  allExtras: readonly SavedInviteExtras[] = [],
+): InviteOverview {
+  const extrasOf = new Map(allExtras.map(({ code, roleId, welcomeText }) => [code, { roleId, welcomeText }]));
+  const rowOf = (link: DiscordInviteLink, count: JoinCount) => linkRow(link, count, extrasOf.get(link.code) ?? null);
   const byCode = new Map(links.map((link) => [link.code, link]));
   const ranked: InviteRow[] = [];
   let unknown = NOTHING;
@@ -70,17 +81,18 @@ export function inviteOverview(links: readonly DiscordInviteLink[], stats: reado
     const count = { joined, followed: joined - in_crowds, stillHere };
     if (code !== null) {
       const link = byCode.get(code);
-      ranked.push(link ? linkRow(link, count) : looseRow("forgotten", code, count));
+      ranked.push(link ? rowOf(link, count) : looseRow("forgotten", code, count));
     } else if (source === "voice") ranked.push(looseRow("voice", null, count));
     else unknown = count;
   }
 
   const counted = new Set(ranked.map((row) => row.code));
   const unused = links
+    // One that is gone only shows while it has a role or a text, to say that those do nothing now.
     // The links of voice channels only show as one line together.
-    .filter((link) => link.gone_at === null && link.source !== "voice" && !counted.has(link.code))
-    .map((link) => linkRow(link, NOTHING));
-  const isTheirPick = (row: InviteRow) => row.name !== null || row.kind === "ours";
+    .filter((link) => (link.gone_at === null || extrasOf.has(link.code)) && link.source !== "voice" && !counted.has(link.code))
+    .map((link) => rowOf(link, NOTHING));
+  const isTheirPick = (row: InviteRow) => row.name !== null || row.extras !== null || row.kind === "ours";
   return { ranked, waiting: unused.filter(isTheirPick), quiet: unused.filter((row) => !isTheirPick(row)), unknown };
 }
 

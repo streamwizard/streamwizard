@@ -58,6 +58,7 @@ They are in the table `discord_plan_limits`: one row `free` for everybody, and a
 | `max_messages` | 10 | server |
 | `max_message_schedules` | 5 | server |
 | `max_stat_channels` | 3 | server |
+| `max_invite_extras` | 10 invite links with a role or a welcome text. One that is gone doesn't count | server |
 | `max_commands` | 10 | account |
 
 The database holds them (`discord limit reached: <column>`). `max_commands` counts the workflows that are on, and is held when one is saved or switched on (error `WF412`, also for a name that is taken). The dashboard reads the same table, so a new number shows up there by itself.
@@ -204,7 +205,7 @@ They're in `discord_server_problems`, with the feature they belong to. A problem
 | `folder_gone` | The clip folder of the rule is gone. Pick another one |
 | `clip_sync_off` | Automatic clip sync is off, so new clips only show up after a sync by hand. Turn it on in the settings |
 
-**Roles** (live role, Twitch roles, join role, buttons and dropdowns)
+**Roles** (live role, Twitch roles, join role, invite links, buttons and dropdowns)
 
 | Code | What to do |
 |---|---|
@@ -277,6 +278,15 @@ Look at the workflow's history first. A line there says why it was skipped.
 | Nothing after a poll ended | The bot has to see the channel, because it reads the result Discord posts there. After it was offline it also needs **Read Message History**, and looks at the last 100 messages of a channel, up to 12 hours back. A poll of the bot that a workflow ended within a minute starts nothing on purpose |
 | Nothing after somebody joined a voice channel | The bot has to see that channel. A channel the bot made counts as its lobby, so the workflow has to be set to the lobby. The same person in the same channel counts once a minute, and nobody counts who was there already when the bot started |
 | Nothing after somebody got a role | A role that a workflow, a Twitch role, a role button or a role dropdown gave starts nothing on purpose. Neither does one that was given while the bot was offline |
+
+### Somebody didn't get the role or the text of an invite link
+
+Discord doesn't say which link somebody used. The bot works it out from how often each link was used, and never guesses.
+
+- **The link isn't known.** Several people joined at the same moment through different links, or somebody came in without one. They get the normal text and no extra role. The Invites page counts them under **Link unknown**.
+- **The role comes later than the message.** That can take a minute. The message waits 10 seconds at most, and only in a server where a link has a text of its own.
+- **They still have to accept the rules** of the server. They get both after that.
+- **Invite tracking is off,** or the link belongs to somebody's temporary voice channel. Then it gives nothing.
 
 **Two answers that aren't a bug.** Discord doesn't show the bot channels it can't see, so a setting can say "Hidden or deleted" for a channel that is still there: give the bot View Channel. And a viewer only gets a Twitch role after they linked their account.
 
@@ -481,6 +491,7 @@ None of this could be tried with the real Discord and Twitch before the release:
 |---|---|---|
 | 31 | **Invite tracker → Switch on** | It counts from now on, without a visit to Discord |
 | 32 | Make two links with **New link**. Let the second account join through one of them, leave, and join through the other | Each link counts one person. The first one doesn't count as still here |
+| 32a | Give one of the links a role and a welcome text with the pencil. Let the second account join through it, with the join message on | The join message has that text, and they get the role within a minute |
 
 **Workflows**
 

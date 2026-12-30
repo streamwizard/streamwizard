@@ -1,7 +1,8 @@
 import { supabase } from "@repo/supabase";
-import { listLiveTriggers, type LiveWorkflowTrigger } from "@repo/supabase/queries/workflows/live-triggers";
+import { listLiveDefinitions, listLiveTriggers, type LiveWorkflowTrigger } from "@repo/supabase/queries/workflows/live-triggers";
 import { TtlCache } from "@repo/ttl-cache";
 import * as catalog from "@repo/workflows/catalog/discord-triggers";
+import { usesValue } from "@repo/workflows/definition/usage";
 import { z } from "zod";
 import type { WorkflowServer } from "./server";
 
@@ -43,6 +44,9 @@ const ALL = "all";
 const MAX_AGE_MS = 60_000;
 const recent = new TtlCache<LiveTriggers>({ ttlMs: MAX_AGE_MS });
 
+/** Whether some workflows use a value, by their ids and the value. */
+const valueUses = new TtlCache<boolean>({ ttlMs: MAX_AGE_MS });
+
 let latest: LiveTriggers | null = null;
 let latestTurn = 0;
 let turns = 0;
@@ -77,7 +81,10 @@ export async function freshTriggers(): Promise<LiveTriggers> {
 export const knownTriggers = async (): Promise<LiveTriggers> => latest ?? freshTriggers();
 
 /** A workflow was saved: the next one who needs them fresh reads them again. */
-export const forgetTriggers = (): void => recent.delete(ALL);
+export function forgetTriggers(): void {
+  recent.delete(ALL);
+  valueUses.clear();
+}
 
 /** The workflows of a server with this trigger: the ones for this server and the ones for all servers of the streamer. */
 export function triggersIn<T extends TriggerType>(server: WorkflowServer, triggers: LiveTriggers, type: T): TriggerOf<T>[] {
@@ -85,4 +92,11 @@ export function triggersIn<T extends TriggerType>(server: WorkflowServer, trigge
   return own
     .filter((trigger): trigger is TriggerOf<T> => trigger.type === type)
     .filter(({ config }) => !("serverId" in config) || config.serverId === "" || config.serverId === server.guild.id);
+}
+
+/** Whether one of these workflows uses a value under this path, like "event.invite". For a value that takes time to find out. */
+export async function anyUses(triggers: readonly LiveTrigger[], path: string): Promise<boolean> {
+  const ids = triggers.map(({ workflowId }) => workflowId);
+  const load = async () => (await listLiveDefinitions(supabase, ids)).some((definition) => usesValue(definition, path));
+  return ids.length > 0 && (await valueUses.fetch(`${path} ${ids.join()}`, load)) === true;
 }

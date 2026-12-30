@@ -23,13 +23,14 @@ describe("what a workflow knows about a member", () => {
   });
 
   test("an event from before the bot sent the facts has empty ones, and a text with them still works", () => {
-    const event = eventValues({ data: { ...discordMemberJoined.sample.data, member: mia } as never }, now);
+    const event = eventValues({ type: "discord.member_joined", data: { server: { id: "100000000000000001", name: "My server" }, member: mia } }, now);
     expect(event.member).toEqual({ ...mia, roles: null, isBoosting: null, daysInServer: null, accountDays: null });
     expect(resolveTemplate('{{ event.member.roles | "no idea" }}{{ event.member.daysInServer }}', { event })).toBe("no idea");
+    expect(resolveTemplate('{{ event.invite.name | "no idea" }}{{ event.invite.code }}', { event })).toBe("no idea");
   });
 
   test("roles read as their names", () => {
-    expect(resolveTemplate("{{ event.member.roles }}", { event: eventValues({ data: { member: { ...mia, roles } } as never }, now) })).toBe("VIP, Mod");
+    expect(resolveTemplate("{{ event.member.roles }}", { event: eventValues({ type: "discord.member_left", data: { member: { ...mia, roles } } as never }, now) })).toBe("VIP, Mod");
   });
 
   test("an event without a Discord member stays as it is", () => {

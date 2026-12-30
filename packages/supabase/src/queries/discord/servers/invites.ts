@@ -148,6 +148,17 @@ export async function saveInviteLink(
   if (error) throw error;
 }
 
+export async function getInviteLink(client: DBClient, guildId: string, code: string): Promise<DiscordInviteLink | null> {
+  const { data, error } = await client
+    .from("discord_invite_links")
+    .select("*")
+    .eq("guild_id", guildId)
+    .eq("code", code)
+    .maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
 /** The link was deleted, ran out or was used up. Who came in through it still counts. */
 export const markInviteLinkGone = (client: DBClient, guildId: string, code: string, at = new Date()): Promise<void> =>
   markGone(client, guildId, [code], at);
@@ -245,6 +256,26 @@ export async function recordInviteCrowd(client: DBClient, guildId: string, { joi
   });
   if (error) throw error;
   return data;
+}
+
+/**
+ * The link somebody came in with, for as long as they are in the server. Null:
+ * nobody knows which one it was. Undefined: this join of theirs isn't saved.
+ */
+export async function getInviteCodeOf(
+  client: DBClient,
+  { guildId, discordUserId, joinedAt }: Pick<InviteJoin, "guildId" | "discordUserId" | "joinedAt">,
+): Promise<string | null | undefined> {
+  const { data, error } = await client
+    .from("discord_invite_joins")
+    .select("code")
+    .eq("guild_id", guildId)
+    .eq("discord_user_id", discordUserId)
+    .eq("joined_at", joinedAt.toISOString())
+    .is("left_at", null)
+    .maybeSingle();
+  if (error) throw error;
+  return data?.code;
 }
 
 /** Only the count stays of somebody who left, not who it was. */

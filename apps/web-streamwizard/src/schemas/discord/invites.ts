@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { SNOWFLAKE_PATTERN } from "@repo/schemas/ids";
+import { DISCORD_LIMITS } from "@repo/discord-message";
+import { SNOWFLAKE_PATTERN, snowflakeSchema } from "@repo/schemas/ids";
 import { discordServerSchema } from "@/schemas/discord";
 
 /** What the database keeps of a link's name. */
@@ -11,11 +12,19 @@ const NO_CHANNEL = "Pick the channel people see first.";
 /** The last part of discord.gg/<code>, or of a server's own address. */
 const codeSchema = z.string().regex(/^[\w-]{1,100}$/, "That isn't an invite link.");
 
-export const discordInviteNameSchema = discordServerSchema
+/** What the streamer sets for one link. */
+export const discordInviteSchema = discordServerSchema
   .extend({
     code: codeSchema,
     /** Empty: no name of its own any more. */
     name: z.string().trim().max(INVITE_NAME_MAX, NAME_TOO_LONG),
+    /** What whoever joins with it gets, besides the role for new members. */
+    roleId: snowflakeSchema.nullable(),
+    /** Takes the place of the text in the join message. Empty: the normal text. */
+    welcomeText: z
+      .string()
+      .trim()
+      .max(DISCORD_LIMITS.embedDescription, `A text can have ${DISCORD_LIMITS.embedDescription.toLocaleString("en-US")} characters at most.`),
   })
   .strict();
 
@@ -25,3 +34,5 @@ export const discordNewInviteSchema = discordServerSchema
     channelId: z.string(NO_CHANNEL).regex(SNOWFLAKE_PATTERN, NO_CHANNEL),
   })
   .strict();
+
+export type DiscordInviteForm = Pick<z.input<typeof discordInviteSchema>, "name" | "roleId" | "welcomeText">;

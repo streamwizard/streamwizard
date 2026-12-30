@@ -286,6 +286,18 @@ describe("the button under the rules", () => {
     expect(told().at(-1)).toBe("You already agreed. You have your role.");
   });
 
+  test("also gives the role of the link they came in with", async () => {
+    saveRules();
+    const { managerRole } = ids;
+    bot.gateway("GUILD_ROLE_UPDATE", { guild_id: SERVER, role: bot.rolePayload(managerRole, 0n) });
+    rowsOf("discord_invite_links").push({ guild_id: SERVER, code: "bio", name: null, source: "discord", gone_at: null });
+    rowsOf("discord_invite_extras").push({ guild_id: SERVER, code: "bio", role_id: managerRole, welcome_text: null });
+    rowsOf("discord_invite_joins").push({ guild_id: SERVER, code: "bio", discord_user_id: bot.MEMBER_ID, joined_at: "2026-01-01T00:00:00.000Z", left_at: null });
+    await pressAgree();
+    expect(bot.membersWith(SERVER, managerRole)).toEqual([bot.MEMBER_ID]);
+    expect(told()).toEqual([`Thanks! You have the <@&${ids.memberRole}> role now.`]);
+  });
+
   test("still answers while the role is off", async () => {
     saveRules({ join_role_enabled: false });
     await pressAgree();

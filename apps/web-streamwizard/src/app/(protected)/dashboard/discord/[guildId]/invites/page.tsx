@@ -35,7 +35,7 @@ export default async function InvitesPage({ params, searchParams }: InvitesPageP
     DISCORD_FEATURES.filter(({ key }) => key === "invites"),
   );
   const missesPermission = features.some(({ missingPermissions }) => missingPermissions.length > 0);
-  const invites = await loadInvites(guildId, range, { mayList: permissionsKnown && !missesPermission });
+  const invites = await loadInvites(access, range, { mayList: permissionsKnown && !missesPermission });
   const isOn = access.settings.invites_enabled;
 
   return (

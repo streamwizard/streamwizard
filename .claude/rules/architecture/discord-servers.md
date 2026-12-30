@@ -68,6 +68,13 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
 - **Write a mark with `markRoleChanges` before every role change** in a streamer's server, so the bot knows its own changes when Discord reports them. In the bot, `changeRole` (`modules/roles/change-role.ts`) checks, marks and changes: use that.
 - A role we gave has a row in `discord_role_grants`. Nothing gives or takes a role from Twitch, a reward or a workflow outside that table.
 
+- **A role that anybody gets by coming in goes through `checkNewcomerRole`** (`server/discord/welcome/newcomer-role.ts` in web-streamwizard) and `whyNotForEverybody` in the bot.
+
+## Which invite link somebody used
+
+- **Ask `inviteCodeOf` (`modules/invites/member-link.ts`), and never guess.** Null means that nobody knows: do what you would do without a link.
+- **Wait for it only when something in that server uses it.** Working it out takes seconds, and every other server gets its join message right away.
+
 ## Text and pings
 
 - **Text from Twitch, a viewer or a member goes through `breakMentions`,** and every message says who it may ping (`allowed_mentions`). Only the ping the streamer picked goes out.

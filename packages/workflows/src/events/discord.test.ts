@@ -71,6 +71,9 @@ describe("events from a Discord server", () => {
     expect(NeutralEventSchema.parse(event)).toEqual(event);
     expect(event.data.member).toEqual({ ...member, roles: [{ id: role.id, name: "x".repeat(100) }] });
     expect(NeutralEventSchema.parse(memberJoined(e)).data).toEqual({ server: e.server, member: e.member });
+    const invite = { code: "abc123", name: "Instagram" };
+    expect(NeutralEventSchema.parse(memberJoined({ ...e, invite })).data).toMatchObject({ invite });
+    expect(memberJoined({ ...e, invite: null })).toEqual(memberJoined(e));
   });
 
   test("a member is never taken for a Twitch viewer; linking their accounts is the one event with both", () => {

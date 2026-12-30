@@ -53,6 +53,7 @@ const OWN_SERVER_TABLES: ExportSpec[] = [
       "guild_id, code, name, source, channel_id, last_uses, max_uses, invite_created_at, expires_at, gone_at, created_at, updated_at",
     orderBy: ["guild_id", "code"],
   },
+  { key: "discord_invite_extras", table: "discord_invite_extras", column: "guild_id", owner: "server", orderBy: ["id"] },
   // Only how many people came through a link: the joins themselves are other people's.
   {
     key: "discord_invite_crowds",

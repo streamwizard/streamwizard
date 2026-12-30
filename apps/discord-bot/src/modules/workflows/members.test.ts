@@ -8,6 +8,7 @@ const client = await bot.startBot();
 const { resetPresses } = await import("@/modules/role-buttons/press-limits");
 const { membersFeature } = await import("@/modules/members/feature");
 const { startWorkflows } = await import("./jobs");
+const { linkDecided } = await import("@/modules/invites/member-link");
 const { resetLimits } = await import("./limits");
 startWorkflows(client);
 
@@ -57,6 +58,54 @@ describe("somebody joins", () => {
         },
       },
     ]);
+  });
+
+  describe("with a workflow that asks which invite link it was", () => {
+    const asks = { live: { definition: { nodes: [{ id: "a", config: { message: "From {{ event.invite.name }}" } }] } } };
+    const invites = () => events().map((event) => event.type === JOINED && event.data.invite);
+    const isKnown = (code: string | null, joined_at: string) =>
+      linkDecided(server, { discordUserId: bot.NEWCOMER_ID, joinedAt: new Date(joined_at), code, sameMoment: 1 });
+
+    test("it starts as soon as that is known, with the streamer's own name for the link", async () => {
+      addWorkflow(server, JOINED, { serverId: "" }, asks);
+      rowsOf("discord_invite_links").push({ guild_id: server, code: "bio", name: "Instagram" });
+      await save(server);
+      const joined_at = new Date().toISOString();
+      await joins(bot.NEWCOMER_ID, { joined_at });
+      await bot.settle();
+      expect(queued).toEqual([]);
+      isKnown("bio", joined_at);
+      await bot.settle();
+      expect(invites()).toEqual([{ code: "bio", name: "Instagram" }]);
+    });
+
+    test("it starts without one when nobody knows, or when the database doesn't say", async () => {
+      addWorkflow(server, JOINED, { serverId: "" }, asks);
+      await save(server);
+      const joined_at = new Date().toISOString();
+      isKnown(null, joined_at);
+      await joins(bot.NEWCOMER_ID, { joined_at });
+      await bot.settle();
+      expect(invites()).toEqual([undefined]);
+
+      queued.length = 0;
+      outage.of = (name) => name === "discord_invite_joins";
+      await joins(bot.NEWCOMER_ID, { joined_at: "2026-03-01T18:00:00.000Z" });
+      await bot.settle();
+      expect(invites()).toEqual([undefined]);
+    });
+
+    test("without such a workflow, or with the invite tracker off, nobody waits for it", async () => {
+      addWorkflow(server, JOINED, { serverId: server });
+      const other = addServer({}, accountOf(server));
+      rowsOf("discord_server_settings").find((row) => row.guild_id === other)!.invites_enabled = false;
+      addWorkflow(other, JOINED, { serverId: other }, asks);
+      await save(server);
+      for (const guildId of [server, other]) await joins(bot.NEWCOMER_ID, { joined_at: new Date().toISOString() }, guildId);
+      await bot.settle();
+      expect(invites()).toEqual([undefined, undefined]);
+      expect(reads).not.toContain("discord_invite_joins");
+    });
   });
 
   test("also while the connection was gone for a moment, and only once", async () => {

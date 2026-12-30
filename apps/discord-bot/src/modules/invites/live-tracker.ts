@@ -14,6 +14,7 @@ import { type Guild, PermissionFlagsBits, Status } from "discord.js";
 import { client } from "@/lib/discord-client";
 import { getServerAccess, mayFinish, mayStart } from "@/modules/servers/access";
 import type { Link, Links } from "./link-uses";
+import { linkDecided } from "./member-link";
 import { listLinks } from "./list-links";
 import { setInviteProblems } from "./problems";
 import { createInviteTracker } from "./tracker";
@@ -77,6 +78,7 @@ export const inviteTracker = createInviteTracker({
   saveList,
   saveLink,
   linkGone: (guildId, code, at) => markInviteLinkGone(supabase, guildId, code, at),
+  onDecided: linkDecided,
   async saveJoin(guildId, { discordUserId, joinedAt, leftAt, code, sameMoment }) {
     await recordInviteJoin(supabase, { guildId, discordUserId, joinedAt, code, sameMoment });
     if (!leftAt) return;

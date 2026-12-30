@@ -44,3 +44,13 @@ export async function listLiveTriggers(client: DBClient, eventTypes: readonly st
     createdAt: row.workflows.created_at,
   }));
 }
+
+/** The steps of these workflows as they run now, as raw jsonb. Service role: they can be of any account. */
+export async function listLiveDefinitions(client: DBClient, workflowIds: readonly string[]): Promise<Json[]> {
+  const { data, error } = await client
+    .from("workflows")
+    .select("live:workflow_revisions!workflows_current_revision_fkey(definition)")
+    .in("id", [...workflowIds]);
+  if (error) throw new Error(`Couldn't load the steps of live workflows: ${error.message}`);
+  return data.flatMap(({ live }) => (live ? [live.definition] : []));
+}
