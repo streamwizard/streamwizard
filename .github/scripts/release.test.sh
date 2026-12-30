@@ -74,9 +74,9 @@ run() { # <pass|fail> <case> <script> [text the output, calls or step outputs mu
 reset
 run pass "ready: the newest commit goes on" release-ready.sh "newest=true"
 
-GH_TOKEN="" run fail "ready: no deploy token" release-ready.sh "PROD_DEPLOY_TOKEN is not set" '!newest='
+GH_TOKEN="" run fail "ready: no token" release-ready.sh "There is no token of the release app" '!newest='
 
-MAIN="" run fail "ready: a refused deploy token" release-ready.sh "GitHub refused PROD_DEPLOY_TOKEN" '!newest='
+MAIN="" run fail "ready: a refused token" release-ready.sh "GitHub refused the token of the release app" '!newest='
 
 ONLY_ON_PRODUCTION=4 run fail "ready: production was rolled back" release-ready.sh "docs/going-back.md" '!newest='
 
@@ -142,8 +142,14 @@ for file in "$scripts/../workflows/"*.yml; do
   if [ "$(basename "$file")" = app-images.yml ]; then environment=app-images; fi
   holds "images: $(basename "$file") pushes from its own environment" grep -qxF "    environment: $environment" "$file"
 done
-holds "workflow: no other workflow holds the deploy token" absent 'PROD_DEPLOY_TOKEN' \
+holds "workflow: no other workflow holds the key of the release app" absent 'RELEASE_APP_' \
   --exclude=deploy-prod.yml "$scripts/../workflows"
+holds "workflow: the app is tried before anything changes, and again just before the merge" in_order \
+  "        id: app" "run: .github/scripts/release-ready.sh" "- name: Push Migrations" "        id: merge-app" "run: .github/scripts/release-merge.sh"
+for right in contents pull-requests workflows; do
+  holds "workflow: both tokens of the app get $right" test "$(grep -cxF "          permission-$right: write" "$workflow")" = 2
+done
+holds "workflow: no token of a person" absent 'DEPLOY_TOKEN' "$scripts/../workflows"
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures case(s) failed."

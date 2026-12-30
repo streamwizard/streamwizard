@@ -198,10 +198,11 @@ Then an app changes over, one at a time:
    `ghcr.io/streamwizard/<app>-staging:edge`. No username or password: Dokploy
    uses the login above. Leave **Autodeploy** on. Save and deploy.
 2. Copy the webhook address from the app's **Deployments** tab.
-3. On GitHub, Settings > Environments > `app-images` (limited to the branch
-   `staging`): in the secret `DEPLOY_HOOKS`, add a line with the name of the app,
-   a space and that address. Whoever has the address can start a deploy, so it is
-   a secret. The names are the ones in the workflow.
+3. In Infisical, environment `staging`, folder `/github/app-images`: in the secret
+   `DEPLOY_HOOKS`, add a line with the name of the app, a space and that address.
+   Whoever has the address can start a deploy, so it is a secret. The names are
+   the ones in the workflow. Infisical puts it in the GitHub environment
+   `app-images`, which only the branch `staging` can use.
 
 An app without a line there gets an image and no deploy.
 
