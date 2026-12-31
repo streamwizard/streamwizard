@@ -9,6 +9,7 @@ import { listVariables } from "@repo/workflows/definition/variables";
 import { useMemo } from "react";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { StepIcon } from "@/components/shared/workflows/step-icon";
+import { waitingNote } from "@/lib/workflows/waiting-note";
 import { stepSummary, triggerWhenText } from "@/components/workflows/step-summary";
 import { useBuilderOptions } from "../builder-options";
 import { useBuilderStatus } from "../builder-status";
@@ -17,7 +18,7 @@ import { conditionText } from "../settings/condition-text";
 import { SegmentText, ValueText } from "@/components/shared/fields/value-pill";
 import type { FlowNode } from "./layout";
 import { MOVE_DRAG_TYPE } from "./use-step-drop";
-import { StepOutcomeBubble, StepOutcomeMark } from "./step-outcome";
+import { StepOutcomeBubble, StepOutcomeMark, WaitingNote } from "./step-outcome";
 import { flowCondition, isWaitingStep } from "@repo/workflows/catalog/flow";
 
 const OUTCOME_RING: Record<string, string> = {
@@ -51,6 +52,7 @@ export function StepNode({ data }: NodeProps<Extract<FlowNode, { type: "step" }>
   const outcome = outcomes.get(node.id);
   // The note beside the card goes away after a while; why it failed stays on the card.
   const failure = outcome?.outcome === "failed" ? (outcome.message ?? "This step didn't work.") : undefined;
+  const waiting = outcome?.outcome === "waiting" ? waitingNote(node) : null;
   const whenText = isTrigger ? triggerWhenText(node.type, node.config) : undefined;
 
   const needsReconnect = missingScopeNodes.has(node.id);
@@ -132,6 +134,7 @@ export function StepNode({ data }: NodeProps<Extract<FlowNode, { type: "step" }>
           onOpen={() => openDetails(node.id)}
         />
       )}
+      {waiting && <WaitingNote text={waiting} besideRemove={selected} />}
       {selected && !isTrigger && (
         <button
           type="button"
