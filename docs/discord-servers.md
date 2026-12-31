@@ -383,7 +383,7 @@ Dokploy gets the values from Infisical when it deploys. After the release every 
 
 ### 5. Release, in this order
 
-- [ ] **The database goes first.** The release run does this by itself, before the apps, and has to be green. On staging the apps can start a moment before their database is ready, unless [staging waits for it](./dokploy-deploy.md#staging-waits-for-its-migration). When an app gives errors right after that, press **Deploy** once more.
+- [ ] **The database goes first.** The release run does this by itself, before the apps, and has to be green. On staging the apps [wait for their migrations](./dokploy-deploy.md#images-from-github) too.
 - [ ] **Then the apps.** Dokploy builds them after the merge, in any order. That's fine, because nobody has an invite yet. Only discord-bot and web-admin belong together: until both are new, don't publish a message or a ticket panel in web-admin. An older bot can't read a message with a fold-out.
 - [ ] **Watch paths.** Copy the lines of web-streamwizard, rest-api and discord-bot from [`infra/dokploy/watch-paths.txt`](../infra/dokploy/watch-paths.txt) into Dokploy (app → **General** → **Watch Paths**). Without this an app can miss a later update.
 - [ ] **Slash commands, once.** In Dokploy, open a terminal in the new discord-bot container and run:
