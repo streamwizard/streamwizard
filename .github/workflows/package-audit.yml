@@ -30,13 +30,12 @@ jobs:
         with:
           bun-version: "1.4.2"
 
-      # Ignored: sharp and js-yaml versions that `mint` pins exactly. It only
-      # runs on a developer's machine and in CI, on our own docs. Remove a line
-      # once a newer mint no longer needs it.
+      # Ignored: a sharp version that `mint` pins exactly. It only runs on a
+      # developer's machine and in CI, on our own docs. Remove a line once a
+      # newer mint no longer needs it.
       - name: Audit bun.lock
         run: |
           bun audit --audit-level=high \
             --ignore GHSA-f88m-g3jw-g9cj \
             --ignore GHSA-rgj7-g3m4-5g8c \
-            --ignore GHSA-wq5f-xc86-pv6w \
-            --ignore GHSA-2883-xcg3-v3hh
+            --ignore GHSA-wq5f-xc86-pv6w
