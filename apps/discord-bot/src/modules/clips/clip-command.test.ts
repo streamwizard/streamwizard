@@ -62,7 +62,15 @@ describe("while somebody types", () => {
 
   test("a long title fits", async () => {
     clip("Long", "long ".repeat(40));
-    expect((await type("long"))![0]!.name.length).toBeLessThanOrEqual(100);
+    clip("Signs", "Road to Diamond | !discord | ranked_all_night | *drops* on ".repeat(3));
+    const names = [...(await type("long"))!, ...(await type("diamond"))!].map(({ name }) => name.length);
+    expect(names).toHaveLength(2);
+    expect(Math.max(...names)).toBeLessThanOrEqual(100);
+  });
+
+  test("a title shows as it is, on one line", async () => {
+    clip("Signs", "a *bold*  title |\n[clutch]");
+    expect(await type("bold")).toEqual([{ name: "a *bold* title | [clutch]", value: "Signs" }]);
   });
 });
 
