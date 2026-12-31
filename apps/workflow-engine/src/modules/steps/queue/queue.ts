@@ -6,12 +6,14 @@ import { stepText } from "../twitch/text";
 import { defineHandler } from "../types";
 
 export const queueOpenHandler = defineHandler(queueOpen, async ({ config, ctx, services: { queue } }) => {
+  // Counted first: if this fails, the next try still sees whether the queue changed.
+  const waiting = await queue.waiting(ctx.userId);
   const changed = await queue.setOpen(ctx.userId, config.to === "open");
   const now = config.to === "open" ? "open" : "closed";
   return {
     ok: true,
     message: changed ? `The queue is ${now}` : `The queue was already ${now}`,
-    outputs: { waiting: await queue.waiting(ctx.userId) },
+    outputs: { waiting },
     way: pathEdgeKind(changed ? "done" : "already"),
   };
 });
