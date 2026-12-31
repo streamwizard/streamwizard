@@ -59,6 +59,7 @@ jobs:
     uses: ./.github/workflows/pr-check.yml
     with:
       base: ${{ needs.changes.outputs.base }}
+      merged: true
 
   cross-folder:
     name: Cross-folder

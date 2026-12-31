@@ -6,6 +6,10 @@ name: DB Check
 on:
   workflow_call:
     inputs:
+      base:
+        description: "The commit to compare with. Empty for a pull request: that compares with its base branch."
+        type: string
+        default: ""
       merged:
         description: "Test what is on the branch already. The comparison with a base branch is for pull requests."
         type: boolean
@@ -30,8 +34,12 @@ jobs:
 
       - name: Check new migrations against the base branch
         env:
-          BASE_REF: ${{ github.base_ref }}
-        run: bash .github/scripts/check-migrations.sh "origin/$BASE_REF"
+          BASE: ${{ inputs.base }}
+          # The merge queue gives the full name: refs/heads/staging.
+          BASE_REF: ${{ github.base_ref || github.event.merge_group.base_ref }}
+        run: |
+          branch="origin/${BASE_REF#refs/heads/}"
+          bash .github/scripts/check-migrations.sh "${BASE:-$branch}" "$branch"
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:

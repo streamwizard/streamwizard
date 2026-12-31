@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Tests check-migrations.sh in throwaway repositories, on the branch itself and
-# on the merge commit CI checks out for a pull request.
+# Tests check-migrations.sh in throwaway repositories, on the branch itself, on
+# the merge commit CI checks out for a pull request, and on an entry in the merge
+# queue.
 #
 # Usage: .github/scripts/check-migrations.test.sh
 set -euo pipefail
@@ -13,6 +14,7 @@ unset GITHUB_ACTIONS
 failures=0
 base=staging   # the branch the cases below are checked against
 branch=feature # the branch that is checked
+into=""        # the branch the changes go to, when base is only a commit
 
 migration() { # <file> <sql>
   mkdir -p supabase/migrations
@@ -40,7 +42,7 @@ merge_commit() {
 
 expect() { # <pass|fail> <case> [text the output must hold]
   local want=$1 name=$2 text=${3:-} out status=pass
-  out="$(bash "$script" "$base" 2>&1)" || status=fail
+  out="$(bash "$script" "$base" ${into:+"$into"} 2>&1)" || status=fail
   if [ "$status" = "$want" ] && grep -qF -- "$text" <<<"$out"; then
     echo "ok   $name"
   else
@@ -169,6 +171,61 @@ git checkout -q feature
 migration 20260203000000_f_again.sql 'CREATE OR REPLACE FUNCTION public.f() RETURNS int LANGUAGE sql AS $$ SELECT 2 $$;'
 commit "put the newer body back"
 expect_both pass "the same hotfix with the newer body put back"
+
+# The merge queue: two pull requests that are both fine on staging. The second is
+# merged onto the first, and staging doesn't have either yet.
+queue_repo() { # <file> <sql of the first> <file> <sql of the second>
+  release_repo
+  git checkout -q -b first staging
+  migration "$1" "$2"
+  commit "the first"
+  git checkout -q -b second staging
+  migration "$3" "$4"
+  commit "the second"
+  base=staging branch=first
+  expect_both pass "the first of the queue, as a pull request"
+  first_entry="$(git rev-parse HEAD)"
+  branch=second
+  expect_both pass "the second of the queue, as a pull request"
+  git checkout -q --detach "$first_entry"
+  merge second
+}
+
+# As expect, for an entry on top of another commit than the tip of staging.
+expect_entry() { # <commit it is merged onto> <pass|fail> <case> [text]
+  into=staging base="$1"
+  expect "$2" "$3" "${4:-}"
+  into="" base=staging
+}
+
+one='SELECT 1;' other_f='CREATE OR REPLACE FUNCTION public.f() RETURNS int LANGUAGE sql AS $$ SELECT 9 $$;'
+queue_repo 20260301000000_first.sql "$one" 20260302000000_second.sql "$one"
+expect_entry "$first_entry" pass "queue: a number newer than the entry before" "1 new migration(s)"
+
+queue_repo 20260302000000_first.sql "$one" 20260301000000_second.sql "$one"
+expect_entry "$first_entry" fail "queue: a number older than the entry before" \
+  "is not newer than the latest migration on staging with the pull requests before this one in the merge queue (20260302000000)"
+expect pass "queue: staging itself doesn't show that" "2 new migration(s)"
+
+queue_repo 20260301000000_first.sql "$one" 20260301000000_second.sql "$one"
+expect_entry "$first_entry" fail "queue: the same number as the entry before" "is used by more than one migration"
+
+queue_repo 20260301000000_first.sql "$other_f" 20260302000000_second.sql "$other_f"
+expect_entry "$first_entry" fail "queue: a function the entry before redefined" "Redefines public.f"
+
+queue_repo 20260301000000_first.sql "$other_f" 20260302000000_second.sql "$other_f"
+git checkout -q --detach "$first_entry"
+git -c commit.gpgsign=false cherry-pick second >/dev/null
+expect_entry "$first_entry" fail "queue: a squashed entry" "is no merge commit"
+
+# A hotfix that main has goes through the queue too: main is found by the branch,
+# not by the commit.
+hotfix 20260101000100_hotfix.sql "$one"
+git checkout -q main
+merge feature
+git checkout -q --detach staging
+merge feature
+expect_entry "$(git rev-parse HEAD^1)" pass "queue: a hotfix from main" "with include_all on"
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures case(s) failed."
