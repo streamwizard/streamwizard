@@ -8,7 +8,7 @@ For the person who releases to production. A release does this, in one run of **
 |---|---|
 | The run went red before its step **Push Migrations** | Nothing changed. Fix it on `main` |
 | The run went red in **Push Migrations** | The old apps still run, on a database that has the migrations before the one that failed. Check that the site works. The failed one would fail again, so skip it and add one that does it right: step 6 of [Bring back the database](#bring-back-the-database) |
-| The run went red in the merge after it | The database is ready. Run the job again, or merge the open pull request into `production` by hand |
+| The run went red in the merge after it | The database is ready. Run the job again, or merge by hand: [Refused at the merge](#the-app-that-does-the-merge) says which pull request |
 | The new apps are broken, the data is fine | [Bring back the old apps](#bring-back-the-old-apps) |
 | A migration broke something, but the data is still there | Old apps first if that helps, then a new migration that repairs it ([database hotfixes](../.claude/rules/architecture/database.md)) |
 | A migration destroyed data | [Bring back the database](#bring-back-the-database) |
@@ -84,7 +84,7 @@ Setting it up, once, by an owner of the organization:
 
 **A new key:** make one on the app's page, put it in Infisical, and delete the old one on that page. A run without a key that works stops at its first step, before anything changes.
 
-**Refused at the merge?** Then the migrations are done and the pull request is open. Merge it by hand with a merge commit, and look at step 5.
+**Refused at the merge?** Then the migrations are done. Run the job again, or merge the pull request into `production` by hand with a merge commit. Take the one from `main` of this repository: its page says **from `main`**, without a name in front, and its last commit is the one the run names in its error. Then look at step 5.
 
 ## The backup before each release
 
