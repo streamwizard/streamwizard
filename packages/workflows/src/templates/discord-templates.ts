@@ -93,7 +93,7 @@ export const discordLinkedHello: WorkflowTemplate = {
 export const discordSoundButton: WorkflowTemplate = {
   slug: "discord-sound-button",
   name: "Sound button in Discord",
-  description: 'Members press a button in Discord and your stream hears a sound. Once every 30 seconds. Name the button "sound" in your Discord message.',
+  description: 'Members press a button in Discord and your stream hears a sound. Once every 30 seconds. Add a button that starts the workflow "sound" to your Discord message.',
   icon: "volume-2",
   needsOverlayPlayer: true,
   needsMedia: true,
