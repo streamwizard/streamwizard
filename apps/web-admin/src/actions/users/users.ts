@@ -15,8 +15,6 @@ import { ADMIN_ROLE, deleteUserRole, getAdminRoleId, grantAdminRole } from "@rep
 import { getAdminUser, removeDiscordSignIn, revokeUserSessions } from "@repo/supabase/queries/users/admin-users";
 import { recordPermanentBan, removePermanentBan } from "@repo/supabase/queries/users/banned-accounts";
 import { logPlatformEvent } from "@repo/supabase/queries/platform/events";
-import { switchOffAllWorkflows } from "@repo/supabase/queries/workflows/manage";
-import { stopSharingAllWorkflows } from "@repo/supabase/queries/workflows/shared";
 import { deleteDiscordIntegration, getDiscordUserIdByUserId, getTwitchLinkByUserId, type TwitchLink } from "@repo/supabase/queries/users/user";
 import { TwitchApi } from "@repo/twitch-api";
 import { BAD_INPUT, toActionError } from "@/lib/actions/action-error";
@@ -28,6 +26,7 @@ import { actorIdentity, eventIdentity } from "@/lib/platform-events";
 import { deleteUserAccount } from "@/lib/users/account-deletion";
 import { applyCloudObsPlan, suspendCloudObs } from "@/lib/users/cloud-obs-access";
 import { applyDiscordBotAccess } from "@/lib/users/discord-bot-access";
+import { stopWorkflows } from "@/lib/users/stop-workflows";
 import { PERMANENT_BAN, type BanNote } from "@/lib/users/user-auth";
 import { helixFailureMessage } from "@/lib/users/user-eventsub";
 import { helixConfigured, loadUserEventSub } from "@/lib/users/user-eventsub-server";
@@ -396,7 +395,7 @@ async function banUser(ctx: AdminContext, options: z.infer<typeof banSchema>): P
   }
 
   try {
-    await Promise.all([switchOffAllWorkflows(supabaseAdmin, userId), stopSharingAllWorkflows(supabaseAdmin, userId)]);
+    await stopWorkflows(userId);
   } catch (e) {
     reportError(e, "users.ban-workflows", { userId });
     warnings.push(`Couldn't switch their workflows off. ${RETRY_BAN}`);
