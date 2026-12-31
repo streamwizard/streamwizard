@@ -74,7 +74,7 @@ mock.module("./probes", () => ({
 let lastReports: { tagValue: string; lastSeen: string }[] = [];
 // What InfluxDB knows of the ingest nodes and their streams.
 let healthReporters: () => Promise<string[]> = async () => [];
-let streamActivity: { sessionId: string; kbps: number }[] = [];
+let sessionsWithMedia = new Set<string>();
 /** The results of the health checks, as they went to InfluxDB. */
 let savedResults: ProbeSample[] = [];
 const realMetrics = await import("@repo/metrics");
@@ -83,7 +83,7 @@ mock.module("@repo/metrics", () => ({
   trackProbeResult: (sample: ProbeSample) => void savedResults.push(sample),
   queryLastWriteByTag: async () => lastReports,
   queryNodesReportingHealth: () => healthReporters(),
-  queryIngestStreamActivity: async () => streamActivity,
+  queryIngestSessionsWithMedia: async () => sessionsWithMedia,
   queryLatestHostSystemFields: async () => [],
   queryHostSystemFieldSums: async () => [],
 }));
@@ -567,7 +567,7 @@ describe("runEvaluationPass", () => {
     afterEach(() => {
       delete process.env.TICK_SECONDS;
       healthReporters = async () => [];
-      streamActivity = [];
+      sessionsWithMedia = new Set();
       lastReports = [];
     });
 
@@ -580,7 +580,7 @@ describe("runEvaluationPass", () => {
         const reportedAt = Math.floor(Math.min(now, nodeStopsAt) / 10_000) * 10_000;
         lastReports = [{ tagValue: NODE, lastSeen: new Date(reportedAt).toISOString() }];
         const sampleAt = Math.min(now, nodeStopsAt, streamStopsAt);
-        streamActivity = now - sampleAt < 120_000 ? [{ sessionId: SESSION, kbps: 4500 }] : [];
+        sessionsWithMedia = new Set(now - sampleAt < 120_000 ? [SESSION] : []);
 
         persistCalls.length = 0;
         const summary = await runEvaluationPass();

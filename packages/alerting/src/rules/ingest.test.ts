@@ -2,14 +2,24 @@ import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import type { AlertState } from "@repo/supabase/queries/alerts/alerts";
 import type { AlertRule, EnvContext, Registry, RuleOverrides } from "../types";
 
-// The rules that read an ingest node's health frames, through the real queries:
-// a field that a query leaves out would keep its rule quiet for ever.
+// The rules that read an ingest node's health frames or its streams, through the
+// real queries: a field that a query leaves out would keep its rule quiet for ever.
 
 type Row = Record<string, string>;
 let latest: Row[] = [];
 let counted: Row[] = [];
 let lastWrites: Row[] = [];
 let sumQueries = 0;
+/** The stream's points so far, oldest first. */
+let streamPoints: { secondsAgo: number; kbps: number }[] = [];
+
+/** The stall rule's query as InfluxDB answers it: the newest point in its range that passes its filter. */
+function streamRows(query: string): Row[] {
+  const range = Number(/range\(start: -(\d+)m\)/.exec(query)![1]) * 60;
+  const onlyMedia = query.includes("r._value > 0");
+  const newest = streamPoints.filter((point) => point.secondsAgo <= range && (!onlyMedia || point.kbps > 0)).at(-1);
+  return newest ? [{ session_id: SESSION, _value: String(newest.kbps) }] : [];
+}
 
 // The queries live in another package, so its client is mocked by its path.
 const clientPath = import.meta.resolve("@repo/metrics").replace(/index\.ts$/, "query-client.ts");
@@ -17,6 +27,7 @@ const realClient = await import(clientPath);
 mock.module(clientPath, () => ({
   ...realClient,
   runFluxQuery: async (query: string, mapRow: (row: Row) => unknown) => {
+    if (query.includes('r._measurement == "ingest_stream"')) return streamRows(query).map(mapRow);
     if (query.includes('name: "host_system_latest"')) return latest.map(mapRow);
     if (!query.includes('name: "host_system_sums"')) return lastWrites.map(mapRow);
     sumQueries++;
@@ -24,13 +35,21 @@ mock.module(clientPath, () => ({
   },
 }));
 
+const realNodeSessions = await import("@repo/supabase/queries/ingest/node-sessions");
+mock.module("@repo/supabase/queries/ingest/node-sessions", () => ({
+  ...realNodeSessions,
+  getNodesOfOpenIngestSessions: async () => new Map([[SESSION, NODE]]),
+}));
+
 const { ingestRules } = await import("./ingest");
 const { computeTransitions } = await import("../state");
 
 const NODE = "11111111-1111-4111-8111-111111111111";
+const SESSION = "22222222-2222-4222-8222-222222222222";
 const NOW = new Date("2026-12-02T03:00:00Z");
 let maintenance = false;
 let nicCapacityMbps: number | null = null;
+let liveIngestSessions: Registry["liveIngestSessions"] = [];
 /** A pass of the engine: the rules of one pass get the same context. */
 const pass = (now = NOW) =>
   ({
@@ -39,7 +58,7 @@ const pass = (now = NOW) =>
     supabase: {},
     registry: {
       ingestNodes: [{ id: NODE, name: "ingest-1", status: "linked", maintenance, nicCapacityMbps, createdAt: "" }],
-      liveIngestSessions: [],
+      liveIngestSessions,
     } as Partial<Registry>,
     probeResults: new Map(),
   }) as unknown as EnvContext;
@@ -69,12 +88,28 @@ interface Frame {
 const framesUntil = (end: number, numbers: (at: number) => Omit<Frame, "at">): Frame[] =>
   Array.from({ length: Math.floor(end / 10) }, (_, i) => ({ at: (i + 1) * 10, ...numbers((i + 1) * 10) }));
 
-/** What one rule says while these frames come in, with a pass every 15 seconds, as the engine does it. */
-async function play(id: string, frames: Frame[], until = frames.at(-1)!.at, firstPass = 15): Promise<string[]> {
+/** What one rule says with a pass every 15 seconds, as the engine does it. `arrive` sets what InfluxDB has by then. */
+async function passes(id: string, firstPass: number, until: number, arrive: (second: number) => void): Promise<string[]> {
   const watched = rule(id);
   const states = new Map<string, AlertState>();
   const said: string[] = [];
   for (let second = firstPass; second <= until; second += 15) {
+    arrive(second);
+    const now = new Date(NOW.getTime() + second * 1000);
+    const ctx = pass(now);
+    const breaches = await watched.evaluate(ctx);
+    const open = [...states.values()].filter((state) => state.status === "firing").map((state) => state.entity_id);
+    const withoutData = (await watched.withoutData?.(ctx, open)) ?? [];
+    const { upserts, events } = computeTransitions("prod", [...states.values()], new Map([[id, breaches]]), [watched], now, new Set(), new Map([[id, withoutData]]));
+    for (const row of upserts) states.set(row.entity_id!, row as AlertState);
+    said.push(...events.map((event) => `${second}s ${event.event_type} ${event.severity}`));
+  }
+  return said;
+}
+
+/** What one rule says while these frames come in. */
+function play(id: string, frames: Frame[], until = frames.at(-1)!.at, firstPass = 15): Promise<string[]> {
+  return passes(id, firstPass, until, (second) => {
     const arrived = frames.filter((frame) => frame.at <= second);
     const last = arrived.filter((frame) => frame.at > second - 600).at(-1);
     const recent = arrived.filter((frame) => frame.at > second - 300);
@@ -90,22 +125,14 @@ async function play(id: string, frames: Frame[], until = frames.at(-1)!.at, firs
       : [];
     const failures = recent.reduce((sum, frame) => sum + (frame.lookupFailures ?? 0), 0);
     counted = recent.length > 0 ? [{ node_id: NODE, _field: "ingest_lookup_failures", _value: String(failures) }] : [];
-
-    const now = new Date(NOW.getTime() + second * 1000);
-    const ctx = pass(now);
-    const breaches = await watched.evaluate(ctx);
-    const open = [...states.values()].filter((state) => state.status === "firing").map((state) => state.entity_id);
-    const withoutData = await watched.withoutData!(ctx, open);
-    const { upserts, events } = computeTransitions("prod", [...states.values()], new Map([[id, breaches]]), [watched], now, new Set(), new Map([[id, withoutData]]));
-    for (const row of upserts) states.set(row.entity_id!, row as AlertState);
-    said.push(...events.map((event) => `${second}s ${event.event_type} ${event.severity}`));
-  }
-  return said;
+  });
 }
 
 beforeEach(() => {
   maintenance = false;
   latest = counted = lastWrites = [];
+  streamPoints = [];
+  liveIngestSessions = [];
   sumQueries = 0;
 });
 
@@ -177,6 +204,39 @@ describe("the clocks of a node's phones", () => {
 
   test("a node that goes silent in the first seconds of a stream: quiet", async () => {
     expect(await play("ingest.clock_drift", [{ at: 10, ppm: 954 }], 900)).toEqual([]);
+  });
+});
+
+describe("a stream that stands still", () => {
+  /** What the rule says of a session that opened at second 0. `kbpsAt` is its point of that second, undefined for none. */
+  function playStream(until: number, kbpsAt: (second: number) => number | undefined): Promise<string[]> {
+    liveIngestSessions = [{ sessionId: SESSION, startedAt: NOW.toISOString() }];
+    return passes("ingest.stream_stall", 15, until, (second) => {
+      streamPoints = Array.from({ length: second }, (_, i) => i + 1).flatMap((at) => {
+        const kbps = kbpsAt(at);
+        return kbps === undefined ? [] : [{ secondsAgo: second - at, kbps }];
+      });
+    });
+  }
+  const stopped = (from: number, to: number, during?: number) => (second: number) => (second > from && second <= to ? during : 4500);
+
+  test.each([
+    ["points of 0 kbps", 0],
+    ["no points", undefined],
+  ])("%s for a minute: quiet", async (_which, during) => {
+    expect(await playStream(900, stopped(300, 360, during))).toEqual([]);
+  });
+
+  // Media is out of the window from second 435 on. The second pass without any sends the alert, the first one with some closes it.
+  test.each([
+    ["points of 0 kbps", 0],
+    ["no points", undefined],
+  ])("%s for over two minutes: critical until the media is back", async (_which, during) => {
+    expect(await playStream(900, stopped(300, 600, during))).toEqual(["450s fired crit", "615s resolved crit"]);
+  });
+
+  test("a session that never got a point: critical once it is over two minutes old", async () => {
+    expect(await playStream(300, () => undefined)).toEqual(["135s fired crit"]);
   });
 });
 

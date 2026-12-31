@@ -264,33 +264,22 @@ export async function queryLatestProxmoxNodes(range = "1h"): Promise<ProxmoxNode
   return [...nodes.values()];
 }
 
-/** Most recent sample per ingest session in the window — stall detection
- * compares this against sessions the DB says are live. */
-export interface IngestSessionActivity {
-  sessionId: string;
-  streamKeyId: string;
-  userId: string;
-  kbps: number;
-  lastSeen: string;
-}
-
-export async function queryIngestStreamActivity(range = "2m"): Promise<IngestSessionActivity[]> {
+/**
+ * The ingest sessions that got media in the window (rule: ingest.stream_stall).
+ * A session that stands still writes points of 0 kbps, or none: it isn't in here
+ * once its last media is older than the window.
+ */
+export async function queryIngestSessionsWithMedia(range = "2m"): Promise<Set<string>> {
   assertValidFluxDuration(range, "range");
   const query = `
     ${fluxFrom("ingest_stream", `-${range}`)}
       |> filter(fn: (r) => r._measurement == "ingest_stream")
-      |> filter(fn: (r) => r._field == "kbps")
-      |> group(columns: ["session_id"])
+      |> filter(fn: (r) => r._field == "kbps" and r._value > 0)
       |> last()
-      |> yield(name: "ingest_activity")
+      |> keep(columns: ["session_id"])
+      |> yield(name: "ingest_sessions_with_media")
   `;
-  return runFluxQuery(query, (row) => ({
-    sessionId: row.session_id ?? "unknown",
-    streamKeyId: row.stream_key_id ?? "unknown",
-    userId: row.user_id ?? "unknown",
-    kbps: Number(row._value ?? 0),
-    lastSeen: row._time ?? "",
-  }));
+  return new Set(await runFluxQuery(query, (row) => row.session_id ?? "unknown"));
 }
 
 /** One background job that is switched on (rule: job.stopped). */
