@@ -16,7 +16,7 @@ import { browserTimeZone } from "@/lib/workflows/time-zone";
 import type { CommandItem, CommandsPageData } from "@/server/commands/load";
 import { BrokenRow, CommandRow, WorkflowRow } from "./command-row";
 
-type Editing = { id: string | null; draft: CommandDraft };
+type Editing = { id: string | null; updatedAt: string | null; draft: CommandDraft };
 
 function List({ children }: { children: ReactNode }) {
   return (
@@ -46,7 +46,7 @@ export function Commands(props: CommandsPageData) {
       else router.push(`/dashboard/workflows/${workflowId}`);
     });
 
-  const make = () => setEditing({ id: null, draft: newDraft() });
+  const make = () => setEditing({ id: null, updatedAt: null, draft: newDraft() });
   const rowOf = (item: CommandItem) => (
     <CommandRow
       key={item.readyMade?.id ?? item.command.builtin ?? item.id}
@@ -54,7 +54,7 @@ export function Commands(props: CommandsPageData) {
       hasDiscord={bot === "ready"}
       values={props.values}
       onEdit={(turnOn) =>
-        item.readyMade ? openReadyMade(item) : setEditing({ id: item.id, draft: { ...toDraft(item.command, item.workflow), enabled: turnOn || item.command.enabled } })
+        item.readyMade ? openReadyMade(item) : setEditing({ id: item.id, updatedAt: item.updatedAt, draft: { ...toDraft(item.command, item.workflow), enabled: turnOn || item.command.enabled } })
       }
     />
   );

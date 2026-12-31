@@ -99,7 +99,7 @@ type WorkflowBuilderState = {
   showCommand(key: string): void;
   /** Changes a command. `edit` is how it is when nothing was changed yet. */
   editCommand(key: string, edit: CommandEdit, change: (now: CommandDraft) => CommandDraft): void;
-  commandSaved(key: string, id: string, sent: CommandDraft): void;
+  commandSaved(key: string, id: string, sent: CommandDraft, updatedAt: string | null): void;
   /** Opens the command with what is wrong. */
   commandRefused(key: string, errors: DraftErrors): void;
   /** Forgets a command: it was deleted, or it isn't made after all. */
@@ -189,13 +189,13 @@ export const useWorkflowBuilderStore = create<WorkflowBuilderState>((set, get) =
       if (field === null) return;
       edit(`command.${key}:${field}`, definition, { commandEdits: { ...commandEdits, [key]: { ...now, draft } }, commandErrors: without(commandErrors, key), openCommand: key });
     },
-    commandSaved: (key, id, sent) => {
+    commandSaved: (key, id, sent, updatedAt) => {
       const { name, definition, commandEdits, openCommand } = get();
       const draft = commandEdits[key]?.draft ?? sent;
       set({
         past: pastWithout(key, { name, definition, commandEdits }),
         typing: null,
-        commandEdits: { ...without(commandEdits, key), [id]: { id, start: sent, draft } },
+        commandEdits: { ...without(commandEdits, key), [id]: { id, updatedAt, start: sent, draft } },
         openCommand: openCommand === key ? id : openCommand,
       });
     },

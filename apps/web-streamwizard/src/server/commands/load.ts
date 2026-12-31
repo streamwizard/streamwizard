@@ -22,6 +22,8 @@ import { templateCommand } from "./save";
 /** A command in the list. `id` null: a ready-made command nobody changed or switched on. */
 export type CommandItem = {
   id: string | null;
+  /** When it was last saved. Null like the id. */
+  updatedAt: string | null;
   command: CommandSettings;
   /** The workflow it starts. Null when it only answers, and when that one was deleted. */
   workflow: StartedWorkflow | null;
@@ -32,7 +34,7 @@ export type CommandItem = {
 };
 
 /** One the streamer made, for the builder of the workflow it starts. */
-export type StartingCommand = Pick<CommandItem, "command" | "workflow"> & { id: string };
+export type StartingCommand = Pick<CommandItem, "command" | "updatedAt" | "workflow"> & { id: string };
 
 export type CommandsPageData = {
   own: CommandItem[];
@@ -59,7 +61,7 @@ export function botState(products: readonly string[], discord: Pick<DiscordOptio
 
 export async function loadStartingCommands({ supabase, user }: AuthContext, workflowId: string): Promise<StartingCommand[]> {
   const commands = commandsFromRows(await listChatCommands(supabase, user.id));
-  return commands.filter((command) => command.workflowId === workflowId).map(({ id, workflow, ...command }) => ({ id, command, workflow }));
+  return commands.filter((command) => command.workflowId === workflowId).map(({ id, updatedAt, workflow, ...command }) => ({ id, updatedAt, command, workflow }));
 }
 
 export async function loadChannelValues({ supabase, user }: AuthContext): Promise<KnownValues["channel"]> {
@@ -97,13 +99,13 @@ function readyMadeItems(ids: readonly ReadyMadeId[], commands: readonly Command[
       const { command: template, description } = READY_MADE[id];
       const readyMade = { id, description };
       const saved = commands.find(({ workflow }) => workflow?.readyMade === id);
-      if (!saved) return { id: null, command: templateCommand(template, null), workflow: null, noSlash: null, readyMade };
-      const { id: commandId, workflow, ...command } = saved;
-      return { id: commandId, command, workflow, noSlash: noSlash.get(commandId) ?? null, readyMade };
+      if (!saved) return { id: null, updatedAt: null, command: templateCommand(template, null), workflow: null, noSlash: null, readyMade };
+      const { id: commandId, updatedAt, workflow, ...command } = saved;
+      return { id: commandId, updatedAt, command, workflow, noSlash: noSlash.get(commandId) ?? null, readyMade };
     });
 }
 
-const itemOf = ({ id, workflow, ...command }: Command, noSlash?: ReadonlyMap<string, NoSlash>): CommandItem => ({ id, command, workflow, noSlash: noSlash?.get(id) ?? null, readyMade: null });
+const itemOf = ({ id, updatedAt, workflow, ...command }: Command, noSlash?: ReadonlyMap<string, NoSlash>): CommandItem => ({ id, updatedAt, command, workflow, noSlash: noSlash?.get(id) ?? null, readyMade: null });
 
 /** The ready-made commands that aren't a workflow, as they are saved or as they start. Without a broken one. */
 function builtinItems(ids: readonly BuiltinId[], commands: readonly Command[], broken: readonly ChatCommandRow[], noSlash?: ReadonlyMap<string, NoSlash>): CommandItem[] {
@@ -111,7 +113,7 @@ function builtinItems(ids: readonly BuiltinId[], commands: readonly Command[], b
     .filter((id) => !broken.some(({ builtin }) => builtin === id))
     .map((id) => {
       const saved = commands.find(({ builtin }) => builtin === id);
-      return saved ? itemOf(saved, noSlash) : { id: null, command: defaultCommand(id), workflow: null, noSlash: null, readyMade: null };
+      return saved ? itemOf(saved, noSlash) : { id: null, updatedAt: null, command: defaultCommand(id), workflow: null, noSlash: null, readyMade: null };
     });
 }
 

@@ -1,10 +1,11 @@
 "use server";
 
-import { type CommandSettings, commandFromRow, CommandSchema, defaultCommand } from "@repo/commands/schema";
+import { commandFromRow, CommandSchema, defaultCommand } from "@repo/commands/schema";
 import { deleteChatCommand, listChatCommands, listCommandWorkflows } from "@repo/supabase/queries/commands/chat-commands";
 import { deleteWorkflow } from "@repo/supabase/queries/workflows/manage";
 import { commandUsed } from "@repo/workflows/catalog/command";
 import { revalidatePath } from "next/cache";
+import type { z } from "zod";
 import { reportError } from "@repo/sentry";
 import { ActionError, toActionError, zodErrorMessage } from "@/lib/action-error";
 import { type AuthContext, tryAuthContext } from "@/lib/auth";
@@ -32,10 +33,10 @@ async function changed(userId: string): Promise<Result> {
 }
 
 /** Saves a command together with the new workflow it starts, or neither. Gives the workflow's id. */
-async function saveWithNewWorkflow(ctx: AuthContext, id: string | null, command: CommandSettings, timeZone: string): Promise<string> {
+async function saveWithNewWorkflow(ctx: AuthContext, { id, command, timeZone, expectedUpdatedAt }: z.output<typeof saveCommandSchema>): Promise<string> {
   const workflowId = await makeBlankWorkflow(ctx, commandUsed, `!${command.names[0]}`, timeZone);
   try {
-    await save(ctx, id, { ...command, workflowId });
+    await save(ctx, id, { ...command, workflowId }, expectedUpdatedAt);
   } catch (error) {
     // Nobody has seen it, so it doesn't stay behind.
     await deleteWorkflow(ctx.supabase, ctx.user.id, workflowId).catch((problem) => reportError(problem, "commands.drop-new-workflow", { userId: ctx.user.id }));
@@ -45,21 +46,21 @@ async function saveWithNewWorkflow(ctx: AuthContext, id: string | null, command:
   return workflowId;
 }
 
-/** `id`: the command, also one that was just made. `madeWorkflowId`: the workflow that was made along with it, which has no steps yet. */
-export async function saveCommand(input: { id: string | null; command: unknown; timeZone: string }): Promise<Result & { id?: string; madeWorkflowId?: string }> {
+/** `id` and `updatedAt`: the command, also one that was just made. `madeWorkflowId`: the workflow that was made along with it, which has no steps yet. */
+export async function saveCommand(input: { id: string | null; command: unknown; timeZone: string; expectedUpdatedAt?: string | null }): Promise<Result & { id?: string; updatedAt?: string; madeWorkflowId?: string }> {
   const ctx = await tryAuthContext();
   if (!ctx) return { success: false, error: SIGNED_OUT };
   const parsed = saveCommandSchema.safeParse(input);
   if (!parsed.success) return { success: false, error: zodErrorMessage(parsed.error, "Check the command.") };
   try {
-    const { id, command, timeZone } = parsed.data;
+    const { id, command, expectedUpdatedAt } = parsed.data;
     if (command.workflowId === NEW_WORKFLOW) {
-      const madeWorkflowId = await saveWithNewWorkflow(ctx, id, command, timeZone);
+      const madeWorkflowId = await saveWithNewWorkflow(ctx, parsed.data);
       return { ...(await changed(ctx.user.id)), madeWorkflowId };
     }
     if (command.workflowId && !(await listCommandWorkflows(ctx.supabase, ctx.user.id)).some((workflow) => workflow.id === command.workflowId)) throw new ActionError(NO_WORKFLOW);
-    const savedId = await save(ctx, id, command);
-    return { ...(await changed(ctx.user.id)), id: savedId };
+    const saved = await save(ctx, id, command, expectedUpdatedAt);
+    return { ...(await changed(ctx.user.id)), id: saved.id, updatedAt: saved.updatedAt };
   } catch (error) {
     return { success: false, error: toActionError(error, "commands.save", "Couldn't save that command. Try again in a minute.") };
   }

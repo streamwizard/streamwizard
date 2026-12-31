@@ -102,7 +102,8 @@ export type StartedWorkflow = {
   answers: boolean;
 };
 
-export type Command = CommandSettings & { id: string; workflow: StartedWorkflow | null };
+/** `updatedAt`: when it was last saved, as the database wrote it, or null when it isn't. A save sends it back, so it never undoes a newer one. */
+export type Command = CommandSettings & { id: string; updatedAt: string | null; workflow: StartedWorkflow | null };
 
 function startedWorkflow({ workflow }: ChatCommandRow): StartedWorkflow | null {
   if (!workflow) return null;
@@ -131,7 +132,7 @@ export function commandFromRow(row: ChatCommandRow): Command | null {
     cooldown: Object.keys(row.cooldown as object).length > 0 ? row.cooldown : undefined,
     activeWhen: row.active_when,
   });
-  return parsed.success ? { ...parsed.data, id: row.id, workflow } : null;
+  return parsed.success ? { ...parsed.data, id: row.id, updatedAt: row.updated_at, workflow } : null;
 }
 
 export const commandsFromRows = (rows: readonly ChatCommandRow[]): Command[] => rows.flatMap((row) => commandFromRow(row) ?? []);

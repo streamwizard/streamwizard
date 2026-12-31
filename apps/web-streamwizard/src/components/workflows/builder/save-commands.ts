@@ -12,7 +12,7 @@ export async function saveCommands(): Promise<boolean> {
   let allSaved = true;
   // One at a time: two that swap names have to follow each other.
   for (const [key, edit] of unsavedCommands(useWorkflowBuilderStore.getState())) {
-    const { id: commandId, draft } = edit;
+    const { id: commandId, updatedAt: expectedUpdatedAt, draft } = edit;
     const { command, errors } = fromDraft(draft);
     if (!command) {
       allSaved = false;
@@ -23,13 +23,13 @@ export async function saveCommands(): Promise<boolean> {
     // An alias that was typed and not added is saved too, so it goes in the list.
     const sent = withTypedAlias(draft);
     if (sent !== draft) editCommand(key, edit, () => sent);
-    const { id, error } = await requestOrFail(
-      () => saveCommand({ id: commandId, command, timeZone: browserTimeZone() }),
+    const { id, updatedAt = null, error } = await requestOrFail(
+      () => saveCommand({ id: commandId, command, timeZone: browserTimeZone(), expectedUpdatedAt }),
       (error): Awaited<ReturnType<typeof saveCommand>> => ({ success: false, error }),
       `Couldn't save !${command.names[0]}: StreamWizard didn't answer. Check your connection and save again.`,
     );
     if (id) {
-      commandSaved(key, id, sent);
+      commandSaved(key, id, sent, updatedAt);
       continue;
     }
     allSaved = false;

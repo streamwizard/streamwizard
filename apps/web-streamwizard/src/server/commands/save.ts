@@ -9,6 +9,7 @@ import { isFull } from "@/lib/database-limit";
 import { workflowWithName } from "./names";
 
 export const COMMAND_GONE = "That command doesn't exist any more. Refresh the page.";
+const CHANGED = "This command was changed in another tab. Refresh the page to see it.";
 const FULL = "You have 100 commands, the most you can have. Delete one to make another.";
 
 /** Which of these names another command has, also one that is off. */
@@ -18,16 +19,20 @@ function takenName(rows: readonly ChatCommandRow[], id: string | null, { names }
   return new ActionError(`You already have !${name}. Pick another name, or change that one.`);
 }
 
-/** Saves a command and gives its id, or throws an ActionError with why it can't be. `id` null makes a new one. */
-export async function saveCheckedCommand(ctx: AuthContext, id: string | null, command: CommandSettings): Promise<string> {
+/**
+ * Saves a command, or throws an ActionError with why it can't be. `id` null makes a new one.
+ * With `expectedUpdatedAt` it is only saved over the version the streamer changed.
+ */
+export async function saveCheckedCommand(ctx: AuthContext, id: string | null, command: CommandSettings, expectedUpdatedAt?: string | null): Promise<{ id: string; updatedAt: string }> {
   const workflow = command.enabled ? await workflowWithName(ctx, command) : null;
   if (workflow) throw new ActionError(`!${workflow.name} already starts your workflow "${workflow.workflowName}". Pick another name, or switch that workflow off.`);
-  const saved = await saveChatCommand(ctx.supabase, ctx.user.id, id, commandToRow(command)).catch((error) => {
+  const saved = await saveChatCommand(ctx.supabase, ctx.user.id, id, commandToRow(command), expectedUpdatedAt).catch((error) => {
     throw isFull(error) ? new ActionError(FULL) : error;
   });
   if (saved === "gone") throw new ActionError(COMMAND_GONE);
+  if (saved === "changed") throw new ActionError(CHANGED);
   if (saved === "taken") throw takenName(await listChatCommands(ctx.supabase, ctx.user.id), id, command);
-  return saved.id;
+  return saved;
 }
 
 /** The command of a template as it starts. Off while it has no workflow. */

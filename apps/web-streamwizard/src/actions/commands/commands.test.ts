@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { CommandSchema, commandToRow, defaultCommand } from "@repo/commands/schema";
-import type { ChatCommandRow, ChatCommandValues, CommandWorkflow, WorkflowCommandRow } from "@repo/supabase/queries/commands/chat-commands";
+import type { ChatCommandRow, ChatCommandValues, CommandWorkflow, SavedChatCommand, WorkflowCommandRow } from "@repo/supabase/queries/commands/chat-commands";
 import { NEW_WORKFLOW } from "@/lib/commands/draft";
 import * as tracking from "@/lib/tracking/track";
 
@@ -9,12 +9,14 @@ import * as tracking from "@/lib/tracking/track";
 const ID = "4a1f0c2e-8b7d-4c3a-9e5f-1d2c3b4a5e6f";
 const MADE = "9b2f0c2e-8b7d-4c3a-9e5f-1d2c3b4a5e6f";
 const OTHER = "7d0f3c55-2a7e-4a55-8f0b-0a4b8f6c1d2e";
+/** As the database writes it, to the microsecond. */
+const SAVED_AT = "2027-03-01T18:00:00.123456+00:00";
 let rows: ChatCommandRow[] = [];
 let workflows: WorkflowCommandRow[] = [];
 let startable: CommandWorkflow[] = [];
 let workflowRows: string[] = [];
-let saved: { id: string | null; values: ChatCommandValues }[] = [];
-let answer: { id: string } | "taken" | "gone" | Error = { id: ID };
+let saved: { id: string | null; values: ChatCommandValues; expectedUpdatedAt?: string | null }[] = [];
+let answer: SavedChatCommand | Error;
 const refreshed: string[] = [];
 
 const trackSpy = spyOn(tracking, "track").mockResolvedValue(undefined);
@@ -32,9 +34,9 @@ mock.module("@repo/supabase/queries/commands/chat-commands", () => ({
   listChatCommands: async () => rows,
   listWorkflowCommandRows: async () => workflows,
   listCommandWorkflows: async () => startable,
-  saveChatCommand: async (_client: unknown, _user: string, id: string | null, values: ChatCommandValues) => {
+  saveChatCommand: async (_client: unknown, _user: string, id: string | null, values: ChatCommandValues, expectedUpdatedAt?: string | null) => {
     if (answer instanceof Error) throw answer;
-    saved.push({ id, values });
+    saved.push({ id, values, expectedUpdatedAt });
     return answer;
   },
   deleteChatCommand: async (_client: unknown, _user: string, id: string) => rows.some((row) => row.id === id),
@@ -55,14 +57,14 @@ const rowOf = (id: string, patch: object = {}): ChatCommandRow =>
 const workflow = (triggerType: string, config: object): WorkflowCommandRow => ({ workflowId: OTHER, name: "Hype", triggerType, config });
 
 beforeEach(() => {
-  [rows, workflows, saved, answer, signedIn] = [[], [], [], { id: ID }, true];
+  [rows, workflows, saved, answer, signedIn] = [[], [], [], { id: ID, updatedAt: SAVED_AT }, true];
   [startable, workflowRows] = [[], []];
   refreshed.length = 0;
 });
 
 describe("saving", () => {
   test("a new command is saved, and Discord hears about it", async () => {
-    expect(await saveCommand({ timeZone: "UTC", id: null, command: command() })).toEqual({ success: true, error: null, id: expect.any(String) });
+    expect(await saveCommand({ timeZone: "UTC", id: null, command: command() })).toEqual({ success: true, error: null, id: ID, updatedAt: SAVED_AT });
     expect(saved).toMatchObject([{ id: null, values: { names: ["hi"], answer: "Hi" } }]);
     expect(refreshed).toEqual(["user-1"]);
   });
@@ -81,6 +83,14 @@ describe("saving", () => {
     expect((await saveCommand({ timeZone: "UTC", id: ID, command: command({ names: ["hi", "links"] }) })).error).toBe("You already have !links. Pick another name, or change that one.");
   });
 
+  test("one that was changed in another tab stays as it is there, and says so", async () => {
+    answer = "changed";
+    const old = { timeZone: "UTC", id: ID, command: command(), expectedUpdatedAt: SAVED_AT };
+    expect((await saveCommand(old)).error).toBe("This command was changed in another tab. Refresh the page to see it.");
+    expect(saved).toMatchObject([{ id: ID, expectedUpdatedAt: SAVED_AT }]);
+    expect(refreshed).toEqual([]);
+  });
+
   test("a full list and a deleted command say so", async () => {
     answer = Object.assign(new Error("limit reached"), { code: "23514" });
     expect((await saveCommand({ timeZone: "UTC", id: null, command: command() })).error).toContain("You have 100 commands");
@@ -96,7 +106,7 @@ describe("a command that starts a workflow", () => {
     expect((await saveCommand({ timeZone: "UTC", id: null, command: starts(OTHER) })).error).toContain("Pick another one");
     expect(saved).toEqual([]);
     startable = [{ id: OTHER, name: "Hype", enabled: false, answers: false }];
-    expect(await saveCommand({ timeZone: "UTC", id: null, command: starts(OTHER) })).toEqual({ success: true, error: null, id: expect.any(String) });
+    expect(await saveCommand({ timeZone: "UTC", id: null, command: starts(OTHER) })).toEqual({ success: true, error: null, id: ID, updatedAt: SAVED_AT });
     expect(saved).toMatchObject([{ values: { answer: null, starts_workflow: true, workflow_id: OTHER } }]);
   });
 

@@ -39,7 +39,7 @@ export function StartedByCommands() {
   // The window with all settings, open at one of them or not.
   const [allSettings, setAllSettings] = useState<{ at?: ComponentProps<typeof CommandWindow>["openAt"] } | null>(null);
 
-  const saved = Object.fromEntries(startedBy.commands.map((item) => [item.id, savedEdit(item.id, item.command)]));
+  const saved = Object.fromEntries(startedBy.commands.map((item) => [item.id, savedEdit(item.id, item.command, item.updatedAt)]));
   const commands = { ...saved, ...edits };
   const keys = Object.keys(commands);
   const key = openCommand !== null && openCommand in commands ? openCommand : (keys[0] ?? NEW_COMMAND_KEY);
