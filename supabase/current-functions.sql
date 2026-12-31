@@ -8276,9 +8276,10 @@ AS $function$
 DECLARE
   v_deleted integer;
 BEGIN
-  WITH retention AS (
+  -- MATERIALIZED: without it Postgres puts the limits lookup back into the join.
+  WITH retention AS MATERIALIZED (
     SELECT u.user_id, (public.workflow_limits_for_user(u.user_id)).history_retention_days AS days
-    FROM (SELECT DISTINCT r.user_id FROM public.workflow_runs r WHERE r.status <> 'running') u
+    FROM (SELECT DISTINCT w.user_id FROM public.workflows w) u
   ), doomed AS (
     SELECT r.id
     FROM public.workflow_runs r
