@@ -22,6 +22,25 @@ describe("resolveTemplate", () => {
     expect(resolveTemplate("a {{ event.gifter }} b", scope)).toBe("a b");
   });
 
+  test("empty values and spaces in a row leave one space, and none before punctuation", () => {
+    const empty = "{{ event.gifter }}";
+    expect(resolveTemplate(`a ${empty}  ${empty} b`, scope)).toBe("a b");
+    expect(resolveTemplate(`a${empty}${empty}b`, scope)).toBe("ab");
+    expect(resolveTemplate(`a ${empty} ${empty}\t?!`, scope)).toBe("a?!");
+    expect(resolveTemplate(`a ${empty} !${empty} .`, scope)).toBe("a !.");
+    expect(resolveTemplate("a  \t b   !", scope)).toBe("a b !");
+  });
+
+  test("cleans up a long text in one pass", () => {
+    const missing = "{{ state.missing }}";
+    const texts = [`a${" ".repeat(150_000)}b`, `a${" \t".repeat(75_000)}b`, `a${missing.repeat(8_000)}${"!".repeat(100_000)}b`];
+    for (const text of texts) {
+      const start = performance.now();
+      resolveTemplate(text, scope);
+      expect(performance.now() - start).toBeLessThan(500);
+    }
+  });
+
   test("an anonymous person's values are empty, so the fallback applies", () => {
     expect(resolveTemplate('Thanks {{ event.gifter.name | "someone" }}!', scope)).toBe("Thanks someone!");
     expect(resolveTemplate("id {{ event.gifter.id }}", scope)).toBe("id");
