@@ -33,7 +33,14 @@ esac
 DOCKER
 cat >"$tmp/bin/gh" <<'GH'
 #!/usr/bin/env bash
-if [ "$*" = "api repos/o/r/commits/staging --jq .sha" ]; then echo "$TIP"; else exit 64; fi
+case "$*" in
+  "api repos/o/r/commits/staging --jq .sha") echo "$TIP" ;;
+  "api repos/o/r/actions/workflows/deploy-staging-db.yml/runs?"*)
+    echo asked >>"$REGISTRY/../migration"
+    if [ "$MIGRATION" = down ]; then exit 1; fi
+    echo "completed $MIGRATION https://runs.test/1" ;;
+  *) exit 64 ;;
+esac
 GH
 cat >"$tmp/bin/curl" <<'CURL'
 #!/usr/bin/env bash
@@ -43,7 +50,7 @@ case "${*: -1}" in
 esac
 CURL
 chmod +x "$tmp/bin/"*
-export REGISTRY="$tmp/registry" REPO=o/r BRANCH=staging SHA=aaaaaaaaaa RETRY_SECONDS=0
+export REGISTRY="$tmp/registry" REPO=o/r BRANCH=staging SHA=aaaaaaaaaa RETRY_SECONDS=0 POLL_SECONDS=0 MIGRATION=success
 
 report() { # <case> <ok?> <output>
   if [ "$2" = yes ]; then echo "ok   $1"; else echo "FAIL $1"$'\n'"$3" && failures=$((failures + 1)); fi
@@ -93,6 +100,26 @@ then_run pass "in a row: undone, so edge goes back to what runs" files-1 200 "$h
 then_run pass "in a row: a new image without an address" files-0 200 "" 4 "no address for it"
 then_run pass "in a row: isn't moved again each run" files-0 200 "" 4 "didn't change"
 then_run pass "in a row: and is deployed once there is an address" files-0 200 "$hooks" 5 "Dokploy deploys ws-server."
+
+# The migrations of the same commit go first.
+migration() { # <pass|fail> <case> <how they ended> <tip> <moved, called?> <text>
+  local out status=pass did=no
+  rm -rf "$REGISTRY" "$tmp/calls" "$tmp/migration" && mkdir "$REGISTRY"
+  echo sha256:old | tee "$REGISTRY/edge" >"$REGISTRY/deployed"
+  echo sha256:new >"$REGISTRY/files-1"
+  out="$(PATH="$tmp/bin:$PATH" MIGRATION=$3 TIP=$4 ANSWER=200 DEPLOY_HOOKS=$hooks "$scripts/app-image.sh" release ws-server files-1 2>&1)" || status=fail
+  if [ -f "$tmp/calls" ] || grep -qx sha256:new "$REGISTRY/edge"; then did=yes; fi
+  if [ "$status $did" = "$1 $5" ] && grep -qF -- "$6" <<<"$out"; then report "$2" yes; else report "$2" no "$status did=$did"$'\n'"$out"; fi
+}
+migration pass "migration: green, so the app is deployed" success $SHA yes "Dokploy deploys ws-server."
+migration fail "migration: red, so nothing moves and nothing is deployed" failure $SHA no \
+  "::error::ws-server isn't deployed. The migrations of aaaaaaaa aren't on staging, their run ended with failure: https://runs.test/1 When they are green, start this job again."
+migration fail "migration: nobody knows, so nothing is deployed" down $SHA no "::error::ws-server isn't deployed. The migrations of aaaaaaaa still weren't done"
+migration pass "migration: dropped for a newer commit, whose run releases the app" cancelled bbbbbbbbbb no "newer commit"
+migration fail "migration: dropped without a newer commit" cancelled $SHA no "ended with cancelled"
+rm -f "$tmp/migration"
+release pass "migration: an app that didn't change doesn't wait for them" sha256:new $SHA "" 200 "$hooks" no 0 "didn't change"
+if [ -f "$tmp/migration" ]; then report "migration: and doesn't ask" no "it asked"; else report "migration: and doesn't ask" yes; fi
 
 # find: a small repository with the real script that names the paths of an app.
 repo="$tmp/repo"

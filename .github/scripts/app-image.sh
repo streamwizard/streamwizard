@@ -9,7 +9,8 @@
 #       Moves the tag `edge` to that image and tells Dokploy to deploy it. Once
 #       Dokploy says yes, the tag `deployed` moves too. Does nothing when both are
 #       that image already, except in a run that was started again or by hand.
-#       So a deploy that Dokploy refused is done by the next run.
+#       So a deploy that Dokploy refused is done by the next run. Before anything
+#       moves, it waits for the migrations of this commit (staging-migration.sh).
 #
 # The log is public: it never prints the address that starts a deploy.
 #
@@ -19,8 +20,8 @@
 # again. So it has to be there before the first build, with the tag `private`.
 # BUILD_ARGS: the settings of a web app's build, which are in the name too.
 #
-# Env for release: SHA (the commit), BRANCH, REPO, GH_TOKEN (reads the repo), and
-# DEPLOY_HOOKS: one "<app> <address>" per line. An app without a line only gets
+# Env for release: SHA (the commit), BRANCH, REPO, GH_TOKEN (reads the repo and its
+# workflow runs), and DEPLOY_HOOKS: one "<app> <address>" per line. An app without a line only gets
 # its image. FORCE=true deploys again.
 #
 # RETRY_SECONDS: the wait before the registry is asked again (default 10).
@@ -91,12 +92,7 @@ find_image() {
 }
 
 release() {
-  local tip new hook line address answer edge deployed
-  tip="$(gh api "repos/$REPO/commits/$BRANCH" --jq .sha)"
-  if [ "$tip" != "$SHA" ]; then
-    echo "$BRANCH has a newer commit. Its own run releases $app."
-    return
-  fi
+  local tip new hook line address answer edge deployed problem
   # This run just pushed it, or just saw it.
   new="$(digest "$tag" wait)"
   if [ -z "$new" ]; then
@@ -115,6 +111,21 @@ release() {
   if [ "$new" = "$edge" ] && [ "$new" = "$deployed" ] && [ "${FORCE:-}" != true ]; then
     echo "$app didn't change. Nothing to deploy."
     return
+  fi
+
+  if ! problem="$("$(dirname "$0")/staging-migration.sh")"; then
+    problem="${problem:-The check on the migrations of ${SHA:0:8} broke off.}"
+  fi
+  # After the wait: a newer commit can have come in, and can have taken the place
+  # of these migrations.
+  tip="$(gh api "repos/$REPO/commits/$BRANCH" --jq .sha)"
+  if [ "$tip" != "$SHA" ]; then
+    echo "$BRANCH has a newer commit. Its own run releases $app."
+    return
+  fi
+  if [ -n "$problem" ]; then
+    echo "::error::$app isn't deployed. $problem When they are green, start this job again. The next run on $BRANCH tries again too."
+    exit 1
   fi
   docker buildx imagetools create --tag "$image:edge" "$image@$new"
 

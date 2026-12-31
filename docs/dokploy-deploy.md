@@ -1,5 +1,10 @@
 # Dokploy deployment settings
 
+On staging, Dokploy builds none of the apps: it downloads their
+[images from GitHub](#images-from-github). On production it still builds them, from
+the branch `production`. The build settings below are for an app that Dokploy
+builds.
+
 All app Dockerfiles in this monorepo expect the **Docker build context to be the
 repository root** (`.`), because they install the whole Bun workspace and copy
 shared `packages/`. If an app's context is scoped to its own folder, `bun install`
@@ -61,9 +66,9 @@ In the build log, check the context transfer near the top:
 Nine apps have a Dockerfile of their own, and those are copies of two:
 `infra/docker/service.Dockerfile` for the services and
 `infra/docker/web.Dockerfile` for the web apps. The build argument `APP` says
-which app to build. Dokploy still builds from the nine. This is how each app
-changes over, one at a time. The image stays the same, so nothing changes for
-users.
+which app to build. The images for staging come from the two shared files already.
+On production, Dokploy still builds from the nine. This is how each app changes
+over there, one at a time. The image stays the same, so nothing changes for users.
 
 | App | Docker File | Build argument |
 | --- | --- | --- |
@@ -77,10 +82,9 @@ users.
 | web-streamwizard | `infra/docker/web.Dockerfile` | `APP=web-streamwizard` |
 | workflow-engine | `infra/docker/service.Dockerfile` | `APP=workflow-engine` |
 
-**The order.** Staging first: `alert-worker`, then `web-admin`, and when both
-run well, the others. Production after staging ran on them for a few days, in
-the same order. The two files have to be on the branch the environment deploys
-from, so for production that is after the next release.
+**The order.** `alert-worker` first, then `web-admin`, and when both run well, the
+others. The two files have to be on the branch `production`, so that is after they
+were in a release.
 
 **For each app:**
 
@@ -106,35 +110,11 @@ files.
 
 ### When every app has changed over
 
-On staging and on production. Then the nine files can go, in one pull request.
-`git grep -E 'apps/.+/Dockerfile'` finds what else uses them: the workflows that
+Then the nine files can go, in one pull request. `git grep -E 'apps/.+/Dockerfile'` finds what else uses them: the workflows that
 build images, the local stacks, the checks in `.github/scripts` and this page.
 The Compose files of the local stacks start a web app with
 `bun apps/<app>/server.js`. In an image from the shared file that is
 `bun server.js`.
-
-## Staging waits for its migration
-
-Production apps deploy from the branch `production`, which only moves after the
-migration. The staging apps deploy from `staging`, at the same moment as
-`deploy-staging-db.yml` starts. To let staging wait too:
-
-1. On GitHub, Settings > Secrets and variables > Actions > Variables: make
-   `STAGING_WAITS_FOR_MIGRATION` with the value `true`.
-2. Start **Deploy Staging Database Migrations** by hand on `staging`. It makes
-   the branch `staging-live`. From then on, each push to `staging` moves that
-   branch when its migrations are done, and leaves it where it is when they
-   fail.
-3. In Dokploy, change the branch of one staging app from `staging` to
-   `staging-live` (Git / Provider tab). After the next merge, check that it
-   deployed. Then change the others.
-
-To undo it, set the branch in Dokploy back to `staging` first, then remove the
-variable. Nobody pushes to `staging-live` by hand.
-
-This only works for apps that Dokploy builds from a branch. An app with an
-[image from GitHub](#images-from-github) doesn't wait, even when the variable is
-`true`: it deploys as soon as its image is ready.
 
 ## Which version runs
 
@@ -212,8 +192,23 @@ Then an app changes over, one at a time:
 
 An app without a line there gets an image and no deploy.
 
-These deploys don't wait for the staging migration, even when
-[Staging waits for its migration](#staging-waits-for-its-migration) is on.
+**The database goes first.** The images are built right away, but an app is only
+deployed once **Deploy Staging Database Migrations** is green for the same commit.
+Nothing has to be set for that. An app that didn't change doesn't look at it. Of
+all the runs for a commit, the one that started last counts, also one started by
+hand.
+
+- **When the migrations are red,** the jobs of the apps that changed are red too,
+  with a link to that run, and staging keeps the version it has. Fix it with a new
+  commit: its run deploys them. Or start the migrations by hand on `staging`, with
+  `include_all` when an older migration came in later. When they are green, start
+  the failed jobs of App Images again.
+- **When the migrations take longer than fifteen minutes,** the jobs stop. Start
+  them again when the migrations are done.
+- **When the log says that the migrations never ran,** start them by hand on
+  `staging`. With nothing new to apply they change nothing.
+
+**Going back, and doing it again:**
 
 - **To go back to an earlier version:** put its tag in the image field, such as
   `sha-<commit>`, and deploy. New images then don't reach the app until it says
@@ -241,18 +236,19 @@ actions is in it (see "Server actions key").
 
 Without watch paths Dokploy builds every app again on every push. With them it
 only builds an app when a file changed that ends up in its image: the app
-itself, the shared packages it uses, the lockfile and a few root files.
+itself, the shared packages it uses, the lockfile and a few root files. This is for
+production: on staging, App Images looks at the same files.
 
 [`infra/dokploy/watch-paths.txt`](../infra/dokploy/watch-paths.txt) has the line
-for each app. Start with one staging app:
+for each app. Start with one app:
 
 1. App > **General** > **Watch Paths**: paste its line as one path, then
    **Save**.
-2. Merge something that doesn't touch the app. It shouldn't deploy. Then
-   something that does, preferably a pull request that only **adds** a file. The
+2. Release something that doesn't touch the app. It shouldn't deploy. Then
+   something that does, preferably a change that only **adds** a file. The
    lines were tried with Dokploy 0.31; an older version may only look at files
    that changed.
-3. Do the other apps, production too. The same line is right for both.
+3. Do the other apps.
 
 Dokploy writes nothing back to the repository, so when a pull request changes
 `watch-paths.txt`, change the same line in Dokploy after the merge. CI fails
