@@ -1,4 +1,4 @@
-import { DiscordApiError, DiscordUnavailableError } from "@repo/discord-api";
+import { DiscordApiError, DiscordUnavailableError, DiscordWebhookRequestError } from "@repo/discord-api";
 import { discordNonce } from "@repo/discord-api/nonce";
 import { MaybeDoneError } from "../twitch/errors";
 import * as once from "../twitch/once";
@@ -17,6 +17,11 @@ const SEND_AGAIN_MS = 3 * 60_000;
 
 /** Whether Discord may have done what was asked although the call failed: no answer, one we can't read, or trouble on its side. */
 export function answerLost(error: unknown): boolean {
+  if (error instanceof DiscordWebhookRequestError) {
+    if (error.status === undefined) return once.mayHaveArrived(undefined, error.code);
+    // Not like our bot's calls: on a 503 Discord was too busy to take the post, so it's sent again.
+    return error.status !== 503;
+  }
   if (!(error instanceof DiscordUnavailableError)) return false;
   if (error.status !== null) return error.status < 400 || error.status >= 500;
   const { cause } = error;

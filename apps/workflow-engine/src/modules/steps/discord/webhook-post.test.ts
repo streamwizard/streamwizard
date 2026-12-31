@@ -39,7 +39,7 @@ describe("Post to Discord", () => {
   });
 
   test("a post whose answer got lost isn't sent again; one that never left is", async () => {
-    for (const error of [new DiscordWebhookRequestError("TimeoutError"), new DiscordWebhookRequestError("ECONNRESET"), new DiscordWebhookRequestError("status", 504)]) {
+    for (const error of [new DiscordWebhookRequestError("TimeoutError"), new DiscordWebhookRequestError("ECONNRESET"), ...[500, 502, 504, 520, 524].map((status) => new DiscordWebhookRequestError("status", status))]) {
       const lost = await webhookPostHandler.run({ config, scope, ctx, services: services(async () => Promise.reject(error)) });
       expect(lost).toEqual({ skip: "Discord didn't answer, so this may not have happened. We didn't try again, to keep it from happening twice." });
     }
