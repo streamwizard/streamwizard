@@ -148,7 +148,12 @@ describe("overlay steps", () => {
   test("no clips: the caption alone, or a skip", async () => {
     const config = { overlayItemId: PLAYER, channelId: "", caption: "Hi", period: "all", maxClipSeconds: 60, whenNoClip: "caption" };
     const a = services();
-    await playClipHandler.run({ config, scope, ctx, services: a.s });
+    // Every value is there but empty, so a later step that uses one still runs.
+    expect(await playClipHandler.run({ config, scope, ctx, services: a.s })).toEqual({
+      ok: true,
+      message: "No clips to play; showed the caption",
+      outputs: { title: null, game: null, seconds: null, views: null, date: null, url: null, name: null, id: null },
+    });
     expect(a.sent[0]).toMatchObject({ command: "show_message", text: "Hi" });
     const b = services();
     expect(await playClipHandler.run({ config: { ...config, whenNoClip: "skip" }, scope, ctx, services: b.s })).toEqual({
