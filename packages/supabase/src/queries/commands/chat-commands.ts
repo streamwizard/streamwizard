@@ -40,22 +40,37 @@ export async function listChatCommands(client: DBClient, userId: string): Promis
   }));
 }
 
-/** "taken": another command of this account has one of the names, or it is a ready-made command that is there already. */
-export type SavedChatCommand = { id: string } | "taken" | "gone";
+/**
+ * "taken": another command of this account has one of the names, or it is a ready-made command that is there already.
+ * "changed": it isn't the one from `expectedUpdatedAt` any more.
+ */
+export type SavedChatCommand = { id: string; updatedAt: string } | "taken" | "gone" | "changed";
 
-/** Makes a command, or changes the one with this id. Throws when the account has its maximum. */
+/**
+ * Makes a command, or changes the one with this id. Throws when the account has its maximum.
+ * `expectedUpdatedAt`: the `updated_at` these values were made from, exactly as it was read (a Date drops the microseconds). Null saves over anything.
+ */
 export async function saveChatCommand(
   client: DBClient,
   userId: string,
   id: string | null,
   values: ChatCommandValues,
+  expectedUpdatedAt: string | null = null,
 ): Promise<SavedChatCommand> {
+  const which = expectedUpdatedAt ? { user_id: userId, id, updated_at: expectedUpdatedAt } : { user_id: userId, id };
   const { data, error } = id
-    ? await client.from("chat_commands").update(values).eq("user_id", userId).eq("id", id).select("id").maybeSingle()
-    : await client.from("chat_commands").insert({ ...values, user_id: userId }).select("id").single();
+    ? await client.from("chat_commands").update(values).match(which).select("id, updated_at").maybeSingle()
+    : await client.from("chat_commands").insert({ ...values, user_id: userId }).select("id, updated_at").single();
   if (error?.code === "23505") return "taken";
   if (error) throw error;
-  return data ?? "gone";
+  if (data) return { id: data.id, updatedAt: data.updated_at };
+  return id && expectedUpdatedAt && (await hasChatCommand(client, userId, id)) ? "changed" : "gone";
+}
+
+async function hasChatCommand(client: DBClient, userId: string, id: string): Promise<boolean> {
+  const { data, error } = await client.from("chat_commands").select("id").eq("user_id", userId).eq("id", id).maybeSingle();
+  if (error) throw error;
+  return data !== null;
 }
 
 /** Changes some of a command's settings. False when it isn't there. */

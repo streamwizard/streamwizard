@@ -10,6 +10,8 @@ import { z } from "zod";
 export const saveCommandSchema = z.object({
   id: guidSchema.nullable(),
   command: CommandSchema,
+  /** The `updatedAt` of the command that was changed: a save never undoes a newer one. Older tabs don't send it. */
+  expectedUpdatedAt: z.iso.datetime({ offset: true }).nullish(),
   /** The browser's, for a workflow made along with it. */
   timeZone: z.string().max(64),
 });

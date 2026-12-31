@@ -89,7 +89,7 @@ test("a saved value per viewer needs a connected Twitch account", () => {
 
 test("a row comes back the same, and one that doesn't fit does nothing", () => {
   const settings = command({ names: ["a", "b"], activeWhen: "live" });
-  const row = { ...commandToRow(settings), id: settings.id } as ChatCommandRow;
+  const row = { ...commandToRow(settings), id: settings.id, updated_at: settings.updatedAt } as ChatCommandRow;
   expect(commandFromRow(row)).toEqual(settings);
   // As the migration leaves them: empty settings mean the usual ones.
   expect(commandFromRow({ ...row, twitch_who: {}, discord_who: {}, cooldown: {} })?.cooldown.globalSeconds).toBe(5);
