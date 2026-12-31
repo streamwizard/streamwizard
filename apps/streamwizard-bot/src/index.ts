@@ -15,6 +15,7 @@ import { env } from "./lib/env";
 import { createEventSubLogger, emitEventSubRow } from "./lib/eventsub-log";
 import { createEventSubLogGroup } from "./lib/eventsub-log-group";
 import { createEventSubTelemetry, createShardHeartbeat } from "./lib/eventsub-telemetry";
+import { createShutdown } from "./lib/shutdown";
 import { overlayWsClient } from "./overlay-ws-client";
 import { createCommandChangesFeed } from "./modules/chat-commands/changes-feed";
 import { queueDesk } from "./modules/queue/queue";
@@ -92,20 +93,25 @@ async function main() {
       isOptedOut: (userId) => isAnalyticsOptedOut(supabase, userId),
     });
 
-    const shutdown = async () => {
-      healthServer.stop();
-      await queueDesk.flush();
-      overlayWsClient.disconnect();
-      commandChanges?.disconnect();
-      await shards.stop();
-      await timerChat.flush();
-      await workflowIntake?.close();
-      await logGroup?.flush();
-      await flushChatCommands();
-      await flushTracking();
-      await flushSentry();
-      process.exit(0);
-    };
+    const shutdown = createShutdown({
+      stopEvents: () => {
+        healthServer.stop();
+        return shards.stop();
+      },
+      eventsSettled: () => handlers.settled(),
+      finish: [
+        () => queueDesk.flush(),
+        () => overlayWsClient.disconnect(),
+        () => commandChanges?.disconnect(),
+        () => timerChat.flush(),
+        () => workflowIntake?.close(),
+        () => logGroup?.flush(),
+        flushChatCommands,
+        flushTracking,
+        () => flushSentry(),
+        () => process.exit(0),
+      ],
+    });
 
     process.on("SIGINT", shutdown);
     process.on("SIGTERM", shutdown);
