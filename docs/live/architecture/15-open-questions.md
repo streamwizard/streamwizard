@@ -5,9 +5,9 @@ These starting values are confirmed or changed by measurement:
 
 - Default latency budget and datagram size: settled by SWIRL-24 (2 s,
   1200 B, §14); 5G and a moving phone not measured yet
-- FEC thresholds (4 NACK rounds, 0.5 % loss, parity 4 × loss) rest on
-  assumed loss models: cellular loss and burst statistics from real
-  packet traces (SWIRL-279) confirm or change them. RS encode on the
+- FEC thresholds (4 NACK rounds, 0.5 % loss): kept after cellular traces
+  at home and on a walk (SW-1010, §4.5); not measured in a car or per
+  radio type. RS encode on the
   phone is settled (SWIRL-280: at most 0.45 % of one A520 core at
   6 Mbit/s); its radio energy is measured once FEC is in the sender
 - FEC with a dead return path (forward path alive): whether the phone needs

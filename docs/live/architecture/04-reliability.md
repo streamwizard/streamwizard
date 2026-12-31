@@ -166,7 +166,8 @@
   retransmits may go out on a different (better) link.
 - FEC: **off by default** (retransmits only). With the 2 s budget and
   cellular RTTs, NACK repairs every loss pattern FEC can (SWIRL-45,
-  research note `swirl-45-fec-scheme`). When it is on, it is
+  research note `swirl-45-fec-scheme`). Loss measured on a phone agrees
+  (SW-1010, see *Measured cellular loss* below). When it is on, it is
   Reed-Solomon (`reed-solomon-simd`), adaptive and server-driven (built in
   SWIRL-281; wire format in §4.4):
   - **When:** the ingest (`reliability::FecControl`) turns it on only when
@@ -236,6 +237,23 @@
     stall. It is sent again only on a 5 % move or on/off. Each audio packet that went on one link is also sent again
     30 ms later. Repairs not sent within the frame age limit are dropped
     (at most 512 wait).
+  - **Measured cellular loss** (SW-1010, S24, uplink loss before repair):
+
+    | Where | Length | Loss | RTT p50 / p95 |
+    | --- | --- | --- | --- |
+    | At home, 5G NSA, fixed 2.5 Mbit/s (2026-11-28) | 326 s | 0.001 % | 50 / 178 ms |
+    | At home, 5G NSA, fixed 4 Mbit/s, above what the link took | 320 s | 0.003 % | 1344 / 2071 ms |
+    | Walk, first long session (2026-12-17) | 336 s | 0.534 % | 29.5 / 57.3 ms |
+    | Walk, cellular only (2026-12-17) | 3349 s | 0.523 % | 43.0 / 115.4 ms |
+
+    Gilbert-Elliott fit of the last walk session: 13198 ms good, 42.0 ms
+    bad, loss 0.00005 and 0.894. At home too few packets were lost for a
+    fit. In `fec-sim` with the walk models at the 2 s budget, NACK alone
+    lost 0 video frames/min without long drops, and Reed-Solomon cost
+    11-24 % more data for no gain. With a 20 s drop every scheme lost
+    about 52 frames/min. So the conditions under *When* stay as they are.
+    Limits: the walk used adaptive bitrate and did not log 4G or 5G, and
+    nothing was measured in a car.
   - **With NACK:** the receiver waits until a protected block has settled,
     then NACKs only what the code cannot rebuild.
   - **Limits:** FEC does not help against link drops or stalls. Rebuilt
