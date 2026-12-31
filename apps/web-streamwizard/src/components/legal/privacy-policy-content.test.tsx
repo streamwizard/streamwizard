@@ -47,7 +47,20 @@ describe.each([["normal", normal], ["Gen-Z", genz]])("the Discord bot in the %s 
       "invite links": ["discord id", "through which link", "leave the server", "numbers per link"],
       roles: ["being live", "channel points", "twitch id or both", "until when", "for a day"],
       "voice channels": ["locked or hidden", "kept out", "unless the streamer turned that off", "for (the )?next time", "renaming channels"],
-      workflows: ["use a command", "press a button", "lose a role", "typed with a command"],
+      workflows: [
+        "use a command",
+        "press a button",
+        "join or leave",
+        "agree to (its|the) rules",
+        "boost",
+        "lose a role",
+        "join or leave a voice channel",
+        "your roles|ur roles",
+        /when (yo)?u joined/,
+        /when (yo)?u made (yo)?ur discord account/,
+        "if (yo)?u boost the server",
+        "typed with a command",
+      ],
     };
     for (const [kind, parts] of Object.entries(kinds)) {
       const item = section.split(` ${kind}. `)[1] ?? "";
