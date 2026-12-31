@@ -1,4 +1,5 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, setSystemTime, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, setSystemTime, spyOn, test } from "bun:test";
+import { Hono } from "hono";
 import { calculateJwkThumbprint, exportJWK, generateKeyPair, SignJWT } from "jose";
 import type { AutoSwitcherDecision } from "@repo/metrics";
 import { COMMAND_CASES } from "@repo/obs-node-contract/cases/command";
@@ -447,6 +448,35 @@ describe("obs-command", () => {
     expect(await statusFor(500)).toEqual([502, "node_error"]);
     nodeHandler = () => new Response("not json");
     expect((await cmd(setScene)).status).toBe(502);
+  });
+
+  test("OBS that isn't running is no error and no warning, a node that can't reach it is both", async () => {
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    const seen: unknown[] = [];
+    const outer = new Hono<{ Variables: { expectedAnswer?: boolean } }>();
+    outer.use("*", async (c, next) => {
+      await next();
+      seen.push([c.res.status, c.get("expectedAnswer") === true]);
+    });
+    outer.route("/", app);
+    const token = await tokenAs(switcher);
+    const send = () =>
+      outer.request(`/users/${USER}/obs-command`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+        body: JSON.stringify(setScene),
+      });
+    try {
+      nodeHandler = () => Response.json({ error: "stopped" }, { status: 409 });
+      await send();
+      expect(warn).not.toHaveBeenCalled();
+      nodeHandler = () => Response.json({ error: "no OBS" }, { status: 502 });
+      await send();
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
+    }
+    expect(seen).toEqual([[409, true], [502, false]]);
   });
 
   const slow = (ms: number, res: () => Response) => new Promise<Response>((r) => setTimeout(() => r(res()), ms));

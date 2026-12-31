@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { trackAutoSwitcherDecision } from "@repo/metrics";
+import { markExpectedAnswer, trackAutoSwitcherDecision } from "@repo/metrics";
 import { redact } from "@repo/schemas/redact";
 import { createServiceAuth, type ServiceJwk } from "@repo/service-token";
 import { parseUuid } from "@/lib/node-schemas";
@@ -55,6 +55,8 @@ export function createAutoSwitcherRoutes(jwks: { keys: ServiceJwk[] } | undefine
     if (!body.success) return c.json({ error: "invalid_commands" }, 400);
     const outcome = await runObsCommands(userId, body.data.commands);
     if (outcome.ok) return c.json({ results: outcome.results });
+    // The switcher asks every 30 s until OBS starts, so this isn't a failure.
+    if (outcome.error === "obs_not_running") markExpectedAnswer(c);
     return c.json({ error: outcome.error }, COMMAND_FAILURE_STATUS[outcome.error]);
   });
 

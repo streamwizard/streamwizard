@@ -47,7 +47,15 @@ export async function queryHttpRequests(fluxRange = "24h", window = "1h"): Promi
   }));
 }
 
-export async function queryHttpRequestCount(fluxRange = "24h"): Promise<{ time: string; count: number; status: string }[]> {
+export interface HttpRequestCountPoint {
+  time: string;
+  count: number;
+  status: string;
+  /** False for a 4xx or 5xx that is a normal answer (markExpectedAnswer). */
+  isError: boolean;
+}
+
+export async function queryHttpRequestCount(fluxRange = "24h"): Promise<HttpRequestCountPoint[]> {
   assertValidFluxDuration(fluxRange, "range");
   const query = `
     ${fluxFrom("http_request", `-${fluxRange}`)}
@@ -60,6 +68,7 @@ export async function queryHttpRequestCount(fluxRange = "24h"): Promise<{ time: 
     time: row._time ?? "",
     count: Number(row._value),
     status: row.status ?? "unknown",
+    isError: Number(row.status) >= 400 && row.expected !== "true",
   }));
 }
 

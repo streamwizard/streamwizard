@@ -74,7 +74,7 @@ The sidebar has six groups and 30 items (`src/lib/nav/nav-config.ts`). Sub-pages
 | Discord | Server settings | `/discord` | Overview, Welcome, Activity tracking, Go-live, Voice channels, Permissions |
 | Discord | Streamer servers | `/discord/servers` | |
 | Monitoring | Alerts | `/alerts` | Active, History, Rules, Notifications |
-| Monitoring | API | `/http` | |
+| Monitoring | API | `/http` | "Errors" counts the 4xx and 5xx answers, without the ones a route marks as normal (`markExpectedAnswer`), such as OBS that isn't running for the auto switcher |
 | Monitoring | Twitch API | `/twitch` | |
 | Monitoring | EventSub | `/eventsub` | |
 | Monitoring | WebSocket | `/ws` | Metrics, Live feed, Rooms, Topology |
