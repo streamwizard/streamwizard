@@ -287,7 +287,11 @@ export async function handleVoiceStateUpdate(oldState: VoiceState, newState: Voi
   const guild = newState.guild ?? oldState.guild;
   const mover = newState.member ?? oldState.member;
   if (!guild || !mover) return;
+  // Opening a session waits for the database, and the next change has to see it.
+  await serialized(`voice-time:${guild.id}`, () => applyVoiceChange(guild, mover, oldState, newState));
+}
 
+async function applyVoiceChange(guild: Guild, mover: GuildMember, oldState: VoiceState, newState: VoiceState): Promise<void> {
   try {
     const ctx = await getContext(guild.id);
     if (!ctx.settings.tracking_enabled || !ctx.settings.track_voice) {
