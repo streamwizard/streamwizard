@@ -8,7 +8,6 @@ import {
   type ClipCursor,
   type RotationClipRow,
 } from "@repo/supabase/queries/clips/clip-rotation";
-import { getClipFolderJunctions } from "@repo/supabase/queries/clips/clips";
 import { clipCursorSchema, excludedClipIdsSchema } from "@repo/schemas/clip-rotation";
 import { activeClipSourceFilters, slimClipsWidgetItemConfig } from "@repo/ui/overlay";
 import { TtlCache } from "@repo/ttl-cache";
@@ -59,47 +58,6 @@ type NextOverlayClip =
 
 const MAX_FOLDERS = 50;
 
-/** What one of the two caches below holds at most: a folder can list 1000 clips, and an item's config can be 1 MB. */
-const cacheBytes = { max: 32 * 1024 * 1024, of: (value: unknown) => Buffer.byteLength(JSON.stringify(value)) };
-
-/**
- * Folder membership barely changes mid-stream, and the widget now resolves scope
- * on every clip transition — without this the junction table gets queried once
- * per clip for the whole broadcast. Bounded, with a short negative TTL: it was
- * a plain Map that grew with every caller-chosen key.
- */
-const folderScopeCache = new TtlCache<string[]>({
-  ttlMs: 60_000,
-  negativeTtlMs: 10_000,
-  maxEntries: 2000,
-  bytes: cacheBytes,
-});
-
-async function getTwitchClipIdsInFolders(
-  ownerUserId: string,
-  folderIds: string[]
-): Promise<string[]> {
-  if (folderIds.length > MAX_FOLDERS || !folderIds.every(isUuid)) return [];
-  const cacheKey = `${ownerUserId}:${[...new Set(folderIds)].sort().join(",")}`;
-  const cached = folderScopeCache.get(cacheKey);
-  if (cached !== undefined) return cached ?? [];
-
-  const { data, error } = await getClipFolderJunctions(
-    supabaseAdmin,
-    ownerUserId,
-    folderIds
-  );
-
-  if (error) throw error;
-
-  const junctionRows = (data ?? []) as { clip_id: string }[];
-
-  const ids = [...new Set(junctionRows.map((r) => r.clip_id).filter(Boolean))];
-  folderScopeCache.set(cacheKey, ids.length ? ids : null);
-
-  return ids;
-}
-
 function toDisplayClip(row: RotationClipRow): OverlayClipForDisplay {
   return {
     id: row.id,
@@ -139,7 +97,8 @@ const clipsItems = new TtlCache<AuthorizedOverlayItem>({
   ttlMs: CREDENTIAL_TTL_MS,
   negativeTtlMs: 10_000,
   maxEntries: 2000,
-  bytes: cacheBytes,
+  // An item's config can be 1 MB.
+  bytes: { max: 32 * 1024 * 1024, of: (value) => Buffer.byteLength(JSON.stringify(value)) },
 });
 
 /**
@@ -221,9 +180,8 @@ async function serveNextClip(
   const config = slimClipsWidgetItemConfig(item.config);
   const c = { ...config, ...activeClipSourceFilters(config) };
 
-  const scope =
-    Array.isArray(c.folderIds) &&
-    (await resolveClipScope(supabaseAdmin, sceneUserId, c.folderIds, getTwitchClipIdsInFolders));
+  const foldersAreValid = Array.isArray(c.folderIds) && c.folderIds.length <= MAX_FOLDERS && c.folderIds.every(isUuid);
+  const scope = foldersAreValid && (await resolveClipScope(supabaseAdmin, sceneUserId, c.folderIds));
   if (!scope) return noClip("empty", null);
 
   let from = cursor;

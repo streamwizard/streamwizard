@@ -26,7 +26,9 @@ if [ "$ahead" = "0" ]; then
   exit 0
 fi
 
-pr=$(gh pr list --repo "$REPO" --base production --head main --state open --json number --jq '.[0].number // empty')
+# By owner and branch: `gh pr list --head` only takes the name of a branch.
+from="${REPO%%/*}:main"
+pr=$(gh api "repos/$REPO/pulls?base=production&head=$from&state=open" --jq '.[0].number // empty')
 if [ -z "$pr" ]; then
   url=$(gh pr create --repo "$REPO" --base production --head main \
     --title "Deploy: main → production" \
@@ -45,5 +47,5 @@ for _ in 1 2 3 4 5; do
   fi
   sleep "${RETRY_SECONDS:-10}"
 done
-echo "::error::Could not merge #$pr into production. The migrations are done, so merge that PR by hand or run this job again."
+echo "::error::Could not merge #$pr into production. The migrations are done, so run this job again, or merge the PR from $from at ${SHA:0:8} by hand."
 exit 1

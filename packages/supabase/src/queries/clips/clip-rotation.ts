@@ -5,7 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
 import { getTwitchUserIdByUserId } from "../users/user";
 import { applyClipFilter, CLIP_SORT_COLUMNS, getTimeWindowDates, type ClipFilter } from "./clip-filter";
-import { createOverlayPlaylistClipQuery, pickRandomOverlayClip } from "./clips";
+import { createFolderClipQuery, createOverlayPlaylistClipQuery, pickRandomClipInFolders, pickRandomOverlayClip } from "./clips";
 
 type DBClient = SupabaseClient<Database>;
 
@@ -23,7 +23,7 @@ export interface ClipCursor {
 }
 
 type ClipScope =
-  | { kind: "folders"; clipTwitchIds: string[] }
+  | { kind: "folders"; userId: string; folderIds: string[] }
   | { kind: "broadcaster"; userId: string; twitchUserId: string };
 
 export interface RotationClipRow {
@@ -42,20 +42,16 @@ export interface RotationClipRow {
  * Whose clips to read, or null when there are none.
  *
  * **Tenant scope:** With **no folders**, we require `clips.user_id = userId` (same as your
- * library) plus `broadcaster_id = linked Twitch id`. With **folders**, clip IDs come from
- * `clip_folder_junction` already filtered by `userId`; requiring `clips.user_id` as well often
- * matches zero or one row because junction membership and `clips.user_id` are not always aligned.
+ * library) plus `broadcaster_id = linked Twitch id`. With **folders**, the database checks
+ * `clip_folder_junction.user_id`; requiring `clips.user_id` as well often matches zero or one row
+ * because junction membership and `clips.user_id` are not always aligned.
  */
 export async function resolveClipScope(
   client: DBClient,
   userId: string,
-  folderIds: string[],
-  clipIdsInFolders: (userId: string, folderIds: string[]) => Promise<string[]>
+  folderIds: string[]
 ): Promise<ClipScope | null> {
-  if (folderIds.length > 0) {
-    const clipTwitchIds = await clipIdsInFolders(userId, folderIds);
-    return clipTwitchIds.length > 0 ? { kind: "folders", clipTwitchIds } : null;
-  }
+  if (folderIds.length > 0) return { kind: "folders", userId, folderIds };
   const twitchUserId = await getTwitchUserIdByUserId(client, userId);
   return twitchUserId ? { kind: "broadcaster", userId, twitchUserId } : null;
 }
@@ -107,11 +103,12 @@ async function sequentialClips(
   const sortConfig = CLIP_SORT_COLUMNS[filter.sort];
 
   const run = async (from: ClipCursor | null) => {
-    const filtered = applyClipFilter(createOverlayPlaylistClipQuery(client), filter);
     let query =
       scope.kind === "folders"
-        ? filtered.in("twitch_clip_id", scope.clipTwitchIds)
-        : filtered.eq("user_id", scope.userId).eq("broadcaster_id", scope.twitchUserId);
+        ? applyClipFilter(createFolderClipQuery(client, scope.userId, scope.folderIds), filter)
+        : applyClipFilter(createOverlayPlaylistClipQuery(client), filter)
+            .eq("user_id", scope.userId)
+            .eq("broadcaster_id", scope.twitchUserId);
 
     if (from && sortConfig && from.sortValue !== null) {
       const op = sortConfig.ascending ? "gt" : "lt";
@@ -145,10 +142,7 @@ async function randomClip(
 ): Promise<RotationClipRow[]> {
   const { start, end } = getTimeWindowDates(filter.timeWindow, filter.customDateRange);
 
-  const { data, error } = await pickRandomOverlayClip(client, {
-    p_user_id: scope.kind === "folders" ? null : scope.userId,
-    p_broadcaster_id: scope.kind === "folders" ? null : scope.twitchUserId,
-    p_clip_twitch_ids: scope.kind === "folders" ? scope.clipTwitchIds : null,
+  const filters = {
     p_game_ids: filter.gameIds,
     p_creator_ids: filter.creatorIds,
     p_is_featured_only: filter.isFeaturedOnly,
@@ -156,7 +150,16 @@ async function randomClip(
     p_start: start ?? null,
     p_end: end ?? null,
     p_exclude_twitch_ids: skipTwitchClipIds,
-  });
+  };
+  const { data, error } =
+    scope.kind === "folders"
+      ? await pickRandomClipInFolders(client, { p_user_id: scope.userId, p_folder_ids: scope.folderIds, ...filters })
+      : await pickRandomOverlayClip(client, {
+          p_user_id: scope.userId,
+          p_broadcaster_id: scope.twitchUserId,
+          p_clip_twitch_ids: null,
+          ...filters,
+        });
 
   if (error) throw error;
   return data ? [data as RotationClipRow] : [];
