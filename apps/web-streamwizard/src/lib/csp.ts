@@ -123,11 +123,11 @@ export function buildCsp(nonce: string, options: CspOptions = {}): string {
       .filter(Boolean)
       .join(" "),
     // Twitch embedded player and clips use iframes served from these origins
-    // Twitch players, plus YouTube (privacy-enhanced domain) for embeds in blog posts and guides.
+    // Twitch players, the streamer's own chat on the Commands pages (www.twitch.tv), plus YouTube (privacy-enhanced domain) for embeds in blog posts and guides.
     // Cloud OBS nodes: /obs-viewer frames the node's Selkies viewer page, so
     // the viewer's scripts run on the node's origin, never this one. Same
     // single-label wildcard as connect-src above.
-    `frame-src https://player.twitch.tv ${CLIP_PLAYER_HOST} https://www.youtube-nocookie.com https://*.streamwizard.org`,
+    `frame-src https://player.twitch.tv https://www.twitch.tv ${CLIP_PLAYER_HOST} https://www.youtube-nocookie.com https://*.streamwizard.org`,
     // Explicit manifest-src (rather than relying on the default-src fallback)
     // so we can carve out the Cloudflare Access reauth redirect on staging
     // without loosening default-src for everything else.
