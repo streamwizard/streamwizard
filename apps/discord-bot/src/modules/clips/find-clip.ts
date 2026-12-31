@@ -1,5 +1,6 @@
 import type { AutocompleteInteraction, ChatInputCommandInteraction } from "discord.js";
-import { buildClipPost, clipText } from "@repo/discord-message/clips";
+import { buildClipPost } from "@repo/discord-message/clips";
+import { cutText } from "@repo/discord-message/text";
 import { isTwitchClipId } from "@repo/schemas/ids";
 import { supabase } from "@repo/supabase";
 import { type ClipToPost, getClipOf, pickBestClip, searchClips } from "@repo/supabase/queries/discord/servers/clips";
@@ -25,7 +26,11 @@ async function ownerOf(guildId: string | null): Promise<string | null> {
   return access?.kind === "active" ? access.server.server.user_id : null;
 }
 
-const suggestion = ({ title, twitch_clip_id }: ClipToPost) => ({ name: clipText(title ?? "", SUGGESTION_MAX) || "A clip without a title", value: twitch_clip_id });
+/** Discord shows a suggestion as plain text, so nothing is escaped. One that is too long makes Discord refuse the whole list. */
+const suggestion = ({ title, twitch_clip_id }: ClipToPost) => ({
+  name: cutText((title ?? "").replace(/[\s\p{Cc}]+/gu, " ").trim(), SUGGESTION_MAX) || "A clip without a title",
+  value: twitch_clip_id,
+});
 
 export async function suggestClips(interaction: AutocompleteInteraction): Promise<void> {
   const owner = await ownerOf(interaction.guildId);
