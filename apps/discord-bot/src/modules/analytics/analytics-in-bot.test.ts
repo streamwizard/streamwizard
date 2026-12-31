@@ -357,7 +357,8 @@ describe("per member", () => {
     leave(MEMBER_ID);
     await settle();
     outage.of = (name) => name === "discord_daily_activity";
-    await expect(round()).rejects.toThrow();
+    await round();
+    expect(saidNothing()).toEqual([MEMBER_ID, OTHER_ID]);
     outage.of = null;
     await saveNews(client, now);
     expect(saidNothing()).toEqual([OTHER_ID]);
