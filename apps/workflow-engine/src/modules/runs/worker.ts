@@ -12,7 +12,7 @@ import { createPlaceRunner } from "./places";
  * told when the attempt is the last one so it can close the run. The places for
  * steps are shared between streamers (`places.ts`).
  */
-export function createStepsWorker(executor: Pick<Executor, "run" | "giveUp">, connection: ConnectionOptions, concurrency: number) {
+export function createStepsWorker(executor: Executor, connection: ConnectionOptions, concurrency: number) {
   const worker: Worker = new Worker(
     QUEUES.steps,
     async (job: Job) => {
@@ -44,7 +44,10 @@ export function createStepsWorker(executor: Pick<Executor, "run" | "giveUp">, co
     shared: createSharedPlaces(worker, concurrency),
     callBack: async (jobId) => {
       const job = await Job.fromId(worker, jobId);
-      return job ? job.promote().then(() => true, () => false) : false;
+      const called = job ? await job.promote().then(() => true, () => false) : false;
+      // To the front: behind a long queue it would come after its place is no longer kept, and be set aside again and again.
+      if (called) await job?.changePriority({ lifo: true }).catch(() => {});
+      return called;
     },
   });
   worker.on("failed", (job, error) => void closeGivenUp(executor, job, error));

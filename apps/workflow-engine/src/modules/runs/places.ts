@@ -54,7 +54,7 @@ type PlacedJob = Pick<Job, "id" | "timestamp" | "token" | "moveToDelayed">;
 
 type PlaceRunnerDeps = {
   shared: SharedPlaces;
-  /** Puts a delayed job back in the queue. False when it isn't delayed anymore, or gone. */
+  /** Puts a delayed job at the front of the queue. False when it isn't delayed anymore, or gone. */
   callBack(jobId: string): Promise<boolean>;
   later?: (renew: () => void, ms: number) => void;
 };

@@ -171,7 +171,7 @@ for a real channel point redemption. Those two test the bot → engine path.
 | `WS_SERVICE_SIGNING_JWK` | The engine's own ws-server service key (scopes `broadcast`, `consumer`). Required in production; elsewhere those parts are off without it |
 | `INFISICAL_KMS_URL`, `KMS_KEY_ID`, `KMS_CLIENT_ID`, `KMS_CLIENT_SECRET` | The same service key in Infisical KMS, in place of `WS_SERVICE_SIGNING_JWK` ([`@repo/service-token`](../../packages/service-token)) |
 | `ASSET_CDN_URL` | The media library's CDN, optional. When set, a workflow's pictures must be the owner's own files there, or it won't run |
-| `WORKER_CONCURRENCY` | Jobs per queue per process (default 20). One streamer gets less than half of them for steps |
+| `WORKER_CONCURRENCY` | Jobs per queue per process (default 20). One streamer gets about half of them for steps at most |
 | `INFLUXDB_URL`, `INFLUXDB_TOKEN`, `INFLUXDB_ORG` | Metrics (bucket `workflow-engine`), optional |
 | `POSTHOG_KEY`, `POSTHOG_HOST`, `POSTHOG_OPT_OUT_USER_IDS` | Run counts to PostHog, optional; only sent when `NODE_ENV` (or `APP_ENV`) is `staging` or `production` |
 | `SENTRY_DSN_WORKFLOW_ENGINE` or `SENTRY_DSN`, `SENTRY_RELEASE` | Sentry, optional |

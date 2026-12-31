@@ -18,24 +18,46 @@ mock.module("@repo/metrics", () => ({
 
 /** The members of `wf:places:taken`: "<user id> <job id>". */
 let taken: string[] = [];
+/** The job that waits, as the table notes it. */
+let waiting: { userId: string; jobId: string } | undefined;
+const commands: string[] = [];
 /** The scripts of the place table (place-table.ts), for one engine with two places. */
 async function runCommand(command: string, [, , , , , userId, jobId]: string[]) {
+  commands.push(command);
+  let answer = "";
   taken = taken.filter((member) => member !== `${userId} ${jobId}`);
   if (command === "placesTake") taken.push(`${userId} ${jobId}`);
-  return ["", ["engine 2"], taken, []];
+  if (command === "placesSetAside") waiting = { userId: userId!, jobId: jobId! };
+  if (command === "placesCall" && waiting) {
+    answer = waiting.jobId;
+    taken.push(`${userId} ${answer}`);
+    waiting = undefined;
+  }
+  return [answer, ["engine 2"], taken, waiting ? [waiting.userId] : []];
 }
+
+/** What is done with a job that is called back. */
+const calledBack: string[] = [];
+const delayedJob = {
+  promote: async () => void calledBack.push("promote"),
+  changePriority: async (to: object) => void calledBack.push(JSON.stringify(to)),
+};
+const listeners: Record<string, () => void> = {};
 
 /** What BullMQ would call for each job. */
 let processJob: (job: unknown) => Promise<void>;
 const bullmq = await import("bullmq");
 mock.module("bullmq", () => ({
   ...bullmq,
+  Job: { fromId: async () => delayedJob },
   Worker: class {
     constructor(_queue: string, processor: typeof processJob) {
       processJob = processor;
     }
     on() {}
-    once() {}
+    once(event: string, listener: () => void) {
+      listeners[event] = listener;
+    }
     getBackend = () => ({ client: Promise.resolve({ defineCommand() {}, runCommand }) });
   },
 }));
@@ -108,8 +130,21 @@ describe("a step job whose streamer has no room", () => {
     busy.resolve();
     await slow;
     expect(ran.map(({ nodeId }) => nodeId)).toEqual(["slow", "quick"]);
+    // Called back to the front of the queue: at the back, its place wouldn't be kept long enough.
+    expect(calledBack).toEqual(["promote", '{"lifo":true}']);
     await processJob(queued("second", IDS.user));
     expect(ran.at(-1)).toEqual({ nodeId: "second", lastAttempt: false, attempt: 1 });
     expect(tracked).toEqual(["completed", "completed", "completed"]);
+  });
+
+  test("the engine's places count from when it is ready until it closes", async () => {
+    createStepsWorker({ run: async () => ({ kind: "waiting" }) as const, giveUp: async () => {} }, {}, 2);
+    commands.splice(0);
+    listeners.ready!();
+    await Bun.sleep(1);
+    expect(commands).toEqual(["placesRenew"]);
+    listeners.closing!();
+    await Bun.sleep(1);
+    expect(commands).toEqual(["placesRenew", "placesQuit"]);
   });
 });

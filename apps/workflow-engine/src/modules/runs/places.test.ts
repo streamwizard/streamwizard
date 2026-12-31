@@ -49,7 +49,7 @@ function sharedQueue() {
   const delayed = new Map<string, { until: number; token?: string }>();
   const called: string[] = [];
   const engines = new Map<object, number>();
-  let taken: (PlaceOf & { kept?: boolean })[] = [];
+  let taken: PlaceOf[] = [];
   let line: (PlaceOf & { since: number })[] = [];
   let waiting: string[] = [];
   const lineOf = (userId: string) => line.filter((entry) => entry.userId === userId).sort((a, b) => a.since - b.since);
@@ -91,8 +91,9 @@ function sharedQueue() {
         taken.push({ userId, jobId: oldest.jobId });
         return { ...table(), jobId: oldest.jobId };
       },
-      async renew() {
+      async renew(jobs) {
         engines.set(self, total);
+        for (const job of jobs) taken = [...without(taken, job.jobId), job];
         return table();
       },
       async quit(jobs) {
@@ -106,8 +107,9 @@ function sharedQueue() {
       callBack: async (jobId) => delayed.delete(jobId) && called.push(jobId) > 0,
       later: (renew) => void timers.push(renew),
     });
-    const run = (id: string, userId: string, work: () => Promise<void> = async () => {}, since = 1) =>
-      placed.run({ id, timestamp: since, token: `t-${id}`, moveToDelayed: async (until, token) => void delayed.set(id, { until, token }) }, userId, work);
+    const runJob = (job: Parameters<typeof placed.run>[0], userId: string, work: () => Promise<void> = async () => {}) => placed.run(job, userId, work);
+    const run = (id: string, userId: string, work?: () => Promise<void>, since = 1) =>
+      runJob({ id, timestamp: since, token: `t-${id}`, moveToDelayed: async (until, token) => void delayed.set(id, { until, token }) }, userId, work);
     /** A job that runs until `end`. */
     const hold = async (id: string, userId: string) => {
       const busy = Promise.withResolvers<void>();
@@ -119,7 +121,7 @@ function sharedQueue() {
       timers.shift()?.();
       await settle();
     };
-    return { run, hold, tick, timers, start: () => (placed.start(), settle()), stop: () => (placed.stop(), settle()) };
+    return { run, runJob, hold, tick, timers, start: () => (placed.start(), settle()), stop: () => (placed.stop(), settle()) };
   }
   return { engine, delayed, called, table, crash: () => ((taken = []), engines.clear()) };
 }
@@ -242,6 +244,39 @@ describe("running a job in its streamer's place", () => {
     queue.crash();
     await other.tick();
     expect(queue.called).toEqual(["two"]);
+  });
+
+  test("a place that comes free while a job is being set aside is used at once", async () => {
+    const queue = sharedQueue();
+    const engine = queue.engine(2);
+    await engine.start();
+    const first = await engine.hold("one", "a");
+    const [asking, answered] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    const moveToDelayed = async (until: number) => {
+      asking.resolve();
+      await answered.promise;
+      queue.delayed.set("two", { until });
+    };
+    const second = engine.runJob({ id: "two", timestamp: 1, token: "t", moveToDelayed }, "a").catch((error) => error);
+    await asking.promise;
+    await first.end();
+    expect(queue.called).toEqual([]);
+    answered.resolve();
+    expect(await second).toBeInstanceOf(DelayedError);
+    expect(queue.called).toEqual(["two"]);
+  });
+
+  test("a job that is done gives its place back for good", async () => {
+    const queue = sharedQueue();
+    const engine = queue.engine(2);
+    await engine.start();
+    const running = await engine.hold("one", "a");
+    await engine.run("done", "b");
+    await engine.tick();
+    expect(queue.table().taken).toEqual(["a"]);
+    await running.end();
+    await engine.tick();
+    expect(queue.table().taken).toEqual([]);
   });
 
   test("a job that fails gives its place back and keeps its own error", async () => {

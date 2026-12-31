@@ -96,10 +96,15 @@ const COMMANDS = {
 /** The table in the worker's Redis, for a process that runs `concurrency` steps at once. */
 export function createSharedPlaces(worker: Pick<Worker, "getBackend">, concurrency: number): SharedPlaces {
   const engine = `${crypto.randomUUID()} ${concurrency}`;
+  let defined: object | undefined;
 
   async function run(command: keyof typeof COMMANDS, userId = "", jobId = "", number = 0, places: Iterable<PlaceOf> = []) {
     const redis = await worker.getBackend().client;
-    redis.defineCommand(command, { numberOfKeys: 4, lua: START + COMMANDS[command] + END });
+    // Once per client: after the first time only the hash of a script is sent, not its text.
+    if (defined !== redis) {
+      for (const [name, lua] of Object.entries(COMMANDS)) redis.defineCommand(name, { numberOfKeys: 4, lua: START + lua + END });
+      defined = redis;
+    }
     const members = [...places].map((place) => `${place.userId} ${place.jobId}`);
     const reply = await redis.runCommand(command, [ENGINES, TAKEN, WAITING, `${WAITING}:${userId}`, engine, userId, jobId, number, ...members]);
     const [answer, engines, taken, waiting] = reply as [string, string[], string[], string[]];
