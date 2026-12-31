@@ -48,7 +48,7 @@ const APP_BUCKETS: Bucket[] = [BUCKETS.restApi, BUCKETS.wsServer, BUCKETS.bot, B
 
 /** Which buckets hold each measurement. Readers build their Flux source from this. */
 export const MEASUREMENT_BUCKETS = {
-  http_request: [BUCKETS.restApi, BUCKETS.ingestNodes],
+  http_request: [BUCKETS.restApi, BUCKETS.wsServer, BUCKETS.ingestNodes],
   twitch_api_request: [...APP_BUCKETS, BUCKETS.ingestNodes],
   supabase_query: [...APP_BUCKETS, BUCKETS.ingestNodes],
   eventsub_event: [BUCKETS.restApi, BUCKETS.bot],
