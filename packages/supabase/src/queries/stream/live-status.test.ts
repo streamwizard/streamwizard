@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
+import { createServerTestClient } from "../../lib/server-test-client";
 import { createTestClient, type TestRow } from "../../lib/test-client";
-import { getLiveStream, getLiveStreamOfUser, markBroadcasterOffline } from "./live-status";
+import { getLiveBroadcasters, getLiveStream, getLiveStreamOfUser, markBroadcasterOffline } from "./live-status";
 
 // The fake keeps one broadcaster_live_status table in memory and applies the
 // filters the query sends, so these tests check when the row is left alone.
@@ -98,6 +99,27 @@ describe("getLiveStreamOfUser", () => {
   test("null while it isn't live", async () => {
     expect(await ask(stream(false, "2026-10-01T18:00:00.000Z"), stream(true, null, "u2"))).toBeNull();
   });
+});
+
+test("getLiveBroadcasters gives every live stream past the 1000 rows of one request, also when one ends meanwhile", async () => {
+  const rows = Array.from({ length: 1500 }, (_, i) => ({
+    broadcaster_id: String(100_000 + i),
+    stream_id: `s${i}`,
+    is_live: true,
+    integrations_twitch: { user_id: `u${i}` },
+  }));
+  const { client: database } = createServerTestClient({ broadcaster_live_status: rows });
+  let requests = 0;
+  const client = {
+    from(table: "broadcaster_live_status") {
+      if (++requests === 2) rows[0]!.is_live = false;
+      return database.from(table);
+    },
+  } as unknown as typeof database;
+
+  const live = await getLiveBroadcasters(client);
+  expect(live).toHaveLength(1500);
+  expect(live).toEqual(rows.map(({ broadcaster_id, stream_id, integrations_twitch }) => ({ broadcaster_id, stream_id, ...integrations_twitch })));
 });
 
 describe("markBroadcasterOffline", () => {

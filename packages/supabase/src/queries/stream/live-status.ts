@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "../../types/supabase";
+import { fetchAllPages, POSTGREST_MAX_ROWS } from "../../lib/fetch-all-pages";
 
 type DBClient = SupabaseClient<Database>;
 
@@ -82,13 +83,22 @@ export async function isBroadcasterLive(client: DBClient, broadcasterId: string)
 export async function getLiveBroadcasters(
   client: DBClient
 ): Promise<{ broadcaster_id: string; stream_id: string; user_id: string }[]> {
-  const { data, error } = await client
-    .from("broadcaster_live_status")
-    .select("broadcaster_id, stream_id, integrations_twitch!inner(user_id)")
-    .eq("is_live", true)
-    .not("stream_id", "is", null);
-  if (error) throw error;
-  return (data ?? []).flatMap((row) =>
+  // Each page starts after the last channel of the one before, not at an offset:
+  // a stream that ends between two pages would shift the rest and hide one.
+  let lastId = "";
+  const rows = await fetchAllPages(async () => {
+    const { data, error } = await client
+      .from("broadcaster_live_status")
+      .select("broadcaster_id, stream_id, integrations_twitch!inner(user_id)")
+      .eq("is_live", true)
+      .not("stream_id", "is", null)
+      .gt("broadcaster_id", lastId)
+      .order("broadcaster_id")
+      .limit(POSTGREST_MAX_ROWS);
+    lastId = data?.at(-1)?.broadcaster_id ?? lastId;
+    return { data, error };
+  });
+  return rows.flatMap((row) =>
     row.stream_id ? [{ broadcaster_id: row.broadcaster_id, stream_id: row.stream_id, user_id: row.integrations_twitch.user_id }] : []
   );
 }
