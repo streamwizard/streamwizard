@@ -1,13 +1,12 @@
-//! Contract fixtures shared with the streamwizard repository (§17.9).
-//! `tests/fixtures/contract/` here is the source; the streamwizard repo
-//! keeps a copy (`apps/rest-api/src/modules/auto-switcher/switcher-contract/`)
-//! that its `bun test` checks with Zod and compares with this one.
+//! Contract fixtures shared with rest-api (§17.9). Its test
+//! (`apps/rest-api/src/modules/auto-switcher/switcher-contract.test.ts`)
+//! checks the same files in `tests/fixtures/contract/` with Zod.
 //!
 //! Files the service reads (consumer frames, config answers, OBS answers)
 //! are parsed here with the service's own code. Files it writes (command
 //! bodies, a transition body, status payloads) are built here and must
 //! equal the file; `UPDATE_CONTRACT=1 cargo test -p switcher --test
-//! contract` rewrites them (then copy them to the other repository).
+//! contract` rewrites them.
 
 use std::path::PathBuf;
 
@@ -39,8 +38,7 @@ fn emitted(name: &str, value: Value) {
     assert_eq!(
         value,
         read(name),
-        "{name} differs from what the switcher emits; UPDATE_CONTRACT=1 rewrites it \
-         (then copy it to the streamwizard repo)"
+        "{name} differs from what the switcher emits; UPDATE_CONTRACT=1 rewrites it"
     );
 }
 
