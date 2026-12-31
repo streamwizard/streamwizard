@@ -23,7 +23,9 @@ import {
   type DiscordActivitySettings,
 } from "@repo/supabase/queries/discord/activity";
 import { reportError } from "@repo/sentry";
+import { serialized } from "@/lib/serialized";
 import { isOwnServer } from "@/modules/servers/access";
+import { splitByUtcDay, utcDate } from "./utc-days";
 
 // How long a guild's settings + ignored-channel list stays cached before we
 // re-read it. Messages are high-frequency, so we must not hit the DB per event.
@@ -94,10 +96,6 @@ export function invalidateSettingsCache(guildId: string): void {
 // problem (busy servers, many guilds), reintroduce a buffer here — e.g. backed
 // by Redis instead of an in-memory Map, so counts survive a restart.
 // ---------------------------------------------------------------------------
-
-function utcDate(d: Date = new Date()): string {
-  return d.toISOString().slice(0, 10);
-}
 
 async function recordIncrement(
   guildId: string,
@@ -228,25 +226,6 @@ async function openSession(guildId: string, member: GuildMember, channelId: stri
   }
 }
 
-// Splits [start, end) into per-UTC-day second counts, so a call that crosses
-// midnight credits each day with the time actually spent on it.
-export function splitByUtcDay(start: Date, end: Date): { date: string; seconds: number }[] {
-  const chunks: { date: string; seconds: number }[] = [];
-  let cursor = start.getTime();
-  const endMs = end.getTime();
-
-  while (cursor < endMs) {
-    const day = new Date(cursor);
-    const nextMidnight = Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate() + 1);
-    const chunkEnd = Math.min(nextMidnight, endMs);
-    const seconds = Math.floor(chunkEnd / 1000) - Math.floor(cursor / 1000);
-    if (seconds > 0) chunks.push({ date: utcDate(day), seconds });
-    cursor = chunkEnd;
-  }
-
-  return chunks;
-}
-
 async function closeSession(guildId: string, userId: string): Promise<void> {
   const key = `${guildId}:${userId}`;
   const open = openSessions.get(key);
@@ -272,14 +251,15 @@ export function dropMemberSession(guildId: string, userId: string): void {
   openSessions.delete(`${guildId}:${userId}`);
 }
 
+function openSessionUserIds(guildId: string): string[] {
+  const prefix = `${guildId}:`;
+  return [...openSessions.keys()].filter((key) => key.startsWith(prefix)).map((key) => key.slice(prefix.length));
+}
+
 // Closes every open voice session in a guild (crediting elapsed time) — used
 // when tracking is turned off, so nobody keeps accruing time afterwards.
 export async function closeGuildSessions(guildId: string): Promise<void> {
-  const prefix = `${guildId}:`;
-  const userIds = [...openSessions.keys()]
-    .filter((key) => key.startsWith(prefix))
-    .map((key) => key.slice(prefix.length));
-  await Promise.all(userIds.map((userId) => closeSession(guildId, userId)));
+  await Promise.all(openSessionUserIds(guildId).map((userId) => closeSession(guildId, userId)));
 }
 
 // Reconciles one member's open/closed state against their current eligibility.
@@ -338,37 +318,55 @@ export async function handleVoiceStateUpdate(oldState: VoiceState, newState: Voi
   }
 }
 
+async function reevaluateEveryoneInVoice(guild: Guild, ctx: TrackingContext): Promise<void> {
+  for (const channel of guild.channels.cache.values()) {
+    if (!channel.isVoiceBased()) continue;
+    for (const member of channel.members.values()) await reevaluateMember(member, ctx);
+  }
+}
+
 // On startup, orphaned open sessions (from a crash/restart) can't be credited
 // accurately, so close them with zero duration, then open fresh sessions for
 // everyone currently sitting in voice.
 export async function reconcileVoiceSessions(client: Client): Promise<void> {
   for (const guild of client.guilds.cache.values()) {
-    if (!(await isOwnServer(guild.id))) continue;
-    try {
-      const orphans = await getOpenVoiceSessions(supabase, guild.id);
-      const now = new Date();
-      await Promise.all(
-        orphans.map((s) =>
-          closeVoiceSession(supabase, s.id, now, 0).catch((error) =>
-            reportError(error, "discord-bot activity: close orphan session", { sessionId: s.id }),
-          ),
-        ),
-      );
-
-      const ctx = await getContext(guild.id);
-      if (!ctx.settings.tracking_enabled || !ctx.settings.track_voice) continue;
-
-      for (const channel of guild.channels.cache.values()) {
-        if (!channel.isVoiceBased()) continue;
-        for (const member of channel.members.values()) {
-          await reevaluateMember(member, ctx);
-        }
-      }
-    } catch (error) {
-      reportError(error, "discord-bot activity: reconcile", { guildId: guild.id });
-    }
+    if (await isOwnServer(guild.id)) await serialized(`voice-time:${guild.id}`, () => startVoiceSessions(guild));
   }
 }
+
+async function startVoiceSessions(guild: Guild): Promise<void> {
+  try {
+    const orphans = await getOpenVoiceSessions(supabase, guild.id);
+    const now = new Date();
+    await Promise.all(
+      orphans.map((s) =>
+        closeVoiceSession(supabase, s.id, now, 0).catch((error) =>
+          reportError(error, "discord-bot activity: close orphan session", { sessionId: s.id }),
+        ),
+      ),
+    );
+
+    const ctx = await getContext(guild.id);
+    if (!ctx.settings.tracking_enabled || !ctx.settings.track_voice) return;
+
+    await reevaluateEveryoneInVoice(guild, ctx);
+  } catch (error) {
+    reportError(error, "discord-bot activity: reconcile", { guildId: guild.id });
+  }
+}
+
+// After an outage, or with a new connection: who left or joined voice in between
+// was never told. Whoever is still talking keeps the time they have.
+export const recheckVoiceSessions = (guild: Guild): Promise<void> =>
+  serialized(`voice-time:${guild.id}`, async () => {
+    const ctx = await getContext(guild.id);
+    if (!ctx.settings.tracking_enabled || !ctx.settings.track_voice) return closeGuildSessions(guild.id);
+    for (const userId of openSessionUserIds(guild.id)) {
+      const member = guild.members.cache.get(userId);
+      await (member ? reevaluateMember(member, ctx) : closeSession(guild.id, userId));
+    }
+    await reevaluateEveryoneInVoice(guild, ctx);
+  });
 
 // Closes every open voice session (crediting their elapsed time) — called on
 // graceful shutdown so an in-progress call isn't lost.
