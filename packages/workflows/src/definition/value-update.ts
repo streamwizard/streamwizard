@@ -32,6 +32,8 @@ export function amountOf(config: Update, scope: TemplateScope): number {
   const text = resolveTemplate(config.value, scope, { maxLength: 50 });
   const amount = Number(text);
   if (text === "" || !Number.isFinite(amount)) throw new ValueProblem(`"How much" needs a number, and "${text}" isn't one.`);
+  // Only a number the streamer filled in may be below 0, not one from a variable.
+  if (amount < 0 && isOneVariable(config.value)) throw new ValueProblem(`"How much" needs a number of 0 or more, and "${text}" is below 0.`);
   return config.action === "take" ? 0 - amount : amount;
 }
 

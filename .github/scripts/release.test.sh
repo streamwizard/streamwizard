@@ -26,7 +26,9 @@ case "$*" in
     read -ra runs <<<"$NEWER_RUN"
     call="$(grep -c "^gh run list" "$CALLS")"
     echo "${runs[call <= ${#runs[@]} ? call - 1 : -1]}" ;;
-  "pr list "*) echo "$OPEN_PR" ;;
+  "api repos/o/r/pulls?base=production&head=o:main&state=open "*) echo "$OPEN_PR" ;;
+  # This one goes by the name of the branch only.
+  "pr list "*) echo "${OTHER_PR:-$OPEN_PR}" ;;
   "pr create "*) echo "https://github.com/o/r/pull/12" ;;
   "pr merge "*) [ "$MERGES" = yes ] ;;
   *) echo "unexpected: gh $*" >&2 && exit 64 ;;
@@ -44,7 +46,7 @@ export REPO=o/r SHA=aaaaaaaaaaaaaaaa RETRY_SECONDS=0 ACTIONS_TOKEN=read-only
 export SUPABASE_DB_URL="postgresql://postgres.ref:a-password@db.invalid:5432/postgres" FLAGS="--yes --include-all"
 
 reset() {
-  export GH_TOKEN=token MAIN=$SHA AHEAD=3 NEWER_RUN=waiting OPEN_PR="" MERGES=yes ONLY_ON_PRODUCTION=0
+  export GH_TOKEN=token MAIN=$SHA AHEAD=3 NEWER_RUN=waiting OPEN_PR="" OTHER_PR="" MERGES=yes ONLY_ON_PRODUCTION=0
   export PLAN="Would push these migrations:" PLAN_WORKS=yes
 }
 
@@ -103,6 +105,8 @@ SUPABASE_DB_URL="" run fail "dry run: no database address" release-dry-run.sh "S
 run pass "merge: opens a PR and merges it" release-merge.sh \
   "pr create --repo o/r --base production --head main" "pr merge 12 --repo o/r --merge --admin --match-head-commit $SHA"
 OPEN_PR=7 run pass "merge: uses the PR that is open already" release-merge.sh "pr merge 7 " '!pr create'
+OTHER_PR=666 run pass "merge: opens its own PR, by owner and branch" release-merge.sh "pr create " "pr merge 12 " '!666'
+OPEN_PR=7 OTHER_PR=666 run pass "merge: finds its own PR, by owner and branch" release-merge.sh "pr merge 7 " '!pr create' '!666'
 export MAIN=bbbbbbbbbbbbbbbb
 for state in waiting success "missing missing waiting"; do
   NEWER_RUN=$state run pass "merge: main moved on, and its run is $state" release-merge.sh "--commit bbbbbbbbbbbbbbbb" "::notice::" '!gh pr'
@@ -113,7 +117,7 @@ for state in missing cancelled failure; do
 done
 reset
 AHEAD=0 run pass "merge: nothing to deploy" release-merge.sh '!gh pr'
-MERGES=no run fail "merge: refused every time" release-merge.sh "::error::Could not merge #12"
+MERGES=no run fail "merge: refused every time" release-merge.sh "::error::Could not merge #12" "from o:main at aaaaaaaa"
 
 # --- the workflow ---
 job() { awk -v job="  $1:" '$0 == job { on = 1; next } /^  [a-z]/ { on = 0 } on' "$workflow"; }

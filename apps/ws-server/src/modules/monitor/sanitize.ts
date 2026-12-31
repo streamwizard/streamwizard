@@ -40,6 +40,14 @@ const PII_STRING_KEYS = new Set([
   "to_user_login",
   // workflow.overlay: whose channel the clip is from
   "broadcasterName",
+  // streamwizard.viewer_state
+  "viewerName",
+  // queue.turn, and who plays in a viewer queue
+  "names",
+  "mentions",
+  "gameNames",
+  "playing",
+  "next",
 ]);
 
 const GEO_KEYS = new Set([
@@ -52,7 +60,18 @@ const REDACT_KEYS = new Set([
   "message",
   "text",
   "notice_message",
+  "system_message",
+  "parent_message_body",
+  "message_body",
+  "moderator_message",
+  "resolution_text",
+  "email",
   "input",
+  "user_input",
+  // command.used: the words of `text` one by one
+  "firstWord",
+  "secondWord",
+  "afterSecondWord",
   // workflow.overlay: a filled in text, like `text`
   "caption",
 ]);
@@ -71,18 +90,36 @@ function maskName(name: string): string {
   return name[0] + "***";
 }
 
+const maskNames = (value: unknown): unknown =>
+  typeof value === "string" ? maskName(value) : Array.isArray(value) ? value.map(maskNames) : sanitizePayload(value);
+
 /**
  * The keys that are personal only in some objects, by the company they keep:
  * - `login` next to it makes `name` a person's (the workflow events' user,
- *   from and gifter). An emote or a product has a `name` and no `login`.
- * - `args` is what a viewer typed after a chat command, so `command` beside it
- *   is theirs too. In workflow.overlay `command` is ours ("play_clip").
+ *   from and gifter), and so does `platform` (command.used). An emote or a
+ *   product has a `name` and neither of those.
+ * - `args` or `firstWord` is what a viewer typed after a chat command, so
+ *   `command` beside it is theirs too. In workflow.overlay `command` is ours
+ *   ("play_clip").
+ * - `reason` beside a user is what a moderator wrote about them. The auto
+ *   switcher has reasons of its own.
+ * - `error` of a workflow run can repeat what a viewer typed.
  */
 function personalKeys(object: Record<string, unknown>): { names: readonly string[]; typed: readonly string[] } {
   return {
-    names: "login" in object ? ["login", "name"] : [],
-    typed: "args" in object ? ["args", "command"] : [],
+    names: "login" in object || "platform" in object ? ["login", "name"] : [],
+    typed: [
+      ...("args" in object || "firstWord" in object ? ["args", "command"] : []),
+      ...("user_name" in object ? ["reason"] : []),
+      ...("runId" in object && object.error !== null ? ["error"] : []),
+    ],
   };
+}
+
+/** A Discord member: `name` is a person's here, and a role's in `roles`. */
+function maskMember(member: object): unknown {
+  const shown = sanitizePayload(member) as Record<string, unknown>;
+  return "name" in shown ? { ...shown, name: maskNames(shown.name) } : shown;
 }
 
 export function sanitizePayload(payload: unknown): unknown {
@@ -103,8 +140,10 @@ export function sanitizePayload(payload: unknown): unknown {
       result[key] = "[redacted]";
     } else if (REDACT_KEYS.has(key) || typed.includes(key)) {
       result[key] = "[redacted]";
-    } else if ((PII_STRING_KEYS.has(key) || names.includes(key)) && typeof value === "string") {
-      result[key] = maskName(value);
+    } else if (PII_STRING_KEYS.has(key) || names.includes(key)) {
+      result[key] = maskNames(value);
+    } else if (key === "member" && typeof value === "object" && value !== null) {
+      result[key] = maskMember(value);
     } else if (typeof value === "object" && value !== null) {
       result[key] = sanitizePayload(value);
     } else {
