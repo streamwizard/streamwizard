@@ -2,10 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { STREAMWIZARD_BOT_USER_ID } from "@repo/twitch-api";
 import { cameraLost } from "@repo/workflows/catalog/camera";
 import { commandUsed } from "@repo/workflows/catalog/command";
-import { discordCommandUsed } from "@repo/workflows/catalog/discord-triggers";
+import { discordCommandUsed, discordPollEnded } from "@repo/workflows/catalog/discord-triggers";
 import { twitchAutoModHoldTrigger } from "@repo/workflows/catalog/twitch-automod";
 import { twitchChatMessage, twitchFollow, twitchRaid } from "@repo/workflows/catalog/twitch";
 import { readDefinition } from "@repo/workflows/definition/migrate";
+import { POLL_LOOK_BACK_MS } from "@repo/workflows/events/discord";
 import type { WorkflowRunMessage } from "@repo/workflows/messages";
 import { type EventJob, type StepJob, stepJobId } from "@repo/workflows/queues";
 import type { NeutralEventOf } from "@repo/workflows/events/types";
@@ -89,7 +90,7 @@ function harness(opts: Opts = {}) {
         ? [{ workflow_id: WF, trigger_type: "camera.lost", config: opts.cameraConfig ?? {}, version: 3 }]
         : type === "discord.command_used"
         ? [{ workflow_id: WF, trigger_type: type, config: { commandName: "vote", description: "Vote", cooldown: opts.commandCooldown ?? {} }, version: 3 }]
-        : type === "command.used"
+        : type === "command.used" || type === "discord.poll_ended"
         ? [{ workflow_id: WF, trigger_type: type, config: {}, version: 3 }]
         : type === "stream.raid" || type === "stream.chat_message"
         ? [
@@ -388,6 +389,15 @@ describe("intake", () => {
     expect(await h.intake.handle(raidJob)).toMatchObject({ started: [], skipped: [{ workflowId: WF, reason: "too_late" }] });
     expect(h.runs[0]?.finished).toMatchObject({ status: "skipped", error: "Skipped: this happened more than 10 minutes before we could handle it." });
     expect((await harness({ now: "2026-12-17T20:09:59.000Z" }).intake.handle(raidJob)).started).toHaveLength(1);
+  });
+
+  test("a poll that ended while the bot was away still starts something, for as long as the bot looks back", async () => {
+    const poll: EventJob = { ...raidJob, event: discordPollEnded.sample };
+    const after = (ms: number) => harness({ now: new Date(Date.parse(discordPollEnded.sample.occurredAt) + ms).toISOString() });
+    expect((await after(POLL_LOOK_BACK_MS).intake.handle(poll)).started).toHaveLength(1);
+    const late = after(POLL_LOOK_BACK_MS + 11 * 60_000);
+    expect(await late.intake.handle(poll)).toMatchObject({ started: [], skipped: [{ workflowId: WF, reason: "too_late" }] });
+    expect(late.runs[0]?.finished?.error).toBe("Skipped: this happened more than 12 hours before we could handle it.");
   });
 
   test("no matching workflow, nothing happens", async () => {

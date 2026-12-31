@@ -152,8 +152,8 @@ describe("the bot was away", () => {
     expect(events().map(({ id }) => id)).toEqual([`poll-${heard}`, `poll-${missed}`]);
   });
 
-  test("a poll that ended before the workflow was made starts nothing", async () => {
-    addWorkflow(server, ENDED, { serverId: "" }, { created_at: new Date(Date.now() - HOUR).toISOString() });
+  test("a poll that ended before the workflow was switched on starts nothing", async () => {
+    addWorkflow(server, ENDED, { serverId: "" }, { updated_at: new Date(Date.now() - HOUR).toISOString() });
     await save(server);
     await lookBack(result(idAt(Date.now() - 5 * HOUR), WON, at(Date.now() - 2 * HOUR)));
     expect(asked).toHaveLength(1);
