@@ -9,6 +9,7 @@ import { type EventJob, eventJobId, MAX_CHAIN_DEPTH, type StepJob, stepJobId } f
 import { eventActor, eventChatMessage } from "@repo/workflows/events/person";
 import type { NeutralEvent } from "@repo/workflows/events/types";
 import type { WorkflowRunMessage } from "@repo/workflows/messages";
+import { storedEvent } from "@repo/workflows/run-detail";
 import type { ActiveWorkflowTrigger } from "@repo/supabase/queries/workflows/triggers";
 import type { Json } from "@repo/supabase";
 import { type RunBudget, runBudget } from "@/modules/limits/rate";
@@ -194,7 +195,7 @@ export function createIntake(deps: IntakeDeps) {
         workflowId: trigger.workflow_id,
         userId: job.userId,
         version: trigger.version,
-        triggerEvent: event as unknown as Json,
+        triggerEvent: storedEvent(event) as unknown as Json,
         isTest: job.test,
         chainDepth: depth,
       };

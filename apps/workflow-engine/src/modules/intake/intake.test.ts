@@ -62,7 +62,7 @@ type Opts = {
 
 function harness(opts: Opts = {}) {
   const skipLines = new Set<string>();
-  const runs: { id: string; finished?: { status: string; error: string | null } }[] = [];
+  const runs: { id: string; triggerEvent?: Json; finished?: { status: string; error: string | null } }[] = [];
   let startFailures = opts.failStart ?? 0;
   const queued: { job: StepJob; jobId: string }[] = [];
   const told: WorkflowRunMessage[] = [];
@@ -216,6 +216,17 @@ describe("intake", () => {
     const use = async (id: string, memberId: string) =>
       (await h.intake.handle({ ...raidJob, event: { ...sample, id, data: { ...sample.data, member: { id: memberId, name: "Member" } } } })).started.length;
     expect([await use("c1", "200000000000000003"), await use("c2", "200000000000000003"), await use("c3", "200000000000000004")]).toEqual([1, 0, 1]);
+  });
+
+  test("a member with very many roles: the run's row goes without them, its steps still have them", async () => {
+    const h = harness();
+    const sample = discordCommandUsed.sample as NeutralEventOf<"discord.command_used">;
+    const roles = Array.from({ length: 250 }, (_, i) => ({ id: `14000000000000${String(i).padStart(5, "0")}`, name: `Роль участника ${i}` }));
+    const event = { ...sample, data: { ...sample.data, member: { ...sample.data.member, roles } } };
+    expect((await h.intake.handle({ ...raidJob, event })).started).toHaveLength(1);
+    expect(h.runs[0]?.triggerEvent).toMatchObject({ data: { member: { id: sample.data.member.id } } });
+    expect(h.runs[0]?.triggerEvent).not.toHaveProperty("data.member.roles");
+    expect(h.queued[0]?.job.event).toEqual(event);
   });
 
   test("a command's long cooldown holds after the bot forgot it, for that command and that person", async () => {
