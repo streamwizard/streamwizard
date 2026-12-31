@@ -74,6 +74,14 @@ describe("workflow intake", () => {
     expect(h.queued).toEqual([]);
   });
 
+  test("a reply or /me the streamer types isn't taken for a message we sent", async () => {
+    const h = harness(["stream.raid"]);
+    const reply = { parent_message_id: "p", parent_message_body: "?", parent_user_id: "1", parent_user_name: "Alex", parent_user_login: "alex", thread_message_id: "p", thread_user_id: "1", thread_user_name: "Alex", thread_user_login: "alex" };
+    await h.send("channel.chat.message", { ...chat("100", "own-1"), message: { text: "@Alex Hi there", fragments: [] }, reply });
+    await h.send("channel.chat.message", { ...chat("100", "own-2"), message: { text: "\u0001ACTION Hi there\u0001", fragments: [] } });
+    expect(h.remembered.map(([key]) => key)).not.toContain(sentChatKey("100", "100", "Hi there"));
+  });
+
   test("a malformed payload throws instead of starting a run with half the data", async () => {
     await expect(harness(["stream.raid"]).send("channel.raid", { viewers: "lots" })).rejects.toThrow();
   });

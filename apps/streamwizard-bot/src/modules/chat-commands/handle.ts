@@ -10,6 +10,7 @@ import { resolveBroadcasterUserId } from "@repo/supabase/queries/users/broadcast
 import { TtlCache } from "@repo/ttl-cache";
 import { STREAMWIZARD_BOT_USER_ID, TwitchApi } from "@repo/twitch-api";
 import { commandUsed } from "@repo/workflows/events/command";
+import { typedText } from "@repo/workflows/events/twitch";
 import type { NeutralEventOf } from "@repo/workflows/events/types";
 import { recordChatCommand } from "@/functions/trackChatCommand";
 import { userStateService, viewerStateService } from "@/lib/user-state-service";
@@ -52,7 +53,7 @@ function toChatEvent(message: ChannelChatMessageEvent, command: string, args: st
     data: {
       user: { id: message.chatter_user_id, login: message.chatter_user_login, name: message.chatter_user_name },
       messageId: message.message_id,
-      text: message.message.text,
+      text: typedText(message),
       command: `!${command}`,
       args,
       badges: message.badges.map((badge) => ({ setId: badge.set_id, id: badge.id, info: badge.info })),
@@ -71,7 +72,7 @@ const joinName = (all: readonly Command[]): string => `!${all.find(({ builtin })
  * the message; one from another channel only counts when the command allows it.
  */
 export async function handleChatCommand(message: ChannelChatMessageEvent, twitchApi: Pick<TwitchApi, "chat">): Promise<void> {
-  const typed = readCommand(message.message.text);
+  const typed = readCommand(typedText(message));
   if (!typed || message.chatter_user_id === STREAMWIZARD_BOT_USER_ID) return;
 
   const broadcasterId = message.broadcaster_user_id;
