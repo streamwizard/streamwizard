@@ -20,8 +20,9 @@ SELECT is_empty(
     FROM pg_proc p
     WHERE p.pronamespace = 'public'::regnamespace
       AND p.prosecdef
-      AND has_function_privilege('anon', p.oid, 'EXECUTE')$$,
-  'anon cannot execute any security definer function');
+      AND has_function_privilege('anon', p.oid, 'EXECUTE')
+      AND p.oid <> 'public.get_showcase_clips(integer, integer)'::regprocedure$$,
+  'anon cannot execute any security definer function but the clips on the public pages');
 
 SELECT is(
   (SELECT proconfig FROM pg_proc WHERE oid = 'public.check_product_access(text)'::regprocedure),

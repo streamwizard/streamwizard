@@ -25,7 +25,12 @@ SELECT is_empty(
         'check_product_access(text)',
         'get_product_access(text)',
         'link_discord_integration(text,text,text,text)',
-        'increment_widget_installs(uuid)'
+        'increment_widget_installs(uuid)',
+        -- Clips: clips_ownership.test.sql.
+        'is_synced_clip(text)',
+        'get_all_clips_with_folders()',
+        'get_clips_by_folder(text)',
+        'get_showcase_clips(integer,integer)'
       )$$,
   'signed-in users can execute only the known security definer functions');
 
@@ -35,7 +40,9 @@ SELECT is_empty(
       AND signature NOT IN (
         'check_product_access(text)',
         'get_product_access(text)',
-        'increment_widget_installs(uuid)'
+        'increment_widget_installs(uuid)',
+        -- The clips on the public pages: clips_ownership.test.sql.
+        'get_showcase_clips(integer,integer)'
       )$$,
   'anon can execute only the known security definer functions');
 
