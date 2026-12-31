@@ -54,6 +54,9 @@ check "starts with the marker" "<!-- second-review -->" "$(head -n 1 "$tmp/comme
 
 check "a changed line" "- \`old name.ts:10\` Wrong." "$(shown "$(finding "old name.ts" 10 false "Wrong.")")"
 check "next to a removed line" "- \`old name.ts:30\` Wrong." "$(shown "$(finding "old name.ts" 30 false "Wrong.")")"
+check "just above a changed line" "kept 1" "$(shown "$(finding "old name.ts" 9 false "Old and secret.")")"
+check "between two changed lines" "kept 1" "$(shown "$(finding "old name.ts" 11 false "Old and secret.")")"
+check "an added line that looks like a file" "- \`old name.ts:12\` Wrong." "$(shown "$(finding "old name.ts" 12 false "Wrong.")")"
 check "a new file" "- \`new.ts:1\` Wrong." "$(shown "$(finding new.ts 1 false "Wrong.")")"
 check "in the code from before" "kept 1" "$(shown "$(finding "old name.ts" 10 true "Old and secret.")")"
 check "far from a change" "kept 1" "$(shown "$(finding "old name.ts" 20 false "Old and secret.")")"
@@ -68,6 +71,10 @@ check "both kinds" "- \`new.ts:1\` Wrong."$'\n'"kept 1" \
 check "one line, no mention, no picture" "- \`new.ts:1\` Ask @"$'\xe2\x80\x8b'"repo now [x](y)" \
   "$(shown "$(finding new.ts 1 false $'Ask @repo\n\nnow ![x](y)')")"
 # shellcheck disable=SC2016
+check "no picture with more signs, and no HTML" '- `new.ts:1` [x](y) &lt;img src="y"> &lt;!-- hide' \
+  "$(shown "$(finding new.ts 1 false '!![x](y) <img src="y"> <!-- hide')")"
+check "a finding without a text" "kept 1" "$(shown "$(finding new.ts 1 false "  ")")"
+# shellcheck disable=SC2016
 check "text is never run" '- `new.ts:1` $(touch pwned) `id`' "$(shown "$(finding new.ts 1 false '$(touch pwned) `id`')")"
 
 echo '[{"type":"result","subtype":"error_max_turns"}]' >"$tmp/answer.json"
@@ -80,6 +87,7 @@ cat >"$tmp/bin/gh" <<'GH'
 #!/usr/bin/env bash
 if [ "$2" = "--paginate" ]; then jq -r "$5" <<<"$COMMENTS"; exit; fi
 case "$*" in
+  "api repos/owner/repo/pulls/1 --jq .state") echo "${STATE:-open}" ;;
   *"--method DELETE"*) echo "delete ${4##*/}" >>"$LOG" ;;
   *) echo "post ${*: -1}" >>"$LOG" ;;
 esac
@@ -95,6 +103,11 @@ posted() { # <comments> <text>
 ours='[{"id":5,"user":{"type":"User"},"body":"<!-- second-review --> quoted"},{"id":6,"user":{"type":"Bot"},"body":"<!-- ticket-check -->"},{"id":7,"user":{"type":"Bot"},"body":"<!-- second-review -->\nOld"}]'
 check "the first comment" "post body=New" "$(posted '[]' New)"
 check "a newer one replaces ours" "post body=New"$'\n'"delete 7" "$(posted "$ours" New)"
+late="$(STATE=closed posted '[]' $'<!-- second-review -->\nBy Claude.\n\n- `a.ts:1` Secret.\n- `b.ts:2` Secret.')"
+check "merged in the meantime: how many" "1" "$(grep -c 'has 2 point(s)' <<<"$late")"
+check "merged in the meantime: not what" "0" "$(grep -cE 'Secret|\.ts' <<<"$late" || true)"
+check "merged in the meantime: ours is known again" "1" "$(grep -c '^post body=<!-- second-review -->' <<<"$late")"
+check "merged in the meantime: nothing found" "post body=It found nothing to fix." "$(STATE=closed posted '[]' "It found nothing to fix.")"
 check "an empty comment fails" "failed" "$(posted "$ours" "")"
 
 # A folder that moves would silently lose its review. The two for payments are
