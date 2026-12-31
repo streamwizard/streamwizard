@@ -22,5 +22,5 @@ if (result.kind === "answer") await send(result.text);
 
 - `run` throws when Twitch or the database doesn't answer. Say "try again later" then, never "no".
 - A command that needs to know who somebody is on Twitch gives `not_linked` for a Discord member who didn't connect their account. No cooldown starts.
-- A command that starts a workflow gives an answer with `start`: the workflow, and the person's Twitch account when we know it. The bot hands that in with `commandUsed()` (`@repo/workflows/events/command`) before it says anything. It has no text of its own: `text` is "" then.
+- A command that starts a workflow gives an answer with `start`: the workflow, and the person's Twitch account when we know it. The bot hands that in with `commandUsed()` (`@repo/workflows/events/command`) before it says anything. It has no text of its own: `text` is "" then. When it can't be handed in, `start.giveBack()` ends the cooldown, so the next try works.
 - The dashboard imports only `schema`, `builtins`, `values`, `match`, `messages` and `slash`. The rest needs a service-role client.

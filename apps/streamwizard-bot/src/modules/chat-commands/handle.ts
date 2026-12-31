@@ -97,7 +97,7 @@ export async function handleChatCommand(message: ChannelChatMessageEvent, twitch
       text: typed.text,
     });
     if (result.kind === "answer" && result.start) {
-      const { workflowId, user, cooldown } = result.start;
+      const { workflowId, user, cooldown, giveBack } = result.start;
       if (!user || !workflowIntake) return;
       const event = commandUsed({
         platform: "twitch",
@@ -112,6 +112,7 @@ export async function handleChatCommand(message: ChannelChatMessageEvent, twitch
       });
       // It says why it couldn't by itself.
       hasStarted = await workflowIntake.handIn(userId, event);
+      if (!hasStarted) giveBack();
     }
     if (result.kind === "answer" && result.does) {
       await queueDesk.use(

@@ -29,10 +29,11 @@ export type CommandResult =
   /**
    * `start` is there for a command that starts a workflow, and `text` is ""
    * then: the bot hands that in, with the person's Twitch
-   * account when we know it and the cooldown that just started. `does` is
+   * account when we know it and the cooldown that just started. `giveBack`
+   * ends that one, for when the workflow couldn't be started. `does` is
    * something the bot does by itself, and `text` is "" then too.
    */
-  | { kind: "answer"; text: string; does?: BuiltinAction; start?: { workflowId: string; user: TwitchAccount | null; cooldown: Cooldown & { commandId: string } } }
+  | { kind: "answer"; text: string; does?: BuiltinAction; start?: { workflowId: string; user: TwitchAccount | null; cooldown: Cooldown & { commandId: string }; giveBack(): void } }
   /** The other ones changed nothing: no cooldown started. */
   | { kind: "not_allowed" }
   /** Somebody in Discord has to connect their Twitch account first. */
@@ -91,9 +92,10 @@ export function createCommandRunner(services: CommandServices) {
     if (command.activeWhen !== "always" && (await twitch.isLive()) !== (command.activeWhen === "live")) {
       return { kind: "not_now", when: command.activeWhen };
     }
-    if (!cooldowns.take(command, personId)) return { kind: "cooling_down" };
+    const giveBack = cooldowns.take(command, personId);
+    if (!giveBack) return { kind: "cooling_down" };
     if (command.workflowId) {
-      return { kind: "answer", text: "", start: { workflowId: command.workflowId, user: account, cooldown: { ...command.cooldown, commandId: command.id } } };
+      return { kind: "answer", text: "", start: { workflowId: command.workflowId, user: account, cooldown: { ...command.cooldown, commandId: command.id }, giveBack } };
     }
 
     const does = builtinOf(command.builtin)?.does;
@@ -102,7 +104,11 @@ export function createCommandRunner(services: CommandServices) {
     const template = answerOf(command);
     const paths = templatePaths(template);
     const event = { name: person.name, text, commands: paths.includes("event.commands") ? listFor(all, person.platform) : null };
-    const answer = resolveTemplate(template, { event, ...(await savedValues(userId, account, paths)) }, { maxLength: COMMAND_LIMITS.answer });
+    const saved = await savedValues(userId, account, paths).catch((error: unknown) => {
+      giveBack();
+      throw error;
+    });
+    const answer = resolveTemplate(template, { event, ...saved }, { maxLength: COMMAND_LIMITS.answer });
     // A value somebody typed can come first, and Twitch reads "/ban ..." as a command.
     return { kind: "answer", text: answer.replace(/^[/.\s]+/, "") };
   };

@@ -159,6 +159,20 @@ test("one that starts a workflow hands it in once, and says nothing itself", asy
   expect(started).toEqual([]);
 });
 
+test("when the engine can't take it, the next try doesn't wait for the cooldown", async () => {
+  const workflow_id = "00000000-0000-4000-8000-000000000001";
+  const workflow = { name: "Hype", enabled: true, triggerType: "command.used", readyMade: null, answers: false };
+  rows = [row({ names: ["hype"], answer: null, starts_workflow: true, workflow_id, workflow, cooldown: { globalSeconds: 60, userSeconds: 60 } })];
+  engineTakes = false;
+  await say("!hype");
+  engineTakes = true;
+  await say("!hype");
+  expect(started).toHaveLength(2);
+  // This one started it.
+  await say("!hype");
+  expect(started).toHaveLength(2);
+});
+
 test("a change is there at once, for that account only", async () => {
   const sockets: Record<"onopen" | "onmessage", (event: { data: string }) => void>[] = [];
   const urls: string[] = [];
