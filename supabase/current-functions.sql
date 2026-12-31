@@ -1852,7 +1852,7 @@ AS $function$
     LEFT JOIN public.broadcaster_live_status l ON l.broadcaster_id = i.twitch_user_id
     WHERE (q.is_open OR EXISTS (SELECT 1 FROM public.viewer_queue_entries e WHERE e.user_id = q.user_id))
       AND l.is_live IS NOT TRUE
-      AND (q.opened_at < now() - interval '24 hours'
+      AND ((q.opened_at < now() - interval '24 hours' AND (l.stream_ended_at IS NULL OR l.stream_ended_at <= q.opened_at))
         OR (l.stream_ended_at > q.opened_at AND l.stream_ended_at < now() - interval '30 minutes'))
     FOR UPDATE OF q SKIP LOCKED
   ), emptied AS (
