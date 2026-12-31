@@ -10,7 +10,7 @@ const [CONNECTED, LOST, BACK, LOW] = ["wf-connected", "wf-lost", "wf-back", "wf-
 type Trigger = { workflow_id: string; trigger_type: string; config: Json; version: number };
 const trigger = (workflow_id: string, trigger_type: string, config: Json = {}): Trigger => ({ workflow_id, trigger_type, config, version: 1 });
 
-function setup(options: { triggers?: Trigger[]; saved?: Map<string, StoredCamera>; startAt?: number; claims?: Set<string>; channel?: string | null; ended?: Map<string, number>; loads?: string[] } = {}) {
+function setup(options: { triggers?: Trigger[]; saved?: Map<string, StoredCamera>; startAt?: number; claims?: Set<string>; channel?: string | null; ended?: Map<string, number>; loads?: string[]; onQueue?: (job: EventJob) => void } = {}) {
   let clock = options.startAt ?? 1_800_000_000_000;
   const triggers = options.triggers ?? [
     trigger(CONNECTED, "camera.connected"),
@@ -20,18 +20,36 @@ function setup(options: { triggers?: Trigger[]; saved?: Map<string, StoredCamera
   ];
   const saved = options.saved ?? new Map<string, StoredCamera>();
   const jobs: EventJob[] = [];
+  const jobIds: string[] = [];
+  /** What fails the next time it is asked. "after queue": the job was added, but the answer got lost. */
+  const failing = new Set<"channel" | "save" | "queue" | "after queue">();
+  const failOnce = (what: "channel" | "save" | "queue" | "after queue") => {
+    if (failing.delete(what)) throw new Error(`${what} is away`);
+  };
   const watcher = createCameraWatcher({
     triggers: async (_user, type) => triggers.filter((t) => t.trigger_type === type),
-    channelId: async () => (options.channel === undefined ? "100" : options.channel),
+    channelId: async () => {
+      failOnce("channel");
+      return options.channel === undefined ? "100" : options.channel;
+    },
     load: async (_user, id) => (options.loads?.push(id), saved.get(id) ?? null),
-    save: async (_user, id, camera) => void saved.set(id, camera),
+    save: async (_user, id, camera) => {
+      failOnce("save");
+      saved.set(id, camera);
+    },
     claim: async (moment) => {
       if (!options.claims) return true;
       if (options.claims.has(moment)) return false;
       options.claims.add(moment);
       return true;
     },
-    queue: async (job) => void jobs.push(job),
+    queue: async (job, jobId) => {
+      failOnce("queue");
+      options.onQueue?.(job);
+      jobs.push(job);
+      jobIds.push(jobId);
+      failOnce("after queue");
+    },
     sessionEndedAt: async (id) => options.ended?.get(id) ?? null,
     cameraOfSession: async (id) => (id.startsWith("s") ? { id: "cam-1", label: "Phone" } : null),
     now: () => clock,
@@ -48,7 +66,7 @@ function setup(options: { triggers?: Trigger[]; saved?: Map<string, StoredCamera
       await watcher.tick();
     }
   }
-  return { watcher, run, jobs, saved, told: () => jobs.map((job) => job.workflowId), clock: () => clock };
+  return { watcher, run, jobs, jobIds, failing, saved, told: () => jobs.map((job) => job.workflowId), clock: () => clock };
 }
 
 const GOOD = { kbps: 5000 };
@@ -271,6 +289,86 @@ describe("camera watcher", () => {
     const again = restarted(after, 5, { triggers });
     await again.run(15, { kbps: 400 });
     expect(again.told()).toEqual([LOW]);
+  });
+
+  test.each(["channel", "queue"] as const)("an outage that couldn't be told (%s) is told a second later, once", async (what) => {
+    const h = setup({ triggers: [trigger(LOST, "camera.lost")] });
+    await h.run(5, GOOD);
+    await h.run(9, NOTHING);
+    h.failing.add(what);
+    await expect(h.run(1, NOTHING)).rejects.toThrow(`${what} is away`);
+    expect(h.told()).toEqual([]);
+    await h.run(1, NOTHING);
+    expect(h.told()).toEqual([LOST]);
+    await h.run(30, NOTHING);
+    expect(h.told()).toEqual([LOST]);
+  });
+
+  test.each(["channel", "save", "queue"] as const)("a camera that connected or came back, but couldn't be told (%s), is told a second later, once", async (what) => {
+    const h = setup({ triggers: [trigger(CONNECTED, "camera.connected"), trigger(BACK, "camera.back"), trigger("wf-back-2", "camera.back")] });
+    h.failing.add(what);
+    await expect(h.run(1, GOOD)).rejects.toThrow(`${what} is away`);
+    await h.run(10, GOOD);
+    expect(h.told()).toEqual([CONNECTED]);
+    await h.run(20, NOTHING);
+    h.failing.add(what);
+    await expect(h.run(1, GOOD)).rejects.toThrow(`${what} is away`);
+    await h.run(10, GOOD);
+    expect(h.told()).toEqual([CONNECTED, BACK, "wf-back-2"]);
+    expect(h.jobs[1]?.event.data).toEqual({ camera: "Phone", awaySeconds: 21 });
+  });
+
+  test("a short drop doesn't take the place of news that couldn't be told yet, a longer one does", async () => {
+    const h = setup({ triggers: [trigger(CONNECTED, "camera.connected"), trigger(BACK, "camera.back")] });
+    h.failing.add("queue");
+    await expect(h.run(1, GOOD)).rejects.toThrow("queue is away");
+    await h.run(2, NOTHING);
+    await h.run(3, GOOD);
+    expect(h.told()).toEqual([CONNECTED]);
+    await h.run(3, NOTHING);
+    h.failing.add("save");
+    await expect(h.run(1, GOOD)).rejects.toThrow("save is away");
+    await h.run(20, NOTHING);
+    await h.run(3, GOOD);
+    expect(h.told()).toEqual([CONNECTED, BACK]);
+  });
+
+  test("a return that only some workflows heard is told to the others, not again to the first", async () => {
+    const queued: (string | undefined)[] = [];
+    let fails = 1;
+    const h = setup({
+      triggers: [trigger(BACK, "camera.back"), trigger("wf-back-2", "camera.back")],
+      onQueue: (job) => {
+        if (job.workflowId === "wf-back-2" && fails-- > 0) throw new Error("the queue is away");
+        queued.push(job.workflowId);
+      },
+    });
+    await h.run(5, GOOD);
+    await h.run(20, NOTHING);
+    await expect(h.run(1, GOOD)).rejects.toThrow("the queue is away");
+    await h.run(5, GOOD);
+    expect(queued).toEqual([BACK, "wf-back-2"]);
+  });
+
+  test("an outage told again because the answer got lost has the same job id, so it runs once", async () => {
+    const h = setup({ triggers: [trigger(LOST, "camera.lost")] });
+    await h.run(5, GOOD);
+    await h.run(9, NOTHING);
+    h.failing.add("after queue");
+    await expect(h.run(1, NOTHING)).rejects.toThrow("after queue is away");
+    await h.run(5, NOTHING);
+    expect(h.jobIds).toHaveLength(2);
+    expect(new Set(h.jobIds).size).toBe(1);
+  });
+
+  test("a low bitrate that couldn't be told is told with the next sample, once", async () => {
+    const h = setup({ triggers: [trigger(LOW, "camera.bitrate_low", { kbps: 1500, seconds: 5 })] });
+    await h.run(5, { kbps: 400 });
+    h.failing.add("queue");
+    await expect(h.run(10, { kbps: 400 })).rejects.toThrow("queue is away");
+    expect(h.told()).toEqual([]);
+    await h.run(20, { kbps: 400 });
+    expect(h.told()).toEqual([LOW]);
   });
 
   test("two engines that see the same thing tell it once", async () => {
