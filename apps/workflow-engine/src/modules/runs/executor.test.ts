@@ -307,6 +307,12 @@ describe("executor", () => {
     expect(failing.finished).toEqual([{ status: "failed", error: "x".repeat(499) }]);
   });
 
+  test("a line with half an emoji in it is repaired, not refused", async () => {
+    const h = harness({ result: async () => ({ ok: true, message: "Said \ud83c" }) });
+    await h.executor.run(job("act", 2), false);
+    expect(h.logs[0]?.message).toBe("Said \ufffd");
+  });
+
   test("a random split takes a path by weight, and the same one when the job runs again", async () => {
     const split = readDefinition({
       schemaVersion: 1,

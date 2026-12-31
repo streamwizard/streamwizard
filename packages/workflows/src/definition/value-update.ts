@@ -1,4 +1,5 @@
 import type { Update } from "../catalog/state";
+import { cutText } from "../lib/text";
 import { isOneVariable, resolveTemplate, type TemplateScope } from "../variables/resolve";
 import type { WorkflowDefinition, WorkflowNode } from "./schema";
 
@@ -91,7 +92,7 @@ export function nextValue(config: Update, scope: TemplateScope, current: unknown
 export function outputValue(value: unknown): SavedScalar | null {
   if (value === null || value === undefined) return null;
   if (typeof value === "number" || typeof value === "boolean") return value;
-  return (typeof value === "string" ? value : JSON.stringify(value)).slice(0, MAX_OUTPUT);
+  return cutText(typeof value === "string" ? value : JSON.stringify(value), MAX_OUTPUT);
 }
 
 /** Whose value a viewer step is about: the "Whose" field, or the event's viewer when it's empty. */
