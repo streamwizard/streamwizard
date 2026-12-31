@@ -152,7 +152,9 @@ doesn't bring a database back.
 After each push to `production`, the workflow **Check Deploy** waits up to an
 hour until the apps answer with the new commit. It turns red and names the app
 when one keeps running an older version: look at that app's last build here in
-Dokploy. To check staging, start the workflow by hand on the branch `staging`.
+Dokploy. An app that never answers is only a warning, but when it could check no
+app at all the run is red too: open the site yourself. To check staging, start
+the workflow by hand on the branch `staging`.
 
 It knows the addresses of the site, the overlays and the admin app. Other apps
 that can be reached from the internet are added in the GitHub environment
