@@ -5,10 +5,9 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Check, PackageCheck, X } from "lucide-react";
 import { approveLibraryEntry, rejectLibraryEntry } from "@/actions/widget-library/widget-library";
-import { buildWidgetSrcdoc, mergeFieldValues } from "@repo/ui/overlay";
-import { env } from "@/lib/env";
 import type { PendingEntry } from "@/types/widget-library";
 import { LocalTime } from "@/components/shared/local-time";
+import { SubmissionPreview } from "@/components/widget-library/submission-preview";
 import { SubmissionSourceDialog } from "@/components/widget-library/submission-source-dialog";
 import { useActionTransition } from "@/hooks/use-action-transition";
 import {
@@ -78,27 +77,11 @@ export function AdminWidgetLibraryClient({ entries }: { entries: PendingEntry[] 
       {/* One card per row until there's room for two: with the sidebar open that's 1024px, not 768px. */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
         {entries.map((entry) => {
-          const srcdoc = buildWidgetSrcdoc(
-            entry.source.html,
-            entry.source.js,
-            entry.source.extra_css,
-            entry.source.fields,
-            mergeFieldValues(entry.source.fields, {}),
-            undefined,
-            env.NEXT_PUBLIC_ASSET_CDN_URL
-          );
           const busy = isPending && actionId === entry.id;
           return (
             <Card key={entry.id} className="gap-4 overflow-hidden pt-0">
               <div className="relative h-48 bg-black">
-                {/* The srcdoc embeds the page's CSP nonce, which only the browser can read, so the server's copy never matches. */}
-                <iframe
-                  srcDoc={srcdoc}
-                  sandbox="allow-scripts"
-                  className="absolute inset-0 h-full w-full border-0"
-                  title={`Preview of ${entry.title}`}
-                  suppressHydrationWarning
-                />
+                <SubmissionPreview entry={entry} />
               </div>
               <CardHeader>
                 <CardTitle className="text-base [overflow-wrap:anywhere]">{entry.title}</CardTitle>
